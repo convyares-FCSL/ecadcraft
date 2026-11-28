@@ -91,6 +91,35 @@ pub struct SymbolId {
     pub definition: DefinitionId,
 }
 
+/// Written `<library>/<definition>`, each as 32 lower-case hex digits: the form a property key
+/// names a symbol by (`symbol.<id>.description`).
+impl fmt::Display for SymbolId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:032x}/{:032x}", self.library.0, self.definition.0)
+    }
+}
+
+impl SymbolId {
+    /// The symbol written as [`SymbolId`]'s `Display` form, exactly; `None` for anything else.
+    ///
+    /// # Example
+    /// ```
+    /// use ecad_model::naming::prefix::SymbolId;
+    /// use ecad_model::{DefinitionId, LibraryId};
+    /// let a = SymbolId { library: LibraryId(1), definition: DefinitionId(2) };
+    /// assert_eq!(SymbolId::parse(&a.to_string()), Some(a));
+    /// assert_eq!(SymbolId::parse("1/2"), None);
+    /// ```
+    pub fn parse(text: &str) -> Option<SymbolId> {
+        let hex = |t: &str| {
+            let digits = t.len() == 32 && t.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+            if digits { u128::from_str_radix(t, 16).ok() } else { None }
+        };
+        let (library, definition) = text.split_once('/')?;
+        Some(SymbolId { library: LibraryId(hex(library)?), definition: DefinitionId(hex(definition)?) })
+    }
+}
+
 /// The project's own tag prefixes, one per symbol.
 pub type TagPrefixes = BTreeMap<SymbolId, TagPrefix>;
 

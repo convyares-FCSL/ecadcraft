@@ -88,10 +88,11 @@ fn the_symbol_declares_the_type_and_joining_keeps_it() {
     assert_eq!(lamp.definition().unwrap().device_type.group(), DeviceGroup::Indicator);
 }
 
-/// A project symbol's tag prefix is keyed by the symbol's identity (its lineage), so it stays when
-/// an edit renames the symbol; a prefix naming no project symbol is a read error.
+/// A project symbol's tag prefix and description override are keyed by the symbol's identity (its
+/// lineage), so they stay when an edit renames the symbol; a prefix naming no project symbol is a read
+/// error.
 #[test]
-fn a_project_prefix_stays_with_a_renamed_symbol() {
+fn a_project_prefix_and_overrides_stay_with_a_renamed_symbol() {
     let mut h = H::new(0x72_b9);
     let shape = json!({"kind": "polyline", "vertices": [[-2.5, -7.5], [2.5, -7.5], [2.5, 7.5], [-2.5, 7.5]], "closed": true});
     let symbol = |key: &str| {
@@ -103,7 +104,11 @@ fn a_project_prefix_stays_with_a_renamed_symbol() {
     };
     let def: ecad_model::DefinitionId = id(&h.run("symbolnew", symbol("float1")).unwrap(), "definition");
     h.run("setdefault", json!({"key": "symbol.float1.prefix", "value": "S"})).unwrap();
+    h.run("setdefault", json!({"key": "symbol.float1.description", "value": "Level switch"})).unwrap();
     let float = h.doc().definitions()[&def].origin.as_ref().map(ecad_model::Origin::symbol).unwrap();
+    // The override is stored under the symbol's identity, never its key.
+    let stored = format!("symbol.{float}.description");
+    assert_eq!(h.doc().display().get(&stored).map(String::as_str), Some("Level switch"), "{:?}", h.doc().display());
     assert_eq!(float.library, ecad_electrical::symbols::project::PROJECT_SYMBOLS);
     assert!(h.doc().settings().tag_prefixes.contains_key(&float));
     let mut edit = symbol("float2");
@@ -113,6 +118,8 @@ fn a_project_prefix_stays_with_a_renamed_symbol() {
     assert_eq!(prefixes.len(), 1, "{prefixes:?}");
     assert_eq!(prefixes.get(&float).map(|p| p.to_string()), Some("S".into()));
     assert_eq!(ecad_electrical::defaults::symbols::project_prefix(&h.doc(), "float2"), "S", "the new name finds it");
+    let r = ecad_electrical::defaults::symbols::resolve_for(&h.doc(), "float2", ecad_electrical::defaults::symbols::Field::Description);
+    assert_eq!(r.map(|(v, _)| v).as_deref(), Some("Level switch"), "the description override follows the rename");
     // Nothing names a project symbol that is not there: the open check finds nothing.
     assert!(ecad_electrical::checks::words_check::check(&h.doc(), &ecad_drawing_style::REGISTRY).is_empty());
 }
