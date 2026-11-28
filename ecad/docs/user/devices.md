@@ -25,7 +25,9 @@ Typed, in the command window:
 `place {"symbol":"coil","at":[0,0]}` makes a new device;
 `place {"symbol":"no","at":[40,0],"device":"<the device's id>"}` adds a contact to it;
 `place {"symbol":"coil","at":[0,0],"tag":"-K05"}` names the new device, or adds the symbol to the
-device that already has that tag. `"rotation"` (degrees) and `"mirror"` turn it.
+device that already has that tag. `"rotation"` (degrees) and `"mirror"` turn it. The answer says
+what was placed in `placed` (`symbol`, `continuation`, `level`, `channel`, `half`, `project_symbol`
+or `definition`), with the device, its tag and its connection points.
 
 ## Symbols of one device
 
@@ -83,6 +85,12 @@ Typed: `setprop {"component":"<id>","key":"description","value":"Main contactor"
   still shown on page 1.`
 - Deleting a device's last symbol deletes the device: `Deleted -K01 with its last symbol; U brings
   it back.`
+
+Typed: `devicedelete {"component":"<id>"}` answers its message (`Deleted -K01.`).
+`ecaddelete` deletes a wire, device or cable (`conductor`, `component` or `cable`); its answer
+says in `how` what else happened: `deleted`, `kept_wires` (a cable's wires stay, with how many)
+or `released_cards` (a rack's cards left it, with how many). What each device command takes and
+answers is in `describe_command`.
 
 ## Numbering and renumbering
 

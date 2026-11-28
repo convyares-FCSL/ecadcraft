@@ -259,7 +259,7 @@ fn ac1_ten_mixed_switches_leave_document_log_head_ids_and_nets_unchanged() {
             // JSON explicit.
             1 => {
                 let r = set(&mut g.h, g.c1, if was_fan { "traditional" } else { "fan" });
-                assert!(r.get("changed").is_none(), "{r}");
+                assert_eq!(r["changed"], json!(true), "{r}");
             }
             // Typed at the command line, then a click on the slash or on the trunk.
             2 | 4 => {

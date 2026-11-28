@@ -265,8 +265,9 @@ pub fn offer_from_type(kind: &str) -> Option<String> {
     type_notation(kind).map(Notation::text)
 }
 
-/// Where a cable's offer comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Where a cable's offer comes from; written as its word ([`OfferSource::word`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
 pub enum OfferSource {
     Cores,
     Type,

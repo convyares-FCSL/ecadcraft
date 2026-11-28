@@ -976,7 +976,7 @@ fn ac6_hostile_documents_never_panic() {
             for r in references.iter().take(50) {
                 let _ = ecad_electrical::references::cables::hover_lines(&doc, r.reference);
             }
-            let _ = ecad_electrical::references::cables::references_json(&doc, &references);
+            let _ = ecad_electrical::references::cables::reference_rows(&doc, &references);
             let _ = ecad_electrical::references::cables::over_referenced(&references);
             references.len()
         }));

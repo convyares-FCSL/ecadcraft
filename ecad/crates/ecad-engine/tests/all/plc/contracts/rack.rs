@@ -74,7 +74,7 @@ fn a1_cards_take_the_next_free_slot_of_the_only_rack_one_transaction_each() {
     let racks = r["racks"].as_array().unwrap();
     assert_eq!(racks.len(), 1);
     assert_eq!(racks[0]["tag"], "-A01");
-    let listed: Vec<Value> = racks[0]["cards"].as_array().unwrap().iter().filter(|s| s["free"] == false).cloned().collect();
+    let listed: Vec<Value> = racks[0]["cards"].as_array().unwrap().iter().filter(|s| s["entry"] == "card").cloned().collect();
     let types: Vec<&str> = listed.iter().map(|c| c["type"].as_str().unwrap()).collect();
     assert_eq!(types, ["CM", "DI", "DI", "AI", "IOL", "DQ"]);
     let slots: Vec<u64> = listed.iter().map(|c| c["slot"].as_u64().unwrap()).collect();

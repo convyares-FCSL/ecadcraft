@@ -176,7 +176,7 @@ fn edit_lines_follow_the_column() {
         typed: false,
         pins,
         text: None,
-        state: "spare",
+        state: ecad_electrical::plc::ChannelState::Spare,
         drawn: false,
         place: None,
         page: None,

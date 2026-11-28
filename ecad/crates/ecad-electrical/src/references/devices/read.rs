@@ -5,7 +5,8 @@ use crate::devices::traits::DeviceKind;
 use ecad_model::look::Look;
 use ecad_model::objects::devices::ContactTable;
 use ecad_model::{CableId, Device as StoredDevice, DeviceId, DeviceType, Document, PageId, Pt, RepresentationId, Subject};
-use serde_json::{Value, json};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::classify::{Class, Device, Group, anchor, device};
@@ -28,12 +29,28 @@ pub struct Reference {
     pub source_page: PageId,
     pub target: RepresentationId,
     pub target_page: PageId,
-    /// `cable`, `contact` (a contact shows its coil), `mirror` (a table row shows a contact) or
-    /// `continuation` (an arrow shows another arrow of its name).
-    pub kind: &'static str,
+    pub kind: RefKind,
     /// The contact pole it is about (`13/14`), for device references: one per pole.
     pub labels: Option<String>,
     pub text: String,
+}
+
+/// What a reference is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum RefKind {
+    /// A cable reference end shows its other end.
+    Cable,
+    /// A contact shows its coil.
+    Contact,
+    /// A contact table row shows a contact.
+    Mirror,
+    /// A connector half shows its mate half.
+    Half,
+    /// A connector pin shows its mate pin.
+    Pin,
+    /// A continuation arrow shows another arrow of its name.
+    Continuation,
 }
 
 /// The references of the groups `groups`, in group order, then source, then target.
@@ -61,29 +78,59 @@ pub fn references(doc: &Document, idx: &RefIndex, groups: &BTreeSet<Group>) -> V
                     dev.iter().flat_map(|d| d.poles.iter()).filter(|p| p.rep == rep).map(|p| format!("{}/{}", p.labels[0], p.labels[1])).collect()
                 };
                 match (g, idx.member(s).map(|(_, c)| c)) {
-                    (Group::Cable(_), _) => out.push(r("cable", None, cable_texts.get(&s).cloned().unwrap_or_default())),
+                    (Group::Cable(_), _) => out.push(r(RefKind::Cable, None, cable_texts.get(&s).cloned().unwrap_or_default())),
                     // An arrow shows each other end's place.
-                    (Group::Continuation(_), _) => out.push(r("continuation", None, places.text(tr.page, anchor(doc, tr)))),
+                    (Group::Continuation(_), _) => out.push(r(RefKind::Continuation, None, places.text(tr.page, anchor(doc, tr)))),
                     // A connector half shows its mate half's place, a pin its
                     // mate pin's (labelled with the pin name).
-                    (Group::Device(_), Some(Class::Half(_))) => out.push(r("half", None, places.text(tr.page, anchor(doc, tr)))),
+                    (Group::Device(_), Some(Class::Half(_))) => out.push(r(RefKind::Half, None, places.text(tr.page, anchor(doc, tr)))),
                     (Group::Device(_), Some(Class::Pin(_))) => {
                         let name = sr.connection_points.keys().find_map(|t| doc.connection_points().get(t).and_then(|x| x.label.clone()));
-                        out.push(r("pin", name, places.text(tr.page, anchor(doc, tr))));
+                        out.push(r(RefKind::Pin, name, places.text(tr.page, anchor(doc, tr))));
                     }
                     (Group::Device(_), Some(Class::Head)) => {
                         let place = places.text(tr.page, anchor(doc, tr));
-                        out.extend(poles(t).into_iter().map(|l| r("mirror", Some(l), place.clone())));
+                        out.extend(poles(t).into_iter().map(|l| r(RefKind::Mirror, Some(l), place.clone())));
                     }
                     (Group::Device(_), _) => {
                         let place = places.text(tr.page, anchor(doc, tr));
-                        out.extend(poles(s).into_iter().map(|l| r("contact", Some(l), place.clone())));
+                        out.extend(poles(s).into_iter().map(|l| r(RefKind::Contact, Some(l), place.clone())));
                     }
                 }
             }
         }
     }
     out
+}
+
+/// `references`' answer: a page of references.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ReferencesReply {
+    /// The references of this page.
+    pub references: Vec<ReferenceRow>,
+    /// The `after` of the next page, when there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<usize>,
+}
+impl crate::commands::run::Reply for ReferencesReply {}
+
+/// One reference as `references` lists it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ReferenceRow {
+    /// The reference shown.
+    pub source: RepresentationId,
+    /// Its page's number.
+    pub source_page: String,
+    /// What it shows.
+    pub target: RepresentationId,
+    /// That one's page number.
+    pub target_page: String,
+    /// What the reference is.
+    pub kind: RefKind,
+    /// The contact pole it is about (`13/14`), or a pin's name.
+    pub labels: Option<String>,
+    /// The text shown.
+    pub text: String,
 }
 
 /// `references {component?, cable?, page?, limit?, after?}`'s result.
@@ -95,10 +142,11 @@ pub fn references(doc: &Document, idx: &RefIndex, groups: &BTreeSet<Group>) -> V
 ///
 /// # Errors
 /// Unknown component, continuation, cable or page.
-pub fn device_references_json(
+#[allow(clippy::too_many_arguments)]
+pub fn device_references(
     doc: &Document, idx: &RefIndex, component: Option<DeviceId>, aid: Option<ecad_model::AidId>, cable: Option<CableId>, page: Option<PageId>,
     limit: usize, after: usize,
-) -> Result<Value, CmdError> {
+) -> Result<ReferencesReply, CmdError> {
     let groups: BTreeSet<Group> = match (component, cable) {
         // An arrow lists its other ends.
         (None, None) if let Some(a) = aid => {
@@ -146,15 +194,17 @@ pub fn device_references_json(
     })
     .collect();
     let total = sources.iter().fold(all.len(), |n, (_, k)| n.saturating_add(*k));
-    let row = |r: &Reference| {
-        json!({
-            "source": r.source.hex(), "source_page": crate::references::cables::page_number(doc, r.source_page),
-            "target": r.target.hex(), "target_page": crate::references::cables::page_number(doc, r.target_page),
-            "kind": r.kind, "labels": r.labels, "text": r.text,
-        })
+    let row = |r: &Reference| ReferenceRow {
+        source: r.source,
+        source_page: crate::references::cables::page_number(doc, r.source_page),
+        target: r.target,
+        target_page: crate::references::cables::page_number(doc, r.target_page),
+        kind: r.kind,
+        labels: r.labels.clone(),
+        text: r.text.clone(),
     };
     let end = after.saturating_add(limit);
-    let mut list: Vec<Value> = all.iter().skip(after).take(limit).map(row).collect();
+    let mut list: Vec<ReferenceRow> = all.iter().skip(after).take(limit).map(row).collect();
     // Walk the sources, making rows only for those that overlap [after, end).
     let mut at = all.len();
     let mut places = Places::new(doc);
@@ -178,7 +228,7 @@ pub fn device_references_json(
                     source_page: sr.page,
                     target: e.rep,
                     target_page: e.page,
-                    kind: "continuation",
+                    kind: RefKind::Continuation,
                     labels: None,
                     text: e.text.clone(),
                 }));
@@ -186,18 +236,101 @@ pub fn device_references_json(
         }
         at = next;
     }
-    let mut v = json!({ "references": list });
-    if end < total {
-        v["next"] = json!(end);
-    }
-    Ok(v)
+    Ok(ReferencesReply { references: list, next: (end < total).then_some(end) })
+}
+
+/// `contacts`' answer: a device's contact table.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ContactsReply {
+    /// The device.
+    pub component: DeviceId,
+    /// Its tag, as shown.
+    pub tag: Option<String>,
+    /// Its tag's state, when it has one.
+    pub tag_state: Option<String>,
+    /// The poles it offers, as written (`2NO 1NC`).
+    pub offer: Option<String>,
+    /// Its head symbol (a coil), when drawn.
+    pub head: Option<ContactHead>,
+    /// The table's placement word (`auto`, `below`, `at 12,-30`).
+    pub placement: String,
+    /// Whether the placement is the device's own or the project's.
+    pub placement_from: PlacementFrom,
+    /// The table's rows.
+    pub rows: Vec<ContactRow>,
+    /// Rows drawn beyond the offer.
+    pub over: usize,
+    /// The table as drawn, when it is.
+    pub table: Option<DrawnTable>,
+}
+impl crate::commands::run::Reply for ContactsReply {}
+
+/// A device's head symbol.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ContactHead {
+    /// The symbol.
+    pub representation: RepresentationId,
+    /// Its page's number.
+    pub page: String,
+    /// Its place, in words.
+    pub place: String,
+}
+
+/// Where a contact table's placement comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PlacementFrom {
+    /// The device's own.
+    Device,
+    /// The project's default.
+    Project,
+}
+
+/// A row of a contact table.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ContactRow {
+    /// Its pole's labels (`13/14`).
+    pub labels: String,
+    /// The pole's kind (`NO`, `NC`).
+    pub kind: String,
+    /// `power` or `aux`.
+    pub group: PoleGroup,
+    /// Drawn, spare or over.
+    pub state: State,
+    /// The contact that draws it.
+    pub representation: Option<RepresentationId>,
+    /// Its place (none for a spare row).
+    pub place: Option<String>,
+}
+
+/// A pole's group in the table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PoleGroup {
+    /// A power pole.
+    Power,
+    /// An auxiliary pole.
+    Aux,
+}
+
+/// A contact table as drawn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DrawnTable {
+    /// The top centre of its bar, in the project's length unit.
+    pub top: [f64; 2],
+    /// Its box's bottom, in the project's length unit.
+    pub bottom: f64,
+    /// Its placement word.
+    pub placement: String,
+    /// Which step placed it.
+    pub shown: crate::references::devices::table::TableShown,
 }
 
 /// `contacts {component}`'s result.
 ///
 /// # Errors
 /// Unknown component.
-pub fn contacts_json_measured(doc: &Document, c: DeviceId, m: &dyn Look) -> Result<Value, CmdError> {
+pub fn contacts_measured(doc: &Document, c: DeviceId, m: &dyn Look) -> Result<ContactsReply, CmdError> {
     if !doc.devices().contains_key(&c) {
         return Err(CmdError::NotFound(ecad_model::Noun::Device));
     }
@@ -209,33 +342,41 @@ pub fn contacts_json_measured(doc: &Document, c: DeviceId, m: &dyn Look) -> Resu
     let over = rows.iter().filter(|r| r.state == State::Over).count();
     let (placement, own) = placement_of(doc, c);
     let head = dev.head.and_then(|h| doc.representations().get(&h).map(|r| (h, r)));
-    Ok(json!({
-        "component": c.hex(),
-        "tag": crate::devices::tags::tag_shown_of(doc, c),
-        "tag_state": doc.devices().get(&c).and_then(|d| d.tag.state()).map(ecad_model::naming::words::Word::word),
-        "offer": stored,
-        "head": head.map(|(h, r)| json!({"representation": h.hex(), "page": crate::references::cables::page_number(doc, r.page), "place": places.text(r.page, anchor(doc, r))})),
-        "placement": placement.word(),
-        "placement_from": if own { "device" } else { "project" },
-        "rows": rows.iter().map(|r| json!({
-            "labels": r.label_pair(), "kind": r.kind.upper(), "group": r.group_word(), "state": r.state.word(),
-            "representation": r.rep.map(|x| x.hex()), "place": (r.state != State::Spare).then(|| r.place.clone()),
-        })).collect::<Vec<_>>(),
-        "over": over,
-        "table": table_json(doc, &mut places, &dev, m),
-    }))
+    let head = head.map(|(h, r)| ContactHead {
+        representation: h,
+        page: crate::references::cables::page_number(doc, r.page),
+        place: places.text(r.page, anchor(doc, r)),
+    });
+    let rows = rows
+        .iter()
+        .map(|r| ContactRow {
+            labels: r.label_pair(),
+            kind: r.kind.upper().to_string(),
+            group: if r.power { PoleGroup::Power } else { PoleGroup::Aux },
+            state: r.state,
+            representation: r.rep,
+            place: (r.state != State::Spare).then(|| r.place.clone()),
+        })
+        .collect();
+    Ok(ContactsReply {
+        component: c,
+        tag: crate::devices::tags::tag_shown_of(doc, c),
+        tag_state: doc.devices().get(&c).and_then(|d| d.tag.state()).map(|s| ecad_model::naming::words::Word::word(s).to_string()),
+        offer: stored,
+        head,
+        placement: placement.word(),
+        placement_from: if own { PlacementFrom::Device } else { PlacementFrom::Project },
+        rows,
+        over,
+        table: drawn(doc, &mut places, &dev, m),
+    })
 }
 
-/// The `contacts` reply's `table`: `{top, bottom, placement, shown}`, or null.
-fn table_json(doc: &Document, places: &mut Places<'_>, dev: &Device, m: &dyn Look) -> Value {
-    let Some(t) = drawn_table(doc, places, dev, m) else { return Value::Null };
+/// The `contacts` reply's `table`, when the table is drawn.
+fn drawn(doc: &Document, places: &mut Places<'_>, dev: &Device, m: &dyn Look) -> Option<DrawnTable> {
+    let t = drawn_table(doc, places, dev, m)?;
     let k = unit(doc);
-    json!({
-        "top": [t.top.x / k, t.top.y / k],
-        "bottom": t.bottom / k,
-        "placement": t.placement.word(),
-        "shown": t.shown.word(),
-    })
+    Some(DrawnTable { top: [t.top.x / k, t.top.y / k], bottom: t.bottom / k, placement: t.placement.word(), shown: t.shown })
 }
 
 /// The target `refgoto` goes to from `source`: a cable end's partner, a

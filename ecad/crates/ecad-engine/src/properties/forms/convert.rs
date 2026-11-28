@@ -1,13 +1,12 @@
 //! Convert to Device.
 
-use super::{R, Safe, commit, hex_of, other, paper_guard, safely};
+use super::{R, Safe, other, paper_guard, safely};
 use crate::commands::MAX_HANDLES;
 use crate::pointer::pick::can_start;
 use cadcraft_engine::doc::color::{Color as CColor, Rgb};
 use cadcraft_engine::doc::{Entity, Handle};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
-use serde_json::json;
 use std::collections::BTreeSet;
 
 /// `convertcomponent`: the current selection at once, else "Select objects", then one
@@ -37,9 +36,10 @@ impl Convert {
             s.echo(format!("At most {MAX_HANDLES} objects can be converted at once."));
             return Ok(Step::Done);
         }
-        let handles: Vec<String> = hs.iter().map(|h| h.hex()).collect();
-        match commit(s, "convertcomponent", &json!({ "handles": handles })) {
-            Ok(r) => s.echo(format!("Device {} created from {} objects.", hex_of(&r, "component"), hs.len())),
+        let handles = Some(ecad_electrical::commands::input::Bounded(hs.iter().map(|h| h.hex()).collect()));
+        let params = crate::devices::commands::ConvertcomponentParams { handles };
+        match crate::commands::call::<crate::devices::commands::Convertcomponent>(s, params) {
+            Ok(r) => s.echo(format!("Device {} created from {} objects.", r.component.hex(), hs.len())),
             // Refused: the selection itself is wrong, so the command ends (no retry loop).
             Err(e) => s.echo(e.to_string()),
         }

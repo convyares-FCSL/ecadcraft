@@ -167,8 +167,7 @@ fn bug_4_tables_of_coils_drawn_close_together_do_not_overlap() {
     assert_eq!(boxes.len(), 4, "one table per coil");
     // The `contacts` reply reports each table where it is drawn (review of #92, 2).
     for k in &coils {
-        let top =
-            h.p(|p| ecad_engine::references::draw::devices::contacts_json(p.ledger.document(), *k)).unwrap()["table"]["top"][0].as_f64().unwrap();
+        let top = h.p(|p| ecad_engine::references::draw::devices::contacts(p.ledger.document(), *k)).unwrap().table.unwrap().top[0];
         assert!(boxes.iter().any(|b| (b.0.x - (top - 10.0)).abs() < 1e-6), "reply top {top} matches no drawn table: {boxes:?}");
     }
     for (i, a) in boxes.iter().enumerate() {
@@ -184,7 +183,7 @@ fn bug_4_tables_of_coils_drawn_close_together_do_not_overlap() {
     solo.run("newpage", json!({"title": "Contacts"})).unwrap();
     solo.run("place", json!({"symbol": "no", "at": [60.0, 150.0], "device": k.hex()})).unwrap();
     let one = table_boxes(&mut solo, p);
-    let top = solo.p(|p| ecad_engine::references::draw::devices::contacts_json(p.ledger.document(), k)).unwrap()["table"]["top"][0].as_f64().unwrap();
+    let top = solo.p(|p| ecad_engine::references::draw::devices::contacts(p.ledger.document(), k)).unwrap().table.unwrap().top[0];
     assert_eq!(one.len(), 1);
     assert!(one.iter().all(|b| (b.0.x - (top - 10.0)).abs() < 1e-6), "{one:?} {top}");
     // The leftmost of the four keeps that same place: only the later ones move.
@@ -213,9 +212,9 @@ fn bug_11_four_pole_power_contacts_show_their_coil_like_no_and_nc() {
     let nc_text = text_of(id(&nc, "representation")).expect("the NC shows its coil");
     assert_eq!(text_of(id(&power, "representation")).as_deref(), Some(nc_text.as_str()), "the power contacts show the same place");
     // The coil's table lists four power poles and the NC.
-    let rows = h.p(|p| ecad_engine::references::draw::devices::contacts_json(p.ledger.document(), k)).unwrap();
+    let rows = h.p(|p| ecad_engine::references::draw::devices::contacts(p.ledger.document(), k)).unwrap();
     assert!(p2 != p1);
-    assert_eq!(rows["rows"].as_array().map(Vec::len), Some(5), "{rows}");
+    assert_eq!(rows.rows.len(), 5, "{rows:?}");
 }
 
 // ---------------------------------------------------------------- PLC fences

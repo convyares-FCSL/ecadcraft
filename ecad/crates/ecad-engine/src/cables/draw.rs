@@ -46,29 +46,47 @@ pub fn pick_routes(p: &crate::Project, page: PageId, selection: &[cadcraft_engin
 }
 
 /// The commands of this module with a typed input.
-pub const TYPED: &[crate::commands::input::Typed] = &[crate::commands::input::Typed::json::<CanvassheetParams>("canvassheet")];
+pub const TYPED: &[crate::commands::input::Typed] = &[crate::commands::input::Typed::of::<Canvassheet>()];
 
 /// The commands this module adds.
 pub fn specs() -> Vec<cadcraft_engine::CommandSpec> {
-    vec![cadcraft_engine::CommandSpec::new("canvassheet", "Canvas Sheet", crate::commands::input::run_json::<CanvassheetParams>).noundo()]
+    vec![cadcraft_engine::CommandSpec::new("canvassheet", "Canvas Sheet", crate::commands::input::typed::<Canvassheet>).noundo()]
 }
 
 /// The sheet the project is shown on (its display's `sheet`, [`crate::project::Project::display`]), for the
 /// colours ECAD draws in; the open page is redrawn when it changes. Display only: nothing is
 /// recorded, and each project keeps its own (a window and an agent session in one process never
 /// share it).
-#[derive(serde::Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct CanvassheetParams {
+pub struct CanvassheetParams {
     /// The dark sheet (true) or the paper one (false).
-    dark: bool,
+    pub dark: bool,
 }
 
-impl crate::commands::input::JsonCommand for CanvassheetParams {
-    fn run(self, s: &mut cadcraft_engine::Session) -> cadcraft_engine::Result<serde_json::Value> {
-        let dark = self.dark;
+/// `canvassheet`'s answer.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct CanvassheetReply {
+    /// The dark sheet (true) or the paper one (false), as asked.
+    pub dark: bool,
+    /// Whether the sheet changed.
+    pub changed: bool,
+}
+impl ecad_electrical::commands::run::Reply for CanvassheetReply {}
+
+/// `canvassheet`: the sheet the project is shown on.
+pub enum Canvassheet {}
+impl ecad_electrical::commands::run::Request for Canvassheet {
+    const ID: &'static str = "canvassheet";
+    type Params = CanvassheetParams;
+    type Reply = CanvassheetReply;
+}
+
+impl crate::commands::input::Command for Canvassheet {
+    fn run(params: CanvassheetParams, s: &mut cadcraft_engine::Session) -> Result<CanvassheetReply, ecad_electrical::CmdError> {
+        let dark = params.dark;
         let sheet = if dark { &ecad_model::palette::sheet::DARK } else { &ecad_model::palette::sheet::PAPER };
-        let changed = crate::commands::on_any_page(s, |p, pg| {
+        let changed = crate::commands::in_any_page(s, |p, pg| {
             let changed = *p.display.sheet != *sheet;
             p.display.sheet = sheet;
             if changed {
@@ -77,7 +95,7 @@ impl crate::commands::input::JsonCommand for CanvassheetParams {
             }
             Ok(changed)
         })?;
-        Ok(serde_json::json!({"dark": dark, "changed": changed}))
+        Ok(CanvassheetReply { dark, changed })
     }
 }
 

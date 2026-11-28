@@ -10,10 +10,10 @@
 //! - `editable` names the fields the PLC manager (2.8) will edit, and the command that writes each.
 
 use ecad_model::{DeviceId, Document, PageId, Pt};
-use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 use crate::plc::rack::RackRef;
-use crate::plc::{CardData, channels, kept::Plc, state_word};
+use crate::plc::{CardData, ChannelState, channels, kept::Plc};
 use crate::reports::{Cell, Table};
 
 /// Said by the release when the project has no card with channels.
@@ -53,7 +53,7 @@ pub struct Row {
     pub typed: bool,
     pub pins: Vec<(ecad_model::ChannelRole, String)>,
     pub text: Option<String>,
-    pub state: &'static str,
+    pub state: ChannelState,
     pub drawn: bool,
     /// Where its cell is (`105-C-2`), its page and point.
     pub place: Option<String>,
@@ -90,45 +90,47 @@ impl Row {
     /// are not `role:pin` pairs (see [`crate::fields::pin_pairs`]).
     #[must_use]
     pub fn edit_line(&self, field: Field, value: &str) -> Option<String> {
-        use serde_json::{Value, json};
+        use crate::commands::input::TextOrNumber;
+        use crate::plc::commands::channel::{Plcchannel, PlcchannelParams};
         let v = value.trim();
-        let text = |v: &str| if v.is_empty() { Value::Null } else { json!(v) };
-        let mut p = json!({"card": self.card.hex(), "channel": self.channel});
+        let text = |v: &str| Some((!v.is_empty()).then(|| v.to_string()));
+        let mut p =
+            PlcchannelParams { card: self.card.hex(), channel: Some(TextOrNumber::Number(self.channel.into())), ..PlcchannelParams::default() };
         match field {
-            Field::Text => p["text"] = text(v),
+            Field::Text => p.text = text(v),
             Field::Tag if self.tag.is_none() && (v == FREE || v.is_empty()) => return None,
-            Field::Tag => p["tag"] = text(v),
+            Field::Tag => p.tag = text(v),
             Field::Safe => {
                 self.safe_default.as_ref()?;
                 if self.safe.as_deref().is_some_and(|s| crate::plc::signals::safe_words(s) == v) {
                     return None;
                 }
-                p["safe"] = text(v);
+                p.safe = text(v);
             }
             Field::Address => {
                 // The `*` that marks a typed address is not part of it.
-                p["address"] = text(v.strip_suffix('*').unwrap_or(v).trim());
+                p.address = text(v.strip_suffix('*').unwrap_or(v).trim());
             }
             Field::Pins => {
-                let mut pins = serde_json::Map::new();
+                let mut pins = BTreeMap::new();
                 match self.pins.as_slice() {
                     [(role, _)] => {
-                        pins.insert(ecad_model::Word::word(*role).to_string(), json!(v));
+                        pins.insert(ecad_model::Word::word(*role).to_string(), v.to_string());
                     }
                     many => {
                         let roles: Vec<ecad_model::ChannelRole> = many.iter().map(|(r, _)| *r).collect();
                         for (role, pin) in crate::fields::pin_pairs(v, &roles).ok()? {
-                            pins.insert(role, json!(pin));
+                            pins.insert(role, pin);
                         }
                     }
                 }
                 if pins.is_empty() {
                     return None;
                 }
-                p["pins"] = Value::Object(pins);
+                p.pins = Some(Some(pins));
             }
         }
-        Some(format!("plcchannel {p}"))
+        crate::commands::request::line::<Plcchannel>(&p).ok()
     }
 
     /// The safe state shown: the own one, else the default; and whether it is the default.
@@ -142,7 +144,7 @@ impl Row {
 
     /// A channel nobody uses or named: no tag, no description, not wired.
     pub fn is_free(&self) -> bool {
-        self.state == "spare" && self.tag.is_none()
+        self.state == ChannelState::Spare && self.tag.is_none()
     }
 }
 
@@ -246,7 +248,7 @@ pub fn rows_of(doc: &Document, plc: &Plc, card: &CardData) -> Vec<Row> {
             address_out,
             typed,
             pins,
-            state: state_word(used, text.as_deref().or(tag.as_deref())),
+            state: ChannelState::of(used, text.as_deref().or(tag.as_deref())),
             text,
             safe: ch.and_then(|c| c.safe.clone()).filter(|_| safe_default.is_some()),
             safe_default: safe_default.clone(),
@@ -286,40 +288,10 @@ pub fn address_words(r: &Row) -> String {
     }
 }
 
-/// A row as `iolist` returns it.
-pub fn row_json(r: &Row) -> Value {
-    json!({
-        "rack": r.rack,
-        "slot": r.slot,
-        "card": r.card.hex(),
-        "tag": r.card_tag,
-        "type": r.ty,
-        "channel": r.channel,
-        "index": r.index,
-        "address": r.address,
-        "address_out": r.address_out,
-        "address_typed": r.typed,
-        "pins": r.pins.iter().map(|(role, pin)| json!({"role": role, "pin": pin})).collect::<Vec<_>>(),
-        "text": r.text,
-        "state": r.state,
-        "drawn": r.drawn,
-        "place": r.place,
-        "targets": r.targets.iter().map(|t| json!({"device": t.device, "point": t.point, "place": t.place})).collect::<Vec<_>>(),
-        "wire": r.wire,
-        // `tag` is the card's already, so the PLC tag is `plc_tag`.
-        "plc_tag": r.tag,
-        "safe": r.safe_shown().map(|(s, _)| s),
-        "safe_default": r.safe_shown().is_some_and(|(_, d)| d),
-        "drives": crate::plc::signals::drives(&r.targets).0.iter().map(|t| json!({"device": t.device, "point": t.point, "place": t.place})).collect::<Vec<_>>(),
-        "test": r.test.json(),
-        "editable": EDITABLE.iter().map(|(f, c)| json!({"field": f, "command": c})).collect::<Vec<_>>(),
-    })
-}
-
 /// `16 channels: 9 used, 1 reserved, 6 spare`.
 pub fn summary(rows: &[Row]) -> (usize, usize, usize) {
-    let n = |s: &str| rows.iter().filter(|r| r.state == s).count();
-    (n("used"), n("reserved"), n("spare"))
+    let n = |s: ChannelState| rows.iter().filter(|r| r.state == s).count();
+    (n(ChannelState::Used), n(ChannelState::Reserved), n(ChannelState::Spare))
 }
 
 /// A card's heading line on the page.
@@ -344,7 +316,7 @@ pub fn page_lines(doc: &Document, plc: &Plc) -> Vec<(bool, Vec<String>)> {
         for r in &rows {
             let desc = match (&r.text, r.state) {
                 (Some(t), _) => t.clone(),
-                (None, "spare") => spare.clone(),
+                (None, ChannelState::Spare) => spare.clone(),
                 (None, _) => String::new(),
             };
             out.push((
@@ -405,7 +377,7 @@ pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
                 c(if r.typed { "yes".into() } else { String::new() }),
                 c(pins_words(&r.pins)),
                 c(r.text.clone().unwrap_or_default()),
-                c(r.state.to_string()),
+                c(r.state.word().to_string()),
                 c(if r.drawn { "yes".into() } else { "no".into() }),
                 c(r.place.clone().unwrap_or_default()),
                 c(targets_words(&r.targets)),
@@ -494,7 +466,7 @@ pub(crate) fn cards_on_nets_of_connection_points(doc: &Document, plc: &Plc, ts: 
 pub fn io_cells(r: &Row, spare: &str) -> [String; 8] {
     let desc = match (&r.text, r.state) {
         (Some(t), _) => t.clone(),
-        (None, "spare") => spare.to_string(),
+        (None, ChannelState::Spare) => spare.to_string(),
         (None, _) => String::new(),
     };
     [
@@ -502,7 +474,7 @@ pub fn io_cells(r: &Row, spare: &str) -> [String; 8] {
         address_words(r),
         pins_words(&r.pins),
         desc,
-        r.state.to_string(),
+        r.state.word().to_string(),
         targets_words(&r.targets),
         r.wire.clone().unwrap_or_default(),
         r.place.clone().unwrap_or_default(),

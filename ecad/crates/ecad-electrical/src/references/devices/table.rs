@@ -33,21 +33,15 @@ pub const SPARE_PLACE: &str = "—";
 // ---------------------------------------------------------------- rows
 
 /// Whether a row's pole is drawn, offered and not drawn, or drawn beyond the offer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
 pub enum State {
+    /// Drawn and offered.
     Drawn,
+    /// Offered, not drawn.
     Spare,
+    /// Drawn beyond the offer.
     Over,
-}
-
-impl State {
-    pub fn word(self) -> &'static str {
-        match self {
-            State::Drawn => "drawn",
-            State::Spare => "spare",
-            State::Over => "over",
-        }
-    }
 }
 
 /// One row of a contact table.
@@ -313,22 +307,17 @@ pub struct Table {
 
 /// Where a contact table went: where its placement puts it, right of its head
 /// (no room below), or lifted above the title block.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub enum TableShown {
+    /// Where its placement puts it.
+    #[serde(rename = "as placed")]
     AsPlaced,
+    /// Right of its head (no room below).
+    #[serde(rename = "right")]
     Right,
+    /// Lifted above the title block.
+    #[serde(rename = "lifted")]
     Lifted,
-}
-
-impl TableShown {
-    /// The `contacts` reply's word.
-    pub fn word(self) -> &'static str {
-        match self {
-            TableShown::AsPlaced => "as placed",
-            TableShown::Right => "right",
-            TableShown::Lifted => "lifted",
-        }
-    }
 }
 
 /// The box of a table at `top` with `rows`: from −10 mm to 12 mm plus the widest

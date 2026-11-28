@@ -276,3 +276,62 @@ fn merge_preview_names_racks_by_tag() {
     let ecad_model::DeviceType::PlcModule(m) = &d.devices()[&cid].device_type else { panic!("a module") };
     assert_eq!(m.rack.map(|r| r.hex()), Some(a20.clone()));
 }
+
+/// Each PLC command describes its params and its reply, and its answer reads as its reply type.
+#[test]
+fn the_plc_commands_describe_and_answer_as_their_types() {
+    use ecad_electrical::plc::commands::address::PlcaddressReply;
+    use ecad_electrical::plc::commands::channel::PlcchannelReply;
+    use ecad_electrical::plc::commands::exchange::{PlcexportReply, PlcimportReply};
+    use ecad_electrical::plc::commands::iolist::IolistReply;
+    use ecad_electrical::plc::commands::racks::{PlccardtypeReply, PlcracksReply, PlcslotReply, RackEntry};
+    use ecad_electrical::plc::commands::tags::PlcmaketagsReply;
+    use ecad_engine::plc::commands::channels::PlcchannelsReply;
+    use ecad_engine::plc::commands::page::PlcpageReply;
+    fn read<T: ecad_electrical::commands::run::Reply>(v: Value) -> T {
+        serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
+    }
+    let dir = TempDir::new("plc typed");
+    let mut c = Client::new(EcadMcp::create(&dir.file("plc.ecad"), Options { write: true, agent: None }).unwrap());
+    for id in [
+        "plcslot",
+        "plcracks",
+        "plccardtype",
+        "plcchannel",
+        "iolist",
+        "plcaddress",
+        "plcmaketags",
+        "plcexport",
+        "plcimport",
+        "plcchannels",
+        "plcpage",
+    ] {
+        let d = c.ok("describe_command", json!({"id": id}));
+        assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");
+    }
+    let ids = writes_a(&mut c);
+    let slot: PlcslotReply = read(c.exec("plcslot", json!({"card": ids.ai, "slot": 6})));
+    assert!(slot.changed && slot.slot == Some(6) && slot.rack.is_some_and(|r| r.hex() == ids.rack), "{slot:?}");
+    let ty: PlccardtypeReply = read(c.exec("plccardtype", json!({"card": ids.ai, "type": "AO"})));
+    assert!(ty.changed && ty.kind.as_deref() == Some("AO"), "{ty:?}");
+    let drawn: PlcchannelsReply = read(c.exec("plcchannels", json!({"card": ids.di, "from": [90, 400], "to": [170, 400]})));
+    assert_eq!(drawn.channels.len(), 4, "{drawn:?}");
+    let ch: PlcchannelReply = read(c.exec("plcchannel", json!({"card": ids.di, "channel": 1, "text": "Door closed"})));
+    assert!(ch.changed && ch.channel == 1, "{ch:?}");
+    let address: PlcaddressReply = read(c.exec("plcaddress", json!({"card": ids.ai, "start": 40})));
+    assert!(address.changed, "{address:?}");
+    let tags: PlcmaketagsReply = read(c.exec("plcmaketags", json!({"card": ids.di})));
+    assert!(tags.made >= 1 && tags.cards.len() == 1, "{tags:?}");
+    let io: IolistReply = read(c.exec("iolist", json!({"card": ids.di})));
+    assert!(io.rows.iter().any(|r| r.text.as_deref() == Some("Door closed")), "{io:?}");
+    let racks: PlcracksReply = read(c.exec("plcracks", json!({})));
+    let entries = &racks.racks[0].cards;
+    assert!(entries.iter().any(|e| matches!(e, RackEntry::Free { .. })), "{entries:?}");
+    assert!(entries.iter().any(|e| matches!(e, RackEntry::Card(card) if card.card.hex() == ids.di)), "{entries:?}");
+    let PlcexportReply::Text { text, rows, .. } = read(c.exec("plcexport", json!({}))) else { panic!("no path: the text") };
+    assert!(rows >= 1, "{text}");
+    let import: PlcimportReply = read(c.exec("plcimport", json!({"text": text, "dry_run": true})));
+    assert!(!import.written, "{import:?}");
+    let page: PlcpageReply = read(c.exec("plcpage", json!({"card": ids.ai})));
+    assert!(!page.channels.is_empty() && page.card.hex() == ids.ai, "{page:?}");
+}

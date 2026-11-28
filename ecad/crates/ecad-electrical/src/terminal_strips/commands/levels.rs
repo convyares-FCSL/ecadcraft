@@ -1,7 +1,8 @@
 //! The rules of the commands: `terminalblocklabel` (relabel a position, set
 //! or clear one level's own label, move a level to another position) and `toposition` (turn a
 //! fuse terminal device into a fuse position of a strip). Each function reads the document and
-//! returns the ops to commit and what to report; both commands are generic ([`crate::commands::run`]).
+//! returns the ops to commit and what to report; both commands are generic ([`crate::commands::run`]), one
+//! definition each ([`Terminalblocklabel`], [`Toposition`]).
 
 use std::collections::BTreeMap;
 
@@ -11,11 +12,10 @@ use ecad_model::{
 };
 
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::nullable;
-use crate::commands::run::{Cx, JsonGeneric, Outcome};
+use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::terminal_strips::terminal_blocks as tt;
 
@@ -75,7 +75,7 @@ pub(crate) struct TerminalblocklabelInput {
 
 /// A planned `terminalblocklabel` call.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Terminalblocklabel {
+pub(crate) struct TerminalblocklabelPlan {
     /// Empty: nothing to change.
     pub ops: Vec<Op>,
     /// The transaction's label.
@@ -89,7 +89,7 @@ pub(crate) struct Terminalblocklabel {
 ///
 /// # Errors
 /// No such terminal, not a strip, a position or level the strip lacks, a label that does not read.
-pub(crate) fn plan_terminal_block_label(doc: &Document, input: TerminalblocklabelInput) -> Result<Terminalblocklabel, CmdError> {
+pub(crate) fn plan_terminal_block_label(doc: &Document, input: TerminalblocklabelInput) -> Result<TerminalblocklabelPlan, CmdError> {
     let TerminalblocklabelInput { connection_point, strip, at, level, position, text, move_to } = input;
     // Which strip and position: a terminal, or a strip and a position (`at`, else `position`
     // when only `text` is given).
@@ -194,7 +194,7 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
         message = if message.is_empty() { words } else { format!("{message} {words}") };
     }
     let label = if position.is_some() && move_to.is_none() { "Relabel position" } else { "Terminal label" };
-    Ok(Terminalblocklabel { ops, label, message, lines })
+    Ok(TerminalblocklabelPlan { ops, label, message, lines })
 }
 
 // ---------------------------------------------------------------- toposition
@@ -406,9 +406,9 @@ pub(crate) fn plan_toposition(
 // The commands (generic: crate::commands::run)
 
 /// Where a level moves.
-#[derive(Deserialize, Clone, Copy, JsonSchema)]
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, JsonSchema)]
 #[serde(rename_all = "lowercase")]
-enum MoveToParam {
+pub enum MoveToParam {
     /// The next position of its type that lacks the level (a level drawn twice).
     Next,
     /// A new position (another type's levels).
@@ -417,54 +417,75 @@ enum MoveToParam {
 
 /// Relabels a terminal block position, sets or clears one level's own label, or moves a level to another
 /// position. The position is a terminal (`connection_point`), or `strip` with `at`. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TerminalblocklabelParams {
     /// A terminal of the position (and its level).
-    #[serde(default)]
-    connection_point: Option<ConnectionPointId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_point: Option<ConnectionPointId>,
     /// The strip (with `at`).
-    #[serde(default)]
-    strip: Option<DeviceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<DeviceId>,
     /// The position's current label.
-    #[serde(default)]
-    at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
     /// With `strip`: the level (default 1).
-    #[serde(default)]
-    level: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<u64>,
     /// The position's new label (relabels every level).
-    #[serde(default)]
-    position: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<String>,
     /// A level's own label; null clears it.
-    #[serde(default, deserialize_with = "nullable")]
-    text: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub text: Option<Option<String>>,
     /// "next" or "new", with `connection_point`: move the level to another position.
-    #[serde(default)]
-    move_to: Option<MoveToParam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub move_to: Option<MoveToParam>,
 }
 
-impl JsonGeneric for TerminalblocklabelParams {
+/// `terminalblocklabel`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TerminalblocklabelReply {
+    /// Whether anything changed.
+    pub changed: bool,
+    /// What to tell the person.
+    pub message: String,
+    /// The jumper bar lines that follow a relabel.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<String>,
+}
+impl Reply for TerminalblocklabelReply {}
+
+/// `terminalblocklabel`: relabel a position or a level, or move a level.
+pub enum Terminalblocklabel {}
+impl Request for Terminalblocklabel {
     const ID: &'static str = "terminalblocklabel";
+    type Params = TerminalblocklabelParams;
+    type Reply = TerminalblocklabelReply;
+}
+
+impl Generic for Terminalblocklabel {
     const TITLE: &'static str = "Terminal Block Label";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
+    fn run(p: TerminalblocklabelParams, cx: &mut Cx<'_>) -> Result<Outcome<TerminalblocklabelReply>, CmdError> {
         let input = TerminalblocklabelInput {
-            connection_point: self.connection_point,
-            strip: self.strip,
-            at: self.at,
-            level: self.level,
-            position: self.position.map(|x| x.trim().to_string()),
-            text: self.text.map(|t| t.map(|t| t.trim().to_string())),
-            move_to: self.move_to.map(|m| match m {
+            connection_point: p.connection_point,
+            strip: p.strip,
+            at: p.at,
+            level: p.level,
+            position: p.position.map(|x| x.trim().to_string()),
+            text: p.text.map(|t| t.map(|t| t.trim().to_string())),
+            move_to: p.move_to.map(|m| match m {
                 MoveToParam::Next => MoveTo::Next,
                 MoveToParam::New => MoveTo::New,
             }),
         };
         let plan = plan_terminal_block_label(cx.doc, input)?;
         if plan.ops.is_empty() {
-            return Ok(Outcome::answer(json!({"changed": false, "message": "Nothing to change."})).echo(Some("Nothing to change.")));
+            let nothing = "Nothing to change.";
+            return Ok(Outcome::answer(TerminalblocklabelReply { changed: false, message: nothing.into(), lines: Vec::new() }).echo(Some(nothing)));
         }
-        let answer = json!({"changed": true, "message": plan.message, "lines": plan.lines});
+        let answer = TerminalblocklabelReply { changed: true, message: plan.message.clone(), lines: plan.lines };
         Ok(Outcome::edit(plan.label, plan.ops, answer).echo(Some(plan.message)))
     }
 }
@@ -472,28 +493,59 @@ impl JsonGeneric for TerminalblocklabelParams {
 // ---------------------------------------------------------------- toposition
 
 /// A fuse terminal device becomes a fuse position of a strip, its wires and rating kept. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TopositionParams {
     /// The fuse terminal device.
-    device: DeviceId,
+    pub device: DeviceId,
     /// The strip (default: the nearest strip on its page).
-    #[serde(default)]
-    strip: Option<DeviceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<DeviceId>,
     /// The position's label (default the next free one).
-    #[serde(default)]
-    position: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<String>,
 }
 
-impl JsonGeneric for TopositionParams {
+/// `toposition`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TopositionReply {
+    /// Always true: a device that cannot become a position is refused.
+    pub changed: bool,
+    /// The strip.
+    pub strip: DeviceId,
+    /// The new position's label.
+    pub position: String,
+    /// The device's properties not kept.
+    pub lost: Vec<String>,
+    /// The part number note, when the device's part differs from the strip's fuse part.
+    pub note: Option<String>,
+    /// What to tell the person.
+    pub message: String,
+}
+impl Reply for TopositionReply {}
+
+/// `toposition`: a fuse terminal device becomes a strip position.
+pub enum Toposition {}
+impl Request for Toposition {
     const ID: &'static str = "toposition";
+    type Params = TopositionParams;
+    type Reply = TopositionReply;
+}
+
+impl Generic for Toposition {
     const TITLE: &'static str = "Make Strip Position";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let plan = plan_toposition(cx.doc, cx.ids, self.device, self.strip, self.position.as_deref())?;
+    fn run(p: TopositionParams, cx: &mut Cx<'_>) -> Result<Outcome<TopositionReply>, CmdError> {
+        let plan = plan_toposition(cx.doc, cx.ids, p.device, p.strip, p.position.as_deref())?;
         let message = plan.message();
-        let answer =
-            json!({"changed": true, "strip": plan.strip.hex(), "position": plan.position, "lost": plan.lost, "note": plan.note, "message": message});
+        let answer = TopositionReply {
+            changed: true,
+            strip: plan.strip,
+            position: plan.position.clone(),
+            lost: plan.lost.clone(),
+            note: plan.note.clone(),
+            message: message.clone(),
+        };
         Ok(Outcome::edit(plan.label, plan.ops, answer).echo(Some(message)))
     }
 }

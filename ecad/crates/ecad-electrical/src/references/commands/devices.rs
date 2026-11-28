@@ -1,15 +1,15 @@
 //! The rules of the cross-reference commands: where
 //! `refgoto` goes, and the `mirror` value `mirrormove` writes. The listings (`references`,
-//! `contacts`) are [`crate::references::devices`]'s own; the engine crate's shims open pages and answer in JSON.
+//! `contacts`) are [`crate::references::devices`]'s own; each command is one definition ([`References`], [`Contacts`],
+//! [`Mirrormove`]); `refgoto` is the engine's.
 
 use ecad_model::{CableId, ContactMirror, DeviceId, Document, ItemId, Op, PageId, Pt, RepresentationId, Subject};
 
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::Point;
-use crate::commands::run::{Access, Cx, JsonGeneric, Outcome, Pages};
+use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::devices::traits::DeviceKind;
 use crate::error::CmdError;
 use crate::references::devices;
@@ -173,91 +173,125 @@ pub const DEFAULT_LIMIT: usize = 200;
 pub const MAX_LIMIT: usize = 2000;
 
 /// Cable, device and continuation references, a page at a time. Read only.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeviceReferencesParams {
     /// Only this device's references.
-    #[serde(default)]
-    component: Option<DeviceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub component: Option<DeviceId>,
     /// Only this continuation arrow's other ends.
-    #[serde(default)]
-    aid: Option<ecad_model::AidId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aid: Option<ecad_model::AidId>,
     /// Only this cable's references.
-    #[serde(default)]
-    cable: Option<CableId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable: Option<CableId>,
     /// Only references on this page.
-    #[serde(default)]
-    page: Option<PageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
     /// At most this many (default 200, at most 2000).
-    #[serde(default)]
-    limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
     /// Skip this many (the `next` of the last call).
-    #[serde(default)]
-    after: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<u64>,
 }
 
 /// A device's contact table: its offer, head, placement and rows. Read only.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ContactsParams {
     /// The device.
-    component: DeviceId,
+    pub component: DeviceId,
 }
 
 /// Where a device's contact table goes: a page point (`at`) or a placement.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MirrormoveParams {
     /// The device.
-    component: DeviceId,
+    pub component: DeviceId,
     /// A page point for the table.
-    #[serde(default)]
-    at: Option<Point>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Point>,
     /// Or a placement.
-    #[serde(default)]
-    placement: Option<ContactMirror>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<ContactMirror>,
 }
 
-impl JsonGeneric for DeviceReferencesParams {
+/// `references`: cable, device and continuation references.
+pub enum References {}
+impl Request for References {
     const ID: &'static str = "references";
+    type Params = DeviceReferencesParams;
+    type Reply = devices::read::ReferencesReply;
+}
+
+impl Generic for References {
     const TITLE: &'static str = "List References";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
 
-    fn check(&self, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
-        self.after.map_or(Ok(0), |n| usize::try_from(n).map_err(|_| CmdError::refused("`after` must be a number"))).map(|_| ())
+    fn check(p: &DeviceReferencesParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        p.after.map_or(Ok(0), |n| usize::try_from(n).map_err(|_| CmdError::refused("`after` must be a number"))).map(|_| ())
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let limit = self.limit.map_or(DEFAULT_LIMIT, |n| usize::try_from(n).unwrap_or(MAX_LIMIT).clamp(1, MAX_LIMIT));
-        let after = self.after.map_or(Ok(0), |n| usize::try_from(n).map_err(|_| CmdError::refused("`after` must be a number")))?;
+    fn run(p: DeviceReferencesParams, cx: &mut Cx<'_>) -> Result<Outcome<devices::read::ReferencesReply>, CmdError> {
+        let limit = p.limit.map_or(DEFAULT_LIMIT, |n| usize::try_from(n).unwrap_or(MAX_LIMIT).clamp(1, MAX_LIMIT));
+        let after = p.after.map_or(Ok(0), |n| usize::try_from(n).map_err(|_| CmdError::refused("`after` must be a number")))?;
         let doc = cx.doc;
-        let v = devices::read::device_references_json(doc, cx.derived.references(), self.component, self.aid, self.cable, self.page, limit, after)?;
-        Ok(Outcome::answer(v))
+        let reply = devices::read::device_references(doc, cx.derived.references(), p.component, p.aid, p.cable, p.page, limit, after)?;
+        Ok(Outcome::answer(reply))
     }
 }
 
-impl JsonGeneric for ContactsParams {
+/// `contacts`: a device's contact table.
+pub enum Contacts {}
+impl Request for Contacts {
     const ID: &'static str = "contacts";
+    type Params = ContactsParams;
+    type Reply = devices::read::ContactsReply;
+}
+
+impl Generic for Contacts {
     const TITLE: &'static str = "Device Contacts";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        Ok(Outcome::answer(devices::read::contacts_json_measured(cx.doc, self.component, cx.look)?))
+    fn run(p: ContactsParams, cx: &mut Cx<'_>) -> Result<Outcome<devices::read::ContactsReply>, CmdError> {
+        Ok(Outcome::answer(devices::read::contacts_measured(cx.doc, p.component, cx.look)?))
     }
 }
 
-impl JsonGeneric for MirrormoveParams {
+/// `mirrormove`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MirrormoveReply {
+    /// Whether the table moved.
+    pub changed: bool,
+    /// The device's placement word now (none: the project default).
+    pub mirror: Option<String>,
+    /// What happened, in words (none when nothing changed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+impl Reply for MirrormoveReply {}
+
+/// `mirrormove`: where a device's contact table goes.
+pub enum Mirrormove {}
+impl Request for Mirrormove {
     const ID: &'static str = "mirrormove";
+    type Params = MirrormoveParams;
+    type Reply = MirrormoveReply;
+}
+
+impl Generic for Mirrormove {
     const TITLE: &'static str = "Move Mirror Table";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let at = self.at.map(|a| a.0);
-        let m = plan_mirrormove(cx.doc, self.component, at, self.placement)?;
+    fn run(p: MirrormoveParams, cx: &mut Cx<'_>) -> Result<Outcome<MirrormoveReply>, CmdError> {
+        let at = p.at.map(|a| a.0);
+        let m = plan_mirrormove(cx.doc, p.component, at, p.placement)?;
         if m.ops.is_empty() {
-            return Ok(Outcome::answer(json!({"changed": false, "mirror": m.mirror})));
+            return Ok(Outcome::answer(MirrormoveReply { changed: false, mirror: m.mirror, message: None }));
         }
-        Ok(Outcome::edit("Move contact table", m.ops, json!({"changed": true, "mirror": m.mirror, "message": m.message})))
+        Ok(Outcome::edit("Move contact table", m.ops, MirrormoveReply { changed: true, mirror: m.mirror, message: Some(m.message) }))
     }
 }

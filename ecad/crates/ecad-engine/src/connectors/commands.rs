@@ -18,14 +18,14 @@ use std::collections::BTreeSet;
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
-use ecad_electrical::connectors::commands::{self as rules, ConnectorInput, Made, NamesInput, Pinlabel, PinlabelInput};
+use ecad_electrical::connectors::commands::{self as rules, ConnectorInput, NamesInput, Pinlabel, PinlabelInput};
 use ecad_model::{ConnectionPointId, PageId, Placement, Pt, WireId};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::commands::input::{JsonCommand, Typed};
-use crate::commands::{err, on_project, plain_style};
+use crate::commands::{err, in_project, on_project, plain_style};
 use ecad_electrical::commands::input::{Bounded, Point};
 use ecad_electrical::connectors::{self as cn, Names};
 use ecad_electrical::symbols::Starter;
@@ -161,13 +161,13 @@ impl JsonCommand for ConnectorParams {
 /// the next pin or `pin`, and on a wire it lands there. One transaction.
 pub(crate) fn place_half(
     s: &mut Session, params: &crate::devices::commands::PlaceParams, starter: &'static Starter, at: Pt, degrees: Degrees, mirror: bool,
-) -> cadcraft_engine::Result<Value> {
+) -> Result<ecad_electrical::devices::commands::place::PlacedHalf, CmdError> {
     let tag = params.tag.clone();
     let device = params.device.clone();
     let pin = params.pin.as_deref().map(|p| p.trim().to_string());
-    let side = starter.side().ok_or_else(|| err("That symbol is not a connector half."))?;
+    let side = starter.side().ok_or_else(|| CmdError::refused("That symbol is not a connector half."))?;
     let modes = params.modes()?;
-    let v = on_project(s, |p, pg, page| {
+    let placed = in_project(s, |p, pg, page| {
         let doc = p.ledger.document();
         let (device, new_tag) = ecad_electrical::devices::commands::place::connector_target(doc, side, device.as_deref(), tag.as_deref())?;
         let style = plain_style(p);
@@ -224,14 +224,6 @@ pub(crate) fn place_half(
         p.apply_edit(pg, "place", &label, ops)?;
         p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(starter.key), device: c });
         let doc = p.ledger.document();
-        let made = Made {
-            component: c,
-            tag: tag_text.clone(),
-            new,
-            shown: shown.clone(),
-            splits: land.iter().map(|l| (l.route, l.new)).collect(),
-            ops: Vec::new(),
-        };
         let names: Vec<String> = shown.iter().filter_map(|x| cn::pin_name(doc, x.connection_point)).collect();
         let message = format!(
             "Placed {}.",
@@ -241,18 +233,34 @@ pub(crate) fn place_half(
                 names.join(" and ")
             }
         );
-        let mut v = rules::result_json(doc, &made, &message);
-        v["symbol"] = json!(starter.key);
-        v["joined"] = json!(!new);
-        v["representation"] = json!(rep.hex());
-        v["definition"] = json!(def.hex());
-        crate::symbols::draw::finish_place(p, pg, c, !new, &proposed, &mut v);
-        Ok(v)
+        let connection_points = shown
+            .iter()
+            .map(|x| ecad_electrical::devices::commands::place::HalfPoint {
+                connection_point: x.connection_point,
+                side: x.side,
+                key: x.side.key(),
+                label: x.name.clone(),
+                pin: x.name.clone(),
+                name: cn::pin_name(doc, x.connection_point).unwrap_or_else(|| format!("{tag_text}:{}", x.name)),
+            })
+            .collect();
+        let split = land.iter().map(|l| ecad_electrical::devices::commands::place::Split { route: l.route, new: l.new }).collect();
+        let proposed = crate::symbols::draw::finish_place(p, pg, c, !new, &proposed);
+        Ok(ecad_electrical::devices::commands::place::PlacedHalf {
+            component: c,
+            tag: tag_text,
+            joined: !new,
+            representation: rep,
+            definition: def,
+            symbol: starter.key.to_string(),
+            connection_points,
+            split,
+            message,
+            proposed,
+        })
     })?;
-    if let Some(m) = v.get("message").and_then(Value::as_str) {
-        s.echo(m.to_string());
-    }
-    Ok(v)
+    s.echo(placed.message.clone());
+    Ok(placed)
 }
 
 // ---------------------------------------------------------------- pinlabel

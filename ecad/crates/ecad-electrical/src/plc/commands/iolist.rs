@@ -1,73 +1,243 @@
-//! `iolist`: the I/O list rows, read only. The rows are
-//! [`crate::plc::iolist`]; the command is generic ([`crate::commands::run`]).
+//! `iolist`: the I/O list rows, read only. The rows are [`crate::plc::iolist`]; the command is generic
+//! ([`crate::commands::run`]), one definition ([`Iolist`]).
 
+use ecad_model::{ChannelRole, DeviceId};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
 
-use crate::commands::run::{Access, Cx, JsonGeneric, Outcome, Pages};
+use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
+use crate::plc::ChannelState;
 use crate::plc::iolist::*;
 use crate::plc::rack::{RackRef, card_named, rack_named};
-
-/// A channel's state in the I/O list.
-#[derive(Deserialize, JsonSchema, Clone, Copy)]
-#[serde(rename_all = "lowercase")]
-enum StateParam {
-    /// In use.
-    Used,
-    /// Named but not wired.
-    Reserved,
-    /// Free.
-    Spare,
-}
-
-impl StateParam {
-    fn word(self) -> &'static str {
-        match self {
-            StateParam::Used => "used",
-            StateParam::Reserved => "reserved",
-            StateParam::Spare => "spare",
-        }
-    }
-}
+use crate::plc::signals::TestState;
 
 /// One row per channel of every PLC card, drawn or not. Read only.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IolistParams {
     /// Only the cards of this rack: an ID or a tag.
-    #[serde(default)]
-    rack: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rack: Option<String>,
     /// Only this card: an ID or a tag.
-    #[serde(default)]
-    card: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<String>,
     /// Only rows in this state.
-    #[serde(default)]
-    state: Option<StateParam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<ChannelState>,
     /// At most this many rows (default 200, at most 2000).
-    #[serde(default)]
-    limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
     /// The row index to start at (`next` of the previous page).
-    #[serde(default)]
-    after: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<u64>,
 }
 
-impl JsonGeneric for IolistParams {
+/// `iolist`'s answer: the cards shown and a page of their rows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct IolistReply {
+    /// The cards, in rack and slot order.
+    pub cards: Vec<IoCard>,
+    /// The rows of this page.
+    pub rows: Vec<IoRow>,
+    /// Every row that matches.
+    pub total: usize,
+    /// The `after` of the next page, when there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<usize>,
+}
+impl Reply for IolistReply {}
+
+/// A card of the I/O list.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct IoCard {
+    /// The card.
+    pub card: DeviceId,
+    /// Its tag.
+    pub tag: String,
+    /// Its I/O type's code.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// Its rack's tag.
+    pub rack: Option<String>,
+    /// Its slot.
+    pub slot: Option<u32>,
+    /// Its part number.
+    pub part_number: Option<String>,
+    /// Its maker.
+    pub maker: Option<String>,
+    /// How many channels it has.
+    pub channels: u32,
+    /// Channels used.
+    pub used: usize,
+    /// Channels reserved.
+    pub reserved: usize,
+    /// Channels spare.
+    pub spare: usize,
+    /// Its input bytes, first and last.
+    pub inputs: Option<[u32; 2]>,
+    /// Its output bytes, first and last.
+    pub outputs: Option<[u32; 2]>,
+}
+
+/// One channel's row.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct IoRow {
+    /// The card's rack's tag.
+    pub rack: Option<String>,
+    /// The card's slot.
+    pub slot: Option<u32>,
+    /// The card.
+    pub card: DeviceId,
+    /// The card's tag.
+    pub tag: String,
+    /// The card's I/O type's code.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// The channel number, as shown.
+    pub channel: u32,
+    /// The 0-based channel index.
+    pub index: u32,
+    /// Its address.
+    pub address: Option<String>,
+    /// Its output address, for a channel with both.
+    pub address_out: Option<String>,
+    /// Whether the address was typed, not worked out.
+    pub address_typed: bool,
+    /// Its pins.
+    pub pins: Vec<PinRow>,
+    /// Its description.
+    pub text: Option<String>,
+    /// Used, reserved or spare.
+    pub state: ChannelState,
+    /// Whether it is drawn.
+    pub drawn: bool,
+    /// Where it is drawn.
+    pub place: Option<String>,
+    /// What it is wired to.
+    pub targets: Vec<TargetRow>,
+    /// Its wire number.
+    pub wire: Option<String>,
+    /// The PLC tag (`tag` is the card's).
+    pub plc_tag: Option<String>,
+    /// The safe state shown (its own, or the card's default).
+    pub safe: Option<String>,
+    /// Whether `safe` is the card's default.
+    pub safe_default: bool,
+    /// What it drives: its targets, leaving out terminals and connector halves it passes through.
+    pub drives: Vec<TargetRow>,
+    /// Its test result (none: not tested yet).
+    pub test: Option<TestResult>,
+    /// The fields a command changes.
+    pub editable: Vec<EditableField>,
+}
+
+/// A channel's pin.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PinRow {
+    /// Its role.
+    pub role: ChannelRole,
+    /// The pin.
+    pub pin: String,
+}
+
+/// What a channel is wired to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TargetRow {
+    /// The device's tag.
+    pub device: String,
+    /// The connection point.
+    pub point: String,
+    /// Where it is drawn.
+    pub place: String,
+}
+
+/// A channel's test result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum TestResult {
+    /// Passed at a revision.
+    Passed {
+        /// The revision.
+        revision: String,
+    },
+    /// Passed, then something it depends on changed.
+    Retest,
+    /// The last result failed.
+    Failed,
+    /// Cannot run yet.
+    Blocked,
+}
+
+/// A field a command changes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct EditableField {
+    /// The row's field.
+    pub field: String,
+    /// The command.
+    pub command: String,
+}
+
+/// `iolist`: the I/O list.
+pub enum Iolist {}
+impl Request for Iolist {
     const ID: &'static str = "iolist";
+    type Params = IolistParams;
+    type Reply = IolistReply;
+}
+
+fn target(t: &Target) -> TargetRow {
+    TargetRow { device: t.device.clone(), point: t.point.clone(), place: t.place.clone() }
+}
+
+/// A row as `iolist` returns it.
+pub fn io_row(r: &Row) -> IoRow {
+    let test = match &r.test {
+        TestState::None => None,
+        TestState::Passed(revision) => Some(TestResult::Passed { revision: revision.clone() }),
+        TestState::Retest => Some(TestResult::Retest),
+        TestState::Failed => Some(TestResult::Failed),
+        TestState::Blocked => Some(TestResult::Blocked),
+    };
+    IoRow {
+        rack: r.rack.clone(),
+        slot: r.slot,
+        card: r.card,
+        tag: r.card_tag.clone(),
+        kind: r.ty.to_string(),
+        channel: r.channel,
+        index: r.index,
+        address: r.address.clone(),
+        address_out: r.address_out.clone(),
+        address_typed: r.typed,
+        pins: r.pins.iter().map(|(role, pin)| PinRow { role: *role, pin: pin.clone() }).collect(),
+        text: r.text.clone(),
+        state: r.state,
+        drawn: r.drawn,
+        place: r.place.clone(),
+        targets: r.targets.iter().map(target).collect(),
+        wire: r.wire.clone(),
+        plc_tag: r.tag.clone(),
+        safe: r.safe_shown().map(|(s, _)| s.to_string()),
+        safe_default: r.safe_shown().is_some_and(|(_, d)| d),
+        drives: crate::plc::signals::drives(&r.targets).0.into_iter().map(target).collect(),
+        test,
+        editable: EDITABLE.iter().map(|(f, c)| EditableField { field: (*f).to_string(), command: (*c).to_string() }).collect(),
+    }
+}
+
+impl Generic for Iolist {
     const TITLE: &'static str = "I/O List";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let state = self.state.map(StateParam::word);
-        let limit =
-            self.limit.map_or(crate::reports::DEFAULT_LIMIT, |n| usize::try_from(n).unwrap_or(usize::MAX)).clamp(1, crate::reports::MAX_LIMIT);
-        let after = self.after.map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
+    fn run(p: IolistParams, cx: &mut Cx<'_>) -> Result<Outcome<IolistReply>, CmdError> {
+        let limit = p.limit.map_or(crate::reports::DEFAULT_LIMIT, |n| usize::try_from(n).unwrap_or(usize::MAX)).clamp(1, crate::reports::MAX_LIMIT);
+        let after = p.after.map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
         let doc = cx.doc;
         let plc = &cx.derived.reports(doc).plc;
-        let only_rack = self.rack.as_deref().map(|t| rack_named(doc, t)).transpose()?;
-        let only_card = self.card.as_deref().map(|t| card_named(doc, t)).transpose()?;
+        let only_rack = p.rack.as_deref().map(|t| rack_named(doc, t)).transpose()?;
+        let only_card = p.card.as_deref().map(|t| card_named(doc, t)).transpose()?;
         let mut cards = Vec::new();
         let mut rows = Vec::new();
         let mut total = 0usize;
@@ -76,35 +246,32 @@ impl JsonGeneric for IolistParams {
                 continue;
             }
             let all = rows_of(doc, plc, card);
-            let (u, r, sp) = summary(&all);
+            let (used, reserved, spare) = summary(&all);
             let b = plc.blocks.get(&card.id);
-            let span = |x: Option<(u32, u32)>| x.map(|(s, n)| json!([s, s.saturating_add(n).saturating_sub(1)]));
-            cards.push(json!({
-                "card": card.id.hex(),
-                "tag": card.tag,
-                "type": card.ty.code(),
-                "rack": all.first().and_then(|x| x.rack.clone()),
-                "slot": card.slot,
-                "part_number": card.part_number,
-                "maker": card.maker,
-                "channels": card.channels,
-                "used": u,
-                "reserved": r,
-                "spare": sp,
-                "inputs": span(b.and_then(|b| b.input)),
-                "outputs": span(b.and_then(|b| b.output)),
-            }));
-            for row in all.iter().filter(|x| state.is_none_or(|s| x.state == s)) {
+            let span = |x: Option<(u32, u32)>| x.map(|(s, n)| [s, s.saturating_add(n).saturating_sub(1)]);
+            cards.push(IoCard {
+                card: card.id,
+                tag: card.tag.clone(),
+                kind: card.ty.code().to_string(),
+                rack: all.first().and_then(|x| x.rack.clone()),
+                slot: card.slot,
+                part_number: card.part_number.clone(),
+                maker: card.maker.clone(),
+                channels: card.channels,
+                used,
+                reserved,
+                spare,
+                inputs: span(b.and_then(|b| b.input)),
+                outputs: span(b.and_then(|b| b.output)),
+            });
+            for row in all.iter().filter(|x| p.state.is_none_or(|s| x.state == s)) {
                 if total >= after && rows.len() < limit {
-                    rows.push(row_json(row));
+                    rows.push(io_row(row));
                 }
                 total += 1;
             }
         }
-        let mut v = json!({"cards": cards, "rows": rows, "total": total});
-        if after.saturating_add(rows.len()) < total {
-            v["next"] = json!(after + rows.len());
-        }
-        Ok(Outcome::answer(v))
+        let next = (after.saturating_add(rows.len()) < total).then(|| after + rows.len());
+        Ok(Outcome::answer(IolistReply { cards, rows, total, next }))
     }
 }

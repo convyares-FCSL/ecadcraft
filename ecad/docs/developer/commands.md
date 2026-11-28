@@ -145,8 +145,9 @@ A reply is a pub struct or enum deriving `Serialize, Deserialize, JsonSchema`, w
 Document it and every field: the doc comments are what MCP's `describe_command` shows. IDs are their types
 (`WireId`, written as hex), a point is `Point` (`[x, y]`), a closed set of words is an enum, and a field that is
 sometimes left out is an `Option` with `skip_serializing_if = "Option::is_none"`. A reply that is one of several
-shapes is an enum, tagged by the field that tells them apart (`joinwires`: `#[serde(tag = "how")]`). Never build a
-reply with `json!`.
+shapes is an enum, tagged by the field that tells them apart: `how` for a command with several outcomes
+(`joinwires`, `cableslash`), `form` for one whose answer follows the form of its params (`cablecore` and
+`cableview`: `all` or `one`). Never build a reply with `json!`.
 
 ```rust
 /// What `potential` did.

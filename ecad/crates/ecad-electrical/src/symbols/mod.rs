@@ -74,7 +74,8 @@ pub enum Kind {
 }
 
 /// Which half of a connector a symbol draws.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
 pub enum Side {
     /// The socket half (female contacts): side key `.s`.
     Socket,

@@ -1,12 +1,13 @@
-//! The reads of the terminal strips: `stripplan` and `cablecores`. Both are
-//! generic ([`crate::commands::run`]): they read the report models and record nothing.
+//! The reads of the terminal strips: `stripplan` and `cablecores`. Both are generic ([`crate::commands::run`]),
+//! one definition each ([`Stripplan`], [`Cablecores`]): they read the report models, answer with the plan types
+//! ([`super::plan`]) and record nothing.
 
 use ecad_model::{CableId, DeviceId, Noun, WireId};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
-use crate::commands::run::{Access, Cx, JsonGeneric, Outcome, Pages};
+use super::plan::{self, CablecoresReply, CoreRow, CoreState, StripplanReply};
+use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Request};
 use crate::error::CmdError;
 use crate::terminal_strips::commands::terminal_strips as rules;
 use crate::terminal_strips::strip_model::StripData;
@@ -14,119 +15,113 @@ use crate::terminal_strips::strip_model::StripData;
 /// Every strip's terminal blocks, drawn and spare, in tag order, paged by rows: `after` rows are skipped and at
 /// most `limit` returned; a strip split across pages carries `first_row`, `total` counts the rows and `next` is
 /// the next `after`. Read only.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StripplanParams {
     /// Only this strip.
-    #[serde(default)]
-    strip: Option<DeviceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<DeviceId>,
     /// At most this many rows (500, at most 5000).
-    #[serde(default)]
-    limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
     /// Skip this many rows (the `next` of the last call).
-    #[serde(default)]
-    after: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<u64>,
     /// Gap rows, markers and jumper bars (default true).
-    #[serde(default)]
-    accessories: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accessories: Option<bool>,
 }
 
-impl JsonGeneric for StripplanParams {
+/// `stripplan`: the terminal plan.
+pub enum Stripplan {}
+impl Request for Stripplan {
     const ID: &'static str = "stripplan";
+    type Params = StripplanParams;
+    type Reply = StripplanReply;
+}
+
+impl Generic for Stripplan {
     const TITLE: &'static str = "Terminal Plan";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let limit =
-            self.limit.map_or(crate::reports::DEFAULT_LIMIT, |n| usize::try_from(n).unwrap_or(usize::MAX)).clamp(1, crate::reports::MAX_LIMIT);
-        let after = self.after.map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
-        let accessories = self.accessories.unwrap_or(true);
+    fn run(p: StripplanParams, cx: &mut Cx<'_>) -> Result<Outcome<StripplanReply>, CmdError> {
+        let limit = p.limit.map_or(crate::reports::DEFAULT_LIMIT, |n| usize::try_from(n).unwrap_or(usize::MAX)).clamp(1, crate::reports::MAX_LIMIT);
+        let after = p.after.map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
+        let accessories = p.accessories.unwrap_or(true);
         let doc = cx.doc;
         let style = doc.settings().reference_style();
         let o = cx.derived.reports(doc);
-        let shown: Vec<&StripData> = match self.strip {
+        let shown: Vec<&StripData> = match p.strip {
             Some(c) => vec![o.strips.get(c).ok_or(CmdError::NotFound(Noun::TerminalStrip))?],
             None => o.sorted_strips(),
         };
         let lens: Vec<usize> = shown.iter().map(|d| if accessories { d.rows.len() + d.acc.gap_rows() } else { d.rows.len() }).collect();
         let page = rules::plan_page(&lens, after, limit);
-        let out: Vec<Value> =
-            page.parts.iter().filter_map(|(i, first, end)| shown.get(*i).map(|d| rules::strip_json(d, style, *first, *end, accessories))).collect();
-        let mut v = json!({"strips": out, "total": page.total, "fields": rules::plan_fields_json()});
-        if let Some(n) = page.next {
-            v["next"] = json!(n);
-        }
-        Ok(Outcome::answer(v))
+        let strips =
+            page.parts.iter().filter_map(|(i, first, end)| shown.get(*i).map(|d| plan::strip_plan(d, style, *first, *end, accessories))).collect();
+        Ok(Outcome::answer(StripplanReply { strips, total: page.total, fields: plan::plan_fields(), next: page.next }))
     }
 }
 
 /// A cable's offered cores: used, spare and over. Read only.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CablecoresParams {
     /// The cable.
-    cable: CableId,
+    pub cable: CableId,
 }
 
-impl JsonGeneric for CablecoresParams {
+/// `cablecores`: a cable's cores.
+pub enum Cablecores {}
+impl Request for Cablecores {
     const ID: &'static str = "cablecores";
+    type Params = CablecoresParams;
+    type Reply = CablecoresReply;
+}
+
+impl Generic for Cablecores {
     const TITLE: &'static str = "Cable Cores";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let k = self.cable;
+    fn run(p: CablecoresParams, cx: &mut Cx<'_>) -> Result<Outcome<CablecoresReply>, CmdError> {
+        let k = p.cable;
         let doc = cx.doc;
         let o = cx.derived.reports(doc);
         let row = o.cable_row(k).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
-        let wire = |w: WireId| o.wire(w).cloned();
         let style = doc.settings().reference_style();
-        let o_chain = |i: usize| o.chain_ends(&row, i, style);
         let count = &row.count;
-        let member_json = |i: usize, label: Option<String>, state: &str| {
-            let w = row.members.get(i).copied();
-            let r = w.and_then(wire);
-            let mut o = serde_json::Map::new();
-            rules::put(&mut o, "label", label);
-            o.insert("state".into(), json!(state));
-            rules::put(&mut o, "conductor", w.map(|w| w.hex()));
-            rules::put(&mut o, "wire", r.as_ref().and_then(|r| r.wire_number.clone()));
+        let member = |i: usize, label: Option<String>, state: CoreState| {
+            let w: Option<WireId> = row.members.get(i).copied();
+            let wire = w.and_then(|w| o.wire(w)).and_then(|r| r.wire_number.clone());
             // A core is a chain of members through continuations, From to To.
-            let (from, to) = o_chain(i);
-            rules::put(&mut o, "from", from);
-            rules::put(&mut o, "to", to);
-            Value::Object(o)
+            let (from, to) = o.chain_ends(&row, i, style);
+            CoreRow { label, state, conductor: w, wire, from, to }
         };
         // The rows are the cable's core chains, each with its stored label.
         let stored = |i: usize| row.member_cores.get(i).cloned().flatten();
-        let mut cores = Vec::new();
-        match &count.offer {
-            Some(offer) => {
-                for label in offer {
-                    match count.matched.iter().position(|m| m.as_deref() == Some(label.as_str())) {
-                        Some(i) => cores.push(member_json(i, Some(label.clone()), "used")),
-                        // A spare core has no ends.
-                        None => cores.push(json!({"label": label, "state": "spare"})),
-                    }
-                }
-            }
-            None => {
-                for i in 0..row.members.len() {
-                    cores.push(member_json(i, stored(i), "used"));
-                }
-            }
-        }
-        let over: Vec<Value> = count.over.iter().map(|i| member_json(*i, stored(*i), "over")).collect();
-        let mut v = serde_json::Map::new();
-        v.insert("cable".into(), json!(k.hex()));
-        rules::put(&mut v, "tag", row.tag.as_ref());
-        rules::put(&mut v, "offer", count.offer_text.as_ref());
-        rules::put(&mut v, "source", count.source.map(|s| s.word()));
-        v.insert("used".into(), json!(count.used()));
-        rules::put(&mut v, "spare", count.offer.as_ref().map(|_| count.spare.clone()));
-        v.insert("cores".into(), Value::Array(cores));
-        v.insert("over".into(), Value::Array(over));
-        Ok(Outcome::answer(Value::Object(v)))
+        let cores = match &count.offer {
+            Some(offer) => offer
+                .iter()
+                .map(|label| match count.matched.iter().position(|m| m.as_deref() == Some(label.as_str())) {
+                    Some(i) => member(i, Some(label.clone()), CoreState::Used),
+                    // A spare core has no ends.
+                    None => CoreRow { label: Some(label.clone()), state: CoreState::Spare, conductor: None, wire: None, from: None, to: None },
+                })
+                .collect(),
+            None => (0..row.members.len()).map(|i| member(i, stored(i), CoreState::Used)).collect(),
+        };
+        let over = count.over.iter().map(|i| member(*i, stored(*i), CoreState::Over)).collect();
+        Ok(Outcome::answer(CablecoresReply {
+            cable: k,
+            tag: row.tag.clone(),
+            offer: count.offer_text.clone(),
+            source: count.source,
+            used: count.used(),
+            spare: count.offer.as_ref().map(|_| count.spare.clone()),
+            cores,
+            over,
+        }))
     }
 }

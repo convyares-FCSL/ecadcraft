@@ -1,175 +1,204 @@
-//! The JSON forms of the commands `place` (every form), `symbols` and
-//! `devices` (read only), `deviceprops`, `devicedelete`, `ecaddelete` and `tagsettings`; and
-//! `convertcomponent` and `addconnectionpoint`, which make a device from plain drawing.
+//! The commands `place` (every form), and [`Convertcomponent`] and [`AddConnectionPoint`], which make
+//! a device from plain drawing. `symbols`, `devices`, `deviceprops`, `devicedelete`, `ecaddelete` and
+//! `tagsettings` are generic commands ([`ecad_electrical::devices::commands::devices`]).
 //!
-//! The interactive forms ([`crate::devices::interact`]) commit through exactly these. `place` is a thin shim:
-//! [`PlaceParams`] reads the JSON, the rules in [`ecad_electrical::devices::commands::place`] say
-//! which device a symbol joins, each form's planner builds the ops, and the shim commits and
-//! answers in JSON.
+//! The interactive forms ([`crate::devices::interact`]) commit through exactly these. In [`Place`],
+//! the rules in [`ecad_electrical::devices::commands::place`] say which device a symbol joins, each
+//! form's planner builds the ops, and the form commits and answers its part of
+//! [`PlaceReply`].
 
 use ecad_model::geometry::units::{Degrees, Radians};
 use std::collections::BTreeMap;
 
+use cadcraft_engine::Session;
 use cadcraft_engine::doc::Handle;
-use cadcraft_engine::{EngineError, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::devices::commands::devices as device_rules;
 use ecad_electrical::devices::commands::place as rules;
+use ecad_electrical::devices::commands::place::{PlaceReply, PlacedDefinition, PlacedPoint, PlacedSymbol, Split};
 use ecad_electrical::symbols::proposals::Mode;
 use ecad_model::{
     Color, ConnectionPoint, ConnectionPointId, DefinitionId, Device, DeviceId, Form, Item, ItemId, ItemKind, Op, Placement, Representation,
     RepresentationId, Style, Subject, SymbolInstance,
 };
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::cables::views;
-use crate::commands::input::{JsonCommand, Typed};
-use crate::commands::{MAX_HANDLES, on_project, plain_style};
+use crate::commands::input::{Command, Typed};
+use crate::commands::{MAX_HANDLES, in_project, plain_style};
 use crate::project::{Mapped, Project};
 use ecad_electrical::commands::input::{Bounded, Point, TextOrNumber, nullable};
-
-fn err(m: impl Into<String>) -> EngineError {
-    EngineError::Other(m.into())
-}
+use ecad_electrical::commands::run::{Reply, Request};
 
 fn style(p: &Project) -> Style {
     Style { layer: p.default_layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 }
 }
 
 /// The commands of this module with a typed input.
-pub(crate) const TYPED: &[Typed] = &[
-    Typed::json::<PlaceParams>("place"),
-    Typed::json::<ConvertcomponentParams>("convertcomponent"),
-    Typed::json::<AddConnectionPointParams>("addconnectionpoint"),
-];
+pub(crate) const TYPED: &[Typed] = &[Typed::of::<Place>(), Typed::of::<Convertcomponent>(), Typed::of::<AddConnectionPoint>()];
 
 /// Places a starter symbol (`symbol`, see `symbols`) as a new device or as another symbol of one (`device`; `tag`
 /// names a new device or adds to the device that has it); also a continuation, a terminal level, a
 /// connector half or pin, a PLC channel or card, or a project symbol. Without `symbol`, `device` and `tag`, it
 /// places `definition`. `function` and `location` say what happens to the proposals.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct PlaceParams {
+pub struct PlaceParams {
     /// Where the symbol goes, [x, y].
-    pub(crate) at: Point,
+    pub at: Point,
     /// The rotation in degrees.
-    #[serde(default)]
-    pub(crate) rotation: Option<Degrees>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<Degrees>,
     /// Mirrored.
-    #[serde(default)]
-    pub(crate) mirror: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirror: Option<bool>,
     /// A starter symbol's key (see `symbols`), or a project symbol's.
-    #[serde(default)]
-    pub(crate) symbol: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<String>,
     /// Without `symbol`: the definition to place (default: the built-in Two-point coil, A1 and A2).
-    #[serde(default)]
-    pub(crate) definition: Option<DefinitionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<DefinitionId>,
     /// The device to add the symbol to, as a hex id (a connector: its id or tag).
-    #[serde(default)]
-    pub(crate) device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
     /// A new device's tag, or the device that has that tag.
-    #[serde(default)]
-    pub(crate) tag: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
     /// A continuation's name: the potential or signal it carries.
-    #[serde(default)]
-    pub(crate) name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// A continuation's caption.
-    #[serde(default)]
-    pub(crate) caption: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
     /// A terminal level: the strip position it goes at.
-    #[serde(default)]
-    pub(crate) position: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<String>,
     /// A connector pin: its name (default the next free pin).
-    #[serde(default)]
-    pub(crate) pin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
     /// A PLC channel: its number (default the next free channel).
-    #[serde(default)]
-    pub(crate) channel: Option<TextOrNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<TextOrNumber>,
     /// A PLC card: its rack, an id or a tag (null: no rack; absent: the last card's, else the only
     /// one).
-    #[serde(default, deserialize_with = "nullable")]
-    pub(crate) rack: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub rack: Option<Option<String>>,
     /// A PLC card: its slot (default the next free one).
-    #[serde(default)]
-    pub(crate) slot: Option<TextOrNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<TextOrNumber>,
     /// The function proposal: propose (the default), move, keep, or a code.
-    #[serde(default)]
-    pub(crate) function: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function: Option<String>,
     /// The location proposal: propose (the default), move, keep, half, or a code.
-    #[serde(default)]
-    pub(crate) location: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
 }
 
 impl PlaceParams {
+    /// A place at `at` with nothing else said: the built-in coil.
+    pub fn at(at: ecad_model::Pt) -> PlaceParams {
+        PlaceParams {
+            at: Point(at),
+            rotation: None,
+            mirror: None,
+            symbol: None,
+            definition: None,
+            device: None,
+            tag: None,
+            name: None,
+            caption: None,
+            position: None,
+            pin: None,
+            channel: None,
+            rack: None,
+            slot: None,
+            function: None,
+            location: None,
+        }
+    }
+
     /// The proposal modes `function` and `location` name.
     ///
     /// # Errors
     /// An empty word.
-    pub(crate) fn modes(&self) -> Result<[Mode; 2], EngineError> {
-        Mode::both(self.function.as_deref(), self.location.as_deref()).map_err(|e| err(e.to_string()))
+    pub(crate) fn modes(&self) -> Result<[Mode; 2], CmdError> {
+        Mode::both(self.function.as_deref(), self.location.as_deref())
     }
 
     /// `device` read as a hex ID.
     ///
     /// # Errors
     /// Text that is not one.
-    pub(crate) fn device_id(&self) -> Result<Option<DeviceId>, EngineError> {
-        rules::device_id(self.device.as_deref()).map_err(|e| err(e.to_string()))
+    pub(crate) fn device_id(&self) -> Result<Option<DeviceId>, CmdError> {
+        rules::device_id(self.device.as_deref())
     }
 }
 
-impl JsonCommand for PlaceParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
+/// `place`: a symbol in any of its forms.
+pub enum Place {}
+impl Request for Place {
+    const ID: &'static str = "place";
+    type Params = PlaceParams;
+    type Reply = PlaceReply;
+}
+
+impl Command for Place {
+    fn run(params: PlaceParams, s: &mut Session) -> Result<PlaceReply, CmdError> {
         // A starter symbol, as a new device or another symbol of one.
-        if self.symbol.is_some() || self.device.is_some() || self.tag.is_some() {
-            return place_symbol(s, self);
+        if params.symbol.is_some() || params.device.is_some() || params.tag.is_some() {
+            return place_symbol(s, params);
         }
-        place_definition(s, self)
+        place_definition(s, params)
     }
 }
 
 /// `place {at, rotation?, mirror?, symbol, device?, tag?}`.
-fn place_symbol(s: &mut Session, params: PlaceParams) -> cadcraft_engine::Result<Value> {
+fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdError> {
     if params.definition.is_some() && params.symbol.is_some() {
-        return Err(err("`symbol` and `definition` are mutually exclusive"));
+        return Err(CmdError::refused("`symbol` and `definition` are mutually exclusive"));
     }
-    let key = params.symbol.clone().ok_or_else(|| err("`symbol` (a starter symbol key, see `symbols`) is required with `device` or `tag`"))?;
+    let key = params
+        .symbol
+        .clone()
+        .ok_or_else(|| CmdError::refused("`symbol` (a starter symbol key, see `symbols`) is required with `device` or `tag`"))?;
     // A project symbol's key places its newest version.
     let starter = match ecad_electrical::devices::json::starter(&key) {
         Ok(st) => st,
-        Err(e) => return crate::symbols::commands::place_project_key(s, &params, &key)?.ok_or_else(|| err(e)),
+        Err(e) => {
+            return crate::symbols::commands::place_project_key(s, &params, &key)?.map(|x| PlaceReply::ProjectSymbol(Box::new(x))).ok_or(e);
+        }
     };
     let at = params.at.0;
     if !(at.is_finite() && at.x.abs() <= ecad_electrical::commands::input::MAX_COORD && at.y.abs() <= ecad_electrical::commands::input::MAX_COORD) {
-        return Err(err(ecad_electrical::commands::input::OUT_OF_RANGE));
+        return Err(CmdError::refused(ecad_electrical::commands::input::OUT_OF_RANGE));
     }
     let degrees = params.rotation.unwrap_or_default();
     let mirror = params.mirror.unwrap_or(false);
     // A continuation is a tagless component of its own.
     if starter.kind == ecad_electrical::symbols::Kind::Tagless {
-        return crate::wires::commands::place_tagless(s, &params, starter, at, degrees, mirror);
+        return Ok(PlaceReply::Continuation(Box::new(crate::wires::commands::place_tagless(s, &params, starter, at, degrees, mirror)?)));
     }
     // A level, a whole terminal, a disconnect or fuse terminal joins a strip as a position.
     if ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(starter.key) {
-        return crate::terminal_strips::commands::place_level(s, &params, starter, at, degrees, mirror);
+        return Ok(PlaceReply::Level(Box::new(crate::terminal_strips::commands::place_level(s, &params, starter, at, degrees, mirror)?)));
     }
     // A channel symbol joins a card as a channel.
     if ecad_electrical::plc::channels::cell_type(starter).is_some() {
-        return crate::plc::commands::channels::place_channel(s, &params, starter, at, degrees, mirror);
+        return Ok(PlaceReply::Channel(Box::new(crate::plc::commands::channels::place_channel(s, &params, starter, at, degrees, mirror)?)));
     }
     // A connector half or pin makes or joins a connector.
     if let ecad_electrical::symbols::Kind::ConnectorHalf { .. } = starter.kind {
-        return crate::connectors::commands::place_half(s, &params, starter, at, degrees, mirror);
+        return Ok(PlaceReply::Half(Box::new(crate::connectors::commands::place_half(s, &params, starter, at, degrees, mirror)?)));
     }
     let device = params.device_id()?;
-    rules::one_of(device.is_some(), params.tag.is_some(), "device").map_err(|e| err(e.to_string()))?;
+    rules::one_of(device.is_some(), params.tag.is_some(), "device")?;
     let modes = params.modes()?;
     let tag = params.tag.clone();
     let rack = params.rack.clone();
     let slot = params.slot.as_ref().map(TextOrNumber::text);
-    on_project(s, |p, pg, page| {
+    let placed = in_project(s, |p, pg, page| {
         let doc = p.ledger.document();
         let target = rules::device_target(doc, device, tag.as_deref())?;
         // A terminal clicked on a wire lands on it, splitting it.
@@ -217,53 +246,63 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> cadcraft_engine::Result
         p.apply_edit(pg, "place", &label, plan.ops.clone())?;
         p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(starter.key), device: plan.component });
         let doc = p.ledger.document();
-        let landed = land.map(|(t, l)| ecad_electrical::connectors::land_result(doc, t, &l));
         if let (true, ecad_electrical::symbols::Kind::Contact { make }) = (plan.joined, starter.kind) {
             let labels: Vec<String> = plan.connection_points.iter().map(|(_, l, _)| l.clone()).collect();
             if let Some(line) = ecad_electrical::references::devices::table::over_line(doc, plan.component, &labels, make) {
                 pg.echo(line);
             }
         }
-        let mut v = json!({
-            "component": plan.component.hex(),
-            "representation": plan.representation.hex(),
-            "item": plan.item.hex(),
-            "definition": plan.definition.hex(),
-            "symbol": starter.key,
-            "tag": plan.tag,
-            "joined": plan.joined,
-            "offer_slot": offer_slot,
-            "pages": ecad_electrical::devices::tags::page_numbers(doc, plan.component),
-            "connection_points": plan.connection_points.iter().map(|(k, l, t)| json!({"key": k, "label": l, "connection_point": t.hex()})).collect::<Vec<_>>(),
-        });
-        crate::symbols::draw::finish_place(p, pg, plan.component, plan.joined, &proposed, &mut v);
+        let pages = ecad_electrical::devices::tags::page_numbers(doc, plan.component);
+        let connection_points = plan
+            .connection_points
+            .iter()
+            .map(|(k, l, t)| PlacedPoint { key: Some(k.clone()), label: Some(l.clone()), connection_point: *t })
+            .collect();
+        let proposed = crate::symbols::draw::finish_place(p, pg, plan.component, plan.joined, &proposed);
         let doc = p.ledger.document();
+        let mut placed = PlacedSymbol {
+            component: plan.component,
+            representation: plan.representation,
+            item: plan.item,
+            definition: plan.definition,
+            symbol: starter.key.to_string(),
+            tag: plan.tag.clone(),
+            joined: plan.joined,
+            offer_slot,
+            pages,
+            connection_points,
+            rack: None,
+            slot: None,
+            split: None,
+            message: None,
+            proposed,
+        };
         if let Some((t, (r, slot))) = card_slot {
             let message = format!("Placed {} ({}) in {} slot {slot}.", plan.tag, t.noun(), ecad_electrical::devices::tags::tag_words(doc, r));
-            v["rack"] = json!(r.hex());
-            v["slot"] = json!(slot);
-            v["message"] = json!(message);
-            pg.echo(message);
+            placed.rack = Some(r);
+            placed.slot = Some(slot);
+            placed.message = Some(message);
         }
-        if let Some((fields, message)) = landed {
-            if let (Some(o), Some(f)) = (v.as_object_mut(), fields.as_object()) {
-                o.extend(f.clone());
-            }
-            v["message"] = json!(message);
-            pg.echo(message);
+        if let Some((t, l)) = land {
+            placed.split = Some(Split { route: l.route, new: l.new });
+            placed.message = Some(ecad_electrical::connectors::land_result(doc, t, &l).1);
         }
-        Ok(v)
-    })
+        Ok(placed)
+    })?;
+    if let Some(m) = &placed.message {
+        s.echo(m.clone());
+    }
+    Ok(PlaceReply::Symbol(Box::new(placed)))
 }
 
 /// `place {at, rotation?, mirror?, definition?}` without a starter symbol: the definition, or the
 /// built-in coil.
-fn place_definition(s: &mut Session, params: PlaceParams) -> cadcraft_engine::Result<Value> {
+fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdError> {
     let at = params.at.0;
     let degrees = params.rotation.unwrap_or_default();
     let mirror = params.mirror.unwrap_or(false);
     let wanted = params.definition;
-    on_project(s, |p, pg, page| {
+    in_project(s, |p, pg, page| {
         let doc = p.ledger.document();
         let coil = ecad_electrical::symbols::builtin::builtin_coil()?;
         let mut ops = Vec::new();
@@ -293,7 +332,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> cadcraft_engine::Re
                     protective_earth: ecad_electrical::symbols::seeds_pe(&def, &td.key),
                 },
             });
-            connection_points.push(json!({"key": td.key, "connection_point": t.hex()}));
+            connection_points.push(PlacedPoint { key: Some(td.key.clone()), label: td.label.clone(), connection_point: t });
         }
         let placement = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
         ops.push(Op::AddItem {
@@ -312,33 +351,51 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> cadcraft_engine::Re
             },
         });
         p.apply_edit(pg, "place", "Place symbol", ops)?;
-        Ok(json!({"component": c.hex(), "item": item.hex(), "definition": def_id.hex(), "connection_points": connection_points}))
+        Ok(PlaceReply::Definition(Box::new(PlacedDefinition { component: c, item, definition: def_id, connection_points })))
     })
 }
 
 // ---------------------------------------------------------------- devices made from plain drawing
 
 /// Plain geometry (default: the selection) becomes one new component, drawn.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ConvertcomponentParams {
+pub struct ConvertcomponentParams {
     /// The geometry, as hex handles (default: the selection).
-    #[serde(default)]
-    handles: Option<Bounded<String, 0, MAX_HANDLES>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handles: Option<Bounded<String, 0, MAX_HANDLES>>,
 }
 
-impl JsonCommand for ConvertcomponentParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
+/// `convertcomponent`'s answer: the new device and its symbol.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ConvertcomponentReply {
+    /// The new device.
+    pub component: DeviceId,
+    /// Its symbol.
+    pub representation: RepresentationId,
+}
+impl Reply for ConvertcomponentReply {}
+
+/// `convertcomponent`: plain geometry becomes a device.
+pub enum Convertcomponent {}
+impl Request for Convertcomponent {
+    const ID: &'static str = "convertcomponent";
+    type Params = ConvertcomponentParams;
+    type Reply = ConvertcomponentReply;
+}
+
+impl Command for Convertcomponent {
+    fn run(params: ConvertcomponentParams, s: &mut Session) -> Result<ConvertcomponentReply, CmdError> {
         // Every entry must be a valid hex handle: a typo is an error, never a smaller set.
-        let hs: Vec<Handle> = match self.handles {
+        let hs: Vec<Handle> = match params.handles {
             None => s.selection(),
             Some(b) => {
                 b.0.iter()
-                    .map(|h| Handle::parse_hex(h).ok_or_else(|| err(format!("`{}` is not a valid handle", json!(h)))))
+                    .map(|h| Handle::parse_hex(h).ok_or_else(|| CmdError::refused(format!("`{}` is not a valid handle", json!(h)))))
                     .collect::<Result<_, _>>()?
             }
         };
-        on_project(s, |p, pg, page| {
+        in_project(s, |p, pg, page| {
             let map = &p.pages.get(&page).ok_or(CmdError::refused(PAGE_VIEW_NOT_FOUND))?.map;
             let mut items = Vec::new();
             // Computed parts of a traditional-view cable are left out of a selection with other
@@ -361,29 +418,45 @@ impl JsonCommand for ConvertcomponentParams {
             }
             let done = device_rules::plan_convert(&mut p.ids, page, items);
             p.apply_edit(pg, "convertcomponent", "Convert to component", done.ops)?;
-            Ok(json!({"component": done.component.hex(), "representation": done.representation.hex()}))
+            Ok(ConvertcomponentReply { component: done.component, representation: done.representation })
         })
     }
 }
 
 /// A connection point on a drawn component.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct AddConnectionPointParams {
+pub struct AddConnectionPointParams {
     /// An item of the component, as a hex handle.
-    handle: String,
+    pub handle: String,
     /// Where the connection point is, [x, y].
-    at: Point,
+    pub at: Point,
     /// Its label.
-    #[serde(default)]
-    label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
-impl JsonCommand for AddConnectionPointParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let h = Handle::parse_hex(&self.handle).ok_or_else(|| err(format!("`{}` is not a valid handle", json!(self.handle))))?;
-        let (at, label) = (self.at.0, self.label);
-        on_project(s, |p, pg, page| {
+/// `addconnectionpoint`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AddConnectionPointReply {
+    /// The new connection point.
+    pub connection_point: ConnectionPointId,
+}
+impl Reply for AddConnectionPointReply {}
+
+/// `addconnectionpoint`: a connection point on a drawn device.
+pub enum AddConnectionPoint {}
+impl Request for AddConnectionPoint {
+    const ID: &'static str = "addconnectionpoint";
+    type Params = AddConnectionPointParams;
+    type Reply = AddConnectionPointReply;
+}
+
+impl Command for AddConnectionPoint {
+    fn run(params: AddConnectionPointParams, s: &mut Session) -> Result<AddConnectionPointReply, CmdError> {
+        let h = Handle::parse_hex(&params.handle).ok_or_else(|| CmdError::refused(format!("`{}` is not a valid handle", json!(params.handle))))?;
+        let (at, label) = (params.at.0, params.label);
+        in_project(s, |p, pg, page| {
             let map = &p.pages.get(&page).ok_or(CmdError::refused(PAGE_VIEW_NOT_FOUND))?.map;
             let item = match map.get(h) {
                 Some(Mapped::Item(item)) => item,
@@ -392,7 +465,7 @@ impl JsonCommand for AddConnectionPointParams {
             };
             let (t, ops) = device_rules::plan_addconnectionpoint(p.ledger.document(), &mut p.ids, item, at, label)?;
             p.apply_edit(pg, "addconnectionpoint", "Add connection point", ops)?;
-            Ok(json!({"connection_point": t.hex()}))
+            Ok(AddConnectionPointReply { connection_point: t })
         })
     }
 }

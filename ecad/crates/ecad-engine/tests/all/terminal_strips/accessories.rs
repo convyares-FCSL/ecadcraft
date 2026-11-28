@@ -113,7 +113,9 @@ fn placed_accessories_in_the_plan_and_on_the_bom() {
     assert!(kinds(&plan).iter().all(|k| !k.contains('@')), "A: no gap rows: {plan}");
     assert!(f.bom().is_empty(), "A: no accessory rows");
     let off = f.h.run("stripplan", json!({"strip": f.strip.hex(), "accessories": false})).unwrap();
-    assert!(off["strips"][0]["rows"][0].get("kind").is_none(), "028's rows exactly");
+    let row = &off["strips"][0]["rows"][0];
+    assert_eq!(row["kind"], json!("terminal_block"), "without accessories, only terminal block rows: {row}");
+    assert!(row.get("marker").is_none() && row.get("jumper_bars").is_none(), "no accessory fields: {row}");
     // B
     let head = f.h.head();
     f.acc(json!({"at": "start", "items": ["end_stop"]}));

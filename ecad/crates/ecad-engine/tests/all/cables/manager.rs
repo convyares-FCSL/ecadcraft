@@ -192,7 +192,7 @@ fn slashing_onto_a_cable_not_drawn_assigns_its_cores_in_order() {
     let ws = wires(&mut h, 3);
     let k = new_cable(&mut h, json!({"cores": "4G"}));
     let r = slash(&mut h, Some(k)).unwrap();
-    assert_eq!(r["assigned"], json!(true), "{r}");
+    assert_eq!(r["how"], json!("assigned"), "{r}");
     let (label, _) = last_tx(&mut h);
     assert_eq!(label, "Cable slash");
     let doc = h.doc();

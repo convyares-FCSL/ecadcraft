@@ -61,7 +61,10 @@ projectprops {"contact_mirror": "off"}
 ```
 
 `mirror` takes `auto`, `below`, `right`, `off` or `at dx,dy` (millimetres from the head; `null` follows
-the project). `contacts` and `references` only read.
+the project). `contacts` and `references` only read. What each answers is its reply in `describe_command`:
+a `references` row says what it is in `kind` (`cable`, `contact`, `mirror`, `half`, `pin` or
+`continuation`); `contacts` says whose placement the table follows in `placement_from` (`device` or
+`project`).
 
 ## Cables across pages
 
