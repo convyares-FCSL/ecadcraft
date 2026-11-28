@@ -227,3 +227,27 @@ fn every_refused_release_leaves_the_file_and_the_folder_untouched() {
     assert!(v["folder"].as_str().unwrap().ends_with("Rev B (2)"), "{v}");
     assert_eq!(std::fs::read_to_string(b.join("notes.txt")).unwrap(), "mine");
 }
+
+/// `prerelease` and `release` describe their params and reply, and answer as their reply types.
+#[test]
+fn the_release_commands_describe_and_answer_as_their_types() {
+    use ecad_electrical::releases::release::Group;
+    use ecad_engine::releases::commands::{PrereleaseReply, ReleaseReply, RevState};
+    fn read<T: ecad_electrical::commands::run::Reply>(v: Value) -> T {
+        serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
+    }
+    let dir = TempDir::new("typed-release");
+    let (mut c, _) = project(&dir);
+    for id in ["prerelease", "release"] {
+        let d = c.ok("describe_command", json!({"id": id}));
+        assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");
+    }
+    let check: PrereleaseReply = read(c.exec("prerelease", json!({})));
+    assert!(check.state == RevState::Pending && check.rev == "B" && check.refusal.is_none(), "{check:?}");
+    let orphans = check.groups.iter().find(|g| g.group == Group::Orphans).unwrap();
+    assert_eq!(orphans.rows[0].kind, "orphan-reference");
+    let done: ReleaseReply = read(c.exec("release", json!({})));
+    assert!(done.finished && done.rev == "B" && done.transactions.len() == 1 && done.files.iter().any(|f| f.slot == "book"), "{done:?}");
+    let again: ReleaseReply = read(c.exec("release", json!({"rev": "B", "existing": "replace"})));
+    assert!(again.finished && again.transactions.is_empty() && again.compare.is_some(), "{again:?}");
+}

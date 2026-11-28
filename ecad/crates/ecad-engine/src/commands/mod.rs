@@ -364,14 +364,6 @@ pub fn help_of(id: &str) -> &'static str {
 /// and reopened.
 pub const UNAVAILABLE: &str = "this page is unavailable (its drawing could not be rebuilt); close and reopen it";
 
-/// An optional parameter of a given JSON type: absent or `null` is `None`, a wrong type is an error.
-pub(crate) fn opt_typed<'a, T>(p: &'a Value, key: &str, what: &str, get: impl Fn(&'a Value) -> Option<T>) -> Result<Option<T>, CmdError> {
-    match p.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(v) => get(v).map(Some).ok_or_else(|| CmdError::input(format!("`{key}` must be {what}"))),
-    }
-}
-
 /// Most points one WIRE accepts: a route's own bound.
 pub(crate) const MAX_WIRE_POINTS: usize = ecad_model::objects::route::MAX_POINTS;
 
