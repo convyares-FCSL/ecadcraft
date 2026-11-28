@@ -107,6 +107,13 @@ pub(crate) fn commit(s: &mut Session, id: &str, params: &Value) -> R<Value> {
     s.execute(id, params).map_err(|e| other(e.to_string()))
 }
 
+/// [`commit`] of command `C` with typed parameters, its reply read as its type.
+pub(crate) fn commit_of<C: ecad_electrical::commands::run::Request>(s: &mut Session, params: &C::Params) -> R<C::Reply> {
+    let params = crate::commands::params_json::<C>(params).map_err(|e| other(e.to_string()))?;
+    let reply = commit(s, C::ID, &params)?;
+    crate::commands::reply_of::<C>(reply).map_err(|e| other(e.to_string()))
+}
+
 /// Points and picks are refused while a paper-space layout is shown (the user switched layouts
 /// while the form ran): ECAD objects are drawn in the page's model space only.
 pub(crate) fn paper_guard(s: &Session, i: &Input) -> R<()> {

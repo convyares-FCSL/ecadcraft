@@ -10,11 +10,10 @@ use ecad_model::{Aid, AidId, Document, IdAllocator, LocationBox, Op};
 
 use crate::continuations::{self as k, CAPTION_KEY, NAME_KEY};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::{Bounded, nullable};
-use crate::commands::run::{Cx, JsonGeneric, Outcome, Slot, State};
+use crate::commands::run::{Cx, Generic, Outcome, Reply, Request, Slot, State};
 use crate::error::CmdError;
 
 /// Most arrows one `contcaption` names.
@@ -30,7 +29,7 @@ pub fn label(caption: Option<&str>) -> String {
 
 /// A planned `contcaption` call.
 #[derive(Debug, Clone)]
-pub(crate) struct Contcaption {
+pub(crate) struct CaptionPlan {
     /// Empty: every arrow already has the caption.
     pub ops: Vec<Op>,
     /// The caption as stored (`None`: removed).
@@ -48,7 +47,7 @@ pub(crate) struct Contcaption {
 /// # Errors
 /// No arrow named, a caption the rule refuses, or an object that is not a continuation arrow
 /// (named).
-pub(crate) fn plan_contcaption(doc: &Document, arrows: &[AidId], caption: Option<&str>) -> Result<Contcaption, CmdError> {
+pub(crate) fn plan_contcaption(doc: &Document, arrows: &[AidId], caption: Option<&str>) -> Result<CaptionPlan, CmdError> {
     if arrows.is_empty() {
         return Err(CmdError::refused("Name at least one continuation arrow in `continuations`."));
     }
@@ -68,7 +67,7 @@ pub(crate) fn plan_contcaption(doc: &Document, arrows: &[AidId], caption: Option
         Some(t) => format!("Captioned {changed} arrow{} \"{t}\".", if changed == 1 { "" } else { "s" }),
         None => format!("Removed the caption of {changed} arrow{}.", if changed == 1 { "" } else { "s" }),
     };
-    Ok(Contcaption { ops, label: label(caption.as_deref()), caption, changed, unchanged, message })
+    Ok(CaptionPlan { ops, label: label(caption.as_deref()), caption, changed, unchanged, message })
 }
 
 /// The `ModifyAid` giving continuation `a` the checked caption `caption`; `None` when it has it.
@@ -173,33 +172,55 @@ fn continuation_keys(key: &str) -> CmdError {
 // The commands (generic: crate::commands::run)
 
 /// Sets the continuation arrows' caption ("TO CONTROL SUPPLY"), or removes it with null. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ContcaptionParams {
     /// The continuation arrows (1 to 2000).
-    continuations: Bounded<AidId, 0, MAX_ARROWS>,
+    pub continuations: Bounded<AidId, 0, MAX_ARROWS>,
     /// The caption, or null to remove it.
     #[serde(deserialize_with = "nullable")]
     #[schemars(required, with = "crate::commands::input::OrNull<String>")]
-    caption: Option<Option<String>>,
+    pub caption: Option<Option<String>>,
 }
 
-impl JsonGeneric for ContcaptionParams {
+/// What `contcaption` answers.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct ContcaptionReply {
+    /// How many arrows changed.
+    pub changed: usize,
+    /// How many already had the caption.
+    pub unchanged: usize,
+    /// The caption as stored (null: removed).
+    pub caption: Option<String>,
+    /// What it did, in words.
+    pub message: String,
+}
+impl Reply for ContcaptionReply {}
+
+/// `contcaption`.
+pub enum Contcaption {}
+impl Request for Contcaption {
     const ID: &'static str = "contcaption";
+    type Params = ContcaptionParams;
+    type Reply = ContcaptionReply;
+}
+
+impl Generic for Contcaption {
     const TITLE: &'static str = "Caption Continuations";
     const STATE: State = State::LastCaption;
 
-    fn check(&self, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
-        match self.caption {
+    fn check(p: &ContcaptionParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        match p.caption {
             Some(_) => Ok(()),
             None => Err(CmdError::input("`caption` (text, or null) is required")),
         }
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let caption = self.caption.ok_or(CmdError::input("`caption` (text, or null) is required"))?;
-        let plan = plan_contcaption(cx.doc, &self.continuations.0, caption.as_deref())?;
-        let answer = json!({"changed": plan.changed, "unchanged": plan.unchanged, "caption": plan.caption, "message": plan.message});
+    fn run(p: ContcaptionParams, cx: &mut Cx<'_>) -> Result<Outcome<ContcaptionReply>, CmdError> {
+        let caption = p.caption.ok_or(CmdError::input("`caption` (text, or null) is required"))?;
+        let plan = plan_contcaption(cx.doc, &p.continuations.0, caption.as_deref())?;
+        let answer =
+            ContcaptionReply { changed: plan.changed, unchanged: plan.unchanged, caption: plan.caption.clone(), message: plan.message.clone() };
         if let (Some(t), Slot::LastCaption(last)) = (plan.caption, &mut cx.state) {
             **last = Some(t);
         }

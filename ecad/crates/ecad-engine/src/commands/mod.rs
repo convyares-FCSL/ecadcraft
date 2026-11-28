@@ -82,7 +82,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<designation::Designationremove>(),
     Entry::of::<level::Terminalblocklabel>(),
     Entry::of::<level::Toposition>(),
-    Entry::json::<continuation::ContcaptionParams>().interactive(crate::continuations::interact::contcaption),
+    Entry::of::<continuation::Contcaption>().interactive(crate::continuations::interact::contcaption),
     Entry::json::<device_link::LinkParams>().undoable(),
     Entry::json::<device_link::UnlinkParams>().undoable(),
     Entry::json::<device_link::UserFieldParams>().undoable(),
