@@ -27,7 +27,6 @@ use ecad_model::{
     CableId, ConnectionPointId, CorePosition, Document, End, ItemId, LengthUnit, Op, PageId, Pt, Representation, RepresentationId, RouteEnd, RouteId,
     Subject, WireId,
 };
-use serde_json::{Value, json};
 
 use ecad_model::connectivity::derive::MAX_REFERENCES_PER_CABLE;
 
@@ -1026,35 +1025,67 @@ pub fn over_referenced(references: &[CableReference]) -> Vec<ecad_model::CableId
     n.into_iter().filter(|(_, c)| *c > MAX_REFERENCES_PER_CABLE).map(|(k, _)| k).collect()
 }
 
-/// The cable references of `doc` as `cablereferences` and the snapshot's `checks.cable_references` list
-/// them: one object per reference, in page order, then column, then ID.
-pub fn references_json(doc: &Document, references: &[CableReference]) -> Value {
-    Value::Array(
-        references
-            .iter()
-            .map(|r| {
-                json!({
-                    "reference": r.reference.hex(),
-                    "cable": r.cable.hex(),
-                    "cable_tag": doc.cables().get(&r.cable).and_then(|c| c.tag_shown()),
-                    "page": r.page.hex(),
-                    "page_number": r.page_number,
-                    "page_title": doc.pages().get(&r.page).map(|p| p.title.to_string()).unwrap_or_default(),
-                    "at": r.at.map(|p| json!([p.x, p.y])),
-                    "column": r.column,
-                    // The frame's row and labels, and this end's own place.
-                    "row": r.row,
-                    "column_label": r.column_label,
-                    "row_label": r.row_label,
-                    "place": r.locator(),
-                    "text": r.text,
-                    "partner": r.partner().map(|p| p.hex()),
-                    "orphan": r.orphan,
-                    "wires_here": r.wires_here,
-                })
-            })
-            .collect(),
-    )
+/// A cable reference as `cablereferences` and the snapshot's `checks.cable_references` list it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct CableReferenceRow {
+    /// The reference end.
+    pub reference: ecad_model::RepresentationId,
+    /// Its cable.
+    pub cable: ecad_model::CableId,
+    /// The cable's tag, when shown.
+    pub cable_tag: Option<String>,
+    /// Its page.
+    pub page: PageId,
+    /// The page's number.
+    pub page_number: String,
+    /// The page's title.
+    pub page_title: String,
+    /// Where it is.
+    pub at: Option<[f64; 2]>,
+    /// The frame column it is in.
+    pub column: Option<u32>,
+    /// The frame row it is in.
+    pub row: Option<u32>,
+    /// The column's label.
+    pub column_label: Option<String>,
+    /// The row's label.
+    pub row_label: Option<String>,
+    /// Its own place, in words.
+    pub place: String,
+    /// The text it shows (its other end's place).
+    pub text: String,
+    /// Its other end.
+    pub partner: Option<ecad_model::RepresentationId>,
+    /// Whether it has no other end.
+    pub orphan: bool,
+    /// How many of the cable's wires are drawn on its page.
+    pub wires_here: usize,
+}
+
+/// The cable references of `doc` as rows: one per reference, in the order given (page order, then
+/// column, then ID).
+pub fn reference_rows(doc: &Document, references: &[CableReference]) -> Vec<CableReferenceRow> {
+    references
+        .iter()
+        .map(|r| CableReferenceRow {
+            reference: r.reference,
+            cable: r.cable,
+            cable_tag: doc.cables().get(&r.cable).and_then(|c| c.tag_shown()),
+            page: r.page,
+            page_number: r.page_number.clone(),
+            page_title: doc.pages().get(&r.page).map(|p| p.title.to_string()).unwrap_or_default(),
+            at: r.at.map(|p| [p.x, p.y]),
+            column: r.column,
+            row: r.row,
+            column_label: r.column_label.clone(),
+            row_label: r.row_label.clone(),
+            place: r.locator(),
+            text: r.text.clone(),
+            partner: r.partner(),
+            orphan: r.orphan,
+            wires_here: r.wires_here,
+        })
+        .collect()
 }
 /// The text cable `cable`'s next reference would show: its existing reference's place, or `/?`
 /// (and `true`) when it has none.

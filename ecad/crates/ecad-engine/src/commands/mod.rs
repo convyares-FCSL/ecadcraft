@@ -140,14 +140,12 @@ const GENERIC: &[Entry] = &[
     Entry::json::<ecad_electrical::pages::commands::props::PagepropsParams>(),
     Entry::json::<ecad_electrical::pages::commands::props::ProjectpropsParams>(),
     Entry::json::<ecad_electrical::pages::commands::props::RevisionParams>(),
-    Entry::json::<ecad_electrical::references::commands::devices::DeviceReferencesParams>(),
-    Entry::json::<ecad_electrical::references::commands::devices::ContactsParams>(),
-    Entry::json::<ecad_electrical::references::commands::devices::MirrormoveParams>().interactive(crate::references::interact::devices::mirrormove),
-    Entry::json::<ecad_electrical::references::commands::cables::CableReferenceParams>()
-        .interactive(crate::references::interact::cables::cablereference),
-    Entry::json::<ecad_electrical::references::commands::cables::CablecontinueParams>()
-        .interactive(crate::references::interact::cables::cablecontinue),
-    Entry::json::<ecad_electrical::references::commands::cables::CablereferencesParams>(),
+    Entry::of::<ecad_electrical::references::commands::devices::References>(),
+    Entry::of::<ecad_electrical::references::commands::devices::Contacts>(),
+    Entry::of::<ecad_electrical::references::commands::devices::Mirrormove>().interactive(crate::references::interact::devices::mirrormove),
+    Entry::of::<ecad_electrical::references::commands::cables::Cablereference>().interactive(crate::references::interact::cables::cablereference),
+    Entry::of::<ecad_electrical::references::commands::cables::Cablecontinue>().interactive(crate::references::interact::cables::cablecontinue),
+    Entry::of::<ecad_electrical::references::commands::cables::Cablereferences>(),
     Entry::json::<device::EcaddeleteParams>(),
     Entry::json::<device::SymbolsParams>(),
     Entry::json::<device::DevicesParams>(),
@@ -199,7 +197,7 @@ fn base_specs() -> Vec<CommandSpec> {
         CommandSpec::new("cablefan", "Cable Join", crate::commands::input::typed::<crate::cables::commands::Cablefan>)
             .interactive(crate::properties::forms::cable_fan::cablefan)
             .noundo(),
-        CommandSpec::new("cablegoto", "Go to Reference", crate::commands::input::run_json::<crate::references::commands::cables::CablegotoParams>)
+        CommandSpec::new("cablegoto", "Go to Reference", crate::commands::input::typed::<crate::references::commands::cables::Cablegoto>)
             .interactive(crate::references::interact::cables::cablegoto)
             .noundo(),
         CommandSpec::new("cableadd", "Add to Cable", crate::commands::input::typed::<crate::cables::commands::Cableadd>).noundo(),
