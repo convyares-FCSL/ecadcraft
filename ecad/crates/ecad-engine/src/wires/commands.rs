@@ -18,10 +18,9 @@ use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::{ConnectionPointId, ItemId, PageId, Placement, Pt, RouteId, WireId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 
 use crate::commands::input::{Command, Typed};
-use crate::commands::{MAX_WIRE_POINTS, err, in_project, on_project, plain_style};
+use crate::commands::{MAX_WIRE_POINTS, in_project, plain_style};
 use crate::project::Project;
 use ecad_electrical::commands::input::{Bounded, Point};
 use ecad_electrical::symbols::Starter;
@@ -247,14 +246,14 @@ pub(crate) fn quiet_ends(p: &Project, page: PageId) -> Vec<Pt> {
 
 /// `place {symbol: "continuation", at, rotation?, mirror?, name, caption?}`: a continuation, a
 /// drawing aid, part of `place`
-/// ([`crate::devices::commands::PlaceParams`]). Answers its `aid`.
+/// ([`crate::devices::commands::PlaceParams`]).
 pub(crate) fn place_tagless(
     s: &mut Session, params: &crate::devices::commands::PlaceParams, starter: &'static Starter, at: Pt, degrees: Degrees, mirror: bool,
-) -> cadcraft_engine::Result<Value> {
+) -> Result<ecad_electrical::devices::commands::place::PlacedContinuation, CmdError> {
+    use ecad_electrical::devices::commands::place::{Attached, PlacedContinuation};
     let joins = params.device.is_some() || params.tag.is_some();
-    let (name, caption) = ecad_electrical::devices::commands::place::tagless(starter, joins, params.name.as_deref(), params.caption.as_deref())
-        .map_err(|e| err(e.to_string()))?;
-    on_project(s, |p, pg, page| {
+    let (name, caption) = ecad_electrical::devices::commands::place::tagless(starter, joins, params.name.as_deref(), params.caption.as_deref())?;
+    in_project(s, |p, pg, page| {
         let style = plain_style(p);
         let doc = p.ledger.document();
         let aid = ecad_electrical::wires::continuation_aid(name.as_deref().unwrap_or_default(), caption.as_deref())?;
@@ -264,16 +263,16 @@ pub(crate) fn place_tagless(
         if let Some(n) = &name {
             p.defaults.last_continuation = Some(n.clone());
         }
-        Ok(json!({
-            "aid": t.aid.hex(),
-            "representation": t.representation.hex(),
-            "item": t.item.hex(),
-            "definition": t.definition.hex(),
-            "symbol": starter.key,
-            "connection_point": t.connection_point.hex(),
-            "name": name,
-            "caption": caption,
-            "attached": t.attached.iter().map(|(r, e)| json!({"route": r.hex(), "end": format!("{e:?}")})).collect::<Vec<_>>(),
-        }))
+        Ok(PlacedContinuation {
+            aid: t.aid,
+            representation: t.representation,
+            item: t.item,
+            definition: t.definition,
+            symbol: starter.key.to_string(),
+            connection_point: t.connection_point,
+            name,
+            caption,
+            attached: t.attached.iter().map(|(route, end)| Attached { route: *route, end: *end }).collect(),
+        })
     })
 }

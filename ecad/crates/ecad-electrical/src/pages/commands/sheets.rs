@@ -1279,7 +1279,7 @@ pub(crate) fn project_json(doc: &Document, registry: &ecad_model::registry::data
         revisions::PendingStyle::Off => "off",
     });
     v["rev_scheme"] = json!(doc.project().rev_scheme);
-    v["tag_prefixes"] = Value::Object(crate::devices::commands::devices::prefixes_json(doc));
+    v["tag_prefixes"] = serde_json::json!(crate::devices::commands::devices::prefixes(doc));
     // The wiring settings the Project settings popout edits.
     v["colour_style"] = json!(ecad_model::naming::words::Word::word(doc.settings().wiring.colour_style()));
     v["label_height"] = json!(wire_label_height(doc, registry));

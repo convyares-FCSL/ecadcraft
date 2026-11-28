@@ -128,7 +128,7 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
         let v = c.exec("cableslash", json!({"from": [90, 70], "to": [150, 70], "tag": "-W04"}));
         let Transaction { label, ops, .. } = assert_one_by_agent(&mut c, n, "cableslash continue");
         assert_eq!(label, "Cable slash");
-        assert_eq!(v["continued"], json!(true), "{v}");
+        assert_eq!(v["how"], json!("continued"), "{v}");
         assert!(!ops.iter().any(|o| matches!(o, Op::ModifyCable { .. })), "no new member: {ops:?}");
         assert_eq!(v["cores"].as_array().map_or(0, Vec::len), 3, "{v}");
         assert!(ops.iter().any(|o| matches!(o, Op::LinkRepresentation { .. })), "{ops:?}");

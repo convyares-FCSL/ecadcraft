@@ -21,7 +21,6 @@ use crate::CmdError;
 use std::collections::BTreeSet;
 
 use ecad_model::{DeviceId, Document, Op};
-use serde_json::{Value, json};
 
 use crate::defaults::plc::SafeState;
 use crate::defaults::{self};
@@ -265,17 +264,6 @@ impl TestState {
             TestState::Retest => "\u{21bb} retest".into(),
             TestState::Failed => "\u{2298} failed".into(),
             TestState::Blocked => "\u{2298} blocked".into(),
-        }
-    }
-
-    /// As `iolist` returns it (`null` for none).
-    pub fn json(&self) -> Value {
-        match self {
-            TestState::None => Value::Null,
-            TestState::Passed(r) => json!({"state": "passed", "revision": r}),
-            TestState::Retest => json!({"state": "retest"}),
-            TestState::Failed => json!({"state": "failed"}),
-            TestState::Blocked => json!({"state": "blocked"}),
         }
     }
 }

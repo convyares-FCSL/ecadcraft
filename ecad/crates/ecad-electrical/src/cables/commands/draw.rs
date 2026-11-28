@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use ecad_model::{
     CableId, Core, CorePosition, Document, Form, IdAllocator, Item, ItemId, ItemKind, Ledger, Op, PageId, Primitive, Pt, Representation,
-    RepresentationId, Style, Subject, WireId,
+    RepresentationId, RouteId, Style, Subject, WireId,
 };
 
 use crate::cables::slash::{self, Crossings, MAX_CABLE_MEMBERS};
@@ -112,15 +112,14 @@ pub fn slash_new(
     Ok(Slashed { cable, item, rep, ops })
 }
 
-/// The hex of the wires a slash crossed, in crossing order (the `conductors` of a result).
-pub fn crossing_wires(members: &[slash::Crossing]) -> Vec<String> {
-    members.iter().filter_map(|m| m.wire()).map(|w| w.hex()).collect()
+/// The wires a slash crossed, in crossing order (the `conductors` of a result).
+pub fn crossing_wires(members: &[slash::Crossing]) -> Vec<WireId> {
+    members.iter().filter_map(|m| m.wire()).collect()
 }
 
-/// The hex of the loose lines (no wire yet) a slash crossed, in crossing order (the `lines` of a
-/// result).
-pub fn crossing_lines(members: &[slash::Crossing]) -> Vec<String> {
-    members.iter().filter_map(|m| m.position.route()).map(|r| r.hex()).collect()
+/// The loose lines (no wire yet) a slash crossed, in crossing order (the `lines` of a result).
+pub fn crossing_lines(members: &[slash::Crossing]) -> Vec<RouteId> {
+    members.iter().filter_map(|m| m.position.route()).collect()
 }
 
 /// The slash onto a cable not drawn yet (FD5): the ops, the slash's line and representation, and

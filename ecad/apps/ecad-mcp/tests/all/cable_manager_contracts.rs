@@ -56,7 +56,7 @@ fn the_cable_manager_commands_are_agent_transactions_and_refused_with_writes_off
         refused_writes_nothing(&mut c, "cableslash", json!({"from": [-5, 25], "to": [35, 25], "cable": k}), "free cores");
         // Three wires: assigned.
         let (v, ops) = one_by_agent(&mut c, "cableslash", json!({"from": [-5, 25], "to": [25, 25], "cable": k}), "Cable slash");
-        assert_eq!(v["assigned"], json!(true), "{v}");
+        assert_eq!(v["how"], json!("assigned"), "{v}");
         // One ModifyCable for the cable, placing its three stored cores on the lines crossed.
         let placed = |c: &ecad_model::Cable| c.cores.iter().filter(|m| m.position != ecad_model::CorePosition::Unplaced).count() as isize;
         let added: Vec<isize> = ops
@@ -95,4 +95,47 @@ fn the_cable_manager_commands_are_agent_transactions_and_refused_with_writes_off
         assert_eq!(m, policy::WRITES_OFF, "{cmd}");
     }
     assert_eq!(c.log(), log, "nothing recorded with writes off");
+}
+
+/// `describe_command` shows each cable command's params and reply, and the replies through `execute` read as their
+/// types: what an agent gets is what the type says.
+#[test]
+fn the_cable_commands_describe_and_answer_as_their_types() {
+    use ecad_electrical::cables::commands::cables::{CableeditReply, CablenewReply, CableremoveReply};
+    use ecad_engine::cables::commands::{CableaddReply, CablecoreReply, CableslashReply, CableviewReply};
+    let dir = TempDir::new("cables-typed");
+    let mut c = Client::new(EcadMcp::create(&dir.file("Typed.ecad"), Options { write: true, agent: None }).unwrap());
+    for id in ["cablenew", "cableedit", "cableremove", "cableslash", "cableadd", "cablecore", "cablefan", "cableview", "canvassheet"] {
+        let d = c.ok("describe_command", json!({"id": id}));
+        assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");
+    }
+    for x in [0, 10, 20, 30] {
+        c.exec("wire", json!({"points": [[x, 0], [x, 50]]}));
+    }
+    // A wire between two device points, to add to a cable.
+    c.exec("place", json!({"symbol": "terminal_block", "at": [60, -40], "tag": "X1"}));
+    c.exec("place", json!({"symbol": "terminal_block", "at": [100, -40], "tag": "X2"}));
+    let loose: ecad_engine::wires::commands::WireReply = serde_json::from_value(c.exec("wire", json!({"points": [[60, -40], [100, -40]]}))).unwrap();
+    let made: CablenewReply = serde_json::from_value(c.exec("cablenew", json!({"cores": "3G"}))).unwrap();
+    let edited: CableeditReply = serde_json::from_value(c.exec("cableedit", json!({"cable": made.cable.hex(), "set": {"length": 12}}))).unwrap();
+    assert!(edited.written && edited.changed == ["length"], "{edited:?}");
+    let assigned: CableslashReply =
+        serde_json::from_value(c.exec("cableslash", json!({"from": [-5, 25], "to": [25, 25], "cable": made.cable.hex()}))).unwrap();
+    assert!(
+        matches!(&assigned, CableslashReply::Assigned { conductors, lines, cores, .. } if conductors.len() + lines.len() == 3 && cores.len() == 3),
+        "{assigned:?}"
+    );
+    let all: CablecoreReply = serde_json::from_value(c.exec("cablecore", json!({"cable": made.cable.hex(), "cores": ["1", "2", "3"]}))).unwrap();
+    assert!(matches!(all, CablecoreReply::All { changed: true, .. }), "{all:?}");
+    let views: CableviewReply = serde_json::from_value(c.exec("cableview", json!({}))).unwrap();
+    assert!(matches!(&views, CableviewReply::All { views } if views.contains_key(&made.cable)), "{views:?}");
+    let new: CableslashReply = serde_json::from_value(c.exec("cableslash", json!({"from": [25, 10], "to": [35, 10]}))).unwrap();
+    let CableslashReply::New { cable, conductors, lines, .. } = new else { panic!("{new:?}") };
+    assert_eq!(conductors.len() + lines.len(), 1, "one line crossed");
+    let wire = loose.conductor.expect("a wire");
+    let added: CableaddReply = serde_json::from_value(c.exec("cableadd", json!({"conductors": [wire.hex()], "cable": cable.hex()}))).unwrap();
+    assert_eq!(added.cable, cable);
+    let spare: CablenewReply = serde_json::from_value(c.exec("cablenew", json!({}))).unwrap();
+    let removed: CableremoveReply = serde_json::from_value(c.exec("cableremove", json!({"cable": spare.cable.hex()}))).unwrap();
+    assert!(removed.removed && removed.cable == spare.cable, "{removed:?}");
 }

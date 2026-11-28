@@ -3,12 +3,14 @@
 //! `convertcomponent` and `addconnectionpoint`. Typed input in, ops and a plain result (or a
 //! [`CmdError`]) out.
 //!
-//! Excludes: what a handle on the page is (the engine crate's page map), committing and the JSON
-//! answer (the engine crate's shims).
+//! Each command is one definition ([`Symbols`], [`Devices`], [`Deviceprops`], [`Ecaddelete`],
+//! [`Devicedelete`], [`Tagsettings`]).
+//!
+//! Excludes: what a handle on the page is (the engine crate's page map), and `convertcomponent` and
+//! `addconnectionpoint` themselves (the engine crate's: they read the page's handles).
 
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 use ecad_model::{
@@ -16,7 +18,7 @@ use ecad_model::{
     Representation, RepresentationId, RouteEnd, RouteId, Subject, WireId,
 };
 
-use crate::commands::run::{Access, Cx, JsonGeneric, Outcome, Pages};
+use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::devices;
 use crate::error::CmdError;
 
@@ -270,173 +272,248 @@ pub fn plan_addconnectionpoint(
 }
 
 /// Every starter symbol's prefix as this project uses it (`-K`).
-pub(crate) fn prefixes_json(doc: &ecad_model::Document) -> serde_json::Map<String, Value> {
+pub(crate) fn prefixes(doc: &ecad_model::Document) -> BTreeMap<String, String> {
     crate::symbols::catalogue::STARTERS
         .iter()
         // Junctions and continuations have no tag.
         .filter(|s| s.kind != crate::symbols::Kind::Tagless)
-        .map(|s| (s.key.to_string(), Value::String(format!("-{}", devices::prefix_for(doc, s)))))
+        .map(|s| (s.key.to_string(), format!("-{}", devices::prefix_for(doc, s))))
         .collect()
 }
 
 // ---------------------------------------------------------------- the commands (generic)
 
 /// The starter symbols and devices matching `query`. Read only.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SymbolsParams {
     /// What to look for (absent: everything).
-    #[serde(default)]
-    query: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
 }
 
-impl JsonGeneric for SymbolsParams {
+/// `symbols`: find a starter symbol or a device.
+pub enum Symbols {}
+impl Request for Symbols {
     const ID: &'static str = "symbols";
+    type Params = SymbolsParams;
+    type Reply = devices::json::SymbolsReply;
+}
+
+impl Generic for Symbols {
     const TITLE: &'static str = "Find Symbol";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        Ok(Outcome::answer(devices::json::symbols_json(cx.doc, self.query.as_deref())))
+    fn run(p: SymbolsParams, cx: &mut Cx<'_>) -> Result<Outcome<devices::json::SymbolsReply>, CmdError> {
+        Ok(Outcome::answer(devices::json::symbols(cx.doc, p.query.as_deref())))
     }
 }
 
 /// The devices whose tag starts with `tag`. Read only.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DevicesParams {
     /// The start of the tags to list (absent: every device).
-    #[serde(default)]
-    tag: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
 }
 
-impl JsonGeneric for DevicesParams {
+/// `devices`: list the devices.
+pub enum Devices {}
+impl Request for Devices {
     const ID: &'static str = "devices";
+    type Params = DevicesParams;
+    type Reply = devices::json::DevicesReply;
+}
+
+impl Generic for Devices {
     const TITLE: &'static str = "List Devices";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        Ok(Outcome::answer(devices::json::devices_json(cx.doc, self.tag.as_deref())))
+    fn run(p: DevicesParams, cx: &mut Cx<'_>) -> Result<Outcome<devices::json::DevicesReply>, CmdError> {
+        Ok(Outcome::answer(devices::json::devices_listed(cx.doc, p.tag.as_deref())))
     }
 }
 
 /// A device's properties. Read only; the interactive form changes them.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DevicepropsParams {
     /// The device.
-    component: DeviceId,
+    pub component: DeviceId,
 }
 
-impl JsonGeneric for DevicepropsParams {
+/// `deviceprops`: a device's properties.
+pub enum Deviceprops {}
+impl Request for Deviceprops {
     const ID: &'static str = "deviceprops";
+    type Params = DevicepropsParams;
+    type Reply = devices::json::DeviceProps;
+}
+
+impl Generic for Deviceprops {
     const TITLE: &'static str = "Device Properties";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        if !cx.doc.devices().contains_key(&self.component) {
+    fn run(p: DevicepropsParams, cx: &mut Cx<'_>) -> Result<Outcome<devices::json::DeviceProps>, CmdError> {
+        if !cx.doc.devices().contains_key(&p.component) {
             return Err(CmdError::NotFound(Noun::Device));
         }
-        Ok(Outcome::answer(devices::json::device_json(cx.doc, self.component)))
+        Ok(Outcome::answer(devices::json::device_props(cx.doc, p.component)))
     }
 }
 
 /// Deletes one wire, device or cable with its drawings, in one transaction; give exactly one of `conductor`,
 /// `component` and `cable`. A cable's wires stay.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EcaddeleteParams {
     /// A wire.
-    #[serde(default)]
-    conductor: Option<WireId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conductor: Option<WireId>,
     /// A device (or any component).
-    #[serde(default)]
-    component: Option<DeviceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub component: Option<DeviceId>,
     /// A cable.
-    #[serde(default)]
-    cable: Option<CableId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable: Option<CableId>,
 }
 
-/// Delete `doomed` in one transaction and answer as `ecaddelete` does: the answer's message is
-/// also echoed when the delete released something; `answer` may replace the JSON.
-fn delete(doc: &Document, doomed: Doomed, answer: impl FnOnce(Value) -> Value) -> Result<Outcome, CmdError> {
-    let done = plan_delete(doc, doomed)?;
-    let (json, echo) = match (done.kept, done.message) {
-        (Some(kept), Some(message)) => (json!({"deleted": true, "kept": kept, "message": message}), None),
-        (None, Some(message)) => (json!({"deleted": true, "released": done.released, "message": message}), Some(message)),
-        _ => (json!({"deleted": true}), None),
-    };
-    Ok(Outcome::edit("Delete", done.ops, answer(json)).echo(echo))
+/// `ecaddelete`'s answer: `how` says what else the delete did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "how", rename_all = "snake_case")]
+pub enum EcaddeleteReply {
+    /// Deleted, nothing else.
+    Deleted,
+    /// A cable deleted; its wires stay.
+    KeptWires {
+        /// How many wires stay.
+        kept: usize,
+        /// What to tell the person.
+        message: String,
+    },
+    /// A rack deleted; its cards left it.
+    ReleasedCards {
+        /// How many cards left it.
+        released: usize,
+        /// What to tell the person.
+        message: String,
+    },
 }
+impl Reply for EcaddeleteReply {}
 
-impl JsonGeneric for EcaddeleteParams {
+/// `ecaddelete`: delete a wire, device or cable.
+pub enum Ecaddelete {}
+impl Request for Ecaddelete {
     const ID: &'static str = "ecaddelete";
+    type Params = EcaddeleteParams;
+    type Reply = EcaddeleteReply;
+}
+
+impl Generic for Ecaddelete {
     const TITLE: &'static str = "Delete Electrical Object";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let doomed = match (self.conductor, self.component, self.cable) {
+    fn run(p: EcaddeleteParams, cx: &mut Cx<'_>) -> Result<Outcome<EcaddeleteReply>, CmdError> {
+        let doomed = match (p.conductor, p.component, p.cable) {
             (Some(c), _, _) => Doomed::Wire(c),
             (None, Some(c), _) => Doomed::Device(c),
             (None, None, Some(k)) => Doomed::Cable(k),
             (None, None, None) => return Err(CmdError::refused("`conductor`, `component` or `cable` (hex id) is required")),
         };
-        delete(cx.doc, doomed, |v| v)
+        let done = plan_delete(cx.doc, doomed)?;
+        // A rack's release is also echoed.
+        let (answer, echo) = match (done.kept, done.message) {
+            (Some(kept), Some(message)) => (EcaddeleteReply::KeptWires { kept, message }, None),
+            (None, Some(message)) => (EcaddeleteReply::ReleasedCards { released: done.released, message: message.clone() }, Some(message)),
+            _ => (EcaddeleteReply::Deleted, None),
+        };
+        Ok(Outcome::edit("Delete", done.ops, answer).echo(echo))
     }
 }
 
 /// Deletes a device with every symbol of it, as `ecaddelete` does.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DevicedeleteParams {
     /// The device.
-    component: DeviceId,
+    pub component: DeviceId,
 }
 
-impl JsonGeneric for DevicedeleteParams {
+/// `devicedelete`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DevicedeleteReply {
+    /// What to tell the person.
+    pub message: String,
+}
+impl Reply for DevicedeleteReply {}
+
+/// `devicedelete`: delete a device with its symbols.
+pub enum Devicedelete {}
+impl Request for Devicedelete {
     const ID: &'static str = "devicedelete";
+    type Params = DevicedeleteParams;
+    type Reply = DevicedeleteReply;
+}
+
+impl Generic for Devicedelete {
     const TITLE: &'static str = "Delete Device";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let tag = devices::tags::tag_words(cx.doc, self.component);
-        delete(
-            cx.doc,
-            Doomed::Device(self.component),
-            move |r| json!({"deleted": r.get("deleted").cloned().unwrap_or(Value::Bool(true)), "message": format!("Deleted {tag}.")}),
-        )
+    fn run(p: DevicedeleteParams, cx: &mut Cx<'_>) -> Result<Outcome<DevicedeleteReply>, CmdError> {
+        let tag = devices::tags::tag_words(cx.doc, p.component);
+        let done = plan_delete(cx.doc, Doomed::Device(p.component))?;
+        // A rack's release is also echoed.
+        let echo = done.message.filter(|_| done.kept.is_none());
+        Ok(Outcome::edit("Delete", done.ops, DevicedeleteReply { message: format!("Deleted {tag}.") }).echo(echo))
     }
 }
 
 /// How many digits automatic tag numbers have, and the project's own prefix per starter symbol ({"coil": "KA"};
 /// null goes back to the built-in one). One transaction; with nothing to change, or no parameters, it records
 /// nothing and lists the settings.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TagsettingsParams {
     /// Digits of automatic tag numbers, 1 to 6.
-    #[serde(default)]
-    padding: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub padding: Option<u64>,
     /// Per starter symbol, the project's prefix (null: the built-in one).
-    #[serde(default)]
-    prefixes: Option<BTreeMap<String, Option<String>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefixes: Option<BTreeMap<String, Option<String>>>,
 }
 
-impl JsonGeneric for TagsettingsParams {
+/// `tagsettings`' answer: the settings as they are now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TagsettingsReply {
+    /// Whether anything changed.
+    pub changed: bool,
+    /// Digits of automatic tag numbers.
+    pub padding: u8,
+    /// Every starter symbol's prefix (`-K`), by its key.
+    pub prefixes: BTreeMap<String, String>,
+}
+impl Reply for TagsettingsReply {}
+
+/// `tagsettings`: tag padding and prefixes.
+pub enum Tagsettings {}
+impl Request for Tagsettings {
     const ID: &'static str = "tagsettings";
+    type Params = TagsettingsParams;
+    type Reply = TagsettingsReply;
+}
+
+impl Generic for Tagsettings {
     const TITLE: &'static str = "Tag Settings";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let settings = tag_settings(self.padding, self.prefixes.unwrap_or_default())?;
+    fn run(p: TagsettingsParams, cx: &mut Cx<'_>) -> Result<Outcome<TagsettingsReply>, CmdError> {
+        let settings = tag_settings(p.padding, p.prefixes.unwrap_or_default())?;
         let before = cx.doc.settings().clone();
         let mut after = before.clone();
         apply_tag_settings(&mut after, settings);
         let changed = after != before;
         let ops = if changed { vec![Op::SetProjectSettings { before, after }] } else { Vec::new() };
-        Ok(Outcome::edit_then(
-            "Tag settings",
-            ops,
-            move |doc| json!({"changed": changed, "padding": devices::padding(doc), "prefixes": prefixes_json(doc)}),
-        ))
+        Ok(Outcome::edit_then("Tag settings", ops, move |doc| TagsettingsReply { changed, padding: devices::padding(doc), prefixes: prefixes(doc) }))
     }
 }

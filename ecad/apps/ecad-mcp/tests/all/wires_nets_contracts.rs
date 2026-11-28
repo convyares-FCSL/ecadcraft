@@ -100,7 +100,7 @@ fn cableslash_continuing_and_cablecontinue_through_execute() {
     assert!(m.contains("-W04"), "{m}");
     assert_eq!(c.log().len(), n, "a refusal records nothing");
     let r = c.exec("cableslash", json!({"from": [50, -5], "to": [50, 25], "tag": "-W04"}));
-    assert_eq!(r["continued"], json!(true), "{r}");
+    assert_eq!(r["how"], json!("continued"), "{r}");
     assert_eq!(r["cores"].as_array().map_or(0, Vec::len), 3, "{r}");
     let t = last(&mut c);
     assert_eq!(t.label, "Cable slash");

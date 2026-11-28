@@ -183,7 +183,7 @@ fn b_json_core_label_is_one_transaction_of_one_modify_cable() {
     let mut f = fixture(true);
     let (before, head) = (f.h.doc(), f.h.head());
     let r = core(&mut f.h, f.wires[0], json!("1")).unwrap();
-    assert_eq!(r, json!({"cable": f.c1.hex(), "conductor": f.wires[0].hex(), "index": 0, "core": "1", "changed": true}));
+    assert_eq!(r, json!({"cable": f.c1.hex(), "conductor": f.wires[0].hex(), "index": 0, "core": "1", "changed": true, "form": "one"}));
     assert_eq!(f.h.head(), head + 1);
     let t = last_tx(&mut f.h);
     assert_eq!(t.label, "Core label");
@@ -342,7 +342,7 @@ fn n_batch_cores_are_one_transaction_in_member_order() {
     core(&mut f.h, f.wires[2], json!("3")).unwrap();
     let head = f.h.head();
     let r = f.h.run("cablecore", json!({"cable": f.c1.hex(), "cores": ["1", "2", null, "4"]})).unwrap();
-    assert_eq!(r, json!({"cable": f.c1.hex(), "cores": ["1", "2", null, "4"], "changed": true}));
+    assert_eq!(r, json!({"cable": f.c1.hex(), "cores": ["1", "2", null, "4"], "changed": true, "form": "all"}));
     assert_eq!(f.h.head(), head + 1);
     let t = last_tx(&mut f.h);
     assert_eq!(t.label, "Core labels");

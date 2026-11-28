@@ -80,19 +80,19 @@ const GENERIC: &[Entry] = &[
     Entry::json::<designation::EditParams>(),
     Entry::json::<designation::MergeParams>(),
     Entry::json::<designation::RemoveParams>(),
-    Entry::json::<level::TerminalblocklabelParams>(),
-    Entry::json::<level::TopositionParams>(),
+    Entry::of::<level::Terminalblocklabel>(),
+    Entry::of::<level::Toposition>(),
     Entry::json::<continuation::ContcaptionParams>().interactive(crate::continuations::interact::contcaption),
-    Entry::json::<device_link::LinkParams>().undoable(),
-    Entry::json::<device_link::UnlinkParams>().undoable(),
-    Entry::json::<device_link::UserFieldParams>().undoable(),
+    Entry::of::<device_link::Link>().undoable(),
+    Entry::of::<device_link::Unlink>().undoable(),
+    Entry::of::<device_link::UserField>().undoable(),
     Entry::json::<location::SetlocationParams>(),
     Entry::json::<location::SetfunctionParams>(),
     Entry::json::<location::ConflictsParams>(),
     Entry::json::<prop::SetpropParams>(),
-    Entry::json::<cable::CablenewParams>(),
-    Entry::json::<cable::CableeditParams>(),
-    Entry::json::<cable::CableremoveParams>(),
+    Entry::of::<cable::Cablenew>(),
+    Entry::of::<cable::Cableedit>(),
+    Entry::of::<cable::Cableremove>(),
     Entry::json::<style::StylesParams>(),
     Entry::json::<style::StandardParams>(),
     Entry::json::<style::SetstyleParams>(),
@@ -108,21 +108,21 @@ const GENERIC: &[Entry] = &[
     Entry::json::<lists::BomParams>(),
     Entry::json::<lists::WirelistParams>(),
     Entry::json::<lists::CablelistParams>(),
-    Entry::json::<ecad_electrical::terminal_strips::commands::place_blocks::TerminalBlocksParams>()
+    Entry::of::<ecad_electrical::terminal_strips::commands::place_blocks::TerminalBlocks>()
         .interactive(crate::terminal_strips::interact::terminal_blocks::terminal_blocks),
-    Entry::json::<ecad_electrical::terminal_strips::commands::reads::StripplanParams>(),
-    Entry::json::<ecad_electrical::terminal_strips::commands::reads::CablecoresParams>(),
-    Entry::json::<ecad_electrical::plc::commands::racks::PlcslotParams>(),
-    Entry::json::<ecad_electrical::plc::commands::racks::PlcracksParams>(),
-    Entry::json::<ecad_electrical::plc::commands::racks::PlccardtypeParams>(),
-    Entry::json::<ecad_electrical::plc::commands::channel::PlcchannelParams>(),
-    Entry::json::<ecad_electrical::plc::commands::iolist::IolistParams>(),
-    Entry::json::<ecad_electrical::plc::commands::address::PlcaddressParams>(),
-    Entry::json::<ecad_electrical::plc::commands::tags::PlcmaketagsParams>(),
-    Entry::json::<ecad_electrical::plc::commands::exchange::PlcexportParams>(),
-    Entry::json::<ecad_electrical::plc::commands::exchange::PlcimportParams>(),
-    Entry::json::<accessory::AccessoryParams>().interactive(crate::terminal_strips::interact::accessories::accessory),
-    Entry::json::<accessory::JumperParams>().interactive(crate::terminal_strips::interact::accessories::jumper),
+    Entry::of::<ecad_electrical::terminal_strips::commands::reads::Stripplan>(),
+    Entry::of::<ecad_electrical::terminal_strips::commands::reads::Cablecores>(),
+    Entry::of::<ecad_electrical::plc::commands::racks::Plcslot>(),
+    Entry::of::<ecad_electrical::plc::commands::racks::Plcracks>(),
+    Entry::of::<ecad_electrical::plc::commands::racks::Plccardtype>(),
+    Entry::of::<ecad_electrical::plc::commands::channel::Plcchannel>(),
+    Entry::of::<ecad_electrical::plc::commands::iolist::Iolist>(),
+    Entry::of::<ecad_electrical::plc::commands::address::Plcaddress>(),
+    Entry::of::<ecad_electrical::plc::commands::tags::Plcmaketags>(),
+    Entry::of::<ecad_electrical::plc::commands::exchange::Plcexport>(),
+    Entry::of::<ecad_electrical::plc::commands::exchange::Plcimport>(),
+    Entry::of::<accessory::Accessory>().interactive(crate::terminal_strips::interact::accessories::accessory),
+    Entry::of::<accessory::Jumper>().interactive(crate::terminal_strips::interact::accessories::jumper),
     Entry::json::<rating::RatingParams>(),
     Entry::json::<rating::RatingtableParams>(),
     Entry::json::<rating::RatingsParams>(),
@@ -140,20 +140,18 @@ const GENERIC: &[Entry] = &[
     Entry::json::<ecad_electrical::pages::commands::props::PagepropsParams>(),
     Entry::json::<ecad_electrical::pages::commands::props::ProjectpropsParams>(),
     Entry::json::<ecad_electrical::pages::commands::props::RevisionParams>(),
-    Entry::json::<ecad_electrical::references::commands::devices::DeviceReferencesParams>(),
-    Entry::json::<ecad_electrical::references::commands::devices::ContactsParams>(),
-    Entry::json::<ecad_electrical::references::commands::devices::MirrormoveParams>().interactive(crate::references::interact::devices::mirrormove),
-    Entry::json::<ecad_electrical::references::commands::cables::CableReferenceParams>()
-        .interactive(crate::references::interact::cables::cablereference),
-    Entry::json::<ecad_electrical::references::commands::cables::CablecontinueParams>()
-        .interactive(crate::references::interact::cables::cablecontinue),
-    Entry::json::<ecad_electrical::references::commands::cables::CablereferencesParams>(),
-    Entry::json::<device::EcaddeleteParams>(),
-    Entry::json::<device::SymbolsParams>(),
-    Entry::json::<device::DevicesParams>(),
-    Entry::json::<device::TagsettingsParams>(),
-    Entry::json::<device::DevicepropsParams>().interactive(crate::devices::interact::deviceprops),
-    Entry::json::<device::DevicedeleteParams>().interactive(crate::devices::interact::devicedelete),
+    Entry::of::<ecad_electrical::references::commands::devices::References>(),
+    Entry::of::<ecad_electrical::references::commands::devices::Contacts>(),
+    Entry::of::<ecad_electrical::references::commands::devices::Mirrormove>().interactive(crate::references::interact::devices::mirrormove),
+    Entry::of::<ecad_electrical::references::commands::cables::Cablereference>().interactive(crate::references::interact::cables::cablereference),
+    Entry::of::<ecad_electrical::references::commands::cables::Cablecontinue>().interactive(crate::references::interact::cables::cablecontinue),
+    Entry::of::<ecad_electrical::references::commands::cables::Cablereferences>(),
+    Entry::of::<device::Ecaddelete>(),
+    Entry::of::<device::Symbols>(),
+    Entry::of::<device::Devices>(),
+    Entry::of::<device::Tagsettings>(),
+    Entry::of::<device::Deviceprops>().interactive(crate::devices::interact::deviceprops),
+    Entry::of::<device::Devicedelete>().interactive(crate::devices::interact::devicedelete),
     Entry::of::<net::Nets>(),
     Entry::of::<net::Net>(),
     Entry::of::<net::Wirenumber>().interactive(crate::wires::interact::wirenumber),
@@ -170,40 +168,32 @@ const GENERIC: &[Entry] = &[
 
 fn base_specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new(
-            "convertcomponent",
-            "Convert to Device",
-            crate::commands::input::run_json::<crate::devices::commands::ConvertcomponentParams>,
-        )
-        .interactive(crate::properties::forms::convert::convert)
-        .noundo(),
-        CommandSpec::new(
-            "addconnectionpoint",
-            "Add Connection Point",
-            crate::commands::input::run_json::<crate::devices::commands::AddConnectionPointParams>,
-        )
-        .interactive(crate::properties::forms::add_connection_point::addconnectionpoint)
-        .noundo(),
+        CommandSpec::new("convertcomponent", "Convert to Device", crate::commands::input::typed::<crate::devices::commands::Convertcomponent>)
+            .interactive(crate::properties::forms::convert::convert)
+            .noundo(),
+        CommandSpec::new("addconnectionpoint", "Add Connection Point", crate::commands::input::typed::<crate::devices::commands::AddConnectionPoint>)
+            .interactive(crate::properties::forms::add_connection_point::addconnectionpoint)
+            .noundo(),
         CommandSpec::new("wire", "Wire", crate::commands::input::typed::<crate::wires::commands::Wire>)
             .interactive(crate::properties::forms::wire::wire)
             .noundo(),
-        CommandSpec::new("cableslash", "Cable Slash", crate::commands::input::run_json::<crate::cables::commands::CableslashParams>)
+        CommandSpec::new("cableslash", "Cable Slash", crate::commands::input::typed::<crate::cables::commands::Cableslash>)
             .interactive(crate::properties::forms::cable_slash::cableslash)
             .noundo(),
-        CommandSpec::new("cableview", "Cable View", crate::commands::input::run_json::<crate::cables::commands::CableviewParams>)
+        CommandSpec::new("cableview", "Cable View", crate::commands::input::typed::<crate::cables::commands::Cableview>)
             .interactive(crate::properties::forms::cable_view::cableview)
             .noundo(),
-        CommandSpec::new("cablecore", "Core Label", crate::commands::input::run_json::<crate::cables::commands::CablecoreParams>)
+        CommandSpec::new("cablecore", "Core Label", crate::commands::input::typed::<crate::cables::commands::Cablecore>)
             .interactive(crate::properties::forms::cable_core::cablecore)
             .noundo(),
-        CommandSpec::new("cablefan", "Cable Join", crate::commands::input::run_json::<crate::cables::commands::CablefanParams>)
+        CommandSpec::new("cablefan", "Cable Join", crate::commands::input::typed::<crate::cables::commands::Cablefan>)
             .interactive(crate::properties::forms::cable_fan::cablefan)
             .noundo(),
-        CommandSpec::new("cablegoto", "Go to Reference", crate::commands::input::run_json::<crate::references::commands::cables::CablegotoParams>)
+        CommandSpec::new("cablegoto", "Go to Reference", crate::commands::input::typed::<crate::references::commands::cables::Cablegoto>)
             .interactive(crate::references::interact::cables::cablegoto)
             .noundo(),
-        CommandSpec::new("cableadd", "Add to Cable", crate::commands::input::run_json::<crate::cables::commands::CableaddParams>).noundo(),
-        CommandSpec::new("place", "Place Symbol", crate::commands::input::run_json::<crate::devices::commands::PlaceParams>)
+        CommandSpec::new("cableadd", "Add to Cable", crate::commands::input::typed::<crate::cables::commands::Cableadd>).noundo(),
+        CommandSpec::new("place", "Place Symbol", crate::commands::input::typed::<crate::devices::commands::Place>)
             .interactive(crate::devices::interact::place)
             .noundo(),
         CommandSpec::new("newpage", "New Page", crate::commands::input::run_json::<crate::pages::commands::pages::NewpageParams>).noundo(),
@@ -280,7 +270,7 @@ pub fn params_json<C: Request>(params: &C::Params) -> Result<Value, CmdError> {
 /// # Errors
 /// Params that cannot be written as JSON (never expected).
 pub fn line<C: Request>(params: &C::Params) -> Result<String, CmdError> {
-    Ok(format!("{} {}", C::ID, params_json::<C>(params)?))
+    ecad_electrical::commands::request::line::<C>(params)
 }
 
 /// Command `C`'s JSON reply read as its type.
@@ -294,10 +284,15 @@ pub fn reply_of<C: Request>(reply: Value) -> Result<C::Reply, CmdError> {
 
 /// Like [`on_project`] for commands that also work on an unavailable page (open, inspect).
 pub(crate) fn on_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut Pages<'_>) -> Result<R, CmdError>) -> cadcraft_engine::Result<R> {
-    let owner = owner_of_active(s).map_err(err)?;
-    let mut guard = try_lock(&owner).map_err(err)?;
-    let p = guard.as_any_mut().downcast_mut::<Project>().ok_or_else(|| err("this page is not owned by an ECAD project"))?;
-    f(p, &mut Pages(s)).map_err(|e| err(e.to_string()))
+    in_any_page(s, f).map_err(|e| err(e.to_string()))
+}
+
+/// [`on_any_page`] for a typed session command ([`input::Command`]): the refusal stays a [`CmdError`].
+pub(crate) fn in_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut Pages<'_>) -> Result<R, CmdError>) -> Result<R, CmdError> {
+    let owner = owner_of_active(s).map_err(CmdError::refused)?;
+    let mut guard = try_lock(&owner).map_err(CmdError::refused)?;
+    let p = guard.as_any_mut().downcast_mut::<Project>().ok_or(CmdError::refused("this page is not owned by an ECAD project"))?;
+    f(p, &mut Pages(s))
 }
 
 /// Every command with a typed input: its id, run function and parameter schema.

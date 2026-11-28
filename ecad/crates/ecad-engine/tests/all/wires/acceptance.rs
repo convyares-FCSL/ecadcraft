@@ -496,7 +496,7 @@ fn t13_a_cable_continued_on_a_second_page() {
     f.h.activate(f.p2);
     let before = f.h.doc();
     let r = f.h.run("cableslash", json!({"from": [90, 70], "to": [150, 70], "tag": "-W04"})).unwrap();
-    assert_eq!(r["continued"], json!(true), "{r}");
+    assert_eq!(r["how"], json!("continued"), "{r}");
     assert_eq!(id::<CableId>(&r, "cable"), f.cable, "{r}");
     // F5: each core is already one wire through its continuation pair; the slash names them.
     let cores = r["cores"].as_array().cloned().unwrap_or_default();
@@ -575,7 +575,7 @@ fn t13_a_cable_continued_on_a_second_page() {
 fn t13b_continue_by_cable_id() {
     let mut f = w04(0x7032_0131);
     let r = f.h.run("cableslash", json!({"from": [90, 70], "to": [150, 70], "cable": f.cable.hex()})).unwrap();
-    assert_eq!(r["continued"], json!(true), "{r}");
+    assert_eq!(r["how"], json!("continued"), "{r}");
     assert_eq!(f.h.doc().cables()[&f.cable].cores.len(), 3, "F5: no new member");
 }
 

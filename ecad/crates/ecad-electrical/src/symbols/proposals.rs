@@ -412,6 +412,71 @@ pub(crate) fn spots_inside(doc: &Document, b: &LocBox) -> Vec<Spot> {
         .collect()
 }
 
+/// What a placement proposed, as `place` answers it: per aspect, the devices set and the
+/// devices left with another value.
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct Proposed {
+    /// The function proposal.
+    pub function: AspectProposed,
+    /// The location proposal.
+    pub location: AspectProposed,
+}
+
+/// One aspect of a [`Proposed`].
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct AspectProposed {
+    /// The devices that took the proposed value.
+    pub set: Vec<ProposedSet>,
+    /// The devices left with another value.
+    pub conflicts: Vec<ProposedConflict>,
+}
+
+/// A device that took a proposed value.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct ProposedSet {
+    /// The device.
+    pub component: DeviceId,
+    /// The code it took.
+    pub value: String,
+}
+
+/// A device left with another value than the one proposed.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct ProposedConflict {
+    /// The device.
+    pub component: DeviceId,
+    /// Its tag, in words.
+    pub tag: String,
+    /// Its value now (`?` for a key with no entry).
+    pub from: String,
+    /// The value proposed.
+    pub proposed: String,
+    /// Whether every one of its symbols is now in the proposal's context.
+    pub all_symbols: bool,
+}
+
+impl Proposed {
+    /// What planned proposal `p` set and left.
+    pub fn of(doc: &Document, p: &Planned) -> Proposed {
+        let aspect = |a: Aspect| AspectProposed {
+            set: p.set.iter().filter(|(_, x, _)| *x == a).map(|(c, _, code)| ProposedSet { component: *c, value: code.clone() }).collect(),
+            conflicts: p
+                .conflicts
+                .iter()
+                .filter(|x| x.aspect == a)
+                .map(|x| ProposedConflict {
+                    component: x.component,
+                    tag: crate::devices::tags::tag_words(doc, x.component),
+                    from: x.from.clone(),
+                    proposed: x.to.clone(),
+                    all_symbols: x.all_symbols,
+                })
+                .collect(),
+        };
+        Proposed { function: aspect(Aspect::Function), location: aspect(Aspect::Location) }
+    }
+}
+
 /// The JSON of a planned proposal: per aspect `{value, set, conflicts}`, each
 /// conflict `{component, tag, aspect, location|function, proposed, all_symbols}`.
 pub fn json(doc: &Document, p: &Planned) -> Value {

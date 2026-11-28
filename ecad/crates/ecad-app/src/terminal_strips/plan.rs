@@ -14,6 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::terminal_strips::commands::levels::{Terminalblocklabel, TerminalblocklabelParams};
 use ecad_electrical::terminal_strips::strip_model::{BlockRow, PlanItem, SideCell, StripData};
 use ecad_model::DeviceId;
 use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, Lane, LaneCell, Table, TableEvent, TableSource, Width};
@@ -245,17 +246,30 @@ pub fn edit_line(c: DeviceId, row: &BlockRow, col: ColumnId, value: &str) -> Opt
     let v = value.trim();
     let strip = c.hex();
     match col {
-        POSITION => Some(format!("terminalblocklabel {}", json!({"strip": strip, "at": row.label, "position": v}))),
-        LABEL => {
-            let text = if v.is_empty() { serde_json::Value::Null } else { json!(v) };
-            Some(format!("terminalblocklabel {}", json!({"strip": strip, "at": row.label, "level": row.level, "text": text})))
-        }
+        POSITION => label_line(TerminalblocklabelParams {
+            strip: Some(c),
+            at: Some(row.label.clone()),
+            position: Some(v.to_string()),
+            ..TerminalblocklabelParams::default()
+        }),
+        LABEL => label_line(TerminalblocklabelParams {
+            strip: Some(c),
+            at: Some(row.label.clone()),
+            level: Some(u64::from(row.level)),
+            text: Some((!v.is_empty()).then(|| v.to_string())),
+            ..TerminalblocklabelParams::default()
+        }),
         RATING => {
             let value = if v.is_empty() { serde_json::Value::Null } else { json!(v) };
             Some(format!("setprop {}", json!({"component": strip, "key": format!("rating.{}", row.label), "value": value})))
         }
         _ => None,
     }
+}
+
+/// The `terminalblocklabel` line of `params`.
+fn label_line(params: TerminalblocklabelParams) -> Option<String> {
+    ecad_engine::commands::line::<Terminalblocklabel>(&params).ok()
 }
 
 /// Reports ▸ Terminals: the source, the table and what it last read.

@@ -30,7 +30,7 @@ use crate::objects::styles::StyleRef;
 pub const MAX_VALUE_CHARS: usize = 24;
 
 /// One end of a wire: `ends[0]` is end A, `ends[1]` end B.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum End {
     A,
     B,

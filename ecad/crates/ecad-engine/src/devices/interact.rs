@@ -12,11 +12,13 @@ use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::{DeviceId, Placement, Subject};
 use serde_json::{Value, json};
 
+use crate::devices::commands::PlaceParams;
 use crate::pointer::pick::{can_start, in_range, pick, pixel, pt, read};
 use crate::pointer::preview::{CONNECTION_POINT_ACI, CONNECTION_POINT_RING_PX, preview_entity, ring_kind};
 use crate::project::Mapped;
 use crate::properties::forms::{R, Safe, commit, other, paper_guard, safely};
-use ecad_electrical::commands::input::OUT_OF_RANGE;
+use ecad_electrical::commands::input::{OUT_OF_RANGE, TextOrNumber};
+use ecad_electrical::devices::commands::place::{PlaceReply, PlacedPoint};
 use ecad_electrical::devices::texts::TextOf;
 use ecad_electrical::symbols::{self, Starter};
 
@@ -302,44 +304,46 @@ impl Place {
         let sym = self.symbol();
         let key = self.project.as_ref().map_or(ecad_model::Word::word(sym.key), |p| p.key.as_str());
         let name = self.project.as_ref().map_or(sym.name, |p| p.name.as_str()).to_string();
-        let mut params = json!({
-            "symbol": key, "at": [at.x, at.y], "rotation": f64::from(self.rotation), "mirror": self.mirror});
-        if let Some(c) = self.join {
-            params["device"] = Value::String(c.hex());
-        } else if let Some(t) = &self.tag {
-            params["tag"] = Value::String(t.clone());
-        }
-        // The rack and slot answered for a new card.
-        match self.rack {
-            Some(Some(r)) => {
-                params["rack"] = Value::String(r.hex());
-                if let Some(n) = self.slot {
-                    params["slot"] = json!(n);
-                }
+        let rack = match self.rack {
+            Some(Some(r)) => Some(Some(r.hex())),
+            Some(None) => Some(None),
+            None => None,
+        };
+        let slot = match self.rack {
+            Some(Some(_)) => self.slot.map(|n| TextOrNumber::Number(n.into())),
+            _ => None,
+        };
+        let params = PlaceParams {
+            symbol: Some(key.to_string()),
+            rotation: Some(Degrees(f64::from(self.rotation))),
+            mirror: Some(self.mirror),
+            device: self.join.map(|c| c.hex()),
+            tag: if self.join.is_none() { self.tag.clone() } else { None },
+            rack,
+            slot,
+            ..PlaceParams::at(pt(at))
+        };
+        let r = crate::commands::call::<crate::devices::commands::Place>(s, params).map_err(|e| other(e.to_string()))?;
+        let labels_of = |points: &[PlacedPoint]| points.iter().filter_map(|t| t.label.clone()).collect::<Vec<_>>();
+        // What the form says after each place; a terminal or pin that landed on a wire, and a
+        // connector half, have said so themselves.
+        let (tag, labels, landed, joined, pages, card_placed) = match &r {
+            PlaceReply::Symbol(x) => (x.tag.clone(), labels_of(&x.connection_points), x.split.is_some(), x.joined, x.pages.clone(), x.rack.is_some()),
+            PlaceReply::Level(x) => (x.tag.clone(), labels_of(&x.connection_points), x.split.is_some(), x.joined, Vec::new(), false),
+            PlaceReply::Channel(x) => {
+                (x.tag.clone(), x.connection_points.iter().map(|t| t.label.clone()).collect(), false, x.joined, Vec::new(), false)
             }
-            Some(None) => params["rack"] = Value::Null,
-            None => {}
-        }
-        let r = commit(s, "place", &params)?;
-        let card_placed = r.get("rack").is_some();
-        let tag = r.get("tag").and_then(Value::as_str).unwrap_or_default().to_string();
-        let labels: Vec<&str> = r
-            .get("connection_points")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|t| t.get("label").and_then(Value::as_str))
-            .collect();
-        let component = r.get("component").and_then(Value::as_str).and_then(DeviceId::parse);
-        // A terminal landed on a wire; the JSON form has said so.
-        let landed = r.get("split").is_some();
+            PlaceReply::Half(x) => (x.tag.clone(), x.connection_points.iter().map(|t| t.pin.clone()).collect(), true, x.joined, Vec::new(), false),
+            PlaceReply::ProjectSymbol(x) => (x.tag.clone(), labels_of(&x.connection_points), false, x.joined, Vec::new(), false),
+            PlaceReply::Continuation(_) | PlaceReply::Definition(_) => (String::new(), Vec::new(), false, false, Vec::new(), false),
+        };
+        let component = r.component();
         if landed {
-            if r.get("joined").and_then(Value::as_bool) == Some(true) {
+            if joined {
                 self.join = component;
             }
-        } else if r.get("joined").and_then(Value::as_bool) == Some(true) {
-            let pages: Vec<String> =
-                r.get("pages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).map(|n| n.to_string()).collect();
+        } else if joined {
+            let pages: Vec<String> = pages.iter().map(usize::to_string).collect();
             let pages = if pages.len() == 1 { format!("page {}", pages.join(", ")) } else { format!("pages {}", pages.join(", ")) };
             s.echo(format!("Added {name} {} to {tag} (now on {pages}).", labels.join("/")));
             self.join = component;
@@ -978,8 +982,10 @@ impl Interactive for Delete {
                 };
             };
             if yes(&i) == Some(true) {
-                let r = commit(s, "devicedelete", &json!({"component": c.hex()}))?;
-                s.echo(r.get("message").and_then(Value::as_str).unwrap_or("Deleted.").to_string());
+                let params = ecad_electrical::devices::commands::devices::DevicedeleteParams { component: c };
+                let r = crate::commands::call::<ecad_electrical::devices::commands::devices::Devicedelete>(s, params)
+                    .map_err(|e| other(e.to_string()))?;
+                s.echo(r.message);
             } else {
                 s.echo("Nothing deleted.");
             }

@@ -9,6 +9,8 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::error::CmdError;
+
 /// A command's definition: its id, what it takes and what it answers. Implemented on a type that
 /// names the command (`pub enum Net {}`), by both kinds of command: a generic command
 /// ([`crate::commands::run::Generic`]) and a session command (the engine's).
@@ -36,3 +38,13 @@ pub trait Request: 'static {
 /// reply::<serde_json::Value>();
 /// ```
 pub trait Reply: Serialize + DeserializeOwned + JsonSchema + 'static {}
+
+/// Command `C` with `params` as one command line (`name {json}`), for a caller that hands lines to the
+/// app's command line (a Properties row, a list cell, a settings dialog's OK).
+///
+/// # Errors
+/// Params that cannot be written as JSON (never expected).
+pub fn line<C: Request>(params: &C::Params) -> Result<String, CmdError> {
+    let json = serde_json::to_value(params).map_err(|e| CmdError::input(format!("{}: the parameters could not be written: {e}", C::ID)))?;
+    Ok(format!("{} {json}", C::ID))
+}

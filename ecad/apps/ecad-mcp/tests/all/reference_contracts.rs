@@ -98,3 +98,48 @@ fn table(d: &ecad_model::Device) -> Option<ecad_model::objects::devices::Contact
         _ => None,
     }
 }
+
+/// Each cross-reference command describes its params and its reply, and its answer reads as its reply type.
+#[test]
+fn the_reference_commands_describe_and_answer_as_their_types() {
+    use ecad_electrical::references::commands::cables::{CableReferenceReply, CablecontinueReply, CablereferencesReply};
+    use ecad_electrical::references::commands::devices::MirrormoveReply;
+    use ecad_electrical::references::devices::read::{ContactsReply, PlacementFrom, RefKind, ReferencesReply};
+    use ecad_engine::references::commands::cables::CablegotoReply;
+    use ecad_engine::references::commands::devices::RefgotoReply;
+    fn read<T: ecad_electrical::commands::run::Reply>(v: Value) -> T {
+        serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
+    }
+    let mut c = writer(WRITER_SEED);
+    for id in ["references", "contacts", "mirrormove", "refgoto", "cablereference", "cablecontinue", "cablereferences", "cablegoto"] {
+        let d = c.ok("describe_command", json!({"id": id}));
+        assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");
+    }
+    let coil = c.exec("place", json!({"symbol": "coil", "at": [75, 180]}));
+    let k1 = hex(&coil, "component");
+    c.exec("setprop", json!({"component": k1, "key": "contacts", "value": "1NO+1NC"}));
+    let no = c.exec("place", json!({"symbol": "no", "at": [100, 100], "device": k1}));
+    let moved: MirrormoveReply = read(c.exec("mirrormove", json!({"component": k1, "placement": "right"})));
+    assert!(moved.changed && moved.mirror.as_deref() == Some("right") && moved.message.is_some(), "{moved:?}");
+    let refs: ReferencesReply = read(c.exec("references", json!({"component": k1})));
+    assert!(refs.references.iter().any(|r| r.kind == RefKind::Contact) && refs.next.is_none(), "{refs:?}");
+    let table: ContactsReply = read(c.exec("contacts", json!({"component": k1})));
+    assert!(table.placement_from == PlacementFrom::Device && table.rows.len() == 2 && table.head.is_some(), "{table:?}");
+    let gone: RefgotoReply = read(c.exec("refgoto", json!({"source": hex(&no, "representation")})));
+    assert_eq!(gone.target.hex(), hex(&coil, "representation"));
+    for y in [0, 5] {
+        c.exec("wire", json!({"points": [[0, y], [60, y]]}));
+    }
+    let slash = c.exec("cableslash", json!({"from": [28, -3], "to": [32, 12], "tag": "C1"}));
+    let cable = hex(&slash, "cable");
+    let here: CableReferenceReply = read(c.exec("cablereference", json!({"cable": cable, "at": [65, 3]})));
+    assert!(here.orphan && here.partner.is_none(), "{here:?}");
+    let page = c.exec("newpage", json!({"title": "Field"}));
+    c.exec("openpage", json!({"page": hex(&page, "page")}));
+    let there: CablecontinueReply = read(c.exec("cablecontinue", json!({"cable": cable, "at": [20, 5], "toward": [40, 5]})));
+    assert!(there.partner == Some(here.reference) && !there.routes.is_empty() && !there.messages.is_empty(), "{there:?}");
+    let listed: CablereferencesReply = read(c.exec("cablereferences", json!({"cable": cable})));
+    assert!(listed.references.len() == 2 && listed.references.iter().all(|r| !r.orphan), "{listed:?}");
+    let back: CablegotoReply = read(c.exec("cablegoto", json!({"reference": there.reference.hex()})));
+    assert_eq!(back.reference, here.reference);
+}

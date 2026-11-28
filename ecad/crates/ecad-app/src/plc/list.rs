@@ -20,14 +20,17 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use ecad_electrical::commands::request::line as command_line;
+use ecad_electrical::plc::commands::exchange::{Plcexport, PlcexportParams, Plcimport, PlcimportParams};
+use ecad_electrical::plc::commands::tags::{Plcmaketags, PlcmaketagsParams};
 use ecad_electrical::plc::iolist::{self, Row};
 use ecad_electrical::plc::overview::{self, Chip, Square, Tile, TileKind};
 use ecad_electrical::plc::signals;
 use ecad_electrical::reports::kept::ReportModels;
+use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
 use ecad_model::{DeviceId, Document, PageId};
 use ecad_widgets::table::strip::{self, Link, Mark, StripEvent, Tone};
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
-use serde_json::json;
 
 use crate::workspace::ListAction;
 
@@ -260,7 +263,7 @@ impl TableSource for IoSource {
             ADDRESS => input(iolist::address_words(r)),
             PINS => input(iolist::pins_words(&r.pins)),
             TEXT => input(r.text.clone().unwrap_or_default()),
-            STATE => Cell::read(r.state),
+            STATE => Cell::read(r.state.word()),
             TARGETS => Cell::read(iolist::targets_words(&r.targets)),
             WIRE => Cell::read(r.wire.clone().unwrap_or_default()),
             PLACE => Cell::Read { text: r.place.clone().unwrap_or_default(), go: r.page.is_some() },
@@ -296,6 +299,11 @@ fn mark_of(s: Square) -> Mark {
         Square::Reserved => Mark::Soft,
         Square::Check => Mark::Alert,
     }
+}
+
+/// The list action that runs `line`, when it could be written.
+fn run(line: Result<String, ecad_electrical::CmdError>) -> Option<ListAction> {
+    line.ok().map(ListAction::Run)
 }
 
 /// The legend under the strip.
@@ -915,7 +923,7 @@ impl IoView {
                     }
                     StripEvent::Link { tile, line, part } => match self.links.get(tile).and_then(|l| l.get(line)).and_then(|l| l.get(part)) {
                         Some(TileLink::Page(p)) => out.push(ListAction::GoToCard(*p, self.tiles.get(tile).and_then(Tile::card))),
-                        Some(TileLink::MakePage(c)) => out.push(ListAction::Run(format!("plcpage {}", json!({"card": c.hex()})))),
+                        Some(TileLink::MakePage(c)) => out.extend(run(command_line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None }))),
                         Some(TileLink::Checks(c)) => out.push(ListAction::ChecksOf(*c)),
                         Some(TileLink::Place { slot }) => out.push(ListAction::PlaceCard(*slot)),
                         Some(TileLink::None) | None => {}
@@ -957,7 +965,7 @@ impl IoView {
                             ui.menu_button("\u{2026}", |ui| {
                                 let b = ui.add_enabled(self.source.writable, egui::Button::new("Make tags"));
                                 if b.on_disabled_hover_text(WRITES_OFF).clicked() {
-                                    out.push(ListAction::Run(format!("plcmaketags {}", json!({"card": c.hex()}))));
+                                    out.extend(run(command_line::<Plcmaketags>(&PlcmaketagsParams { card: Some(c.hex()), rack: None })));
                                     ui.close();
                                 }
                             });
@@ -1123,15 +1131,12 @@ impl IoView {
                         if let Some(r) = self.path_row.as_mut() {
                             r.error = None;
                         }
-                        Some(ListAction::Run(format!("plcimport {}", json!({"path": path}))))
+                        run(command_line::<Plcimport>(&PlcimportParams { path: Some(path), ..PlcimportParams::default() }))
                     }
                     PathKind::Export { rack, all } => {
                         self.path_row = None;
-                        let mut p = json!({"path": path});
-                        if let (Some(r), false) = (rack, all) {
-                            p["rack"] = json!(r.hex());
-                        }
-                        Some(ListAction::Run(format!("plcexport {p}")))
+                        let rack = if all { None } else { rack.map(|r| r.hex()) };
+                        run(command_line::<Plcexport>(&PlcexportParams { path: Some(path), rack, format: None }))
                     }
                 }
             }

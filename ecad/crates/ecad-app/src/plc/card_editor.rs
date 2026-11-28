@@ -18,8 +18,14 @@
 
 use std::collections::BTreeMap;
 
+use ecad_electrical::commands::input::{Said, TextOrNumber};
+use ecad_electrical::commands::request::line;
+use ecad_electrical::plc::commands::address::{Plcaddress, PlcaddressParams};
+use ecad_electrical::plc::commands::racks::{Plccardtype, PlccardtypeParams, Plcslot, PlcslotParams};
 use ecad_electrical::plc::overview;
-use ecad_electrical::plc::rack::{CardType, IO_TYPES, RackRef};
+use ecad_electrical::plc::rack::{CardType, IO_TYPES, IoType, RackRef};
+use ecad_engine::plc::commands::channels::{Plcchannels, PlcchannelsParams};
+use ecad_engine::plc::commands::page::{Plcpage, PlcpageParams};
 use ecad_model::{DeviceId, PageId};
 use eframe::egui::{self, Rect, vec2};
 use serde_json::json;
@@ -216,8 +222,11 @@ pub fn field_line(c: DeviceId, key: &str, value: &str) -> Option<String> {
     Some(match key {
         "tag" => format!("setprop {}", json!({"component": c.hex(), "key": "tag", "value": v, "conflict": "swap"})),
         "description" | "function" | "location" | "maker" | "part_number" => setprop(key),
-        "slot" => format!("plcslot {}", json!({"card": c.hex(), "slot": v})),
-        "start" => format!("plcaddress {}", json!({"card": c.hex(), "start": if v.is_empty() { serde_json::Value::Null } else { json!(v) }})),
+        "slot" => line::<Plcslot>(&PlcslotParams { card: c.hex(), rack: None, slot: Some(TextOrNumber::Text(v.to_string())), swap: None }).ok()?,
+        "start" => {
+            let start = Some((!v.is_empty()).then(|| TextOrNumber::Text(v.to_string())));
+            line::<Plcaddress>(&PlcaddressParams { card: Some(c.hex()), start, ..PlcaddressParams::default() }).ok()?
+        }
         _ => return None,
     })
 }
@@ -343,8 +352,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                             (yes, w::button(ui, "Cancel", false, None).clicked())
                         })
                         .inner;
-                    if yes {
-                        lines.push(("type", format!("plccardtype {}", json!({"card": c.hex(), "type": to.code()}))));
+                    if yes && let Ok(l) = line::<Plccardtype>(&PlccardtypeParams { card: c.hex(), ty: Said(IoType(to)) }) {
+                        lines.push(("type", l));
                     }
                     if yes || no {
                         st.pending_type = None;
@@ -365,8 +374,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                         && picked != at
                         && let Some(to) = options.get(picked)
                     {
-                        let rack = if *to == NO_RACK { serde_json::Value::Null } else { json!(to) };
-                        lines.push(("rack", format!("plcslot {}", json!({"card": c.hex(), "rack": rack}))));
+                        let rack = Some((*to != NO_RACK).then(|| (*to).to_string()));
+                        if let Ok(l) = line::<Plcslot>(&PlcslotParams { card: c.hex(), rack, slot: None, swap: None }) {
+                            lines.push(("rack", l));
+                        }
                     }
                 });
                 field(ui, &mut st, &mut lines, c, writable, "slot", "Slot", "", "");
@@ -397,15 +408,20 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                             if u > d {
                                 let words = if u - d == 1 { "Draw the missing channel" } else { "Draw the missing channels" };
                                 if w::button(ui, words, false, (!writable).then_some(crate::plc::list::WRITES_OFF)).clicked() {
-                                    lines.push(("page", format!("plcchannels {}", json!({"card": c.hex(), "rest": true}))));
+                                    let p = PlcchannelsParams { card: Some(c.hex()), rest: Some(true), ..PlcchannelsParams::default() };
+                                    if let Ok(l) = line::<Plcchannels>(&p) {
+                                        lines.push(("page", l));
+                                    }
                                 }
                             }
                         });
                     }
                     None => {
                         ui.label(w::rich(ui, "Not drawn yet.", ecad_widgets::tokens::ui_type::BODY, w::text_2()));
-                        if w::button(ui, "Make its page", false, (!writable).then_some(crate::plc::list::WRITES_OFF)).clicked() {
-                            lines.push(("page", format!("plcpage {}", json!({"card": c.hex()}))));
+                        if w::button(ui, "Make its page", false, (!writable).then_some(crate::plc::list::WRITES_OFF)).clicked()
+                            && let Ok(l) = line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None })
+                        {
+                            lines.push(("page", l));
                         }
                     }
                 }

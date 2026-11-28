@@ -13,11 +13,10 @@ use ecad_model::{
     RepresentationId, RouteEnd, RouteId, Style, Subject, WireId,
 };
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::Point;
-use crate::commands::run::{Access, Cx, JsonGeneric, Outcome, Pages};
+use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
 use crate::references::cables::{self, Plan};
 
@@ -199,142 +198,238 @@ pub fn other_end(doc: &Document, reference: RepresentationId) -> Result<OtherEnd
 // stays the engine's.
 
 /// A reference's text, whether it is an orphan, and its partner, as `doc` shows them.
-fn reference_fields(doc: &Document, reference: RepresentationId) -> (Value, bool, Value) {
+fn reference_fields(doc: &Document, reference: RepresentationId) -> (String, bool, Option<RepresentationId>) {
     match cables::reference_of(doc, reference) {
-        Some(r) => (Value::String(r.text.clone()), r.orphan, r.partner().map_or(Value::Null, |p| Value::String(p.hex()))),
-        None => (Value::String("/?".into()), true, Value::Null),
+        Some(r) => (r.text.clone(), r.orphan, r.partner()),
+        None => ("/?".into(), true, None),
     }
 }
 
 /// A reference end of the cable on the active page, at `at`, in one transaction. Refused when the cable already
 /// has a reference here, already has two, or has no wire drawn here.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CableReferenceParams {
     /// The cable.
-    cable: CableId,
+    pub cable: CableId,
     /// Where the reference end goes.
-    at: Point,
+    pub at: Point,
 }
 
 /// The cable's second drawing, on the active page, in one transaction: a reference end at `at`; for each
 /// continued core a named point on each reference, the source line landed on the one there and a stub from the
 /// one here to a free end; then a slash across the stubs. Once a stub lands on a device point, one wire runs from
 /// device point to device point across the pages.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CablecontinueParams {
     /// The cable.
-    cable: CableId,
+    pub cable: CableId,
     /// Where the reference end goes.
-    at: Point,
+    pub at: Point,
     /// The direction the stubs leave in.
-    toward: Point,
+    pub toward: Point,
     /// The cores that continue, in order, each by its wire or, with no wire yet, its line (default
     /// every one that can).
-    #[serde(default)]
-    members: Option<Vec<WireId>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members: Option<Vec<WireId>>,
 }
 
 /// Every cable reference, or one cable's. Read only.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CablereferencesParams {
     /// Only this cable's references.
-    #[serde(default)]
-    cable: Option<CableId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable: Option<CableId>,
 }
 
-impl JsonGeneric for CableReferenceParams {
+/// `cablereference`'s answer: the new reference end and what it shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CableReferenceReply {
+    /// The reference end.
+    pub reference: RepresentationId,
+    /// Its Point item.
+    pub item: ItemId,
+    /// Its page.
+    pub page: PageId,
+    /// The text it shows.
+    pub text: String,
+    /// Whether it has no other end yet.
+    pub orphan: bool,
+    /// Its other end.
+    pub partner: Option<RepresentationId>,
+}
+impl Reply for CableReferenceReply {}
+
+/// `cablereference`: a reference end of a cable.
+pub enum Cablereference {}
+impl Request for Cablereference {
     const ID: &'static str = "cablereference";
+    type Params = CableReferenceParams;
+    type Reply = CableReferenceReply;
+}
+
+impl Generic for Cablereference {
     const TITLE: &'static str = "Cable Reference";
 
-    fn check(&self, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
-        self.at.within(crate::commands::input::MAX_COORD, "at").map(|_| ())
+    fn check(p: &CableReferenceParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        p.at.within(crate::commands::input::MAX_COORD, "at").map(|_| ())
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let at = self.at.within(crate::commands::input::MAX_COORD, "at")?;
+    fn run(p: CableReferenceParams, cx: &mut Cx<'_>) -> Result<Outcome<CableReferenceReply>, CmdError> {
+        let at = p.at.within(crate::commands::input::MAX_COORD, "at")?;
         let page = cx.page.ok_or(CmdError::refused("page view not found"))?;
-        let done = reference(cx.doc, cx.ids, page, cx.plain.clone(), self.cable, at)?;
+        let done = reference(cx.doc, cx.ids, page, cx.plain.clone(), p.cable, at)?;
         let (rep, item) = (done.rep, done.item);
         Ok(Outcome::edit_then("Cable reference", done.ops, move |doc| {
             let (text, orphan, partner) = reference_fields(doc, rep);
-            json!({
-                "reference": rep.hex(),
-                "item": item.hex(),
-                "page": page.hex(),
-                "text": text,
-                "orphan": orphan,
-                "partner": partner,
-            })
+            CableReferenceReply { reference: rep, item, page, text, orphan, partner }
         }))
     }
 }
 
-impl JsonGeneric for CablecontinueParams {
+/// `cablecontinue`'s answer: the new reference end, its stubs and slash, and what it shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CablecontinueReply {
+    /// The new reference end.
+    pub reference: RepresentationId,
+    /// Its Point item.
+    pub item: ItemId,
+    /// The slash across the stubs.
+    pub slash: RepresentationId,
+    /// The slash's item.
+    pub slash_item: ItemId,
+    /// The stubs, one per continued core.
+    pub routes: Vec<StubRow>,
+    /// The cores that do not continue, and why.
+    pub skipped: Vec<SkippedCore>,
+    /// The text the reference shows.
+    pub text: String,
+    /// Its other end.
+    pub partner: Option<RepresentationId>,
+    /// What to tell the person, a line each.
+    pub messages: Vec<String>,
+}
+impl Reply for CablecontinueReply {}
+
+/// One continued core's stub.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct StubRow {
+    /// The core, counted from 1.
+    pub core: usize,
+    /// Its named points: on the source page's reference, then on the new one.
+    pub points: [ConnectionPointId; 2],
+    /// The stub's route.
+    pub route: RouteId,
+    /// The stub's item.
+    pub item: ItemId,
+    /// The stub's free end.
+    pub free_end: FreeEnd,
+}
+
+/// A route's end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum FreeEnd {
+    /// Its first point.
+    A,
+    /// Its last point.
+    B,
+}
+
+/// A core that does not continue.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SkippedCore {
+    /// The core's conductor.
+    pub conductor: String,
+    /// Why, in words.
+    pub reason: String,
+}
+
+/// `cablecontinue`: the cable's second drawing.
+pub enum Cablecontinue {}
+impl Request for Cablecontinue {
     const ID: &'static str = "cablecontinue";
+    type Params = CablecontinueParams;
+    type Reply = CablecontinueReply;
+}
+
+impl Generic for Cablecontinue {
     const TITLE: &'static str = "Continue Cable";
 
-    fn check(&self, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
-        self.at.within(crate::commands::input::MAX_COORD, "at")?;
-        self.toward.within(crate::commands::input::MAX_COORD, "toward").map(|_| ())
+    fn check(p: &CablecontinueParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        p.at.within(crate::commands::input::MAX_COORD, "at")?;
+        p.toward.within(crate::commands::input::MAX_COORD, "toward").map(|_| ())
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let at = self.at.within(crate::commands::input::MAX_COORD, "at")?;
-        let toward = self.toward.within(crate::commands::input::MAX_COORD, "toward")?;
+    fn run(p: CablecontinueParams, cx: &mut Cx<'_>) -> Result<Outcome<CablecontinueReply>, CmdError> {
+        let at = p.at.within(crate::commands::input::MAX_COORD, "at")?;
+        let toward = p.toward.within(crate::commands::input::MAX_COORD, "toward")?;
         let page = cx.page.ok_or(CmdError::refused("page view not found"))?;
-        let done = continue_cable(cx.doc, cx.ids, page, cx.plain.clone(), self.cable, self.members.as_deref(), at, toward, cx.tolerance, cx.look)?;
+        let done = continue_cable(cx.doc, cx.ids, page, cx.plain.clone(), p.cable, p.members.as_deref(), at, toward, cx.tolerance, cx.look)?;
         let rep = done.reference.rep;
         let item = done.reference.item;
         let (slash, slash_item) = (done.slash_rep, done.slash_item);
-        let routes: Vec<Value> = done
+        let routes: Vec<StubRow> = done
             .routes
             .iter()
-            .map(|r| {
-                json!({
-                    "core": r.core + 1,
-                    "points": [r.points[0].hex(), r.points[1].hex()],
-                    "route": r.route.hex(),
-                    "item": r.item.hex(),
-                    "free_end": if r.free_end == End::A { "A" } else { "B" },
-                })
+            .map(|r| StubRow {
+                core: r.core + 1,
+                points: r.points,
+                route: r.route,
+                item: r.item,
+                free_end: if r.free_end == End::A { FreeEnd::A } else { FreeEnd::B },
             })
             .collect();
-        let skipped: Vec<Value> = done.plan.skipped.iter().map(|(w, why)| json!({"conductor": w, "reason": why.reason()})).collect();
+        let skipped: Vec<SkippedCore> =
+            done.plan.skipped.iter().map(|(w, why)| SkippedCore { conductor: w.clone(), reason: why.reason().to_string() }).collect();
         let plan = done.plan;
         Ok(Outcome::edit_then("Continue cable", done.ops, move |doc| {
             let (text, _, partner) = reference_fields(doc, rep);
-            json!({
-                "reference": rep.hex(),
-                "item": item.hex(),
-                "slash": slash.hex(),
-                "slash_item": slash_item.hex(),
-                "routes": routes,
-                "skipped": skipped,
-                "text": text,
-                "partner": partner,
-                "messages": cables::continued_lines(doc, page, &plan, rep),
-            })
+            CablecontinueReply {
+                reference: rep,
+                item,
+                slash,
+                slash_item,
+                routes,
+                skipped,
+                text,
+                partner,
+                messages: cables::continued_lines(doc, page, &plan, rep),
+            }
         }))
     }
 }
 
-impl JsonGeneric for CablereferencesParams {
+/// `cablereferences`' answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CablereferencesReply {
+    /// The references, in page order, then column, then ID.
+    pub references: Vec<cables::CableReferenceRow>,
+}
+impl Reply for CablereferencesReply {}
+
+/// `cablereferences`: the cable references.
+pub enum Cablereferences {}
+impl Request for Cablereferences {
     const ID: &'static str = "cablereferences";
+    type Params = CablereferencesParams;
+    type Reply = CablereferencesReply;
+}
+
+impl Generic for Cablereferences {
     const TITLE: &'static str = "List Cable References";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
+    fn run(p: CablereferencesParams, cx: &mut Cx<'_>) -> Result<Outcome<CablereferencesReply>, CmdError> {
         let doc = cx.doc;
-        if let Some(k) = self.cable
+        if let Some(k) = p.cable
             && !doc.cables().contains_key(&k)
         {
             return Err(CmdError::NotFound(ecad_model::Noun::Cable));
         }
-        let references: Vec<_> = cables::all(doc).into_iter().filter(|r| self.cable.is_none_or(|k| r.cable == k)).collect();
-        Ok(Outcome::answer(json!({ "references": crate::references::cables::references_json(doc, &references) })))
+        let references: Vec<_> = cables::all(doc).into_iter().filter(|r| p.cable.is_none_or(|k| r.cable == k)).collect();
+        Ok(Outcome::answer(CablereferencesReply { references: cables::reference_rows(doc, &references) }))
     }
 }

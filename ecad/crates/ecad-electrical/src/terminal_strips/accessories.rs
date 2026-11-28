@@ -46,8 +46,9 @@ pub const PART_ITEMS: [&str; 7] = ["end_stop", "end_plate", "end_plate_pe", "par
 /// A part's fields, and its article number.
 pub const FIELDS: [&str; 4] = ["part_number", "maker", "description", crate::reports::bom::ARTICLE_KEY];
 
-/// An accessory placed on a strip.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// An accessory placed on a strip; written as its key ([`Acc::key`]: `end_stop`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum Acc {
     EndStop,
     EndPlate,
