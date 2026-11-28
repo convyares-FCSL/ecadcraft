@@ -418,7 +418,6 @@ fn merge_row_chain(f: &Fixture2) {
             source_head: StepPoint { seq: 1, chain: [1; 32] },
             ancestor: BranchPoint { branch: f.main.0, seq: 0, chain: [2; 32] },
         }),
-        tag_rule: None,
     };
     write(&f.path, |w| {
         let k = schema::version_key(f.main, RowKind::Merge, &rec.name);

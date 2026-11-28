@@ -11,5 +11,5 @@ mod records;
 mod routes_and_positions;
 mod styles;
 mod symbol_definitions;
-pub(crate) mod tag_rules;
+mod tag_marks;
 mod title_block_records;

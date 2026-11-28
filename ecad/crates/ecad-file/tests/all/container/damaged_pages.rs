@@ -3,11 +3,13 @@
 //! the snapshot) is an error and the session goes on.
 //!
 //! - **Corpus** (`tests/damaged/redb-panics.txt`): one damaged copy of a project file per redb panic site seen,
-//!   kept as byte patches to `tests/damaged/base.ecad` (a golden project kept as it was, so the corpus does not
-//!   move when the golden file is written again).
+//!   kept as byte patches to `tests/damaged/base.ecad`: a copy of the golden project at this build's format version,
+//!   kept fixed so the patches' offsets do not move when a fixture change writes the golden file again. A format
+//!   change copies the new golden file there and finds the patches again (a seeded search, as the slow probe below
+//!   damages files).
 //! - **A read after open**: a storage backend that panics on demand, armed after the project opened.
 //! - **Seeded probe**, in the slow set: random damage (flipped bits, random blocks, zeroed 4 KiB, truncation) to
-//!   the golden file, each copy opened, read back and verified. `ECAD_DAMAGE_ROUNDS` sets the rounds (default
+//!   `base.ecad`, each copy opened, read back and verified. `ECAD_DAMAGE_ROUNDS` sets the rounds (default
 //!   300); a failure prints its round's seed.
 
 use std::io;
