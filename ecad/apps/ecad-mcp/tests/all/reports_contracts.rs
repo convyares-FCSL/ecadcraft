@@ -1,7 +1,8 @@
 //! Through `execute`, `setprop` location on one and on
 //! several devices, `locationbox` and `newpage {generated}` record one transaction as the agent and
 //! are refused with writes off; `bom`, `wirelist`, `cablelist` and `printbook` (no `path`) read
-//! with writes off and record nothing; `devices` shows `location_from`; a `path` is refused.
+//! with writes off and record nothing; `devices` shows `location_from`; a `path` is refused. Each
+//! report command's reply reads as its type, and `describe_command` shows them.
 
 use ecad_model::Author;
 use serde_json::json;
@@ -65,4 +66,68 @@ fn with_writes_off_location_writes_are_refused_and_reports_read() {
         r.exec(cmd, json!({}));
     }
     assert_eq!(r.log(), before);
+}
+
+#[test]
+fn describe_command_shows_the_report_commands() {
+    crate::common::assert_described(&[
+        "bom",
+        "wirelist",
+        "cablelist",
+        "partline",
+        "bomitem",
+        "article",
+        "locationbox",
+        "functionbox",
+        "printbook",
+        "reports",
+    ]);
+}
+
+#[test]
+fn the_report_commands_replies_read_as_their_types() {
+    use crate::common::as_reply;
+    use ecad_electrical::reports::commands::bom::{ArticleReply, BomitemReply, PartlineReply};
+    use ecad_electrical::reports::commands::boxes::BoxReply;
+    use ecad_electrical::reports::commands::lists::{BomEntry, BomRowIds, CableRowIds, ReportReply, WireRowIds};
+    use ecad_engine::reports::commands::{PrintbookReply, ReportsReply, Window};
+
+    let mut c = writer(WRITER_SEED + 1);
+    let k = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}))["component"].as_str().unwrap().to_string();
+    let q = c.exec("place", json!({"symbol": "coil", "at": [150, 100]}))["component"].as_str().unwrap().to_string();
+    c.wire_pp(json!({"points": [[0, 0], [30, 0]]}));
+
+    // One device changed: its row; several: the devices; nothing changed: changed false.
+    let one: PartlineReply = as_reply(c.exec("partline", json!({"component": k, "add": {"part_number": "AB-1NO", "maker": "Generic"}})));
+    assert!(matches!(&one, PartlineReply::One { lines, changed: true, .. } if lines == &vec![1]), "{one:?}");
+    let several: PartlineReply = as_reply(c.exec("partline", json!({"devices": [k, q], "add": {"part_number": "LBL-1"}})));
+    assert!(matches!(&several, PartlineReply::Several { devices, changed: true, message: Some(_) } if devices.len() == 2), "{several:?}");
+    let item: BomitemReply = as_reply(c.exec("bomitem", json!({"description": "DIN rail", "qty": 2, "unit": "m"})));
+    assert!(item.changed && item.message.is_some());
+    let same: BomitemReply = as_reply(c.exec("bomitem", json!({"item": item.item.hex(), "set": {"description": "DIN rail"}})));
+    assert!(!same.changed && same.message.is_none(), "{same:?}");
+    let article: ArticleReply = as_reply(c.exec("article", json!({"part_number": "AB-1NO", "article_number": "A-0110"})));
+    assert_eq!((article.changed, article.parts), (true, 1));
+
+    // A page of rows, with each report's own ids.
+    let bom: ReportReply<BomRowIds> = as_reply(c.exec("bom", json!({})));
+    let ReportReply::Page { rows, total, .. } = &bom else { panic!("a page: {bom:?}") };
+    assert_eq!(rows.len(), *total);
+    assert!(rows.iter().any(|r| r.ids.entries.iter().any(|e| matches!(e, BomEntry::Item { item: i, .. } if *i == item.item))), "{bom:?}");
+    let _: ReportReply<BomRowIds> = as_reply(c.exec("bom", json!({"group": "part", "columns": ["article"], "limit": 1})));
+    let wires: ReportReply<WireRowIds> = as_reply(c.exec("wirelist", json!({})));
+    assert!(matches!(&wires, ReportReply::Page { rows, .. } if rows.len() == 1), "{wires:?}");
+    let _: ReportReply<CableRowIds> = as_reply(c.exec("cablelist", json!({})));
+
+    // A box: the proposal per aspect and its conflicts.
+    let located: BoxReply = as_reply(c.exec("locationbox", json!({"location": "+JB1", "corners": [[80, 80], [200, 130]]})));
+    assert_eq!((located.inside, located.proposal.location.set.len()), (2, 2), "{located:?}");
+    let moved: BoxReply = as_reply(c.exec("locationbox", json!({"location": "+JB2", "corners": [[90, 90], [120, 120]]})));
+    assert_eq!(moved.conflicts.len(), moved.proposal.location.conflicts.len(), "{moved:?}");
+    let _: BoxReply = as_reply(c.exec("functionbox", json!({"function": "=F1", "corners": [[80, 80], [200, 130]]})));
+
+    let pdf: PrintbookReply = as_reply(c.exec("printbook", json!({})));
+    assert!(pdf.files.first().and_then(|f| f.data.as_deref()).is_some_and(|d| d.starts_with("JVBER")), "a PDF");
+    let window: ReportsReply = as_reply(c.exec("reports", json!({})));
+    assert_eq!(window.open, Window::Reports);
 }

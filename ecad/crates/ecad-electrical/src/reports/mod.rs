@@ -37,7 +37,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::effect::{Effect, Effects};
 use ecad_model::{CableId, DeviceId, Document, LoosePartId, ObjectRef, Op, PageId, Pt, RepresentationId, Subject, WireId};
-use serde_json::{Value, json};
 
 use crate::checks::{Check, Fix, Kind, Object};
 use crate::error::CmdError;
@@ -471,7 +470,7 @@ impl Table {
 
 /// A column of a report table, by what it shows (the wire report's `WireColumn`, the cable report's
 /// `CableColumn`, the BOM's `BomColumn`). One list of them makes a table's headers and cells
-/// ([`Table::of_columns`]) and its rows' keys for an agent ([`rows_json`]).
+/// ([`Table::of_columns`]) and its rows' keys for an agent ([`rows`]).
 pub trait ReportColumn: Copy {
     /// The header: the table, the CSV and the app show it.
     fn header(self) -> &'static str;
@@ -966,13 +965,40 @@ pub fn csv(t: &Table, excel_safe: bool) -> String {
     out
 }
 
-/// A table's rows as JSON objects: each row's `ids` (by index), then each cell under its column's key, with
-/// the keys of its flagged cells (`?`, given as null) in `flags`.
+/// One cell of a report row as an agent reads it: a count, another number (metres), or text.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum CellValue {
+    /// A count.
+    Count(u64),
+    /// Another number: metres.
+    Number(f64),
+    /// Text.
+    Text(String),
+}
+
+/// A report row as an agent reads it: the row's own ids (`I`, one type per report), each cell under its
+/// column's key (null: a flagged `?` cell), and the keys of its flagged cells.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
+pub struct Row<I> {
+    /// What the row is about: its ids.
+    #[serde(flatten)]
+    pub ids: I,
+    /// The keys of its flagged (`?`) cells.
+    pub flags: Vec<String>,
+    /// Each cell under its column's key; null for a flagged cell.
+    #[serde(flatten)]
+    pub cells: BTreeMap<String, Option<CellValue>>,
+}
+
+/// A table's rows as an agent reads them: each row with its `ids` (one per row, in order), then each cell
+/// under its column's key, with the keys of its flagged cells (`?`, given as null) in `flags`.
 ///
 /// # Errors
 /// `t` is not a table of `columns` (another header, or a row with more or fewer cells), so no key would be
-/// sure to name its cell. A table made by [`Table::of_columns`] from the same columns always matches.
-pub(crate) fn rows_json<C: ReportColumn>(t: &Table, columns: &[C], ids: &[Value]) -> Result<Vec<Value>, CmdError> {
+/// sure to name its cell, or `ids` is not one per row. A table made by [`Table::of_columns`] from the same
+/// columns and the same report model always matches.
+pub(crate) fn rows<C: ReportColumn, I>(t: &Table, columns: &[C], ids: Vec<I>) -> Result<Vec<Row<I>>, CmdError> {
     let headers_match = t.headers.len() == columns.len() && t.headers.iter().zip(columns).all(|(h, c)| *h == c.header());
     if !headers_match || t.rows.iter().any(|r| r.len() != columns.len()) {
         return Err(CmdError::refused(format!(
@@ -981,35 +1007,34 @@ pub(crate) fn rows_json<C: ReportColumn>(t: &Table, columns: &[C], ids: &[Value]
             t.headers.join(", ")
         )));
     }
+    if ids.len() != t.rows.len() {
+        return Err(CmdError::refused(format!("The report has {} rows but {} rows of ids; no rows were given.", t.rows.len(), ids.len())));
+    }
     let keys: Vec<(Cow<'static, str>, bool)> = columns.iter().map(|c| (c.key(), c.number())).collect();
     Ok(t.rows
         .iter()
-        .enumerate()
-        .map(|(i, r)| {
-            let mut o = serde_json::Map::new();
-            if let Some(m) = ids.get(i).and_then(Value::as_object) {
-                for (k, v) in m {
-                    o.insert(k.clone(), v.clone());
-                }
-            }
+        .zip(ids)
+        .map(|(r, ids)| {
+            let mut cells = BTreeMap::new();
             let mut flags = Vec::new();
             for ((k, number), c) in keys.iter().zip(r) {
                 let v = match (c.flag.is_some(), number) {
-                    (true, _) => Value::Null,
-                    (false, true) => match c.text.parse::<u64>() {
-                        Ok(n) => json!(n),
+                    (true, _) => None,
+                    (false, true) => Some(match c.text.parse::<u64>() {
+                        Ok(n) => CellValue::Count(n),
                         // Metres (`5.6`).
-                        Err(_) => c.text.parse::<f64>().ok().filter(|x| x.is_finite()).map_or_else(|| json!(c.text), |x| json!(x)),
-                    },
-                    (false, false) => json!(c.text),
+                        Err(_) => {
+                            c.text.parse::<f64>().ok().filter(|x| x.is_finite()).map_or_else(|| CellValue::Text(c.text.clone()), CellValue::Number)
+                        }
+                    }),
+                    (false, false) => Some(CellValue::Text(c.text.clone())),
                 };
-                o.insert(k.to_string(), v);
+                cells.insert(k.to_string(), v);
                 if c.flag.is_some() {
-                    flags.push(json!(k));
+                    flags.push(k.to_string());
                 }
             }
-            o.insert("flags".into(), Value::Array(flags));
-            Value::Object(o)
+            Row { ids, flags, cells }
         })
         .collect())
 }

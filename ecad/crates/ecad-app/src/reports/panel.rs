@@ -9,6 +9,9 @@
 //! Live while open: no refresh button. Rows are virtualised.
 
 use crate::shell::Hosted;
+use ecad_electrical::commands::input::Said;
+use ecad_electrical::defaults::print::PrintColour;
+use ecad_engine::reports::commands::{PrintbookParams, ScopeParam};
 use ecad_widgets::control::{Select, TextEntry, Toggle};
 use ecad_widgets::prim::{self, Button, Checkbox, Kind, Radio, SearchField, Tone};
 use ecad_widgets::tokens::{size, space};
@@ -583,7 +586,15 @@ impl Reports {
                                     let d = ui.add_enabled_ui(writable, |ui| ui.add(Button::new("Delete item").kind(Kind::Danger).small())).inner;
                                     let d = d.accessible_name(format!("ecad.reports.bom.row.{i}.delete"));
                                     if d.clicked() {
-                                        out = Some(Out::Run(format!("bomitem {}", serde_json::json!({"item": c.hex(), "delete": true}))));
+                                        out = ecad_engine::commands::line::<ecad_electrical::reports::commands::bom::Bomitem>(
+                                            &ecad_electrical::reports::commands::bom::BomitemParams {
+                                                item: Some(c),
+                                                delete: Some(true),
+                                                ..Default::default()
+                                            },
+                                        )
+                                        .ok()
+                                        .map(Out::Run);
                                         ui.close();
                                     }
                                 });
@@ -676,15 +687,14 @@ pub struct PrintBook {
 
 impl PrintBook {
     /// The `printbook` parameters.
-    pub fn params(&self) -> serde_json::Value {
+    pub fn params(&self) -> PrintbookParams {
         let scope = match self.scope {
-            ScopeKind::All => serde_json::json!("all"),
-            ScopeKind::Folder => serde_json::json!({"folder": self.folders.get(self.folder).map(|f| f.0.hex())}),
-            ScopeKind::Pages => serde_json::json!({"pages": self.pages}),
+            ScopeKind::All => ScopeParam::Word("all".to_string()),
+            ScopeKind::Folder => ScopeParam::Pick { folder: self.folders.get(self.folder).map(|f| f.0), pages: None },
+            ScopeKind::Pages => ScopeParam::Pick { folder: None, pages: Some(self.pages.clone()) },
         };
-        serde_json::json!({
-            "scope": scope, "path": self.path, "colour": if self.mono { "mono" } else { "screen" }, "lineweights": self.lineweights,
-        })
+        let colour = if self.mono { PrintColour::Mono } else { PrintColour::Colour };
+        PrintbookParams { scope: Some(scope), path: Some(self.path.clone()), colour: Some(Said(colour)), lineweights: Some(self.lineweights) }
     }
 
     /// The dialog. `Some(true)`: Print; `Some(false)`: Cancel.

@@ -424,7 +424,7 @@ impl<T: JsonSchema, const MIN: usize, const MAX: usize> JsonSchema for Bounded<T
 
 /// A parameter written as text or as a number (a slot, a channel, a page number, a byte): the
 /// rules read it as text, a number written as JSON writes it (`3` reads as `"3"`).
-#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum TextOrNumber {
     /// Text.

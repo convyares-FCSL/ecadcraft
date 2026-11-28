@@ -42,6 +42,13 @@ impl<'de> serde::Deserialize<'de> for Aspect {
     }
 }
 
+/// An aspect as a reply writes it: its word ("function" or "location").
+impl serde::Serialize for Aspect {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.word())
+    }
+}
+
 impl schemars::JsonSchema for Aspect {
     fn inline_schema() -> bool {
         true

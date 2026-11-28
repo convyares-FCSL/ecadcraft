@@ -2,9 +2,9 @@
 
 use crate::shell;
 use crate::shell::app::*;
+use ecad_engine::reports::commands::{Printbook, PrintbookReply};
 use ecad_model::PageId;
 use eframe::egui::{self};
-use serde_json::json;
 
 impl App {
     /// Open the Reports window.
@@ -341,11 +341,11 @@ impl App {
     }
 
     /// Print with the dialog's choices (Print): `printbook` through the command path.
-    pub fn print_from_dialog(&mut self) -> Result<serde_json::Value, String> {
+    pub fn print_from_dialog(&mut self) -> Result<PrintbookReply, String> {
         let Some(d) = self.dialogs.print_book.clone() else { return Err("Print Book is not open".into()) };
         let mut params = d.params();
-        params["path"] = json!(self.report_path(&d.path)?);
-        let r = self.run_value("printbook", params);
+        params.path = Some(self.report_path(&d.path)?);
+        let r = self.call::<Printbook>(params).map_err(|e| e.to_string());
         match &r {
             Ok(_) => self.dialogs.print_book = None,
             Err(e) => {

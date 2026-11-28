@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 
 use ecad_electrical::plc::overview;
 use ecad_electrical::plc::rack::{CardType, IO_TYPES, RackRef};
+use ecad_electrical::reports::commands::bom;
 use ecad_model::{DeviceId, PageId};
 use eframe::egui::{self, Rect, vec2};
 use serde_json::json;
@@ -433,13 +434,16 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                         ui.horizontal(|ui| (w::button(ui, "Add", true, None).clicked(), w::button(ui, "Cancel", false, None).clicked())).inner;
                     if add {
                         let [d, pn, m] = form.clone();
-                        let mut add = serde_json::Map::new();
-                        for (k, v) in [("description", d), ("part_number", pn), ("maker", m)] {
-                            if !v.trim().is_empty() {
-                                add.insert(k.into(), json!(v.trim()));
-                            }
+                        // A field left empty is not given.
+                        let given = |v: &str| {
+                            (!v.trim().is_empty()).then(|| Some(ecad_electrical::commands::input::TextOrNumber::Text(v.trim().to_string())))
+                        };
+                        let line = bom::LineParams { description: given(&d), part_number: given(&pn), maker: given(&m), ..Default::default() };
+                        let params = bom::PartlineParams { component: Some(c), add: Some(bom::AddParam::One(line)), ..Default::default() };
+                        match ecad_engine::commands::line::<bom::Partline>(&params) {
+                            Ok(l) => lines.push(("accessory", l)),
+                            Err(e) => st.error = Some(("accessory", e.to_string())),
                         }
-                        lines.push(("accessory", format!("partline {}", json!({"component": c.hex(), "add": add}))));
                     }
                     if !cancel {
                         st.accessory = Some(form);
