@@ -58,6 +58,9 @@ pub const DRAWING_NUMBER: &str = "drawing_number";
 
 pub const STATUS: &str = "status";
 
+/// Words offered for the project's status; any text is allowed.
+pub const STATUS_SUGGESTIONS: [&str; 4] = ["Draft", "For review", "For construction", "As built"];
+
 /// Everything one page's frame shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FrameInput {
