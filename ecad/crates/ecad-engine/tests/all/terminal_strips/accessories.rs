@@ -113,7 +113,9 @@ fn placed_accessories_in_the_plan_and_on_the_bom() {
     assert!(kinds(&plan).iter().all(|k| !k.contains('@')), "A: no gap rows: {plan}");
     assert!(f.bom().is_empty(), "A: no accessory rows");
     let off = f.h.run("stripplan", json!({"strip": f.strip.hex(), "accessories": false})).unwrap();
-    assert!(off["strips"][0]["rows"][0].get("kind").is_none(), "028's rows exactly");
+    let row = &off["strips"][0]["rows"][0];
+    assert_eq!(row["kind"], json!("terminal_block"), "without accessories, only terminal block rows: {row}");
+    assert!(row.get("marker").is_none() && row.get("jumper_bars").is_none(), "no accessory fields: {row}");
     // B
     let head = f.h.head();
     f.acc(json!({"at": "start", "items": ["end_stop"]}));
@@ -403,7 +405,7 @@ fn renumbering_onto_a_spare_position_in_a_jumper_bar() {
     let terms: Vec<ConnectionPointId> = v["connection_points"].as_array().unwrap().iter().map(|x| id(x, "connection_point")).collect();
     let before = h.doc().connection_points()[&terms[2]].clone();
     let mut after = before.clone();
-    after.label = Some("5".into());
+    after.label = Some("5".parse().unwrap());
     h.cfg(|p| {
         p.ledger.commit(
             ecad_model::Author::User,

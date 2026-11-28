@@ -151,8 +151,8 @@ stored from then on. Looking a symbol up for a drawing question is not checked.
 - word lists written as `Kind::Choice(&[…])`: declare a `word_enum!`;
 - `.word() == "…"` comparisons: compare the typed value;
 - catch-all words or bodies (`Unknown(`, `Stored<`, `Raw`): an unknown word is a read error;
-- `String` or `&str` fields in stored structs: store a `Text<N>`, `LongText<N>` or a typed value (the fields that
-  are stored text by design are listed in `STORED_TEXT_FIELDS`);
+- `String` or `&str` fields in stored structs: store a `Text<N>`, `LongText<N>` or a typed value (a built-in
+  value written in the code is `ecad_model::text!(Type, "literal")`, checked when the program is built);
 - hidden-character checks outside `words.rs`: use `ecad_model::text::Text<N>`.
 
 The word rules are written out in one file, `ecad-model/src/naming/words.rs`.

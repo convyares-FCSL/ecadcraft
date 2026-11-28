@@ -130,7 +130,7 @@ fn an_old_channel_key_on_a_module_is_a_read_error() {
     };
     let point = |k: &str| ConnectionPoint {
         owner: c.into(),
-        label: Some("1".into()),
+        label: Some("1".parse().unwrap()),
         key: Some(k.parse().unwrap()),
         accepts: Default::default(),
         protective_earth: false,
@@ -153,7 +153,7 @@ fn an_old_channel_key_on_a_module_is_a_read_error() {
         id: ecad_model::TxId(log[0].id.0 + 1),
         seq: 2,
         author: Author::User,
-        label: "old key".into(),
+        label: "old key".parse().unwrap(),
         kind: TxKind::Edit,
         time_ms: None,
         ops: vec![Op::AddConnectionPoint { id: ConnectionPointId::from(0x072c_0200u128), connection_point: point("I1.3") }],

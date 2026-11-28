@@ -152,7 +152,7 @@ fn reference_end(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128) -> (I
     let layer = h.p(|p| p.default_layer);
     let item = ItemId::from(0x0900_0000_0000_0000_0000_0000_0000_0000 + n);
     let rep = RepresentationId::from(0x0901_0000_0000_0000_0000_0000_0000_0000 + n);
-    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let ops = vec![
         Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at }) } },
         Op::LinkRepresentation {
@@ -183,7 +183,7 @@ fn b_json_core_label_is_one_transaction_of_one_modify_cable() {
     let mut f = fixture(true);
     let (before, head) = (f.h.doc(), f.h.head());
     let r = core(&mut f.h, f.wires[0], json!("1")).unwrap();
-    assert_eq!(r, json!({"cable": f.c1.hex(), "conductor": f.wires[0].hex(), "index": 0, "core": "1", "changed": true}));
+    assert_eq!(r, json!({"cable": f.c1.hex(), "conductor": f.wires[0].hex(), "index": 0, "core": "1", "changed": true, "form": "one"}));
     assert_eq!(f.h.head(), head + 1);
     let t = last_tx(&mut f.h);
     assert_eq!(t.label, "Core label");
@@ -342,7 +342,7 @@ fn n_batch_cores_are_one_transaction_in_member_order() {
     core(&mut f.h, f.wires[2], json!("3")).unwrap();
     let head = f.h.head();
     let r = f.h.run("cablecore", json!({"cable": f.c1.hex(), "cores": ["1", "2", null, "4"]})).unwrap();
-    assert_eq!(r, json!({"cable": f.c1.hex(), "cores": ["1", "2", null, "4"], "changed": true}));
+    assert_eq!(r, json!({"cable": f.c1.hex(), "cores": ["1", "2", null, "4"], "changed": true, "form": "all"}));
     assert_eq!(f.h.head(), head + 1);
     let t = last_tx(&mut f.h);
     assert_eq!(t.label, "Core labels");
@@ -652,7 +652,7 @@ fn m_hostile_geometry_never_panics() {
     // A reference point that is not finite, and a route near ±1e12: no panic.
     let mut doc = h.doc();
     let layer = h.p(|p| p.default_layer);
-    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let item = ItemId::from(77);
     doc.edit_parts(|parts| {
         parts.items.insert(item, Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(f64::NAN, 0.0) }) });

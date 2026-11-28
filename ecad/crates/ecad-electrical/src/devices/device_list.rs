@@ -208,7 +208,7 @@ fn entry(doc: &Document, c: DeviceId, prefix: Option<String>, book: &Book) -> De
     let mut symbols: Vec<(usize, Option<u32>, SymbolEntry)> = doc
         .representations_of(Subject::Device(c))
         .map(|(rid, r)| {
-            let name = devices::tags::rep_definition(doc, r).map_or_else(|| "drawn".to_string(), |(d, _)| d.name.clone());
+            let name = devices::tags::rep_definition(doc, r).map_or_else(|| "drawn".to_string(), |(d, _)| d.name.to_string());
             let (n, entry) = symbol_entry(doc, book, rid, r, name);
             (n, entry.column, entry)
         })

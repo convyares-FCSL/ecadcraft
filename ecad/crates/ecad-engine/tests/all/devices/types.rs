@@ -88,11 +88,10 @@ fn the_symbol_declares_the_type_and_joining_keeps_it() {
     assert_eq!(lamp.definition().unwrap().device_type.group(), DeviceGroup::Indicator);
 }
 
-/// Design 072 F5 (A2 hand-over): a project symbol's tag prefix follows its key when an edit
-/// renames it and its old version goes; a prefix naming no project symbol is a read error.
+/// A project symbol's tag prefix is keyed by the symbol's identity (its lineage), so it stays when
+/// an edit renames the symbol; a prefix naming no project symbol is a read error.
 #[test]
-fn a_project_prefix_follows_a_renamed_symbol_key() {
-    use ecad_model::naming::prefix::PrefixOf;
+fn a_project_prefix_stays_with_a_renamed_symbol() {
     let mut h = H::new(0x72_b9);
     let shape = json!({"kind": "polyline", "vertices": [[-2.5, -7.5], [2.5, -7.5], [2.5, 7.5], [-2.5, 7.5]], "closed": true});
     let symbol = |key: &str| {
@@ -104,13 +103,16 @@ fn a_project_prefix_follows_a_renamed_symbol_key() {
     };
     let def: ecad_model::DefinitionId = id(&h.run("symbolnew", symbol("float1")).unwrap(), "definition");
     h.run("setdefault", json!({"key": "symbol.float1.prefix", "value": "S"})).unwrap();
-    assert!(h.doc().settings().tag_prefixes.contains_key(&PrefixOf::Project("float1".into())));
+    let float = h.doc().definitions()[&def].origin.as_ref().map(ecad_model::Origin::symbol).unwrap();
+    assert_eq!(float.library, ecad_electrical::symbols::project::PROJECT_SYMBOLS);
+    assert!(h.doc().settings().tag_prefixes.contains_key(&float));
     let mut edit = symbol("float2");
     edit["definition"] = json!(def.hex());
     h.run("symboledit", edit).unwrap();
     let prefixes = h.doc().settings().tag_prefixes.clone();
-    assert!(!prefixes.contains_key(&PrefixOf::Project("float1".into())), "{prefixes:?}");
-    assert_eq!(prefixes.get(&PrefixOf::Project("float2".into())).map(|p| p.to_string()), Some("S".into()));
+    assert_eq!(prefixes.len(), 1, "{prefixes:?}");
+    assert_eq!(prefixes.get(&float).map(|p| p.to_string()), Some("S".into()));
+    assert_eq!(ecad_electrical::defaults::symbols::project_prefix(&h.doc(), "float2"), "S", "the new name finds it");
     // Nothing names a project symbol that is not there: the open check finds nothing.
     assert!(ecad_electrical::checks::words_check::check(&h.doc(), &ecad_drawing_style::REGISTRY).is_empty());
 }

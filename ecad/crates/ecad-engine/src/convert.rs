@@ -60,7 +60,7 @@ pub(crate) fn common_for(style: &Style, layer_name: &str) -> Common {
     Common {
         layer: layer_name.to_string(),
         color: color_to(style.color),
-        linetype: style.linetype.clone(),
+        linetype: style.linetype.to_string(),
         lineweight: Lineweight::from_dxf(style.lineweight),
         ..Common::default()
     }
@@ -254,10 +254,12 @@ pub fn item_from(doc: &Document, page: PageId, e: &Entity) -> Result<Item, Strin
     let layer: LayerId = doc
         .layers()
         .iter()
-        .find(|(_, l)| l.name == e.common.layer)
+        .find(|(_, l)| l.name.as_str() == e.common.layer)
         .map(|(id, _)| *id)
         .ok_or_else(|| format!("layer {} is not part of the project (layer edits are not supported yet)", e.common.layer))?;
-    let style = Style { layer, color: color_from(e.common.color), linetype: e.common.linetype.clone(), lineweight: e.common.lineweight.to_dxf() };
+    let linetype = ecad_model::LinetypeName::new(&e.common.linetype)
+        .map_err(|err| format!("linetype `{}`: {err}", ecad_model::naming::text::clip(&e.common.linetype, 32)))?;
+    let style = Style { layer, color: color_from(e.common.color), linetype, lineweight: e.common.lineweight.to_dxf() };
     let kind = match (primitive_from(&e.kind), symbol_from(&e.kind)) {
         (Some(p), _) => ItemKind::Primitive(p),
         (_, Some(s)) => ItemKind::Symbol(s),

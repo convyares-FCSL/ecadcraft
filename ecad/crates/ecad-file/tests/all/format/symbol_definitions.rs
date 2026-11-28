@@ -104,7 +104,7 @@ fn an_edited_project_symbol_is_refused_on_read() {
         id: TxId(1),
         seq: 1,
         author: Author::User,
-        label: "Symbol".into(),
+        label: "Symbol".parse().unwrap(),
         kind: TxKind::Edit,
         time_ms: None,
         ops: vec![Op::EmbedDefinition { id: DefinitionId(0x480), definition: sym }],

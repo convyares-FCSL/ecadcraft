@@ -281,7 +281,7 @@ pub fn point_info(p: &Project, pt: &Point) -> Result<PointinfoReply, String> {
         summary: format!("Since {since}: {}", summary.join(" · ")),
         description,
         restore,
-        label: naming.as_ref().map(|t| t.label.clone()),
+        label: naming.as_ref().map(|t| t.label.as_str().to_string()),
     })
 }
 

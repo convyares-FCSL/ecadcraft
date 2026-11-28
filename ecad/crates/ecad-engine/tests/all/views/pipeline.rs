@@ -63,7 +63,7 @@ fn the_tree_feed_follows_its_update_map() {
     let (p, f) = (PageId(1), FolderId(4));
     let mut retitled_project = ecad_model::document::project::Project::default();
     retitled_project.info.title = ecad_model::document::project::InfoText::new("Plant").ok();
-    let folder = Folder { name: "A".into(), parent: None, start: None };
+    let folder = Folder { name: "A".parse().unwrap(), parent: None, start: None };
     let cases: Vec<(&str, Vec<Op>, bool)> = vec![
         ("page added", vec![Op::AddPage { id: p, page: page.clone(), index: 0 }], true),
         ("page removed", vec![Op::RemovePage { id: p, page: page.clone(), index: 0 }], true),
@@ -75,7 +75,7 @@ fn the_tree_feed_follows_its_update_map() {
         ("folder added", vec![Op::AddFolder { id: f, folder: folder.clone(), index: 0 }], true),
         (
             "folder renamed",
-            vec![Op::ModifyFolder { id: f, before: folder.clone(), after: Folder { name: "B".into(), parent: None, start: None } }],
+            vec![Op::ModifyFolder { id: f, before: folder.clone(), after: Folder { name: "B".parse().unwrap(), parent: None, start: None } }],
             true,
         ),
         ("folder removed", vec![Op::RemoveFolder { id: f, folder: folder.clone(), index: 0 }], true),
@@ -409,7 +409,7 @@ fn the_frame_view_follows_its_update_map() {
     info.info.title = ecad_model::document::project::InfoText::new("Plant").ok();
     let moved =
         |p: PageId, to: usize| vec![Op::RemovePage { id: p, page: page(p), index: index(p) }, Op::AddPage { id: p, page: page(p), index: to }];
-    let folder = ecad_model::Folder { name: "A".into(), parent: None, start: None };
+    let folder = ecad_model::Folder { name: "A".parse().unwrap(), parent: None, start: None };
     let cases: Vec<(&str, Vec<Op>, bool)> = vec![
         ("its page's property", vec![note(ObjectRef::Page(first))], true),
         ("another page's property", vec![note(ObjectRef::Page(third))], false),

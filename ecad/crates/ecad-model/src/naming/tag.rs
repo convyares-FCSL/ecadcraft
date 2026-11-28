@@ -66,7 +66,7 @@ impl TagState {
 /// assert_eq!(slot.shown().as_deref(), Some("-K?3"));
 /// assert_eq!(TagSlot::new(None, TagState::Fixed), TagSlot::None);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(tag = "state", content = "tag", rename_all = "snake_case")]
 pub enum TagSlot {
     /// No tag: written as `{"state":"none"}`.
@@ -363,12 +363,6 @@ fn note_held(high: &mut HighWater, slot: &TagSlot) {
         note(high, t);
     }
 }
-
-/// The version of the rule [`note_ops`] counts by: 1 counted device tags only; 2 also counts cable tags and
-/// `numbering.high.<P>` resets. Rule 2 also skips provisional
-/// tags: no file written before the typed tag state exists to be read, so the rule keeps its number. A file records the
-/// rule its cached marks were computed with, and marks of an older rule are recomputed on open.
-pub const TAG_RULE: u32 = 2;
 
 /// Count every tag `ops` write or remove (undone ones included), in order.
 ///

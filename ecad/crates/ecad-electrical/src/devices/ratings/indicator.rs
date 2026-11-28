@@ -19,7 +19,7 @@ use ecad_model::geometry::units::{Current, RatedVoltage, Volts, Watts};
 use ecad_model::objects::devices::indicator::{MAX_POWER_WATTS, MAX_VOLTS};
 use ecad_model::objects::devices::{Indicator, IndicatorColour, SignalType};
 
-use crate::devices::ratings::parse::{number_unit, pieces};
+use crate::devices::ratings::parse::{self, number_unit, once, pieces, within};
 use crate::devices::ratings::{MAX_CHARS, Read};
 
 /// One read piece of an indicator rating.
@@ -68,19 +68,10 @@ fn piece_tokens(lower: &str) -> Option<Vec<Tok>> {
 
 /// The pieces of `text`, or `None` when a piece is no rating word.
 fn tokens(text: &str) -> Option<Vec<Tok>> {
-    let mut out: Vec<Tok> = Vec::new();
-    for p in pieces(text) {
-        // A unit after a bare number: `24 V`, `2 W`, `24 VDC`.
-        if let Some(Tok::Bare(x)) = out.last().copied()
-            && let Some(t) = unit_tokens(x, &p).filter(|t| !matches!(t.as_slice(), [Tok::Bare(_)]))
-        {
-            out.pop();
-            out.extend(t);
-            continue;
-        }
-        out.extend(piece_tokens(&p)?);
-    }
-    Some(out)
+    // A unit after a bare number: `24 V`, `2 W`, `24 VDC`.
+    let run_on =
+        |last: Tok, p: &str| if let Tok::Bare(x) = last { unit_tokens(x, p).filter(|t| !matches!(t.as_slice(), [Tok::Bare(_)])) } else { None };
+    parse::tokens(pieces(text), run_on, piece_tokens)
 }
 
 /// What one text gives, sorted by field.
@@ -93,14 +84,6 @@ struct Found {
     signal: Option<SignalType>,
     colour: Option<ConductorColour>,
     amps: bool,
-}
-
-fn once<T>(slot: &mut Option<T>, v: T, what: &str) -> Result<(), Read<Indicator>> {
-    if slot.is_some() {
-        return Err(Read::Refused(format!("it gives two {what}")));
-    }
-    *slot = Some(v);
-    Ok(())
 }
 
 fn found(toks: &[Tok]) -> Result<Found, Read<Indicator>> {
@@ -117,10 +100,6 @@ fn found(toks: &[Tok]) -> Result<Found, Read<Indicator>> {
         }
     }
     Ok(f)
-}
-
-fn within(x: f64, max: f64, what: &str, unit: &str) -> Result<f64, Read<Indicator>> {
-    if x.is_finite() && x > 0.0 && x <= max { Ok(x) } else { Err(Read::Refused(format!("{what} is more than 0 and at most {max} {unit}"))) }
 }
 
 /// An indicator's colour for a conductor colour, when it is one (IEC 60073).

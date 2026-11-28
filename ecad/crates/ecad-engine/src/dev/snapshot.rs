@@ -4,7 +4,7 @@
 //! serialisation (`Document`, `Transaction`), adding an index of readable labels and the results of
 //! consistency checks. The inspector page (`ecad/dev/ecad-inspector/page/`, Snapshots mode) reads it.
 
-use ecad_electrical::references::cables::{over_referenced, references_json};
+use ecad_electrical::references::cables::{over_referenced, reference_rows};
 use ecad_model::connectivity::derive::{cable_references, mismatches, nets};
 use ecad_model::{Document, Ledger, ModelError, PageId, Subject, Transaction};
 use serde::{Deserialize, Serialize};
@@ -76,7 +76,7 @@ fn index(doc: &Document) -> Vec<Value> {
     }
     for (id, t) in doc.connection_points() {
         let owner = label_of(doc, t.owner.subject());
-        let name = t.label.clone().or_else(|| t.key.as_ref().map(ToString::to_string)).unwrap_or_else(|| id.short());
+        let name = t.label.as_ref().map(ToString::to_string).or_else(|| t.key.as_ref().map(ToString::to_string)).unwrap_or_else(|| id.short());
         push("connection_point", format!("{:032x}", id.0), id.short(), format!("{owner}:{name}"));
     }
     for id in doc.wires().keys() {
@@ -112,7 +112,7 @@ fn index(doc: &Document) -> Vec<Value> {
         push("representation", format!("{:032x}", id.0), id.short(), format!("{} of {}", r.role, label_of(doc, r.subject)));
     }
     for (id, d) in doc.definitions() {
-        push("definition", format!("{:032x}", id.0), id.short(), d.name.clone());
+        push("definition", format!("{:032x}", id.0), id.short(), d.name.to_string());
     }
     for (id, i) in doc.items() {
         let what = match &i.kind {
@@ -191,7 +191,7 @@ pub fn snapshot(name: &str, ledger: &Ledger, at: Option<u64>, events: &EventLog,
             "invariants_hold": doc.check().is_ok(),
             "mismatches": mismatches(doc, 1e-6),
             "nets": nets(doc),
-            "cable_references": references_json(doc, &references),
+            "cable_references": reference_rows(doc, &references),
             "orphan_references": references.iter().filter(|r| r.orphan).map(|r| json!({
                 "reference": r.reference.hex(),
                 "cable": r.cable.hex(),
@@ -232,7 +232,7 @@ mod tests {
             (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
         let point = |label: &str| ConnectionPoint {
             owner: k.into(),
-            label: Some(label.into()),
+            label: Some(label.parse().unwrap()),
             key: None,
             accepts: Default::default(),
             protective_earth: false,

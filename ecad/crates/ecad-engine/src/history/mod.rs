@@ -564,7 +564,13 @@ impl Command for Steps {
             let v = steps(p, b, params.before, limit).map_err(CmdError::refused)?;
             let steps = v
                 .iter()
-                .map(|t| StepRow { seq: t.seq, label: t.label.clone(), author: author_text(&t.author), time: t.time_ms, kind: t.kind.into() })
+                .map(|t| StepRow {
+                    seq: t.seq,
+                    label: t.label.as_str().to_string(),
+                    author: author_text(&t.author),
+                    time: t.time_ms,
+                    kind: t.kind.into(),
+                })
                 .collect();
             Ok(StepsReply { steps })
         })

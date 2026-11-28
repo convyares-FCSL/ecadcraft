@@ -1,6 +1,7 @@
 //! The rules of cable manager: `cablenew` and `cableedit` (every value
 //! checked first; any refusal writes nothing), `cableremove` (refused for a drawn cable), and the
-//! assign rule a slash onto a cable not drawn follows. The three commands are generic
+//! assign rule a slash onto a cable not drawn follows. The three commands are generic, one definition each
+//! ([`Cablenew`], [`Cableedit`], [`Cableremove`]) with typed params and replies
 //! ([`crate::commands::run`]).
 //!
 //! # Semantics
@@ -19,11 +20,10 @@ use crate::cables::{
     CableField, MAX_LENGTH, MAX_TEXT, MAX_WORDS, MIN_LENGTH, Side, clip, drawn_pages, is_drawn, length_of, plan_words, planned, read, type_notation,
 };
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::{TextOrNumber, nullable};
-use crate::commands::run::{Cx, JsonGeneric, Outcome};
+use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
 use crate::locations::designations::{self, Aspect};
@@ -559,78 +559,173 @@ pub fn picker(doc: &Document, page: PageId) -> Vec<PickItem> {
 // ---------------------------------------------------------------------------------------------
 // The commands (generic: crate::commands::run)
 
-/// An end's plan and gland.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+/// An end's plan and gland. A field left out is left as it is; null clears it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct EndParams {
+pub struct EndParams {
     /// The planned location (+CAB1); null clears it.
-    #[serde(default, deserialize_with = "nullable")]
-    location: Option<Option<TextOrNumber>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub location: Option<Option<TextOrNumber>>,
     /// The planned function (=PUMP); null clears it.
-    #[serde(default, deserialize_with = "nullable")]
-    function: Option<Option<TextOrNumber>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub function: Option<Option<TextOrNumber>>,
     /// The gland (M20); null clears it.
-    #[serde(default, deserialize_with = "nullable")]
-    gland: Option<Option<TextOrNumber>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub gland: Option<Option<TextOrNumber>>,
 }
 
 /// A cable not drawn yet, tagged with the next free -W unless `tag` is given. One transaction. The same fields
 /// are `cableedit`'s `set`, where null clears one.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CablenewParams {
     /// The tag (-W05).
-    #[serde(default, deserialize_with = "nullable")]
-    tag: Option<Option<TextOrNumber>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub tag: Option<Option<TextOrNumber>>,
     /// The cable type: a style ID or name from the project's standards.
-    #[serde(default, deserialize_with = "nullable")]
-    cable_type: Option<Option<TextOrNumber>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub cable_type: Option<Option<TextOrNumber>>,
     /// The type notation (H07RN-F 4G1.5).
-    #[serde(default, deserialize_with = "nullable", rename = "type")]
-    kind: Option<Option<TextOrNumber>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none", rename = "type")]
+    pub kind: Option<Option<TextOrNumber>>,
     /// The cores offered (4G, 7X, or a list).
-    #[serde(default, deserialize_with = "nullable")]
-    cores: Option<Option<TextOrNumber>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub cores: Option<Option<TextOrNumber>>,
     /// The length in metres.
-    #[serde(default, deserialize_with = "nullable")]
-    length: Option<Option<TextOrNumber>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub length: Option<Option<TextOrNumber>>,
     /// The shield.
-    #[serde(default, deserialize_with = "nullable")]
-    shield: Option<Option<Shield>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub shield: Option<Option<Shield>>,
     /// The maker.
-    #[serde(default, deserialize_with = "nullable")]
-    maker: Option<Option<TextOrNumber>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub maker: Option<Option<TextOrNumber>>,
     /// The part number.
-    #[serde(default, deserialize_with = "nullable")]
-    part_number: Option<Option<TextOrNumber>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub part_number: Option<Option<TextOrNumber>>,
     /// The description.
-    #[serde(default, deserialize_with = "nullable")]
-    description: Option<Option<TextOrNumber>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub description: Option<Option<TextOrNumber>>,
     /// The from end's plan and gland.
-    #[serde(default)]
-    from: Option<EndParams>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<EndParams>,
     /// The to end's plan and gland.
-    #[serde(default)]
-    to: Option<EndParams>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<EndParams>,
+}
+
+impl CablenewParams {
+    /// The fields that set `field` to `text` (empty or spaces: null, which clears it).
+    pub fn one(field: CableField, text: &str) -> CablenewParams {
+        let v = (!text.trim().is_empty()).then(|| TextOrNumber::Text(text.trim().to_string()));
+        let end = |e: EndParams| Some(e);
+        let mut p = CablenewParams::default();
+        match field {
+            CableField::Tag => p.tag = Some(v),
+            CableField::CableType => p.cable_type = Some(v),
+            CableField::Type => p.kind = Some(v),
+            CableField::Cores => p.cores = Some(v),
+            CableField::Length => p.length = Some(v),
+            CableField::Shield => p.shield = Some(Shield::ALL.iter().copied().find(|s| s.word() == text.trim())),
+            CableField::Maker => p.maker = Some(v),
+            CableField::PartNumber => p.part_number = Some(v),
+            CableField::Description => p.description = Some(v),
+            CableField::Gland(s) => *p.end_mut(s) = end(EndParams { gland: Some(v), ..EndParams::default() }),
+            CableField::EndLocation(s) => *p.end_mut(s) = end(EndParams { location: Some(v), ..EndParams::default() }),
+            CableField::EndFunction(s) => *p.end_mut(s) = end(EndParams { function: Some(v), ..EndParams::default() }),
+        }
+        p
+    }
+
+    /// The `from` or `to` end's fields.
+    pub fn end_mut(&mut self, side: Side) -> &mut Option<EndParams> {
+        match side {
+            Side::From => &mut self.from,
+            Side::To => &mut self.to,
+        }
+    }
+}
+
+/// `cablenew`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CablenewReply {
+    /// The new cable.
+    pub cable: CableId,
+    /// Its tag (-W05).
+    pub tag: String,
+    /// What to tell the person.
+    pub message: String,
+}
+impl Reply for CablenewReply {}
+
+/// `cablenew`: a cable not drawn yet.
+pub enum Cablenew {}
+impl Request for Cablenew {
+    const ID: &'static str = "cablenew";
+    type Params = CablenewParams;
+    type Reply = CablenewReply;
 }
 
 /// Changes a cable's fields in one transaction; null clears a field. Reducing the cores below those in use is
 /// refused.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CableeditParams {
     /// The cable: an ID or a tag.
-    cable: String,
+    pub cable: String,
     /// The fields to change, as `cablenew` takes them; null clears one.
-    set: CablenewParams,
+    pub set: CablenewParams,
+}
+
+/// `cableedit`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CableeditReply {
+    /// The cable.
+    pub cable: CableId,
+    /// The keys of the fields that changed ([`CableField::key`]).
+    pub changed: Vec<String>,
+    /// Whether a transaction was recorded (false: every value was already so).
+    pub written: bool,
+    /// What to tell the person, when something was written.
+    #[serde(default)]
+    pub message: Option<String>,
+}
+impl Reply for CableeditReply {}
+
+/// `cableedit`: change a cable's fields.
+pub enum Cableedit {}
+impl Request for Cableedit {
+    const ID: &'static str = "cableedit";
+    type Params = CableeditParams;
+    type Reply = CableeditReply;
 }
 
 /// Deletes a cable that is not drawn. A drawn cable is refused with the pages it is drawn on.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CableremoveParams {
     /// The cable: an ID or a tag.
-    cable: String,
+    pub cable: String,
+}
+
+/// `cableremove`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CableremoveReply {
+    /// The cable removed.
+    pub cable: CableId,
+    /// Always true: a cable that cannot be removed is refused.
+    pub removed: bool,
+    /// What to tell the person.
+    pub message: String,
+}
+impl Reply for CableremoveReply {}
+
+/// `cableremove`: delete a cable not drawn.
+pub enum Cableremove {}
+impl Request for Cableremove {
+    const ID: &'static str = "cableremove";
+    type Params = CableremoveParams;
+    type Reply = CableremoveReply;
 }
 
 impl From<EndParams> for EndInput {
@@ -661,50 +756,47 @@ impl From<CablenewParams> for CableInput {
     }
 }
 
-impl JsonGeneric for CablenewParams {
-    const ID: &'static str = "cablenew";
+impl Generic for Cablenew {
     const TITLE: &'static str = "New Cable";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let fields = CableInput::from(self);
+    fn run(p: CablenewParams, cx: &mut Cx<'_>) -> Result<Outcome<CablenewReply>, CmdError> {
+        let fields = CableInput::from(p);
         let plan = plan_new(cx.ledger, cx.ids, cx.tag_high, &fields)?;
         let tag = plan.tag;
         let mut message = format!("Created {tag} (not drawn). Fill it in on the right, then assign it in the drawing.");
         if let Some(w) = plan.added {
             message = format!("{message} {w}");
         }
-        Ok(Outcome::edit("Create cable", plan.ops, json!({"cable": plan.id.hex(), "tag": tag, "message": message})).echo_message())
+        Ok(Outcome::edit("Create cable", plan.ops, CablenewReply { cable: plan.id, tag, message }).echo_message())
     }
 }
 
-impl JsonGeneric for CableeditParams {
-    const ID: &'static str = "cableedit";
+impl Generic for Cableedit {
     const TITLE: &'static str = "Edit Cable";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let set = CableInput::from(self.set);
+    fn run(p: CableeditParams, cx: &mut Cx<'_>) -> Result<Outcome<CableeditReply>, CmdError> {
+        let set = CableInput::from(p.set);
         cx.tag_high.catch_up(cx.ledger);
-        let k = cable_named(cx.doc, &self.cable)?;
+        let k = cable_named(cx.doc, &p.cable)?;
         let (ops, changed, words) = edit_ops(cx.doc, cx.ids, cx.tag_high, k, &set)?;
-        let names: Vec<&str> = changed.iter().map(|f| f.key()).collect();
+        let changed: Vec<String> = changed.iter().map(|f| f.key().to_string()).collect();
         if ops.is_empty() {
-            return Ok(Outcome::answer(json!({"cable": k.hex(), "changed": names, "written": false})));
+            return Ok(Outcome::answer(CableeditReply { cable: k, changed, written: false, message: None }));
         }
-        Ok(Outcome::edit("Edit cable", ops, json!({"cable": k.hex(), "changed": names, "written": true, "message": words})).echo_message())
+        Ok(Outcome::edit("Edit cable", ops, CableeditReply { cable: k, changed, written: true, message: words }).echo_message())
     }
 }
 
-impl JsonGeneric for CableremoveParams {
-    const ID: &'static str = "cableremove";
+impl Generic for Cableremove {
     const TITLE: &'static str = "Remove Cable";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
+    fn run(p: CableremoveParams, cx: &mut Cx<'_>) -> Result<Outcome<CableremoveReply>, CmdError> {
         let doc = cx.doc;
-        let k = cable_named(doc, &self.cable)?;
+        let k = cable_named(doc, &p.cable)?;
         check_remove(doc, k)?;
         let cable = doc.cables().get(&k).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
         let tag = crate::cables::cable_title(doc, k);
-        let answer = json!({"cable": k.hex(), "removed": true, "message": format!("Removed {tag}. Undo with Ctrl Z.")});
+        let answer = CableremoveReply { cable: k, removed: true, message: format!("Removed {tag}. Undo with Ctrl Z.") };
         Ok(Outcome::edit("Remove cable", vec![Op::DeleteCable { id: k, cable }], answer).echo_message())
     }
 }

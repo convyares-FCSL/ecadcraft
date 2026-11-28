@@ -17,7 +17,7 @@ fn checks_of(h: &mut H, kind: &str) -> Vec<Value> {
 }
 
 fn last_tx(h: &mut H) -> (String, Vec<Op>) {
-    h.p(|p| p.ledger.log().last().map(|t| (t.label.clone(), t.ops.clone())).unwrap_or_default())
+    h.p(|p| p.ledger.log().last().map(|t| (t.label.to_string(), t.ops.clone())).unwrap_or_default())
 }
 
 /// `n` vertical wires at x = 0, 10, 20…, from y 0 to 50, between connection points of one device.
@@ -192,7 +192,7 @@ fn slashing_onto_a_cable_not_drawn_assigns_its_cores_in_order() {
     let ws = wires(&mut h, 3);
     let k = new_cable(&mut h, json!({"cores": "4G"}));
     let r = slash(&mut h, Some(k)).unwrap();
-    assert_eq!(r["assigned"], json!(true), "{r}");
+    assert_eq!(r["how"], json!("assigned"), "{r}");
     let (label, _) = last_tx(&mut h);
     assert_eq!(label, "Cable slash");
     let doc = h.doc();

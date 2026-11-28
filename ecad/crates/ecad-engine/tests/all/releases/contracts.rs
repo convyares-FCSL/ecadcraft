@@ -280,7 +280,7 @@ fn provisional_items_follow_026s_choice() {
         assert_eq!(f.h.head(), head, "nothing recorded");
         // `"finalise"` records Finalise and the issue as one transaction (S4).
         let v = f.h.s.execute("release", &json!({"provisional": way})).unwrap();
-        let log: Vec<String> = f.h.p(|p| p.ledger.log().iter().skip(head as usize).map(|t| t.label.clone()).collect());
+        let log: Vec<String> = f.h.p(|p| p.ledger.log().iter().skip(head as usize).map(|t| t.label.to_string()).collect());
         match way {
             "finalise" => {
                 assert_eq!(log, ["Issue Rev B"], "{v}");

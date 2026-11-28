@@ -1,7 +1,6 @@
-//! The rules of `renumber`: what a
+//! The numbering commands ([`Renumber`], [`Finalise`], [`Numbering`]) and the rules of `renumber`: what a
 //! renumber covers, read from its typed input into an [`ecad_model::naming::numbering::Request`]. The plan
-//! itself is [`ecad_model::naming::numbering`]'s; the engine crate's shim plans it against the project's
-//! tag marks, commits and answers in JSON.
+//! itself is [`ecad_model::naming::numbering`]'s; [`plan_for`] plans it against the project's tag marks.
 
 use std::collections::BTreeSet;
 
@@ -10,18 +9,17 @@ use ecad_model::naming::tag;
 use ecad_model::naming::tag::PROVISIONAL_SETTING;
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, FolderId, Ledger, Noun, ObjectRef, Op, PageId, WireId};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::{Said, Words, nullable};
-use crate::commands::run::{Cx, JsonGeneric, Outcome, Pages};
+use crate::commands::run::{Cx, Generic, Outcome, Pages, Reply, Request as CommandRequest};
 use crate::devices::tags::TagHigh;
 use crate::devices::{self};
 use crate::error::CmdError;
 
 /// What a `renumber` call renumbers, as it names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RenumberKind {
+pub enum RenumberKind {
     Devices,
     Cables,
     Wires,
@@ -29,6 +27,26 @@ pub(crate) enum RenumberKind {
     TerminalBlocks,
     /// Devices, cables and wires (not terminal blocks).
     All,
+}
+
+impl ecad_model::Word for RenumberKind {
+    const ALL: &'static [RenumberKind] =
+        &[RenumberKind::Devices, RenumberKind::Cables, RenumberKind::Wires, RenumberKind::TerminalBlocks, RenumberKind::All];
+    const WORDS: &'static [&'static str] = <RenumberKind as Words>::WORDS;
+
+    fn word(self) -> &'static str {
+        match self {
+            RenumberKind::Devices => "devices",
+            RenumberKind::Cables => "cables",
+            RenumberKind::Wires => "wires",
+            RenumberKind::TerminalBlocks => "terminal_blocks",
+            RenumberKind::All => "all",
+        }
+    }
+
+    fn parse(text: &str) -> Option<RenumberKind> {
+        <RenumberKind as Words>::read(text)
+    }
 }
 
 /// A kind as a call names it: its word, the singular, or a short form (`dev`, `cbl`, `trm`).
@@ -271,25 +289,6 @@ pub fn applied_words(plan: &Plan, finalise: bool) -> String {
     format!("{verb} {what}{kept}. U undoes it.")
 }
 
-pub(crate) fn row_json(doc: &Document, r: &numbering::Row) -> Value {
-    json!({
-        "desc": desc(doc, r.object),
-        "page": r.page.map(|p| p.hex()),
-        "point": r.point.map(|a| [a.x, a.y]),
-        "object": numbering::object_id(r.object).to_string(),
-        "id": format!("{:032x}", numbering::object_id(r.object)),
-        "kind": r.kind.word(),
-        "connection_point": r.connection_point.map(|t| t.hex()),
-        "old": r.old,
-        "new": r.new,
-        "at": r.at,
-        "fixed": r.mark == Mark::Fixed,
-        "change": r.mark.word(),
-        "mark": r.mark.glyph(),
-        "why": match &r.mark { Mark::Skipped(w) => Value::String((*w).to_string()), _ => Value::Null },
-    })
-}
-
 /// A row's Desc: the device's description, `Cable, 3 wires`, or the net's potential.
 pub fn desc(doc: &Document, o: ObjectRef) -> String {
     match o {
@@ -309,52 +308,17 @@ pub fn desc(doc: &Document, o: ObjectRef) -> String {
     }
 }
 
-/// The preview as JSON.
-pub fn preview_json(doc: &Document, plan: &Plan, change_count: u64) -> Value {
-    let rows: Vec<Value> =
-        plan.rows.iter().filter(|r| !matches!(r.mark, Mark::Skipped(_))).take(MAX_PREVIEW_ROWS).map(|r| row_json(doc, r)).collect();
-    let skipped: Vec<Value> = plan
-        .rows
-        .iter()
-        .filter_map(|r| match &r.mark {
-            Mark::Skipped(why) => {
-                Some(json!({"id": format!("{:032x}", numbering::object_id(r.object)), "kind": r.kind.word(), "tag": r.old, "why": why}))
-            }
-            _ => None,
-        })
-        .take(MAX_PREVIEW_ROWS)
-        .collect();
-    let listed = plan.rows.len() - plan.skipped();
-    json!({
-        "rows": rows,
-        "skipped": skipped,
-        "changes": plan.changes(),
-        "fixed": plan.fixed(),
-        "same": plan.same(),
-        "skipped_count": plan.skipped(),
-        "more": listed.saturating_sub(MAX_PREVIEW_ROWS),
-        "change_count": change_count,
-        "summary": summary_line(plan),
-    })
-}
-
-/// A kind's JSON word, read back as the kind.
-#[derive(Deserialize)]
-#[serde(remote = "Kind", rename_all = "snake_case")]
-enum KindWord {
-    Devices,
-    Cables,
-    Wires,
-    TerminalBlocks,
-}
-
-/// What a preview row does, read from its `change` word.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+/// What a preview row does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RowChange {
+    /// It takes a new tag or number.
     Change,
+    /// Its tag is fixed and kept.
     Fixed,
+    /// It keeps the tag it has.
     Same,
+    /// The run leaves it alone.
     Skipped,
 }
 
@@ -369,52 +333,124 @@ impl RowChange {
             RowChange::Skipped => "–",
         }
     }
+
+    fn of(mark: &Mark) -> RowChange {
+        match mark {
+            Mark::Change => RowChange::Change,
+            Mark::Fixed => RowChange::Fixed,
+            Mark::Same => RowChange::Same,
+            Mark::Skipped(_) => RowChange::Skipped,
+        }
+    }
 }
 
 /// One listed row of a preview: an item that is numbered.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PreviewRow {
-    #[serde(with = "KindWord")]
+    /// The device, cable or wire (a net's first wire), as hex.
+    pub id: String,
+    /// What it is.
     pub kind: Kind,
+    /// The terminal block a terminal block row relabels.
+    pub connection_point: Option<ConnectionPointId>,
+    /// The tag or wire number before (`?` for a net with none).
     pub old: String,
+    /// The tag or wire number after.
     pub new: String,
+    /// Where it is drawn (`101-A-2`), or empty.
     pub at: String,
+    /// The device's description, `Cable, 3 wires`, or the net's potential.
     pub desc: String,
+    /// What the run does to it.
     pub change: RowChange,
-    /// Where the anchor is, for going to it.
+    /// The page it is drawn on, for going to it.
     pub page: Option<PageId>,
+    /// Where on that page.
     pub point: Option<[f64; 2]>,
 }
 
 /// One item the run leaves alone, and why.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PreviewSkipped {
-    #[serde(with = "KindWord")]
+    /// The device, cable or wire, as hex.
+    pub id: String,
+    /// What it is.
     pub kind: Kind,
+    /// Its tag or wire number.
     pub tag: String,
+    /// Why it is left alone.
     pub why: String,
 }
 
-/// A `renumber` or `finalise` preview reply, read as the types it holds (the JSON is for the agent
-/// and the command line; the app reads this).
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+/// A `renumber` or `finalise` preview: every row, old → new, before anything is written.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Preview {
+    /// The rows that are numbered, at most 2000.
     pub rows: Vec<PreviewRow>,
+    /// The items left alone, at most 2000.
     pub skipped: Vec<PreviewSkipped>,
     /// How many rows change.
-    pub changes: u64,
+    pub changes: usize,
+    /// How many keep a fixed tag.
+    pub fixed: usize,
+    /// How many keep the tag they have.
+    pub same: usize,
+    /// How many are left alone.
+    pub skipped_count: usize,
+    /// How many more rows than are listed.
+    pub more: usize,
     /// The project's change count the plan was made at (an Apply passes it back as `based_on`).
     pub change_count: u64,
-    /// How many more rows than are listed.
-    pub more: u64,
+    /// `42 to change · 3 fixed · 7 same · 1 skipped`.
     pub summary: String,
+    /// What follows on the strips: accessories, jumper bars and part lines.
+    pub accessories: Vec<String>,
 }
 
 impl Preview {
-    /// The preview a reply holds; `None` when the reply is not one.
-    #[must_use]
-    pub fn from_reply(reply: &Value) -> Option<Self> {
-        serde_json::from_value(reply.clone()).ok()
+    /// The preview of `plan`, made at `change_count`, with the lines of what follows it.
+    pub fn of(doc: &Document, plan: &Plan, change_count: u64, accessories: Vec<String>) -> Preview {
+        let hex = |r: &numbering::Row| format!("{:032x}", numbering::object_id(r.object));
+        let rows = plan
+            .rows
+            .iter()
+            .filter(|r| !matches!(r.mark, Mark::Skipped(_)))
+            .take(MAX_PREVIEW_ROWS)
+            .map(|r| PreviewRow {
+                id: hex(r),
+                kind: r.kind,
+                connection_point: r.connection_point,
+                old: r.old.clone(),
+                new: r.new.clone(),
+                at: r.at.clone(),
+                desc: desc(doc, r.object),
+                change: RowChange::of(&r.mark),
+                page: r.page,
+                point: r.point.map(|a| [a.x, a.y]),
+            })
+            .collect();
+        let skipped = plan
+            .rows
+            .iter()
+            .filter_map(|r| match &r.mark {
+                Mark::Skipped(why) => Some(PreviewSkipped { id: hex(r), kind: r.kind, tag: r.old.clone(), why: (*why).to_string() }),
+                _ => None,
+            })
+            .take(MAX_PREVIEW_ROWS)
+            .collect();
+        let listed = plan.rows.len() - plan.skipped();
+        Preview {
+            rows,
+            skipped,
+            changes: plan.changes(),
+            fixed: plan.fixed(),
+            same: plan.same(),
+            skipped_count: plan.skipped(),
+            more: listed.saturating_sub(MAX_PREVIEW_ROWS),
+            change_count,
+            summary: summary_line(plan),
+            accessories,
+        }
     }
 }
 
@@ -442,7 +478,7 @@ pub fn choices(doc: &Document) -> Choices {
             prefixes.insert(p);
         }
     }
-    let potentials = doc.settings().wiring.potentials.iter().filter(|p| p.numbered).map(|p| p.name.clone()).collect();
+    let potentials = doc.settings().wiring.potentials.iter().filter(|p| p.numbered).map(|p| p.name.to_string()).collect();
     let mut folders: Vec<(FolderId, String)> = doc
         .folder_order()
         .iter()
@@ -452,7 +488,7 @@ pub fn choices(doc: &Document) -> Choices {
             for _ in 0..ecad_model::document::book::MAX_FOLDER_DEPTH {
                 let Some(id) = at else { break };
                 let folder = doc.folders().get(&id)?;
-                names.push(folder.name.clone());
+                names.push(folder.name.to_string());
                 at = folder.parent;
             }
             names.reverse();
@@ -590,21 +626,21 @@ pub fn way_before_issue(doc: &Document, way: Option<&str>) -> Result<Option<Opti
 pub(crate) const STALE: &str = "The project changed since the preview; check the new list and Apply again.";
 
 /// `scope` as an object: `{prefix}`, `{folder: id}` or `{pages: [id]}`.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, JsonSchema)]
 pub struct ScopePick {
     /// The tag prefix (`-K`) or the potential to renumber.
-    #[serde(default, deserialize_with = "nullable")]
-    prefix: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<Option<String>>,
     /// The folder whose pages to renumber.
-    #[serde(default, deserialize_with = "nullable")]
-    folder: Option<Option<FolderId>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub folder: Option<Option<FolderId>>,
     /// The pages to renumber.
-    #[serde(default, deserialize_with = "nullable")]
-    pages: Option<Option<Vec<PageId>>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub pages: Option<Option<Vec<PageId>>>,
 }
 
 /// `scope`: a word or an object.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum ScopeParam {
     /// "all", "selection" or "provisional".
@@ -615,60 +651,131 @@ pub enum ScopeParam {
 
 /// Renumbers tags in drawing order; fixed tags are kept. One transaction, or with `preview` only the list of
 /// changes.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RenumberParams {
     /// What to renumber: devices (default), cables, wires, terminal blocks or all (devices, cables
     /// and wires); the singular and `dev`, `cbl` and `trm` read too.
-    #[serde(default)]
-    kind: Option<Said<RenumberKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<Said<RenumberKind>>,
     /// Terminal blocks with scope "selection": the strips (or terminal blocks of them), as hex ids.
-    #[serde(default, deserialize_with = "nullable")]
-    strips: Option<Option<Vec<String>>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub strips: Option<Option<Vec<String>>>,
     /// "all", "selection", "provisional", `{prefix}`, `{folder: id}` or `{pages: [id]}`.
-    #[serde(default)]
-    scope: Option<ScopeParam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<ScopeParam>,
     /// With scope "selection": the devices, cables or wires, as hex ids.
-    #[serde(default, deserialize_with = "nullable")]
-    objects: Option<Option<Vec<String>>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub objects: Option<Option<Vec<String>>>,
     /// The first number.
-    #[serde(default)]
-    start: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<u64>,
     /// Digits, 1 to 6.
-    #[serde(default)]
-    digits: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digits: Option<u64>,
     /// New tags and wire numbers take `digits` too.
-    #[serde(default)]
-    digits_for_new: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digits_for_new: Option<bool>,
     /// List the changes; write nothing.
-    #[serde(default)]
-    preview: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<bool>,
     /// The preview's change count: refused if the project changed since.
-    #[serde(default)]
-    based_on: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub based_on: Option<u64>,
 }
 
 /// Numbers the provisional tags and the unnumbered nets in drawing order, as `renumber {kind: "all", scope:
 /// "provisional"}`. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FinaliseParams {
     /// List the changes; write nothing.
-    #[serde(default)]
-    preview: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<bool>,
     /// The preview's change count: refused if the project changed since.
-    #[serde(default)]
-    based_on: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub based_on: Option<u64>,
+}
+
+/// `renumber`'s and `finalise`'s answer: `how` says whether it is the preview, nothing to change,
+/// or the renumber done.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "how", rename_all = "snake_case")]
+pub enum RenumberReply {
+    /// The preview (`preview: true`); nothing is written.
+    Preview(Box<Preview>),
+    /// Every item already has its number; nothing is written.
+    Unchanged {
+        /// How many fixed tags were kept.
+        fixed_kept: usize,
+        /// What to tell the person.
+        message: String,
+    },
+    /// Renumbered, in one transaction.
+    Renumbered(Renumbered),
+}
+impl Reply for RenumberReply {}
+
+impl RenumberReply {
+    /// The preview this answer holds, if it is one.
+    #[must_use]
+    pub fn preview(self) -> Option<Preview> {
+        match self {
+            RenumberReply::Preview(p) => Some(*p),
+            _ => None,
+        }
+    }
+}
+
+/// A renumber done: how many of each kind changed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Renumbered {
+    /// How many items changed, in all.
+    pub renumbered: usize,
+    /// Devices.
+    pub devices: usize,
+    /// Cables.
+    pub cables: usize,
+    /// Nets (wire numbers).
+    pub wires: usize,
+    /// Terminal blocks.
+    pub terminal_blocks: usize,
+    /// How many fixed tags were kept.
+    pub fixed_kept: usize,
+    /// What to tell the person.
+    pub message: String,
 }
 
 /// No parameters reads the numbering setting; `provisional` sets whether new tags are provisional (-K?1) until
 /// Finalise.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NumberingParams {
     /// New tags are provisional until Finalise.
-    #[serde(default)]
-    provisional: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provisional: Option<bool>,
+}
+
+/// `numbering`'s answer: the numbering settings (after the change, when one was asked for).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct NumberingReply {
+    /// New tags are provisional until Finalise.
+    pub provisional: bool,
+    /// The digits of a tag's number.
+    pub padding: u8,
+    /// The cable tag prefix (`-W`).
+    pub cable_prefix: String,
+}
+impl Reply for NumberingReply {}
+
+impl NumberingReply {
+    fn of(doc: &Document) -> NumberingReply {
+        NumberingReply {
+            provisional: numbering::provisional_on(doc),
+            padding: devices::padding(doc),
+            cable_prefix: format!("-{}", devices::tags::cable_prefix(doc)),
+        }
+    }
 }
 
 /// The plan of `req` in drawing order (a device is numbered at its head, else its
@@ -691,7 +798,7 @@ struct How {
 }
 
 /// Renumber with `input` (`None`: finalise): the preview, or the edit and its words.
-fn renumber_with(cx: &mut Cx<'_>, input: Option<&RenumberInput>, how: How) -> Result<Outcome, CmdError> {
+fn renumber_with(cx: &mut Cx<'_>, input: Option<&RenumberInput>, how: How) -> Result<Outcome<RenumberReply>, CmdError> {
     let finalise = input.is_none();
     let req = match input {
         None => finalise_request(),
@@ -707,9 +814,7 @@ fn renumber_with(cx: &mut Cx<'_>, input: Option<&RenumberInput>, how: How) -> Re
     acc_ops.extend(for_ops);
     acc_lines.extend(for_lines);
     if how.preview {
-        let mut v = preview_json(doc, &plan, count);
-        v["accessories"] = json!(acc_lines);
-        return Ok(Outcome::answer(v));
+        return Ok(Outcome::answer(RenumberReply::Preview(Box::new(Preview::of(doc, &plan, count, acc_lines)))));
     }
     if let Some(b) = how.based_on
         && b != count
@@ -734,64 +839,83 @@ fn renumber_with(cx: &mut Cx<'_>, input: Option<&RenumberInput>, how: How) -> Re
         }
     }
     if ops.is_empty() {
-        return Ok(Outcome::answer(json!({"renumbered": 0, "fixed_kept": plan.fixed(), "message": "Nothing to change."})));
+        return Ok(Outcome::answer(RenumberReply::Unchanged { fixed_kept: plan.fixed(), message: "Nothing to change.".into() }));
     }
     let label = if finalise { "Finalise numbering" } else { kind_label(&req.kinds) };
     let line = applied_words(&plan, finalise);
-    let answer = json!({
-        "renumbered": plan.changes(),
-        "devices": plan.changes_of(Kind::Devices),
-        "cables": plan.changes_of(Kind::Cables),
-        "wires": plan.changes_of(Kind::Wires),
-        "connection_points": plan.changes_of(Kind::TerminalBlocks),
-        "fixed_kept": plan.fixed(),
-        "message": line,
+    let answer = RenumberReply::Renumbered(Renumbered {
+        renumbered: plan.changes(),
+        devices: plan.changes_of(Kind::Devices),
+        cables: plan.changes_of(Kind::Cables),
+        wires: plan.changes_of(Kind::Wires),
+        terminal_blocks: plan.changes_of(Kind::TerminalBlocks),
+        fixed_kept: plan.fixed(),
+        message: line.clone(),
     });
     Ok(Outcome::edit(label, ops, answer).echo(Some(line)))
 }
 
-impl JsonGeneric for RenumberParams {
+/// `renumber`: renumber tags, wire numbers or terminal blocks in drawing order.
+pub enum Renumber {}
+impl CommandRequest for Renumber {
     const ID: &'static str = "renumber";
+    type Params = RenumberParams;
+    type Reply = RenumberReply;
+}
+
+impl Generic for Renumber {
     const TITLE: &'static str = "Renumber";
     const PAGES: Pages = Pages::ReadAnywhere;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let scope = self.scope.map(|sc| match sc {
+    fn run(p: RenumberParams, cx: &mut Cx<'_>) -> Result<Outcome<RenumberReply>, CmdError> {
+        let scope = p.scope.map(|sc| match sc {
             ScopeParam::Word(w) => ScopeInput::Word(w),
             ScopeParam::Pick(p) => ScopeInput::Pick { prefix: p.prefix, folder: p.folder, pages: p.pages },
         });
-        let input =
-            RenumberInput { kind: self.kind.map(|k| k.0), scope, objects: self.objects, strips: self.strips, start: self.start, digits: self.digits };
-        let how = How { preview: self.preview.unwrap_or(false), based_on: self.based_on, for_new: self.digits_for_new.unwrap_or(false) };
+        let input = RenumberInput { kind: p.kind.map(|k| k.0), scope, objects: p.objects, strips: p.strips, start: p.start, digits: p.digits };
+        let how = How { preview: p.preview.unwrap_or(false), based_on: p.based_on, for_new: p.digits_for_new.unwrap_or(false) };
         renumber_with(cx, Some(&input), how)
     }
 }
 
-impl JsonGeneric for FinaliseParams {
+/// `finalise`: number the provisional tags and the unnumbered nets.
+pub enum Finalise {}
+impl CommandRequest for Finalise {
     const ID: &'static str = "finalise";
+    type Params = FinaliseParams;
+    type Reply = RenumberReply;
+}
+
+impl Generic for Finalise {
     const TITLE: &'static str = "Finalise Numbering";
     const PAGES: Pages = Pages::ReadAnywhere;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let how = How { preview: self.preview.unwrap_or(false), based_on: self.based_on, for_new: false };
+    fn run(p: FinaliseParams, cx: &mut Cx<'_>) -> Result<Outcome<RenumberReply>, CmdError> {
+        let how = How { preview: p.preview.unwrap_or(false), based_on: p.based_on, for_new: false };
         renumber_with(cx, None, how)
     }
 }
 
-impl JsonGeneric for NumberingParams {
+/// `numbering`: read the numbering settings, or set whether new tags are provisional.
+pub enum Numbering {}
+impl CommandRequest for Numbering {
     const ID: &'static str = "numbering";
+    type Params = NumberingParams;
+    type Reply = NumberingReply;
+}
+
+impl Generic for Numbering {
     const TITLE: &'static str = "Numbering Settings";
     const PAGES: Pages = Pages::ReadAnywhere;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let read = |doc: &Document| json!({"provisional": numbering::provisional_on(doc), "padding": devices::padding(doc), "cable_prefix": format!("-{}", devices::tags::cable_prefix(doc))});
-        let Some(on) = self.provisional else { return Ok(Outcome::answer(read(cx.doc))) };
+    fn run(p: NumberingParams, cx: &mut Cx<'_>) -> Result<Outcome<NumberingReply>, CmdError> {
+        let Some(on) = p.provisional else { return Ok(Outcome::answer(NumberingReply::of(cx.doc))) };
         let before = cx.doc.display().get(PROVISIONAL_SETTING).cloned();
         let after = on.then(|| ecad_model::naming::words::flag_word(true).to_string());
         let ops = match before == after {
             true => Vec::new(),
             false => vec![Op::SetProperty { object: ObjectRef::Project, key: PROVISIONAL_SETTING.into(), before, after }],
         };
-        Ok(Outcome::edit_then("Set numbering", ops, read))
+        Ok(Outcome::edit_then("Set numbering", ops, NumberingReply::of))
     }
 }

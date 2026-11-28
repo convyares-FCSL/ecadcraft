@@ -52,7 +52,7 @@ fn an_unknown_group_or_field_does_not_read() {
 /// F15: a symbol's type is left out of its record when it is `general`, and written otherwise.
 #[test]
 fn a_symbol_writes_its_type_unless_general() -> Result<(), serde_json::Error> {
-    let general = Definition { name: "x".into(), ..Definition::default() };
+    let general = Definition { name: "x".parse().unwrap(), ..Definition::new("d".parse().unwrap()) };
     assert!(!serde_json::to_string(&general)?.contains("device_type"));
     let motor = Definition { device_type: DeviceType::of_group(DeviceGroup::Motor), ..general };
     let text = serde_json::to_string(&motor)?;
@@ -64,7 +64,11 @@ fn a_symbol_writes_its_type_unless_general() -> Result<(), serde_json::Error> {
 /// A8: a device placed from a symbol takes the type the symbol declares.
 #[test]
 fn a_device_takes_its_symbol_s_type() {
-    let def = Definition { name: "psu".into(), device_type: DeviceType::of_group(DeviceGroup::PowerSupply), ..Definition::default() };
+    let def = Definition {
+        name: "psu".parse().unwrap(),
+        device_type: DeviceType::of_group(DeviceGroup::PowerSupply),
+        ..Definition::new("d".parse().unwrap())
+    };
     let d = Device::of_definition(ecad_model::DefinitionId(7), &def, Default::default());
     assert_eq!(d.device_type.group(), DeviceGroup::PowerSupply);
     assert_eq!(d.definition, Some(ecad_model::DefinitionId(7)));
@@ -753,9 +757,9 @@ fn roles_are_stored_as_words_and_an_unknown_word_is_refused() {
     for bad in ["\"coil\"", "\"main\"", "\"no\"", "\"\""] {
         assert!(serde_json::from_str::<Role>(bad).is_err(), "{bad} is not a role");
     }
-    let other = serde_json::to_value(Definition::default()).unwrap();
+    let other = serde_json::to_value(Definition::new("d".parse().unwrap())).unwrap();
     assert!(other.get("part_role").is_none(), "left out for other: {other}");
-    let head = Definition { part_role: PartRole::Head, ..Definition::default() };
+    let head = Definition { part_role: PartRole::Head, ..Definition::new("d".parse().unwrap()) };
     let v = serde_json::to_value(&head).unwrap();
     assert_eq!(v["part_role"], "head");
     assert_eq!(serde_json::from_value::<Definition>(v).unwrap(), head);

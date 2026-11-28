@@ -468,6 +468,16 @@ pub struct ProposalReply {
     pub location: AspectProposal,
 }
 
+/// What a placement proposed, as `place` answers it: the same shape as every proposal.
+pub type Proposed = ProposalReply;
+
+impl ProposalReply {
+    /// What planned proposal `p` set and left.
+    pub fn of(doc: &Document, p: &Planned) -> ProposalReply {
+        reply(doc, p)
+    }
+}
+
 /// What a planned proposal did, per aspect: the devices set and the conflicts.
 pub fn reply(doc: &Document, p: &Planned) -> ProposalReply {
     let one = |a: Aspect| AspectProposal {

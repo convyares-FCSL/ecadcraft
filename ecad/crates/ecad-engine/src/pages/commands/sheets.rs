@@ -106,18 +106,6 @@ pub(crate) fn new_page_ops_at(
     Ok((id, number, vec![Op::AddPage { id, page, index }]))
 }
 
-// ---------------------------------------------------------------- project
-
-/// Status suggestions (any text is allowed).
-pub const STATUS_SUGGESTIONS: [&str; 4] = ["Draft", "For review", "For construction", "As built"];
-
-/// The cover's notes, a project property of newline-separated notes, at most
-/// [`MAX_COVER_NOTES`] of [`MAX_COVER_NOTE_CHARS`] characters.
-pub use {
-    ecad_electrical::pages::front::MAX_NOTE_CHARS as MAX_COVER_NOTE_CHARS, ecad_electrical::pages::front::MAX_NOTES as MAX_COVER_NOTES,
-    ecad_electrical::pages::front::NOTES_KEY as COVER_NOTES, ecad_electrical::pages::front::NOTES_TOO_LONG as COVER_NOTES_TOO_LONG,
-};
-
 // ---------------------------------------------------------------- revisions
 
 /// Revisions are issued, and the pending one edited, on a release line only:

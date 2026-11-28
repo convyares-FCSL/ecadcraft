@@ -201,7 +201,7 @@ pub(crate) fn head(h: &mut Harness<'static, App>) -> u64 {
 pub(crate) fn last_ops(h: &mut Harness<'static, App>) -> (String, Vec<Op>) {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|x| (x.label.clone(), x.ops.clone())).unwrap()).unwrap()
+    p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|x| (x.label.to_string(), x.ops.clone())).unwrap()).unwrap()
 }
 
 pub(crate) fn active(h: &mut Harness<'static, App>) -> Option<PageId> {

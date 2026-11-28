@@ -630,7 +630,7 @@ fn a_click_lands_on_the_outline_nearest_the_cursor() {
     assert!(q.near(Pt::new(0.0, 5.0), 1e-9) || q.near(Pt::new(5.0, 0.0), 1e-9), "an end of the arc: {q:?}");
     let hostile = Primitive::Line { a: Pt::new(f64::MAX, 0.0), b: Pt::new(-f64::MAX, 0.0) };
     let _ = ecad_model::geometry::geom::nearest_on(&hostile, Pt::new(0.0, 1.0));
-    assert_eq!(ecad_electrical::devices::valid_connection_point_name("  K1 "), Some("K1".into()));
+    assert_eq!(ecad_electrical::devices::valid_connection_point_name("  K1 "), Some("K1".parse().unwrap()));
     assert_eq!(ecad_electrical::devices::valid_connection_point_name(""), None);
     assert_eq!(ecad_electrical::devices::valid_connection_point_name(&"x".repeat(65)), None);
 }

@@ -9,14 +9,14 @@
 use std::collections::BTreeSet;
 
 use ecad_electrical::pages::commands::props::{Revision, RevisionParams};
-use ecad_electrical::releases::release::Group;
+use ecad_electrical::releases::release::{Accept, Existing, Group, Provisional};
+use ecad_engine::releases::commands::ReleaseParams;
 use ecad_engine::releases::release::View;
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::dialog::action;
 use ecad_widgets::prim::{self, Button, Kind, Tone};
 use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, RichText};
-use serde_json::{Map, Value, json};
 use {ecad_electrical::checks::Check, ecad_electrical::checks::Severity};
 
 /// The window's id and accessible name.
@@ -32,7 +32,7 @@ pub enum Out {
     /// Run this command line (a pending field: `revision {…}`).
     Run(String),
     /// `release` with these parameters.
-    Release(Value),
+    Release(ReleaseParams),
     /// Go to this row (the dialog stays open).
     GoTo(Box<Check>),
     /// Reports, BOM tab, Only ? (the `?` parts group).
@@ -102,25 +102,17 @@ impl ReleaseDialog {
     }
 
     /// The parameters of `release` from the dialog's choices (`existing` when answering the folder-exists question).
-    pub fn params(&self, existing: Option<&str>) -> Value {
-        let mut m = Map::new();
-        if let Some(r) = &self.rev {
-            m.insert("rev".into(), json!(r));
-        }
+    pub fn params(&self, existing: Option<Existing>) -> ReleaseParams {
         let default = self.view.as_ref().and_then(|v| v.folder.as_ref()).map(|f| f.to_string_lossy().into_owned());
-        if !self.folder.trim().is_empty() && Some(self.folder.trim()) != default.as_deref() {
-            m.insert("folder".into(), json!(self.folder.trim()));
+        let folder = Some(self.folder.trim()).filter(|f| !f.is_empty() && Some(*f) != default.as_deref());
+        ReleaseParams {
+            rev: self.rev.clone(),
+            folder: folder.map(str::to_string),
+            accept: self.accept.then_some(Accept::Errors),
+            provisional: self.view.as_ref().is_some_and(|v| v.provisional > 0).then_some(Provisional::Issue),
+            existing,
+            ..ReleaseParams::default()
         }
-        if self.accept {
-            m.insert("accept".into(), json!("errors"));
-        }
-        if self.view.as_ref().is_some_and(|v| v.provisional > 0) {
-            m.insert("provisional".into(), json!("issue"));
-        }
-        if let Some(e) = existing {
-            m.insert("existing".into(), json!(e));
-        }
-        Value::Object(m)
     }
 
     /// Whether Release can be pressed, and why not.
@@ -281,9 +273,10 @@ impl ReleaseDialog {
                 ui.separator();
                 prim::body(ui, &q, false).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.release.exists"));
                 ui.horizontal(|ui| {
-                    for (label, id) in [("Add missing files", "add-missing"), ("Replace", "replace"), ("Keep both", "keep-both")] {
-                        if ui.add(Button::new(label)).accessible_name(format!("ecad.release.exists.{id}")).clicked() {
-                            out = Some(Out::Release(self.params(Some(id))));
+                    for (label, e) in [("Add missing files", Existing::AddMissing), ("Replace", Existing::Replace), ("Keep both", Existing::KeepBoth)]
+                    {
+                        if ui.add(Button::new(label)).accessible_name(format!("ecad.release.exists.{}", ecad_model::Word::word(e))).clicked() {
+                            out = Some(Out::Release(self.params(Some(e))));
                         }
                     }
                     if ui.add(Button::new("Cancel").kind(Kind::Quiet)).accessible_name("ecad.release.exists.cancel").clicked() {

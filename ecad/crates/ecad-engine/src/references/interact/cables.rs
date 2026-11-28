@@ -5,18 +5,20 @@
 
 use std::collections::BTreeSet;
 
+use crate::references::commands::cables::{Cablegoto, CablegotoParams};
 use cadcraft_engine::doc::{Entity, EntityKind, Handle};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_electrical::commands::input::Point;
+use ecad_electrical::references::commands::cables::{CableReferenceParams, Cablecontinue, CablecontinueParams, Cablereference};
 use ecad_model::connectivity::derive::CableReference;
 use ecad_model::{CableId, Document, Op, PageId, Pt, RepresentationId};
-use serde_json::{Value, json};
 
 use crate::pointer::pick::{can_start, in_range, pick, pick_radius, pixel, pt, read, v2};
 use crate::pointer::preview::{line_kind, preview_entity, preview_text, ring_kind};
 use crate::project::{Mapped, Project};
 use crate::properties::forms::cable_view::{NOTHING_THERE, cable_named};
-use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, not_a_point, other, paper_guard, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use {ecad_electrical::references::cables::ORPHAN_ACI, ecad_electrical::references::cables::REFERENCE_ACI};
 
@@ -88,8 +90,8 @@ impl CableRef {
     }
 
     fn place(&mut self, s: &mut Session, k: CableId, at: Pt) -> R<Step> {
-        let r = commit(s, "cablereference", &json!({"cable": k.hex(), "at": [at.x, at.y]}))?;
-        let orphan = r.get("orphan").and_then(Value::as_bool).unwrap_or(true);
+        let params = CableReferenceParams { cable: k, at: Point(at) };
+        let orphan = crate::commands::call::<Cablereference>(s, params).map_err(|e| other(e.to_string()))?.orphan;
         let line = read(s, |p, page| {
             let doc = p.ledger.document();
             Ok(format!(
@@ -266,9 +268,10 @@ impl Continue {
     }
 
     fn finish(&mut self, s: &mut Session, k: CableId, at: Pt, toward: Pt) -> R<Step> {
-        let r = commit(s, "cablecontinue", &json!({"cable": k.hex(), "at": [at.x, at.y], "toward": [toward.x, toward.y]}))?;
-        for l in r.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
-            s.echo(l.to_string());
+        let params = CablecontinueParams { cable: k, at: Point(at), toward: Point(toward), members: None };
+        let r = crate::commands::call::<Cablecontinue>(s, params).map_err(|e| other(e.to_string()))?;
+        for l in r.messages {
+            s.echo(l);
         }
         Ok(Step::Done)
     }
@@ -461,10 +464,8 @@ impl Goto {
     }
 
     fn jump(s: &mut Session, r: RepresentationId) -> R<Step> {
-        let v = commit(s, "cablegoto", &json!({"reference": r.hex()}))?;
-        if let Some(m) = v.get("message").and_then(Value::as_str) {
-            s.echo(m.to_string());
-        }
+        let there = crate::commands::call::<Cablegoto>(s, CablegotoParams { reference: r }).map_err(|e| other(e.to_string()))?;
+        s.echo(there.message);
         Ok(Step::Done)
     }
 

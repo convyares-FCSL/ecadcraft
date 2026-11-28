@@ -86,7 +86,7 @@ fn row_2_place_makes_a_device_with_its_prefix_description_and_points() {
     assert_eq!(comp.get("description"), Some("Float switch"));
     assert_eq!(comp.value("rating").as_deref(), Some("24 V"));
     let labels: Vec<(String, String)> =
-        d.connection_points_of(c).map(|(_, t)| (t.key.as_ref().unwrap().to_string(), t.label.clone().unwrap())).collect();
+        d.connection_points_of(c).map(|(_, t)| (t.key.as_ref().unwrap().to_string(), t.label.as_ref().map(ToString::to_string).unwrap())).collect();
     assert!(labels.contains(&("1".into(), "BN".into())) && labels.contains(&("2".into(), "BU".into())), "{labels:?}");
     // The tag sits at its slot (-4, 0) from the origin, right-aligned; the rating at (4, 0).
     let page = h.first_page();
@@ -241,11 +241,14 @@ fn row_7_relabels_follow_unless_set_by_hand() {
     let d = h.doc();
     let t = term(&d, copies[2].0, "1");
     // Relabel copy 3's point 1 by hand (036's pattern).
-    let term3 = d.connection_points()[&t].clone();
+    let terminal_block3 = d.connection_points()[&t].clone();
     h.cfg(|p| {
         let ops = vec![
-            Op::RemoveConnectionPoint { id: t, connection_point: term3.clone() },
-            Op::AddConnectionPoint { id: t, connection_point: ecad_model::ConnectionPoint { label: Some("X".into()), ..term3.clone() } },
+            Op::RemoveConnectionPoint { id: t, connection_point: terminal_block3.clone() },
+            Op::AddConnectionPoint {
+                id: t,
+                connection_point: ecad_model::ConnectionPoint { label: Some("X".parse().unwrap()), ..terminal_block3.clone() },
+            },
         ];
         p.ledger.commit(ecad_model::Author::User, "relabel", ops).unwrap();
     });

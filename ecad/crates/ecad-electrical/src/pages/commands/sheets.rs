@@ -25,8 +25,6 @@ use crate::reports::kept::ReportModels;
 use crate::symbols::proposals::{self, Mode, Planned};
 use ecad_model::GenKind;
 
-/// Most characters of a folder name.
-pub(crate) const MAX_FOLDER_NAME: usize = 100;
 /// Most characters in a page title.
 pub const MAX_PAGE_TITLE: usize = ecad_model::document::page::MAX_PAGE_TITLE;
 /// The project property keys the dialog and the title block use, in order.
@@ -64,17 +62,13 @@ pub fn page_title(text: &str) -> Result<PageTitle, CmdError> {
 
 // ---------------------------------------------------------------- folders
 
-/// A folder name: 1 to [`MAX_FOLDER_NAME`] characters after trimming, no control characters.
+/// A folder name: 1 to [`ecad_model::MAX_FOLDER_NAME`] characters after trimming, no control or hidden
+/// characters.
 ///
 /// # Errors
 /// In words.
-pub fn folder_name(text: &str) -> Result<String, CmdError> {
-    let t = text.trim();
-    let n = t.chars().count();
-    if !(1..=MAX_FOLDER_NAME).contains(&n) || t.chars().any(char::is_control) {
-        return Err(CmdError::refused(msg::FOLDER_NAME));
-    }
-    Ok(t.to_string())
+pub fn folder_name(text: &str) -> Result<ecad_model::FolderName, CmdError> {
+    ecad_model::FolderName::new(text).map_err(|_| CmdError::refused(msg::FOLDER_NAME))
 }
 
 /// That folder `f`, when given, exists.
@@ -137,7 +131,9 @@ fn height(doc: &Document, folder: FolderId) -> usize {
 ///
 /// # Errors
 /// No such parent, a sibling of that name, or too deep.
-pub(crate) fn new_folder(doc: &Document, ids: &mut IdAllocator, name: &str, parent: Option<FolderId>) -> Result<(FolderId, Op), CmdError> {
+pub(crate) fn new_folder(
+    doc: &Document, ids: &mut IdAllocator, name: &ecad_model::FolderName, parent: Option<FolderId>,
+) -> Result<(FolderId, Op), CmdError> {
     check_folder(doc, parent)?;
     check_sibling_name(doc, parent, name, None)?;
     if depth_of(doc, parent) + 1 > MAX_FOLDER_DEPTH {
@@ -145,20 +141,20 @@ pub(crate) fn new_folder(doc: &Document, ids: &mut IdAllocator, name: &str, pare
     }
     let id: FolderId = ids.fresh();
     let index = doc.folder_order().len();
-    Ok((id, Op::AddFolder { id, folder: Folder::new(name, parent), index }))
+    Ok((id, Op::AddFolder { id, folder: Folder::new(name.clone(), parent), index }))
 }
 
 /// `renamefolder`: the op renaming `folder` to `name`; `None` when it already has that name.
 ///
 /// # Errors
 /// No such folder, or a sibling of that name.
-pub(crate) fn rename_folder(doc: &Document, f: FolderId, name: &str) -> Result<Option<Op>, CmdError> {
+pub(crate) fn rename_folder(doc: &Document, f: FolderId, name: &ecad_model::FolderName) -> Result<Option<Op>, CmdError> {
     let old = folder(doc, f)?;
-    if old.name == name {
+    if old.name == *name {
         return Ok(None);
     }
     check_sibling_name(doc, old.parent, name, Some(f))?;
-    let after = Folder { name: name.to_string(), ..old.clone() };
+    let after = Folder { name: name.clone(), ..old.clone() };
     Ok(Some(Op::ModifyFolder { id: f, before: old, after }))
 }
 
@@ -704,7 +700,7 @@ pub(crate) fn tag_settings(
         settings.tag_padding = Some(n);
     }
     for (k, v) in changes {
-        crate::devices::set_symbol_prefix(settings, ecad_model::naming::prefix::PrefixOf::Starter(k.into()), v.as_deref());
+        crate::devices::set_starter_prefix(settings, k, v.as_deref());
     }
     Ok(())
 }
@@ -1455,12 +1451,7 @@ pub(crate) fn project_reply(doc: &Document, registry: &ecad_model::registry::dat
         .chain(info)
         .collect();
     let style = crate::defaults::print::tag_style(doc);
-    let tag_prefixes = crate::symbols::catalogue::STARTERS
-        .iter()
-        // Junctions and continuations have no tag.
-        .filter(|s| s.kind != crate::symbols::Kind::Tagless)
-        .map(|s| (s.key.to_string(), format!("-{}", crate::devices::prefix_for(doc, s))))
-        .collect();
+    let tag_prefixes = crate::devices::commands::devices::prefixes(doc);
     ProjectReply {
         title: field(TITLE),
         drawing_number: field(DRAWING_NUMBER),

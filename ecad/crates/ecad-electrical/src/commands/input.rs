@@ -20,7 +20,7 @@ use ecad_model::Pt;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Map;
 use serde_json::Value;
 
@@ -424,7 +424,7 @@ impl<T: JsonSchema, const MIN: usize, const MAX: usize> JsonSchema for Bounded<T
 
 /// A parameter written as text or as a number (a slot, a channel, a page number, a byte): the
 /// rules read it as text, a number written as JSON writes it (`3` reads as `"3"`).
-#[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum TextOrNumber {
     /// Text.

@@ -288,7 +288,7 @@ fn the_record_writes_only_chosen_values() {
         [(None, None, None), (Some(2.5), Some("net"), Some(0.0)), (Some(1.6), Some("each"), Some(10.0))];
     for (height, rule, min) in cases {
         let mut w = ecad_model::connectivity::wiring::WiringSettings::default();
-        (w.label_height, w.label_rule, w.label_min_length) = (height, rule.map(str::to_string), min);
+        (w.label_height, w.label_rule, w.label_min_length) = (height, rule.map(|r| ecad_model::Word::parse(r).unwrap()), min);
         let v = serde_json::to_value(ecad_file::records::WiringSettings::from(&w)).unwrap();
         for (key, present) in [("label_height", height.is_some()), ("label_rule", rule.is_some()), ("label_min_length", min.is_some())] {
             assert_eq!(v.get(key).is_some(), present, "{key} in {v}");

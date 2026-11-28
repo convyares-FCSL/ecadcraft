@@ -37,6 +37,9 @@ zstd = "=0.13.4"
 # MIT OR Apache-2.0, the version CADCraft's `cadcraft-render` already links. Results come back in
 # input order; closures return `Result` and never panic.
 rayon = "1.12"
+# Property tests (dev-dependency only): MIT OR Apache-2.0. Default features off: no fork or
+# timeout runner, failures persist in each crate's `proptest-regressions`.
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -60,7 +60,7 @@ fn rect(h: &mut H, x0: f64) -> DeviceId {
 }
 
 fn labels(h: &mut H, c: DeviceId) -> Vec<String> {
-    let mut l: Vec<String> = h.doc().connection_points_of(c).filter_map(|(_, t)| t.label.clone()).collect();
+    let mut l: Vec<String> = h.doc().connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
     l.sort();
     l
 }

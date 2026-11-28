@@ -507,7 +507,7 @@ pub fn folder_path(doc: &Document, folder: Option<FolderId>) -> String {
     let mut at = folder;
     while let Some(f) = at {
         let Some(x) = doc.folders().get(&f) else { break };
-        names.push(x.name.clone());
+        names.push(x.name.to_string());
         if names.len() > MAX_FOLDER_DEPTH {
             break;
         }

@@ -348,10 +348,11 @@ impl DeviceType {
 }
 
 /// A [`RatingField`] stored in plain fields of a group's data: its word, label, source and value
-/// type, how it shows (the type's own way unless `show` says) and the words it may start with as
-/// shown (`after`), then, per kind of device that has it, the pattern and the field.
+/// type, how it shows (the type's own way unless `show` says) and the marker words it may start
+/// with as shown (`after`, a list of [`marks`]), then, per kind of device that has it, the pattern
+/// and the field.
 macro_rules! rating_field {
-    ($word:literal, $label:literal, $source:ident, $ty:ty, show $show:expr, after [$($p:literal),*], $($pat:pat => $place:expr),+ $(,)?) => {
+    ($word:literal, $label:literal, $source:ident, $ty:ty, show $show:expr, after $after:expr, $($pat:pat => $place:expr),+ $(,)?) => {
         $crate::objects::devices::RatingField {
             word: $word,
             label: $label,
@@ -364,7 +365,7 @@ macro_rules! rating_field {
                 None
             },
             set: |t, v| {
-                const AFTER: &[&str] = &[$($p),*];
+                const AFTER: &[&str] = $after;
                 $(if let $pat = t {
                     return $crate::objects::devices::fields::put_after::<$ty>(AFTER, &mut $place, v);
                 })+
@@ -373,7 +374,7 @@ macro_rules! rating_field {
         }
     };
     ($word:literal, $label:literal, $source:ident, $ty:ty, $($pat:pat => $place:expr),+ $(,)?) => {
-        rating_field!($word, $label, $source, $ty, show <$ty as $crate::objects::devices::fields::FieldValue>::show, after [], $($pat => $place),+)
+        rating_field!($word, $label, $source, $ty, show <$ty as $crate::objects::devices::fields::FieldValue>::show, after &[], $($pat => $place),+)
     };
 }
 
@@ -382,6 +383,7 @@ pub mod fields;
 pub mod indicator;
 pub(crate) mod ip_code;
 pub mod load;
+pub mod marks;
 pub mod motor;
 pub mod power_supply;
 pub mod protection;

@@ -1,6 +1,6 @@
 //! Add Connection Point.
 
-use super::{R, Safe, commit, not_a_point, other, paper_guard, safely};
+use super::{R, Safe, not_a_point, other, paper_guard, safely};
 use crate::pointer::pick::{NO_OUTLINE, can_start, drawn_component, from_cursor, in_range, pick, pixel, pt, read, v2};
 use crate::pointer::preview::{CONNECTION_POINT_ACI, CONNECTION_POINT_RING_PX, preview_entity, ring_kind};
 use cadcraft_engine::doc::{Entity, Handle};
@@ -8,7 +8,6 @@ use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_model::{DeviceId, Pt, Subject};
-use serde_json::json;
 use std::collections::BTreeSet;
 
 /// `addconnectionpoint`: click on a component's outline to add a connection point there; repeat until Enter.
@@ -85,7 +84,7 @@ impl AddConnectionPoint {
                 }
                 Input::Text(t) | Input::Keyword(t) => match ecad_electrical::devices::valid_connection_point_name(&t) {
                     Some(n) => {
-                        self.name = Some(n);
+                        self.name = Some(n.to_string());
                         self.naming = false;
                         Ok(Step::Continue)
                     }
@@ -106,7 +105,12 @@ impl AddConnectionPoint {
                     Some(n) => n.clone(),
                     None => read(s, |proj, _| Ok(ecad_electrical::devices::next_connection_point_name(proj.ledger.document(), c))).map_err(other)?,
                 };
-                commit(s, "addconnectionpoint", &json!({"handle": h.hex(), "at": [at.x, at.y], "label": label}))?;
+                let params = crate::devices::commands::AddConnectionPointParams {
+                    handle: h.hex(),
+                    at: ecad_electrical::commands::input::Point(at),
+                    label: Some(label.clone()),
+                };
+                crate::commands::call::<crate::devices::commands::AddConnectionPoint>(s, params).map_err(|e| other(e.to_string()))?;
                 self.name = None;
                 s.echo(format!("Connection point {label} added to component {}.", c.hex()));
                 Ok(Step::Continue)

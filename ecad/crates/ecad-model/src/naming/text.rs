@@ -77,6 +77,42 @@ pub fn clip(text: &str, max: usize) -> String {
     if visible.next().is_some() { format!("{shown}\u{2026}") } else { shown }
 }
 
+/// Whether `text` is a literal every text type up to `max` characters accepts as written:
+/// 1 to `max` printable ASCII characters (spaces inside only). The build-time check of
+/// [`text!`](crate::text).
+pub const fn is_literal(text: &str, max: usize) -> bool {
+    let b = text.as_bytes();
+    if b.is_empty() || b.len() > max || matches!(b.first(), Some(b' ')) || matches!(b.last(), Some(b' ')) {
+        return false;
+    }
+    let mut rest = b;
+    while let [c, tail @ ..] = rest {
+        if !matches!(c, b' '..=b'~') {
+            return false;
+        }
+        rest = tail;
+    }
+    true
+}
+
+/// A built-in text value written in the code: `text!(FolderName, "Pages")`, or a `&str` constant. It is
+/// checked against the type's rule ([`is_literal`]) when the program is built, so a bad one does
+/// not compile and the value needs no error path.
+///
+/// # Example
+/// ```
+/// use ecad_model::naming::text::Text;
+/// let t: Text<8> = ecad_model::text!(Text<8>, "Motor");
+/// assert_eq!(t, "Motor");
+/// ```
+#[macro_export]
+macro_rules! text {
+    ($t:ty, $s:expr) => {{
+        const _: () = assert!($crate::naming::text::is_literal($s, <$t>::MAX), "not a valid built-in text");
+        <$t>::from_checked_literal($s)
+    }};
+}
+
 /// Declares one validated text type.
 macro_rules! text_type {
     ($(#[$doc:meta])* $name:ident, $lines:literal) => {
@@ -100,6 +136,24 @@ macro_rules! text_type {
             pub fn as_str(&self) -> &str {
                 &self.0
             }
+
+            /// This text followed by `suffix`, its own end cut (at a character) so the whole fits
+            /// in `N`: a name made from another (`Spare (2)`).
+            ///
+            /// # Errors
+            /// [`TextError`] when `suffix` itself breaks the rule.
+            pub fn with_suffix(&self, suffix: &str) -> Result<Self, TextError> {
+                let room = N.saturating_sub(suffix.chars().count());
+                let base: String = self.0.chars().take(room).collect();
+                Self::new(&format!("{}{suffix}", base.trim_end()))
+            }
+
+            /// A literal the [`text!`](crate::text) macro checked when the program was built.
+            /// Call it through the macro, never directly.
+            #[doc(hidden)]
+            pub fn from_checked_literal(text: &'static str) -> Self {
+                Self(text.into())
+            }
         }
 
         impl<const N: usize> fmt::Display for $name<N> {
@@ -117,6 +171,24 @@ macro_rules! text_type {
         impl<const N: usize> PartialEq<&str> for $name<N> {
             fn eq(&self, other: &&str) -> bool {
                 &*self.0 == *other
+            }
+        }
+
+        impl<const N: usize> std::str::FromStr for $name<N> {
+            type Err = TextError;
+
+            /// As `new`.
+            fn from_str(text: &str) -> Result<Self, TextError> {
+                Self::new(text)
+            }
+        }
+
+        /// Reads as the text it holds; it can only be changed through `new`.
+        impl<const N: usize> std::ops::Deref for $name<N> {
+            type Target = str;
+
+            fn deref(&self) -> &str {
+                &self.0
             }
         }
 

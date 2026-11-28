@@ -280,10 +280,16 @@ impl Draft {
         Ok(self.shape.points.len() - 1)
     }
 
-    /// Set point `i`'s default label (empty: none).
+    /// Set point `i`'s default label (empty: none). A label that is not a valid connection point
+    /// name (too long, a hidden character) is not applied.
     pub fn set_label(&mut self, i: usize, label: &str) {
         let l = label.trim();
-        let new = (!l.is_empty()).then(|| l.to_string());
+        let new = if l.is_empty() {
+            None
+        } else {
+            let Ok(t) = ecad_model::PointLabel::new(l) else { return };
+            Some(t)
+        };
         if self.shape.points.get(i).is_some_and(|p| p.label != new) {
             self.step();
             if let Some(p) = self.shape.points.get_mut(i) {

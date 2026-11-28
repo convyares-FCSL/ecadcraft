@@ -246,27 +246,30 @@ pub fn edit_line(c: DeviceId, row: &BlockRow, col: ColumnId, value: &str) -> Opt
     let v = value.trim();
     let strip = c.hex();
     match col {
-        POSITION => {
-            let p = TerminalblocklabelParams { strip: Some(c), at: Some(row.label.clone()), position: Some(v.to_string()), ..Default::default() };
-            ecad_engine::commands::line::<Terminalblocklabel>(&p).ok()
-        }
-        LABEL => {
-            let text = Some(Some(v.to_string()).filter(|t| !t.is_empty()));
-            let p = TerminalblocklabelParams {
-                strip: Some(c),
-                at: Some(row.label.clone()),
-                level: Some(u64::from(row.level)),
-                text,
-                ..Default::default()
-            };
-            ecad_engine::commands::line::<Terminalblocklabel>(&p).ok()
-        }
+        POSITION => label_line(TerminalblocklabelParams {
+            strip: Some(c),
+            at: Some(row.label.clone()),
+            position: Some(v.to_string()),
+            ..TerminalblocklabelParams::default()
+        }),
+        LABEL => label_line(TerminalblocklabelParams {
+            strip: Some(c),
+            at: Some(row.label.clone()),
+            level: Some(u64::from(row.level)),
+            text: Some((!v.is_empty()).then(|| v.to_string())),
+            ..TerminalblocklabelParams::default()
+        }),
         RATING => {
             let value = if v.is_empty() { serde_json::Value::Null } else { json!(v) };
             Some(format!("setprop {}", json!({"component": strip, "key": format!("rating.{}", row.label), "value": value})))
         }
         _ => None,
     }
+}
+
+/// The `terminalblocklabel` line of `params`.
+fn label_line(params: TerminalblocklabelParams) -> Option<String> {
+    ecad_engine::commands::line::<Terminalblocklabel>(&params).ok()
 }
 
 /// Reports ▸ Terminals: the source, the table and what it last read.

@@ -4,10 +4,9 @@
 //! and returns the ops to commit and what to report; the engine crate's shims read the parameters,
 //! build the reports, commit and answer in JSON.
 
-use crate::terminal_strips::strip_model::{BlockRow, StripData};
+use super::plan::FieldGroup;
 use ecad_model::geometry::units::Radians;
 use ecad_model::{LevelIo, PointKey};
-use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 use ecad_model::{
@@ -52,8 +51,8 @@ pub fn definition_for(doc: &Document, ids: &mut IdAllocator, s: &crate::symbols:
 /// protective earth point (a PE terminal block).
 #[allow(clippy::too_many_arguments)]
 fn terminal_block_symbol(
-    ids: &mut IdAllocator, page: PageId, style: Style, def: DefinitionId, strip: DeviceId, label: &str, at: Pt, first: bool, role: ecad_model::Role,
-    pe: bool, ops: &mut Vec<Op>,
+    ids: &mut IdAllocator, page: PageId, style: Style, def: DefinitionId, strip: DeviceId, label: &ecad_model::PointLabel, at: Pt, first: bool,
+    role: ecad_model::Role, pe: bool, ops: &mut Vec<Op>,
 ) -> ConnectionPointId {
     let (t, item, rep): (ConnectionPointId, ItemId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh());
     let key = PointKey::Def(if first { "1".to_string() } else { label.to_string() });
@@ -61,7 +60,7 @@ fn terminal_block_symbol(
         id: t,
         connection_point: ConnectionPoint {
             owner: strip.into(),
-            label: Some(label.to_string()),
+            label: Some(label.clone()),
             key: Some(key),
             accepts: Default::default(),
             protective_earth: pe,
@@ -177,7 +176,7 @@ pub(crate) fn plan_fence_typed(
     for m in crossings {
         let on = crate::wires::placing::on_route_of(doc, m.route, m.at).ok_or(CmdError::refused("A crossed wire has no route here."))?;
         if legacy {
-            let label = next.to_string();
+            let label = crate::devices::point_label(&next.to_string())?;
             let t = terminal_block_symbol(
                 ids,
                 page,
@@ -194,7 +193,7 @@ pub(crate) fn plan_fence_typed(
             first_main = false;
             let land = plan_land(doc, ids, on, t).map_err(|e| on_wire(e, m.position))?;
             ops.extend(land.ops);
-            placed.push((t, label, land.route, land.new));
+            placed.push((t, label.to_string(), land.route, land.new));
             next += 1;
             continue;
         }
@@ -230,7 +229,7 @@ pub fn level_symbol(
             id: t,
             connection_point: ConnectionPoint {
                 owner: strip.into(),
-                label: Some(position.to_string()),
+                label: Some(crate::devices::point_label(position)?),
                 key: Some(td.key.clone()),
                 accepts: td.accepts,
                 protective_earth: crate::symbols::seeds_pe(d, &td.key),
@@ -491,195 +490,31 @@ pub fn plan_page(lens: &[usize], after: usize, limit: usize) -> PlanPage {
     PlanPage { parts, total, next }
 }
 
-/// A side cell as JSON: `conductor`, and `target`, `wire` (and outside `cable`, `core`) when known.
-pub(crate) fn side_json(c: &terminal_strips::strip_model::SideCell, outside: bool) -> Value {
-    let mut o = serde_json::Map::new();
-    put(&mut o, "target", c.target.as_ref());
-    put(&mut o, "wire", c.wire.as_ref());
-    if outside {
-        put(&mut o, "cable", c.cable.as_ref().map(|(_, t)| t.clone().unwrap_or_else(|| "?".into())));
-        put(&mut o, "core", c.core.as_ref());
-    }
-    o.insert("conductor".into(), json!(c.conductor.hex()));
-    Value::Object(o)
-}
-
-/// [`PLAN_FIELDS`] as JSON: `[{group, key, editable, command?}]`.
-pub(crate) fn plan_fields_json() -> Value {
-    Value::Array(
-        PLAN_FIELDS
-            .iter()
-            .map(|(g, k, e, c)| {
-                let mut v = json!({"group": g, "key": k, "editable": e});
-                if let Some(c) = c {
-                    v["command"] = json!(c);
-                }
-                v
-            })
-            .collect(),
-    )
-}
-
-/// One plan row as JSON (the keys the terminal plan exports): `label` is the shown
-/// label (the position for a one-level position, as before); `type` keeps `feed-through` and
-/// `pe` and is the type code otherwise.
-pub fn row_json(r: &BlockRow, style: ecad_model::ReferenceStyle) -> Value {
-    let mut o = serde_json::Map::new();
-    put(&mut o, "connection_point", r.connection_point.map(|t| t.hex()));
-    put(&mut o, "out", r.out.map(|t| t.hex()));
-    o.insert("label".into(), json!(r.shown));
-    o.insert("position".into(), json!(r.label));
-    o.insert("level".into(), json!(r.level));
-    o.insert("level_name".into(), json!(r.level_name));
-    let ty = match r.ty.code {
-        "ft" => "feed-through",
-        "pe" => "pe",
-        c => c,
-    };
-    o.insert("type".into(), json!(ty));
-    o.insert("type_name".into(), json!(r.ty.name));
-    o.insert("state".into(), json!(r.state()));
-    o.insert("label_overridden".into(), json!(r.label_overridden));
-    o.insert("breaks".into(), json!(r.breaks()));
-    put(&mut o, "rating", r.rating.as_ref());
-    put(&mut o, "internal_bridge", r.internal_bridge);
-    o.insert("inside".into(), Value::Array(r.inside.iter().map(|c| side_json(c, false)).collect()));
-    o.insert("outside".into(), Value::Array(r.outside.iter().map(|c| side_json(c, true)).collect()));
-    put(&mut o, "bridge_group", r.bridge_group);
-    put(&mut o, "place", r.place.as_ref().map(|p| p.text(style)));
-    let mut editable = vec!["position", "label", "jumper_bars", "marker"];
-    if r.breaks() {
-        editable.push("rating");
-    }
-    o.insert("editable".into(), json!(editable));
-    Value::Object(o)
-}
-
-/// A gap row as JSON.
-pub(crate) fn gap_json(s: &StripData, gap: &str, a: crate::terminal_strips::accessories::Acc) -> Value {
-    let mut o = serde_json::Map::new();
-    o.insert("kind".into(), json!("accessory"));
-    o.insert("state".into(), json!("accessory"));
-    o.insert("accessory".into(), json!(a.key()));
-    o.insert("gap".into(), json!(gap));
-    put(&mut o, "part_number", s.acc.gap_part(a, crate::reports::gap_pe(s, gap)));
-    put(&mut o, "maker", s.acc.makers.get(a.key()));
-    o.insert("connection_point".into(), Value::Null);
-    o.insert("label".into(), Value::Null);
-    Value::Object(o)
-}
-
-/// One strip as JSON with plan rows `first..end` of it (`first_row` when it does not start at
-/// 0). With `accessories` every row has `kind`, gap rows are in, terminal rows carry
-/// `marker` and `jumper_bars`, and the strip carries `accessories` and `jumper_bars`; without, the plain rows.
-pub(crate) fn strip_json(s: &StripData, style: ecad_model::ReferenceStyle, first: usize, end: usize, accessories: bool) -> Value {
-    let mut o = serde_json::Map::new();
-    o.insert("strip".into(), json!(s.component.hex()));
-    o.insert("tag".into(), json!(s.tag));
-    put(&mut o, "location", s.location.as_ref());
-    put(&mut o, "offered", s.offer.map(|x| x.text()));
-    o.insert("drawn".into(), json!(s.drawn));
-    o.insert("spare".into(), json!(s.spare));
-    // Positions per type, with their BOM part.
-    let types: Vec<Value> = s
-        .types
-        .iter()
-        .map(|t| {
-            let mut v = json!({"code": t.ty.code, "name": t.ty.name, "drawn": t.drawn, "spare": t.spare, "description": t.description});
-            if let Some(pn) = &t.part_number {
-                v["part_number"] = json!(pn);
-            }
-            v
-        })
-        .collect();
-    o.insert("types".into(), Value::Array(types));
-    if first > 0 {
-        o.insert("first_row".into(), json!(first));
-    }
-    let plan = s.plan(accessories);
-    let rows: Vec<Value> = plan
-        .get(first..end)
-        .unwrap_or_default()
-        .iter()
-        .map(|item| match item {
-            terminal_strips::strip_model::PlanItem::Gap { gap, acc } => gap_json(s, gap, *acc),
-            terminal_strips::strip_model::PlanItem::Block(i, r) => {
-                let mut v = row_json(r, style);
-                if accessories {
-                    v["kind"] = json!("terminal_block");
-                    v["marker"] = json!(s.acc.markers.contains(&r.label));
-                    let jumper_bars: Vec<Value> = s
-                        .jumper_bars_at(*i)
-                        .iter()
-                        .filter(|(_, on)| *on)
-                        .map(|(l, _)| json!({"jumper_bar": l.n, "lane": l.lane, "level": l.level}))
-                        .collect();
-                    v["jumper_bars"] = Value::Array(jumper_bars);
-                }
-                v
-            }
-        })
-        .collect();
-    o.insert("rows".into(), Value::Array(rows));
-    if accessories {
-        let counts: serde_json::Map<String, Value> =
-            crate::terminal_strips::accessories::Acc::ALL.iter().map(|a| (a.key().to_string(), json!(s.acc.count(*a)))).collect();
-        o.insert("accessories".into(), Value::Object(counts));
-        let jumper_bars: Vec<Value> = s
-            .acc
-            .jumper_bars
-            .iter()
-            .map(|l| {
-                let mut v = json!({"jumper_bar": l.n, "positions": l.text, "span": l.span, "lane": l.lane, "bars": l.bars, "level": l.level});
-                if let Some((lo, hi)) = l.cross {
-                    v["levels"] = json!([lo, hi]);
-                }
-                if let Some(pn) = &l.part_number {
-                    v["part_number"] = json!(pn);
-                }
-                if let Some(m) = &l.maker {
-                    v["maker"] = json!(m);
-                }
-                v
-            })
-            .collect();
-        o.insert("jumper_bars".into(), Value::Array(jumper_bars));
-    }
-    Value::Object(o)
-}
-
-/// Put `v` under `key` in `o` when it is there (absent keys are left out, never null).
-pub fn put<T: serde::Serialize>(o: &mut serde_json::Map<String, Value>, key: &str, v: Option<T>) {
-    if let Some(v) = v {
-        o.insert(key.into(), json!(v));
-    }
-}
-
-/// The terminal plan's fields: the row model the terminal manager (2.6, the U3
-/// table) and strip pages (1.8) draw. Each is `(group, key, editable, the command that writes it)`;
-/// the groups mirror the strip: `inside` | `strip` | `outside`, and `either` for the row's place.
-pub(crate) const PLAN_FIELDS: &[(&str, &str, bool, Option<&str>)] = &[
-    ("inside", "inside[].target", false, None),
-    ("inside", "inside[].wire", false, None),
-    ("inside", "inside[].conductor", false, None),
-    ("strip", "position", true, Some("terminalblocklabel {position}")),
-    ("strip", "level", false, None),
-    ("strip", "level_name", false, None),
-    ("strip", "label", true, Some("terminalblocklabel {text}")),
-    ("strip", "type", false, None),
-    ("strip", "type_name", false, None),
-    ("strip", "state", false, None),
-    ("strip", "rating", true, Some("setprop rating.<position>")),
-    ("strip", "jumper_bars", true, Some("jumper")),
-    ("strip", "internal_bridge", false, None),
-    ("strip", "breaks", false, None),
-    ("strip", "bridge_group", false, None),
-    ("strip", "marker", true, Some("accessory")),
-    ("outside", "outside[].target", false, None),
-    ("outside", "outside[].wire", false, None),
-    ("outside", "outside[].cable", false, None),
-    ("outside", "outside[].core", false, None),
-    ("outside", "outside[].conductor", false, None),
-    ("either", "place", false, None),
-    ("either", "connection_point", false, None),
+/// The terminal plan's fields: the row model the terminal manager's table and the strip pages draw. Each is
+/// `(group, key, editable, the command that writes it)`; the groups mirror the strip: inside, strip, outside, and
+/// either for the row's place.
+pub(crate) const PLAN_FIELDS: &[(FieldGroup, &str, bool, Option<&str>)] = &[
+    (FieldGroup::Inside, "inside[].target", false, None),
+    (FieldGroup::Inside, "inside[].wire", false, None),
+    (FieldGroup::Inside, "inside[].conductor", false, None),
+    (FieldGroup::Strip, "position", true, Some("terminalblocklabel {position}")),
+    (FieldGroup::Strip, "level", false, None),
+    (FieldGroup::Strip, "level_name", false, None),
+    (FieldGroup::Strip, "label", true, Some("terminalblocklabel {text}")),
+    (FieldGroup::Strip, "type", false, None),
+    (FieldGroup::Strip, "type_name", false, None),
+    (FieldGroup::Strip, "state", false, None),
+    (FieldGroup::Strip, "rating", true, Some("setprop rating.<position>")),
+    (FieldGroup::Strip, "jumper_bars", true, Some("jumper")),
+    (FieldGroup::Strip, "internal_bridge", false, None),
+    (FieldGroup::Strip, "breaks", false, None),
+    (FieldGroup::Strip, "bridge_group", false, None),
+    (FieldGroup::Strip, "marker", true, Some("accessory")),
+    (FieldGroup::Outside, "outside[].target", false, None),
+    (FieldGroup::Outside, "outside[].wire", false, None),
+    (FieldGroup::Outside, "outside[].cable", false, None),
+    (FieldGroup::Outside, "outside[].core", false, None),
+    (FieldGroup::Outside, "outside[].conductor", false, None),
+    (FieldGroup::Either, "place", false, None),
+    (FieldGroup::Either, "connection_point", false, None),
 ];

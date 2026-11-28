@@ -534,7 +534,8 @@ fn hostile_geometry_falls_back_to_traditional() {
     // (Each between two points of its own at one place: `wire` would land both ends on one.)
     let (a, b): (WireId, WireId) = h.cfg(|p| {
         let page = p.ledger.document().page_order()[0];
-        let style = ecad_model::Style { layer: p.default_layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+        let style =
+            ecad_model::Style { layer: p.default_layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
         let (ops, made) = crate::common::wired_lines(&mut p.ids, page, style, 2, |i| {
             let q = Pt::new(5.0 + i as f64, 5.0 + i as f64);
             (q, q)

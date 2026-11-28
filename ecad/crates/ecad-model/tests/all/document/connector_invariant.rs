@@ -5,17 +5,17 @@ use ecad_model::{Author, ConnectionPointDef, Definition, DefinitionId, Ledger, O
 
 fn def(bridges: &[&[&str]]) -> Definition {
     Definition {
-        name: "test".into(),
+        name: "test".parse().unwrap(),
         origin: None,
         graphics: Vec::new(),
         connection_points: vec![ConnectionPointDef {
             key: "1".parse().unwrap(),
-            label: Some("1".into()),
+            label: Some("1".parse().unwrap()),
             at: Pt::new(0.0, 0.0),
             accepts: Default::default(),
         }],
         bridges: bridges.iter().map(|g| g.iter().map(|k| k.parse().unwrap()).collect()).collect(),
-        ..Default::default()
+        ..Definition::new("d".parse().unwrap())
     }
 }
 

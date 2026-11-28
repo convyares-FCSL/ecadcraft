@@ -110,7 +110,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
     // Connections: each connection point, its net's wire number and the other points on it.
     let conn = doc.connectivity();
     let mut points: Vec<(ConnectionPointId, String)> =
-        doc.connection_points_of(c).take(MAX_ROWS).map(|(t, x)| (t, x.label.clone().unwrap_or_else(|| "?".into()))).collect();
+        doc.connection_points_of(c).take(MAX_ROWS).map(|(t, x)| (t, x.label.as_ref().map_or_else(|| "?".into(), ToString::to_string))).collect();
     points.sort_by_key(|p| ecad_electrical::references::devices::table::natural_key(&p.1));
     for (t, pin) in points {
         d.connection_points.insert(t);

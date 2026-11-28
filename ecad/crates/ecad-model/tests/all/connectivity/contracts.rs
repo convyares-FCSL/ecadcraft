@@ -52,7 +52,7 @@ impl P {
                 id: t,
                 connection_point: ConnectionPoint {
                     owner: c.into(),
-                    label: Some(k.to_string()),
+                    label: Some(k.to_string().parse().unwrap()),
                     key: Some(k.to_string().parse().unwrap()),
                     accepts: Default::default(),
                     protective_earth: false,
@@ -184,7 +184,7 @@ fn nets_join_through_attachments_continuations_and_bridges_only() {
     // A definition's bridge joins a device's terminals.
     let def: DefinitionId = p.ids.fresh();
     let definition = Definition {
-        name: "bridged".into(),
+        name: "bridged".parse().unwrap(),
         origin: None,
         graphics: vec![],
         connection_points: ["1", "2", "3"]
@@ -192,7 +192,7 @@ fn nets_join_through_attachments_continuations_and_bridges_only() {
             .map(|k| ConnectionPointDef { key: k.parse().unwrap(), label: None, at: ecad_model::Pt::new(0.0, 0.0), accepts: Default::default() })
             .collect(),
         bridges: vec![vec!["1".parse().unwrap(), "2".parse().unwrap()]],
-        ..Default::default()
+        ..Definition::new("d".parse().unwrap())
     };
     p.commit(vec![Op::EmbedDefinition { id: def, definition }]);
     let (_, bt) = p.device_with(3, Device { definition: Some(def), ..Device::default() });
@@ -221,7 +221,7 @@ fn derived_nets_join_wire_ends_only_and_the_kept_nets_add_bridges_links_and_cont
     // A definition bridge between points 1 and 2.
     let def: DefinitionId = p.ids.fresh();
     let definition = Definition {
-        name: "bridged".into(),
+        name: "bridged".parse().unwrap(),
         origin: None,
         graphics: vec![],
         connection_points: ["1", "2"]
@@ -229,7 +229,7 @@ fn derived_nets_join_wire_ends_only_and_the_kept_nets_add_bridges_links_and_cont
             .map(|k| ConnectionPointDef { key: k.parse().unwrap(), label: None, at: ecad_model::Pt::new(0.0, 0.0), accepts: Default::default() })
             .collect(),
         bridges: vec![vec!["1".parse().unwrap(), "2".parse().unwrap()]],
-        ..Default::default()
+        ..Definition::new("d".parse().unwrap())
     };
     p.commit(vec![Op::EmbedDefinition { id: def, definition }]);
     let (_, b) = p.device_with(2, Device { definition: Some(def), ..Device::default() });
@@ -599,7 +599,7 @@ fn links_join_connection_points_by_label_and_number_in_the_same_transaction() {
     // Relabelling 1 as 9 (Remove + Add of the same ID, as the planner does) takes it out of 1-2.
     let old = p.doc().connection_points().get(&t[0]).unwrap().clone();
     let mut new = old.clone();
-    new.label = Some("9".into());
+    new.label = Some("9".parse().unwrap());
     p.commit(vec![Op::RemoveConnectionPoint { id: t[0], connection_point: old }, Op::AddConnectionPoint { id: t[0], connection_point: new }]);
     assert!(!p.same_net(w[0], w[1]));
     p.check();

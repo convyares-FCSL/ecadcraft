@@ -392,7 +392,7 @@ fn fp1_history_labels_name_the_tag() {
     p.h.run("plcslot", json!({"card": c["-A04"].hex(), "slot": 9})).unwrap();
     p.h.run("plcslot", json!({"card": c["-A05"].hex(), "rack": null})).unwrap();
     let hex = p.rack.hex();
-    let labels: Vec<String> = p.h.p(|p| p.ledger.log().iter().map(|t| t.label.clone()).collect());
+    let labels: Vec<String> = p.h.p(|p| p.ledger.log().iter().map(|t| t.label.to_string()).collect());
     for l in &labels {
         assert!(!l.contains(&hex), "{l}");
     }

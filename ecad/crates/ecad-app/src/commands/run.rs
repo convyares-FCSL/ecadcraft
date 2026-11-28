@@ -445,7 +445,13 @@ impl App {
                 }
             }
             A::RenumberStrip(c) => {
-                let _ = self.run_line(&format!("renumber {}", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [c.hex()]})));
+                use ecad_electrical::numbering::commands::{RenumberKind, RenumberParams, ScopeParam};
+                let _ = self.renumber_call(crate::devices::renumber_dialog::Ask::Renumber(RenumberParams {
+                    kind: Some(ecad_electrical::commands::input::Said(RenumberKind::TerminalBlocks)),
+                    scope: Some(ScopeParam::Word("selection".into())),
+                    strips: Some(Some(vec![c.hex()])),
+                    ..RenumberParams::default()
+                }));
             }
             A::SetCores(k) => self.focus_cable_cores(k),
             A::NextFreeCore(w) => {
@@ -753,13 +759,33 @@ impl App {
         if let Some(f) = folder {
             d = d.for_folder(f);
         }
-        if let Ok((c, v)) = d.params(true) {
-            match self.run_click(c, v) {
-                Ok(v) => d.preview = ecad_electrical::numbering::commands::Preview::from_reply(&v).unwrap_or_default(),
+        if let Ok(a) = d.params(true) {
+            match self.renumber_call(a) {
+                Ok(r) => d.preview = r.preview().unwrap_or_default(),
                 Err(e) => d.error = Some(e),
             }
         }
         self.dialogs.renumber = Some(d);
+    }
+
+    /// Run what the Renumber dialog asks (`renumber` or `finalise`); a refusal is echoed too.
+    ///
+    /// # Errors
+    /// The command's refusal, in words.
+    pub fn renumber_call(
+        &mut self, ask: crate::devices::renumber_dialog::Ask,
+    ) -> Result<ecad_electrical::numbering::commands::RenumberReply, String> {
+        use crate::devices::renumber_dialog::Ask;
+        use ecad_electrical::numbering::commands::{Finalise, Renumber};
+        let r = match ask {
+            Ask::Renumber(p) => self.call::<Renumber>(p),
+            Ask::Finalise(p) => self.call::<Finalise>(p),
+        };
+        r.map_err(|e| {
+            let e = e.to_string();
+            self.cad.session.echo(e.clone());
+            e
+        })
     }
 
     /// The provisional question before an issue, for the refused `line`.

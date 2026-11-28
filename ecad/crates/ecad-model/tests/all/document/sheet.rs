@@ -21,7 +21,7 @@ fn fixture() -> F {
 }
 
 fn folder(name: &str, parent: Option<FolderId>) -> Folder {
-    Folder::new(name, parent)
+    Folder::new(name.parse().unwrap(), parent)
 }
 
 /// A `ModifyPage` of `page` (as `f` holds it) with `change` applied.

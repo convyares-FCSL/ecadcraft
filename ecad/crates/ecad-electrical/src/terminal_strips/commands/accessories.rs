@@ -1,8 +1,8 @@
 //! The rules of the commands: `accessory` (end stops,
 //! end plates, partitions, strip labels and markers at places of a strip) and `jumper` (make a jumper bar,
 //! or edit one). Both write ordinary strip properties. Each function reads the document and returns
-//! the ops to commit and what to report; the engine crate's shims read the parameters, commit and
-//! answer in JSON.
+//! the ops to commit and what to report; the commands are generic ([`crate::commands::run`]), one definition
+//! each ([`Accessory`], [`Jumper`]).
 
 use std::collections::BTreeSet;
 
@@ -10,11 +10,10 @@ use ecad_model::connectivity::jumper_bars::{self, Positions};
 use ecad_model::{ConnectionPointId, DeviceId, Document, Noun, ObjectRef, Op};
 
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::{Bounded, nullable};
-use crate::commands::run::{Cx, JsonGeneric, Outcome};
+use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::terminal_strips::accessories::{self as acc, Acc, Spot};
 use crate::views::Views;
@@ -129,7 +128,7 @@ pub(crate) struct AccessoryInput {
 
 /// A planned `accessory` call.
 #[derive(Debug, Clone)]
-pub struct Accessory {
+pub struct AccessoryPlan {
     pub strip: DeviceId,
     /// Per place: its key and its items after the call.
     pub keys: Vec<(String, Vec<Acc>)>,
@@ -143,7 +142,7 @@ pub struct Accessory {
 ///
 /// # Errors
 /// No such strip or terminal, a place or item that does not read, too many items at a place.
-pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<Accessory, CmdError> {
+pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<AccessoryPlan, CmdError> {
     let on = input.on;
     let (c, label) = strip_of(doc, input.strip, input.connection_point)?;
     let at: Vec<String> = match input.at {
@@ -260,7 +259,7 @@ pub(crate) fn plan_accessory(doc: &Document, input: AccessoryInput) -> Result<Ac
         ),
         many => format!("Accessories {tag} ({} places)", many.len()),
     };
-    Ok(Accessory { strip: c, keys, ops, label, message })
+    Ok(AccessoryPlan { strip: c, keys, ops, label, message })
 }
 
 // ---------------------------------------------------------------- jumper
@@ -362,7 +361,7 @@ pub(crate) struct JumperInput {
 
 /// A planned `jumper` call.
 #[derive(Debug, Clone)]
-pub struct Jumper {
+pub struct JumperPlan {
     pub strip: DeviceId,
     /// The jumper bar's number.
     pub n: u32,
@@ -378,7 +377,7 @@ pub struct Jumper {
 ///
 /// # Errors
 /// No such strip or terminal, positions that do not read, a jumper bar the rules refuse.
-pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<Jumper, CmdError> {
+pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<JumperPlan, CmdError> {
     // The level the jumper bar runs on, or a cross-level jumper bar's text.
     let mut level: u32 = 1;
     let mut point: Option<char> = None;
@@ -404,7 +403,7 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<Jumper, 
         }
         if input.delete {
             let ops = delete_ops(doc, c, n);
-            return Ok(Jumper {
+            return Ok(JumperPlan {
                 strip: c,
                 n,
                 ops,
@@ -594,16 +593,16 @@ pub(crate) fn plan_jumper(doc: &Document, input: JumperInput) -> Result<Jumper, 
         (Some(_), Some(_)) => format!("{tx_label}."),
         (None, _) => format!("Jumper bar {tag} {shown}."),
     };
-    Ok(Jumper { strip: c, n, ops, label: tx_label, message, split: extra_text })
+    Ok(JumperPlan { strip: c, n, ops, label: tx_label, message, split: extra_text })
 }
 
 // ---------------------------------------------------------------------------------------------
 // The commands (generic: crate::commands::run)
 
 /// Words written as one text or as a list.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
-pub(crate) enum WordsParam {
+pub enum WordsParam {
     /// A list.
     List(Vec<String>),
     /// One text (items and positions: comma-separated).
@@ -612,84 +611,153 @@ pub(crate) enum WordsParam {
 
 /// Puts accessories on a strip's places (`strip` or a terminal, and `at`): replaces them (`items`), adds or
 /// removes some, or empties placement keys (`clear`). All in one transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AccessoryParams {
     /// The strip.
-    #[serde(default)]
-    strip: Option<DeviceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<DeviceId>,
     /// A terminal of the strip (its position is the place when `at` is absent).
-    #[serde(default)]
-    connection_point: Option<ConnectionPointId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_point: Option<ConnectionPointId>,
     /// "start", "end", "all", a position label, or a list of them (at most 999).
-    #[serde(default)]
-    at: Option<WordsParam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<WordsParam>,
     /// Markers on positions.
-    #[serde(default)]
-    on: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<bool>,
     /// The items to put there (replace; null: none): end_stop, end_plate, partition, strip_label;
     /// with `on`: marker.
-    #[serde(default, deserialize_with = "nullable")]
-    items: Option<Option<WordsParam>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub items: Option<Option<WordsParam>>,
     /// Items to add.
-    #[serde(default, deserialize_with = "nullable")]
-    add: Option<Option<WordsParam>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub add: Option<Option<WordsParam>>,
     /// Items to remove.
-    #[serde(default, deserialize_with = "nullable")]
-    remove: Option<Option<WordsParam>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub remove: Option<Option<WordsParam>>,
     /// Placement keys (acc.…) emptied in the same transaction.
-    #[serde(default)]
-    clear: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear: Option<Vec<String>>,
+}
+
+/// A placement key and the accessories on it now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlacedKey {
+    /// The placement key (acc.…).
+    pub key: String,
+    /// The accessories on it, in order.
+    pub items: Vec<Acc>,
+}
+
+/// `accessory`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AccessoryReply {
+    /// The strip.
+    pub strip: DeviceId,
+    /// The placement keys written.
+    pub keys: Vec<PlacedKey>,
+    /// Whether anything changed.
+    pub changed: bool,
+    /// What to tell the person.
+    pub message: String,
+}
+impl Reply for AccessoryReply {}
+
+/// `accessory`: put accessories on a strip.
+pub enum Accessory {}
+impl Request for Accessory {
+    const ID: &'static str = "accessory";
+    type Params = AccessoryParams;
+    type Reply = AccessoryReply;
 }
 
 /// The jumper bar a `jumper` edit names.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct JumperBarParam {
+pub struct JumperBarParam {
     /// The strip.
-    #[serde(default)]
-    strip: Option<DeviceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<DeviceId>,
     /// The jumper bar's number, 1 to 999.
-    #[serde(default)]
-    n: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n: Option<u64>,
 }
 
 /// Makes a jumper bar (`{strip | connection_points, positions?, skip?}`: ranges between consecutive picks unless
 /// `skip`), or edits one (`{jumper_bar, add?, remove?, positions?, split_at?, drop_missing?, delete?}`). One
 /// transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct JumperParams {
     /// Edit: the jumper bar.
-    #[serde(default)]
-    jumper_bar: Option<JumperBarParam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jumper_bar: Option<JumperBarParam>,
     /// Make: the strip.
-    #[serde(default)]
-    strip: Option<DeviceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<DeviceId>,
     /// Make: the picked terminals (at most 999).
-    #[serde(default)]
-    connection_points: Option<Bounded<ConnectionPointId, 0, MAX_PICKS>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_points: Option<Bounded<ConnectionPointId, 0, MAX_PICKS>>,
     /// Make: no ranges between consecutive picks.
-    #[serde(default)]
-    skip: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip: Option<bool>,
     /// The positions: text like "1-4, 7" or a list of labels.
-    #[serde(default)]
-    positions: Option<WordsParam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub positions: Option<WordsParam>,
     /// Edit: positions to add ("5,6" or a list).
-    #[serde(default)]
-    add: Option<WordsParam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub add: Option<WordsParam>,
     /// Edit: positions to remove ("5" or a list).
-    #[serde(default)]
-    remove: Option<WordsParam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove: Option<WordsParam>,
     /// Edit: split the jumper bar after this position.
-    #[serde(default)]
-    split_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split_at: Option<String>,
     /// Edit: drop the positions the strip lacks.
-    #[serde(default)]
-    drop_missing: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drop_missing: Option<bool>,
     /// Edit: delete the jumper bar.
-    #[serde(default)]
-    delete: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delete: Option<bool>,
+}
+
+/// The jumper bar a split made.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SplitOff {
+    /// Its number.
+    pub jumper_bar: u32,
+    /// Its positions.
+    pub positions: String,
+}
+
+/// `jumper`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct JumperReply {
+    /// The strip.
+    pub strip: DeviceId,
+    /// The jumper bar's number.
+    pub jumper_bar: u32,
+    /// Its positions now (none: it was removed).
+    pub positions: Option<String>,
+    /// How many bars it takes.
+    pub bars: usize,
+    /// Whether anything changed.
+    pub changed: bool,
+    /// What to tell the person.
+    pub message: String,
+    /// The jumper bar a split made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<SplitOff>,
+}
+impl Reply for JumperReply {}
+
+/// `jumper`: make or edit a jumper bar.
+pub enum Jumper {}
+impl Request for Jumper {
+    const ID: &'static str = "jumper";
+    type Params = JumperParams;
+    type Reply = JumperReply;
 }
 
 impl WordsParam {
@@ -701,48 +769,45 @@ impl WordsParam {
     }
 }
 
-impl JsonGeneric for AccessoryParams {
-    const ID: &'static str = "accessory";
+impl Generic for Accessory {
     const TITLE: &'static str = "Strip Accessory";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
+    fn run(p: AccessoryParams, cx: &mut Cx<'_>) -> Result<Outcome<AccessoryReply>, CmdError> {
         let words = |w: Option<Option<WordsParam>>| w.map(|w| w.map(WordsParam::words));
         let input = AccessoryInput {
-            strip: self.strip,
-            connection_point: self.connection_point,
-            at: self.at.map(WordsParam::words),
-            on: self.on.unwrap_or(false),
-            items: words(self.items),
-            add: words(self.add),
-            remove: words(self.remove),
-            clear: self.clear,
+            strip: p.strip,
+            connection_point: p.connection_point,
+            at: p.at.map(WordsParam::words),
+            on: p.on.unwrap_or(false),
+            items: words(p.items),
+            add: words(p.add),
+            remove: words(p.remove),
+            clear: p.clear,
         };
         let done = plan_accessory(cx.doc, input)?;
         let changed = !done.ops.is_empty();
-        let keys: Vec<Value> =
-            done.keys.iter().map(|(k, list)| json!({"key": k, "items": list.iter().map(|a| a.key()).collect::<Vec<_>>()})).collect();
-        let answer = json!({"strip": done.strip.hex(), "keys": keys, "changed": changed, "message": done.message});
+        let keys = done.keys.iter().map(|(key, items)| PlacedKey { key: key.clone(), items: items.clone() }).collect();
+        let answer = AccessoryReply { strip: done.strip, keys, changed, message: done.message };
         Ok(Outcome::edit_if_any(done.label, done.ops, answer).echo_message())
     }
 }
 
-impl JsonGeneric for JumperParams {
-    const ID: &'static str = "jumper";
+impl Generic for Jumper {
     const TITLE: &'static str = "Jumper";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
+    fn run(p: JumperParams, cx: &mut Cx<'_>) -> Result<Outcome<JumperReply>, CmdError> {
         let text = |w: Option<WordsParam>| w.map(|w| w.words().text());
         let input = JumperInput {
-            jumper_bar: self.jumper_bar.map(|l| JumperBarRef { strip: l.strip, n: l.n }),
-            strip: self.strip,
-            connection_points: self.connection_points.map(|t| t.0).unwrap_or_default(),
-            skip: self.skip.unwrap_or(false),
-            positions: text(self.positions),
-            add: text(self.add),
-            remove: text(self.remove),
-            split_at: self.split_at,
-            drop_missing: self.drop_missing.unwrap_or(false),
-            delete: self.delete.unwrap_or(false),
+            jumper_bar: p.jumper_bar.map(|l| JumperBarRef { strip: l.strip, n: l.n }),
+            strip: p.strip,
+            connection_points: p.connection_points.map(|t| t.0).unwrap_or_default(),
+            skip: p.skip.unwrap_or(false),
+            positions: text(p.positions),
+            add: text(p.add),
+            remove: text(p.remove),
+            split_at: p.split_at,
+            drop_missing: p.drop_missing.unwrap_or(false),
+            delete: p.delete.unwrap_or(false),
         };
         let done = plan_jumper(cx.doc, input)?;
         let (c, n) = (done.strip, done.n);
@@ -751,11 +816,8 @@ impl JsonGeneric for JumperParams {
         let answer = move |doc: &Document, views: &mut Views| {
             let positions = doc.devices().get(&c).and_then(|x| x.properties.get(&jumper_bars::key(n))).cloned();
             let bars = views.reports(doc).strips.get(c).and_then(|d| d.acc.jumper_bars.iter().find(|l| l.n == n)).map_or(0, |l| l.bars);
-            let mut v = json!({"strip": c.hex(), "jumper_bar": n, "positions": positions, "bars": bars, "changed": changed, "message": message});
-            if let Some((m, t)) = split {
-                v["split"] = json!({"jumper_bar": m, "positions": t});
-            }
-            v
+            let split = split.map(|(jumper_bar, positions)| SplitOff { jumper_bar, positions });
+            JumperReply { strip: c, jumper_bar: n, positions, bars, changed, message, split }
         };
         Ok(Outcome::edit_then_derived(done.label, done.ops, answer).echo_message())
     }

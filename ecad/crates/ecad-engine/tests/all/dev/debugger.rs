@@ -243,7 +243,7 @@ fn history_and_checks_work_on_copies_and_leave_the_live_project_alone() {
     assert!(!verify_replay(&panel.log, &other).ok);
     // A history that differs from the file's fails the file check.
     let mut other_log = panel.log.clone();
-    other_log[1].label = "not what was saved".into();
+    other_log[1].label = "not what was saved".parse().unwrap();
     let file = verify_store(&store, snap.base, &other_log, snap.persisted);
     assert!(!file.ok, "{:?}", file.lines);
 }

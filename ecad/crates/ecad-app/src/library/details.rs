@@ -188,7 +188,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
             if ui.selectable_label(chosen, RichText::new(p.key.to_string()).monospace()).clicked() {
                 b.selected = Some(Picked::Point(i));
             }
-            let mut label = p.label.clone().unwrap_or_default();
+            let mut label = p.label.as_ref().map(ToString::to_string).unwrap_or_default();
             let e = ui.add_enabled(!fixed, egui::TextEdit::singleline(&mut label).hint_text("label").desired_width(120.0));
             if e.changed() {
                 b.draft.set_label(i, &label);

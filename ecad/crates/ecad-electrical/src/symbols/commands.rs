@@ -71,9 +71,13 @@ impl Content {
     }
 
     /// The definition this content makes, with no origin.
-    pub fn definition(&self) -> Definition {
-        Definition {
-            name: self.name.clone(),
+    ///
+    /// # Errors
+    /// Its name is empty, longer than a definition name may be, or holds a hidden character.
+    pub fn definition(&self) -> Result<Definition, CmdError> {
+        let name = ecad_model::DefinitionName::new(&self.name).map_err(|e| CmdError::refused(format!("The symbol's name: {e}.")))?;
+        Ok(Definition {
+            name,
             origin: None,
             graphics: self.graphics.clone(),
             connection_points: self.points.clone(),
@@ -84,13 +88,13 @@ impl Content {
             device_type: self.device_type.clone(),
             // Declared when a version is made ([`version_definition`]).
             part_role: ecad_model::PartRole::Other,
-        }
+        })
     }
 
     /// The content of a stored definition.
     pub fn of(d: &Definition) -> Self {
         Content {
-            name: d.name.clone(),
+            name: d.name.to_string(),
             graphics: d.graphics.clone(),
             points: d.connection_points.clone(),
             slots: d.texts.clone(),
@@ -149,7 +153,7 @@ pub(crate) fn content(input: ContentInput) -> Result<Content, CmdError> {
     for p in input.points {
         let key = p.key.map(|k| k.trim().to_string()).ok_or(CmdError::refused("Each point needs a `key`."))?;
         let key = PointKey::parse(&key).map_err(|e| CmdError::refused(format!("{e}.")))?;
-        let label = p.label.map(|l| l.trim().to_string()).filter(|l| !l.is_empty());
+        let label = p.label.as_deref().map(str::trim).filter(|l| !l.is_empty()).map(crate::devices::point_label).transpose()?;
         let at = p.at.ok_or_else(|| CmdError::refused(format!("Point {key} needs `at` [x, y].")))?;
         c.points.push(ConnectionPointDef { key, label, at, accepts: Default::default() });
     }
@@ -338,7 +342,7 @@ fn refuse_problems(c: &Content, rules: &Rules<'_>) -> Result<(), CmdError> {
 /// # Errors
 /// Its content hash could not be computed (not for checked content).
 pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, derived_from: Option<Origin>) -> Result<Definition, CmdError> {
-    let mut d = c.definition();
+    let mut d = c.definition()?;
     d.derived_from = derived_from;
     d.part_role = crate::symbols::project::project_part_role(&d);
     let content_hash = ecad_file::definition_hash(&d).map_err(|e| CmdError::refused(format!("The symbol could not be prepared ({e}).")))?;
@@ -421,7 +425,7 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
     let mut labels_after: BTreeMap<String, usize> = BTreeMap::new();
     for (_, t) in doc.connection_points_of(c) {
         if let Some(l) = &t.label {
-            *labels_after.entry(l.clone()).or_default() += 1;
+            *labels_after.entry(l.to_string()).or_default() += 1;
         }
     }
     let mut page_spots: Option<Vec<(ConnectionPointId, Pt)>> = None;
@@ -458,7 +462,10 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
                     }
                 }
                 if nd.label != td.label {
-                    let (a, b) = (td.label.clone().unwrap_or_else(|| td.key.to_string()), nd.label.clone().unwrap_or_else(|| nd.key.to_string()));
+                    let (a, b) = (
+                        td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
+                        nd.label.as_ref().map_or_else(|| nd.key.to_string(), ToString::to_string),
+                    );
                     changes.push(format!("label {a} → {b}"));
                     // Rule 3: a relabel that makes two of the device's points share a label.
                     let term = t.and_then(|t| doc.connection_points().get(&t));
@@ -466,11 +473,11 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
                         && let Some(nl) = &nd.label
                     {
                         if let Some(ol) = &td.label
-                            && let Some(n) = labels_after.get_mut(ol)
+                            && let Some(n) = labels_after.get_mut(ol.as_str())
                         {
                             *n = n.saturating_sub(1);
                         }
-                        *labels_after.entry(nl.clone()).or_default() += 1;
+                        *labels_after.entry(nl.to_string()).or_default() += 1;
                     }
                 }
             }
@@ -478,7 +485,7 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
     }
     for k in new_keys.keys().filter(|k| !old_keys.contains_key(*k)) {
         changes.push(format!("Point {k} added"));
-        if let Some(l) = new_keys.get(k).and_then(|t| t.label.clone()) {
+        if let Some(l) = new_keys.get(k).and_then(|t| t.label.as_ref().map(ToString::to_string)) {
             *labels_after.entry(l).or_default() += 1;
         }
     }
@@ -566,7 +573,11 @@ fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], new_id: Defi
         }
         for nd in new.connection_points.iter().filter(|nd| !old.connection_points.iter().any(|td| td.key == nd.key)) {
             let t: ConnectionPointId = ids.fresh();
-            let key = if r.connection_points.is_empty() { nd.key.clone() } else { nd.label.clone().map_or_else(|| nd.key.clone(), PointKey::Def) };
+            let key = if r.connection_points.is_empty() {
+                nd.key.clone()
+            } else {
+                nd.label.as_ref().map_or_else(|| nd.key.clone(), |l| PointKey::Def(l.to_string()))
+            };
             ops.push(Op::AddConnectionPoint {
                 id: t,
                 connection_point: ConnectionPoint {
@@ -1064,7 +1075,11 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
     let mut used = BTreeSet::new();
     for (n, (t, at)) in rep.connection_points.iter().enumerate() {
         let term = doc.connection_points().get(t).ok_or(CmdError::refused("A connection point is gone."))?;
-        let mut key = term.key.clone().or_else(|| term.label.clone().map(PointKey::Def)).unwrap_or_else(|| PointKey::Def((n + 1).to_string()));
+        let mut key = term
+            .key
+            .clone()
+            .or_else(|| term.label.as_ref().map(|l| PointKey::Def(l.to_string())))
+            .unwrap_or_else(|| PointKey::Def((n + 1).to_string()));
         if !used.insert(key.clone()) {
             key = PointKey::Def(format!("{}", n + 1));
             used.insert(key.clone());
@@ -1165,7 +1180,7 @@ pub fn plan_place(
             let have: BTreeSet<String> = doc.connection_points_of(c).map(|(t, _)| crate::devices::merge::label_of(doc, t)).collect();
             let mut cps = BTreeMap::new();
             for td in &def.connection_points {
-                let label = td.label.clone().unwrap_or_else(|| td.key.to_string());
+                let label = td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string);
                 if have.contains(&label) {
                     return Err(CmdError::refused(format!("{} already has a connection point {label}.", crate::devices::tags::tag_words(doc, c))));
                 }
@@ -1176,7 +1191,7 @@ pub fn plan_place(
                     connection_point: ConnectionPoint {
                         owner: c.into(),
                         label: td.label.clone(),
-                        key: Some(td.label.clone().map_or_else(|| td.key.clone(), PointKey::Def)),
+                        key: Some(td.label.as_ref().map_or_else(|| td.key.clone(), |l| PointKey::Def(l.to_string()))),
                         accepts: td.accepts,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                     },
@@ -1202,7 +1217,7 @@ pub fn plan_place(
             let given = tag_high.given(ledger, tag, &prefix)?;
             let tag = given.shown();
             let c: DeviceId = ids.fresh();
-            let description = field_value(doc, &key, def, Field::Description).unwrap_or_else(|| def.name.clone());
+            let description = field_value(doc, &key, def, Field::Description).unwrap_or_else(|| def.name.to_string());
             // The default rating is read by the group's reader; text it cannot
             // read (ambiguous since it was saved) is kept as the note, never guessed.
             let rating = field_value(doc, &key, def, Field::Rating);
@@ -1332,6 +1347,6 @@ pub fn result(doc: &Document, id: DefinitionId) -> SymbolVersion {
         lineage: o.map(|o| o.definition),
         version: o.map(|o| o.library_seq),
         key: d.and_then(|d| d.defaults.key.as_ref().map(|k| k.as_str().to_string())),
-        name: d.map(|d| d.name.clone()),
+        name: d.map(|d| d.name.as_str().to_string()),
     }
 }

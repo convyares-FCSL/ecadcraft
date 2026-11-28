@@ -3,7 +3,6 @@
 //! rules are [`ecad_electrical::symbols::proposals`].
 
 use ecad_model::{DeviceId, PageId, Pt};
-use serde_json::Value;
 
 use ecad_electrical::locations::designations::{Aspect, Pending};
 use ecad_electrical::symbols::proposals::*;
@@ -41,16 +40,14 @@ pub(crate) fn plan_place(
 }
 
 /// After a placement committed: keep its conflicts waiting (Leave by default), echo what was set
-/// and what stayed, and add the proposal to the result `v`.
+/// and what stayed, and answer the proposal.
 pub(crate) fn finish_place(
-    p: &mut crate::project::Project, pg: &mut crate::access::Pages<'_>, c: DeviceId, joined: bool, planned: &Planned, v: &mut Value,
-) {
+    p: &mut crate::project::Project, pg: &mut crate::access::Pages<'_>, c: DeviceId, joined: bool, planned: &Planned,
+) -> Proposed {
     p.conflicts = if planned.moved == 0 { planned.conflicts.clone() } else { Vec::new() };
     let doc = p.ledger.document();
-    if let (Some(o), Some(x)) = (v.as_object_mut(), serde_json::to_value(reply(doc, planned)).unwrap_or_default().as_object()) {
-        o.extend(x.clone());
-    }
     for line in place_words(doc, c, joined, planned) {
         pg.echo(line);
     }
+    Proposed::of(doc, planned)
 }

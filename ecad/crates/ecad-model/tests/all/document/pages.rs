@@ -280,7 +280,7 @@ fn the_project_info_is_reserved_and_strict() {
 fn a_folder_start_is_its_own_field() {
     let (mut ledger, _, mut ids) = one_page();
     let f: ecad_model::FolderId = ids.fresh();
-    let folder = ecad_model::Folder::new("Schematic", None);
+    let folder = ecad_model::Folder::new("Schematic".parse().unwrap(), None);
     ledger.commit(Author::User, "folder", vec![Op::AddFolder { id: f, folder: folder.clone(), index: 0 }]).unwrap();
     let after = ecad_model::Folder { start: PageNo::parse("100"), ..folder.clone() };
     ledger.commit(Author::User, "start", vec![Op::ModifyFolder { id: f, before: folder, after: after.clone() }]).unwrap();

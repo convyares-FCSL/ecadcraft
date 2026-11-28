@@ -83,9 +83,12 @@ The check is the project's Checks, grouped for a release: **Errors**, **Open end
 
 What each check means is in [checks.md](checks.md).
 
-Typed: `prerelease {}` (the check as JSON, with what `release` would write or refuse; read only),
-`release {}`, `release {"accept":"errors"}`, `release {"provisional":"finalise"}` (or `"issue"`),
-`release {"folder":"C:/tmp/out/Rev B"}`, `release {"colour":"mono"}`.
+Typed: `prerelease {}` (the check's groups with their rows as `checks` gives them, the counts,
+the files `release` would write and what it would refuse; read only), `release {}`,
+`release {"accept":"errors"}`, `release {"provisional":"finalise"}` (or `"issue"`),
+`release {"folder":"C:/tmp/out/Rev B"}`, `release {"colour":"mono"}`. `release` answers the folder,
+each file written with its size and SHA-256, the lists left out and the transaction it recorded.
+What each takes and answers is in `describe_command`.
 
 ## Write an issued revision's folder again
 

@@ -52,7 +52,7 @@ fn refused(h: &mut H, b: &Before, what: &str, r: Result<Value, String>, why: &st
 
 /// The last transaction's label and op names.
 fn last_tx(h: &mut H) -> (String, Vec<&'static str>) {
-    h.p(|p| p.ledger.log().last().map(|t| (t.label.clone(), t.ops.iter().map(|o| o.name()).collect())).unwrap())
+    h.p(|p| p.ledger.log().last().map(|t| (t.label.to_string(), t.ops.iter().map(|o| o.name()).collect())).unwrap())
 }
 
 /// The small project plus a plain line from (50, 30) to (80, 30), its handle, and the wire.

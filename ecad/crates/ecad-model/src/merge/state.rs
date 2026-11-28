@@ -384,7 +384,7 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
                     crate::ConnectionPointOwner::Device(c) => tag_of(c),
                     crate::ConnectionPointOwner::Aid(a) => a.short(),
                 },
-                term.label.clone().or_else(|| term.key.as_ref().map(ToString::to_string)).unwrap_or_else(|| t.short())
+                term.label.as_ref().map(ToString::to_string).or_else(|| term.key.as_ref().map(ToString::to_string)).unwrap_or_else(|| t.short())
             ),
             None => t.short(),
         },
@@ -413,9 +413,11 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             Some(page) => format!("{} \"{}\"", page_of(p), page.title),
             None => page_of(p),
         },
-        Obj::Folder(f) => format!("Folder \"{}\"", docs.iter().find_map(|d| d.folders.get(&f)).map_or_else(|| f.short(), |f| f.name.clone())),
-        Obj::Layer(l) => format!("Layer \"{}\"", docs.iter().find_map(|d| d.layers.get(&l)).map_or_else(|| l.short(), |l| l.name.clone())),
-        Obj::Definition(d) => format!("Symbol \"{}\"", docs.iter().find_map(|x| x.definitions.get(&d)).map_or_else(|| d.short(), |d| d.name.clone())),
+        Obj::Folder(f) => format!("Folder \"{}\"", docs.iter().find_map(|d| d.folders.get(&f)).map_or_else(|| f.short(), |f| f.name.to_string())),
+        Obj::Layer(l) => format!("Layer \"{}\"", docs.iter().find_map(|d| d.layers.get(&l)).map_or_else(|| l.short(), |l| l.name.to_string())),
+        Obj::Definition(d) => {
+            format!("Symbol \"{}\"", docs.iter().find_map(|x| x.definitions.get(&d)).map_or_else(|| d.short(), |d| d.name.to_string()))
+        }
         Obj::Representation(r) => match docs.iter().find_map(|d| d.representations.get(&r)) {
             Some(rep) => {
                 let subject = match rep.subject {

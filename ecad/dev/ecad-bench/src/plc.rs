@@ -86,7 +86,12 @@ pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), S
         if pages.is_empty() {
             return Err("the project has no pages".into());
         }
-        let style = ecad_model::Style { layer: p.default_layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+        let style = ecad_model::Style {
+            layer: p.default_layer,
+            color: ecad_model::Color::ByLayer,
+            linetype: ecad_model::text!(ecad_model::LinetypeName, "ByLayer"),
+            lineweight: -1,
+        };
         let cpu = ecad_electrical::symbols::catalogue::by_key("plccpu").ok_or("no plccpu")?;
         // Tags from the project's history (the project's own counter is private to it).
         let mut high = ecad_electrical::devices::tags::TagHigh::default();
@@ -150,13 +155,15 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         ecad_engine::install();
         {
             let mut s = Session::empty();
-            let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())?;
+            let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
+                .map_err(|e| e.to_string())?;
             populate(&project, &mut s)?;
             drop(project);
         }
         crate::measure::release_lock_file(&copy);
         let mut s = Session::empty();
-        let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED + 1, ecad_engine::cables::views::Settings::none())?;
+        let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED + 1, ecad_engine::cables::views::Settings::none())
+            .map_err(|e| e.to_string())?;
         let mut out = MeasuredPlc::default();
         let mut build = Vec::new();
         for _ in 0..runs {

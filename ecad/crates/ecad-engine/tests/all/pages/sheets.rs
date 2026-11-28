@@ -23,7 +23,7 @@ fn frame_texts(h: &mut H, page: PageId) -> Vec<String> {
 }
 
 fn last_ops(h: &mut H) -> (String, Vec<Op>) {
-    h.p(|p| p.ledger.log().last().map(|t| (t.label.clone(), t.ops.clone())).unwrap_or_default())
+    h.p(|p| p.ledger.log().last().map(|t| (t.label.to_string(), t.ops.clone())).unwrap_or_default())
 }
 
 fn text_on(h: &mut H, page: PageId) -> String {

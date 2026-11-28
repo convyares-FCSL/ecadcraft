@@ -20,7 +20,7 @@ fn hex(v: &Value, key: &str) -> String {
 fn last_by_agent(c: &mut Client) -> (String, Vec<Op>) {
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.author, Author::Agent(AGENT.into()));
-    (last.label, last.ops)
+    (last.label.to_string(), last.ops)
 }
 
 #[test]
@@ -110,4 +110,45 @@ fn with_writes_off_the_strip_writes_are_refused_and_the_reads_work() {
     c.exec("cablelist", json!({}));
     c.exec("checks", json!({}));
     assert_eq!(c.log(), before, "nothing recorded");
+}
+
+/// `describe_command` shows each strip command's params and reply, and the replies through `execute` read as their
+/// types: what an agent gets is what the type says.
+#[test]
+fn the_strip_commands_describe_and_answer_as_their_types() {
+    use ecad_electrical::terminal_strips::commands::accessories::{AccessoryReply, JumperReply};
+    use ecad_electrical::terminal_strips::commands::levels::TerminalblocklabelReply;
+    use ecad_electrical::terminal_strips::commands::place_blocks::TerminalBlocksReply;
+    use ecad_electrical::terminal_strips::commands::plan::{CablecoresReply, PlanRow, StripplanReply};
+    use ecad_engine::terminal_strips::commands::BridgeReply;
+    fn read<T: ecad_electrical::commands::run::Reply>(v: Value) -> T {
+        serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
+    }
+    let mut c = writer(WRITER_SEED);
+    for id in ["terminalblocks", "bridge", "stripplan", "cablecores", "accessory", "jumper", "terminalblocklabel", "toposition"] {
+        let d = c.ok("describe_command", json!({"id": id}));
+        assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");
+    }
+    for x in [100, 120, 140] {
+        c.wire_pp(json!({"points": [[x, 200], [x, 100]]}));
+    }
+    let slash = c.exec("cableslash", json!({"from": [90, 120], "to": [150, 120], "tag": "-W01"}));
+    let placed: TerminalBlocksReply = read(c.exec("terminalblocks", json!({"from": [90, 170], "to": [150, 170]})));
+    assert_eq!(placed.connection_points.len(), 3, "{placed:?}");
+    let strip = placed.strip.hex();
+    let (a, b) = (placed.connection_points[0].connection_point, placed.connection_points[1].connection_point);
+    let bridged: BridgeReply = read(c.exec("bridge", json!({"from": a.hex(), "to": b.hex()})));
+    assert!(bridged.bridge && bridged.changed, "{bridged:?}");
+    let acc: AccessoryReply = read(c.exec("accessory", json!({"strip": strip, "at": "start", "items": "end_stop"})));
+    assert!(acc.changed, "{acc:?}");
+    let jumper: JumperReply = read(c.exec("jumper", json!({"strip": strip, "positions": "2-3"})));
+    assert!(jumper.changed && jumper.positions.is_some(), "{jumper:?}");
+    let label: TerminalblocklabelReply = read(c.exec("terminalblocklabel", json!({"strip": strip, "at": "1", "position": "9"})));
+    assert!(label.changed, "{label:?}");
+    let plan: StripplanReply = read(c.exec("stripplan", json!({})));
+    let rows = &plan.strips[0].rows;
+    assert!(rows.iter().any(|r| matches!(r, PlanRow::Accessory(_))), "{rows:?}");
+    assert_eq!(rows.iter().filter(|r| matches!(r, PlanRow::TerminalBlock(_))).count(), 3, "{rows:?}");
+    let cores: CablecoresReply = read(c.exec("cablecores", json!({"cable": hex(&slash, "cable")})));
+    assert_eq!(cores.cores.len() + cores.over.len(), 3, "{cores:?}");
 }

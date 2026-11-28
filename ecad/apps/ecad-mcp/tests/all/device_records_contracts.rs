@@ -299,23 +299,124 @@ fn device_links_record_add_and_remove_device_link() {
     assert!(matches!(last.ops.as_slice(), [Op::RemoveDeviceLink { .. }]));
 }
 
+/// The device commands describe their params and reply, and answer as their reply types.
 #[test]
-fn describe_command_shows_the_device_link_commands() {
-    crate::common::assert_described(&["linkdevices", "unlinkdevices", "userfield"]);
-}
-
-#[test]
-fn the_device_link_replies_read_as_their_types() {
-    use crate::common::as_reply;
-    use ecad_electrical::devices::commands::device_links::{LinkReply, UnlinkReply, UserfieldReply};
-    let mut c = Client::new(EcadMcp::in_memory("typed-link", 88, Options { write: true, agent: None }).unwrap());
+fn the_device_commands_describe_and_answer_as_their_types() {
+    use ecad_electrical::devices::commands::device_links::{LinkReply, UnlinkReply, UserFieldReply};
+    use ecad_electrical::devices::commands::devices::{DevicedeleteReply, EcaddeleteReply, TagsettingsReply};
+    use ecad_electrical::devices::json::{DeviceProps, DevicesReply, SymbolsReply};
+    use ecad_engine::devices::commands::{AddConnectionPointReply, ConvertcomponentReply};
+    use serde_json::Value;
+    fn read<T: ecad_electrical::commands::run::Reply>(v: Value) -> T {
+        serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
+    }
+    let mut c = Client::new(EcadMcp::in_memory("typed-devices", 88, Options { write: true, agent: None }).unwrap());
+    for id in [
+        "symbols",
+        "devices",
+        "deviceprops",
+        "ecaddelete",
+        "devicedelete",
+        "tagsettings",
+        "linkdevices",
+        "unlinkdevices",
+        "userfield",
+        "convertcomponent",
+        "addconnectionpoint",
+    ] {
+        let d = c.ok("describe_command", json!({"id": id}));
+        assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");
+    }
     let a = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}))["component"].as_str().unwrap().to_string();
     let b = c.exec("place", json!({"symbol": "coil", "at": [90, 50]}))["component"].as_str().unwrap().to_string();
-    let l: LinkReply = as_reply(c.exec("linkdevices", json!({"kind": "auxiliary_block", "devices": [a, b]})));
-    let u: UnlinkReply = as_reply(c.exec("unlinkdevices", json!({"link": l.link.hex()})));
-    assert!(u.unlinked);
-    let f: UserfieldReply = as_reply(c.exec("userfield", json!({"name": "Row", "kind": "choice", "options": ["A", "B"]})));
-    assert!(matches!(&f, UserfieldReply::Added { name, .. } if name == "Row"), "{f:?}");
-    let r: UserfieldReply = as_reply(c.exec("userfield", json!({"name": "Row", "remove": true})));
-    assert!(matches!(r, UserfieldReply::Removed { cleared: 0, .. }), "{r:?}");
+    let found: SymbolsReply = read(c.exec("symbols", json!({"query": "coil"})));
+    assert!(found.symbols.iter().any(|s| s.key == "coil") && found.more.is_none(), "{found:?}");
+    let listed: DevicesReply = read(c.exec("devices", json!({})));
+    assert_eq!(listed.devices.len(), 2, "{listed:?}");
+    let props: DeviceProps = read(c.exec("deviceprops", json!({"component": a})));
+    assert!(props.component.hex() == a && props.representations.len() == 1 && props.tag_shown.is_some(), "{props:?}");
+    let tags: TagsettingsReply = read(c.exec("tagsettings", json!({})));
+    assert!(!tags.changed && tags.prefixes.get("coil").map(String::as_str) == Some("-K"), "{tags:?}");
+    let field: UserFieldReply = read(c.exec("userfield", json!({"name": "Row", "kind": "number"})));
+    assert!(matches!(field, UserFieldReply::Added { ref name, .. } if name == "Row"), "{field:?}");
+    let removed: UserFieldReply = read(c.exec("userfield", json!({"name": "Row", "remove": true})));
+    assert_eq!(removed, UserFieldReply::Removed { removed: "Row".into(), cleared: 0 });
+    let link: LinkReply = read(c.exec("linkdevices", json!({"kind": "mechanical_interlock", "devices": [a, b]})));
+    let unlinked: UnlinkReply = read(c.exec("unlinkdevices", json!({"link": link.link.hex()})));
+    assert!(unlinked.unlinked);
+    let frame = drawn(&mut c);
+    c.exec("line", json!({"points": [[0, 150], [20, 150]]}));
+    let line: Vec<String> = drawn(&mut c).into_iter().filter(|h| !frame.contains(h)).collect();
+    assert_eq!(line.len(), 1);
+    let made: ConvertcomponentReply = read(c.exec("convertcomponent", json!({"handles": line})));
+    let point: AddConnectionPointReply = read(c.exec("addconnectionpoint", json!({"handle": line[0], "at": [0, 150], "label": "1"})));
+    let owner = c.doc().connection_points().get(&point.connection_point).map(|t| t.owner);
+    assert_eq!(owner, Some(ecad_model::ConnectionPointOwner::Device(made.component)));
+    let gone: DevicedeleteReply = read(c.exec("devicedelete", json!({"component": b})));
+    assert_eq!(gone.message, "Deleted -K02.");
+    let gone: EcaddeleteReply = read(c.exec("ecaddelete", json!({"component": a})));
+    assert_eq!(gone, EcaddeleteReply::Deleted);
+}
+
+/// The handles of the lines on the page.
+fn drawn(c: &mut Client) -> Vec<String> {
+    let r = c.exec("entities", json!({"type": "line"}));
+    r["entities"].as_array().into_iter().flatten().filter_map(|e| e["handle"].as_str().map(str::to_string)).collect()
+}
+
+/// `place` answers each of its forms as its part of `PlaceReply`, named in `placed`.
+#[test]
+fn place_answers_each_form_as_its_type() {
+    use ecad_electrical::devices::commands::place::PlaceReply;
+    use serde_json::Value;
+    fn read(v: Value) -> PlaceReply {
+        serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
+    }
+    let mut c = Client::new(EcadMcp::in_memory("typed-place", 89, Options { write: true, agent: None }).unwrap());
+    let d = c.ok("describe_command", json!({"id": "place"}));
+    assert!(d["params"].is_object() && d["reply"].is_object(), "{d}");
+    let coil = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}));
+    assert_eq!(coil["placed"], "symbol", "{coil}");
+    let k = match read(coil) {
+        PlaceReply::Symbol(x) => {
+            assert!(!x.joined && x.tag == "-K01" && x.connection_points.len() == 2 && x.pages == vec![1], "{x:?}");
+            x.component
+        }
+        other => panic!("{other:?}"),
+    };
+    match read(c.exec("place", json!({"symbol": "no", "at": [90, 50], "device": k.hex()}))) {
+        PlaceReply::Symbol(x) => assert!(x.joined && x.component == k, "{x:?}"),
+        other => panic!("{other:?}"),
+    }
+    match read(c.exec("place", json!({"symbol": "continuation", "at": [0, 100], "name": "24V"}))) {
+        PlaceReply::Continuation(x) => assert_eq!(x.name.as_deref(), Some("24V")),
+        other => panic!("{other:?}"),
+    }
+    match read(c.exec("place", json!({"symbol": "terminal_block2", "at": [0, 150], "tag": "X1"}))) {
+        PlaceReply::Level(x) => assert!(x.tag == "-X01" && x.position == "1" && !x.message.is_empty(), "{x:?}"),
+        other => panic!("{other:?}"),
+    }
+    let card = c.exec("place", json!({"symbol": "plcdi", "at": [100, 300]}));
+    let card = card["component"].as_str().unwrap().to_string();
+    match read(c.exec("place", json!({"symbol": "chdi", "at": [200, 200], "device": card}))) {
+        PlaceReply::Channel(x) => assert!(x.joined && x.component.hex() == card && !x.connection_points.is_empty(), "{x:?}"),
+        other => panic!("{other:?}"),
+    }
+    match read(c.exec("place", json!({"symbol": "socket4", "at": [300, 50]}))) {
+        PlaceReply::Half(x) => assert!(!x.joined && x.connection_points.len() == 4 && x.split.is_empty(), "{x:?}"),
+        other => panic!("{other:?}"),
+    }
+    c.exec(
+        "symbolnew",
+        json!({"name": "Sensor", "key": "s1", "graphics": [{"kind": "line", "a": [-5, 0], "b": [5, 0]}],
+            "points": [{"key": "1", "at": [-5, 0]}], "slots": [{"text": "tag", "at": [0, 4]}], "defaults": {"prefix": "B"}}),
+    );
+    match read(c.exec("place", json!({"symbol": "s1", "at": [200, 100], "tag": "B07"}))) {
+        PlaceReply::ProjectSymbol(x) => assert!(x.tag == "-B07" && x.connection_points.len() == 1, "{x:?}"),
+        other => panic!("{other:?}"),
+    }
+    match read(c.exec("place", json!({"at": [400, 100]}))) {
+        PlaceReply::Definition(x) => assert_eq!(x.connection_points.len(), 2),
+        other => panic!("{other:?}"),
+    }
 }

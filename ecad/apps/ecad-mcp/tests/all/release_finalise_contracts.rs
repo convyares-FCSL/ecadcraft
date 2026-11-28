@@ -69,7 +69,7 @@ fn release_with_finalise_records_one_transaction_as_the_agent() {
     let r = c.call("execute", json!({"command": "release", "params": {"provisional": "finalise"}}));
     assert_ne!(r["isError"], json!(true), "{r}");
     let log = c.log();
-    let new: Vec<(String, Author)> = log.iter().skip(before).map(|t| (t.label.clone(), t.author.clone())).collect();
+    let new: Vec<(String, Author)> = log.iter().skip(before).map(|t| (t.label.to_string(), t.author.clone())).collect();
     assert_eq!(new, [("Issue Rev B".to_string(), Author::Agent(AGENT.into()))], "Finalise and the issue are one transaction");
     assert!(versions_on_disk(&path).contains(&rev_b()));
 }

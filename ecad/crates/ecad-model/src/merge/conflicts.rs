@@ -471,7 +471,11 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                     s.connection_points.get(&id),
                     |ctx, a, t, s| {
                         let show = |x: &ConnectionPoint| {
-                            x.label.clone().or_else(|| x.key.as_ref().map(ToString::to_string)).unwrap_or_else(|| "(no label)".into())
+                            x.label
+                                .as_ref()
+                                .map(ToString::to_string)
+                                .or_else(|| x.key.as_ref().map(ToString::to_string))
+                                .unwrap_or_else(|| "(no label)".into())
                         };
                         field(ctx, obj, "record", format!("{what} · changed on both"), a, t, s, &show)
                     },

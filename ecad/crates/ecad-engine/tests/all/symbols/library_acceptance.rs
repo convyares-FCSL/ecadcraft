@@ -231,7 +231,7 @@ fn term(v: &Value, label: &str) -> ConnectionPointId {
 
 /// Every label of a device's points, sorted.
 fn device_labels(d: &Document, c: DeviceId) -> BTreeSet<String> {
-    d.connection_points().values().filter(|t| t.device() == Some(c)).filter_map(|t| t.label.clone()).collect()
+    d.connection_points().values().filter(|t| t.device() == Some(c)).filter_map(|t| t.label.as_ref().map(ToString::to_string)).collect()
 }
 
 fn set(v: &[&str]) -> BTreeSet<String> {

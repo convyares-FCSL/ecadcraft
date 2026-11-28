@@ -6,16 +6,16 @@ use ecad_electrical::CmdError;
 use ecad_electrical::plc::commands as rules;
 use ecad_model::geometry::units::{Degrees, Radians};
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize, Serializer};
 
-use crate::commands::input::JsonCommand;
-use crate::commands::{err, on_project, plain_style};
-use ecad_electrical::commands::input::{Point, TextOrNumber};
+use crate::commands::input::Command;
+use crate::commands::{in_project, plain_style};
+use ecad_electrical::commands::input::{Point, Said, TextOrNumber};
+use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::plc::channels::*;
-use ecad_electrical::plc::rack::channel_count;
+use ecad_electrical::plc::rack::{IoType, channel_count};
 use ecad_electrical::symbols::Starter;
-use ecad_model::{Placement, Pt};
-use serde_json::{Value, json};
+use ecad_model::{DeviceId, Placement, Pt};
 use std::collections::BTreeSet;
 
 /// `place {symbol: <channel symbol>, at, rotation?, mirror?, device?, tag?, channel?}`:
@@ -23,17 +23,17 @@ use std::collections::BTreeSet;
 /// the channel numbered `channel`; on a wire its first point lands there. One transaction.
 pub(crate) fn place_channel(
     s: &mut Session, params: &crate::devices::commands::PlaceParams, starter: &'static Starter, at: Pt, degrees: Degrees, mirror: bool,
-) -> cadcraft_engine::Result<Value> {
-    let t = cell_type(starter).ok_or_else(|| err("That symbol is not a PLC channel."))?;
+) -> Result<ecad_electrical::devices::commands::place::PlacedChannel, CmdError> {
+    let t = cell_type(starter).ok_or_else(|| CmdError::refused("That symbol is not a PLC channel."))?;
     let device = params.device_id()?;
     let tag = params.tag.clone();
     let named = match &params.channel {
         None => None,
-        Some(v) => Some(rules::channel_number(&v.text()).map_err(|e| err(e.to_string()))?),
+        Some(v) => Some(rules::channel_number(&v.text())?),
     };
-    ecad_electrical::devices::commands::place::one_of(device.is_some(), tag.is_some(), "card").map_err(|e| err(e.to_string()))?;
+    ecad_electrical::devices::commands::place::one_of(device.is_some(), tag.is_some(), "card")?;
     let modes = params.modes()?;
-    let v = on_project(s, |p, pg, page| {
+    let placed = in_project(s, |p, pg, page| {
         let style = plain_style(p);
         let doc = p.ledger.document();
         let (card, new_tag) = ecad_electrical::devices::commands::place::card_target(doc, device, tag.as_deref())?;
@@ -104,89 +104,127 @@ pub(crate) fn place_channel(
             .map(|w| format!(" on wire {}", ecad_electrical::cables::slash::wire_name(doc, w)))
             .unwrap_or_default();
         let message = format!("Placed {card_tag} channel {} ({}){on}.", j.index + first, pins_words(&pins));
-        let mut v = json!({
-            "component": card.hex(),
-            "tag": card_tag,
-            "joined": !new,
-            "channel": j.index + first,
-            "index": j.index,
-            "representation": cell.representation.hex(),
-            "item": cell.item.hex(),
-            "symbol": starter.key,
-            "connection_points": cell.connection_points.iter().map(|(r, t, pin, _)| json!({"role": r, "label": pin, "key": key(j.index, *r), "connection_point": t.hex()})).collect::<Vec<_>>(),
-            "message": message,
-        });
-        crate::symbols::draw::finish_place(p, pg, card, !new, &proposed, &mut v);
-        Ok(v)
+        let connection_points = cell
+            .connection_points
+            .iter()
+            .map(|(r, t, pin, _)| ecad_electrical::devices::commands::place::ChannelPoint {
+                role: *r,
+                label: pin.clone(),
+                key: key(j.index, *r),
+                connection_point: *t,
+            })
+            .collect();
+        let proposed = crate::symbols::draw::finish_place(p, pg, card, !new, &proposed);
+        Ok(ecad_electrical::devices::commands::place::PlacedChannel {
+            component: card,
+            tag: card_tag,
+            joined: !new,
+            channel: j.index + first,
+            index: j.index,
+            representation: cell.representation,
+            item: cell.item,
+            symbol: starter.key.to_string(),
+            connection_points,
+            message,
+            proposed,
+        })
     })?;
-    if let Some(m) = v.get("message").and_then(Value::as_str) {
-        s.echo(m.to_string());
-    }
-    Ok(v)
+    s.echo(placed.message.clone());
+    Ok(placed)
 }
 
 /// Draws PLC channel cells, in one transaction: one cell on each wire the line from `from` to `to` crosses, in
 /// order (at most 256; a cell with several points spans its own wires when they are spaced as its points; turned
 /// 180° where the wires run down), or with `{card, rest: true, at?}` every channel not drawn yet as cells in a
 /// row, without wires.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct PlcchannelsParams {
+pub struct PlcchannelsParams {
     /// The card: an ID or a tag (absent: a new card).
-    #[serde(default)]
-    card: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<String>,
     /// A new card's type (default DI; `DO` reads as DQ).
-    #[serde(default, rename = "type")]
-    ty: Option<ecad_electrical::commands::input::Said<ecad_electrical::plc::rack::IoType>>,
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none", serialize_with = "io_type_code")]
+    pub ty: Option<Said<IoType>>,
     /// The first channel number, as shown.
-    #[serde(default)]
-    first: Option<TextOrNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<TextOrNumber>,
     /// The point role landed on each wire (e.g. C/Q).
-    #[serde(default)]
-    point: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub point: Option<String>,
     /// One end of the line.
-    #[serde(default)]
-    from: Option<Point>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Point>,
     /// The other end of the line.
-    #[serde(default)]
-    to: Option<Point>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<Point>,
     /// Every channel not drawn yet, as cells in a row (no wires).
-    #[serde(default)]
-    rest: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest: Option<bool>,
     /// With `rest`: the first cell's place.
-    #[serde(default)]
-    at: Option<Point>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Point>,
 }
 
-impl JsonCommand for PlcchannelsParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let rest = self.rest.unwrap_or(false);
-        let first = self.first.map(|t| rules::channel_number(&t.text())).transpose().map_err(|e| err(e.to_string()))?;
+/// A new card's type written as its code, which reads back as the same type.
+fn io_type_code<S: Serializer>(ty: &Option<Said<IoType>>, s: S) -> Result<S::Ok, S::Error> {
+    match ty {
+        Some(t) => s.serialize_str(t.0.0.code()),
+        None => s.serialize_none(),
+    }
+}
+
+/// `plcchannels`' answer: the card and the channels drawn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlcchannelsReply {
+    /// The card.
+    pub card: DeviceId,
+    /// Its tag.
+    pub tag: String,
+    /// The channels drawn, by number as shown.
+    pub channels: Vec<u32>,
+    /// What to tell the person.
+    pub message: String,
+}
+impl Reply for PlcchannelsReply {}
+
+/// `plcchannels`: draw channel cells.
+pub enum Plcchannels {}
+impl Request for Plcchannels {
+    const ID: &'static str = "plcchannels";
+    type Params = PlcchannelsParams;
+    type Reply = PlcchannelsReply;
+}
+
+impl Command for Plcchannels {
+    fn run(params: PlcchannelsParams, s: &mut Session) -> Result<PlcchannelsReply, CmdError> {
+        let rest = params.rest.unwrap_or(false);
+        let first = params.first.map(|t| rules::channel_number(&t.text())).transpose()?;
         let bad = |q: Pt| !(q.x.abs() <= ecad_electrical::commands::input::MAX_COORD && q.y.abs() <= ecad_electrical::commands::input::MAX_COORD);
-        let v = on_project(s, |p, pg, page| {
+        let reply = in_project(s, |p, pg, page| {
             let style = plain_style(p);
             let doc = p.ledger.document();
-            let card = match &self.card {
+            let card = match &params.card {
                 Some(t) => Some(rules::channel_card(doc, t)?),
                 None => None,
             };
             let plan = if rest {
                 let (c, t) = card.ok_or(CmdError::input("`card` is required with `rest`."))?;
-                let at = match self.at {
+                let at = match params.at {
                     Some(q) if bad(q.0) => return Err(CmdError::input("`at` must be a point [x, y] on the sheet")),
                     other => other.map(|q| q.0),
                 };
                 rules::plan_rest(doc, &mut p.ids, page, style, c, t, at)?
             } else {
-                let from = self.from.ok_or(CmdError::input("`from` [x,y] is required"))?.0;
-                let to = self.to.ok_or(CmdError::input("`to` [x,y] is required"))?.0;
+                let from = params.from.ok_or(CmdError::input("`from` [x,y] is required"))?.0;
+                let to = params.to.ok_or(CmdError::input("`to` [x,y] is required"))?.0;
                 if bad(from) || bad(to) {
                     return Err(CmdError::refused(ecad_electrical::commands::input::OUT_OF_RANGE));
                 }
                 if from.near(to, p.tolerance) {
                     return Err(CmdError::input("`from` and `to` must differ"));
                 }
-                let input = rules::FenceInput { ty: self.ty.map(|t| t.0.0), first, point: self.point.clone(), from, to };
+                let input = rules::FenceInput { ty: params.ty.map(|t| t.0.0), first, point: params.point.clone(), from, to };
                 let tol = p.tolerance;
                 rules::plan_channels(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, card, &input, tol)?
             };
@@ -195,7 +233,7 @@ impl JsonCommand for PlcchannelsParams {
             if rest {
                 p.apply_edit(pg, "plcchannels", "Draw remaining channels", plan.ops)?;
                 let message = format!("Drew {tag} {} ({} spare).", channels_words(first, &plan.placed), plan.placed.len());
-                return Ok(json!({"card": c.hex(), "tag": tag, "channels": channels, "message": message}));
+                return Ok(PlcchannelsReply { card: c, tag, channels, message });
             }
             p.apply_edit(pg, "plcchannels", "Place channels", plan.ops)?;
             p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(plan.starter), device: c });
@@ -208,11 +246,9 @@ impl JsonCommand for PlcchannelsParams {
             let count = channel_count(doc, c);
             let over = plan.placed.iter().filter(|i| **i >= count).count();
             let message = if over > 0 { format!("{message} {over} beyond its {count} channels: raise its count in Properties.") } else { message };
-            Ok(json!({"card": c.hex(), "tag": tag, "channels": channels, "message": message}))
+            Ok(PlcchannelsReply { card: c, tag, channels, message })
         })?;
-        if let Some(m) = v.get("message").and_then(Value::as_str) {
-            s.echo(m.to_string());
-        }
-        Ok(v)
+        s.echo(reply.message.clone());
+        Ok(reply)
     }
 }

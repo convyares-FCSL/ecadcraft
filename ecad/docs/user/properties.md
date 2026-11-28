@@ -83,7 +83,9 @@ There is no panel for defining user fields yet; use the command line (or an agen
 
 - `userfield {"name":"Row","kind":"number","unit":"mm"}` adds a field;
   `userfield {"name":"Side","kind":"choice","options":["Left","Right"]}` a choice field;
-  `userfield {"name":"Row","remove":true}` removes it and clears its values.
+  `userfield {"name":"Row","remove":true}` removes it and clears its values. The answer says in
+  `how` which: `added` (with the field's ID) or `removed` (with how many devices' values it
+  cleared).
 - `setprop {"component":"<id>","key":"user.Row","value":"12.5 mm"}` sets a device's value.
 
 ## Device links

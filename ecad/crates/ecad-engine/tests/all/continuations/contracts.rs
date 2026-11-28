@@ -451,13 +451,13 @@ fn references_on_a_name_of(m: usize) {
     use ecad_model::{Color, IdAllocator, LayerId, Op, Placement, Style};
     let mut ledger = ecad_model::Ledger::new(0x49_15);
     let pages: Vec<PageId> = (0..100u128).map(|i| PageId(0x100 + i)).collect();
-    let mut setup = vec![Op::AddLayer { id: LayerId(1), layer: ecad_model::Layer { name: "0".into() } }];
+    let mut setup = vec![Op::AddLayer { id: LayerId(1), layer: ecad_model::Layer { name: "0".parse().unwrap() } }];
     for (i, p) in pages.iter().enumerate() {
         setup.push(Op::AddPage { id: *p, page: ecad_model::Page::titled(format!("{}", 100 + i)).unwrap(), index: i });
     }
     ledger.commit(ecad_model::Author::User, "pages", setup).unwrap();
     let mut ids = IdAllocator::seeded(0x49_15);
-    let style = Style { layer: LayerId(1), color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer: LayerId(1), color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let starter = ecad_electrical::wires::continuation_starter();
     let aid = ecad_electrical::wires::continuation_aid("BIG", None).unwrap();
     let pl = Placement { origin: Pt::new(20.125, 60.0), rotation: ecad_model::geometry::units::Radians(0.0), mirror: false, scale: 1.0 };
@@ -486,16 +486,16 @@ fn references_on_a_name_of(m: usize) {
     assert_eq!(doc.continuations_named("BIG").len(), m);
     let idx = RefIndex::build(&doc);
     let t = std::time::Instant::now();
-    let v = ecad_electrical::references::devices::read::device_references_json(&doc, &idx, None, first, None, None, 2000, 0).unwrap();
-    assert_eq!(v["references"].as_array().unwrap().len(), m - 1);
-    assert!(v.get("next").is_none(), "{}", v["next"]);
-    let v = ecad_electrical::references::devices::read::device_references_json(&doc, &idx, None, None, None, Some(pages[3]), 30, 10).unwrap();
-    let rows = v["references"].as_array().unwrap();
-    assert_eq!(rows.len(), 30);
-    assert!(rows.iter().all(|r| r["kind"] == "continuation"));
-    assert_eq!(v["next"], json!(40));
-    let v = ecad_electrical::references::devices::read::device_references_json(&doc, &idx, None, None, None, None, 10, m * (m - 1) - 2).unwrap();
-    assert_eq!((v["references"].as_array().unwrap().len(), v.get("next").is_none()), (2, true), "{v}");
+    use ecad_electrical::references::devices::read::{RefKind, device_references};
+    let v = device_references(&doc, &idx, None, first, None, None, 2000, 0).unwrap();
+    assert_eq!(v.references.len(), m - 1);
+    assert_eq!(v.next, None);
+    let v = device_references(&doc, &idx, None, None, None, Some(pages[3]), 30, 10).unwrap();
+    assert_eq!(v.references.len(), 30);
+    assert!(v.references.iter().all(|r| r.kind == RefKind::Continuation));
+    assert_eq!(v.next, Some(40));
+    let v = device_references(&doc, &idx, None, None, None, None, 10, m * (m - 1) - 2).unwrap();
+    assert_eq!((v.references.len(), v.next), (2, None), "{v:?}");
     // All m(m−1) rows would take minutes in a debug build for 2,000; the window takes little.
     assert!(t.elapsed().as_secs_f64() < 2.0, "{:?}", t.elapsed());
 }

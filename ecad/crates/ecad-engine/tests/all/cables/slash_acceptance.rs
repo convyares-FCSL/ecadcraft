@@ -910,7 +910,8 @@ fn bulk_wires(n: usize) -> (H, Vec<WireId>) {
     let mut h = H::new(SEED);
     let (ops, made) = h.cfg(|p| {
         let page = p.ledger.document().page_order()[0];
-        let style = ecad_model::Style { layer: p.default_layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+        let style =
+            ecad_model::Style { layer: p.default_layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
         crate::common::wired_lines(&mut p.ids, page, style, n + 1, |i| (Pt::new(0.0, i as f64), Pt::new(1.0, i as f64)))
     });
     let ws: Vec<WireId> = made.into_iter().map(|(w, _, _)| w).collect();
@@ -1022,8 +1023,12 @@ fn r2_near_tolerance_crossings_order_by_id_and_are_deterministic() {
             // on the points already there, so identical lines are drawn as ops).
             let ws: Vec<WireId> = h.cfg(|p| {
                 let page = p.ledger.document().page_order()[0];
-                let style =
-                    ecad_model::Style { layer: p.default_layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+                let style = ecad_model::Style {
+                    layer: p.default_layer,
+                    color: ecad_model::Color::ByLayer,
+                    linetype: "ByLayer".parse().unwrap(),
+                    lineweight: -1,
+                };
                 let (ops, made) = crate::common::wired_lines(&mut p.ids, page, style, ys.len(), |i| {
                     let y = ys.get(i).copied().unwrap_or_default();
                     (Pt::new(0.0, y), Pt::new(10.0, y))

@@ -14,13 +14,13 @@ use ecad_model::*;
 fn invalid_checkpoint() -> Document {
     let mut doc = Document::default();
     let layer = LayerId(1);
-    doc.edit_parts(|parts| parts.layers.insert(layer, Layer { name: "0".into() }));
+    doc.edit_parts(|parts| parts.layers.insert(layer, Layer { name: "0".parse().unwrap() }));
     doc.edit_parts(|parts| {
         parts.items.insert(
             ItemId(2),
             Item {
                 page: PageId(0xfeed),
-                style: Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 },
+                style: Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
                 kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(0.0, 0.0) }),
             },
         )
@@ -93,7 +93,7 @@ fn replay_verified_runs_the_full_check_in_any_build() {
     // valid log and refuse the same invalid one.
     let mut l = Ledger::new(5);
     l.commit(Author::User, "p", vec![Op::AddPage { id: PageId(1), page: Page::titled("1").unwrap(), index: 0 }]).unwrap();
-    l.commit(Author::User, "l", vec![Op::AddLayer { id: LayerId(2), layer: Layer { name: "0".into() } }]).unwrap();
+    l.commit(Author::User, "l", vec![Op::AddLayer { id: LayerId(2), layer: Layer { name: "0".parse().unwrap() } }]).unwrap();
     l.undo(Author::User).unwrap();
     l.redo(Author::User).unwrap();
     let a = Ledger::replay(l.log().to_vec(), 5).unwrap();
@@ -116,7 +116,7 @@ fn indexes_match_a_rebuild_after_every_rolled_back_transaction() {
         "setup",
         vec![
             Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 },
-            Op::AddLayer { id: layer, layer: Layer { name: "0".into() } },
+            Op::AddLayer { id: layer, layer: Layer { name: "0".parse().unwrap() } },
             Op::CreateDevice { id: c, device: Device::default() },
             Op::AddConnectionPoint {
                 id: t1,

@@ -131,7 +131,7 @@ impl Generic for Newfolder {
     fn run(p: NewfolderParams, cx: &mut Cx<'_>) -> Result<Outcome<FolderReply>, CmdError> {
         let name = folder_name(&p.name)?;
         let (folder, op) = new_folder(cx.doc, cx.ids, &name, p.parent)?;
-        Ok(Outcome::edit("New folder", vec![op], FolderReply { folder, name, changed: None }))
+        Ok(Outcome::edit("New folder", vec![op], FolderReply { folder, name: name.as_str().to_string(), changed: None }))
     }
 }
 
@@ -146,8 +146,8 @@ impl Generic for Renamefolder {
         let folder = p.folder;
         let name = folder_name(&p.name)?;
         Ok(match rename_folder(cx.doc, folder, &name)? {
-            None => Outcome::answer(FolderReply { folder, name, changed: Some(false) }),
-            Some(op) => Outcome::edit("Rename folder", vec![op], FolderReply { folder, name, changed: Some(true) }),
+            None => Outcome::answer(FolderReply { folder, name: name.as_str().to_string(), changed: Some(false) }),
+            Some(op) => Outcome::edit("Rename folder", vec![op], FolderReply { folder, name: name.as_str().to_string(), changed: Some(true) }),
         })
     }
 }

@@ -12,14 +12,14 @@ use ecad_model::{
 
 fn def(name: &str) -> Definition {
     Definition {
-        name: name.into(),
+        name: name.parse().unwrap(),
         connection_points: vec![ConnectionPointDef {
             key: "1".parse().unwrap(),
-            label: Some("1".into()),
+            label: Some("1".parse().unwrap()),
             at: Pt::new(0.0, 0.0),
             accepts: Default::default(),
         }],
-        ..Default::default()
+        ..Definition::new("d".parse().unwrap())
     }
 }
 

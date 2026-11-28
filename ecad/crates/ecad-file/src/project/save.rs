@@ -413,7 +413,6 @@ impl Project {
                 stack_cap: STACK_CAP,
                 description: None,
                 merge: None,
-                tag_rule: Some(ecad_model::naming::tag::TAG_RULE),
             },
         )?;
         saved.snapshots += 1;
@@ -547,7 +546,6 @@ fn merge_record(seq: u64, chain: Hash, row: &MergeRow) -> VersionRecord {
         stack_cap: 0,
         description: None,
         merge: Some(row.clone()),
-        tag_rule: None,
     }
 }
 

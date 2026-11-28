@@ -596,10 +596,14 @@ pub(super) fn resolve_folder_names(ctx: &mut Ctx<'_, '_>, m: &mut Document, obje
         let Some(other) = m.folders.iter().find(|(k, x)| **k != f && x.parent == me.parent && x.name.to_lowercase() == lower).map(|(k, _)| *k) else {
             continue;
         };
-        let fresh = (2..1_000)
-            .map(|i| format!("{} ({i})", me.name))
+        let Some(fresh) = (2..1_000)
+            .map(|i| me.name.with_suffix(&format!(" ({i})")))
+            .chain([me.name.with_suffix(" (new)")])
+            .filter_map(std::result::Result::ok)
             .find(|n| !m.folders.values().any(|x| x.parent == me.parent && x.name.to_lowercase() == n.to_lowercase()))
-            .unwrap_or_else(|| format!("{} (new)", me.name));
+        else {
+            continue;
+        };
         let c = Conflict {
             id: format!("rule/folder/{}", f.hex()),
             kind: ConflictKind::FolderName,

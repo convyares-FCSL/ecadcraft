@@ -10,6 +10,7 @@ use crate::document::sheet::SheetSpec;
 use crate::geometry::geom::{Placement, Pt};
 use crate::geometry::units::Radians;
 use crate::naming::id::{CableId, ConnectionPointId, DefinitionId, DeviceId, FolderId, ItemId, LayerId, PageId, RouteId, WireId};
+use crate::naming::text::Text;
 
 use super::Properties;
 use crate::objects::role::Role;
@@ -121,13 +122,24 @@ pub struct PageChange<'a> {
     pub display: Vec<&'a str>,
 }
 
+/// Most characters of a folder name.
+pub const MAX_FOLDER_NAME: usize = 100;
+/// A folder's name.
+pub type FolderName = Text<MAX_FOLDER_NAME>;
+/// Most characters of a layer or linetype name.
+pub const MAX_LAYER_NAME: usize = 255;
+/// A layer's name.
+pub type LayerName = Text<MAX_LAYER_NAME>;
+/// A linetype's name (`ByLayer`, `Continuous`, `DASHED`).
+pub type LinetypeName = Text<MAX_LAYER_NAME>;
+
 /// A folder of pages: a name and a place in the tree. Pages name their
 /// folder in their `folder` field; sibling order is the relative order in
 /// [`Document::folder_order`](super::document::Document::folder_order).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Folder {
-    pub name: String,
+    pub name: FolderName,
     /// The folder it is in; `None` at the top level.
     pub parent: Option<FolderId>,
     /// The number its pages are renumbered from; `None` keeps
@@ -138,15 +150,15 @@ pub struct Folder {
 
 impl Folder {
     /// A folder named `name` in `parent`, with no start number.
-    pub fn new(name: impl Into<String>, parent: Option<FolderId>) -> Folder {
-        Folder { name: name.into(), parent, start: None }
+    pub fn new(name: FolderName, parent: Option<FolderId>) -> Folder {
+        Folder { name, parent, start: None }
     }
 }
 
 /// A layer. References use [`LayerId`]; the name is a property.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Layer {
-    pub name: String,
+    pub name: LayerName,
 }
 
 /// Colour of an item.
@@ -166,7 +178,7 @@ pub struct Style {
     pub layer: LayerId,
     pub color: Color,
     /// Linetype name (`ByLayer`, `Continuous`, …).
-    pub linetype: String,
+    pub linetype: LinetypeName,
     /// Lineweight code: -1 ByLayer, -2 ByBlock, -3 default, else hundredths of a millimetre.
     pub lineweight: i16,
 }

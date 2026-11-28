@@ -48,6 +48,17 @@ get their parameters text from their params struct.
 
 How to add a command: [../developer/commands.md](../developer/commands.md).
 
+## Replies with several forms
+
+A reply that can take more than one shape names its shape in one field, and its reply schema
+(`describe_command`) lists each shape with its fields. `place` says what it placed in `placed`:
+`symbol` (a starter symbol), `continuation`, `level` (a terminal level), `channel` (a PLC
+channel), `half` (a connector half or pin), `project_symbol` or `definition`. Every form that makes
+or joins a device also answers what the placement proposed, under `function` and `location`: each
+with `set` (the devices that took the value) and `conflicts` (each with `component`, `tag`, `from`,
+`proposed` and `all_symbols`). Commands with several outcomes say which in `how` (`ecaddelete`,
+`userfield`, `renumber` and `finalise`: `preview`, `renumbered` or `unchanged`, …).
+
 ## Report rows
 
 `bom`, `wirelist` and `cablelist` answer a page of rows (`rows`, `total`, `flagged`, and `next` while more

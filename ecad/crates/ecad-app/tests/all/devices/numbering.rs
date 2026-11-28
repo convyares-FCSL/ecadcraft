@@ -75,9 +75,9 @@ fn renumber_dialog_swap_provisional_checks_and_issue_by_element_name() {
     }
     // A start that shifts every tag, so there is something to apply.
     h.state_mut().dialogs.renumber.as_mut().unwrap().start = "2".into();
-    let (c, v) = h.state().dialogs.renumber.as_ref().unwrap().params(true).unwrap();
-    let pv = h.state_mut().cad.session.execute(c, &v).unwrap();
-    h.state_mut().dialogs.renumber.as_mut().unwrap().preview = ecad_electrical::numbering::commands::Preview::from_reply(&pv).unwrap_or_default();
+    let ask = h.state().dialogs.renumber.as_ref().unwrap().params(true).unwrap();
+    let pv = h.state_mut().renumber_call(ask).unwrap();
+    h.state_mut().dialogs.renumber.as_mut().unwrap().preview = pv.preview().unwrap_or_default();
     h.run_steps(3);
     save_shot(&h, &deltas, "026-renumber.png");
     let before = head(&mut h);

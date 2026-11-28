@@ -5,7 +5,6 @@ use crate::{settings, shell};
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
 use ecad_electrical::properties::Button;
 use eframe::egui::{self};
-use serde_json::json;
 
 impl App {
     /// Open the Project info or Project settings popout: Settings ▸ Project at
@@ -161,18 +160,16 @@ impl App {
         for b in buttons {
             match b {
                 Button::GoTo(r) => {
-                    let _ = self.run_line(&format!("cablegoto {}", json!({ "reference": r.hex() })));
+                    let params = ecad_engine::references::commands::cables::CablegotoParams { reference: r };
+                    let _ = self.call::<ecad_engine::references::commands::cables::Cablegoto>(params);
                 }
                 // Reports ▸ Terminal blocks on this strip.
                 Button::ShowPlan(c) => self.show_plan(Some(c)),
                 Button::ShowCores(k) => self.show_cores(k),
                 // A device reference's Go to.
                 Button::RefGoto { source, target, .. } => {
-                    let mut params = json!({ "source": source.hex() });
-                    if let Some(t) = target {
-                        params["target"] = json!(t.hex());
-                    }
-                    let _ = self.run_line(&format!("refgoto {params}"));
+                    let params = ecad_engine::references::commands::devices::RefgotoParams { source, target };
+                    let _ = self.call::<ecad_engine::references::commands::devices::Refgoto>(params);
                 }
             }
         }

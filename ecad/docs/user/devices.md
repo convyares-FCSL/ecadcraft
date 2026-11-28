@@ -25,7 +25,9 @@ Typed, in the command window:
 `place {"symbol":"coil","at":[0,0]}` makes a new device;
 `place {"symbol":"no","at":[40,0],"device":"<the device's id>"}` adds a contact to it;
 `place {"symbol":"coil","at":[0,0],"tag":"-K05"}` names the new device, or adds the symbol to the
-device that already has that tag. `"rotation"` (degrees) and `"mirror"` turn it.
+device that already has that tag. `"rotation"` (degrees) and `"mirror"` turn it. The answer says
+what was placed in `placed` (`symbol`, `continuation`, `level`, `channel`, `half`, `project_symbol`
+or `definition`), with the device, its tag and its connection points.
 
 ## Symbols of one device
 
@@ -84,6 +86,12 @@ Typed: `setprop {"component":"<id>","key":"description","value":"Main contactor"
 - Deleting a device's last symbol deletes the device: `Deleted -K01 with its last symbol; U brings
   it back.`
 
+Typed: `devicedelete {"component":"<id>"}` answers its message (`Deleted -K01.`).
+`ecaddelete` deletes a wire, device or cable (`conductor`, `component` or `cable`); its answer
+says in `how` what else happened: `deleted`, `kept_wires` (a cable's wires stay, with how many)
+or `released_cards` (a rack's cards left it, with how many). What each device command takes and
+answers is in `describe_command`.
+
 ## Numbering and renumbering
 
 **Renumber** (Ctrl+K **Renumber**, or **Renumber…** in the Terminal group) opens the Renumber
@@ -95,7 +103,10 @@ it as one undo step.
 - **Fixed.** Typing a tag fixes it: Renumber and Finalise never change it. The **Fixed** box beside
   Tag releases it (the tag stays). A fixed tag is marked `F` in the lists, never on the sheet.
 - Typed: `renumber {"kind":"devices","scope":"all","preview":true}` previews;
-  `renumber {"kind":"devices","scope":{"prefix":"-K"},"start":1,"digits":2}` applies.
+  `renumber {"kind":"devices","scope":{"prefix":"-K"},"start":1,"digits":2}` applies. The answer
+  says which in `how`: `preview` (the rows, each with `old`, `new`, `at` and `change`: `change`,
+  `fixed`, `same`; the counts; and `change_count`, which an Apply passes back as `based_on`),
+  `renumbered` (how many devices, cables, wires and terminal blocks changed) or `unchanged`.
 
 ### Provisional tags
 
@@ -105,7 +116,8 @@ and the provisional wire numbers, each with **Finalise**. **Finalise numbering**
 them after the highest number in use, in drawing order. Issuing a revision with provisional items
 asks first: **Finalise numbering now**, **Issue anyway** or **Cancel**.
 
-Typed: `numbering {"provisional":true}`, `finalise {}`.
+Typed: `numbering {"provisional":true}` (answers `provisional`, `padding` and `cable_prefix`),
+`finalise {}` (answers as `renumber` does).
 
 ### Tag settings
 

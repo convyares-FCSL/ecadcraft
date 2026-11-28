@@ -712,8 +712,8 @@ fn merge(
     if sides.target != history::current(p) {
         let left = history::current_name(p);
         let was_unsaved = p.unsaved();
-        p.save_pending(pg).map_err(CmdError::refused)?;
-        history::branches::switch_to(p, pg, sides.target).map_err(CmdError::refused)?;
+        p.save_pending(pg).map_err(|e| CmdError::refused(e.to_string()))?;
+        history::branches::switch_to(p, pg, sides.target).map_err(|e| CmdError::refused(e.to_string()))?;
         if was_unsaved {
             said = format!("\"{left}\" was saved; now on {}. ", sides.target_name);
         } else {
@@ -873,7 +873,7 @@ fn undo_merge(p: &mut Project, pg: &mut Pages<'_>, _page: ecad_model::PageId) ->
     if undo_question(p).is_none() {
         return Err(CmdError::refused("The last step is not a merge; use Undo."));
     }
-    let label = p.ledger.undo_top().map(|t| t.label.clone()).unwrap_or_default();
+    let label = p.ledger.undo_top().map(|t| t.label.to_string()).unwrap_or_default();
     let reopens = closed_by_top(p).is_some();
     p.asks.confirm_merge_undo = true;
     let r = p.undo_step(pg);

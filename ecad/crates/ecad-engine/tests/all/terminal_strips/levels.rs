@@ -263,7 +263,8 @@ fn renumber_keeps_028_strips_and_numbers_colliding_keys_by_their_own_symbol() {
     let v = h.run("terminalblocks", json!({"from": [40, 20], "to": [0, 20]})).unwrap();
     let x1: DeviceId = id(&v, "strip");
     let ts = connection_points(&v);
-    let labels = |h: &mut H| ts.iter().map(|t| h.doc().connection_points()[t].label.clone().unwrap_or_default()).collect::<Vec<_>>();
+    let labels =
+        |h: &mut H| ts.iter().map(|t| h.doc().connection_points()[t].label.as_ref().map(ToString::to_string).unwrap_or_default()).collect::<Vec<_>>();
     assert_eq!(labels(&mut h), ["1", "2", "3"]);
     // No collision: renumbering numbers in drawing order (left to right), as 028 did.
     h.run("renumber", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [x1.hex()]})).unwrap();

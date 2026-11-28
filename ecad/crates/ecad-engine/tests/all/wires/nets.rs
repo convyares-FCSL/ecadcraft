@@ -282,7 +282,7 @@ fn a_cable_is_shown_on_another_page_by_its_tag() {
     let head = f.h.head();
     let r = f.h.run("cableslash", json!({"from": [50, -5], "to": [50, 25], "tag": "-W04"})).unwrap();
     assert_eq!(f.h.head(), head + 1);
-    assert_eq!(r["continued"], json!(true), "{r}");
+    assert_eq!(r["how"], json!("continued"), "{r}");
     assert_eq!(r["cable"], json!(f.cable.hex()));
     let doc = f.h.doc();
     assert_eq!(doc.cables().len(), before, "no new cable");
@@ -431,7 +431,7 @@ fn the_join_default_comes_from_the_registry() {
     }
     // The label rule's built-in is `net` (data since brief 066).
     let rule = &ecad_electrical::defaults::wires::WIRING_LABEL_RULE;
-    assert_eq!(rule.builtin(), ecad_model::registry::Value::Choice(ecad_model::connectivity::wiring::LABEL_RULE_NET));
+    assert_eq!(rule.builtin(), ecad_model::registry::Value::Choice("net"));
     let mut h = H::new(0x32_41);
     wire(&mut h, &[(0.0, 0.0), (50.0, 0.0)], json!({}));
     h.cfg(|p| {

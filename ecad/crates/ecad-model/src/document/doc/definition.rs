@@ -304,10 +304,15 @@ impl SymbolDefaults {
     }
 }
 
+/// Most characters of a definition's name.
+pub const MAX_DEFINITION_NAME: usize = 128;
+/// A definition's (symbol's) name.
+pub type DefinitionName = Text<MAX_DEFINITION_NAME>;
+
 /// A project-local copy of a library definition.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Definition {
-    pub name: String,
+    pub name: DefinitionName,
     pub origin: Option<Origin>,
     pub graphics: Vec<Primitive>,
     pub connection_points: Vec<ConnectionPointDef>,
@@ -342,6 +347,23 @@ pub struct Definition {
 }
 
 impl Definition {
+    /// A definition named `name` with nothing in it yet: no origin, graphics, connection points,
+    /// bridges, text slots or defaults; a general device; part role other.
+    pub fn new(name: DefinitionName) -> Self {
+        Definition {
+            name,
+            origin: None,
+            graphics: Vec::new(),
+            connection_points: Vec::new(),
+            bridges: Vec::new(),
+            texts: Vec::new(),
+            defaults: SymbolDefaults::default(),
+            derived_from: None,
+            device_type: DeviceType::default(),
+            part_role: PartRole::default(),
+        }
+    }
+
     /// The keys bridged to `key` inside the device (not `key` itself), from [`Definition::bridges`].
     pub(crate) fn bridged_with<'a>(&'a self, key: &'a PointKey) -> impl Iterator<Item = &'a PointKey> + 'a {
         self.bridges.iter().filter(move |g| g.contains(key)).flat_map(|g| g.iter()).filter(move |k| *k != key)

@@ -66,7 +66,7 @@ pub(crate) fn plan_folderprops(doc: &Document, folder: FolderId, start: Option<O
             Some((after, ops))
         }
     };
-    Ok(FolderStart { name: old.name.clone(), before, write })
+    Ok(FolderStart { name: old.name.to_string(), before, write })
 }
 
 /// The echo of a folder's new start number.

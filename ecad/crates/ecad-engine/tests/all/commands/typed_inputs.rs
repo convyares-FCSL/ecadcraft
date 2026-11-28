@@ -1943,7 +1943,7 @@ fn place_keeps_its_rule_words() {
         (json!({"symbol": "continuation", "at": [0, 0]}), "`name` is required for a continuation"),
         (json!({"symbol": "junction", "at": [0, 0]}), "No symbol \"junction\". Type List to see them."),
         (
-            json!({"symbol": "termlnpe.2", "at": [0, 0], "device": coil}),
+            json!({"symbol": "terminal_block_lnpe.2", "at": [0, 0], "device": coil}),
             "is not a terminal strip. Name a strip (-X01), or leave it out for a new one.",
         ),
         (json!({"symbol": "di", "at": [0, 0], "device": coil, "tag": "-A9"}), "`tag` is for a new card; `device` joins an existing one"),
@@ -2038,10 +2038,10 @@ fn the_typed_device_commands_still_work() {
     let read = h.run("tagsettings", json!({})).unwrap_or_else(|e| json!(e));
     assert_eq!(read["changed"], json!(false), "{read}");
     let del = h.run("devicedelete", json!({"component": a})).unwrap_or_else(|e| json!(e));
-    assert_eq!(del, json!({"deleted": true, "message": "Deleted -K01."}), "{del}");
+    assert_eq!(del, json!({"message": "Deleted -K01."}), "{del}");
     let b = crate::common::place(&mut h, "coil", (200.0, 100.0))["component"].clone();
     let gone = h.run("ecaddelete", json!({"component": b})).unwrap_or_else(|e| json!(e));
-    assert_eq!(gone, json!({"deleted": true}), "{gone}");
+    assert_eq!(gone, json!({"how": "deleted"}), "{gone}");
 }
 
 /// `setdefault` of a symbol's family entry (brief 048, FP6) keeps its rule words and still writes.

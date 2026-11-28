@@ -1,6 +1,11 @@
-//! Reading the numbers a rating rests on. Every input is hostile: a
-//! parser reads at most [`MAX_CHARS`] characters (the device rating [`MAX_RATING_CHARS`]), never
-//! indexes, and returns `None` for anything not finite or out of range.
+//! Reading the numbers a rating rests on, and the one grammar every rating reader shares: the
+//! pieces of a text ([`pieces`]), the tokens they make ([`tokens`]: a piece runs on to the token
+//! before it or reads alone), one value per field ([`once`]) and its range ([`within`]). The
+//! marker words (`cos φ`, `eff`, `curve`) are the model's (`ecad_model::objects::devices::marks`),
+//! read here and stripped by a field edited on its own alike.
+//!
+//! Every input is hostile: a parser reads at most [`MAX_CHARS`] characters (the device rating
+//! [`MAX_RATING_CHARS`]), never indexes, and returns `None` for anything not finite or out of range.
 
 /// Most characters a value parser reads.
 pub(crate) const MAX_CHARS: usize = 32;
@@ -14,6 +19,54 @@ pub const MAX_AMPS: f64 = 6300.0;
 fn bounded(text: &str, max: usize) -> Option<&str> {
     let t = text.trim();
     (t.chars().nth(max).is_none()).then_some(t)
+}
+
+/// A value a rating text gives twice: the second is refused (`it gives two powers`).
+#[derive(Debug)]
+pub(crate) struct Twice(pub(crate) String);
+
+/// Put `v` in `slot`, refusing a second value of the same field (`what`, plural: `powers`).
+pub(crate) fn once<T>(slot: &mut Option<T>, v: T, what: &str) -> Result<(), Twice> {
+    if slot.is_some() {
+        return Err(Twice(format!("it gives two {what}")));
+    }
+    *slot = Some(v);
+    Ok(())
+}
+
+/// A value outside its range: what it must be, in words.
+#[derive(Debug)]
+pub(crate) struct OutOfRange(pub(crate) String);
+
+/// `x` when it is finite, more than 0 and at most `max`; else what it must be (`what`, then `unit`
+/// after the bound when there is one: `a rated power is more than 0 and at most 1000000 W`).
+pub(crate) fn within(x: f64, max: f64, what: &str, unit: &str) -> Result<f64, OutOfRange> {
+    if x.is_finite() && x > 0.0 && x <= max {
+        return Ok(x);
+    }
+    let unit = if unit.is_empty() { String::new() } else { format!(" {unit}") };
+    Err(OutOfRange(format!("{what} is more than 0 and at most {max}{unit}")))
+}
+
+/// The tokens of a rating's `pieces`, read the same way by every reader: a piece either finishes
+/// the token before it (`run_on(last, piece)` gives what replaces that token: a unit after a bare
+/// number, the second word of a marker) or reads on its own (`piece`). `None` when a piece reads
+/// as nothing: the text is no rating.
+pub(crate) fn tokens<T: Copy>(
+    pieces: Vec<String>, run_on: impl Fn(T, &str) -> Option<Vec<T>>, piece: impl Fn(&str) -> Option<Vec<T>>,
+) -> Option<Vec<T>> {
+    let mut out: Vec<T> = Vec::new();
+    for p in pieces {
+        if let Some(last) = out.last().copied()
+            && let Some(ts) = run_on(last, &p)
+        {
+            out.pop();
+            out.extend(ts);
+            continue;
+        }
+        out.extend(piece(&p)?);
+    }
+    Some(out)
 }
 
 /// A plain decimal number: digits with one `.` or `,` (`3,2` is 3.2), an optional leading `-`.

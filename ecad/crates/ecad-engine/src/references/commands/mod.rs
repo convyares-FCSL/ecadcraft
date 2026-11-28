@@ -1,4 +1,4 @@
 //! This feature's commands.
 
-pub(crate) mod cables;
-pub(crate) mod devices;
+pub mod cables;
+pub mod devices;

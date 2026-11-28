@@ -503,7 +503,7 @@ fn many_wires(h: &mut H, n: usize) {
 fn wires_at(h: &mut H, xs: &[f64]) {
     h.cfg(|p| {
         let page = p.ledger.document().page_order()[0];
-        let style = Style { layer: p.default_layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+        let style = Style { layer: p.default_layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
         let (ops, _) = crate::common::wired_lines(&mut p.ids, page, style, xs.len(), |i| {
             let x = xs.get(i).copied().unwrap_or_default();
             (Pt::new(x, -1.0), Pt::new(x, 1.0))

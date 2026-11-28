@@ -25,13 +25,12 @@ pub static WIRE_JOIN: Entry = Entry {
 };
 
 /// The label rule words, as registered.
-const LABEL_RULES: &[&str] = &[ecad_model::connectivity::wiring::LABEL_RULE_NET, ecad_model::connectivity::wiring::LABEL_RULE_EACH];
+const LABEL_RULES: &[&str] = <ecad_model::connectivity::wiring::LabelRule as ecad_model::Word>::WORDS;
 
 /// The label rule the project chose in `settings.wiring`, as a registered word; `None` when it
 /// chose none, so it resolves as the built-in.
 fn label_rule_setting(s: &ecad_model::ProjectSettings) -> Option<Value<'_>> {
-    let r = s.wiring.label_rule.as_deref()?.trim();
-    LABEL_RULES.iter().find(|w| w.eq_ignore_ascii_case(r)).map(|w| Value::Choice(w))
+    s.wiring.label_rule.map(|r| Value::Choice(ecad_model::Word::word(r)))
 }
 
 /// `wiring.label_rule`: which wires get a label, `net` (one per net per page) or `each` (design

@@ -25,7 +25,7 @@ fn ledger() -> Ledger {
         "setup",
         vec![
             Op::AddPage { id: PageId(1), page: Page::titled("1").unwrap(), index: 0 },
-            Op::AddLayer { id: LayerId(2), layer: Layer { name: "0".into() } },
+            Op::AddLayer { id: LayerId(2), layer: Layer { name: "0".parse().unwrap() } },
             Op::CreateDevice { id: c, device: Device::default() },
             Op::AddConnectionPoint {
                 id: ConnectionPointId(4),
@@ -137,7 +137,7 @@ fn a_failed_revert_on_a_damaged_file_opens_at_the_last_good_transaction() {
     let mut bad = log.get(1).cloned().unwrap();
     bad.seq = 3;
     bad.ops = vec![
-        Op::AddLayer { id: LayerId(50), layer: Layer { name: "x".into() } },
+        Op::AddLayer { id: LayerId(50), layer: Layer { name: "x".parse().unwrap() } },
         Op::RemoveConnectionPoint {
             id: ConnectionPointId(5),
             connection_point: ConnectionPoint {
@@ -251,7 +251,7 @@ fn with_applied_reports_a_rollback_it_could_not_repair_at_once() {
     let mut l = ledger();
     let mut unreplayable = l.log.first().cloned().unwrap();
     unreplayable.seq = 2;
-    unreplayable.ops = vec![Op::RemoveLayer { id: LayerId(99), layer: Layer { name: "gone".into() } }];
+    unreplayable.ops = vec![Op::RemoveLayer { id: LayerId(99), layer: Layer { name: "gone".parse().unwrap() } }];
     l.log.push(unreplayable);
     hooks::FAIL_REVERT.with(|c| c.set(true));
     let r = catch_unwind(AssertUnwindSafe(|| l.with_applied(&three_ops(), |_| ())));
@@ -292,14 +292,15 @@ fn verify_mode_can_check_every_nth_commit() {
     crate::dev::set_verify_every(2);
     let checked: Vec<bool> = (0..4u128)
         .map(|i| {
-            l.commit(Author::User, "layer", vec![Op::AddLayer { id: LayerId(100 + i), layer: Layer { name: format!("L{i}") } }]).unwrap();
+            l.commit(Author::User, "layer", vec![Op::AddLayer { id: LayerId(100 + i), layer: Layer { name: format!("L{i}").parse().unwrap() } }])
+                .unwrap();
             crate::dev::verifying(false)
         })
         .collect();
     assert_eq!(checked.iter().filter(|c| **c).count(), 2, "{checked:?}");
     assert_ne!(checked[0], checked[1], "{checked:?}");
     crate::dev::set_verify_every(1);
-    l.commit(Author::User, "layer", vec![Op::AddLayer { id: LayerId(200), layer: Layer { name: "L".into() } }]).unwrap();
+    l.commit(Author::User, "layer", vec![Op::AddLayer { id: LayerId(200), layer: Layer { name: "L".parse().unwrap() } }]).unwrap();
     assert!(crate::dev::verifying(false), "every commit again");
     assert!(crate::dev::verifying(true), "a ledger in verify mode of its own always checks");
 }

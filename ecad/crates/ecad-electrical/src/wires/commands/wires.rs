@@ -13,7 +13,7 @@ use ecad_model::{
     RouteId, Style, StyleRef, Wire, WireId,
 };
 
-use super::nets::{CategoryName, LabelRuleWord, NetPage, NetPoint, NetReply, PotentialSetting, WiresettingsReply};
+use super::nets::{CategoryName, NetPage, NetPoint, NetReply, PotentialSetting, WiresettingsReply};
 use crate::error::{CmdError, msg};
 use crate::wires;
 
@@ -346,7 +346,7 @@ pub(crate) fn wirenumber(
     };
     let v = v.to_string();
     let conn = doc.connectivity();
-    let exempt = doc.settings().wiring.potentials.iter().any(|x| !x.numbered && x.prefix == v);
+    let exempt = doc.settings().wiring.potentials.iter().any(|x| !x.numbered && x.prefix.as_deref() == Some(v.as_str()));
     let others: Vec<NetKey> = if exempt { Vec::new() } else { conn.nets_numbered(&v).map(|(n, _)| n).filter(|n| *n != id).collect() };
     let Some(other_id) = others.first().copied() else {
         let ops = wiring::write_ops(doc, &net, &v, true);
@@ -534,7 +534,7 @@ pub(crate) struct WireSettingsChange {
     pub digits: Option<u64>,
     pub colour_style: Option<ColourWords>,
     pub label_height: Option<f64>,
-    pub label_rule: Option<String>,
+    pub label_rule: Option<wiring::LabelRule>,
     pub label_min_length: Option<f64>,
     /// What one wire number counts.
     pub number_by: Option<wiring::NumberBy>,
@@ -565,8 +565,8 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
             Some(Some(hv).filter(|x| wiring::LABEL_HEIGHTS.contains(x)).ok_or(CmdError::input("`label_height` must be 0.5 to 10 (millimetres)"))?);
     }
     // The label rule and the shortest labelled wire.
-    if let Some(r) = &change.label_rule {
-        w.label_rule = Some(r.clone());
+    if let Some(r) = change.label_rule {
+        w.label_rule = Some(r);
     }
     if let Some(lv) = change.label_min_length {
         w.label_min_length =
@@ -576,7 +576,7 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
         w.number_by = b;
     }
     if let Some(u) = &change.unclassified_prefix {
-        w.unclassified_prefix = wiring::valid_text("prefix", Some(u)).map_err(|e| CmdError::refused(e.to_string()))?.unwrap_or_default();
+        w.unclassified_prefix = wiring::valid_value("prefix", Some(u)).map_err(|e| CmdError::refused(e.to_string()))?;
     }
     if let Some(table) = &change.potentials {
         if table.len() > MAX_POTENTIALS {
@@ -589,7 +589,7 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
             if r.colours {
                 return Err(CmdError::refused(msg::CATEGORY_COLOURS));
             }
-            let name = wiring::valid_text("potential", Some(r.name.trim()))
+            let name = wiring::valid_value("potential", Some(r.name.trim()))
                 .map_err(|e| CmdError::refused(e.to_string()))?
                 .ok_or(CmdError::input("every potential needs a `name`"))?;
             if !names.insert(name.to_uppercase()) {
@@ -600,7 +600,7 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
             }
             rows.push(wiring::PotentialDef {
                 supply: r.supply,
-                prefix: wiring::valid_text("prefix", Some(r.prefix.trim())).map_err(|e| CmdError::refused(e.to_string()))?.unwrap_or_default(),
+                prefix: wiring::valid_value("prefix", Some(r.prefix.trim())).map_err(|e| CmdError::refused(e.to_string()))?,
                 numbered: r.numbered.unwrap_or(true),
                 name,
             });
@@ -718,7 +718,7 @@ pub(crate) fn setprop_rule(_doc: &Document, object: ObjectRef, key: &str, _value
 /// The project's wiring settings as `wiresettings` shows them (the label rule as resolved).
 pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Registry) -> WiresettingsReply {
     let w = &doc.settings().wiring;
-    let label_rule = if wires::label_rule::label_rule_word(doc) == wiring::LABEL_RULE_EACH { LabelRuleWord::Each } else { LabelRuleWord::Net };
+    let label_rule = wires::label_rule::label_rule_word(doc).parse().unwrap_or_default();
     WiresettingsReply {
         scheme: w.scheme.into(),
         colour_style: w.colour_style(),

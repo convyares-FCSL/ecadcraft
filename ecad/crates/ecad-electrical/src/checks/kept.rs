@@ -212,7 +212,7 @@ impl Checks {
         // An unnumbered potential's shared number (`PE`) is never a shared-number error, so the
         // other nets carrying it have nothing to re-check (otherwise every PE edit would re-check
         // every PE net in the project).
-        let exempt = |n: &str| doc.settings().wiring.potentials.iter().any(|p| !p.numbered && p.prefix == n);
+        let exempt = |n: &str| doc.settings().wiring.potentials.iter().any(|p| !p.numbered && p.prefix.as_deref() == Some(n));
         for n in numbers.iter().filter(|n| !exempt(n)) {
             nets.extend(conn.nets_numbered(n).map(|(id, _)| id));
         }

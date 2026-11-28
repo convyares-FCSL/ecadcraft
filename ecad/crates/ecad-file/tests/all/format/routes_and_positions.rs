@@ -97,7 +97,7 @@ fn accepts_comes_back_and_a_hostile_count_is_a_read_error() {
     let (d, t): (DeviceId, ConnectionPointId) = (f.ids.fresh(), f.ids.fresh());
     let bar = ConnectionPoint {
         owner: d.into(),
-        label: Some("PE".into()),
+        label: Some("PE".parse().unwrap()),
         key: Some("PE".parse().unwrap()),
         accepts: Accepts::new(12).unwrap(),
         protective_earth: false,

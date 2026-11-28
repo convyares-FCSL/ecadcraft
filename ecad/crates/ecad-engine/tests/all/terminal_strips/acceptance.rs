@@ -203,7 +203,7 @@ fn undo_and_redo_of_every_strip_write_are_exact() {
 
 fn labels(h: &mut H, terms: &[ConnectionPointId]) -> Vec<String> {
     let d = h.doc();
-    terms.iter().map(|x| d.connection_points()[x].label.clone().unwrap_or_default()).collect()
+    terms.iter().map(|x| d.connection_points()[x].label.as_ref().map(ToString::to_string).unwrap_or_default()).collect()
 }
 
 /// AC 3 with 026's tag rules: a fixed strip tag stays and its terminals are still renumbered; a

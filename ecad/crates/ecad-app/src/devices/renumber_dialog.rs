@@ -8,14 +8,14 @@
 //! commits; a refused Apply asks for it again. Words are short: `Dev`,
 //! `Cbl`, `Wire`, `Sel`, `Prov`, `At`, row marks `→ F = –`.
 
-use ecad_electrical::numbering::commands::{Preview, RowChange};
+use ecad_electrical::commands::input::Said;
+use ecad_electrical::numbering::commands::{FinaliseParams, Preview, RenumberKind, RenumberParams, RowChange, ScopeParam, ScopePick};
 use ecad_model::naming::numbering::Kind as RowKind;
 use ecad_widgets::control::{self, Decor, Select, TextEntry};
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Checkbox, Kind, Radio, Segmented, Tone};
 use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, RichText};
-use serde_json::{Value, json};
 
 /// The dialog's window id.
 pub(crate) const DIALOG_ID: &str = "ecad.renumber.dialog";
@@ -34,13 +34,13 @@ pub enum What {
 }
 
 impl What {
-    fn word(self) -> &'static str {
+    fn kind(self) -> RenumberKind {
         match self {
-            What::Devices => "devices",
-            What::Cables => "cables",
-            What::Wires => "wires",
-            What::TerminalBlocks => "terminal_blocks",
-            What::All => "all",
+            What::Devices => RenumberKind::Devices,
+            What::Cables => RenumberKind::Cables,
+            What::Wires => RenumberKind::Wires,
+            What::TerminalBlocks => RenumberKind::TerminalBlocks,
+            What::All => RenumberKind::All,
         }
     }
 }
@@ -55,13 +55,22 @@ pub enum Which {
     Provisional,
 }
 
+/// The command a preview or an Apply runs.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Ask {
+    /// `renumber`.
+    Renumber(RenumberParams),
+    /// `finalise`.
+    Finalise(FinaliseParams),
+}
+
 /// What the dialog asks the app to do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Out {
-    /// Ask for the preview with these parameters (`renumber` or `finalise` with `preview`).
-    Preview(&'static str, Value),
-    /// Apply with these parameters.
-    Apply(&'static str, Value),
+    /// Ask for the preview (`renumber` or `finalise` with `preview`).
+    Preview(Ask),
+    /// Apply.
+    Apply(Ask),
     /// Show this row's anchor (page, point); the dialog stays open.
     Goto(ecad_model::PageId, [f64; 2]),
     /// Close without writing.
@@ -141,41 +150,46 @@ impl RenumberDialog {
     ///
     /// # Errors
     /// Start or digits are not whole numbers in range.
-    pub fn params(&self, preview: bool) -> Result<(&'static str, Value), String> {
-        let mut v = json!({});
-        if preview {
-            v["preview"] = json!(true);
-        } else if self.preview != Preview::default() {
-            v["based_on"] = json!(self.preview.change_count);
-        }
+    pub fn params(&self, preview: bool) -> Result<Ask, String> {
+        let based_on = (!preview && self.preview != Preview::default()).then_some(self.preview.change_count);
+        let preview = preview.then_some(true);
         if self.finalise {
-            return Ok(("finalise", v));
+            return Ok(Ask::Finalise(FinaliseParams { preview, based_on }));
         }
-        v["kind"] = json!(self.what.word());
-        v["scope"] = match self.which {
-            Which::All => json!("all"),
-            Which::Provisional => json!("provisional"),
+        let word = |w: &str| Some(ScopeParam::Word(w.into()));
+        let pick = |p: ScopePick| Some(ScopeParam::Pick(p));
+        let mut objects = None;
+        let scope = match self.which {
+            Which::All => word("all"),
+            Which::Provisional => word("provisional"),
             Which::Selection => {
-                v["objects"] = json!(self.selection);
-                json!("selection")
+                objects = Some(Some(self.selection.clone()));
+                word("selection")
             }
-            Which::Prefix => json!({"prefix": self.prefix}),
-            Which::Folder => json!({"folder": self.folders.get(self.folder).map(|f| f.0.hex()).unwrap_or_default()}),
+            Which::Prefix => pick(ScopePick { prefix: Some(Some(self.prefix.clone())), ..ScopePick::default() }),
+            Which::Folder => pick(ScopePick { folder: Some(self.folders.get(self.folder).map(|f| f.0)), ..ScopePick::default() }),
         };
-        if self.which != Which::Provisional || self.start.trim() != "next" {
-            let s = ecad_electrical::fields::renumber_start(&self.start).map_err(|e: ecad_electrical::fields::InputError| e.to_string())?;
-            v["start"] = json!(s);
-        }
-        let d = ecad_electrical::fields::renumber_digits(&self.digits).map_err(|e| e.to_string())?;
-        v["digits"] = json!(d);
-        if self.new_tags {
-            v["digits_for_new"] = json!(true);
-        }
-        Ok(("renumber", v))
+        let start = if self.which != Which::Provisional || self.start.trim() != "next" {
+            Some(ecad_electrical::fields::renumber_start(&self.start).map_err(|e: ecad_electrical::fields::InputError| e.to_string())?)
+        } else {
+            None
+        };
+        let digits = ecad_electrical::fields::renumber_digits(&self.digits).map_err(|e| e.to_string())?;
+        Ok(Ask::Renumber(RenumberParams {
+            kind: Some(Said(self.what.kind())),
+            scope,
+            objects,
+            start,
+            digits: Some(u64::from(digits)),
+            digits_for_new: self.new_tags.then_some(true),
+            preview,
+            based_on,
+            ..RenumberParams::default()
+        }))
     }
 
     fn ask(&self) -> Option<Out> {
-        self.params(true).ok().map(|(c, v)| Out::Preview(c, v))
+        self.params(true).ok().map(Out::Preview)
     }
 
     /// The dialog.
@@ -195,8 +209,8 @@ impl RenumberDialog {
             },
         );
         let (apply, cancel) = shown.footer;
-        if apply && let Ok((c, v)) = self.params(false) {
-            return Some(Out::Apply(c, v));
+        if apply && let Ok(a) = self.params(false) {
+            return Some(Out::Apply(a));
         }
         if cancel || shown.closed {
             return Some(Out::Cancel);

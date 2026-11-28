@@ -232,17 +232,17 @@ pub(super) static FIELDS: &[RatingField] = &[
         Plate,
         Amps,
         show |a: Amps| format!("AC-3 {a}"),
-        after ["ac-3"],
+        after super::marks::AC3,
         DeviceType::Switching(s) => s.ac3_current
     ),
-    rating_field!("ac3_power", "AC-3 power", Plate, Watts, show motor_power, after [], DeviceType::Switching(s) => s.ac3_power),
+    rating_field!("ac3_power", "AC-3 power", Plate, Watts, show motor_power, after &[], DeviceType::Switching(s) => s.ac3_power),
     rating_field!(
         "operational_voltage",
         "Operational voltage",
         Plate,
         Volts,
         show |v: Volts| format!("Ue {v}"),
-        after ["ue"],
+        after super::marks::OPERATIONAL_VOLTAGE,
         DeviceType::Switching(s) => s.operational_voltage
     ),
     rating_field!(
@@ -251,7 +251,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         Plate,
         Amps,
         show |a: Amps| format!("Ith {a}"),
-        after ["ith"],
+        after super::marks::THERMAL_CURRENT,
         DeviceType::Switching(s) => s.thermal_current
     ),
     rating_field!(
@@ -260,7 +260,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         Plate,
         Volts,
         show |v: Volts| format!("Ui {v}"),
-        after ["ui"],
+        after super::marks::INSULATION_VOLTAGE,
         DeviceType::Switching(s) => s.insulation_voltage
     ),
 ];

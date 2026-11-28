@@ -374,11 +374,11 @@ fn wiring_settings_and_bridges_survive_chunks() {
     after.wiring.colour_style = Some(ecad_model::geometry::colour::ColourWords::Code3);
     after.wiring.label_height = Some(2.5);
     // Brief 032 (FP-W1).
-    after.wiring.label_rule = Some(ecad_model::connectivity::wiring::LABEL_RULE_EACH.into());
+    after.wiring.label_rule = Some(ecad_model::connectivity::wiring::LabelRule::Each);
     after.wiring.label_min_length = Some(10.0);
     let def: DefinitionId = f.ids.fresh();
     let mut bridged = coil(2.0);
-    bridged.name = "Bridged".into();
+    bridged.name = "Bridged".parse().unwrap();
     bridged.bridges = vec![vec!["A1".parse().unwrap(), "A2".parse().unwrap()]];
     let edits = [
         ("Wiring", vec![Op::SetProjectSettings { before, after: after.clone() }]),

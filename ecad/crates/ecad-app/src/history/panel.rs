@@ -380,7 +380,7 @@ impl HistoryPanel {
             .iter()
             .map(|t| StepRow {
                 seq: t.seq,
-                label: t.label.clone(),
+                label: t.label.to_string(),
                 author: author_text(&t.author),
                 time: history::short_time(t.time_ms, today),
                 agent: match &t.author {

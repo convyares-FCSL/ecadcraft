@@ -190,7 +190,7 @@ pub fn description(doc: &Document, c: DeviceId) -> String {
         return d.to_string();
     }
     doc.representations_of(Subject::Device(c))
-        .find_map(|(_, r)| rep_definition(doc, r).map(|(d, _)| d.name.clone()))
+        .find_map(|(_, r)| rep_definition(doc, r).map(|(d, _)| d.name.to_string()))
         .unwrap_or_else(|| "no description".into())
 }
 

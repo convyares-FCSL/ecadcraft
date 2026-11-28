@@ -581,7 +581,7 @@ fn the_prompt_names_the_default_connection_point_name_that_is_used() {
     let pg = h.first_page();
     let d = h.doc();
     let t = connection_point_at(&d, pg, 0.0, 10.0);
-    let label = d.connection_points()[&t].label.clone().unwrap_or_default();
+    let label = d.connection_points()[&t].label.as_ref().map(ToString::to_string).unwrap_or_default();
     assert_eq!(label, "2", "smallest unused number on that component");
     assert_eq!(
         shown,

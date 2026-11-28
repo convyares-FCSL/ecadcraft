@@ -438,7 +438,7 @@ fn hostile_text_comes_back_as_plain_json_strings() {
         X,
         vec![
             Op::AddPage { id: p1, page: Page::titled(X).unwrap(), index: 0 },
-            Op::AddLayer { id: layer, layer: Layer { name: X.into() } },
+            Op::AddLayer { id: layer, layer: Layer { name: X.parse().unwrap() } },
             Op::CreateDevice {
                 id: k,
                 device: Device { properties: props(&[("note", X)]), ..Device::default() }
@@ -448,7 +448,7 @@ fn hostile_text_comes_back_as_plain_json_strings() {
                 id: a,
                 connection_point: ConnectionPoint {
                     owner: k.into(),
-                    label: Some(X.into()),
+                    label: Some(X.parse().unwrap()),
                     key: None,
                     accepts: Default::default(),
                     protective_earth: false,
@@ -458,7 +458,7 @@ fn hostile_text_comes_back_as_plain_json_strings() {
                 id: b,
                 connection_point: ConnectionPoint {
                     owner: k.into(),
-                    label: Some("2".into()),
+                    label: Some("2".parse().unwrap()),
                     key: None,
                     accepts: Default::default(),
                     protective_earth: false,
