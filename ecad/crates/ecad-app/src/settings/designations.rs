@@ -11,13 +11,16 @@
 //! on a function or location value, or a component or page made or deleted. Every other commit
 //! leaves it as it is.
 
+use ecad_electrical::locations::commands::designations::{
+    AddParams, DesignationRow, Designationadd, Designationedit, Designationmerge, Designationremove, DesignationsReply, EditParams, MergeParams,
+    RemoveParams,
+};
 use ecad_electrical::locations::designations::Aspect;
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
 use ecad_widgets::control;
 use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui;
-use serde_json::{Value, json};
 
 use crate::shell::app::App;
 
@@ -32,7 +35,7 @@ pub(crate) const FOOT: &str = "Changes here apply at once; undo with u.";
 #[derive(Clone, Default)]
 struct Kept {
     seen: usize,
-    rows: Value,
+    rows: DesignationsReply,
 }
 
 fn kept_id() -> egui::Id {
@@ -40,9 +43,9 @@ fn kept_id() -> egui::Id {
 }
 
 /// The rows to show: the kept ones, read again only when a commit could have changed them.
-pub fn rows(t: &mut App, ctx: &egui::Context) -> Value {
+pub fn rows(t: &mut App, ctx: &egui::Context) -> DesignationsReply {
     let kept: Option<Kept> = ctx.data(|d| d.get_temp(kept_id()));
-    let Some(p) = t.project.clone() else { return Value::Null };
+    let Some(p) = t.project.clone() else { return DesignationsReply::default() };
     let seen = kept.as_ref().map(|k| k.seen);
     let fresh = p
         .configure(&mut t.cad.session, |p| {
@@ -67,18 +70,27 @@ pub fn rows(t: &mut App, ctx: &egui::Context) -> Value {
 /// What a click asks for: a command line run after the card is drawn.
 pub type Ask = Option<String>;
 
-fn line(cmd: &str, params: Value) -> Ask {
-    Some(format!("{cmd} {params}"))
+/// Command `C` with `params`, as a command line.
+fn line<C: ecad_electrical::commands::run::Request>(params: &C::Params) -> Ask {
+    ecad_engine::commands::line::<C>(params).ok()
+}
+
+/// A `designationedit` of entry `key`.
+fn edit(a: Aspect, key: &str) -> EditParams {
+    EditParams { aspect: a, key: Some(key.to_string()), code: None, to: None, new_code: None, description: None }
+}
+
+/// A `designationmerge` of `from` into `into` (keys or codes).
+fn merge(a: Aspect, from: &str, into: &str) -> Ask {
+    line::<Designationmerge>(&MergeParams { aspect: a, from: from.to_string(), into: into.to_string() })
 }
 
 /// The card's body (inside the Project info card frame): both lists, `ro` read-only.
-pub fn body(ui: &mut egui::Ui, rows: &Value, ro: bool) -> Ask {
+pub fn body(ui: &mut egui::Ui, rows: &DesignationsReply, ro: bool) -> Ask {
     let mut ask = None;
     ui.scope(|ui| {
         for a in Aspect::ALL {
-            let list = &rows[a.plural()]["entries"];
-            let entries = list.as_array().cloned().unwrap_or_default();
-            if let Some(x) = aspect(ui, a, &entries, ro) {
+            if let Some(x) = aspect(ui, a, rows.entries(a), ro) {
                 ask = Some(x);
             }
             ui.add_space(space::M);
@@ -102,10 +114,10 @@ fn small(ui: &egui::Ui, text: &str, faint: bool) -> egui::RichText {
 }
 
 /// One aspect's list.
-fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[Value], ro: bool) -> Ask {
+fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[DesignationRow], ro: bool) -> Ask {
     let mut ask = None;
     let letter = a.letter();
-    let unused = entries.iter().filter(|e| e["unused"] == json!(true)).count();
+    let unused = entries.iter().filter(|e| e.unused).count();
     let adding_id = egui::Id::unique(("settings.designations.adding", letter));
     let title = match a {
         Aspect::Function => "Functions, =",
@@ -124,7 +136,7 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[Value], ro: bool) -> Ask {
                 let r = ui.add_enabled(!ro, ecad_widgets::prim::Button::new(&label).small());
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !ro, format!("ecad.designation.{letter}.remove_unused")));
                 if r.clicked() {
-                    ask = line("designationremove", json!({"aspect": a.word(), "unused": true}));
+                    ask = line::<Designationremove>(&RemoveParams { aspect: Some(a), unused: Some(true), ..RemoveParams::default() });
                 }
             }
         });
@@ -143,7 +155,7 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[Value], ro: bool) -> Ask {
             }
             ui.end_row();
         }
-        let codes: Vec<String> = entries.iter().filter_map(|e| e["code"].as_str().map(str::to_string)).collect();
+        let codes: Vec<String> = entries.iter().map(|e| e.code.clone()).collect();
         for e in entries {
             if let Some(x) = entry_row(ui, a, e, &codes, entries, ro) {
                 ask = Some(x);
@@ -158,7 +170,7 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[Value], ro: bool) -> Ask {
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 ui.data_mut(|d| d.remove::<String>(adding_id));
             } else if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !buf.trim().is_empty() {
-                ask = line("designationadd", json!({"aspect": a.word(), "code": buf.trim()}));
+                ask = line::<Designationadd>(&AddParams { aspect: a, code: buf.trim().to_string(), description: None });
                 ui.data_mut(|d| d.remove::<String>(adding_id));
             } else {
                 ui.data_mut(|d| d.insert_temp(adding_id, buf));
@@ -171,13 +183,13 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[Value], ro: bool) -> Ask {
 
 /// One entry's row: code and description cells (a rename and a description commit on Enter or on
 /// leaving the cell), the count, the default marker and the row's actions.
-fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &Value, codes: &[String], entries: &[Value], ro: bool) -> Ask {
+fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &DesignationRow, codes: &[String], entries: &[DesignationRow], ro: bool) -> Ask {
     let mut ask = None;
-    let key = e["key"].as_str().unwrap_or_default().to_string();
-    let code = e["code"].as_str().unwrap_or_default().to_string();
+    let key = e.key.clone();
+    let code = e.code.clone();
     let base = format!("ecad.designation.{}.{code}", a.letter());
-    let unused = e["unused"] == json!(true);
-    let uses = e["uses"].as_str().unwrap_or("nothing").to_string();
+    let unused = e.unused;
+    let uses = e.uses.clone();
     // Code: a rename. A code another entry has is refused in the cell, with Merge offered.
     let code_id = egui::Id::unique((&base, "code"));
     let mut buf = ui.data(|d| d.get_temp::<String>(code_id)).unwrap_or_else(|| code.clone());
@@ -201,7 +213,7 @@ fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &Value, codes: &[String], entries:
             } else if r.lost_focus() {
                 ui.data_mut(|d| d.remove::<String>(code_id));
                 if clash.is_none() && !typed.is_empty() && typed != code {
-                    ask = line("designationedit", json!({"aspect": a.word(), "key": key, "code": typed}));
+                    ask = line::<Designationedit>(&EditParams { code: Some(typed.clone()), ..edit(a, &key) });
                 }
             }
             r
@@ -211,12 +223,12 @@ fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &Value, codes: &[String], entries:
         && !ro
         && ui.add(prim::Button::new(&format!("Merge into {other}")).small()).clicked()
     {
-        ask = line("designationmerge", json!({"aspect": a.word(), "from": key, "into": other}));
+        ask = merge(a, &key, other);
         ui.data_mut(|d| d.remove::<String>(code_id));
     }
     let _ = cell;
     // Description.
-    let desc = e["description"].as_str().unwrap_or_default().to_string();
+    let desc = e.description.clone().unwrap_or_default();
     let desc_id = egui::Id::unique((&base, "description"));
     let mut dbuf = ui.data(|d| d.get_temp::<String>(desc_id)).unwrap_or_else(|| desc.clone());
     let desc_name = format!("{base}.description");
@@ -226,18 +238,18 @@ fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &Value, codes: &[String], entries:
     } else if r.lost_focus() {
         ui.data_mut(|d| d.remove::<String>(desc_id));
         if dbuf.trim() != desc {
-            let v = if dbuf.trim().is_empty() { Value::Null } else { json!(dbuf.trim()) };
-            ask = line("designationedit", json!({"aspect": a.word(), "key": key, "description": v}));
+            let description = Some(Some(dbuf.trim().to_string()).filter(|d| !d.is_empty()));
+            ask = line::<Designationedit>(&EditParams { description, ..edit(a, &key) });
         }
     }
     // Count, default marker and the row's actions.
     ui.horizontal(|ui| {
-        let n = e["devices"].as_u64().unwrap_or(0);
+        let n = e.devices;
         let shown = n.to_string();
         let hint = if unused { "unused" } else { "" };
         let d = control::Decor { hint, ..control::Decor::default() };
         let _ = control::read_text(ui, &shown, d, &format!("{base}.count")).on_hover_text(uses.as_str());
-        if e["default"] == json!(true) {
+        if e.default {
             let r = prim::pill(ui, "\u{25cf} default", Tone::Neutral).on_hover_text("The project default");
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{base}.default")));
         }
@@ -247,7 +259,7 @@ fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &Value, codes: &[String], entries:
         return ask;
     }
     ui.menu_button(egui::RichText::new("\u{22ef}").color(ecad_widgets::color(ecad_widgets::SHELL.text_2)), |ui| {
-        if e["default"] != json!(true) && ui.button("Make default").clicked() {
+        if !e.default && ui.button("Make default").clicked() {
             let mut p = ProjectpropsParams::default();
             p.set_field(a.word(), Some(code.to_string()));
             ask = ecad_engine::commands::line::<Projectprops>(&p).ok();
@@ -256,12 +268,12 @@ fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &Value, codes: &[String], entries:
         ui.add_enabled(false, egui::Button::new("Show devices")).on_disabled_hover_text("Not available yet");
         ui.menu_button("Merge into\u{2026}", |ui| {
             ui.label(small(ui, &format!("Moves {uses} from {code}, then removes {code}."), true));
-            for other in entries.iter().filter(|o| o["key"] != e["key"]) {
-                let oc = other["code"].as_str().unwrap_or_default();
-                let od = other["description"].as_str().unwrap_or_default();
+            for other in entries.iter().filter(|o| o.key != e.key) {
+                let oc = other.code.as_str();
+                let od = other.description.as_deref().unwrap_or_default();
                 let label = if od.is_empty() { oc.to_string() } else { format!("{oc}   {od}") };
                 if ui.button(label).clicked() {
-                    ask = line("designationmerge", json!({"aspect": a.word(), "from": key, "into": other["key"]}));
+                    ask = merge(a, &key, &other.key);
                     ui.close();
                 }
             }
@@ -272,7 +284,7 @@ fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &Value, codes: &[String], entries:
         let r = ui.add_enabled(unused, egui::Button::new("Remove")).on_disabled_hover_text(refusal);
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, unused, format!("{base}.remove")));
         if r.clicked() {
-            ask = line("designationremove", json!({"aspect": a.word(), "key": key}));
+            ask = line::<Designationremove>(&RemoveParams { aspect: Some(a), key: Some(key.clone()), ..RemoveParams::default() });
             ui.close();
         }
     });
