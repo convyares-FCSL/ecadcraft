@@ -6,11 +6,10 @@ use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, 
 use ecad_model::registry::styles::Layer;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Rect, Sense, Stroke, pos2, vec2};
-use serde_json::json;
 
 use crate::library::browser::{self, Browser, Listing};
 use crate::shell::bar;
-use crate::title_blocks::{Act, DxfAsk, Editor, Tool};
+use crate::title_blocks::{Act, DxfAsk, Editor, TbWrite, Tool};
 
 /// Element names.
 pub const NEW: &str = "library.tb.list.new";
@@ -242,12 +241,12 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                 ui.horizontal_wrapped(|ui| {
                     for size in ["A3", "A2", "A1", "A0"] {
                         if ui.small_button(size).clicked() {
-                            acts.push(Act::Run("titleblock".into(), json!({"new": {"from": "sheet", "sheet": size}})));
+                            acts.push(Act::Run(TbWrite::New { from: "sheet".into(), sheet: Some(size.into()) }));
                             ed.new_menu = false;
                         }
                     }
                     if ui.small_button("this project's sheet").clicked() {
-                        acts.push(Act::Run("titleblock".into(), json!({"new": {"from": "sheet"}})));
+                        acts.push(Act::Run(TbWrite::New { from: "sheet".into(), sheet: None }));
                         ed.new_menu = false;
                     }
                 });
@@ -255,7 +254,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                 ui.horizontal_wrapped(|ui| {
                     for size in ["A3", "A2", "A1", "A0"] {
                         if ui.small_button(format!("{size} ")).clicked() {
-                            acts.push(Act::Run("titleblock".into(), json!({"new": {"from": "blank", "sheet": size}})));
+                            acts.push(Act::Run(TbWrite::New { from: "blank".into(), sheet: Some(size.into()) }));
                             ed.new_menu = false;
                         }
                     }
@@ -287,7 +286,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                 });
             });
             if go {
-                acts.push(Act::Run("titleblockimport".into(), json!({"path": ask.path.trim(), "sheet": ask.sheet})));
+                acts.push(Act::Run(TbWrite::Import { path: ask.path.trim().to_string(), sheet: ask.sheet.clone() }));
             }
             if cancel || go {
                 ed.dxf = None;
@@ -364,21 +363,21 @@ fn row_menu(ui: &mut egui::Ui, r: &crate::title_blocks::Row, writable: bool, act
     ui.menu_button("Duplicate for…", |ui| {
         for size in ["A3", "A2", "A1", "A0"] {
             if ui.add_enabled(writable, egui::Button::new(size)).clicked() {
-                acts.push(Act::Run("titleblock".into(), json!({"new": {"from": r.id, "sheet": size}})));
+                acts.push(Act::Run(TbWrite::New { from: r.id.clone(), sheet: Some(size.into()) }));
                 ui.close();
             }
         }
     });
     if ui.add_enabled(writable && own && r.layer == Layer::Project, egui::Button::new("Promote to standard")).clicked() {
-        acts.push(Act::Run("promote".into(), json!({"catalogue": "frame", "id": r.id})));
+        acts.push(Act::Run(TbWrite::Promote(r.id.clone())));
         ui.close();
     }
     if ui.add_enabled(writable, egui::Button::new("Use for this project")).clicked() {
-        acts.push(Act::Run("setdefault".into(), json!({"key": "print.frame.style", "level": "project", "value": r.id})));
+        acts.push(Act::Run(TbWrite::Use(r.id.clone())));
         ui.close();
     }
     if ui.add_enabled(writable && own, egui::Button::new("Delete… (pages go back to the built-in)")).clicked() {
-        acts.push(Act::Run("deletestyle".into(), json!({"catalogue": "frame", "id": r.id, "replace_with": "sheet"})));
+        acts.push(Act::Run(TbWrite::Delete(r.id.clone())));
         ui.close();
     }
 }

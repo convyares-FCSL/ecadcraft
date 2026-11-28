@@ -6,11 +6,10 @@ use ecad_electrical::title_blocks::bind;
 use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, LineWeight, Newest, SIZES, TextDraw};
 use ecad_widgets::tokens::space;
 use eframe::egui::{self, Color32, RichText};
-use serde_json::json;
 
 use crate::title_blocks::draft::{Draft, snap};
 use crate::title_blocks::list::{Drops, PALETTE};
-use crate::title_blocks::{Act, Editor};
+use crate::title_blocks::{Act, Editor, TbWrite};
 
 /// Element names.
 pub const SOURCE: &str = "library.tb.inspector.value.source";
@@ -512,7 +511,7 @@ fn block_panel(
                 let b = ui.add_enabled(writable, egui::Button::new(size).small());
                 b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, format!("{DUPLICATE}.{}", size.to_lowercase())));
                 if b.clicked() {
-                    acts.push(Act::Run("titleblock".into(), json!({"new": {"from": d.id, "sheet": size}})));
+                    acts.push(Act::Run(TbWrite::New { from: d.id.clone(), sheet: Some(size.into()) }));
                 }
             }
         });
@@ -592,7 +591,7 @@ fn block_panel(
         if layer_word == "Project" {
             let p = ui.add_enabled(writable, egui::Button::new("Promote to standard").small());
             if p.clicked() {
-                acts.push(Act::Run("promote".into(), json!({"catalogue": "frame", "id": d.id})));
+                acts.push(Act::Run(TbWrite::Promote(d.id.clone())));
             }
         }
     });
@@ -604,13 +603,13 @@ fn block_panel(
             let b = ui.add_enabled(writable, egui::Button::new(size).small());
             b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, format!("{DUPLICATE}.{}", size.to_lowercase())));
             if b.clicked() {
-                acts.push(Act::Run("titleblock".into(), json!({"new": {"from": d.id, "sheet": size}})));
+                acts.push(Act::Run(TbWrite::New { from: d.id.clone(), sheet: Some(size.into()) }));
             }
         }
     });
     let del = ui.add_enabled(writable, egui::Button::new("Delete… (its pages go back to the built-in)").small());
     del.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, DELETE));
     if del.clicked() {
-        acts.push(Act::Run("deletestyle".into(), json!({"catalogue": "frame", "id": d.id, "replace_with": "sheet"})));
+        acts.push(Act::Run(TbWrite::Delete(d.id.clone())));
     }
 }

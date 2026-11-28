@@ -2,6 +2,7 @@
 //! and `titleblockimport` (a block and a logo) each record one transaction by
 //! `Author::Agent(<client>)`, are refused with writes off, and one undo restores the document;
 //! `titleblocks` and `titleblock {id}` read with writes off. `path` names a file: refused.
+//! `describe_command` shows the title block commands, and each one's reply reads as its type.
 
 use ecad_engine::agent::policy;
 use ecad_model::Author;
@@ -81,4 +82,36 @@ fn writes_are_refused_with_writes_off_and_the_reads_still_answer() {
     assert_eq!(r.exec("titleblocks", json!({}))["title_blocks"][0]["id"], json!("sheet"));
     assert!(r.exec("titleblock", json!({"id": "sheet", "sheet": "A2"}))["body"]["items"].is_array());
     assert_eq!(r.log(), log, "nothing recorded with writes off");
+}
+
+#[test]
+fn describe_command_shows_the_title_block_commands() {
+    crate::common::assert_described(&["titleblocks", "titleblock", "titleblockimport"]);
+}
+
+#[test]
+fn the_title_block_commands_replies_read_as_their_types() {
+    use crate::common::as_reply;
+    use ecad_drawing_style::title_blocks::commands::{TitleblockReply, TitleblocksReply};
+    use ecad_engine::title_blocks::commands::TitleblockimportReply;
+
+    let mut c = writer(WRITER_SEED + 1);
+    let made: TitleblockReply = as_reply(c.exec("titleblock", json!({"new": {"from": "sheet", "sheet": "A3"}})));
+    let TitleblockReply::New { changed: true, id, .. } = made else { panic!("{made:?}") };
+    let frame: TitleblockReply = as_reply(c.exec("titleblock", json!({"id": id})));
+    let TitleblockReply::Frame(f) = frame else { panic!("{frame:?}") };
+    assert!(!f.builtin && f.style.id == id && !f.body.items.is_empty(), "{f:?}");
+    let item = f.body.items.iter().position(|i| matches!(i, ecad_model::objects::title_block::BlockItem::Logo { .. })).unwrap();
+
+    let lines: Vec<(f64, f64, f64, f64)> = (0..10).map(|i| (f64::from(i), 0.0, f64::from(i), 5.0)).collect();
+    let logo: TitleblockimportReply = as_reply(c.exec("titleblockimport", json!({"id": id, "item": item, "dxf": dxf(&lines)})));
+    assert!(matches!(logo, TitleblockimportReply::Logo { changed: true, shapes: 10, .. }), "{logo:?}");
+    let block: TitleblockimportReply = as_reply(
+        c.exec("titleblockimport", json!({"dxf": dxf(&[(0.0, 0.0, 100.0, 0.0), (0.0, 0.0, 0.0, 30.0)]), "sheet": "A3", "name": "Imported"})),
+    );
+    assert!(matches!(&block, TitleblockimportReply::Frame { changed: true, name, .. } if name == "Imported"), "{block:?}");
+
+    let list: TitleblocksReply = as_reply(c.exec("titleblocks", json!({})));
+    assert!(list.title_blocks.iter().any(|r| r.id == id && !r.builtin), "{list:?}");
+    assert!(list.title_blocks.iter().any(|r| r.id == "sheet" && r.builtin), "{list:?}");
 }
