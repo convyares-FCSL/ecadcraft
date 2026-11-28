@@ -52,8 +52,8 @@ pub fn definition_for(doc: &Document, ids: &mut IdAllocator, s: &crate::symbols:
 /// protective earth point (a PE terminal block).
 #[allow(clippy::too_many_arguments)]
 fn terminal_block_symbol(
-    ids: &mut IdAllocator, page: PageId, style: Style, def: DefinitionId, strip: DeviceId, label: &str, at: Pt, first: bool, role: ecad_model::Role,
-    pe: bool, ops: &mut Vec<Op>,
+    ids: &mut IdAllocator, page: PageId, style: Style, def: DefinitionId, strip: DeviceId, label: &ecad_model::PointLabel, at: Pt, first: bool,
+    role: ecad_model::Role, pe: bool, ops: &mut Vec<Op>,
 ) -> ConnectionPointId {
     let (t, item, rep): (ConnectionPointId, ItemId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh());
     let key = PointKey::Def(if first { "1".to_string() } else { label.to_string() });
@@ -61,7 +61,7 @@ fn terminal_block_symbol(
         id: t,
         connection_point: ConnectionPoint {
             owner: strip.into(),
-            label: Some(label.to_string()),
+            label: Some(label.clone()),
             key: Some(key),
             accepts: Default::default(),
             protective_earth: pe,
@@ -177,7 +177,7 @@ pub(crate) fn plan_fence_typed(
     for m in crossings {
         let on = crate::wires::placing::on_route_of(doc, m.route, m.at).ok_or(CmdError::refused("A crossed wire has no route here."))?;
         if legacy {
-            let label = next.to_string();
+            let label = crate::devices::point_label(&next.to_string())?;
             let t = terminal_block_symbol(
                 ids,
                 page,
@@ -194,7 +194,7 @@ pub(crate) fn plan_fence_typed(
             first_main = false;
             let land = plan_land(doc, ids, on, t).map_err(|e| on_wire(e, m.position))?;
             ops.extend(land.ops);
-            placed.push((t, label, land.route, land.new));
+            placed.push((t, label.to_string(), land.route, land.new));
             next += 1;
             continue;
         }
@@ -230,7 +230,7 @@ pub fn level_symbol(
             id: t,
             connection_point: ConnectionPoint {
                 owner: strip.into(),
-                label: Some(position.to_string()),
+                label: Some(crate::devices::point_label(position)?),
                 key: Some(td.key.clone()),
                 accepts: td.accepts,
                 protective_earth: crate::symbols::seeds_pe(d, &td.key),

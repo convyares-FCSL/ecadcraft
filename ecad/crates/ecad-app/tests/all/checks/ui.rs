@@ -345,7 +345,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     click(&mut h, "ecad.projectprops.ok");
     assert_eq!(crate::canvas::mouse_acceptance::head(&mut h), before + 1, "one transaction");
     let d = doc(&mut h);
-    assert_eq!(d.settings().wiring.label_rule.as_deref(), Some("each"));
+    assert_eq!(d.settings().wiring.label_rule, Some(ecad_model::connectivity::wiring::LabelRule::Each));
     assert!(d.settings().wiring.label_min_length.is_some_and(|x| (x - 10.0).abs() < 1e-9));
     let _ = std::fs::remove_dir_all(&dir);
 }

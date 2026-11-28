@@ -28,7 +28,7 @@ pub(crate) fn pins(labels: &[String]) -> String {
 }
 
 fn label(doc: &Document, t: ConnectionPointId) -> String {
-    doc.connection_points().get(&t).and_then(|x| x.label.clone()).unwrap_or_else(|| "?".into())
+    doc.connection_points().get(&t).and_then(|x| x.label.as_ref().map(ToString::to_string)).unwrap_or_else(|| "?".into())
 }
 
 /// The labels a symbol shows: its connection points, in its definition's order.

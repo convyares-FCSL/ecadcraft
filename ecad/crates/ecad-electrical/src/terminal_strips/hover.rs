@@ -87,7 +87,7 @@ pub(crate) fn connection_point_hover(doc: &Document, c: DeviceId, here: Represen
         }
     }
     // Counted in positions (a three-level terminal is one).
-    let labels: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.clone()).collect();
+    let labels: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
     let drawn = labels.len();
     let tag = crate::devices::tags::tag_words(doc, c);
     lines.push(match offer_of(doc, c) {

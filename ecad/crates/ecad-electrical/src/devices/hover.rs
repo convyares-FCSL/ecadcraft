@@ -124,7 +124,7 @@ pub fn component_lines(doc: &Document, c: DeviceId) -> Vec<String> {
     let component = doc.devices().get(&c);
     let mut lines = vec![format!("Device {}", component.and_then(|x| x.tag_shown()).unwrap_or_else(|| "(no tag)".into())), format!("id {}", c.hex())];
     let connection_points: Vec<(ConnectionPointId, String)> =
-        doc.connection_points_of(c).map(|(t, x)| (t, x.label.clone().unwrap_or_else(|| "(no label)".into()))).collect();
+        doc.connection_points_of(c).map(|(t, x)| (t, x.label.as_ref().map(ToString::to_string).unwrap_or_else(|| "(no label)".into()))).collect();
     lines.push(format!("Connection points: {}", connection_points.len()));
     for (t, label) in connection_points {
         let k = doc.ends_at(t).len();
@@ -146,7 +146,9 @@ pub fn connection_point_lines(doc: &Document, t: ConnectionPointId) -> Vec<Strin
         // A connector pin by its half (`-X10.S:3`).
         format!(
             "Connection point {}",
-            crate::connectors::pin_name(doc, t).or_else(|| term.and_then(|x| x.label.clone())).unwrap_or_else(|| "(no label)".into())
+            crate::connectors::pin_name(doc, t)
+                .or_else(|| term.and_then(|x| x.label.as_ref().map(ToString::to_string)))
+                .unwrap_or_else(|| "(no label)".into())
         ),
         format!("of component {of}"),
         format!("id {}", t.hex()),

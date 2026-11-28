@@ -17,7 +17,7 @@ const WRITER_SEED: u64 = 30;
 fn last_by_agent(c: &mut Client) -> (String, Vec<Op>) {
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.author, Author::Agent(AGENT.into()));
-    (last.label, last.ops)
+    (last.label.to_string(), last.ops)
 }
 
 fn sets(ops: &[Op], key: &str) -> bool {

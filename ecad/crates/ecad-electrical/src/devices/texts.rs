@@ -196,7 +196,7 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         // A connector pin's label on the page is its pin name (`3`), beside its half's
         // tag; elsewhere it is named `-X10.S:3`.
         if crate::connectors::side_of(doc, t).is_some() {
-            if let Some(label) = doc.connection_points().get(&t).and_then(|x| x.label.clone()) {
+            if let Some(label) = doc.connection_points().get(&t).and_then(|x| x.label.as_ref().map(ToString::to_string)) {
                 by_rep.entry(rid).or_default().push((TextOf::ConnectionPoint(t), label, at));
             }
             continue;
@@ -486,6 +486,10 @@ fn slot_texts(
 /// label.
 pub(crate) fn point_label_key(doc: &Document, rep: RepresentationId, t: ConnectionPointId) -> String {
     let term = doc.connection_points().get(&t);
-    let key = term.and_then(|x| x.key.as_ref()).map(ToString::to_string).or_else(|| term.and_then(|x| x.label.clone())).unwrap_or_else(|| t.hex());
+    let key = term
+        .and_then(|x| x.key.as_ref())
+        .map(ToString::to_string)
+        .or_else(|| term.and_then(|x| x.label.as_ref().map(ToString::to_string)))
+        .unwrap_or_else(|| t.hex());
     format!("{}point_label.{key}.at", crate::devices::text_place::symbol_prefix(rep))
 }

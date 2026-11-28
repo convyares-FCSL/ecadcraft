@@ -76,7 +76,7 @@ fn index(doc: &Document) -> Vec<Value> {
     }
     for (id, t) in doc.connection_points() {
         let owner = label_of(doc, t.owner.subject());
-        let name = t.label.clone().or_else(|| t.key.as_ref().map(ToString::to_string)).unwrap_or_else(|| id.short());
+        let name = t.label.as_ref().map(ToString::to_string).or_else(|| t.key.as_ref().map(ToString::to_string)).unwrap_or_else(|| id.short());
         push("connection_point", format!("{:032x}", id.0), id.short(), format!("{owner}:{name}"));
     }
     for id in doc.wires().keys() {
@@ -112,7 +112,7 @@ fn index(doc: &Document) -> Vec<Value> {
         push("representation", format!("{:032x}", id.0), id.short(), format!("{} of {}", r.role, label_of(doc, r.subject)));
     }
     for (id, d) in doc.definitions() {
-        push("definition", format!("{:032x}", id.0), id.short(), d.name.clone());
+        push("definition", format!("{:032x}", id.0), id.short(), d.name.to_string());
     }
     for (id, i) in doc.items() {
         let what = match &i.kind {
@@ -232,7 +232,7 @@ mod tests {
             (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
         let point = |label: &str| ConnectionPoint {
             owner: k.into(),
-            label: Some(label.into()),
+            label: Some(label.parse().unwrap()),
             key: None,
             accepts: Default::default(),
             protective_earth: false,

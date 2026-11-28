@@ -21,7 +21,10 @@ fn fixture() -> Fixture {
         .commit(
             Author::User,
             "New project",
-            vec![Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 }, Op::AddLayer { id: layer, layer: Layer { name: "0".into() } }],
+            vec![
+                Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 },
+                Op::AddLayer { id: layer, layer: Layer { name: "0".parse().unwrap() } },
+            ],
         )
         .unwrap();
     Fixture { ids, ledger, page, layer }
@@ -30,7 +33,7 @@ fn fixture() -> Fixture {
 fn line(f: &Fixture, a: (f64, f64), b: (f64, f64)) -> Item {
     Item {
         page: f.page,
-        style: Style { layer: f.layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 },
+        style: Style { layer: f.layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
         kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(a.0, a.1), b: Pt::new(b.0, b.1) }),
     }
 }
@@ -281,14 +284,14 @@ fn definitions_with_non_finite_geometry_or_repeated_keys_are_refused() {
     let mut f = fixture();
     let def = |at: Pt, key2: &str| ecad_model::Definition {
         bridges: Vec::new(),
-        name: "d".into(),
+        name: "d".parse().unwrap(),
         origin: None,
         graphics: vec![Primitive::Line { a: Pt::new(0.0, 0.0), b: at }],
         connection_points: vec![
             ecad_model::ConnectionPointDef { key: "A1".parse().unwrap(), label: None, at, accepts: Default::default() },
             ecad_model::ConnectionPointDef { key: key2.parse().unwrap(), label: None, at: Pt::new(0.0, 1.0), accepts: Default::default() },
         ],
-        ..Default::default()
+        ..ecad_model::Definition::new("d".parse().unwrap())
     };
     for (name, d) in
         [("nan", def(Pt::new(f64::NAN, 0.0), "A2")), ("inf", def(Pt::new(f64::INFINITY, 0.0), "A2")), ("dup", def(Pt::new(1.0, 0.0), "A1"))]
@@ -310,7 +313,7 @@ fn a_symbol_must_show_its_components_own_definition() {
         origin: None,
         graphics: vec![],
         connection_points: vec![],
-        ..Default::default()
+        ..ecad_model::Definition::new("d".parse().unwrap())
     };
     let (d1, d2, c, i, r) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
     let item = Item {
@@ -364,7 +367,7 @@ fn a_named_version_must_name_existing_history() {
         id: f.ids.fresh(),
         seq: bad_seq,
         author: Author::User,
-        label: "bad".into(),
+        label: "bad".parse().unwrap(),
         kind: TxKind::Edit,
         time_ms: None,
         ops: name(bad_seq),

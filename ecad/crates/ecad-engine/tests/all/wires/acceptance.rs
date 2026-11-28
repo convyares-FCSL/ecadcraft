@@ -867,7 +867,7 @@ fn t16_label_settings_round_trip_and_default_when_absent() {
     let v = serde_json::to_value(ecad_model::connectivity::wiring::WiringSettings::default()).unwrap();
     assert!(v.get("label_rule").is_none() && v.get("label_min_length").is_none(), "{v}");
     let back: ecad_model::connectivity::wiring::WiringSettings = serde_json::from_value(v).unwrap();
-    assert_eq!((back.label_rule.as_deref(), back.label_min_length), (None, None));
+    assert_eq!((back.label_rule, back.label_min_length), (None, None));
     let mut doc = ecad_model::Document::default();
     doc.edit_parts(|parts| {
         parts.settings.wiring = back;

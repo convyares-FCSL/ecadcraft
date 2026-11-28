@@ -46,7 +46,9 @@ fn conn_of(v: &Value) -> DeviceId {
 /// A connector's terminals by (side key, pin label).
 fn pins(d: &Document, c: DeviceId) -> BTreeMap<(String, String), ConnectionPointId> {
     d.connection_points_of(c)
-        .map(|(t, x)| ((x.key.as_ref().map(ToString::to_string).unwrap_or_default(), x.label.clone().unwrap_or_default()), t))
+        .map(|(t, x)| {
+            ((x.key.as_ref().map(ToString::to_string).unwrap_or_default(), x.label.as_ref().map(ToString::to_string).unwrap_or_default()), t)
+        })
         .collect()
 }
 
@@ -106,7 +108,8 @@ fn wire_out(h: &mut H, page: PageId, c: DeviceId, t: ConnectionPointId) -> WireI
     let term = &d.connection_points()[&t];
     let side = term.key.as_ref().map(ToString::to_string).unwrap_or_default();
     let other = if side == ".s" { ".p" } else { ".s" };
-    let mate = pins(&d, c).get(&(other.to_string(), term.label.clone().unwrap_or_default())).and_then(|m| shown_at(&d, page, *m));
+    let mate =
+        pins(&d, c).get(&(other.to_string(), term.label.as_ref().map(ToString::to_string).unwrap_or_default())).and_then(|m| shown_at(&d, page, *m));
     let dir = match mate {
         Some(m) if (at.y - m.y).abs() > 1e-6 => (at.y - m.y).signum(),
         _ if side == ".s" => 1.0,
@@ -336,7 +339,7 @@ fn r01_row_pair_is_one_device_with_two_halves_one_transaction() {
         let n = name(&mut c.h, *t);
         let term = &d.connection_points()[t];
         let side = if term.key.as_ref().map(ToString::to_string).as_deref() == Some(".s") { "S" } else { "P" };
-        assert_eq!(n, format!("-X01.{side}:{}", term.label.clone().unwrap_or_default()), "pin name (§5.1)");
+        assert_eq!(n, format!("-X01.{side}:{}", term.label.as_ref().map(ToString::to_string).unwrap_or_default()), "pin name (§5.1)");
     }
     // The ops of §4.6.
     let ops = last_ops(&mut c.h);
@@ -363,7 +366,7 @@ fn r01_row_pair_is_one_device_with_two_halves_one_transaction() {
         .iter()
         .filter_map(|o| {
             if let Op::AddConnectionPoint { connection_point, .. } = o {
-                Some((connection_point.key.as_ref().map(ToString::to_string), connection_point.label.clone()))
+                Some((connection_point.key.as_ref().map(ToString::to_string), connection_point.label.as_ref().map(ToString::to_string)))
             } else {
                 None
             }
@@ -778,7 +781,7 @@ fn r05_pin_twice_in_a_hand_made_file() {
     let t = pin(&d, x, ".s", "4");
     let before = d.connection_points()[&t].clone();
     let mut after = before.clone();
-    after.label = Some("3".into());
+    after.label = Some("3".parse().unwrap());
     c.h.cfg(|p| {
         p.ledger.commit(
             Author::User,
@@ -1346,7 +1349,7 @@ fn fp2_a_bridge_to_an_unknown_key_is_refused() {
     let mut h = H::new(0x7044_00b0);
     let mut bad = ecad_electrical::symbols::catalogue::by_key("socket4").unwrap().definition().unwrap().clone();
     bad.origin = None;
-    bad.name = "hand made".into();
+    bad.name = "hand made".parse().unwrap();
     assert!(".x".parse::<ecad_model::PointKey>().is_err(), ".x is no key at all");
     bad.bridges = vec![vec![".in".parse::<ecad_model::PointKey>().unwrap(), "1".parse::<ecad_model::PointKey>().unwrap()]];
     let id = DefinitionId::from(0x7044_00b0_u128 << 64 | 1);
@@ -1355,7 +1358,7 @@ fn fp2_a_bridge_to_an_unknown_key_is_refused() {
     assert!(r.is_err(), "a bridge to .in is refused");
     assert_eq!(h.head(), head);
     let mut ok = ecad_electrical::symbols::catalogue::by_key("plug4").unwrap().definition().unwrap().clone();
-    ok.name = "copy".into();
+    ok.name = "copy".parse().unwrap();
     let id2 = DefinitionId::from(0x7044_00b0_u128 << 64 | 2);
     h.cfg(|p| p.ledger.commit(Author::User, "copy", vec![Op::EmbedDefinition { id: id2, definition: ok }])).expect("a .s/.p bridge is accepted");
     // Every starter still embeds and places.
@@ -1442,7 +1445,7 @@ fn r12_hostile_input_never_panics() {
 }
 
 /// Row 12, hand-made files: a connector pin with a side key but no symbol, an unknown side key
-/// `.q`, a pin with no label, and 2 000 pins on one side: every reader survives.
+/// `.q`, a pin with no label (an empty one cannot be built), and 2 000 pins on one side: every reader survives.
 #[test]
 fn r12_hand_made_connectors_never_panic() {
     let mut c = fixture_c(0x7044_00c1);
@@ -1455,7 +1458,7 @@ fn r12_hand_made_connectors_never_panic() {
             id: ConnectionPointId::from(0x7044_00c1_u128 << 64 | i as u128),
             connection_point: ecad_model::ConnectionPoint {
                 owner: x.into(),
-                label: label.map(str::to_string),
+                label: label.and_then(|l| l.parse().ok()),
                 key: key.and_then(|k| k.parse().ok()),
                 accepts: Default::default(),
                 protective_earth: false,
@@ -1467,7 +1470,7 @@ fn r12_hand_made_connectors_never_panic() {
             id: ConnectionPointId::from(0x7044_00c2_u128 << 64 | i),
             connection_point: ecad_model::ConnectionPoint {
                 owner: x.into(),
-                label: Some(format!("{}", 100 + i)),
+                label: Some(format!("{}", 100 + i).parse().unwrap()),
                 key: Some(".p".parse().unwrap()),
                 accepts: Default::default(),
                 protective_earth: false,

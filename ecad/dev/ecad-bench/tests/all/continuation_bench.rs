@@ -57,7 +57,7 @@ fn time_with<T>(runs: usize, mut setup: impl FnMut() -> T, mut f: impl FnMut(T))
 fn pages(n: usize) -> Document {
     let mut doc = Document::default();
     let layer = ecad_model::LayerId(1);
-    Op::AddLayer { id: layer, layer: ecad_model::Layer { name: "0".into() } }.apply(&mut doc).unwrap();
+    Op::AddLayer { id: layer, layer: ecad_model::Layer { name: "0".parse().unwrap() } }.apply(&mut doc).unwrap();
     for i in 0..n {
         let id = PageId(0x1000 + i as u128);
         Op::AddPage { id, page: ecad_model::Page::titled(format!("{}", 100 + i)).unwrap(), index: i }.apply(&mut doc).unwrap();
@@ -68,7 +68,7 @@ fn pages(n: usize) -> Document {
 /// Add an arrow named `name` at `at` on `page` (with a caption when given).
 fn arrow(doc: &mut Document, ids: &mut IdAllocator, page: PageId, at: Pt, name: &str, caption: Option<&str>) {
     let aid = ecad_electrical::wires::continuation_aid(name, caption).unwrap();
-    let style = Style { layer: ecad_model::LayerId(1), color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer: ecad_model::LayerId(1), color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let starter = ecad_electrical::wires::continuation_starter();
     let pl = Placement { origin: at, rotation: ecad_model::geometry::units::Radians(0.0), mirror: false, scale: 1.0 };
     let t = ecad_electrical::wires::placing::plan_tagless(doc, ids, page, style, starter, pl, aid).unwrap();

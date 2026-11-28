@@ -35,7 +35,7 @@ fn log_len(h: &mut H) -> usize {
 fn last_label(h: &mut H) -> String {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|t| t.label.clone()).unwrap_or_default()).unwrap()
+    p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|t| t.label.to_string()).unwrap_or_default()).unwrap()
 }
 
 fn branch(h: &mut H) -> String {

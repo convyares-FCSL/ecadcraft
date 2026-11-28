@@ -139,7 +139,7 @@ fn last_ops(h: &mut H) -> Vec<Op> {
 }
 
 fn last_label(h: &mut H) -> String {
-    h.p(|p| p.ledger.log().last().map(|t| t.label.clone()).unwrap_or_default())
+    h.p(|p| p.ledger.log().last().map(|t| t.label.to_string()).unwrap_or_default())
 }
 
 fn set_project_prop(key: &str, value: &str, before: Option<String>) -> Op {

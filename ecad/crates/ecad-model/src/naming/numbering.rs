@@ -776,17 +776,17 @@ fn plan_terminal_blocks(
         });
         for (n, (t, page, at, order)) in (start..).zip(anchors.collect::<Vec<_>>()) {
             let Some(term) = doc.connection_points.get(&t) else { continue };
-            let old_label = term.label.clone().unwrap_or_default();
-            let new_label = n.to_string();
+            let old_label = term.label.as_ref().map(ToString::to_string).unwrap_or_default();
+            let Ok(new_label) = crate::document::doc::device::PointLabel::new(&n.to_string()) else { continue };
             let members: Vec<ConnectionPointId> = match group_of.get(&t).and_then(|g| groups.get(*g)) {
                 Some(g) => g.clone(),
                 None => vec![t],
             };
-            let changes = members.iter().any(|m| doc.connection_points.get(m).is_some_and(|x| x.label.as_deref() != Some(new_label.as_str())));
+            let changes = members.iter().any(|m| doc.connection_points.get(m).is_some_and(|x| x.label.as_ref() != Some(&new_label)));
             let mark = if changes { Mark::Change } else { Mark::Same };
             for m in &members {
                 let Some(x) = doc.connection_points.get(m) else { continue };
-                if x.label.as_deref() == Some(new_label.as_str()) {
+                if x.label.as_ref() == Some(&new_label) {
                     continue;
                 }
                 let mut after = x.clone();
@@ -975,7 +975,7 @@ mod tests {
             d.pages.insert(p, Page::titled(format!("P{i}")).unwrap());
             d.page_order.push(p);
         }
-        let style = Style { layer: LayerId(1), color: crate::Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+        let style = Style { layer: LayerId(1), color: crate::Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
         for (id, t, page, x, y, fixed) in devs {
             // A test tag typed `-K?3` is provisional, stored bare.
             let (text, state) = match t.split_once('?') {

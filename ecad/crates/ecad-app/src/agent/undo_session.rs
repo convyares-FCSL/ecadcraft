@@ -99,7 +99,7 @@ pub fn plan(s: &mut ecad_engine::cad::Session, p: &ProjectHandle, owned: &OwnedS
                 let t = tx(*seq);
                 Step {
                     seq: *seq,
-                    label: t.map(|t| t.label.clone()).unwrap_or_default(),
+                    label: t.map(|t| t.label.to_string()).unwrap_or_default(),
                     command: t.map_or("u", gate::undo_step_for),
                     agent: owned.contains(id),
                 }

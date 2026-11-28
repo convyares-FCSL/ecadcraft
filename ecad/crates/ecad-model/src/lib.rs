@@ -35,16 +35,19 @@ pub use crate::connectivity::{Connectivity, NetData, NetKey, Node};
 pub use crate::document::book::PageNo;
 pub use crate::document::doc::Properties;
 pub use crate::document::doc::cable::{Cable, Core, CoreLabel, CorePosition, MAX_CORE_LABEL, Purpose};
-pub use crate::document::doc::definition::{Definition, Join, NotASlotText, SlotText, SymbolDefault, SymbolDefaultError, SymbolDefaults, TextSlot};
-pub use crate::document::doc::device::{Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device};
+pub use crate::document::doc::definition::{
+    Definition, DefinitionName, Join, MAX_DEFINITION_NAME, NotASlotText, SlotText, SymbolDefault, SymbolDefaultError, SymbolDefaults, TextSlot,
+};
+pub use crate::document::doc::device::{Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel};
 pub use crate::document::doc::document::{Document, DocumentParts};
 pub use crate::document::doc::drawing::{
-    Color, Folder, Form, Item, ItemKind, Layer, Page, Primitive, Representation, Style, Subject, SymbolInstance, TextHAlign, TextVAlign,
+    Color, Folder, FolderName, Form, Item, ItemKind, Layer, LayerName, LinetypeName, MAX_FOLDER_NAME, MAX_LAYER_NAME, Page, Primitive,
+    Representation, Style, Subject, SymbolInstance, TextHAlign, TextVAlign,
 };
 pub use crate::document::doc::settings::{ContactMirror, ContentHash, LengthUnit, Origin, ProjectSettings, ReferenceStyle};
 pub use crate::document::invariant::Touched;
 pub use crate::document::ledger::Ledger;
-pub use crate::document::ledger::types::{Author, Base, BranchPoint, Check, History, StepPoint, Transaction, TxKind};
+pub use crate::document::ledger::types::{Author, Base, BranchPoint, Check, History, MAX_TX_LABEL, StepPoint, Transaction, TxKind, TxLabel};
 pub use crate::document::op::{ObjectRef, Op};
 pub use crate::document::page::{GenKind, PageKind, PageTitle};
 pub use crate::document::project::{

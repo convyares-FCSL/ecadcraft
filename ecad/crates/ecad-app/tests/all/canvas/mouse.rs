@@ -122,12 +122,17 @@ fn the_quick_start_example_is_built_by_clicks_and_keys() {
             _ => None,
         })
         .unwrap();
-    let mut connection_points: Vec<(String, Pt)> =
-        drawn.1.connection_points.iter().map(|(t, p)| (d.connection_points()[t].label.clone().unwrap_or_default(), *p)).collect();
+    let mut connection_points: Vec<(String, Pt)> = drawn
+        .1
+        .connection_points
+        .iter()
+        .map(|(t, p)| (d.connection_points()[t].label.as_ref().map(ToString::to_string).unwrap_or_default(), *p))
+        .collect();
     connection_points.sort_by(|a, b| a.0.cmp(&b.0));
     assert_eq!(connection_points, vec![("1".into(), Pt::new(40.0, 10.0)), ("2".into(), Pt::new(0.0, 10.0))]);
     let c = d.wires().values().next().unwrap();
-    let ends: Vec<String> = End::BOTH.iter().map(|e| d.connection_points()[&c.end(*e)].label.clone().unwrap_or_default()).collect();
+    let ends: Vec<String> =
+        End::BOTH.iter().map(|e| d.connection_points()[&c.end(*e)].label.as_ref().map(ToString::to_string).unwrap_or_default()).collect();
     assert_eq!(ends, ["1", "A1"], "both ends attached: to terminal 1 and to the coil's A1");
     let vertices = d.routes().values().find(|r| r.page == page).unwrap().points.clone();
     let expected = [(40.0, 10.0), (70.0, 10.0), (70.0, 0.0), (90.0, 0.0)];

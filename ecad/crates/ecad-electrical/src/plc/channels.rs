@@ -60,7 +60,7 @@ pub fn points(doc: &Document, c: DeviceId) -> BTreeMap<u32, Vec<(ChannelRole, Co
     let mut out: BTreeMap<u32, Vec<(ChannelRole, ConnectionPointId, String)>> = BTreeMap::new();
     for (t, term) in doc.connection_points_of(c) {
         if let Some((i, role)) = point_of(doc, t) {
-            out.entry(i).or_default().push((role, t, term.label.clone().unwrap_or_default()));
+            out.entry(i).or_default().push((role, t, term.label.as_ref().map(ToString::to_string).unwrap_or_default()));
         }
     }
     for v in out.values_mut() {
@@ -243,7 +243,7 @@ pub fn plan_cell(
             id: t,
             connection_point: ConnectionPoint {
                 owner: card.into(),
-                label: Some(pin.clone()),
+                label: Some(crate::devices::point_label(pin)?),
                 key: Some(key(j.index, *role).ok_or(CmdError::refused("That channel has no such point."))?),
                 accepts: Default::default(),
                 protective_earth: false,

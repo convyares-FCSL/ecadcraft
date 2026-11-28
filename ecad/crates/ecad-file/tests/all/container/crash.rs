@@ -38,7 +38,7 @@ fn edit(ledger: &mut Ledger, rng: &mut Rng, n: u64, version: bool) {
         let x = (rng.below(1000) as f64) / 10.0;
         let item = Item {
             page,
-            style: Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 },
+            style: Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
             kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(x, 0.0), b: Pt::new(x, 5.0 + i as f64) }),
         };
         ledger.commit(Author::User, "LINE", vec![Op::AddItem { id, item }]).unwrap();

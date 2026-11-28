@@ -53,7 +53,7 @@ fn demo(h: &mut H, tag: &str) -> std::path::PathBuf {
 fn last_label(h: &mut H) -> String {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|x| x.label.clone()).unwrap_or_default()).unwrap()
+    p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|x| x.label.to_string()).unwrap_or_default()).unwrap()
 }
 
 /// `act` is one transaction labelled `label`; `u` restores `before` exactly and `redo` the after.

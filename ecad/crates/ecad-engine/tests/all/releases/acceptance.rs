@@ -107,7 +107,7 @@ fn provisional(h: &mut H) {
 }
 
 fn labels_since(h: &mut H, head: u64) -> Vec<String> {
-    h.p(|p| p.ledger.log().iter().skip(head as usize).map(|t| t.label.clone()).collect())
+    h.p(|p| p.ledger.log().iter().skip(head as usize).map(|t| t.label.to_string()).collect())
 }
 
 // ---------------------------------------------------------------- AC 4: folder, hashes, checks.csv

@@ -154,7 +154,7 @@ fn wiring_settings_and_bridges_are_written_only_when_set_and_round_trip() {
     after.wiring.colour_style = Some(ecad_model::geometry::colour::ColourWords::Code3);
     after.wiring.label_height = Some(2.5);
     // Brief 032 (FP-W1): the label rule and the shortest labelled wire.
-    after.wiring.label_rule = Some(ecad_model::connectivity::wiring::LABEL_RULE_EACH.into());
+    after.wiring.label_rule = Some(ecad_model::connectivity::wiring::LabelRule::Each);
     after.wiring.label_min_length = Some(10.0);
     after.wiring.potentials.retain(|p| p.name != "PE");
     let op = Op::SetProjectSettings { before, after: after.clone() };
@@ -168,7 +168,7 @@ fn wiring_settings_and_bridges_are_written_only_when_set_and_round_trip() {
         graphics: vec![],
         connection_points: vec![],
         bridges: vec![],
-        ..Default::default()
+        ..ecad_model::Definition::new("d".parse().unwrap())
     };
     // Brief 044 (FP2, invariant I7): a bridge names keys the definition has terminals for.
     let points = ["1", "2"]
@@ -216,7 +216,7 @@ fn sheet_records_round_trip_and_defaults_are_left_out() {
     after.reference_style = Some(ReferenceStyle::PageColumn);
     let page = f.ledger.document().pages()[&f.page].clone();
     let ops = vec![
-        Op::AddFolder { id: folder, folder: Folder { name: "Layouts".into(), parent: None, start: None }, index: 0 },
+        Op::AddFolder { id: folder, folder: Folder { name: "Layouts".parse().unwrap(), parent: None, start: None }, index: 0 },
         Op::ModifyPage { id: f.page, before: page.clone(), after: ecad_model::Page { folder: Some(folder), ..page } },
         Op::ModifyProject {
             before: ecad_model::Project::default(),
@@ -228,8 +228,9 @@ fn sheet_records_round_trip_and_defaults_are_left_out() {
         Op::SetProjectSettings { before, after: after.clone() },
     ];
     f.ledger.commit(Author::User, "Sheets", ops).unwrap();
-    let renamed = Folder { name: "Schematics".into(), parent: None, start: None };
-    let modify = Op::ModifyFolder { id: folder, before: Folder { name: "Layouts".into(), parent: None, start: None }, after: renamed.clone() };
+    let renamed = Folder { name: "Schematics".parse().unwrap(), parent: None, start: None };
+    let modify =
+        Op::ModifyFolder { id: folder, before: Folder { name: "Layouts".parse().unwrap(), parent: None, start: None }, after: renamed.clone() };
     f.ledger.commit(Author::User, "Rename folder", vec![modify]).unwrap();
     let opened = reopened(&mut f.ledger);
     assert!(opened.report.damage.is_none());

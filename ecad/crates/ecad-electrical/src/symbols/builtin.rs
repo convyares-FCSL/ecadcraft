@@ -34,25 +34,22 @@ pub fn is_builtin_coil(d: &Definition, coil: &Definition) -> bool {
 pub fn builtin_coil() -> Result<Definition, CmdError> {
     let r = [(-5.0, -10.0), (5.0, -10.0), (5.0, 10.0), (-5.0, 10.0)];
     let mut d = Definition {
-        bridges: Vec::new(),
-        name: "Two-point coil".into(),
-        origin: None,
         graphics: vec![Primitive::Polyline { vertices: r.iter().map(|(x, y)| Pt::new(*x, *y)).collect(), closed: true }],
         connection_points: vec![
             ConnectionPointDef {
                 key: ecad_model::PointKey::def("A1"),
-                label: Some("A1".into()),
+                label: Some(ecad_model::text!(ecad_model::PointLabel, "A1")),
                 at: Pt::new(0.0, 10.0),
                 accepts: Default::default(),
             },
             ConnectionPointDef {
                 key: ecad_model::PointKey::def("A2"),
-                label: Some("A2".into()),
+                label: Some(ecad_model::text!(ecad_model::PointLabel, "A2")),
                 at: Pt::new(0.0, -10.0),
                 accepts: Default::default(),
             },
         ],
-        ..Default::default()
+        ..Definition::new(ecad_model::text!(ecad_model::DefinitionName, "Two-point coil"))
     };
     let content_hash = ecad_file::definition_hash(&d).map_err(|e| CmdError::refused(format!("The built-in coil could not be prepared ({e}).")))?;
     d.origin = Some(Origin { library: BUILTIN_LIBRARY, definition: BUILTIN_COIL, library_seq: 1, content_hash });

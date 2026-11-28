@@ -55,7 +55,7 @@ pub struct Page {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Folder {
-    pub name: String,
+    pub name: m::FolderName,
     pub parent: Option<FolderId>,
     /// Left out while unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -93,7 +93,7 @@ pub enum ReferenceStyle {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layer {
-    pub name: String,
+    pub name: m::LayerName,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -110,7 +110,7 @@ pub enum Color {
 pub struct Style {
     pub layer: LayerId,
     pub color: Color,
-    pub linetype: String,
+    pub linetype: m::LinetypeName,
     pub lineweight: i16,
 }
 
@@ -220,7 +220,7 @@ pub struct Device {
 #[serde(deny_unknown_fields)]
 pub struct ConnectionPoint {
     pub owner: m::ConnectionPointOwner,
-    pub label: Option<String>,
+    pub label: Option<m::PointLabel>,
     pub key: Option<m::PointKey>,
     /// How many conductors it accepts, 1 to 64; left out at two.
     #[serde(default, skip_serializing_if = "m::Accepts::is_two")]
@@ -413,7 +413,7 @@ pub struct Origin {
 #[serde(deny_unknown_fields)]
 pub struct ConnectionPointDef {
     pub key: m::PointKey,
-    pub label: Option<String>,
+    pub label: Option<m::PointLabel>,
     pub at: Pt,
     /// How many conductors the point accepts, 1 to 64; left out at two, so a
     /// definition without it is written, and hashed, exactly as before.
@@ -424,7 +424,7 @@ pub struct ConnectionPointDef {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Definition {
-    pub name: String,
+    pub name: m::DefinitionName,
     pub origin: Option<Origin>,
     pub graphics: Vec<Primitive>,
     pub connection_points: Vec<ConnectionPointDef>,
@@ -556,8 +556,10 @@ pub enum Scheme {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PotentialDef {
-    pub name: String,
-    pub prefix: String,
+    pub name: m::connectivity::wiring::PotentialName,
+    /// Left out when the potential's numbers have no prefix.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<m::connectivity::wiring::NumberPrefix>,
     pub numbered: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<m::connectivity::supply::Supply>,
@@ -572,7 +574,9 @@ pub struct WiringSettings {
     /// Absent follows the built-in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub digits: Option<u8>,
-    pub unclassified_prefix: String,
+    /// Left out when a net with no potential is numbered with no prefix.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unclassified_prefix: Option<m::connectivity::wiring::NumberPrefix>,
     pub potentials: Vec<PotentialDef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colour_style: Option<m::geometry::colour::ColourWords>,
@@ -582,7 +586,7 @@ pub struct WiringSettings {
     pub label_height: Option<f64>,
     /// Left out at its default, like its neighbours.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label_rule: Option<String>,
+    pub label_rule: Option<m::connectivity::wiring::LabelRule>,
     /// Left out at its default, like its neighbours.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label_min_length: Option<f64>,
@@ -614,7 +618,7 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
                 .collect(),
             colour_style: w.colour_style,
             label_height: w.label_height,
-            label_rule: w.label_rule.clone(),
+            label_rule: w.label_rule,
             label_min_length: w.label_min_length,
             number_by: w.number_by,
         }

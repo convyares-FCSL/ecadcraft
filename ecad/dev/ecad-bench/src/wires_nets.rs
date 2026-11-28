@@ -91,7 +91,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredWires
                 }
                 let mut each_doc = doc.clone();
                 each_doc.edit_parts(|parts| {
-                    parts.settings.wiring.label_rule = Some(ecad_model::connectivity::wiring::LABEL_RULE_EACH.into());
+                    parts.settings.wiring.label_rule = Some(ecad_model::connectivity::wiring::LabelRule::Each);
                 });
                 for (rule, d) in [("net", doc), ("each", &each_doc)] {
                     if ecad_engine::wires::draw::labels_on_page(d, page).is_empty() {

@@ -68,7 +68,10 @@ pub fn references(doc: &Document, idx: &RefIndex, groups: &BTreeSet<Group>) -> V
                     // mate pin's (labelled with the pin name).
                     (Group::Device(_), Some(Class::Half(_))) => out.push(r("half", None, places.text(tr.page, anchor(doc, tr)))),
                     (Group::Device(_), Some(Class::Pin(_))) => {
-                        let name = sr.connection_points.keys().find_map(|t| doc.connection_points().get(t).and_then(|x| x.label.clone()));
+                        let name = sr
+                            .connection_points
+                            .keys()
+                            .find_map(|t| doc.connection_points().get(t).and_then(|x| x.label.as_ref().map(ToString::to_string)));
                         out.push(r("pin", name, places.text(tr.page, anchor(doc, tr))));
                     }
                     (Group::Device(_), Some(Class::Head)) => {

@@ -152,7 +152,7 @@ fn reference_end(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128) -> (I
     let layer = h.p(|p| p.default_layer);
     let item = ItemId::from(0x0900_0000_0000_0000_0000_0000_0000_0000 + n);
     let rep = RepresentationId::from(0x0901_0000_0000_0000_0000_0000_0000_0000 + n);
-    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let ops = vec![
         Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at }) } },
         Op::LinkRepresentation {
@@ -652,7 +652,7 @@ fn m_hostile_geometry_never_panics() {
     // A reference point that is not finite, and a route near ±1e12: no panic.
     let mut doc = h.doc();
     let layer = h.p(|p| p.default_layer);
-    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let item = ItemId::from(77);
     doc.edit_parts(|parts| {
         parts.items.insert(item, Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(f64::NAN, 0.0) }) });

@@ -262,7 +262,7 @@ fn reference_end(h: &mut Harness<'static, App>, cable: &str, at: (f64, f64)) {
     let k = CableId::parse(cable).unwrap();
     let item = ItemId::from(0x0977_0000_0000_0000_0000_0000_0000_0001);
     let rep = RepresentationId::from(0x0978_0000_0000_0000_0000_0000_0000_0001);
-    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let ops = vec![
         Op::AddItem { id: item, item: Item { page, style, kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(at.0, at.1) }) } },
         Op::LinkRepresentation {

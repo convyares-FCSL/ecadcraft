@@ -373,7 +373,7 @@ pub(crate) fn wirenumber(
     };
     let v = v.to_string();
     let conn = doc.connectivity();
-    let exempt = doc.settings().wiring.potentials.iter().any(|x| !x.numbered && x.prefix == v);
+    let exempt = doc.settings().wiring.potentials.iter().any(|x| !x.numbered && x.prefix.as_deref() == Some(v.as_str()));
     let others: Vec<NetKey> = if exempt { Vec::new() } else { conn.nets_numbered(&v).map(|(n, _)| n).filter(|n| *n != id).collect() };
     let Some(other_id) = others.first().copied() else {
         let ops = wiring::write_ops(doc, &net, &v, true);
@@ -561,7 +561,7 @@ pub(crate) struct WireSettingsChange {
     pub digits: Option<u64>,
     pub colour_style: Option<ColourWords>,
     pub label_height: Option<f64>,
-    pub label_rule: Option<String>,
+    pub label_rule: Option<wiring::LabelRule>,
     pub label_min_length: Option<f64>,
     /// What one wire number counts.
     pub number_by: Option<wiring::NumberBy>,
@@ -592,8 +592,8 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
             Some(Some(hv).filter(|x| wiring::LABEL_HEIGHTS.contains(x)).ok_or(CmdError::input("`label_height` must be 0.5 to 10 (millimetres)"))?);
     }
     // The label rule and the shortest labelled wire.
-    if let Some(r) = &change.label_rule {
-        w.label_rule = Some(r.clone());
+    if let Some(r) = change.label_rule {
+        w.label_rule = Some(r);
     }
     if let Some(lv) = change.label_min_length {
         w.label_min_length =
@@ -603,7 +603,7 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
         w.number_by = b;
     }
     if let Some(u) = &change.unclassified_prefix {
-        w.unclassified_prefix = wiring::valid_text("prefix", Some(u)).map_err(|e| CmdError::refused(e.to_string()))?.unwrap_or_default();
+        w.unclassified_prefix = wiring::valid_value("prefix", Some(u)).map_err(|e| CmdError::refused(e.to_string()))?;
     }
     if let Some(table) = &change.potentials {
         if table.len() > MAX_POTENTIALS {
@@ -616,7 +616,7 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
             if r.colours {
                 return Err(CmdError::refused(msg::CATEGORY_COLOURS));
             }
-            let name = wiring::valid_text("potential", Some(r.name.trim()))
+            let name = wiring::valid_value("potential", Some(r.name.trim()))
                 .map_err(|e| CmdError::refused(e.to_string()))?
                 .ok_or(CmdError::input("every potential needs a `name`"))?;
             if !names.insert(name.to_uppercase()) {
@@ -627,7 +627,7 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
             }
             rows.push(wiring::PotentialDef {
                 supply: r.supply,
-                prefix: wiring::valid_text("prefix", Some(r.prefix.trim())).map_err(|e| CmdError::refused(e.to_string()))?.unwrap_or_default(),
+                prefix: wiring::valid_value("prefix", Some(r.prefix.trim())).map_err(|e| CmdError::refused(e.to_string()))?,
                 numbered: r.numbered.unwrap_or(true),
                 name,
             });

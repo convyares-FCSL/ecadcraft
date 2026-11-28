@@ -35,7 +35,7 @@ fn err(m: impl Into<String>) -> EngineError {
 }
 
 fn style(p: &Project) -> Style {
-    Style { layer: p.default_layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 }
+    Style { layer: p.default_layer, color: Color::ByLayer, linetype: ecad_model::text!(ecad_model::LinetypeName, "ByLayer"), lineweight: -1 }
 }
 
 /// The commands of this module with a typed input.

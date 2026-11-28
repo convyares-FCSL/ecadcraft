@@ -55,7 +55,7 @@ pub(crate) fn all_ops() -> BTreeSet<&'static str> {
 }
 
 fn style(layer: LayerId) -> Style {
-    Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 }
+    Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 }
 }
 
 fn line(page: PageId, layer: LayerId, x: f64) -> Item {
@@ -119,15 +119,15 @@ pub(crate) fn base() -> Base {
     let page = ids.fresh();
     let page_v = Page::titled("1").unwrap();
     let layer = ids.fresh();
-    let layer_v = Layer { name: "0".into() };
+    let layer_v = Layer { name: "0".parse().unwrap() };
     let def = ids.fresh();
     let def_v = Definition {
         bridges: Vec::new(),
-        name: "K".into(),
+        name: "K".parse().unwrap(),
         origin: None,
         graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 2.0 }],
         connection_points: vec![ConnectionPointDef { key: "1".parse().unwrap(), label: None, at: Pt::new(0.0, 2.0), accepts: Default::default() }],
-        ..Default::default()
+        ..Definition::new("d".parse().unwrap())
     };
     let comp: ecad_model::DeviceId = ids.fresh();
     let mut comp_v = Device { definition: Some(def), ..Device::default() };
@@ -135,7 +135,7 @@ pub(crate) fn base() -> Base {
     let term = ids.fresh();
     let point_v = ConnectionPoint {
         owner: comp.into(),
-        label: Some("1".into()),
+        label: Some("1".parse().unwrap()),
         key: Some("1".parse().unwrap()),
         accepts: Default::default(),
         protective_earth: false,
@@ -144,7 +144,7 @@ pub(crate) fn base() -> Base {
     let (term2, term3, term4) = (ids.fresh(), ids.fresh(), ids.fresh());
     let point = |label: &str| ConnectionPoint {
         owner: comp.into(),
-        label: Some(label.into()),
+        label: Some(label.parse().unwrap()),
         key: None,
         accepts: Default::default(),
         protective_earth: false,
@@ -182,7 +182,7 @@ pub(crate) fn base() -> Base {
     let cable = ids.fresh();
     let cable_v = Cable { cores: vec![Core::on_wire(wire, None)], ..Cable::default() };
     let folder = ids.fresh();
-    let folder_v = Folder { name: "F".into(), parent: None, start: None };
+    let folder_v = Folder { name: "F".parse().unwrap(), parent: None, start: None };
     let route_v = ecad_model::Route::new(
         page,
         vec![Pt::new(0.0, 0.0), Pt::new(9.0, 0.0)],
@@ -293,7 +293,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
     vec![
         Op::AddPage { id: b.ids.fresh(), page: Page::titled("2").unwrap(), index: 1 },
         Op::RemovePage { id: b.page, page: b.page_v.clone(), index: 0 },
-        Op::AddLayer { id: b.ids.fresh(), layer: Layer { name: "x".into() } },
+        Op::AddLayer { id: b.ids.fresh(), layer: Layer { name: "x".parse().unwrap() } },
         Op::RemoveLayer { id: b.layer, layer: b.layer_v.clone() },
         Op::AddItem { id: b.ids.fresh(), item: line(b.page, b.layer, 1.0) },
         Op::ModifyItem { id: b.item, before: b.item_v.clone(), after: moved },
@@ -344,9 +344,9 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         Op::NameVersion { name: ecad_model::PointName::version("w").unwrap(), at: 2, description: None },
         Op::UnnameVersion { name: ecad_model::PointName::version("v").unwrap(), at: 1, description: None },
         Op::SetDeviceDefinition { id: b.comp, before: Some(b.def), after: None },
-        Op::AddFolder { id: b.ids.fresh(), folder: Folder { name: "G".into(), parent: Some(b.folder), start: None }, index: 1 },
+        Op::AddFolder { id: b.ids.fresh(), folder: Folder { name: "G".parse().unwrap(), parent: Some(b.folder), start: None }, index: 1 },
         Op::RemoveFolder { id: b.folder, folder: b.folder_v.clone(), index: 0 },
-        Op::ModifyFolder { id: b.folder, before: b.folder_v.clone(), after: Folder { name: "Renamed".into(), parent: None, start: None } },
+        Op::ModifyFolder { id: b.folder, before: b.folder_v.clone(), after: Folder { name: "Renamed".parse().unwrap(), parent: None, start: None } },
         Op::ModifyPage { id: b.page, before: b.page_v.clone(), after: Page { number: ecad_model::PageNo::parse("9"), ..b.page_v.clone() } },
         Op::SetStyle {
             layer: StyleLayer::Project,
@@ -394,7 +394,7 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::RemovePage { id: b.page, page: Page::titled("other").unwrap(), index: 0 },
         Op::RemovePage { id: b.page, page: b.page_v.clone(), index: 1 },
         Op::AddLayer { id: b.layer, layer: b.layer_v.clone() },
-        Op::RemoveLayer { id: b.layer, layer: Layer { name: "other".into() } },
+        Op::RemoveLayer { id: b.layer, layer: Layer { name: "other".parse().unwrap() } },
         Op::AddItem { id: b.item, item: b.item_v.clone() },
         Op::ModifyItem { id: b.item, before: line(b.page, b.layer, 99.0), after: b.item_v.clone() },
         Op::RemoveItem { id: missing_item, item: b.item_v.clone() },
@@ -430,7 +430,7 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::SetProperty { object: ObjectRef::Device(b.comp), key: "note".parse().unwrap(), before: None, after: None },
         Op::SetProperty { object: ObjectRef::Device(missing_comp), key: "note".parse().unwrap(), before: None, after: None },
         Op::EmbedDefinition { id: b.def, definition: b.def_v.clone() },
-        Op::RemoveDefinition { id: b.def, definition: Definition { name: "other".into(), ..b.def_v.clone() } },
+        Op::RemoveDefinition { id: b.def, definition: Definition { name: "other".parse().unwrap(), ..b.def_v.clone() } },
         Op::SetProjectSettings {
             before: ProjectSettings { length_unit: LengthUnit::Inch, ..ProjectSettings::default() },
             after: ProjectSettings::default(),
@@ -442,8 +442,8 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::AddFolder { id: b.folder, folder: b.folder_v.clone(), index: 0 },
         Op::AddFolder { id: b.ids.fresh(), folder: b.folder_v.clone(), index: 5 },
         Op::RemoveFolder { id: b.folder, folder: b.folder_v.clone(), index: 1 },
-        Op::RemoveFolder { id: b.folder, folder: Folder { name: "other".into(), parent: None, start: None }, index: 0 },
-        Op::ModifyFolder { id: b.folder, before: Folder { name: "other".into(), parent: None, start: None }, after: b.folder_v.clone() },
+        Op::RemoveFolder { id: b.folder, folder: Folder { name: "other".parse().unwrap(), parent: None, start: None }, index: 0 },
+        Op::ModifyFolder { id: b.folder, before: Folder { name: "other".parse().unwrap(), parent: None, start: None }, after: b.folder_v.clone() },
         // Lane 072 E: a page not as recorded.
         Op::ModifyPage { id: b.page, before: Page::titled("other").unwrap(), after: b.page_v.clone() },
         // The project has no standard, so a Standard-layer style and a header change both fail.
@@ -604,7 +604,7 @@ fn a_transaction_failing_at_op_three_leaves_the_document_byte_identical() {
         Op::AddPage { id: b.ids.fresh(), page: Page::titled("2").unwrap(), index: 1 },
         Op::CreateWire { id: b.ids.fresh(), wire: Wire::new(b.ids.fresh(), b.ids.fresh(), b.term, b.term3) },
         Op::RemoveItem { id: missing, item: b.item_v.clone() },
-        Op::AddLayer { id: b.ids.fresh(), layer: Layer { name: "never".into() } },
+        Op::AddLayer { id: b.ids.fresh(), layer: Layer { name: "never".parse().unwrap() } },
     ];
     let r = b.ledger.commit(Author::User, "fails at 3", ops);
     assert!(matches!(r, Err(ModelError::Precondition(_))), "{r:?}");
@@ -677,7 +677,7 @@ fn a_damaged_history_opens_at_its_last_good_transaction() {
     let mut bad = log[1].clone();
     bad.seq = 3;
     bad.ops = vec![
-        Op::AddLayer { id: LayerId(1), layer: Layer { name: "a".into() } },
+        Op::AddLayer { id: LayerId(1), layer: Layer { name: "a".parse().unwrap() } },
         Op::RemoveConnectionPoint { id: b.term, connection_point: b.point_v.clone() },
     ];
     log.push(bad);
@@ -882,11 +882,11 @@ impl Gen {
         let r = if self.rng.chance(5) { f64::NAN } else { 1.0 };
         Definition {
             bridges: Vec::new(),
-            name: "d".into(),
+            name: "d".parse().unwrap(),
             origin: None,
             graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: r }],
             connection_points,
-            ..Default::default()
+            ..Definition::new("d".parse().unwrap())
         }
     }
 
@@ -908,13 +908,17 @@ impl Gen {
                 }
                 None => Op::AddPage { id: fresh_in!(self, pages), page: Page::titled("p").unwrap(), index: 0 },
             },
-            3 => Op::AddLayer { id: fresh_in!(self, layers), layer: Layer { name: "l".into() } },
+            3 => Op::AddLayer { id: fresh_in!(self, layers), layer: Layer { name: "l".parse().unwrap() } },
             4 => match self.rng.pick_key(doc.layers()) {
                 Some(id) => {
-                    let name = if spoil { "spoilt".into() } else { doc.layers().get(&id).map(|l| l.name.clone()).unwrap_or_default() };
+                    let name = if spoil {
+                        "spoilt".parse().unwrap()
+                    } else {
+                        doc.layers().get(&id).map_or_else(|| "0".parse().unwrap(), |l| l.name.clone())
+                    };
                     Op::RemoveLayer { id, layer: Layer { name } }
                 }
-                None => Op::AddLayer { id: fresh_in!(self, layers), layer: Layer { name: "l".into() } },
+                None => Op::AddLayer { id: fresh_in!(self, layers), layer: Layer { name: "l".parse().unwrap() } },
             },
             5..=9 => {
                 let id = if spoil { self.rng.pick(&self.pools.items).unwrap_or_else(|| fresh_in!(self, items)) } else { fresh_in!(self, items) };
@@ -1298,7 +1302,7 @@ fn a_panic_inside_the_preview_closure_leaves_document_indexes_and_log_unchanged(
     use std::panic::{AssertUnwindSafe, catch_unwind};
     let mut b = base();
     // Leave something on the redo stack as well.
-    b.ledger.commit(Author::User, "extra", vec![Op::AddLayer { id: b.ids.fresh(), layer: Layer { name: "e".into() } }]).unwrap();
+    b.ledger.commit(Author::User, "extra", vec![Op::AddLayer { id: b.ids.fresh(), layer: Layer { name: "e".parse().unwrap() } }]).unwrap();
     b.ledger.undo(Author::User).unwrap();
     assert!(b.ledger.redo_label().is_some());
     let before = snapshot(&b);

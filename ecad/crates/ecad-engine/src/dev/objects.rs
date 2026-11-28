@@ -418,7 +418,7 @@ pub fn object_label(doc: &Document, id: ObjectId) -> String {
         ObjectId::Aid(a) => subject_label(doc, Subject::Aid(a)),
         ObjectId::LoosePart(i) => doc.loose_parts().get(&i).map_or_else(String::new, |p| format!("loose part {}", p.description)),
         ObjectId::ConnectionPoint(i) => doc.connection_points().get(&i).map_or_else(String::new, |t| {
-            let name = t.label.clone().or_else(|| t.key.as_ref().map(ToString::to_string)).unwrap_or_else(|| i.short());
+            let name = t.label.as_ref().map(ToString::to_string).or_else(|| t.key.as_ref().map(ToString::to_string)).unwrap_or_else(|| i.short());
             format!("{}:{name}", subject_label(doc, t.owner.subject()))
         }),
         ObjectId::Representation(i) => doc.representations().get(&i).map_or_else(String::new, |r| {
@@ -429,7 +429,7 @@ pub fn object_label(doc: &Document, id: ObjectId) -> String {
                 format!("{} of {}", r.role, subject_label(doc, r.subject))
             }
         }),
-        ObjectId::Definition(i) => doc.definitions().get(&i).map_or_else(String::new, |d| d.name.clone()),
+        ObjectId::Definition(i) => doc.definitions().get(&i).map_or_else(String::new, |d| d.name.to_string()),
         ObjectId::Settings => format!("length unit {:?}", doc.settings().length_unit),
     }
 }

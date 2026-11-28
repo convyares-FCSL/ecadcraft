@@ -624,7 +624,7 @@ fn strip_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>, buttons: &mut Ve
     let drawn = terminal_strips::drawn_connection_points(doc, c).len();
     let value = match terminal_strips::offer_of(doc, c) {
         Some(o) => {
-            let labels: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.clone()).collect();
+            let labels: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
             let spare = (1..=o.positions).filter(|n| !labels.contains(&n.to_string())).count();
             format!("{drawn} drawn, {spare} spare")
         }
@@ -718,7 +718,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
         },
     ];
     let mut potential = Row::rw(wiring::POTENTIAL_KEY, "Potential", pot.name.clone().unwrap_or_default());
-    potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.clone()).collect();
+    potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.to_string()).collect();
     if pot.from_continuation {
         potential.value = format!("{} (continuation)", pot.name.clone().unwrap_or_default());
         potential.inherited = true;

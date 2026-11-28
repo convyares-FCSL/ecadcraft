@@ -149,7 +149,14 @@ pub(crate) fn write_setting(entry: &Entry, s: &mut ProjectSettings, value: Optio
     let small = |n: u32| u8::try_from(n).unwrap_or(u8::MAX);
     match entry.key {
         k if k == ecad_model::look::WIRE_LABEL_HEIGHT_KEY => s.wiring.label_height = number(value),
-        k if k == defaults::wires::WIRING_LABEL_RULE.key => s.wiring.label_rule = value.map(str::to_string),
+        k if k == defaults::wires::WIRING_LABEL_RULE.key => {
+            s.wiring.label_rule = value
+                .map(|v| {
+                    <ecad_model::connectivity::wiring::LabelRule as ecad_model::Word>::parse(v)
+                        .ok_or_else(|| CmdError::refused(format!("`{v}` is not a label rule (net or each).")))
+                })
+                .transpose()?
+        }
         k if k == defaults::wires::WIRING_LABEL_MIN_LENGTH.key => s.wiring.label_min_length = number(value),
         // Whole numbers and words; the entry's kind has checked the range.
         k if k == defaults::settings::TAG_PADDING.key => s.tag_padding = whole(value)?.map(small),

@@ -1096,7 +1096,11 @@ pub struct WireLabels {
 impl WireLabels {
     /// From `wiresettings {}`.
     pub fn from_json(v: &Value) -> Self {
-        let rule = v.get("label_rule").and_then(Value::as_str).unwrap_or(ecad_model::connectivity::wiring::LABEL_RULE_NET).to_string();
+        let rule = v
+            .get("label_rule")
+            .and_then(Value::as_str)
+            .unwrap_or(ecad_model::Word::word(ecad_model::connectivity::wiring::LabelRule::Net))
+            .to_string();
         let min = v.get("label_min_length").and_then(Value::as_f64).map_or_else(String::new, |v| v.to_string());
         let by = v.get("number_by").and_then(Value::as_str).unwrap_or(ecad_model::Word::word(NumberBy::Net)).to_string();
         WireLabels { rule_orig: rule.clone(), rule, min_orig: min.clone(), min_length: min, number_by_orig: by.clone(), number_by: by }
@@ -1125,15 +1129,19 @@ impl WireLabels {
         prim::PropertyGrid::new().show(ui, |g| {
             g.row("Labels", |ui| {
                 for (word, shown, name) in [
-                    (ecad_model::connectivity::wiring::LABEL_RULE_NET, "One per net per page", "ecad.projectsettings.label_rule.net"),
-                    (ecad_model::connectivity::wiring::LABEL_RULE_EACH, "Every wire", "ecad.projectsettings.label_rule.each"),
+                    (
+                        ecad_model::Word::word(ecad_model::connectivity::wiring::LabelRule::Net),
+                        "One per net per page",
+                        "ecad.projectsettings.label_rule.net",
+                    ),
+                    (ecad_model::Word::word(ecad_model::connectivity::wiring::LabelRule::Each), "Every wire", "ecad.projectsettings.label_rule.each"),
                 ] {
                     if Radio::new(self.rule == word, shown).show(ui).accessible_name(name).clicked() {
                         self.rule = word.to_string();
                     }
                 }
             });
-            let each = self.rule == ecad_model::connectivity::wiring::LABEL_RULE_EACH;
+            let each = self.rule == ecad_model::Word::word(ecad_model::connectivity::wiring::LabelRule::Each);
             g.row("Shortest wire", |ui| {
                 ui.add_enabled_ui(each, |ui| {
                     TextEntry::new(&mut self.min_length, "ecad.projectsettings.label_min_length").number("mm").width(SHORT_W * 1.5).show(ui);

@@ -630,7 +630,7 @@ pub(crate) fn plan_channel(doc: &Document, card: &str, input: &ChannelInput) -> 
             labels.remove(old);
             labels.insert(pin.to_string());
             let term = doc.connection_points().get(tid).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Point))?;
-            let after = ConnectionPoint { label: Some(pin.to_string()), ..term.clone() };
+            let after = ConnectionPoint { label: Some(crate::devices::point_label(pin)?), ..term.clone() };
             ops.push(Op::RemoveConnectionPoint { id: *tid, connection_point: term });
             ops.push(Op::AddConnectionPoint { id: *tid, connection_point: after });
             said.push(format!("{role} pin {old} → {pin}"));

@@ -135,7 +135,12 @@ fn work(p: &ProjectHandle, s: &mut Session) -> usize {
 pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), String> {
     project.configure(s, |p| -> Result<(), String> {
         let pages: Vec<PageId> = p.ledger.document().page_order().iter().take(STRIPS).copied().collect();
-        let style = ecad_model::Style { layer: p.default_layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+        let style = ecad_model::Style {
+            layer: p.default_layer,
+            color: ecad_model::Color::ByLayer,
+            linetype: ecad_model::text!(ecad_model::LinetypeName, "ByLayer"),
+            lineweight: -1,
+        };
         // The lines: one loose route each (no wire until both ends land on connection points).
         let mut ops = Vec::new();
         for page in &pages {

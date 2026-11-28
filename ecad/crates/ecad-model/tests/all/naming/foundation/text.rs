@@ -57,3 +57,63 @@ fn files_hold_text_already_in_its_form() -> Result<(), Box<dyn std::error::Error
     assert!(err.contains("U+202E"), "the error names the character: {err}");
     Ok(())
 }
+
+#[test]
+fn built_in_literals_follow_the_rule() {
+    use ecad_model::naming::text::is_literal;
+    let table: &[(&str, usize, bool)] = &[
+        ("ByLayer", 255, true),
+        ("Two-point coil", 128, true),
+        ("", 8, false),
+        (" A1", 8, false),
+        ("A1 ", 8, false),
+        ("abcdefghi", 8, false),
+        ("a\u{e9}", 8, false),
+        ("a\tb", 8, false),
+    ];
+    for (text, max, want) in table {
+        assert_eq!(is_literal(text, *max), *want, "{text:?} within {max}");
+    }
+    let layer: ecad_model::LayerName = ecad_model::text!(ecad_model::LayerName, "0");
+    assert_eq!(layer, "0");
+}
+
+#[test]
+fn a_name_made_from_another_is_cut_to_fit() {
+    let long: Text<10> = Text::new("Spare part").unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(long.with_suffix(" (2)").map(|t| t.to_string()), Ok("Spare (2)".to_string()));
+    let short: Text<10> = Text::new("A").unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(short.with_suffix(" (2)").map(|t| t.to_string()), Ok("A (2)".to_string()));
+}
+
+/// Every free-text field of the stored model keeps its bound in a file: a value that breaks the
+/// rule is a read error, and a transaction's label is refused when it is committed.
+#[test]
+fn stored_free_text_is_bounded() {
+    use ecad_model::connectivity::wiring::{PotentialDef, WiringSettings};
+    let over = |n: usize| "x".repeat(n + 1);
+    let long_folder = format!(r#"{{"name":"{}","parent":null}}"#, over(ecad_model::MAX_FOLDER_NAME));
+    for (json, refused) in [(long_folder.as_str(), true), (r#"{"name":"Spare","parent":null}"#, false), (r#"{"name":" Spare","parent":null}"#, true)]
+    {
+        assert_eq!(serde_json::from_str::<ecad_model::Folder>(json).is_err(), refused, "folder {json}");
+    }
+    assert!(serde_json::from_str::<ecad_model::Layer>(&format!(r#"{{"name":"{}"}}"#, over(ecad_model::MAX_LAYER_NAME))).is_err());
+    assert!(
+        serde_json::from_str::<PotentialDef>(r#"{"name":"L1","prefix":"","numbered":true}"#).is_err(),
+        "an empty prefix is left out, never stored"
+    );
+    assert!(serde_json::from_str::<PotentialDef>(r#"{"name":"L1","numbered":true}"#).is_ok_and(|p| p.prefix.is_none()));
+    assert!(serde_json::from_str::<WiringSettings>(r#"{"label_rule":"both"}"#).is_err(), "the label rule is net or each");
+    assert!(serde_json::from_str::<WiringSettings>(r#"{"label_rule":"each"}"#).is_ok());
+
+    let mut ledger = ecad_model::Ledger::new(7);
+    let layer = ecad_model::LayerId(7);
+    let op = || vec![ecad_model::Op::AddLayer { id: layer, layer: ecad_model::Layer { name: ecad_model::text!(ecad_model::LayerName, "L") } }];
+    assert_eq!(
+        ledger.commit(ecad_model::Author::User, &over(ecad_model::MAX_TX_LABEL), op()),
+        Err(ecad_model::ModelError::Label(TextError::TooLong { max: ecad_model::MAX_TX_LABEL }))
+    );
+    assert_eq!(ledger.commit(ecad_model::Author::User, "", op()), Err(ecad_model::ModelError::Label(TextError::Empty)));
+    assert!(ledger.log().is_empty(), "a refused label records nothing");
+    assert!(ledger.commit(ecad_model::Author::User, "Add layer", op()).is_ok());
+}

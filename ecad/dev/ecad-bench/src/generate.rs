@@ -153,25 +153,22 @@ impl Generated {
 fn coil() -> Definition {
     let r = [(-5.0, -10.0), (5.0, -10.0), (5.0, 10.0), (-5.0, 10.0)];
     Definition {
-        bridges: Vec::new(),
-        name: "Coil (bench)".into(),
-        origin: None,
         graphics: vec![Primitive::Polyline { vertices: r.iter().map(|(x, y)| Pt::new(*x, *y)).collect(), closed: true }],
         connection_points: vec![
             ConnectionPointDef {
                 key: ecad_model::PointKey::def("A1"),
-                label: Some("A1".into()),
+                label: Some(ecad_model::text!(ecad_model::PointLabel, "A1")),
                 at: Pt::new(0.0, 10.0),
                 accepts: Default::default(),
             },
             ConnectionPointDef {
                 key: ecad_model::PointKey::def("A2"),
-                label: Some("A2".into()),
+                label: Some(ecad_model::text!(ecad_model::PointLabel, "A2")),
                 at: Pt::new(0.0, -10.0),
                 accepts: Default::default(),
             },
         ],
-        ..Default::default()
+        ..Definition::new(ecad_model::text!(ecad_model::DefinitionName, "Coil (bench)"))
     }
 }
 
@@ -190,7 +187,8 @@ impl Builder {
         }
         let id: TxId = self.tx_ids.fresh();
         let seq = self.log.len() as u64 + 1;
-        self.log.push(Transaction { id, seq, author: Author::User, label: label.into(), kind, time_ms: None, ops });
+        let label = ecad_model::TxLabel::new(label).map_err(|e| format!("generator step {label:?}: {e}"))?;
+        self.log.push(Transaction { id, seq, author: Author::User, label, kind, time_ms: None, ops });
         Ok(id)
     }
 
@@ -299,7 +297,7 @@ pub fn added_wire(doc: &Document, ids: &mut IdAllocator) -> Result<Vec<Op>, Stri
     let shown = ecad_model::connectivity::derive::connection_point_positions(doc, page);
     let (t1, _, p1) = *shown.first().ok_or("no terminal on the first page")?;
     let (t2, _, p2) = *shown.iter().find(|(t, _, _)| *t != t1).ok_or("fewer than two terminals on the first page")?;
-    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer, color: Color::ByLayer, linetype: ecad_model::text!(ecad_model::LinetypeName, "ByLayer"), lineweight: -1 };
     let bend = Pt::new(p1.x, p2.y);
     Ok(route_ops(ids, page, &style, vec![p1, bend, p2], [RouteEnd::Point(t1), RouteEnd::Point(t2)]).1)
 }
@@ -347,14 +345,14 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
         TxKind::Edit,
         vec![
             Op::AddPage { id: first_page, page: Page::titled("1").map_err(|e| e.to_string())?, index: 0 },
-            Op::AddLayer { id: layer, layer: Layer { name: "0".into() } },
+            Op::AddLayer { id: layer, layer: Layer { name: ecad_model::text!(ecad_model::LayerName, "0") } },
             Op::SetProjectSettings {
                 before: ProjectSettings::default(),
                 after: ProjectSettings { length_unit: LengthUnit::Millimetre, ..ProjectSettings::default() },
             },
         ],
     )?;
-    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer, color: Color::ByLayer, linetype: ecad_model::text!(ecad_model::LinetypeName, "ByLayer"), lineweight: -1 };
     let definition: DefinitionId = ids.fresh();
     let def = coil();
 

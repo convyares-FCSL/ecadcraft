@@ -58,20 +58,21 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
     // stays unlabelled, so it prints no label (bug 1); one whose name `into` already has is
     // renamed to the next free `<name>2`, `<name>3`… and still prints nothing. A labelled point
     // whose label is taken is refused.
-    let name_for = |old: ConnectionPointId, label: String, assigned: &BTreeSet<String>| -> Result<(String, Option<String>), CmdError> {
-        let taken = |n: &str| into_labels.contains(n) || assigned.contains(n);
-        let unlabelled = doc.connection_points().get(&old).is_some_and(|x| x.label.is_none()) && label == label_of(doc, old);
-        if !taken(&label) {
-            let shown = (!unlabelled).then(|| label.clone());
-            return Ok((label, shown));
-        }
-        if unlabelled && let Some(n) = (2..=MAX_RENAMED).map(|n| format!("{label}{n}")).find(|n| !taken(n)) {
-            return Ok((n, None));
-        }
-        Err(CmdError::refused(format!("{who} already has connection point {label}.")))
-    };
+    let name_for =
+        |old: ConnectionPointId, label: String, assigned: &BTreeSet<String>| -> Result<(String, Option<ecad_model::PointLabel>), CmdError> {
+            let taken = |n: &str| into_labels.contains(n) || assigned.contains(n);
+            let unlabelled = doc.connection_points().get(&old).is_some_and(|x| x.label.is_none()) && label == label_of(doc, old);
+            if !taken(&label) {
+                let shown = (!unlabelled).then(|| crate::devices::point_label(&label)).transpose()?;
+                return Ok((label, shown));
+            }
+            if unlabelled && let Some(n) = (2..=MAX_RENAMED).map(|n| format!("{label}{n}")).find(|n| !taken(n)) {
+                return Ok((n, None));
+            }
+            Err(CmdError::refused(format!("{who} already has connection point {label}.")))
+        };
     let add = |old: ConnectionPointId,
-               (name, label): (String, Option<String>),
+               (name, label): (String, Option<ecad_model::PointLabel>),
                ops: &mut Vec<Op>,
                ids: &mut IdAllocator,
                map: &mut BTreeMap<ConnectionPointId, ConnectionPointId>|
@@ -188,7 +189,9 @@ const MAX_RENAMED: u32 = 999;
 /// its 32-digit ID (pack re-run, bug 1).
 pub fn label_of(doc: &Document, t: ConnectionPointId) -> String {
     let term = doc.connection_points().get(&t);
-    term.and_then(|x| x.label.clone()).or_else(|| term.and_then(|x| x.key.as_ref()).map(ToString::to_string)).unwrap_or_else(|| t.hex())
+    term.and_then(|x| x.label.as_ref().map(ToString::to_string))
+        .or_else(|| term.and_then(|x| x.key.as_ref()).map(ToString::to_string))
+        .unwrap_or_else(|| t.hex())
 }
 
 // ---------------------------------------------------------------- erasing

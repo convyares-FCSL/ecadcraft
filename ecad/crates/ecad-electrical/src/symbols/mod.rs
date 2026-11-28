@@ -594,15 +594,15 @@ impl Starter {
                 crate::terminal_strips::terminal_blocks::bridges(self.key)
             }
         };
+        let name = ecad_model::DefinitionName::new(self.name)
+            .map_err(|e| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", self.name)))?;
         let mut d = Definition {
             bridges,
-            name: self.name.into(),
-            origin: None,
             graphics: graphics(self.key),
             connection_points: connection_points(self.key),
             device_type: self.device_type(),
             part_role: self.part_role(),
-            ..Default::default()
+            ..Definition::new(name)
         };
         let content_hash =
             ecad_file::definition_hash(&d).map_err(|e| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", self.name)))?;

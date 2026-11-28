@@ -442,7 +442,7 @@ pub fn choices(doc: &Document) -> Choices {
             prefixes.insert(p);
         }
     }
-    let potentials = doc.settings().wiring.potentials.iter().filter(|p| p.numbered).map(|p| p.name.clone()).collect();
+    let potentials = doc.settings().wiring.potentials.iter().filter(|p| p.numbered).map(|p| p.name.to_string()).collect();
     let mut folders: Vec<(FolderId, String)> = doc
         .folder_order()
         .iter()
@@ -452,7 +452,7 @@ pub fn choices(doc: &Document) -> Choices {
             for _ in 0..ecad_model::document::book::MAX_FOLDER_DEPTH {
                 let Some(id) = at else { break };
                 let folder = doc.folders().get(&id)?;
-                names.push(folder.name.clone());
+                names.push(folder.name.to_string());
                 at = folder.parent;
             }
             names.reverse();

@@ -32,7 +32,7 @@ far:
 | 2 | Typed revisions, point names. |
 | 3 | A terminal strip level's own label is the property `block_label.<p>.<n>`. |
 | 4 | Device data: a potential's supply, a motor's rated voltage and the new rating fields. |
-| 5 | A version row has no `tag_rule`: a snapshot's `model:meta` tag marks are always counted as this build counts them. |
+| 5 | A version row has no `tag_rule`: a snapshot's `model:meta` tag marks are always counted as this build counts them. Free text is bounded and strict: a folder, layer, linetype or definition name, a connection point's label, a potential's name and a transaction's label are trimmed, non-empty and within their length (folder 100, layer and linetype 255, definition 128, connection point 64, potential 24, transaction 200 characters), with no hidden character; a potential's `prefix` and the wiring `unclassified_prefix` (24 characters) are left out when empty; `label_rule` is `net` or `each`. A value that breaks the rule is a read error. |
 
 There are no upcasts and no converters: a build reads the record version it writes, and opens other versions
 read-only when it can read them to their head. A file of another version that this build cannot read to its head

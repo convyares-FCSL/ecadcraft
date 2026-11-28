@@ -191,7 +191,7 @@ pub struct WiresettingsParams {
     label_height: Option<f64>,
     /// Which wires get a label: net (one label per net per page) or each (every wire).
     #[serde(default)]
-    label_rule: Option<LabelRuleWord>,
+    label_rule: Option<wiring::LabelRule>,
     /// The shortest labelled wire in mm, 0 to 100.
     #[serde(default)]
     label_min_length: Option<f64>,
@@ -222,17 +222,6 @@ impl From<SchemeWord> for wiring::Scheme {
             SchemeWord::Page => wiring::Scheme::Page,
             SchemeWord::PageColumn => wiring::Scheme::PageColumn,
         }
-    }
-}
-
-ecad_model::word_enum! {
-    /// Which wires get a label (`wiresettings`'s `label_rule`).
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub(crate) enum LabelRuleWord {
-        /// One label per net per page.
-        Net,
-        /// Every wire.
-        Each,
     }
 }
 
@@ -437,7 +426,7 @@ impl Generic for WiresettingsParams {
             digits: self.digits,
             colour_style: self.colour_style,
             label_height: self.label_height,
-            label_rule: self.label_rule.map(|r| ecad_model::Word::word(r).to_string()),
+            label_rule: self.label_rule,
             label_min_length: self.label_min_length,
             number_by: self.number_by,
             unclassified_prefix: self.unclassified_prefix,

@@ -193,7 +193,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
                 id: t,
                 connection_point: ConnectionPoint {
                     owner: device.into(),
-                    label: Some((i + 1).to_string()),
+                    label: Some((i + 1).to_string().parse().unwrap()),
                     key: None,
                     accepts: Default::default(),
                     protective_earth: false,

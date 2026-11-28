@@ -26,8 +26,13 @@ fn a_wires_values_and_its_modify_op_are_shown_raw_and_readable() {
         potential: Text::new("24V").ok(),
         ..Wire::new(net, conductor, a, b)
     };
-    let point =
-        |label: &str| ConnectionPoint { owner: k.into(), label: Some(label.into()), key: None, accepts: Default::default(), protective_earth: false };
+    let point = |label: &str| ConnectionPoint {
+        owner: k.into(),
+        label: Some(label.parse().unwrap()),
+        key: None,
+        accepts: Default::default(),
+        protective_earth: false,
+    };
     l.commit(
         Author::User,
         "wire",
@@ -161,7 +166,7 @@ fn core_positions_are_shown_raw_and_readable() {
                 id: t,
                 connection_point: ConnectionPoint {
                     owner: d.into(),
-                    label: Some("1".into()),
+                    label: Some("1".parse().unwrap()),
                     key: Some("1".parse().unwrap()),
                     accepts: Default::default(),
                     protective_earth: false,
@@ -222,7 +227,7 @@ fn accepts_is_shown_raw_readable_and_on_the_device_row() {
     let (d, t): (DeviceId, ConnectionPointId) = (ids.fresh(), ids.fresh());
     let bar = ConnectionPoint {
         owner: d.into(),
-        label: Some("PE".into()),
+        label: Some("PE".parse().unwrap()),
         key: Some("PE".parse().unwrap()),
         accepts: ecad_model::Accepts::new(12).unwrap(),
         protective_earth: false,
@@ -298,7 +303,7 @@ fn cable_reference_points_are_shown_raw_and_readable() {
     let (k, item, rep, point): (CableId, ItemId, RepresentationId, ConnectionPointId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let core = Core { through: vec![point], ..Core::unplaced(ecad_model::CoreLabel::new("1").ok()) };
     let layer = *l.document().layers().keys().next().unwrap();
-    let style = Style { layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     l.commit(
         Author::User,
         "cablecontinue",
@@ -360,10 +365,10 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
     let k: CableId = ids.fresh();
     let (i1, i2, r1, r2): (ItemId, ItemId, RepresentationId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let layer = *l.document().layers().keys().next().unwrap();
-    let style = Style { layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let point = |owner: ecad_model::ConnectionPointOwner, label: &str| ConnectionPoint {
         owner,
-        label: Some(label.into()),
+        label: Some(label.parse().unwrap()),
         key: None,
         accepts: Default::default(),
         protective_earth: false,

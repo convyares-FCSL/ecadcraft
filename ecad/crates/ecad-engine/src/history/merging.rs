@@ -822,7 +822,7 @@ fn undo_merge(p: &mut Project, pg: &mut Pages<'_>, _page: ecad_model::PageId) ->
     if undo_question(p).is_none() {
         return Err(CmdError::refused("The last step is not a merge; use Undo."));
     }
-    let label = p.ledger.undo_top().map(|t| t.label.clone()).unwrap_or_default();
+    let label = p.ledger.undo_top().map(|t| t.label.to_string()).unwrap_or_default();
     let reopens = closed_by_top(p).is_some();
     p.asks.confirm_merge_undo = true;
     let r = p.undo_step(pg);

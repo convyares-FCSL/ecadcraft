@@ -43,7 +43,7 @@ fn fence_v(h: &mut H, strip: Option<DeviceId>, ty: &str, level: &str, x0: f64, x
 }
 
 fn label(d: &Document, t: ConnectionPointId) -> String {
-    d.connection_points().get(&t).and_then(|x| x.label.clone()).unwrap_or_default()
+    d.connection_points().get(&t).and_then(|x| x.label.as_ref().map(ToString::to_string)).unwrap_or_default()
 }
 
 fn key(d: &Document, t: ConnectionPointId) -> String {
@@ -55,7 +55,9 @@ fn positions(d: &Document, strip: DeviceId) -> BTreeMap<String, BTreeMap<String,
     let mut out: BTreeMap<String, BTreeMap<String, ConnectionPointId>> = BTreeMap::new();
     for (tid, t) in d.connection_points() {
         if t.device() == Some(strip) {
-            out.entry(t.label.clone().unwrap_or_default()).or_default().insert(t.key.as_ref().map(ToString::to_string).unwrap_or_default(), *tid);
+            out.entry(t.label.as_ref().map(ToString::to_string).unwrap_or_default())
+                .or_default()
+                .insert(t.key.as_ref().map(ToString::to_string).unwrap_or_default(), *tid);
         }
     }
     out
@@ -597,7 +599,7 @@ fn h_toposition_converts_a_fuse_device() {
     after.sort();
     assert_eq!(before, after, "nets keep their wires and numbers");
     assert_eq!(prop(&mut m.h, x2, &format!("rating.{p}")).as_deref(), Some("4 A"), "rating carried");
-    let label = m.h.p(|p| p.ledger.log().last().map(|t| t.label.clone())).unwrap_or_default();
+    let label = m.h.p(|p| p.ledger.log().last().map(|t| t.label.to_string())).unwrap_or_default();
     assert!(label.starts_with("-F01 \u{2192} -X") && label.ends_with(":5"), "transaction label `-F05 → -X01:7`: {label}");
     // The device's symbol now draws `terminalblockfuse` and is a symbol of the strip.
     let (rid, _, _) = symbol_of(&d, l[".1i"]).expect("the converted symbol shows the level");
@@ -840,7 +842,7 @@ fn relabel_raw(h: &mut H, t: ConnectionPointId, new_label: Option<&str>, new_key
     let before = d.connection_points()[&t].clone();
     let mut after = before.clone();
     if let Some(l) = new_label {
-        after.label = Some(l.to_string());
+        after.label = Some(l.parse().unwrap());
     }
     if let Some(k) = new_key {
         // A text that is no key cannot be stored: the point is left without one.

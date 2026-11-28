@@ -402,7 +402,7 @@ pub fn derived_label(doc: &Document, c: DeviceId, t: &BlockType, p: &str, n: u32
 /// The shown label of a strip terminal; `None` for a terminal with no label.
 pub fn shown_label(doc: &Document, t: ConnectionPointId) -> Option<String> {
     let term = doc.connection_points().get(&t)?;
-    let p = term.label.clone()?;
+    let p = term.label.as_ref()?.to_string();
     let (n, _) = level_of(doc, t);
     let c = term.device()?;
     if let Some(v) = doc.devices().get(&c).and_then(|x| x.properties.get(&label_key(&p, n))) {
@@ -430,8 +430,11 @@ pub(crate) fn orphaned_key_ops(doc: &Document, c: DeviceId, dropped: &[Connectio
         return (ops, notes);
     }
     let gone: BTreeSet<ConnectionPointId> = dropped.iter().copied().collect();
-    let left: Vec<(String, u32)> =
-        doc.connection_points_of(c).filter(|(t, _)| !gone.contains(t)).filter_map(|(t, x)| Some((x.label.clone()?, level_of(doc, t).0))).collect();
+    let left: Vec<(String, u32)> = doc
+        .connection_points_of(c)
+        .filter(|(t, _)| !gone.contains(t))
+        .filter_map(|(t, x)| Some((x.label.as_ref().map(ToString::to_string)?, level_of(doc, t).0)))
+        .collect();
     let tag = crate::devices::tags::tag_words(doc, c);
     let remove = |key: String, ops: &mut Vec<ecad_model::Op>, notes: &mut Vec<String>| {
         if let Some(v) = props.get(&key)
@@ -443,7 +446,7 @@ pub(crate) fn orphaned_key_ops(doc: &Document, c: DeviceId, dropped: &[Connectio
     };
     let mut gone_positions: BTreeSet<String> = BTreeSet::new();
     for t in dropped {
-        let Some(p) = doc.connection_points().get(t).and_then(|x| x.label.clone()) else { continue };
+        let Some(p) = doc.connection_points().get(t).and_then(|x| x.label.as_ref().map(ToString::to_string)) else { continue };
         let n = level_of(doc, *t).0;
         if !left.iter().any(|(l, m)| *l == p && *m == n) {
             remove(label_key(&p, n), &mut ops, &mut notes);
@@ -499,7 +502,7 @@ pub fn positions(doc: &Document, c: DeviceId) -> Vec<Position> {
     let mut by_label: BTreeMap<String, Vec<ConnectionPointId>> = BTreeMap::new();
     for (t, x) in doc.connection_points_of(c) {
         if let Some(l) = &x.label {
-            by_label.entry(l.clone()).or_default().push(t);
+            by_label.entry(l.to_string()).or_default().push(t);
         }
     }
     let mut out: Vec<Position> = by_label
@@ -812,7 +815,7 @@ pub(crate) fn jumper_bar_names_to_numbers(doc: &Document, c: DeviceId, text: &st
 /// exists: `Jumper bar -X01 2.1 (position 2, level 1); position 2.1 is written 2.1.1.`
 pub(crate) fn dotted_position_words(doc: &Document, c: DeviceId, text: &str) -> Option<String> {
     let p = ecad_model::connectivity::jumper_bars::parse(text).ok()?;
-    let labels: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.clone()).collect();
+    let labels: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
     let mut words = Vec::new();
     for item in &p.0 {
         let ends: Vec<&String> = match item {
@@ -944,7 +947,7 @@ pub fn connection_point_name(doc: &Document, t: ConnectionPointId) -> String {
 /// The stored label of a terminal: a strip terminal's **position**, what jumper bars,
 /// accessories and renumbering name. [`connection_point_name`] is what a person sees.
 pub fn position_label(doc: &Document, t: ConnectionPointId) -> String {
-    match doc.connection_points().get(&t).and_then(|x| x.label.clone()) {
+    match doc.connection_points().get(&t).and_then(|x| x.label.as_ref().map(ToString::to_string)) {
         Some(l) => l,
         None => format!("connection point {}", short(&t.hex())),
     }

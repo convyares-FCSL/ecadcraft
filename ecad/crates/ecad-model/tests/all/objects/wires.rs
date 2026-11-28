@@ -154,7 +154,7 @@ fn page_with_points(l: &mut Ledger, ids: &mut IdAllocator) -> (ecad_model::PageI
     let (p, d, a, b): (PageId, DeviceId, ConnectionPointId, ConnectionPointId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let t = |label: &str| ConnectionPoint {
         owner: d.into(),
-        label: Some(label.into()),
+        label: Some(label.parse().unwrap()),
         key: Some(label.parse().unwrap()),
         accepts: Default::default(),
         protective_earth: false,
@@ -576,7 +576,7 @@ fn page_with_bar(l: &mut Ledger, ids: &mut IdAllocator, n: u64) -> (ecad_model::
     let (p, d, a, b): (PageId, DeviceId, ConnectionPointId, ConnectionPointId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let t = |label: &str, accepts| ConnectionPoint {
         owner: d.into(),
-        label: Some(label.into()),
+        label: Some(label.parse().unwrap()),
         key: Some(label.parse().unwrap()),
         accepts,
         protective_earth: false,

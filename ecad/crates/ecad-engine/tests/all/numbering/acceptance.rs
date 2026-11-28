@@ -228,7 +228,7 @@ fn oracle_run(seed: u64, steps: usize, strict: bool) {
             let last = h.p(|p| p.ledger.log().last().map(|t| t.kind));
             match last {
                 Some(ecad_model::TxKind::Undo { .. }) => {
-                    let label = h.p(|p| p.ledger.log().last().map(|t| t.label.clone())).unwrap_or_default();
+                    let label = h.p(|p| p.ledger.log().last().map(|t| t.label.to_string())).unwrap_or_default();
                     if label.contains("Renumber") {
                         undone_renumber = true;
                     }
@@ -240,7 +240,7 @@ fn oracle_run(seed: u64, steps: usize, strict: bool) {
                     m = Model { burnt: b };
                 }
                 Some(ecad_model::TxKind::Redo { .. }) => {
-                    let label = h.p(|p| p.ledger.log().last().map(|t| t.label.clone())).unwrap_or_default();
+                    let label = h.p(|p| p.ledger.log().last().map(|t| t.label.to_string())).unwrap_or_default();
                     undo.push(m.clone());
                     let _ = redo.pop();
                     if label.contains("Renumber") {
