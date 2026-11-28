@@ -55,7 +55,7 @@ fn multi_level_terminal_block_commands_through_execute() {
         "level keys .n"
     );
     // A level starter placed on its own joins the strip at the next free position.
-    let p = c.exec("place", json!({"symbol": "termlnpe.3", "at": [200, 200], "device": strip}));
+    let p = c.exec("place", json!({"symbol": "terminal_block_lnpe.3", "at": [200, 200], "device": strip}));
     assert_eq!(p["position"], "1", "{p}");
     assert_eq!(last_by_agent(&mut c).0, "Place terminal level");
     // Labels.
@@ -121,7 +121,7 @@ fn with_writes_off_the_level_writes_are_refused_and_the_reads_work() {
     let before = c.log();
     for (cmd, params) in [
         ("terminalblocks", json!({"type": "LNPE", "level": "L", "from": [0, 0], "to": [10, 0]})),
-        ("place", json!({"symbol": "termlnpe.2", "at": [0, 0]})),
+        ("place", json!({"symbol": "terminal_block_lnpe.2", "at": [0, 0]})),
         ("terminalblocklabel", json!({"connection_point": "1", "text": "1L"})),
         ("toposition", json!({"device": "1"})),
         ("jumper", json!({"connection_points": ["1", "2"]})),

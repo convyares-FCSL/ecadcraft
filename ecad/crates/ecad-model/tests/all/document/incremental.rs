@@ -76,7 +76,7 @@ pub(crate) struct Base {
     comp_v: Device,
     pub(crate) term: ecad_model::ConnectionPointId,
     pub(crate) point_v: ConnectionPoint,
-    term3: ecad_model::ConnectionPointId,
+    terminal_block3: ecad_model::ConnectionPointId,
     sym: ecad_model::ItemId,
     item: ecad_model::ItemId,
     item_v: Item,
@@ -141,7 +141,7 @@ pub(crate) fn base() -> Base {
         protective_earth: false,
     };
     // More connection points of the device, for the wires' other ends.
-    let (term2, term3, term4) = (ids.fresh(), ids.fresh(), ids.fresh());
+    let (terminal_block2, terminal_block3, term4) = (ids.fresh(), ids.fresh(), ids.fresh());
     let point = |label: &str| ConnectionPoint {
         owner: comp.into(),
         label: Some(label.parse().unwrap()),
@@ -165,9 +165,9 @@ pub(crate) fn base() -> Base {
     // The wire the route below runs, and a second wire, with no route, on two points of its own
     // (a route-less wire sharing a point with the route would be rewritten away, design 072 §4.4).
     let wire = ids.fresh();
-    let wire_v = Wire::new(ids.fresh(), ids.fresh(), term, term2);
+    let wire_v = Wire::new(ids.fresh(), ids.fresh(), term, terminal_block2);
     let wire2 = ids.fresh();
-    let wire2_v = Wire::new(ids.fresh(), ids.fresh(), term3, term4);
+    let wire2_v = Wire::new(ids.fresh(), ids.fresh(), terminal_block3, term4);
     // The route's drawing (design 072 §4.3: routes are drawn, wires are not).
     let route = ids.fresh();
     let rep_wire = ids.fresh();
@@ -186,7 +186,7 @@ pub(crate) fn base() -> Base {
     let route_v = ecad_model::Route::new(
         page,
         vec![Pt::new(0.0, 0.0), Pt::new(9.0, 0.0)],
-        [ecad_model::RouteEnd::Point(term), ecad_model::RouteEnd::Point(term2)],
+        [ecad_model::RouteEnd::Point(term), ecad_model::RouteEnd::Point(terminal_block2)],
     );
     let pair: [ecad_model::DeviceId; 2] = [ids.fresh(), ids.fresh()];
     let link = ids.fresh();
@@ -205,8 +205,8 @@ pub(crate) fn base() -> Base {
                 Op::EmbedDefinition { id: def, definition: def_v.clone() },
                 Op::CreateDevice { id: comp, device: comp_v.clone() },
                 Op::AddConnectionPoint { id: term, connection_point: point_v.clone() },
-                Op::AddConnectionPoint { id: term2, connection_point: point("2") },
-                Op::AddConnectionPoint { id: term3, connection_point: point("3") },
+                Op::AddConnectionPoint { id: terminal_block2, connection_point: point("2") },
+                Op::AddConnectionPoint { id: terminal_block3, connection_point: point("3") },
                 Op::AddConnectionPoint { id: term4, connection_point: point("4") },
                 Op::AddItem { id: sym, item: sym_v },
                 Op::AddItem { id: item, item: item_v.clone() },
@@ -241,7 +241,7 @@ pub(crate) fn base() -> Base {
         comp_v,
         term,
         point_v,
-        term3,
+        terminal_block3,
         sym,
         item,
         item_v,
@@ -313,7 +313,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         Op::LinkRepresentation { id: b.ids.fresh(), rep: b.rep_wire_v.clone() },
         Op::ModifyRepresentation { id: b.rep_wire, before: b.rep_wire_v.clone(), after: rep_after },
         Op::UnlinkRepresentation { id: b.rep_sym, rep: b.rep_sym_v.clone() },
-        Op::CreateWire { id: b.ids.fresh(), wire: Wire::new(b.ids.fresh(), b.ids.fresh(), b.term, b.term3) },
+        Op::CreateWire { id: b.ids.fresh(), wire: Wire::new(b.ids.fresh(), b.ids.fresh(), b.term, b.terminal_block3) },
         Op::DeleteWire { id: b.wire, wire: b.wire_v.clone() },
         Op::ModifyWire {
             id: b.wire2,
@@ -413,7 +413,7 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::DeleteWire { id: b.wire, wire: b.wire2_v.clone() },
         Op::ModifyWire { id: missing_conductor, before: b.wire2_v.clone(), after: b.wire2_v.clone() },
         // A wire's ends never change: a wire between other points is another wire.
-        Op::ModifyWire { id: b.wire2, before: b.wire2_v.clone(), after: Wire { ends: [b.term3, b.term], ..b.wire2_v.clone() } },
+        Op::ModifyWire { id: b.wire2, before: b.wire2_v.clone(), after: Wire { ends: [b.terminal_block3, b.term], ..b.wire2_v.clone() } },
         Op::AddRoute { id: b.route, route: b.route_v.clone() },
         Op::AddRoute { id: b.ids.fresh(), route: ecad_model::Route { points: Vec::new(), ..b.route_v.clone() } },
         Op::RemoveRoute { id: b.ids.fresh(), route: b.route_v.clone() },
@@ -580,7 +580,7 @@ fn a_later_op_sees_what_an_earlier_op_created() {
             id: term,
             connection_point: ConnectionPoint { owner: comp.into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
         },
-        Op::CreateWire { id: wire, wire: Wire::new(b.ids.fresh(), b.ids.fresh(), term, b.term3) },
+        Op::CreateWire { id: wire, wire: Wire::new(b.ids.fresh(), b.ids.fresh(), term, b.terminal_block3) },
         Op::ModifyCable {
             id: b.cable,
             before: b.cable_v.clone(),
@@ -602,7 +602,7 @@ fn a_transaction_failing_at_op_three_leaves_the_document_byte_identical() {
     let missing = b.ids.fresh();
     let ops = vec![
         Op::AddPage { id: b.ids.fresh(), page: Page::titled("2").unwrap(), index: 1 },
-        Op::CreateWire { id: b.ids.fresh(), wire: Wire::new(b.ids.fresh(), b.ids.fresh(), b.term, b.term3) },
+        Op::CreateWire { id: b.ids.fresh(), wire: Wire::new(b.ids.fresh(), b.ids.fresh(), b.term, b.terminal_block3) },
         Op::RemoveItem { id: missing, item: b.item_v.clone() },
         Op::AddLayer { id: b.ids.fresh(), layer: Layer { name: "never".parse().unwrap() } },
     ];
@@ -1308,7 +1308,7 @@ fn a_panic_inside_the_preview_closure_leaves_document_indexes_and_log_unchanged(
     let before = snapshot(&b);
 
     let valid = vec![
-        Op::CreateWire { id: b.ids.fresh(), wire: Wire::new(b.ids.fresh(), b.ids.fresh(), b.term3, b.term) },
+        Op::CreateWire { id: b.ids.fresh(), wire: Wire::new(b.ids.fresh(), b.ids.fresh(), b.terminal_block3, b.term) },
         Op::AddItem { id: b.ids.fresh(), item: line(b.page, b.layer, 1.0) },
         Op::ModifyItem { id: b.item, before: b.item_v.clone(), after: line(b.page, b.layer, 7.0) },
         Op::ModifyCable {

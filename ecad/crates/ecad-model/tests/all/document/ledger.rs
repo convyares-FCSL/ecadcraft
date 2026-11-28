@@ -44,7 +44,7 @@ fn every_op_inverts_to_the_previous_state() {
     let item = f.ids.fresh();
     let comp = f.ids.fresh();
     let term = f.ids.fresh();
-    let term2 = f.ids.fresh();
+    let terminal_block2 = f.ids.fresh();
     let cond = f.ids.fresh();
     let cable = f.ids.fresh();
     let rep = f.ids.fresh();
@@ -56,7 +56,7 @@ fn every_op_inverts_to_the_previous_state() {
             connection_point: ConnectionPoint { owner: comp.into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
         },
         Op::AddConnectionPoint {
-            id: term2,
+            id: terminal_block2,
             connection_point: ConnectionPoint { owner: comp.into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
         },
         Op::LinkRepresentation {
@@ -70,7 +70,7 @@ fn every_op_inverts_to_the_previous_state() {
                 connection_points: [(term, Pt::new(1.0, 0.0))].into(),
             },
         },
-        Op::CreateWire { id: cond, wire: Wire::new(f.ids.fresh(), f.ids.fresh(), term2, term) },
+        Op::CreateWire { id: cond, wire: Wire::new(f.ids.fresh(), f.ids.fresh(), terminal_block2, term) },
         Op::CreateCable { id: cable, cable: Default::default() },
         Op::ModifyCable {
             id: cable,
@@ -144,11 +144,11 @@ fn an_item_belongs_to_at_most_one_representation() {
 fn deleting_a_referenced_object_needs_explicit_detachment() {
     let mut f = fixture();
     let comp: ecad_model::DeviceId = f.ids.fresh();
-    let (term, term2) = (f.ids.fresh(), f.ids.fresh());
+    let (term, terminal_block2) = (f.ids.fresh(), f.ids.fresh());
     let cond = f.ids.fresh();
     let cable = f.ids.fresh();
     let t = ConnectionPoint { owner: comp.into(), label: None, key: None, accepts: Default::default(), protective_earth: false };
-    let wire = Wire::new(f.ids.fresh(), f.ids.fresh(), term, term2);
+    let wire = Wire::new(f.ids.fresh(), f.ids.fresh(), term, terminal_block2);
     let with_member = ecad_model::Cable { cores: vec![Core::on_wire(cond, None)], ..Default::default() };
     f.ledger
         .commit(
@@ -157,7 +157,7 @@ fn deleting_a_referenced_object_needs_explicit_detachment() {
             vec![
                 Op::CreateDevice { id: comp, device: Device::default() },
                 Op::AddConnectionPoint { id: term, connection_point: t.clone() },
-                Op::AddConnectionPoint { id: term2, connection_point: t.clone() },
+                Op::AddConnectionPoint { id: terminal_block2, connection_point: t.clone() },
                 Op::CreateWire { id: cond, wire: wire.clone() },
                 Op::CreateCable { id: cable, cable: with_member.clone() },
             ],

@@ -13,8 +13,11 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 /// Most letters in a tag prefix.
 pub const MAX_PREFIX_LETTERS: usize = 10;
 
-/// Most characters of a symbol's key (a starter's word or a project symbol's key).
+/// Most characters of a project symbol's key.
 pub const MAX_SYMBOL_KEY: usize = 16;
+
+/// Most bytes of a starter's word as a prefix key stores it.
+pub const MAX_STARTER_WORD: usize = 64;
 
 /// A tag prefix (IEC 81346): 1 to [`MAX_PREFIX_LETTERS`] ASCII letters, upper case, without `-`.
 ///
@@ -74,8 +77,9 @@ impl<'de> Deserialize<'de> for TagPrefix {
 /// The symbol a project's tag prefix is for, written `starter:<word>` or `project:<key>`.
 ///
 /// # Semantics
-/// A starter's word is 1 to [`MAX_SYMBOL_KEY`] of `a-z`, `0-9` and `.` (`coil`, `term2.1`); a
-/// project symbol's key is 1 to [`MAX_SYMBOL_KEY`] ASCII letters, digits,
+/// A starter's word is 1 to [`MAX_STARTER_WORD`] bytes with no `:`, white space or control
+/// character (`coil`, `terminal_block_pe`); whether it names a starter is the catalogue's check, not
+/// this form's. A project symbol's key is 1 to [`MAX_SYMBOL_KEY`] ASCII letters, digits,
 /// `-` and `_`, starting with a letter or digit.
 ///
 /// # Example
@@ -100,7 +104,7 @@ const PROJECT_TAG: &str = "project:";
 impl PrefixOf {
     /// Whether `word` has a starter word's form.
     pub(crate) fn starter_form(word: &str) -> bool {
-        (1..=MAX_SYMBOL_KEY).contains(&word.len()) && word.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'.'))
+        (1..=MAX_STARTER_WORD).contains(&word.len()) && !word.chars().any(|c| c == ':' || c.is_whitespace() || c.is_control())
     }
 
     /// Whether `key` has a project symbol key's form.
@@ -164,7 +168,7 @@ mod schema {
             "PrefixOf".into()
         }
         fn json_schema(_: &mut SchemaGenerator) -> Schema {
-            json_schema!({"type": "string", "pattern": "^(starter:[a-z0-9.]{1,16}|project:[A-Za-z0-9][A-Za-z0-9_-]{0,15})$"})
+            json_schema!({"type": "string", "pattern": "^(starter:[^:\\s\\x00-\\x1f\\x7f]{1,64}|project:[A-Za-z0-9][A-Za-z0-9_-]{0,15})$"})
         }
     }
 }
@@ -180,14 +184,19 @@ mod tests {
         }
         for (text, ok) in [
             ("starter:coil", true),
-            ("starter:term2.1", true),
+            ("starter:terminal_block2.1", true),
+            ("starter:terminal_block_pe", true),
             ("project:Valve_2", true),
             ("cable", false),
             ("coil", false),
-            ("starter:Coil", false),
+            ("starter:Coil", true),
             ("project:-x", false),
             ("project:", false),
-            ("starter:abcdefghijklmnopq", false),
+            ("starter:", false),
+            ("starter:a:b", false),
+            ("starter:a b", false),
+            ("starter:a\u{7}", false),
+            (&*format!("starter:{}", "a".repeat(65)), false),
         ] {
             let read = serde_json::from_value::<PrefixOf>(serde_json::json!(text));
             assert_eq!(read.is_ok(), ok, "{text}");

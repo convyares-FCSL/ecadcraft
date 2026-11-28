@@ -354,9 +354,9 @@ fn b_level_on_another_page_joins_its_position() {
     fence(&mut m.h, Some(x1), "LNPE", "N", 190.0, 215.0); // N on 1 and 2 only (x 200, 210)
     let n_before = positions(&m.h.doc(), x1);
     assert!(!n_before["3"].contains_key(".2"), "position 3's N is free: {n_before:?}");
-    // Page 2: `termlnpe.2` on the wire at x 500 fills position 3's free N.
+    // Page 2: `terminal_block_lnpe.2` on the wire at x 500 fills position 3's free N.
     m.h.activate(m.p2);
-    let v = step(&mut m.h, "place", json!({"symbol": "termlnpe.2", "at": [500, 200], "device": x1.hex()}));
+    let v = step(&mut m.h, "place", json!({"symbol": "terminal_block_lnpe.2", "at": [500, 200], "device": x1.hex()}));
     let t: ConnectionPointId = ids(&v).first().copied().unwrap_or_else(|| {
         let d = m.h.doc();
         positions(&d, x1)["3"][".2"]
@@ -365,13 +365,13 @@ fn b_level_on_another_page_joins_its_position() {
     assert_eq!((label(&d, t), key(&d, t)), ("3".to_string(), ".2".to_string()), "free level first (§3.3 rule 1)");
     // Now every N is drawn: the next one makes position 4.
     drops(&mut m.h, &[520.0]);
-    let v = m.h.run("place", json!({"symbol": "termlnpe.2", "at": [520, 200], "device": x1.hex()})).unwrap();
+    let v = m.h.run("place", json!({"symbol": "terminal_block_lnpe.2", "at": [520, 200], "device": x1.hex()})).unwrap();
     let d = m.h.doc();
     let pos = positions(&d, x1);
     assert!(pos.get("4").is_some_and(|l| l.contains_key(".2") && l.len() == 1), "new position 4 with N only: {pos:?} {v}");
     // Position 3 named: its N is drawn on page 2: refused with the way out.
     drops(&mut m.h, &[540.0]);
-    let e = refused(&mut m.h, "place", json!({"symbol": "termlnpe.2", "at": [540, 200], "device": x1.hex(), "position": "3"}), "-X01:3");
+    let e = refused(&mut m.h, "place", json!({"symbol": "terminal_block_lnpe.2", "at": [540, 200], "device": x1.hex(), "position": "3"}), "-X01:3");
     assert!(e.contains("level N") && e.contains("Pick another position, or Enter for the next free one."), "{e}");
     // A named position of another type is refused too (fence form).
     refused(
@@ -391,13 +391,13 @@ fn b_level_on_another_page_joins_its_position() {
     m.h.check();
 }
 
-/// B (whole-terminal symbol): `termlnpe` always makes a new position with all three levels.
+/// B (whole-terminal symbol): `terminal_block_lnpe` always makes a new position with all three levels.
 #[test]
 fn b_whole_terminal_block_symbol_makes_a_new_position() {
     let mut m = fixture_m(0x7036_0004);
     let (x1, _) = fence(&mut m.h, None, "LNPE", "L", 90.0, 110.0); // positions 1, 2 (L only)
     m.h.activate(m.p2);
-    let v = step(&mut m.h, "place", json!({"symbol": "termlnpe", "at": [600, 200], "device": x1.hex()}));
+    let v = step(&mut m.h, "place", json!({"symbol": "terminal_block_lnpe", "at": [600, 200], "device": x1.hex()}));
     let pos = positions(&m.h.doc(), x1);
     assert_eq!(pos.get("3").map(|l| l.keys().cloned().collect::<Vec<_>>()), Some(vec![".1".into(), ".2".into(), ".3".into()]), "{pos:?} {v}");
     assert_eq!(pos["1"].len(), 1, "free levels of 1 are not filled by a whole symbol: {pos:?}");
@@ -1070,8 +1070,8 @@ fn q_hostile_input_never_panics() {
     for (ty, lvl) in [("Q", "L"), ("LNPE", "Q"), ("x2", "3"), ("LNPE", ""), ("", ""), ("FUSE", "N")] {
         survives(&mut m.h, "terminalblocks", json!({"strip": s1, "type": ty, "level": lvl, "from": [90, 200], "to": [130, 200]}));
     }
-    survives(&mut m.h, "place", json!({"symbol": "termlnpe.9", "at": [600, 200], "device": s1}));
-    survives(&mut m.h, "place", json!({"symbol": "termlnpe.2", "at": [600, 200], "device": s1, "position": "x".repeat(10_000)}));
+    survives(&mut m.h, "place", json!({"symbol": "terminal_block_lnpe.9", "at": [600, 200], "device": s1}));
+    survives(&mut m.h, "place", json!({"symbol": "terminal_block_lnpe.2", "at": [600, 200], "device": s1, "position": "x".repeat(10_000)}));
     read_everything(&mut m.h);
     m.h.check_with(true);
 }

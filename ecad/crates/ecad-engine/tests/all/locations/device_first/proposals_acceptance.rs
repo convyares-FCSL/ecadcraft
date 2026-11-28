@@ -59,7 +59,7 @@ fn boxes(h: &mut H) {
 /// `=F1` and `+CP1` in the placement's own transaction, and one undo removes everything.
 #[test]
 fn every_place_path_proposes_in_one_transaction_and_one_undo() {
-    for (symbol, project) in [("coil", false), ("termlnpe.1", false), ("di", false), ("pins", false), ("float1", true)] {
+    for (symbol, project) in [("coil", false), ("terminal_block_lnpe.1", false), ("di", false), ("pins", false), ("float1", true)] {
         let mut h = H::new(0x52_d001);
         if project {
             float_symbol(&mut h);

@@ -241,11 +241,14 @@ fn row_7_relabels_follow_unless_set_by_hand() {
     let d = h.doc();
     let t = term(&d, copies[2].0, "1");
     // Relabel copy 3's point 1 by hand (036's pattern).
-    let term3 = d.connection_points()[&t].clone();
+    let terminal_block3 = d.connection_points()[&t].clone();
     h.cfg(|p| {
         let ops = vec![
-            Op::RemoveConnectionPoint { id: t, connection_point: term3.clone() },
-            Op::AddConnectionPoint { id: t, connection_point: ecad_model::ConnectionPoint { label: Some("X".parse().unwrap()), ..term3.clone() } },
+            Op::RemoveConnectionPoint { id: t, connection_point: terminal_block3.clone() },
+            Op::AddConnectionPoint {
+                id: t,
+                connection_point: ecad_model::ConnectionPoint { label: Some("X".parse().unwrap()), ..terminal_block3.clone() },
+            },
         ];
         p.ledger.commit(ecad_model::Author::User, "relabel", ops).unwrap();
     });

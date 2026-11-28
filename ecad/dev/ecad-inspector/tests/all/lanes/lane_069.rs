@@ -96,7 +96,7 @@ fn every_op_ledger() -> Ledger {
         protective_earth: false,
     };
     // More connection points of the device, for the wires' other ends.
-    let (term2, term3, term4): (ecad_model::ConnectionPointId, ecad_model::ConnectionPointId, ecad_model::ConnectionPointId) =
+    let (terminal_block2, terminal_block3, term4): (ecad_model::ConnectionPointId, ecad_model::ConnectionPointId, ecad_model::ConnectionPointId) =
         (ids.fresh(), ids.fresh(), ids.fresh());
     let point = |label: &str| ConnectionPoint {
         owner: comp.into(),
@@ -122,9 +122,9 @@ fn every_op_ledger() -> Ledger {
     // (design 072 §4.2–§4.4: routes are drawn, wires are not; the rewrite keeps a route-less wire
     // whose net no route edit touches).
     let wire: ecad_model::WireId = ids.fresh();
-    let wire_v = Wire::new(ids.fresh(), ids.fresh(), term, term2);
+    let wire_v = Wire::new(ids.fresh(), ids.fresh(), term, terminal_block2);
     let wire2: ecad_model::WireId = ids.fresh();
-    let wire2_v = Wire::new(ids.fresh(), ids.fresh(), term3, term4);
+    let wire2_v = Wire::new(ids.fresh(), ids.fresh(), terminal_block3, term4);
     let route: ecad_model::RouteId = ids.fresh();
     let rep_wire: ecad_model::RepresentationId = ids.fresh();
     let rep_wire_v = Representation {
@@ -142,7 +142,7 @@ fn every_op_ledger() -> Ledger {
     let route_v = ecad_model::Route::new(
         page,
         vec![Pt::new(0.0, 0.0), Pt::new(9.0, 0.0)],
-        [ecad_model::RouteEnd::Point(term), ecad_model::RouteEnd::Point(term2)],
+        [ecad_model::RouteEnd::Point(term), ecad_model::RouteEnd::Point(terminal_block2)],
     );
     ledger
         .commit(
@@ -154,8 +154,8 @@ fn every_op_ledger() -> Ledger {
                 Op::EmbedDefinition { id: def, definition: def_v.clone() },
                 Op::CreateDevice { id: comp, device: comp_v.clone() },
                 Op::AddConnectionPoint { id: term, connection_point: point_v.clone() },
-                Op::AddConnectionPoint { id: term2, connection_point: point("2") },
-                Op::AddConnectionPoint { id: term3, connection_point: point("3") },
+                Op::AddConnectionPoint { id: terminal_block2, connection_point: point("2") },
+                Op::AddConnectionPoint { id: terminal_block3, connection_point: point("3") },
                 Op::AddConnectionPoint { id: term4, connection_point: point("4") },
                 Op::AddItem { id: sym, item: sym_v },
                 Op::AddItem { id: item, item: item_v.clone() },
@@ -230,7 +230,7 @@ fn every_op_ledger() -> Ledger {
         Op::LinkRepresentation { id: ids.fresh(), rep: rep_wire_v.clone() },
         Op::ModifyRepresentation { id: rep_wire, before: rep_wire_v.clone(), after: rep_after },
         Op::UnlinkRepresentation { id: rep_sym, rep: rep_sym_v.clone() },
-        Op::CreateWire { id: ids.fresh(), wire: Wire::new(ids.fresh(), ids.fresh(), term, term3) },
+        Op::CreateWire { id: ids.fresh(), wire: Wire::new(ids.fresh(), ids.fresh(), term, terminal_block3) },
         Op::DeleteWire { id: wire, wire: wire_v.clone() },
         Op::ModifyWire {
             id: wire2,

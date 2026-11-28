@@ -30,7 +30,7 @@
 //!   committed and updated, then undone.
 //!
 //! - Multi-level terminal blocks, on page 1's 20 bench wires: **lvlfence**: Place Terminals
-//!   `LNPE` level `L` across them (a new strip); **lvlplace**: a `termlnpe.2` level placed on a wire
+//!   `LNPE` level `L` across them (a new strip); **lvlplace**: a `terminal_block_lnpe.2` level placed on a wire
 //!   with that strip (the free-level search, the split); **lvlsep**: the project's
 //!   `terminal_block.level.separator` changed (only strips with multi-level positions inherit it);
 //!   **toposition**: a fuse terminal device turned into a fuse position; **lvltrenum**: the L/N
@@ -396,7 +396,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         out.lvlfence_ms = timed(&mut s, "terminalblocks", lv_line(120.0))?;
         let lv = run(&mut s, "terminalblocks", lv_line(120.0))?;
         let lv: DeviceId = hex(&lv, "strip")?;
-        out.lvlplace_ms = timed(&mut s, "place", json!({"symbol": "termlnpe.2", "at": [X0 + PITCH, 80.0], "device": lv.hex()}))?;
+        out.lvlplace_ms = timed(&mut s, "place", json!({"symbol": "terminal_block_lnpe.2", "at": [X0 + PITCH, 80.0], "device": lv.hex()}))?;
         let mut sep = Vec::new();
         for i in 0..runs {
             let t = Instant::now();

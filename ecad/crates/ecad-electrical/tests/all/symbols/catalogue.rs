@@ -22,6 +22,17 @@ fn starters_are_keyed_in_order() {
 }
 
 #[test]
+fn every_starter_word_is_a_stored_prefix_key() {
+    // A project stores a starter's tag prefix under `starter:<word>`: every built-in word has
+    // that form, so a new starter's prefix always reads back.
+    use ecad_model::naming::prefix::PrefixOf;
+    for k in StarterKey::ALL {
+        let key = PrefixOf::Starter(k.word().into());
+        assert_eq!(PrefixOf::parse(&key.to_string()), Some(key), "{}", k.word());
+    }
+}
+
+#[test]
 fn every_starter_is_valid_and_on_the_grid() {
     let mut keys = std::collections::BTreeSet::new();
     let mut ids = std::collections::BTreeSet::new();

@@ -76,7 +76,7 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
         let x2 = hex(&v, "strip");
         let writes: Vec<(&str, Value, &[&str])> = vec![
             ("terminalblocks", json!({"strip": x1, "type": "LNPE", "level": "N", "from": [190, 200], "to": [230, 200]}), &[]),
-            ("place", json!({"symbol": "termlnpe.3", "at": [300, 200], "device": x1}), &[]),
+            ("place", json!({"symbol": "terminal_block_lnpe.3", "at": [300, 200], "device": x1}), &[]),
             ("terminalblocks", json!({"strip": x1, "type": "LNPE", "level": "PE", "position": "2", "from": [305, 200], "to": [315, 200]}), &[]),
             ("setprop", json!({"component": x1, "key": "block_label.1.1", "value": "L1"}), &["block_label.1.1"]),
             ("setprop", json!({"component": x1, "key": "part_number.lnpe", "value": "LNPE-1"}), &["part_number.lnpe"]),
@@ -161,7 +161,7 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
     for (cmd, params) in [
         ("terminalblocks", json!({"strip": x1, "type": "LNPE", "level": "L", "from": [90, 200], "to": [130, 200]})),
         ("terminalblocks", json!({"strip": null, "type": "x3", "level": "All", "from": [495, 200], "to": [515, 200]})),
-        ("place", json!({"symbol": "termlnpe.2", "at": [500, 200], "device": x1})),
+        ("place", json!({"symbol": "terminal_block_lnpe.2", "at": [500, 200], "device": x1})),
         ("terminalblocklabel", json!({"connection_point": t, "position": "9"})),
         ("terminalblocklabel", json!({"connection_point": t, "text": "X"})),
         ("toposition", json!({"device": fuse, "strip": x2})),

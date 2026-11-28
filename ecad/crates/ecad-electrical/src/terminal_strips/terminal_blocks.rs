@@ -49,9 +49,9 @@ pub(crate) const MAX_OFFER_CHARS: usize = 64;
 /// A terminal type.
 #[derive(Debug)]
 pub struct BlockType {
-    /// The whole-terminal starter (`termlnpe`); for one-level types the starter itself.
+    /// The whole-terminal starter (`terminal_block_lnpe`); for one-level types the starter itself.
     pub key: StarterKey,
-    /// The starter of each level, level 1 first (`termlnpe.1`…); empty for a one-level type.
+    /// The starter of each level, level 1 first (`terminal_block_lnpe.1`…); empty for a one-level type.
     pub level_starters: &'static [StarterKey],
     /// The registry code, lower case (`lnpe`): `terminal_block.<code>.levels`, `part_number.<code>`.
     pub code: &'static str,
@@ -98,7 +98,7 @@ impl BlockType {
         }
     }
 
-    /// The starter of level `n` (`termlnpe.2`), or of the whole terminal (`None`).
+    /// The starter of level `n` (`terminal_block_lnpe.2`), or of the whole terminal (`None`).
     pub fn starter_key(&self, n: Option<u32>) -> StarterKey {
         n.filter(|_| self.multi()).and_then(|n| self.level_starters.get(usize::try_from(n).ok()?.checked_sub(1)?)).copied().unwrap_or(self.key)
     }
@@ -143,8 +143,8 @@ pub static TYPES: &[BlockType] = &[
         pe_level: Some(1),
     },
     BlockType {
-        key: StarterKey::Term2,
-        level_starters: &[StarterKey::Term2L1, StarterKey::Term2L2],
+        key: StarterKey::TerminalBlock2,
+        level_starters: &[StarterKey::TerminalBlock2L1, StarterKey::TerminalBlock2L2],
         code: "x2",
         offer: "x2",
         name: "Two-level terminal",
@@ -155,8 +155,8 @@ pub static TYPES: &[BlockType] = &[
         pe_level: None,
     },
     BlockType {
-        key: StarterKey::Term2b,
-        level_starters: &[StarterKey::Term2bL1, StarterKey::Term2bL2],
+        key: StarterKey::TerminalBlock2Bridged,
+        level_starters: &[StarterKey::TerminalBlock2BridgedL1, StarterKey::TerminalBlock2BridgedL2],
         code: "x2b",
         offer: "x2B",
         name: "Two-level terminal, bridged",
@@ -167,8 +167,8 @@ pub static TYPES: &[BlockType] = &[
         pe_level: None,
     },
     BlockType {
-        key: StarterKey::Term3,
-        level_starters: &[StarterKey::Term3L1, StarterKey::Term3L2, StarterKey::Term3L3],
+        key: StarterKey::TerminalBlock3,
+        level_starters: &[StarterKey::TerminalBlock3L1, StarterKey::TerminalBlock3L2, StarterKey::TerminalBlock3L3],
         code: "x3",
         offer: "x3",
         name: "Three-level terminal",
@@ -179,8 +179,8 @@ pub static TYPES: &[BlockType] = &[
         pe_level: None,
     },
     BlockType {
-        key: StarterKey::Termlnpe,
-        level_starters: &[StarterKey::TermlnpeL1, StarterKey::TermlnpeL2, StarterKey::TermlnpeL3],
+        key: StarterKey::TerminalBlockLnpe,
+        level_starters: &[StarterKey::TerminalBlockLnpeL1, StarterKey::TerminalBlockLnpeL2, StarterKey::TerminalBlockLnpeL3],
         code: "lnpe",
         offer: "LNPE",
         name: "L/N/PE terminal",
@@ -191,8 +191,8 @@ pub static TYPES: &[BlockType] = &[
         pe_level: Some(3),
     },
     BlockType {
-        key: StarterKey::Termsensor,
-        level_starters: &[StarterKey::TermsensorL1, StarterKey::TermsensorL2, StarterKey::TermsensorL3],
+        key: StarterKey::TerminalBlockSensor,
+        level_starters: &[StarterKey::TerminalBlockSensorL1, StarterKey::TerminalBlockSensorL2, StarterKey::TerminalBlockSensorL3],
         code: "sen",
         offer: "SEN",
         name: "Sensor terminal",
@@ -203,7 +203,7 @@ pub static TYPES: &[BlockType] = &[
         pe_level: None,
     },
     BlockType {
-        key: StarterKey::Termdisc,
+        key: StarterKey::TerminalBlockDisconnect,
         level_starters: &[],
         code: "dis",
         offer: "DIS",
@@ -284,8 +284,9 @@ pub fn new_block_device(starter: &crate::symbols::Starter, def: ecad_model::Defi
     }
 }
 
-/// The type and level a starter draws: `termlnpe.2` → (L/N/PE, level 2); `termlnpe` → (L/N/PE,
-/// `None`: the whole terminal); `connection_point`, `terminal_block_pe`, `termdisc`, `terminalblockfuse` → level 1.
+/// The type and level a starter draws: `terminal_block_lnpe.2` → (L/N/PE, level 2);
+/// `terminal_block_lnpe` → (L/N/PE, `None`: the whole terminal); `connection_point`,
+/// `terminal_block_pe`, `terminal_block_disconnect`, `terminalblockfuse` → level 1.
 pub fn of_starter(key: StarterKey) -> Option<(&'static BlockType, Option<u32>)> {
     TYPES.iter().find_map(|t| {
         if t.key == key {
@@ -872,7 +873,7 @@ pub fn graphics(key: StarterKey) -> Option<Vec<Primitive>> {
     let (t, n) = of_starter(key).filter(|(t, _)| !t.legacy())?;
     Some(match (t.key, n) {
         (StarterKey::Terminalblockfuse, _) => crate::symbols::graphics::graphics_of(StarterKey::Fuseterminalblock),
-        (StarterKey::Termdisc, _) => {
+        (StarterKey::TerminalBlockDisconnect, _) => {
             vec![rect((-3.5, -7.5), (3.5, 7.5)), line((0.0, 10.0), (0.0, 3.0)), line((0.0, 3.0), (2.5, -3.0)), line((0.0, -3.0), (0.0, -10.0))]
         }
         (_, Some(n)) => {
