@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 
+use ecad_electrical::pages::commands::props::{Revision, RevisionParams};
 use ecad_electrical::releases::release::Group;
 use ecad_engine::releases::release::View;
 use ecad_widgets::control::TextEntry;
@@ -187,10 +188,8 @@ impl ReleaseDialog {
                     let name = format!("ecad.release.{f}");
                     let r = g.row(label, |ui| TextEntry::new(val, &name).read_only(!editable).show(ui));
                     if r.lost_focus() && self.orig.get(i) != Some(val) {
-                        let value = if val.trim().is_empty() { Value::Null } else { Value::String(val.clone()) };
-                        let mut m = Map::new();
-                        m.insert((*f).into(), value);
-                        out = Some(Out::Run(format!("revision {}", Value::Object(m))));
+                        let p = RevisionParams::one(f, (!val.trim().is_empty()).then(|| val.clone()));
+                        out = ecad_engine::commands::line::<Revision>(&p).ok().map(Out::Run);
                         if let Some(o) = self.orig.get_mut(i) {
                             *o = val.clone();
                         }

@@ -1,9 +1,10 @@
 //! The page name box (New Page and Rename Page).
 
 use crate::shell::app::*;
+use ecad_electrical::pages::commands::page_edits::{Renamepage, RenamepageParams};
+use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
 use ecad_model::PageId;
 use eframe::egui::{self};
-use serde_json::json;
 
 impl App {
     pub fn open_new_page_box(&mut self) {
@@ -40,14 +41,14 @@ impl App {
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
-        let line = match b.kind {
-            NameBoxKind::New => match self.dialogs.new_page_folder {
-                Some(f) => format!("newpage {}", json!({ "title": b.text, "folder": f.hex() })),
-                None => format!("newpage {}", json!({ "title": b.text })),
-            },
-            NameBoxKind::Rename(page) => format!("renamepage {}", json!({"page": page.hex(), "title": b.text})),
+        let refused = match b.kind {
+            NameBoxKind::New => {
+                let p = NewpageParams { title: Some(b.text.clone()), folder: self.dialogs.new_page_folder, ..Default::default() };
+                self.run_typed::<Newpage>(&p)
+            }
+            NameBoxKind::Rename(page) => self.run_typed::<Renamepage>(&RenamepageParams { page, title: b.text.clone() }),
         };
-        match self.run_line(&line) {
+        match refused {
             None => {
                 self.dialogs.name_box = None;
                 self.refresh_panel();

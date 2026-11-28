@@ -129,17 +129,17 @@ const GENERIC: &[Entry] = &[
     Entry::json::<numbering::RenumberParams>(),
     Entry::json::<numbering::FinaliseParams>(),
     Entry::json::<numbering::NumberingParams>(),
-    Entry::json::<ecad_electrical::pages::commands::page_types::FolderpropsParams>(),
-    Entry::json::<ecad_electrical::pages::commands::page_types::RenumberpagesParams>(),
-    Entry::json::<ecad_electrical::pages::commands::page_edits::RenamepageParams>(),
-    Entry::json::<ecad_electrical::pages::commands::page_edits::MovepageParams>(),
-    Entry::json::<ecad_electrical::pages::commands::folders::NewfolderParams>(),
-    Entry::json::<ecad_electrical::pages::commands::folders::RenamefolderParams>(),
-    Entry::json::<ecad_electrical::pages::commands::folders::MovefolderParams>(),
-    Entry::json::<ecad_electrical::pages::commands::folders::DeletefolderParams>(),
-    Entry::json::<ecad_electrical::pages::commands::props::PagepropsParams>(),
-    Entry::json::<ecad_electrical::pages::commands::props::ProjectpropsParams>(),
-    Entry::json::<ecad_electrical::pages::commands::props::RevisionParams>(),
+    Entry::of::<ecad_electrical::pages::commands::page_types::Folderprops>(),
+    Entry::of::<ecad_electrical::pages::commands::page_types::Renumberpages>(),
+    Entry::of::<ecad_electrical::pages::commands::page_edits::Renamepage>(),
+    Entry::of::<ecad_electrical::pages::commands::page_edits::Movepage>(),
+    Entry::of::<ecad_electrical::pages::commands::folders::Newfolder>(),
+    Entry::of::<ecad_electrical::pages::commands::folders::Renamefolder>(),
+    Entry::of::<ecad_electrical::pages::commands::folders::Movefolder>(),
+    Entry::of::<ecad_electrical::pages::commands::folders::Deletefolder>(),
+    Entry::of::<ecad_electrical::pages::commands::props::Pageprops>(),
+    Entry::of::<ecad_electrical::pages::commands::props::Projectprops>(),
+    Entry::of::<ecad_electrical::pages::commands::props::Revision>(),
     Entry::json::<ecad_electrical::references::commands::devices::DeviceReferencesParams>(),
     Entry::json::<ecad_electrical::references::commands::devices::ContactsParams>(),
     Entry::json::<ecad_electrical::references::commands::devices::MirrormoveParams>().interactive(crate::references::interact::devices::mirrormove),
@@ -206,8 +206,8 @@ fn base_specs() -> Vec<CommandSpec> {
         CommandSpec::new("place", "Place Symbol", crate::commands::input::run_json::<crate::devices::commands::PlaceParams>)
             .interactive(crate::devices::interact::place)
             .noundo(),
-        CommandSpec::new("newpage", "New Page", crate::commands::input::run_json::<crate::pages::commands::pages::NewpageParams>).noundo(),
-        CommandSpec::new("openpage", "Open Page", crate::commands::input::run_json::<crate::pages::commands::pages::OpenpageParams>).noundo(),
+        CommandSpec::new("newpage", "New Page", crate::commands::input::typed::<crate::pages::commands::pages::Newpage>).noundo(),
+        CommandSpec::new("openpage", "Open Page", crate::commands::input::typed::<crate::pages::commands::pages::Openpage>).noundo(),
         CommandSpec::new("ecadinspect", "Inspect Project", crate::commands::input::run_json::<crate::pages::commands::pages::EcadinspectParams>)
             .noundo(),
         CommandSpec::new("joinwires", "Join Wires", crate::commands::input::typed::<crate::wires::commands::Joinwires>)
@@ -294,10 +294,16 @@ pub fn reply_of<C: Request>(reply: Value) -> Result<C::Reply, CmdError> {
 
 /// Like [`on_project`] for commands that also work on an unavailable page (open, inspect).
 pub(crate) fn on_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut Pages<'_>) -> Result<R, CmdError>) -> cadcraft_engine::Result<R> {
-    let owner = owner_of_active(s).map_err(err)?;
-    let mut guard = try_lock(&owner).map_err(err)?;
-    let p = guard.as_any_mut().downcast_mut::<Project>().ok_or_else(|| err("this page is not owned by an ECAD project"))?;
-    f(p, &mut Pages(s)).map_err(|e| err(e.to_string()))
+    in_any_page(s, f).map_err(|e| err(e.to_string()))
+}
+
+/// [`on_any_page`] for a typed session command ([`input::Command`]): the refusal stays a
+/// [`CmdError`]; the session's own (no project, a busy one) is said in words.
+pub(crate) fn in_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut Pages<'_>) -> Result<R, CmdError>) -> Result<R, CmdError> {
+    let owner = owner_of_active(s).map_err(CmdError::refused)?;
+    let mut guard = try_lock(&owner).map_err(CmdError::refused)?;
+    let p = guard.as_any_mut().downcast_mut::<Project>().ok_or(CmdError::refused("this page is not owned by an ECAD project"))?;
+    f(p, &mut Pages(s))
 }
 
 /// Every command with a typed input: its id, run function and parameter schema.

@@ -1,56 +1,75 @@
 //! The page type and folder commands: `folderprops`, `renumberpages` and
 //! `deletepage`. The rules (folder starts, renumbering, check rows) are [`ecad_electrical::pages::page_types`].
 //!
-//! Each command is a thin shim: its params struct reads the JSON, the rules in
-//! [`ecad_electrical::pages::commands::page_types`] decide, and the shim brings the reports up to date, opens
-//! the page shown, commits the ops, echoes and answers in JSON.
+//! `deletepage` is a thin shim: its params read the JSON, the rules in
+//! [`ecad_electrical::pages::commands::page_types`] decide, and the shim opens the page shown, commits the ops,
+//! echoes and answers with its typed reply. `folderprops` and `renumberpages` are generic.
 
 use cadcraft_engine::{CommandSpec, Session};
+use ecad_electrical::CmdError;
+use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::pages::commands::page_types::{self as rules, MAX_PAGES};
 use ecad_model::PageId;
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
-use crate::commands::input::{JsonCommand, Typed};
-use crate::commands::{err, on_project};
+use crate::commands::in_project;
+use crate::commands::input::{Command, Typed};
 use ecad_electrical::commands::input::Bounded;
 
 /// The commands of this module with a typed input.
-pub(crate) const TYPED: &[Typed] = &[Typed::json::<DeletepageParams>("deletepage")];
+pub(crate) const TYPED: &[Typed] = &[Typed::of::<Deletepage>()];
 
 /// The commands this module adds (registered in [`crate::commands::specs`]).
 pub(crate) fn specs() -> Vec<CommandSpec> {
-    vec![CommandSpec::new("deletepage", "Delete Page", crate::commands::input::run_json::<DeletepageParams>).noundo()]
+    vec![CommandSpec::new(Deletepage::ID, "Delete Page", crate::commands::input::typed::<Deletepage>).noundo()]
 }
 
 /// Deletes generated pages only (a cover, a contents, a report…): `page`, or several `pages`. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct DeletepageParams {
+pub struct DeletepageParams {
     /// The page.
-    #[serde(default)]
-    page: Option<PageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
     /// Several pages (at most 1000).
-    #[serde(default)]
-    pages: Option<Bounded<PageId, 0, MAX_PAGES>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<Bounded<PageId, 0, MAX_PAGES>>,
 }
 
-impl JsonCommand for DeletepageParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let ids: Vec<PageId> = match (self.pages, self.page) {
+/// What `deletepage` did.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct DeletepageReply {
+    /// The pages deleted.
+    pub deleted: Vec<PageId>,
+    /// What was done, in words.
+    pub message: String,
+}
+impl Reply for DeletepageReply {}
+
+/// `deletepage`: delete generated pages.
+pub enum Deletepage {}
+impl Request for Deletepage {
+    const ID: &'static str = "deletepage";
+    type Params = DeletepageParams;
+    type Reply = DeletepageReply;
+}
+
+impl Command for Deletepage {
+    fn run(params: DeletepageParams, s: &mut Session) -> Result<DeletepageReply, CmdError> {
+        let ids: Vec<PageId> = match (params.pages, params.page) {
             (Some(pages), _) => pages.0,
             (None, Some(page)) => vec![page],
-            (None, None) => return Err(err("`page` (hex id) is required")),
+            (None, None) => return Err(CmdError::input("`page` (hex id) is required")),
         };
-        on_project(s, |p, pg, active| {
+        in_project(s, |p, pg, active| {
             let plan = rules::plan_deletepage(p.ledger.document(), &ids, active)?;
             if let Some(to) = plan.show {
-                p.open_page(pg, to).map_err(ecad_electrical::CmdError::refused)?;
+                p.open_page(pg, to).map_err(CmdError::refused)?;
             }
-            p.apply_edit(pg, "deletepage", "Delete page", plan.ops)?;
+            p.apply_edit(pg, Deletepage::ID, "Delete page", plan.ops)?;
             pg.echo(plan.message.clone());
-            Ok(json!({"deleted": ids.iter().map(|p| p.hex()).collect::<Vec<_>>(), "message": plan.message}))
+            Ok(DeletepageReply { deleted: ids.clone(), message: plan.message })
         })
     }
 }

@@ -120,3 +120,70 @@ fn list_commands_through_mcp_record_modify_project_by_the_agent() {
         r.refused("execute", json!({"command": cmd, "params": params}));
     }
 }
+
+/// `describe_command` shows each page, folder and revision command's params and reply schemas.
+#[test]
+fn describe_command_shows_the_page_commands() {
+    crate::common::assert_described(&[
+        "newpage",
+        "openpage",
+        "deletepage",
+        "renamepage",
+        "movepage",
+        "newfolder",
+        "renamefolder",
+        "movefolder",
+        "deletefolder",
+        "folderprops",
+        "renumberpages",
+        "pageprops",
+        "projectprops",
+        "revision",
+        "issuerevision",
+        "openrevision",
+        "closerevision",
+        "undoissue",
+    ]);
+}
+
+/// The page, folder and revision commands' replies through `execute` read as their types, and write
+/// back exactly what the agent got.
+#[test]
+fn the_page_commands_replies_read_as_their_types() {
+    use crate::common::as_reply;
+    use ecad_electrical::pages::commands::folders::{DeletefolderReply, FolderReply, MovefolderReply};
+    use ecad_electrical::pages::commands::page_edits::PageMovedReply;
+    use ecad_electrical::pages::commands::page_types::{FolderpropsReply, RenumberpagesReply};
+    use ecad_electrical::pages::commands::props::RevisionReply;
+    use ecad_electrical::pages::commands::sheets::{PageReply, ProjectReply};
+    use ecad_engine::pages::commands::pages::{NewpageReply, OpenpageReply};
+    use ecad_engine::pages::commands::sheets::CloserevisionReply;
+
+    let mut c = crate::common::writer(73);
+    let made: NewpageReply = as_reply(c.exec("newpage", json!({"title": "Supply"})));
+    let page = made.page.hex();
+    let _: OpenpageReply = as_reply(c.exec("openpage", json!({"page": page})));
+    let renamed: PageMovedReply = as_reply(c.exec("renamepage", json!({"page": page, "title": "Main"})));
+    assert!(renamed.changed && renamed.title.as_deref() == Some("Main"));
+    let _: PageMovedReply = as_reply(c.exec("movepage", json!({"page": page, "index": 1})));
+    let folder: FolderReply = as_reply(c.exec("newfolder", json!({"name": "Power"})));
+    let f = folder.folder.hex();
+    let _: FolderReply = as_reply(c.exec("renamefolder", json!({"folder": f, "name": "Mains"})));
+    let into: PageMovedReply = as_reply(c.exec("movepage", json!({"page": page, "folder": f})));
+    assert_eq!(into.folder, Some(Some(folder.folder)));
+    let top: PageMovedReply = as_reply(c.exec("movepage", json!({"page": page, "folder": null})));
+    assert_eq!(top.folder, Some(None));
+    let start: FolderpropsReply = as_reply(c.exec("folderprops", json!({"folder": f, "start": "100"})));
+    assert_eq!(start.start.as_deref(), Some("100"));
+    let _: RenumberpagesReply = as_reply(c.exec("renumberpages", json!({})));
+    let props: PageReply = as_reply(c.exec("pageprops", json!({"page": page})));
+    assert_eq!(props.title.as_deref(), Some("Main"));
+    let _: PageReply = as_reply(c.exec("pageprops", json!({"page": page, "number": "7"})));
+    let project: ProjectReply = as_reply(c.exec("projectprops", json!({"title": "Plant"})));
+    assert_eq!((project.title.as_deref(), project.changed), (Some("Plant"), Some(true)));
+    let _: ProjectReply = as_reply(c.exec("projectprops", json!({})));
+    let _: RevisionReply = as_reply(c.exec("revision", json!({"description": "First"})));
+    let _: CloserevisionReply = as_reply(c.exec("closerevision", json!({})));
+    let _: MovefolderReply = as_reply(c.exec("movefolder", json!({"folder": f, "parent": null})));
+    let _: DeletefolderReply = as_reply(c.exec("deletefolder", json!({"folder": f})));
+}

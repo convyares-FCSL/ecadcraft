@@ -3,6 +3,9 @@
 
 use crate::shell::app::*;
 use crate::{developer, settings, shell};
+use ecad_electrical::pages::commands::{folders, page_edits, page_types, props};
+use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
+use ecad_engine::pages::commands::pages::{Newpage, NewpageParams, Openpage, OpenpageParams};
 use ecad_model::PageId;
 use eframe::egui::{self};
 use serde_json::json;
@@ -45,6 +48,15 @@ impl App {
         let r = self.cad.cmdline(text);
         self.after_logic();
         r
+    }
+
+    /// Run command `C` with `params` as one command line (`name {json}`), as [`App::run_line`] does
+    /// (echoed, the app refreshed after): its refusal, or none.
+    pub(crate) fn run_typed<C: ecad_electrical::commands::request::Request>(&mut self, params: &C::Params) -> Option<String> {
+        match ecad_engine::commands::line::<C>(params) {
+            Ok(line) => self.run_line(&line),
+            Err(e) => Some(e.to_string()),
+        }
     }
 
     /// What to fill in for the template in the command field, if one was put there.
@@ -335,20 +347,17 @@ impl App {
                 self.show_sheet(page, sheet);
             }
             A::New => self.open_new_page_box(),
-            A::Rename(page, title) => {
-                let line = format!("renamepage {}", json!({"page": page.hex(), "title": title}));
-                match self.run_line(&line) {
-                    None => self.panel.rename = None,
-                    Some(e) => {
-                        if let Some(r) = &mut self.panel.rename {
-                            r.text = title;
-                            r.error = Some(e);
-                        }
+            A::Rename(page, title) => match self.run_typed::<page_edits::Renamepage>(&page_edits::RenamepageParams { page, title: title.clone() }) {
+                None => self.panel.rename = None,
+                Some(e) => {
+                    if let Some(r) = &mut self.panel.rename {
+                        r.text = title;
+                        r.error = Some(e);
                     }
                 }
-            }
+            },
             A::Move(page, index) => {
-                let _ = self.run_line(&format!("movepage {}", json!({"page": page.hex(), "index": index})));
+                let _ = self.run_typed::<page_edits::Movepage>(&page_edits::MovepageParams { page, index: Some(index), folder: None });
             }
             A::Preview(page) => self.preview_page(page),
             A::NewProject => self.close_then(AfterClose::New),
@@ -486,7 +495,7 @@ impl App {
             A::CableFix(f, k) => self.cable_fix(f, k),
             A::EditTitleBlock(page, item) => self.open_title_blocks(Some((page, item))),
             A::ClearPageSheet(page) => {
-                let _ = self.run_line(&format!("pageprops {}", serde_json::json!({"page": page, "sheet": null})));
+                let _ = self.run_typed::<props::Pageprops>(&props::PagepropsParams { page: Some(page), sheet: Some(None), ..Default::default() });
             }
             A::ShowCables => {
                 self.reports_view();
@@ -511,49 +520,37 @@ impl App {
                 self.publish_view(shell::PublishTab::Release);
             }
             A::NewGenerated(kind) => {
-                let mut v = json!({"generated": ecad_model::Word::word(kind)});
-                if let Some(f) = self.panel.target_folder() {
-                    v["folder"] = json!(f.hex());
-                }
-                let _ = self.run_line(&format!("newpage {v}"));
+                let folder = self.panel.target_folder();
+                let _ = self.run_typed::<Newpage>(&NewpageParams { generated: Some(kind), folder, ..Default::default() });
             }
             // New page ▸ Terminal strips.
             A::NewStripPage => {
-                let mut v = json!({"generated": "terminal_blocks", "style": "graphic"});
-                if let Some(f) = self.panel.target_folder() {
-                    v["folder"] = json!(f.hex());
-                }
-                let _ = self.run_line(&format!("newpage {v}"));
+                let p = NewpageParams {
+                    generated: Some(ecad_model::GenKind::TerminalBlocks),
+                    style: Some(ecad_electrical::defaults::strip_pages::StripPageForm::Graphic),
+                    folder: self.panel.target_folder(),
+                    ..Default::default()
+                };
+                let _ = self.run_typed::<Newpage>(&p);
             }
             A::MoveInto { page, folder, index } => {
-                let mut v = json!({"page": page.hex(), "folder": folder.map(|f| f.hex())});
-                if let Some(i) = index {
-                    v["index"] = json!(i);
-                }
-                let _ = self.run_line(&format!("movepage {v}"));
+                let _ = self.run_typed::<page_edits::Movepage>(&page_edits::MovepageParams { page, index, folder: Some(folder) });
             }
             A::MoveFolder { folder, parent } => {
-                let line = format!("movefolder {}", json!({"folder": folder.hex(), "parent": parent.map(|f| f.hex())}));
-                if let Some(e) = self.run_line(&line) {
+                if let Some(e) = self.run_typed::<folders::Movefolder>(&folders::MovefolderParams { folder, parent: Some(parent), index: None }) {
                     self.panel.note = Some(e);
                 }
             }
-            A::NewFolder(parent) => {
-                let r = self.run_value("newfolder", json!({"name": "New folder", "parent": parent.map(|f| f.hex())}));
-                match r {
-                    Ok(v) => {
-                        self.refresh_panel();
-                        if let Some(f) = ecad_engine::commands::reply::id::<ecad_model::FolderId>(&v, "folder") {
-                            self.panel.folded.remove(&f);
-                            self.panel.start_folder_rename(f);
-                        }
-                    }
-                    Err(e) => self.panel.note = Some(e),
+            A::NewFolder(parent) => match self.call::<folders::Newfolder>(folders::NewfolderParams { name: "New folder".into(), parent }) {
+                Ok(made) => {
+                    self.refresh_panel();
+                    self.panel.folded.remove(&made.folder);
+                    self.panel.start_folder_rename(made.folder);
                 }
-            }
+                Err(e) => self.panel.note = Some(e.to_string()),
+            },
             A::RenameFolder(folder, name) => {
-                let line = format!("renamefolder {}", json!({"folder": folder.hex(), "name": name}));
-                match self.run_line(&line) {
+                match self.run_typed::<folders::Renamefolder>(&folders::RenamefolderParams { folder, name: name.clone() }) {
                     None => self.panel.folder_rename = None,
                     Some(e) => {
                         if let Some(r) = &mut self.panel.folder_rename {
@@ -564,7 +561,7 @@ impl App {
                 }
             }
             A::DeleteFolder(folder) => {
-                let _ = self.run_line(&format!("deletefolder {}", json!({"folder": folder.hex()})));
+                let _ = self.run_typed::<folders::Deletefolder>(&folders::DeletefolderParams { folder });
             }
             // A group row's + opens the + Page picker, adding last in
             // that group.
@@ -577,8 +574,7 @@ impl App {
                 self.dialogs.new_page_folder = None;
             }
             A::SetFolderStart(folder, start) => {
-                let line = format!("folderprops {}", json!({"folder": folder.hex(), "start": start}));
-                match self.run_line(&line) {
+                match self.run_typed::<page_types::Folderprops>(&page_types::FolderpropsParams { folder, start: Some(start) }) {
                     None => self.panel.start_edit = None,
                     Some(e) => {
                         if let Some(r) = &mut self.panel.start_edit {
@@ -588,11 +584,7 @@ impl App {
                 }
             }
             A::RenumberPages(folder) => {
-                let v = match folder {
-                    Some(f) => json!({"folder": f.hex()}),
-                    None => json!({}),
-                };
-                if let Some(e) = self.run_line(&format!("renumberpages {v}")) {
+                if let Some(e) = self.run_typed::<page_types::Renumberpages>(&page_types::RenumberpagesParams { folder }) {
                     self.panel.note = Some(e);
                 }
             }
@@ -602,14 +594,18 @@ impl App {
                 }
             }
             A::DeletePages(pages) => {
-                let v = json!({"pages": pages.iter().map(|p| p.hex()).collect::<Vec<_>>()});
-                if let Some(e) = self.run_line(&format!("deletepage {v}")) {
+                if let Some(e) =
+                    self.run_typed::<Deletepage>(&DeletepageParams { page: None, pages: Some(ecad_electrical::commands::input::Bounded(pages)) })
+                {
                     self.panel.note = Some(e);
                 }
             }
             A::SetNumber(page, number) => {
-                let line = format!("pageprops {}", json!({"page": page.hex(), "number": number}));
-                match self.run_line(&line) {
+                match self.run_typed::<props::Pageprops>(&props::PagepropsParams {
+                    page: Some(page),
+                    number: Some(Some(number.clone())),
+                    ..Default::default()
+                }) {
                     None => self.panel.number_edit = None,
                     Some(e) => {
                         if let Some(r) = &mut self.panel.number_edit {
@@ -787,7 +783,10 @@ impl App {
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
-        let r = self.cad.session.execute("openpage", &json!({"page": page.hex(), "sheet": sheet.saturating_add(1)}));
+        let r = ecad_engine::commands::call::<Openpage>(
+            &mut self.cad.session,
+            OpenpageParams { page, sheet: std::num::NonZeroUsize::new(sheet.saturating_add(1)) },
+        );
         if let Err(e) = &r {
             self.cad.session.echo(e.to_string());
         }

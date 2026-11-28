@@ -8,21 +8,22 @@
 //! are typed; the sheet and page-number step are project settings.
 //!
 //! Each command is a thin shim: its params struct reads the JSON, the rules in
-//! [`ecad_electrical::pages::commands::sheets`] decide, and the shim commits the ops and answers in JSON.
+//! [`ecad_electrical::pages::commands::sheets`] decide, and the shim commits the ops and answers with its
+//! typed reply.
 
 use std::sync::Arc;
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
+use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::pages::commands::sheets::{self as rules, RevisionFields, revision_fields};
 use ecad_model::document::book::Book;
 use ecad_model::{Document, FolderId, Op, Page, PageId};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
-use crate::commands::input::{JsonCommand, Typed};
-use crate::commands::{on_any_page, on_project};
+use crate::commands::input::{Command, Typed};
+use crate::commands::{in_any_page, in_project};
 use crate::project::Project;
 use ecad_electrical::commands::input::nullable;
 use ecad_electrical::pages::commands::sheets::IssuePlan;
@@ -57,21 +58,16 @@ pub fn issue_undo_question(rev: &str, date: &str) -> String {
 }
 
 /// The commands of this module with a typed input.
-pub const TYPED: &[Typed] = &[
-    Typed::json::<IssuerevisionParams>("issuerevision"),
-    Typed::json::<OpenrevisionParams>("openrevision"),
-    Typed::json::<CloserevisionParams>("closerevision"),
-    Typed::json::<UndoissueParams>("undoissue"),
-];
+pub const TYPED: &[Typed] = &[Typed::of::<Issuerevision>(), Typed::of::<Openrevision>(), Typed::of::<Closerevision>(), Typed::of::<Undoissue>()];
 
 /// The commands this module adds.
 pub fn specs() -> Vec<CommandSpec> {
-    use crate::commands::input::run_json;
+    use crate::commands::input::typed;
     vec![
-        CommandSpec::new("issuerevision", "Issue Revision", run_json::<IssuerevisionParams>).noundo(),
-        CommandSpec::new("openrevision", "Reopen Revision", run_json::<OpenrevisionParams>).noundo(),
-        CommandSpec::new("closerevision", "Back to Current", run_json::<CloserevisionParams>).noundo(),
-        CommandSpec::new("undoissue", "Undo Issue", run_json::<UndoissueParams>).noundo(),
+        CommandSpec::new(Issuerevision::ID, "Issue Revision", typed::<Issuerevision>).noundo(),
+        CommandSpec::new(Openrevision::ID, "Reopen Revision", typed::<Openrevision>).noundo(),
+        CommandSpec::new(Closerevision::ID, "Back to Current", typed::<Closerevision>).noundo(),
+        CommandSpec::new(Undoissue::ID, "Undo Issue", typed::<Undoissue>).noundo(),
     ]
 }
 
@@ -153,69 +149,143 @@ pub fn plan_issue(p: &Project, before: &[Op]) -> Result<IssuePlan, CmdError> {
 /// Issues the pending revision: it needs Rev, Description and Drawn, and names the history point `Rev <rev>`.
 /// With provisional tags or wire numbers present, `provisional` says whether to finalise them first or issue them
 /// as they are.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct IssuerevisionParams {
+pub struct IssuerevisionParams {
     /// The rev (null clears).
-    #[serde(default, deserialize_with = "nullable")]
-    rev: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub rev: Option<Option<String>>,
     /// The date (null clears; empty: today).
-    #[serde(default, deserialize_with = "nullable")]
-    date: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub date: Option<Option<String>>,
     /// The description (null clears).
-    #[serde(default, deserialize_with = "nullable")]
-    description: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub description: Option<Option<String>>,
     /// Who drew it (null clears).
-    #[serde(default, deserialize_with = "nullable")]
-    drawn: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub drawn: Option<Option<String>>,
     /// Who checked it (null clears).
-    #[serde(default, deserialize_with = "nullable")]
-    checked: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub checked: Option<Option<String>>,
     /// Who approved it (null clears).
-    #[serde(default, deserialize_with = "nullable")]
-    approved: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub approved: Option<Option<String>>,
     /// With provisional tags or wire numbers present: finalise them first, or issue them as they
     /// are.
-    #[serde(default)]
-    provisional: Option<ecad_electrical::releases::release::Provisional>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provisional: Option<ecad_electrical::releases::release::Provisional>,
 }
 
-impl JsonCommand for IssuerevisionParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let f = revision_fields([self.rev, self.date, self.description, self.drawn, self.checked, self.approved], None, None);
-        on_project(s, |p, pg, _| {
+impl IssuerevisionParams {
+    /// Set one of the six fields by name; false when `name` is not one.
+    pub fn set(&mut self, name: &str, value: Option<String>) -> bool {
+        let slot = match name {
+            "rev" => &mut self.rev,
+            "date" => &mut self.date,
+            "description" => &mut self.description,
+            "drawn" => &mut self.drawn,
+            "checked" => &mut self.checked,
+            "approved" => &mut self.approved,
+            _ => return false,
+        };
+        *slot = Some(value);
+        true
+    }
+}
+
+/// The revision `issuerevision` issued.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct IssuerevisionReply {
+    /// The rev, as the project's scheme writes it.
+    pub rev: String,
+    /// Its date.
+    pub date: String,
+    /// The transaction the history point names: the head before the issue.
+    pub at: u64,
+    /// The issue's own transaction.
+    pub transaction: u64,
+    /// What was done, in words.
+    pub message: String,
+}
+impl Reply for IssuerevisionReply {}
+
+/// `issuerevision`: issue the pending revision.
+pub enum Issuerevision {}
+impl Request for Issuerevision {
+    const ID: &'static str = "issuerevision";
+    type Params = IssuerevisionParams;
+    type Reply = IssuerevisionReply;
+}
+
+impl Command for Issuerevision {
+    fn run(params: IssuerevisionParams, s: &mut Session) -> Result<IssuerevisionReply, CmdError> {
+        let f = revision_fields([params.rev, params.date, params.description, params.drawn, params.checked, params.approved], None, None);
+        in_project(s, |p, pg, _| {
             // Provisional tags and wire numbers are finalised first, or
             // issued as they are, as asked; without an answer the ways forward are named. The
             // Finalise and the issue are planned together, on the state Finalise leaves, and
             // recorded as ONE transaction: one history entry, one undo, nothing to take back.
-            let (finalise, note) = crate::releases::release::numbering_seam::plan_before_issue_of(p, self.provisional.map(ecad_model::Word::word))?;
+            let (finalise, note) = crate::releases::release::numbering_seam::plan_before_issue_of(p, params.provisional.map(ecad_model::Word::word))?;
             let IssuePlan { ops, rev, date, head, .. } = plan_issue_of(p, &finalise, &f)?;
             let label = format!("Issue Rev {rev}");
             let all: Vec<Op> = finalise.into_iter().chain(ops).collect();
-            p.apply_edit(pg, "issuerevision", &label, all)?;
-            let tx = p.ledger.head();
-            let line = match &note {
-                Some(n) => format!("Rev {rev} issued (transaction {tx}) {n}. Save to keep it."),
-                None => format!("Rev {rev} issued (transaction {tx}). Save to keep it."),
+            p.apply_edit(pg, Issuerevision::ID, &label, all)?;
+            let transaction = p.ledger.head();
+            let message = match &note {
+                Some(n) => format!("Rev {rev} issued (transaction {transaction}) {n}. Save to keep it."),
+                None => format!("Rev {rev} issued (transaction {transaction}). Save to keep it."),
             };
-            pg.echo(line.clone());
-            Ok(json!({"rev": rev, "date": date, "at": head, "transaction": tx, "message": line}))
+            pg.echo(message.clone());
+            Ok(IssuerevisionReply { rev, date, at: head, transaction, message })
         })
     }
 }
 
 /// The project as issued at a revision. Read only; records nothing.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct OpenrevisionParams {
+pub struct OpenrevisionParams {
     /// The issued rev (any case).
-    rev: String,
+    pub rev: String,
 }
 
-impl JsonCommand for OpenrevisionParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let rev = self.rev.trim().to_string();
-        on_any_page(s, |p, _| {
+/// A page of the project as issued.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct IssuedPage {
+    /// The page.
+    pub page: PageId,
+    /// Its number then.
+    pub number: String,
+    /// Its title then.
+    pub title: Option<String>,
+}
+
+/// The revision `openrevision` opened.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct OpenrevisionReply {
+    /// The rev.
+    pub rev: String,
+    /// Its date.
+    pub date: String,
+    /// The transaction it names.
+    pub at: u64,
+    /// Its pages, in book order.
+    pub pages: Vec<IssuedPage>,
+}
+impl Reply for OpenrevisionReply {}
+
+/// `openrevision`: open the project as issued at a revision.
+pub enum Openrevision {}
+impl Request for Openrevision {
+    const ID: &'static str = "openrevision";
+    type Params = OpenrevisionParams;
+    type Reply = OpenrevisionReply;
+}
+
+impl Command for Openrevision {
+    fn run(params: OpenrevisionParams, s: &mut Session) -> Result<OpenrevisionReply, CmdError> {
+        let rev = params.rev.trim().to_string();
+        in_any_page(s, |p, _| {
             let row = rules::issued(p.ledger.document(), &rev)?;
             // The project as issued: the state after the issue transaction, so the
             // title block, the revision table and the generated Revision list read this revision.
@@ -223,46 +293,74 @@ impl JsonCommand for OpenrevisionParams {
             let (named, _, then) = crate::history::points::issued_state(p, rev).map_err(CmdError::refused)?;
             let at = named.seq;
             let book = Book::of(&then);
-            let pages: Vec<Value> = book
+            let pages = book
                 .order
                 .iter()
-                .map(|pg| {
-                    json!({"page": pg.hex(), "number": book.number(&then, *pg),
-                           "title": then.pages().get(pg).map(|x| x.title.clone())})
-                })
+                .map(|pg| IssuedPage { page: *pg, number: book.number(&then, *pg), title: then.pages().get(pg).map(|x| x.title.to_string()) })
                 .collect();
             let date = row.get("date").to_string();
             p.display.revision_view =
                 Some(RevisionView { rev: row.rev().to_string(), date: date.clone(), at, doc: Arc::new(then), bar: None, id: next_view_id() });
-            Ok(json!({"rev": row.rev(), "date": date, "at": at, "pages": pages}))
+            Ok(OpenrevisionReply { rev: row.rev().to_string(), date, at, pages })
         })
     }
 }
 
 /// Back to the current project from an opened revision.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend("properties" = {}))]
-pub(crate) struct CloserevisionParams {}
+pub struct CloserevisionParams {}
 
-impl JsonCommand for CloserevisionParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        on_any_page(s, |p, _| {
-            let was = p.display.revision_view.take().map(|v| v.rev);
-            Ok(json!({"closed": was}))
-        })
+/// What `closerevision` closed.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct CloserevisionReply {
+    /// The rev that was open (none: none was).
+    pub closed: Option<String>,
+}
+impl Reply for CloserevisionReply {}
+
+/// `closerevision`: back to the current project.
+pub enum Closerevision {}
+impl Request for Closerevision {
+    const ID: &'static str = "closerevision";
+    type Params = CloserevisionParams;
+    type Reply = CloserevisionReply;
+}
+
+impl Command for Closerevision {
+    fn run(_: CloserevisionParams, s: &mut Session) -> Result<CloserevisionReply, CmdError> {
+        in_any_page(s, |p, _| Ok(CloserevisionReply { closed: p.display.revision_view.take().map(|v| v.rev) }))
     }
 }
 
 /// Undoes the last step when it issued a revision, removing its release mark.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend("properties" = {}))]
-pub(crate) struct UndoissueParams {}
+pub struct UndoissueParams {}
 
-impl JsonCommand for UndoissueParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        on_project(s, |p, pg, _| {
+/// What `undoissue` undid.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct UndoissueReply {
+    /// The rev whose issue was undone.
+    pub rev: String,
+    /// Always true.
+    pub undone: bool,
+}
+impl Reply for UndoissueReply {}
+
+/// `undoissue`: undo a revision's issue.
+pub enum Undoissue {}
+impl Request for Undoissue {
+    const ID: &'static str = "undoissue";
+    type Params = UndoissueParams;
+    type Reply = UndoissueReply;
+}
+
+impl Command for Undoissue {
+    fn run(_: UndoissueParams, s: &mut Session) -> Result<UndoissueReply, CmdError> {
+        in_project(s, |p, pg, _| {
             let rev = rules::undone_issue(&p.ledger.undo_ops().unwrap_or_default())?;
             p.asks.confirm_issue_undo = true;
             let r = p.undo_step(pg);
@@ -272,7 +370,7 @@ impl JsonCommand for UndoissueParams {
             if p.display.revision_view.as_ref().is_some_and(|v| v.rev == rev) {
                 p.display.revision_view = None;
             }
-            Ok(json!({"rev": rev, "undone": true}))
+            Ok(UndoissueReply { rev, undone: true })
         })
     }
 }

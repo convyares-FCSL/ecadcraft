@@ -3,8 +3,9 @@
 //! settings, the tag style, and the pending revision and its issue. Each function reads the
 //! document and returns the ops to commit and what to report.
 
-use serde_json::{Map, Value, json};
-use std::collections::{BTreeSet, HashMap};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ecad_model::document::book::{self, Book, FUNCTION_KEY, LOCATION_KEY, MAX_FOLDER_DEPTH, PageNo};
 use ecad_model::document::page::{PageKind, PageTitle};
@@ -1171,65 +1172,276 @@ pub fn next_number(doc: &Document, book: &Book, folder: Option<FolderId>, place:
     default_number_from(doc, book, before, position, reports, start.as_deref())
 }
 
+/// A page's properties, as `pageprops` answers.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct PageReply {
+    /// The page.
+    pub page: PageId,
+    /// Its number as shown.
+    pub number: String,
+    /// The number stored on it (none: it follows its place in the book).
+    pub number_stored: Option<String>,
+    /// Its position in the book, 1 = first.
+    pub position: Option<usize>,
+    /// Its title.
+    pub title: Option<String>,
+    /// Its own function, as a code (none: the project's).
+    pub function: Option<String>,
+    /// Its own location, as a code (none: the project's).
+    pub location: Option<String>,
+    /// Its own function's entry key.
+    pub function_key: Option<String>,
+    /// Its own location's entry key.
+    pub location_key: Option<String>,
+    /// The function it shows: its own, else the project's.
+    pub function_shown: Option<String>,
+    /// The location it shows: its own, else the project's.
+    pub location_shown: Option<String>,
+    /// Its own sheet (none: the project's).
+    pub sheet: Option<String>,
+    /// The sheet it shows, in words.
+    pub sheet_shown: String,
+    /// The folder it is in (none: the top level).
+    pub folder: Option<FolderId>,
+    /// That folder's path, in words.
+    pub folder_path: String,
+    /// A generated page's kind.
+    pub generated: Option<GenKind>,
+    /// Its page type, resolved.
+    #[serde(rename = "type")]
+    pub page_type: String,
+    /// How many sheets it shows.
+    pub sheets: usize,
+    /// Each sheet's number.
+    pub sheet_numbers: Vec<String>,
+    /// With a write: false when nothing changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed: Option<bool>,
+}
+impl crate::commands::request::Reply for PageReply {}
+
 /// The page's properties as `pageprops` reports them.
-pub(crate) fn page_json(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportModels>) -> Value {
+pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportModels>) -> PageReply {
     let pg = doc.pages().get(&page);
     use crate::locations::designations::{Aspect, default_key, page_key};
     let prop = |k: &str| Aspect::of_property(k).and_then(|a| pg.and_then(|x| page_key(x, a)));
     let project = |k: &str| Aspect::of_property(k).and_then(|a| default_key(doc.project(), a));
+    let shown = |k: &str, v: Option<String>| v.map(|v| crate::locations::designations::display(doc, k, &v));
     let folder = book::folder_of(doc, page).filter(|f| doc.folders().contains_key(f));
-    json!({
-        "page": page.hex(),
-        "number": book.number(doc, page),
-        "number_stored": pg.and_then(|x| x.number.as_ref()).map(ecad_model::PageNo::as_str),
-        "position": book.position(page),
-        "title": pg.map(|x| x.title.as_str()),
+    PageReply {
+        page,
+        number: book.number(doc, page),
+        number_stored: pg.and_then(|x| x.number.as_ref()).map(|n| n.as_str().to_string()),
+        position: book.position(page),
+        title: pg.map(|x| x.title.as_str().to_string()),
         // Stored as entry keys of the project's list, shown as codes.
-        "function": prop(FUNCTION_KEY).map(|v| crate::locations::designations::display(doc, FUNCTION_KEY, &v)),
-        "location": prop(LOCATION_KEY).map(|v| crate::locations::designations::display(doc, LOCATION_KEY, &v)),
-        "function_key": prop(FUNCTION_KEY),
-        "location_key": prop(LOCATION_KEY),
-        "function_shown": prop(FUNCTION_KEY).or_else(|| project(FUNCTION_KEY)).map(|v| crate::locations::designations::display(doc, FUNCTION_KEY, &v)),
-        "location_shown": prop(LOCATION_KEY).or_else(|| project(LOCATION_KEY)).map(|v| crate::locations::designations::display(doc, LOCATION_KEY, &v)),
-        "sheet": pg.and_then(|x| x.sheet).map(|s| s.text()),
-        "sheet_shown": ecad_model::document::sheet::sheet_of(doc, page).summary(),
-        "folder": folder.map(FolderId::hex),
-        "folder_path": crate::releases::revisions::folder_path(doc, folder),
-        "generated": pg.and_then(|x| x.kind.generated_kind()).map(ecad_model::Word::word),
-        // The page's type, resolved.
-        "type": crate::styles::page::type_of(doc, page).text(),
-        "sheets": crate::pages::generated::sheets_of(doc, page, reports),
-        "sheet_numbers": crate::pages::generated::sheet_numbers(doc, book, page, reports),
-    })
+        function: shown(FUNCTION_KEY, prop(FUNCTION_KEY)),
+        location: shown(LOCATION_KEY, prop(LOCATION_KEY)),
+        function_key: prop(FUNCTION_KEY),
+        location_key: prop(LOCATION_KEY),
+        function_shown: shown(FUNCTION_KEY, prop(FUNCTION_KEY).or_else(|| project(FUNCTION_KEY))),
+        location_shown: shown(LOCATION_KEY, prop(LOCATION_KEY).or_else(|| project(LOCATION_KEY))),
+        sheet: pg.and_then(|x| x.sheet).map(|s| s.text()),
+        sheet_shown: ecad_model::document::sheet::sheet_of(doc, page).summary(),
+        folder,
+        folder_path: crate::releases::revisions::folder_path(doc, folder),
+        generated: pg.and_then(|x| x.kind.generated_kind()),
+        page_type: crate::styles::page::type_of(doc, page).text(),
+        sheets: crate::pages::generated::sheets_of(doc, page, reports),
+        sheet_numbers: crate::pages::generated::sheet_numbers(doc, book, page, reports),
+        changed: None,
+    }
 }
 
-pub(crate) fn style_word(s: ReferenceStyle) -> &'static str {
-    match s {
-        ReferenceStyle::PageColumnRow => "page-column-row",
-        ReferenceStyle::PageColumn => "page-column",
-        ReferenceStyle::PageZone => "page-zone",
+/// How cross-references are written, in `projectprops`' words.
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReferenceStyleWord {
+    /// Page and zone (`12.C4`).
+    #[serde(rename = "page-zone")]
+    Zone,
+    /// Page, column and row.
+    #[serde(rename = "page-column-row")]
+    ColumnRow,
+    /// Page and column.
+    #[serde(rename = "page-column")]
+    Column,
+}
+
+impl ReferenceStyleWord {
+    /// The word of a reference style.
+    pub fn of(s: ReferenceStyle) -> ReferenceStyleWord {
+        match s {
+            ReferenceStyle::PageColumnRow => ReferenceStyleWord::ColumnRow,
+            ReferenceStyle::PageColumn => ReferenceStyleWord::Column,
+            ReferenceStyle::PageZone => ReferenceStyleWord::Zone,
+        }
+    }
+
+    /// The reference style it names.
+    pub fn style(self) -> ReferenceStyle {
+        match self {
+            ReferenceStyleWord::Zone => ReferenceStyle::PageZone,
+            ReferenceStyleWord::ColumnRow => ReferenceStyle::PageColumnRow,
+            ReferenceStyleWord::Column => ReferenceStyle::PageColumn,
+        }
+    }
+}
+
+/// A column of the revision table.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct RevisionColumn {
+    /// The field it shows.
+    pub field: String,
+    /// Its header.
+    pub header: String,
+    /// Its width in millimetres on A3 (none: Description, which takes what is left).
+    pub width: Option<f64>,
+}
+
+/// A row of the revision table.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct RevisionRow {
+    /// The rev, as the scheme writes it (empty: unset).
+    pub rev: String,
+    /// The date, `YYYY-MM-DD` (empty: unset).
+    pub date: String,
+    /// The description.
+    pub description: String,
+    /// Who drew it.
+    pub drawn: String,
+    /// Who checked it.
+    pub checked: String,
+    /// Who approved it.
+    pub approved: String,
+    /// The change request.
+    pub ecr: String,
+    /// Whether it was issued.
+    pub issued: bool,
+    /// The release folder, when it was issued by a release.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub released: Option<String>,
+    /// The project's own columns, by field name.
+    #[serde(flatten)]
+    pub custom: BTreeMap<String, String>,
+}
+
+impl RevisionRow {
+    /// The row's own keys, which a custom column never shadows.
+    const OWN: [&str; 9] = ["rev", "date", "description", "drawn", "checked", "approved", "ecr", "issued", "released"];
+
+    fn of(r: &Revision) -> RevisionRow {
+        let [rev, date, description, drawn, checked, approved, ecr] = r.fields.clone();
+        let custom = r.extra.iter().filter(|(k, _)| !RevisionRow::OWN.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        RevisionRow { rev, date, description, drawn, checked, approved, ecr, issued: r.issued, released: r.released.clone(), custom }
+    }
+
+    /// A text field by name: one of [`FIELDS`] or a custom column (none: the row has no such field).
+    pub fn field(&self, name: &str) -> Option<&str> {
+        Some(match name {
+            "rev" => &self.rev,
+            "date" => &self.date,
+            "description" => &self.description,
+            "drawn" => &self.drawn,
+            "checked" => &self.checked,
+            "approved" => &self.approved,
+            "ecr" => &self.ecr,
+            other => return self.custom.get(other).map(String::as_str),
+        })
+    }
+}
+
+impl ProjectReply {
+    /// A project field of [`PROJECT_KEYS`] by name (none: unset, or not such a field).
+    pub fn field(&self, name: &str) -> Option<&str> {
+        match name {
+            TITLE => self.title.as_deref(),
+            DRAWING_NUMBER => self.drawing_number.as_deref(),
+            CUSTOMER => self.customer.as_deref(),
+            STATUS => self.status.as_deref(),
+            FUNCTION_KEY => self.function.as_deref(),
+            LOCATION_KEY => self.location.as_deref(),
+            _ => None,
+        }
     }
 }
 
 /// Everything `projectprops` reports.
-pub(crate) fn project_json(doc: &Document, registry: &ecad_model::registry::data::Registry) -> Value {
-    let mut fields = Map::new();
-    for k in PROJECT_KEYS {
-        // The function and location show their codes (fields of the
-        // project).
-        let v = match crate::locations::designations::Aspect::of_property(k) {
-            Some(a) => crate::locations::designations::default_key(doc.project(), a).map(|v| crate::locations::designations::display(doc, k, &v)),
-            None => crate::pages::frames::project_text(doc, k),
-        };
-        fields.insert(k.into(), v.map_or(Value::Null, Value::String));
-    }
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct ProjectReply {
+    /// The project title.
+    pub title: Option<String>,
+    /// The drawing number.
+    pub drawing_number: Option<String>,
+    /// The customer.
+    pub customer: Option<String>,
+    /// The status.
+    pub status: Option<String>,
+    /// The project's function, as a code.
+    pub function: Option<String>,
+    /// The project's location, as a code.
+    pub location: Option<String>,
+    /// Free properties (the site and the cover's notes among them), by key.
+    pub props: BTreeMap<String, String>,
+    /// The sheet.
+    pub sheet: String,
+    /// The sheet, in words.
+    pub sheet_shown: String,
+    /// The page-number step.
+    pub page_number_step: u32,
+    /// How cross-references are written.
+    pub reference_style: ReferenceStyleWord,
+    /// Where contact tables go by default.
+    pub contact_mirror: ecad_model::ContactMirror,
+    /// Digits of a tag's number.
+    pub tag_padding: u8,
+    /// Whether tags have a leading `-`.
+    pub tag_dash: bool,
+    /// Whether tags keep the case they are typed in.
+    pub tag_case: Case,
+    /// The revision table's columns.
+    pub revision_columns: Vec<RevisionColumn>,
+    /// The revision columns as stored (none: the built-in ones).
+    pub revision_columns_stored: Option<String>,
+    /// How the pending revision shows.
+    pub revision_pending: revisions::PendingStyle,
+    /// The revision scheme.
+    pub rev_scheme: ecad_model::RevScheme,
+    /// The tag prefix of each starter symbol that has a tag (`-K`).
+    pub tag_prefixes: BTreeMap<String, String>,
+    /// How label colours are written.
+    pub colour_style: ecad_model::geometry::colour::ColourWords,
+    /// Wire label height in mm.
+    pub label_height: f64,
+    /// Whether tags are provisional until Finalise.
+    pub provisional: bool,
+    /// The revision table's rows.
+    pub revisions: Vec<RevisionRow>,
+    /// The pending revision's rev.
+    pub pending_rev: String,
+    /// With a write: false when nothing changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed: Option<bool>,
+    /// With a change: the revision columns were narrowed to fit, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub narrowed: Option<String>,
+    /// With a change: what else was done, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+impl crate::commands::request::Reply for ProjectReply {}
+
+/// Everything `projectprops` reports.
+pub(crate) fn project_reply(doc: &Document, registry: &ecad_model::registry::data::Registry) -> ProjectReply {
+    let field = |k: &str| match crate::locations::designations::Aspect::of_property(k) {
+        // The function and location show their codes (fields of the project).
+        Some(a) => crate::locations::designations::default_key(doc.project(), a).map(|v| crate::locations::designations::display(doc, k, &v)),
+        None => crate::pages::frames::project_text(doc, k),
+    };
     // The site and the cover's notes are written as free properties and stored as the project's
     // info: reported with the free ones.
     let written_free = [ecad_model::InfoField::Site, ecad_model::InfoField::Notes];
-    let info = written_free
-        .into_iter()
-        .filter_map(|f| doc.project().info.get(f).map(|v| (ecad_model::Word::word(f).to_string(), Value::String(v.to_string()))));
-    let free: Map<String, Value> = doc
+    let info = written_free.into_iter().filter_map(|f| doc.project().info.get(f).map(|v| (ecad_model::Word::word(f).to_string(), v.to_string())));
+    let props = doc
         .display()
         .iter()
         .filter(|(k, _)| {
@@ -1239,59 +1451,48 @@ pub(crate) fn project_json(doc: &Document, registry: &ecad_model::registry::data
                 && !ecad_model::naming::keys::in_area(k, ecad_model::naming::keys::Area::Tags)
                 && !ecad_model::naming::keys::in_area(k, ecad_model::naming::keys::Area::Revisions)
         })
-        .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+        .map(|(k, v)| (k.clone(), v.clone()))
         .chain(info)
         .collect();
-    let revs: Vec<Value> = revisions::list(doc)
-        .iter()
-        .map(|r| {
-            let mut m = Map::new();
-            for (f, v) in FIELDS.iter().zip(r.fields.iter()) {
-                m.insert((*f).into(), Value::String(v.clone()));
-            }
-            // Custom fields.
-            for (f, v) in &r.extra {
-                m.insert(f.clone(), Value::String(v.clone()));
-            }
-            m.insert("issued".into(), Value::Bool(r.issued));
-            // Where it was released, when it was.
-            if let Some(f) = &r.released {
-                m.insert("released".into(), Value::String(f.clone()));
-            }
-            Value::Object(m)
-        })
-        .collect();
-    let mut v = Value::Object(fields);
-    v["props"] = Value::Object(free);
-    v["sheet"] = json!(doc.settings().sheet().text());
-    v["sheet_shown"] = json!(doc.settings().sheet().summary());
-    v["page_number_step"] = json!(doc.settings().page_number_step());
-    v["reference_style"] = json!(style_word(doc.settings().reference_style()));
-    // Where contact tables go by default.
-    v["contact_mirror"] = json!(ecad_model::Word::word(doc.settings().contact_mirror));
-    v["tag_padding"] = json!(crate::devices::padding(doc));
-    // The tag style, the revision columns and the pending marker.
     let style = crate::defaults::print::tag_style(doc);
-    v["tag_dash"] = json!(style.dash);
-    v["tag_case"] = json!(ecad_model::Word::word(style.case));
-    let cols = revisions::columns(doc);
-    v["revision_columns"] = json!(cols.iter().map(|c| json!({"field": c.field, "header": c.header, "width": c.width})).collect::<Vec<_>>());
-    v["revision_columns_stored"] = json!(doc.display().get(revisions::COLUMNS_KEY));
-    v["revision_pending"] = json!(match revisions::PendingStyle::of(doc) {
-        revisions::PendingStyle::Star => "star",
-        revisions::PendingStyle::Draft => "draft",
-        revisions::PendingStyle::Off => "off",
-    });
-    v["rev_scheme"] = json!(doc.project().rev_scheme);
-    v["tag_prefixes"] = Value::Object(crate::devices::commands::devices::prefixes_json(doc));
-    // The wiring settings the Project settings popout edits.
-    v["colour_style"] = json!(ecad_model::naming::words::Word::word(doc.settings().wiring.colour_style()));
-    v["label_height"] = json!(wire_label_height(doc, registry));
-    // Project settings → Numbering.
-    v["provisional"] = json!(ecad_model::naming::numbering::provisional_on(doc));
-    v["revisions"] = Value::Array(revs);
-    v["pending_rev"] = json!(revisions::pending_rev(doc));
-    v
+    let tag_prefixes = crate::symbols::catalogue::STARTERS
+        .iter()
+        // Junctions and continuations have no tag.
+        .filter(|s| s.kind != crate::symbols::Kind::Tagless)
+        .map(|s| (s.key.to_string(), format!("-{}", crate::devices::prefix_for(doc, s))))
+        .collect();
+    ProjectReply {
+        title: field(TITLE),
+        drawing_number: field(DRAWING_NUMBER),
+        customer: field(CUSTOMER),
+        status: field(STATUS),
+        function: field(FUNCTION_KEY),
+        location: field(LOCATION_KEY),
+        props,
+        sheet: doc.settings().sheet().text(),
+        sheet_shown: doc.settings().sheet().summary(),
+        page_number_step: doc.settings().page_number_step(),
+        reference_style: ReferenceStyleWord::of(doc.settings().reference_style()),
+        contact_mirror: doc.settings().contact_mirror,
+        tag_padding: crate::devices::padding(doc),
+        tag_dash: style.dash,
+        tag_case: style.case,
+        revision_columns: revisions::columns(doc).into_iter().map(|c| RevisionColumn { field: c.field, header: c.header, width: c.width }).collect(),
+        revision_columns_stored: doc.display().get(revisions::COLUMNS_KEY).cloned(),
+        revision_pending: revisions::PendingStyle::of(doc),
+        rev_scheme: doc.project().rev_scheme.clone(),
+        tag_prefixes,
+        // The wiring settings the Project settings popout edits.
+        colour_style: doc.settings().wiring.colour_style(),
+        label_height: wire_label_height(doc, registry),
+        // Project settings → Numbering.
+        provisional: ecad_model::naming::numbering::provisional_on(doc),
+        revisions: revisions::list(doc).iter().map(RevisionRow::of).collect(),
+        pending_rev: revisions::pending_rev(doc),
+        changed: None,
+        narrowed: None,
+        message: None,
+    }
 }
 
 /// The wire label cap height the project resolves to, millimetres (its chosen one, its standard's

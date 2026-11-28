@@ -1,19 +1,18 @@
 //! The rules of the page type and folder commands: a folder's start number
 //! (`folderprops`), the page numbers `renumberpages` writes, and which generated pages
 //! `deletepage` removes. The numbering rules themselves are [`crate::pages::page_types`]; the engine
-//! crate's shims bring the reports up to date, open the page shown, commit the ops and answer in
-//! JSON.
+//! crate's shims bring the reports up to date, open the page shown, commit the ops and answer with
+//! their typed replies.
 
 use std::collections::BTreeSet;
 
 use ecad_model::document::book::Book;
 use ecad_model::{Document, Folder, FolderId, Op, PageId, PageNo};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::nullable;
-use crate::commands::run::{Cx, JsonGeneric, Outcome};
+use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::pages::page_types::*;
 use crate::reports::kept::ReportModels;
@@ -184,80 +183,136 @@ pub fn plan_deletepage(doc: &Document, pages: &[PageId], active: PageId) -> Resu
 
 /// A folder's start number: 1 to 6 digits ("100"), leading zeros set the width; null or blank clears it. Without
 /// `start` it reads it.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FolderpropsParams {
     /// The folder.
-    folder: FolderId,
+    pub folder: FolderId,
     /// The start number, or null to clear it.
-    #[serde(default, deserialize_with = "nullable")]
-    start: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub start: Option<Option<String>>,
+}
+
+/// A folder's start number, read or written.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct FolderpropsReply {
+    /// The folder.
+    pub folder: FolderId,
+    /// Its name.
+    pub name: String,
+    /// Its start number now (none: it has none).
+    pub start: Option<String>,
+    /// With a write: false when it was the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed: Option<bool>,
+    /// With a change: what was done, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+impl Reply for FolderpropsReply {}
+
+/// `folderprops`: a folder's start number.
+pub enum Folderprops {}
+impl Request for Folderprops {
+    const ID: &'static str = "folderprops";
+    type Params = FolderpropsParams;
+    type Reply = FolderpropsReply;
 }
 
 /// Renumbers each folder's pages from its start number, the rest from 1; with `folder`, only that folder and its
 /// sub-folders. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct RenumberpagesParams {
     /// Only this folder and its sub-folders.
-    #[serde(default)]
-    folder: Option<FolderId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<FolderId>,
 }
 
-impl JsonGeneric for FolderpropsParams {
-    const ID: &'static str = "folderprops";
+/// A page renumbered and its new number.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct RenumberedPage {
+    /// The page.
+    pub page: PageId,
+    /// Its number now.
+    pub number: String,
+}
+
+/// What `renumberpages` did.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct RenumberpagesReply {
+    /// How many pages were renumbered.
+    pub renumbered: usize,
+    /// Each page renumbered (absent: none).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<RenumberedPage>,
+    /// What was done, in words.
+    pub message: String,
+    /// The folders whose numbers overlap, in words.
+    pub overlaps: Vec<String>,
+}
+impl Reply for RenumberpagesReply {}
+
+/// `renumberpages`: renumber the pages.
+pub enum Renumberpages {}
+impl Request for Renumberpages {
+    const ID: &'static str = "renumberpages";
+    type Params = RenumberpagesParams;
+    type Reply = RenumberpagesReply;
+}
+
+impl Generic for Folderprops {
     const TITLE: &'static str = "Folder Properties";
 
-    fn check(&self, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
-        match &self.start {
+    fn check(p: &FolderpropsParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        match &p.start {
             Some(Some(t)) => start_value(t).map(|_| ()),
             _ => Ok(()),
         }
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let start = match self.start {
+    fn run(p: FolderpropsParams, cx: &mut Cx<'_>) -> Result<Outcome<FolderpropsReply>, CmdError> {
+        let start = match p.start {
             None => None,
             Some(None) => Some(None),
             Some(Some(t)) => Some(start_value(&t)?),
         };
-        let folder = self.folder;
+        let folder = p.folder;
         let planned = plan_folderprops(cx.doc, folder, start)?;
         let name = planned.name;
         let Some((after, ops)) = planned.write else {
-            return Ok(Outcome::answer(json!({"folder": folder.hex(), "name": name, "start": planned.before})));
+            return Ok(Outcome::answer(FolderpropsReply { folder, name, start: planned.before, changed: None, message: None }));
         };
         if ops.is_empty() {
-            return Ok(Outcome::answer(json!({"folder": folder.hex(), "name": name, "start": after, "changed": false})));
+            return Ok(Outcome::answer(FolderpropsReply { folder, name, start: after, changed: Some(false), message: None }));
         }
         let line = start_words(&name, after.as_deref());
-        let answer = json!({"folder": folder.hex(), "name": name, "start": after, "changed": true, "message": line});
-        Ok(Outcome::edit("Folder start number", ops, answer).echo(Some(line)))
+        let reply = FolderpropsReply { folder, name, start: after, changed: Some(true), message: Some(line.clone()) };
+        Ok(Outcome::edit("Folder start number", ops, reply).echo(Some(line)))
     }
 }
 
-impl JsonGeneric for RenumberpagesParams {
-    const ID: &'static str = "renumberpages";
+impl Generic for Renumberpages {
     const TITLE: &'static str = "Renumber Pages";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
+    fn run(p: RenumberpagesParams, cx: &mut Cx<'_>) -> Result<Outcome<RenumberpagesReply>, CmdError> {
         let doc = cx.doc;
-        let scope = folder_scope(doc, self.folder)?;
+        let scope = folder_scope(doc, p.folder)?;
         if crate::pages::generated::has_bom_page(doc) {
             cx.derived.reports(doc);
         }
         let plan = plan_renumber(doc, cx.derived.kept_reports(), scope);
         if plan.ops.is_empty() {
             let line = "Page numbers already in order.".to_string();
-            let answer = json!({"renumbered": 0, "message": line, "overlaps": plan.overlaps});
-            return Ok(Outcome::answer(answer).echo(Some(line)));
+            let reply = RenumberpagesReply { renumbered: 0, pages: Vec::new(), message: line.clone(), overlaps: plan.overlaps };
+            return Ok(Outcome::answer(reply).echo(Some(line)));
         }
         let count = plan.pages.len();
-        let pages: Vec<Value> = plan.pages.iter().map(|(pg, n)| json!({"page": pg.hex(), "number": n})).collect();
+        let pages = plan.pages.into_iter().map(|(page, number)| RenumberedPage { page, number }).collect();
         let line = format!("Renumbered {count} page{}.", if count == 1 { "" } else { "s" });
-        let answer = json!({"renumbered": count, "pages": pages, "message": line, "overlaps": plan.overlaps});
-        let mut lines = vec![line];
-        lines.extend(plan.overlaps);
-        Ok(Outcome::edit("Renumber pages", plan.ops, answer).echo_lines(lines))
+        let mut lines = vec![line.clone()];
+        lines.extend(plan.overlaps.iter().cloned());
+        let reply = RenumberpagesReply { renumbered: count, pages, message: line, overlaps: plan.overlaps };
+        Ok(Outcome::edit("Renumber pages", plan.ops, reply).echo_lines(lines))
     }
 }

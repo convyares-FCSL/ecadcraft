@@ -288,3 +288,22 @@ fn a_placed_provisional_tag_follows_the_dash() {
     t.sort();
     assert_eq!(t, ["-K?1", "-K?2"]);
 }
+
+/// `issuerevision`, `openrevision`, `closerevision` and `undoissue` answer as their types, and the
+/// types write back exactly what the agent got.
+#[test]
+fn the_revision_commands_replies_read_as_their_types() {
+    use crate::common::as_reply;
+    use ecad_engine::pages::commands::sheets::{CloserevisionReply, IssuerevisionReply, OpenrevisionReply, UndoissueReply};
+    let mut c = writer(WRITER_SEED);
+    wire(&mut c, 100.0);
+    c.exec("revision", json!({"description": "First issue", "drawn": "CVA"}));
+    let issued: IssuerevisionReply = as_reply(c.exec("issuerevision", json!({})));
+    assert_eq!(issued.rev, "A");
+    let opened: OpenrevisionReply = as_reply(c.exec("openrevision", json!({"rev": "A"})));
+    assert!(!opened.pages.is_empty());
+    let closed: CloserevisionReply = as_reply(c.exec("closerevision", json!({})));
+    assert_eq!(closed.closed.as_deref(), Some("A"));
+    let undone: UndoissueReply = as_reply(c.exec("undoissue", json!({})));
+    assert_eq!((undone.rev.as_str(), undone.undone), ("A", true));
+}

@@ -308,7 +308,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     crate::pages::project_panel::project_menu(&mut h, project_panel::PROJECT_SETTINGS);
     {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
-        assert_eq!((d.colour_style.as_str(), d.label_height.as_str()), ("code2", "2.5"));
+        assert_eq!((d.colour_style, d.label_height.as_str()), (ecad_model::geometry::colour::ColourWords::Code2, "2.5"));
         d.label_height = "3".into();
     }
     h.run_steps(2);

@@ -12,6 +12,7 @@
 //! leaves it as it is.
 
 use ecad_electrical::locations::designations::Aspect;
+use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
 use ecad_widgets::control;
 use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::{space, ui_type};
@@ -247,7 +248,9 @@ fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &Value, codes: &[String], entries:
     }
     ui.menu_button(egui::RichText::new("\u{22ef}").color(ecad_widgets::color(ecad_widgets::SHELL.text_2)), |ui| {
         if e["default"] != json!(true) && ui.button("Make default").clicked() {
-            ask = line("projectprops", json!({a.word(): code}));
+            let mut p = ProjectpropsParams::default();
+            p.set_field(a.word(), Some(code.to_string()));
+            ask = ecad_engine::commands::line::<Projectprops>(&p).ok();
             ui.close();
         }
         ui.add_enabled(false, egui::Button::new("Show devices")).on_disabled_hover_text("Not available yet");

@@ -2,6 +2,7 @@
 
 use crate::shell::app::*;
 use crate::{settings, shell};
+use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
 use ecad_electrical::properties::Button;
 use eframe::egui::{self};
 use serde_json::json;
@@ -29,15 +30,15 @@ impl App {
     pub fn open_revisions(&mut self) {
         let read_only = self.header().read_only;
         let off_main = self.branch_info().filter(|b| !b.release_line).map(|b| b.name);
-        match self.run_value("projectprops", json!({})) {
+        match self.call::<Projectprops>(ProjectpropsParams::default()) {
             Ok(v) => {
-                let mut r = crate::settings::sheets::Revisions::from_json(&v, read_only || off_main.is_some());
+                let mut r = crate::settings::sheets::Revisions::from_reply(&v, read_only || off_main.is_some());
                 r.off_main = off_main;
                 self.fill_folders(&mut r);
                 self.dialogs.revisions = Some(r);
                 self.branch.revisions_seen = self.change_count();
             }
-            Err(e) => self.cad.session.echo(e),
+            Err(e) => self.cad.session.echo(e.to_string()),
         }
     }
 
@@ -68,8 +69,8 @@ impl App {
             return;
         }
         let read_only = self.header().read_only;
-        if let Ok(v) = self.run_value("projectprops", json!({})) {
-            let mut fresh = crate::settings::sheets::Revisions::from_json(&v, read_only);
+        if let Ok(v) = self.call::<Projectprops>(ProjectpropsParams::default()) {
+            let mut fresh = crate::settings::sheets::Revisions::from_reply(&v, read_only);
             self.fill_folders(&mut fresh);
             if let Some(d) = &mut self.dialogs.revisions {
                 d.refresh(fresh);
@@ -208,8 +209,9 @@ impl App {
                     }
                 }
                 Some(crate::settings::sheets::Out::Open(rev)) => {
-                    if let Some(e) = self.run_line(&format!("openrevision {}", json!({ "rev": rev })))
-                        && let Some(d) = &mut self.dialogs.revisions
+                    if let Some(e) = self.run_typed::<ecad_engine::pages::commands::sheets::Openrevision>(
+                        &ecad_engine::pages::commands::sheets::OpenrevisionParams { rev },
+                    ) && let Some(d) = &mut self.dialogs.revisions
                     {
                         d.error = Some(e);
                     }
