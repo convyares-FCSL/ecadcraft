@@ -37,7 +37,7 @@ pub mod cables;
 pub mod cad;
 pub mod checks;
 pub mod commands;
-pub(crate) mod connectors;
+pub mod connectors;
 pub mod continuations;
 pub mod convert;
 pub mod dev;

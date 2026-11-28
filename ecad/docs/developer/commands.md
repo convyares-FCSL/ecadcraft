@@ -33,9 +33,10 @@ The app has its own `App::call::<C>(params)`, which runs the command through the
 echoed) and refreshes the app after. MCP's `describe_command` shows a command's params schema and its reply
 schema.
 
-Commands not yet moved to this shape implement the older `JsonGeneric` (generic) or `JsonCommand` (session):
-a params struct answering with a JSON value. Both run through the same runner and registry, and their reply
-schema is shown as null.
+Every generic command has this shape. The older forms, `JsonGeneric` (generic) and `JsonCommand` (session), are
+a params struct answering with a JSON value; they still run through the same runner and registry, with their
+reply schema shown as null. Only `ecadinspect` (a read-only snapshot of the project, as the inspector reads it) still
+uses one.
 
 ## Two kinds of command
 

@@ -470,11 +470,43 @@ pub struct ConnectorRow {
     pub value: String,
     /// The origin words: `set here`, `from standard`, `from project`, `from box`…
     pub origin: &'static str,
-    /// The command and its parameters that set this row (the value goes in `value_key`); `None`
-    /// for a read row.
-    pub set: Option<(&'static str, serde_json::Value, &'static str)>,
+    /// What setting this row writes; `None` for a read row.
+    pub set: Option<ConnectorSet>,
     /// A read row that goes to these symbols when clicked (the mate).
     pub goto: Vec<RepresentationId>,
+}
+
+/// What a connector row sets when the person types a value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConnectorSet {
+    /// A property of the connector (`setprop`).
+    Property { component: ecad_model::DeviceId, key: String },
+    /// A pin's name, on both halves (`pinlabel`).
+    PinName { component: ecad_model::DeviceId, pin: String },
+}
+
+impl ConnectorSet {
+    /// The command line that sets `value` (empty: clears a property; a pin name is refused in the command's words).
+    fn line(&self, value: &str) -> Result<String, ecad_electrical::CmdError> {
+        let value = value.trim();
+        match self {
+            ConnectorSet::Property { component, key } => ecad_engine::commands::line::<ecad_electrical::properties::commands::Setprop>(
+                &ecad_electrical::properties::commands::SetpropParams::device(
+                    *component,
+                    key.clone(),
+                    Some(value.to_string()).filter(|v| !v.is_empty()),
+                ),
+            ),
+            ConnectorSet::PinName { component, pin } => {
+                ecad_engine::commands::line::<ecad_engine::connectors::commands::Pinlabel>(&ecad_engine::connectors::commands::PinlabelParams {
+                    device: Some(component.hex()),
+                    pin: Some(pin.clone()),
+                    to: value.to_string(),
+                    ..Default::default()
+                })
+            }
+        }
+    }
 }
 
 /// The connector rows for symbol `rep` of `c`: Pins, each drawn half's
@@ -485,7 +517,6 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
     if !cn::connector_of(doc, c).is_some_and(|x| x.mating) {
         return Vec::new();
     }
-    let comp = json_id(c);
     let d = cn::drawn(doc, c);
     let mut out = vec![ConnectorRow {
         key: "pins".into(),
@@ -493,7 +524,7 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
         label: "Pins",
         value: cn::pin_count(doc, c, &d).to_string(),
         origin: if cn::pins_prop(doc, c).is_some() { "set here" } else { "from symbols" },
-        set: Some(("setprop", serde_json::json!({"component": comp, "key": cn::PINS_KEY}), "value")),
+        set: Some(ConnectorSet::Property { component: c, key: cn::PINS_KEY.to_string() }),
         goto: Vec::new(),
     }];
     let mut cache = ecad_electrical::locations::BoxCache::default();
@@ -506,7 +537,7 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
             label,
             value: value.unwrap_or_else(|| "?".into()),
             origin,
-            set: Some(("setprop", serde_json::json!({"component": comp, "key": format!("half.{letter}.{field}")}), "value")),
+            set: Some(ConnectorSet::Property { component: c, key: format!("half.{letter}.{field}") }),
             goto: Vec::new(),
         };
         let desc_origin = if own("description") {
@@ -542,7 +573,7 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
             label: "Pin",
             value: name.clone(),
             origin: "set here",
-            set: Some(("pinlabel", serde_json::json!({"device": comp, "pin": name}), "to")),
+            set: Some(ConnectorSet::PinName { component: c, pin: name.clone() }),
             goto: Vec::new(),
         });
         let side = t.and_then(|t| cn::side_of(doc, t));
@@ -562,10 +593,6 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
     out
 }
 
-fn json_id(c: ecad_model::DeviceId) -> String {
-    c.hex()
-}
-
 /// What the inspector asks the app for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum InspectorAction {
@@ -576,8 +603,8 @@ pub enum InspectorAction {
     Run(&'static str, Result<String, String>),
     /// Select every placement of the device.
     Placements(Vec<RepresentationId>),
-    /// Run this command line (a connector row's edit).
-    RunLine(String),
+    /// Run this command line (a connector row's edit), or say why it could not be written.
+    RunLine(Result<String, String>),
     /// Bring this copy to its symbol's newest version (the review shows when it clashes).
     UpdateSymbol(RepresentationId),
     /// The drawer row of this copy against the newest version, no save.
@@ -1037,15 +1064,13 @@ impl Inspector {
             let name = format!("ecad.props.connector.{}", row.key);
             let width = ui.available_width().min(240.0);
             match (&row.set, writable) {
-                (Some((cmd, params, value_key)), true) => {
+                (Some(set), true) => {
                     let start = if row.value == "?" { String::new() } else { row.value.clone() };
                     let buf = self.connector_edits.entry(row.key.clone()).or_insert(start);
                     let r = ui.add(egui::TextEdit::singleline(buf).desired_width(width));
                     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, &name));
                     if r.lost_focus() && buf.trim() != row.value.trim() {
-                        let mut p = params.clone();
-                        p[*value_key] = if buf.trim().is_empty() { serde_json::Value::Null } else { serde_json::json!(buf.trim()) };
-                        out.push(InspectorAction::RunLine(format!("{cmd} {p}")));
+                        out.push(InspectorAction::RunLine(set.line(buf).map_err(|e| e.to_string())));
                     }
                 }
                 _ => {
@@ -1106,7 +1131,7 @@ impl App {
                 }
             }
             InspectorAction::RunLine(line) => {
-                if let Some(e) = self.run_line(&line) {
+                if let Some(e) = line.map_or_else(Some, |line| self.run_line(&line)) {
                     self.cad.session.echo(e);
                 }
             }

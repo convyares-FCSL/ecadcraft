@@ -81,3 +81,25 @@ fn writes_off_refuses_connector_commands() {
     }
     assert_eq!(r.log(), log, "nothing recorded with writes off");
 }
+
+/// `connector` and `pinlabel` answer as their types: the pins drawn, and a pin's name before and after.
+#[test]
+fn the_connector_replies_read_as_their_types() {
+    use ecad_electrical::connectors::commands::{ConnectorReply, PinlabelReply};
+    let mut c = writer(WRITER_SEED);
+    let made: ConnectorReply =
+        crate::common::as_reply(c.exec("connector", json!({"halves": "socket", "family": "plain", "pins": 3, "layout": "row", "at": [50, 50]})));
+    assert!(made.new && made.split.is_empty(), "{made:?}");
+    assert_eq!(made.connection_points.iter().map(|p| p.pin.as_str()).collect::<Vec<_>>(), ["1", "2", "3"]);
+    assert_eq!(made.echo, made.message);
+    let renamed: PinlabelReply = crate::common::as_reply(c.exec("pinlabel", json!({"device": made.component.hex(), "pin": "3", "to": "PE"})));
+    assert!(renamed.changed && renamed.message.is_some(), "{renamed:?}");
+    assert_eq!((renamed.from.as_deref(), renamed.to.as_str()), (Some("3"), "PE"));
+    let same: PinlabelReply = crate::common::as_reply(c.exec("pinlabel", json!({"device": made.component.hex(), "pin": "PE", "to": "PE"})));
+    assert!(!same.changed && same.from.is_none() && same.message.is_none(), "{same:?}");
+}
+
+#[test]
+fn describe_command_shows_the_connector_commands() {
+    crate::common::assert_described(&["connector", "pinlabel"]);
+}
