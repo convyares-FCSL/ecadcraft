@@ -20,9 +20,10 @@ fn conn(v: &Value) -> String {
 fn sides(ops: &[Op]) -> Vec<(String, String)> {
     ops.iter()
         .filter_map(|o| match o {
-            Op::AddConnectionPoint { connection_point, .. } => {
-                Some((connection_point.key.as_ref().map(ToString::to_string).unwrap_or_default(), connection_point.label.clone().unwrap_or_default()))
-            }
+            Op::AddConnectionPoint { connection_point, .. } => Some((
+                connection_point.key.as_ref().map(ToString::to_string).unwrap_or_default(),
+                connection_point.label.as_ref().map(ToString::to_string).unwrap_or_default(),
+            )),
             _ => None,
         })
         .collect()

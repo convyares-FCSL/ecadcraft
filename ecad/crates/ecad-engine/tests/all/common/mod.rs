@@ -374,7 +374,7 @@ impl H {
                     id: t,
                     connection_point: ConnectionPoint {
                         owner: device.into(),
-                        label: Some((i + 1).to_string()),
+                        label: Some((i + 1).to_string().parse().unwrap()),
                         key: None,
                         accepts: Default::default(),
                         protective_earth: false,
@@ -514,7 +514,7 @@ pub(crate) fn wired_lines(
                 id: t,
                 connection_point: ConnectionPoint {
                     owner: device.into(),
-                    label: Some(k.to_string()),
+                    label: Some(k.to_string().parse().unwrap()),
                     key: None,
                     accepts: Default::default(),
                     protective_earth: false,
@@ -563,7 +563,7 @@ pub(crate) fn loose_lines(
             id: ta,
             connection_point: ConnectionPoint {
                 owner: device.into(),
-                label: Some(i.to_string()),
+                label: Some(i.to_string().parse().unwrap()),
                 key: None,
                 accepts: Default::default(),
                 protective_earth: false,

@@ -1,11 +1,11 @@
 //! Strict reading: what makes a project open read-only because of a word.
 //!
 //! A typed field with an unknown word fails its record's decode and is reported as damage. A word
-//! inside a value that stays text (a defaults choice, a `tag_prefixes` key) and a property that
-//! became a struct field are found after the project is read, by the electrical rules' words
-//! check; each one found is an [`UnknownWord`]. A `meta` name the file reader does not know is one
-//! too ([`UnknownWord::MetaName`], found by ecad-file on open). The project then opens read-only
-//! and its file is never changed.
+//! inside a value that stays text (a defaults choice), a `tag_prefixes` symbol that no starter or
+//! project symbol is, and a property that became a struct field are found after the project is
+//! read, by the electrical rules' words check; each one found is an [`UnknownWord`]. A `meta` name
+//! the file reader does not know is one too ([`UnknownWord::MetaName`], found by ecad-file on
+//! open). The project then opens read-only and its file is never changed.
 //!
 //! This module holds only the record of what was found. The check itself needs the defaults
 //! registry and the symbol list, so it lives in ecad-electrical (`words_check`).

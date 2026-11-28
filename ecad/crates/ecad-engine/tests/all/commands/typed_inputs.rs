@@ -1943,7 +1943,7 @@ fn place_keeps_its_rule_words() {
         (json!({"symbol": "continuation", "at": [0, 0]}), "`name` is required for a continuation"),
         (json!({"symbol": "junction", "at": [0, 0]}), "No symbol \"junction\". Type List to see them."),
         (
-            json!({"symbol": "termlnpe.2", "at": [0, 0], "device": coil}),
+            json!({"symbol": "terminal_block_lnpe.2", "at": [0, 0], "device": coil}),
             "is not a terminal strip. Name a strip (-X01), or leave it out for a new one.",
         ),
         (json!({"symbol": "di", "at": [0, 0], "device": coil, "tag": "-A9"}), "`tag` is for a new card; `device` joins an existing one"),

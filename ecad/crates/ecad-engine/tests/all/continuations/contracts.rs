@@ -451,13 +451,13 @@ fn references_on_a_name_of(m: usize) {
     use ecad_model::{Color, IdAllocator, LayerId, Op, Placement, Style};
     let mut ledger = ecad_model::Ledger::new(0x49_15);
     let pages: Vec<PageId> = (0..100u128).map(|i| PageId(0x100 + i)).collect();
-    let mut setup = vec![Op::AddLayer { id: LayerId(1), layer: ecad_model::Layer { name: "0".into() } }];
+    let mut setup = vec![Op::AddLayer { id: LayerId(1), layer: ecad_model::Layer { name: "0".parse().unwrap() } }];
     for (i, p) in pages.iter().enumerate() {
         setup.push(Op::AddPage { id: *p, page: ecad_model::Page::titled(format!("{}", 100 + i)).unwrap(), index: i });
     }
     ledger.commit(ecad_model::Author::User, "pages", setup).unwrap();
     let mut ids = IdAllocator::seeded(0x49_15);
-    let style = Style { layer: LayerId(1), color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer: LayerId(1), color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let starter = ecad_electrical::wires::continuation_starter();
     let aid = ecad_electrical::wires::continuation_aid("BIG", None).unwrap();
     let pl = Placement { origin: Pt::new(20.125, 60.0), rotation: ecad_model::geometry::units::Radians(0.0), mirror: false, scale: 1.0 };

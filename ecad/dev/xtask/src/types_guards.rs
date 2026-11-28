@@ -1,5 +1,5 @@
 //! The typed-object-model guards that `cargo xtask layers` checks textually. Each is a plain ban:
-//! no place may have one, apart from the stored text fields listed in [`STORED_TEXT_FIELDS`].
+//! no place may have one.
 //!
 //! Counted over the product crates' `src/` (Core, Engine, UI kit, App, Programs), outside `//`
 //! comments and outside a file's trailing `#[cfg(test)]` module.
@@ -117,43 +117,9 @@ fn g14(rel: &str, line: &str) -> bool {
 /// The crate whose structs are stored: stored structs live in ecad-model.
 const STORED_CRATE: &str = "crates/ecad-model/src/";
 
-/// The stored fields G13 leaves alone, as (file, field), and why. One entry, no count: a listed
-/// field that is no longer text fails until it is removed.
-pub(crate) const STORED_TEXT_FIELDS: (&[(&str, &str)], &str) = (
-    &[
-        ("crates/ecad-model/src/connectivity/wiring.rs", "name"),
-        ("crates/ecad-model/src/connectivity/wiring.rs", "prefix"),
-        ("crates/ecad-model/src/connectivity/wiring.rs", "unclassified_prefix"),
-        ("crates/ecad-model/src/connectivity/wiring.rs", "label_rule"),
-        ("crates/ecad-model/src/document/doc/definition.rs", "name"),
-        ("crates/ecad-model/src/document/doc/device.rs", "label"),
-        ("crates/ecad-model/src/document/doc/drawing.rs", "name"),
-        ("crates/ecad-model/src/document/doc/drawing.rs", "linetype"),
-        ("crates/ecad-model/src/document/ledger/types.rs", "label"),
-    ],
-    "free names and labels stored before the text types; typed with the next format change",
-);
-
 /// G13: in ecad-model, the fields of a struct deriving `Serialize` typed with `String` or `&str`
-/// (also inside `Option`, `Vec` or a map), and tuple structs over them, apart from
-/// [`STORED_TEXT_FIELDS`].
+/// (also inside `Option`, `Vec` or a map), and tuple structs over them.
 fn g13(rel: &str, code: &str) -> Vec<usize> {
-    let lines: Vec<&str> = code.lines().collect();
-    g13_all(rel, code)
-        .into_iter()
-        .filter(|i| !STORED_TEXT_FIELDS.0.contains(&(rel, field_name(lines.get(*i).copied().unwrap_or_default()))))
-        .collect()
-}
-
-/// The field a struct line declares: `pub name: String` gives `name`.
-fn field_name(line: &str) -> &str {
-    let t = line.trim();
-    let t = t.strip_prefix("pub(crate) ").or_else(|| t.strip_prefix("pub ")).unwrap_or(t);
-    t.split_once(':').map_or("", |(name, _)| name.trim())
-}
-
-/// Every G13 place in `rel`, listed fields included.
-fn g13_all(rel: &str, code: &str) -> Vec<usize> {
     let mut out = Vec::new();
     if !rel.starts_with(STORED_CRATE) {
         return out;
@@ -218,8 +184,7 @@ pub(crate) fn places(guard: &Guard, rel: &str, text: &str) -> Vec<String> {
     lines.into_iter().map(|i| format!("{rel}:{}: {}", i + 1, product.lines().nth(i).unwrap_or_default().trim())).collect()
 }
 
-/// Every guard's places over the product crates in `meta` (each must have none), and the entries of
-/// [`STORED_TEXT_FIELDS`] that are no longer stored text.
+/// Every guard's places over the product crates in `meta` (each must have none).
 pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);
     let mut files: Vec<(String, String)> = Vec::new();
@@ -242,16 +207,6 @@ pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
         if !found.is_empty() {
             out.push(format!("{}: {} {}; {}", g.name, found.len(), g.what, g.fix));
             out.extend(found.into_iter().map(|f| format!("    {f}")));
-        }
-    }
-    for (file, field) in STORED_TEXT_FIELDS.0 {
-        let still = files.iter().filter(|(rel, _)| rel == file).any(|(rel, text)| {
-            let code = super::strip_line_comments(product_part(text));
-            let lines: Vec<&str> = code.lines().collect();
-            g13_all(rel, &code).into_iter().any(|i| field_name(lines.get(i).copied().unwrap_or_default()) == *field)
-        });
-        if !still {
-            out.push(format!("{file}: `{field}` is in STORED_TEXT_FIELDS ({}) but no longer stored text; remove the entry", STORED_TEXT_FIELDS.1));
         }
     }
     Ok(out)
@@ -296,7 +251,9 @@ mod tests {
             ("G10", "crates/c/src/a.rs", "pub other: BTreeMap<String, Raw>,", 1),
             ("G10", "crates/c/src/a.rs", "Source::Unknown(_) => false,", 0),
             ("G13", "crates/ecad-model/src/a.rs", "#[derive(Serialize)]\npub struct A {\n    pub text: String,\n}\n", 1),
-            ("G13", "crates/ecad-model/src/document/ledger/types.rs", "#[derive(Serialize)]\npub struct A {\n    pub label: String,\n}\n", 0),
+            ("G13", "crates/ecad-model/src/document/ledger/types.rs", "#[derive(Serialize)]\npub struct A {\n    pub label: String,\n}\n", 1),
+            ("G13", "crates/ecad-model/src/a.rs", "#[derive(Serialize)]\npub struct A {\n    pub label: Option<Text<64>>,\n}\n", 0),
+            ("G13", "crates/c/src/a.rs", "#[derive(Serialize)]\npub struct A {\n    pub text: String,\n}\n", 0),
             ("G2", "crates/c/src/a.rs", "fn f() {}\n#[cfg(test)]\nmod tests {\n    fn t() { assert!(v == \"yes\"); }\n}\n", 0),
         ];
         for (name, rel, text, want) in table {

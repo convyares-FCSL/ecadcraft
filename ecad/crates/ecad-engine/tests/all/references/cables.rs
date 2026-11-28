@@ -679,10 +679,10 @@ fn hostile_documents_derive_without_panicking() {
     doc.edit_parts(|parts| {
         parts.pages.insert(page, Page::titled("1").unwrap());
         parts.page_order.push(page);
-        parts.layers.insert(layer, Layer { name: "0".into() });
+        parts.layers.insert(layer, Layer { name: "0".parse().unwrap() });
         parts.cables.insert(cable, Cable::default());
     });
-    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     doc.edit_parts(|parts| {
         for (i, x) in [0.0, 50.0, 100.0, 150.0, f64::NAN].into_iter().enumerate() {
             let item = ItemId::from(100 + i as u128);
@@ -727,7 +727,7 @@ fn hostile_documents_derive_without_panicking() {
         parts.page_order.push(page);
     });
     two.edit_parts(|parts| {
-        parts.layers.insert(layer, Layer { name: "0".into() });
+        parts.layers.insert(layer, Layer { name: "0".parse().unwrap() });
     });
     two.edit_parts(|parts| {
         parts.cables.insert(cable, Cable::default());
@@ -772,10 +772,10 @@ fn twenty_thousand_references_of_one_cable_stay_bounded_and_fast() {
     doc.edit_parts(|parts| {
         parts.pages.insert(page, Page::titled("1").unwrap());
         parts.page_order.push(page);
-        parts.layers.insert(layer, Layer { name: "0".into() });
+        parts.layers.insert(layer, Layer { name: "0".parse().unwrap() });
         parts.cables.insert(cable, Cable::default());
     });
-    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let n: usize = 20_000;
     let fill = |doc: &mut Document, n: usize| {
         doc.edit_parts(|parts| {
@@ -912,7 +912,7 @@ fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
     let mut h = H::new(SEED + 7);
     let supply = h.first_page();
     let ops = h.cfg(|p| {
-        let style = Style { layer: p.default_layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+        let style = Style { layer: p.default_layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
         let cable: CableId = p.ids.fresh();
         // Loose lines landed on the left only: a line with a free end carries no wire, and only
         // such a line can continue on another page.

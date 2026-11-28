@@ -30,15 +30,15 @@ fn position_ok(l: &str) -> Result<(), CmdError> {
 }
 
 /// The ops relabelling `connection_points` to `to`: `RemoveConnectionPoint` + `AddConnectionPoint` of each ID.
-fn relabel_ops(doc: &Document, connection_points: &[ConnectionPointId], to: &str) -> Vec<Op> {
+fn relabel_ops(doc: &Document, connection_points: &[ConnectionPointId], to: &ecad_model::PointLabel) -> Vec<Op> {
     let mut ops = Vec::new();
     for t in connection_points {
         let Some(x) = doc.connection_points().get(t) else { continue };
-        if x.label.as_deref() == Some(to) {
+        if x.label.as_ref() == Some(to) {
             continue;
         }
         let mut after = x.clone();
-        after.label = Some(to.to_string());
+        after.label = Some(to.clone());
         ops.push(Op::RemoveConnectionPoint { id: *t, connection_point: x.clone() });
         ops.push(Op::AddConnectionPoint { id: *t, connection_point: after });
     }
@@ -96,7 +96,7 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
     let (c, pos, n) = match (connection_point, strip) {
         (Some(t), _) => {
             let x = doc.connection_points().get(&t).ok_or(CmdError::NotFound(Noun::TerminalBlock))?;
-            let pos = x.label.clone().ok_or(CmdError::refused("That terminal has no position label."))?;
+            let pos = x.label.as_ref().map(ToString::to_string).ok_or(CmdError::refused("That terminal has no position label."))?;
             (x.device().ok_or(CmdError::NotFound(Noun::TerminalBlock))?, pos, tt::level_of(doc, t).0)
         }
         (None, Some(c)) => {
@@ -149,7 +149,7 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
             MoveTo::Next => chooser.choose(doc, Some(c), ty, Some(n), None),
             MoveTo::New => chooser.choose(doc, Some(c), ty, None, None),
         }?;
-        ops.extend(relabel_ops(doc, &who, &to));
+        ops.extend(relabel_ops(doc, &who, &crate::devices::point_label(&to)?));
         message = format!("Moved {tag}:{pos} level {n} to position {to}.");
     } else if let Some(q) = &position
         && q != &pos
@@ -159,7 +159,7 @@ pub(crate) fn plan_terminal_block_label(doc: &Document, input: Terminalblocklabe
             return Err(CmdError::refused(format!("{tag} already has a position {q}. Pick another label, or swap them with Renumber.")));
         }
         let ts: Vec<ConnectionPointId> = here.connection_points().collect();
-        let rel = relabel_ops(doc, &ts, q);
+        let rel = relabel_ops(doc, &ts, &crate::devices::point_label(q)?);
         let (follow, fl) = crate::terminal_strips::accessories::renumber_ops(doc, &rel);
         ops.extend(rel);
         ops.extend(follow);
@@ -298,12 +298,13 @@ pub(crate) fn plan_toposition(
     let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
     let mut chooser = tt::Chooser::new(doc, Some(strip));
     let pos = chooser.choose(doc, Some(strip), ty, Some(1), position)?;
+    let pos_label = crate::devices::point_label(&pos)?;
     let (tin, tout): (ConnectionPointId, ConnectionPointId) = (ids.fresh(), ids.fresh());
     ops.push(Op::AddConnectionPoint {
         id: tin,
         connection_point: ConnectionPoint {
             owner: strip.into(),
-            label: Some(pos.clone()),
+            label: Some(pos_label.clone()),
             key: Some(PointKey::Level { level: 1, io: Some(LevelIo::In) }),
             accepts: Default::default(),
             protective_earth: false,
@@ -313,7 +314,7 @@ pub(crate) fn plan_toposition(
         id: tout,
         connection_point: ConnectionPoint {
             owner: strip.into(),
-            label: Some(pos.clone()),
+            label: Some(pos_label),
             key: Some(PointKey::Level { level: 1, io: Some(LevelIo::Out) }),
             accepts: Default::default(),
             protective_earth: false,

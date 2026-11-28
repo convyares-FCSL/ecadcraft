@@ -12,7 +12,7 @@ use crate::common::{H, id};
 fn pins(d: &Document, c: DeviceId) -> Vec<(String, String, ConnectionPointId)> {
     let mut v: Vec<(String, String, ConnectionPointId)> = d
         .connection_points_of(c)
-        .map(|(t, x)| (x.key.as_ref().map(ToString::to_string).unwrap_or_default(), x.label.clone().unwrap_or_default(), t))
+        .map(|(t, x)| (x.key.as_ref().map(ToString::to_string).unwrap_or_default(), x.label.as_ref().map(ToString::to_string).unwrap_or_default(), t))
         .collect();
     v.sort();
     v

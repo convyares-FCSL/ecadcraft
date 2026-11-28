@@ -32,3 +32,4 @@ ecad-store = { workspace = true, features = ["fault-injection"] }
 # Every test run checks invariants in full as well (verify mode, brief 013).
 ecad-model = { workspace = true, features = ["verify-invariants"] }
 redb = { workspace = true }
+proptest = { workspace = true }

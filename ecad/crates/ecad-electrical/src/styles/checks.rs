@@ -139,7 +139,7 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
     // Two categories default for one potential.
     for (pot, ids) in &crate::styles::wire::WireDraws::new(doc).twice {
         let names: Vec<String> = ids.iter().map(|id| ecad_model::registry::styles::name(doc, &crate::styles::wire::CATALOGUE, id)).collect();
-        let shown = doc.settings().wiring.potential(pot).map_or_else(|| pot.clone(), |p| p.name.clone());
+        let shown = doc.settings().wiring.potential(pot).map_or_else(|| pot.clone(), |p| p.name.to_string());
         out.push(Check {
             kind: Kind::CategoryPotentialTwice,
             page: None,

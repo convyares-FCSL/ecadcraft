@@ -122,7 +122,7 @@ fn prim(p: &Primitive) -> String {
 /// wires by route and the labels their ends attach to.
 fn canon(d: &Document) -> Vec<String> {
     let mut out = Vec::new();
-    let label = |t| d.connection_points().get(&t).and_then(|x| x.label.clone()).unwrap_or_else(|| "-".into());
+    let label = |t| d.connection_points().get(&t).and_then(|x| x.label.clone()).unwrap_or_else(|| "-".parse().unwrap());
     for r in d.representations().values() {
         let mut items: Vec<String> = r
             .items
@@ -148,7 +148,8 @@ fn canon(d: &Document) -> Vec<String> {
         let subject = match r.subject {
             Subject::Device(_) => "component".to_string(),
             Subject::Wire(c) => {
-                let ends: Vec<String> = End::BOTH.iter().map(|e| d.wires().get(&c).map_or("loose".into(), |x| label(x.end(*e)))).collect();
+                let ends: Vec<String> =
+                    End::BOTH.iter().map(|e| d.wires().get(&c).map_or("loose".to_string(), |x| label(x.end(*e)).to_string())).collect();
                 format!("wire ends {ends:?}")
             }
             Subject::Cable(_) => "cable".into(),
@@ -210,7 +211,7 @@ fn ac3_quick_start_with_clicked_connection_points_matches_the_json_example() {
     let mut h = harness();
     component_by_clicks(&mut h);
     let d = doc(&mut h);
-    let mut terms: Vec<String> = d.connection_points().values().map(|t| t.label.clone().unwrap_or_default()).collect();
+    let mut terms: Vec<String> = d.connection_points().values().map(|t| t.label.as_ref().map(ToString::to_string).unwrap_or_default()).collect();
     terms.sort();
     assert_eq!(terms, ["1", "2"], "default names 1 and 2");
     coil_and_wire_by_clicks(&mut h);

@@ -378,5 +378,5 @@ pub(crate) const MAX_WIRE_POINTS: usize = ecad_model::objects::route::MAX_POINTS
 pub(crate) use ecad_electrical::commands::input::MAX_HANDLES;
 
 pub(crate) fn plain_style(p: &Project) -> Style {
-    Style { layer: p.default_layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 }
+    Style { layer: p.default_layer, color: Color::ByLayer, linetype: ecad_model::text!(ecad_model::LinetypeName, "ByLayer"), lineweight: -1 }
 }

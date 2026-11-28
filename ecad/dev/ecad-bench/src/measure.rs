@@ -864,7 +864,7 @@ pub(crate) fn add_coils(ledger: &mut ecad_model::Ledger) -> Result<(Vec<ecad_mod
     // A debug build (the tests) adds fewer coils: the release benchmark adds them all.
     let wanted = if cfg!(debug_assertions) { 40 } else { REFERENCE_COILS };
     let at = |k: usize| order[k % n];
-    let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer, color: Color::ByLayer, linetype: ecad_model::text!(ecad_model::LinetypeName, "ByLayer"), lineweight: -1 };
     let mut ids = IdAllocator::seeded(EDIT_SEED ^ 0x025);
     let mut high = TagHigh::default();
     let starter = |k: &str| ecad_electrical::symbols::catalogue::by_key(k).ok_or_else(|| format!("no starter {k}"));

@@ -84,7 +84,7 @@ impl AddConnectionPoint {
                 }
                 Input::Text(t) | Input::Keyword(t) => match ecad_electrical::devices::valid_connection_point_name(&t) {
                     Some(n) => {
-                        self.name = Some(n);
+                        self.name = Some(n.to_string());
                         self.naming = false;
                         Ok(Step::Continue)
                     }

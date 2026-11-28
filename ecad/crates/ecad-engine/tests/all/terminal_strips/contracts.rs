@@ -410,7 +410,7 @@ fn relabelling_wired_connection_points_by_remove_and_add_needs_no_new_op() {
     let relabel = |t: ConnectionPointId, to: &str| {
         let before = doc.connection_points()[&t].clone();
         let mut after = before.clone();
-        after.label = Some(to.into());
+        after.label = Some(to.parse().unwrap());
         [Op::RemoveConnectionPoint { id: t, connection_point: before }, Op::AddConnectionPoint { id: t, connection_point: after }]
     };
     // Bare: remove and add while still attached (3 ↔ 4, unique on the end state).
@@ -456,7 +456,7 @@ fn hostile_strip_and_core_input_is_refused_with_a_way_forward() {
     let doc = t.h.doc();
     let before = doc.connection_points()[&terms[1]].clone();
     let mut after = before.clone();
-    after.label = Some("1".into());
+    after.label = Some("1".parse().unwrap());
     t.h.cfg(|p| {
         p.ledger.commit(
             Author::User,

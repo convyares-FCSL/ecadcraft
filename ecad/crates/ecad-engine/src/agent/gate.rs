@@ -206,7 +206,7 @@ fn check_restore(s: &mut Session, p: &ProjectHandle, params: &Value, owned: &Own
         let log = p.ledger.log();
         // Steps after the target that are no longer held in memory cannot be shown to be its own.
         if log.first().is_some_and(|t| t.seq > pt.seq.saturating_add(1)) {
-            let first = log.first().map_or((pt.seq.saturating_add(1), String::new()), |t| (t.seq, t.label.clone()));
+            let first = log.first().map_or((pt.seq.saturating_add(1), String::new()), |t| (t.seq, t.label.to_string()));
             return Err(not_own_step(first.0, &first.1));
         }
         match log.iter().rev().take_while(|t| t.seq > pt.seq).find(|t| !owned.contains(&t.id)) {

@@ -32,7 +32,8 @@ use ecad_model::Word;
 use ecad_model::geometry::units::{Amps, Current, KiloAmps, MilliAmps, RatedVoltage, Volts};
 use ecad_model::objects::devices::protection::{MAX_AMPS, MAX_BREAKING_KA, MAX_RESIDUAL_MA, MAX_VOLTS};
 use ecad_model::objects::devices::{Breaker, Fuse, FuseClass, FuseSize, Poles, Protection, ProtectionKind, Rcbo, Rcd, ResidualType, TripCurve};
-use ecad_model::objects::devices::{DeviceType, FieldSource, Load, RatingNote};
+use ecad_model::objects::devices::{DeviceType, FieldSource, Load, RatingNote, marks};
+use parse::once;
 
 pub mod dataset;
 pub(crate) mod indicator;
@@ -93,44 +94,36 @@ enum Tok {
 
 /// The pieces of `text`, or `None` when a piece is no rating word.
 fn tokens(text: &str) -> Option<Vec<Tok>> {
-    let mut out: Vec<Tok> = Vec::new();
-    for lower in parse::pieces(text) {
-        // A unit after a bare number: `16 A`, `30 mA`, `6 kA`, `230 V`.
-        if let Some(Tok::Bare(x)) = out.last().copied() {
-            let unit = match lower.as_str() {
-                "a" => Some(Tok::Amps(x)),
-                "ma" => Some(Tok::MilliAmps(x)),
-                "ka" => Some(Tok::KiloAmps(x)),
-                "v" => Some(Tok::Volts(x, None)),
-                "vac" => Some(Tok::Volts(x, Some(Current::Ac))),
-                "vdc" => Some(Tok::Volts(x, Some(Current::Dc))),
-                _ => None,
-            };
-            if let Some(t) = unit {
-                out.pop();
-                out.push(t);
-                continue;
-            }
-        }
-        // A residual type after `type`: `type A`, `type AC`.
-        if out.last() == Some(&Tok::TypeWord)
-            && let Some(r) = ResidualType::parse(&lower)
-        {
-            out.pop();
-            out.push(Tok::Residual(r));
-            continue;
-        }
-        out.extend(piece_tokens(&lower)?);
+    parse::tokens(parse::pieces(text), run_on, piece_tokens)
+}
+
+/// A piece that finishes the token before it: a unit after a bare number (`16 A`, `30 mA`, `6 kA`,
+/// `230 V`), a residual type after `type` (`type A`, `type AC`).
+fn run_on(last: Tok, lower: &str) -> Option<Vec<Tok>> {
+    if let Tok::Bare(x) = last {
+        let unit = match lower {
+            "a" => Some(Tok::Amps(x)),
+            "ma" => Some(Tok::MilliAmps(x)),
+            "ka" => Some(Tok::KiloAmps(x)),
+            "v" => Some(Tok::Volts(x, None)),
+            "vac" => Some(Tok::Volts(x, Some(Current::Ac))),
+            "vdc" => Some(Tok::Volts(x, Some(Current::Dc))),
+            _ => None,
+        };
+        return unit.map(|t| vec![t]);
     }
-    Some(out)
+    if last == Tok::TypeWord {
+        return ResidualType::parse(lower).map(|r| vec![Tok::Residual(r)]);
+    }
+    None
 }
 
 /// One piece's tokens: a word, a number with its unit, or a curve letter with its current (`C16`).
 fn piece_tokens(lower: &str) -> Option<Vec<Tok>> {
     let word = match lower {
-        "curve" => Some(Tok::CurveWord),
-        "type" => Some(Tok::TypeWord),
-        "inc" => Some(Tok::IncWord),
+        w if marks::is(marks::CURVE, w) => Some(Tok::CurveWord),
+        w if marks::is(marks::RESIDUAL_TYPE, w) => Some(Tok::TypeWord),
+        w if marks::is(marks::CONDITIONAL_CURRENT, w) => Some(Tok::IncWord),
         "ac" => Some(Tok::Current(Current::Ac)),
         "dc" => Some(Tok::Current(Current::Dc)),
         _ => None,
@@ -204,14 +197,6 @@ struct Found {
     residual_type: Option<ResidualType>,
     /// After `Inc`.
     inc: Option<f64>,
-}
-
-fn once<T>(slot: &mut Option<T>, v: T, what: &str) -> Result<(), Problem> {
-    if slot.is_some() {
-        return Err(Problem::Refused(String::from("it gives two ") + what));
-    }
-    *slot = Some(v);
-    Ok(())
 }
 
 fn found(toks: &[Tok]) -> Result<Found, Problem> {
@@ -320,6 +305,30 @@ pub fn read_protection(kind: ProtectionKind, text: &str) -> Read<Protection> {
 pub(crate) enum Problem {
     Ask(String),
     Refused(String),
+}
+
+impl From<parse::Twice> for Problem {
+    fn from(t: parse::Twice) -> Self {
+        Problem::Refused(t.0)
+    }
+}
+
+impl From<parse::OutOfRange> for Problem {
+    fn from(o: parse::OutOfRange) -> Self {
+        Problem::Refused(o.0)
+    }
+}
+
+impl<T> From<parse::Twice> for Read<T> {
+    fn from(t: parse::Twice) -> Self {
+        Read::Refused(t.0)
+    }
+}
+
+impl<T> From<parse::OutOfRange> for Read<T> {
+    fn from(o: parse::OutOfRange) -> Self {
+        Read::Refused(o.0)
+    }
 }
 
 const CURVE_Q: &str = "the curve (B, C, D, K or Z), for example C16";

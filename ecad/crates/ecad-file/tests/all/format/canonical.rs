@@ -136,7 +136,8 @@ fn record_and_definition_hashes_are_pinned() {
         // a fuse bank's ways (always stored).
         // 0.2.3 S3: a connection point's protective earth.
         // The fixture holds every switching kind (solid-state and manual too): a fixture change, the same format.
-        ("head", "dad7722f651b3f897bb05a0a85089d468ffb85ef0b3c167391fe1be701b09299"),
+        // Version 5: bounded free text; an empty number prefix is left out.
+        ("head", "cf2edf78ef65819f01c1ba6ed55d99921ff474e04861a39ad2f3f6fd37dee3a9"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -153,8 +154,9 @@ fn record_and_definition_hashes_are_pinned() {
 // Version 2 covers S4 and S6 (nothing was released between them); version 3 also covers the
 // fixture's device types (#108), added before it was released; version 4 covers all of D4's device
 // data (one bump for the whole step). Its hashes moved when the fixture grew to every switching kind: a fixture
-// change, the same format. Version 5 drops the version row's `tag_rule`, which neither hash covers; the rest of
-// 0.2.4's format changes join version 5 and move its hashes.
+// change, the same format. Version 5 drops the version row's `tag_rule`, which neither hash covers, and bounds
+// the free text (an empty number prefix is left out), which moves both; the rest of 0.2.4's format changes join
+// version 5 and move its hashes.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -165,8 +167,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 5,
-        records: "dad7722f651b3f897bb05a0a85089d468ffb85ef0b3c167391fe1be701b09299",
-        snapshot: Some("da9567ebdac3b81ef4b68f2b6a431f8af77cc394936d9d54d6b53879096dec71"),
+        records: "cf2edf78ef65819f01c1ba6ed55d99921ff474e04861a39ad2f3f6fd37dee3a9",
+        snapshot: Some("b96995626e88f7c05b843f2dd098d0e1f51b5d018f802e5422119b488061c76b"),
     },
 ];
 

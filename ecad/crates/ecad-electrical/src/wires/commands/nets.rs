@@ -363,7 +363,7 @@ pub struct WiresettingsParams {
     pub label_height: Option<f64>,
     /// Which wires get a label: net (one label per net per page) or each (every wire).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label_rule: Option<LabelRuleWord>,
+    pub label_rule: Option<wiring::LabelRule>,
     /// The shortest labelled wire in mm, 0 to 100.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label_min_length: Option<f64>,
@@ -407,24 +407,14 @@ impl From<wiring::Scheme> for SchemeWord {
     }
 }
 
-ecad_model::word_enum! {
-    /// Which wires get a label (`wiresettings`'s `label_rule`).
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum LabelRuleWord {
-        /// One label per net per page.
-        Net,
-        /// Every wire.
-        Each,
-    }
-}
-
 /// One row of the potentials table, as `wiresettings` shows it.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct PotentialSetting {
     /// The potential's name.
-    pub name: String,
-    /// The prefix of its wire numbers.
-    pub prefix: String,
+    pub name: wiring::PotentialName,
+    /// The prefix of its wire numbers (none: no prefix).
+    #[serde(default)]
+    pub prefix: Option<wiring::NumberPrefix>,
     /// Whether its wires are numbered.
     pub numbered: bool,
     /// What feeds it (none: not known).
@@ -441,15 +431,16 @@ pub struct WiresettingsReply {
     /// Wire label height in mm.
     pub label_height: f64,
     /// Which wires get a label.
-    pub label_rule: LabelRuleWord,
+    pub label_rule: wiring::LabelRule,
     /// The shortest labelled wire in mm.
     pub label_min_length: f64,
     /// Digits of a wire number's sequence.
     pub digits: usize,
     /// What one wire number counts.
     pub number_by: wiring::NumberBy,
-    /// The prefix of wires of no potential.
-    pub unclassified_prefix: String,
+    /// The prefix of wires of no potential (none: no prefix).
+    #[serde(default)]
+    pub unclassified_prefix: Option<wiring::NumberPrefix>,
     /// The potentials table.
     pub potentials: Vec<PotentialSetting>,
 }
@@ -700,7 +691,7 @@ impl Generic for Wiresettings {
             digits: p.digits,
             colour_style: p.colour_style,
             label_height: p.label_height,
-            label_rule: p.label_rule.map(|r| ecad_model::Word::word(r).to_string()),
+            label_rule: p.label_rule,
             label_min_length: p.label_min_length,
             number_by: p.number_by,
             unclassified_prefix: p.unclassified_prefix,

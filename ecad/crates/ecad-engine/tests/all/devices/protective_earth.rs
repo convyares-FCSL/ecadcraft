@@ -10,7 +10,8 @@ use crate::common::{H, id};
 /// The points of device `c` by label, with whether each is a protective earth point.
 fn earth(h: &mut H, c: DeviceId) -> Vec<(String, bool)> {
     let doc = h.doc();
-    let mut v: Vec<(String, bool)> = doc.connection_points_of(c).map(|(_, p)| (p.label.clone().unwrap_or_default(), p.protective_earth)).collect();
+    let mut v: Vec<(String, bool)> =
+        doc.connection_points_of(c).map(|(_, p)| (p.label.as_ref().map(ToString::to_string).unwrap_or_default(), p.protective_earth)).collect();
     v.sort();
     v
 }

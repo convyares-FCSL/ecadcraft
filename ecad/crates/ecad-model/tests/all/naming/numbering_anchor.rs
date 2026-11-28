@@ -12,7 +12,7 @@ use ecad_model::{Document, Placement, Pt, Subject};
 /// Two pages. Each symbol: (representation, device, tag, page, x, y, role).
 fn fixture(syms: &[(u128, u128, &str, usize, f64, f64, &str)]) -> Document {
     let mut d = Document::default();
-    let style = Style { layer: LayerId(1), color: ecad_model::Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer: LayerId(1), color: ecad_model::Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     d.edit_parts(|parts| {
         for i in 0..2u128 {
             let p = PageId(1000 + i);

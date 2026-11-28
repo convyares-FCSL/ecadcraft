@@ -17,8 +17,8 @@ fn starter_keys() -> Vec<StarterKey> {
 
 #[test]
 fn starters_and_codes() {
-    assert_eq!(of_starter(StarterKey::TermlnpeL2).map(|(t, n)| (t.code, n)), Some(("lnpe", Some(2))));
-    assert_eq!(of_starter(StarterKey::Termlnpe).map(|(t, n)| (t.code, n)), Some(("lnpe", None)));
+    assert_eq!(of_starter(StarterKey::TerminalBlockLnpeL2).map(|(t, n)| (t.code, n)), Some(("lnpe", Some(2))));
+    assert_eq!(of_starter(StarterKey::TerminalBlockLnpe).map(|(t, n)| (t.code, n)), Some(("lnpe", None)));
     assert_eq!(of_starter(StarterKey::Coil), None);
     assert_eq!(of_starter(StarterKey::Terminalblockfuse).map(|(t, n)| (t.code, n)), Some(("fuse", Some(1))));
     for t in TYPES {
@@ -29,9 +29,10 @@ fn starters_and_codes() {
     }
     assert_eq!(starter_keys().len(), 20);
     assert!(
-        is_level_starter(ecad_electrical::symbols::StarterKey::Term2bL1) && !is_level_starter(ecad_electrical::symbols::StarterKey::TerminalBlock)
+        is_level_starter(ecad_electrical::symbols::StarterKey::TerminalBlock2BridgedL1)
+            && !is_level_starter(ecad_electrical::symbols::StarterKey::TerminalBlock)
     );
-    assert_eq!(by_word("x2b").map(|t| t.key), Some(StarterKey::Term2b));
+    assert_eq!(by_word("x2b").map(|t| t.key), Some(StarterKey::TerminalBlock2Bridged));
     assert_eq!(by_word("Feedthrough").map(|t| t.key), Some(StarterKey::TerminalBlock));
 }
 

@@ -27,7 +27,9 @@ use ecad_model::geometry::units::{Amps, Current, Hertz, Percent, RatedVoltage, V
 use ecad_model::objects::devices::power_supply::{MAX_AMPS, MAX_FREQUENCY_HERTZ, MAX_POWER_WATTS, MAX_VOLT_AMPS, MAX_VOLTS};
 use ecad_model::objects::devices::{PowerSupply, Psu, Transformer};
 
-use crate::devices::ratings::parse::{number_unit, pieces};
+use ecad_model::objects::devices::marks;
+
+use crate::devices::ratings::parse::{self, number_unit, once, pieces, within};
 use crate::devices::ratings::{MAX_CHARS, Read};
 
 /// Which side of the supply a value is on.
@@ -88,7 +90,7 @@ fn piece_tokens(lower: &str) -> Option<Vec<Tok>> {
         "dc" => Some(Tok::Current(Current::Dc)),
         "in" | "input" => Some(Tok::Side(Side::Input)),
         "out" | "output" => Some(Tok::Side(Side::Output)),
-        "uk" => Some(Tok::Uk),
+        w if marks::is(marks::IMPEDANCE_VOLTAGE, w) => Some(Tok::Uk),
         "/" => Some(Tok::Slash),
         _ => None,
     };
@@ -101,18 +103,10 @@ fn piece_tokens(lower: &str) -> Option<Vec<Tok>> {
 
 /// The pieces of `text` (a `/` its own piece), or `None` when a piece is no rating word.
 fn tokens(text: &str) -> Option<Vec<Tok>> {
-    let mut out: Vec<Tok> = Vec::new();
-    for p in pieces(&text.replace('/', " / ")) {
-        // A unit after a bare number: `24 V`, `5 A`, `24 VDC`.
-        if let Some(Tok::Bare(x)) = out.last().copied()
-            && let Some(t) = unit_tokens(x, &p).filter(|t| !matches!(t.as_slice(), [Tok::Bare(_)]))
-        {
-            out.pop();
-            out.extend(t);
-            continue;
-        }
-        out.extend(piece_tokens(&p)?);
-    }
+    // A unit after a bare number: `24 V`, `5 A`, `24 VDC`.
+    let run_on =
+        |last: Tok, p: &str| if let Tok::Bare(x) = last { unit_tokens(x, p).filter(|t| !matches!(t.as_slice(), [Tok::Bare(_)])) } else { None };
+    let mut out = parse::tokens(pieces(&text.replace('/', " / ")), run_on, piece_tokens)?;
     // `400/24 V`: the number before the `/` takes the voltage's unit after it.
     for i in 0..out.len().saturating_sub(2) {
         if let Some([first, Tok::Slash, Tok::Volts(_)]) = out.get_mut(i..i + 3)
@@ -152,14 +146,6 @@ struct Found {
 }
 
 type Err = Read<PowerSupply>;
-
-fn once<T>(slot: &mut Option<T>, v: T, what: &str) -> Result<(), Err> {
-    if slot.is_some() {
-        return Err(Read::Refused(format!("it gives two {what}")));
-    }
-    *slot = Some(v);
-    Ok(())
-}
 
 fn found(toks: &[Tok]) -> Result<Found, Err> {
     let mut f = Found::default();
@@ -218,10 +204,6 @@ fn found(toks: &[Tok]) -> Result<Found, Err> {
         return Err(Read::Ask("the impedance voltage in percent, for example uk 4 %".into()));
     }
     Ok(f)
-}
-
-fn within(x: f64, max: f64, what: &str, unit: &str) -> Result<f64, Err> {
-    if x.is_finite() && x > 0.0 && x <= max { Ok(x) } else { Err(Read::Refused(format!("{what} is more than 0 and at most {max} {unit}"))) }
 }
 
 /// Kept to the thousandth (a milliamp, a milliwatt).

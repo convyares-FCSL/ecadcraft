@@ -49,7 +49,7 @@ fn points(h: &mut H, c: DeviceId) -> Vec<(String, String)> {
     let mut v: Vec<(String, String)> = d
         .connection_points_of(c)
         .filter(|(_, t)| t.key.as_ref().map(ToString::to_string).as_deref().is_some_and(|k| k.starts_with('.')))
-        .map(|(_, t)| (t.key.as_ref().map(ToString::to_string).unwrap_or_default(), t.label.clone().unwrap_or_default()))
+        .map(|(_, t)| (t.key.as_ref().map(ToString::to_string).unwrap_or_default(), t.label.as_ref().map(ToString::to_string).unwrap_or_default()))
         .collect();
     v.sort_by_key(|(k, _)| {
         let i: u32 = k.trim_start_matches('.').split('.').next().and_then(|n| n.parse().ok()).unwrap_or(0);

@@ -258,7 +258,7 @@ impl Place {
         // A project symbol's key (its newest version), before the starters'.
         let project = read(s, |p, _| {
             Ok(symbols::project::project_by_key(p.ledger.document(), t)
-                .and_then(|v| Some(ProjectPick { key: v.key()?.to_string(), name: v.def.name.clone(), def: v.def.clone() })))
+                .and_then(|v| Some(ProjectPick { key: v.key()?.to_string(), name: v.def.name.to_string(), def: v.def.clone() })))
         })
         .ok()
         .flatten();

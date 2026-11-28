@@ -135,7 +135,7 @@ fn prefixes_are_registered_defaults() {
     }
     let mut doc = ecad_model::Document::default();
     assert_eq!(defaults::symbols::prefix(&doc, ecad_electrical::symbols::StarterKey::Valve), "MB");
-    let valve = ecad_model::naming::prefix::PrefixOf::Starter("valve".into());
+    let valve = ecad_electrical::symbols::catalogue::by_key("valve").unwrap().symbol();
     doc.edit_parts(|parts| {
         parts.settings.tag_prefixes.insert(valve, ecad_model::naming::prefix::TagPrefix::typed("Y").unwrap());
     });

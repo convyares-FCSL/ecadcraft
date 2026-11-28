@@ -27,7 +27,7 @@ impl Project {
                     // The first page is numbered 1: stored, so moving pages never
                     // renumbers it.
                     Op::AddPage { id: page, page: first_page().map_err(|e| e.to_string())?, index: 0 },
-                    Op::AddLayer { id: layer, layer: Layer { name: "0".into() } },
+                    Op::AddLayer { id: layer, layer: Layer { name: ecad_model::text!(ecad_model::LayerName, "0") } },
                     // The length unit is recorded at creation.
                     Op::SetProjectSettings {
                         before: ProjectSettings::default(),

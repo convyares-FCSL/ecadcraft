@@ -128,7 +128,7 @@ mod hover_and_marks {
         let page = d.page_order()[0];
         ecad_model::connectivity::derive::connection_point_positions(&d, page)
             .into_iter()
-            .map(|(t, _, p)| (d.connection_points()[&t].label.clone().unwrap_or_default(), p.x, p.y))
+            .map(|(t, _, p)| (d.connection_points()[&t].label.as_ref().map(ToString::to_string).unwrap_or_default(), p.x, p.y))
             .collect()
     }
 

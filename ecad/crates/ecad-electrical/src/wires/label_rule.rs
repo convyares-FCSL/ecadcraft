@@ -95,7 +95,11 @@ pub fn label_min_length(doc: &Document) -> f64 {
 
 /// The project's label rule.
 pub(crate) fn label_rule(doc: &Document) -> LabelRule {
-    if label_rule_word(doc) == ecad_model::connectivity::wiring::LABEL_RULE_EACH { LabelRule::Each(label_min_length(doc)) } else { LabelRule::Net }
+    if label_rule_word(doc) == ecad_model::Word::word(ecad_model::connectivity::wiring::LabelRule::Each) {
+        LabelRule::Each(label_min_length(doc))
+    } else {
+        LabelRule::Net
+    }
 }
 
 /// The first terminal of `shown` (as `ecad_model::connectivity::derive::connection_point_positions` lists them) within

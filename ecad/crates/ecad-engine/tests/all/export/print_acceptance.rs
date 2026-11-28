@@ -59,7 +59,7 @@ fn gen_texts(doc: &Document, page: PageId) -> Vec<String> {
 }
 
 fn last_tx(h: &mut H) -> (String, Vec<Op>) {
-    h.p(|p| p.ledger.log().last().map(|t| (t.label.clone(), t.ops.clone())).unwrap_or_default())
+    h.p(|p| p.ledger.log().last().map(|t| (t.label.to_string(), t.ops.clone())).unwrap_or_default())
 }
 
 fn sets(ops: &[Op], key: &str) -> bool {

@@ -1,6 +1,7 @@
 pub(crate) mod connector_invariant;
 pub(crate) mod effects;
 pub(crate) mod incremental;
+pub(crate) mod laws;
 pub(crate) mod ledger;
 pub(crate) mod ledger_base;
 pub(crate) mod page_order_diff;

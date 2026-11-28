@@ -27,23 +27,33 @@ pub(crate) struct Fixture {
 }
 
 pub(crate) fn style(layer: LayerId) -> Style {
-    Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 }
+    Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 }
 }
 
 pub(crate) fn coil(graphics_scale: f64) -> Definition {
     Definition {
         bridges: Vec::new(),
-        name: "Coil".into(),
+        name: "Coil".parse().unwrap(),
         origin: None,
         graphics: vec![
             Primitive::Polyline { vertices: vec![Pt::new(-5.0, -10.0), Pt::new(5.0, -10.0), Pt::new(5.0, 10.0), Pt::new(-5.0, 10.0)], closed: true },
             Primitive::Circle { center: Pt::new(0.0, 0.0), radius: graphics_scale },
         ],
         connection_points: vec![
-            ConnectionPointDef { key: "A1".parse().unwrap(), label: Some("A1".into()), at: Pt::new(0.0, 10.0), accepts: Default::default() },
-            ConnectionPointDef { key: "A2".parse().unwrap(), label: Some("A2".into()), at: Pt::new(0.0, -10.0), accepts: Default::default() },
+            ConnectionPointDef {
+                key: "A1".parse().unwrap(),
+                label: Some("A1".parse().unwrap()),
+                at: Pt::new(0.0, 10.0),
+                accepts: Default::default(),
+            },
+            ConnectionPointDef {
+                key: "A2".parse().unwrap(),
+                label: Some("A2".parse().unwrap()),
+                at: Pt::new(0.0, -10.0),
+                accepts: Default::default(),
+            },
         ],
-        ..Default::default()
+        ..Definition::new("d".parse().unwrap())
     }
 }
 
@@ -70,7 +80,7 @@ impl Fixture {
                 id: t1,
                 connection_point: ConnectionPoint {
                     owner: c.into(),
-                    label: Some("A1".into()),
+                    label: Some("A1".parse().unwrap()),
                     key: Some("A1".parse().unwrap()),
                     accepts: Default::default(),
                     protective_earth: false,
@@ -80,7 +90,7 @@ impl Fixture {
                 id: t2,
                 connection_point: ConnectionPoint {
                     owner: c.into(),
-                    label: Some("A2".into()),
+                    label: Some("A2".parse().unwrap()),
                     key: Some("A2".parse().unwrap()),
                     accepts: Default::default(),
                     protective_earth: false,
@@ -134,7 +144,7 @@ pub(crate) fn fixture() -> Fixture {
         "New project",
         vec![
             Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 },
-            Op::AddLayer { id: layer, layer: Layer { name: "0".into() } },
+            Op::AddLayer { id: layer, layer: Layer { name: "0".parse().unwrap() } },
             Op::SetProjectSettings {
                 before: ProjectSettings::default(),
                 after: ProjectSettings { length_unit: LengthUnit::Millimetre, wiring: supplied(), ..ProjectSettings::default() },

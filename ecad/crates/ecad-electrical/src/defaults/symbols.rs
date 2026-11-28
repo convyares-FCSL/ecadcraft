@@ -3,7 +3,7 @@
 //!
 //! # Semantics
 //! One entry per tagged symbol: its built-in tag prefix, `symbol.<key>.prefix`. The project level is the project's
-//! `tag_prefixes` setting, keyed by symbol key as Tag Settings writes it: one project path, never a project property
+//! `tag_prefixes` setting, keyed by the symbol's identity as Tag Settings writes it: one project path, never a project property
 //! too. This table is the only place a symbol's built-in prefix is written; [`crate::symbols::Starter::prefix`] reads
 //! it. Ratings have no default: nothing is registered until a family needs a real value. Labels, quiet points
 //! and text anchors are catalogue code in [`crate::symbols`], not entries.
@@ -26,7 +26,7 @@ fn prefix_ok(t: &str) -> bool {
 const PREFIX: Kind = Kind::Parsed { max_chars: crate::devices::MAX_PREFIX_LETTERS + 1, parse: prefix_ok };
 
 /// One prefix entry per symbol key: `NAME = "key", "built-in prefix", "symbol name";`. Each entry
-/// reads its project level from `settings.tag_prefixes[key]`.
+/// reads its project level from `settings.tag_prefixes`, under its starter's identity.
 macro_rules! prefixes {
     ($($name:ident = $var:ident $key:literal, $symbol:literal;)*) => {
         $(
@@ -40,7 +40,7 @@ macro_rules! prefixes {
                 levels: SP,
                 project: ProjectSource::Settings({
                     fn read(s: &ProjectSettings) -> Option<Value<'_>> {
-                        s.starter_prefix($key).map(|p| Value::Text(p.as_str()))
+                        crate::devices::starter_prefix(s, $key).map(|p| Value::Text(p.as_str()))
                     }
                     read
                 }),
@@ -281,7 +281,7 @@ pub fn family_json(doc: &Document, symbol: &str, field: Field) -> serde_json::Va
 }
 
 /// The project property a family entry's project level is stored under (description and rating);
-/// a prefix is stored in `settings.tag_prefixes[key]` (one project path).
+/// a prefix is stored in `settings.tag_prefixes` under the symbol's identity (one project path).
 pub fn family_property(symbol: &str, field: Field) -> Option<String> {
     matches!(field, Field::Description | Field::Rating).then(|| family_key(symbol, field))
 }
@@ -300,7 +300,7 @@ pub fn project_value(doc: &Document, symbol: &str, field: Field) -> Option<Strin
         return None;
     }
     match field {
-        Field::Prefix => doc.settings().project_prefix(symbol).map(|p| p.to_string()),
+        Field::Prefix => crate::symbols::catalogue::symbol_named(doc, symbol).and_then(|id| doc.settings().prefix_of(id)).map(|p| p.to_string()),
         _ => family_property(symbol, field).and_then(|k| doc.display().get(&k)).filter(|v| field.accepts(v)).map(|v| v.trim().to_string()),
     }
 }
@@ -407,11 +407,11 @@ mod tests {
 
     #[test]
     fn the_project_level_is_tag_prefixes_and_hostile_values_fall_back() {
-        use ecad_model::naming::prefix::{PrefixOf, TagPrefix};
+        use ecad_model::naming::prefix::TagPrefix;
         let mut doc = Document::default();
         assert_eq!(prefix(&doc, crate::symbols::StarterKey::Fusebank8), "F");
         doc.edit_parts(|parts| {
-            parts.settings.tag_prefixes.insert(PrefixOf::Starter("fusebank8".into()), TagPrefix::typed("FB").unwrap());
+            parts.settings.tag_prefixes.insert(crate::symbols::catalogue::by_key("fusebank8").unwrap().symbol(), TagPrefix::typed("FB").unwrap());
         });
         assert_eq!(prefix(&doc, crate::symbols::StarterKey::Fusebank8), "FB");
         assert_eq!(ecad_model::registry::resolve(&doc, &FUSEBANK8, Scope::project()).from, ecad_model::registry::Source::Project);

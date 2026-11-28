@@ -193,25 +193,25 @@ pub const STARTERS: &[Starter] = &[
     card(K::Plciol, "PLC IO-Link master", &["plc", "io-link", "iol", "card"], pc(8)).quiet_at(Quiet::All),
     // ---- Multi-level terminal blocks. Geometry, points and bridges come from
     // `terminal_block_types`; `terminalblockfuse` shares `fuseterminalblock`'s drawing.
-    lvl(K::Term2L1, "Two-level terminal, level 1", TWO, mt(1)),
-    lvl(K::Term2L2, "Two-level terminal, level 2", TWO, mt(2)),
-    lvl(K::Term2, "Two-level terminal", TWO, mt(3)),
-    lvl(K::Term2bL1, "Two-level terminal, bridged, level 1", TWO, mt(4)),
-    lvl(K::Term2bL2, "Two-level terminal, bridged, level 2", TWO, mt(5)),
-    lvl(K::Term2b, "Two-level terminal, bridged", TWO, mt(6)),
-    lvl(K::Term3L1, "Three-level terminal, level 1", THREE, mt(7)),
-    lvl(K::Term3L2, "Three-level terminal, level 2", THREE, mt(8)),
-    lvl(K::Term3L3, "Three-level terminal, level 3", THREE, mt(9)),
-    lvl(K::Term3, "Three-level terminal", THREE, mt(10)),
-    lvl(K::TermlnpeL1, "L/N/PE terminal, level L", LNPE, mt(11)),
-    lvl(K::TermlnpeL2, "L/N/PE terminal, level N", LNPE, mt(12)),
-    lvl(K::TermlnpeL3, "L/N/PE terminal, level PE", LNPE, mt(13)),
-    lvl(K::Termlnpe, "L/N/PE terminal", LNPE, mt(14)),
-    lvl(K::TermsensorL1, "Sensor terminal, level S", SENSOR, mt(15)),
-    lvl(K::TermsensorL2, "Sensor terminal, level +", SENSOR, mt(16)),
-    lvl(K::TermsensorL3, "Sensor terminal, level -", SENSOR, mt(17)),
-    lvl(K::Termsensor, "Sensor terminal", SENSOR, mt(18)),
-    lvl(K::Termdisc, "Disconnect terminal", &["disconnect", "knife", "isolating", "terminal"], mt(19)),
+    lvl(K::TerminalBlock2L1, "Two-level terminal, level 1", TWO, mt(1)),
+    lvl(K::TerminalBlock2L2, "Two-level terminal, level 2", TWO, mt(2)),
+    lvl(K::TerminalBlock2, "Two-level terminal", TWO, mt(3)),
+    lvl(K::TerminalBlock2BridgedL1, "Two-level terminal, bridged, level 1", TWO, mt(4)),
+    lvl(K::TerminalBlock2BridgedL2, "Two-level terminal, bridged, level 2", TWO, mt(5)),
+    lvl(K::TerminalBlock2Bridged, "Two-level terminal, bridged", TWO, mt(6)),
+    lvl(K::TerminalBlock3L1, "Three-level terminal, level 1", THREE, mt(7)),
+    lvl(K::TerminalBlock3L2, "Three-level terminal, level 2", THREE, mt(8)),
+    lvl(K::TerminalBlock3L3, "Three-level terminal, level 3", THREE, mt(9)),
+    lvl(K::TerminalBlock3, "Three-level terminal", THREE, mt(10)),
+    lvl(K::TerminalBlockLnpeL1, "L/N/PE terminal, level L", LNPE, mt(11)),
+    lvl(K::TerminalBlockLnpeL2, "L/N/PE terminal, level N", LNPE, mt(12)),
+    lvl(K::TerminalBlockLnpeL3, "L/N/PE terminal, level PE", LNPE, mt(13)),
+    lvl(K::TerminalBlockLnpe, "L/N/PE terminal", LNPE, mt(14)),
+    lvl(K::TerminalBlockSensorL1, "Sensor terminal, level S", SENSOR, mt(15)),
+    lvl(K::TerminalBlockSensorL2, "Sensor terminal, level +", SENSOR, mt(16)),
+    lvl(K::TerminalBlockSensorL3, "Sensor terminal, level -", SENSOR, mt(17)),
+    lvl(K::TerminalBlockSensor, "Sensor terminal", SENSOR, mt(18)),
+    lvl(K::TerminalBlockDisconnect, "Disconnect terminal", &["disconnect", "knife", "isolating", "terminal"], mt(19)),
     lvl(K::Terminalblockfuse, "Fuse terminal (strip position)", &["fuse terminal", "fuse", "terminal"], mt(20)),
     // ---- A head module (a rack of its own), a power module and a
     // communication module, as card bodies.
@@ -268,6 +268,23 @@ const _: () = KEYED_IN_ORDER;
 /// file holds. Code that knows which starter it means uses [`starter`] with its [`StarterKey`].
 pub fn by_key(key: &str) -> Option<&'static Starter> {
     <StarterKey as ecad_model::Word>::parse(key).map(starter)
+}
+
+/// The starter symbol an identity names: one of [`STARTER_LIBRARY`]'s fixed IDs.
+pub fn by_symbol(id: ecad_model::naming::prefix::SymbolId) -> Option<&'static Starter> {
+    if id.library != STARTER_LIBRARY {
+        return None;
+    }
+    STARTERS.iter().find(|s| s.id == id.definition)
+}
+
+/// The symbol a name names: a starter's word, else the key of a project symbol the project holds.
+/// Input stays by name; what is stored is the identity.
+pub fn symbol_named(doc: &Document, name: &str) -> Option<ecad_model::naming::prefix::SymbolId> {
+    match by_key(name) {
+        Some(s) => Some(s.symbol()),
+        None => super::project::project_by_key(doc, name).map(|v| v.symbol()),
+    }
 }
 
 /// The starter symbol an embedded definition was made from, by its origin.

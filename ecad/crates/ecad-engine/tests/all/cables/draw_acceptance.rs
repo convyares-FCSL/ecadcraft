@@ -180,7 +180,7 @@ fn prompt(h: &H) -> String {
 
 fn style(h: &mut H) -> Style {
     let layer = h.p(|p| p.default_layer);
-    Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 }
+    Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 }
 }
 
 /// A reference end of `cable` at `at` (brief 010's model: one Point item in a `reference`

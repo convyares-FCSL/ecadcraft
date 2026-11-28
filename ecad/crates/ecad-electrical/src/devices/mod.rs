@@ -47,7 +47,7 @@ use ecad_model::{DeviceType, Noun, PointKey, TextHAlign as HAlign, TextVAlign as
 /// The default name of the next connection point of device `c`: the smallest positive integer
 /// not already used as a label among its connection points.
 pub fn next_connection_point_name(doc: &Document, c: DeviceId) -> String {
-    let used: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.clone()).collect();
+    let used: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
     let mut n: u64 = 1;
     // At most one more than the labels in use: bounded by the device's connection points.
     while used.contains(&n.to_string()) && n <= used.len() as u64 {
@@ -56,17 +56,23 @@ pub fn next_connection_point_name(doc: &Document, c: DeviceId) -> String {
     n.to_string()
 }
 
-/// Most characters in a typed connection point name.
-pub(crate) const MAX_CONNECTION_POINT_NAME: usize = 64;
 /// Refusal of a typed connection point name.
 pub const BAD_CONNECTION_POINT_NAME: &str = "Names are 1 to 64 printable characters.";
 
-/// A typed connection point name, trimmed: 1 to [`MAX_CONNECTION_POINT_NAME`] characters, none of
-/// them control characters.
-pub fn valid_connection_point_name(text: &str) -> Option<String> {
-    let t = text.trim();
-    let n = t.chars().count();
-    ((1..=MAX_CONNECTION_POINT_NAME).contains(&n) && !t.chars().any(char::is_control)).then(|| t.to_string())
+/// A typed connection point name, trimmed: 1 to [`ecad_model::MAX_POINT_LABEL`] characters, none of
+/// them control or hidden characters.
+pub fn valid_connection_point_name(text: &str) -> Option<ecad_model::PointLabel> {
+    ecad_model::PointLabel::new(text).ok()
+}
+
+/// `text` as a connection point label, trimmed.
+///
+/// # Errors
+/// Empty, longer than [`ecad_model::MAX_POINT_LABEL`] or holding a hidden character: refused in
+/// words that name the text.
+pub(crate) fn point_label(text: &str) -> Result<ecad_model::PointLabel, CmdError> {
+    ecad_model::PointLabel::new(text)
+        .map_err(|e| CmdError::refused(format!("The connection point name \"{}\": {e}.", ecad_model::naming::text::clip(text, 32))))
 }
 
 /// `t` as a device's stored tag: refused when it is not 1 to 40 printable
@@ -203,11 +209,8 @@ pub(crate) fn valid_prefix(text: &str) -> Option<String> {
 
 /// Set (with `None` remove) the project's prefix of symbol `of` in `s`: a
 /// starter's own built-in prefix, or text that is not a prefix, is stored as none.
-pub(crate) fn set_symbol_prefix(s: &mut ecad_model::ProjectSettings, of: ecad_model::naming::prefix::PrefixOf, prefix: Option<&str>) {
-    let builtin = match &of {
-        ecad_model::naming::prefix::PrefixOf::Starter(w) => crate::symbols::catalogue::by_key(w).map(|x| x.prefix()),
-        ecad_model::naming::prefix::PrefixOf::Project(_) => None,
-    };
+pub(crate) fn set_symbol_prefix(s: &mut ecad_model::ProjectSettings, of: ecad_model::naming::prefix::SymbolId, prefix: Option<&str>) {
+    let builtin = crate::symbols::catalogue::by_symbol(of).map(|x| x.prefix());
     match prefix.and_then(ecad_model::naming::prefix::TagPrefix::typed) {
         Some(p) if builtin != Some(p.as_str()) => {
             s.tag_prefixes.insert(of, p);
@@ -216,6 +219,20 @@ pub(crate) fn set_symbol_prefix(s: &mut ecad_model::ProjectSettings, of: ecad_mo
             s.tag_prefixes.remove(&of);
         }
     }
+}
+
+/// Set (with `None` remove) the prefix of the starter a word names, as [`set_symbol_prefix`]
+/// stores it under the starter's identity. A word no starter has changes nothing: the commands
+/// that call this resolve the word through the catalogue and refuse an unknown one first.
+pub(crate) fn set_starter_prefix(s: &mut ecad_model::ProjectSettings, word: &str, prefix: Option<&str>) {
+    if let Some(starter) = crate::symbols::catalogue::by_key(word) {
+        set_symbol_prefix(s, starter.symbol(), prefix);
+    }
+}
+
+/// The project's own prefix of the starter a word names, if it set one.
+pub(crate) fn starter_prefix<'a>(s: &'a ecad_model::ProjectSettings, word: &str) -> Option<&'a ecad_model::naming::prefix::TagPrefix> {
+    crate::symbols::catalogue::by_key(word).and_then(|x| s.prefix_of(x.symbol()))
 }
 
 /// The tag prefix a new device of symbol `s` gets in this project (letters, without `-`): the

@@ -342,7 +342,7 @@ fn a_symbol_s_part_and_a_representation_s_role_are_shown_raw_and_readable() {
     let mut ids = IdAllocator::seeded(85);
     let (c, d, r): (DeviceId, DefinitionId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh());
     let page = history().document().page_order()[0];
-    let definition = Definition { name: "coil".into(), part_role: PartRole::Head, ..Definition::default() };
+    let definition = Definition { name: "coil".parse().unwrap(), part_role: PartRole::Head, ..Definition::new("d".parse().unwrap()) };
     let rep = Representation {
         subject: Subject::Device(c),
         page,

@@ -529,7 +529,7 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
     let Some(r) = doc.representations().get(&rep) else { return out };
     if ecad_electrical::symbols::reps::rep_type(doc, r) == ecad_model::PartRole::Pin {
         let t = r.connection_points.keys().next().copied();
-        let name = t.and_then(|t| doc.connection_points().get(&t)).and_then(|x| x.label.clone()).unwrap_or_default();
+        let name = t.and_then(|t| doc.connection_points().get(&t)).and_then(|x| x.label.as_ref().map(ToString::to_string)).unwrap_or_default();
         out.push(ConnectorRow {
             key: "pin".into(),
             heading: None,

@@ -71,7 +71,7 @@ pub(crate) fn apply_tag_settings(after: &mut ProjectSettings, settings: TagSetti
         after.tag_padding = Some(n);
     }
     for (k, v) in settings.prefixes {
-        crate::devices::set_symbol_prefix(after, ecad_model::naming::prefix::PrefixOf::Starter(k.into()), v.as_deref());
+        crate::devices::set_starter_prefix(after, &k, v.as_deref());
     }
 }
 
@@ -247,10 +247,12 @@ pub(crate) const NOT_A_COMPONENTS_ITEM: &str = "that item is not part of a compo
 /// component that `item` is part of.
 ///
 /// # Errors
-/// An item of no component; a placed symbol (its connection points come from its definition).
+/// An item of no component; a placed symbol (its connection points come from its definition); a
+/// label that is not a valid connection point name.
 pub fn plan_addconnectionpoint(
     doc: &Document, ids: &mut IdAllocator, item: ItemId, at: Pt, label: Option<String>,
 ) -> Result<(ConnectionPointId, Vec<Op>), CmdError> {
+    let label = label.as_deref().map(crate::devices::point_label).transpose()?;
     let (rid, r) = doc.representation_of_item(item).ok_or(CmdError::refused(NOT_A_COMPONENTS_ITEM))?;
     let Subject::Device(c) = r.subject else { return Err(CmdError::refused(NOT_A_COMPONENTS_ITEM)) };
     if r.form != Form::Drawn {

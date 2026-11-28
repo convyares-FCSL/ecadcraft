@@ -130,7 +130,7 @@ enum Step {
 fn step(doc: &Document, t: ConnectionPointId) -> Step {
     let Some(term) = doc.connection_points().get(&t) else { return Step::Stop };
     let Some(c) = term.device() else { return Step::Stop };
-    let label = term.label.clone().unwrap_or_default();
+    let label = term.label.as_ref().map(ToString::to_string).unwrap_or_default();
     // A strip: the other terminals of this position and level; a fuse position protects.
     if crate::terminal_strips::strip_of(doc, c).is_some() {
         for p in crate::terminal_strips::terminal_blocks::positions(doc, c) {

@@ -52,15 +52,13 @@ pub fn check(doc: &Document, registry: &Registry) -> Vec<UnknownWord> {
     for (id, c) in doc.cables() {
         reserved(&c.properties, WordPlace::Cable(*id), &mut out);
     }
-    // A starter's prefix names a starter of the catalogue (the key's form is read
-    // strictly with the file); a project symbol's prefix names a project symbol the project holds.
-    for key in doc.settings().tag_prefixes.keys() {
-        let known = match key {
-            ecad_model::naming::prefix::PrefixOf::Starter(w) => crate::symbols::catalogue::by_key(w).is_some(),
-            ecad_model::naming::prefix::PrefixOf::Project(k) => crate::symbols::project::has_project_key(doc, k),
-        };
+    // A prefix's symbol is a starter of the catalogue or a project symbol the project holds, by
+    // identity (the row's form is read strictly with the file).
+    for id in doc.settings().tag_prefixes.keys() {
+        let known = crate::symbols::catalogue::by_symbol(*id).is_some() || crate::symbols::project::holds_project_symbol(doc, *id);
         if !known {
-            out.push(UnknownWord::Value { place: WordPlace::Settings, setting: "tag_prefixes".into(), word: key.to_string(), allowed: Vec::new() });
+            let word = format!("{:032x}/{:032x}", id.library.0, id.definition.0);
+            out.push(UnknownWord::Value { place: WordPlace::Settings, setting: "tag_prefixes".into(), word, allowed: Vec::new() });
         }
     }
     out.sort();

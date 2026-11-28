@@ -48,25 +48,18 @@ fn piece_tokens(lower: &str) -> Option<Vec<Tok>> {
 
 /// The pieces of `text`, or `None` when a piece is no supply word.
 fn tokens(text: &str) -> Option<Vec<Tok>> {
-    let mut out: Vec<Tok> = Vec::new();
-    for lower in crate::devices::ratings::parse::pieces(text) {
-        // A unit after a bare number: `24 V`, `24 VDC`.
-        if let Some(Tok::Bare(x)) = out.last().copied() {
-            let run_on = match lower.as_str() {
-                "v" => Some(vec![Tok::Volts(x)]),
-                "vac" => Some(vec![Tok::Volts(x), Tok::Current(Current::Ac)]),
-                "vdc" => Some(vec![Tok::Volts(x), Tok::Current(Current::Dc)]),
-                _ => None,
-            };
-            if let Some(ts) = run_on {
-                out.pop();
-                out.extend(ts);
-                continue;
-            }
+    use crate::devices::ratings::parse;
+    // A unit after a bare number: `24 V`, `24 VDC`.
+    let run_on = |last: Tok, p: &str| {
+        let Tok::Bare(x) = last else { return None };
+        match p {
+            "v" => Some(vec![Tok::Volts(x)]),
+            "vac" => Some(vec![Tok::Volts(x), Tok::Current(Current::Ac)]),
+            "vdc" => Some(vec![Tok::Volts(x), Tok::Current(Current::Dc)]),
+            _ => None,
         }
-        out.extend(piece_tokens(&lower)?);
-    }
-    Some(out)
+    };
+    parse::tokens(parse::pieces(text), run_on, piece_tokens)
 }
 
 /// Read `text` as the rating of `sensor` (its kind kept, its supply read).

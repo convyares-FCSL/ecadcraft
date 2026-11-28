@@ -74,7 +74,7 @@ pub fn tree_rows(doc: &Document, unavailable: impl Fn(PageId) -> bool) -> Vec<Tr
         .map(|n| match n {
             Node::Folder { id, depth } => TreeRow::Folder {
                 id: *id,
-                name: doc.folders().get(id).map(|f| f.name.clone()).unwrap_or_default(),
+                name: doc.folders().get(id).map(|f| f.name.to_string()).unwrap_or_default(),
                 depth: *depth,
                 pages: counts.get(id).copied().unwrap_or(0),
                 parent: doc.folders().get(id).and_then(|f| f.parent),

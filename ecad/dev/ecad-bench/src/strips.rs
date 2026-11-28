@@ -30,7 +30,7 @@
 //!   committed and updated, then undone.
 //!
 //! - Multi-level terminal blocks, on page 1's 20 bench wires: **lvlfence**: Place Terminals
-//!   `LNPE` level `L` across them (a new strip); **lvlplace**: a `termlnpe.2` level placed on a wire
+//!   `LNPE` level `L` across them (a new strip); **lvlplace**: a `terminal_block_lnpe.2` level placed on a wire
 //!   with that strip (the free-level search, the split); **lvlsep**: the project's
 //!   `terminal_block.level.separator` changed (only strips with multi-level positions inherit it);
 //!   **toposition**: a fuse terminal device turned into a fuse position; **lvltrenum**: the L/N
@@ -135,7 +135,12 @@ fn work(p: &ProjectHandle, s: &mut Session) -> usize {
 pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), String> {
     project.configure(s, |p| -> Result<(), String> {
         let pages: Vec<PageId> = p.ledger.document().page_order().iter().take(STRIPS).copied().collect();
-        let style = ecad_model::Style { layer: p.default_layer, color: ecad_model::Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+        let style = ecad_model::Style {
+            layer: p.default_layer,
+            color: ecad_model::Color::ByLayer,
+            linetype: ecad_model::text!(ecad_model::LinetypeName, "ByLayer"),
+            lineweight: -1,
+        };
         // The lines: one loose route each (no wire until both ends land on connection points).
         let mut ops = Vec::new();
         for page in &pages {
@@ -391,7 +396,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         out.lvlfence_ms = timed(&mut s, "terminalblocks", lv_line(120.0))?;
         let lv = run(&mut s, "terminalblocks", lv_line(120.0))?;
         let lv: DeviceId = hex(&lv, "strip")?;
-        out.lvlplace_ms = timed(&mut s, "place", json!({"symbol": "termlnpe.2", "at": [X0 + PITCH, 80.0], "device": lv.hex()}))?;
+        out.lvlplace_ms = timed(&mut s, "place", json!({"symbol": "terminal_block_lnpe.2", "at": [X0 + PITCH, 80.0], "device": lv.hex()}))?;
         let mut sep = Vec::new();
         for i in 0..runs {
             let t = Instant::now();

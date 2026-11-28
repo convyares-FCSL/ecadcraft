@@ -132,7 +132,7 @@ fn starter_key(entry: &Entry) -> Option<&'static str> {
 /// Set (or with `None` remove) starter `key`'s tag prefix in `s`, as Tag Settings writes it: the
 /// starter's own prefix is stored as none.
 pub(crate) fn set_tag_prefix(s: &mut ProjectSettings, key: &str, prefix: Option<&str>) {
-    crate::devices::set_symbol_prefix(s, ecad_model::naming::prefix::PrefixOf::Starter(key.into()), prefix);
+    crate::devices::set_starter_prefix(s, key, prefix);
 }
 
 /// Write `value` (`None`: remove) into the project setting behind a [`ProjectSource::Settings`]
@@ -149,7 +149,14 @@ pub(crate) fn write_setting(entry: &Entry, s: &mut ProjectSettings, value: Optio
     let small = |n: u32| u8::try_from(n).unwrap_or(u8::MAX);
     match entry.key {
         k if k == ecad_model::look::WIRE_LABEL_HEIGHT_KEY => s.wiring.label_height = number(value),
-        k if k == defaults::wires::WIRING_LABEL_RULE.key => s.wiring.label_rule = value.map(str::to_string),
+        k if k == defaults::wires::WIRING_LABEL_RULE.key => {
+            s.wiring.label_rule = value
+                .map(|v| {
+                    <ecad_model::connectivity::wiring::LabelRule as ecad_model::Word>::parse(v)
+                        .ok_or_else(|| CmdError::refused(format!("`{v}` is not a label rule (net or each).")))
+                })
+                .transpose()?
+        }
         k if k == defaults::wires::WIRING_LABEL_MIN_LENGTH.key => s.wiring.label_min_length = number(value),
         // Whole numbers and words; the entry's kind has checked the range.
         k if k == defaults::settings::TAG_PADDING.key => s.tag_padding = whole(value)?.map(small),
@@ -371,7 +378,8 @@ pub(crate) fn plan_family(doc: &Document, key: &str, level: Option<Level>, value
         Field::Prefix => {
             let before = doc.settings().clone();
             let mut after = before.clone();
-            let of = ecad_model::naming::prefix::PrefixOf::Project(symbol.as_str().into());
+            let of =
+                crate::symbols::catalogue::symbol_named(doc, &symbol).ok_or_else(|| CmdError::refused(format!("No symbol is named {symbol}.")))?;
             crate::devices::set_symbol_prefix(&mut after, of, value.as_deref());
             if after == before { Vec::new() } else { vec![Op::SetProjectSettings { before, after }] }
         }

@@ -7,7 +7,7 @@ use ecad_model::{
 };
 
 fn style(layer: ecad_model::LayerId) -> Style {
-    Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 }
+    Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 }
 }
 
 #[test]
@@ -18,7 +18,10 @@ fn worked_example_replays_and_undoes() {
     l.commit(
         Author::User,
         "New project",
-        vec![Op::AddPage { id: p1, page: Page::titled("1").unwrap(), index: 0 }, Op::AddLayer { id: layer, layer: Layer { name: "0".into() } }],
+        vec![
+            Op::AddPage { id: p1, page: Page::titled("1").unwrap(), index: 0 },
+            Op::AddLayer { id: layer, layer: Layer { name: "0".parse().unwrap() } },
+        ],
     )
     .unwrap();
     let line = |a: (f64, f64), b: (f64, f64)| Item {

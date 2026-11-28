@@ -69,19 +69,25 @@ fn values_that_are_not_words_are_left_to_their_readers() {
 
 #[test]
 fn tag_prefixes_name_built_in_symbols() {
+    use ecad_electrical::symbols::{STARTER_LIBRARY, catalogue, project::PROJECT_SYMBOLS};
+    use ecad_model::naming::prefix::SymbolId;
     let mut d = doc();
     let q = ecad_model::naming::prefix::TagPrefix::typed("Q").unwrap();
-    d.edit_parts(|parts| {
-        parts.settings.tag_prefixes.insert(ecad_model::naming::prefix::PrefixOf::Starter("nosuch".into()), q.clone());
-    });
+    let coil = catalogue::by_key("coil").unwrap().symbol();
+    // No starter has this ID in the starter library.
+    let nosuch = SymbolId { library: STARTER_LIBRARY, definition: ecad_model::DefinitionId(1) };
     // A project symbol's prefix names a project symbol the project holds: none here.
+    let gone = SymbolId { library: PROJECT_SYMBOLS, definition: ecad_model::DefinitionId(2) };
     d.edit_parts(|parts| {
-        parts.settings.tag_prefixes.insert(ecad_model::naming::prefix::PrefixOf::Project("valve-x".into()), q);
+        parts.settings.tag_prefixes.insert(coil, q.clone());
+        parts.settings.tag_prefixes.insert(nosuch, q.clone());
+        parts.settings.tag_prefixes.insert(gone, q);
     });
     let found = check(&d);
-    assert_eq!(found.len(), 2);
-    assert!(found.iter().any(|f| f.to_string().contains("tag_prefixes") && f.to_string().contains("starter:nosuch")));
-    assert!(found.iter().any(|f| f.to_string().contains("project:valve-x")));
+    assert_eq!(found.len(), 2, "{found:?}");
+    let shown = |id: SymbolId| format!("{:032x}/{:032x}", id.library.0, id.definition.0);
+    assert!(found.iter().any(|f| f.to_string().contains("tag_prefixes") && f.to_string().contains(&shown(nosuch))));
+    assert!(found.iter().any(|f| f.to_string().contains(&shown(gone))));
 }
 
 #[test]

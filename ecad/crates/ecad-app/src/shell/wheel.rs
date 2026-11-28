@@ -170,7 +170,7 @@ impl crate::shell::app::App {
             Choices::Potentials => {
                 let mut names: Vec<String> = self
                     .call::<Wiresettings>(WiresettingsParams::default())
-                    .map(|w| w.potentials.into_iter().map(|p| p.name).collect())
+                    .map(|w| w.potentials.into_iter().map(|p| p.name.to_string()).collect())
                     .unwrap_or_default();
                 names.truncate(ecad_widgets::wheel::MAX_LIST - 1);
                 let mut vals: Vec<Value> = names.iter().map(|n| Value::String(n.clone())).collect();

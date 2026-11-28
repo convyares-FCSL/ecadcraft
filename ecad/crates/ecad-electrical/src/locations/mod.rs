@@ -557,7 +557,7 @@ pub fn label_of(b: &LocBox) -> (String, Pt) {
 fn box_style_for(layer: LayerId, b: &LocationBox) -> Style {
     let mut s = box_style(layer);
     if b.function.is_some() {
-        s.linetype = FUNCTION_LINETYPE.into();
+        s.linetype = ecad_model::text!(ecad_model::LinetypeName, FUNCTION_LINETYPE);
     }
     s
 }
@@ -567,7 +567,12 @@ pub(crate) const FUNCTION_LINETYPE: &str = "DASHDOT";
 
 /// The style of a box outline on layer `layer`.
 fn box_style(layer: LayerId) -> Style {
-    Style { layer, color: Color::ByLayer, linetype: LINETYPE.into(), lineweight: crate::cables::words::WIRE_WEIGHT as i16 }
+    Style {
+        layer,
+        color: Color::ByLayer,
+        linetype: ecad_model::text!(ecad_model::LinetypeName, LINETYPE),
+        lineweight: crate::cables::words::WIRE_WEIGHT as i16,
+    }
 }
 
 /// The ID of layer [`LAYER`], with the op that adds it when the document has none.
@@ -576,7 +581,7 @@ fn layer_ops(doc: &Document, ids: &mut IdAllocator) -> (LayerId, Vec<Op>) {
         return (*id, Vec::new());
     }
     let id: LayerId = ids.fresh();
-    (id, vec![Op::AddLayer { id, layer: Layer { name: LAYER.into() } }])
+    (id, vec![Op::AddLayer { id, layer: Layer { name: ecad_model::text!(ecad_model::LayerName, LAYER) } }])
 }
 
 /// Check an outline for a box.

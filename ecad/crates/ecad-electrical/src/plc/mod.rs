@@ -430,7 +430,7 @@ pub(crate) fn channel_data(doc: &Document, c: DeviceId) -> BTreeMap<u32, Channel
     for (t, term) in doc.connection_points_of(c) {
         let Some((i, role)) = channels::point_of(doc, t) else { continue };
         let ch = out.entry(i).or_default();
-        ch.points.push((role, t, term.label.clone().unwrap_or_default()));
+        ch.points.push((role, t, term.label.as_ref().map(ToString::to_string).unwrap_or_default()));
         let used = conn.net_of_connection_point(t).and_then(|n| conn.net(n)).is_some_and(|n| n.connection_points.len() > 1);
         ch.used |= used;
         for (rid, r) in doc.representations_showing(t) {
@@ -607,7 +607,7 @@ pub(crate) fn channel_rows(
             rows.push(row(
                 format!("plc.pin#{i}#{}", ecad_model::Word::word(role)),
                 &format!("Pin {}", ecad_model::Word::word(role)),
-                term.label.clone().unwrap_or_default(),
+                term.label.as_ref().map(ToString::to_string).unwrap_or_default(),
                 true,
                 false,
             ));

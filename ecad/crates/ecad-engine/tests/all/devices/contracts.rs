@@ -382,7 +382,7 @@ fn g_typed_search_then_device_then_click_records_the_json_join() {
     let ops = last_ops(&mut h);
     assert!(ops.iter().any(|o| matches!(o, Op::LinkRepresentation { rep, .. } if rep.role == ecad_model::Role::Part(ecad_model::PartRole::Contact) && rep.connection_points.len() == 2)));
     let doc = h.doc();
-    let labels: Vec<String> = doc.connection_points_of(k1).filter_map(|(_, t)| t.label.clone()).collect();
+    let labels: Vec<String> = doc.connection_points_of(k1).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
     assert!(labels.contains(&"13".to_string()) && labels.contains(&"14".to_string()));
     // Rotated: the tag sits above the contact, centred.
     let page = h.first_page();
@@ -510,7 +510,7 @@ fn i_erasing_one_symbol_keeps_the_device_and_the_last_one_deletes_it() {
     f.h.run("erase", json!({"handles": [h.hex()]})).unwrap();
     let doc = f.h.doc();
     assert!(doc.devices().contains_key(&f.k1));
-    let labels: Vec<String> = doc.connection_points_of(f.k1).filter_map(|(_, t)| t.label.clone()).collect();
+    let labels: Vec<String> = doc.connection_points_of(f.k1).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
     assert_eq!(labels.len(), 4, "A1, A2, 13, 14 stay; 21, 22 went: {labels:?}");
     assert!(!labels.contains(&"21".to_string()));
     assert!(f.h.s.log.iter().any(|l| l.starts_with("Removed -K01's NC contact 21/22 (page 2)")), "{:?}", f.h.s.log);
@@ -620,7 +620,7 @@ fn tag_settings_change_padding_and_prefixes_and_survive_reopening() {
     // Undo takes the settings back with everything else.
     h.run("u", Value::Null).unwrap();
     h.run("u", Value::Null).unwrap();
-    assert_eq!(h.doc().settings().starter_prefix("coil").map(|p| p.as_str()), Some("KA"));
+    assert_eq!(h.doc().settings().prefix_of(ecad_electrical::symbols::catalogue::by_key("coil").unwrap().symbol()).map(|p| p.as_str()), Some("KA"));
     h.check();
 }
 
@@ -685,7 +685,7 @@ fn place_without_a_symbol_never_takes_a_users_definition_named_two_point_coil() 
     let mut h = new_h();
     let mine: DefinitionId = h.cfg(|p| {
         let id: DefinitionId = p.ids.fresh();
-        let own = Definition { name: "Two-point coil".into(), ..Definition::default() };
+        let own = Definition { name: "Two-point coil".parse().unwrap(), ..Definition::new("d".parse().unwrap()) };
         p.ledger.commit(Author::User, "own symbol", vec![Op::EmbedDefinition { id, definition: own }]).unwrap();
         id
     });

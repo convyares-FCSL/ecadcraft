@@ -17,7 +17,7 @@ fn checks_of(h: &mut H, kind: &str) -> Vec<Value> {
 }
 
 fn last_tx(h: &mut H) -> (String, Vec<Op>) {
-    h.p(|p| p.ledger.log().last().map(|t| (t.label.clone(), t.ops.clone())).unwrap_or_default())
+    h.p(|p| p.ledger.log().last().map(|t| (t.label.to_string(), t.ops.clone())).unwrap_or_default())
 }
 
 /// `n` vertical wires at x = 0, 10, 20…, from y 0 to 50, between connection points of one device.

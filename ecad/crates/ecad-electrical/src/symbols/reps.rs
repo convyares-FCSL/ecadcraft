@@ -173,7 +173,7 @@ fn pin_names(doc: &Document, r: &Representation) -> Vec<(String, String)> {
     r.connection_points
         .keys()
         .filter_map(|t| doc.connection_points().get(t))
-        .filter_map(|t| Some((t.label.clone()?, t.key.as_ref()?.to_string())))
+        .filter_map(|t| Some((t.label.as_ref()?.to_string(), t.key.as_ref()?.to_string())))
         .collect()
 }
 

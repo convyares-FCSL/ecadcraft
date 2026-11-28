@@ -194,7 +194,7 @@ fn a_connector_half_answers_half() {
 fn levels_channels_and_connectors_propose_too() {
     let mut h = H::new(SEED);
     h.run("locationbox", json!({"location": "+CP1", "corners": [[20, 20], [400, 280]]})).unwrap();
-    let v = h.run("place", json!({"symbol": "termlnpe.1", "at": [60, 200]})).unwrap();
+    let v = h.run("place", json!({"symbol": "terminal_block_lnpe.1", "at": [60, 200]})).unwrap();
     assert_eq!(loc(&h.doc(), id(&v, "component")).as_deref(), Some("+CP1"), "{v}");
     let v = h.run("place", json!({"symbol": "di", "at": [150, 200]})).unwrap();
     assert_eq!(loc(&h.doc(), id(&v, "component")).as_deref(), Some("+CP1"), "{v}");

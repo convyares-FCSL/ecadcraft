@@ -55,7 +55,9 @@ pub(crate) fn channel_points(d: &Document, card: DeviceId) -> BTreeMap<String, (
     d.connection_points()
         .iter()
         .filter(|(_, t)| t.device() == Some(card) && t.key.as_ref().map(ToString::to_string).as_deref().is_some_and(|k| k.starts_with('.')))
-        .map(|(id, t)| (t.key.as_ref().map(ToString::to_string).unwrap_or_default(), (t.label.clone().unwrap_or_default(), *id)))
+        .map(|(id, t)| {
+            (t.key.as_ref().map(ToString::to_string).unwrap_or_default(), (t.label.as_ref().map(ToString::to_string).unwrap_or_default(), *id))
+        })
         .collect()
 }
 
@@ -217,7 +219,7 @@ pub(crate) fn rekey_raw(h: &mut H, t: ConnectionPointId, new_label: Option<&str>
     let before = d.connection_points()[&t].clone();
     let mut after = before.clone();
     if let Some(l) = new_label {
-        after.label = Some(l.to_string());
+        after.label = Some(l.parse().unwrap());
     }
     if let Some(k) = new_key {
         // A text that is no key cannot be stored: the point is left without one.

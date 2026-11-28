@@ -343,7 +343,7 @@ impl Project {
             if undo { self.ledger.undo_at(self.caller.author.clone(), now_ms()) } else { self.ledger.redo_at(self.caller.author.clone(), now_ms()) };
         match r {
             Ok(_) => {
-                let label = self.ledger.log().last().map(|t| t.label.clone()).unwrap_or_default();
+                let label = self.ledger.log().last().map(|t| t.label.to_string()).unwrap_or_default();
                 let kind = if undo { EventKind::Undo } else { EventKind::Redo };
                 self.events.record(kind, Some(command), self.ledger.head(), None, label.clone());
                 let changes = self.finish_derived(pending);

@@ -405,7 +405,7 @@ fn renumbering_onto_a_spare_position_in_a_jumper_bar() {
     let terms: Vec<ConnectionPointId> = v["connection_points"].as_array().unwrap().iter().map(|x| id(x, "connection_point")).collect();
     let before = h.doc().connection_points()[&terms[2]].clone();
     let mut after = before.clone();
-    after.label = Some("5".into());
+    after.label = Some("5".parse().unwrap());
     h.cfg(|p| {
         p.ledger.commit(
             ecad_model::Author::User,

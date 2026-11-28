@@ -602,7 +602,10 @@ pub fn plan_pinlabel(doc: &Document, input: PinlabelInput) -> Result<Pinlabel, C
     let (c, old) = match (connection_point, device(doc, dev.as_deref())?) {
         (Some(t), _) => {
             let x = doc.connection_points().get(&t).ok_or(CmdError::NotFound(Noun::ConnectionPoint))?;
-            (x.device().ok_or(CmdError::NotFound(Noun::ConnectionPoint))?, x.label.clone().ok_or(CmdError::refused("That pin has no name."))?)
+            (
+                x.device().ok_or(CmdError::NotFound(Noun::ConnectionPoint))?,
+                x.label.as_ref().map(ToString::to_string).ok_or(CmdError::refused("That pin has no name."))?,
+            )
         }
         (None, Some(c)) => (c, pin.map(|p| p.trim().to_string()).ok_or(CmdError::input("`pin` (the pin's current name) is required with `device`"))?),
         (None, None) => return Err(CmdError::input("`device` and `pin`, or `connection_point`, is required")),
@@ -621,7 +624,7 @@ pub fn plan_pinlabel(doc: &Document, input: PinlabelInput) -> Result<Pinlabel, C
         let x = doc.connection_points().get(&t).ok_or(CmdError::NotFound(Noun::ConnectionPoint))?.clone();
         // The pin itself is not free for itself: drawn once more on this side.
         let next = cn::next_pin(doc, c, side, &BTreeSet::new())?;
-        let after = ConnectionPoint { label: Some(next.clone()), ..x.clone() };
+        let after = ConnectionPoint { label: Some(crate::devices::point_label(&next)?), ..x.clone() };
         let ops = vec![Op::RemoveConnectionPoint { id: t, connection_point: x }, Op::AddConnectionPoint { id: t, connection_point: after }];
         let half = cn::half_tag(doc, c, side);
         let message = format!("{half}:{old} is now {half}:{next}.");
@@ -643,8 +646,9 @@ pub fn plan_pinlabel(doc: &Document, input: PinlabelInput) -> Result<Pinlabel, C
     for (t, x) in &targets {
         ops.push(Op::RemoveConnectionPoint { id: *t, connection_point: x.clone() });
     }
+    let to_label = crate::devices::point_label(&to)?;
     for (t, x) in targets {
-        ops.push(Op::AddConnectionPoint { id: t, connection_point: ConnectionPoint { label: Some(to.clone()), ..x } });
+        ops.push(Op::AddConnectionPoint { id: t, connection_point: ConnectionPoint { label: Some(to_label.clone()), ..x } });
     }
     // A typed list keeps the pin's place under its new name.
     if let Some(list) = cn::pin_names(doc, c)

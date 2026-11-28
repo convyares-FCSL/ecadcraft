@@ -34,7 +34,7 @@ fn page_ops_round_trip_through_records() {
             id: ecad_model::TxId(1),
             seq: 1,
             author: ecad_model::Author::User,
-            label: "x".into(),
+            label: "x".parse().unwrap(),
             kind: ecad_model::TxKind::Edit,
             time_ms: None,
             ops: vec![op.clone()],

@@ -231,7 +231,7 @@ impl Command for Wire {
 /// For the Wire tool: the potentials a person can choose (`auto` and the table's names).
 pub(crate) fn potential_choices(p: &Project) -> Vec<String> {
     let mut v = vec!["auto".to_string()];
-    v.extend(p.ledger.document().settings().wiring.potentials.iter().map(|x| x.name.clone()));
+    v.extend(p.ledger.document().settings().wiring.potentials.iter().map(|x| x.name.to_string()));
     v
 }
 

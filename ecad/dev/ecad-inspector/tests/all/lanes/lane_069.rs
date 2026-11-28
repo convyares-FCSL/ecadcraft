@@ -60,7 +60,7 @@ fn all_ops() -> BTreeSet<&'static str> {
 }
 
 fn style(layer: LayerId) -> Style {
-    Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 }
+    Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 }
 }
 
 fn line(page: PageId, layer: LayerId, x: f64) -> Item {
@@ -76,13 +76,13 @@ fn every_op_ledger() -> Ledger {
     let page: PageId = ids.fresh();
     let page_v = Page::titled("1").unwrap();
     let layer: LayerId = ids.fresh();
-    let layer_v = Layer { name: "0".into() };
+    let layer_v = Layer { name: "0".parse().unwrap() };
     let def: ecad_model::DefinitionId = ids.fresh();
     let def_v = Definition {
-        name: "K".into(),
+        name: "K".parse().unwrap(),
         graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 2.0 }],
         connection_points: vec![ConnectionPointDef { key: "1".parse().unwrap(), label: None, at: Pt::new(0.0, 2.0), accepts: Default::default() }],
-        ..Default::default()
+        ..Definition::new("d".parse().unwrap())
     };
     let comp: ecad_model::DeviceId = ids.fresh();
     let mut comp_v = Device { definition: Some(def), ..Device::default() };
@@ -90,17 +90,17 @@ fn every_op_ledger() -> Ledger {
     let term: ecad_model::ConnectionPointId = ids.fresh();
     let point_v = ConnectionPoint {
         owner: comp.into(),
-        label: Some("1".into()),
+        label: Some("1".parse().unwrap()),
         key: Some("1".parse().unwrap()),
         accepts: Default::default(),
         protective_earth: false,
     };
     // More connection points of the device, for the wires' other ends.
-    let (term2, term3, term4): (ecad_model::ConnectionPointId, ecad_model::ConnectionPointId, ecad_model::ConnectionPointId) =
+    let (terminal_block2, terminal_block3, term4): (ecad_model::ConnectionPointId, ecad_model::ConnectionPointId, ecad_model::ConnectionPointId) =
         (ids.fresh(), ids.fresh(), ids.fresh());
     let point = |label: &str| ConnectionPoint {
         owner: comp.into(),
-        label: Some(label.into()),
+        label: Some(label.parse().unwrap()),
         key: None,
         accepts: Default::default(),
         protective_earth: false,
@@ -122,9 +122,9 @@ fn every_op_ledger() -> Ledger {
     // (design 072 §4.2–§4.4: routes are drawn, wires are not; the rewrite keeps a route-less wire
     // whose net no route edit touches).
     let wire: ecad_model::WireId = ids.fresh();
-    let wire_v = Wire::new(ids.fresh(), ids.fresh(), term, term2);
+    let wire_v = Wire::new(ids.fresh(), ids.fresh(), term, terminal_block2);
     let wire2: ecad_model::WireId = ids.fresh();
-    let wire2_v = Wire::new(ids.fresh(), ids.fresh(), term3, term4);
+    let wire2_v = Wire::new(ids.fresh(), ids.fresh(), terminal_block3, term4);
     let route: ecad_model::RouteId = ids.fresh();
     let rep_wire: ecad_model::RepresentationId = ids.fresh();
     let rep_wire_v = Representation {
@@ -138,11 +138,11 @@ fn every_op_ledger() -> Ledger {
     let cable: ecad_model::CableId = ids.fresh();
     let cable_v = Cable { cores: vec![Core::on_wire(wire, None)], ..Cable::default() };
     let folder: ecad_model::FolderId = ids.fresh();
-    let folder_v = Folder { name: "F".into(), parent: None, start: None };
+    let folder_v = Folder { name: "F".parse().unwrap(), parent: None, start: None };
     let route_v = ecad_model::Route::new(
         page,
         vec![Pt::new(0.0, 0.0), Pt::new(9.0, 0.0)],
-        [ecad_model::RouteEnd::Point(term), ecad_model::RouteEnd::Point(term2)],
+        [ecad_model::RouteEnd::Point(term), ecad_model::RouteEnd::Point(terminal_block2)],
     );
     ledger
         .commit(
@@ -154,8 +154,8 @@ fn every_op_ledger() -> Ledger {
                 Op::EmbedDefinition { id: def, definition: def_v.clone() },
                 Op::CreateDevice { id: comp, device: comp_v.clone() },
                 Op::AddConnectionPoint { id: term, connection_point: point_v.clone() },
-                Op::AddConnectionPoint { id: term2, connection_point: point("2") },
-                Op::AddConnectionPoint { id: term3, connection_point: point("3") },
+                Op::AddConnectionPoint { id: terminal_block2, connection_point: point("2") },
+                Op::AddConnectionPoint { id: terminal_block3, connection_point: point("3") },
                 Op::AddConnectionPoint { id: term4, connection_point: point("4") },
                 Op::AddItem { id: sym, item: sym_v },
                 Op::AddItem { id: item, item: item_v.clone() },
@@ -210,7 +210,7 @@ fn every_op_ledger() -> Ledger {
             before: page_v.clone(),
             after: Page { number: ecad_model::PageNo::parse("7"), sheet: ecad_model::SheetSpec::parse("A2").ok(), ..page_v.clone() },
         },
-        Op::AddLayer { id: ids.fresh(), layer: Layer { name: "x".into() } },
+        Op::AddLayer { id: ids.fresh(), layer: Layer { name: "x".parse().unwrap() } },
         Op::RemoveLayer { id: layer, layer: layer_v.clone() },
         Op::AddItem { id: ids.fresh(), item: line(page, layer, 1.0) },
         Op::ModifyItem { id: item, before: item_v.clone(), after: moved },
@@ -230,7 +230,7 @@ fn every_op_ledger() -> Ledger {
         Op::LinkRepresentation { id: ids.fresh(), rep: rep_wire_v.clone() },
         Op::ModifyRepresentation { id: rep_wire, before: rep_wire_v.clone(), after: rep_after },
         Op::UnlinkRepresentation { id: rep_sym, rep: rep_sym_v.clone() },
-        Op::CreateWire { id: ids.fresh(), wire: Wire::new(ids.fresh(), ids.fresh(), term, term3) },
+        Op::CreateWire { id: ids.fresh(), wire: Wire::new(ids.fresh(), ids.fresh(), term, terminal_block3) },
         Op::DeleteWire { id: wire, wire: wire_v.clone() },
         Op::ModifyWire {
             id: wire2,
@@ -261,9 +261,9 @@ fn every_op_ledger() -> Ledger {
         Op::NameVersion { name: ecad_model::PointName::version("w").unwrap(), at: 2, description: None },
         Op::UnnameVersion { name: ecad_model::PointName::version("v").unwrap(), at: 1, description: None },
         Op::SetDeviceDefinition { id: comp, before: Some(def), after: None },
-        Op::AddFolder { id: ids.fresh(), folder: Folder { name: "G".into(), parent: Some(folder), start: None }, index: 1 },
+        Op::AddFolder { id: ids.fresh(), folder: Folder { name: "G".parse().unwrap(), parent: Some(folder), start: None }, index: 1 },
         Op::RemoveFolder { id: folder, folder: folder_v.clone(), index: 0 },
-        Op::ModifyFolder { id: folder, before: folder_v.clone(), after: Folder { name: "Renamed".into(), parent: None, start: None } },
+        Op::ModifyFolder { id: folder, before: folder_v.clone(), after: Folder { name: "Renamed".parse().unwrap(), parent: None, start: None } },
         Op::SetStyle {
             layer: StyleLayer::Project,
             catalogue: ecad_model::StyleCatalogue::Wire,

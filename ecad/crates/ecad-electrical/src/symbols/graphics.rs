@@ -224,25 +224,25 @@ impl Connector {
             | K::Plcao
             | K::Plcrtd
             | K::Plciol
-            | K::Term2L1
-            | K::Term2L2
-            | K::Term2
-            | K::Term2bL1
-            | K::Term2bL2
-            | K::Term2b
-            | K::Term3L1
-            | K::Term3L2
-            | K::Term3L3
-            | K::Term3
-            | K::TermlnpeL1
-            | K::TermlnpeL2
-            | K::TermlnpeL3
-            | K::Termlnpe
-            | K::TermsensorL1
-            | K::TermsensorL2
-            | K::TermsensorL3
-            | K::Termsensor
-            | K::Termdisc
+            | K::TerminalBlock2L1
+            | K::TerminalBlock2L2
+            | K::TerminalBlock2
+            | K::TerminalBlock2BridgedL1
+            | K::TerminalBlock2BridgedL2
+            | K::TerminalBlock2Bridged
+            | K::TerminalBlock3L1
+            | K::TerminalBlock3L2
+            | K::TerminalBlock3L3
+            | K::TerminalBlock3
+            | K::TerminalBlockLnpeL1
+            | K::TerminalBlockLnpeL2
+            | K::TerminalBlockLnpeL3
+            | K::TerminalBlockLnpe
+            | K::TerminalBlockSensorL1
+            | K::TerminalBlockSensorL2
+            | K::TerminalBlockSensorL3
+            | K::TerminalBlockSensor
+            | K::TerminalBlockDisconnect
             | K::Terminalblockfuse
             | K::Plcim
             | K::Plcpm
@@ -668,32 +668,42 @@ pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
         | K::Rj45
         | K::Usba
         | K::Usbb
-        | K::Term2L1
-        | K::Term2L2
-        | K::Term2
-        | K::Term2bL1
-        | K::Term2bL2
-        | K::Term2b
-        | K::Term3L1
-        | K::Term3L2
-        | K::Term3L3
-        | K::Term3
-        | K::TermlnpeL1
-        | K::TermlnpeL2
-        | K::TermlnpeL3
-        | K::Termlnpe
-        | K::TermsensorL1
-        | K::TermsensorL2
-        | K::TermsensorL3
-        | K::Termsensor
-        | K::Termdisc
+        | K::TerminalBlock2L1
+        | K::TerminalBlock2L2
+        | K::TerminalBlock2
+        | K::TerminalBlock2BridgedL1
+        | K::TerminalBlock2BridgedL2
+        | K::TerminalBlock2Bridged
+        | K::TerminalBlock3L1
+        | K::TerminalBlock3L2
+        | K::TerminalBlock3L3
+        | K::TerminalBlock3
+        | K::TerminalBlockLnpeL1
+        | K::TerminalBlockLnpeL2
+        | K::TerminalBlockLnpeL3
+        | K::TerminalBlockLnpe
+        | K::TerminalBlockSensorL1
+        | K::TerminalBlockSensorL2
+        | K::TerminalBlockSensorL3
+        | K::TerminalBlockSensor
+        | K::TerminalBlockDisconnect
         | K::Terminalblockfuse => crate::terminal_strips::terminal_blocks::graphics(key).unwrap_or_else(|| sized_graphics(key)),
     }
 }
 
 pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
-    let t = |k: &str, x: f64, y: f64| ConnectionPointDef { key: PointKey::def(k), label: Some(k.into()), at: p(x, y), accepts: Default::default() };
-    let side = |k: PointKey, x: f64, y: f64| ConnectionPointDef { label: Some(k.to_string()), key: k, at: p(x, y), accepts: Default::default() };
+    let t = |k: &str, x: f64, y: f64| ConnectionPointDef {
+        key: PointKey::def(k),
+        label: ecad_model::PointLabel::new(k).ok(),
+        at: p(x, y),
+        accepts: Default::default(),
+    };
+    let side = |k: PointKey, x: f64, y: f64| ConnectionPointDef {
+        label: ecad_model::PointLabel::new(&k.to_string()).ok(),
+        key: k,
+        at: p(x, y),
+        accepts: Default::default(),
+    };
     match key {
         K::Coil => vec![t("A1", 0.0, 10.0), t("A2", 0.0, -10.0)],
         K::No | K::Pbno | K::Sel | K::Floatno | K::Rollerno | K::Interlockno => vec![t("13", 0.0, 10.0), t("14", 0.0, -10.0)],
@@ -714,13 +724,13 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         // A channel symbol's point is keyed by its role; the label is what it shows.
         K::Di => vec![ConnectionPointDef {
             key: PointKey::Role(ecad_model::ChannelRole::In),
-            label: Some("I0.0".into()),
+            label: Some(ecad_model::text!(ecad_model::PointLabel, "I0.0")),
             at: p(0.0, 10.0),
             accepts: Default::default(),
         }],
         K::Do => vec![ConnectionPointDef {
             key: PointKey::Role(ecad_model::ChannelRole::Out),
-            label: Some("Q0.0".into()),
+            label: Some(ecad_model::text!(ecad_model::PointLabel, "Q0.0")),
             at: p(0.0, -10.0),
             accepts: Default::default(),
         }],
@@ -769,7 +779,7 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
                         let role = ecad_model::ChannelRole::exact(role)?;
                         Some(ConnectionPointDef {
                             key: PointKey::Role(role),
-                            label: Some(role.word().to_string()),
+                            label: ecad_model::PointLabel::new(role.word()).ok(),
                             at: p(*x, 5.0),
                             accepts: Default::default(),
                         })
@@ -813,25 +823,25 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
         | K::Rj45
         | K::Usba
         | K::Usbb
-        | K::Term2L1
-        | K::Term2L2
-        | K::Term2
-        | K::Term2bL1
-        | K::Term2bL2
-        | K::Term2b
-        | K::Term3L1
-        | K::Term3L2
-        | K::Term3L3
-        | K::Term3
-        | K::TermlnpeL1
-        | K::TermlnpeL2
-        | K::TermlnpeL3
-        | K::Termlnpe
-        | K::TermsensorL1
-        | K::TermsensorL2
-        | K::TermsensorL3
-        | K::Termsensor
-        | K::Termdisc
+        | K::TerminalBlock2L1
+        | K::TerminalBlock2L2
+        | K::TerminalBlock2
+        | K::TerminalBlock2BridgedL1
+        | K::TerminalBlock2BridgedL2
+        | K::TerminalBlock2Bridged
+        | K::TerminalBlock3L1
+        | K::TerminalBlock3L2
+        | K::TerminalBlock3L3
+        | K::TerminalBlock3
+        | K::TerminalBlockLnpeL1
+        | K::TerminalBlockLnpeL2
+        | K::TerminalBlockLnpeL3
+        | K::TerminalBlockLnpe
+        | K::TerminalBlockSensorL1
+        | K::TerminalBlockSensorL2
+        | K::TerminalBlockSensorL3
+        | K::TerminalBlockSensor
+        | K::TerminalBlockDisconnect
         | K::Terminalblockfuse => crate::terminal_strips::terminal_blocks::connection_points(key).unwrap_or_else(|| sized_connection_points(key, &t)),
     }
 }

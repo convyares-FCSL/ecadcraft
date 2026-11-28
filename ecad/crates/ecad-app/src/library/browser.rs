@@ -184,7 +184,7 @@ impl Listing {
                     v.def.derived_from.as_ref().and_then(symbols::project::starter_of_origin).map(|s| format!("from {} (built-in v1)", s.name));
                 entries.push(Entry {
                     tile: Tile::Project(v.lineage),
-                    name: v.def.name.clone(),
+                    name: v.def.name.to_string(),
                     key: v.key().unwrap_or_default().to_string(),
                     source: format!("Project · v{}", v.seq),
                     def: Some(v.def.clone()),
@@ -202,7 +202,7 @@ impl Listing {
                 name: d.shown_name().to_string(),
                 key: d.key.clone(),
                 source: "Draft · not saved".into(),
-                def: Some(d.content().definition()),
+                def: d.content().definition().ok(),
                 family: None,
                 placed: 0,
                 versions: None,
