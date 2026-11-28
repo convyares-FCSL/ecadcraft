@@ -41,6 +41,27 @@ Which crate a test belongs to:
 - **UI tests** run the app headless (`egui_kittest`). A test that writes screenshots writes them only when
   `$ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists.
 
+## Property tests
+
+Laws that must hold for any input are checked with `proptest` (a dev-dependency of `ecad-model` and `ecad-file`
+only):
+
+| Law | Where |
+| --- | --- |
+| An op then its inverse gives back the exact document; a whole run undone in reverse gives back its start | `ecad-model/tests/all/document/laws.rs` |
+| The nets kept up to date by every op equal nets built fresh | the same |
+| A project merged with itself is unchanged, whatever the common ancestor | the same |
+| Reading never panics: arbitrary stored rows, changed records, any value put anywhere in a record, arbitrary chunk bodies | `ecad-file/tests/all/format/laws.rs` |
+| The canonical form is idempotent (numbers read back as doubles) | the same |
+
+The model's runs come from the random op generator in `document/incremental.rs` (`random_run`), which starts
+from a document holding one of everything. Each law runs a few dozen cases in the fast set and repeats on many
+more, longer cases as an `_at_length` test in the slow set. A failing case is saved under the crate's
+`tests/proptest-regressions/` and replayed first on the next run; commit that file with the fix.
+
+There is no `cargo fuzz` target: it needs a nightly toolchain and `cargo-fuzz`, and ECAD builds on the pinned
+stable toolchain (`rust-toolchain.toml`).
+
 ## The fast set and the slow set
 
 A test that takes more than about 2 s is marked `#[ignore = "slow: <why>"]`. Everyday runs (`cargo test`,

@@ -24,6 +24,7 @@ toml = { version = "1.1.8", default-features = false, features = ["std", "parse"
 
 [dev-dependencies]
 serde_json = { workspace = true }
+proptest = { workspace = true }
 # Turns on this crate's verify mode for its own tests (see the `verify-invariants` feature).
 ecad-model = { path = ".", features = ["verify-invariants"] }
 

@@ -1214,6 +1214,27 @@ fn sequence(seed: u64, tally: &mut Tally) {
     assert_eq!(replayed.redo_label(), ledger.redo_label());
 }
 
+/// A random run of `steps` ops from `seed`, drawn as [`sequence`] draws them, applied in turn to
+/// [`base`]'s document (one of everything, wires and a cable among them) without the ledger: the
+/// ops that applied, the document they started from and the one they left. With `valid`, an op is kept only if the document still passes its
+/// full check (as a commit would keep it); otherwise an op that applies but breaks a rule (a NaN
+/// radius, a cable on a removed wire) is kept too. The property laws (`laws`) draw their runs here.
+pub(crate) fn random_run(seed: u64, steps: usize, valid: bool) -> (Vec<Op>, Document, Document) {
+    let mut g = Gen { rng: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1), ids: IdAllocator::seeded(seed), pools: Pools::default() };
+    let start = base().ledger.document().clone();
+    let mut doc = start.clone();
+    let mut ops = Vec::new();
+    for _ in 0..steps {
+        let op = g.op(&doc, ops.len() as u64);
+        let mut next = doc.clone();
+        if op.apply(&mut next).is_ok() && (!valid || next.check().is_ok()) {
+            doc = next;
+            ops.push(op);
+        }
+    }
+    (ops, start, doc)
+}
+
 #[test]
 #[ignore = "slow: 10,000 random sequences, about 4 s"]
 fn the_scoped_check_agrees_with_the_full_check_on_random_sequences() {

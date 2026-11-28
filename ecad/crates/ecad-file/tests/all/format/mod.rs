@@ -4,6 +4,7 @@ mod aids_loose_parts;
 mod cable_records;
 mod canonical;
 mod chunk_key;
+mod laws;
 mod links_user_fields;
 mod page_records;
 mod project_display;
