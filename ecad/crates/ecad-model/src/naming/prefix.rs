@@ -111,10 +111,8 @@ impl SymbolId {
     /// assert_eq!(SymbolId::parse("1/2"), None);
     /// ```
     pub fn parse(text: &str) -> Option<SymbolId> {
-        let hex = |t: &str| {
-            let digits = t.len() == 32 && t.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-            if digits { u128::from_str_radix(t, 16).ok() } else { None }
-        };
+        // The written form is lower case only, so a key has one spelling.
+        let hex = |t: &str| crate::hex_id(t).filter(|v| format!("{v:032x}") == t);
         let (library, definition) = text.split_once('/')?;
         Some(SymbolId { library: LibraryId(hex(library)?), definition: DefinitionId(hex(definition)?) })
     }
