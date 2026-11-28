@@ -1878,7 +1878,7 @@ fn setprop_on_one_and_on_several_refuse_alike_for_each_rule() {
         ("contacts", [&coil, &coil2], "contacts", "??"),
         ("contact table", [&coil, &coil2], "mirror", "maybe"),
         ("strip offer", [&strip, &strip2], "terminal_blocks", "lots"),
-        ("PE row part", [&coil, &coil2], "part_number.pe", &long),
+        ("PE row part", [&coil, &coil2], "part_number.terminal_block_pe", &long),
         ("connector fields", [&socket, &socket2], "pins", "99"),
         ("strip terminal defaults", [&strip, &strip2], "terminal_block.level.separator", "abcd"),
         ("level label", [&strip, &strip2], "block_label.1", &long),

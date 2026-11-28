@@ -87,7 +87,7 @@ fn model_parts(d: &Document) -> impl PartialEq + std::fmt::Debug + '_ {
     (d.devices(), d.connection_points(), d.wires(), d.cables(), d.pages(), d.page_order(), d.representations(), d.items())
 }
 
-/// AC 10 (design K): every new property (`connection_points`, `cores`, `part_number.pe`, `maker.pe`, page
+/// AC 10 (design K): every new property (`connection_points`, `cores`, `part_number.terminal_block_pe`, `maker.terminal_block_pe`, page
 /// `generated: terminals|cables` and `strip`), a bridge, a PE terminal and renumbered labels survive
 /// save, close and reopen at a Windows-style path; every read is the same; replay equals live.
 #[test]
@@ -98,7 +98,8 @@ fn k_save_reopen_and_replay_keep_every_new_property() {
     t.h.run("bridge", json!({"from": terms[2].hex(), "to": terms[3].hex()})).unwrap();
     t.h.run("setprop", json!({"component": x1.hex(), "key": "terminal_blocks", "value": "12+2PE"})).unwrap();
     t.h.run("place", json!({"symbol": "terminal_block_pe", "at": [360, 250], "device": x1.hex()})).unwrap();
-    for (k, v) in [("part_number", "FT-2.5"), ("maker", "Acme"), ("part_number.pe", "PE-2.5"), ("maker.pe", "Acme PE")] {
+    for (k, v) in [("part_number", "FT-2.5"), ("maker", "Acme"), ("part_number.terminal_block_pe", "PE-2.5"), ("maker.terminal_block_pe", "Acme PE")]
+    {
         t.h.run("setprop", json!({"component": x1.hex(), "key": k, "value": v})).unwrap();
     }
     t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "BN,BK,GY,BU,GNYE"})).unwrap();
@@ -114,7 +115,7 @@ fn k_save_reopen_and_replay_keep_every_new_property() {
     assert_eq!(plan["offered"], "12+2PE", "{plan}");
     assert!(plan["rows"].as_array().unwrap().iter().any(|r| r["bridge_group"].is_number()), "{plan}");
     let pe_row = before_reads["bom"]["rows"].as_array().unwrap().iter().find(|r| r["tags"] == "-X01" && r["qty"] == 2).cloned();
-    assert!(pe_row.as_ref().is_some_and(|r| r.to_string().contains("PE-2.5")), "PE BOM row carries part_number.pe: {pe_row:?}");
+    assert!(pe_row.as_ref().is_some_and(|r| r.to_string().contains("PE-2.5")), "PE BOM row carries part_number.terminal_block_pe: {pe_row:?}");
     assert_eq!(before_reads["cablecores"]["source"], "cores");
 
     t.h.cfg(|p| p.storage.persistence = Persistence::File);
@@ -160,8 +161,8 @@ fn undo_and_redo_of_every_strip_write_are_exact() {
         ("terminalblocks", json!({"strip": x1.hex(), "from": [140, 170], "to": [260, 170]})),
         ("terminalblocks", json!({"strip": x1.hex(), "pe": true, "from": [90, 190], "to": [160, 190]})),
         ("setprop", json!({"component": x1.hex(), "key": "terminal_blocks", "value": "8+2PE"})),
-        ("setprop", json!({"component": x1.hex(), "key": "part_number.pe", "value": "PE-1"})),
-        ("setprop", json!({"component": x1.hex(), "key": "maker.pe", "value": "Acme"})),
+        ("setprop", json!({"component": x1.hex(), "key": "part_number.terminal_block_pe", "value": "PE-1"})),
+        ("setprop", json!({"component": x1.hex(), "key": "maker.terminal_block_pe", "value": "Acme"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "5X"})),
         ("renumber", json!({"kind": "terminal_blocks", "start": 7})),
         ("newpage", json!({"generated": "terminal_blocks"})),
@@ -396,7 +397,7 @@ fn an_old_project_opens_unchanged_and_shows_its_strips() {
     let path = dir.join("old 018.ecad").display().to_string();
     h.run("saveas", json!({"path": path})).unwrap();
     let d = h.doc();
-    for key in ["cores", "terminal_blocks", "part_number.pe", "maker.pe", "strip", "generated"] {
+    for key in ["cores", "terminal_blocks", "part_number.terminal_block_pe", "maker.terminal_block_pe", "strip", "generated"] {
         assert!(d.devices().values().all(|c| !c.properties.contains_key(key)), "an 018-style project stores no {key}");
         assert!(d.pages().values().all(|p| !p.display.contains_key(key)), "an 018-style project stores no page {key}");
     }

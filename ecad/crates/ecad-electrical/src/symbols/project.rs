@@ -134,14 +134,15 @@ pub(crate) fn holds_project_symbol(doc: &Document, id: ecad_model::naming::prefi
     id.library == PROJECT_SYMBOLS && project_versions(doc).any(|v| v.lineage == id.definition)
 }
 
-/// The op that keeps the project's tag prefixes on project symbols true after `ops`: a prefix of
-/// a project symbol none of whose versions is left is cleared. A rename keeps the prefix, which is
-/// keyed by the symbol's lineage. `None` when nothing changes.
+/// The ops that keep the project's overrides of project symbols true after `ops`: the tag prefix
+/// and the description and rating overrides of a project symbol none of whose versions is left are
+/// cleared. A rename keeps them, as they are keyed by the symbol's lineage. Empty when nothing
+/// changes.
 ///
 /// # Semantics
 /// Reads only the project's symbol versions and `ops`' `EmbedDefinition`/`RemoveDefinition`, so
 /// it goes last in the plan.
-pub(crate) fn prefix_follow(doc: &Document, ops: &[Op]) -> Option<Op> {
+pub(crate) fn overrides_follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
     let removed: BTreeSet<DefinitionId> = ops.iter().filter_map(|o| if let Op::RemoveDefinition { id, .. } = o { Some(*id) } else { None }).collect();
     let mut after: BTreeSet<DefinitionId> = project_versions(doc).filter(|v| !removed.contains(&v.id)).map(|v| v.lineage).collect();
     after.extend(
@@ -149,10 +150,17 @@ pub(crate) fn prefix_follow(doc: &Document, ops: &[Op]) -> Option<Op> {
             .filter_map(|o| if let Op::EmbedDefinition { id, definition } = o { Version::of(*id, definition) } else { None })
             .map(|v| v.lineage),
     );
+    let kept = |id: &ecad_model::naming::prefix::SymbolId| id.library != PROJECT_SYMBOLS || after.contains(&id.definition);
     let before = doc.settings().clone();
     let mut next = before.clone();
-    next.tag_prefixes.retain(|id, _| id.library != PROJECT_SYMBOLS || after.contains(&id.definition));
-    (next != before).then_some(Op::SetProjectSettings { before, after: next })
+    next.tag_prefixes.retain(|id, _| kept(id));
+    let mut out: Vec<Op> = (next != before).then_some(Op::SetProjectSettings { before, after: next }).into_iter().collect();
+    for (key, value) in doc.display() {
+        if crate::defaults::symbols::override_of(key).is_some_and(|(id, _)| !kept(&id)) {
+            out.push(Op::SetProperty { object: ecad_model::ObjectRef::Project, key: key.clone(), before: Some(value.clone()), after: None });
+        }
+    }
+    out
 }
 
 /// The key a symbol's registry entries use: a starter's catalogue key, else a project symbol's own.

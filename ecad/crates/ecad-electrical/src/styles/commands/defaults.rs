@@ -384,7 +384,7 @@ pub(crate) fn plan_family(doc: &Document, key: &str, level: Option<Level>, value
             if after == before { Vec::new() } else { vec![Op::SetProjectSettings { before, after }] }
         }
         _ => {
-            let k = family::family_property(&symbol, field).unwrap_or_default();
+            let k = family::family_property(doc, &symbol, field).unwrap_or_default();
             let before = doc.display().get(&k).cloned();
             if before == value { Vec::new() } else { vec![Op::SetProperty { object: ObjectRef::Project, key: k, before, after: value }] }
         }

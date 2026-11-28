@@ -224,7 +224,7 @@ fn reload(mut h: H, tag: &str, seed: u64) -> H {
 
 /// Fixture M, simplified: page 1 "Supply" with L drops at x 100/110/120, N drops at 200/210/220,
 /// PE drops at 300/310/320; page 2 "Sensors" with S drops at x 100…130, `+` drops at 200…230,
-/// `−` drops at 300…330, a 24 V wire at x 500 for a fuse position, and a `fuseterminalblock` at (400, 200)
+/// `−` drops at 300…330, a 24 V wire at x 500 for a fuse position, and a `fuse_terminal_block` at (400, 200)
 /// with a wire on each point.
 struct M {
     h: H,
@@ -253,7 +253,7 @@ fn fixture_m(seed: u64) -> M {
     drops(&mut h, &P_XS);
     drops(&mut h, &M_XS);
     drops(&mut h, &[500.0]);
-    let f = h.run("place", json!({"symbol": "fuseterminalblock", "at": [400, 200]})).unwrap();
+    let f = h.run("place", json!({"symbol": "fuse_terminal_block", "at": [400, 200]})).unwrap();
     let fuse_dev: DeviceId = id(&f, "component");
     h.wire_pp(&[(400.0, 210.0), (400.0, 260.0)]).unwrap();
     h.wire_pp(&[(400.0, 190.0), (400.0, 140.0)]).unwrap();
@@ -562,7 +562,7 @@ fn g_fuse_and_disconnect_positions_break_the_net() {
     m.h.check();
 }
 
-/// H: `toposition` turns 034's `fuseterminalblock` device into a fuse position of `-X02` in one
+/// H: `toposition` turns 034's `fuse_terminal_block` device into a fuse position of `-X02` in one
 /// transaction: the device is gone, its wires are on `.1i`/`.1o`, the nets keep their members, the
 /// rating is carried; `u` restores the device exactly.
 #[test]
@@ -601,7 +601,7 @@ fn h_toposition_converts_a_fuse_device() {
     assert_eq!(prop(&mut m.h, x2, &format!("rating.{p}")).as_deref(), Some("4 A"), "rating carried");
     let label = m.h.p(|p| p.ledger.log().last().map(|t| t.label.to_string())).unwrap_or_default();
     assert!(label.starts_with("-F01 \u{2192} -X") && label.ends_with(":5"), "transaction label `-F05 → -X01:7`: {label}");
-    // The device's symbol now draws `terminalblockfuse` and is a symbol of the strip.
+    // The device's symbol now draws `terminal_block_fuse` and is a symbol of the strip.
     let (rid, _, _) = symbol_of(&d, l[".1i"]).expect("the converted symbol shows the level");
     assert!(d.representations()[&rid].connection_points.contains_key(&l[".1o"]));
     // No fuse-device row left.
@@ -632,7 +632,7 @@ fn h_toposition_refusals() {
     // A fuse device joined by a second symbol is refused with the sentence.
     let mut m2 = fixture_m(0x7036_000C);
     let _ = with_sensor(&mut m2);
-    m2.h.run("place", json!({"symbol": "fuseterminalblock", "at": [800, 200], "device": m2.fuse_dev.hex()})).ok();
+    m2.h.run("place", json!({"symbol": "fuse_terminal_block", "at": [800, 200], "device": m2.fuse_dev.hex()})).ok();
     let n = m2.h.doc().representations_of(Subject::Device(m2.fuse_dev)).count();
     if n > 1 {
         let strip = m2.h.doc().devices().keys().copied().find(|c| *c != m2.fuse_dev && positions(&m2.h.doc(), *c).len() == 4).unwrap();
@@ -650,7 +650,7 @@ fn i_offer_type_codes_spares_and_bom() {
     // `-X03`: one feed-through drawn.
     let v = m.h.run("terminalblocks", json!({"from": [95, 200], "to": [105, 200]})).unwrap();
     let x3: DeviceId = id(&v, "strip");
-    for (k, part) in [("part_number", "FT-1"), ("part_number.pe", "PE-1"), ("part_number.x3", "X3-1")] {
+    for (k, part) in [("part_number", "FT-1"), ("part_number.terminal_block_pe", "PE-1"), ("part_number.terminal_block3", "X3-1")] {
         m.h.run("setprop", json!({"component": x3.hex(), "key": k, "value": part})).unwrap();
     }
     step(&mut m.h, "setprop", json!({"component": x3.hex(), "key": "terminal_blocks", "value": "12+2PE+4x3"}));
@@ -674,8 +674,8 @@ fn i_offer_type_codes_spares_and_bom() {
     // 028's offers unchanged; case-insensitive codes; a project part per type.
     m.h.run("setprop", json!({"component": x3.hex(), "key": "terminal_blocks", "value": "12+2pe+4X3"})).unwrap();
     assert_eq!(bom_qty(&mut m.h, "X3-1"), 4);
-    m.h.run("setprop", json!({"component": x3.hex(), "key": "part_number.x3", "value": null})).unwrap();
-    step(&mut m.h, "projectprops", json!({"props": {"strip_x3_part_number": "X3-P"}}));
+    m.h.run("setprop", json!({"component": x3.hex(), "key": "part_number.terminal_block3", "value": null})).unwrap();
+    step(&mut m.h, "projectprops", json!({"props": {"strip_terminal_block3_part_number": "X3-P"}}));
     assert_eq!(bom_qty(&mut m.h, "X3-P"), 4, "project part per type (FP6)");
     m.h.run("setprop", json!({"component": x3.hex(), "key": "terminal_blocks", "value": "12+2PE"})).unwrap();
     assert_eq!((bom_qty(&mut m.h, "FT-1"), bom_qty(&mut m.h, "PE-1")), (12, 2));
@@ -933,12 +933,12 @@ fn n_registry_defaults_recompute_inheriting_strips() {
     same_as_built(&mut m.h);
     assert_eq!(s(&level_rows(&plan(&mut m.h, x1))[0]["label"]), "1-L");
     // Level names.
-    m.h.run("projectprops", json!({"props": {"terminal_block.lnpe.levels": "L1,N,PE"}})).unwrap();
+    m.h.run("projectprops", json!({"props": {"terminal_block.terminal_block_lnpe.levels": "L1,N,PE"}})).unwrap();
     same_as_built(&mut m.h);
     assert_eq!(s(&level_rows(&plan(&mut m.h, x1))[0]["label"]), "1-L1");
     // A wrong count or a too-long value is absent: the built-in names.
     for bad in ["L,N".to_string(), "x".repeat(10_000), "L,,PE".into(), "LLLLLLL,N,PE".into()] {
-        survives(&mut m.h, "projectprops", json!({"props": {"terminal_block.lnpe.levels": bad}}));
+        survives(&mut m.h, "projectprops", json!({"props": {"terminal_block.terminal_block_lnpe.levels": bad}}));
         let l = s(&level_rows(&plan(&mut m.h, x1))[0]["label"]);
         assert!(l == "1-L" || l == "1-L1", "bad level names never reach a label: {l}");
         same_as_built(&mut m.h);
@@ -948,17 +948,17 @@ fn n_registry_defaults_recompute_inheriting_strips() {
     let keys: Vec<String> = d["defaults"].as_array().map(|a| a.iter().map(|r| s(&r["key"])).collect()).unwrap_or_default();
     for k in [
         "terminal_block.level.separator",
-        "terminal_block.lnpe.levels",
-        "terminal_block.sen.levels",
-        "terminal_block.x3.levels",
-        "terminal_block.lnpe.description",
-        "terminal_block.ft.description",
-        "terminal_block.pe.description",
+        "terminal_block.terminal_block_lnpe.levels",
+        "terminal_block.terminal_block_sensor.levels",
+        "terminal_block.terminal_block3.levels",
+        "terminal_block.terminal_block_lnpe.description",
+        "terminal_block.terminal_block.description",
+        "terminal_block.terminal_block_pe.description",
     ] {
         assert!(keys.contains(&k.to_string()), "{k} registered: {keys:?}");
     }
     // Clearing the project value returns the built-in `.`.
-    m.h.run("projectprops", json!({"props": {"terminal_block.level.separator": null, "terminal_block.lnpe.levels": null}})).unwrap();
+    m.h.run("projectprops", json!({"props": {"terminal_block.level.separator": null, "terminal_block.terminal_block_lnpe.levels": null}})).unwrap();
     assert_eq!(s(&level_rows(&plan(&mut m.h, x1))[0]["label"]), "1.L");
     m.h.check();
 }
@@ -1061,8 +1061,8 @@ fn q_hostile_input_never_panics() {
     survives(&mut m.h, "terminalblocklabel", json!({"connection_point": "zz", "text": "x"}));
     // Registry values.
     for v in ["L,N".to_string(), "x".repeat(10_000), ",,".into(), "L,N,P\u{1b}E".into()] {
-        survives(&mut m.h, "projectprops", json!({"props": {"terminal_block.lnpe.levels": v.clone()}}));
-        survives(&mut m.h, "setprop", json!({"component": s1, "key": "terminal_block.lnpe.levels", "value": v}));
+        survives(&mut m.h, "projectprops", json!({"props": {"terminal_block.terminal_block_lnpe.levels": v.clone()}}));
+        survives(&mut m.h, "setprop", json!({"component": s1, "key": "terminal_block.terminal_block_lnpe.levels", "value": v}));
     }
     survives(&mut m.h, "projectprops", json!({"props": {"terminal_block.level.separator": "x".repeat(10_000)}}));
     read_everything(&mut m.h);
@@ -1091,10 +1091,10 @@ fn o_kept_strips_equal_a_rebuild_through_level_edits() {
         ("setprop", json!({"component": x1.hex(), "key": "block_label.1.1", "value": "A"})),
         ("setprop", json!({"component": x2.hex(), "key": "jumper_bar.1", "value": "1.2-4.2"})),
         ("setprop", json!({"component": x2.hex(), "key": "terminal_blocks", "value": "4SEN+2x2B"})),
-        ("setprop", json!({"component": x1.hex(), "key": "part_number.lnpe", "value": "LN-1"})),
-        ("projectprops", json!({"props": {"strip_sen_part_number": "SEN-1"}})),
+        ("setprop", json!({"component": x1.hex(), "key": "part_number.terminal_block_lnpe", "value": "LN-1"})),
+        ("projectprops", json!({"props": {"strip_terminal_block_sensor_part_number": "SEN-1"}})),
         ("projectprops", json!({"props": {"terminal_block.level.separator": ":"}})),
-        ("projectprops", json!({"props": {"terminal_block.sen.description": "Sensorklemme"}})),
+        ("projectprops", json!({"props": {"terminal_block.terminal_block_sensor.description": "Sensorklemme"}})),
     ];
     for (cmd, p) in edits {
         step(&mut m.h, cmd, p);

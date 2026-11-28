@@ -180,8 +180,8 @@ impl StripData {
 
     /// Feed-through and PE quantities for the BOM: drawn plus spare of each type.
     pub fn quantities(&self) -> (usize, usize) {
-        let q = |code: &str| self.types.iter().find(|t| t.ty.code == code).map_or(0, TypeCount::qty);
-        (q("ft"), q("pe"))
+        let q = |key: crate::symbols::StarterKey| self.types.iter().find(|t| t.ty.key == key).map_or(0, TypeCount::qty);
+        (q(crate::symbols::StarterKey::TerminalBlock), q(crate::symbols::StarterKey::TerminalBlockPe))
     }
 
     /// The types whose drawn positions are more than the offer gives them.
@@ -741,7 +741,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
             ecad_model::DeviceType::TerminalStrip(s) => s.fuse_rating(&pos.label),
             _ => None,
         };
-        if ty.code == "fuse" && fuse_rating.is_none() {
+        if ty.key == crate::symbols::StarterKey::TerminalBlockFuse && fuse_rating.is_none() {
             d.no_rating += 1;
         }
         let names = names_of.entry(ty.key).or_insert_with(|| tt::level_names(doc, c, ty)).clone();
@@ -749,7 +749,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
             if !own(crate::defaults::terminal_blocks::SEPARATOR.key) {
                 inherits.insert(crate::defaults::terminal_blocks::SEPARATOR.key.to_string());
             }
-            if let Some(e) = crate::defaults::terminal_blocks::levels_entry(ty.code)
+            if let Some(e) = crate::defaults::terminal_blocks::levels_entry(ty.key_word())
                 && !own(e.key)
             {
                 inherits.insert(e.key.to_string());
@@ -860,7 +860,12 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
         if legacy_only {
             // With no type codes: the PE spares follow the last drawn PE terminal; feed-through the rest.
             let pe_wanted = (off.pe as usize).saturating_sub(d.drawn_pe).min(free.len());
-            let last_pe = positions.iter().filter(|p| p.ty.code == "pe").filter_map(|p| p.label.parse::<u32>().ok()).max().unwrap_or(0);
+            let last_pe = positions
+                .iter()
+                .filter(|p| p.ty.key == crate::symbols::StarterKey::TerminalBlockPe)
+                .filter_map(|p| p.label.parse::<u32>().ok())
+                .max()
+                .unwrap_or(0);
             let spare: Vec<u32> = free.iter().copied().collect();
             let mut pe_set: BTreeSet<u32> = spare.iter().copied().filter(|n| *n > last_pe).take(pe_wanted).collect();
             for n in spare.iter().rev() {
@@ -869,7 +874,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                 }
                 pe_set.insert(*n);
             }
-            let (ft, pe) = (tt::feedthrough(), tt::by_code("pe").unwrap_or_else(tt::feedthrough));
+            let (ft, pe) = (tt::feedthrough(), tt::by_key(crate::symbols::StarterKey::TerminalBlockPe).unwrap_or_else(tt::feedthrough));
             for n in &spare {
                 let ty = if pe_set.contains(n) { pe } else { ft };
                 rows.push(BlockRow::blank(n.to_string(), ty, 1, "1".into()));
@@ -891,7 +896,7 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
                 if !own(crate::defaults::terminal_blocks::SEPARATOR.key) {
                     inherits.insert(crate::defaults::terminal_blocks::SEPARATOR.key.to_string());
                 }
-                if let Some(e) = crate::defaults::terminal_blocks::levels_entry(ty.code)
+                if let Some(e) = crate::defaults::terminal_blocks::levels_entry(ty.key_word())
                     && !own(e.key)
                 {
                     inherits.insert(e.key.to_string());
@@ -964,13 +969,13 @@ fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &PageCx) -> Str
 }
 
 /// The strip key of a type's part field: feed-through keeps `part_number`, `maker`; every
-/// other type `<field>.<code>` (`part_number.lnpe`; `part_number.pe` follows this rule).
+/// other type `<field>.<key word>` (`part_number.terminal_block_lnpe`; `part_number.terminal_block_pe` follows this rule).
 pub fn type_key(t: &crate::terminal_strips::terminal_blocks::BlockType, field: &str) -> String {
-    if t.code == "ft" { field.to_string() } else { format!("{field}.{}", t.code) }
+    if t.key == crate::symbols::StarterKey::TerminalBlock { field.to_string() } else { format!("{field}.{}", t.key_word()) }
 }
 
 /// One type's BOM part data on `strip`: the strip's value, else the project's
-/// `strip_<code>_<field>` (recorded in `inherits`), else the registry's description. A
+/// `strip_<key word>_<field>` (recorded in `inherits`), else the registry's description. A
 /// feed-through's part is the strip's own fields ([`type_key`] is then the field's key).
 fn type_parts(
     doc: &Document, strip: &ecad_model::Device, ty: &'static crate::terminal_strips::terminal_blocks::BlockType, drawn: usize, spare: usize,
@@ -980,7 +985,7 @@ fn type_parts(
         if let Some(v) = clean(strip.get(&type_key(ty, field))) {
             return Some(v);
         }
-        let pk = format!("strip_{}_{field}", ty.code);
+        let pk = format!("strip_{}_{field}", ty.key_word());
         inherits.insert(pk.clone());
         clean(doc.display().get(&pk))
     };
@@ -993,9 +998,10 @@ fn type_parts(
     } else {
         get(crate::reports::bom::ARTICLE_KEY)
     };
-    let own_description = get("description").or_else(|| if ty.code == "ft" { clean(strip.description.as_ref()) } else { None });
+    let own_description =
+        get("description").or_else(|| if ty.key == crate::symbols::StarterKey::TerminalBlock { clean(strip.description.as_ref()) } else { None });
     let description = own_description.unwrap_or_else(|| {
-        let e = crate::defaults::terminal_blocks::description_entry(ty.code);
+        let e = crate::defaults::terminal_blocks::description_entry(ty.key_word());
         if let Some(e) = e {
             inherits.insert(e.key.to_string());
         }

@@ -52,7 +52,7 @@ fn strip_writes_by_the_agent_then_refused_with_writes_off_on_the_saved_project()
         c.exec("bridge", json!({"from": terms[2], "to": terms[3]}));
         assert!(by_agent(&mut c).0.starts_with("Bridge -X01:3"));
         // PE keys of the BOM (FP4) by the agent.
-        for (k, v) in [("part_number.pe", "PE-4"), ("maker.pe", "Acme")] {
+        for (k, v) in [("part_number.terminal_block_pe", "PE-4"), ("maker.terminal_block_pe", "Acme")] {
             c.exec("setprop", json!({"component": strip, "key": k, "value": v}));
             let (_, ops) = by_agent(&mut c);
             assert!(
@@ -91,8 +91,8 @@ fn strip_writes_by_the_agent_then_refused_with_writes_off_on_the_saved_project()
         ("renumber", json!({"kind": "terminal_blocks", "start": 9})),
         ("renumber", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [strip]})),
         ("setprop", json!({"component": strip, "key": "terminal_blocks", "value": "12"})),
-        ("setprop", json!({"component": strip, "key": "part_number.pe", "value": "X"})),
-        ("setprop", json!({"component": strip, "key": "maker.pe", "value": "X"})),
+        ("setprop", json!({"component": strip, "key": "part_number.terminal_block_pe", "value": "X"})),
+        ("setprop", json!({"component": strip, "key": "maker.terminal_block_pe", "value": "X"})),
         ("setprop", json!({"cable": cable, "key": "cores", "value": "7G"})),
         ("cablecore", json!({"cable": cable, "cores": ["1", "2", "3", "GNYE"]})),
         ("newpage", json!({"generated": "terminal_blocks", "strip": strip})),

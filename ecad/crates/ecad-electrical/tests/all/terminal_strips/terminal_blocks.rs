@@ -17,12 +17,12 @@ fn starter_keys() -> Vec<StarterKey> {
 
 #[test]
 fn starters_and_codes() {
-    assert_eq!(of_starter(StarterKey::TerminalBlockLnpeL2).map(|(t, n)| (t.code, n)), Some(("lnpe", Some(2))));
-    assert_eq!(of_starter(StarterKey::TerminalBlockLnpe).map(|(t, n)| (t.code, n)), Some(("lnpe", None)));
+    assert_eq!(of_starter(StarterKey::TerminalBlockLnpeL2).map(|(t, n)| (t.key_word(), n)), Some(("terminal_block_lnpe", Some(2))));
+    assert_eq!(of_starter(StarterKey::TerminalBlockLnpe).map(|(t, n)| (t.key_word(), n)), Some(("terminal_block_lnpe", None)));
     assert_eq!(of_starter(StarterKey::Coil), None);
-    assert_eq!(of_starter(StarterKey::Terminalblockfuse).map(|(t, n)| (t.code, n)), Some(("fuse", Some(1))));
+    assert_eq!(of_starter(StarterKey::TerminalBlockFuse).map(|(t, n)| (t.key_word(), n)), Some(("terminal_block_fuse", Some(1))));
     for t in TYPES {
-        assert_eq!(t.level_starters.len(), if t.multi() { t.levels.len() } else { 0 }, "{}", t.code);
+        assert_eq!(t.level_starters.len(), if t.multi() { t.levels.len() } else { 0 }, "{}", t.key_word());
         for (i, k) in t.level_starters.iter().enumerate() {
             assert_eq!(t.starter_key(Some(u32::try_from(i).unwrap() + 1)), *k);
         }

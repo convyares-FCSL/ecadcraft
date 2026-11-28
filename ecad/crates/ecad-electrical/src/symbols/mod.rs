@@ -170,7 +170,7 @@ ecad_model::word_enum! {
         Rcd4,
         Ssrin,
         Ssrout,
-        Fuseterminalblock,
+        FuseTerminalBlock,
         Fusebank4,
         Fusebank6,
         Fusebank8,
@@ -260,7 +260,7 @@ ecad_model::word_enum! {
         TerminalBlockSensorL3,
         TerminalBlockSensor,
         TerminalBlockDisconnect,
-        Terminalblockfuse,
+        TerminalBlockFuse,
         Plcim,
         Plcpm,
         Plccm,
@@ -288,7 +288,7 @@ impl StarterKey {
             | K::Rcbo2
             | K::Rcd2
             | K::Rcd4
-            | K::Fuseterminalblock
+            | K::FuseTerminalBlock
             | K::Fusebank4
             | K::Fusebank6
             | K::Fusebank8
@@ -322,7 +322,7 @@ impl StarterKey {
             | K::TerminalBlockSensorL3
             | K::TerminalBlockSensor
             | K::TerminalBlockDisconnect
-            | K::Terminalblockfuse => DeviceGroup::TerminalStrip,
+            | K::TerminalBlockFuse => DeviceGroup::TerminalStrip,
             K::Socket2
             | K::Socket3
             | K::Socket4
@@ -411,7 +411,7 @@ impl StarterKey {
             | K::Rcd4
             | K::Ssrin
             | K::Ssrout
-            | K::Fuseterminalblock
+            | K::FuseTerminalBlock
             | K::Prox3
             | K::Floatno
             | K::Floatnc
@@ -480,7 +480,7 @@ impl StarterKey {
             | K::TerminalBlockSensorL3
             | K::TerminalBlockSensor
             | K::TerminalBlockDisconnect
-            | K::Terminalblockfuse
+            | K::TerminalBlockFuse
             | K::Plcim
             | K::Plcpm
             | K::Plccm
@@ -651,7 +651,7 @@ impl Starter {
                 P::Rcbo
             } else if matches!(self.key, K::Rcd2 | K::Rcd4) {
                 P::Rcd
-            } else if self.key == K::Fuseterminalblock {
+            } else if self.key == K::FuseTerminalBlock {
                 P::FuseTerminalBlock
             } else {
                 P::Fuse

@@ -408,7 +408,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         out.lvlsep_ms = median(&mut sep);
         let mut topo = Vec::new();
         for _ in 0..runs {
-            let f = run(&mut s, "place", json!({"symbol": "fuseterminalblock", "at": [X0 - 40.0, 150.0]}))?;
+            let f = run(&mut s, "place", json!({"symbol": "fuse_terminal_block", "at": [X0 - 40.0, 150.0]}))?;
             let f: DeviceId = hex(&f, "component")?;
             let t = Instant::now();
             run(&mut s, "toposition", json!({"device": f.hex(), "strip": lv.hex()}))?;

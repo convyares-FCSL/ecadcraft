@@ -57,8 +57,7 @@ pub fn check(doc: &Document, registry: &Registry) -> Vec<UnknownWord> {
     for id in doc.settings().tag_prefixes.keys() {
         let known = crate::symbols::catalogue::by_symbol(*id).is_some() || crate::symbols::project::holds_project_symbol(doc, *id);
         if !known {
-            let word = format!("{:032x}/{:032x}", id.library.0, id.definition.0);
-            out.push(UnknownWord::Value { place: WordPlace::Settings, setting: "tag_prefixes".into(), word, allowed: Vec::new() });
+            out.push(UnknownWord::Value { place: WordPlace::Settings, setting: "tag_prefixes".into(), word: id.to_string(), allowed: Vec::new() });
         }
     }
     out.sort();

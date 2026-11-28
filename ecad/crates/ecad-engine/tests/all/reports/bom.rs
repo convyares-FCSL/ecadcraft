@@ -38,8 +38,8 @@ fn fixture(seed: u64) -> F {
         k.push(c);
     }
     let f01 = place(&mut h, json!({"symbol": "fusebank8", "at": [100, 60], "tag": "F01"}));
-    let x05 = place(&mut h, json!({"symbol": "terminalblockfuse", "at": [250, 200], "tag": "X05"}));
-    for (i, sym) in ["terminal_block", "terminal_block", "terminal_block", "terminalblockfuse", "terminalblockfuse"].iter().enumerate() {
+    let x05 = place(&mut h, json!({"symbol": "terminal_block_fuse", "at": [250, 200], "tag": "X05"}));
+    for (i, sym) in ["terminal_block", "terminal_block", "terminal_block", "terminal_block_fuse", "terminal_block_fuse"].iter().enumerate() {
         place(&mut h, json!({"symbol": sym, "at": [270.0 + 20.0 * i as f64, 200], "device": x05.hex()}));
     }
     // Brief 052: the project's location only proposes; the devices store +CP1.
@@ -233,7 +233,10 @@ fn fuse_inserts_count_per_fuse_and_uncovered_fuses_are_checked() {
     // -F01's other five, and -X05's fuse positions.
     let x05_fuses = f.h.p(|p| {
         let d = p.ledger.document();
-        ecad_electrical::terminal_strips::terminal_blocks::positions(d, f.x05).iter().filter(|p| p.ty.code == "fuse").count()
+        ecad_electrical::terminal_strips::terminal_blocks::positions(d, f.x05)
+            .iter()
+            .filter(|p| p.ty.key == ecad_electrical::symbols::StarterKey::TerminalBlockFuse)
+            .count()
     });
     assert_eq!(x05_fuses, 3, "fixture: three fuse positions");
     assert_eq!(c.len(), 1);
@@ -303,7 +306,7 @@ fn strip_parts_take_article_numbers_from_their_own_level() {
     set(&mut f.h, x06, "end_plate.part_number", "EP-2");
     f.h.run(
         "projectprops",
-        json!({"props": {"strip_end_plate_part_number": "EP-1", "strip_end_plate_article_number": "A-0201", "strip_ft_article_number": "A-0299"}}),
+        json!({"props": {"strip_end_plate_part_number": "EP-1", "strip_end_plate_article_number": "A-0201", "strip_terminal_block_article_number": "A-0299"}}),
     )
     .unwrap();
     let rows = bom(&mut f.h, json!({}));
@@ -325,13 +328,13 @@ fn strip_parts_take_article_numbers_from_their_own_level() {
     assert!(e.contains("at most 64 characters"), "{e}");
     // A terminal type's article number is checked as every other, at both levels (review of PR #87).
     let head = f.h.head();
-    let e = f.h.run("setprop", json!({"component": f.x05.hex(), "key": "article_number.fuse", "value": "x".repeat(65)})).unwrap_err();
+    let e = f.h.run("setprop", json!({"component": f.x05.hex(), "key": "article_number.terminal_block_fuse", "value": "x".repeat(65)})).unwrap_err();
     assert!(e.contains("at most 64 characters"), "{e}");
-    let e = f.h.run("projectprops", json!({"props": {"strip_fuse_article_number": "x".repeat(65)}})).unwrap_err();
+    let e = f.h.run("projectprops", json!({"props": {"strip_terminal_block_fuse_article_number": "x".repeat(65)}})).unwrap_err();
     assert!(e.contains("at most 64 characters"), "{e}");
     assert_eq!(f.h.head(), head, "nothing written");
-    set(&mut f.h, f.x05, "part_number.fuse", "FU-9");
-    set(&mut f.h, f.x05, "article_number.fuse", " A-0500 ");
+    set(&mut f.h, f.x05, "part_number.terminal_block_fuse", "FU-9");
+    set(&mut f.h, f.x05, "article_number.terminal_block_fuse", " A-0500 ");
     assert_eq!(row(&bom(&mut f.h, json!({})), "FU-9")["article_number"], "A-0500", "trimmed");
     same_as_built(&mut f.h);
     // `article` writes where each part number lives: the project's default, a strip's own key.

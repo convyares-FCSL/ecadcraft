@@ -207,11 +207,7 @@ impl ReportModels {
                         opt(s.location.as_ref()),
                         Cell::ok(s.offer.map(|o| o.text()).unwrap_or_default()),
                         Cell::ok(label),
-                        Cell::ok(match r.ty.code {
-                            "ft" => "feed-through",
-                            "pe" => "pe",
-                            c => c,
-                        }),
+                        Cell::ok(r.ty.type_word()),
                         Cell::ok(r.state()),
                         opt(inside.and_then(|c| c.target.as_ref())),
                         opt(inside.and_then(|c| c.wire.as_ref())),

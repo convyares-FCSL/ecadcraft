@@ -53,8 +53,6 @@ pub struct BlockType {
     pub key: StarterKey,
     /// The starter of each level, level 1 first (`terminal_block_lnpe.1`…); empty for a one-level type.
     pub level_starters: &'static [StarterKey],
-    /// The registry code, lower case (`lnpe`): `terminal_block.<code>.levels`, `part_number.<code>`.
-    pub code: &'static str,
     /// The offer code as written (`LNPE`); empty for feed-through.
     pub offer: &'static str,
     /// Its name and default BOM description.
@@ -98,6 +96,19 @@ impl BlockType {
         }
     }
 
+    /// The word its registry and strip keys use: its whole-terminal starter's word
+    /// (`terminal_block_lnpe`), as in `terminal_block.<word>.levels`, `part_number.<word>` and
+    /// `strip_<word>_maker`.
+    pub fn key_word(&self) -> &'static str {
+        ecad_model::Word::word(self.key)
+    }
+
+    /// Its word in replies and reports: `feed-through`, else its offer code in lower case (`x2b`,
+    /// `lnpe`, `pe`).
+    pub fn type_word(&self) -> String {
+        if self.offer.is_empty() { "feed-through".to_string() } else { self.offer.to_lowercase() }
+    }
+
     /// The starter of level `n` (`terminal_block_lnpe.2`), or of the whole terminal (`None`).
     pub fn starter_key(&self, n: Option<u32>) -> StarterKey {
         n.filter(|_| self.multi()).and_then(|n| self.level_starters.get(usize::try_from(n).ok()?.checked_sub(1)?)).copied().unwrap_or(self.key)
@@ -121,7 +132,6 @@ pub static TYPES: &[BlockType] = &[
     BlockType {
         key: StarterKey::TerminalBlock,
         level_starters: &[],
-        code: "ft",
         offer: "",
         name: "Feed-through terminal",
         word: "feed-through",
@@ -133,7 +143,6 @@ pub static TYPES: &[BlockType] = &[
     BlockType {
         key: StarterKey::TerminalBlockPe,
         level_starters: &[],
-        code: "pe",
         offer: "PE",
         name: "PE terminal",
         word: "PE",
@@ -145,7 +154,6 @@ pub static TYPES: &[BlockType] = &[
     BlockType {
         key: StarterKey::TerminalBlock2,
         level_starters: &[StarterKey::TerminalBlock2L1, StarterKey::TerminalBlock2L2],
-        code: "x2",
         offer: "x2",
         name: "Two-level terminal",
         word: "two-level",
@@ -157,7 +165,6 @@ pub static TYPES: &[BlockType] = &[
     BlockType {
         key: StarterKey::TerminalBlock2Bridged,
         level_starters: &[StarterKey::TerminalBlock2BridgedL1, StarterKey::TerminalBlock2BridgedL2],
-        code: "x2b",
         offer: "x2B",
         name: "Two-level terminal, bridged",
         word: "two-level bridged",
@@ -169,7 +176,6 @@ pub static TYPES: &[BlockType] = &[
     BlockType {
         key: StarterKey::TerminalBlock3,
         level_starters: &[StarterKey::TerminalBlock3L1, StarterKey::TerminalBlock3L2, StarterKey::TerminalBlock3L3],
-        code: "x3",
         offer: "x3",
         name: "Three-level terminal",
         word: "three-level",
@@ -181,7 +187,6 @@ pub static TYPES: &[BlockType] = &[
     BlockType {
         key: StarterKey::TerminalBlockLnpe,
         level_starters: &[StarterKey::TerminalBlockLnpeL1, StarterKey::TerminalBlockLnpeL2, StarterKey::TerminalBlockLnpeL3],
-        code: "lnpe",
         offer: "LNPE",
         name: "L/N/PE terminal",
         word: "L/N/PE",
@@ -193,7 +198,6 @@ pub static TYPES: &[BlockType] = &[
     BlockType {
         key: StarterKey::TerminalBlockSensor,
         level_starters: &[StarterKey::TerminalBlockSensorL1, StarterKey::TerminalBlockSensorL2, StarterKey::TerminalBlockSensorL3],
-        code: "sen",
         offer: "SEN",
         name: "Sensor terminal",
         word: "sensor",
@@ -205,7 +209,6 @@ pub static TYPES: &[BlockType] = &[
     BlockType {
         key: StarterKey::TerminalBlockDisconnect,
         level_starters: &[],
-        code: "dis",
         offer: "DIS",
         name: "Disconnect terminal",
         word: "disconnect",
@@ -215,9 +218,8 @@ pub static TYPES: &[BlockType] = &[
         pe_level: None,
     },
     BlockType {
-        key: StarterKey::Terminalblockfuse,
+        key: StarterKey::TerminalBlockFuse,
         level_starters: &[],
-        code: "fuse",
         offer: "FUSE",
         name: "Fuse terminal",
         word: "fuse",
@@ -236,9 +238,14 @@ pub fn feedthrough() -> &'static BlockType {
     &TYPES[0]
 }
 
-/// The type with registry code `code` (case-insensitive).
-pub fn by_code(code: &str) -> Option<&'static BlockType> {
-    TYPES.iter().find(|t| t.code.eq_ignore_ascii_case(code))
+/// The type whose whole-terminal starter is `key`.
+pub fn by_key(key: StarterKey) -> Option<&'static BlockType> {
+    TYPES.iter().find(|t| t.key == key)
+}
+
+/// The type whose key word ([`BlockType::key_word`]) is `word`, exactly.
+pub fn by_key_word(word: &str) -> Option<&'static BlockType> {
+    TYPES.iter().find(|t| t.key_word() == word)
 }
 
 /// The type whose offer code is `code` (case-insensitive; empty: feed-through).
@@ -258,14 +265,13 @@ impl crate::commands::input::Words for &'static BlockType {
     }
 }
 
-/// The type a Place Terminals prompt or JSON names: its offer code, its registry code, its key, or
-/// `Feedthrough`.
+/// The type a Place Terminals prompt or JSON names: its offer code, its key word, or `Feedthrough`.
 pub fn by_word(word: &str) -> Option<&'static BlockType> {
     let w = word.trim();
     if ["feedthrough", "feed-through", "ft", ""].iter().any(|x| x.eq_ignore_ascii_case(w)) {
         return Some(feedthrough());
     }
-    TYPES.iter().find(|t| t.offer.eq_ignore_ascii_case(w) || t.code.eq_ignore_ascii_case(w) || ecad_model::Word::word(t.key).eq_ignore_ascii_case(w))
+    TYPES.iter().find(|t| t.offer.eq_ignore_ascii_case(w) || t.key_word().eq_ignore_ascii_case(w))
 }
 
 /// The index of `t` in [`TYPES`].
@@ -286,7 +292,7 @@ pub fn new_block_device(starter: &crate::symbols::Starter, def: ecad_model::Defi
 
 /// The type and level a starter draws: `terminal_block_lnpe.2` → (L/N/PE, level 2);
 /// `terminal_block_lnpe` → (L/N/PE, `None`: the whole terminal); `connection_point`,
-/// `terminal_block_pe`, `terminal_block_disconnect`, `terminalblockfuse` → level 1.
+/// `terminal_block_pe`, `terminal_block_disconnect`, `terminal_block_fuse` → level 1.
 pub fn of_starter(key: StarterKey) -> Option<(&'static BlockType, Option<u32>)> {
     TYPES.iter().find_map(|t| {
         if t.key == key {
@@ -330,7 +336,7 @@ pub fn separator(doc: &Document, c: DeviceId) -> String {
 
 /// The level names of type `t` on strip `c` (registry `terminal_block.<code>.levels`, else built-in).
 pub fn level_names(doc: &Document, c: DeviceId, t: &BlockType) -> Vec<String> {
-    if let Some(e) = crate::defaults::terminal_blocks::levels_entry(t.code) {
+    if let Some(e) = crate::defaults::terminal_blocks::levels_entry(t.key_word()) {
         let v = ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::component(c)).text();
         let names: Vec<String> = v.split(',').map(|x| x.trim().to_string()).collect();
         if names.len() == t.levels.len() {
@@ -528,7 +534,7 @@ pub fn positions(doc: &Document, c: DeviceId) -> Vec<Position> {
 
 /// The labels of strip `c`'s fuse positions (the positions a `rating.<p>` names).
 pub(crate) fn fuse_positions(doc: &Document, c: DeviceId) -> BTreeSet<String> {
-    positions(doc, c).into_iter().filter(|p| p.ty.code == "fuse").map(|p| p.label).collect()
+    positions(doc, c).into_iter().filter(|p| p.ty.key == StarterKey::TerminalBlockFuse).map(|p| p.label).collect()
 }
 
 /// The position groups the numbering planner numbers: terminals with one
@@ -872,7 +878,7 @@ fn ticks(n: u32) -> Vec<Primitive> {
 pub fn graphics(key: StarterKey) -> Option<Vec<Primitive>> {
     let (t, n) = of_starter(key).filter(|(t, _)| !t.legacy())?;
     Some(match (t.key, n) {
-        (StarterKey::Terminalblockfuse, _) => crate::symbols::graphics::graphics_of(StarterKey::Fuseterminalblock),
+        (StarterKey::TerminalBlockFuse, _) => crate::symbols::graphics::graphics_of(StarterKey::FuseTerminalBlock),
         (StarterKey::TerminalBlockDisconnect, _) => {
             vec![rect((-3.5, -7.5), (3.5, 7.5)), line((0.0, 10.0), (0.0, 3.0)), line((0.0, 3.0), (2.5, -3.0)), line((0.0, -3.0), (0.0, -10.0))]
         }
