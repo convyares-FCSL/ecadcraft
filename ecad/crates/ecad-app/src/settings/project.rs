@@ -323,8 +323,10 @@ impl App {
                 if popout == Popout::Settings {
                     // The Text section reads `textstyle {}`; the wire
                     // label rows read `wiresettings {}` (reads only).
-                    d.text =
-                        self.run_value("textstyle", serde_json::json!({})).ok().map(|t| crate::settings::text_styles::TextSection::from_json(&t));
+                    d.text = self
+                        .call::<ecad_drawing_style::text::commands::Textstyle>(Default::default())
+                        .ok()
+                        .map(|t| crate::settings::text_styles::TextSection::from_reply(&t));
                     d.labels =
                         self.call::<Wiresettings>(WiresettingsParams::default()).ok().map(|w| crate::settings::sheets::WireLabels::from_reply(&w));
                 }

@@ -9,13 +9,13 @@ use ecad_model::look::{Shown, TextKind};
 use ecad_model::registry::{Entry, Resolved, Scope, Source};
 use ecad_model::{DeviceId, Document, Form, Noun, ObjectRef, Op, PageId, RepresentationId, StyleLayer, StyleRef, Subject, WireId, Word};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::input::Said;
 use ecad_electrical::commands::input::{Bounded, nullable};
-use ecad_electrical::commands::run::{Cx, JsonGeneric, Outcome, Pages};
+use ecad_electrical::commands::request::{Reply, Request};
+use ecad_electrical::commands::run::{Cx, Generic, Outcome, Pages};
 use ecad_electrical::styles::commands::text::{BAD_HEIGHT, NOT_A_SYMBOL};
 use ecad_model::objects::styles::text::Weight;
 
@@ -352,12 +352,73 @@ pub fn show_label(doc: &Document, level: ShowLevel, kind: TextKind, show: Option
     format!("{verb} {}{of}", kind.words())
 }
 
-/// The style table as `textstyle` returns it: `{font, drawn_with, status, height_is, kinds: [...],
-/// changed}`. Heights are cap heights: CADCraft draws a text's height
+/// A kind's built-in height, weight and visibility.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct KindBuiltin {
+    /// The built-in cap height, mm.
+    pub height: f64,
+    /// `regular` or `bold`.
+    pub weight: String,
+    /// Its built-in visibility (null: the kind has no show setting).
+    pub show: Option<String>,
+}
+
+/// One kind of text as `textstyle` lists it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct KindStyle {
+    /// The kind.
+    pub kind: TextKind,
+    /// The text style it is drawn in.
+    pub style: String,
+    /// Its cap height, mm.
+    pub height: f64,
+    /// `regular` or `bold`.
+    pub weight: String,
+    /// Its colour (null: the style gives none).
+    pub colour: Option<String>,
+    /// Its own font (null: the project font).
+    pub font: Option<String>,
+    /// Whether it shows (null: the kind has no show setting).
+    pub show: Option<String>,
+    /// Whether height, weight and show are all built in.
+    pub default: bool,
+    /// Its built-in values.
+    pub builtin: KindBuiltin,
+}
+
+/// What a text height is measured as (always the height of the capitals).
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+pub enum HeightIs {
+    /// From the baseline to the top of a capital `K`.
+    #[serde(rename = "cap height")]
+    CapHeight,
+}
+
+/// The style table as `textstyle` answers it: the project font, the font it is drawn with on this
+/// machine, and every kind's row.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct TextstyleReply {
+    /// The project font.
+    pub font: String,
+    /// The font it is drawn with on this machine.
+    pub drawn_with: String,
+    /// The font's status, in words.
+    pub status: String,
+    /// What a height is measured as.
+    pub height_is: HeightIs,
+    /// Every kind of text.
+    pub kinds: Vec<KindStyle>,
+    /// Whether anything changed.
+    pub changed: bool,
+}
+
+impl Reply for TextstyleReply {}
+
+/// The style table as `textstyle` returns it. Heights are cap heights: CADCraft draws a text's height
 /// as the height of its capitals, so `height` 2.5 is 2.5 mm from baseline to the top of a `K`.
 /// `fonts` is the project's font resolved on this machine.
-pub fn textstyle_json(doc: &Document, fonts: &crate::text::fonts::Fonts, changed: bool) -> Value {
-    let kinds: Vec<Value> = TextKind::ALL
+pub fn textstyle_reply(doc: &Document, fonts: &crate::text::fonts::Fonts, changed: bool) -> TextstyleReply {
+    let kinds = TextKind::ALL
         .iter()
         .map(|k| {
             let id = crate::text::style_of(doc, *k, Scope::project());
@@ -370,52 +431,52 @@ pub fn textstyle_json(doc: &Document, fonts: &crate::text::fonts::Fonts, changed
             let builtin = |e: &Entry| Resolved { value: e.builtin(), from: Source::Builtin };
             let cat = &crate::catalogues::text::CATALOGUE;
             let b = |key: &str| cat.builtin(&k.builtin_style()).and_then(|s| s.value(key));
-            json!({
-                "kind": k.word(),
-                "style": id.text(),
-                "height": h.number(),
-                "weight": w.word(),
-                "colour": colour,
-                "font": crate::text::kind_font(doc, *k),
-                "show": sh.map(|r| r.word()),
-                "default": default,
-                "builtin": {
-                    "height": b("height").map_or(0.0, |v| Resolved { value: v, from: Source::Builtin }.number()),
-                    "weight": b("weight").map_or("regular", |v| Resolved { value: v, from: Source::Builtin }.word()),
-                    "show": crate::text::show_entry(*k).map(|e| builtin(e).word()),
+            KindStyle {
+                kind: *k,
+                style: id.text(),
+                height: h.number(),
+                weight: w.word().to_string(),
+                colour,
+                font: crate::text::kind_font(doc, *k).map(str::to_string),
+                show: sh.map(|r| r.word().to_string()),
+                default,
+                builtin: KindBuiltin {
+                    height: b("height").map_or(0.0, |v| Resolved { value: v, from: Source::Builtin }.number()),
+                    weight: b("weight").map_or("regular", |v| Resolved { value: v, from: Source::Builtin }.word()).to_string(),
+                    show: crate::text::show_entry(*k).map(|e| builtin(e).word().to_string()),
                 },
-            })
+            }
         })
         .collect();
-    json!({
-        "font": fonts.wanted,
-        "drawn_with": fonts.drawn_with,
-        "status": fonts.status(),
-        "height_is": "cap height",
-        "kinds": kinds,
-        "changed": changed,
-    })
+    TextstyleReply {
+        font: fonts.wanted.clone(),
+        drawn_with: fonts.drawn_with.clone(),
+        status: fonts.status(),
+        height_is: HeightIs::CapHeight,
+        kinds,
+        changed,
+    }
 }
 
 /// One kind's row of `kinds`.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct KindRowParams {
+pub struct KindRowParams {
     /// The kind.
-    #[serde(default)]
-    kind: Option<TextKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<TextKind>,
     /// The kind's own font, or null for the project font.
-    #[serde(default, deserialize_with = "nullable")]
-    font: Change<String>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub font: Change<String>,
     /// The cap height, mm (0.5 to 10), or null for the default.
-    #[serde(default, deserialize_with = "nullable")]
-    height: Change<f64>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub height: Change<f64>,
     /// Regular or bold, or null for the default.
-    #[serde(default, deserialize_with = "nullable")]
-    weight: Change<Weight>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub weight: Change<Weight>,
     /// Shown (yes), hidden (no) or once per run (first), or null for the default.
-    #[serde(default, deserialize_with = "nullable")]
-    show: Change<Said<Shown>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub show: Change<Said<Shown>>,
 }
 
 /// A change of a [`Said`] value: the value.
@@ -432,50 +493,56 @@ impl From<KindRowParams> for KindRow {
 /// Reads or sets the project's text styles: the font, and per kind of text its height, weight and whether it
 /// shows. No fields reads the table; all given fields are one transaction; null goes back to the default. `kinds`
 /// sets several kinds at once.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct TextstyleParams {
     /// The project font (with `kind`: that kind's own font), or null for the default.
-    #[serde(default, deserialize_with = "nullable")]
-    font: Change<String>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub font: Change<String>,
     /// The kind `height`, `weight` and `show` change.
-    #[serde(default, deserialize_with = "nullable")]
-    kind: Change<TextKind>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub kind: Change<TextKind>,
     /// The kind's cap height, mm (0.5 to 10), or null for the default.
-    #[serde(default, deserialize_with = "nullable")]
-    height: Change<f64>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub height: Change<f64>,
     /// Regular or bold, or null for the default.
-    #[serde(default, deserialize_with = "nullable")]
-    weight: Change<Weight>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub weight: Change<Weight>,
     /// Shown (yes), hidden (no) or once per run (first, tag only), or null for the default.
-    #[serde(default, deserialize_with = "nullable")]
-    show: Change<Said<Shown>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub show: Change<Said<Shown>>,
     /// More kinds' rows, in the same transaction.
-    #[serde(default, deserialize_with = "nullable")]
-    kinds: Option<Option<Bounded<KindRowParams, 0, { MAX_KINDS }>>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Option<Bounded<KindRowParams, 0, { MAX_KINDS }>>>,
 }
 
-impl JsonGeneric for TextstyleParams {
+/// `textstyle`: the project's text styles, read or set.
+pub enum Textstyle {}
+impl Request for Textstyle {
     const ID: &'static str = "textstyle";
+    type Params = TextstyleParams;
+    type Reply = TextstyleReply;
+}
+
+impl Generic for Textstyle {
     const TITLE: &'static str = "Text Styles";
     const PAGES: Pages = Pages::ReadAnywhere;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let given =
-            [self.font.is_some(), self.kind.is_some(), self.height.is_some(), self.weight.is_some(), self.show.is_some(), self.kinds.is_some()];
+    fn run(p: TextstyleParams, cx: &mut Cx<'_>) -> Result<Outcome<TextstyleReply>, CmdError> {
+        let given = [p.font.is_some(), p.kind.is_some(), p.height.is_some(), p.weight.is_some(), p.show.is_some(), p.kinds.is_some()];
         let metrics = cx.metrics;
         if !given.contains(&true) {
             let doc = cx.doc;
-            return Ok(Outcome::answer(textstyle_json(doc, &Fonts::resolve_with(doc, metrics), false)));
+            return Ok(Outcome::answer(textstyle_reply(doc, &Fonts::resolve_with(doc, metrics), false)));
         }
         let input = TextStyleInput {
-            font: self.font,
-            row: KindRow { kind: self.kind.flatten(), font: None, height: self.height, weight: self.weight, show: said(self.show) },
-            kinds: self.kinds.flatten().map(|b| b.0).unwrap_or_default().into_iter().map(KindRow::from).collect(),
+            font: p.font,
+            row: KindRow { kind: p.kind.flatten(), font: None, height: p.height, weight: p.weight, show: said(p.show) },
+            kinds: p.kinds.flatten().map(|b| b.0).unwrap_or_default().into_iter().map(KindRow::from).collect(),
         };
         let changes = textstyle_changes(input)?;
         let ops = textstyle_ops(cx.doc, &changes);
         let changed = !ops.is_empty();
-        Ok(Outcome::edit_then("Text styles", ops, move |doc| textstyle_json(doc, &Fonts::resolve_with(doc, metrics), changed)))
+        Ok(Outcome::edit_then("Text styles", ops, move |doc| textstyle_reply(doc, &Fonts::resolve_with(doc, metrics), changed)))
     }
 }

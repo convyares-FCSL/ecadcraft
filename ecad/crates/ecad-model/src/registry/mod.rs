@@ -141,6 +141,24 @@ pub enum Level {
     Object,
 }
 
+impl crate::Word for Level {
+    const ALL: &'static [Level] = &[Level::Standard, Level::Project, Level::Page, Level::Object];
+    const WORDS: &'static [&'static str] = &["standard", "project", "page", "object"];
+
+    fn word(self) -> &'static str {
+        match self {
+            Level::Standard => "standard",
+            Level::Project => "project",
+            Level::Page => "page",
+            Level::Object => "object",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Level> {
+        Level::ALL.iter().copied().find(|l| l.word() == text)
+    }
+}
+
 /// Where a resolved value came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Source {

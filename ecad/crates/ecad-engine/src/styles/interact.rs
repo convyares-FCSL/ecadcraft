@@ -5,13 +5,14 @@ use cadcraft_engine::doc::Handle;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_model::Word;
 use ecad_model::{DeviceId, Form, PageId, RepresentationId, Subject};
-use serde_json::json;
 
 use crate::pointer::pick::{can_start, in_range, pick, read};
 use crate::project::Mapped;
-use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, not_a_point, other, paper_guard, safely};
+use crate::styles::commands::{ShowLevelWord, Showtext, ShowtextParams};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::devices::texts::TextOf;
+use ecad_electrical::styles::commands::text::{Movetext, MovetextParams, ShownAt};
 use ecad_model::look::TextKind;
 
 const PICK_A_TEXT: &str = "Pick a tag, a label or a symbol.";
@@ -92,16 +93,23 @@ impl ShowText {
             Picked::Symbol { tag_hidden: false, .. } => return Err(other(NOTHING_HIDDEN)),
             Picked::Symbol { rep, component, page, .. } => (rep, Some(component), page, TextKind::Tag, ecad_model::naming::words::flag_word(true)),
         };
-        let mut params = json!({"kind": kind.word(), "show": show});
+        let mut params = ShowtextParams::new(kind, <ecad_model::look::Shown as Word>::parse(show));
         match (self.level, component) {
-            (Level::Symbol, Some(_)) => params["representation"] = json!(rep.hex()),
-            (Level::Device, Some(c)) => params["component"] = json!(c.hex()),
-            (Level::Page, _) | (Level::Symbol | Level::Device, None) => params["page"] = json!(page.hex()),
+            (Level::Symbol, Some(_)) => params.representation = Some(rep),
+            (Level::Device, Some(c)) => params.component = Some(c),
+            (Level::Page, _) | (Level::Symbol | Level::Device, None) => params.page = Some(page),
             (Level::Project, _) => {}
         }
-        let v = commit(s, "showtext", &params)?;
-        let words = read(s, |p, _| Ok(ecad_electrical::styles::commands::text::showtext_echo(p.ledger.document(), &v, kind, show, component)))
-            .unwrap_or_default();
+        let v = crate::commands::call::<Showtext>(s, params).map_err(|e| other(e.to_string()))?;
+        let at = match v.level {
+            ShowLevelWord::Symbol => ShownAt::Symbol,
+            ShowLevelWord::Device => ShownAt::Device,
+            ShowLevelWord::Page => ShownAt::Page(v.target.as_deref().and_then(PageId::parse)),
+            ShowLevelWord::Wire | ShowLevelWord::Project => ShownAt::Elsewhere,
+        };
+        let words =
+            read(s, |p, _| Ok(ecad_electrical::styles::commands::text::showtext_echo(p.ledger.document(), at, v.changed, kind, show, component)))
+                .unwrap_or_default();
         s.echo(words);
         Ok(Step::Continue)
     }
@@ -212,9 +220,8 @@ impl MoveText {
                 let h = pick(s, p).ok_or_else(|| other(PICK_TO_MOVE))?;
                 let (rep, of, what) = Self::pick_text(s, h).map_err(other)?;
                 if self.reset {
-                    let mut q = ecad_electrical::styles::commands::text::movetext_call(rep, of);
-                    q["reset"] = json!(true);
-                    commit(s, "movetext", &q)?;
+                    let q = MovetextParams { reset: Some(true), ..ecad_electrical::styles::commands::text::movetext_call(rep, of) };
+                    crate::commands::call::<Movetext>(s, q).map_err(|e| other(e.to_string()))?;
                     s.echo(format!("{what} is placed automatically again."));
                     return Ok(Step::Done);
                 }
@@ -222,12 +229,12 @@ impl MoveText {
                 Ok(Step::Continue)
             }
             (Input::Point(p), Some((rep, of, what))) => {
-                let mut q = ecad_electrical::styles::commands::text::movetext_call(rep, of);
-                q["to"] = json!([p.x, p.y]);
-                if let Some(j) = &self.justify {
-                    q["justify"] = json!(j);
-                }
-                commit(s, "movetext", &q)?;
+                let q = MovetextParams {
+                    to: Some(ecad_electrical::commands::input::Point(ecad_model::Pt::new(p.x, p.y))),
+                    justify: self.justify.clone(),
+                    ..ecad_electrical::styles::commands::text::movetext_call(rep, of)
+                };
+                crate::commands::call::<Movetext>(s, q).map_err(|e| other(e.to_string()))?;
                 s.echo(format!("{what} moved. Reset puts it back."));
                 Ok(Step::Done)
             }

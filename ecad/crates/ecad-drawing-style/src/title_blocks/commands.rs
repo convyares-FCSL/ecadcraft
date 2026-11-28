@@ -278,7 +278,8 @@ pub(crate) fn titleblocks_json(doc: &Document, text: &FrameText) -> Value {
 pub(crate) fn block_json(doc: &Document, id: &StyleRef, spec: &SheetSpec, text: &FrameText) -> Result<Value, CmdError> {
     let cat = &crate::catalogues::frame::CATALOGUE;
     let row = ecad_model::registry::styles::rows(doc, cat).into_iter().find(|r| r.id == *id).ok_or(CmdError::refused(NOT_A_FRAME))?;
-    let mut v = ecad_electrical::styles::commands::styles::style_json(doc, cat, &row, false);
+    let mut v = serde_json::to_value(ecad_electrical::styles::commands::styles::style_row(doc, cat, &row, false))
+        .map_err(|e| CmdError::refused(e.to_string()))?;
     let layout = layout_of(doc, id, spec, text);
     v["builtin"] = json!(row.layer == ecad_model::registry::styles::Layer::Builtin);
     v["body"] = serde_json::to_value(&layout).map_err(|e| CmdError::refused(e.to_string()))?;

@@ -68,6 +68,19 @@ impl StyleLayer {
     }
 }
 
+impl crate::Word for StyleLayer {
+    const ALL: &'static [StyleLayer] = &[StyleLayer::Standard, StyleLayer::Project];
+    const WORDS: &'static [&'static str] = &["standard", "project"];
+
+    fn word(self) -> &'static str {
+        StyleLayer::word(self)
+    }
+
+    fn parse(text: &str) -> Option<StyleLayer> {
+        StyleLayer::ALL.iter().copied().find(|l| l.word() == text)
+    }
+}
+
 crate::word_enum! {
     /// A style catalogue: which kind of style a record or a
     /// reference is. One variant per catalogue; a later catalogue adds one.

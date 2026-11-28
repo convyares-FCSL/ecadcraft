@@ -9,6 +9,12 @@
 //! Live while open: no refresh button. Rows are virtualised.
 
 use crate::shell::Hosted;
+
+/// The line writing a project default of the BOM (`None` when it cannot be written, never expected).
+fn project_default(key: &str, value: &str) -> Option<Out> {
+    use ecad_electrical::styles::commands::defaults::{Setdefault, Target, call};
+    ecad_engine::commands::line::<Setdefault>(&call(key, ecad_model::registry::Level::Project, Target::Project, Some(value))).ok().map(Out::Run)
+}
 use ecad_electrical::commands::input::Said;
 use ecad_electrical::defaults::print::PrintColour;
 use ecad_engine::reports::commands::{PrintbookParams, ScopeParam};
@@ -324,7 +330,7 @@ impl Reports {
                 let mut article = self.view.article;
                 if Checkbox::new(&mut article, "Article number").show(ui).accessible_name(COLUMN_ARTICLE).changed() {
                     let v = ecad_model::naming::words::flag_word(article);
-                    *out = Some(Out::Run(format!("setdefault {}", serde_json::json!({"key": "bom.column.article", "level": "project", "value": v}))));
+                    *out = project_default("bom.column.article", v);
                     ui.close();
                 }
                 ui.menu_button("Rating \u{25b8}", |ui| {
@@ -338,10 +344,7 @@ impl Reports {
                             let words: Vec<&str> =
                                 choices.iter().map(|(w, _)| *w).filter(|w| if w == word { on } else { self.view.ratings.contains(w) }).collect();
                             let v = if words.is_empty() { "none".to_string() } else { words.join(", ") };
-                            *out = Some(Out::Run(format!(
-                                "setdefault {}",
-                                serde_json::json!({"key": "bom.column.rating", "level": "project", "value": v})
-                            )));
+                            *out = project_default("bom.column.rating", &v);
                             ui.close();
                         }
                     }
@@ -352,7 +355,7 @@ impl Reports {
                     let mut nested = self.view.nested;
                     if Checkbox::new(&mut nested, "Lines under devices").show(ui).accessible_name(COLUMN_NESTED).changed() {
                         let v = if nested { "nested" } else { "flat" };
-                        *out = Some(Out::Run(format!("setdefault {}", serde_json::json!({"key": "bom.lines", "level": "project", "value": v}))));
+                        *out = project_default("bom.lines", v);
                         ui.close();
                     }
                 }

@@ -10,6 +10,7 @@
 //! ledger's head moves (any commit or undo while Settings is open); nothing is read per frame
 //! beyond the head.
 
+use ecad_electrical::styles::commands::styles::{Deletestyle, DeletestyleParams, FieldParam, Promote, PromoteParams, Setstyle, SetstyleParams};
 use ecad_electrical::styles::page::{self as ptype};
 use ecad_model::document::sheet::{GridLabels, PRESETS, SheetSpec};
 use ecad_model::objects::styles::page::Holds;
@@ -344,8 +345,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-fn run(t: &mut App, cmd: &str, params: serde_json::Value) -> Option<serde_json::Value> {
-    match t.run_value(cmd, params) {
+fn run<C: ecad_electrical::commands::request::Request>(t: &mut App, params: C::Params) -> Option<C::Reply> {
+    match t.call::<C>(params).map_err(|e| e.to_string()) {
         Ok(v) => {
             t.settings.pages.error = None;
             Some(v)
@@ -358,17 +359,29 @@ fn run(t: &mut App, cmd: &str, params: serde_json::Value) -> Option<serde_json::
     }
 }
 
+/// A `setstyle` naming page type `id`.
+fn page_type(id: &StyleRef) -> SetstyleParams {
+    SetstyleParams {
+        catalogue: ecad_model::StyleCatalogue::Page,
+        id: Some(id.text()),
+        name: None,
+        new: None,
+        copy_of: None,
+        rename: None,
+        fields: None,
+        layer: None,
+    }
+}
+
 fn act(t: &mut App, d: Do) {
-    use serde_json::json;
     match d {
         Do::Select(id) => t.settings.pages.selected = Some(id),
         Do::Set(id, fields) => {
-            let f: serde_json::Map<String, serde_json::Value> =
-                fields.into_iter().map(|(k, v)| (k.to_string(), v.map_or(serde_json::Value::Null, serde_json::Value::String))).collect();
-            run(t, "setstyle", json!({"catalogue": ecad_model::StyleCatalogue::Page, "id": id.text(), "fields": f}));
+            let fields = fields.into_iter().map(|(k, v)| (k.to_string(), v.map(FieldParam::Text))).collect();
+            run::<Setstyle>(t, SetstyleParams { fields: Some(fields), ..page_type(&id) });
         }
         Do::Rename(id, name) => {
-            run(t, "setstyle", json!({"catalogue": ecad_model::StyleCatalogue::Page, "id": id.text(), "rename": name}));
+            run::<Setstyle>(t, SetstyleParams { rename: Some(name), ..page_type(&id) });
         }
         Do::Add(from) => {
             let name = t
@@ -379,24 +392,26 @@ fn act(t: &mut App, d: Do) {
                 .and_then(|s| s.rows.iter().find(|r| r.id == from))
                 .map(|r| format!("{} 2", r.name))
                 .unwrap_or_default();
-            if let Some(v) =
-                run(t, "setstyle", json!({"catalogue": ecad_model::StyleCatalogue::Page, "new": true, "copy_of": from.text(), "name": name}))
-            {
-                let id = ["id", "style"].iter().find_map(|k| ecad_engine::commands::reply::id::<StyleRef>(&v, k));
-                if let Some(id) = id {
-                    t.settings.pages.selected = Some(id);
-                }
+            let params = SetstyleParams { id: None, new: Some(true), copy_of: Some(from.text()), name: Some(name), ..page_type(&from) };
+            if let Some(id) = run::<Setstyle>(t, params).and_then(|v| StyleRef::parse(&v.id)) {
+                t.settings.pages.selected = Some(id);
             }
         }
         Do::Delete(id) => {
-            run(t, "deletestyle", json!({"catalogue": ecad_model::StyleCatalogue::Page, "id": id.text(), "replace_with": ptype::SCHEMATIC}));
+            let params = DeletestyleParams {
+                catalogue: ecad_model::StyleCatalogue::Page,
+                id: Some(id.text()),
+                name: None,
+                replace_with: Some(ptype::SCHEMATIC.to_string()),
+            };
+            run::<Deletestyle>(t, params);
         }
         Do::Promote(id) => {
-            run(t, "promote", json!({"catalogue": ecad_model::StyleCatalogue::Page, "id": id.text()}));
+            run::<Promote>(t, PromoteParams { key: None, catalogue: Some(ecad_model::StyleCatalogue::Page), id: Some(id.text()), name: None });
         }
         Do::Reset(id) => {
-            let keys = ptype::CATALOGUE.fields.iter().map(|f| (f.key.to_string(), serde_json::Value::Null)).collect::<serde_json::Map<_, _>>();
-            run(t, "setstyle", json!({"catalogue": ecad_model::StyleCatalogue::Page, "id": id.text(), "fields": keys}));
+            let fields = ptype::CATALOGUE.fields.iter().map(|f| (f.key.to_string(), None)).collect();
+            run::<Setstyle>(t, SetstyleParams { fields: Some(fields), ..page_type(&id) });
         }
     }
 }

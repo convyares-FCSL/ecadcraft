@@ -49,6 +49,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::defaults::{self};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
+
+/// The `setdefault` line for a change of `key` at `level` on `target` (`None`: reset), or why it could
+/// not be written.
+pub fn setdefault_line(key: &str, level: ecad_model::registry::Level, target: Target, value: Option<&str>) -> Result<String, String> {
+    ecad_engine::commands::line::<default_cmds::Setdefault>(&default_cmds::call(key, level, target, value)).map_err(|e| e.to_string())
+}
 use ecad_engine::project::Mapped;
 use ecad_model::look::TextKind;
 use ecad_model::registry::{Entry, Kind, Level, Scope, Source};
@@ -565,8 +571,9 @@ fn json_id(c: ecad_model::DeviceId) -> String {
 pub enum InspectorAction {
     /// Open Settings ▸ Standards at this key.
     Standards(&'static str),
-    /// Run this `setdefault` line (the row's key, for its refusal).
-    Run(&'static str, String),
+    /// Run this `setdefault` (or a wire's `category`) line, or say why it could not be written (the row's
+    /// key, for its refusal).
+    Run(&'static str, Result<String, String>),
     /// Select every placement of the device.
     Placements(Vec<RepresentationId>),
     /// Run this command line (a connector row's edit).
@@ -907,7 +914,7 @@ impl Inspector {
                         let r = ui.small_button("Reset");
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("ecad.inspector.reset.{}", row.key)));
                         if r.clicked() {
-                            out.push(InspectorAction::Run(row.key, default_cmds::line(row.key, level, target, None)));
+                            out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, None)));
                         }
                     }
                     let badge = ecad_widgets::prim::badge(
@@ -943,9 +950,14 @@ impl Inspector {
                         // A wire's category runs `category` (it may set the potential).
                         let line = match target {
                             Target::Wire(c) if row.key == ecad_model::connectivity::wiring::WIRE_CATEGORY => {
-                                format!("category {}", serde_json::json!({"conductor": c.hex(), "value": id}))
+                                let p = ecad_electrical::wires::commands::nets::CategoryParams {
+                                    conductor: Some(c),
+                                    value: Some(Some(id.clone())),
+                                    ..Default::default()
+                                };
+                                ecad_engine::commands::line::<ecad_electrical::wires::commands::nets::Category>(&p).map_err(|e| e.to_string())
                             }
-                            _ => default_cmds::line(row.key, level, target, Some(&id)),
+                            _ => setdefault_line(row.key, level, target, Some(&id)),
                         };
                         out.push(InspectorAction::Run(row.key, line));
                     }
@@ -961,7 +973,7 @@ impl Inspector {
                     });
                     combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &name));
                     if let Some(w) = pick {
-                        out.push(InspectorAction::Run(row.key, default_cmds::line(row.key, level, target, Some(w))));
+                        out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, Some(w))));
                     }
                 }
                 Some((level, target)) => {
@@ -969,7 +981,7 @@ impl Inspector {
                     let r = ui.add(egui::TextEdit::singleline(buf).desired_width(width.min(240.0)));
                     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, &name));
                     if r.lost_focus() && buf.trim() != row.value.trim_end_matches(" mm") {
-                        out.push(InspectorAction::Run(row.key, default_cmds::line(row.key, level, target, Some(buf.trim()))));
+                        out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, Some(buf.trim()))));
                     }
                 }
                 None => {
@@ -1078,7 +1090,10 @@ impl App {
         match a {
             InspectorAction::Standards(key) => self.open_standards(Some(key)),
             InspectorAction::Run(key, line) => {
-                let r = self.run_line(&line);
+                let r = match line {
+                    Ok(line) => self.run_line(&line),
+                    Err(e) => Some(e),
+                };
                 let i = &mut self.settings.inspector;
                 i.edits.remove(key);
                 match r {

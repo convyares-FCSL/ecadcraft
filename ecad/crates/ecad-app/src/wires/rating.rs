@@ -360,7 +360,17 @@ pub(crate) fn catalogue_ui(
                 let r = if word == ecad_model::StyleCatalogue::RatingTable {
                     t.run_value("ratingtable", json!({"name": name.trim(), "csv": "# rows: kind,method/insulation,…\n"}))
                 } else {
-                    t.run_value("setstyle", json!({"catalogue": word, "new": true, "name": name.trim()}))
+                    let p = ecad_electrical::styles::commands::styles::SetstyleParams {
+                        catalogue: word,
+                        id: None,
+                        name: Some(name.trim().to_string()),
+                        new: Some(true),
+                        copy_of: None,
+                        rename: None,
+                        fields: None,
+                        layer: None,
+                    };
+                    t.call::<ecad_electrical::styles::commands::styles::Setstyle>(p).map(|_| Value::Null).map_err(|e| e.to_string())
                 };
                 msg = r.err();
                 name.clear();

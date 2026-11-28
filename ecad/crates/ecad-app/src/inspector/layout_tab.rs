@@ -4,7 +4,6 @@
 //! under a coil, and Line and colour (folded). For anything else it shows the defaults that apply
 //! to what is selected, folded the same way.
 
-use ecad_electrical::styles::commands::defaults as default_cmds;
 use ecad_model::look::TextKind;
 use ecad_model::registry::Source;
 use ecad_widgets::tokens::{space, ui_type};
@@ -126,7 +125,7 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                         && r.overridden_here()
                         && let Some((level, target)) = r.here
                     {
-                        out.push(InspectorAction::Run(r.key, default_cmds::line(r.key, level, target, None)));
+                        out.push(InspectorAction::Run(r.key, crate::inspector::setdefault_line(r.key, level, target, None)));
                     }
                 }
             }
@@ -248,7 +247,10 @@ impl crate::inspector::Inspector {
                     && resp.clicked()
                     && let Some((level, target)) = s.here
                 {
-                    out.push(InspectorAction::Run(s.key, default_cmds::line(s.key, level, target, Some(ecad_model::naming::words::flag_word(!on)))));
+                    out.push(InspectorAction::Run(
+                        s.key,
+                        crate::inspector::setdefault_line(s.key, level, target, Some(ecad_model::naming::words::flag_word(!on))),
+                    ));
                 }
             }
             // Where: as the symbol places it (grey: read from the drawing).
@@ -290,7 +292,7 @@ impl crate::inspector::Inspector {
                         combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &name));
                         combo.response.on_hover_text(format!("Style: {}", s.value));
                         if let Some(id) = pick {
-                            out.push(InspectorAction::Run(s.key, default_cmds::line(s.key, level, target, Some(&id))));
+                            out.push(InspectorAction::Run(s.key, crate::inspector::setdefault_line(s.key, level, target, Some(&id))));
                         }
                     }
                     None => {
@@ -313,7 +315,7 @@ impl crate::inspector::Inspector {
                     let b = ui.small_button(words);
                     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("ecad.inspector.reset.{}", r.key)));
                     if b.clicked() {
-                        out.push(InspectorAction::Run(r.key, default_cmds::line(r.key, level, target, None)));
+                        out.push(InspectorAction::Run(r.key, crate::inspector::setdefault_line(r.key, level, target, None)));
                     }
                 });
             }

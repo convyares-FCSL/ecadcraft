@@ -5,17 +5,19 @@
 //! for a copy is the engine crate's.
 
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Map, Number, Value, json};
+use serde::{Deserialize, Serialize};
+use serde_json::Number;
 use std::collections::BTreeMap;
 
 use ecad_model::objects::styles::{BasedOn, MAX_STYLES_PER_CATALOGUE, StyleName, is_name};
-use ecad_model::{Document, IdAllocator, ObjectRef, Op, Standard, StandardHeader, StandardId, StyleCatalogue, StyleLayer, StyleRef, Word};
+use ecad_model::{Document, IdAllocator, ObjectRef, Op, StandardHeader, StandardId, StyleCatalogue, StyleLayer, StyleRef, Word};
 
 use crate::commands::input::{Said, Words};
 
-use crate::commands::run::{Access, Cx, Got, Io, JsonGeneric, Outcome, Pages, Read};
+use crate::commands::request::{Reply, Request};
+use crate::commands::run::{Access, Cx, Generic, Got, Io, Outcome, Pages, Read};
 use crate::error::CmdError;
+use crate::styles::commands::text::{RegistryValue, registry_value};
 use crate::styles::{self};
 use ecad_model::registry::data::Registry;
 use ecad_model::registry::styles::{Catalogue, Layer};
@@ -320,7 +322,7 @@ pub(crate) enum StandardChange {
     /// Rename the standard.
     Rename(String),
     /// Take another project's standard (read by the caller) in place of this one's.
-    Copy(Box<Standard>),
+    Copy(Box<ecad_model::Standard>),
     /// Back to IEC; the users of a standard-only style move to the style named per catalogue.
     Remove(BTreeMap<String, String>),
 }
@@ -654,7 +656,7 @@ pub(crate) fn promote_entry(registry: &Registry, key: &str) -> Result<&'static E
 ///
 /// # Errors
 /// The project uses IEC (built in).
-pub(crate) fn needs_standard(doc: &Document) -> Result<&Standard, CmdError> {
+pub(crate) fn needs_standard(doc: &Document) -> Result<&ecad_model::Standard, CmdError> {
     doc.standard().ok_or(CmdError::refused(STANDARD_FIRST))
 }
 
@@ -707,65 +709,118 @@ pub(crate) fn plan_promote_style(doc: &Document, cat: &Catalogue, id: &StyleRef)
     Ok((ops, name))
 }
 
+/// The project's standard as `standard` answers it: IEC (no standard of its own), or its own.
+///
+/// The two shapes keep the keys agents have always read, so they are told apart by their keys, not by a
+/// tag: untagged, `Own` tried first.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum StandardInfo {
+    /// A standard of its own.
+    Own {
+        /// Its name.
+        name: String,
+        /// Its id.
+        id: ecad_model::StandardId,
+        /// The built-in it starts from.
+        based_on: ecad_model::objects::styles::BasedOn,
+        /// Where it came from (reserved for libraries: always null).
+        origin: Option<String>,
+        /// How many default values it sets.
+        values: usize,
+        /// How many styles it has, per catalogue.
+        styles: BTreeMap<String, usize>,
+    },
+    /// IEC, the built-in standard.
+    Iec {
+        /// "IEC".
+        name: String,
+        /// Always null: IEC has no id.
+        id: Option<ecad_model::StandardId>,
+    },
+}
+
 /// The standard as `standard {}` returns it.
-pub(crate) fn standard_json(doc: &Document) -> Value {
+pub(crate) fn standard_info(doc: &Document) -> StandardInfo {
     match &doc.standard() {
-        None => json!({"name": IEC, "id": null}),
-        Some(s) => {
-            let styles: Map<String, Value> = s.styles.iter().map(|(c, m)| (c.to_string(), json!(m.len()))).collect();
-            json!({
-                "name": s.header.name,
-                "id": s.header.id.hex(),
-                "based_on": s.header.based_on,
-                "origin": null,
-                "values": s.values.len(),
-                "styles": styles,
-            })
-        }
+        None => StandardInfo::Iec { name: IEC.to_string(), id: None },
+        Some(s) => StandardInfo::Own {
+            name: s.header.name.to_string(),
+            id: s.header.id,
+            based_on: s.header.based_on,
+            origin: None,
+            values: s.values.len(),
+            styles: s.styles.iter().map(|(c, m)| (c.to_string(), m.len())).collect(),
+        },
     }
 }
 
+/// A style field's value and the level it came from.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct StyleFieldValue {
+    /// Its value.
+    pub value: RegistryValue,
+    /// The level it came from.
+    pub from: String,
+}
+
+/// How many objects use a style.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct StyleUsers {
+    /// The objects that name it.
+    pub explicit: usize,
+    /// The objects that take it by default.
+    pub implicit: usize,
+}
+
+/// One style as `styles` lists it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct StyleRow {
+    /// Its catalogue.
+    pub catalogue: StyleCatalogue,
+    /// Its id (a built-in word or `#<32 hex>`).
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// The layer it lives in (`builtin`, `standard`, `project`).
+    pub layer: String,
+    /// Each field's value, by key.
+    pub fields: BTreeMap<String, StyleFieldValue>,
+    /// Whether the project overrides a standard style of this id.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub overridden: bool,
+    /// How many objects use it, when asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub users: Option<StyleUsers>,
+    /// After `setstyle`: whether anything changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed: Option<bool>,
+}
+
 /// One style as `styles` returns it.
-pub fn style_json(doc: &Document, cat: &Catalogue, row: &ecad_model::registry::styles::Row, users: bool) -> Value {
-    let fields: Map<String, Value> = cat
+pub fn style_row(doc: &Document, cat: &Catalogue, row: &ecad_model::registry::styles::Row, users: bool) -> StyleRow {
+    let fields = cat
         .fields
         .iter()
         .map(|f| {
             let r = ecad_model::registry::styles::field(doc, cat, &row.id, f, None);
-            (f.key.to_string(), json!({"value": value_json(&r), "from": r.from.as_str()}))
+            (f.key.to_string(), StyleFieldValue { value: registry_value(&r), from: r.from.as_str().to_string() })
         })
         .collect();
-    let mut v = json!({
-        "catalogue": cat.catalogue,
-        "id": row.id.text(),
-        "name": row.name,
-        "layer": row.layer.word(),
-        "fields": fields,
-    });
-    if row.overridden {
-        v["overridden"] = json!(true);
-    }
     // A record holds only its catalogue's typed fields; none is unknown.
-    if users {
+    let users = users.then(|| {
         let c = styles::users(doc, cat, &row.id);
-        v["users"] = json!({"explicit": c.explicit, "implicit": c.implicit});
-    }
-    v
-}
-
-pub(crate) fn value_json(r: &ecad_model::registry::Resolved<'_>) -> Value {
-    match r.value {
-        ecad_model::registry::Value::Length(x) | ecad_model::registry::Value::Number(x) => json!(x),
-        ecad_model::registry::Value::Choice(w) => json!(w),
-        ecad_model::registry::Value::Flag(b) => json!(ecad_model::naming::words::flag_word(b)),
-        ecad_model::registry::Value::Text(t) => json!(t),
-        ecad_model::registry::Value::OwnStyle(id) => json!(ecad_model::StyleRef::Own(id).text()),
-        ecad_model::registry::Value::Size(s) => json!(s.to_string()),
-        ecad_model::registry::Value::Colours(c) => json!(c.to_string()),
-        ecad_model::registry::Value::Colour(c) => json!(c.to_string()),
-        ecad_model::registry::Value::Sheet(s) => json!(s.text()),
-        ecad_model::registry::Value::Margins(m) => json!(ecad_model::document::sheet::margins_text(&m)),
-        ecad_model::registry::Value::CoreColours(c) => json!(c.to_string()),
+        StyleUsers { explicit: c.explicit, implicit: c.implicit }
+    });
+    StyleRow {
+        catalogue: cat.catalogue,
+        id: row.id.text(),
+        name: row.name.to_string(),
+        layer: row.layer.word().to_string(),
+        fields,
+        overridden: row.overridden,
+        users,
+        changed: None,
     }
 }
 
@@ -774,112 +829,122 @@ pub(crate) fn value_json(r: &ecad_model::registry::Resolved<'_>) -> Value {
 
 /// Every style, catalogue by catalogue; records of catalogues this build does not know are listed apart. Read
 /// only.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct StylesParams {
     /// Only this catalogue.
-    #[serde(default)]
-    catalogue: Option<StyleCatalogue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalogue: Option<StyleCatalogue>,
     /// Also count each style's users.
-    #[serde(default)]
-    users: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub users: Option<bool>,
 }
 
 /// The project's standard. No fields reads it; otherwise the first given of these is done, in one transaction:
 /// `new` makes one, `name` renames it, `from` copies the standard of a .ecad file, `remove` goes back to IEC
 /// (`replace_with` moves the users of standard-only styles).
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct StandardParams {
     /// Make a standard with this name, based on IEC.
-    #[serde(default)]
-    new: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new: Option<String>,
     /// Rename the standard.
-    #[serde(default)]
-    name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Copy the standard of this .ecad file (opened read-only).
-    #[serde(default)]
-    from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
     /// Back to IEC.
-    #[serde(default)]
-    remove: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove: Option<bool>,
     /// Back to IEC: the style each catalogue's users of a standard-only style move to,
     /// {catalogue: style}.
-    #[serde(default)]
-    replace_with: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replace_with: Option<BTreeMap<String, String>>,
 }
 
 /// A new style (`new: true`), or a style's fields and name, by `id` or `name`. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetstyleParams {
     /// The catalogue.
-    catalogue: StyleCatalogue,
+    pub catalogue: StyleCatalogue,
     /// The style's ID (a built-in word or `#<32 hex>`).
-    #[serde(default)]
-    id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     /// The style's name (with `new`: the new style's).
-    #[serde(default)]
-    name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Make a new style called `name`.
-    #[serde(default)]
-    new: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new: Option<bool>,
     /// The style a new one copies (default: the catalogue's first built-in).
-    #[serde(default)]
-    copy_of: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_of: Option<String>,
     /// A new name.
-    #[serde(default)]
-    rename: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rename: Option<String>,
     /// The fields to set: {key: value | null} (null: back to the inherited value).
-    #[serde(default)]
-    fields: Option<BTreeMap<String, Option<FieldParam>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fields: Option<BTreeMap<String, Option<FieldParam>>>,
     /// Project (default) or standard.
-    #[serde(default)]
-    layer: Option<Said<StyleLayer>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<Said<StyleLayer>>,
 }
 
 /// Deletes an own style, by `id` or `name`; its users move to `replace_with`.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeletestyleParams {
     /// The catalogue.
-    catalogue: StyleCatalogue,
+    pub catalogue: StyleCatalogue,
     /// The style's ID.
-    #[serde(default)]
-    id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     /// The style's name.
-    #[serde(default)]
-    name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// The style its users move to (its ID or name).
-    #[serde(default)]
-    replace_with: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replace_with: Option<String>,
 }
 
 /// Moves a project-only style (`{catalogue, id | name}`), or the project's own value of a default (`{key}`), to
 /// the standard.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PromoteParams {
     /// A default's key: its project value moves to the standard.
-    #[serde(default)]
-    key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     /// The style's catalogue.
-    #[serde(default)]
-    catalogue: Option<StyleCatalogue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalogue: Option<StyleCatalogue>,
     /// The style's ID.
-    #[serde(default)]
-    id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     /// The style's name.
-    #[serde(default)]
-    name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 /// A style field's value as typed: text or a number.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum FieldParam {
     Text(String),
     Number(Number),
+}
+
+impl FieldParam {
+    /// A field as typed in a box: a number when it reads as one, else its text.
+    pub fn of_text(text: &str) -> FieldParam {
+        match text.trim().parse::<f64>().ok().and_then(Number::from_f64) {
+            Some(n) => FieldParam::Number(n),
+            None => FieldParam::Text(text.to_string()),
+        }
+    }
 }
 
 /// The field inputs of `fields` (null clears a field).
@@ -892,42 +957,88 @@ pub fn field_inputs(fields: Option<BTreeMap<String, Option<FieldParam>>>) -> Vec
     fields.into_iter().flatten().map(|(k, v)| (k, input(v))).collect()
 }
 
-impl JsonGeneric for StylesParams {
+/// What `styles` answers: every style.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct StylesReply {
+    /// The styles, catalogue by catalogue.
+    pub styles: Vec<StyleRow>,
+}
+
+impl Reply for StylesReply {}
+
+/// `styles`: every style.
+pub enum Styles {}
+impl Request for Styles {
     const ID: &'static str = "styles";
+    type Params = StylesParams;
+    type Reply = StylesReply;
+}
+
+impl Generic for Styles {
     const TITLE: &'static str = "Styles";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
 
-    fn check(&self, registry: &Registry) -> Result<(), CmdError> {
-        self.catalogue.map(|c| catalogue(registry, c)).transpose().map(|_| ())
+    fn check(p: &StylesParams, registry: &Registry) -> Result<(), CmdError> {
+        p.catalogue.map(|c| catalogue(registry, c)).transpose().map(|_| ())
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let only = self.catalogue.map(|c| catalogue(cx.registry, c)).transpose()?;
-        let users = self.users.unwrap_or(false);
+    fn run(p: StylesParams, cx: &mut Cx<'_>) -> Result<Outcome<StylesReply>, CmdError> {
+        let only = p.catalogue.map(|c| catalogue(cx.registry, c)).transpose()?;
+        let users = p.users.unwrap_or(false);
         let doc = cx.doc;
-        let mut out = Vec::new();
+        let mut styles = Vec::new();
         for cat in cx.registry.catalogues().filter(|c| only.is_none_or(|o| o.catalogue == c.catalogue)) {
             for row in ecad_model::registry::styles::rows(doc, cat) {
-                out.push(style_json(doc, cat, &row, users));
+                styles.push(style_row(doc, cat, &row, users));
             }
         }
-        Ok(Outcome::answer(json!({"styles": out})))
+        Ok(Outcome::answer(StylesReply { styles }))
     }
 }
 
-impl JsonGeneric for StandardParams {
+/// What `standard` answers: the standard when it only reads, else whether it changed with the standard
+/// after.
+///
+/// The two shapes keep the keys agents have always read: untagged, `Changed` tried first.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum StandardReply {
+    /// A change was asked for.
+    Changed {
+        /// Whether anything changed.
+        changed: bool,
+        /// What was done, in words (absent when nothing changed).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+        /// The standard after.
+        standard: StandardInfo,
+    },
+    /// Only read.
+    Read(StandardInfo),
+}
+
+impl Reply for StandardReply {}
+
+/// `standard`: the project's standard.
+pub enum Standard {}
+impl Request for Standard {
     const ID: &'static str = "standard";
+    type Params = StandardParams;
+    type Reply = StandardReply;
+}
+
+impl Generic for Standard {
     const TITLE: &'static str = "Standard";
     const PAGES: Pages = Pages::ReadAnywhere;
     const IO: Io = Io { reads: &[("from", Read::Standard)], writes: &[] };
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        if self.new.is_none() && self.name.is_none() && self.from.is_none() && self.remove.is_none() {
-            return Ok(Outcome::answer(standard_json(cx.doc)));
+    fn run(p: StandardParams, cx: &mut Cx<'_>) -> Result<Outcome<StandardReply>, CmdError> {
+        if p.new.is_none() && p.name.is_none() && p.from.is_none() && p.remove.is_none() {
+            return Ok(Outcome::answer(StandardReply::Read(standard_info(cx.doc))));
         }
         // The engine read the other project before this one was taken; that file is never changed.
-        let from = match self.from {
+        let from = match p.from {
             None => None,
             Some(_) => match cx.read.get("from") {
                 Some(Ok(Got::Standard(s))) => Some(s.clone()),
@@ -935,38 +1046,51 @@ impl JsonGeneric for StandardParams {
                 Some(Ok(Got::Bytes(_))) | None => return Err(CmdError::refused("`from` could not be read")),
             },
         };
-        let change = match (self.new, self.name, from) {
+        let change = match (p.new, p.name, from) {
             (Some(n), _, _) => StandardChange::New(n),
             (None, Some(n), _) => StandardChange::Rename(n),
             (None, None, Some(src)) => StandardChange::Copy(src),
-            (None, None, None) => StandardChange::Remove(self.replace_with.unwrap_or_default()),
+            (None, None, None) => StandardChange::Remove(p.replace_with.unwrap_or_default()),
         };
         let Some(plan) = plan_standard(cx.doc, cx.registry, cx.ids, change)? else {
-            return Ok(Outcome::answer(json!({"changed": false, "standard": standard_json(cx.doc)})));
+            return Ok(Outcome::answer(StandardReply::Changed { changed: false, message: None, standard: standard_info(cx.doc) }));
         };
         let message = plan.message;
-        Ok(Outcome::edit_then(plan.label, plan.ops, move |doc| json!({"changed": true, "message": message, "standard": standard_json(doc)})))
+        Ok(Outcome::edit_then(plan.label, plan.ops, move |doc| StandardReply::Changed {
+            changed: true,
+            message: Some(message),
+            standard: standard_info(doc),
+        }))
     }
 }
 
-impl JsonGeneric for SetstyleParams {
+/// `setstyle`: a new style, or a style's fields and name.
+pub enum Setstyle {}
+impl Request for Setstyle {
     const ID: &'static str = "setstyle";
+    type Params = SetstyleParams;
+    type Reply = StyleRow;
+}
+
+impl Reply for StyleRow {}
+
+impl Generic for Setstyle {
     const TITLE: &'static str = "Set Style";
 
-    fn check(&self, registry: &Registry) -> Result<(), CmdError> {
-        catalogue(registry, self.catalogue).map(|_| ())
+    fn check(p: &SetstyleParams, registry: &Registry) -> Result<(), CmdError> {
+        catalogue(registry, p.catalogue).map(|_| ())
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let cat = catalogue(cx.registry, self.catalogue)?;
+    fn run(p: SetstyleParams, cx: &mut Cx<'_>) -> Result<Outcome<StyleRow>, CmdError> {
+        let cat = catalogue(cx.registry, p.catalogue)?;
         let edit = StyleEdit {
-            new: self.new == Some(true),
-            id: self.id,
-            name: self.name,
-            copy_of: self.copy_of,
-            rename: self.rename,
-            fields: field_inputs(self.fields),
-            layer: self.layer.map(|l| l.0),
+            new: p.new == Some(true),
+            id: p.id,
+            name: p.name,
+            copy_of: p.copy_of,
+            rename: p.rename,
+            fields: field_inputs(p.fields),
+            layer: p.layer.map(|l| l.0),
         };
         let plan = plan_style(cx.doc, cx.ids, cat, edit)?;
         let changed = !plan.ops.is_empty();
@@ -978,46 +1102,101 @@ impl JsonGeneric for SetstyleParams {
                 layer: Layer::Project,
                 overridden: false,
             });
-            let mut v = style_json(doc, cat, &row, false);
-            v["changed"] = json!(changed);
-            v
+            StyleRow { changed: Some(changed), ..style_row(doc, cat, &row, false) }
         }))
     }
 }
 
-impl JsonGeneric for DeletestyleParams {
+/// What `deletestyle` answers: the style deleted and how many users moved.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct DeletestyleReply {
+    /// Always true.
+    pub changed: bool,
+    /// The style's id.
+    pub deleted: String,
+    /// How many users moved to the replacement.
+    pub moved: usize,
+    /// What was done, in words.
+    pub message: String,
+}
+
+impl Reply for DeletestyleReply {}
+
+/// `deletestyle`: an own style deleted.
+pub enum Deletestyle {}
+impl Request for Deletestyle {
     const ID: &'static str = "deletestyle";
+    type Params = DeletestyleParams;
+    type Reply = DeletestyleReply;
+}
+
+impl Generic for Deletestyle {
     const TITLE: &'static str = "Delete Style";
 
-    fn check(&self, registry: &Registry) -> Result<(), CmdError> {
-        catalogue(registry, self.catalogue).map(|_| ())
+    fn check(p: &DeletestyleParams, registry: &Registry) -> Result<(), CmdError> {
+        catalogue(registry, p.catalogue).map(|_| ())
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let cat = catalogue(cx.registry, self.catalogue)?;
+    fn run(p: DeletestyleParams, cx: &mut Cx<'_>) -> Result<Outcome<DeletestyleReply>, CmdError> {
+        let cat = catalogue(cx.registry, p.catalogue)?;
         let doc = cx.doc;
-        let id = target(doc, cat, self.id.as_deref(), self.name.as_deref())?;
-        let plan = plan_delete(doc, cat, id, self.replace_with.as_deref())?;
+        let id = target(doc, cat, p.id.as_deref(), p.name.as_deref())?;
+        let plan = plan_delete(doc, cat, id, p.replace_with.as_deref())?;
         let label = format!("Delete {} {}", cat.one.to_lowercase(), plan.name);
-        let answer = json!({"changed": true, "deleted": plan.id.text(), "moved": plan.moved, "message": format!("Deleted {}.", plan.name)});
+        let answer = DeletestyleReply { changed: true, deleted: plan.id.text(), moved: plan.moved, message: format!("Deleted {}.", plan.name) };
         Ok(Outcome::edit(label, plan.ops, answer))
     }
 }
 
-impl JsonGeneric for PromoteParams {
+/// What `promote` answers: the default's key and value, or the style moved.
+///
+/// The two shapes keep the keys agents have always read: untagged, told apart by `key` or `id`.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum PromoteReply {
+    /// A default's project value moved to the standard.
+    Default {
+        /// Always true.
+        changed: bool,
+        /// The default's key.
+        key: String,
+        /// The value now in the standard.
+        value: String,
+    },
+    /// A project-only style moved to the standard.
+    Style {
+        /// Always true.
+        changed: bool,
+        /// The style's id.
+        id: String,
+        /// What was done, in words.
+        message: String,
+    },
+}
+
+impl Reply for PromoteReply {}
+
+/// `promote`: a project-only style, or a default's project value, moved to the standard.
+pub enum Promote {}
+impl Request for Promote {
     const ID: &'static str = "promote";
+    type Params = PromoteParams;
+    type Reply = PromoteReply;
+}
+
+impl Generic for Promote {
     const TITLE: &'static str = "Promote to Standard";
 
-    fn check(&self, registry: &Registry) -> Result<(), CmdError> {
-        match self.key.as_deref().map(str::trim) {
+    fn check(p: &PromoteParams, registry: &Registry) -> Result<(), CmdError> {
+        match p.key.as_deref().map(str::trim) {
             Some(key) => promote_entry(registry, key).map(|_| ()),
-            None => required_catalogue(registry, self.catalogue).map(|_| ()),
+            None => required_catalogue(registry, p.catalogue).map(|_| ()),
         }
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
+    fn run(p: PromoteParams, cx: &mut Cx<'_>) -> Result<Outcome<PromoteReply>, CmdError> {
         let doc = cx.doc;
-        if let Some(key) = self.key.as_deref().map(str::trim) {
+        if let Some(key) = p.key.as_deref().map(str::trim) {
             let entry = promote_entry(cx.registry, key)?;
             needs_standard(doc)?;
             if !entry.allows(ecad_model::registry::Level::Standard) {
@@ -1031,13 +1210,25 @@ impl JsonGeneric for PromoteParams {
                 crate::styles::commands::defaults::Target::Project,
                 None,
             )?);
-            return Ok(Outcome::edit(format!("Promote {}", entry.label), ops, json!({"changed": true, "key": entry.key, "value": text})));
+            let answer = PromoteReply::Default { changed: true, key: entry.key.to_string(), value: text };
+            return Ok(Outcome::edit(format!("Promote {}", entry.label), ops, answer));
         }
-        let cat = required_catalogue(cx.registry, self.catalogue)?;
+        let cat = required_catalogue(cx.registry, p.catalogue)?;
         needs_standard(doc)?;
-        let id = target(doc, cat, self.id.as_deref(), self.name.as_deref())?;
+        let id = target(doc, cat, p.id.as_deref(), p.name.as_deref())?;
         let (ops, name) = plan_promote_style(doc, cat, &id)?;
-        let answer = json!({"changed": true, "id": id.text(), "message": format!("{name} is in the standard now.")});
+        let answer = PromoteReply::Style { changed: true, id: id.text(), message: format!("{name} is in the standard now.") };
         Ok(Outcome::edit(format!("Promote {name}"), ops, answer))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_field_is_a_number_when_its_text_is_one() {
+        assert_eq!(serde_json::to_value(FieldParam::of_text("1.5")).unwrap(), serde_json::json!(1.5));
+        assert_eq!(serde_json::to_value(FieldParam::of_text("H07")).unwrap(), serde_json::json!("H07"));
     }
 }

@@ -16,13 +16,14 @@ use std::collections::BTreeMap;
 
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
 use ecad_electrical::pages::front::Block;
+use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
 use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams, Openpage, OpenpageParams};
 use ecad_model::GenKind;
 use ecad_model::PageId;
+use ecad_model::registry::Level;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui;
-use serde_json::json;
 
 use crate::inspector::widgets;
 use crate::shell::app::App;
@@ -377,9 +378,10 @@ fn act(t: &mut App, v: &PageView, d: Do) {
             }
             r
         }
-        Do::Block(b, on) => t
-            .run_value("setdefault", json!({"key": b.entry().key, "level": "project", "value": ecad_model::naming::words::flag_word(on)}))
-            .map(|_| ()),
+        Do::Block(b, on) => {
+            let p = default_cmds::call(b.entry().key, Level::Project, Target::Project, Some(ecad_model::naming::words::flag_word(on)));
+            t.call::<default_cmds::Setdefault>(p).map(|_| ()).map_err(|e| e.to_string())
+        }
         Do::Notes(text) => {
             let value = (!text.trim().is_empty()).then_some(text);
             let p = ProjectpropsParams {
