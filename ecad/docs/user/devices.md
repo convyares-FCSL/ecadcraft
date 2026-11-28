@@ -25,7 +25,9 @@ Typed, in the command window:
 `place {"symbol":"coil","at":[0,0]}` makes a new device;
 `place {"symbol":"no","at":[40,0],"device":"<the device's id>"}` adds a contact to it;
 `place {"symbol":"coil","at":[0,0],"tag":"-K05"}` names the new device, or adds the symbol to the
-device that already has that tag. `"rotation"` (degrees) and `"mirror"` turn it.
+device that already has that tag. `"rotation"` (degrees) and `"mirror"` turn it. The answer says
+what was placed in `placed` (`symbol`, `continuation`, `level`, `channel`, `half`, `project_symbol`
+or `definition`), with the device, its tag and its connection points.
 
 ## Symbols of one device
 

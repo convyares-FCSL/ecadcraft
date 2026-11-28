@@ -19,10 +19,9 @@ use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::{ConnectionPointId, DeviceId, Op, PageId, Placement, Pt, RouteId, Style, WireId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 
 use crate::commands::input::{Command, Typed};
-use crate::commands::{err, in_project, on_project, plain_style};
+use crate::commands::{in_project, plain_style};
 use ecad_electrical::terminal_strips::connection_point_words;
 use ecad_electrical::terminal_strips::terminal_blocks as tt;
 
@@ -61,14 +60,14 @@ pub fn plan_fence_in(
 pub(crate) fn place_level(
     s: &mut Session, params: &crate::devices::commands::PlaceParams, starter: &'static ecad_electrical::symbols::Starter, at: Pt, degrees: Degrees,
     mirror: bool,
-) -> cadcraft_engine::Result<Value> {
-    let (ty, level) = tt::of_starter(starter.key).ok_or_else(|| err("That symbol is not a terminal level."))?;
+) -> Result<ecad_electrical::devices::commands::place::PlacedLevel, CmdError> {
+    let (ty, level) = tt::of_starter(starter.key).ok_or_else(|| CmdError::refused("That symbol is not a terminal level."))?;
     let device = params.device_id()?;
     let tag = params.tag.clone();
     let position = params.position.clone();
-    ecad_electrical::devices::commands::place::one_of(device.is_some(), tag.is_some(), "strip").map_err(|e| err(e.to_string()))?;
+    ecad_electrical::devices::commands::place::one_of(device.is_some(), tag.is_some(), "strip")?;
     let modes = params.modes()?;
-    let v = on_project(s, |p, pg, page| {
+    let placed = in_project(s, |p, pg, page| {
         let style = plain_style(p);
         let doc = p.ledger.document();
         let (strip, new_tag) = ecad_electrical::devices::commands::place::strip_target(doc, device, tag.as_deref())?;
@@ -128,25 +127,31 @@ pub(crate) fn place_level(
             },
             (None, _) => format!("Placed {name} ({what})."),
         };
-        let mut v = json!({
-            "component": c.hex(),
-            "symbol": starter.key,
-            "tag": tag_text,
-            "position": position,
-            "joined": strip.is_some(),
-            "connection_points": shown.iter().map(|(k, t, _)| json!({"key": k, "label": ecad_electrical::terminal_strips::terminal_blocks::connection_point_name(doc, *t), "connection_point": t.hex()})).collect::<Vec<_>>(),
-            "message": message,
-        });
-        if let Some(l) = &land {
-            v["split"] = json!({"route": l.route.hex(), "new": l.new.hex()});
-        }
-        crate::symbols::draw::finish_place(p, pg, c, strip.is_some(), &proposed, &mut v);
-        Ok(v)
+        let connection_points = shown
+            .iter()
+            .map(|(k, t, _)| ecad_electrical::devices::commands::place::PlacedPoint {
+                key: Some(k.clone()),
+                label: Some(ecad_electrical::terminal_strips::terminal_blocks::connection_point_name(doc, *t)),
+                connection_point: *t,
+            })
+            .collect();
+        let split = land.as_ref().map(|l| ecad_electrical::devices::commands::place::Split { route: l.route, new: l.new });
+        let joined = strip.is_some();
+        let proposed = crate::symbols::draw::finish_place(p, pg, c, joined, &proposed);
+        Ok(ecad_electrical::devices::commands::place::PlacedLevel {
+            component: c,
+            symbol: starter.key.to_string(),
+            tag: tag_text,
+            position,
+            joined,
+            connection_points,
+            split,
+            message,
+            proposed,
+        })
     })?;
-    if let Some(m) = v.get("message").and_then(Value::as_str) {
-        s.echo(m.to_string());
-    }
-    Ok(v)
+    s.echo(placed.message.clone());
+    Ok(placed)
 }
 
 // ---------------------------------------------------------------- Draw Bridge

@@ -363,3 +363,60 @@ fn drawn(c: &mut Client) -> Vec<String> {
     let r = c.exec("entities", json!({"type": "line"}));
     r["entities"].as_array().into_iter().flatten().filter_map(|e| e["handle"].as_str().map(str::to_string)).collect()
 }
+
+/// `place` answers each of its forms as its part of `PlaceReply`, named in `placed`.
+#[test]
+fn place_answers_each_form_as_its_type() {
+    use ecad_electrical::devices::commands::place::PlaceReply;
+    use serde_json::Value;
+    fn read(v: Value) -> PlaceReply {
+        serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
+    }
+    let mut c = Client::new(EcadMcp::in_memory("typed-place", 89, Options { write: true, agent: None }).unwrap());
+    let d = c.ok("describe_command", json!({"id": "place"}));
+    assert!(d["params"].is_object() && d["reply"].is_object(), "{d}");
+    let coil = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}));
+    assert_eq!(coil["placed"], "symbol", "{coil}");
+    let k = match read(coil) {
+        PlaceReply::Symbol(x) => {
+            assert!(!x.joined && x.tag == "-K01" && x.connection_points.len() == 2 && x.pages == vec![1], "{x:?}");
+            x.component
+        }
+        other => panic!("{other:?}"),
+    };
+    match read(c.exec("place", json!({"symbol": "no", "at": [90, 50], "device": k.hex()}))) {
+        PlaceReply::Symbol(x) => assert!(x.joined && x.component == k, "{x:?}"),
+        other => panic!("{other:?}"),
+    }
+    match read(c.exec("place", json!({"symbol": "continuation", "at": [0, 100], "name": "24V"}))) {
+        PlaceReply::Continuation(x) => assert_eq!(x.name.as_deref(), Some("24V")),
+        other => panic!("{other:?}"),
+    }
+    match read(c.exec("place", json!({"symbol": "term2", "at": [0, 150], "tag": "X1"}))) {
+        PlaceReply::Level(x) => assert!(x.tag == "-X01" && x.position == "1" && !x.message.is_empty(), "{x:?}"),
+        other => panic!("{other:?}"),
+    }
+    let card = c.exec("place", json!({"symbol": "plcdi", "at": [100, 300]}));
+    let card = card["component"].as_str().unwrap().to_string();
+    match read(c.exec("place", json!({"symbol": "chdi", "at": [200, 200], "device": card}))) {
+        PlaceReply::Channel(x) => assert!(x.joined && x.component.hex() == card && !x.connection_points.is_empty(), "{x:?}"),
+        other => panic!("{other:?}"),
+    }
+    match read(c.exec("place", json!({"symbol": "socket4", "at": [300, 50]}))) {
+        PlaceReply::Half(x) => assert!(!x.joined && x.connection_points.len() == 4 && x.split.is_empty(), "{x:?}"),
+        other => panic!("{other:?}"),
+    }
+    c.exec(
+        "symbolnew",
+        json!({"name": "Sensor", "key": "s1", "graphics": [{"kind": "line", "a": [-5, 0], "b": [5, 0]}],
+            "points": [{"key": "1", "at": [-5, 0]}], "slots": [{"text": "tag", "at": [0, 4]}], "defaults": {"prefix": "B"}}),
+    );
+    match read(c.exec("place", json!({"symbol": "s1", "at": [200, 100], "tag": "B07"}))) {
+        PlaceReply::ProjectSymbol(x) => assert!(x.tag == "-B07" && x.connection_points.len() == 1, "{x:?}"),
+        other => panic!("{other:?}"),
+    }
+    match read(c.exec("place", json!({"at": [400, 100]}))) {
+        PlaceReply::Definition(x) => assert_eq!(x.connection_points.len(), 2),
+        other => panic!("{other:?}"),
+    }
+}

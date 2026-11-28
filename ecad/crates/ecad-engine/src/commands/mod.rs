@@ -193,7 +193,7 @@ fn base_specs() -> Vec<CommandSpec> {
             .interactive(crate::references::interact::cables::cablegoto)
             .noundo(),
         CommandSpec::new("cableadd", "Add to Cable", crate::commands::input::typed::<crate::cables::commands::Cableadd>).noundo(),
-        CommandSpec::new("place", "Place Symbol", crate::commands::input::run_json::<crate::devices::commands::PlaceParams>)
+        CommandSpec::new("place", "Place Symbol", crate::commands::input::typed::<crate::devices::commands::Place>)
             .interactive(crate::devices::interact::place)
             .noundo(),
         CommandSpec::new("newpage", "New Page", crate::commands::input::run_json::<crate::pages::commands::pages::NewpageParams>).noundo(),

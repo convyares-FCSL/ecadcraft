@@ -9,14 +9,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, Serializer};
 
 use crate::commands::input::Command;
-use crate::commands::{err, in_project, on_project, plain_style};
+use crate::commands::{in_project, plain_style};
 use ecad_electrical::commands::input::{Point, Said, TextOrNumber};
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::plc::channels::*;
 use ecad_electrical::plc::rack::{IoType, channel_count};
 use ecad_electrical::symbols::Starter;
 use ecad_model::{DeviceId, Placement, Pt};
-use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 /// `place {symbol: <channel symbol>, at, rotation?, mirror?, device?, tag?, channel?}`:
@@ -24,17 +23,17 @@ use std::collections::BTreeSet;
 /// the channel numbered `channel`; on a wire its first point lands there. One transaction.
 pub(crate) fn place_channel(
     s: &mut Session, params: &crate::devices::commands::PlaceParams, starter: &'static Starter, at: Pt, degrees: Degrees, mirror: bool,
-) -> cadcraft_engine::Result<Value> {
-    let t = cell_type(starter).ok_or_else(|| err("That symbol is not a PLC channel."))?;
+) -> Result<ecad_electrical::devices::commands::place::PlacedChannel, CmdError> {
+    let t = cell_type(starter).ok_or_else(|| CmdError::refused("That symbol is not a PLC channel."))?;
     let device = params.device_id()?;
     let tag = params.tag.clone();
     let named = match &params.channel {
         None => None,
-        Some(v) => Some(rules::channel_number(&v.text()).map_err(|e| err(e.to_string()))?),
+        Some(v) => Some(rules::channel_number(&v.text())?),
     };
-    ecad_electrical::devices::commands::place::one_of(device.is_some(), tag.is_some(), "card").map_err(|e| err(e.to_string()))?;
+    ecad_electrical::devices::commands::place::one_of(device.is_some(), tag.is_some(), "card")?;
     let modes = params.modes()?;
-    let v = on_project(s, |p, pg, page| {
+    let placed = in_project(s, |p, pg, page| {
         let style = plain_style(p);
         let doc = p.ledger.document();
         let (card, new_tag) = ecad_electrical::devices::commands::place::card_target(doc, device, tag.as_deref())?;
@@ -105,25 +104,33 @@ pub(crate) fn place_channel(
             .map(|w| format!(" on wire {}", ecad_electrical::cables::slash::wire_name(doc, w)))
             .unwrap_or_default();
         let message = format!("Placed {card_tag} channel {} ({}){on}.", j.index + first, pins_words(&pins));
-        let mut v = json!({
-            "component": card.hex(),
-            "tag": card_tag,
-            "joined": !new,
-            "channel": j.index + first,
-            "index": j.index,
-            "representation": cell.representation.hex(),
-            "item": cell.item.hex(),
-            "symbol": starter.key,
-            "connection_points": cell.connection_points.iter().map(|(r, t, pin, _)| json!({"role": r, "label": pin, "key": key(j.index, *r), "connection_point": t.hex()})).collect::<Vec<_>>(),
-            "message": message,
-        });
-        crate::symbols::draw::finish_place(p, pg, card, !new, &proposed, &mut v);
-        Ok(v)
+        let connection_points = cell
+            .connection_points
+            .iter()
+            .map(|(r, t, pin, _)| ecad_electrical::devices::commands::place::ChannelPoint {
+                role: *r,
+                label: pin.clone(),
+                key: key(j.index, *r),
+                connection_point: *t,
+            })
+            .collect();
+        let proposed = crate::symbols::draw::finish_place(p, pg, card, !new, &proposed);
+        Ok(ecad_electrical::devices::commands::place::PlacedChannel {
+            component: card,
+            tag: card_tag,
+            joined: !new,
+            channel: j.index + first,
+            index: j.index,
+            representation: cell.representation,
+            item: cell.item,
+            symbol: starter.key.to_string(),
+            connection_points,
+            message,
+            proposed,
+        })
     })?;
-    if let Some(m) = v.get("message").and_then(Value::as_str) {
-        s.echo(m.to_string());
-    }
-    Ok(v)
+    s.echo(placed.message.clone());
+    Ok(placed)
 }
 
 /// Draws PLC channel cells, in one transaction: one cell on each wire the line from `from` to `to` crosses, in
