@@ -56,3 +56,29 @@ fn rating_and_ratingtable_are_one_agent_transaction_and_refused_with_writes_off(
     assert_eq!(r["total"], json!(1), "{r}");
     assert_eq!(c.log(), log, "nothing recorded with writes off");
 }
+
+#[test]
+fn the_rating_replies_read_as_their_types() {
+    use crate::common::{as_reply, writer};
+    use ecad_electrical::circuits::commands::{RatingReply, RatingSubject, RatingsReply, RatingtableReply};
+    let mut c = writer(57);
+    let w = c.wire_pp(json!({"points": [[0, 0], [60, 0]]}));
+    let conductor = w["conductor"].as_str().unwrap().to_string();
+    let r: RatingReply = as_reply(c.exec("rating", json!({"wire": conductor, "basis": "manual", "manual": "10 A", "bundling": "0.8"})));
+    let RatingReply::Rated { changed: true, ratings } = &r else { panic!("{r:?}") };
+    assert!(matches!(ratings[0].subject, RatingSubject::Wire { .. }) && ratings[0].iz == Some(10.0), "{r:?}");
+    let t: RatingtableReply = as_reply(c.exec("ratingtable", json!({"name": "Test (synthetic)", "source": "made up", "csv": SYNTHETIC})));
+    assert!(matches!(t, RatingtableReply::Written { rows: 2, changed: true, .. }), "{t:?}");
+    let all: RatingsReply = as_reply(c.exec("ratings", json!({})));
+    assert_eq!((all.total, all.next), (1, None));
+    c.exec("locationbox", json!({"location": "+CP1", "corners": [[-20, -20], [100, 40]]}));
+    let l: RatingReply = as_reply(c.exec("rating", json!({"location": "+CP1", "temperature": 35})));
+    assert!(matches!(&l, RatingReply::Location { boxes: 1, temperature: Some(_), .. }), "{l:?}");
+    let l: RatingReply = as_reply(c.exec("rating", json!({"location": "+CP1", "temperature": null})));
+    assert!(matches!(&l, RatingReply::Location { temperature: None, .. }), "{l:?}");
+}
+
+#[test]
+fn describe_command_shows_the_rating_commands() {
+    crate::common::assert_described(&["rating", "ratingtable", "ratings"]);
+}

@@ -8,7 +8,8 @@ use ecad_model::{Document, Op};
 use crate::circuits::RatedSubject;
 
 /// Where a load came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum LoadFrom {
     Typed,
     Power,

@@ -6,14 +6,17 @@
 //! **Update map.** Nothing of its own: it shows the result the view holds this frame.
 
 use ecad_electrical::circuits::circuit::Rating;
+use ecad_electrical::circuits::commands::{RatingParams, RatingtableParams};
 use ecad_electrical::circuits::{self, RatedSubject};
+use ecad_electrical::commands::input::{Said, TextOrNumber};
 use ecad_electrical::devices::ratings::dataset;
+use ecad_electrical::styles::commands::defaults::{Setdefault, SetdefaultParams};
 use ecad_model::Word;
 use ecad_model::objects::wire::Basis;
+use ecad_model::registry::Level;
 use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::{line, space, ui_type};
 use eframe::egui::{self, Stroke, pos2, vec2};
-use serde_json::{Value, json};
 
 /// Element names.
 pub(crate) const SECTION: &str = "ecad.project.detail.rating";
@@ -44,11 +47,18 @@ fn row(label: &'static str, value: impl Into<String>, note: impl Into<String>) -
     Row { label, value: value.into(), note: note.into(), tone: None, tip: String::new(), edit: None, strong: false, loc: None }
 }
 
-fn subject_key(s: RatedSubject) -> (&'static str, String) {
-    match s {
-        RatedSubject::Wire(c) => ("wire", c.hex()),
-        RatedSubject::Cable(k) => ("cable", k.hex()),
-    }
+/// A write the Rating section asks for.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum RatingWrite {
+    /// A `rating` call.
+    Rating(RatingParams),
+    /// The project's panel temperature, when the wire has no location.
+    Default(SetdefaultParams),
+}
+
+/// A typed value as a rating key's value: text, or null when cleared.
+fn value_of(t: &str, clear: bool) -> Option<TextOrNumber> {
+    (!clear).then(|| TextOrNumber::Text(t.to_string()))
 }
 
 fn factor<'a>(r: &'a Rating, name: &str) -> Option<&'a circuits::circuit::Factor> {
@@ -193,11 +203,11 @@ fn after(r: &Rating) -> Vec<Row> {
 const BASIS_WORDS: [&str; 3] = ["Datasheet", "Table", "Manual"];
 
 /// Draw the section's body. Returns the `rating` calls asked for.
-pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<(&'static str, Value)> {
+pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
     let s = ecad_widgets::SHELL;
     let r = &p.rating;
     let cable = matches!(r.subject, RatedSubject::Cable(_));
-    let (what, id) = subject_key(r.subject);
+    let id = r.subject;
     let mut out = Vec::new();
     // Basis.
     let mut basis = match r.basis {
@@ -217,7 +227,9 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<(&'static str, Value)> {
     });
     if basis != was {
         let word = [Basis::Datasheet, Basis::Table, Basis::Manual].get(basis).map_or("datasheet", |b| b.word());
-        out.push(("rating", json!({what: id, "basis": word})));
+        let mut call = RatingParams::of(id);
+        call.basis = Some(Some(TextOrNumber::Text(word.to_string())));
+        out.push(RatingWrite::Rating(call));
     }
     // Method (cables).
     if cable && r.basis == Basis::Table {
@@ -232,7 +244,9 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<(&'static str, Value)> {
                 .changed()
                 && let Some(m) = p.methods.get(chosen).filter(|m| **m != current)
             {
-                out.push(("rating", json!({what: id, "method": m})));
+                let mut call = RatingParams::of(id);
+                call.method = Some(Some(TextOrNumber::Text(m.to_string())));
+                out.push(RatingWrite::Rating(call));
             }
         });
     }
@@ -248,16 +262,16 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<(&'static str, Value)> {
         ui.add(egui::Label::new(egui::RichText::new(msg).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_3))).wrap());
     }
     for x in &body {
-        if let Some(call) = value_row(ui, x, &id, what, p.writable) {
+        if let Some(call) = value_row(ui, x, id, p.writable) {
             out.push(call);
         }
     }
     // A rule, then what it carries against its device.
     let (rr, _) = ui.allocate_exact_size(vec2(ui.available_width(), space::S), egui::Sense::hover());
     ui.painter().hline(rr.x_range(), rr.center().y, Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
-    let _ = value_row(ui, &carries(r), &id, what, p.writable);
+    let _ = value_row(ui, &carries(r), id, p.writable);
     for x in after(r) {
-        if let Some(call) = value_row(ui, &x, &id, what, p.writable) {
+        if let Some(call) = value_row(ui, &x, id, p.writable) {
             out.push(call);
         }
     }
@@ -265,10 +279,17 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<(&'static str, Value)> {
 }
 
 impl crate::shell::app::App {
+    /// Run a write the Rating section asked for; a refusal is said on the command line.
+    pub(crate) fn rating_write(&mut self, w: RatingWrite) {
+        let _ = match w {
+            RatingWrite::Rating(p) => self.call::<ecad_electrical::circuits::commands::Rating>(p).map(|_| ()),
+            RatingWrite::Default(p) => self.call::<Setdefault>(p).map(|_| ()),
+        };
+    }
+
     /// Act on a rating row's fix.
     pub(crate) fn rating_fix(&mut self, f: ecad_electrical::checks::Fix) {
         use ecad_electrical::checks::Fix;
-        let words = |s: RatedSubject| subject_key(s);
         match f {
             Fix::ShowRating(s) => self.show_rating(s),
             Fix::UseSize(c, size) => {
@@ -280,12 +301,14 @@ impl crate::shell::app::App {
             }
             Fix::PickCableType(..) => self.open_standards_at(ecad_model::StyleCatalogue::Cable),
             Fix::SetBasis(s, b) => {
-                let (what, id) = words(s);
-                let _ = self.run_value("rating", json!({what: id, "basis": b.word()}));
+                let mut call = RatingParams::of(s);
+                call.basis = Some(Some(TextOrNumber::Text(b.word().to_string())));
+                self.rating_write(RatingWrite::Rating(call));
             }
             Fix::ClearProtectedBy(s) => {
-                let (what, id) = words(s);
-                let _ = self.run_value("rating", json!({what: id, "protected_by": null}));
+                let mut call = RatingParams::of(s);
+                call.protected_by = Some(None);
+                self.rating_write(RatingWrite::Rating(call));
             }
             Fix::ChooseRatingTable => {
                 self.open_settings(crate::settings::Section::Standards);
@@ -362,7 +385,14 @@ pub(crate) fn catalogue_ui(
             };
             if ui.add(button).clicked() {
                 let r = if word == ecad_model::StyleCatalogue::RatingTable {
-                    t.run_value("ratingtable", json!({"name": name.trim(), "csv": "# rows: kind,method/insulation,…\n"}))
+                    table_write(
+                        t,
+                        RatingtableParams {
+                            name: Some(name.trim().to_string()),
+                            csv: Some("# rows: kind,method/insulation,…\n".into()),
+                            ..RatingtableParams::default()
+                        },
+                    )
                 } else {
                     let p = ecad_electrical::styles::commands::styles::SetstyleParams {
                         catalogue: word,
@@ -374,7 +404,7 @@ pub(crate) fn catalogue_ui(
                         fields: None,
                         layer: None,
                     };
-                    t.call::<ecad_electrical::styles::commands::styles::Setstyle>(p).map(|_| Value::Null).map_err(|e| e.to_string())
+                    t.call::<ecad_electrical::styles::commands::styles::Setstyle>(p).map(|_| ()).map_err(|e| e.to_string())
                 };
                 msg = r.err();
                 name.clear();
@@ -441,7 +471,7 @@ pub(crate) fn catalogue_ui(
         };
         if ui.add(apply).clicked() {
             let text = buf.lock().map(|g| g.clone()).unwrap_or_default();
-            msg = t.run_value("ratingtable", json!({"name": table.name, "csv": text})).err();
+            msg = table_write(t, RatingtableParams { name: Some(table.name.clone()), csv: Some(text), ..RatingtableParams::default() }).err();
             ui.data_mut(|d| d.remove::<Buf>(rows_id));
         }
     });
@@ -454,18 +484,31 @@ pub(crate) fn catalogue_ui(
             prim::Button::new("Import CSV\u{2026}").small().disabled("Give a CSV file path.")
         };
         if ui.add(import).clicked() {
-            msg = t.run_value("ratingtable", json!({"import": path.trim(), "name": table.name})).err();
+            msg = table_write(
+                t,
+                RatingtableParams { import: Some(path.trim().to_string()), name: Some(table.name.clone()), ..RatingtableParams::default() },
+            )
+            .err();
             ui.data_mut(|d| d.remove::<Buf>(rows_id));
         }
         let export =
             if has { prim::Button::new("Export CSV").small() } else { prim::Button::new("Export CSV").small().disabled("Give a CSV file path.") };
         if ui.add(export).clicked() {
-            msg = t.run_value("ratingtable", json!({"export": path.trim(), "name": table.name})).err();
+            msg = table_write(
+                t,
+                RatingtableParams { export: Some(path.trim().to_string()), name: Some(table.name.clone()), ..RatingtableParams::default() },
+            )
+            .err();
         }
     });
     ui.data_mut(|d| d.insert_temp(path_id, path));
     show_msg(ui, msg_id, msg);
     true
+}
+
+/// Run `ratingtable`; a refusal comes back in words.
+fn table_write(t: &mut crate::shell::app::App, p: RatingtableParams) -> Result<(), String> {
+    t.call::<ecad_electrical::circuits::commands::Ratingtable>(p).map(|_| ()).map_err(|e| e.to_string())
 }
 
 fn show_msg(ui: &mut egui::Ui, id: egui::Id, msg: Option<String>) {
@@ -507,7 +550,7 @@ fn tone_colour(t: Tone) -> ecad_model::palette::Color {
 }
 
 /// One value row; an editable row's note is an input (Enter applies). Returns a `rating` call.
-fn value_row(ui: &mut egui::Ui, x: &Row, id: &str, what: &'static str, writable: bool) -> Option<(&'static str, Value)> {
+fn value_row(ui: &mut egui::Ui, x: &Row, id: RatedSubject, writable: bool) -> Option<RatingWrite> {
     let s = ecad_widgets::SHELL;
     let h = ecad_widgets::tokens::size::CONTROL;
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), egui::Sense::hover());
@@ -548,20 +591,28 @@ fn value_row(ui: &mut egui::Ui, x: &Row, id: &str, what: &'static str, writable:
                 if ui.input(|i| i.key_pressed(egui::Key::Enter)) && text.trim() != x.note.trim() {
                     let t = text.trim();
                     let clear = t.is_empty() || t == "\u{2014}" || t == "not set";
-                    let v = if clear { Value::Null } else { json!(t) };
-                    call = Some(match (key, &x.loc) {
+                    let v = value_of(t, clear);
+                    let ambient = ecad_electrical::devices::ratings::parse::ambient(t);
+                    let panel = |value: Option<TextOrNumber>, reset: Option<bool>| SetdefaultParams {
+                        key: "rating.panel_temperature".into(),
+                        level: Some(Said(Level::Project)),
+                        value,
+                        reset,
+                        ..SetdefaultParams::default()
+                    };
+                    call = match (key, &x.loc) {
                         // A typed °C goes to the location, or to the project when the wire has none.
-                        ("panel", Some(loc)) => (
-                            "rating",
-                            json!({"location": loc, "temperature": ecad_electrical::devices::ratings::parse::ambient(t).map_or(v, |n| json!(n))}),
-                        ),
-                        ("panel", None) if clear => ("setdefault", json!({"key": "rating.panel_temperature", "level": "project", "reset": true})),
-                        ("panel", None) => (
-                            "setdefault",
-                            json!({"key": "rating.panel_temperature", "level": "project", "value": ecad_electrical::devices::ratings::parse::ambient(t).map_or(v, |n| json!(n.to_string()))}),
-                        ),
-                        _ => ("rating", json!({what: id, key: v})),
-                    });
+                        ("panel", Some(loc)) => {
+                            let n = ambient.and_then(serde_json::Number::from_f64).map(TextOrNumber::Number);
+                            Some(RatingWrite::Rating(RatingParams::temperature(loc, n.or(v))))
+                        }
+                        ("panel", None) if clear => Some(RatingWrite::Default(panel(None, Some(true)))),
+                        ("panel", None) => Some(RatingWrite::Default(panel(ambient.map(|n| TextOrNumber::Text(n.to_string())).or(v), None))),
+                        _ => {
+                            let mut c = RatingParams::of(id);
+                            c.set(key, v).then_some(RatingWrite::Rating(c))
+                        }
+                    };
                 }
                 ui.data_mut(|d| d.remove::<String>(buf_id));
             }

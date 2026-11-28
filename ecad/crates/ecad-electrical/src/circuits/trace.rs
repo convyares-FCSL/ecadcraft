@@ -26,7 +26,8 @@ use ecad_model::objects::devices::ProtectionKind;
 pub(crate) const MAX_TRACE_NETS: usize = 64;
 
 /// How a device was found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum How {
     Named,
     Traced,

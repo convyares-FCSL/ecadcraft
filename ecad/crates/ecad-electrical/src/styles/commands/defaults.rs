@@ -421,7 +421,7 @@ pub fn call(key: &str, level: Level, target: Target, value: Option<&str>) -> Set
 
 /// Writes a default at a level, or with `reset: true` removes that level's value. The page level is the page
 /// shown unless `page` is given. One transaction.
-#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Default, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct SetdefaultParams {
     /// A default's key (see `defaults`).
