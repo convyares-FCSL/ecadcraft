@@ -1,68 +1,89 @@
 //! `plcchannel`: one channel's data. The rules are
-//! [`super::plan_channel`]; the command is generic ([`crate::commands::run`]).
+//! [`super::plan_channel`]; the command is generic ([`crate::commands::run`]), one definition ([`Plcchannel`]).
 
 use std::collections::BTreeMap;
 
-use ecad_model::ConnectionPointId;
+use ecad_model::{ConnectionPointId, DeviceId};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
 
 use super::{ChannelInput, channel_number, plan_channel};
 use crate::commands::input::{TextOrNumber, nullable};
-use crate::commands::run::{Cx, JsonGeneric, Outcome};
+use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 
 /// Sets one PLC channel's data in one transaction. `move_to` gives the points of one drawn copy of the channel
 /// (`connection_point`, or the last-drawn copy) the channel with that number.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlcchannelParams {
     /// The card: an ID or a tag.
-    card: String,
+    pub card: String,
     /// The channel number, as shown.
-    #[serde(default)]
-    channel: Option<TextOrNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<TextOrNumber>,
     /// The 0-based channel index (stands for `channel` when that is absent).
-    #[serde(default)]
-    index: Option<TextOrNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<TextOrNumber>,
     /// The channel's description; null clears it.
-    #[serde(default, deserialize_with = "nullable")]
-    text: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub text: Option<Option<String>>,
     /// A typed address; null clears it.
-    #[serde(default, deserialize_with = "nullable")]
-    address: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub address: Option<Option<String>>,
     /// The PLC tag; null clears it.
-    #[serde(default, deserialize_with = "nullable")]
-    tag: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub tag: Option<Option<String>>,
     /// The safe state (outputs); null clears it.
-    #[serde(default, deserialize_with = "nullable")]
-    safe: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub safe: Option<Option<String>>,
     /// New pins: {role: pin}.
-    #[serde(default, deserialize_with = "nullable")]
-    pins: Option<Option<BTreeMap<String, String>>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub pins: Option<Option<BTreeMap<String, String>>>,
     /// Give a drawn copy of the channel this channel number.
-    #[serde(default, deserialize_with = "nullable")]
-    move_to: Option<Option<TextOrNumber>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub move_to: Option<Option<TextOrNumber>>,
     /// With `move_to`: a connection point of the copy to move (absent: the last drawn).
-    #[serde(default)]
-    connection_point: Option<ConnectionPointId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_point: Option<ConnectionPointId>,
 }
 
-impl JsonGeneric for PlcchannelParams {
+/// `plcchannel`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlcchannelReply {
+    /// The card.
+    pub card: DeviceId,
+    /// The channel number, as shown.
+    pub channel: u32,
+    /// Whether anything changed.
+    pub changed: bool,
+    /// What changed, in words (none when nothing did).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+impl Reply for PlcchannelReply {}
+
+/// `plcchannel`: set one channel's data.
+pub enum Plcchannel {}
+impl Request for Plcchannel {
     const ID: &'static str = "plcchannel";
+    type Params = PlcchannelParams;
+    type Reply = PlcchannelReply;
+}
+
+impl Generic for Plcchannel {
     const TITLE: &'static str = "Channel";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
+    fn run(p: PlcchannelParams, cx: &mut Cx<'_>) -> Result<Outcome<PlcchannelReply>, CmdError> {
         let number = |t: Option<TextOrNumber>| t.map(|t| channel_number(&t.text())).transpose();
-        let channel = number(self.channel)?;
+        let channel = number(p.channel)?;
         // `index` (0-based, Properties ▸ Channel's pin rows) stands for `channel` when that is absent.
-        let index = number(self.index)?;
+        let index = number(p.index)?;
         if channel.is_none() && index.is_none() {
             return Err(CmdError::refused("`channel` (a number as shown) is required"));
         }
         let values: Vec<(&'static str, Option<String>)> =
-            [("text", self.text), ("address", self.address), (crate::plc::signals::TAG, self.tag), (crate::plc::signals::SAFE, self.safe)]
+            [("text", p.text), ("address", p.address), (crate::plc::signals::TAG, p.tag), (crate::plc::signals::SAFE, p.safe)]
                 .into_iter()
                 .filter_map(|(what, v)| v.map(|v| (what, v)))
                 .collect();
@@ -70,16 +91,16 @@ impl JsonGeneric for PlcchannelParams {
             channel,
             index,
             values,
-            pins: self.pins,
-            move_to: self.move_to.map(|m| m.map(|t| t.text())),
-            connection_point: self.connection_point,
+            pins: p.pins,
+            move_to: p.move_to.map(|m| m.map(|t| t.text())),
+            connection_point: p.connection_point,
         };
-        let plan = plan_channel(cx.doc, &self.card, &input)?;
+        let plan = plan_channel(cx.doc, &p.card, &input)?;
         let (c, shown) = (plan.card, plan.shown);
         if plan.ops.is_empty() {
-            return Ok(Outcome::answer(json!({"card": c.hex(), "channel": shown, "changed": false})).echo_message());
+            return Ok(Outcome::answer(PlcchannelReply { card: c, channel: shown, changed: false, message: None }).echo_message());
         }
         let message = format!("{} channel {shown}: {}.", plan.who, plan.said.join(", "));
-        Ok(Outcome::edit("Channel data", plan.ops, json!({"card": c.hex(), "channel": shown, "changed": true, "message": message})).echo_message())
+        Ok(Outcome::edit("Channel data", plan.ops, PlcchannelReply { card: c, channel: shown, changed: true, message: Some(message) }).echo_message())
     }
 }

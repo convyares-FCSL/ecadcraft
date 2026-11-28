@@ -99,7 +99,7 @@ pub(crate) fn export_rows(doc: &Document, plc: &Plc, rack: Option<DeviceId>, f: 
             continue;
         }
         for row in iolist::rows_of(doc, plc, card) {
-            if row.state == "spare" && row.tag.is_none() {
+            if row.state == crate::plc::ChannelState::Spare && row.tag.is_none() {
                 continue;
             }
             let Some(name) = row.tag.clone() else {

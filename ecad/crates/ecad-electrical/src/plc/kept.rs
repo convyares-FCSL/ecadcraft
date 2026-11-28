@@ -8,6 +8,7 @@ use ecad_model::document::effect::{Effect, Effects};
 use ecad_model::{DeviceId, Document, ObjectRef};
 use serde_json::{Value, json};
 
+use crate::plc::commands::racks::{AddressRange, CardPlan, RackEntry, RackPlan};
 use crate::plc::*;
 use ecad_model::look::Look;
 
@@ -560,8 +561,9 @@ impl Plc {
         out
     }
 
-    /// The buttons of a PLC Checks row's fix, each a label, a command and its parameters (design
-    /// Empty when the row's card is gone.
+    /// The buttons of a PLC Checks row's fix, each a label, a command and its parameters. The parameters stay
+    /// JSON: they are another command's params (`plcslot`, `plcchannel`, `plcaddress`, `setprop`), as a Checks
+    /// row's fix carries them. Empty when the row's card is gone.
     pub(crate) fn fix_commands(&self, c: DeviceId, fix: PlcFix) -> Vec<(String, &'static str, Value)> {
         let tag = self.tag_of(c);
         match fix {
@@ -685,68 +687,63 @@ impl Plc {
     }
 
     /// One card as `plcracks` lists it.
-    pub(crate) fn card_json(&self, doc: &Document, c: DeviceId) -> Value {
-        let Some(card) = self.cards.get(&c) else { return Value::Null };
-        // The tile's data.
+    pub(crate) fn card_plan(&self, doc: &Document, c: DeviceId) -> Option<CardPlan> {
+        let card = self.cards.get(&c)?;
         let tile = overview::card_tile(doc, self, card, String::new());
         let (inputs, outputs) = overview::spans(doc, self, card);
         let rack = match card.rack {
-            RackRef::Rack(r) => json!(self.tag_of(r)),
-            RackRef::Missing(_) => json!("missing"),
-            RackRef::None => Value::Null,
+            RackRef::Rack(r) => Some(self.tag_of(r)),
+            RackRef::Missing(_) => Some("missing".to_string()),
+            RackRef::None => None,
         };
-        json!({
-            "card": c.hex(),
-            "tag": card.tag,
-            "type": card.ty.code(),
-            "rack": rack,
-            "slot": card.slot,
-            "channels": card.channels,
-            "used": card.chans.values().filter(|x| x.used).count(),
-            "reserved": card.chans.values().filter(|x| !x.used && x.mark().is_some()).count(),
-            "spare": card.channels.saturating_sub(u32::try_from(card.chans.values().filter(|x| x.used || x.mark().is_some()).count()).unwrap_or(0)),
-            // The tile's kind words and channels in use.
-            "kind_words": overview::kind_words(doc, card),
-            "in_use": card.chans.iter().filter(|(i, x)| **i < card.channels && (x.used || x.mark().is_some())).count(),
-            "inputs": self.blocks.get(&c).and_then(|b| b.input).map(|(s, n)| json!([s, s.saturating_add(n).saturating_sub(1)])),
-            "outputs": self.blocks.get(&c).and_then(|b| b.output).map(|(s, n)| json!([s, s.saturating_add(n).saturating_sub(1)])),
-            "pinned": self.blocks.get(&c).is_some_and(|b| b.pinned),
-            "part_number": card.part_number,
-            "maker": card.maker,
-            "pages": tile.json(doc)["pages"],
-            "checks": tile.checks,
-            "range": json!({"inputs": inputs, "outputs": outputs}),
+        let marked = |x: &&crate::plc::ChannelData| x.used || x.mark().is_some();
+        let span = |x: Option<(u32, u32)>| x.map(|(s, n)| [s, s.saturating_add(n).saturating_sub(1)]);
+        let block = self.blocks.get(&c);
+        Some(CardPlan {
+            card: c,
+            tag: card.tag.clone(),
+            kind: card.ty.code().to_string(),
+            rack,
+            slot: card.slot,
+            channels: card.channels,
+            used: card.chans.values().filter(|x| x.used).count(),
+            reserved: card.chans.values().filter(|x| !x.used && x.mark().is_some()).count(),
+            spare: card.channels.saturating_sub(u32::try_from(card.chans.values().filter(marked).count()).unwrap_or(0)),
+            kind_words: overview::kind_words(doc, card),
+            in_use: card.chans.iter().filter(|(i, x)| **i < card.channels && marked(x)).count(),
+            inputs: span(block.and_then(|b| b.input)),
+            outputs: span(block.and_then(|b| b.output)),
+            pinned: block.is_some_and(|b| b.pinned),
+            part_number: card.part_number.clone(),
+            maker: card.maker.clone(),
+            pages: tile.pages.iter().map(|p| crate::references::cables::page_number(doc, *p)).collect(),
+            checks: tile.checks,
+            range: AddressRange { inputs, outputs },
         })
     }
 
-    /// One rack as `plcracks` lists it: its slots in order, free ones too.
-    pub(crate) fn rack_json(&self, doc: &Document, r: &RackData) -> Value {
+    /// One rack as `plcracks` lists it: its slots in order, free ones too, then the cards outside its slots.
+    pub(crate) fn rack_plan(&self, doc: &Document, r: &RackData) -> RackPlan {
         let cards = self.cards_of(r.id);
-        let mut slots = Vec::new();
+        let mut entries = Vec::new();
         let last = r.first.saturating_add(r.slots).saturating_sub(1);
         for s in r.first..=last {
             let here: Vec<&&CardData> = cards.iter().filter(|c| c.slot == Some(s)).collect();
             if here.is_empty() {
-                slots.push(json!({"slot": s, "free": true}));
+                entries.push(RackEntry::Free { slot: s });
             }
-            for c in here {
-                let mut v = self.card_json(doc, c.id);
-                v["free"] = json!(false);
-                slots.push(v);
-            }
+            entries.extend(here.into_iter().filter_map(|c| self.card_plan(doc, c.id)).map(|c| RackEntry::Card(Box::new(c))));
         }
-        // Cards outside the range or in no slot (Checks rows), after the slots.
-        for c in cards.iter().filter(|c| c.slot.is_none_or(|s| s > last || s < r.first)) {
-            slots.push(self.card_json(doc, c.id));
+        let outside = cards.iter().filter(|c| c.slot.is_none_or(|s| s > last || s < r.first));
+        entries.extend(outside.filter_map(|c| self.card_plan(doc, c.id)).map(|c| RackEntry::Outside(Box::new(c))));
+        RackPlan {
+            rack: r.id,
+            tag: r.tag.clone(),
+            body: r.ty.body().map(|b| ecad_model::Word::word(b).to_string()),
+            kind: r.ty.code().to_string(),
+            first: r.first,
+            slots: r.slots,
+            cards: entries,
         }
-        json!({
-            "rack": r.id.hex(),
-            "tag": r.tag,
-            "body": r.ty.body().map(ecad_model::Word::word),
-            "type": r.ty.code(),
-            "first": r.first,
-            "slots": r.slots,
-            "cards": slots,
-        })
     }
 }

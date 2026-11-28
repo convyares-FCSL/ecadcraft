@@ -112,15 +112,15 @@ const GENERIC: &[Entry] = &[
         .interactive(crate::terminal_strips::interact::terminal_blocks::terminal_blocks),
     Entry::of::<ecad_electrical::terminal_strips::commands::reads::Stripplan>(),
     Entry::of::<ecad_electrical::terminal_strips::commands::reads::Cablecores>(),
-    Entry::json::<ecad_electrical::plc::commands::racks::PlcslotParams>(),
-    Entry::json::<ecad_electrical::plc::commands::racks::PlcracksParams>(),
-    Entry::json::<ecad_electrical::plc::commands::racks::PlccardtypeParams>(),
-    Entry::json::<ecad_electrical::plc::commands::channel::PlcchannelParams>(),
-    Entry::json::<ecad_electrical::plc::commands::iolist::IolistParams>(),
-    Entry::json::<ecad_electrical::plc::commands::address::PlcaddressParams>(),
-    Entry::json::<ecad_electrical::plc::commands::tags::PlcmaketagsParams>(),
-    Entry::json::<ecad_electrical::plc::commands::exchange::PlcexportParams>(),
-    Entry::json::<ecad_electrical::plc::commands::exchange::PlcimportParams>(),
+    Entry::of::<ecad_electrical::plc::commands::racks::Plcslot>(),
+    Entry::of::<ecad_electrical::plc::commands::racks::Plcracks>(),
+    Entry::of::<ecad_electrical::plc::commands::racks::Plccardtype>(),
+    Entry::of::<ecad_electrical::plc::commands::channel::Plcchannel>(),
+    Entry::of::<ecad_electrical::plc::commands::iolist::Iolist>(),
+    Entry::of::<ecad_electrical::plc::commands::address::Plcaddress>(),
+    Entry::of::<ecad_electrical::plc::commands::tags::Plcmaketags>(),
+    Entry::of::<ecad_electrical::plc::commands::exchange::Plcexport>(),
+    Entry::of::<ecad_electrical::plc::commands::exchange::Plcimport>(),
     Entry::of::<accessory::Accessory>().interactive(crate::terminal_strips::interact::accessories::accessory),
     Entry::of::<accessory::Jumper>().interactive(crate::terminal_strips::interact::accessories::jumper),
     Entry::json::<rating::RatingParams>(),
@@ -280,7 +280,7 @@ pub fn params_json<C: Request>(params: &C::Params) -> Result<Value, CmdError> {
 /// # Errors
 /// Params that cannot be written as JSON (never expected).
 pub fn line<C: Request>(params: &C::Params) -> Result<String, CmdError> {
-    Ok(format!("{} {}", C::ID, params_json::<C>(params)?))
+    ecad_electrical::commands::request::line::<C>(params)
 }
 
 /// Command `C`'s JSON reply read as its type.
