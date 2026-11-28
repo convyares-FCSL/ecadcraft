@@ -332,7 +332,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
                     protective_earth: ecad_electrical::symbols::seeds_pe(&def, &td.key),
                 },
             });
-            connection_points.push(PlacedPoint { key: Some(td.key.clone()), label: td.label.clone(), connection_point: t });
+            connection_points.push(PlacedPoint { key: Some(td.key.clone()), label: td.label.as_ref().map(ToString::to_string), connection_point: t });
         }
         let placement = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
         ops.push(Op::AddItem {

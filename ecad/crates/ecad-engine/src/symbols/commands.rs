@@ -179,7 +179,11 @@ pub(crate) fn place_project_key(
         let doc = p.ledger.document();
         let connection_points = doc
             .connection_points_of(plan.component)
-            .map(|(t, x)| ecad_electrical::devices::commands::place::PlacedPoint { key: x.key.clone(), label: x.label.clone(), connection_point: t })
+            .map(|(t, x)| ecad_electrical::devices::commands::place::PlacedPoint {
+                key: x.key.clone(),
+                label: x.label.as_ref().map(ToString::to_string),
+                connection_point: t,
+            })
             .collect();
         let joined = device.is_some();
         let proposed = crate::symbols::draw::finish_place(p, pg, plan.component, joined, &proposed);
