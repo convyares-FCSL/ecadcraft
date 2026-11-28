@@ -518,7 +518,7 @@ fn renumbering_terminal_blocks_follows_drawing_order() {
     let head = t.h.head();
     let r = t.h.run("renumber", json!({"kind": "terminal_blocks"})).unwrap();
     assert_eq!(t.h.head(), head + 1, "one transaction");
-    assert_eq!(r["connection_points"], 4, "{r}");
+    assert_eq!(r["terminal_blocks"], 4, "{r}");
     let d = t.h.doc();
     let label = |x: ConnectionPointId| d.connection_points()[&x].label.clone().unwrap();
     assert_eq!([label(terms[3]), label(terms[0]), label(terms[1]), label(terms[2])], ["1", "2", "3", "4"]);
@@ -537,7 +537,7 @@ fn renumbering_terminal_blocks_follows_drawing_order() {
     same_as_built(&mut t.h);
     // The Checks fix's form: one strip by `strips`.
     let r = t.h.run("renumber", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [terms[0].hex()], "start": 11})).unwrap();
-    assert_eq!(r["connection_points"], 4, "{r}");
+    assert_eq!(r["terminal_blocks"], 4, "{r}");
     let e = t.h.run("renumber", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [t.m1.hex()]})).unwrap_err();
     assert!(e.contains("not a terminal strip"), "{e}");
 }

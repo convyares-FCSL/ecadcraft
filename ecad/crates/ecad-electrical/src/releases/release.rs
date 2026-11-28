@@ -16,7 +16,6 @@
 use std::collections::BTreeMap;
 
 use ecad_model::{Document, Op, Transaction};
-use serde_json::Value;
 
 use crate::checks::{Check, Severity};
 use crate::reports::{Cell, Table};
@@ -68,7 +67,8 @@ pub(crate) const NO_CABLES: &str = "No cables in this project.";
 pub const SAVE_FIRST: &str = "Save the project first, so the revision is kept with it and the folder has a place.";
 
 /// A group of the pre-release check.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
 pub enum Group {
     Errors,
     OpenEnds,
@@ -169,11 +169,6 @@ pub fn checks_table(doc: &Document, rows: &[Check], accepted: bool) -> Table {
         .collect();
     out.sort_by_key(|(g, _)| *g);
     Table { headers: vec!["Severity", "Group", "Kind", "Where", "What", "Accepted"], rows: out.into_iter().map(|(_, r)| r).collect() }
-}
-
-/// Whether `params` choose the Finalise numbering.
-pub fn finalising(params: &Value) -> bool {
-    params.get("provisional").and_then(Value::as_str).is_some_and(|w| matches!(w.trim().to_ascii_lowercase().as_str(), "finalise" | "finalize"))
 }
 
 /// The refusal for errors in `rows` without `accept: "errors"`, placed in `doc`.

@@ -40,7 +40,8 @@ use crate::naming::tag::{self, HighWater};
 use crate::{Document, ItemKind, Primitive, Representation, Subject};
 
 /// The kind of item a row numbers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum Kind {
     Devices,
     Cables,

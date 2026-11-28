@@ -38,8 +38,12 @@ use ecad_model::{Document, Op, PageId};
 use ecad_store::disk::{lexical, same_or_below, same_path};
 use serde_json::{Map, Value, json};
 
+use crate::releases::commands::{
+    CheckGroup, ExistingFolder, LeftOut, PrereleaseParams, PrereleaseReply, ReleaseParams, ReleaseReply, RevState, SlotFile, WrittenFile,
+};
+use ecad_electrical::releases::release::{Existing, Provisional};
+
 use crate::access::Pages;
-use crate::commands::opt_typed;
 use crate::export::printbook::{self, Options};
 use crate::project::Project;
 use ecad_electrical::checks::Check;
@@ -49,7 +53,7 @@ use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::releases::release::{
     DEFAULT_ROWS, Group, LISTS, MAX_ROWS, SAVE_FIRST, checks_table, clean_stem, counts, folder_name, grouped, slot_gives,
 };
-use ecad_electrical::releases::release::{errors_refusal, finalising, over_budget, stopped};
+use ecad_electrical::releases::release::{errors_refusal, over_budget, stopped};
 
 /// The manifest's file name.
 pub(crate) const MANIFEST: &str = "release.json";
@@ -91,15 +95,14 @@ pub fn check_rows(p: &mut Project) -> Vec<Check> {
 pub(crate) mod numbering_seam {
     use ecad_electrical::CmdError;
     use ecad_electrical::numbering::commands::{BeforeIssue, finalise_request, plan_for, way_before_issue};
-    use serde_json::Value;
+    use ecad_electrical::releases::release::Provisional;
+    use ecad_model::Word;
 
-    use crate::commands::opt_typed;
     use crate::project::Project;
-    use ecad_electrical::checks::Check;
 
     /// What `release` would refuse for provisional items without a choice (in numbering's words), if any.
-    pub(crate) fn refusal(p: &Project, _rows: &[Check], params: &Value) -> Option<String> {
-        if params.get("provisional").is_some_and(|v| !v.is_null()) {
+    pub(crate) fn refusal(p: &Project, provisional: Option<Provisional>) -> Option<String> {
+        if provisional.is_some() {
             return None;
         }
         let items = ecad_electrical::numbering::commands::provisional_items(p.ledger.document());
@@ -115,8 +118,8 @@ pub(crate) mod numbering_seam {
     ///
     /// # Errors
     /// The numbering refusal or a bad `provisional`.
-    pub(crate) fn plan(p: &mut Project, params: &Value) -> Result<ecad_electrical::numbering::commands::BeforeIssue, String> {
-        plan_before_issue(p, params).map_err(String::from)
+    pub(crate) fn plan(p: &mut Project, provisional: Option<Provisional>) -> Result<ecad_electrical::numbering::commands::BeforeIssue, String> {
+        plan_before(p, provisional.map(Word::word)).map_err(String::from)
     }
 
     /// The provisional step for `issuerevision`: Finalise's ops (none when there is nothing to
@@ -129,12 +132,6 @@ pub(crate) mod numbering_seam {
             BeforeIssue::Go(note) => Ok((Vec::new(), note)),
             BeforeIssue::Finalise(plan) => Ok((plan.ops, None)),
         }
-    }
-
-    /// The provisional step as `provisional` names it, planned without writing.
-    fn plan_before_issue(p: &mut Project, params: &Value) -> Result<BeforeIssue, CmdError> {
-        let way = opt_typed(params, "provisional", "\"finalise\" or \"issue\"", Value::as_str)?;
-        plan_before(p, way)
     }
 
     /// The provisional step, `way` chosen: go on (with a note), or Finalise first.
@@ -163,23 +160,17 @@ pub(crate) fn slot_ids() -> Vec<&'static str> {
 ///
 /// # Errors
 /// An unknown slot id.
-fn chosen(params: &Value) -> Result<Option<BTreeSet<String>>, String> {
-    match params.get("reports") {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::Array(a)) => {
-            let ids = slot_ids();
-            let mut out = BTreeSet::new();
-            for v in a.iter().take(64) {
-                let t = v.as_str().map(str::trim).ok_or("`reports` is a list of slot names")?;
-                if !ids.contains(&t) {
-                    return Err(format!("`reports` names {t:?}; the slots are {}.", ids.join(", ")));
-                }
-                out.insert(t.to_string());
-            }
-            Ok(Some(out))
+fn chosen(reports: Option<&[String]>) -> Result<Option<BTreeSet<String>>, String> {
+    let Some(a) = reports else { return Ok(None) };
+    let ids = slot_ids();
+    let mut out = BTreeSet::new();
+    for t in a.iter().take(64).map(|t| t.trim()) {
+        if !ids.contains(&t) {
+            return Err(format!("`reports` names {t:?}; the slots are {}.", ids.join(", ")));
         }
-        Some(_) => Err("`reports` is a list of slot names".into()),
+        out.insert(t.to_string());
     }
+    Ok(Some(out))
 }
 
 // ---------------------------------------------------------------- names and places
@@ -313,21 +304,18 @@ pub struct Written {
 }
 
 impl Written {
-    fn json(&self, folder: Option<&Path>) -> Value {
-        let mut v = json!({"slot": self.slot, "name": self.name, "bytes": self.bytes, "sha256": self.sha256});
-        if let Some(f) = folder {
-            v["path"] = json!(shown(&f.join(&self.name)));
+    /// The file as `release` answers it, written into `folder`.
+    fn file(&self, folder: &Path) -> WrittenFile {
+        WrittenFile {
+            slot: self.slot.clone(),
+            name: self.name.clone(),
+            bytes: self.bytes,
+            sha256: self.sha256.clone(),
+            path: shown(&folder.join(&self.name)),
+            sheets: self.sheets,
+            rows: self.rows,
+            flagged: self.flagged,
         }
-        if let Some(n) = self.sheets {
-            v["sheets"] = json!(n);
-        }
-        if let Some(n) = self.rows {
-            v["rows"] = json!(n);
-        }
-        if let Some(n) = self.flagged {
-            v["flagged"] = json!(n);
-        }
-        v
     }
 
     fn manifest(&self) -> Value {
@@ -434,29 +422,6 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
 
 // ---------------------------------------------------------------- the existing folder
 
-/// What to do with a folder already there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Existing {
-    AddMissing,
-    Replace,
-    KeepBoth,
-}
-
-impl Existing {
-    fn parse(params: &Value) -> Result<Option<Existing>, String> {
-        match params.get("existing") {
-            None | Some(Value::Null) => Ok(None),
-            Some(Value::String(t)) => match t.trim() {
-                "add-missing" => Ok(Some(Existing::AddMissing)),
-                "replace" => Ok(Some(Existing::Replace)),
-                "keep-both" => Ok(Some(Existing::KeepBoth)),
-                other => Err(format!("`existing` is \"add-missing\", \"replace\" or \"keep-both\", not {other:?}")),
-            },
-            Some(_) => Err("`existing` is \"add-missing\", \"replace\" or \"keep-both\"".into()),
-        }
-    }
-}
-
 /// An existing folder's manifest, read back (bounded).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct OldFolder {
@@ -494,11 +459,14 @@ pub(crate) fn read_old(folder: &Path) -> OldFolder {
     }
 }
 
-/// The staged files against an old folder.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The staged files against an old folder, by name.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct Compare {
+    /// The same as before.
     pub same: Vec<String>,
+    /// Not there before.
     pub new: Vec<String>,
+    /// Different from before.
     pub different: Vec<String>,
 }
 
@@ -529,10 +497,6 @@ impl Compare {
             parts.push(format!("{} different ({})", self.different.len(), self.different.join(", ")));
         }
         parts.join(", ")
-    }
-
-    pub fn json(&self) -> Value {
-        json!({"same": self.same, "new": self.new, "different": self.different})
     }
 }
 
@@ -757,19 +721,19 @@ pub(crate) fn now_utc() -> Option<String> {
 
 /// Why the pending revision cannot be released now, with the way out; `None`
 /// when it can.
-pub(crate) fn pending_refusal(p: &Project, rows: &[Check], params: &Value) -> Option<String> {
+pub(crate) fn pending_refusal(p: &Project, rows: &[Check], accepted: bool, provisional: Option<Provisional>) -> Option<String> {
     if let Some(r) = refusal_before_errors(p) {
         return Some(r);
     }
     // With Finalise chosen, the errors that count are those of the finalised state, the rows the
     // folder ships: checked by `release_pending` once it has them.
-    if !finalising(params)
-        && params.get("accept").and_then(Value::as_str) != Some("errors")
+    if provisional != Some(Provisional::Finalise)
+        && !accepted
         && let Some(r) = errors_refusal(p.ledger.document(), rows)
     {
         return Some(r);
     }
-    numbering_seam::refusal(p, rows, params)
+    numbering_seam::refusal(p, provisional)
 }
 
 /// The refusals [`pending_refusal`] tries before the errors: never saved, read-only, the branch.
@@ -839,8 +803,8 @@ pub struct View {
     pub since: Option<String>,
     /// The pending revision's fields (`revisions::FIELDS` order).
     pub fields: [String; 6],
-    /// The shown rows as JSON (`checks`' form), for `prerelease`.
-    json_rows: Vec<Vec<Value>>,
+    /// The shown rows as `checks` answers them, for `prerelease`.
+    check_rows: Vec<Vec<ecad_electrical::checks::CheckRow>>,
     /// The pending revision's refusal still to be worked out from the rows ([`View::finish`]).
     pending: Option<PendingRefusal>,
     /// The kept rows' words are still to be built ([`View::finish`]).
@@ -901,8 +865,7 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
             rows.extend(p.kept_reports().map(ReportModels::checks).unwrap_or_default());
             let order: HashMap<PageId, usize> = p.ledger.document().page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect();
             pending = Some((rows, order));
-            v.pending =
-                Some(PendingRefusal { before: refusal_before_errors(p), after: numbering_seam::refusal(p, &[], &json!({})), errors_refuse: !accept });
+            v.pending = Some(PendingRefusal { before: refusal_before_errors(p), after: numbering_seam::refusal(p, None), errors_refuse: !accept });
             v.warning = nothing_changed(p);
             v.since = unchanged_since(p);
             let doc = p.ledger.document();
@@ -952,7 +915,7 @@ impl View {
             return self;
         }
         self.unfinished = false;
-        self.json_rows = self.groups.iter().map(|(_, _, rows)| rows.iter().map(|(c, _)| c.to_json(doc)).collect()).collect();
+        self.check_rows = self.groups.iter().map(|(_, _, rows)| rows.iter().map(|(c, _)| c.row(doc)).collect()).collect();
         for (_, _, rows) in &mut self.groups {
             for (c, place) in rows {
                 *place = c.locator(doc);
@@ -966,28 +929,34 @@ impl View {
         self
     }
 
-    /// `prerelease`'s JSON.
-    pub fn json(&self) -> Value {
-        let mut v = json!({
-            "rev": self.rev, "state": if self.issued.is_some() { "issued" } else { "pending" },
-            "groups": self.groups.iter().zip(&self.json_rows).map(|((g, count, _), rows)| json!({
-                "group": g.id(), "words": g.words(), "count": count, "rows": rows})).collect::<Vec<_>>(),
-            "errors": self.errors, "warnings": self.warnings, "info": self.info,
-            "provisional": self.provisional,
-            "folder": self.folder.as_deref().map(shown),
-            "exists": self.existing.is_some(),
-            "writes": self.writes.iter().map(|(s, f)| json!({"slot": s, "file": f})).collect::<Vec<_>>(),
-            "not_included": self.not_included.iter().map(|(s, w)| json!({"slot": s, "why": w})).collect::<Vec<_>>()});
-        if let Some(old) = &self.existing {
-            v["existing"] = json!({"manifest": old.manifest, "written": old.written, "app": old.app, "files": old.files.len()});
+    /// `prerelease`'s answer.
+    pub fn reply(&self) -> PrereleaseReply {
+        PrereleaseReply {
+            rev: self.rev.clone(),
+            state: if self.issued.is_some() { RevState::Issued } else { RevState::Pending },
+            groups: self
+                .groups
+                .iter()
+                .zip(&self.check_rows)
+                .map(|((g, count, _), rows)| CheckGroup { group: *g, words: g.words().to_string(), count: *count, rows: rows.clone() })
+                .collect(),
+            errors: self.errors,
+            warnings: self.warnings,
+            info: self.info,
+            provisional: self.provisional,
+            folder: self.folder.as_deref().map(shown),
+            exists: self.existing.is_some(),
+            writes: self.writes.iter().map(|(s, f)| SlotFile { slot: s.clone(), file: f.clone() }).collect(),
+            not_included: self.not_included.iter().map(|(s, w)| LeftOut { slot: s.clone(), why: w.clone() }).collect(),
+            existing: self.existing.as_ref().map(|old| ExistingFolder {
+                manifest: old.manifest,
+                written: old.written.clone(),
+                app: old.app.clone(),
+                files: old.files.len(),
+            }),
+            refusal: self.refusal.clone(),
+            warning: self.warning.clone(),
         }
-        if let Some(r) = &self.refusal {
-            v["refusal"] = json!(r);
-        }
-        if let Some(w) = &self.warning {
-            v["warning"] = json!(w);
-        }
-        v
     }
 
     /// The dialog's line about an existing folder.
@@ -1008,12 +977,10 @@ impl View {
 ///
 /// # Errors
 /// An issued `rev` that is not on this line, or its state could not be read.
-pub fn prerelease(p: &mut Project, params: &Value) -> Result<Value, String> {
-    let limit = opt_typed(params, "limit", "a whole number", Value::as_u64)?.map_or(DEFAULT_ROWS, |n| n as usize).clamp(1, MAX_ROWS);
-    let want = opt_typed(params, "rev", "text such as \"A\"", |v| v.as_str().map(str::to_string))?;
-    let accept = params.get("accept").and_then(Value::as_str) == Some("errors");
-    let v = prepare(p, want.as_deref(), accept, limit)?();
-    Ok(v.finish(p.ledger.document()).json())
+pub fn prerelease(p: &mut Project, params: &PrereleaseParams) -> Result<PrereleaseReply, String> {
+    let limit = params.limit.map_or(DEFAULT_ROWS, |n| usize::try_from(n).unwrap_or(MAX_ROWS)).clamp(1, MAX_ROWS);
+    let v = prepare(p, params.rev.as_deref(), params.accept.is_some(), limit)?();
+    Ok(v.finish(p.ledger.document()).reply())
 }
 
 /// What the Release dialog's view of the pending revision depends on:
@@ -1053,11 +1020,10 @@ fn issued_row(p: &Project, rev: &str) -> Result<revisions::Revision, String> {
 
 // ---------------------------------------------------------------- release
 
-fn options(doc: &ecad_model::Document, params: &Value) -> Result<Options, String> {
+fn options(doc: &ecad_model::Document, params: &ReleaseParams) -> Options {
     // No `colour` given prints as the project's `print.colour` says (mono by default).
-    let mono = ecad_electrical::defaults::print::mono_param(doc, params)?;
-    let lineweights = opt_typed(params, "lineweights", "true or false", Value::as_bool)?.unwrap_or(true);
-    Ok(Options { mono, lineweights, pending: false })
+    let mono = ecad_electrical::defaults::print::mono_of(doc, params.colour.map(|c| c.0));
+    Options { mono, lineweights: params.lineweights.unwrap_or(true), pending: false }
 }
 
 /// The words of a finished release.
@@ -1074,9 +1040,9 @@ fn done_words(rev: &str, folder: &Path, st: &Staged, rows: &[Check]) -> String {
     format!("Rev {rev} released to {}: {sheets}, {lists}, {errs}{warns} listed.", shown(folder))
 }
 
-/// The folder `params` names (`folder`), else `default`.
-fn folder_param(p: &Project, params: &Value, default: Option<PathBuf>) -> Result<PathBuf, String> {
-    match opt_typed(params, "folder", "a folder path", |v| v.as_str().map(str::to_string))? {
+/// The folder `release` names (`folder`), else `default`.
+fn folder_param(p: &Project, folder: Option<&str>, default: Option<PathBuf>) -> Result<PathBuf, String> {
+    match folder {
         Some(f) if !f.trim().is_empty() => {
             let path = PathBuf::from(f.trim());
             Ok(if path.is_absolute() { path } else { project_dir(p).map_or(path.clone(), |d| d.join(&path)) })
@@ -1092,23 +1058,23 @@ fn folder_param(p: &Project, params: &Value, default: Option<PathBuf>) -> Result
 /// A refusal or a failure before the issue (nothing recorded, no `.partial` left); after
 /// the issue, a finished result carries the problem in its message instead.
 pub(crate) fn release_pending(
-    p: &mut Project, pg: &mut Pages<'_>, params: &Value, progress: &mut dyn FnMut(usize, usize) -> bool,
-) -> Result<Value, String> {
+    p: &mut Project, pg: &mut Pages<'_>, params: &ReleaseParams, progress: &mut dyn FnMut(usize, usize) -> bool,
+) -> Result<ReleaseReply, String> {
     // 1. Refusals.
-    let chosen = chosen(params)?;
-    let existing = Existing::parse(params)?;
-    let o = options(p.ledger.document(), params)?;
+    let chosen = chosen(params.reports.as_deref())?;
+    let existing = params.existing;
+    let o = options(p.ledger.document(), params);
     let rows = check_rows(p);
-    if let Some(r) = pending_refusal(p, &rows, params) {
+    let accepted = params.accept.is_some();
+    if let Some(r) = pending_refusal(p, &rows, accepted, params.provisional) {
         return Err(r);
     }
-    let accepted = params.get("accept").and_then(Value::as_str) == Some("errors");
     let rev0 = revisions::pending_rev(p.ledger.document());
-    let target = folder_param(p, params, default_folder(p, &rev0))?;
+    let target = folder_param(p, params.folder.as_deref(), default_folder(p, &rev0))?;
     let warning = nothing_changed(p);
     // 2. Finalise numbering, when asked: planned now, recorded only with the issue, so a
     // release that stops before the issue records nothing at all.
-    let (finalise, note) = match numbering_seam::plan(p, params)? {
+    let (finalise, note) = match numbering_seam::plan(p, params.provisional)? {
         ecad_electrical::numbering::commands::BeforeIssue::Go(note) => (None, note),
         ecad_electrical::numbering::commands::BeforeIssue::Finalise(plan) => (Some(plan), None),
     };
@@ -1125,7 +1091,7 @@ pub(crate) fn release_pending(
     let before: Vec<Op> = finalise.iter().flat_map(|f| f.ops.iter().cloned()).collect();
     let mut plan = crate::pages::commands::sheets::plan_issue(p, &before)?;
     let rev = plan.rev.clone();
-    let target = if rev == rev0 { target } else { folder_param(p, params, default_folder(p, &rev))? };
+    let target = if rev == rev0 { target } else { folder_param(p, params.folder.as_deref(), default_folder(p, &rev))? };
     let staging = partial_of(&target);
     revisions::set_released(&mut plan.ops, plan.n, &recorded(p, &target));
     let all_ops: Vec<Op> = before.iter().chain(plan.ops.iter()).cloned().collect();
@@ -1242,19 +1208,23 @@ pub(crate) fn release_pending(
         message.push_str(pr);
     }
     pg.echo(message.clone());
-    let transactions: Vec<u64> = vec![tx];
-    let mut v = json!({
-        "rev": rev, "folder": shown(&l.folder), "finished": landed,
-        "files": st.files.iter().map(|w| w.json(Some(&l.folder))).collect::<Vec<_>>(),
-        "not_included": st.not_included.iter().map(|(k, why)| json!({"slot": k, "why": why})).collect::<Vec<_>>(),
-        "transactions": transactions, "saved": saved.is_ok(), "message": message});
-    if let Some(c) = &l.compare {
-        v["compare"] = c.json();
-    }
-    if let Some(wn) = warning {
-        v["warning"] = json!(wn);
-    }
-    Ok(v)
+    Ok(ReleaseReply {
+        rev,
+        folder: shown(&l.folder),
+        finished: landed,
+        files: st.files.iter().map(|w| w.file(&l.folder)).collect(),
+        not_included: left_out(&st),
+        transactions: vec![tx],
+        saved: saved.is_ok(),
+        message,
+        compare: l.compare.clone(),
+        warning,
+    })
+}
+
+/// The lists a release left out, and why.
+fn left_out(st: &Staged) -> Vec<LeftOut> {
+    st.not_included.iter().map(|(k, why)| LeftOut { slot: k.to_string(), why: why.to_string() }).collect()
 }
 
 fn write_manifest(dir: &Path, m: &Value) -> Result<(), String> {
@@ -1268,14 +1238,16 @@ fn write_manifest(dir: &Path, m: &Value) -> Result<(), String> {
 /// # Errors
 /// Not issued, no place for the folder, a write failure (no `.partial` left), or an existing
 /// folder without `existing`.
-pub(crate) fn release_issued(p: &mut Project, params: &Value, rev: &str, progress: &mut dyn FnMut(usize, usize) -> bool) -> Result<Value, String> {
-    let chosen = chosen(params)?;
-    let existing = Existing::parse(params)?;
-    let o = options(p.ledger.document(), params)?;
+pub(crate) fn release_issued(
+    p: &mut Project, params: &ReleaseParams, rev: &str, progress: &mut dyn FnMut(usize, usize) -> bool,
+) -> Result<ReleaseReply, String> {
+    let chosen = chosen(params.reports.as_deref())?;
+    let existing = params.existing;
+    let o = options(p.ledger.document(), params);
     let row = issued_row(p, rev)?;
     let rev = row.rev().to_string();
     let default = row.released.as_deref().and_then(|v| from_recorded(p, v)).or_else(|| default_folder(p, &rev));
-    let target = folder_param(p, params, default)?;
+    let target = folder_param(p, params.folder.as_deref(), default)?;
     let (named, seq, then) = crate::history::points::issued_state(p, row.rev_value.ok_or("an issued revision has no rev")?)?;
     let detached = p.derived().detached(&then);
     let reports = detached.reports();
@@ -1322,13 +1294,16 @@ pub(crate) fn release_issued(p: &mut Project, params: &Value, rev: &str, progres
     if let Some(n) = note {
         message.push_str(&format!(" {n}"));
     }
-    let mut v = json!({
-        "rev": rev, "folder": shown(&l.folder), "finished": true,
-        "files": st.files.iter().map(|w| w.json(Some(&l.folder))).collect::<Vec<_>>(),
-        "not_included": st.not_included.iter().map(|(k, why)| json!({"slot": k, "why": why})).collect::<Vec<_>>(),
-        "transactions": [], "saved": false, "message": message});
-    if let Some(c) = &l.compare {
-        v["compare"] = c.json();
-    }
-    Ok(v)
+    Ok(ReleaseReply {
+        rev,
+        folder: shown(&l.folder),
+        finished: true,
+        files: st.files.iter().map(|w| w.file(&l.folder)).collect(),
+        not_included: left_out(&st),
+        transactions: Vec::new(),
+        saved: false,
+        message,
+        compare: l.compare.clone(),
+        warning: None,
+    })
 }

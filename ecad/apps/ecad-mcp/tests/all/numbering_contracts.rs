@@ -57,7 +57,7 @@ fn renumber_previews_and_applies_one_transaction_by_the_agent() {
     assert_eq!(pv["changes"], json!(2), "{pv}");
     let rows = pv["rows"].as_array().unwrap();
     assert_eq!((rows[0]["old"].as_str(), rows[0]["new"].as_str()), (Some("-K07"), Some("-K01")), "{pv}");
-    assert_eq!(rows[0]["mark"], json!("→"));
+    assert_eq!(rows[0]["change"], json!("change"));
     // Apply on the preview's change count: one transaction by the agent.
     let r = c.exec("renumber", json!({"kind": "devices", "scope": "all", "based_on": pv["change_count"]}));
     assert_eq!(r["renumbered"], json!(2), "{r}");
@@ -194,6 +194,34 @@ fn numbering_finalise_and_issue_with_provisional() {
     // Finalise after the issue: one transaction by the agent.
     let r = c.exec("finalise", json!({}));
     assert_eq!(r["renumbered"], json!(1), "{r}");
+    last_is_agents(&mut c);
+}
+
+#[test]
+fn the_numbering_commands_describe_and_answer_as_their_types() {
+    use ecad_electrical::numbering::commands::{NumberingReply, RenumberReply, RowChange};
+    use ecad_model::naming::numbering::Kind;
+    fn read<T: ecad_electrical::commands::run::Reply>(v: Value) -> T {
+        serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
+    }
+    let mut c = writer(SEED);
+    for id in ["renumber", "finalise", "numbering"] {
+        let d = c.ok("describe_command", json!({"id": id}));
+        assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");
+    }
+    coil_at(&mut c, 0, 1, Some("-K07"));
+    let pv = c.exec("renumber", json!({"preview": true}));
+    assert_eq!(pv["how"], json!("preview"), "{pv}");
+    let RenumberReply::Preview(pv) = read(pv) else { panic!("a preview") };
+    assert!(pv.changes == 1 && pv.rows[0].kind == Kind::Devices && pv.rows[0].change == RowChange::Change, "{pv:?}");
+    let done: RenumberReply = read(c.exec("renumber", json!({"based_on": pv.change_count})));
+    assert!(matches!(&done, RenumberReply::Renumbered(r) if r.devices == 1 && r.terminal_blocks == 0), "{done:?}");
+    let same: RenumberReply = read(c.exec("finalise", json!({})));
+    assert!(matches!(&same, RenumberReply::Unchanged { message, .. } if message == "Nothing to change."), "{same:?}");
+    let n = c.log().len();
+    let set: NumberingReply = read(c.exec("numbering", json!({"provisional": true})));
+    assert!(set.provisional && set.cable_prefix == "-W", "{set:?}");
+    assert_eq!(c.log().len(), n + 1);
     last_is_agents(&mut c);
 }
 

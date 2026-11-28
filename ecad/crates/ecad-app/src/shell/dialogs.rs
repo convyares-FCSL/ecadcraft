@@ -92,19 +92,19 @@ impl App {
     pub(crate) fn renumber_window(&mut self, ctx: &egui::Context) {
         let Some(d) = &mut self.dialogs.renumber else { return };
         match d.show(ctx) {
-            Some(crate::devices::renumber_dialog::Out::Preview(c, v)) => {
-                let r = self.run_click(c, v);
+            Some(crate::devices::renumber_dialog::Out::Preview(a)) => {
+                let r = self.renumber_call(a);
                 if let Some(d) = &mut self.dialogs.renumber {
                     match r {
-                        Ok(v) => {
-                            d.preview = ecad_electrical::numbering::commands::Preview::from_reply(&v).unwrap_or_default();
+                        Ok(r) => {
+                            d.preview = r.preview().unwrap_or_default();
                             d.error = None;
                         }
                         Err(e) => d.error = Some(e),
                     }
                 }
             }
-            Some(crate::devices::renumber_dialog::Out::Apply(c, v)) => match self.run_click(c, v) {
+            Some(crate::devices::renumber_dialog::Out::Apply(a)) => match self.renumber_call(a) {
                 Ok(_) => {
                     self.dialogs.renumber = None;
                     // Finalise numbering now: the issue follows, its own step.
@@ -116,11 +116,11 @@ impl App {
                 Err(e) => {
                     // A stale preview is computed again.
                     let again = self.dialogs.renumber.as_ref().and_then(|d| d.params(true).ok());
-                    let fresh = again.map(|(c, v)| self.run_click(c, v));
+                    let fresh = again.map(|a| self.renumber_call(a));
                     if let Some(d) = &mut self.dialogs.renumber {
                         d.error = Some(e);
-                        if let Some(Ok(v)) = fresh {
-                            d.preview = ecad_electrical::numbering::commands::Preview::from_reply(&v).unwrap_or_default();
+                        if let Some(Ok(r)) = fresh {
+                            d.preview = r.preview().unwrap_or_default();
                         }
                     }
                 }
