@@ -19,10 +19,9 @@ use ecad_model::objects::user::{Choice, DeviceLink, FieldName, FieldUnit, LinkKi
 use ecad_model::{DeviceId, Document, IdAllocator, ObjectRef, Op, Word};
 
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
 
-use crate::commands::run::{Cx, JsonGeneric, Outcome};
+use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 
 /// The key prefix of a user field's value in `setprop` (`user.Panel row`).
@@ -165,9 +164,9 @@ pub fn shown_value(doc: &Document, d: DeviceId, name: &str) -> Option<String> {
 // The commands (generic: crate::commands::run)
 
 /// What joins the two devices.
-#[derive(Deserialize, Clone, Copy, JsonSchema)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum KindParam {
+pub enum KindParam {
     /// Two contactors that must not close together.
     MechanicalInterlock,
     /// An auxiliary contact block fitted to a device.
@@ -184,48 +183,78 @@ impl From<KindParam> for LinkKind {
 }
 
 /// Links two devices and answers with the link's id.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LinkParams {
     /// What joins them.
-    kind: KindParam,
+    pub kind: KindParam,
     /// The two devices.
-    devices: [DeviceId; 2],
+    pub devices: [DeviceId; 2],
 }
 
-impl JsonGeneric for LinkParams {
+/// What `linkdevices` answers.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct LinkReply {
+    /// The new link.
+    pub link: LinkId,
+}
+impl Reply for LinkReply {}
+
+/// `linkdevices`.
+pub enum Linkdevices {}
+impl Request for Linkdevices {
     const ID: &'static str = "linkdevices";
+    type Params = LinkParams;
+    type Reply = LinkReply;
+}
+
+impl Generic for Linkdevices {
     const TITLE: &'static str = "Link Devices";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let [a, b] = self.devices;
-        let (id, ops) = plan_link(cx.doc, cx.ids, self.kind.into(), a, b)?;
-        Ok(Outcome::edit("Link Devices", ops, json!({"link": id.hex()})))
+    fn run(p: LinkParams, cx: &mut Cx<'_>) -> Result<Outcome<LinkReply>, CmdError> {
+        let [a, b] = p.devices;
+        let (link, ops) = plan_link(cx.doc, cx.ids, p.kind.into(), a, b)?;
+        Ok(Outcome::edit("Link Devices", ops, LinkReply { link }))
     }
 }
 
 /// Removes a device link.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UnlinkParams {
     /// The link.
-    link: LinkId,
+    pub link: LinkId,
 }
 
-impl JsonGeneric for UnlinkParams {
+/// What `unlinkdevices` answers.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct UnlinkReply {
+    /// Always true.
+    pub unlinked: bool,
+}
+impl Reply for UnlinkReply {}
+
+/// `unlinkdevices`.
+pub enum Unlinkdevices {}
+impl Request for Unlinkdevices {
     const ID: &'static str = "unlinkdevices";
+    type Params = UnlinkParams;
+    type Reply = UnlinkReply;
+}
+
+impl Generic for Unlinkdevices {
     const TITLE: &'static str = "Unlink Devices";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let ops = plan_unlink(cx.doc, self.link)?;
-        Ok(Outcome::edit("Unlink Devices", ops, json!({"unlinked": true})))
+    fn run(p: UnlinkParams, cx: &mut Cx<'_>) -> Result<Outcome<UnlinkReply>, CmdError> {
+        let ops = plan_unlink(cx.doc, p.link)?;
+        Ok(Outcome::edit("Unlink Devices", ops, UnlinkReply { unlinked: true }))
     }
 }
 
 /// A user field's kind.
-#[derive(Deserialize, Clone, Copy, JsonSchema)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum FieldKindParam {
+pub enum FieldKindParam {
     /// Free text.
     Text,
     /// A number, with `unit` shown after it.
@@ -238,23 +267,23 @@ pub(crate) enum FieldKindParam {
 
 /// Adds a project user field, or with `remove: true` removes one and clears its values. A device's value is set
 /// with `setprop` key `user.<name>`.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UserFieldParams {
     /// The field's name, unique in the project ignoring case.
-    name: String,
+    pub name: String,
     /// What it holds; required when adding.
-    #[serde(default)]
-    kind: Option<FieldKindParam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<FieldKindParam>,
     /// A number field's unit (`mm`).
-    #[serde(default)]
-    unit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
     /// A choice field's choices, in order.
-    #[serde(default)]
-    options: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
     /// Remove the field instead.
-    #[serde(default)]
-    remove: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub remove: bool,
 }
 
 impl UserFieldParams {
@@ -277,17 +306,47 @@ impl UserFieldParams {
     }
 }
 
-impl JsonGeneric for UserFieldParams {
+/// What `userfield` answers: the field added, or the field removed with how many values it cleared.
+///
+/// Untagged, so the two shapes keep their keys (`field` only in `Added`, `removed` only in `Removed`).
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum UserfieldReply {
+    /// The field was added.
+    Added {
+        /// The new field.
+        field: UserFieldId,
+        /// Its name.
+        name: String,
+    },
+    /// The field was removed.
+    Removed {
+        /// Its name.
+        removed: String,
+        /// How many devices' values were cleared.
+        cleared: usize,
+    },
+}
+impl Reply for UserfieldReply {}
+
+/// `userfield`.
+pub enum Userfield {}
+impl Request for Userfield {
     const ID: &'static str = "userfield";
+    type Params = UserFieldParams;
+    type Reply = UserfieldReply;
+}
+
+impl Generic for Userfield {
     const TITLE: &'static str = "User Field";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        if self.remove {
-            let (ops, cleared) = plan_remove_field(cx.doc, &self.name)?;
-            return Ok(Outcome::edit("Remove User Field", ops, json!({"removed": self.name.trim(), "cleared": cleared})));
+    fn run(p: UserFieldParams, cx: &mut Cx<'_>) -> Result<Outcome<UserfieldReply>, CmdError> {
+        if p.remove {
+            let (ops, cleared) = plan_remove_field(cx.doc, &p.name)?;
+            return Ok(Outcome::edit("Remove User Field", ops, UserfieldReply::Removed { removed: p.name.trim().to_string(), cleared }));
         }
-        let kind = self.kind()?;
-        let (id, ops) = plan_add_field(cx.doc, cx.ids, &self.name, kind)?;
-        Ok(Outcome::edit("Add User Field", ops, json!({"field": id.hex(), "name": self.name.trim()})))
+        let kind = p.kind()?;
+        let (field, ops) = plan_add_field(cx.doc, cx.ids, &p.name, kind)?;
+        Ok(Outcome::edit("Add User Field", ops, UserfieldReply::Added { field, name: p.name.trim().to_string() }))
     }
 }

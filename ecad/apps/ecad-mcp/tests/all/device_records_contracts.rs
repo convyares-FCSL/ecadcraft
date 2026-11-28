@@ -298,3 +298,24 @@ fn device_links_record_add_and_remove_device_link() {
     assert_eq!(last.author, Author::Agent(AGENT.into()));
     assert!(matches!(last.ops.as_slice(), [Op::RemoveDeviceLink { .. }]));
 }
+
+#[test]
+fn describe_command_shows_the_device_link_commands() {
+    crate::common::assert_described(&["linkdevices", "unlinkdevices", "userfield"]);
+}
+
+#[test]
+fn the_device_link_replies_read_as_their_types() {
+    use crate::common::as_reply;
+    use ecad_electrical::devices::commands::device_links::{LinkReply, UnlinkReply, UserfieldReply};
+    let mut c = Client::new(EcadMcp::in_memory("typed-link", 88, Options { write: true, agent: None }).unwrap());
+    let a = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}))["component"].as_str().unwrap().to_string();
+    let b = c.exec("place", json!({"symbol": "coil", "at": [90, 50]}))["component"].as_str().unwrap().to_string();
+    let l: LinkReply = as_reply(c.exec("linkdevices", json!({"kind": "auxiliary_block", "devices": [a, b]})));
+    let u: UnlinkReply = as_reply(c.exec("unlinkdevices", json!({"link": l.link.hex()})));
+    assert!(u.unlinked);
+    let f: UserfieldReply = as_reply(c.exec("userfield", json!({"name": "Row", "kind": "choice", "options": ["A", "B"]})));
+    assert!(matches!(&f, UserfieldReply::Added { name, .. } if name == "Row"), "{f:?}");
+    let r: UserfieldReply = as_reply(c.exec("userfield", json!({"name": "Row", "remove": true})));
+    assert!(matches!(r, UserfieldReply::Removed { cleared: 0, .. }), "{r:?}");
+}
