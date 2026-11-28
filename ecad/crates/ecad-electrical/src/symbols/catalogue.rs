@@ -270,6 +270,23 @@ pub fn by_key(key: &str) -> Option<&'static Starter> {
     <StarterKey as ecad_model::Word>::parse(key).map(starter)
 }
 
+/// The starter symbol an identity names: one of [`STARTER_LIBRARY`]'s fixed IDs.
+pub fn by_symbol(id: ecad_model::naming::prefix::SymbolId) -> Option<&'static Starter> {
+    if id.library != STARTER_LIBRARY {
+        return None;
+    }
+    STARTERS.iter().find(|s| s.id == id.definition)
+}
+
+/// The symbol a name names: a starter's word, else the key of a project symbol the project holds.
+/// Input stays by name; what is stored is the identity.
+pub fn symbol_named(doc: &Document, name: &str) -> Option<ecad_model::naming::prefix::SymbolId> {
+    match by_key(name) {
+        Some(s) => Some(s.symbol()),
+        None => super::project::project_by_key(doc, name).map(|v| v.symbol()),
+    }
+}
+
 /// The starter symbol an embedded definition was made from, by its origin.
 pub fn of_definition(d: &Definition) -> Option<&'static Starter> {
     let o = d.origin.as_ref()?;

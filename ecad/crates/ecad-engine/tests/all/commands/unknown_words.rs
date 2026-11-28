@@ -108,8 +108,8 @@ fn a_project_symbol_with_its_own_prefix_opens_writable() {
     h.run("symbolnew", symbol).unwrap();
     h.run("setdefault", json!({"key": "symbol.float1.prefix", "level": "project", "value": "BL"})).unwrap();
     h.run("setdefault", json!({"key": "symbol.coil.prefix", "level": "project", "value": "KA"})).unwrap();
-    let keys = h.cfg(|p| p.ledger.document().settings().tag_prefixes.keys().map(ToString::to_string).collect::<Vec<_>>());
-    assert_eq!(keys, ["starter:coil", "project:float1"]);
+    let keys = h.cfg(|p| p.ledger.document().settings().tag_prefixes.keys().map(|k| k.library).collect::<Vec<_>>());
+    assert_eq!(keys, [ecad_electrical::symbols::STARTER_LIBRARY, ecad_electrical::symbols::project::PROJECT_SYMBOLS]);
     let path = dir.0.join("prefix072").display().to_string();
     let saved = saved_as(&mut h, &path);
     while !h.s.docs.is_empty() {

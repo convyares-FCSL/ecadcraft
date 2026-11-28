@@ -613,6 +613,11 @@ impl Starter {
         Ok(d)
     }
 
+    /// Its identity: its fixed ID in [`STARTER_LIBRARY`], what a project stores for it.
+    pub fn symbol(&self) -> ecad_model::naming::prefix::SymbolId {
+        ecad_model::naming::prefix::SymbolId { library: STARTER_LIBRARY, definition: self.id }
+    }
+
     /// A placed copy's part in its device: the part its definition
     /// declares. The power pole sets (`power3`, `power4`) are a contactor's contacts.
     pub fn part_role(&self) -> PartRole {

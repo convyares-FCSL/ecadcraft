@@ -495,9 +495,9 @@ pub struct ProjectSettings {
     /// built-in; absent follows the built-in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag_padding: Option<u8>,
-    /// Keyed by the symbol, `starter:<word>` or `project:<key>`; read strictly.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub tag_prefixes: BTreeMap<m::naming::prefix::PrefixOf, m::naming::prefix::TagPrefix>,
+    /// One `{library, definition, prefix}` row per symbol, by the symbol's identity; read strictly.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "m::naming::prefix::by_symbol")]
+    pub tag_prefixes: m::naming::prefix::TagPrefixes,
     /// The cable tag prefix, written only when the project chose one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable_prefix: Option<m::naming::prefix::TagPrefix>,

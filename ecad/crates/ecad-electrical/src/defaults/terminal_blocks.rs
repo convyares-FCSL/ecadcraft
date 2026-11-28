@@ -11,7 +11,7 @@
 //!
 //! - `terminal_block.<key>.prefix`: the tag prefix of each starter:
 //!   the `connection_point` area, following the pattern of `symbol.<key>.prefix`, not its
-//!   area). The project level is the project's `tag_prefixes` setting, keyed by starter key, as for
+//!   area). The project level is the project's `tag_prefixes` setting, keyed by the starter's identity, as for
 //!   the symbol entries. A strip's tag comes from the starter that made it; later levels join it and
 //!   take no prefix of their own.
 //!
@@ -92,7 +92,7 @@ macro_rules! prefixes {
                 levels: SP,
                 project: ProjectSource::Settings({
                     fn read(s: &ProjectSettings) -> Option<Value<'_>> {
-                        s.starter_prefix($key).map(|p| Value::Text(p.as_str()))
+                        crate::devices::starter_prefix(s, $key).map(|p| Value::Text(p.as_str()))
                     }
                     read
                 }),

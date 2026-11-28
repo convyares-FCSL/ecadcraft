@@ -699,7 +699,7 @@ pub(crate) fn tag_settings(
         settings.tag_padding = Some(n);
     }
     for (k, v) in changes {
-        crate::devices::set_symbol_prefix(settings, ecad_model::naming::prefix::PrefixOf::Starter(k.into()), v.as_deref());
+        crate::devices::set_starter_prefix(settings, k, v.as_deref());
     }
     Ok(())
 }

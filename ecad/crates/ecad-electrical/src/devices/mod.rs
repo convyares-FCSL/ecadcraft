@@ -210,11 +210,8 @@ pub(crate) fn valid_prefix(text: &str) -> Option<String> {
 
 /// Set (with `None` remove) the project's prefix of symbol `of` in `s`: a
 /// starter's own built-in prefix, or text that is not a prefix, is stored as none.
-pub(crate) fn set_symbol_prefix(s: &mut ecad_model::ProjectSettings, of: ecad_model::naming::prefix::PrefixOf, prefix: Option<&str>) {
-    let builtin = match &of {
-        ecad_model::naming::prefix::PrefixOf::Starter(w) => crate::symbols::catalogue::by_key(w).map(|x| x.prefix()),
-        ecad_model::naming::prefix::PrefixOf::Project(_) => None,
-    };
+pub(crate) fn set_symbol_prefix(s: &mut ecad_model::ProjectSettings, of: ecad_model::naming::prefix::SymbolId, prefix: Option<&str>) {
+    let builtin = crate::symbols::catalogue::by_symbol(of).map(|x| x.prefix());
     match prefix.and_then(ecad_model::naming::prefix::TagPrefix::typed) {
         Some(p) if builtin != Some(p.as_str()) => {
             s.tag_prefixes.insert(of, p);
@@ -223,6 +220,20 @@ pub(crate) fn set_symbol_prefix(s: &mut ecad_model::ProjectSettings, of: ecad_mo
             s.tag_prefixes.remove(&of);
         }
     }
+}
+
+/// Set (with `None` remove) the prefix of the starter a word names, as [`set_symbol_prefix`]
+/// stores it under the starter's identity. A word no starter has changes nothing: the commands
+/// that call this resolve the word through the catalogue and refuse an unknown one first.
+pub(crate) fn set_starter_prefix(s: &mut ecad_model::ProjectSettings, word: &str, prefix: Option<&str>) {
+    if let Some(starter) = crate::symbols::catalogue::by_key(word) {
+        set_symbol_prefix(s, starter.symbol(), prefix);
+    }
+}
+
+/// The project's own prefix of the starter a word names, if it set one.
+pub(crate) fn starter_prefix<'a>(s: &'a ecad_model::ProjectSettings, word: &str) -> Option<&'a ecad_model::naming::prefix::TagPrefix> {
+    crate::symbols::catalogue::by_key(word).and_then(|x| s.prefix_of(x.symbol()))
 }
 
 /// The tag prefix a new device of symbol `s` gets in this project (letters, without `-`): the

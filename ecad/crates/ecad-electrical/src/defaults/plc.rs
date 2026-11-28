@@ -10,7 +10,7 @@
 //!   rack's tag, `{slot}` the slot number, `{slot:02}` the slot padded to two digits. Nothing else
 //!   in braces is accepted, so a stored pattern can never name something the code does not fill.
 //! - `plc.<key>.prefix`: the tag prefix of the PLC starters (the symbol pattern, project level
-//!   in the project's `tag_prefixes`, keyed by starter key).
+//!   in the project's `tag_prefixes`, keyed by the starter's identity).
 //!
 //! Hostile-input bounds (999 slots, 256 channels) are constants beside the code they guard
 //! ([`crate::plc::rack`]), not entries.
@@ -181,7 +181,7 @@ macro_rules! prefixes {
                 levels: SP,
                 project: ProjectSource::Settings({
                     fn read(s: &ProjectSettings) -> Option<Value<'_>> {
-                        s.starter_prefix($key).map(|p| Value::Text(p.as_str()))
+                        crate::devices::starter_prefix(s, $key).map(|p| Value::Text(p.as_str()))
                     }
                     read
                 }),

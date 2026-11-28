@@ -21,15 +21,136 @@ fn starters_are_keyed_in_order() {
     assert!(by_key("nosuch").is_none());
 }
 
+/// Every built-in starter's identity, word by word. A project stores a starter by this ID (its tag
+/// prefix, its placed copies' origin), so an ID is assigned once: a row here never changes, never
+/// moves to another starter and is never reused. A new starter adds a row with a new ID; a renamed
+/// starter keeps its ID and changes only its word.
+const STARTER_IDS: &[(&str, u128)] = &[
+    ("coil", 0x0000_ecad_0018_5ea1_0000_0000_0001_0001),
+    ("no", 0x0000_ecad_0018_5ea1_0000_0000_0001_0002),
+    ("nc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0003),
+    ("power3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0004),
+    ("mcb1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0005),
+    ("mcb2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0006),
+    ("fuse", 0x0000_ecad_0018_5ea1_0000_0000_0001_0007),
+    ("psu", 0x0000_ecad_0018_5ea1_0000_0000_0001_0008),
+    ("pbno", 0x0000_ecad_0018_5ea1_0000_0000_0001_0009),
+    ("pbnc", 0x0000_ecad_0018_5ea1_0000_0000_0001_000a),
+    ("sel", 0x0000_ecad_0018_5ea1_0000_0000_0001_000b),
+    ("lamp", 0x0000_ecad_0018_5ea1_0000_0000_0001_000c),
+    ("motor3", 0x0000_ecad_0018_5ea1_0000_0000_0001_000d),
+    ("motor1", 0x0000_ecad_0018_5ea1_0000_0000_0001_000e),
+    ("trafo", 0x0000_ecad_0018_5ea1_0000_0000_0001_000f),
+    ("terminal_block", 0x0000_ecad_0018_5ea1_0000_0000_0001_0010),
+    ("terminal_block_pe", 0x0000_ecad_0018_5ea1_0000_0000_0001_0015),
+    ("di", 0x0000_ecad_0018_5ea1_0000_0000_0001_0011),
+    ("do", 0x0000_ecad_0018_5ea1_0000_0000_0001_0012),
+    ("continuation", 0x0000_ecad_0018_5ea1_0000_0000_0001_0014),
+    ("co", 0x0000_ecad_0018_5ea1_0000_0000_0001_0101),
+    ("swco", 0x0000_ecad_0018_5ea1_0000_0000_0001_0102),
+    ("power4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0103),
+    ("rcbo2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0104),
+    ("rcd2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0105),
+    ("rcd4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0106),
+    ("ssrin", 0x0000_ecad_0018_5ea1_0000_0000_0001_0107),
+    ("ssrout", 0x0000_ecad_0018_5ea1_0000_0000_0001_0108),
+    ("fuseterminalblock", 0x0000_ecad_0018_5ea1_0000_0000_0001_0109),
+    ("fusebank4", 0x0000_ecad_0018_5ea1_0000_0000_0001_010a),
+    ("fusebank6", 0x0000_ecad_0018_5ea1_0000_0000_0001_010b),
+    ("fusebank8", 0x0000_ecad_0018_5ea1_0000_0000_0001_010c),
+    ("fusebank10", 0x0000_ecad_0018_5ea1_0000_0000_0001_010d),
+    ("fusebank12", 0x0000_ecad_0018_5ea1_0000_0000_0001_010e),
+    ("prox3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0201),
+    ("floatno", 0x0000_ecad_0018_5ea1_0000_0000_0001_0202),
+    ("floatnc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0203),
+    ("rollerno", 0x0000_ecad_0018_5ea1_0000_0000_0001_0204),
+    ("rollernc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0205),
+    ("interlocknc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0206),
+    ("interlockno", 0x0000_ecad_0018_5ea1_0000_0000_0001_0207),
+    ("valve", 0x0000_ecad_0018_5ea1_0000_0000_0001_0208),
+    ("valve2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0209),
+    ("tc", 0x0000_ecad_0018_5ea1_0000_0000_0001_020a),
+    ("heater", 0x0000_ecad_0018_5ea1_0000_0000_0001_020b),
+    ("socket2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0301),
+    ("socket3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0302),
+    ("socket4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0303),
+    ("socket6", 0x0000_ecad_0018_5ea1_0000_0000_0001_0304),
+    ("socket8", 0x0000_ecad_0018_5ea1_0000_0000_0001_0305),
+    ("socket12", 0x0000_ecad_0018_5ea1_0000_0000_0001_0306),
+    ("plug2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0307),
+    ("plug3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0308),
+    ("plug4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0309),
+    ("plug6", 0x0000_ecad_0018_5ea1_0000_0000_0001_030a),
+    ("plug8", 0x0000_ecad_0018_5ea1_0000_0000_0001_030b),
+    ("plug12", 0x0000_ecad_0018_5ea1_0000_0000_0001_030c),
+    ("dsub9s", 0x0000_ecad_0018_5ea1_0000_0000_0001_030d),
+    ("dsub15s", 0x0000_ecad_0018_5ea1_0000_0000_0001_030e),
+    ("dsub25s", 0x0000_ecad_0018_5ea1_0000_0000_0001_030f),
+    ("dsub9p", 0x0000_ecad_0018_5ea1_0000_0000_0001_0310),
+    ("dsub15p", 0x0000_ecad_0018_5ea1_0000_0000_0001_0311),
+    ("dsub25p", 0x0000_ecad_0018_5ea1_0000_0000_0001_0312),
+    ("m12s4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0313),
+    ("m12s5", 0x0000_ecad_0018_5ea1_0000_0000_0001_0314),
+    ("m12s8", 0x0000_ecad_0018_5ea1_0000_0000_0001_0315),
+    ("m12p4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0316),
+    ("m12p5", 0x0000_ecad_0018_5ea1_0000_0000_0001_0317),
+    ("m12p8", 0x0000_ecad_0018_5ea1_0000_0000_0001_0318),
+    ("rj45", 0x0000_ecad_0018_5ea1_0000_0000_0001_0319),
+    ("usba", 0x0000_ecad_0018_5ea1_0000_0000_0001_031a),
+    ("usbb", 0x0000_ecad_0018_5ea1_0000_0000_0001_031b),
+    ("pinpair", 0x0000_ecad_0018_5ea1_0000_0000_0001_031c),
+    ("pins", 0x0000_ecad_0018_5ea1_0000_0000_0001_031d),
+    ("pinp", 0x0000_ecad_0018_5ea1_0000_0000_0001_031e),
+    ("plccpu", 0x0000_ecad_0018_5ea1_0000_0000_0001_0401),
+    ("plcps", 0x0000_ecad_0018_5ea1_0000_0000_0001_0402),
+    ("plcdi", 0x0000_ecad_0018_5ea1_0000_0000_0001_0403),
+    ("plcdq", 0x0000_ecad_0018_5ea1_0000_0000_0001_0404),
+    ("plcai", 0x0000_ecad_0018_5ea1_0000_0000_0001_0405),
+    ("plcao", 0x0000_ecad_0018_5ea1_0000_0000_0001_0406),
+    ("plcrtd", 0x0000_ecad_0018_5ea1_0000_0000_0001_0407),
+    ("plciol", 0x0000_ecad_0018_5ea1_0000_0000_0001_0408),
+    ("terminal_block2.1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0501),
+    ("terminal_block2.2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0502),
+    ("terminal_block2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0503),
+    ("terminal_block2_bridged.1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0504),
+    ("terminal_block2_bridged.2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0505),
+    ("terminal_block2_bridged", 0x0000_ecad_0018_5ea1_0000_0000_0001_0506),
+    ("terminal_block3.1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0507),
+    ("terminal_block3.2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0508),
+    ("terminal_block3.3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0509),
+    ("terminal_block3", 0x0000_ecad_0018_5ea1_0000_0000_0001_050a),
+    ("terminal_block_lnpe.1", 0x0000_ecad_0018_5ea1_0000_0000_0001_050b),
+    ("terminal_block_lnpe.2", 0x0000_ecad_0018_5ea1_0000_0000_0001_050c),
+    ("terminal_block_lnpe.3", 0x0000_ecad_0018_5ea1_0000_0000_0001_050d),
+    ("terminal_block_lnpe", 0x0000_ecad_0018_5ea1_0000_0000_0001_050e),
+    ("terminal_block_sensor.1", 0x0000_ecad_0018_5ea1_0000_0000_0001_050f),
+    ("terminal_block_sensor.2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0510),
+    ("terminal_block_sensor.3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0511),
+    ("terminal_block_sensor", 0x0000_ecad_0018_5ea1_0000_0000_0001_0512),
+    ("terminal_block_disconnect", 0x0000_ecad_0018_5ea1_0000_0000_0001_0513),
+    ("terminalblockfuse", 0x0000_ecad_0018_5ea1_0000_0000_0001_0514),
+    ("plcim", 0x0000_ecad_0018_5ea1_0000_0000_0001_0409),
+    ("plcpm", 0x0000_ecad_0018_5ea1_0000_0000_0001_040a),
+    ("plccm", 0x0000_ecad_0018_5ea1_0000_0000_0001_040b),
+    ("chdi", 0x0000_ecad_0018_5ea1_0000_0000_0001_040c),
+    ("chdq", 0x0000_ecad_0018_5ea1_0000_0000_0001_040d),
+    ("chai", 0x0000_ecad_0018_5ea1_0000_0000_0001_040e),
+    ("chao", 0x0000_ecad_0018_5ea1_0000_0000_0001_040f),
+    ("chrtd", 0x0000_ecad_0018_5ea1_0000_0000_0001_0410),
+    ("chiol", 0x0000_ecad_0018_5ea1_0000_0000_0001_0411),
+];
+
 #[test]
-fn every_starter_word_is_a_stored_prefix_key() {
-    // A project stores a starter's tag prefix under `starter:<word>`: every built-in word has
-    // that form, so a new starter's prefix always reads back.
-    use ecad_model::naming::prefix::PrefixOf;
-    for k in StarterKey::ALL {
-        let key = PrefixOf::Starter(k.word().into());
-        assert_eq!(PrefixOf::parse(&key.to_string()), Some(key), "{}", k.word());
+fn every_starter_keeps_its_fixed_id() {
+    let mut ids = BTreeSet::new();
+    for (word, id) in STARTER_IDS {
+        assert!(ids.insert(*id), "{word}: ID {id:032x} given twice");
+        let s = by_key(word).unwrap_or_else(|| panic!("{word} is no starter"));
+        assert_eq!(s.id.0, *id, "{word} changed its ID");
+        assert_eq!(s.symbol().library, STARTER_LIBRARY);
+        assert_eq!(by_symbol(s.symbol()).map(|x| x.key), Some(s.key), "{word} by its ID");
     }
+    assert_eq!(STARTER_IDS.len(), STARTERS.len(), "a starter without a row in STARTER_IDS");
 }
 
 #[test]

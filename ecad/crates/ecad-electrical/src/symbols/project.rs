@@ -77,6 +77,12 @@ impl<'a> Version<'a> {
         Some(Version { id, def, lineage: o.definition, seq: o.library_seq })
     }
 
+    /// The symbol it is a version of: its lineage in [`PROJECT_SYMBOLS`], the same for every
+    /// version and every rename.
+    pub fn symbol(&self) -> ecad_model::naming::prefix::SymbolId {
+        ecad_model::naming::prefix::SymbolId { library: PROJECT_SYMBOLS, definition: self.lineage }
+    }
+
     /// Its key (`defaults.key`), if it has one.
     pub fn key(&self) -> Option<&'a str> {
         self.def.defaults.key.as_ref().map(|k| k.as_str())
@@ -123,45 +129,29 @@ pub fn project_by_key<'a>(doc: &'a Document, key: &str) -> Option<Version<'a>> {
     project_symbols(doc).into_iter().find(|v| v.key().is_some_and(|x| x.eq_ignore_ascii_case(k)))
 }
 
-/// Whether some version of a project symbol has key `key` (case-insensitive).
-pub(crate) fn has_project_key(doc: &Document, key: &str) -> bool {
-    let k = key.trim();
-    project_versions(doc).any(|v| v.key().is_some_and(|x| x.eq_ignore_ascii_case(k)))
+/// Whether the project holds some version of project symbol `id`.
+pub(crate) fn holds_project_symbol(doc: &Document, id: ecad_model::naming::prefix::SymbolId) -> bool {
+    id.library == PROJECT_SYMBOLS && project_versions(doc).any(|v| v.lineage == id.definition)
 }
 
-/// The op that keeps the project's tag prefixes on project symbols true after
-/// `ops`: a prefix whose key no version holds any more moves to the new key of the symbol that had
-/// it (a rename), or is cleared (its versions removed). `None` when nothing changes.
+/// The op that keeps the project's tag prefixes on project symbols true after `ops`: a prefix of
+/// a project symbol none of whose versions is left is cleared. A rename keeps the prefix, which is
+/// keyed by the symbol's lineage. `None` when nothing changes.
 ///
 /// # Semantics
 /// Reads only the project's symbol versions and `ops`' `EmbedDefinition`/`RemoveDefinition`, so
-/// it goes last in the plan. A rename onto a key that already has a prefix keeps that one.
+/// it goes last in the plan.
 pub(crate) fn prefix_follow(doc: &Document, ops: &[Op]) -> Option<Op> {
-    use ecad_model::naming::prefix::PrefixOf;
     let removed: BTreeSet<DefinitionId> = ops.iter().filter_map(|o| if let Op::RemoveDefinition { id, .. } = o { Some(*id) } else { None }).collect();
-    let embedded: Vec<Version<'_>> =
-        ops.iter().filter_map(|o| if let Op::EmbedDefinition { id, definition } = o { Version::of(*id, definition) } else { None }).collect();
-    let lower = |k: &str| k.trim().to_ascii_lowercase();
-    let mut after: BTreeSet<String> = project_versions(doc).filter(|v| !removed.contains(&v.id)).filter_map(|v| v.key().map(lower)).collect();
-    after.extend(embedded.iter().filter_map(|v| v.key().map(lower)));
+    let mut after: BTreeSet<DefinitionId> = project_versions(doc).filter(|v| !removed.contains(&v.id)).map(|v| v.lineage).collect();
+    after.extend(
+        ops.iter()
+            .filter_map(|o| if let Op::EmbedDefinition { id, definition } = o { Version::of(*id, definition) } else { None })
+            .map(|v| v.lineage),
+    );
     let before = doc.settings().clone();
     let mut next = before.clone();
-    for (of, prefix) in &before.tag_prefixes {
-        let PrefixOf::Project(k) = of else { continue };
-        if after.contains(&lower(k)) {
-            continue;
-        }
-        next.tag_prefixes.remove(of);
-        let lineages: BTreeSet<DefinitionId> =
-            project_versions(doc).filter(|v| v.key().is_some_and(|x| x.eq_ignore_ascii_case(k.trim()))).map(|v| v.lineage).collect();
-        let renamed = embedded.iter().filter(|v| lineages.contains(&v.lineage)).max_by_key(|v| v.seq).and_then(|v| v.key());
-        if let Some(new) = renamed.filter(|k| PrefixOf::project_form(k)).map(|k| PrefixOf::Project(k.into()))
-            && !before.tag_prefixes.contains_key(&new)
-            && !next.tag_prefixes.contains_key(&new)
-        {
-            next.tag_prefixes.insert(new, prefix.clone());
-        }
-    }
+    next.tag_prefixes.retain(|id, _| id.library != PROJECT_SYMBOLS || after.contains(&id.definition));
     (next != before).then_some(Op::SetProjectSettings { before, after: next })
 }
 

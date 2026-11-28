@@ -132,7 +132,7 @@ fn starter_key(entry: &Entry) -> Option<&'static str> {
 /// Set (or with `None` remove) starter `key`'s tag prefix in `s`, as Tag Settings writes it: the
 /// starter's own prefix is stored as none.
 pub(crate) fn set_tag_prefix(s: &mut ProjectSettings, key: &str, prefix: Option<&str>) {
-    crate::devices::set_symbol_prefix(s, ecad_model::naming::prefix::PrefixOf::Starter(key.into()), prefix);
+    crate::devices::set_starter_prefix(s, key, prefix);
 }
 
 /// Write `value` (`None`: remove) into the project setting behind a [`ProjectSource::Settings`]
@@ -378,7 +378,8 @@ pub(crate) fn plan_family(doc: &Document, key: &str, level: Option<Level>, value
         Field::Prefix => {
             let before = doc.settings().clone();
             let mut after = before.clone();
-            let of = ecad_model::naming::prefix::PrefixOf::Project(symbol.as_str().into());
+            let of =
+                crate::symbols::catalogue::symbol_named(doc, &symbol).ok_or_else(|| CmdError::refused(format!("No symbol is named {symbol}.")))?;
             crate::devices::set_symbol_prefix(&mut after, of, value.as_deref());
             if after == before { Vec::new() } else { vec![Op::SetProjectSettings { before, after }] }
         }

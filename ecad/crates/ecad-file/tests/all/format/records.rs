@@ -125,12 +125,12 @@ fn tag_settings_are_written_only_when_set_and_round_trip() {
     let before = f.ledger.document().settings().clone();
     let mut after = before.clone();
     after.tag_padding = Some(3);
-    after
-        .tag_prefixes
-        .insert(ecad_model::naming::prefix::PrefixOf::Starter("coil".into()), ecad_model::naming::prefix::TagPrefix::typed("KA").unwrap());
+    let coil = ecad_model::naming::prefix::SymbolId { library: ecad_model::LibraryId(0x18), definition: ecad_model::DefinitionId(0x1) };
+    after.tag_prefixes.insert(coil, ecad_model::naming::prefix::TagPrefix::typed("KA").unwrap());
     let op = Op::SetProjectSettings { before, after: after.clone() };
     let line = ecad_file::record::op_value(&op).unwrap().to_string();
-    assert!(line.contains("\"tag_padding\":3") && line.contains("\"starter:coil\":\"KA\""), "{line}");
+    let row = format!("{{\"definition\":\"{:032x}\",\"library\":\"{:032x}\",\"prefix\":\"KA\"}}", 0x1, 0x18);
+    assert!(line.contains("\"tag_padding\":3") && line.contains(&row), "{line}");
     f.ledger.commit(Author::User, "Tag settings", vec![op]).unwrap();
     let opened = reopened(&mut f.ledger);
     assert!(opened.report.damage.is_none());

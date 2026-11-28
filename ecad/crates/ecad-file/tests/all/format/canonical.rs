@@ -168,7 +168,7 @@ const SCHEMA_PINS: &[Pin] = &[
     Pin {
         version: 5,
         records: "cf2edf78ef65819f01c1ba6ed55d99921ff474e04861a39ad2f3f6fd37dee3a9",
-        snapshot: Some("378d759bd43d601dfb8a8245c4cd79d85fc60d3588e2021ab209c0f43d79c141"),
+        snapshot: Some("b96995626e88f7c05b843f2dd098d0e1f51b5d018f802e5422119b488061c76b"),
     },
 ];
 

@@ -1,23 +1,20 @@
-//! Tag prefixes as a project stores them: the prefix itself ([`TagPrefix`]) and
-//! the symbol it is for ([`PrefixOf`]), a built-in starter or a project symbol, said in the data
-//! rather than worked out by looking the name up.
+//! Tag prefixes as a project stores them: the prefix itself ([`TagPrefix`]) and the symbol it is
+//! for ([`SymbolId`]), by identity: the library the symbol belongs to and its definition there. A
+//! symbol's word or key is only its name; renaming it never moves its prefix.
 //!
-//! This module checks the form only. Whether a starter word names a symbol of the catalogue is
-//! the electrical crate's (it holds the catalogue), checked when a project is opened.
+//! This module checks the form only. Whether an identity names a built-in starter or a project
+//! symbol is the electrical crate's (it holds the catalogue), checked when a project is opened.
 #![deny(clippy::wildcard_enum_match_arm)]
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::{DefinitionId, LibraryId};
+
 /// Most letters in a tag prefix.
 pub const MAX_PREFIX_LETTERS: usize = 10;
-
-/// Most characters of a project symbol's key.
-pub const MAX_SYMBOL_KEY: usize = 16;
-
-/// Most bytes of a starter's word as a prefix key stores it.
-pub const MAX_STARTER_WORD: usize = 64;
 
 /// A tag prefix (IEC 81346): 1 to [`MAX_PREFIX_LETTERS`] ASCII letters, upper case, without `-`.
 ///
@@ -74,78 +71,85 @@ impl<'de> Deserialize<'de> for TagPrefix {
     }
 }
 
-/// The symbol a project's tag prefix is for, written `starter:<word>` or `project:<key>`.
-///
-/// # Semantics
-/// A starter's word is 1 to [`MAX_STARTER_WORD`] bytes with no `:`, white space or control
-/// character (`coil`, `terminal_block_pe`); whether it names a starter is the catalogue's check, not
-/// this form's. A project symbol's key is 1 to [`MAX_SYMBOL_KEY`] ASCII letters, digits,
-/// `-` and `_`, starting with a letter or digit.
+/// A symbol by identity: the library it belongs to and its definition there. A built-in starter
+/// is its fixed ID in the starter library; a project symbol is its lineage (the first version's ID)
+/// in the project-symbol library, so every version and every rename is the same symbol.
 ///
 /// # Example
 /// ```
-/// use ecad_model::naming::prefix::PrefixOf;
-/// let p = PrefixOf::parse("project:valve-x").unwrap();
-/// assert_eq!(p, PrefixOf::Project("valve-x".into()));
-/// assert_eq!(PrefixOf::Starter("coil".into()).to_string(), "starter:coil");
-/// assert!(PrefixOf::parse("cable").is_none());
+/// use ecad_model::naming::prefix::SymbolId;
+/// use ecad_model::{DefinitionId, LibraryId};
+/// let a = SymbolId { library: LibraryId(1), definition: DefinitionId(2) };
+/// assert_ne!(a, SymbolId { library: LibraryId(2), definition: DefinitionId(2) });
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum PrefixOf {
-    /// A built-in starter symbol, by its word.
-    Starter(Box<str>),
-    /// A symbol made in the project, by its key.
-    Project(Box<str>),
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SymbolId {
+    /// The library the symbol belongs to.
+    pub library: LibraryId,
+    /// The symbol's definition inside that library.
+    pub definition: DefinitionId,
 }
 
-const STARTER_TAG: &str = "starter:";
-const PROJECT_TAG: &str = "project:";
+/// The project's own tag prefixes, one per symbol.
+pub type TagPrefixes = BTreeMap<SymbolId, TagPrefix>;
 
-impl PrefixOf {
-    /// Whether `word` has a starter word's form.
-    pub(crate) fn starter_form(word: &str) -> bool {
-        (1..=MAX_STARTER_WORD).contains(&word.len()) && !word.chars().any(|c| c == ':' || c.is_whitespace() || c.is_control())
-    }
+/// One stored tag prefix: a row of [`by_symbol`].
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PrefixRow {
+    library: LibraryId,
+    definition: DefinitionId,
+    prefix: TagPrefix,
+}
 
-    /// Whether `key` has a project symbol key's form.
-    pub fn project_form(key: &str) -> bool {
-        (1..=MAX_SYMBOL_KEY).contains(&key.len())
-            && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-            && key.bytes().next().is_some_and(|b| b.is_ascii_alphanumeric())
-    }
+/// [`TagPrefixes`] as stored: a list of `{library, definition, prefix}` rows in identity order. A
+/// file that names one symbol twice is a read error.
+///
+/// # Example
+/// ```
+/// use ecad_model::naming::prefix::{SymbolId, TagPrefix, TagPrefixes};
+/// use ecad_model::{DefinitionId, LibraryId};
+/// #[derive(serde::Serialize, serde::Deserialize)]
+/// struct S(#[serde(with = "ecad_model::naming::prefix::by_symbol")] TagPrefixes);
+/// let mut m = TagPrefixes::new();
+/// m.insert(SymbolId { library: LibraryId(1), definition: DefinitionId(2) }, TagPrefix::typed("KA").unwrap());
+/// let text = serde_json::to_string(&S(m.clone())).unwrap();
+/// assert_eq!(serde_json::from_str::<S>(&text).unwrap().0, m);
+/// ```
+pub mod by_symbol {
+    use serde::de::Error as _;
+    use serde::ser::SerializeSeq;
+    use serde::{Deserialize, Deserializer, Serializer};
 
-    /// The written form read back; `None` for anything else.
-    pub fn parse(text: &str) -> Option<PrefixOf> {
-        if let Some(w) = text.strip_prefix(STARTER_TAG) {
-            return PrefixOf::starter_form(w).then(|| PrefixOf::Starter(w.into()));
+    use super::{PrefixRow, SymbolId, TagPrefixes};
+
+    /// Write the rows.
+    ///
+    /// # Errors
+    /// The serializer's.
+    pub fn serialize<S: Serializer>(map: &TagPrefixes, s: S) -> Result<S::Ok, S::Error> {
+        let mut seq = s.serialize_seq(Some(map.len()))?;
+        for (id, prefix) in map {
+            seq.serialize_element(&PrefixRow { library: id.library, definition: id.definition, prefix: prefix.clone() })?;
         }
-        let k = text.strip_prefix(PROJECT_TAG)?;
-        PrefixOf::project_form(k).then(|| PrefixOf::Project(k.into()))
+        seq.end()
     }
-}
 
-impl fmt::Display for PrefixOf {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            PrefixOf::Starter(w) => write!(f, "{STARTER_TAG}{w}"),
-            PrefixOf::Project(k) => write!(f, "{PROJECT_TAG}{k}"),
+    /// Read the rows; one symbol twice is an error.
+    ///
+    /// # Errors
+    /// A malformed row, or a symbol named twice.
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<TagPrefixes, D::Error> {
+        let rows = Vec::<PrefixRow>::deserialize(d)?;
+        let mut map = TagPrefixes::new();
+        for r in rows {
+            let id = SymbolId { library: r.library, definition: r.definition };
+            if map.insert(id, r.prefix).is_some() {
+                return Err(D::Error::custom(format!("tag prefixes name symbol {:032x} of library {:032x} twice", id.definition.0, id.library.0)));
+            }
         }
-    }
-}
-
-impl Serialize for PrefixOf {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_str(self)
-    }
-}
-
-/// Strict: `starter:<word>` or `project:<key>` in their forms; anything else is a read error.
-impl<'de> Deserialize<'de> for PrefixOf {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(d)?;
-        PrefixOf::parse(&text).ok_or_else(|| {
-            serde::de::Error::custom(format!("prefix key `{}` is not starter:<word> or project:<key>", crate::naming::text::clip(&text, 40)))
-        })
+        Ok(map)
     }
 }
 
@@ -162,15 +166,6 @@ mod schema {
             json_schema!({"type": "string", "pattern": "^[A-Z]{1,10}$"})
         }
     }
-
-    impl JsonSchema for super::PrefixOf {
-        fn schema_name() -> Cow<'static, str> {
-            "PrefixOf".into()
-        }
-        fn json_schema(_: &mut SchemaGenerator) -> Schema {
-            json_schema!({"type": "string", "pattern": "^(starter:[^:\\s\\x00-\\x1f\\x7f]{1,64}|project:[A-Za-z0-9][A-Za-z0-9_-]{0,15})$"})
-        }
-    }
 }
 
 #[cfg(test)]
@@ -178,31 +173,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn prefixes_and_keys_read_only_their_stored_forms() {
+    fn prefixes_read_only_their_stored_form() {
         for (text, ok) in [("KA", true), ("ka", false), ("-K", false), ("K1", false), ("", false), ("ABCDEFGHIJK", false)] {
             assert_eq!(serde_json::from_value::<TagPrefix>(serde_json::json!(text)).is_ok(), ok, "{text}");
         }
-        for (text, ok) in [
-            ("starter:coil", true),
-            ("starter:terminal_block2.1", true),
-            ("starter:terminal_block_pe", true),
-            ("project:Valve_2", true),
-            ("cable", false),
-            ("coil", false),
-            ("starter:Coil", true),
-            ("project:-x", false),
-            ("project:", false),
-            ("starter:", false),
-            ("starter:a:b", false),
-            ("starter:a b", false),
-            ("starter:a\u{7}", false),
-            (&*format!("starter:{}", "a".repeat(65)), false),
-        ] {
-            let read = serde_json::from_value::<PrefixOf>(serde_json::json!(text));
-            assert_eq!(read.is_ok(), ok, "{text}");
-            if let Ok(p) = read {
-                assert_eq!(serde_json::to_value(&p).ok(), Some(serde_json::json!(text)));
-            }
-        }
+    }
+
+    #[test]
+    fn a_symbol_named_twice_is_refused() {
+        #[derive(Deserialize)]
+        struct S(
+            #[serde(with = "by_symbol")]
+            #[allow(dead_code)]
+            TagPrefixes,
+        );
+        let row = serde_json::json!({"library": format!("{:032x}", 1), "definition": format!("{:032x}", 2), "prefix": "KA"});
+        assert!(serde_json::from_value::<S>(serde_json::json!([row.clone()])).is_ok());
+        assert!(serde_json::from_value::<S>(serde_json::json!([row.clone(), row])).is_err());
+        assert!(serde_json::from_value::<S>(serde_json::json!([{"library": "x", "definition": "y", "prefix": "KA"}])).is_err());
+        assert!(serde_json::from_value::<S>(serde_json::json!({"starter:coil": "KA"})).is_err());
     }
 }

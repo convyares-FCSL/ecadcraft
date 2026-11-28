@@ -27,9 +27,8 @@ use crate::records;
 ///   counts them. Free text is bounded and strict: a folder, layer, linetype or definition name, a
 ///   connection point's label, a potential's name and a transaction's label are trimmed, non-empty
 ///   and within their length, with no hidden character; a potential's `prefix` and the
-///   `unclassified_prefix` are left out when empty, and `label_rule` is `net` or `each`. A tag
-///   prefix key's starter word is 1 to 64 bytes with no `:`, white space or control character, and
-///   the terminal-block starters are named in full (`terminal_block2.1`, `terminal_block_lnpe`).
+///   `unclassified_prefix` are left out when empty, and `label_rule` is `net` or `each`.
+///   `tag_prefixes` are `{library, definition, prefix}` rows: a symbol by identity, never by word.
 pub const SCHEMA_VERSION: u64 = 5;
 
 /// Longest string in a record (1 MiB).
