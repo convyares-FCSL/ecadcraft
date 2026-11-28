@@ -271,8 +271,10 @@ impl App {
 
     /// Release with the dialog's choices: `release` through the command path. A folder that
     /// exists asks the folder-exists question; anything else refused stays in the dialog with its way out.
-    pub fn release_from_dialog(&mut self, params: serde_json::Value) -> Result<serde_json::Value, String> {
-        let r = self.run_value("release", params);
+    pub fn release_from_dialog(
+        &mut self, params: ecad_engine::releases::commands::ReleaseParams,
+    ) -> Result<ecad_engine::releases::commands::ReleaseReply, String> {
+        let r = self.call::<ecad_engine::releases::commands::Release>(params).map_err(|e| e.to_string());
         match &r {
             Ok(_) => {
                 // The command echoed what it wrote.

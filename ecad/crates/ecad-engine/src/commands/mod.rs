@@ -126,9 +126,9 @@ const GENERIC: &[Entry] = &[
     Entry::json::<rating::RatingParams>(),
     Entry::json::<rating::RatingtableParams>(),
     Entry::json::<rating::RatingsParams>(),
-    Entry::json::<numbering::RenumberParams>(),
-    Entry::json::<numbering::FinaliseParams>(),
-    Entry::json::<numbering::NumberingParams>(),
+    Entry::of::<numbering::Renumber>(),
+    Entry::of::<numbering::Finalise>(),
+    Entry::of::<numbering::Numbering>(),
     Entry::json::<ecad_electrical::pages::commands::page_types::FolderpropsParams>(),
     Entry::json::<ecad_electrical::pages::commands::page_types::RenumberpagesParams>(),
     Entry::json::<ecad_electrical::pages::commands::page_edits::RenamepageParams>(),
@@ -363,14 +363,6 @@ pub fn help_of(id: &str) -> &'static str {
 /// Refusal for edits on a page whose drawing could not be rebuilt; the page takes edits again once it is closed
 /// and reopened.
 pub const UNAVAILABLE: &str = "this page is unavailable (its drawing could not be rebuilt); close and reopen it";
-
-/// An optional parameter of a given JSON type: absent or `null` is `None`, a wrong type is an error.
-pub(crate) fn opt_typed<'a, T>(p: &'a Value, key: &str, what: &str, get: impl Fn(&'a Value) -> Option<T>) -> Result<Option<T>, CmdError> {
-    match p.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(v) => get(v).map(Some).ok_or_else(|| CmdError::input(format!("`{key}` must be {what}"))),
-    }
-}
 
 /// Most points one WIRE accepts: a route's own bound.
 pub(crate) const MAX_WIRE_POINTS: usize = ecad_model::objects::route::MAX_POINTS;

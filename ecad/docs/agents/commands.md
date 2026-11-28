@@ -57,7 +57,7 @@ channel), `half` (a connector half or pin), `project_symbol` or `definition`. Ev
 or joins a device also answers what the placement proposed, under `function` and `location`: each
 with `set` (the devices that took the value) and `conflicts` (each with `component`, `tag`, `from`,
 `proposed` and `all_symbols`). Commands with several outcomes say which in `how` (`ecaddelete`,
-`userfield`, …).
+`userfield`, `renumber` and `finalise`: `preview`, `renumbered` or `unchanged`, …).
 
 ## Report rows
 

@@ -103,7 +103,10 @@ it as one undo step.
 - **Fixed.** Typing a tag fixes it: Renumber and Finalise never change it. The **Fixed** box beside
   Tag releases it (the tag stays). A fixed tag is marked `F` in the lists, never on the sheet.
 - Typed: `renumber {"kind":"devices","scope":"all","preview":true}` previews;
-  `renumber {"kind":"devices","scope":{"prefix":"-K"},"start":1,"digits":2}` applies.
+  `renumber {"kind":"devices","scope":{"prefix":"-K"},"start":1,"digits":2}` applies. The answer
+  says which in `how`: `preview` (the rows, each with `old`, `new`, `at` and `change`: `change`,
+  `fixed`, `same`; the counts; and `change_count`, which an Apply passes back as `based_on`),
+  `renumbered` (how many devices, cables, wires and terminal blocks changed) or `unchanged`.
 
 ### Provisional tags
 
@@ -113,7 +116,8 @@ and the provisional wire numbers, each with **Finalise**. **Finalise numbering**
 them after the highest number in use, in drawing order. Issuing a revision with provisional items
 asks first: **Finalise numbering now**, **Issue anyway** or **Cancel**.
 
-Typed: `numbering {"provisional":true}`, `finalise {}`.
+Typed: `numbering {"provisional":true}` (answers `provisional`, `padding` and `cable_prefix`),
+`finalise {}` (answers as `renumber` does).
 
 ### Tag settings
 
