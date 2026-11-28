@@ -2,11 +2,11 @@
 //! `symbolimpact` (read only), `symbolupdate` and `makesymbol`, and `place` of a project symbol.
 //!
 //! Every write is one transaction, committed through [`crate::Project::apply_edit`]; nothing here opens a
-//! dialog. The builder saves through these JSON forms.
+//! dialog.
 //!
-//! Each command is a thin shim: its params struct reads the JSON, the rules in
+//! Each command is a thin shim: its params are typed, the rules in
 //! [`ecad_electrical::symbols::commands`] (content, impact, updates, promotion) decide, and the shim
-//! finds the selection on the page, commits the ops and answers in JSON.
+//! finds the selection on the page, commits the ops and answers with the version written.
 //!
 //! Not here: the builder's drawing, drafts and the review drawer; "update available" in
 //! Properties and Devices.
@@ -19,21 +19,22 @@ use ecad_electrical::symbols::commands::{self as rules, MakeAt};
 use ecad_model::geometry::units::Radians;
 use ecad_model::{DeviceId, Placement};
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::commands::input::{JsonCommand, Typed};
-use crate::commands::{MAX_HANDLES, err, on_project, plain_style};
+use crate::commands::input::{Command, Typed};
+use crate::commands::{MAX_HANDLES, err, in_project, on_project, plain_style};
 use crate::project::Mapped;
 use ecad_electrical::commands::input::{Bounded, Point};
+use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::symbols;
 
 /// The commands of this module with a typed input.
-pub(crate) const TYPED: &[Typed] = &[Typed::json::<MakeParams>("makesymbol")];
+pub(crate) const TYPED: &[Typed] = &[Typed::of::<Makesymbol>()];
 
 /// The commands this module adds (registered in `lanes.rs`).
 pub(crate) fn specs() -> Vec<CommandSpec> {
-    vec![CommandSpec::new("makesymbol", "Make Symbol", crate::commands::input::run_json::<MakeParams>).noundo()]
+    vec![CommandSpec::new(Makesymbol::ID, "Make Symbol", crate::commands::input::typed::<Makesymbol>).noundo()]
 }
 
 // ---------------------------------------------------------------- content
@@ -44,78 +45,109 @@ use ecad_electrical::symbols::builder::{Bridges, ContentFields, Points, Shapes, 
 
 /// A symbol from plain geometry (`handles`, default the selection), or a drawn component promoted (`component`),
 /// keeping its IDs.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct MakeParams {
+pub struct MakeParams {
     /// The shapes to make it of (hex handles; default: the selection).
-    #[serde(default)]
-    handles: Option<Bounded<String, 0, { MAX_HANDLES }>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handles: Option<Bounded<String, 0, { MAX_HANDLES }>>,
     /// A drawn component to promote instead.
-    #[serde(default)]
-    component: Option<DeviceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub component: Option<DeviceId>,
     /// The symbol's name.
-    #[serde(default)]
-    name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Its key.
-    #[serde(default)]
-    key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     /// The drawing as edited in the builder, in the symbol's frame (points and slots then in that
     /// frame too; default: the page geometry).
-    #[serde(default)]
-    graphics: Option<Shapes>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graphics: Option<Shapes>,
     /// Its connection points (page points, unless `graphics` is given).
-    #[serde(default)]
-    points: Option<Points>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub points: Option<Points>,
     /// Where its device texts go (page points, unless `graphics` is given).
-    #[serde(default)]
-    slots: Option<Slots>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slots: Option<Slots>,
     /// Its defaults.
-    #[serde(default)]
-    defaults: Option<std::collections::BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defaults: Option<std::collections::BTreeMap<String, String>>,
     /// Groups of point keys bridged inside the device.
-    #[serde(default)]
-    bridges: Option<Bridges>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bridges: Option<Bridges>,
     /// Replace the drawing with the new symbol (default true).
-    #[serde(default)]
-    replace: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replace: Option<bool>,
     /// The page point of the symbol's origin (default: the drawing's centre on the point grid).
-    #[serde(default)]
-    at: Option<Point>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Point>,
 }
 
-impl JsonCommand for MakeParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
+/// The device a made symbol is drawn as: the promoted component, or the new device placed.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct MadeDevice {
+    /// The device.
+    pub component: DeviceId,
+    /// Its symbol.
+    pub representation: ecad_model::RepresentationId,
+    /// Its tag (only for a device placed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
+}
+
+/// What `makesymbol` answers: the version written, and the device drawn with it when there is one.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct MakesymbolReply {
+    /// The version written.
+    #[serde(flatten)]
+    pub version: rules::SymbolVersion,
+    /// The device drawn with it.
+    #[serde(flatten)]
+    pub device: Option<MadeDevice>,
+}
+impl Reply for MakesymbolReply {}
+
+/// `makesymbol`.
+pub enum Makesymbol {}
+impl Request for Makesymbol {
+    const ID: &'static str = "makesymbol";
+    type Params = MakeParams;
+    type Reply = MakesymbolReply;
+}
+
+impl Command for Makesymbol {
+    fn run(p: MakeParams, s: &mut Session) -> Result<MakesymbolReply, CmdError> {
         // A promoted component's drawing is its own; the selection is not read.
-        let hs: Vec<Handle> = match (&self.component, self.handles) {
+        let hs: Vec<Handle> = match (&p.component, p.handles) {
             (Some(_), _) => Vec::new(),
             (None, None) => s.selection(),
             (None, Some(b)) => {
                 b.0.iter()
-                    .map(|h| Handle::parse_hex(h).ok_or_else(|| err(format!("`{}` is not a valid handle", json!(h)))))
+                    .map(|h| Handle::parse_hex(h).ok_or_else(|| CmdError::input(format!("`{}` is not a valid handle", json!(h)))))
                     .collect::<Result<_, _>>()?
             }
         };
         let fields = ContentFields {
-            name: self.name,
-            key: self.key,
-            graphics: self.graphics,
-            points: self.points,
-            slots: self.slots,
-            defaults: self.defaults,
-            bridges: self.bridges,
+            name: p.name,
+            key: p.key,
+            graphics: p.graphics,
+            points: p.points,
+            slots: p.slots,
+            defaults: p.defaults,
+            bridges: p.bridges,
         };
-        let content = fields.content().map_err(|e| err(e.to_string()))?;
-        let replace = self.replace.unwrap_or(true);
-        let at = self.at.map(|a| a.0);
-        on_project(s, |p, pg, page| {
-            if let Some(c) = self.component {
+        let content = fields.content()?;
+        let replace = p.replace.unwrap_or(true);
+        let at = p.at.map(|a| a.0);
+        let component = p.component;
+        in_project(s, |p, pg, page| {
+            if let Some(c) = component {
                 let style = plain_style(p);
                 let made = rules::plan_promote(p.ledger.document(), &mut p.ids, c, content, style)?;
-                p.apply_edit(pg, "makesymbol", &made.plan.label, made.plan.ops)?;
-                let mut v = rules::result(p.ledger.document(), made.plan.id);
-                v["component"] = json!(c.hex());
-                v["representation"] = json!(made.representation.hex());
-                return Ok(v);
+                p.apply_edit(pg, Makesymbol::ID, &made.plan.label, made.plan.ops)?;
+                let version = rules::result(p.ledger.document(), made.plan.id);
+                return Ok(MakesymbolReply { version, device: Some(MadeDevice { component: c, representation: made.representation, tag: None }) });
             }
             let map = &p.pages.get(&page).ok_or(CmdError::refused("page view not found"))?.map;
             let doc = p.ledger.document();
@@ -130,14 +162,10 @@ impl JsonCommand for MakeParams {
             }
             let style = plain_style(p);
             let made = rules::plan_make(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, &items, content, MakeAt { page, style, at, replace })?;
-            p.apply_edit(pg, "makesymbol", &made.plan.label, made.plan.ops)?;
-            let mut v = rules::result(p.ledger.document(), made.plan.id);
-            if let Some((c, r, t)) = made.placed {
-                v["component"] = json!(c.hex());
-                v["representation"] = json!(r.hex());
-                v["tag"] = json!(t);
-            }
-            Ok(v)
+            p.apply_edit(pg, Makesymbol::ID, &made.plan.label, made.plan.ops)?;
+            let version = rules::result(p.ledger.document(), made.plan.id);
+            let device = made.placed.map(|(component, representation, tag)| MadeDevice { component, representation, tag: Some(tag) });
+            Ok(MakesymbolReply { version, device })
         })
     }
 }

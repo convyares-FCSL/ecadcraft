@@ -6,6 +6,7 @@
 //!
 //! Compare is the same body for one copy, with no Save.
 
+use ecad_electrical::symbols::builder::ImpactReply;
 use eframe::egui::{self, Color32, RichText};
 use serde_json::{Value, json};
 
@@ -84,40 +85,29 @@ pub struct Review {
     pub compare: bool,
 }
 
-fn s(v: &Value, k: &str) -> String {
-    v.get(k).and_then(Value::as_str).unwrap_or_default().to_string()
-}
-
 impl Review {
     /// The review of `symbolimpact`'s answer `v` for the edit `params`.
-    pub fn of(v: &Value, params: Value, builtin_edit: bool, name: &str) -> Self {
+    pub fn of(v: &ImpactReply, params: Value, builtin_edit: bool, name: &str) -> Self {
         let rows: Vec<Row> = v
-            .get("rows")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|r| {
-                let rep = ecad_engine::commands::reply::id::<ecad_model::RepresentationId>(r, "rep")?;
-                let clash = r.get("clash").and_then(Value::as_str).map(str::to_string);
-                let builtin = r.get("builtin").and_then(Value::as_bool).unwrap_or(false);
-                Some(Row {
-                    rep,
-                    tag: s(r, "tag"),
-                    // The copy's place (page and zone) when it can be located, else its page.
-                    page_number: Some(s(r, "place")).filter(|p| !p.is_empty() && !p.contains('?')).unwrap_or_else(|| s(r, "page_number")),
-                    changes: r.get("changes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect(),
-                    checked: clash.is_none() && !builtin,
-                    description: String::new(),
-                    clash,
-                    builtin,
-                })
+            .rows
+            .iter()
+            .map(|r| Row {
+                rep: r.rep,
+                tag: r.tag.clone(),
+                // The copy's place (page and zone) when it can be located, else its page.
+                page_number: Some(r.place.clone()).filter(|p| !p.is_empty() && !p.contains('?')).unwrap_or_else(|| r.page_number.clone()),
+                changes: r.changes.clone(),
+                checked: r.clash.is_none() && !r.builtin,
+                description: String::new(),
+                clash: r.clash.clone(),
+                builtin: r.builtin,
             })
             .collect();
         let clashes = rows.iter().any(|r| r.clash.is_some());
         Review {
             name: name.to_string(),
-            version: v.get("version").and_then(Value::as_u64).unwrap_or(1),
-            pages: v.get("pages").and_then(Value::as_u64).unwrap_or(0),
+            version: v.version,
+            pages: u64::try_from(v.pages).unwrap_or(u64::MAX),
             rows,
             choice: if clashes { Choice::Selected } else { Choice::All },
             builtins: false,
@@ -373,12 +363,37 @@ fn choice_row(ui: &mut egui::Ui, r: &mut Review, writable: bool, acts: &mut Vec<
 mod tests {
     use super::*;
 
-    fn impact() -> Value {
-        json!({"name": "Coil", "version": 4, "copies": 3, "pages": 2, "clashes": 1, "rows": [
-            {"rep": "00000000000000000000000000000001", "tag": "-K01", "page_number": "2", "changes": ["Point 3 added"], "clash": null, "builtin": false},
-            {"rep": "00000000000000000000000000000002", "tag": "-K02", "page_number": "2", "changes": [], "clash": null, "builtin": false},
-            {"rep": "00000000000000000000000000000003", "tag": "-K03", "page_number": "4", "changes": [], "clash": "Point 2 is removed; wire 105 is attached to it.", "builtin": false},
-        ]})
+    fn row(n: u128, tag: &str, page_number: &str, changes: &[&str], clash: Option<&str>) -> ecad_electrical::symbols::commands::ImpactRow {
+        ecad_electrical::symbols::commands::ImpactRow {
+            rep: ecad_model::RepresentationId::from(n),
+            item: ecad_model::ItemId::from(n),
+            page: ecad_model::PageId::from(1),
+            page_number: page_number.into(),
+            place: String::new(),
+            component: ecad_model::DeviceId::from(n),
+            tag: tag.into(),
+            from: ecad_model::DefinitionId::from(9),
+            changes: changes.iter().map(|c| c.to_string()).collect(),
+            clash: clash.map(str::to_string),
+            builtin: false,
+        }
+    }
+
+    fn impact() -> ImpactReply {
+        ImpactReply {
+            name: "Coil".into(),
+            version: 4,
+            builtin: false,
+            copies: 3,
+            pages: 2,
+            clashes: 1,
+            rows: vec![
+                row(1, "-K01", "2", &["Point 3 added"], None),
+                row(2, "-K02", "2", &[], None),
+                row(3, "-K03", "4", &[], Some("Point 2 is removed; wire 105 is attached to it.")),
+            ],
+            problems: Vec::new(),
+        }
     }
 
     #[test]
@@ -398,7 +413,7 @@ mod tests {
     #[test]
     fn no_clash_preselects_update_all() {
         let mut v = impact();
-        v["rows"].as_array_mut().unwrap().pop();
+        v.rows.pop();
         let r = Review::of(&v, json!({}), false, "Coil");
         assert_eq!(r.choice, Choice::All);
         assert_eq!(r.outcome(&r.rows[0]).0, "Updated");

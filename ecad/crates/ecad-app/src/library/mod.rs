@@ -15,8 +15,11 @@ pub mod review;
 pub mod search;
 pub(crate) mod view;
 
+use ecad_electrical::commands::input::Bounded;
+use ecad_electrical::commands::run::Request;
 use ecad_electrical::symbols;
-use ecad_electrical::symbols::commands::Content;
+use ecad_electrical::symbols::builder::{ImpactReply, Symbolimpact, Symbolupdate, UpdateParams};
+use ecad_electrical::symbols::commands::{Content, SymbolVersion};
 use ecad_model::{DefinitionId, Form, ItemKind, Subject};
 use serde_json::{Value, json};
 
@@ -309,7 +312,7 @@ impl App {
                     params["update"] = json!("new");
                     self.cad.run("symboledit", params)
                 } else {
-                    match self.cad.run("symbolimpact", params.clone()) {
+                    match impact(self.cad.run(Symbolimpact::ID, params.clone())) {
                         Ok(v) => {
                             let mut review = Review::of(&v, params, *builtin, d.shown_name());
                             if let Some(p) = self.project.clone() {
@@ -353,7 +356,8 @@ impl App {
     fn saved(&mut self, r: Result<Value, String>) {
         match r {
             Ok(v) => {
-                let lineage = ecad_engine::commands::reply::id::<DefinitionId>(&v, "lineage");
+                // Every save answers with the version written (and more, as each command has it).
+                let lineage = serde_json::from_value::<SymbolVersion>(v).ok().and_then(|v| v.lineage);
                 let name = self.library.builder.as_ref().map(|b| b.draft.shown_name().to_string()).unwrap_or_default();
                 self.close_builder(true);
                 self.library.browser.selected = lineage.map(browser::Tile::Project);
@@ -406,7 +410,7 @@ impl App {
         };
         let mut params = Draft::of_content(&content, Source::New).params();
         params["definition"] = json!(shown.hex());
-        match self.cad.run("symbolimpact", params.clone()) {
+        match impact(self.cad.run(Symbolimpact::ID, params.clone())) {
             Ok(v) => {
                 let mut review = Review::of(&v, params, false, &name);
                 review.only(rep);
@@ -423,7 +427,7 @@ impl App {
     /// Update symbol on copy `rep`: `symbolupdate`; when it would clash, the
     /// Compare row says why in the drawer.
     pub fn update_symbol(&mut self, rep: ecad_model::RepresentationId) -> Result<(), String> {
-        let r = self.cad.run("symbolupdate", json!({"copies": [rep.hex()]}));
+        let r = self.call::<Symbolupdate>(UpdateParams { copies: Some(Bounded(vec![rep])), lineage: None, to: None }).map_err(|e| e.to_string());
         self.after_logic();
         match r {
             Ok(_) => Ok(()),
@@ -452,4 +456,9 @@ impl App {
             self.cad.session.echo(e.to_string());
         }
     }
+}
+
+/// A `symbolimpact` reply read as its type; a refusal, or a reply that does not read, in words.
+fn impact(r: Result<Value, String>) -> Result<ImpactReply, String> {
+    ecad_engine::commands::reply_of::<Symbolimpact>(r?).map_err(|e| e.to_string())
 }

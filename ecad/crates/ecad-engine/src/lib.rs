@@ -56,7 +56,7 @@ pub mod references;
 pub mod releases;
 pub mod reports;
 pub mod styles;
-pub(crate) mod symbols;
+pub mod symbols;
 pub mod terminal_strips;
 pub mod title_blocks;
 mod translate;

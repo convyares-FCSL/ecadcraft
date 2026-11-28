@@ -162,10 +162,10 @@ const GENERIC: &[Entry] = &[
     Entry::of::<net::Wiresettings>(),
     Entry::of::<net::Renumberwires>().interactive(crate::wires::interact::renumberwires),
     Entry::of::<net::Checks>(),
-    Entry::json::<ecad_electrical::symbols::builder::NewParams>(),
-    Entry::json::<ecad_electrical::symbols::builder::EditParams>(),
-    Entry::json::<ecad_electrical::symbols::builder::ImpactParams>(),
-    Entry::json::<ecad_electrical::symbols::builder::UpdateParams>(),
+    Entry::of::<ecad_electrical::symbols::builder::Symbolnew>(),
+    Entry::of::<ecad_electrical::symbols::builder::Symboledit>(),
+    Entry::of::<ecad_electrical::symbols::builder::Symbolimpact>(),
+    Entry::of::<ecad_electrical::symbols::builder::Symbolupdate>(),
 ];
 
 fn base_specs() -> Vec<CommandSpec> {

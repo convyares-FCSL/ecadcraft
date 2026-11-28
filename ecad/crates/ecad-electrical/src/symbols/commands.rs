@@ -14,7 +14,6 @@
 
 use ecad_model::PointKey;
 use ecad_model::geometry::units::Radians;
-use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{
@@ -749,6 +748,24 @@ impl Update {
     }
 }
 
+impl ecad_model::Word for Update {
+    const ALL: &'static [Update] = &[Update::All, Update::Selected, Update::None, Update::New];
+    const WORDS: &'static [&'static str] = &["all", "selected", "none", "new"];
+
+    fn word(self) -> &'static str {
+        match self {
+            Update::All => "all",
+            Update::Selected => "selected",
+            Update::None => "none",
+            Update::New => "new",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Update> {
+        Self::ALL.iter().copied().find(|u| u.word() == text)
+    }
+}
+
 /// An update choice as a call names it (any case).
 impl crate::commands::input::Words for Update {
     const WORDS: &'static [&'static str] = &["all", "selected", "none", "new"];
@@ -1241,31 +1258,80 @@ fn field_value(doc: &Document, key: &str, def: &Definition, field: Field) -> Opt
     crate::defaults::symbols::project_value(doc, key, field).or_else(|| crate::defaults::symbols::definition_value(def, field))
 }
 
-/// The row of a copy as data; `book` is the project's page book, built once per listing (a page's
-/// number alone walks the book); `places` gives the copy's place (`2-D-4`, in the project's
-/// reference style, page and zone).
-pub fn row_json(
+/// One placed copy in a `symbolimpact` reply: where it is and what an update does there.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct ImpactRow {
+    /// The copy.
+    pub rep: RepresentationId,
+    /// Its symbol item.
+    pub item: ItemId,
+    /// Its page.
+    pub page: PageId,
+    /// The page's number.
+    pub page_number: String,
+    /// Its place (page and zone), `?` when it cannot be located.
+    pub place: String,
+    /// Its device.
+    pub component: DeviceId,
+    /// The device's tag.
+    pub tag: String,
+    /// The version it shows now.
+    pub from: DefinitionId,
+    /// What an update changes there, in words.
+    pub changes: Vec<String>,
+    /// Why the update cannot be made there (null: it can).
+    pub clash: Option<String>,
+    /// A placed built-in, unticked unless asked for.
+    pub builtin: bool,
+}
+
+/// Copy `r` as `symbolimpact` lists it.
+pub fn impact_row(
     r: &Row, doc: &Document, book: &ecad_model::document::book::Book, places: &mut crate::references::devices::places::Places<'_>,
-) -> Value {
+) -> ImpactRow {
     let at = match doc.items().get(&r.item).map(|i| &i.kind) {
         Some(ecad_model::ItemKind::Symbol(s)) => Some(s.placement.origin),
         _ => None,
     };
-    json!({
-        "rep": r.rep.hex(), "item": r.item.hex(), "page": r.page.hex(),
-        "page_number": book.number(doc, r.page), "place": places.text(r.page, at), "component": r.component.hex(),
-        "tag": r.tag, "from": r.from.hex(), "changes": r.changes, "clash": r.clash, "builtin": r.builtin,
-    })
+    ImpactRow {
+        rep: r.rep,
+        item: r.item,
+        page: r.page,
+        page_number: book.number(doc, r.page),
+        place: places.text(r.page, at),
+        component: r.component,
+        tag: r.tag.clone(),
+        from: r.from,
+        changes: r.changes.clone(),
+        clash: r.clash.clone(),
+        builtin: r.builtin,
+    }
 }
 
-pub fn result(doc: &Document, id: DefinitionId) -> Value {
+/// A symbol version as the builder's commands answer it.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct SymbolVersion {
+    /// The version written.
+    pub definition: DefinitionId,
+    /// Its symbol (null: not a project symbol).
+    pub lineage: Option<DefinitionId>,
+    /// Its version number.
+    pub version: Option<u64>,
+    /// Its key.
+    pub key: Option<String>,
+    /// Its name.
+    pub name: Option<String>,
+}
+
+/// Version `id` as the builder's commands answer it.
+pub fn result(doc: &Document, id: DefinitionId) -> SymbolVersion {
     let d = doc.definitions().get(&id);
     let o = d.and_then(|d| d.origin.as_ref());
-    json!({
-        "definition": id.hex(),
-        "lineage": o.map(|o| o.definition.hex()),
-        "version": o.map(|o| o.library_seq),
-        "key": d.and_then(|d| d.defaults.key.as_ref().map(|k| k.as_str())),
-        "name": d.map(|d| d.name.clone()),
-    })
+    SymbolVersion {
+        definition: id,
+        lineage: o.map(|o| o.definition),
+        version: o.map(|o| o.library_seq),
+        key: d.and_then(|d| d.defaults.key.as_ref().map(|k| k.as_str().to_string())),
+        name: d.map(|d| d.name.clone()),
+    }
 }
