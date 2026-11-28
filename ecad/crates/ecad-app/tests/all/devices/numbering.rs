@@ -151,11 +151,11 @@ fn the_merge_dialog_offers_make_them_one_device() {
     ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
     ok(&mut h, r#"place {"symbol":"coil","at":[300,340],"tag":"-K40"}"#);
     h.run_steps(2);
-    h.state_mut().ask_merge(json!({"from": "Option E"}));
+    h.state_mut().ask_merge(ecad_app::history::merge_dialog::MergeTarget::new("Option E", None));
     h.run_steps(3);
     let d = h.state().dialogs.merge.clone().expect("the merge dialog is open");
-    let k = d.preview["conflicts"].as_array().unwrap().iter().find(|k| k["kind"] == json!("tag")).cloned().expect("a tag conflict");
-    let id = k["id"].as_str().unwrap().to_string();
+    let k = d.preview.conflicts.iter().find(|k| k.kind == ecad_model::merge::state::ConflictKind::Tag).cloned().expect("a tag conflict");
+    let id = k.id;
     assert!(h.query_by_label(&format!("ecad.merge.conflict.{id}.one")).is_some(), "Make them one device");
     save_shot(&h, &deltas, "026-merge-one.png");
     click(&mut h, &format!("ecad.merge.conflict.{id}.one"));

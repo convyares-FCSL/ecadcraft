@@ -157,8 +157,9 @@ impl Choice {
     }
 }
 
-/// What a conflict is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a conflict is about (written as its [`crate::merge::apply::kind_word`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum ConflictKind {
     /// The same property or field changed differently on both sides.
     Value,

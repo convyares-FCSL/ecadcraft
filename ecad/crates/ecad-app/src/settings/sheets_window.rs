@@ -222,7 +222,7 @@ impl App {
                 Some(crate::settings::sheets::Out::MergeIntoMain) => {
                     self.dialogs.revisions = None;
                     let shown = self.branch_info().map(|b| b.name).unwrap_or_default();
-                    self.ask_merge(json!({"from": shown, "into": "main"}));
+                    self.ask_merge(crate::history::merge_dialog::MergeTarget::new(shown, Some("main".to_string())));
                 }
                 Some(crate::settings::sheets::Out::Release(rev)) => {
                     self.open_release(rev);

@@ -12,7 +12,6 @@ use ecad_app::pages::project_panel;
 use eframe::egui::{self, Key};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use serde_json::json;
 
 use crate::canvas::mouse_acceptance::{Deltas, doc, harness_with, ok, shot};
 use crate::checks::ui::demo_file;
@@ -135,7 +134,8 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     // C: Restore the version after an edit on main: one step, undone by u.
     crate::common::points_at(h.state_mut(), &[(0.0, 160.0), (30.0, 160.0)]);
     ok(&mut h, r#"wire {"points":[[0,160],[30,160]]}"#);
-    h.state_mut().history_action(Do::AskRestore(json!({"version": "Before change"})));
+    let point = ecad_engine::history::points::PointQuery { version: Some("Before change".to_string()), ..Default::default() };
+    h.state_mut().history_action(Do::AskRestore(point));
     h.run_steps(2);
     assert!(matches!(&h.state().panel.history.dialog, Some(Dialog::Restore { question, .. }) if question.contains("as it was at")));
     click(&mut h, "ecad.restore.ok");

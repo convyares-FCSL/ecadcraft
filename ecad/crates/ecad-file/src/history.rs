@@ -26,8 +26,9 @@ pub const PAGE: usize = 200;
 /// Steps read per page of the Steps list.
 pub const STEPS_PAGE: u64 = 50;
 
-/// What a graph row is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// What a graph row is (written as its [`NodeKind::word`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum NodeKind {
     /// A branch's head.
     Now,

@@ -145,11 +145,16 @@ impl App {
     pub(crate) fn merge_windows(&mut self, ctx: &egui::Context) {
         if let Some(d) = &mut self.dialogs.merge {
             match d.show(ctx) {
-                Some(crate::history::merge_dialog::Out::Preview(params)) => match self.run_click("merge", params) {
-                    Ok(v) => {
+                Some(crate::history::merge_dialog::Out::Preview(params)) => match self.click::<ecad_engine::history::merging::Merge>(&params) {
+                    Ok(ecad_engine::history::replies::MergeReply::Preview(v)) => {
                         if let Some(d) = &mut self.dialogs.merge {
-                            d.preview = v;
+                            d.preview = *v;
                             d.error = None;
+                        }
+                    }
+                    Ok(_) => {
+                        if let Some(d) = &mut self.dialogs.merge {
+                            d.error = Some("The merge did not answer with its preview.".to_string());
                         }
                     }
                     Err(e) => {
@@ -158,7 +163,7 @@ impl App {
                         }
                     }
                 },
-                Some(crate::history::merge_dialog::Out::Merge(params)) => match self.run_click("merge", params) {
+                Some(crate::history::merge_dialog::Out::Merge(params)) => match self.click::<ecad_engine::history::merging::Merge>(&params) {
                     Ok(_) => {
                         self.dialogs.merge = None;
                         self.panel.history.done();

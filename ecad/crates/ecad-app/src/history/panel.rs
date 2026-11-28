@@ -1,7 +1,7 @@
 //! The **History** tab of the Project panel: the graph of the
 //! main line, its versions and issued revisions, and the branches drawn from where they fork;
 //! the details of a selected point with Show, Branch from here and Restore; the Steps list; and
-//! the branch actions with their dialogs. Every write runs a command's JSON form, so a click
+//! the branch actions with their dialogs. Every write runs its history command with typed parameters, so a click
 //! records exactly what the command does.
 //!
 //! Update map, from the project's change count, its unsaved count and the
@@ -27,14 +27,18 @@
 //!   groups are made when the Steps list is read (its update map above), never per frame.
 
 use ecad_engine::history;
+use ecad_engine::history::branches::{ArchivebranchParams, BranchParams, RenamebranchParams, ReopenbranchParams, SwitchbranchParams};
+use ecad_engine::history::points::{PointQuery, RestoreParams};
+use ecad_engine::history::replies::PointinfoReply;
+use ecad_engine::history::versions::VersionParams;
 use ecad_file::history::{BranchRow, Graph, Node, NodeKind, PAGE, STEPS_PAGE, SessionGroup, Show, author_text, sessions_split};
 use ecad_file::schema::{BranchId, BranchStatus};
 use ecad_model::Op;
 use eframe::egui::{self, Color32, RichText, Sense, Stroke, pos2, vec2};
-use serde_json::{Value, json};
 
 use crate::agent::BannerAction;
 use crate::agent::last_write::LiveSession;
+use crate::history::merge_dialog::MergeTarget;
 use crate::pages::project_panel::{Action, ROW_H};
 
 /// Accessible names: a session group's row (`history.session: claude · 14 changes ·
@@ -51,18 +55,49 @@ pub const HISTORY_TAB: &str = "History";
 /// What the History tab asks the app to do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Do {
-    /// Run this command with these parameters; a refusal is shown in the tab.
-    Run(&'static str, Value),
-    /// Ask `restore {…, preview: true}` and open the Restore dialog with its question.
-    AskRestore(Value),
+    /// Make this write; a refusal is shown in the tab.
+    Run(Write),
+    /// Ask `restore {…, preview: true}` for this point and open the Restore dialog with its question.
+    AskRestore(PointQuery),
     /// Show the bound file's Save As (branches need a file).
     SaveAs,
-    /// Preview this page of the point shown (`RevisionPage`).
-    ShowPoint(Value),
-    /// Open the merge dialog for `{from, into?}`.
-    AskMerge(Value),
+    /// Show this point (`showpoint`).
+    ShowPoint(PointQuery),
+    /// Open the merge dialog for this merge.
+    AskMerge(MergeTarget),
     /// The agent card's Pause, Resume and disconnect, as the banner's.
     Agent(BannerAction),
+}
+
+/// A write the History tab asks for: one history command each, with its parameters.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Write {
+    /// `switchbranch`.
+    Switch(SwitchbranchParams),
+    /// `reopenbranch`.
+    Reopen(ReopenbranchParams),
+    /// `version`.
+    Version(VersionParams),
+    /// `branch`.
+    Branch(BranchParams),
+    /// `renamebranch`.
+    Rename(RenamebranchParams),
+    /// `archivebranch`.
+    Archive(ArchivebranchParams),
+    /// `restore`.
+    Restore(RestoreParams),
+}
+
+impl Write {
+    /// Show branch `branch` (its ID), with nothing unsaved or after saving (`save`).
+    pub fn switch(branch: String, save: bool) -> Write {
+        Write::Switch(SwitchbranchParams { branch, save: save.then_some(true) })
+    }
+
+    /// Reopen archived branch `branch` (its ID), under its own name or `name`.
+    pub fn reopen(branch: String, name: Option<String>) -> Write {
+        Write::Reopen(ReopenbranchParams { branch, name })
+    }
 }
 
 /// The agent card's facts, copied from the banner when it changes.
@@ -97,12 +132,13 @@ pub struct Sel {
 }
 
 impl Sel {
-    /// The point's JSON form (`{branch, version}`, `{branch, revision}` or `{branch, seq}`).
-    pub fn params(&self) -> Value {
+    /// The point as a command names it: its branch and version, revision or step.
+    pub fn params(&self) -> PointQuery {
+        let branch = Some(self.branch.hex());
         match (self.kind, &self.name) {
-            (NodeKind::Version, Some(n)) => json!({"branch": self.branch.hex(), "version": n}),
-            (NodeKind::Revision, Some(n)) => json!({"branch": self.branch.hex(), "revision": n}),
-            _ => json!({"branch": self.branch.hex(), "seq": self.seq}),
+            (NodeKind::Version, Some(n)) => PointQuery { branch, version: Some(n.clone()), ..PointQuery::default() },
+            (NodeKind::Revision, Some(n)) => PointQuery { branch, revision: Some(n.clone()), ..PointQuery::default() },
+            _ => PointQuery { branch, seq: Some(self.seq), ..PointQuery::default() },
         }
     }
 }
@@ -117,7 +153,8 @@ pub enum Dialog {
     },
     NewBranch {
         name: String,
-        from: Value,
+        /// The point it starts at; none for the branch shown now.
+        from: Option<PointQuery>,
         from_text: String,
         switch: bool,
         error: Option<String>,
@@ -132,7 +169,7 @@ pub enum Dialog {
         name: String,
     },
     Restore {
-        params: Value,
+        params: PointQuery,
         question: String,
     },
     Switch {
@@ -181,7 +218,7 @@ pub struct HistoryPanel {
     /// Read the graph again on the next sync (after a branch action).
     dirty: bool,
     pub selected: Option<Sel>,
-    details: Option<(Sel, Value)>,
+    details: Option<(Sel, Result<PointinfoReply, String>)>,
     pub steps_open: bool,
     steps: Vec<StepRow>,
     /// The Steps list's rows grouped by session, made with the rows and again when the
@@ -326,7 +363,7 @@ impl HistoryPanel {
             }
             history::points::point_info(p, &pt)
         });
-        self.details = Some((sel, v.unwrap_or_else(|e| json!({"error": e}))));
+        self.details = Some((sel, v));
     }
 
     fn sync_steps(&mut self, p: &ecad_engine::Project) {
@@ -525,7 +562,7 @@ impl HistoryPanel {
             if has_file {
                 self.dialog = Some(Dialog::NewBranch {
                     name: next_branch.to_string(),
-                    from: Value::Null,
+                    from: None,
                     from_text: format!("{cur_name} · Now"),
                     switch: true,
                     error: None,
@@ -586,7 +623,7 @@ impl HistoryPanel {
                 let m = crate::shell::bar::hit(ui, r, &merge_label, false, false, true);
                 ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "Merge", font, c(s.text));
                 if m.clicked() {
-                    out.push(Action::History(Do::AskMerge(json!({"from": b.id.hex()}))));
+                    out.push(Action::History(Do::AskMerge(MergeTarget::new(b.id.hex(), None))));
                 }
             }
             if resp.double_clicked() && !b.current && live {
@@ -595,7 +632,7 @@ impl HistoryPanel {
                 } else if unsaved > 0 {
                     self.dialog = Some(Dialog::Switch { branch: b.id.hex(), name: b.name.clone() });
                 } else {
-                    out.push(Action::History(Do::Run("switchbranch", json!({"branch": b.id.hex()}))));
+                    out.push(Action::History(Do::Run(Write::switch(b.id.hex(), false))));
                 }
             }
             resp.context_menu(|ui| {
@@ -882,12 +919,15 @@ impl HistoryPanel {
     /// The selected point's actions, under its row: Show, Branch from here, Restore, Reopen.
     fn point_actions(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) {
         let Some((sel, v)) = self.details.clone() else { return };
-        if let Some(e) = v.get("error").and_then(Value::as_str) {
-            ui.label(RichText::new(e).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_2)));
-            return;
-        }
-        let title = v.get("title").and_then(Value::as_str).unwrap_or_default().to_string();
-        let restore_here = v.get("restore").and_then(Value::as_bool) == Some(true);
+        let info = match v {
+            Ok(info) => info,
+            Err(e) => {
+                ui.label(RichText::new(e).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_2)));
+                return;
+            }
+        };
+        let title = info.title;
+        let restore_here = info.restore;
         let branch_row = self.graph.branches.iter().find(|b| b.id == sel.branch).cloned();
         let closed = branch_row.as_ref().is_some_and(|b| b.status != BranchStatus::Open);
         ui.horizontal_wrapped(|ui| {
@@ -901,7 +941,8 @@ impl HistoryPanel {
                 && ui.add(ecad_widgets::prim::Button::new("Branch from here…").small()).accessible_name("ecad.history.branchfrom").clicked()
             {
                 let from_text = format!("{} · {}", branch_row.as_ref().map_or("main", |b| b.name.as_str()), title);
-                self.dialog = Some(Dialog::NewBranch { name: self.defaults.1.clone(), from: sel.params(), from_text, switch: true, error: None });
+                self.dialog =
+                    Some(Dialog::NewBranch { name: self.defaults.1.clone(), from: Some(sel.params()), from_text, switch: true, error: None });
             }
             if writable
                 && restore_here
@@ -916,7 +957,7 @@ impl HistoryPanel {
                 match self.free_name(sel.branch, &name) {
                     // Another open branch has its name: offer the next free one (never a dead end).
                     Some(free) => self.dialog = Some(Dialog::Reopen { branch: sel.branch.hex(), old: name, name: free, error: None }),
-                    None => out.push(Action::History(Do::Run("reopenbranch", json!({"branch": sel.branch.hex()})))),
+                    None => out.push(Action::History(Do::Run(Write::reopen(sel.branch.hex(), None)))),
                 }
             }
         });
@@ -949,7 +990,7 @@ impl HistoryPanel {
             } else if unsaved > 0 {
                 self.dialog = Some(Dialog::Switch { branch: b.id.hex(), name: b.name.clone() });
             } else {
-                out = Some(Action::History(Do::Run("switchbranch", json!({"branch": b.id.hex()}))));
+                out = Some(Action::History(Do::Run(Write::switch(b.id.hex(), false))));
             }
             ui.close();
         }
@@ -962,11 +1003,11 @@ impl HistoryPanel {
         let parent = self.parent_name(b);
         if b.status == BranchStatus::Open {
             if ui.button(format!("Merge into {parent}…")).clicked() {
-                out = Some(Action::History(Do::AskMerge(json!({"from": b.id.hex()}))));
+                out = Some(Action::History(Do::AskMerge(MergeTarget::new(b.id.hex(), None))));
                 ui.close();
             }
             if b.current && ui.button(format!("Update from {parent}…")).clicked() {
-                out = Some(Action::History(Do::AskMerge(json!({"from": parent, "into": b.id.hex()}))));
+                out = Some(Action::History(Do::AskMerge(MergeTarget::new(parent, Some(b.id.hex())))));
                 ui.close();
             }
             if ui.button("Rename branch…").clicked() {
@@ -978,7 +1019,7 @@ impl HistoryPanel {
                 ui.close();
             }
         } else if ui.button("Reopen branch").clicked() {
-            out = Some(Action::History(Do::Run("reopenbranch", json!({"branch": b.id.hex()}))));
+            out = Some(Action::History(Do::Run(Write::reopen(b.id.hex(), None))));
             ui.close();
         }
         out
@@ -1102,33 +1143,28 @@ impl HistoryPanel {
         if ok {
             match &next {
                 Dialog::NewVersion { name, description, .. } => {
-                    let mut v = json!({"name": name.trim()});
-                    if !description.trim().is_empty() {
-                        v["description"] = json!(description.trim());
-                    }
-                    out.push(Action::History(Do::Run("version", v)));
+                    let description = Some(description.trim().to_string()).filter(|d| !d.is_empty());
+                    out.push(Action::History(Do::Run(Write::Version(VersionParams { name: name.trim().to_string(), description }))));
                 }
                 Dialog::NewBranch { name, from, switch, .. } => {
-                    let mut v = json!({"name": name.trim(), "switch": *switch});
-                    if !from.is_null() {
-                        v["from"] = from.clone();
-                    }
-                    out.push(Action::History(Do::Run("branch", v)));
+                    let params = BranchParams { name: name.trim().to_string(), from: from.clone(), switch: Some(*switch) };
+                    out.push(Action::History(Do::Run(Write::Branch(params))));
                 }
                 Dialog::Reopen { branch, name, .. } => {
-                    out.push(Action::History(Do::Run("reopenbranch", json!({"branch": branch, "name": name.trim()}))));
+                    out.push(Action::History(Do::Run(Write::reopen(branch.clone(), Some(name.trim().to_string())))));
                 }
                 Dialog::Rename { branch, name, .. } => {
-                    out.push(Action::History(Do::Run("renamebranch", json!({"branch": branch, "name": name.trim()}))));
+                    let params = RenamebranchParams { branch: branch.clone(), name: name.trim().to_string() };
+                    out.push(Action::History(Do::Run(Write::Rename(params))));
                 }
-                Dialog::Archive { branch, .. } => out.push(Action::History(Do::Run("archivebranch", json!({"branch": branch})))),
-                Dialog::Restore { params, .. } => out.push(Action::History(Do::Run("restore", params.clone()))),
+                Dialog::Archive { branch, .. } => out.push(Action::History(Do::Run(Write::Archive(ArchivebranchParams { branch: branch.clone() })))),
+                Dialog::Restore { params, .. } => out.push(Action::History(Do::Run(Write::Restore(RestoreParams::of(params.clone(), false))))),
                 Dialog::SwitchReadOnly => {
                     out.push(Action::History(Do::SaveAs));
                     close = true;
                 }
                 Dialog::Switch { branch, .. } => {
-                    out.push(Action::History(Do::Run("switchbranch", json!({"branch": branch, "save": true}))));
+                    out.push(Action::History(Do::Run(Write::switch(branch.clone(), true))));
                 }
             }
         }

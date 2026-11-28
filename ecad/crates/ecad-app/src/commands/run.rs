@@ -646,7 +646,7 @@ impl App {
             None => return,
         };
         if unsaved == 0 {
-            self.history_action(crate::history::panel::Do::Run("switchbranch", json!({"branch": branch})));
+            self.history_action(crate::history::panel::Do::Run(crate::history::panel::Write::switch(branch.to_string(), false)));
             return;
         }
         self.panel.tab = crate::pages::project_panel::Tab::History;
@@ -657,14 +657,24 @@ impl App {
         });
     }
 
-    /// Act on what the History tab asked for: each write is its command's JSON form.
+    /// Act on what the History tab asked for: each write runs its history command.
     pub fn history_action(&mut self, d: crate::history::panel::Do) {
-        use crate::history::panel::Do;
+        use crate::history::panel::{Do, Write};
+        use ecad_engine::history::{branches, points, versions};
         match d {
             Do::Agent(a) => self.agent_action(a),
-            Do::Run(cmd, params) => {
-                match self.run_click(cmd, params) {
-                    Ok(_) => {
+            Do::Run(w) => {
+                let r = match &w {
+                    Write::Switch(p) => self.click::<branches::Switchbranch>(p).map(drop),
+                    Write::Reopen(p) => self.click::<branches::Reopenbranch>(p).map(drop),
+                    Write::Version(p) => self.click::<versions::Version>(p).map(drop),
+                    Write::Branch(p) => self.click::<branches::Branch>(p).map(drop),
+                    Write::Rename(p) => self.click::<branches::Renamebranch>(p).map(drop),
+                    Write::Archive(p) => self.click::<branches::Archivebranch>(p).map(drop),
+                    Write::Restore(p) => self.click::<points::Restore>(p).map(drop),
+                };
+                match r {
+                    Ok(()) => {
                         self.panel.history.done();
                         // The same refresh as for a typed command.
                         self.sync_branch();
@@ -672,19 +682,17 @@ impl App {
                     Err(e) => self.panel.history.refused(e),
                 }
             }
-            Do::AskRestore(params) => {
-                let mut ask = params.clone();
-                ask["preview"] = json!(true);
-                match self.run_click("restore", ask) {
-                    Ok(v) => {
-                        let question = v["question"].as_str().unwrap_or_default().to_string();
-                        self.panel.history.dialog = Some(crate::history::panel::Dialog::Restore { params, question });
-                    }
-                    Err(e) => self.panel.history.refused(e),
+            Do::AskRestore(params) => match self.click::<points::Restore>(&points::RestoreParams::of(params.clone(), true)) {
+                Ok(ecad_engine::history::replies::RestoreReply::Preview { question, .. }) => {
+                    self.panel.history.dialog = Some(crate::history::panel::Dialog::Restore { params, question });
                 }
-            }
+                Ok(ecad_engine::history::replies::RestoreReply::Restored { .. }) => {
+                    self.panel.history.refused("The restore was made instead of asked.".to_string());
+                }
+                Err(e) => self.panel.history.refused(e),
+            },
             Do::SaveAs => self.request_save_as(),
-            Do::ShowPoint(params) => match self.run_click("showpoint", params) {
+            Do::ShowPoint(params) => match self.click::<points::Showpoint>(&params) {
                 Ok(_) => self.dialogs.preview = None,
                 Err(e) => self.panel.history.refused(e),
             },
@@ -692,20 +700,20 @@ impl App {
         }
     }
 
-    /// Open the merge dialog for `target` (`{from, into?}`) with its preview:
+    /// Open the merge dialog for `target` with its preview:
     /// nothing is written until Merge; a merge into another branch than the one shown says it
     /// switches there first.
-    pub fn ask_merge(&mut self, target: serde_json::Value) {
-        let mut ask = target.clone();
-        ask["preview"] = json!(true);
-        match self.run_click("merge", ask) {
-            Ok(v) => {
+    pub fn ask_merge(&mut self, target: crate::history::merge_dialog::MergeTarget) {
+        use ecad_engine::history::{merging, replies::MergeReply};
+        let ask = merging::MergeParams { preview: Some(true), ..target.params() };
+        match self.click::<merging::Merge>(&ask) {
+            Ok(MergeReply::Preview(v)) => {
                 let shown = self.branch_info().map(|b| b.name).unwrap_or_else(|| "main".into());
-                let into = v["into"].as_str().unwrap_or("main").to_string();
-                let note = (v["update"] != json!(true) && into != shown)
-                    .then(|| format!("This switches to {into} (saving \"{shown}\" first) and merges into it."));
-                self.dialogs.merge = Some(crate::history::merge_dialog::MergeDialog::new(target, v, note));
+                let note =
+                    (!v.update && v.into != shown).then(|| format!("This switches to {} (saving \"{shown}\" first) and merges into it.", v.into));
+                self.dialogs.merge = Some(crate::history::merge_dialog::MergeDialog::new(target, *v, note));
             }
+            Ok(_) => self.panel.history.refused("The merge did not answer with its preview.".to_string()),
             Err(e) => self.panel.history.refused(e),
         }
     }
@@ -911,6 +919,17 @@ impl App {
         }
         self.after_logic();
         r
+    }
+
+    /// Run command `C` with `params` as a History or merge click, as [`App::run_click`] does, and
+    /// read its reply as its type.
+    ///
+    /// # Errors
+    /// The command's refusal (echoed), or a reply that does not read as `C::Reply`, in words.
+    pub(crate) fn click<C: ecad_electrical::commands::request::Request>(&mut self, params: &C::Params) -> Result<C::Reply, String> {
+        let params = ecad_engine::commands::params_json::<C>(params).map_err(|e| e.to_string())?;
+        let r = self.run_click(C::ID, params)?;
+        ecad_engine::commands::reply_of::<C>(r).map_err(|e| e.to_string())
     }
 
     /// Run command `C` with `params` through the command path, as [`App::run_value`] does (its

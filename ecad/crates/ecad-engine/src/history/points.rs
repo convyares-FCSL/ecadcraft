@@ -1,36 +1,37 @@
 //! Points of the history shown read-only, Restore and the details box.
 
+use super::replies::{ClosepointReply, PointinfoReply, RestoreReply, ShownPage, ShowpointReply};
 use super::*;
+use serde_json::Value;
 
 /// A point of the history as a command names it: a version, an issued revision or a step, on
 /// `branch` (default the branch shown); `branch` or `now` alone is that branch's head. Unknown keys are refused.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct PointQuery {
+pub struct PointQuery {
     /// The branch: its ID or name (default: the branch shown).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
     /// A version's name.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     /// An issued revision, such as "B".
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<String>,
     /// A step.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seq: Option<u64>,
     /// The head of the branch.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<bool>,
 }
 
-/// The point `params` names on its branch's line, read as a [`PointQuery`].
+/// The point `q` names on its branch's line.
 ///
 /// # Errors
-/// Parameters that do not read (an unknown key or a wrong type); a missing or unknown point, in words.
-pub fn point(p: &Project, params: &Value) -> Result<Point, CmdError> {
-    let q = PointQuery::deserialize(params).map_err(|e| CmdError::input(e.to_string()))?;
-    point_at(p, &q)
+/// A missing or unknown point, in words.
+pub fn point(p: &Project, q: &PointQuery) -> Result<Point, CmdError> {
+    point_at(p, q)
 }
 
 /// The point a `restore` call's `params` name, read as `restore` reads them (`preview` included).
@@ -237,7 +238,7 @@ pub(crate) fn plan_restore(p: &Project, pt: &Point) -> Result<RestorePlan, Strin
 ///
 /// # Errors
 /// The history could not be read.
-pub fn point_info(p: &Project, pt: &Point) -> Result<Value, String> {
+pub fn point_info(p: &Project, pt: &Point) -> Result<PointinfoReply, String> {
     let rows = branch_rows(p)?;
     let bname = rows.iter().find(|(id, _)| *id == pt.branch).map(|(_, b)| b.name.clone()).unwrap_or_else(|| "main".into());
     let first = match pt.kind {
@@ -269,12 +270,19 @@ pub fn point_info(p: &Project, pt: &Point) -> Result<Value, String> {
     }
     let restore = on_current_line(p, pt).unwrap_or(false);
     let description = this.and_then(|n| n.description.clone());
-    Ok(json!({
-        "title": pt.title, "kind": pt.kind.word(), "branch": bname, "branch_id": pt.branch.hex(), "seq": pt.seq,
-        "line1": first, "line2": when, "summary": format!("Since {since}: {}", summary.join(" · ")),
-        "description": description, "restore": restore,
-        "label": naming.as_ref().map(|t| t.label.clone()),
-    }))
+    Ok(PointinfoReply {
+        title: pt.title.clone(),
+        kind: pt.kind,
+        branch: bname,
+        branch_id: pt.branch,
+        seq: pt.seq,
+        line1: first,
+        line2: when,
+        summary: format!("Since {since}: {}", summary.join(" · ")),
+        description,
+        restore,
+        label: naming.as_ref().map(|t| t.label.clone()),
+    })
 }
 
 fn current_or(p: &Project, b: BranchId) -> BranchId {
@@ -330,38 +338,18 @@ fn chunk_summary(p: &Project, this: &Named, prev: &Named) -> Vec<String> {
     out
 }
 
-/// The details of a point of the history, named by `version`, `revision` or `seq` (or a branch's head). Read
-/// only.
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct PointinfoParams {
-    /// The branch: its ID or name (default: the branch shown); alone, its head.
-    #[serde(default)]
-    branch: Option<String>,
-    /// A version's name.
-    #[serde(default)]
-    version: Option<String>,
-    /// An issued revision, such as "B".
-    #[serde(default)]
-    revision: Option<String>,
-    /// A step.
-    #[serde(default)]
-    seq: Option<u64>,
-    /// The head of the branch.
-    #[serde(default)]
-    now: Option<bool>,
+/// `pointinfo`: the details of a point of the history, named by `version`, `revision` or `seq` (or a branch's
+/// head). Read only.
+pub enum Pointinfo {}
+impl Request for Pointinfo {
+    const ID: &'static str = "pointinfo";
+    type Params = PointQuery;
+    type Reply = PointinfoReply;
 }
 
-impl PointinfoParams {
-    fn query(self) -> PointQuery {
-        PointQuery { branch: self.branch, version: self.version, revision: self.revision, seq: self.seq, now: self.now }
-    }
-}
-
-impl JsonCommand for PointinfoParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let q = self.query();
-        on_any_page(s, |p, _| {
+impl Command for Pointinfo {
+    fn run(q: PointQuery, s: &mut Session) -> Result<PointinfoReply, CmdError> {
+        in_any_page(s, |p, _| {
             let pt = point_at(p, &q)?;
             point_info(p, &pt).map_err(CmdError::refused)
         })
@@ -377,37 +365,23 @@ pub(crate) fn bar_text(p: &Project, pt: &Point) -> String {
     }
 }
 
-/// Shows the project as it was at a point of the history, named by `version`, `revision` or `seq` (or a branch's
-/// head). Read only; records nothing.
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ShowpointParams {
-    /// The branch: its ID or name (default: the branch shown); alone, its head.
-    #[serde(default)]
-    branch: Option<String>,
-    /// A version's name.
-    #[serde(default)]
-    version: Option<String>,
-    /// An issued revision, such as "B".
-    #[serde(default)]
-    revision: Option<String>,
-    /// A step.
-    #[serde(default)]
-    seq: Option<u64>,
-    /// The head of the branch.
-    #[serde(default)]
-    now: Option<bool>,
+/// `showpoint`: the project as it was at a point of the history, named by `version`, `revision` or `seq` (or a
+/// branch's head). Read only; records nothing.
+pub enum Showpoint {}
+impl Request for Showpoint {
+    const ID: &'static str = "showpoint";
+    type Params = PointQuery;
+    type Reply = ShowpointReply;
 }
 
-impl JsonCommand for ShowpointParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let q = PointQuery { branch: self.branch, version: self.version, revision: self.revision, seq: self.seq, now: self.now };
-        on_any_page(s, |p, _| show_point(p, &q))
+impl Command for Showpoint {
+    fn run(q: PointQuery, s: &mut Session) -> Result<ShowpointReply, CmdError> {
+        in_any_page(s, |p, _| show_point(p, &q))
     }
 }
 
 /// `showpoint`'s work: the point's state as a read-only view.
-fn show_point(p: &mut Project, q: &PointQuery) -> Result<Value, CmdError> {
+fn show_point(p: &mut Project, q: &PointQuery) -> Result<ShowpointReply, CmdError> {
     let pt = point_at(p, q)?;
     // An issued revision is shown as issued: the step after the point it
     // names, so its title block reads it.
@@ -419,10 +393,10 @@ fn show_point(p: &mut Project, q: &PointQuery) -> Result<Value, CmdError> {
     };
     let then = state_at(p, &shown).map_err(CmdError::refused)?;
     let book = ecad_model::document::book::Book::of(&then);
-    let pages: Vec<Value> = book
+    let pages: Vec<ShownPage> = book
         .order
         .iter()
-        .map(|pg| json!({"page": pg.hex(), "number": book.number(&then, *pg), "title": then.pages().get(pg).map(|x| x.title.clone())}))
+        .map(|pg| ShownPage { page: *pg, number: book.number(&then, *pg), title: then.pages().get(pg).map(|x| x.title.to_string()) })
         .collect();
     let bar = bar_text(p, &pt);
     p.display.revision_view = Some(RevisionView {
@@ -433,21 +407,26 @@ fn show_point(p: &mut Project, q: &PointQuery) -> Result<Value, CmdError> {
         bar: Some(bar.clone()),
         id: next_view_id(),
     });
-    Ok(json!({"title": pt.title, "branch": pt.branch.hex(), "seq": pt.seq, "bar": bar, "pages": pages}))
+    Ok(ShowpointReply { title: pt.title, branch: pt.branch, seq: pt.seq, bar, pages })
 }
 
 /// Back to the current state from a point shown with `showpoint`.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend("properties" = {}))]
-pub(crate) struct ClosepointParams {}
+pub struct ClosepointParams {}
 
-impl JsonCommand for ClosepointParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        on_any_page(s, |p, _| {
-            let was = p.display.revision_view.take().map(|v| v.rev);
-            Ok(json!({"closed": was}))
-        })
+/// `closepoint`: back to the current state.
+pub enum Closepoint {}
+impl Request for Closepoint {
+    const ID: &'static str = "closepoint";
+    type Params = ClosepointParams;
+    type Reply = ClosepointReply;
+}
+
+impl Command for Closepoint {
+    fn run(_: ClosepointParams, s: &mut Session) -> Result<ClosepointReply, CmdError> {
+        in_any_page(s, |p, _| Ok(ClosepointReply { closed: p.display.revision_view.take().map(|v| v.rev) }))
     }
 }
 
@@ -473,45 +452,58 @@ pub(crate) fn restore_question(p: &Project, pt: &Point, plan: &RestorePlan) -> S
 
 /// Makes the project as it was at a point of the history, named by `version`, `revision` or `seq` (or a branch's
 /// head): one step, undoable. `preview` only asks.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RestoreParams {
+pub struct RestoreParams {
     /// The branch: its ID or name (default: the branch shown); alone, its head.
-    #[serde(default)]
-    branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
     /// A version's name.
-    #[serde(default)]
-    version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     /// An issued revision, such as "B".
-    #[serde(default)]
-    revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
     /// A step.
-    #[serde(default)]
-    seq: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seq: Option<u64>,
     /// The head of the branch.
-    #[serde(default)]
-    now: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now: Option<bool>,
     /// Only the question the Restore dialog asks; nothing is recorded.
-    #[serde(default)]
-    preview: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<bool>,
 }
 
 impl RestoreParams {
+    /// A restore of the point `q` names (`preview`: only the question).
+    pub fn of(q: PointQuery, preview: bool) -> RestoreParams {
+        RestoreParams { branch: q.branch, version: q.version, revision: q.revision, seq: q.seq, now: q.now, preview: preview.then_some(true) }
+    }
+
     fn query(&self) -> PointQuery {
         PointQuery { branch: self.branch.clone(), version: self.version.clone(), revision: self.revision.clone(), seq: self.seq, now: self.now }
     }
 }
 
-impl JsonCommand for RestoreParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let preview = self.preview == Some(true);
-        let q = self.query();
-        on_project(s, |p, pg, _| restore(p, pg, &q, preview))
+/// `restore`: the project as it was at a point, as one step.
+pub enum Restore {}
+impl Request for Restore {
+    const ID: &'static str = "restore";
+    type Params = RestoreParams;
+    type Reply = RestoreReply;
+}
+
+impl Command for Restore {
+    fn run(params: RestoreParams, s: &mut Session) -> Result<RestoreReply, CmdError> {
+        let preview = params.preview == Some(true);
+        let q = params.query();
+        in_project(s, |p, pg, _| restore(p, pg, &q, preview))
     }
 }
 
 /// `restore`'s work.
-fn restore(p: &mut Project, pg: &mut Pages<'_>, q: &PointQuery, preview: bool) -> Result<Value, CmdError> {
+fn restore(p: &mut Project, pg: &mut Pages<'_>, q: &PointQuery, preview: bool) -> Result<RestoreReply, CmdError> {
     let pt = point_at(p, q)?;
     let plan = plan_restore(p, &pt).map_err(CmdError::refused)?;
     let quoted = match pt.kind {
@@ -523,10 +515,10 @@ fn restore(p: &mut Project, pg: &mut Pages<'_>, q: &PointQuery, preview: bool) -
     }
     if preview {
         // The Restore dialog's question; nothing is recorded.
-        return Ok(json!({"question": restore_question(p, &pt, &plan), "objects": plan.objects, "pages": plan.pages}));
+        return Ok(RestoreReply::Preview { question: restore_question(p, &pt, &plan), objects: plan.objects, pages: plan.pages });
     }
     p.apply_edit_with(pg, "restore", &format!("Restore {quoted}"), plan.ops.clone(), false)?;
     let line = format!("Restored {quoted} ({} changes). Undo takes it back.", plan.objects);
     pg.echo(line.clone());
-    Ok(json!({"restored": pt.title, "objects": plan.objects, "pages": plan.pages, "transaction": p.ledger.head(), "message": line}))
+    Ok(RestoreReply::Restored { restored: pt.title, objects: plan.objects, pages: plan.pages, transaction: p.ledger.head(), message: line })
 }

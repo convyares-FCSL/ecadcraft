@@ -152,3 +152,61 @@ fn archiving_the_branch_shown_whose_parent_is_archived_shows_main() {
     let cur = list["branches"].as_array().unwrap().iter().find(|b| b["current"] == json!(true)).unwrap().clone();
     assert_eq!(cur["name"], json!("main"));
 }
+
+#[test]
+fn describe_command_shows_the_history_commands() {
+    crate::common::assert_described(&[
+        "history",
+        "steps",
+        "branches",
+        "branch",
+        "renamebranch",
+        "switchbranch",
+        "archivebranch",
+        "reopenbranch",
+        "pointinfo",
+        "showpoint",
+        "closepoint",
+        "restore",
+        "version",
+        "merge",
+        "undomerge",
+    ]);
+}
+
+#[test]
+fn the_history_replies_read_as_their_types() {
+    use crate::common::as_reply;
+    use ecad_engine::history::replies::{
+        BranchReply, BranchesReply, HistoryReply, MergeReply, PointinfoReply, RestoreReply, StepsReply, SwitchbranchReply, VersionReply,
+    };
+    use ecad_file::history::NodeKind;
+    let dir = TempDir::new("history-replies");
+    let mut c = project(&dir);
+    let v: VersionReply = as_reply(c.exec("version", json!({"name": "First"})));
+    assert_eq!(v.name, "First");
+    c.wire_pp(json!({"points": [[0, 20], [60, 20]]}));
+    c.ok("save", json!({}));
+    let h: HistoryReply = as_reply(c.exec("history", json!({})));
+    assert!(h.nodes.iter().any(|n| n.kind == NodeKind::Version), "{h:?}");
+    let s: StepsReply = as_reply(c.exec("steps", json!({"limit": 2})));
+    assert_eq!(s.steps.len(), 2);
+    let info: PointinfoReply = as_reply(c.exec("pointinfo", json!({"version": "First"})));
+    assert!(info.restore && info.kind == NodeKind::Version, "{info:?}");
+    let r: RestoreReply = as_reply(c.exec("restore", json!({"version": "First", "preview": true})));
+    assert!(matches!(r, RestoreReply::Preview { .. }), "{r:?}");
+    let b: BranchReply = as_reply(c.exec("branch", json!({"name": "Option B"})));
+    assert!(b.switched);
+    c.wire_pp(json!({"points": [[0, 40], [60, 40]]}));
+    c.ok("save", json!({}));
+    let list: BranchesReply = as_reply(c.exec("branches", json!({})));
+    assert_eq!(list.branches.len(), 2);
+    let m: MergeReply = as_reply(c.exec("merge", json!({"from": "Option B", "preview": true})));
+    let MergeReply::Preview(p) = m else { panic!("a preview: {m:?}") };
+    assert!(p.into == "main" && !p.nothing && p.conflicts.is_empty(), "{p:?}");
+    let m: MergeReply = as_reply(c.exec("merge", json!({"from": "Option B"})));
+    assert!(matches!(m, MergeReply::Merged { .. }), "{m:?}");
+    c.ok("save", json!({}));
+    let sw: SwitchbranchReply = as_reply(c.exec("switchbranch", json!({"branch": "main"})));
+    assert_eq!(sw.name, "main");
+}

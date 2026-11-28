@@ -610,14 +610,20 @@ impl ProjectPanel {
                         .on_hover_text(format!("Bring this branch's changes into {parent}: a preview first, then one step on {parent}"))
                         .accessible_name("ecad.project.branch.merge");
                     if merge.clicked() {
-                        out.push(Action::History(crate::history::panel::Do::AskMerge(serde_json::json!({"from": branch, "into": parent}))));
+                        out.push(Action::History(crate::history::panel::Do::AskMerge(crate::history::merge_dialog::MergeTarget::new(
+                            branch.clone(),
+                            Some(parent.clone()),
+                        ))));
                     }
                     let update = ui
                         .add_enabled(can, egui::Button::new(RichText::new(format!("Update from {parent}…")).small()))
                         .on_hover_text(format!("Bring {parent}'s changes into this branch: a preview first, then one step here"))
                         .accessible_name("ecad.project.branch.update");
                     if update.clicked() {
-                        out.push(Action::History(crate::history::panel::Do::AskMerge(serde_json::json!({"from": parent, "into": branch}))));
+                        out.push(Action::History(crate::history::panel::Do::AskMerge(crate::history::merge_dialog::MergeTarget::new(
+                            parent.clone(),
+                            Some(branch.clone()),
+                        ))));
                     }
                 });
             });

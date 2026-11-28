@@ -24,18 +24,21 @@ use std::sync::Arc;
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
+use ecad_electrical::commands::request::Request;
 use ecad_file::schema::{BranchId, BranchStatus};
 use ecad_model::merge::apply;
 use ecad_model::merge::state::{self, Choice, ConflictKind, Inputs, Obj, Plan, Scope};
 use ecad_model::{BranchPoint, Document, StepPoint, TxKind};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::access::Pages;
-use crate::commands::input::{JsonCommand, Typed, run_json};
-use crate::commands::{on_any_page, on_project};
+use crate::commands::input::{Command, Typed, typed};
+use crate::commands::{in_any_page, in_project};
 use crate::history;
+use crate::history::replies::{
+    ChoiceWord, ConflictChoice, MergeChange, MergeConflict, MergePreview, MergeReply, StepAt, TypedChoice, Unavailable, UndomergeReply,
+};
 use crate::project::Project;
 use ecad_file::history::{Named, NodeKind, Point, status_word};
 
@@ -424,21 +427,25 @@ pub(crate) fn prepared(p: &mut Project, sides: Sides) -> Result<Arc<Prepared>, S
 }
 
 /// One conflict's choice as a command gives it: a word, or `{"value": text}`.
-#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+///
+/// The word is read by [`parse_choices`], which takes other spellings too (`parent`, `child`,
+/// `remove`…) and refuses an unknown one naming the conflict, so it stays text here.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
-pub(crate) enum ChoiceParam {
+pub enum ChoiceParam {
     /// `main`, `branch`, `loose`, `bringback`, `renumber_branch`, `renumber_main` or `one`.
     Word(String),
     /// A value typed for the conflict.
     Typed(TypedChoice),
 }
 
-/// A value typed for a conflict.
-#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct TypedChoice {
-    /// The value.
-    pub value: String,
+impl From<&ConflictChoice> for ChoiceParam {
+    fn from(c: &ConflictChoice) -> ChoiceParam {
+        match c {
+            ConflictChoice::Word(w) => ChoiceParam::Word(w.word().to_string()),
+            ConflictChoice::Value(t) => ChoiceParam::Typed(t.clone()),
+        }
+    }
 }
 
 /// The choices of a command's `choices`: `main` / `branch` name the parent's and the child's side,
@@ -478,18 +485,23 @@ pub(crate) fn parse_choices(s: &Sides, given: &BTreeMap<String, ChoiceParam>) ->
 }
 
 /// A choice as the command word for these sides.
-pub(crate) fn choice_word(s: &Sides, c: &Choice) -> Value {
+pub(crate) fn choice_word(s: &Sides, c: &Choice) -> ConflictChoice {
     let pt = s.parent_is_target();
-    match c {
-        Choice::Target => json!(if pt { "main" } else { "branch" }),
-        Choice::Source => json!(if pt { "branch" } else { "main" }),
-        Choice::Value(t) => json!({ "value": t }),
-        Choice::BringBack => json!("bringback"),
-        Choice::Drop => json!("loose"),
-        Choice::RenumberSource => json!(if pt { "renumber_branch" } else { "renumber_main" }),
-        Choice::RenumberTarget => json!(if pt { "renumber_main" } else { "renumber_branch" }),
-        Choice::MakeOne => json!("one"),
-    }
+    let word = match c {
+        Choice::Target if pt => ChoiceWord::Main,
+        Choice::Target => ChoiceWord::Branch,
+        Choice::Source if pt => ChoiceWord::Branch,
+        Choice::Source => ChoiceWord::Main,
+        Choice::Value(t) => return ConflictChoice::Value(TypedChoice { value: t.clone() }),
+        Choice::BringBack => ChoiceWord::Bringback,
+        Choice::Drop => ChoiceWord::Loose,
+        Choice::RenumberSource if pt => ChoiceWord::RenumberBranch,
+        Choice::RenumberSource => ChoiceWord::RenumberMain,
+        Choice::RenumberTarget if pt => ChoiceWord::RenumberMain,
+        Choice::RenumberTarget => ChoiceWord::RenumberBranch,
+        Choice::MakeOne => ChoiceWord::One,
+    };
+    ConflictChoice::Word(word)
 }
 
 /// When the target last changed an object, against its revisions (`changed in Rev B`, `changed
@@ -507,7 +519,7 @@ fn framed(prep: &Prepared, obj: Obj) -> Option<String> {
 
 /// The preview as JSON: the header, the counts line, the conflicts with their
 /// choices (`main` / `branch` words), the changes and what Merge would do.
-pub(crate) fn preview_json(prep: &Prepared, plan: &Plan) -> Value {
+pub(crate) fn preview(prep: &Prepared, plan: &Plan) -> MergePreview {
     let s = &prep.sides;
     let pt = s.parent_is_target();
     let docs = [&*prep.source_doc, &*prep.ancestor_doc];
@@ -524,7 +536,7 @@ pub(crate) fn preview_json(prep: &Prepared, plan: &Plan) -> Value {
     }
     let c = plan.conflicts.len();
     counts.push_str(&format!(" · {c} conflict{}", if c == 1 { "" } else { "s" }));
-    let conflicts: Vec<Value> = plan
+    let conflicts: Vec<MergeConflict> = plan
         .conflicts
         .iter()
         .map(|c| {
@@ -534,45 +546,65 @@ pub(crate) fn preview_json(prep: &Prepared, plan: &Plan) -> Value {
                 (Some(f), true) => format!("{main_text} ({f})"),
                 _ => main_text.clone(),
             };
-            json!({
-                "id": c.id, "kind": apply::kind_word(c.kind), "text": c.what,
-                "main": main_text, "branch": branch_text,
-                "choices": c.choices.iter().map(|x| choice_word(s, x)).collect::<Vec<_>>(),
-                "editable": c.choices.iter().any(|x| matches!(x, Choice::Value(_))),
-                "chosen": c.chosen.as_ref().map(|x| choice_word(s, x)),
-                "unavailable": plan.unavailable.get(&c.id).map(|why| json!({"choice": "one", "why": why})),
-                "object": state::name_of(&docs, c.object),
-            })
+            MergeConflict {
+                id: c.id.clone(),
+                kind: c.kind,
+                text: c.what.clone(),
+                main: main_text,
+                branch: branch_text.clone(),
+                choices: c.choices.iter().map(|x| choice_word(s, x)).collect(),
+                editable: c.choices.iter().any(|x| matches!(x, Choice::Value(_))),
+                chosen: c.chosen.as_ref().map(|x| choice_word(s, x)),
+                unavailable: plan.unavailable.get(&c.id).map(|why| Unavailable { choice: ChoiceWord::One, why: why.clone() }),
+                object: state::name_of(&docs, c.object),
+            }
         })
         .collect();
-    json!({
-        "from": s.source_name, "into": s.target_name, "update": s.update,
-        "title": if s.update { format!("UPDATE \"{}\" FROM {}", s.target_name, s.source_name) } else { format!("MERGE \"{}\" INTO {}", s.source_name, s.target_name) },
-        "ancestor": prep.ancestor_text, "ancestor_point": {"branch": prep.ancestor.0.hex(), "seq": prep.ancestor.1},
-        "crossing": prep.crossing, "header": prep.header, "counts": counts,
-        "changes": plan.changes.iter().map(|c| json!({
-            "sign": c.sign.to_string(), "text": c.text,
-            "page": c.page.map(|p| ecad_model::document::book::stored_number(&prep.source_doc, p).map_or_else(|| p.short(), str::to_string)),
-        })).collect::<Vec<_>>(),
-        "conflicts": conflicts, "unanswered": plan.unanswered, "ops": plan.ops.len(),
-        "nothing": plan.changes.is_empty() && plan.conflicts.is_empty(),
-        "problem": plan.problem,
-        "ignored": plan.ignored,
-        "after": match (&plan.problem, plan.unanswered.is_empty()) {
-            (_, false) => "Resolve the conflicts above first.".to_string(),
-            (Some(p), true) => p.clone(),
-            (None, true) if !plan.ignored.is_empty() => {
-                format!("Ignored: {}. The Checks tab lists what the merge leaves to check.", plan.ignored.join("; "))
-            }
-            (None, true) if plan.provisional_renumbered > 0 => format!(
-                "{} provisional tag{} renumbered. The Checks tab lists what the merge leaves to check.",
-                plan.provisional_renumbered,
-                if plan.provisional_renumbered == 1 { "" } else { "s" }
-            ),
-            (None, true) => "The Checks tab lists what the merge leaves to check.".to_string(),
+    let after = match (&plan.problem, plan.unanswered.is_empty()) {
+        (_, false) => "Resolve the conflicts above first.".to_string(),
+        (Some(p), true) => p.clone(),
+        (None, true) if !plan.ignored.is_empty() => {
+            format!("Ignored: {}. The Checks tab lists what the merge leaves to check.", plan.ignored.join("; "))
+        }
+        (None, true) if plan.provisional_renumbered > 0 => format!(
+            "{} provisional tag{} renumbered. The Checks tab lists what the merge leaves to check.",
+            plan.provisional_renumbered,
+            if plan.provisional_renumbered == 1 { "" } else { "s" }
+        ),
+        (None, true) => "The Checks tab lists what the merge leaves to check.".to_string(),
+    };
+    MergePreview {
+        from: s.source_name.clone(),
+        into: s.target_name.clone(),
+        update: s.update,
+        title: if s.update {
+            format!("UPDATE \"{}\" FROM {}", s.target_name, s.source_name)
+        } else {
+            format!("MERGE \"{}\" INTO {}", s.source_name, s.target_name)
         },
-        "provisional_renumbered": plan.provisional_renumbered,
-    })
+        ancestor: prep.ancestor_text.clone(),
+        ancestor_point: StepAt { branch: prep.ancestor.0, seq: prep.ancestor.1 },
+        crossing: prep.crossing.clone(),
+        header: prep.header.clone(),
+        counts,
+        changes: plan
+            .changes
+            .iter()
+            .map(|c| MergeChange {
+                sign: c.sign.to_string(),
+                text: c.text.clone(),
+                page: c.page.map(|p| ecad_model::document::book::stored_number(&prep.source_doc, p).map_or_else(|| p.short(), str::to_string)),
+            })
+            .collect(),
+        conflicts,
+        unanswered: plan.unanswered.clone(),
+        ops: plan.ops.len(),
+        nothing: plan.changes.is_empty() && plan.conflicts.is_empty(),
+        problem: plan.problem.clone(),
+        ignored: plan.ignored.clone(),
+        after,
+        provisional_renumbered: plan.provisional_renumbered,
+    }
 }
 
 /// The label of the merge transaction.
@@ -591,14 +623,11 @@ fn prep_latest_revision(prep: &Prepared) -> String {
 }
 
 /// The commands of this module with a typed input.
-pub(crate) const TYPED: &[Typed] = &[Typed::json::<MergeParams>("merge"), Typed::json::<UndomergeParams>("undomerge")];
+pub(crate) const TYPED: &[Typed] = &[Typed::of::<Merge>(), Typed::of::<Undomerge>()];
 
 /// The commands this module adds.
 pub(crate) fn specs() -> Vec<CommandSpec> {
-    vec![
-        CommandSpec::new("merge", "Merge", run_json::<MergeParams>).noundo(),
-        CommandSpec::new("undomerge", "Undo Merge", run_json::<UndomergeParams>).noundo(),
-    ]
+    vec![CommandSpec::new(Merge::ID, "Merge", typed::<Merge>).noundo(), CommandSpec::new(Undomerge::ID, "Undo Merge", typed::<Undomerge>).noundo()]
 }
 
 impl Project {
@@ -622,49 +651,57 @@ fn unanswered_refusal(prep: &Prepared, plan: &Plan) -> String {
 
 /// Merges a branch into its parent, or updates a branch from its parent: one step on the target. `preview` only
 /// reads.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct MergeParams {
+pub struct MergeParams {
     /// The branch to merge: its ID or name.
-    from: String,
+    pub from: String,
     /// The branch it goes into (default its parent).
-    #[serde(default)]
-    into: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub into: Option<String>,
     /// Only what the merge would do; nothing is recorded.
-    #[serde(default)]
-    preview: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<bool>,
     /// Per conflict ID: "main", "branch", "loose", "bringback", "renumber_branch",
     /// "renumber_main", "one", or {"value": text}.
-    #[serde(default)]
-    choices: Option<BTreeMap<String, ChoiceParam>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choices: Option<BTreeMap<String, ChoiceParam>>,
     /// Close the merged branch (default true).
-    #[serde(default)]
-    close: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close: Option<bool>,
 }
 
-impl JsonCommand for MergeParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let given = self.choices.unwrap_or_default();
-        if self.preview == Some(true) {
-            return on_any_page(s, |p, _| {
+/// `merge`: a branch into its parent, or a branch updated from its parent.
+pub enum Merge {}
+impl Request for Merge {
+    const ID: &'static str = "merge";
+    type Params = MergeParams;
+    type Reply = MergeReply;
+}
+
+impl Command for Merge {
+    fn run(params: MergeParams, s: &mut Session) -> Result<MergeReply, CmdError> {
+        let given = params.choices.unwrap_or_default();
+        if params.preview == Some(true) {
+            return in_any_page(s, |p, _| {
                 if p.storage.file.project().is_none() {
                     return Err(CmdError::refused("Branches live in the project file. Save it first."));
                 }
-                let sides = sides(p, &self.from, self.into.as_deref()).map_err(CmdError::refused)?;
+                let sides = sides(p, &params.from, params.into.as_deref()).map_err(CmdError::refused)?;
                 let choices = parse_choices(&sides, &given)?;
                 let prep = prepared(p, sides).map_err(CmdError::refused)?;
                 let plan = plan(p, &prep, &choices);
-                Ok(preview_json(&prep, &plan))
+                Ok(MergeReply::Preview(Box::new(preview(&prep, &plan))))
             });
         }
-        on_any_page(s, |p, pg| merge(p, pg, &self.from, self.into.as_deref(), &given, self.close))
+        in_any_page(s, |p, pg| merge(p, pg, &params.from, params.into.as_deref(), &given, params.close))
     }
 }
 
 /// `merge`'s work (not a preview).
 fn merge(
     p: &mut Project, pg: &mut Pages<'_>, from: &str, into: Option<&str>, given: &BTreeMap<String, ChoiceParam>, close: Option<bool>,
-) -> Result<Value, CmdError> {
+) -> Result<MergeReply, CmdError> {
     crate::history::branches::branch_file(p).map_err(CmdError::refused)?;
     let sides = sides(p, from, into).map_err(CmdError::refused)?;
     let choices = parse_choices(&sides, given)?;
@@ -706,7 +743,7 @@ fn merge(
             line.push_str(&format!(" Branch \"{}\" closed.", sides.source_name));
         }
         pg.echo(line.clone());
-        return Ok(json!({"merged": false, "message": line}));
+        return Ok(MergeReply::Nothing { merged: false, message: line });
     }
     let v = p.storage.file.project().ok_or(CmdError::refused(NO_FILE))?;
     let source_head = prep.key.0;
@@ -737,10 +774,16 @@ fn merge(
         )
     };
     pg.echo(line.clone());
-    Ok(json!({
-        "merged": true, "transaction": p.ledger.head(), "from": sides.source_name, "into": sides.target_name,
-        "changes": changes, "conflicts": resolved, "closes": close, "message": line,
-    }))
+    Ok(MergeReply::Merged {
+        merged: true,
+        transaction: p.ledger.head(),
+        from: sides.source_name,
+        into: sides.target_name,
+        changes,
+        conflicts: resolved,
+        closes: close,
+        message: line,
+    })
 }
 
 /// The file went away under a merge.
@@ -806,19 +849,27 @@ pub(crate) fn undo_question(p: &Project) -> Option<String> {
 }
 
 /// Undoes the last step when it is a merge, as `u` asks.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend("properties" = {}))]
-pub(crate) struct UndomergeParams {}
+pub struct UndomergeParams {}
 
-impl JsonCommand for UndomergeParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        on_project(s, undo_merge)
+/// `undomerge`: undo the last step when it is a merge.
+pub enum Undomerge {}
+impl Request for Undomerge {
+    const ID: &'static str = "undomerge";
+    type Params = UndomergeParams;
+    type Reply = UndomergeReply;
+}
+
+impl Command for Undomerge {
+    fn run(_: UndomergeParams, s: &mut Session) -> Result<UndomergeReply, CmdError> {
+        in_project(s, undo_merge)
     }
 }
 
 /// `undomerge`'s work.
-fn undo_merge(p: &mut Project, pg: &mut Pages<'_>, _page: ecad_model::PageId) -> Result<Value, CmdError> {
+fn undo_merge(p: &mut Project, pg: &mut Pages<'_>, _page: ecad_model::PageId) -> Result<UndomergeReply, CmdError> {
     if undo_question(p).is_none() {
         return Err(CmdError::refused("The last step is not a merge; use Undo."));
     }
@@ -838,5 +889,5 @@ fn undo_merge(p: &mut Project, pg: &mut Pages<'_>, _page: ecad_model::PageId) ->
         None => format!("{label} undone."),
     };
     pg.echo(line.clone());
-    Ok(json!({"undone": true, "message": line}))
+    Ok(UndomergeReply { undone: true, message: line })
 }
