@@ -392,7 +392,7 @@ fn place_answers_each_form_as_its_type() {
         PlaceReply::Continuation(x) => assert_eq!(x.name.as_deref(), Some("24V")),
         other => panic!("{other:?}"),
     }
-    match read(c.exec("place", json!({"symbol": "term2", "at": [0, 150], "tag": "X1"}))) {
+    match read(c.exec("place", json!({"symbol": "terminal_block2", "at": [0, 150], "tag": "X1"}))) {
         PlaceReply::Level(x) => assert!(x.tag == "-X01" && x.position == "1" && !x.message.is_empty(), "{x:?}"),
         other => panic!("{other:?}"),
     }
