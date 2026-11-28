@@ -51,9 +51,9 @@ fn row(label: &'static str, value: impl Into<String>, note: impl Into<String>) -
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum RatingWrite {
     /// A `rating` call.
-    Rating(RatingParams),
+    Rating(Box<RatingParams>),
     /// The project's panel temperature, when the wire has no location.
-    Default(SetdefaultParams),
+    Default(Box<SetdefaultParams>),
 }
 
 /// A typed value as a rating key's value: text, or null when cleared.
@@ -229,7 +229,7 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
         let word = [Basis::Datasheet, Basis::Table, Basis::Manual].get(basis).map_or("datasheet", |b| b.word());
         let mut call = RatingParams::of(id);
         call.basis = Some(Some(TextOrNumber::Text(word.to_string())));
-        out.push(RatingWrite::Rating(call));
+        out.push(RatingWrite::Rating(Box::new(call)));
     }
     // Method (cables).
     if cable && r.basis == Basis::Table {
@@ -246,7 +246,7 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
             {
                 let mut call = RatingParams::of(id);
                 call.method = Some(Some(TextOrNumber::Text(m.to_string())));
-                out.push(RatingWrite::Rating(call));
+                out.push(RatingWrite::Rating(Box::new(call)));
             }
         });
     }
@@ -282,8 +282,8 @@ impl crate::shell::app::App {
     /// Run a write the Rating section asked for; a refusal is said on the command line.
     pub(crate) fn rating_write(&mut self, w: RatingWrite) {
         let _ = match w {
-            RatingWrite::Rating(p) => self.call::<ecad_electrical::circuits::commands::Rating>(p).map(|_| ()),
-            RatingWrite::Default(p) => self.call::<Setdefault>(p).map(|_| ()),
+            RatingWrite::Rating(p) => self.call::<ecad_electrical::circuits::commands::Rating>(*p).map(|_| ()),
+            RatingWrite::Default(p) => self.call::<Setdefault>(*p).map(|_| ()),
         };
     }
 
@@ -303,12 +303,12 @@ impl crate::shell::app::App {
             Fix::SetBasis(s, b) => {
                 let mut call = RatingParams::of(s);
                 call.basis = Some(Some(TextOrNumber::Text(b.word().to_string())));
-                self.rating_write(RatingWrite::Rating(call));
+                self.rating_write(RatingWrite::Rating(Box::new(call)));
             }
             Fix::ClearProtectedBy(s) => {
                 let mut call = RatingParams::of(s);
                 call.protected_by = Some(None);
-                self.rating_write(RatingWrite::Rating(call));
+                self.rating_write(RatingWrite::Rating(Box::new(call)));
             }
             Fix::ChooseRatingTable => {
                 self.open_settings(crate::settings::Section::Standards);
@@ -604,13 +604,15 @@ fn value_row(ui: &mut egui::Ui, x: &Row, id: RatedSubject, writable: bool) -> Op
                         // A typed °C goes to the location, or to the project when the wire has none.
                         ("panel", Some(loc)) => {
                             let n = ambient.and_then(serde_json::Number::from_f64).map(TextOrNumber::Number);
-                            Some(RatingWrite::Rating(RatingParams::temperature(loc, n.or(v))))
+                            Some(RatingWrite::Rating(Box::new(RatingParams::temperature(loc, n.or(v)))))
                         }
-                        ("panel", None) if clear => Some(RatingWrite::Default(panel(None, Some(true)))),
-                        ("panel", None) => Some(RatingWrite::Default(panel(ambient.map(|n| TextOrNumber::Text(n.to_string())).or(v), None))),
+                        ("panel", None) if clear => Some(RatingWrite::Default(Box::new(panel(None, Some(true))))),
+                        ("panel", None) => {
+                            Some(RatingWrite::Default(Box::new(panel(ambient.map(|n| TextOrNumber::Text(n.to_string())).or(v), None))))
+                        }
                         _ => {
                             let mut c = RatingParams::of(id);
-                            c.set(key, v).then_some(RatingWrite::Rating(c))
+                            c.set(key, v).then_some(RatingWrite::Rating(Box::new(c)))
                         }
                     };
                 }
