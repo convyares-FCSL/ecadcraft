@@ -236,7 +236,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         Plate,
         Percent,
         show |u: Percent| format!("uk {u}"),
-        after ["uk"],
+        after super::marks::IMPEDANCE_VOLTAGE,
         DeviceType::PowerSupply(PowerSupply::Transformer(x)) => x.impedance_voltage
     ),
     rating_field!("input_current", "Input current", Datasheet, Amps, DeviceType::PowerSupply(PowerSupply::Psu(p)) => p.input_current),
@@ -246,7 +246,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         Datasheet,
         Percent,
         show |e: Percent| format!("eff {e}"),
-        after ["eff"],
+        after super::marks::EFFICIENCY,
         DeviceType::PowerSupply(PowerSupply::Psu(p)) => p.efficiency
     ),
 ];

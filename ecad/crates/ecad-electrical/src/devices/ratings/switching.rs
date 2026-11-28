@@ -21,7 +21,9 @@ use ecad_model::objects::devices::switching::{
 };
 use ecad_model::objects::devices::{Control, Operator, OperatorKind, Switching};
 
-use crate::devices::ratings::parse::{number_unit, pieces};
+use ecad_model::objects::devices::marks;
+
+use crate::devices::ratings::parse::{self, number_unit, once, pieces, within};
 use crate::devices::ratings::{MAX_CHARS, Problem, Read};
 
 /// One read piece of a switching rating.
@@ -62,10 +64,10 @@ fn piece_tokens(lower: &str) -> Option<Vec<Tok>> {
         "coil" | "input" => return Some(vec![Tok::Filler]),
         "ac" => return Some(vec![Tok::Current(Current::Ac)]),
         "dc" => return Some(vec![Tok::Current(Current::Dc)]),
-        "ac-3" | "ac3" => return Some(vec![Tok::Ac3]),
-        "ue" => return Some(vec![Tok::Ue]),
-        "ui" => return Some(vec![Tok::Ui]),
-        "ith" => return Some(vec![Tok::Ith]),
+        w if marks::is(marks::AC3, w) => return Some(vec![Tok::Ac3]),
+        w if marks::is(marks::OPERATIONAL_VOLTAGE, w) => return Some(vec![Tok::Ue]),
+        w if marks::is(marks::INSULATION_VOLTAGE, w) => return Some(vec![Tok::Ui]),
+        w if marks::is(marks::THERMAL_CURRENT, w) => return Some(vec![Tok::Ith]),
         _ => {}
     }
     let (x, unit) = number_unit(lower)?;
@@ -80,24 +82,16 @@ fn piece_tokens(lower: &str) -> Option<Vec<Tok>> {
 
 /// The pieces of `text`, or `None` when a piece is no rating word.
 fn tokens(text: &str) -> Option<Vec<Tok>> {
-    let mut out: Vec<Tok> = Vec::new();
-    for lower in pieces(text) {
-        // A unit after a bare number: `24 V`, `9 A`, `4 kW`, `24 VDC`.
-        if let Some(Tok::Bare(x)) = out.last().copied() {
-            let run_on = match lower.as_str() {
-                "vac" => Some(vec![Tok::Volts(x), Tok::Current(Current::Ac)]),
-                "vdc" => Some(vec![Tok::Volts(x), Tok::Current(Current::Dc)]),
-                u => unit_token(x, u).filter(|t| !matches!(t, Tok::Bare(_))).map(|t| vec![t]),
-            };
-            if let Some(ts) = run_on {
-                out.pop();
-                out.extend(ts);
-                continue;
-            }
+    // A unit after a bare number: `24 V`, `9 A`, `4 kW`, `24 VDC`.
+    let run_on = |last: Tok, p: &str| {
+        let Tok::Bare(x) = last else { return None };
+        match p {
+            "vac" => Some(vec![Tok::Volts(x), Tok::Current(Current::Ac)]),
+            "vdc" => Some(vec![Tok::Volts(x), Tok::Current(Current::Dc)]),
+            u => unit_token(x, u).filter(|t| !matches!(t, Tok::Bare(_))).map(|t| vec![t]),
         }
-        out.extend(piece_tokens(&lower)?);
-    }
-    Some(out)
+    };
+    parse::tokens(pieces(text), run_on, piece_tokens)
 }
 
 /// What one text gives, sorted by field.
@@ -114,14 +108,6 @@ struct Found {
     operational_volts: Option<f64>,
     thermal_amps: Option<f64>,
     insulation_volts: Option<f64>,
-}
-
-fn once<T>(slot: &mut Option<T>, v: T, what: &str) -> Result<(), Problem> {
-    if slot.is_some() {
-        return Err(Problem::Refused(format!("it gives two {what}")));
-    }
-    *slot = Some(v);
-    Ok(())
 }
 
 fn found(toks: &[Tok]) -> Result<Found, Problem> {
@@ -164,10 +150,6 @@ fn found(toks: &[Tok]) -> Result<Found, Problem> {
         }
     }
     Ok(f)
-}
-
-fn within(x: f64, max: f64, what: &str, unit: &str) -> Result<f64, Problem> {
-    if x.is_finite() && x > 0.0 && x <= max { Ok(x) } else { Err(Problem::Refused(format!("{what} is more than 0 and at most {max} {unit}"))) }
 }
 
 /// Read `text` as the rating of a switching device operated by `kind`.

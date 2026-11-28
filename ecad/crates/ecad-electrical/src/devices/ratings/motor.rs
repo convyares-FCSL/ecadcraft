@@ -4,8 +4,8 @@
 //! # Semantics
 //! - `7.5 kW` and `7500 W` are the rated power; `400 V` the rated voltage; `15.2 A` the rated
 //!   current; `50 Hz` the rated frequency; `0,37 kW` reads as `0.37 kW` (a decimal comma).
-//! - `cos φ 0.85` (also `cosφ`, `cos phi`, `pf`) is the power factor; `eff 91 %` (also `η`) the
-//!   efficiency; `IE3` its class.
+//! - `cos φ 0.85` (also `cosφ`, `cos phi`, `pf`: the model's `marks::POWER_FACTOR`) is the power
+//!   factor; `eff 91 %` (also `η`: `marks::EFFICIENCY`) the efficiency; `IE3` its class.
 //! - `1450 rpm` (or `1450 1/min`) is the rated speed; `Y`, `Δ` (`star`, `delta`) or `Y/Δ` the
 //!   winding connection (`Y-D` stays star-delta starting); `S1` to `S10` the duty; `class F` the
 //!   insulation class; `IP55` (or `IP 55`) the degree of protection.
@@ -23,7 +23,9 @@ use ecad_model::geometry::units::{Amps, Hertz, Percent, Rpm, Volts, Watts};
 use ecad_model::objects::devices::motor::{MAX_CURRENT_AMPS, MAX_FREQUENCY_HERTZ, MAX_POWER_WATTS, MAX_SPEED_RPM, MAX_VOLTAGE_VOLTS};
 use ecad_model::objects::devices::{DutyType, EfficiencyClass, InsulationClass, IpCode, Motor, Starting, WindingConnection};
 
-use crate::devices::ratings::parse::{number_unit, pieces};
+use ecad_model::objects::devices::marks;
+
+use crate::devices::ratings::parse::{self, number_unit, once, pieces, within};
 use crate::devices::ratings::{MAX_CHARS, Problem, Read};
 
 /// One read piece of a motor rating.
@@ -75,15 +77,15 @@ fn unit_token(x: f64, unit: &str) -> Option<Tok> {
 /// A piece's token: a word, or a number with its unit (`7.5kW`, `15A`, `91%`).
 fn piece_token(lower: &str) -> Option<Tok> {
     match lower {
-        "cosφ" | "cos" | "φ" | "phi" | "cosphi" | "pf" => return Some(Tok::PowerFactor),
-        "eff" | "η" => return Some(Tok::Efficiency),
+        w if marks::is(marks::POWER_FACTOR, w) => return Some(Tok::PowerFactor),
+        w if marks::is(marks::EFFICIENCY, w) => return Some(Tok::Efficiency),
         "dol" | "direct" => return Some(Tok::Starting(Starting::Direct)),
         "star-delta" | "stardelta" | "y-d" | "y/d" => return Some(Tok::Starting(Starting::StarDelta)),
         "soft-start" | "softstart" => return Some(Tok::Starting(Starting::Soft)),
         "soft" => return Some(Tok::Soft),
         "vfd" | "vsd" => return Some(Tok::Starting(Starting::Vfd)),
         "star/delta" => return Some(Tok::Connection(WindingConnection::StarDelta)),
-        "class" => return Some(Tok::ClassWord),
+        w if marks::is(marks::INSULATION_CLASS, w) => return Some(Tok::ClassWord),
         "ip" => return Some(Tok::IpWord),
         _ => {}
     }
@@ -106,26 +108,22 @@ fn piece_token(lower: &str) -> Option<Tok> {
 
 /// The pieces of `text`, or `None` when a piece is no rating word.
 fn tokens(text: &str) -> Option<Vec<Tok>> {
-    let mut out: Vec<Tok> = Vec::new();
-    for lower in pieces(text) {
-        let run_on = match (out.last().copied(), lower.as_str()) {
-            // A unit after a bare number: `7.5 kW`, `15 A`, `91 %`.
-            (Some(Tok::Bare(x)), u) => unit_token(x, u).filter(|t| !matches!(t, Tok::Bare(_))),
-            (Some(Tok::Soft), "start" | "starter") => Some(Tok::Starting(Starting::Soft)),
-            // `cos φ` and `cos phi` are one marker.
-            (Some(Tok::PowerFactor), "φ" | "phi") => Some(Tok::PowerFactor),
-            (Some(Tok::ClassWord), u) => InsulationClass::parse(u).map(Tok::Insulation),
-            (Some(Tok::IpWord), u) => IpCode::parse(&format!("ip{u}")).map(Tok::Ip),
-            _ => None,
-        };
-        if let Some(t) = run_on {
-            out.pop();
-            out.push(t);
-            continue;
-        }
-        out.push(piece_token(&lower)?);
-    }
-    Some(out)
+    parse::tokens(pieces(text), run_on, |p| piece_token(p).map(|t| vec![t]))
+}
+
+/// A piece that finishes the token before it.
+fn run_on(last: Tok, lower: &str) -> Option<Vec<Tok>> {
+    let t = match (last, lower) {
+        // A unit after a bare number: `7.5 kW`, `15 A`, `91 %`.
+        (Tok::Bare(x), u) => unit_token(x, u).filter(|t| !matches!(t, Tok::Bare(_))),
+        (Tok::Soft, "start" | "starter") => Some(Tok::Starting(Starting::Soft)),
+        // A two-word marker (`cos φ`, `cos phi`) is one marker.
+        (Tok::PowerFactor, w) if marks::second_word(marks::POWER_FACTOR, w) => Some(Tok::PowerFactor),
+        (Tok::ClassWord, u) => InsulationClass::parse(u).map(Tok::Insulation),
+        (Tok::IpWord, u) => IpCode::parse(&format!("ip{u}")).map(Tok::Ip),
+        _ => None,
+    };
+    t.map(|t| vec![t])
 }
 
 /// What one text gives, sorted by field.
@@ -147,14 +145,6 @@ struct Found {
     duty: Option<DutyType>,
     insulation: Option<InsulationClass>,
     ip: Option<IpCode>,
-}
-
-fn once<T>(slot: &mut Option<T>, v: T, what: &str) -> Result<(), Problem> {
-    if slot.is_some() {
-        return Err(Problem::Refused(format!("it gives two {what}")));
-    }
-    *slot = Some(v);
-    Ok(())
 }
 
 /// The fields of `toks`; a marker (`cos φ`, `eff`) takes the number after it.
@@ -201,10 +191,6 @@ fn found(toks: &[Tok]) -> Result<Found, Problem> {
     Ok(f)
 }
 
-fn within(x: f64, max: f64, what: &str, unit: &str) -> Result<f64, Problem> {
-    if x.is_finite() && x > 0.0 && x <= max { Ok(x) } else { Err(Problem::Refused(format!("{what} is more than 0 and at most {max}{unit}"))) }
-}
-
 /// Read `text` as the rating of `motor` (its phases kept, its nameplate read).
 ///
 /// # Example
@@ -246,13 +232,13 @@ fn build(motor: &Motor, f: &Found) -> Result<Motor, Problem> {
         return Err(Problem::Ask(format!("whether {x} % is the efficiency; write eff {x} %")));
     }
     // Read in watts or kilowatts, kept in watts to the milliwatt (0.37 kW is 370 W).
-    let rated_power = f.watts.map(|w| within(w, MAX_POWER_WATTS, "a rated power", " W").map(|w| Watts((w * 1000.0).round() / 1000.0))).transpose()?;
-    let rated_voltage = f.volts.map(|v| within(v, MAX_VOLTAGE_VOLTS, "a rated voltage", " V").map(Volts)).transpose()?;
-    let rated_current = f.amps.map(|a| within(a, MAX_CURRENT_AMPS, "a rated current", " A").map(Amps)).transpose()?;
-    let rated_frequency = f.hertz.map(|h| within(h, MAX_FREQUENCY_HERTZ, "a rated frequency", " Hz").map(Hertz)).transpose()?;
+    let rated_power = f.watts.map(|w| within(w, MAX_POWER_WATTS, "a rated power", "W").map(|w| Watts((w * 1000.0).round() / 1000.0))).transpose()?;
+    let rated_voltage = f.volts.map(|v| within(v, MAX_VOLTAGE_VOLTS, "a rated voltage", "V").map(Volts)).transpose()?;
+    let rated_current = f.amps.map(|a| within(a, MAX_CURRENT_AMPS, "a rated current", "A").map(Amps)).transpose()?;
+    let rated_frequency = f.hertz.map(|h| within(h, MAX_FREQUENCY_HERTZ, "a rated frequency", "Hz").map(Hertz)).transpose()?;
     let power_factor = f.power_factor.map(|p| within(p, 1.0, "a power factor", "")).transpose()?;
-    let efficiency = f.efficiency.map(|e| within(e, 100.0, "an efficiency", " %").map(Percent)).transpose()?;
-    let rated_speed = f.rpm.map(|n| within(n, MAX_SPEED_RPM, "a rated speed", " rpm").map(Rpm)).transpose()?;
+    let efficiency = f.efficiency.map(|e| within(e, 100.0, "an efficiency", "%").map(Percent)).transpose()?;
+    let rated_speed = f.rpm.map(|n| within(n, MAX_SPEED_RPM, "a rated speed", "rpm").map(Rpm)).transpose()?;
     Ok(Motor {
         rated_power,
         rated_voltage,
@@ -275,6 +261,25 @@ fn build(motor: &Motor, f: &Found) -> Result<Motor, Problem> {
 mod tests {
     use super::*;
     use ecad_model::objects::devices::Phases;
+
+    /// Every word of a marker reads alike in the rating reader and in the field edited on its own:
+    /// one word list, owned by the model.
+    #[test]
+    fn a_marker_reads_alike_in_the_rating_and_its_field() {
+        use ecad_model::objects::devices::{DeviceGroup, DeviceType};
+        let field = |word: &str| DeviceGroup::Motor.rating_fields().iter().find(|f| f.word == word).unwrap();
+        for (marker, word, value, want) in
+            [(marks::POWER_FACTOR, "power_factor", "0.85", "cos φ 0.85"), (marks::EFFICIENCY, "efficiency", "91 %", "eff 91 %")]
+        {
+            for m in marker {
+                let text = format!("{m} {value}");
+                assert_eq!(shown(&text), want, "the reader, {text}");
+                let mut t = DeviceType::Motor(Motor::empty(Phases::Three));
+                assert!((field(word).set)(&mut t, Some(&text)).is_ok(), "the field, {text}");
+                assert_eq!((field(word).get)(&t).as_deref(), Some(want), "the field, {text}");
+            }
+        }
+    }
 
     fn shown(text: &str) -> String {
         match read_motor(&Motor::empty(Phases::Three), text) {

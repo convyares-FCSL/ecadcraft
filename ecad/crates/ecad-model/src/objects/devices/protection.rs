@@ -573,7 +573,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         Plate,
         TripCurve,
         show |c: TripCurve| format!("curve {}", c.letter()),
-        after ["curve"],
+        after super::marks::CURVE,
         DeviceType::Protection(Protection::Mcb(x)) => x.curve,
         DeviceType::Protection(Protection::Rcbo(x)) => x.curve
     ),
@@ -615,7 +615,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         Plate,
         ResidualType,
         show |r: ResidualType| format!("type {}", r.label()),
-        after ["type"],
+        after super::marks::RESIDUAL_TYPE,
         DeviceType::Protection(Protection::Rcd(x)) => x.residual_type,
         DeviceType::Protection(Protection::Rcbo(x)) => x.residual_type
     ),
@@ -634,7 +634,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         Plate,
         KiloAmps,
         show |k: KiloAmps| format!("Inc {k}"),
-        after ["inc"],
+        after super::marks::CONDITIONAL_CURRENT,
         DeviceType::Protection(Protection::Rcd(x)) => x.conditional_short_circuit
     ),
     rating_field!(

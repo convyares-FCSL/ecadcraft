@@ -14,7 +14,7 @@ use ecad_model::geometry::units::{Amps, Current, RatedVoltage, Volts, Watts};
 use ecad_model::objects::devices::load::{MAX_AMPS, MAX_POWER_WATTS, MAX_VOLTS};
 use ecad_model::objects::devices::{Load, Phases};
 
-use crate::devices::ratings::parse::{number_unit, pieces};
+use crate::devices::ratings::parse::{self, number_unit, once, pieces, within};
 use crate::devices::ratings::{MAX_CHARS, Problem, Read};
 
 /// One read piece of a load rating.
@@ -69,19 +69,10 @@ fn piece_token(lower: &str) -> Option<Tok> {
 
 /// The pieces of `text`, or `None` when a piece is no rating word.
 fn tokens(text: &str) -> Option<Vec<Tok>> {
-    let mut out: Vec<Tok> = Vec::new();
-    for lower in pieces(text) {
-        // A unit after a bare number: `3 kW`, `24 V`, `13 A`, `3 ~`.
-        if let Some(Tok::Bare(x)) = out.last().copied()
-            && let Some(t) = unit_token(x, &lower).filter(|t| !matches!(t, Tok::Bare(_)))
-        {
-            out.pop();
-            out.push(t);
-            continue;
-        }
-        out.push(piece_token(&lower)?);
-    }
-    Some(out)
+    // A unit after a bare number: `3 kW`, `24 V`, `13 A`, `3 ~`.
+    let run_on =
+        |last: Tok, p: &str| if let Tok::Bare(x) = last { unit_token(x, p).filter(|t| !matches!(t, Tok::Bare(_))).map(|t| vec![t]) } else { None };
+    parse::tokens(pieces(text), run_on, |p| piece_token(p).map(|t| vec![t]))
 }
 
 /// What one text gives, sorted by field.
@@ -92,14 +83,6 @@ struct Found {
     amps: Option<f64>,
     phases: Option<Phases>,
     bare: Option<f64>,
-}
-
-fn once<T>(slot: &mut Option<T>, v: T, what: &str) -> Result<(), Problem> {
-    if slot.is_some() {
-        return Err(Problem::Refused(format!("it gives two {what}")));
-    }
-    *slot = Some(v);
-    Ok(())
 }
 
 fn found(toks: &[Tok]) -> Result<Found, Problem> {
@@ -120,10 +103,6 @@ fn found(toks: &[Tok]) -> Result<Found, Problem> {
         prev = Some(*t);
     }
     Ok(f)
-}
-
-fn within(x: f64, max: f64, what: &str, unit: &str) -> Result<f64, Problem> {
-    if x.is_finite() && x > 0.0 && x <= max { Ok(x) } else { Err(Problem::Refused(format!("{what} is more than 0 and at most {max} {unit}"))) }
 }
 
 /// Read `text` as the rating of a load.
