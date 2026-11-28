@@ -47,7 +47,7 @@ pub(crate) fn finish_place(
 ) {
     p.conflicts = if planned.moved == 0 { planned.conflicts.clone() } else { Vec::new() };
     let doc = p.ledger.document();
-    if let (Some(o), Some(x)) = (v.as_object_mut(), json(doc, planned).as_object()) {
+    if let (Some(o), Some(x)) = (v.as_object_mut(), serde_json::to_value(reply(doc, planned)).unwrap_or_default().as_object()) {
         o.extend(x.clone());
     }
     for line in place_words(doc, c, joined, planned) {

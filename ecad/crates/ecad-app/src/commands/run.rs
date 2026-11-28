@@ -407,7 +407,9 @@ impl App {
                     p.read(&mut self.cad.session, |p, _| ecad_electrical::locations::shared_context(p.ledger.document(), c, a)).ok().flatten()
                 });
                 if let Some(code) = code {
-                    let _ = self.run_line(&format!("setlocation {}", json!({"component": c.hex(), "aspect": a.word(), "value": code})));
+                    use ecad_electrical::locations::commands::locations::{Setlocation, SetlocationParams};
+                    let p = SetlocationParams { component: Some(c), devices: None, value: Some(Some(code)), aspect: Some(a), r#type: None };
+                    let _ = self.run_typed::<Setlocation>(&p);
                 }
             }
             A::GoToDevice(c) => {

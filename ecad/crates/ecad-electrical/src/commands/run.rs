@@ -185,6 +185,15 @@ impl<R: 'static> Outcome<R> {
         self
     }
 
+    /// This outcome, its answer made `S` by `f` (once committed, for an answer read then).
+    pub fn map<S: 'static>(self, f: impl FnOnce(R) -> S + 'static) -> Outcome<S> {
+        let answer = match self.answer {
+            Answer::Now(r) => Answer::Now(f(r)),
+            Answer::Committed(g) => Answer::Committed(Box::new(move |doc, views| g(doc, views).map(f))),
+        };
+        Outcome { edit: self.edit, answer, writes: self.writes, echo: self.echo }
+    }
+
     /// An answer that writes nothing.
     pub fn answer(answer: R) -> Outcome<R> {
         Outcome::new(None, Answer::Now(answer))

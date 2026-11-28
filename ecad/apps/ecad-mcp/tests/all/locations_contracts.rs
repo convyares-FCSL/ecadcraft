@@ -144,4 +144,28 @@ fn the_list_replies_read_as_their_types() {
     assert!(matches!(r, DesignationremoveReply::Unused { .. }), "{r:?}");
 }
 
+#[test]
+fn the_set_and_conflicts_replies_read_as_their_types() {
+    use crate::common::as_reply;
+    use ecad_electrical::locations::commands::locations::{ConflictsReply, SetAspectReply, SetCode, SetCount};
+    let mut c = writer(WRITER_SEED);
+    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 50]})), "component");
+    let r: SetAspectReply = as_reply(c.exec("setlocation", json!({"component": k, "value": "+CP1"})));
+    assert!(r.changed && r.count == SetCount::Devices { devices: 1 }, "{r:?}");
+    assert!(matches!(&r.code, SetCode::Location { location: Some(l), location_key: Some(_) } if l == "+CP1"), "{r:?}");
+    let r: SetAspectReply = as_reply(c.exec("setfunction", json!({"component": k, "value": "=F1"})));
+    assert!(matches!(&r.code, SetCode::Function { function: Some(f), .. } if f == "=F1"), "{r:?}");
+    let r: SetAspectReply = as_reply(c.exec("setfunction", json!({"component": k, "value": null})));
+    assert!(matches!(r.code, SetCode::Function { function: None, function_key: None }), "{r:?}");
+    let l: ConflictsReply = as_reply(c.exec("conflicts", json!({})));
+    assert!(matches!(&l, ConflictsReply::List { conflicts } if conflicts.location.conflicts.is_empty()), "{l:?}");
+    let s: ConflictsReply = as_reply(c.exec("conflicts", json!({"answer": "move"})));
+    assert!(matches!(s, ConflictsReply::Said { changed: false, .. }), "{s:?}");
+}
+
+#[test]
+fn describe_command_shows_the_set_commands() {
+    crate::common::assert_described(&["setlocation", "setfunction", "conflicts"]);
+}
+
 mod hostile;

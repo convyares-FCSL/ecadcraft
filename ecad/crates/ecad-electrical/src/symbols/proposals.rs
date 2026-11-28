@@ -19,7 +19,6 @@
 use std::collections::BTreeSet;
 
 use ecad_model::{DeviceId, Document, IdAllocator, ObjectRef, Op, PageId, Pt};
-use serde_json::{Value, json};
 
 use crate::error::CmdError;
 use crate::locations::designations::{self, Aspect, Pending};
@@ -410,28 +409,6 @@ pub(crate) fn spots_inside(doc: &Document, b: &LocBox) -> Vec<Spot> {
             locations::contains(&b.vertices, at).then_some(Spot { device: c, page: r.page, at: Some(at) })
         })
         .collect()
-}
-
-/// The JSON of a planned proposal: per aspect `{value, set, conflicts}`, each
-/// conflict `{component, tag, aspect, location|function, proposed, all_symbols}`.
-pub fn json(doc: &Document, p: &Planned) -> Value {
-    let mut out = serde_json::Map::new();
-    for a in Aspect::ALL {
-        let set: Vec<Value> = p.set.iter().filter(|(_, x, _)| *x == a).map(|(c, _, code)| json!({"component": c.hex(), "value": code})).collect();
-        let conflicts: Vec<Value> = p
-            .conflicts
-            .iter()
-            .filter(|x| x.aspect == a)
-            .map(|x| {
-                json!({
-                    "component": x.component.hex(), "tag": crate::devices::tags::tag_words(doc, x.component), "aspect": a.word(),
-                    a.word(): x.from, "proposed": x.to, "all_symbols": x.all_symbols,
-                })
-            })
-            .collect();
-        out.insert(a.word().into(), json!({"set": set, "conflicts": conflicts}));
-    }
-    Value::Object(out)
 }
 
 /// A device's stored code for the aspect a proposal is about, under that aspect's word (`function` or

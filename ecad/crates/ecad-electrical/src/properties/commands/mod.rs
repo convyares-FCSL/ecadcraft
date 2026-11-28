@@ -765,7 +765,7 @@ impl JsonGeneric for SetpropParams {
             let objects = location_objects(self.component, self.devices.as_ref().map(|c| c.0.as_slice()))?;
             let a = locations::aspect_of(&prop)?;
             let plan = locations::plan_set(cx.doc, cx.ids, &objects, &prop, typed.as_deref())?;
-            return Ok(locations::set_outcome(cx.doc, a, plan, "devices", &mut cx.state));
+            return Ok(locations::set_outcome(cx.doc, a, plan, locations::SetObjects::Devices, &mut cx.state).map(as_json));
         }
         // Drawing aids, one transaction: a continuation's name or caption; a
         // location box's function or location (with its proposals, as `setlocation`) or panel
@@ -775,7 +775,7 @@ impl JsonGeneric for SetpropParams {
                 && aids.0.iter().all(|x| crate::locations::box_values(cx.doc, *x).is_some())
             {
                 let plan = locations::plan_box_set(cx.doc, cx.ids, &aids.0, a, typed.as_deref())?;
-                return Ok(locations::set_outcome(cx.doc, a, plan, "aids", &mut cx.state));
+                return Ok(locations::set_outcome(cx.doc, a, plan, locations::SetObjects::Aids, &mut cx.state).map(as_json));
             }
             let ops = crate::continuations::commands::plan_aid_prop(cx.doc, cx.registry, cx.ids, &aids.0, &key, typed.as_deref())?;
             let n = ops.len();
@@ -916,3 +916,8 @@ fn set_tag(cx: &mut Cx<'_>, o: ObjectRef, typed: Option<&str>, conflict: Option<
 
 /// The `setprop` rows of each object kind, checked before [`PROP_RULES`].
 pub static KIND_RULES: &[&[PropRule]] = &[devices::RULES, plc::RULES, wires::RULES];
+
+/// A typed reply as JSON, for `setprop` (which answers JSON) where it answers as `setlocation`.
+fn as_json<R: serde::Serialize>(r: R) -> serde_json::Value {
+    serde_json::to_value(r).unwrap_or(serde_json::Value::Null)
+}
