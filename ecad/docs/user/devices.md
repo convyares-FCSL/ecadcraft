@@ -84,6 +84,12 @@ Typed: `setprop {"component":"<id>","key":"description","value":"Main contactor"
 - Deleting a device's last symbol deletes the device: `Deleted -K01 with its last symbol; U brings
   it back.`
 
+Typed: `devicedelete {"component":"<id>"}` answers its message (`Deleted -K01.`).
+`ecaddelete` deletes a wire, device or cable (`conductor`, `component` or `cable`); its answer
+says in `how` what else happened: `deleted`, `kept_wires` (a cable's wires stay, with how many)
+or `released_cards` (a rack's cards left it, with how many). What each device command takes and
+answers is in `describe_command`.
+
 ## Numbering and renumbering
 
 **Renumber** (Ctrl+K **Renumber**, or **Renumber…** in the Terminal group) opens the Renumber

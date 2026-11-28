@@ -83,9 +83,9 @@ const GENERIC: &[Entry] = &[
     Entry::of::<level::Terminalblocklabel>(),
     Entry::of::<level::Toposition>(),
     Entry::json::<continuation::ContcaptionParams>().interactive(crate::continuations::interact::contcaption),
-    Entry::json::<device_link::LinkParams>().undoable(),
-    Entry::json::<device_link::UnlinkParams>().undoable(),
-    Entry::json::<device_link::UserFieldParams>().undoable(),
+    Entry::of::<device_link::Link>().undoable(),
+    Entry::of::<device_link::Unlink>().undoable(),
+    Entry::of::<device_link::UserField>().undoable(),
     Entry::json::<location::SetlocationParams>(),
     Entry::json::<location::SetfunctionParams>(),
     Entry::json::<location::ConflictsParams>(),
@@ -146,12 +146,12 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::references::commands::cables::Cablereference>().interactive(crate::references::interact::cables::cablereference),
     Entry::of::<ecad_electrical::references::commands::cables::Cablecontinue>().interactive(crate::references::interact::cables::cablecontinue),
     Entry::of::<ecad_electrical::references::commands::cables::Cablereferences>(),
-    Entry::json::<device::EcaddeleteParams>(),
-    Entry::json::<device::SymbolsParams>(),
-    Entry::json::<device::DevicesParams>(),
-    Entry::json::<device::TagsettingsParams>(),
-    Entry::json::<device::DevicepropsParams>().interactive(crate::devices::interact::deviceprops),
-    Entry::json::<device::DevicedeleteParams>().interactive(crate::devices::interact::devicedelete),
+    Entry::of::<device::Ecaddelete>(),
+    Entry::of::<device::Symbols>(),
+    Entry::of::<device::Devices>(),
+    Entry::of::<device::Tagsettings>(),
+    Entry::of::<device::Deviceprops>().interactive(crate::devices::interact::deviceprops),
+    Entry::of::<device::Devicedelete>().interactive(crate::devices::interact::devicedelete),
     Entry::of::<net::Nets>(),
     Entry::of::<net::Net>(),
     Entry::of::<net::Wirenumber>().interactive(crate::wires::interact::wirenumber),
@@ -168,20 +168,12 @@ const GENERIC: &[Entry] = &[
 
 fn base_specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new(
-            "convertcomponent",
-            "Convert to Device",
-            crate::commands::input::run_json::<crate::devices::commands::ConvertcomponentParams>,
-        )
-        .interactive(crate::properties::forms::convert::convert)
-        .noundo(),
-        CommandSpec::new(
-            "addconnectionpoint",
-            "Add Connection Point",
-            crate::commands::input::run_json::<crate::devices::commands::AddConnectionPointParams>,
-        )
-        .interactive(crate::properties::forms::add_connection_point::addconnectionpoint)
-        .noundo(),
+        CommandSpec::new("convertcomponent", "Convert to Device", crate::commands::input::typed::<crate::devices::commands::Convertcomponent>)
+            .interactive(crate::properties::forms::convert::convert)
+            .noundo(),
+        CommandSpec::new("addconnectionpoint", "Add Connection Point", crate::commands::input::typed::<crate::devices::commands::AddConnectionPoint>)
+            .interactive(crate::properties::forms::add_connection_point::addconnectionpoint)
+            .noundo(),
         CommandSpec::new("wire", "Wire", crate::commands::input::typed::<crate::wires::commands::Wire>)
             .interactive(crate::properties::forms::wire::wire)
             .noundo(),

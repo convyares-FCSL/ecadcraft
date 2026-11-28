@@ -1,6 +1,6 @@
-//! The JSON forms of the commands `place` (every form), `symbols` and
-//! `devices` (read only), `deviceprops`, `devicedelete`, `ecaddelete` and `tagsettings`; and
-//! `convertcomponent` and `addconnectionpoint`, which make a device from plain drawing.
+//! The commands `place` (every form), and [`Convertcomponent`] and [`AddConnectionPoint`], which make
+//! a device from plain drawing. `symbols`, `devices`, `deviceprops`, `devicedelete`, `ecaddelete` and
+//! `tagsettings` are generic commands ([`ecad_electrical::devices::commands::devices`]).
 //!
 //! The interactive forms ([`crate::devices::interact`]) commit through exactly these. `place` is a thin shim:
 //! [`PlaceParams`] reads the JSON, the rules in [`ecad_electrical::devices::commands::place`] say
@@ -21,14 +21,15 @@ use ecad_model::{
     RepresentationId, Style, Subject, SymbolInstance,
 };
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::cables::views;
-use crate::commands::input::{JsonCommand, Typed};
-use crate::commands::{MAX_HANDLES, on_project, plain_style};
+use crate::commands::input::{Command, JsonCommand, Typed};
+use crate::commands::{MAX_HANDLES, in_project, on_project, plain_style};
 use crate::project::{Mapped, Project};
 use ecad_electrical::commands::input::{Bounded, Point, TextOrNumber, nullable};
+use ecad_electrical::commands::run::{Reply, Request};
 
 fn err(m: impl Into<String>) -> EngineError {
     EngineError::Other(m.into())
@@ -39,11 +40,7 @@ fn style(p: &Project) -> Style {
 }
 
 /// The commands of this module with a typed input.
-pub(crate) const TYPED: &[Typed] = &[
-    Typed::json::<PlaceParams>("place"),
-    Typed::json::<ConvertcomponentParams>("convertcomponent"),
-    Typed::json::<AddConnectionPointParams>("addconnectionpoint"),
-];
+pub(crate) const TYPED: &[Typed] = &[Typed::json::<PlaceParams>("place"), Typed::of::<Convertcomponent>(), Typed::of::<AddConnectionPoint>()];
 
 /// Places a starter symbol (`symbol`, see `symbols`) as a new device or as another symbol of one (`device`; `tag`
 /// names a new device or adds to the device that has it); also a continuation, a terminal level, a
@@ -319,26 +316,44 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> cadcraft_engine::Re
 // ---------------------------------------------------------------- devices made from plain drawing
 
 /// Plain geometry (default: the selection) becomes one new component, drawn.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ConvertcomponentParams {
+pub struct ConvertcomponentParams {
     /// The geometry, as hex handles (default: the selection).
-    #[serde(default)]
-    handles: Option<Bounded<String, 0, MAX_HANDLES>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handles: Option<Bounded<String, 0, MAX_HANDLES>>,
 }
 
-impl JsonCommand for ConvertcomponentParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
+/// `convertcomponent`'s answer: the new device and its symbol.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ConvertcomponentReply {
+    /// The new device.
+    pub component: DeviceId,
+    /// Its symbol.
+    pub representation: RepresentationId,
+}
+impl Reply for ConvertcomponentReply {}
+
+/// `convertcomponent`: plain geometry becomes a device.
+pub enum Convertcomponent {}
+impl Request for Convertcomponent {
+    const ID: &'static str = "convertcomponent";
+    type Params = ConvertcomponentParams;
+    type Reply = ConvertcomponentReply;
+}
+
+impl Command for Convertcomponent {
+    fn run(params: ConvertcomponentParams, s: &mut Session) -> Result<ConvertcomponentReply, CmdError> {
         // Every entry must be a valid hex handle: a typo is an error, never a smaller set.
-        let hs: Vec<Handle> = match self.handles {
+        let hs: Vec<Handle> = match params.handles {
             None => s.selection(),
             Some(b) => {
                 b.0.iter()
-                    .map(|h| Handle::parse_hex(h).ok_or_else(|| err(format!("`{}` is not a valid handle", json!(h)))))
+                    .map(|h| Handle::parse_hex(h).ok_or_else(|| CmdError::refused(format!("`{}` is not a valid handle", json!(h)))))
                     .collect::<Result<_, _>>()?
             }
         };
-        on_project(s, |p, pg, page| {
+        in_project(s, |p, pg, page| {
             let map = &p.pages.get(&page).ok_or(CmdError::refused(PAGE_VIEW_NOT_FOUND))?.map;
             let mut items = Vec::new();
             // Computed parts of a traditional-view cable are left out of a selection with other
@@ -361,29 +376,45 @@ impl JsonCommand for ConvertcomponentParams {
             }
             let done = device_rules::plan_convert(&mut p.ids, page, items);
             p.apply_edit(pg, "convertcomponent", "Convert to component", done.ops)?;
-            Ok(json!({"component": done.component.hex(), "representation": done.representation.hex()}))
+            Ok(ConvertcomponentReply { component: done.component, representation: done.representation })
         })
     }
 }
 
 /// A connection point on a drawn component.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct AddConnectionPointParams {
+pub struct AddConnectionPointParams {
     /// An item of the component, as a hex handle.
-    handle: String,
+    pub handle: String,
     /// Where the connection point is, [x, y].
-    at: Point,
+    pub at: Point,
     /// Its label.
-    #[serde(default)]
-    label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
-impl JsonCommand for AddConnectionPointParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let h = Handle::parse_hex(&self.handle).ok_or_else(|| err(format!("`{}` is not a valid handle", json!(self.handle))))?;
-        let (at, label) = (self.at.0, self.label);
-        on_project(s, |p, pg, page| {
+/// `addconnectionpoint`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AddConnectionPointReply {
+    /// The new connection point.
+    pub connection_point: ConnectionPointId,
+}
+impl Reply for AddConnectionPointReply {}
+
+/// `addconnectionpoint`: a connection point on a drawn device.
+pub enum AddConnectionPoint {}
+impl Request for AddConnectionPoint {
+    const ID: &'static str = "addconnectionpoint";
+    type Params = AddConnectionPointParams;
+    type Reply = AddConnectionPointReply;
+}
+
+impl Command for AddConnectionPoint {
+    fn run(params: AddConnectionPointParams, s: &mut Session) -> Result<AddConnectionPointReply, CmdError> {
+        let h = Handle::parse_hex(&params.handle).ok_or_else(|| CmdError::refused(format!("`{}` is not a valid handle", json!(params.handle))))?;
+        let (at, label) = (params.at.0, params.label);
+        in_project(s, |p, pg, page| {
             let map = &p.pages.get(&page).ok_or(CmdError::refused(PAGE_VIEW_NOT_FOUND))?.map;
             let item = match map.get(h) {
                 Some(Mapped::Item(item)) => item,
@@ -392,7 +423,7 @@ impl JsonCommand for AddConnectionPointParams {
             };
             let (t, ops) = device_rules::plan_addconnectionpoint(p.ledger.document(), &mut p.ids, item, at, label)?;
             p.apply_edit(pg, "addconnectionpoint", "Add connection point", ops)?;
-            Ok(json!({"connection_point": t.hex()}))
+            Ok(AddConnectionPointReply { connection_point: t })
         })
     }
 }

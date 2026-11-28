@@ -298,3 +298,68 @@ fn device_links_record_add_and_remove_device_link() {
     assert_eq!(last.author, Author::Agent(AGENT.into()));
     assert!(matches!(last.ops.as_slice(), [Op::RemoveDeviceLink { .. }]));
 }
+
+/// The device commands describe their params and reply, and answer as their reply types.
+#[test]
+fn the_device_commands_describe_and_answer_as_their_types() {
+    use ecad_electrical::devices::commands::device_links::{LinkReply, UnlinkReply, UserFieldReply};
+    use ecad_electrical::devices::commands::devices::{DevicedeleteReply, EcaddeleteReply, TagsettingsReply};
+    use ecad_electrical::devices::json::{DeviceProps, DevicesReply, SymbolsReply};
+    use ecad_engine::devices::commands::{AddConnectionPointReply, ConvertcomponentReply};
+    use serde_json::Value;
+    fn read<T: ecad_electrical::commands::run::Reply>(v: Value) -> T {
+        serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
+    }
+    let mut c = Client::new(EcadMcp::in_memory("typed-devices", 88, Options { write: true, agent: None }).unwrap());
+    for id in [
+        "symbols",
+        "devices",
+        "deviceprops",
+        "ecaddelete",
+        "devicedelete",
+        "tagsettings",
+        "linkdevices",
+        "unlinkdevices",
+        "userfield",
+        "convertcomponent",
+        "addconnectionpoint",
+    ] {
+        let d = c.ok("describe_command", json!({"id": id}));
+        assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");
+    }
+    let a = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}))["component"].as_str().unwrap().to_string();
+    let b = c.exec("place", json!({"symbol": "coil", "at": [90, 50]}))["component"].as_str().unwrap().to_string();
+    let found: SymbolsReply = read(c.exec("symbols", json!({"query": "coil"})));
+    assert!(found.symbols.iter().any(|s| s.key == "coil") && found.more.is_none(), "{found:?}");
+    let listed: DevicesReply = read(c.exec("devices", json!({})));
+    assert_eq!(listed.devices.len(), 2, "{listed:?}");
+    let props: DeviceProps = read(c.exec("deviceprops", json!({"component": a})));
+    assert!(props.component.hex() == a && props.representations.len() == 1 && props.tag_shown.is_some(), "{props:?}");
+    let tags: TagsettingsReply = read(c.exec("tagsettings", json!({})));
+    assert!(!tags.changed && tags.prefixes.get("coil").map(String::as_str) == Some("-K"), "{tags:?}");
+    let field: UserFieldReply = read(c.exec("userfield", json!({"name": "Row", "kind": "number"})));
+    assert!(matches!(field, UserFieldReply::Added { ref name, .. } if name == "Row"), "{field:?}");
+    let removed: UserFieldReply = read(c.exec("userfield", json!({"name": "Row", "remove": true})));
+    assert_eq!(removed, UserFieldReply::Removed { removed: "Row".into(), cleared: 0 });
+    let link: LinkReply = read(c.exec("linkdevices", json!({"kind": "mechanical_interlock", "devices": [a, b]})));
+    let unlinked: UnlinkReply = read(c.exec("unlinkdevices", json!({"link": link.link.hex()})));
+    assert!(unlinked.unlinked);
+    let frame = drawn(&mut c);
+    c.exec("line", json!({"points": [[0, 150], [20, 150]]}));
+    let line: Vec<String> = drawn(&mut c).into_iter().filter(|h| !frame.contains(h)).collect();
+    assert_eq!(line.len(), 1);
+    let made: ConvertcomponentReply = read(c.exec("convertcomponent", json!({"handles": line})));
+    let point: AddConnectionPointReply = read(c.exec("addconnectionpoint", json!({"handle": line[0], "at": [0, 150], "label": "1"})));
+    let owner = c.doc().connection_points().get(&point.connection_point).map(|t| t.owner);
+    assert_eq!(owner, Some(ecad_model::ConnectionPointOwner::Device(made.component)));
+    let gone: DevicedeleteReply = read(c.exec("devicedelete", json!({"component": b})));
+    assert_eq!(gone.message, "Deleted -K02.");
+    let gone: EcaddeleteReply = read(c.exec("ecaddelete", json!({"component": a})));
+    assert_eq!(gone, EcaddeleteReply::Deleted);
+}
+
+/// The handles of the lines on the page.
+fn drawn(c: &mut Client) -> Vec<String> {
+    let r = c.exec("entities", json!({"type": "line"}));
+    r["entities"].as_array().into_iter().flatten().filter_map(|e| e["handle"].as_str().map(str::to_string)).collect()
+}

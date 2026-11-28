@@ -162,7 +162,6 @@ pub fn retype(c: DeviceId, device: &Device, definition: DefinitionId, declared: 
     let after = Device { device_type: declared.clone(), ..before.clone() };
     Some(Op::ModifyDevice { id: c, before, after })
 }
-use serde_json::{Value, json};
 
 use crate::symbols::{self, Kind, Starter, StarterKey as K};
 use ecad_model::look::Look;

@@ -1,4 +1,5 @@
-//! The JSON view of devices and symbols.
+//! What `symbols`, `devices` and `deviceprops` answer: the starter symbols, and the devices with their
+//! properties.
 
 use super::*;
 
@@ -42,123 +43,267 @@ pub fn devices(doc: &Document, query: Option<&str>) -> Vec<DeviceId> {
     v.into_iter().map(|(_, _, _, id)| id).collect()
 }
 
+/// `symbols`' answer: the starter symbols and the devices that match.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct SymbolsReply {
+    /// The starter symbols.
+    pub symbols: Vec<SymbolRow>,
+    /// The devices, at most [`MAX_LISTED`].
+    pub devices: Vec<DeviceRow>,
+    /// How many more devices match, when some are left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<usize>,
+}
+impl crate::commands::run::Reply for SymbolsReply {}
+
+/// A starter symbol as `symbols` lists it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct SymbolRow {
+    /// Its key (what `place` takes).
+    pub key: String,
+    /// Its name.
+    pub name: String,
+    /// Other words it is found by.
+    pub aliases: Vec<String>,
+    /// The tag prefix a new device of it gets (`-K`).
+    pub prefix: String,
+    /// Its connection points' labels.
+    pub connection_points: Vec<String>,
+    /// Its size, [width, height].
+    #[serde(rename = "box")]
+    pub size: [f64; 2],
+    /// Whether it can join a device as another symbol of it.
+    pub joinable: bool,
+}
+
+/// A device as `symbols` lists it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct DeviceRow {
+    /// The device.
+    pub component: DeviceId,
+    /// Its tag, in words.
+    pub tag: String,
+    /// Its description.
+    pub description: String,
+    /// How many symbols it has.
+    pub representations: usize,
+    /// The pages it is drawn on, by position.
+    pub pages: Vec<usize>,
+}
+
 /// `symbols {query?}`'s result.
-pub(crate) fn symbols_json(doc: &Document, query: Option<&str>) -> Value {
+pub(crate) fn symbols(doc: &Document, query: Option<&str>) -> SymbolsReply {
     let q = query.unwrap_or("");
-    let symbols: Vec<Value> = symbols::project::search(q)
+    let symbols = symbols::project::search(q)
         .into_iter()
         .map(|s| {
             let (w, h) = s.size();
-            json!({
-                "key": s.key, "name": s.name, "aliases": s.aliases, "prefix": format!("-{}", prefix_for(doc, s)),
-                "connection_points": s.labels(), "box": [w, h], "joinable": s.joinable(),
-            })
+            SymbolRow {
+                key: s.key.to_string(),
+                name: s.name.to_string(),
+                aliases: s.aliases.iter().map(|a| (*a).to_string()).collect(),
+                prefix: format!("-{}", prefix_for(doc, s)),
+                connection_points: s.labels(),
+                size: [w, h],
+                joinable: s.joinable(),
+            }
         })
         .collect();
     let found = if q.trim().is_empty() { devices(doc, None) } else { devices(doc, Some(q)) };
     let more = found.len().saturating_sub(MAX_LISTED);
-    let devices: Vec<Value> = found
+    let devices = found
         .into_iter()
         .take(MAX_LISTED)
-        .map(|c| {
-            json!({
-                "component": c.hex(), "tag": tag_words(doc, c), "description": description(doc, c),
-                "representations": doc.representations_of(Subject::Device(c)).count(),
-                "pages": page_numbers(doc, c),
-            })
+        .map(|c| DeviceRow {
+            component: c,
+            tag: tag_words(doc, c),
+            description: description(doc, c),
+            representations: doc.representations_of(Subject::Device(c)).count(),
+            pages: page_numbers(doc, c),
         })
         .collect();
-    let mut r = json!({ "symbols": symbols, "devices": devices });
-    if more > 0 {
-        r["more"] = json!(more);
-    }
-    r
+    SymbolsReply { symbols, devices, more: (more > 0).then_some(more) }
 }
+
+/// `devices`' answer: the devices that match.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct DevicesReply {
+    /// The devices, at most [`MAX_LISTED`].
+    pub devices: Vec<DeviceProps>,
+    /// How many more match, when some are left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<usize>,
+}
+impl crate::commands::run::Reply for DevicesReply {}
 
 /// `devices {tag?}`'s result.
-pub(crate) fn devices_json(doc: &Document, query: Option<&str>) -> Value {
+pub(crate) fn devices_listed(doc: &Document, query: Option<&str>) -> DevicesReply {
     let found = devices(doc, query);
     let more = found.len().saturating_sub(MAX_LISTED);
-    let list: Vec<Value> = found.into_iter().take(MAX_LISTED).map(|c| device_json(doc, c)).collect();
-    let mut r = json!({ "devices": list });
-    if more > 0 {
-        r["more"] = json!(more);
-    }
-    r
+    let devices = found.into_iter().take(MAX_LISTED).map(|c| device_props(doc, c)).collect();
+    DevicesReply { devices, more: (more > 0).then_some(more) }
 }
 
-/// One device in JSON.
-pub(crate) fn device_json(doc: &Document, c: DeviceId) -> Value {
+/// A device's properties, as `deviceprops` answers and `devices` lists them.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct DeviceProps {
+    /// The device.
+    pub component: DeviceId,
+    /// Its tag with its state.
+    pub tag: ecad_model::naming::tag::TagSlot,
+    /// Its tag as drawn (a provisional one with its `?`).
+    pub tag_shown: Option<String>,
+    /// Its description.
+    pub description: Option<String>,
+    /// Its maker.
+    pub maker: Option<String>,
+    /// Its part number.
+    pub part_number: Option<String>,
+    /// Its location, as its code.
+    pub location: Option<String>,
+    /// Its location as stored.
+    pub location_key: Option<String>,
+    /// Its function, as its code.
+    pub function: Option<String>,
+    /// Its function as stored.
+    pub function_key: Option<String>,
+    /// The location it shows (its own, or what a box, page or the project gives it).
+    pub location_shown: Option<String>,
+    /// Where that location comes from (`device`, `override`, `box`, `page`, `project`, `none`).
+    pub location_from: String,
+    /// Its symbols, in page order.
+    pub representations: Vec<DeviceSymbol>,
+    /// The rating fields of its group.
+    pub rating_fields: Vec<RatingFieldRow>,
+}
+impl crate::commands::run::Reply for DeviceProps {}
+
+/// One symbol of a device.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct DeviceSymbol {
+    /// The symbol.
+    pub representation: RepresentationId,
+    /// Its page.
+    pub page: PageId,
+    /// The page's position in the book.
+    pub page_number: Option<usize>,
+    /// What it is for the device.
+    pub role: ecad_model::Role,
+    /// The starter symbol it was placed from.
+    pub symbol: Option<String>,
+    /// Its connection points' labels.
+    pub connection_points: Vec<String>,
+    /// The location a box or page there proposes.
+    pub context: Option<String>,
+    /// Its own location (an override).
+    pub location: Option<String>,
+    /// Its part type's word.
+    #[serde(rename = "type")]
+    pub kind: String,
+}
+
+/// A rating field: what an agent reads before writing one with `setprop`.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct RatingFieldRow {
+    /// Its `setprop` key.
+    pub key: String,
+    /// Its label.
+    pub label: String,
+    /// Where its value comes from.
+    pub source: RatingSource,
+    /// Its type's word.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// Its unit.
+    pub unit: String,
+    /// An example it reads.
+    pub example: String,
+    /// Its choices, for a choice field.
+    pub choices: Vec<String>,
+    /// Its value as shown (none: not set).
+    pub value: Option<String>,
+}
+
+/// Where a rating field's value comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum RatingSource {
+    /// The nameplate.
+    Nameplate,
+    /// The design.
+    Design,
+    /// The datasheet.
+    Datasheet,
+}
+
+/// Device `c`'s properties.
+pub(crate) fn device_props(doc: &Document, c: DeviceId) -> DeviceProps {
     let comp = doc.devices().get(&c).cloned().unwrap_or_default();
     let order: BTreeMap<PageId, usize> = doc.page_order().iter().enumerate().map(|(i, p)| (*p, i + 1)).collect();
-    let mut reps: Vec<(usize, RepresentationId, Value)> = doc
+    let mut boxes = crate::locations::BoxCache::default();
+    let mut reps: Vec<(usize, RepresentationId, DeviceSymbol)> = doc
         .representations_of(Subject::Device(c))
         .map(|(rid, r)| {
             let labels: Vec<String> = shown_connection_points(doc, c, r).iter().map(|(t, _)| label_of(doc, *t)).collect();
             let n = order.get(&r.page).copied().unwrap_or(usize::MAX);
-            (
-                n,
-                rid,
-                json!({
-                    "representation": rid.hex(), "page": r.page.hex(), "page_number": order.get(&r.page),
-                    "role": r.role, "symbol": rep_starter(doc, r).map(|s| s.key), "connection_points": labels,
-                }),
-            )
+            let symbol = DeviceSymbol {
+                representation: rid,
+                page: r.page,
+                page_number: order.get(&r.page).copied(),
+                role: r.role,
+                symbol: rep_starter(doc, r).map(|s| s.key.to_string()),
+                connection_points: labels,
+                context: crate::locations::rep_context(doc, r, &mut boxes).value,
+                location: crate::locations::rep_location(doc, c, r).value,
+                kind: crate::symbols::reps::rep_type(doc, r).word().to_string(),
+            };
+            (n, rid, symbol)
         })
         .collect();
     reps.sort_by_key(|(n, rid, _)| (*n, *rid));
-    let mut v = json!({ "component": c.hex() });
-    for (key, _) in PROPERTIES {
-        // A function or location shows its code; its stored key is `<key>_key`.
-        let stored = comp.value(key);
-        v[key] = stored.as_ref().map_or(Value::Null, |x| Value::String(crate::locations::designations::display(doc, key, x)));
-        if crate::locations::designations::Aspect::of_property(key).is_some() {
-            v[format!("{key}_key")] = stored.map_or(Value::Null, Value::String);
-        }
-    }
-    // The location stored (never derived), and each symbol's own
-    // location (overrides) and context (what a box or page there proposes).
-    let mut boxes = crate::locations::BoxCache::default();
+    // A function or location shows its code; its stored value is `<key>_key`.
+    let shown = |key: &str| comp.value(key).map(|x| crate::locations::designations::display(doc, key, &x));
     let loc = crate::locations::resolve_with(doc, c, &mut boxes);
-    v["location_shown"] = loc.value.map_or(Value::Null, Value::String);
-    v["location_from"] = json!(loc.source.word());
-    for (_, rid, x) in &mut reps {
-        if let Some(r) = doc.representations().get(rid) {
-            x["context"] = crate::locations::rep_context(doc, r, &mut boxes).value.map_or(Value::Null, Value::String);
-            x["location"] = crate::locations::rep_location(doc, c, r).value.map_or(Value::Null, Value::String);
-            x["type"] = json!(crate::symbols::reps::rep_type(doc, r).word());
-        }
+    DeviceProps {
+        component: c,
+        tag_shown: comp.tag_shown(),
+        description: shown("description"),
+        maker: shown("maker"),
+        part_number: shown("part_number"),
+        location: shown("location"),
+        location_key: comp.value("location"),
+        function: shown("function"),
+        function_key: comp.value("function"),
+        location_shown: loc.value,
+        location_from: loc.source.word().to_string(),
+        representations: reps.into_iter().map(|(_, _, x)| x).collect(),
+        rating_fields: rating_fields(&comp.device_type),
+        tag: comp.tag,
     }
-    v["representations"] = Value::Array(reps.into_iter().map(|(_, _, x)| x).collect());
-    // S6 #3: the tag with its state as one value (`{"state","tag"}`, the bare tag), and as drawn
-    // (a provisional one with its `?`).
-    v["tag"] = json!(comp.tag);
-    v["tag_shown"] = json!(comp.tag_shown());
-    v["rating_fields"] = rating_fields_json(&comp.device_type);
-    v
 }
 
 /// The rating fields of a device's group, each with its `setprop` key, label, source, type, unit,
-/// an example it reads, its choices and value as shown (null when not set): what an agent reads before writing one.
-pub(crate) fn rating_fields_json(t: &ecad_model::DeviceType) -> Value {
+/// an example it reads, its choices and value as shown (none when not set).
+pub(crate) fn rating_fields(t: &ecad_model::DeviceType) -> Vec<RatingFieldRow> {
     use ecad_model::objects::devices::{FieldSource, RATING_OF_PREFIX};
-    let fields: Vec<Value> = t
-        .group()
+    t.group()
         .rating_fields()
         .iter()
-        .map(|f| {
-            let source = match f.source {
-                FieldSource::Plate => "nameplate",
-                FieldSource::Design => "design",
-                FieldSource::Datasheet => "datasheet",
-            };
-            json!({
-                "key": format!("{RATING_OF_PREFIX}{}", f.word), "label": f.label, "source": source, "type": f.ty.word(),
-                "unit": f.ty.unit(), "example": f.ty.example(), "choices": f.ty.choices(), "value": (f.get)(t),
-            })
+        .map(|f| RatingFieldRow {
+            key: format!("{RATING_OF_PREFIX}{}", f.word),
+            label: f.label.to_string(),
+            source: match f.source {
+                FieldSource::Plate => RatingSource::Nameplate,
+                FieldSource::Design => RatingSource::Design,
+                FieldSource::Datasheet => RatingSource::Datasheet,
+            },
+            kind: f.ty.word().to_string(),
+            unit: f.ty.unit().to_string(),
+            example: f.ty.example().to_string(),
+            choices: f.ty.choices().iter().map(|c| (*c).to_string()).collect(),
+            value: (f.get)(t),
         })
-        .collect();
-    Value::Array(fields)
+        .collect()
 }
 
 /// The device a starter symbol `key` names.
