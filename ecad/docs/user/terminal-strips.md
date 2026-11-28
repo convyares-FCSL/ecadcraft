@@ -147,7 +147,8 @@ renumber {"kind": "terminal_blocks", "preview": true}
 ```
 
 `terminalblocks` takes at most 200 crossings. `jumper` edits also take `remove`, `split_at` and
-`delete`. `stripplan` only reads. Each edit is one transaction.
+`delete`. `stripplan` only reads: each row has a `kind`, `terminal_block` or `accessory` (accessory rows only
+with accessories, the default). Each edit is one transaction.
 
 ## Limits
 

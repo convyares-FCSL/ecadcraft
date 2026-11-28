@@ -6,31 +6,33 @@
 //! Every write is one transaction, committed through [`crate::Project::apply_edit`]; the reads record
 //! nothing.
 //!
-//! Each command is a thin shim: its params struct reads the JSON, the rules in
-//! [`ecad_electrical::terminal_strips::commands::terminal_strips`] decide, and the shim commits the ops and answers in JSON.
+//! `bridge` is one definition ([`DrawBridge`]): its params read the JSON, the rules in
+//! [`ecad_electrical::terminal_strips::commands::terminal_strips`] decide, and it commits the ops and answers with its
+//! typed reply. The level form of `place` answers with `place`'s reply.
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
+use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::terminal_strips::commands::terminal_strips::{self as rules, Bridge};
 use ecad_electrical::terminal_strips::commands::terminal_strips::{Fence, definition_for, land_level, level_symbol, plan_fence};
 use ecad_model::geometry::units::{Degrees, Radians};
-use ecad_model::{ConnectionPointId, DeviceId, Op, PageId, Placement, Pt, Style};
+use ecad_model::{ConnectionPointId, DeviceId, Op, PageId, Placement, Pt, RouteId, Style, WireId};
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::commands::input::{JsonCommand, Typed};
-use crate::commands::{err, on_project, plain_style};
+use crate::commands::input::{Command, Typed};
+use crate::commands::{err, in_project, on_project, plain_style};
 use ecad_electrical::terminal_strips::connection_point_words;
 use ecad_electrical::terminal_strips::terminal_blocks as tt;
 
 /// The commands of this module with a typed input.
-pub const TYPED: &[Typed] = &[Typed::json::<BridgeParams>("bridge")];
+pub const TYPED: &[Typed] = &[Typed::of::<DrawBridge>()];
 
 /// The commands this module adds.
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("bridge", "Draw Bridge", crate::commands::input::run_json::<BridgeParams>)
+        CommandSpec::new("bridge", "Draw Bridge", crate::commands::input::typed::<DrawBridge>)
             .interactive(crate::terminal_strips::interact::terminal_blocks::bridge)
             .noundo(),
     ]
@@ -150,33 +152,56 @@ pub(crate) fn place_level(
 // ---------------------------------------------------------------- Draw Bridge
 
 /// A wire between two terminals; between terminals of one strip it is a bridge.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct BridgeParams {
+pub struct BridgeParams {
     /// The first terminal (a connection point).
-    from: ConnectionPointId,
+    pub from: ConnectionPointId,
     /// The second terminal.
-    to: ConnectionPointId,
+    pub to: ConnectionPointId,
 }
 
-impl JsonCommand for BridgeParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let v = on_project(s, |p, pg, page| {
+/// `bridge`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BridgeReply {
+    /// The wire between the two terminals.
+    pub conductor: Option<WireId>,
+    /// The line drawn, when one was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<RouteId>,
+    /// Whether the terminals are of one strip (a bridge, not a plain wire).
+    pub bridge: bool,
+    /// Whether a line was drawn (false: they were already joined).
+    pub changed: bool,
+    /// What to tell the person.
+    pub message: String,
+}
+impl Reply for BridgeReply {}
+
+/// `bridge`: Draw Bridge.
+pub enum DrawBridge {}
+impl Request for DrawBridge {
+    const ID: &'static str = "bridge";
+    type Params = BridgeParams;
+    type Reply = BridgeReply;
+}
+
+impl Command for DrawBridge {
+    fn run(params: BridgeParams, s: &mut Session) -> Result<BridgeReply, CmdError> {
+        let r = in_project(s, |p, pg, page| {
             let style = plain_style(p);
-            match rules::plan_bridge(p.ledger.document(), &mut p.ids, page, style, self.from, self.to)? {
+            match rules::plan_bridge(p.ledger.document(), &mut p.ids, page, style, params.from, params.to)? {
                 Bridge::Already { conductor, same, message } => {
-                    Ok(json!({"conductor": conductor.hex(), "bridge": same, "changed": false, "message": message}))
+                    Ok(BridgeReply { conductor: Some(conductor), route: None, bridge: same, changed: false, message })
                 }
                 Bridge::Drawn { ops, label, route, same, message } => {
                     p.apply_edit(pg, "bridge", &label, ops)?;
-                    let conductor = ecad_electrical::wires::routes::wire_between(p.ledger.document(), self.from, self.to);
-                    Ok(json!({"conductor": conductor.map(|c| c.hex()), "route": route.hex(), "bridge": same, "changed": true, "message": message}))
+                    let conductor = ecad_electrical::wires::routes::wire_between(p.ledger.document(), params.from, params.to);
+                    Ok(BridgeReply { conductor, route: Some(route), bridge: same, changed: true, message })
                 }
             }
         })?;
-        if let Some(m) = v.get("message").and_then(Value::as_str) {
-            s.echo(m.to_string());
-        }
-        Ok(v)
+        s.echo(r.message.clone());
+        Ok(r)
     }
 }
