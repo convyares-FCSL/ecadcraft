@@ -14,6 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::terminal_strips::commands::levels::{Terminalblocklabel, TerminalblocklabelParams};
 use ecad_electrical::terminal_strips::strip_model::{BlockRow, PlanItem, SideCell, StripData};
 use ecad_model::DeviceId;
 use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, Lane, LaneCell, Table, TableEvent, TableSource, Width};
@@ -245,10 +246,20 @@ pub fn edit_line(c: DeviceId, row: &BlockRow, col: ColumnId, value: &str) -> Opt
     let v = value.trim();
     let strip = c.hex();
     match col {
-        POSITION => Some(format!("terminalblocklabel {}", json!({"strip": strip, "at": row.label, "position": v}))),
+        POSITION => {
+            let p = TerminalblocklabelParams { strip: Some(c), at: Some(row.label.clone()), position: Some(v.to_string()), ..Default::default() };
+            ecad_engine::commands::line::<Terminalblocklabel>(&p).ok()
+        }
         LABEL => {
-            let text = if v.is_empty() { serde_json::Value::Null } else { json!(v) };
-            Some(format!("terminalblocklabel {}", json!({"strip": strip, "at": row.label, "level": row.level, "text": text})))
+            let text = Some(Some(v.to_string()).filter(|t| !t.is_empty()));
+            let p = TerminalblocklabelParams {
+                strip: Some(c),
+                at: Some(row.label.clone()),
+                level: Some(u64::from(row.level)),
+                text,
+                ..Default::default()
+            };
+            ecad_engine::commands::line::<Terminalblocklabel>(&p).ok()
         }
         RATING => {
             let value = if v.is_empty() { serde_json::Value::Null } else { json!(v) };
