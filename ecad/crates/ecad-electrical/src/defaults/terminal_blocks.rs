@@ -129,7 +129,7 @@ prefixes! {
     TERMINAL_BLOCK_SENSOR_3 = TerminalBlockSensorL3 "terminal_block_sensor.3", "Sensor terminal, level -";
     TERMINAL_BLOCK_SENSOR = TerminalBlockSensor "terminal_block_sensor", "Sensor terminal";
     TERMINAL_BLOCK_DISCONNECT = TerminalBlockDisconnect "terminal_block_disconnect", "Disconnect terminal";
-    TERMINALBLOCKFUSE = Terminalblockfuse "terminalblockfuse", "Fuse terminal (strip position)";
+    TERMINAL_BLOCK_FUSE = TerminalBlockFuse "terminal_block_fuse", "Fuse terminal (strip position)";
 }
 
 macro_rules! levels {
@@ -147,7 +147,7 @@ macro_rules! levels {
             };
         )*
 
-        /// The level-names entry of a multi-level type, by registry code.
+        /// The level-names entry of a multi-level type, by key word (`terminal_block2`).
         pub(crate) fn levels_entry(code: &str) -> Option<&'static Entry> {
             match code {
                 $($code => Some(&$name),)*
@@ -158,11 +158,11 @@ macro_rules! levels {
 }
 
 levels! {
-    LEVELS_X2 = "x2", names2_ok, "Level names: two-level terminal";
-    LEVELS_X2B = "x2b", names2_ok, "Level names: two-level terminal, bridged";
-    LEVELS_X3 = "x3", names3_ok, "Level names: three-level terminal";
-    LEVELS_LNPE = "lnpe", names3_ok, "Level names: L/N/PE terminal";
-    LEVELS_SEN = "sen", names3_ok, "Level names: sensor terminal";
+    LEVELS_TERMINAL_BLOCK2 = "terminal_block2", names2_ok, "Level names: two-level terminal";
+    LEVELS_TERMINAL_BLOCK2_BRIDGED = "terminal_block2_bridged", names2_ok, "Level names: two-level terminal, bridged";
+    LEVELS_TERMINAL_BLOCK3 = "terminal_block3", names3_ok, "Level names: three-level terminal";
+    LEVELS_TERMINAL_BLOCK_LNPE = "terminal_block_lnpe", names3_ok, "Level names: L/N/PE terminal";
+    LEVELS_TERMINAL_BLOCK_SENSOR = "terminal_block_sensor", names3_ok, "Level names: sensor terminal";
 }
 
 macro_rules! descriptions {
@@ -180,7 +180,7 @@ macro_rules! descriptions {
             };
         )*
 
-        /// The description entry of a type, by registry code.
+        /// The description entry of a type, by key word (`terminal_block2`).
         pub(crate) fn description_entry(code: &str) -> Option<&'static Entry> {
             match code {
                 $($code => Some(&$name),)*
@@ -190,27 +190,27 @@ macro_rules! descriptions {
 
         /// Every entry of this file, in the order `defaults` lists them.
         pub(crate) static ENTRIES: &[&Entry] = &[
-            &SEPARATOR, &LEVELS_X2, &LEVELS_X2B, &LEVELS_X3, &LEVELS_LNPE, &LEVELS_SEN, $(&$name,)*
+            &SEPARATOR, &LEVELS_TERMINAL_BLOCK2, &LEVELS_TERMINAL_BLOCK2_BRIDGED, &LEVELS_TERMINAL_BLOCK3, &LEVELS_TERMINAL_BLOCK_LNPE, &LEVELS_TERMINAL_BLOCK_SENSOR, $(&$name,)*
             &TERMINAL_BLOCK2_1, &TERMINAL_BLOCK2_2, &TERMINAL_BLOCK2,
             &TERMINAL_BLOCK2_BRIDGED_1, &TERMINAL_BLOCK2_BRIDGED_2, &TERMINAL_BLOCK2_BRIDGED,
             &TERMINAL_BLOCK3_1, &TERMINAL_BLOCK3_2, &TERMINAL_BLOCK3_3, &TERMINAL_BLOCK3,
             &TERMINAL_BLOCK_LNPE_1, &TERMINAL_BLOCK_LNPE_2, &TERMINAL_BLOCK_LNPE_3, &TERMINAL_BLOCK_LNPE,
             &TERMINAL_BLOCK_SENSOR_1, &TERMINAL_BLOCK_SENSOR_2, &TERMINAL_BLOCK_SENSOR_3, &TERMINAL_BLOCK_SENSOR,
-            &TERMINAL_BLOCK_DISCONNECT, &TERMINALBLOCKFUSE,
+            &TERMINAL_BLOCK_DISCONNECT, &TERMINAL_BLOCK_FUSE,
         ];
     };
 }
 
 descriptions! {
-    DESC_FT = "ft", "Feed-through terminal";
-    DESC_PE = "pe", "PE terminal";
-    DESC_X2 = "x2", "Two-level terminal";
-    DESC_X2B = "x2b", "Two-level terminal, bridged";
-    DESC_X3 = "x3", "Three-level terminal";
-    DESC_LNPE = "lnpe", "L/N/PE terminal";
-    DESC_SEN = "sen", "Sensor terminal";
-    DESC_DIS = "dis", "Disconnect terminal";
-    DESC_FUSE = "fuse", "Fuse terminal";
+    DESC_TERMINAL_BLOCK = "terminal_block", "Feed-through terminal";
+    DESC_TERMINAL_BLOCK_PE = "terminal_block_pe", "PE terminal";
+    DESC_TERMINAL_BLOCK2 = "terminal_block2", "Two-level terminal";
+    DESC_TERMINAL_BLOCK2_BRIDGED = "terminal_block2_bridged", "Two-level terminal, bridged";
+    DESC_TERMINAL_BLOCK3 = "terminal_block3", "Three-level terminal";
+    DESC_TERMINAL_BLOCK_LNPE = "terminal_block_lnpe", "L/N/PE terminal";
+    DESC_TERMINAL_BLOCK_SENSOR = "terminal_block_sensor", "Sensor terminal";
+    DESC_TERMINAL_BLOCK_DISCONNECT = "terminal_block_disconnect", "Disconnect terminal";
+    DESC_TERMINAL_BLOCK_FUSE = "terminal_block_fuse", "Fuse terminal";
 }
 
 /// Whether `key` is one of this file's keys a strip may hold (the separator, level names): what
@@ -252,21 +252,24 @@ mod tests {
     #[test]
     fn every_type_has_its_entries() {
         for t in TYPES {
-            assert!(description_entry(t.code).is_some(), "{}", t.code);
-            assert_eq!(levels_entry(t.code).is_some(), t.multi(), "{}", t.code);
-            if let Some(e) = levels_entry(t.code) {
+            assert!(description_entry(t.key_word()).is_some(), "{}", t.key_word());
+            assert_eq!(levels_entry(t.key_word()).is_some(), t.multi(), "{}", t.key_word());
+            if let Some(e) = levels_entry(t.key_word()) {
                 assert_eq!(e.builtin(), Value::Text(Box::leak(t.levels.join(",").into_boxed_str())));
             }
         }
         assert_eq!(setprop_value("terminal_block.level.separator", Some("")), Some(Ok(Some("none".into()))));
-        assert!(setprop_value("terminal_block.lnpe.levels", Some("L,N")).is_some_and(|r| r.is_err()));
-        assert!(setprop_value("terminal_block.lnpe.levels", Some(&"x".repeat(10_000))).is_some_and(|r| r.is_err()));
+        assert!(setprop_value("terminal_block.terminal_block_lnpe.levels", Some("L,N")).is_some_and(|r| r.is_err()));
+        assert!(setprop_value("terminal_block.terminal_block_lnpe.levels", Some(&"x".repeat(10_000))).is_some_and(|r| r.is_err()));
         assert_eq!(setprop_value("text.tag.height", Some("3")), None);
         // Names a jumper bar could misread are refused, in jumper bar words.
         for bad in ["2,1,3", "L,N,L", "L.1,N,PE", "L N,N,PE", "1,X,1"] {
-            let why = setprop_value("terminal_block.lnpe.levels", Some(bad)).and_then(|r| r.err()).map(|e| e.to_string()).unwrap_or_default();
+            let why = setprop_value("terminal_block.terminal_block_lnpe.levels", Some(bad))
+                .and_then(|r| r.err())
+                .map(|e| e.to_string())
+                .unwrap_or_default();
             assert!(why.contains("so 1.2 on a jumper bar is always level 2"), "{bad}: {why}");
         }
-        assert_eq!(setprop_value("terminal_block.lnpe.levels", Some("1,N,3")), Some(Ok(Some("1,N,3".into()))));
+        assert_eq!(setprop_value("terminal_block.terminal_block_lnpe.levels", Some("1,N,3")), Some(Ok(Some("1,N,3".into()))));
     }
 }

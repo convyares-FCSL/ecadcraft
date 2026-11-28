@@ -241,7 +241,7 @@ pub(crate) fn plan_toposition(
     }
     if crate::terminal_strips::fuse_terminal_block_of(doc, device).is_none() {
         return Err(CmdError::refused(format!(
-            "{tag} is not a fuse terminal device. Make strip position turns a fuse terminal (fuseterminalblock) into a strip position."
+            "{tag} is not a fuse terminal device. Make strip position turns a fuse terminal (fuse_terminal_block) into a strip position."
         )));
     }
     let reps: Vec<(RepresentationId, &Representation)> = doc.representations_of(Subject::Device(device)).collect();
@@ -292,8 +292,8 @@ pub(crate) fn plan_toposition(
         }
     };
     let stag = crate::devices::tags::tag_words(doc, strip);
-    let starter = crate::devices::json::starter("terminalblockfuse")?;
-    let ty = tt::by_code("fuse").ok_or(CmdError::refused("no fuse type"))?;
+    let starter = crate::devices::json::starter("terminal_block_fuse")?;
+    let ty = tt::by_key(crate::symbols::StarterKey::TerminalBlockFuse).ok_or(CmdError::refused("no fuse type"))?;
     let mut ops = Vec::new();
     let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
     let mut chooser = tt::Chooser::new(doc, Some(strip));

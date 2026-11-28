@@ -63,8 +63,8 @@ pub(crate) const OFFER_KEY: &str = "terminal_blocks";
 /// The cable property that offers cores.
 pub(crate) const CORES_KEY: &str = "cores";
 /// The strip properties of its PE terminals' BOM row.
-pub(crate) const PE_PART_KEY: &str = "part_number.pe";
-pub(crate) const PE_MAKER_KEY: &str = "maker.pe";
+pub(crate) const PE_PART_KEY: &str = "part_number.terminal_block_pe";
+pub(crate) const PE_MAKER_KEY: &str = "maker.terminal_block_pe";
 /// Most positions a strip offers.
 pub(crate) const MAX_POSITIONS: u32 = 999;
 /// Most cores a cable offers.
@@ -269,7 +269,7 @@ pub fn connection_point_words(doc: &Document, t: ConnectionPointId) -> String {
     format!("{tag}:{}", crate::terminal_strips::terminal_blocks::connection_point_name(doc, t))
 }
 
-/// Fuse terminal device `c`'s fuse (a `fuseterminalblock`): its stored
+/// Fuse terminal device `c`'s fuse (a `fuse_terminal_block`): its stored
 /// [`ecad_model::objects::devices::Protection::FuseTerminalBlock`].
 pub fn fuse_terminal_block_of(doc: &Document, c: DeviceId) -> Option<&ecad_model::objects::devices::Fuse> {
     doc.devices().get(&c)?.device_type.as_protection()?.as_fuse_terminal_block()

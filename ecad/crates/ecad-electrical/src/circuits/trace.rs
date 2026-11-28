@@ -138,7 +138,7 @@ fn step(doc: &Document, t: ConnectionPointId) -> Step {
                 // A fuse position protects only what is on its out point (`.no`); its
                 // in point (supply side) or an old one-point drawing stops the trace, so a supply-side
                 // wire is never passed against it.
-                if p.ty.code == "fuse" {
+                if p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse {
                     if crate::terminal_strips::terminal_blocks::level_of(doc, t).1 == Some('o') {
                         return Step::Found(c, Some(p.label.clone()));
                     }
@@ -261,7 +261,7 @@ pub fn named(doc: &Document, text: &str) -> Option<(DeviceId, Option<String>)> {
     };
     let c = doc.components_tagged(&tag).into_iter().next()?;
     if let Some(f) = &fuse {
-        let has = crate::terminal_strips::terminal_blocks::positions(doc, c).iter().any(|p| &p.label == f && p.ty.code == "fuse")
+        let has = crate::terminal_strips::terminal_blocks::positions(doc, c).iter().any(|p| &p.label == f && p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse)
             || doc.connection_points_of(c).any(|(_, x)| x.label.as_deref() == Some(f.as_str()))
                 && doc.devices().get(&c).is_some_and(
                     |d| matches!(&d.device_type, ecad_model::DeviceType::Protection(p) if p.kind() == ecad_model::objects::devices::ProtectionKind::FuseBank),

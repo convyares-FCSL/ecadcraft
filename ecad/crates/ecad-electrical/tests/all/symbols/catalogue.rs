@@ -54,7 +54,7 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("rcd4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0106),
     ("ssrin", 0x0000_ecad_0018_5ea1_0000_0000_0001_0107),
     ("ssrout", 0x0000_ecad_0018_5ea1_0000_0000_0001_0108),
-    ("fuseterminalblock", 0x0000_ecad_0018_5ea1_0000_0000_0001_0109),
+    ("fuse_terminal_block", 0x0000_ecad_0018_5ea1_0000_0000_0001_0109),
     ("fusebank4", 0x0000_ecad_0018_5ea1_0000_0000_0001_010a),
     ("fusebank6", 0x0000_ecad_0018_5ea1_0000_0000_0001_010b),
     ("fusebank8", 0x0000_ecad_0018_5ea1_0000_0000_0001_010c),
@@ -128,7 +128,7 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("terminal_block_sensor.3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0511),
     ("terminal_block_sensor", 0x0000_ecad_0018_5ea1_0000_0000_0001_0512),
     ("terminal_block_disconnect", 0x0000_ecad_0018_5ea1_0000_0000_0001_0513),
-    ("terminalblockfuse", 0x0000_ecad_0018_5ea1_0000_0000_0001_0514),
+    ("terminal_block_fuse", 0x0000_ecad_0018_5ea1_0000_0000_0001_0514),
     ("plcim", 0x0000_ecad_0018_5ea1_0000_0000_0001_0409),
     ("plcpm", 0x0000_ecad_0018_5ea1_0000_0000_0001_040a),
     ("plccm", 0x0000_ecad_0018_5ea1_0000_0000_0001_040b),
@@ -201,7 +201,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("rcd4", 43.0, 20.0, "1/2/3/4/5/6/N1/N2"),
     ("ssrin", 12.0, 20.0, "A1/A2"),
     ("ssrout", 9.0, 20.0, "1/2"),
-    ("fuseterminalblock", 7.0, 20.0, "1/2"),
+    ("fuse_terminal_block", 7.0, 20.0, "1/2"),
     ("fusebank4", 50.0, 35.0, "L+/M/1/2/3/4"),
     ("fusebank6", 70.0, 35.0, "L+/M/1/2/3/4/5/6"),
     ("fusebank8", 90.0, 35.0, "L+/M/1/2/3/4/5/6/7/8"),
@@ -404,8 +404,14 @@ fn search_table() {
         ]
     );
     assert_eq!(keys("contact"), ["coil", "no", "nc", "power3", "co", "swco", "power4", "ssrin", "ssrout"]);
-    assert_eq!(keys("fuse"), ["fuse", "fuseterminalblock", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12", "terminalblockfuse"]);
-    assert_eq!(keys("protection"), ["rcbo2", "rcd2", "rcd4", "fuseterminalblock", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12"]);
+    assert_eq!(
+        keys("fuse"),
+        ["fuse", "fuse_terminal_block", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12", "terminal_block_fuse"]
+    );
+    assert_eq!(
+        keys("protection"),
+        ["rcbo2", "rcd2", "rcd4", "fuse_terminal_block", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12"]
+    );
     assert!(keys("xyz").is_empty());
     assert!(keys("basic").is_empty());
     assert_eq!(keys("").len(), STARTERS.len());

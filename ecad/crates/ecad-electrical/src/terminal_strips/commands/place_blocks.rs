@@ -27,7 +27,7 @@ pub struct TerminalBlocksParams {
     /// PE terminal blocks (without `type`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pe: Option<bool>,
-    /// The terminal block type (also its registry code or key).
+    /// The terminal block type (its offer code, key word or `Feedthrough`).
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none", serialize_with = "type_code")]
     pub ty: Option<Said<&'static BlockType>>,
     /// The level: a level name, a level number, or All.
@@ -42,10 +42,10 @@ pub struct TerminalBlocksParams {
     pub to: Point,
 }
 
-/// A type written as its registry code, which reads back as the same type.
+/// A type written as its type word, which reads back as the same type.
 fn type_code<S: Serializer>(ty: &Option<Said<&'static BlockType>>, s: S) -> Result<S::Ok, S::Error> {
     match ty {
-        Some(t) => s.serialize_str(t.0.code),
+        Some(t) => s.serialize_str(&t.0.type_word()),
         None => s.serialize_none(),
     }
 }
@@ -147,7 +147,7 @@ impl Generic for TerminalBlocks {
             TerminalBlocksReply {
                 strip: f.strip,
                 tag: f.tag.clone(),
-                kind: ty.code.to_string(),
+                kind: ty.type_word(),
                 connection_points: f
                     .placed
                     .iter()

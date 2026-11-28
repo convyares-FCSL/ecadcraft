@@ -282,14 +282,11 @@ fn side(c: &SideCell, outside: bool) -> SideCellPlan {
     }
 }
 
-/// One terminal block row: `label` is the shown label, `type` keeps `feed-through` and `pe` and is the type code
-/// otherwise.
+/// One terminal block row: `label` is the shown label, `type` the type's word ([`BlockType::type_word`]).
+///
+/// [`BlockType::type_word`]: crate::terminal_strips::terminal_blocks::BlockType::type_word
 pub fn block_plan(r: &BlockRow, style: ecad_model::ReferenceStyle) -> BlockPlan {
-    let kind = match r.ty.code {
-        "ft" => "feed-through",
-        "pe" => "pe",
-        c => c,
-    };
+    let kind = r.ty.type_word();
     let state = if r.free {
         RowState::Free
     } else if r.connection_point.is_none() {
@@ -346,7 +343,7 @@ pub(crate) fn strip_plan(s: &StripData, style: ecad_model::ReferenceStyle, first
         .types
         .iter()
         .map(|t| TypePlan {
-            code: t.ty.code.to_string(),
+            code: t.ty.type_word(),
             name: t.ty.name.to_string(),
             drawn: t.drawn,
             spare: t.spare,

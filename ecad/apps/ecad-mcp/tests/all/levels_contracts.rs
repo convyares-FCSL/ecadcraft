@@ -1,7 +1,7 @@
 //! MCP contract: `connection_points` with a
 //! type and level, `place` of a level starter, `terminalblocklabel`, `toposition`, `jumper` with levels,
-//! `setprop` of `block_label.*`, `rating.*`, `part_number.lnpe`, `connection_points` with type codes, and
-//! `projectprops strip_lnpe_part_number` through `execute` record the agent's transaction and are
+//! `setprop` of `block_label.*`, `rating.*`, `part_number.terminal_block_lnpe`, `connection_points` with type codes, and
+//! `projectprops strip_terminal_block_lnpe_part_number` through `execute` record the agent's transaction and are
 //! refused with writes off; `stripplan`, `bom`, `checks` and `defaults {group: "Terminals"}` work
 //! with writes off and record nothing.
 
@@ -84,10 +84,10 @@ fn multi_level_terminal_block_commands_through_execute() {
     // Offers by type, part per type, a project default.
     c.exec("setprop", json!({"component": strip, "key": "terminal_blocks", "value": "2+4LNPE"}));
     assert_eq!(set(&last_by_agent(&mut c).1, "terminal_blocks").as_deref(), Some("2+4LNPE"));
-    c.exec("setprop", json!({"component": strip, "key": "part_number.lnpe", "value": "LNPE-4"}));
-    assert_eq!(set(&last_by_agent(&mut c).1, "part_number.lnpe").as_deref(), Some("LNPE-4"));
-    c.exec("projectprops", json!({"props": {"strip_lnpe_part_number": "LNPE-X"}}));
-    assert_eq!(set(&last_by_agent(&mut c).1, "strip_lnpe_part_number").as_deref(), Some("LNPE-X"));
+    c.exec("setprop", json!({"component": strip, "key": "part_number.terminal_block_lnpe", "value": "LNPE-4"}));
+    assert_eq!(set(&last_by_agent(&mut c).1, "part_number.terminal_block_lnpe").as_deref(), Some("LNPE-4"));
+    c.exec("projectprops", json!({"props": {"strip_terminal_block_lnpe_part_number": "LNPE-X"}}));
+    assert_eq!(set(&last_by_agent(&mut c).1, "strip_terminal_block_lnpe_part_number").as_deref(), Some("LNPE-X"));
     // A fuse position on a wire, its rating, and a fuse device turned into a position.
     let w = c.wire_pp(json!({"points": [[300, 0], [300, 80]]}));
     let _ = hex(&w, "conductor");
@@ -95,7 +95,7 @@ fn multi_level_terminal_block_commands_through_execute() {
     let fpos = f["connection_points"][0]["position"].as_str().unwrap().to_string();
     c.exec("setprop", json!({"component": strip, "key": format!("rating.{fpos}"), "value": "2A"}));
     assert_eq!(set(&last_by_agent(&mut c).1, &format!("rating.{fpos}")).as_deref(), Some("2 A"));
-    let dev = c.exec("place", json!({"symbol": "fuseterminalblock", "at": [250, 300]}));
+    let dev = c.exec("place", json!({"symbol": "fuse_terminal_block", "at": [250, 300]}));
     let dev = hex(&dev, "component");
     c.exec("toposition", json!({"device": dev, "strip": strip}));
     let (label, ops) = last_by_agent(&mut c);
@@ -127,9 +127,9 @@ fn with_writes_off_the_level_writes_are_refused_and_the_reads_work() {
         ("jumper", json!({"connection_points": ["1", "2"]})),
         ("setprop", json!({"component": "1", "key": "block_label.1.1", "value": "x"})),
         ("setprop", json!({"component": "1", "key": "rating.1", "value": "2A"})),
-        ("setprop", json!({"component": "1", "key": "part_number.lnpe", "value": "P"})),
+        ("setprop", json!({"component": "1", "key": "part_number.terminal_block_lnpe", "value": "P"})),
         ("setprop", json!({"component": "1", "key": "terminal_blocks", "value": "12+4x3"})),
-        ("projectprops", json!({"props": {"strip_lnpe_part_number": "P"}})),
+        ("projectprops", json!({"props": {"strip_terminal_block_lnpe_part_number": "P"}})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));
         assert_eq!(m, policy::WRITES_OFF, "{cmd}");

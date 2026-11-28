@@ -100,7 +100,8 @@ pub fn plan_fence(
     ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: PageId, style: Style, strip: Option<DeviceId>, pe: bool, from: Pt, to: Pt,
     tol: f64,
 ) -> Result<Fence, CmdError> {
-    let ty = if pe { tt::by_code("pe") } else { Some(tt::feedthrough()) }.ok_or(CmdError::refused("no PE type"))?;
+    let ty =
+        if pe { tt::by_key(crate::symbols::StarterKey::TerminalBlockPe) } else { Some(tt::feedthrough()) }.ok_or(CmdError::refused("no PE type"))?;
     plan_fence_typed(ledger, ids, high, page, style, strip, FenceKind { ty, level: Some(1), position: None }, from, to, tol)
 }
 
@@ -313,7 +314,7 @@ pub fn level_word(doc: &Document, c: Option<DeviceId>, t: &tt::BlockType, word: 
 pub fn block_type(ty: Option<&'static tt::BlockType>, pe: bool) -> Result<&'static tt::BlockType, CmdError> {
     match ty {
         Some(t) => Ok(t),
-        None if pe => tt::by_code("pe").ok_or(CmdError::refused("no PE type")),
+        None if pe => tt::by_key(crate::symbols::StarterKey::TerminalBlockPe).ok_or(CmdError::refused("no PE type")),
         None => Ok(tt::feedthrough()),
     }
 }

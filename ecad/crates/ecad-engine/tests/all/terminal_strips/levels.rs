@@ -198,7 +198,7 @@ fn toposition_turns_a_fuse_terminal_block_into_a_fuse_position() {
     wires(&mut h, 0.0);
     let ft = fence(&mut h, None, "Feedthrough", "1", 20.0);
     let x1: DeviceId = id(&ft, "strip");
-    let f5: DeviceId = id(&h.run("place", json!({"symbol": "fuseterminalblock", "at": [100, 100]})).unwrap(), "component");
+    let f5: DeviceId = id(&h.run("place", json!({"symbol": "fuse_terminal_block", "at": [100, 100]})).unwrap(), "component");
     let w1: WireId = id(&h.wire_pp(&[(100.0, 110.0), (100.0, 140.0)]).unwrap(), "conductor");
     let w2: WireId = id(&h.wire_pp(&[(100.0, 90.0), (100.0, 60.0)]).unwrap(), "conductor");
     h.run("setprop", json!({"component": f5.hex(), "key": "rating", "value": "4A"})).unwrap();
@@ -316,7 +316,7 @@ fn nothing_is_lost_silently() {
     assert_eq!(f["dropped_wire_numbers"][0]["number"], "24V-07", "{f}");
     assert!(f["message"].as_str().unwrap().contains("no longer carry wire number 24V-07"), "{f}");
     // toposition lists what goes with the device.
-    let dev: DeviceId = id(&h.run("place", json!({"symbol": "fuseterminalblock", "at": [200, 100]})).unwrap(), "component");
+    let dev: DeviceId = id(&h.run("place", json!({"symbol": "fuse_terminal_block", "at": [200, 100]})).unwrap(), "component");
     h.run("setprop", json!({"component": dev.hex(), "key": "part_number", "value": "FT-4"})).unwrap();
     let v = h.run("toposition", json!({"device": dev.hex(), "strip": x1.hex()})).unwrap();
     let lost: Vec<&str> = v["lost"].as_array().unwrap().iter().filter_map(Value::as_str).collect();

@@ -310,7 +310,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
                 if r.breaks() {
                     // A fuse a 3 × 6 mm box on a line, a disconnect a slanted stroke.
                     let (y0, y1) = (bot + 1.0, yc + up - 1.0);
-                    if r.ty.code == "fuse" {
+                    if r.ty.key == ecad_electrical::symbols::StarterKey::TerminalBlockFuse {
                         let m = (y0 + y1) / 2.0;
                         pen.line((cx, y0), (cx, y1));
                         pen.rect((cx - 1.5, m - 3.0), (cx + 1.5, m + 3.0));

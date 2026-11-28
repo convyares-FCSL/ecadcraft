@@ -225,7 +225,7 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("terminalblocklabel", |_, f| json!({"connection_point": f.strip_points[0], "text": "1L"})),
     ("terminalblocks", |_, _| json!({"from": [90, 120], "to": [170, 120]})),
     ("toposition", |c, f| {
-        let device = s(&c.exec("place", json!({"symbol": "fuseterminalblock", "at": [250, 180]})), "component");
+        let device = s(&c.exec("place", json!({"symbol": "fuse_terminal_block", "at": [250, 180]})), "component");
         json!({"device": device, "strip": f.strip})
     }),
 ];
