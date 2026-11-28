@@ -69,6 +69,11 @@ pub(crate) fn format_note(file: u64) -> Option<String> {
     }
 }
 
+/// The refusal of a file of format version `file` whose records this build cannot read.
+fn unreadable_format(file: u64) -> String {
+    format!("written by another format version (file {file}, this build {SCHEMA_VERSION}); this build cannot read it")
+}
+
 fn read_facts(r: &Reader) -> Result<Facts, OpenError> {
     // Pre-v1 there is no forward compatibility: a `meta` name this build does not
     // read is an unknown word, so the project opens read-only and names it. Every name this build
@@ -212,11 +217,9 @@ pub(super) fn load_branch(
                     // The tag high-water mark at the snapshot: carried by `model:meta`; a
                     // snapshot written without it is scanned once (a cache, rebuilt from the
                     // history).
-                    // Marks of an older rule (written before cable tags were counted) are
-                    // recomputed once, the same way.
                     let high = match meta {
-                        Some(m) if v.tag_marks_current() => m.tag_high,
-                        _ => line_high(&r, &lineage, 0, v.point.seq)?,
+                        Some(m) => m.tag_high,
+                        None => line_high(&r, &lineage, 0, v.point.seq)?,
                     };
                     (v.point.seq, chain, doc, stacks, Some(set), high)
                 }
@@ -323,11 +326,10 @@ impl Project {
         let note = format_note(facts.schema_version);
         let mut l = match load_branch(&store, facts.project, &facts.cache, branch, &rec, seed) {
             Ok(l) => l,
-            // A file of another format that cannot be read at all is refused in the same words.
-            Err(e) => match &note {
-                Some(n) => return Err(OpenError::Unsupported(format!("{n}: {e}"))),
-                None => return Err(e),
-            },
+            // A file of another format whose records this build cannot read is refused as another format, never
+            // as damaged: damage is only said of a file of this build's format.
+            Err(_) if note.is_some() => return Err(OpenError::Unsupported(unreadable_format(facts.schema_version))),
+            Err(e) => return Err(e),
         };
         l.report.schema_version = facts.schema_version;
         // A file of another format that this build cannot read to its head is refused: what it shows would be a
@@ -465,7 +467,6 @@ impl Project {
                     stack_cap: STACK_CAP,
                     description: None,
                     merge: None,
-                    tag_rule: Some(ecad_model::naming::tag::TAG_RULE),
                 },
             )?;
             saved.snapshots += 1;

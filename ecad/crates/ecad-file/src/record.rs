@@ -23,7 +23,9 @@ use crate::records;
 /// - 2: typed revisions, point names.
 /// - 3: a strip level's own label is the property `block_label.<p>.<n>` (was `term_label.`).
 /// - 4: device data (D4): a potential's supply, a motor's rated voltage and the new rating fields.
-pub const SCHEMA_VERSION: u64 = 4;
+/// - 5: a version row has no `tag_rule`: a snapshot's `model:meta` tag marks are always counted as this build
+///   counts them.
+pub const SCHEMA_VERSION: u64 = 5;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;

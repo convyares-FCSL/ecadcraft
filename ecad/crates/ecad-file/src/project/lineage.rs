@@ -204,10 +204,10 @@ pub fn line_state(r: &Reader, lineage: &[Line], i: usize, seq: u64) -> Result<(D
     let (mut doc, mut high, from, prev) = match nearest_snapshot(r, line.branch, seq)? {
         Some(v) => {
             let (doc, meta) = load_snapshot(r, &v)?;
-            // Cached marks of an older rule are recomputed from the history.
+            // A snapshot without cached marks has them counted from the history.
             let high = match meta {
-                Some(m) if v.tag_marks_current() => m.tag_high,
-                _ => line_high(r, lineage, i, v.point.seq)?,
+                Some(m) => m.tag_high,
+                None => line_high(r, lineage, i, v.point.seq)?,
             };
             (doc, high, v.point.seq, v.point.hash()?)
         }
@@ -247,8 +247,6 @@ pub(super) fn line_high(r: &Reader, lineage: &[Line], i: usize, seq: u64) -> Res
     let line = lineage.get(i).ok_or(FileError::LineageIndex)?;
     let snap = nearest_snapshot(r, line.branch, seq)?;
     let meta = match &snap {
-        // Marks of an older rule are not used: the rows from the branch's start are scanned.
-        Some(v) if !v.tag_marks_current() => None,
         Some(v) => {
             let set = ChunkSet::from_record(&v.chunks)?;
             match set.chunks.get(chunks::META_KEY) {

@@ -18,7 +18,7 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"json/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `4` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | opens read-only, named "older format version (file 3, this build 4)" or "newer…", when it reads to its head; refused otherwise, saying how many transactions could be read ("only 4 of its 18 transactions could be read") |
+| Record version | `meta.schema_version` | `5` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | opens read-only, named "older format version (file 4, this build 5)" or "newer…", when it reads to its head; refused otherwise, saying how many transactions could be read ("only 4 of its 18 transactions could be read"), or, when its records do not read at all, "written by another format version (file 4, this build 5); this build cannot read it" (never "damaged": damage is only said of a file of this build's format) |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. Every change to the format bumps it: a record's fields
@@ -32,6 +32,7 @@ far:
 | 2 | Typed revisions, point names. |
 | 3 | A terminal strip level's own label is the property `block_label.<p>.<n>`. |
 | 4 | Device data: a potential's supply, a motor's rated voltage and the new rating fields. |
+| 5 | A version row has no `tag_rule`: a snapshot's `model:meta` tag marks are always counted as this build counts them. |
 
 There are no upcasts and no converters: a build reads the record version it writes, and opens other versions
 read-only when it can read them to their head. A file of another version that this build cannot read to its head
@@ -151,15 +152,11 @@ snapshot never collide.
 | `stack_cap` | the cap the row was written with (1,024 by this build) |
 | `description` | optional: the version's description |
 | `merge` | kind `merge` only: `{source, source_head, ancestor}`, copied from the merge transaction |
-| `tag_rule` | optional: the tag rule (`ecad_model::naming::tag::TAG_RULE`) the `model:meta` tag marks were computed with; absent means 1 |
 
 - Versions and revisions are transactions too (`NameVersion`, `UnnameVersion`); `versions` indexes them and
   must agree with them. A rev is unique across the project, and revisions are issued only on a release line.
 - Versions are branch-local: a branch's rows are its own; the names it inherits are its ancestry's rows at or
   before the fork.
-- A reader never uses tag marks of an older rule: it recomputes them from the history. Writers record the
-  current rule on every snapshot. It lives here, not in `model:meta`, so older builds still open files that
-  carry it.
 - **Undo stacks are bounded.** Recording the whole undo stack would grow each row with the history and the
   file quadratically, so a row keeps only the top `stack_cap` entries of each stack. A reader takes the cap from
   the row's own `stack_cap`, never from its build. When undo or redo empties what is held, the next entries are
@@ -505,7 +502,7 @@ and Save As cannot copy it either.
 
 - **Golden file** (`ecad-file/tests/golden/`): the record version and the hash of the golden project's last
   transaction are pinned together.
-- **Crash tests**, in the slow set: power loss (a storage backend, `ecad_store::power`, that lands any subset of
+- **Crash tests**, in the slow set: power loss (a storage backend, `ecad_store::dev::power`, built with `fault-injection`, that lands any subset of
   unsynced writes in any order, each possibly torn), torn writes, a process killed during saves, versions and
   assets, and a kill during Save As and first saves. Every acknowledged save must reopen as saved.
   `ECAD_CRASH_ROUNDS` sets the number of rounds.
@@ -513,7 +510,8 @@ and Save As cannot copy it either.
   refused, never crash.
 - **Damaged pages** (`ecad-file/tests/all/container/damaged_pages.rs`): a corpus of damaged copies of the golden
   file, one per redb panic site seen (`ecad-file/tests/damaged/redb-panics.txt`, kept as byte patches to
-  `tests/damaged/base.ecad`), is refused
+  `tests/damaged/base.ecad`, a copy of the golden file at this build's format version that a format change
+  replaces, finding the patches again), is refused
   in words; a panic in a read after open leaves the session going. In the slow set, seeded damage (flipped bits,
   random blocks, zeroed 4 KiB, truncation) to the golden file is opened, read back and verified without a panic
   escaping; `ECAD_DAMAGE_ROUNDS` sets the rounds.

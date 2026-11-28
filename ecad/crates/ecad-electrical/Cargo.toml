@@ -33,5 +33,3 @@ test-counts = []
 [dev-dependencies]
 # Every test run checks invariants in full as well (verify mode).
 ecad-model = { workspace = true, features = ["verify-invariants"] }
-# The tag-rule test opens a store on disk.
-ecad-store = { workspace = true }
