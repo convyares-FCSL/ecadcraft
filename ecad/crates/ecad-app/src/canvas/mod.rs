@@ -173,7 +173,11 @@ fn apply_preferences(t: &mut App) {
     // next page shown.
     if let Some(p) = t.project.clone()
         && p.read(&mut t.cad.session, |p, _| *p.display.sheet != *tokens).unwrap_or(false)
-        && t.cad.session.execute("canvassheet", &serde_json::json!({ "dark": sheet.is_dark() })).is_err()
+        && ecad_engine::commands::call::<ecad_engine::cables::draw::Canvassheet>(
+            &mut t.cad.session,
+            ecad_engine::cables::draw::CanvassheetParams { dark: sheet.is_dark() },
+        )
+        .is_err()
     {
         let _ = p.configure(&mut t.cad.session, |p| p.display.sheet = tokens);
     }

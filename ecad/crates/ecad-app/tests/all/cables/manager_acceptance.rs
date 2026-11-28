@@ -8,11 +8,12 @@ use ecad_app::shell::ListsView;
 use ecad_app::shell::app::App;
 use ecad_app::shell::state::Workspace;
 use ecad_electrical::cables::CableField;
+use ecad_electrical::cables::Side;
+use ecad_electrical::cables::commands::cables::CablenewParams;
 use ecad_model::{CableId, Document};
 use eframe::egui::{self, Key, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use serde_json::json;
 
 use crate::canvas::mouse_acceptance::{Collect, Deltas};
 use crate::pages::project_panel::{doc, head, ok, rev3_app as new_app};
@@ -87,13 +88,13 @@ fn t1_plus_cable_edit_and_remove_are_one_transaction_each_with_exact_undo() {
     });
     let k = *after.cables().keys().find(|k| !before.contains(k)).expect("a new cable");
     assert!(after.cables()[&k].cores.is_empty(), "not drawn");
-    one_exact(&mut h, "Edit cable", |h| h.state_mut().cable_ask(k, Ask::Edit(CableField::Length, json!({"length": 12}))));
+    one_exact(&mut h, "Edit cable", |h| h.state_mut().cable_ask(k, Ask::edit(CableField::Length, CablenewParams::one(CableField::Length, "12"))));
     one_exact(&mut h, "Edit cable", |h| {
-        h.state_mut().cable_ask(k, Ask::Edit(CableField::Gland(ecad_electrical::cables::Side::To), json!({"to": {"gland": "M20"}})))
+        h.state_mut().cable_ask(k, Ask::edit(CableField::Gland(Side::To), CablenewParams::one(CableField::Gland(Side::To), "M20")))
     });
     // A bad value: nothing written, the words kept for the row.
     let n = head(&mut h);
-    h.state_mut().cable_ask(k, Ask::Edit(CableField::Length, json!({"length": "x"})));
+    h.state_mut().cable_ask(k, Ask::edit(CableField::Length, CablenewParams::one(CableField::Length, "x")));
     h.run_steps(4);
     assert_eq!(head(&mut h), n);
     assert!(h.state().dialogs.reports.as_ref().unwrap().cables.edit.error.is_some());

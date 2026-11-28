@@ -414,7 +414,7 @@ fn r6_assign_follows_the_crossing_order_and_the_core_labels() {
     let k = new_cable(&mut h, json!({"cores": "BN,BK,GY,GNYE"}));
     // Right to left: the rightmost wire is crossed first.
     let r = slash_across(&mut h, (25.0, 25.0), (-5.0, 25.0), Some(k)).unwrap();
-    assert_eq!(r["assigned"], json!(true), "{r}");
+    assert_eq!(r["how"], json!("assigned"), "{r}");
     let doc = h.doc();
     let members: Vec<(WireId, Option<String>)> =
         doc.cables()[&k].cores.iter().filter_map(|m| Some((m.wire()?, m.label_str().map(str::to_string)))).collect();

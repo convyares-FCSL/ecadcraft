@@ -90,9 +90,9 @@ const GENERIC: &[Entry] = &[
     Entry::json::<location::SetfunctionParams>(),
     Entry::json::<location::ConflictsParams>(),
     Entry::json::<prop::SetpropParams>(),
-    Entry::json::<cable::CablenewParams>(),
-    Entry::json::<cable::CableeditParams>(),
-    Entry::json::<cable::CableremoveParams>(),
+    Entry::of::<cable::Cablenew>(),
+    Entry::of::<cable::Cableedit>(),
+    Entry::of::<cable::Cableremove>(),
     Entry::json::<style::StylesParams>(),
     Entry::json::<style::StandardParams>(),
     Entry::json::<style::SetstyleParams>(),
@@ -187,22 +187,22 @@ fn base_specs() -> Vec<CommandSpec> {
         CommandSpec::new("wire", "Wire", crate::commands::input::typed::<crate::wires::commands::Wire>)
             .interactive(crate::properties::forms::wire::wire)
             .noundo(),
-        CommandSpec::new("cableslash", "Cable Slash", crate::commands::input::run_json::<crate::cables::commands::CableslashParams>)
+        CommandSpec::new("cableslash", "Cable Slash", crate::commands::input::typed::<crate::cables::commands::Cableslash>)
             .interactive(crate::properties::forms::cable_slash::cableslash)
             .noundo(),
-        CommandSpec::new("cableview", "Cable View", crate::commands::input::run_json::<crate::cables::commands::CableviewParams>)
+        CommandSpec::new("cableview", "Cable View", crate::commands::input::typed::<crate::cables::commands::Cableview>)
             .interactive(crate::properties::forms::cable_view::cableview)
             .noundo(),
-        CommandSpec::new("cablecore", "Core Label", crate::commands::input::run_json::<crate::cables::commands::CablecoreParams>)
+        CommandSpec::new("cablecore", "Core Label", crate::commands::input::typed::<crate::cables::commands::Cablecore>)
             .interactive(crate::properties::forms::cable_core::cablecore)
             .noundo(),
-        CommandSpec::new("cablefan", "Cable Join", crate::commands::input::run_json::<crate::cables::commands::CablefanParams>)
+        CommandSpec::new("cablefan", "Cable Join", crate::commands::input::typed::<crate::cables::commands::Cablefan>)
             .interactive(crate::properties::forms::cable_fan::cablefan)
             .noundo(),
         CommandSpec::new("cablegoto", "Go to Reference", crate::commands::input::run_json::<crate::references::commands::cables::CablegotoParams>)
             .interactive(crate::references::interact::cables::cablegoto)
             .noundo(),
-        CommandSpec::new("cableadd", "Add to Cable", crate::commands::input::run_json::<crate::cables::commands::CableaddParams>).noundo(),
+        CommandSpec::new("cableadd", "Add to Cable", crate::commands::input::typed::<crate::cables::commands::Cableadd>).noundo(),
         CommandSpec::new("place", "Place Symbol", crate::commands::input::run_json::<crate::devices::commands::PlaceParams>)
             .interactive(crate::devices::interact::place)
             .noundo(),
@@ -294,10 +294,15 @@ pub fn reply_of<C: Request>(reply: Value) -> Result<C::Reply, CmdError> {
 
 /// Like [`on_project`] for commands that also work on an unavailable page (open, inspect).
 pub(crate) fn on_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut Pages<'_>) -> Result<R, CmdError>) -> cadcraft_engine::Result<R> {
-    let owner = owner_of_active(s).map_err(err)?;
-    let mut guard = try_lock(&owner).map_err(err)?;
-    let p = guard.as_any_mut().downcast_mut::<Project>().ok_or_else(|| err("this page is not owned by an ECAD project"))?;
-    f(p, &mut Pages(s)).map_err(|e| err(e.to_string()))
+    in_any_page(s, f).map_err(|e| err(e.to_string()))
+}
+
+/// [`on_any_page`] for a typed session command ([`input::Command`]): the refusal stays a [`CmdError`].
+pub(crate) fn in_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut Pages<'_>) -> Result<R, CmdError>) -> Result<R, CmdError> {
+    let owner = owner_of_active(s).map_err(CmdError::refused)?;
+    let mut guard = try_lock(&owner).map_err(CmdError::refused)?;
+    let p = guard.as_any_mut().downcast_mut::<Project>().ok_or(CmdError::refused("this page is not owned by an ECAD project"))?;
+    f(p, &mut Pages(s))
 }
 
 /// Every command with a typed input: its id, run function and parameter schema.
