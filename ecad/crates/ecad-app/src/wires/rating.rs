@@ -272,7 +272,11 @@ impl crate::shell::app::App {
         match f {
             Fix::ShowRating(s) => self.show_rating(s),
             Fix::UseSize(c, size) => {
-                let _ = self.run_value("setprop", json!({"conductor": c.hex(), "key": "size", "value": dataset::fmt_num(size)}));
+                let _ = self.call::<ecad_electrical::properties::commands::Setprop>(ecad_electrical::properties::commands::SetpropParams::wire(
+                    c,
+                    "size",
+                    Some(dataset::fmt_num(size)),
+                ));
             }
             Fix::PickCableType(..) => self.open_standards_at(ecad_model::StyleCatalogue::Cable),
             Fix::SetBasis(s, b) => {

@@ -89,7 +89,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<location::Setlocation>(),
     Entry::of::<location::Setfunction>(),
     Entry::of::<location::Conflicts>(),
-    Entry::json::<prop::SetpropParams>(),
+    Entry::of::<prop::Setprop>(),
     Entry::json::<cable::CablenewParams>(),
     Entry::json::<cable::CableeditParams>(),
     Entry::json::<cable::CableremoveParams>(),

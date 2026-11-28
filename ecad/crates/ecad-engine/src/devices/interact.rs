@@ -790,15 +790,15 @@ impl Props {
 
     fn set(&mut self, s: &mut Session, c: DeviceId, key: &str, value: &str, merge: bool) -> R<Step> {
         let before = read(s, |p, _| Ok(ecad_electrical::devices::tags::tag_words(p.ledger.document(), c))).unwrap_or_default();
-        let mut params = json!({"component": c.hex(), "key": key, "value": value});
-        if merge {
-            params["merge"] = Value::Bool(true);
-        }
-        let r = commit(s, "setprop", &params)?;
-        if let Some(m) = r.get("message").and_then(Value::as_str) {
+        let params = ecad_electrical::properties::commands::SetpropParams {
+            merge: merge.then_some(true),
+            ..ecad_electrical::properties::commands::SetpropParams::device(c, key, Some(value.to_string()))
+        };
+        let r = crate::properties::forms::commit_of::<ecad_electrical::properties::commands::Setprop>(s, &params)?;
+        if let Some(m) = r.message() {
             s.echo(m.to_string());
         }
-        if let Some(into) = r.get("component").and_then(Value::as_str).and_then(DeviceId::parse) {
+        if let Some(into) = r.component() {
             self.device = Some(into);
         }
         let device = self.device.unwrap_or(c);
@@ -812,7 +812,7 @@ impl Props {
                 s.echo(format!("{before} is now {tag} ({n} symbol{} on {pages}).", if n == 1 { "" } else { "s" }));
             } else {
                 let label = ecad_electrical::devices::PROPERTIES.iter().find(|(k, _)| *k == key).map_or(key, |(_, l)| *l);
-                let shown = r.get("value").and_then(Value::as_str).unwrap_or("");
+                let shown = r.value().unwrap_or("");
                 s.echo(format!("{label} of {tag} set to \"{shown}\"."));
             }
         }

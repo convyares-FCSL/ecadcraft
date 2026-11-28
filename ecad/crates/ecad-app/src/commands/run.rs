@@ -439,7 +439,9 @@ impl App {
                     .ok()
                 });
                 if let Some(v) = value {
-                    let _ = self.run_line(&format!("setprop {}", json!({"component": c.hex(), "key": "terminal_blocks", "value": v})));
+                    let _ = self.run_typed::<ecad_electrical::properties::commands::Setprop>(
+                        &ecad_electrical::properties::commands::SetpropParams::device(c, "terminal_blocks", Some(v)),
+                    );
                 }
             }
             A::RenumberStrip(c) => {
@@ -627,10 +629,13 @@ impl App {
             A::RevisionPage(page) => self.preview_revision_page(page),
             A::History(d) => self.history_action(d),
             A::SetDeviceProperty { component, key, value, conflict } => {
-                let value = json!(value);
-                let line = format!("setprop {}", json!({"component": component.hex(), "key": key, "value": value, "conflict": conflict}));
-                let value = value.as_str().unwrap_or_default().to_string();
-                if let Some(e) = self.run_line(&line) {
+                use ecad_electrical::commands::input::{Said, Words};
+                let conflict = conflict.and_then(ecad_electrical::properties::commands::Conflict::read).map(Said);
+                let p = ecad_electrical::properties::commands::SetpropParams {
+                    conflict,
+                    ..ecad_electrical::properties::commands::SetpropParams::device(component, key, Some(value.clone()))
+                };
+                if let Some(e) = self.run_typed::<ecad_electrical::properties::commands::Setprop>(&p) {
                     self.panel.devices.refused(component, key, &value, e);
                 } else {
                     self.panel.devices.error = None;
