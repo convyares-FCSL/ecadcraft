@@ -77,6 +77,10 @@ fn number(n: &serde_json::Number) -> Result<String, CanonicalError> {
 }
 
 /// An integer JSON number: written as the double it denotes, which must hold it exactly.
+///
+/// So a double of 2^53 or more, written as its shortest digits (`41419587996328290`), has no
+/// canonical form when those digits are parsed back as an integer. That never happens: a record's
+/// hash is over its stored bytes, and the file never makes a parsed record canonical again.
 fn integer(magnitude: u64, negative: bool, n: &serde_json::Number) -> Result<String, CanonicalError> {
     let d = magnitude as f64;
     if d as u64 != magnitude || d >= 18_446_744_073_709_551_616.0 {
