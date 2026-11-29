@@ -33,10 +33,8 @@ The app has its own `App::call::<C>(params)`, which runs the command through the
 echoed) and refreshes the app after. MCP's `describe_command` shows a command's params schema and its reply
 schema.
 
-Every generic command has this shape. The older forms, `JsonGeneric` (generic) and `JsonCommand` (session), are
-a params struct answering with a JSON value; they still run through the same runner and registry, with their
-reply schema shown as null. Only `ecadinspect` (a read-only snapshot of the project, as the inspector reads it) still
-uses one.
+Every command has this shape: there is no untyped form. `ecadinspect`'s reply, `InspectSnapshot`, wraps the
+debugger's snapshot, a JSON document in the inspector's own format (`ecad-inspect/2`) that the inspector page reads.
 
 ## Two kinds of command
 

@@ -122,7 +122,7 @@ pub(crate) fn place_level(
                 ecad_electrical::wires::words::route_wire_words(doc, l.new)
             ),
             (Some(l), false) => match first {
-                Some(t) => ecad_electrical::connectors::land_result(doc, t, l).1,
+                Some(t) => ecad_electrical::connectors::land_words(doc, t, l),
                 None => format!("Placed {name}."),
             },
             (None, _) => format!("Placed {name} ({what})."),

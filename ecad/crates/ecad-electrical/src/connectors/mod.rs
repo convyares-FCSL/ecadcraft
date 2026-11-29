@@ -1269,14 +1269,13 @@ impl Index {
     }
 }
 
-/// The JSON fields and echo of terminal `t` landed on a wire by `land`.
-pub fn land_result(doc: &Document, t: ConnectionPointId, land: &Land) -> (serde_json::Value, String) {
-    let words = format!(
+/// The echo of connection point `t` landed on a wire by `land`.
+pub fn land_words(doc: &Document, t: ConnectionPointId, land: &Land) -> String {
+    format!(
         "Placed {} on wire {} (split in two).",
         crate::terminal_strips::connection_point_words(doc, t),
         crate::wires::words::route_wire_words(doc, land.route)
-    );
-    (serde_json::json!({"split": {"route": land.route.hex(), "new": land.new.hex()}}), words)
+    )
 }
 
 /// A route split at a terminal.

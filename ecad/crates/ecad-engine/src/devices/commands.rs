@@ -285,7 +285,7 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
         }
         if let Some((t, l)) = land {
             placed.split = Some(Split { route: l.route, new: l.new });
-            placed.message = Some(ecad_electrical::connectors::land_result(doc, t, &l).1);
+            placed.message = Some(ecad_electrical::connectors::land_words(doc, t, &l));
         }
         Ok(placed)
     })?;

@@ -11,17 +11,12 @@
 //! refusals), each field's doc comment that field's help, and a closed set of words is an enum, so
 //! its words are listed.
 //!
-//! [`JsonGeneric`] is the older form, a params struct answering with a JSON value; commands still
-//! written that way are run by the same runner.
-//!
 //! Excludes: the session (drawing, cursor, selection, CADCraft entities), locking and committing,
 //! which are the engine's. A command that needs the session is not generic.
 
 use std::collections::BTreeMap;
 
 use ecad_model::{DeviceId, Document, IdAllocator, Ledger, Op, PageId, Standard, Style};
-use serde::de::DeserializeOwned;
-use serde_json::Value;
 
 use crate::CmdError;
 pub use crate::commands::request::{Reply, Request};
@@ -134,9 +129,8 @@ pub struct Edit {
     pub ops: Vec<Op>,
 }
 
-/// A generic command's result, answering with `R` (its [`Request::Reply`]; a JSON value for a
-/// [`JsonGeneric`]).
-pub struct Outcome<R = Value> {
+/// A generic command's result, answering with `R` (its [`Request::Reply`]).
+pub struct Outcome<R> {
     /// The transaction to commit (none: the command writes nothing).
     pub edit: Option<Edit>,
     /// The answer.
@@ -229,7 +223,7 @@ impl<R: 'static> Outcome<R> {
 }
 
 /// A command's answer, `R` (made JSON by the engine's runner).
-pub enum Answer<R = Value> {
+pub enum Answer<R> {
     /// Known before the commit.
     Now(R),
     /// Read from the document once the edit is committed (a refusal leaves the edit committed).
@@ -354,36 +348,4 @@ pub trait Generic: Request {
     /// # Errors
     /// The command's refusal, in words; nothing is written.
     fn run(params: Self::Params, cx: &mut Cx<'_>) -> Result<Outcome<Self::Reply>, CmdError>;
-}
-
-/// The older form of a generic command: its params struct, read from the JSON, answering with a
-/// JSON value. Run by the same runner as [`Generic`]; a command moves to [`Generic`] when its
-/// feature's replies are typed.
-pub trait JsonGeneric: DeserializeOwned + schemars::JsonSchema {
-    /// The command's id (`execute`'s name, the command line's word).
-    const ID: &'static str;
-    /// Its title in menus and the history.
-    const TITLE: &'static str;
-    /// The pages it runs on.
-    const PAGES: Pages = Pages::Available;
-    /// Whether it changes the project.
-    const ACCESS: Access = Access::Edits;
-    /// The files it declares.
-    const IO: Io = Io::NONE;
-    /// The state it keeps beyond the document.
-    const STATE: State = State::None;
-
-    /// Refuse parameters that read but do not fit together, before the project is taken.
-    ///
-    /// # Errors
-    /// The refusal, in words.
-    fn check(&self, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
-        Ok(())
-    }
-
-    /// Decide: the edit to commit and the answer.
-    ///
-    /// # Errors
-    /// The command's refusal, in words; nothing is written.
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError>;
 }

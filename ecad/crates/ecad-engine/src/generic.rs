@@ -1,7 +1,6 @@
 //! The one runner of generic commands.
 //!
-//! A generic command is a declaration in ecad-electrical: a type that implements [`Generic`] (or a
-//! params struct that implements the older [`JsonGeneric`]). Its [`Entry`] in the registry registers
+//! A generic command is a declaration in ecad-electrical: a type that implements [`Generic`]. Its [`Entry`] in the registry registers
 //! it and lists it with its schemas, access and file parameters; [`run`] does the whole path: read
 //! the parameters, read the files it declares, lock the project, give the command its [`Cx`] and its
 //! declared state, commit its edit as one transaction under its id ([`Project::apply_edit`]:
@@ -20,7 +19,7 @@ use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::input::{parse, schema};
 use ecad_electrical::commands::run::{
-    Access, Answer, Cx, Echo, Generic, Got, Io, JsonGeneric, LastPlaced, Outcome, Pages as Runs, Read as Reads, Slot, State, Unread,
+    Access, Answer, Cx, Echo, Generic, Got, Io, LastPlaced, Outcome, Pages as Runs, Read as Reads, Slot, State, Unread,
 };
 use ecad_electrical::symbols::proposals::Conflict;
 use ecad_model::PageId;
@@ -43,8 +42,7 @@ pub(crate) struct Entry {
     undoable: bool,
 }
 
-/// What the runner reads of a generic command, whichever form it is written in: [`Def`] for a
-/// [`Generic`], [`Json`] for a [`JsonGeneric`].
+/// What the runner reads of a generic command ([`Def`] for a [`Generic`]).
 pub(crate) trait Declared {
     /// What it takes.
     type Params: DeserializeOwned + JsonSchema;
@@ -56,8 +54,8 @@ pub(crate) trait Declared {
     const ACCESS: Access;
     const IO: Io;
     const STATE: State;
-    /// Its reply's schema (none: a JSON value).
-    const REPLY: Option<fn() -> Value>;
+    /// Its reply's schema.
+    const REPLY: fn() -> Value;
     fn check(p: &Self::Params) -> Result<(), CmdError>;
     fn run(p: Self::Params, cx: &mut Cx<'_>) -> Result<Outcome<Self::Answer>, CmdError>;
 }
@@ -74,7 +72,7 @@ impl<G: Generic> Declared for Def<G> {
     const ACCESS: Access = G::ACCESS;
     const IO: Io = G::IO;
     const STATE: State = G::STATE;
-    const REPLY: Option<fn() -> Value> = Some(schema::<G::Reply>);
+    const REPLY: fn() -> Value = schema::<G::Reply>;
     fn check(p: &G::Params) -> Result<(), CmdError> {
         G::check(p, &ecad_drawing_style::REGISTRY)
     }
@@ -83,37 +81,10 @@ impl<G: Generic> Declared for Def<G> {
     }
 }
 
-/// A [`JsonGeneric`] command, as the runner reads it.
-pub(crate) struct Json<P>(std::marker::PhantomData<P>);
-
-impl<P: JsonGeneric> Declared for Json<P> {
-    type Params = P;
-    type Answer = Value;
-    const ID: &'static str = P::ID;
-    const TITLE: &'static str = P::TITLE;
-    const PAGES: Runs = P::PAGES;
-    const ACCESS: Access = P::ACCESS;
-    const IO: Io = P::IO;
-    const STATE: State = P::STATE;
-    const REPLY: Option<fn() -> Value> = None;
-    fn check(p: &P) -> Result<(), CmdError> {
-        p.check(&ecad_drawing_style::REGISTRY)
-    }
-    fn run(p: P, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        p.run(cx)
-    }
-}
-
 impl Entry {
     /// Generic command `G`.
     pub(crate) const fn of<G: Generic>() -> Entry {
         Entry::declared::<Def<G>>()
-    }
-
-    /// The older generic command `P`, answering with a JSON value.
-    #[expect(dead_code, reason = "every generic command is typed; the JSON form stays until it is removed")]
-    pub(crate) const fn json<P: JsonGeneric>() -> Entry {
-        Entry::declared::<Json<P>>()
     }
 
     const fn declared<D: Declared>() -> Entry {
@@ -416,25 +387,35 @@ fn run_and_write<P: Declared>(
 
 #[cfg(test)]
 mod tests {
-    use ecad_electrical::commands::run::Io;
+    use ecad_electrical::commands::run::{Io, Reply, Request};
 
     use super::*;
 
+    /// The test commands' answer: nothing more than the runner adds.
+    #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+    struct Done {}
+    impl Reply for Done {}
+
     /// A command that edits the project and writes a file.
-    #[derive(serde::Deserialize, schemars::JsonSchema)]
+    #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     struct EditAndWrite {}
 
-    impl JsonGeneric for EditAndWrite {
+    impl Request for EditAndWrite {
         const ID: &'static str = "editandwrite";
+        type Params = EditAndWrite;
+        type Reply = Done;
+    }
+
+    impl Generic for EditAndWrite {
         const TITLE: &'static str = "Edit and write";
         const PAGES: Runs = Runs::Any;
         const IO: Io = Io { reads: &[], writes: &["path"] };
 
-        fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
+        fn run(_: Self, cx: &mut Cx<'_>) -> Result<Outcome<Done>, CmdError> {
             let before = cx.doc.project().clone();
             let mut after = before.clone();
             after.info.title = Some(ecad_model::document::project::InfoText::new("Edited").map_err(|e| CmdError::refused(e.to_string()))?);
-            let mut out = Outcome::edit("Edit and write", vec![ecad_model::document::op::Op::ModifyProject { before, after }], Value::Null);
+            let mut out = Outcome::edit("Edit and write", vec![ecad_model::document::op::Op::ModifyProject { before, after }], Done {});
             out.writes.push(("path", b"x".to_vec()));
             Ok(out)
         }
@@ -476,7 +457,7 @@ mod tests {
         let head = handle.read(&mut s, |p, _| p.ledger.head()).unwrap();
         let files = Files::new("editandwrite");
         let target = files.blocked();
-        let v = run::<Json<EditAndWrite>>(&mut s, &serde_json::json!({"path": target.to_string_lossy()})).unwrap();
+        let v = run::<Def<EditAndWrite>>(&mut s, &serde_json::json!({"path": target.to_string_lossy()})).unwrap();
         assert_eq!(v["committed"], true, "{v}");
         assert_eq!(v["not_written"][0]["path"], target.to_string_lossy().as_ref(), "{v}");
         assert!(v["message"].as_str().is_some_and(|m| m.contains("was done, but a file could not be written")), "{v}");
@@ -484,25 +465,30 @@ mod tests {
     }
 
     /// A command that writes two files (`first`, `second`) and edits the project unless `edit` is false.
-    #[derive(serde::Deserialize, schemars::JsonSchema)]
+    #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     struct TwoFiles {
         edit: bool,
     }
 
-    impl JsonGeneric for TwoFiles {
+    impl Request for TwoFiles {
         const ID: &'static str = "twofiles";
+        type Params = TwoFiles;
+        type Reply = Done;
+    }
+
+    impl Generic for TwoFiles {
         const TITLE: &'static str = "Two files";
         const PAGES: Runs = Runs::Any;
         const IO: Io = Io { reads: &[], writes: &["first", "second"] };
 
-        fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-            let mut out = if self.edit {
+        fn run(p: Self, cx: &mut Cx<'_>) -> Result<Outcome<Done>, CmdError> {
+            let mut out = if p.edit {
                 let before = cx.doc.project().clone();
                 let mut after = before.clone();
                 after.info.title = Some(ecad_model::document::project::InfoText::new("Edited").map_err(|e| CmdError::refused(e.to_string()))?);
-                Outcome::edit("Two files", vec![ecad_model::document::op::Op::ModifyProject { before, after }], serde_json::json!({}))
+                Outcome::edit("Two files", vec![ecad_model::document::op::Op::ModifyProject { before, after }], Done {})
             } else {
-                Outcome::answer(serde_json::json!({}))
+                Outcome::answer(Done {})
             };
             out.writes.push(("first", b"1".to_vec()));
             out.writes.push(("second", b"2".to_vec()));
@@ -519,7 +505,7 @@ mod tests {
         let files = Files::new("twofiles");
         let (first, second) = (files.path("first.csv"), files.blocked());
         let params = serde_json::json!({"edit": true, "first": first.to_string_lossy(), "second": second.to_string_lossy()});
-        let v = run::<Json<TwoFiles>>(&mut s, &params).unwrap();
+        let v = run::<Def<TwoFiles>>(&mut s, &params).unwrap();
         assert_eq!(v["committed"], true, "{v}");
         let not_written = v["not_written"].as_array().unwrap();
         assert_eq!(not_written.len(), 1, "{v}");
@@ -531,7 +517,7 @@ mod tests {
         // Without an edit, the same: the first file was written, so the answer says what was not.
         std::fs::remove_file(&first).unwrap();
         let params = serde_json::json!({"edit": false, "first": first.to_string_lossy(), "second": second.to_string_lossy()});
-        let v = run::<Json<TwoFiles>>(&mut s, &params).unwrap();
+        let v = run::<Def<TwoFiles>>(&mut s, &params).unwrap();
         assert_eq!(
             (v["committed"].clone(), v["not_written"][0]["path"].clone()),
             (Value::Bool(false), Value::from(second.to_string_lossy().as_ref()))
@@ -545,7 +531,7 @@ mod tests {
         let (mut s, h, state) = fresh();
         let files = Files::new("nofile");
         let params = serde_json::json!({"edit": false, "first": files.blocked().to_string_lossy(), "second": files.blocked().to_string_lossy()});
-        let r = run::<Json<TwoFiles>>(&mut s, &params);
+        let r = run::<Def<TwoFiles>>(&mut s, &params);
         assert!(r.is_err_and(|e| e.to_string().contains("Could not write")));
         assert_eq!(session_state(&h, &mut s), state);
     }
@@ -553,18 +539,23 @@ mod tests {
     /// A command that takes an id, tag numbers and the designation uses, builds the report models,
     /// then edits the project: with a file it writes (`write`), with a stale `before` the ledger refuses and a
     /// file (`stale`), or with an answer that cannot be read (`answer`).
-    #[derive(serde::Deserialize, schemars::JsonSchema)]
+    #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     struct TakeThenEdit {
         how: String,
     }
 
-    impl JsonGeneric for TakeThenEdit {
+    impl Request for TakeThenEdit {
         const ID: &'static str = "takethenedit";
+        type Params = TakeThenEdit;
+        type Reply = Done;
+    }
+
+    impl Generic for TakeThenEdit {
         const TITLE: &'static str = "Take then edit";
         const PAGES: Runs = Runs::ReadAnywhere;
         const IO: Io = Io { reads: &[], writes: &["path"] };
 
-        fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
+        fn run(p: Self, cx: &mut Cx<'_>) -> Result<Outcome<Done>, CmdError> {
             let _: ecad_model::DeviceId = cx.ids.fresh();
             cx.tag_high.next(cx.ledger, "K")?;
             let _ = cx.tag_high.next_provisional_in(cx.doc, "K");
@@ -574,15 +565,15 @@ mod tests {
             let mut after = before.clone();
             after.info.title = Some(ecad_model::document::project::InfoText::new("Edited").map_err(|e| CmdError::refused(e.to_string()))?);
             let op = |before| vec![ecad_model::document::op::Op::ModifyProject { before, after: after.clone() }];
-            Ok(match self.how.as_str() {
+            Ok(match p.how.as_str() {
                 "stale" => {
-                    let mut out = Outcome::edit("Take then edit", op(after.clone()), Value::Null);
+                    let mut out = Outcome::edit("Take then edit", op(after.clone()), Done {});
                     out.writes.push(("path", b"x".to_vec()));
                     out
                 }
                 "answer" => Outcome::edit_then_try("Take then edit", op(before), |_| Err(CmdError::refused("the answer cannot be read"))),
                 _ => {
-                    let mut out = Outcome::edit("Take then edit", op(before), Value::Null);
+                    let mut out = Outcome::edit("Take then edit", op(before), Done {});
                     out.writes.push(("path", b"x".to_vec()));
                     out
                 }
@@ -624,7 +615,7 @@ mod tests {
             p.pages.get_mut(&page).unwrap().unavailable = true;
         })
         .unwrap();
-        let r = run::<Json<TakeThenEdit>>(&mut s, &serde_json::json!({"how": "write"}));
+        let r = run::<Def<TakeThenEdit>>(&mut s, &serde_json::json!({"how": "write"}));
         assert!(r.is_err_and(|e| e.to_string().contains(UNAVAILABLE)));
         assert_eq!(session_state(&h, &mut s), state);
         assert_eq!(views_differ(&h, &mut s), Vec::<String>::new());
@@ -643,7 +634,7 @@ mod tests {
             s.execute("setlocation", &serde_json::json!({"component": device, "aspect": "location", "value": code})).unwrap();
         }
         let state = session_state(&h, &mut s);
-        let r = run::<Json<TakeThenEdit>>(&mut s, &serde_json::json!({"how": "stale"}));
+        let r = run::<Def<TakeThenEdit>>(&mut s, &serde_json::json!({"how": "stale"}));
         assert!(r.is_err());
         assert_eq!(session_state(&h, &mut s), state);
         let (kept, fresh_build) = h
@@ -664,7 +655,7 @@ mod tests {
         let (mut s, h, state) = fresh();
         let files = Files::new("stale");
         let target = files.path("out.csv");
-        let r = run::<Json<TakeThenEdit>>(&mut s, &serde_json::json!({"how": "stale", "path": target.to_string_lossy()}));
+        let r = run::<Def<TakeThenEdit>>(&mut s, &serde_json::json!({"how": "stale", "path": target.to_string_lossy()}));
         assert!(r.is_err_and(|e| e.to_string().contains("differ from the recorded value")));
         assert!(!target.exists(), "a refusal leaves no file behind");
         assert_eq!(session_state(&h, &mut s), state);
@@ -677,7 +668,7 @@ mod tests {
     fn an_answer_that_cannot_be_read_still_answers_committed() {
         let (mut s, h, _) = fresh();
         let head = h.read(&mut s, |p, _| p.ledger.head()).unwrap();
-        let v = run::<Json<TakeThenEdit>>(&mut s, &serde_json::json!({"how": "answer"})).unwrap();
+        let v = run::<Def<TakeThenEdit>>(&mut s, &serde_json::json!({"how": "answer"})).unwrap();
         assert_eq!(v["committed"], true);
         assert_eq!(v["problem"], "the answer cannot be read");
         assert_ne!(h.read(&mut s, |p, _| p.ledger.head()).unwrap(), head);

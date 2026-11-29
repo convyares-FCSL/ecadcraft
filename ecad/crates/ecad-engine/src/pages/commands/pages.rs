@@ -4,8 +4,8 @@
 //!
 //! Each command is a thin shim: its params read the JSON, the rules in
 //! [`ecad_electrical::pages::commands::sheets`] decide, and the shim commits the ops and answers with its typed
-//! reply. Opening a page is the session's. `ecadinspect` answers with the debugger's snapshot, a JSON
-//! document of its own (the inspector page reads it), so it keeps the JSON form.
+//! reply. Opening a page is the session's. `ecadinspect` answers with the debugger's snapshot
+//! ([`InspectSnapshot`]), a JSON document in the inspector's own format.
 
 use cadcraft_engine::Session;
 use ecad_electrical::CmdError;
@@ -16,11 +16,11 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::commands::input::{Command, JsonCommand, Typed};
-use crate::commands::{in_any_page, in_project, on_any_page};
+use crate::commands::input::{Command, Typed};
+use crate::commands::{in_any_page, in_project};
 
 /// The commands of this module with a typed input.
-pub(crate) const TYPED: &[Typed] = &[Typed::of::<Newpage>(), Typed::of::<Openpage>(), Typed::json::<EcadinspectParams>("ecadinspect")];
+pub(crate) const TYPED: &[Typed] = &[Typed::of::<Newpage>(), Typed::of::<Openpage>(), Typed::of::<Ecadinspect>()];
 
 /// Open `page` (or bring it to the front): its document.
 fn open(s: &mut Session, page: PageId) -> Result<u64, CmdError> {
@@ -156,16 +156,33 @@ impl Command for Openpage {
 }
 
 /// A read-only snapshot of the project, as it is or at step `seq`.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct EcadinspectParams {
+pub struct EcadinspectParams {
     /// The step to show the project at (default: as it is).
-    #[serde(default)]
-    seq: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seq: Option<u64>,
 }
 
-impl JsonCommand for EcadinspectParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        on_any_page(s, |p, pg| p.snapshot(&pg.as_ref(), self.seq).map_err(CmdError::refused))
+/// `ecadinspect`'s answer: the debugger's snapshot of the project, in the inspector's own format
+/// (`format`: `ecad-inspect/2`), which the inspector page reads. It is that format's JSON, not a
+/// command reply's: its `document` and `transactions` are the project file's own serialisation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct InspectSnapshot(pub Value);
+impl Reply for InspectSnapshot {}
+
+/// `ecadinspect`: a read-only snapshot of the project.
+pub enum Ecadinspect {}
+
+impl Request for Ecadinspect {
+    const ID: &'static str = "ecadinspect";
+    type Params = EcadinspectParams;
+    type Reply = InspectSnapshot;
+}
+
+impl Command for Ecadinspect {
+    fn run(params: EcadinspectParams, s: &mut Session) -> Result<InspectSnapshot, CmdError> {
+        in_any_page(s, |p, pg| p.snapshot(&pg.as_ref(), params.seq).map(InspectSnapshot).map_err(CmdError::refused))
     }
 }
