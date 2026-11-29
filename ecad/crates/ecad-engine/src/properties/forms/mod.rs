@@ -23,8 +23,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 pub(crate) type R<T> = cadcraft_engine::Result<T>;
 
-pub(crate) fn other(m: impl Into<String>) -> EngineError {
-    EngineError::Other(m.into())
+pub(crate) fn other(m: impl std::fmt::Display) -> EngineError {
+    EngineError::Other(m.to_string())
 }
 
 /// Run one step of a form. A panic (which the code is written never to raise) does not reach the

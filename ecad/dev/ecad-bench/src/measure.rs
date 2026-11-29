@@ -284,7 +284,7 @@ fn first_page(path: &str) -> Result<f64, String> {
     let (project, _) =
         ecad_engine::ProjectHandle::open_file_in(&mut s, path, OPEN_SEED, ecad_engine::cables::views::Settings::none()).map_err(|e| e.to_string())?;
     let elapsed = ms(t);
-    let (pages, read_only) = project.read(&mut s, |p, _| (p.open_pages(), p.file_status().read_only))?;
+    let (pages, read_only) = project.read(&mut s, |p, _| (p.open_pages(), p.file_status().read_only)).map_err(|e| e.to_string())?;
     if pages != 1 {
         return Err(format!("{path}: expected page 1 shown, found {pages} page windows"));
     }
@@ -554,7 +554,8 @@ fn draw_target(project: &ecad_engine::ProjectHandle, s: &mut cadcraft_engine::Se
             let (_, _, from) = *others.next().ok_or("page 1 has no connection point of another component")?;
             let (_, _, to) = *others.find(|(_, _, at)| !at.near(from, 1e-6)).ok_or("page 1 has no second connection point of another component")?;
             Ok(DrawTarget { head: p.ledger.head(), symbol, with_wires, from, to })
-        })?
+        })
+        .map_err(|e| e.to_string())?
         .map_err(String::from)
 }
 
@@ -637,11 +638,11 @@ fn device_edits(path: &Path, copy: &Path, runs: usize) -> Result<DrawTimes, Stri
                 .map_err(|e| e.to_string())?;
         let head = |s: &mut cadcraft_engine::Session| project.read(s, |p, _| p.ledger.head());
         let timed = |s: &mut cadcraft_engine::Session, cmd: &str, params: serde_json::Value| {
-            let before = head(s)?;
+            let before = head(s).map_err(|e| e.to_string())?;
             let t = Instant::now();
             let r = s.execute(cmd, &params).map_err(|e| format!("{cmd}: {e}"))?;
             let took = ms(t);
-            if head(s)? != before + 1 {
+            if head(s).map_err(|e| e.to_string())? != before + 1 {
                 return Err(format!("the {cmd} was not recorded as one transaction"));
             }
             Ok((took, r))
@@ -685,11 +686,11 @@ fn numbering_edits(path: &Path, copy: &Path, runs: usize) -> Result<NumberingTim
                 .map_err(|e| e.to_string())?;
         let head = |s: &mut cadcraft_engine::Session| project.read(s, |p, _| p.ledger.head());
         let run = |s: &mut cadcraft_engine::Session, cmd: &str, params: serde_json::Value| -> Result<(f64, serde_json::Value), String> {
-            let before = head(s)?;
+            let before = head(s).map_err(|e| e.to_string())?;
             let t = Instant::now();
             let r = s.execute(cmd, &params).map_err(|e| format!("{cmd}: {e}"))?;
             let took = ms(t);
-            let after = head(s)?;
+            let after = head(s).map_err(|e| e.to_string())?;
             if params.get("preview").is_none() && after != before + 1 {
                 return Err(format!("the {cmd} was not recorded as one transaction"));
             }
@@ -701,7 +702,8 @@ fn numbering_edits(path: &Path, copy: &Path, runs: usize) -> Result<NumberingTim
         let mut t = NumberingTimes::default();
         let (mut prev, mut renum, mut undo, mut wires, mut swap, mut fin) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
         // Two tagged devices to swap.
-        let pair: Vec<String> = project.read(&mut s, |p, _| p.ledger.document().tagged().take(2).map(|(_, c)| c.hex()).collect())?;
+        let pair: Vec<String> =
+            project.read(&mut s, |p, _| p.ledger.document().tagged().take(2).map(|(_, c)| c.hex()).collect()).map_err(|e| e.to_string())?;
         let (a, b) = match pair.as_slice() {
             [a, b] => (a.clone(), b.clone()),
             _ => return Err("the project has fewer than two tagged devices".into()),
@@ -717,24 +719,26 @@ fn numbering_edits(path: &Path, copy: &Path, runs: usize) -> Result<NumberingTim
             let (x, _) = run(&mut s, "renumber", json!({"kind": "wires", "scope": "all", "start": 2}))?;
             wires.push(x);
             run(&mut s, "u", json!({}))?;
-            let b_tag: String = project.read(&mut s, |p, _| {
-                ecad_model::DeviceId::parse(&b)
-                    .and_then(|id| p.ledger.document().devices().get(&id))
-                    .and_then(|c| c.tag().map(str::to_string))
-                    .unwrap_or_default()
-            })?;
+            let b_tag: String = project
+                .read(&mut s, |p, _| {
+                    ecad_model::DeviceId::parse(&b)
+                        .and_then(|id| p.ledger.document().devices().get(&id))
+                        .and_then(|c| c.tag().map(str::to_string))
+                        .unwrap_or_default()
+                })
+                .map_err(|e| e.to_string())?;
             let (x, _) = run(&mut s, "setprop", json!({"component": a, "key": "tag", "value": b_tag, "conflict": "swap"}))?;
             swap.push(x);
             run(&mut s, "u", json!({}))?;
             run(&mut s, "numbering", json!({"provisional": true}))?;
-            let base = head(&mut s)?;
+            let base = head(&mut s).map_err(|e| e.to_string())?;
             for i in 0..50 {
                 let at = [-3000.0 - 30.0 * i as f64, -3000.0 - 400.0 * r as f64];
                 s.execute("place", &json!({"symbol": "coil", "at": at})).map_err(|e| format!("place: {e}"))?;
             }
             let (x, _) = run(&mut s, "finalise", json!({}))?;
             fin.push(x);
-            for _ in 0..(head(&mut s)? - base) {
+            for _ in 0..(head(&mut s).map_err(|e| e.to_string())? - base) {
                 s.execute("u", &json!({})).map_err(|e| format!("u: {e}"))?;
             }
             run(&mut s, "numbering", json!({"provisional": false}))?;
@@ -797,37 +801,43 @@ fn device_reference_edits(path: &Path, copy: &Path, runs: usize) -> Result<Devic
         let head = |s: &mut cadcraft_engine::Session| project.read(s, |p, _| p.ledger.head());
         let mut out = DeviceReferenceTimes::default();
         for _ in 0..runs {
-            let t = project.read(&mut s, |p, _| {
-                let t = Instant::now();
-                let idx = ecad_electrical::views::ReferencesView::build(p.ledger.document());
-                let took = ms(t);
-                std::hint::black_box(idx);
-                took
-            })?;
+            let t = project
+                .read(&mut s, |p, _| {
+                    let t = Instant::now();
+                    let idx = ecad_electrical::views::ReferencesView::build(p.ledger.document());
+                    let took = ms(t);
+                    std::hint::black_box(idx);
+                    took
+                })
+                .map_err(|e| e.to_string())?;
             out.build.push(t);
         }
         // A coil on page 4 (none of the special pages), its page in front.
         let coil = *coils.get(35).or(coils.last()).ok_or("no coil")?;
-        let page = project.read(&mut s, |p, _| p.ledger.document().representations().get(&coil).map(|r| r.page))?.ok_or("coil missing")?;
+        let page = project
+            .read(&mut s, |p, _| p.ledger.document().representations().get(&coil).map(|r| r.page))
+            .map_err(|e| e.to_string())?
+            .ok_or("coil missing")?;
         s.execute("openpage", &json!({"page": page.hex()})).map_err(|e| e.to_string())?;
         for run in 0..runs {
             let h = project
                 .read(&mut s, |p, _| {
                     let item = p.ledger.document().representations().get(&coil)?.items.first().copied()?;
                     p.pages.get(&page)?.map.item(item)
-                })?
+                })
+                .map_err(|e| e.to_string())?
                 .ok_or("the coil is not drawn")?;
             let dy = if run % 2 == 0 { -5.0 } else { 5.0 };
-            let before = head(&mut s)?;
+            let before = head(&mut s).map_err(|e| e.to_string())?;
             let t = Instant::now();
             s.execute("move", &json!({"handles": [h.hex()], "delta": [0.0, dy]})).map_err(|e| format!("move: {e}"))?;
             out.moves.push(ms(t));
-            if head(&mut s)? != before + 1 {
+            if head(&mut s).map_err(|e| e.to_string())? != before + 1 {
                 return Err("the coil move was not recorded as one transaction".into());
             }
         }
         let p2 = order[1 % order.len()];
-        let number = project.read(&mut s, |p, _| ecad_model::document::book::page_number(p.ledger.document(), p2))?;
+        let number = project.read(&mut s, |p, _| ecad_model::document::book::page_number(p.ledger.document(), p2)).map_err(|e| e.to_string())?;
         for _ in 0..runs {
             let t = Instant::now();
             s.execute("pageprops", &json!({"page": p2.hex(), "number": "9002"})).map_err(|e| e.to_string())?;
@@ -937,23 +947,25 @@ fn sheet_edits(path: &Path, copy: &Path, runs: usize) -> Result<SheetTimes, Stri
             s.execute(cmd, &params).map_err(|e| format!("{cmd}: {e}"))?;
             Ok::<f64, String>(ms(t))
         };
-        let page2 = project.read(&mut s, |p, _| p.ledger.document().page_order().get(1).copied())?;
+        let page2 = project.read(&mut s, |p, _| p.ledger.document().page_order().get(1).copied()).map_err(|e| e.to_string())?;
         let mut out = SheetTimes::default();
         for i in 0..runs {
             if let Some(p2) = page2 {
                 out.pnum.push(run(&mut s, "pageprops", json!({"page": p2.hex(), "number": format!("{}", 9000 + i)}))?);
             }
-            let f = project.read(&mut s, |p, _| {
-                let doc = p.ledger.document();
-                let page = doc.page_order().first().copied();
-                let t = Instant::now();
-                let n = page.map(|pg| {
-                    let input = ecad_engine::pages::frame::FrameInput::of(doc, pg, &ecad_model::document::book::Book::of(doc));
-                    ecad_engine::pages::frame::parts(&input).len()
-                });
-                std::hint::black_box(n);
-                ms(t)
-            })?;
+            let f = project
+                .read(&mut s, |p, _| {
+                    let doc = p.ledger.document();
+                    let page = doc.page_order().first().copied();
+                    let t = Instant::now();
+                    let n = page.map(|pg| {
+                        let input = ecad_engine::pages::frame::FrameInput::of(doc, pg, &ecad_model::document::book::Book::of(doc));
+                        ecad_engine::pages::frame::parts(&input).len()
+                    });
+                    std::hint::black_box(n);
+                    ms(t)
+                })
+                .map_err(|e| e.to_string())?;
             out.frame.push(f);
             out.tbupd.push(run(&mut s, "projectprops", json!({"title": format!("Bench {i}")}))?);
             let size = if i % 2 == 0 { "A2" } else { "A3" };
@@ -1000,7 +1012,7 @@ fn switch_pages(path: &Path, copy: &Path) -> Result<Switches, String> {
         let (project, _) =
             ecad_engine::ProjectHandle::open_file_in(&mut s, path_text(copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
                 .map_err(|e| e.to_string())?;
-        let order = project.read(&mut s, |p, _| p.ledger.document().page_order().to_vec())?;
+        let order = project.read(&mut s, |p, _| p.ledger.document().page_order().to_vec()).map_err(|e| e.to_string())?;
         let first = *order.first().ok_or("the project has no pages")?;
         let pages = spread(&order);
         if pages.is_empty() {
@@ -1015,20 +1027,23 @@ fn switch_pages(path: &Path, copy: &Path) -> Result<Switches, String> {
         let (mut devices, mut goto, mut devupd) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::with_capacity(n));
         // The Devices tab's list, built once as when the tab is shown.
         let mut list = ecad_engine::reports::device_list::DeviceList::default();
-        project.read(&mut s, |p, _| list.sync(1, p))?;
+        project.read(&mut s, |p, _| list.sync(1, p)).map_err(|e| e.to_string())?;
         let (w, h) = (480, 320);
         for page in pages {
             let t = Instant::now();
             s.execute("openpage", &json!({"page": page.hex()})).map_err(|e| format!("openpage {page}: {e}"))?;
             switch.push(ms(t));
-            if shown(&project, &mut s)? != (Some(page), 1) {
+            if shown(&project, &mut s).map_err(|e| e.to_string())? != (Some(page), 1) {
                 return Err(format!("openpage {page} did not make the page active in the one page window"));
             }
             // The preview of page 1 from this page: projected under the lock, drawn after it.
             let t = Instant::now();
-            let drawing = project.read(&mut s, |p, _| ecad_engine::pages::preview::preview_drawing(p, first))??;
+            let drawing = project
+                .read(&mut s, |p, _| ecad_engine::pages::preview::preview_drawing(p, first))
+                .map_err(|e| e.to_string())?
+                .map_err(|e| e.to_string())?;
             let view = ecad_engine::pages::preview::PreviewView::extents(&drawing, w, h);
-            let image = ecad_engine::pages::preview::rasterise(&drawing, view, w, h, [33, 40, 48], 0.0)?;
+            let image = ecad_engine::pages::preview::rasterise(&drawing, view, w, h, [33, 40, 48], 0.0).map_err(|e| e.to_string())?;
             preview.push(ms(t));
             if image.rgba.len() != (w * h * 4) as usize {
                 return Err("the preview image has the wrong size".into());
@@ -1036,32 +1051,36 @@ fn switch_pages(path: &Path, copy: &Path) -> Result<Switches, String> {
             s.execute("renamepage", &json!({"page": page.hex(), "title": format!("renamed {page}")}))
                 .map_err(|e| format!("renamepage {page}: {e}"))?;
             let t = Instant::now();
-            let rows = project.read(&mut s, |p, _| p.page_rows())?;
+            let rows = project.read(&mut s, |p, _| p.page_rows()).map_err(|e| e.to_string())?;
             panel.push(ms(t));
             if rows.len() != order.len() {
                 return Err("the panel's rows do not list every page".into());
             }
             // The Devices tab's list, rebuilt.
             let t = Instant::now();
-            let listed = project.read(&mut s, |p, _| ecad_electrical::devices::device_list::device_entries(p.ledger.document(), "").len())?;
+            let listed = project
+                .read(&mut s, |p, _| ecad_electrical::devices::device_list::device_entries(p.ledger.document(), "").len())
+                .map_err(|e| e.to_string())?;
             devices.push(ms(t));
             if listed == 0 {
                 return Err("the Devices list is empty".into());
             }
             // A symbol of a device on this page, to go to from page 1.
-            let found = project.read(&mut s, |p, _| {
-                p.ledger.document().representations_on(page).find_map(|(id, r)| match r.subject {
-                    ecad_model::Subject::Device(c) => Some((id, c)),
-                    _ => None,
+            let found = project
+                .read(&mut s, |p, _| {
+                    p.ledger.document().representations_on(page).find_map(|(id, r)| match r.subject {
+                        ecad_model::Subject::Device(c) => Some((id, c)),
+                        _ => None,
+                    })
                 })
-            })?;
+                .map_err(|e| e.to_string())?;
             let rep = found.map(|(r, _)| r);
             // One device property edit, then the list brought up to date (only that device).
             if let Some((_, c)) = found {
                 s.execute("setprop", &json!({"component": c.hex(), "key": "description", "value": format!("bench {page}")}))
                     .map_err(|e| format!("setprop {c}: {e}"))?;
                 let t = Instant::now();
-                let changed = project.read(&mut s, |p, _| list.sync(1, p))?;
+                let changed = project.read(&mut s, |p, _| list.sync(1, p)).map_err(|e| e.to_string())?;
                 devupd.push(ms(t));
                 if !changed || list.rebuilds != 1 {
                     return Err("the Devices list was not refreshed by device".into());
@@ -1070,13 +1089,16 @@ fn switch_pages(path: &Path, copy: &Path) -> Result<Switches, String> {
             let t = Instant::now();
             s.execute("openpage", &json!({"page": first.hex()})).map_err(|e| format!("openpage {first}: {e}"))?;
             switch.push(ms(t));
-            if shown(&project, &mut s)? != (Some(first), 1) {
+            if shown(&project, &mut s).map_err(|e| e.to_string())? != (Some(first), 1) {
                 return Err("switching back did not make page 1 active".into());
             }
             if let Some(rep) = rep {
                 let t = Instant::now();
                 s.execute("openpage", &json!({"page": page.hex()})).map_err(|e| format!("openpage {page}: {e}"))?;
-                let handles = project.read(&mut s, |p, _| ecad_engine::reports::device_list::symbol_target(p, rep).map(|x| x.2))?.unwrap_or_default();
+                let handles = project
+                    .read(&mut s, |p, _| ecad_engine::reports::device_list::symbol_target(p, rep).map(|x| x.2))
+                    .map_err(|e| e.to_string())?
+                    .unwrap_or_default();
                 s.set_selection(handles.clone());
                 goto.push(ms(t));
                 if handles.is_empty() {

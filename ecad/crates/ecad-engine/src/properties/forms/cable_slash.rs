@@ -1,6 +1,7 @@
 //! Cable Slash.
 
 use super::{R, Safe, commit, hex_of, not_a_point, other, paper_guard, safely};
+use crate::ProjectError;
 use crate::pointer::pick::{can_start, in_range, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
 use cadcraft_engine::doc::{Entity, EntityKind};
@@ -138,9 +139,9 @@ impl CableSlash {
     fn pick(s: &Session, text: &str) -> R<CableId> {
         read(s, |p, page| {
             let doc = p.ledger.document();
-            let k = ecad_electrical::cables::commands::cables::cable_named(doc, text).map_err(|e| e.to_string())?;
+            let k = ecad_electrical::cables::commands::cables::cable_named(doc, text)?;
             if doc.representations_of(Subject::Cable(k)).any(|(_, r)| r.page == page && r.role == ecad_model::Role::Slash) {
-                return Err(format!("{} already has a slash on this page.", ecad_electrical::cables::cable_title(doc, k)));
+                return Err(ProjectError::refused(format!("{} already has a slash on this page.", ecad_electrical::cables::cable_title(doc, k))));
             }
             Ok(k)
         })

@@ -1,6 +1,7 @@
 //! The app's project files: new, open, save, save as, the file dialog's state, conversion of old
 //! files, snapshots, and closing (the held close, quitting).
 
+use crate::AppError;
 use crate::shell::app::*;
 use cadcraft_ui_egui::closing::{Choice, Closing};
 use ecad_engine::history::event_log::EventKind;
@@ -24,9 +25,9 @@ impl App {
     ///
     /// # Errors
     /// A project is already open, or creating it failed.
-    pub fn new_project(&mut self) -> Result<(), String> {
+    pub fn new_project(&mut self) -> Result<(), AppError> {
         if self.project_open() {
-            return Err("an ECAD project is already open; close it first".into());
+            return Err(AppError::refused("an ECAD project is already open; close it first"));
         }
         let p = Project::create_with(&mut self.cad.session, PROJECT_NAME, session_seed(), Persistence::File)?;
         self.attach(p);
@@ -87,11 +88,11 @@ impl App {
     ///
     /// # Errors
     /// No project is open, or the save failed (also shown in a dialog).
-    pub fn save(&mut self) -> Result<(), String> {
+    pub fn save(&mut self) -> Result<(), AppError> {
         self.focus_project()?;
         let r = self.cad.run("qsave", serde_json::Value::Null).map(|_| ());
         self.after_logic();
-        r
+        r.map_err(AppError::refused)
     }
 
     /// Save the project as `path` (a `.ecad` file; the extension is added when missing; `~` is
@@ -99,8 +100,8 @@ impl App {
     ///
     /// # Errors
     /// No project is open, the path is refused, or the save failed (also shown in a dialog).
-    pub fn save_as(&mut self, path: &str) -> Result<(), String> {
-        self.save_as_checked(path, true).map_err(|e| e.to_string())
+    pub fn save_as(&mut self, path: &str) -> Result<(), AppError> {
+        self.save_as_checked(path, true).map_err(AppError::from)
     }
 
     /// [`App::save_as`] that refuses to replace another file unless `replace` is set, in the
@@ -110,7 +111,7 @@ impl App {
     /// As [`App::save_as`]; [`ecad_engine::file::SaveAsRefused::Exists`] when another file is there.
     pub(crate) fn save_as_checked(&mut self, path: &str, replace: bool) -> Result<(), ecad_engine::file::SaveAsError> {
         use ecad_engine::file::SaveAsError;
-        self.focus_project().map_err(SaveAsError::Failed)?;
+        self.focus_project().map_err(|e| SaveAsError::Failed(e.to_string()))?;
         let target = self.resolve_ecad(path).map_err(|e| SaveAsError::Failed(e.to_string()))?;
         // Without a known home the default folder cannot be made; the save goes on and reports what it finds.
         if let Ok(default) = self.resolve(&crate::shell::host::host().default_folder) {
@@ -133,25 +134,25 @@ impl App {
     }
 
     /// Make a page of the project the active document (Save and Save As act on it).
-    fn focus_project(&mut self) -> Result<(), String> {
+    fn focus_project(&mut self) -> Result<(), AppError> {
         let owned = |t: &Self, uid: u64| t.cad.session.ext.owner_of(uid).is_some();
         if self.cad.session.state().is_ok_and(|st| owned(self, st.uid)) {
             return Ok(());
         }
         if let Some(i) = self.cad.session.docs.iter().position(|d| owned(self, d.uid)) {
-            return self.cad.run("document.switch", json!({ "index": i })).map(|_| ());
+            return (self.cad.run("document.switch", json!({ "index": i })).map(|_| ())).map_err(AppError::refused);
         }
         // The page window was closed: show the page again first.
         self.show_page_window().map(|_| ())
     }
 
     /// Open the page window again, on the page shown last (else the first page). Returns its uid.
-    fn show_page_window(&mut self) -> Result<u64, String> {
-        let p = self.project.clone().ok_or("no ECAD project is open")?;
+    fn show_page_window(&mut self) -> Result<u64, AppError> {
+        let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
         let page = p
             .read(&mut self.cad.session, |p, _| p.active_page().or(self.panel.active).or_else(|| p.ledger.document().page_order().first().copied()))?
-            .ok_or("the project has no pages")?;
-        p.open_page(&mut self.cad.session, page)
+            .ok_or(AppError::refused("the project has no pages"))?;
+        p.open_page(&mut self.cad.session, page).map_err(AppError::from)
     }
 
     /// Title of the project close waiting for an answer.
@@ -205,7 +206,7 @@ impl App {
         match then {
             AfterClose::New => {
                 if let Err(e) = self.new_project() {
-                    self.dialogs.notice = Some(e);
+                    self.dialogs.notice = Some(e.to_string());
                 }
             }
             AfterClose::Open => self.request_open(),
@@ -273,15 +274,15 @@ impl App {
         self.files.confirming_close = d.then_close.is_some();
         let path = d.path.trim().to_string();
         let r = match d.kind {
-            DialogKind::Open => self.open_project(&path).map(|_| ()).map_err(|e| e.to_string()),
+            DialogKind::Open => self.open_project(&path).map(|_| ()).map_err(|e| AppError::refused(e.to_string())),
             DialogKind::SaveAs => {
                 let replace = d.confirmed_replace.as_deref() == Some(&path);
                 match self.save_as_checked(&path, replace) {
                     Err(ecad_engine::file::SaveAsError::Refused(ecad_engine::file::SaveAsRefused::Exists(t))) => {
                         d.confirmed_replace = Some(path.clone());
-                        Err(format!("{} already exists. Press Save again to replace it.", t.display()))
+                        Err(AppError::refused(format!("{} already exists. Press Save again to replace it.", t.display())))
                     }
-                    other => other.map_err(|e| e.to_string()),
+                    other => other.map_err(AppError::from),
                 }
             }
         };
@@ -297,7 +298,7 @@ impl App {
             Err(e) => {
                 // A failed save is shown in the dialog itself, not twice.
                 self.dialogs.notice = None;
-                d.error = Some(e);
+                d.error = Some(e.to_string());
                 d.focused = false;
                 self.files.dialog = Some(d);
             }
@@ -392,14 +393,14 @@ impl App {
     ///
     /// # Errors
     /// Snapshots are not enabled, there is no project, or writing failed.
-    pub fn export_snapshot(&mut self, why: &str) -> Result<PathBuf, String> {
-        let dir = self.files.snapshots.clone().ok_or("snapshots are not enabled (start with --snapshots <dir>)")?;
+    pub fn export_snapshot(&mut self, why: &str) -> Result<PathBuf, AppError> {
+        let dir = self.files.snapshots.clone().ok_or(AppError::refused("snapshots are not enabled (start with --snapshots <dir>)"))?;
         // PowerShell and cmd pass `~` through unexpanded: it is the home folder, never a `~` folder.
         let dir = match dir.to_str() {
-            Some(typed) => self.resolve(typed).map_err(|e| e.to_string())?,
+            Some(typed) => self.resolve(typed).map_err(AppError::from)?,
             None => dir,
         };
-        let p = self.project.as_ref().ok_or("there is no project")?;
+        let p = self.project.as_ref().ok_or(AppError::refused("there is no project"))?;
         let snap = p.snapshot(&mut self.cad.session, None)?;
         self.files.snapshot_count += 1;
         let path = ecad_engine::dev::snapshot::write_snapshot_file(
@@ -409,7 +410,7 @@ impl App {
             self.files.snapshot_count,
             (crate::shell::host::host().now_ms)() / 1000,
         )
-        .map_err(|e| format!("{}: {e}", dir.display()))?;
+        .map_err(|e| AppError::refused(format!("{}: {e}", dir.display())))?;
         self.cad.session.echo(format!("Snapshot written: {} ({SNAPSHOT_NOTE})", path.display()));
         Ok(path)
     }
@@ -493,8 +494,8 @@ impl App {
     }
 
     /// A typed output path with `~` expanded.
-    pub(crate) fn report_path(&self, path: &str) -> Result<String, String> {
-        self.resolve(path.trim()).map(|p| p.to_string_lossy().into_owned()).map_err(|e| e.to_string())
+    pub(crate) fn report_path(&self, path: &str) -> Result<String, AppError> {
+        self.resolve(path.trim()).map(|p| p.to_string_lossy().into_owned()).map_err(AppError::from)
     }
 
     /// A typed path as a path: `~` is the home folder ([`App::files`]).

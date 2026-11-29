@@ -313,7 +313,7 @@ fn cablecore_json_contract_table() {
             params: |_| json!({"conductor": "f".repeat(40), "core": "1"}),
             want: Err("`conductor` must be a hex id, or null"),
         },
-        Row { name: "a cable id as conductor", params: |f| json!({"conductor": f.c1.hex(), "core": "1"}), want: Err("no such conductor") },
+        Row { name: "a cable id as conductor", params: |f| json!({"conductor": f.c1.hex(), "core": "1"}), want: Err("No such wire.") },
         Row {
             name: "batch, cores too short",
             params: |f| json!({"cable": f.c1.hex(), "cores": []}),

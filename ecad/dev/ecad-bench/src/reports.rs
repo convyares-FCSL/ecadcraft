@@ -107,23 +107,31 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         // First show of the reports (built whole, every table made).
         let mut first = Vec::new();
         for _ in 0..runs {
-            first.push(project.configure(&mut s, |p| {
-                p.forget_reports();
-                let t = Instant::now();
-                let o = p.reports();
-                std::hint::black_box((o.bom_table(ecad_electrical::reports::Group::Location), o.wire_table(), o.cable_table()));
-                ms(t)
-            })?);
+            first.push(
+                project
+                    .configure(&mut s, |p| {
+                        p.forget_reports();
+                        let t = Instant::now();
+                        let o = p.reports();
+                        std::hint::black_box((o.bom_table(ecad_electrical::reports::Group::Location), o.wire_table(), o.cable_table()));
+                        ms(t)
+                    })
+                    .map_err(|e| e.to_string())?,
+            );
         }
         out.reportfirst_ms = median(&mut first);
-        out.devices = project.read(&mut s, |p, _| p.kept_reports().map_or(0, ecad_electrical::reports::kept::ReportModels::device_count))?;
+        out.devices = project
+            .read(&mut s, |p, _| p.kept_reports().map_or(0, ecad_electrical::reports::kept::ReportModels::device_count))
+            .map_err(|e| e.to_string())?;
         // A BOM page, so its sheets and Total follow the models too.
         let bom_page = run(&mut s, "newpage", json!({"generated": "bom-location"}))?;
         let bom_page: Option<PageId> = bom_page["page"].as_str().and_then(|t| u128::from_str_radix(t, 16).ok()).map(PageId::from);
-        let (page1, devices) = project.read(&mut s, |p, _| {
-            let doc = p.ledger.document();
-            (doc.page_order().first().copied(), ecad_electrical::devices::json::devices(doc, None))
-        })?;
+        let (page1, devices) = project
+            .read(&mut s, |p, _| {
+                let doc = p.ledger.document();
+                (doc.page_order().first().copied(), ecad_electrical::devices::json::devices(doc, None))
+            })
+            .map_err(|e| e.to_string())?;
         let page1: PageId = page1.ok_or("the project has no pages")?;
         run(&mut s, "openpage", json!({"page": page1.hex()}))?;
         let fifty: Vec<String> = devices.iter().take(50).map(|c| c.hex()).collect();
@@ -134,13 +142,15 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         }
         out.locset_ms = median(&mut locset);
         // The page's symbol anchors: the box goes round them.
-        let anchors: Vec<Pt> = project.read(&mut s, |p, _| {
-            let doc = p.ledger.document();
-            doc.representations_on(page1)
-                .filter(|(_, r)| matches!(r.subject, Subject::Device(c) if ecad_electrical::locations::is_device(doc, c)))
-                .filter_map(|(_, r)| ecad_electrical::locations::anchor(doc, r))
-                .collect()
-        })?;
+        let anchors: Vec<Pt> = project
+            .read(&mut s, |p, _| {
+                let doc = p.ledger.document();
+                doc.representations_on(page1)
+                    .filter(|(_, r)| matches!(r.subject, Subject::Device(c) if ecad_electrical::locations::is_device(doc, c)))
+                    .filter_map(|(_, r)| ecad_electrical::locations::anchor(doc, r))
+                    .collect()
+            })
+            .map_err(|e| e.to_string())?;
         let (lo, hi) = ecad_electrical::locations::bounds(&anchors);
         let (lo, hi) = if anchors.is_empty() { (Pt::new(50.0, 80.0), Pt::new(150.0, 180.0)) } else { (lo, hi) };
         let outline = ring(lo, hi);
@@ -151,20 +161,22 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         // A plain polyline of the same shape, off to the side.
         let plain: Vec<[f64; 2]> = outline.iter().map(|[x, y]| [x + 2000.0, *y]).collect();
         let before: std::collections::BTreeSet<ecad_model::ItemId> =
-            project.read(&mut s, |p, _| p.ledger.document().items().keys().copied().collect())?;
+            project.read(&mut s, |p, _| p.ledger.document().items().keys().copied().collect()).map_err(|e| e.to_string())?;
         run(&mut s, "pline", json!({"vertices": plain, "closed": true}))?;
         let handle_of =
             |s: &mut Session, item: ecad_model::ItemId| project.read(s, |p, _| p.pages.get(&page1).and_then(|v| v.map.item(item)).map(|h| h.hex()));
-        let plain_item =
-            project.read(&mut s, |p, _| p.ledger.document().items().keys().copied().find(|i| !before.contains(i)))?.ok_or("no plain item")?;
+        let plain_item = project
+            .read(&mut s, |p, _| p.ledger.document().items().keys().copied().find(|i| !before.contains(i)))
+            .map_err(|e| e.to_string())?
+            .ok_or("no plain item")?;
         let mut boxmove = Vec::new();
         let mut plainmove = Vec::new();
         for _ in 0..runs {
             for (item, into) in [(box_item, &mut boxmove), (plain_item, &mut plainmove)] {
-                let h = handle_of(&mut s, item)?.ok_or("no handle")?;
+                let h = handle_of(&mut s, item).map_err(|e| e.to_string())?.ok_or("no handle")?;
                 let t = Instant::now();
                 run(&mut s, "move", json!({"handles": [h], "delta": [0, 1]}))?;
-                let h = handle_of(&mut s, item)?.ok_or("no handle")?;
+                let h = handle_of(&mut s, item).map_err(|e| e.to_string())?.ok_or("no handle")?;
                 run(&mut s, "move", json!({"handles": [h], "delta": [0, -1]}))?;
                 into.push(ms(t) / 2.0);
             }
@@ -173,28 +185,30 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         out.boxmove_ms = median(&mut boxmove);
         out.plainmove_ms = median(&mut plainmove);
         // One symbol moved into the box and out again: one outside it on page 1, else any.
-        let sym = project.read(&mut s, |p, _| {
-            let doc = p.ledger.document();
-            doc.representations_on(page1).find_map(|(_, r)| {
-                let Subject::Device(c) = r.subject else { return None };
-                if !ecad_electrical::locations::is_device(doc, c) {
-                    return None;
-                }
-                let item = *r.items.first()?;
-                Some((item, ecad_electrical::locations::anchor(doc, r)?))
+        let sym = project
+            .read(&mut s, |p, _| {
+                let doc = p.ledger.document();
+                doc.representations_on(page1).find_map(|(_, r)| {
+                    let Subject::Device(c) = r.subject else { return None };
+                    if !ecad_electrical::locations::is_device(doc, c) {
+                        return None;
+                    }
+                    let item = *r.items.first()?;
+                    Some((item, ecad_electrical::locations::anchor(doc, r)?))
+                })
             })
-        })?;
+            .map_err(|e| e.to_string())?;
         if let Some((item, at)) = sym {
             let centre = Pt::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
             let (dx, dy) = (centre.x - at.x + 1.0, centre.y - at.y + 1.0);
             let mut symin = Vec::new();
             for _ in 0..runs {
-                let h = handle_of(&mut s, item)?.ok_or("no handle")?;
+                let h = handle_of(&mut s, item).map_err(|e| e.to_string())?.ok_or("no handle")?;
                 let t = Instant::now();
                 run(&mut s, "move", json!({"handles": [h], "delta": [dx, dy]}))?;
                 symin.push(ms(t));
                 out.work = out.work.max(work(&project, &mut s));
-                let h = handle_of(&mut s, item)?.ok_or("no handle")?;
+                let h = handle_of(&mut s, item).map_err(|e| e.to_string())?.ok_or("no handle")?;
                 run(&mut s, "move", json!({"handles": [h], "delta": [-dx, -dy]}))?;
             }
             out.symin_ms = median(&mut symin);

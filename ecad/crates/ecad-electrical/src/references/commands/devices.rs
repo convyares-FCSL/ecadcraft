@@ -35,7 +35,7 @@ pub struct Jump {
 pub fn goto(
     doc: &Document, idx: &RefIndex, source: RepresentationId, target: Option<RepresentationId>, ring: Option<(PageId, Pt)>,
 ) -> Result<Jump, CmdError> {
-    let r = doc.representations().get(&source).ok_or(CmdError::refused("no such reference"))?;
+    let r = doc.representations().get(&source).ok_or(CmdError::NotFound(ecad_model::Noun::Reference))?;
     let arrow = matches!(idx.member(source), Some((devices::classify::Group::Continuation(_), _)));
     let none = match r.subject {
         // A lonely continuation arrow.

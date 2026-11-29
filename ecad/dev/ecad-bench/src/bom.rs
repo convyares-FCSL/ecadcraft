@@ -87,7 +87,7 @@ pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[Devic
     }
     out.bomart_ms = median(&mut v);
     run(s, "openpage", json!({"page": bom_page.hex()}))?;
-    out.sheets = project.read(s, |p, _| p.kept_reports().map_or(0, ReportModels::bom_sheets))?;
+    out.sheets = project.read(s, |p, _| p.kept_reports().map_or(0, ReportModels::bom_sheets)).map_err(|e| e.to_string())?;
     let mut v = Vec::new();
     for i in 0..runs {
         let value = ecad_model::naming::words::flag_word(i % 2 == 0);
@@ -95,18 +95,22 @@ pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[Devic
     }
     out.bomcols_ms = median(&mut v);
     // Verify mode: the kept model against a rebuild, every layout.
-    let same = project.configure(s, |p| {
-        let kept = p.reports().clone();
-        let detached = p.derived().detached(p.ledger.document());
-        let built = detached.reports();
-        [false, true].iter().all(|a| {
-            [false, true].iter().all(|n| {
-                let v = BomView { article: *a, ratings: Vec::new(), nested: *n };
-                [Group::Location, Group::Part].iter().all(|g| kept.bom_table_with(*g, v.clone(), true) == built.bom_table_with(*g, v.clone(), true))
-            })
-        }) && kept.check_counts() == built.check_counts()
-            && kept.bom_sheets() == built.bom_sheets()
-    })?;
+    let same = project
+        .configure(s, |p| {
+            let kept = p.reports().clone();
+            let detached = p.derived().detached(p.ledger.document());
+            let built = detached.reports();
+            [false, true].iter().all(|a| {
+                [false, true].iter().all(|n| {
+                    let v = BomView { article: *a, ratings: Vec::new(), nested: *n };
+                    [Group::Location, Group::Part]
+                        .iter()
+                        .all(|g| kept.bom_table_with(*g, v.clone(), true) == built.bom_table_with(*g, v.clone(), true))
+                })
+            }) && kept.check_counts() == built.check_counts()
+                && kept.bom_sheets() == built.bom_sheets()
+        })
+        .map_err(|e| e.to_string())?;
     if !same {
         return Err("brief 047: the kept BOM differs from a rebuild".into());
     }

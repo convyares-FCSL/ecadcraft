@@ -17,7 +17,6 @@ use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
 
 /// No conductor with the ID given.
-const NO_CONDUCTOR: &str = "no such conductor";
 /// What the slash `from → to` crosses on `page`.
 ///
 /// # Errors
@@ -285,18 +284,18 @@ pub struct CoreSet {
 /// `conductor`'s core label.
 ///
 /// # Errors
-/// No such conductor; the wire is not in a cable; a label that does not read.
+/// No such wire; the wire is not in a cable; a label that does not read.
 pub fn core(doc: &Document, conductor: WireId, core: Option<&str>) -> Result<CoreSet, CmdError> {
     let core = core_label(core)?;
     if !doc.wires().contains_key(&conductor) {
-        return Err(CmdError::refused(NO_CONDUCTOR));
+        return Err(CmdError::NotFound(ecad_model::Noun::Wire));
     }
     let Some(cable) = doc.cables_of(conductor).first().copied() else {
         return Err(CmdError::refused(format!("Wire {} is not in a cable.", slash::wire_name(doc, conductor))));
     };
     let cab = doc.cables().get(&cable).ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
     let members = cab.cores.as_slice();
-    let index = members.iter().position(|m| m.wire() == Some(conductor)).ok_or(CmdError::refused(NO_CONDUCTOR))?;
+    let index = members.iter().position(|m| m.wire() == Some(conductor)).ok_or(CmdError::NotFound(ecad_model::Noun::Wire))?;
     let old = members.get(index).and_then(|m| m.label_str().map(str::to_string));
     let duplicates = match core.as_deref() {
         Some(c) => members.iter().filter(|m| m.wire() != Some(conductor) && m.label_str() == Some(c)).filter_map(|m| m.wire()).collect(),

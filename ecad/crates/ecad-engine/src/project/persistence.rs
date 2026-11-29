@@ -1,5 +1,6 @@
 //! Where a project is saved: the persistence modes, the in-memory store, and the save and branch plumbing.
 
+use crate::ProjectError;
 use crate::file::ProjectFileError;
 use crate::project::*;
 
@@ -75,9 +76,9 @@ impl MemoryStore {
     /// Save: the first save writes the whole history (a failure leaves no database); later saves
     /// write the transactions after the database's head, in one transaction. Returns the persisted
     /// `seq`.
-    pub(super) fn save(&mut self, project: ProjectId, ledger: &mut Ledger, writer: &str) -> Result<u64, String> {
+    pub(super) fn save(&mut self, project: ProjectId, ledger: &mut Ledger, writer: &str) -> Result<u64, ProjectError> {
         match &mut self.project {
-            Some(p) => p.save(ledger).map_err(|e| e.to_string()).map(|_| ledger.persisted()),
+            Some(p) => p.save(ledger).map_err(ProjectError::from).map(|_| ledger.persisted()),
             None => {
                 let created = ecad_file::Store::with_backend(self.backend.clone()).map_err(|e| e.to_string()).and_then(|store| {
                     ecad_file::Project::create(store, project, ledger, now_ms(), writer, ecad_file::schema::DEFAULT_SNAPSHOT_EVERY)
@@ -86,12 +87,12 @@ impl MemoryStore {
                 match created {
                     Ok((p, _)) => {
                         self.project = Some(Box::new(p));
-                        ledger.mark_persisted(ledger.head()).map_err(|e| e.to_string())?;
+                        ledger.mark_persisted(ledger.head())?;
                         Ok(ledger.persisted())
                     }
                     Err(e) => {
                         self.backend.clear();
-                        Err(e)
+                        Err(ProjectError::refused(e))
                     }
                 }
             }
@@ -123,19 +124,19 @@ impl Project {
     ///
     /// # Errors
     /// The save failed, in words; the project stays as it is in memory.
-    pub(crate) fn save_now(&mut self, pg: &mut Pages<'_>) -> Result<(), String> {
+    pub(crate) fn save_now(&mut self, pg: &mut Pages<'_>) -> Result<(), ProjectError> {
         match self.storage.persistence {
-            Persistence::File => self.save_file(pg, None, false).map(|_| ()).map_err(|e| e.to_string()),
-            Persistence::Unavailable => Err(SAVE_UNAVAILABLE.into()),
+            Persistence::File => self.save_file(pg, None, false).map(|_| ()).map_err(|e| ProjectError::refused(e.to_string())),
+            Persistence::Unavailable => Err(ProjectError::refused(SAVE_UNAVAILABLE)),
             Persistence::TestStore => {
                 let head = self.ledger.head();
                 let r = self.storage.store.save(self.id, &mut self.ledger, &writer());
                 match &r {
                     Ok(n) => self.events.record(EventKind::Saved, Some("qsave"), head, None, format!("persisted through seq {n}")),
-                    Err(e) => self.events.record(EventKind::SaveFailed, Some("qsave"), head, None, e.clone()),
+                    Err(e) => self.events.record(EventKind::SaveFailed, Some("qsave"), head, None, e.to_string()),
                 }
                 self.sync_saved(pg);
-                r.map(|_| ()).map_err(|e| format!("{} was not saved: {e}", self.name))
+                r.map(|_| ()).map_err(|e| ProjectError::refused(format!("{} was not saved: {e}", self.name)))
             }
         }
     }
@@ -155,7 +156,9 @@ impl Project {
     /// Show another branch's state: `ledger` replaces the project's, every view
     /// rebuilds once as on open, the active page stays if it exists on the new branch (else the
     /// first page in book order), and a read-only point view closes. Not a step.
-    pub(crate) fn adopt_branch(&mut self, pg: &mut Pages<'_>, ledger: Ledger, tag_high: ecad_model::naming::tag::HighWater) -> Result<(), String> {
+    pub(crate) fn adopt_branch(
+        &mut self, pg: &mut Pages<'_>, ledger: Ledger, tag_high: ecad_model::naming::tag::HighWater,
+    ) -> Result<(), ProjectError> {
         let seed = session_seed();
         let window = self.window();
         let doc = ledger.document();

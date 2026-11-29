@@ -205,8 +205,8 @@ fn base_specs() -> Vec<CommandSpec> {
     ]
 }
 
-pub(crate) fn err(m: impl Into<String>) -> EngineError {
-    EngineError::Other(m.into())
+pub(crate) fn err(m: impl std::fmt::Display) -> EngineError {
+    EngineError::Other(m.to_string())
 }
 
 /// Run `f` with the project owning the active document. The closure gets [`Pages`], not the
@@ -222,9 +222,9 @@ pub(crate) fn on_project<R>(
 /// [`on_project`] for a typed session command ([`input::Command`]): the refusal stays a
 /// [`CmdError`]; the session's own (no project, a busy one) is said in words.
 pub(crate) fn in_project<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut Pages<'_>, PageId) -> Result<R, CmdError>) -> Result<R, CmdError> {
-    let owner = owner_of_active(s).map_err(CmdError::refused)?;
+    let owner = owner_of_active(s).map_err(CmdError::from)?;
     let uid = s.state().map_err(|e| CmdError::refused(e.to_string()))?.uid;
-    let mut guard = try_lock(&owner).map_err(CmdError::refused)?;
+    let mut guard = try_lock(&owner).map_err(CmdError::from)?;
     let p = guard.as_any_mut().downcast_mut::<Project>().ok_or(CmdError::refused("this page is not owned by an ECAD project"))?;
     let page = p.page_of(uid).ok_or(CmdError::refused("page view not found"))?;
     if p.pages.get(&page).is_some_and(|v| v.unavailable) {
@@ -288,8 +288,8 @@ pub(crate) fn on_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut 
 
 /// [`on_any_page`] for a typed session command ([`input::Command`]): the refusal stays a [`CmdError`].
 pub(crate) fn in_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut Pages<'_>) -> Result<R, CmdError>) -> Result<R, CmdError> {
-    let owner = owner_of_active(s).map_err(CmdError::refused)?;
-    let mut guard = try_lock(&owner).map_err(CmdError::refused)?;
+    let owner = owner_of_active(s).map_err(CmdError::from)?;
+    let mut guard = try_lock(&owner).map_err(CmdError::from)?;
     let p = guard.as_any_mut().downcast_mut::<Project>().ok_or(CmdError::refused("this page is not owned by an ECAD project"))?;
     f(p, &mut Pages(s))
 }

@@ -19,6 +19,7 @@
 //! Excluded: merging between sibling branches; the preview's "Show ▾" window; the count of new
 //! Checks entries (the Checks tab shows them after the merge).
 
+use crate::ProjectError;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -77,7 +78,7 @@ impl Sides {
 ///
 /// # Errors
 /// Unknown branches, or two branches that are not parent and child, in words.
-pub(crate) fn sides(p: &Project, from: &str, into: Option<&str>) -> Result<Sides, String> {
+pub(crate) fn sides(p: &Project, from: &str, into: Option<&str>) -> Result<Sides, ProjectError> {
     let (sid, srec) = history::find_branch(p, from)?;
     let cur = history::current(p);
     let (tid, trec) = match into {
@@ -92,7 +93,7 @@ pub(crate) fn sides(p: &Project, from: &str, into: Option<&str>) -> Result<Sides
         },
     };
     if sid == tid {
-        return Err(format!("\"{}\" cannot be merged into itself; pick its parent, or update it from its parent.", srec.name));
+        return Err(ProjectError::refused(format!("\"{}\" cannot be merged into itself; pick its parent, or update it from its parent.", srec.name)));
     }
     let child_of = |child: &ecad_file::schema::BranchRecord, parent: BranchId| child.parent == Some(parent);
     let (update, fork) = if child_of(&srec, tid) {
@@ -100,18 +101,18 @@ pub(crate) fn sides(p: &Project, from: &str, into: Option<&str>) -> Result<Sides
     } else if child_of(&trec, sid) {
         (true, trec.fork_point.as_ref().map_or(0, |f| f.seq))
     } else {
-        return Err(format!(
+        return Err(ProjectError::refused(format!(
             "A branch merges into, and updates from, its parent only: \"{}\" and \"{}\" are not parent and child.",
             srec.name, trec.name
-        ));
+        )));
     };
     for (rec, what) in [(&srec, "merged from"), (&trec, "merged into")] {
         if rec.status != BranchStatus::Open {
-            return Err(format!(
+            return Err(ProjectError::refused(format!(
                 "Branch \"{}\" is {}; reopen it (History, Show merged and archived) before it is {what}.",
                 rec.name,
                 status_word(&rec.status)
-            ));
+            )));
         }
     }
     Ok(Sides { source: sid, target: tid, source_name: srec.name, target_name: trec.name, update, fork })
@@ -148,13 +149,13 @@ pub(crate) struct Prepared {
 /// The newest live merge between the two sides, as the ancestor: a merge into the
 /// target from the source records the source's head (`A1`), a merge into the source from the
 /// target records the target's head (`A2`); the newer of them, else the fork.
-fn ancestor(p: &Project, s: &Sides) -> Result<(BranchId, u64), String> {
-    let v = p.storage.file.project().ok_or("Branches live in the project file. Save it first.")?;
+fn ancestor(p: &Project, s: &Sides) -> Result<(BranchId, u64), ProjectError> {
+    let v = p.storage.file.project().ok_or(ProjectError::refused("Branches live in the project file. Save it first."))?;
     let rows = |b: BranchId| if b == history::current(p) { v.merge_index(&p.ledger) } else { v.merge_rows(b) }.map_err(|e| e.to_string());
     // A1: into the target from the source, at target step m, of source head s1.
-    let a1 = rows(s.target)?.into_iter().filter(|m| m.source == s.source).max_by_key(|m| m.seq);
+    let a1 = rows(s.target).map_err(ProjectError::refused)?.into_iter().filter(|m| m.source == s.source).max_by_key(|m| m.seq);
     // A2: into the source from the target, at source step u, of target head t2.
-    let a2 = rows(s.source)?.into_iter().filter(|m| m.source == s.target).max_by_key(|m| m.seq);
+    let a2 = rows(s.source).map_err(ProjectError::refused)?.into_iter().filter(|m| m.source == s.target).max_by_key(|m| m.seq);
     Ok(match (a1, a2) {
         (None, None) => (s.parent(), s.fork),
         (Some(m), None) => (s.source, m.source_head.0),
@@ -171,7 +172,7 @@ fn ancestor(p: &Project, s: &Sides) -> Result<(BranchId, u64), String> {
 }
 
 /// A branch's head: the ledger's for the branch shown.
-fn head_of(p: &Project, b: BranchId) -> Result<u64, String> {
+fn head_of(p: &Project, b: BranchId) -> Result<u64, ProjectError> {
     if b == history::current(p) { Ok(p.ledger.head()) } else { Ok(history::find_branch(p, &b.hex())?.1.head.seq) }
 }
 
@@ -195,12 +196,12 @@ fn point_text(p: &Project, b: BranchId, seq: u64) -> String {
 ///
 /// # Errors
 /// The file could not be read.
-pub(crate) fn prepare(p: &Project, sides: Sides) -> Result<Prepared, String> {
+pub(crate) fn prepare(p: &Project, sides: Sides) -> Result<Prepared, ProjectError> {
     let cur = history::current(p);
     let (anc_branch, anc_seq) = ancestor(p, &sides)?;
     let source_head = head_of(p, sides.source)?;
     let target_head = head_of(p, sides.target)?;
-    let doc_of = |b: BranchId, seq: u64| -> Result<Arc<Document>, String> {
+    let doc_of = |b: BranchId, seq: u64| -> Result<Arc<Document>, ProjectError> {
         history::points::state_at(p, &Point { branch: b, seq, title: String::new(), kind: NodeKind::Fork }).map(Arc::new)
     };
     let ancestor_doc = doc_of(anc_branch, anc_seq)?;
@@ -386,7 +387,7 @@ pub(crate) fn plan(p: &mut Project, prep: &Prepared, choices: &BTreeMap<String, 
 ///
 /// # Errors
 /// As [`prepare`].
-pub(crate) fn prepared(p: &mut Project, sides: Sides) -> Result<Arc<Prepared>, String> {
+pub(crate) fn prepared(p: &mut Project, sides: Sides) -> Result<Arc<Prepared>, ProjectError> {
     let cur = history::current(p);
     let key = (head_of(p, sides.source)?, head_of(p, sides.target)?, sides.target == cur);
     if let Some(c) = &p.merge_cache
@@ -687,9 +688,9 @@ impl Command for Merge {
                 if p.storage.file.project().is_none() {
                     return Err(CmdError::refused("Branches live in the project file. Save it first."));
                 }
-                let sides = sides(p, &params.from, params.into.as_deref()).map_err(CmdError::refused)?;
+                let sides = sides(p, &params.from, params.into.as_deref()).map_err(CmdError::from)?;
                 let choices = parse_choices(&sides, &given)?;
-                let prep = prepared(p, sides).map_err(CmdError::refused)?;
+                let prep = prepared(p, sides).map_err(CmdError::from)?;
                 let plan = plan(p, &prep, &choices);
                 Ok(MergeReply::Preview(Box::new(preview(&prep, &plan))))
             });
@@ -702,8 +703,8 @@ impl Command for Merge {
 fn merge(
     p: &mut Project, pg: &mut Pages<'_>, from: &str, into: Option<&str>, given: &BTreeMap<String, ChoiceParam>, close: Option<bool>,
 ) -> Result<MergeReply, CmdError> {
-    crate::history::branches::branch_file(p).map_err(CmdError::refused)?;
-    let sides = sides(p, from, into).map_err(CmdError::refused)?;
+    crate::history::branches::branch_file(p).map_err(CmdError::from)?;
+    let sides = sides(p, from, into).map_err(CmdError::from)?;
     let choices = parse_choices(&sides, given)?;
     let asked_close = close;
     let close = !sides.update && close.unwrap_or(true);
@@ -720,7 +721,7 @@ fn merge(
             said = format!("Now on {}. ", sides.target_name);
         }
     }
-    let prep = prepared(p, sides.clone()).map_err(CmdError::refused)?;
+    let prep = prepared(p, sides.clone()).map_err(CmdError::from)?;
     let plan = plan(p, &prep, &choices);
     if !plan.unanswered.is_empty() {
         return Err(CmdError::refused(format!("{said}{}", unanswered_refusal(&prep, &plan))));
@@ -755,7 +756,7 @@ fn merge(
     };
     let changes = plan.changes.len();
     let resolved = plan.conflicts.len();
-    let tx = p.apply_merge(pg, &label(&prep), kind, plan.ops.clone()).map_err(CmdError::refused)?;
+    let tx = p.apply_merge(pg, &label(&prep), kind, plan.ops.clone()).map_err(CmdError::from)?;
     if close && let Some(v) = p.storage.file.project_mut() {
         v.close_on_save(tx, sides.source);
     }
@@ -878,7 +879,7 @@ fn undo_merge(p: &mut Project, pg: &mut Pages<'_>, _page: ecad_model::PageId) ->
     p.asks.confirm_merge_undo = true;
     let r = p.undo_step(pg);
     p.asks.confirm_merge_undo = false;
-    r.map_err(CmdError::refused)?;
+    r.map_err(CmdError::from)?;
     p.merge_cache = None;
     p.note_branch_change();
     // Worded for what changed: only a merge that closed its branch

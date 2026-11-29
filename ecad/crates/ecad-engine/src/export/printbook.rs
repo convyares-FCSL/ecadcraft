@@ -16,6 +16,7 @@
 //!
 //! Excluded: printing to a physical printer, A4 and portrait sheets.
 
+use crate::ProjectError;
 use std::collections::BTreeSet;
 
 use cadcraft_engine::doc::{Drawing, EntityStore, color::Color};
@@ -63,7 +64,7 @@ fn folder_pages(doc: &Document, f: FolderId, out: &mut BTreeSet<PageId>) {
 ///
 /// # Errors
 /// An unknown folder.
-pub fn resolve(doc: &Document, scope: &Scope) -> Result<Resolved, String> {
+pub fn resolve(doc: &Document, scope: &Scope) -> Result<Resolved, ProjectError> {
     resolve_with(doc, scope, None)
 }
 
@@ -72,13 +73,13 @@ pub fn resolve(doc: &Document, scope: &Scope) -> Result<Resolved, String> {
 ///
 /// # Errors
 /// An unknown folder.
-pub fn resolve_with(doc: &Document, scope: &Scope, reports: Option<&ReportModels>) -> Result<Resolved, String> {
+pub fn resolve_with(doc: &Document, scope: &Scope, reports: Option<&ReportModels>) -> Result<Resolved, ProjectError> {
     let b = Book::of(doc);
     match scope {
         Scope::All => Ok(Resolved { pages: b.order.clone(), ..Resolved::default() }),
         Scope::Folder(f) => {
             if !doc.folders().contains_key(f) {
-                return Err(ecad_electrical::CmdError::NotFound(ecad_model::Noun::Folder).to_string());
+                return Err(ProjectError::refused(ecad_electrical::CmdError::NotFound(ecad_model::Noun::Folder).to_string()));
             }
             let mut set = BTreeSet::new();
             folder_pages(doc, *f, &mut set);
@@ -150,7 +151,7 @@ pub struct Sheet {
 /// A page that cannot be projected.
 pub fn build(
     doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
-) -> Result<(Drawing, Vec<Sheet>), String> {
+) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
     build_pending(doc, pages, fan, tol, reports, false)
 }
 
@@ -161,7 +162,7 @@ pub fn build(
 /// A page that cannot be projected.
 pub fn build_pending(
     doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, pending: bool,
-) -> Result<(Drawing, Vec<Sheet>), String> {
+) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
     build_in(doc, pages, fan, tol, reports, pending, false)
 }
 
@@ -175,7 +176,7 @@ pub fn build_pending(
 /// A page that cannot be projected.
 pub fn build_in(
     doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, pending: bool, colour: bool,
-) -> Result<(Drawing, Vec<Sheet>), String> {
+) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
     let mut scratch = base_drawing();
     // The scratch drawing carries ECAD's text styles (Standard, ECAD-BOLD).
     crate::styles::draw::install(&mut scratch, doc);
@@ -289,15 +290,15 @@ impl Default for Options {
 ///
 /// # Errors
 /// No plotter installed, or the plotter's error.
-pub fn plot(scratch: &Drawing, sheets: &[Sheet], o: Options) -> Result<Vec<u8>, String> {
-    let hook = cadcraft_engine::cmd::file::io().and_then(|h| h.plot).ok_or(NO_PLOTTER)?;
+pub fn plot(scratch: &Drawing, sheets: &[Sheet], o: Options) -> Result<Vec<u8>, ProjectError> {
+    let hook = cadcraft_engine::cmd::file::io().and_then(|h| h.plot).ok_or(ProjectError::refused(NO_PLOTTER))?;
     let pages: Vec<Value> =
         sheets.iter().map(|s| json!({ "window": [[s.lo.x, s.lo.y], [s.hi.x, s.hi.y]], "paper": s.paper, "landscape": s.landscape })).collect();
     let mut opts = json!({ "layout": "Model", "pages": pages, "margins": [0, 0, 0, 0], "lineweights": o.lineweights });
     if o.mono {
         opts["plotStyleTable"] = json!("monochrome.ctb");
     }
-    hook(scratch, &cadcraft_engine::doc::Space::Model, &opts)
+    hook(scratch, &cadcraft_engine::doc::Space::Model, &opts).map_err(ProjectError::refused)
 }
 
 /// The file of volume `i` (0-based) of `path`: `demo.pdf`, `demo-2.pdf`, …
@@ -348,9 +349,9 @@ pub struct Printed {
 pub fn print(
     doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, o: Options, path: Option<&str>,
     progress: &mut dyn FnMut(usize, usize) -> bool,
-) -> Result<Printed, String> {
+) -> Result<Printed, ProjectError> {
     if pages.is_empty() {
-        return Err("No page matches.".into());
+        return Err(ProjectError::refused("No page matches."));
     }
     // A headless print draws in the sheet font too (a no-op once installed).
     crate::styles::draw::register_sheet_font();
@@ -373,7 +374,7 @@ pub fn print(
     for (i, vol) in volumes(&sheets).into_iter().enumerate() {
         count += vol.len();
         if !progress(count, sheets.len()) {
-            return Err("Printing stopped; nothing written.".into());
+            return Err(ProjectError::refused("Printing stopped; nothing written."));
         }
         let bytes = plot(&scratch, vol, o)?;
         match path {
@@ -392,8 +393,9 @@ pub fn print(
 ///
 /// # Errors
 /// The file system's error, in words.
-pub fn write_file(path: &str, bytes: &[u8]) -> Result<(), String> {
-    cadcraft_engine::atomic_write::write_atomic_making_folders(std::path::Path::new(path), bytes).map_err(|e| format!("{path}: {e}"))
+pub fn write_file(path: &str, bytes: &[u8]) -> Result<(), ProjectError> {
+    cadcraft_engine::atomic_write::write_atomic_making_folders(std::path::Path::new(path), bytes)
+        .map_err(|e| ProjectError::refused(format!("{path}: {e}")))
 }
 
 /// The dialog's notes for printing `scope` of `p`: a continuation sheet's number

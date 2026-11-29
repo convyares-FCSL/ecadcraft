@@ -54,7 +54,7 @@ impl Command for Cablegoto {
         let (uid, there, opened) = in_any_page(s, |p, pg| {
             let there = rules::other_end(p.ledger.document(), params.reference)?;
             let opened = p.pages.get(&there.page).and_then(|v| v.uid).is_none();
-            let uid = p.open_page(pg, there.page).map_err(CmdError::refused)?;
+            let uid = p.open_page(pg, there.page).map_err(CmdError::from)?;
             Ok((uid, there, opened))
         })?;
         if opened {

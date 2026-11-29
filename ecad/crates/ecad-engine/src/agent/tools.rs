@@ -1,6 +1,7 @@
 //! The ECAD tools: `ecad_project`, `ecad_history` and `ecad_inspect` (read), and `save` (write); and
 //! the command list as an agent sees it ([`agent_commands`]).
 
+use crate::ProjectError;
 use ecad_model::Author;
 use serde_json::{Map, Value, json};
 
@@ -156,17 +157,17 @@ pub fn err_text(e: &str) -> Value {
 
 /// The arguments as an object, with each named integer argument checked (absent or `null` is not
 /// given). `Err` is the invalid-params message.
-fn object(name: &str, args: &Value, ints: &[&str]) -> Result<Map<String, Value>, String> {
+fn object(name: &str, args: &Value, ints: &[&str]) -> Result<Map<String, Value>, ProjectError> {
     let o = match args {
         Value::Null => Map::new(),
         Value::Object(o) => o.clone(),
-        _ => return Err(format!("`arguments` of `{name}` must be an object")),
+        _ => return Err(ProjectError::refused(format!("`arguments` of `{name}` must be an object"))),
     };
     for k in ints {
         if let Some(v) = o.get(*k).filter(|v| !v.is_null())
             && v.as_u64().is_none()
         {
-            return Err(format!("`{k}` of `{name}` must be a non-negative integer"));
+            return Err(ProjectError::refused(format!("`{k}` of `{name}` must be a non-negative integer")));
         }
     }
     Ok(o)
@@ -178,21 +179,21 @@ fn int(o: &Map<String, Value>, k: &str) -> Option<u64> {
 
 /// Run an ECAD tool. `Err` is a protocol error (invalid arguments); a failing tool is an
 /// `isError` result.
-pub fn call(st: &mut Host<'_>, name: &str, args: &Value) -> Result<Value, String> {
+pub fn call(st: &mut Host<'_>, name: &str, args: &Value) -> Result<Value, ProjectError> {
     match name {
         "ecad_project" => {
             let o = object(name, args, &["limit"])?;
             let limit = int(&o, "limit").unwrap_or(DEFAULT_LIMIT).min(MAX_LIMIT);
             Ok(match project(st, limit) {
                 Ok(v) => text(&v),
-                Err(e) => err_text(&e),
+                Err(e) => err_text(&e.to_string()),
             })
         }
         "ecad_history" => {
             let o = object(name, args, &["offset", "limit"])?;
             Ok(match history(st, int(&o, "offset"), int(&o, "limit")) {
                 Ok(v) => text(&v),
-                Err(e) => err_text(&e),
+                Err(e) => err_text(&e.to_string()),
             })
         }
         "ecad_inspect" => {
@@ -205,10 +206,10 @@ pub fn call(st: &mut Host<'_>, name: &str, args: &Value) -> Result<Value, String
         }
         "describe_command" => {
             let o = object(name, args, &[])?;
-            let id = o.get("id").and_then(Value::as_str).ok_or("`id` of `describe_command` must be a command id")?;
+            let id = o.get("id").and_then(Value::as_str).ok_or(ProjectError::refused("`id` of `describe_command` must be a command id"))?;
             Ok(match describe(id) {
                 Ok(v) => text(&v),
-                Err(e) => err_text(&e),
+                Err(e) => err_text(&e.to_string()),
             })
         }
         "save" => {
@@ -221,10 +222,10 @@ pub fn call(st: &mut Host<'_>, name: &str, args: &Value) -> Result<Value, String
             }
             Ok(match save(st) {
                 Ok(v) => text(&v),
-                Err(e) => err_text(&e),
+                Err(e) => err_text(&e.to_string()),
             })
         }
-        other => Err(crate::agent::not_offered(other)),
+        other => Err(ProjectError::refused(crate::agent::not_offered(other))),
     }
 }
 
@@ -233,9 +234,11 @@ pub fn call(st: &mut Host<'_>, name: &str, args: &Value) -> Result<Value, String
 ///
 /// # Errors
 /// A command that is not offered to agents, or whose input is not typed.
-fn describe(id: &str) -> Result<Value, String> {
-    let offer = policy::offered(id).ok_or_else(|| crate::agent::not_offered(id))?;
-    let params = crate::commands::schema_of(id).ok_or_else(|| format!("`{id}` has no typed parameters; list_commands shows its parameter docs."))?;
+fn describe(id: &str) -> Result<Value, ProjectError> {
+    let offer = policy::offered(id).ok_or_else(|| crate::agent::not_offered(id)).map_err(ProjectError::refused)?;
+    let params = crate::commands::schema_of(id)
+        .ok_or_else(|| format!("`{id}` has no typed parameters; list_commands shows its parameter docs."))
+        .map_err(ProjectError::refused)?;
     Ok(json!({
         "id": id,
         "agent": offer.word(),
@@ -245,10 +248,10 @@ fn describe(id: &str) -> Result<Value, String> {
     }))
 }
 
-fn save(st: &mut Host<'_>) -> Result<Value, String> {
+fn save(st: &mut Host<'_>) -> Result<Value, ProjectError> {
     gate::may_write(st.session, st.project, &st.call)?;
     gate::focus_project(st.session)?;
-    st.session.execute("qsave", &json!({})).map_err(|e| e.to_string())?;
+    st.session.execute("qsave", &json!({})).map_err(|e| ProjectError::refused(e.to_string()))?;
     st.project.read(st.session, |p, _| {
         json!({
             "saved": true,
@@ -266,7 +269,7 @@ fn listed(items: impl Iterator<Item = Value>, count: usize, limit: u64) -> Value
     json!({ "count": count, "truncated": items.len() < count, "items": items })
 }
 
-fn project(st: &mut Host<'_>, limit: u64) -> Result<Value, String> {
+fn project(st: &mut Host<'_>, limit: u64) -> Result<Value, ProjectError> {
     let write = st.call.write;
     let read_only = gate::read_only(st.session, st.project)?;
     let agent = st.agent.to_string();
@@ -334,7 +337,7 @@ fn project(st: &mut Host<'_>, limit: u64) -> Result<Value, String> {
     })
 }
 
-fn history(st: &mut Host<'_>, offset: Option<u64>, limit: Option<u64>) -> Result<Value, String> {
+fn history(st: &mut Host<'_>, offset: Option<u64>, limit: Option<u64>) -> Result<Value, ProjectError> {
     st.project.read(st.session, |p, _| {
         let log = p.ledger.log();
         let n = log.len();

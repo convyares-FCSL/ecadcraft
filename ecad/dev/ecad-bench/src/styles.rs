@@ -40,15 +40,17 @@ pub struct MeasuredStyles {
 
 /// The densest page and a device on it.
 fn densest(project: &ProjectHandle, s: &mut Session) -> Result<(PageId, Option<ecad_model::DeviceId>), String> {
-    project.read(s, |p, _| {
-        let doc = p.ledger.document();
-        let page = doc.page_order().iter().copied().max_by_key(|pg| doc.representations_on(*pg).count()).unwrap_or(PageId(0));
-        let device = doc.representations_on(page).find_map(|(_, r)| match r.subject {
-            Subject::Device(c) => Some(c),
-            _ => None,
-        });
-        (page, device)
-    })
+    project
+        .read(s, |p, _| {
+            let doc = p.ledger.document();
+            let page = doc.page_order().iter().copied().max_by_key(|pg| doc.representations_on(*pg).count()).unwrap_or(PageId(0));
+            let device = doc.representations_on(page).find_map(|(_, r)| match r.subject {
+                Subject::Device(c) => Some(c),
+                _ => None,
+            });
+            (page, device)
+        })
+        .map_err(|e| e.to_string())
 }
 
 fn exec(s: &mut Session, cmd: &str, params: serde_json::Value) -> Result<f64, String> {
@@ -89,7 +91,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredStyle
         let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
             .map_err(|e| e.to_string())?;
         let (page, device) = densest(&project, &mut s)?;
-        project.open_page(&mut s, page)?;
+        project.open_page(&mut s, page).map_err(|e| e.to_string())?;
         let (mut style, mut text, mut prop) = (Vec::new(), Vec::new(), Vec::new());
         for i in 0..runs.max(1) {
             let h = if i % 2 == 0 { 3.0 } else { 2.5 };
@@ -111,13 +113,15 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredStyle
                 wire.push(exec(&mut s, "setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": colour}}))?);
             }
             out.wire_category_ms = median(&mut wire);
-            let net = project.read(&mut s, |p, _| {
-                let doc = p.ledger.document();
-                doc.representations_on(page).find_map(|(_, r)| match r.subject {
-                    Subject::Wire(c) => Some(c),
-                    _ => None,
+            let net = project
+                .read(&mut s, |p, _| {
+                    let doc = p.ledger.document();
+                    doc.representations_on(page).find_map(|(_, r)| match r.subject {
+                        Subject::Wire(c) => Some(c),
+                        _ => None,
+                    })
                 })
-            })?;
+                .map_err(|e| e.to_string())?;
             if let Some(w) = net {
                 for i in 0..runs.max(1) {
                     let v = if i % 2 == 0 { "signal" } else { "analogue" };
@@ -133,7 +137,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredStyle
         exec(&mut s, "standard", json!({"new": "Bench"}))?;
         let keys: Vec<&'static str> =
             ecad_drawing_style::REGISTRY.entries().filter(|e| e.allows(ecad_model::registry::Level::Standard)).map(|e| e.key).take(50).collect();
-        project.read(&mut s, |_, _| ())?;
+        project.read(&mut s, |_, _| ()).map_err(|e| e.to_string())?;
         let mut values = 0;
         for k in &keys {
             let e = ecad_drawing_style::REGISTRY.find(k).ok_or("a registry key")?;

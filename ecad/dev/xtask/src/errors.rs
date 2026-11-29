@@ -1,5 +1,7 @@
-//! Library crates return typed errors: no `Result<_, String>` and no `Err(format!(` outside the crates
-//! listed in [`STRING_ERROR_EXEMPT`], and none in the engine's command files.
+//! Library crates return typed errors: no `Result<_, String>` and no `Err(format!(` in any of them, so a
+//! caller matches on why something failed instead of reading words, and none in the engine's command files.
+//! It stops errors that a caller can only show, never act on. A hard zero with no allowed count; only
+//! Programs and Dev crates are exempt (a program or tool may return text from `main`, or use `anyhow`).
 
 use super::*;
 
@@ -22,14 +24,6 @@ pub(crate) const ENGINE_COMMAND_FILES: &[&str] = &[
     "crates/ecad-engine/src/generic.rs",
 ];
 
-/// No library crate reports an error as text: no `Result<_, String>` and no `Err(format!(`. A hard
-/// zero, with two kinds of exception, each with its reason and no count: Programs and Dev crates (a
-/// program or tool may return text from `main`, or use `anyhow`), and the crates listed here.
-pub(crate) const STRING_ERROR_EXEMPT: &[(&str, &str)] = &[
-    ("ecad-engine", "its errors move to its error type next; its command files already hold none (ENGINE_COMMAND_FILES)"),
-    ("ecad-app", "its errors move to typed errors next"),
-];
-
 /// The lines of `text` (outside `//` comments) with a `Result<_, String>`, and with an
 /// `Err(format!(`.
 pub(crate) fn string_error_counts(text: &str) -> (usize, usize) {
@@ -39,15 +33,15 @@ pub(crate) fn string_error_counts(text: &str) -> (usize, usize) {
     (results, formats)
 }
 
-/// The text errors of every crate that neither [`STRING_ERROR_EXEMPT`] nor the Programs and Dev layers
-/// exempt, of the engine's command files, and of the `CmdError` bridges from text: all must be none.
+/// The text errors of every crate outside the Programs and Dev layers, of the engine's command files, and of
+/// the `CmdError` bridges from text: all must be none.
 pub(crate) fn string_error_violations(meta: &Value) -> Result<Vec<String>, String> {
     const FIX: &str = "return a typed error: the crate's thiserror enum";
     let mut out = Vec::new();
     let packages = classed_packages(meta)?;
     for (name, class, dir, _) in &packages {
         let Some(dir) = dir else { continue };
-        if matches!(class, Class::Programs | Class::Dev | Class::Exempt) || STRING_ERROR_EXEMPT.iter().any(|(n, _)| n == name) {
+        if matches!(class, Class::Programs | Class::Dev | Class::Exempt) {
             continue;
         }
         let mut files = Vec::new();
@@ -60,11 +54,6 @@ pub(crate) fn string_error_violations(meta: &Value) -> Result<Vec<String>, Strin
         }
         if results + formats > 0 {
             out.push(format!("{name}: {results} lines with `Result<_, String>` and {formats} with `Err(format!(`; {FIX}"));
-        }
-    }
-    for (n, _) in STRING_ERROR_EXEMPT {
-        if !packages.iter().any(|(name, ..)| name == n) {
-            out.push(format!("{n}: in STRING_ERROR_EXEMPT but not a workspace member; remove the entry"));
         }
     }
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);

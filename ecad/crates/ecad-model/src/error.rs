@@ -53,6 +53,8 @@ pub enum Noun {
     Object,
     Page,
     Point,
+    /// A cross-reference or continuation arrow on a page (a representation that points elsewhere).
+    Reference,
     Representation,
     Strip,
     Symbol,
@@ -77,6 +79,7 @@ impl Noun {
             Noun::Object => "object",
             Noun::Page => "page",
             Noun::Point => "point",
+            Noun::Reference => "reference",
             Noun::Representation => "representation",
             Noun::Strip => "strip",
             Noun::Symbol => "symbol",

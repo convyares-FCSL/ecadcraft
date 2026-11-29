@@ -104,7 +104,7 @@ fn newpage_refuses_a_type_that_does_not_fit_the_kind() {
     let e = h.run("newpage", json!({"type": "nothing"})).unwrap_err();
     assert!(e.contains("No page type is called"), "{e}");
     let e = h.run("newpage", json!({"type": "schematic", "after": "00000000000000000000000000000abc"})).unwrap_err();
-    assert!(e.contains("No such page to add after."), "{e}");
+    assert!(e.contains("No such page."), "{e}");
     // setdefault at page level keeps a generated page in a type that holds its kind.
     let cover = page(&mut h, json!({"generated": "cover"}));
     let e = h.run("setdefault", json!({"key": "page.type", "level": "page", "page": cover.hex(), "value": "report"})).unwrap_err();

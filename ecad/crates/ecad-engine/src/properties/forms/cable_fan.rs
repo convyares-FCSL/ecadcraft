@@ -1,6 +1,7 @@
 //! Cable Join.
 
 use super::{R, Safe, commit, not_a_point, other, paper_guard, safely};
+use crate::ProjectError;
 use crate::pointer::pick::{can_start, in_range, pick, pixel, pt, read};
 use crate::pointer::preview::{ATTACHED_ACI, CONNECTION_POINT_RING_PX, preview_entity, ring_kind};
 use crate::project::Mapped;
@@ -32,10 +33,10 @@ impl CableFan {
     /// nearest the click.
     fn end_at(s: &Session, h: Handle, at: Pt) -> R<(CableId, &'static str, ecad_electrical::cables::layout::Spine)> {
         read(s, |p, page| {
-            let map = &p.pages.get(&page).ok_or(JOIN_NOT_FAN)?.map;
+            let map = &p.pages.get(&page).ok_or(ProjectError::refused(JOIN_NOT_FAN))?.map;
             let k = match map.get(h) {
                 Some(Mapped::Fan(k)) if map.is_fan(k) => k,
-                _ => return Err(JOIN_NOT_FAN.into()),
+                _ => return Err(ProjectError::refused(JOIN_NOT_FAN)),
             };
             let ends = ecad_electrical::cables::layout::fan_ends(
                 p.ledger.document(),
@@ -46,7 +47,7 @@ impl CableFan {
                 &crate::styles::draw::LOOK,
             );
             let d = |f: &ecad_electrical::cables::layout::FanEnd| f.spine.join_for(at).map_or(f64::INFINITY, |j| j.dist(at));
-            let fe = ends.iter().min_by(|a, b| d(a).total_cmp(&d(b))).ok_or(JOIN_NOT_FAN)?;
+            let fe = ends.iter().min_by(|a, b| d(a).total_cmp(&d(b))).ok_or(ProjectError::refused(JOIN_NOT_FAN))?;
             Ok((k, if fe.end == ecad_electrical::cables::layout::MarkerEnd::A { "A" } else { "B" }, fe.spine))
         })
         .map_err(other)

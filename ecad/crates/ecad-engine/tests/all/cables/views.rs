@@ -325,7 +325,7 @@ fn edits_on_the_fan_are_refused_and_json_forms_still_work() {
         },
     )
     .unwrap_err();
-    assert_eq!(e, views::LAYER_RESERVED);
+    assert_eq!(e.to_string(), views::LAYER_RESERVED);
     // JSON forms act on IDs whatever the view.
     let r = g.h.route_of(g.page, g.wires[0]);
     g.h.run("disconnect", json!({"route": r.hex(), "end": "A"})).unwrap();
@@ -681,7 +681,7 @@ fn store_rewrites_only_a_missing_or_non_json_file() {
     for (what, bytes) in [("newer format", newer), ("over 1 MiB", big)] {
         std::fs::write(&file, &bytes).unwrap();
         let e = settings.store(project, &fan).unwrap_err();
-        assert!(e.contains("left as it is"), "{what}: {e}");
+        assert!(e.to_string().contains("left as it is"), "{what}: {e}");
         assert_eq!(std::fs::read(&file).unwrap(), bytes, "{what}: untouched");
     }
     // Through the command: the switch happens, not remembered, with the reason.
@@ -738,7 +738,7 @@ fn store_keeps_the_file_readable() {
     assert_eq!(views::MAX_CABLES_PER_PROJECT, 25_000);
     let cap = views::MAX_CABLES_PER_PROJECT as u128;
     let over: std::collections::BTreeSet<CableId> = (1..=cap + 1).map(CableId).collect();
-    assert!(settings.store(project, &over).unwrap_err().contains("more than 25000 cables"));
+    assert!(settings.store(project, &over).unwrap_err().to_string().contains("more than 25000 cables"));
     assert_eq!(std::fs::read(&file).unwrap(), before, "left alone");
     // Exactly the limit is reachable: it fits under 1 MiB beside the other projects and reads back.
     let at_cap: std::collections::BTreeSet<CableId> = (1..=cap).map(CableId).collect();

@@ -2,6 +2,7 @@
 //! for a placement in a live project, and keeping its conflicts waiting there afterwards. The
 //! rules are [`ecad_electrical::symbols::proposals`].
 
+use crate::ProjectError;
 use ecad_model::{DeviceId, PageId, Pt};
 
 use ecad_electrical::locations::designations::{Aspect, Pending};
@@ -18,7 +19,7 @@ use ecad_electrical::symbols::proposals::*;
 pub(crate) fn plan_place(
     p: &mut crate::project::Project, base: &[ecad_model::Op], mut modes: [Mode; 2], c: DeviceId, page: PageId, at: Pt,
     half: Option<ecad_electrical::symbols::Side>,
-) -> Result<Planned, String> {
+) -> Result<Planned, ProjectError> {
     let half_mode = modes[1] == Mode::Half;
     if half_mode {
         modes[1] = Mode::Propose;

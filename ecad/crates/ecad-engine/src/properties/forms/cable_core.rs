@@ -2,6 +2,7 @@
 
 use super::cable_view::WIRE_NOT_IN_CABLE;
 use super::{R, Safe, commit, not_a_point, other, paper_guard, safely};
+use crate::ProjectError;
 use crate::pointer::pick::{can_start, in_range, pick, read};
 use crate::pointer::preview::{ATTACHED_ACI, preview_entity};
 use crate::project::Mapped;
@@ -34,19 +35,19 @@ impl CableCore {
     /// label; anything else is refused in words.
     fn member(s: &Session, h: Handle) -> R<(WireId, String, Option<String>)> {
         read(s, |p, page| {
-            let map = &p.pages.get(&page).ok_or(CORE_NOT_WIRE)?.map;
+            let map = &p.pages.get(&page).ok_or(ProjectError::refused(CORE_NOT_WIRE))?.map;
             let doc = p.ledger.document();
             let w = match map.get(h) {
-                Some(Mapped::Fan(_)) => map.core_of(h).ok_or(CORE_IS_CABLE)?,
+                Some(Mapped::Fan(_)) => map.core_of(h).ok_or(ProjectError::refused(CORE_IS_CABLE))?,
                 Some(Mapped::Item(i)) => match doc.representation_of_item(i).map(|(_, r)| r.subject) {
                     Some(Subject::Wire(w)) => w,
-                    Some(Subject::Route(r)) => ecad_electrical::wires::routes::cabled_wire(doc, r).ok_or(CORE_NOT_WIRE)?,
-                    Some(Subject::Cable(_)) => return Err(CORE_IS_CABLE.into()),
-                    _ => return Err(CORE_NOT_WIRE.into()),
+                    Some(Subject::Route(r)) => ecad_electrical::wires::routes::cabled_wire(doc, r).ok_or(ProjectError::refused(CORE_NOT_WIRE))?,
+                    Some(Subject::Cable(_)) => return Err(ProjectError::refused(CORE_IS_CABLE)),
+                    _ => return Err(ProjectError::refused(CORE_NOT_WIRE)),
                 },
-                _ => return Err(CORE_NOT_WIRE.into()),
+                _ => return Err(ProjectError::refused(CORE_NOT_WIRE)),
             };
-            let k = doc.cables_of(w).first().copied().ok_or(WIRE_NOT_IN_CABLE)?;
+            let k = doc.cables_of(w).first().copied().ok_or(ProjectError::refused(WIRE_NOT_IN_CABLE))?;
             let core =
                 doc.cables().get(&k).and_then(|c| c.cores.iter().find(|m| m.wire() == Some(w))).and_then(|m| m.label_str().map(str::to_string));
             Ok((w, slash::wire_name(doc, w), core))

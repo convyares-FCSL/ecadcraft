@@ -15,6 +15,8 @@
 //! head moved meanwhile. History at an earlier transaction is rebuilt from the panel's own copy of
 //! the log.
 
+use crate::AppError;
+use ecad_engine::ProjectError;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -119,7 +121,7 @@ pub struct Ran {
 #[derive(Debug, Clone)]
 pub struct Historical {
     pub seq: u64,
-    pub doc: Result<Document, String>,
+    pub doc: Result<Document, AppError>,
     pub focus: Option<ObjectId>,
 }
 
@@ -141,7 +143,7 @@ pub struct Debugger {
     focus_from: String,
     /// The transaction the trail shows.
     tx: Option<u64>,
-    record: Option<Result<RecordBytes, String>>,
+    record: Option<Result<RecordBytes, AppError>>,
     query: String,
     list_page: usize,
     history_page: usize,
@@ -155,10 +157,10 @@ pub struct Debugger {
     /// Checks running on the background pool.
     jobs: Jobs<Check>,
     /// The Storage view's file read, on request.
-    storage: Option<(Result<checks::StorageRead, String>, String)>,
+    storage: Option<(Result<checks::StorageRead, AppError>, String)>,
     /// The Branches view's rows, read after each save (a few rows), and the saved position they
     /// were read at.
-    branches: Option<Result<Vec<checks::BranchRow>, String>>,
+    branches: Option<Result<Vec<checks::BranchRow>, AppError>>,
     branches_at: Option<(ProjectId, u64)>,
 }
 
@@ -251,7 +253,7 @@ impl Debugger {
     }
 
     /// The record bytes read for the trail's transaction.
-    pub fn record(&self) -> Option<&Result<RecordBytes, String>> {
+    pub fn record(&self) -> Option<&Result<RecordBytes, AppError>> {
         self.record.as_ref()
     }
 
@@ -273,7 +275,7 @@ impl Debugger {
         match project.debug_snapshot(s, known.as_ref(), have) {
             Ok(None) => self.stale = None,
             Ok(Some(snap)) => self.take(snap),
-            Err(e) => self.stale = Some(e),
+            Err(e) => self.stale = Some(e.to_string()),
         }
         self.collect();
     }
@@ -318,7 +320,7 @@ impl Debugger {
         // moves (outside the project lock: the snapshot is already a copy).
         let at = (snap.project, snap.persisted);
         if self.branches_at != Some(at) {
-            self.branches = snap.store_arc().map(|s| checks::read_branches(&s));
+            self.branches = snap.store_arc().map(|s| checks::read_branches(&s).map_err(AppError::from));
             self.branches_at = Some(at);
         }
         self.log.truncate(usize::try_from(snap.log_from).unwrap_or(usize::MAX));
@@ -378,14 +380,14 @@ impl Debugger {
     pub fn read_row(&mut self) {
         let (Some(snap), Some(seq)) = (&self.snap, self.tx) else { return };
         let Some(store) = snap.store_arc() else {
-            self.record = Some(Err("the project has no file yet".into()));
+            self.record = Some(Err(AppError::refused("the project has no file yet")));
             return;
         };
         if !snap.record_state(seq).in_file() {
-            self.record = Some(Err(format!("transaction {seq} is not in the file yet")));
+            self.record = Some(Err(AppError::refused(format!("transaction {seq} is not in the file yet"))));
             return;
         }
-        self.record = Some(checks::read_row(&store, seq, snap.tx_in(&self.log, seq)));
+        self.record = Some(checks::read_row(&store, seq, snap.tx_in(&self.log, seq)).map_err(AppError::from));
     }
 
     /// Rebuild the document after transaction `seq` from the panel's copy of the history (and,
@@ -393,7 +395,7 @@ impl Debugger {
     pub fn show_at(&mut self, seq: u64) {
         let Some(snap) = &self.snap else { return };
         let doc = checks::state_at_from(snap.base, snap.history.as_ref(), &self.log, seq);
-        self.historical = Some(Historical { seq, doc, focus: None });
+        self.historical = Some(Historical { seq, doc: doc.map_err(AppError::from), focus: None });
     }
 
     /// Read the Storage view's table sizes and version rows (on request).
@@ -401,9 +403,9 @@ impl Debugger {
         let Some(snap) = &self.snap else { return };
         let read = match snap.store_arc() {
             Some(st) => checks::read_storage(&st, snap.file.path.as_deref().map(Path::new)),
-            None => Err("the project has no file yet".into()),
+            None => Err(ProjectError::refused("the project has no file yet")),
         };
-        self.storage = Some((read, now()));
+        self.storage = Some((read.map_err(AppError::from), now()));
     }
 
     /// Start a check (only ever on request): its inputs are copied now, under one short lock where
@@ -422,7 +424,7 @@ impl Debugger {
                     let at = At { head: inputs.head, ..at };
                     self.jobs.spawn(at, move || checks::verify_projection(&inputs));
                 }
-                Err(e) => self.checks.push(Ran { check: failed("projection", e), time: now() }),
+                Err(e) => self.checks.push(Ran { check: failed("projection", e.to_string()), time: now() }),
             },
             CheckKind::File => match snap.store_arc() {
                 Some(st) => {
@@ -433,7 +435,7 @@ impl Debugger {
             },
             CheckKind::Index => match project.read(s, |p, _| (p.ledger.document().clone(), p.reference().clone(), p.ledger.head())) {
                 Ok((doc, idx, head)) => self.jobs.spawn(At { head, ..at }, move || checks::verify_index(&doc, &idx, head)),
-                Err(e) => self.checks.push(Ran { check: failed("reference index", e), time: now() }),
+                Err(e) => self.checks.push(Ran { check: failed("reference index", e.to_string()), time: now() }),
             },
         }
     }
@@ -750,7 +752,7 @@ impl Debugger {
                     }
                 }
                 Err(e) => {
-                    prim::note(ui, e, Tone::Warning);
+                    prim::note(ui, &e.to_string(), Tone::Warning);
                 }
             }
         }
@@ -764,7 +766,7 @@ impl Debugger {
                 prim::body(ui, "The project has no version 2 file yet (Save As writes one).", true);
             }
             Some(Err(e)) => {
-                prim::note(ui, e, Tone::Warning);
+                prim::note(ui, &e.to_string(), Tone::Warning);
             }
             Some(Ok(rows)) => {
                 prim::body(ui, "Each branch is its own append-only log; a branch starts after a transaction of its parent.", true);
@@ -955,7 +957,7 @@ impl Debugger {
                 }
             }
             Some(Err(e)) => {
-                prim::note(ui, e, Tone::Warning);
+                prim::note(ui, &e.to_string(), Tone::Warning);
             }
             None => {}
         }

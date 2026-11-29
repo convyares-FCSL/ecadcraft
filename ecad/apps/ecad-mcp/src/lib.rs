@@ -94,7 +94,7 @@ impl State {
             let open = self.opener.as_mut().ok_or(NO_LOCAL)?;
             let (mut headless, project) = open()?;
             let name = self.agent.clone();
-            project.configure(&mut headless.session, |p| p.caller.author = Author::Agent(name))?;
+            project.configure(&mut headless.session, |p| p.caller.author = Author::Agent(name)).map_err(|e| e.to_string())?;
             self.local = Some(Local { headless, project });
         }
         self.local.as_mut().ok_or_else(|| NO_LOCAL.to_string())
@@ -142,7 +142,7 @@ impl State {
     /// [`UNREADABLE`](ecad_engine::agent::UNREADABLE) when the project cannot be read.
     pub(crate) fn read_only(&mut self) -> Result<Option<String>, String> {
         let l = self.local()?;
-        gate::read_only(&mut l.headless.session, &l.project)
+        gate::read_only(&mut l.headless.session, &l.project).map_err(|e| e.to_string())
     }
 
     /// Whether writes are on, without probing: the window's answer when bridged, else `--write`
@@ -163,7 +163,7 @@ impl State {
     pub(crate) fn set_agent(&mut self, name: &str) -> Result<(), String> {
         let name = agent_name(name);
         if let Some(l) = self.local.as_mut() {
-            l.project.configure(&mut l.headless.session, |p| p.caller.author = Author::Agent(name.clone()))?;
+            l.project.configure(&mut l.headless.session, |p| p.caller.author = Author::Agent(name.clone())).map_err(|e| e.to_string())?;
         }
         self.agent = name;
         Ok(())
@@ -180,7 +180,7 @@ impl State {
             self.stick_headless();
         }
         self.line_transactions = used;
-        r
+        r.map_err(|e| e.to_string())
     }
 
     /// A control method through the gate, headless or bridged.
@@ -261,7 +261,7 @@ impl State {
         if name == "save" && r.as_ref().is_ok_and(|v| v.get("isError").is_none()) {
             self.stick_headless();
         }
-        r
+        r.map_err(|e| e.to_string())
     }
 }
 
@@ -347,7 +347,7 @@ fn create_local(path: &str) -> Result<(Headless, ProjectHandle), String> {
     }
     let mut headless = headless();
     let name = std::path::Path::new(&path).file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-    let project = Project::create_with(&mut headless.session, &name, ecad_engine::session_seed(), Persistence::File)?;
+    let project = Project::create_with(&mut headless.session, &name, ecad_engine::session_seed(), Persistence::File).map_err(|e| e.to_string())?;
     headless.session.execute("saveas", &json!({ "path": path })).map_err(|e| e.to_string())?;
     Ok((headless, project))
 }
@@ -356,7 +356,7 @@ fn create_local(path: &str) -> Result<(Headless, ProjectHandle), String> {
 fn memory_local(name: &str, seed: u64) -> Result<(Headless, ProjectHandle), String> {
     install()?;
     let mut headless = headless();
-    let project = Project::create_with(&mut headless.session, name, seed, Persistence::File)?;
+    let project = Project::create_with(&mut headless.session, name, seed, Persistence::File).map_err(|e| e.to_string())?;
     Ok((headless, project))
 }
 

@@ -152,7 +152,7 @@ pub(crate) fn plan_delete(doc: &Document, doomed: Doomed) -> Result<Deleted, Cmd
     let mut ops = Vec::new();
     match doomed {
         Doomed::Wire(c) => {
-            let wire = doc.wires().get(&c).ok_or(CmdError::refused("no such conductor"))?;
+            let wire = doc.wires().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Wire))?;
             let [a, b] = wire.ends;
             let direct: Vec<RouteId> = doc
                 .routes_at(a)
@@ -172,7 +172,7 @@ pub(crate) fn plan_delete(doc: &Document, doomed: Doomed) -> Result<Deleted, Cmd
         }
         Doomed::Route(r) => {
             if !doc.routes().contains_key(&r) {
-                return Err(CmdError::refused("no such wire"));
+                return Err(CmdError::NotFound(ecad_model::Noun::Wire));
             }
             Ok(Deleted { ops: remove_routes(doc, &[r]), released: 0, kept: None, message: None })
         }

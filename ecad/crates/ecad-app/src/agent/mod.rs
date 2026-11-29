@@ -32,6 +32,8 @@ pub mod undo_session;
 #[allow(unreachable_pub)]
 mod control_server;
 
+use crate::AppError;
+use ecad_engine::ProjectError;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError};
 use std::time::{Duration, Instant};
@@ -299,20 +301,20 @@ impl Agent {
     }
 
     /// The person chose a mode in ECAD Dev (or `agentaccess {mode}`). Saved unless `--control`.
-    pub fn set_mode(&mut self, mode: Mode) -> Result<(), String> {
+    pub fn set_mode(&mut self, mode: Mode) -> Result<(), AppError> {
         if self.this_run {
-            return Err("Set by --control for this run.".into());
+            return Err(AppError::refused("Set by --control for this run."));
         }
         self.pref.mode = mode;
         if mode == Mode::Off {
             self.end_all_sessions();
         }
-        access::store(&self.settings, &self.pref)
+        access::store(&self.settings, &self.pref).map_err(AppError::from)
     }
 
     /// The person typed a port (applied on Enter or focus loss). Saved; used at the next start
     /// when the listener is already running on another port.
-    pub fn set_port_text(&mut self) -> Result<(), String> {
+    pub fn set_port_text(&mut self) -> Result<(), AppError> {
         let Some(port) = access::parse_port(&self.port_text) else {
             self.port_warning = true;
             self.port_text = self.pref.port.to_string();
@@ -324,7 +326,7 @@ impl Agent {
         }
         self.pref.port = port;
         self.restart_note = self.listen_port.is_some_and(|p| p != port);
-        access::store(&self.settings, &self.pref)
+        access::store(&self.settings, &self.pref).map_err(AppError::from)
     }
 
     /// Access turned off (or stopped): every bridge session ends, the writer is released and the
@@ -918,7 +920,7 @@ impl App {
                     let mut host = tools::Host { session: s, project: &p, call, agent: &name };
                     match tools::call(&mut host, t, &args) {
                         Ok(v) => Ok(v),
-                        Err(m) => Ok(json!({"protocolError": m})),
+                        Err(m) => Ok(json!({"protocolError": m.to_string()})),
                     }
                 }
                 Some(t) => Ok(json!({"protocolError": ecad_engine::agent::not_offered(t)})),
@@ -942,8 +944,9 @@ impl App {
                 if !sc.restored {
                     self.agent_reset_pending();
                 }
-                sc.result
-                    .unwrap_or_else(|| Err("Refused: the call failed unexpectedly inside ECAD (the failure was caught); check ecad_history.".into()))
+                sc.result.unwrap_or_else(|| {
+                    Err(ProjectError::refused("Refused: the call failed unexpectedly inside ECAD (the failure was caught); check ecad_history."))
+                })
             }
         };
         let what = tool.clone().unwrap_or_else(|| params.get("command").and_then(Value::as_str).unwrap_or("").to_ascii_uppercase());
@@ -962,9 +965,9 @@ impl App {
                 ok(v)
             }
             Err(e) => {
-                self.agent_refused(Some(&session), &e);
-                self.agent_echo(&name, &what, None, Some(&e));
-                failed(&e)
+                self.agent_refused(Some(&session), &e.to_string());
+                self.agent_echo(&name, &what, None, Some(&e.to_string()));
+                failed(&e.to_string())
             }
         }
     }

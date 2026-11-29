@@ -15,6 +15,7 @@
 //! This module records nothing in the document, has no UI and decides nothing about what the
 //! commands do: programmatic calls act on IDs whatever the views are.
 
+use crate::ProjectError;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -273,16 +274,16 @@ impl Settings {
     /// # Errors
     /// Nothing was remembered: no settings folder, a file left alone, too many cables, or the
     /// folder or file cannot be written. The reason in words.
-    pub fn store(&self, project: ProjectId, fan: &BTreeSet<CableId>) -> Result<(), String> {
+    pub fn store(&self, project: ProjectId, fan: &BTreeSet<CableId>) -> Result<(), ProjectError> {
         let (Some(dir), Some(path)) = (self.dir.as_ref(), self.file()) else {
-            return Err("no settings folder".into());
+            return Err(ProjectError::refused("no settings folder"));
         };
         if fan.len() > MAX_CABLES_PER_PROJECT {
-            return Err(format!("more than {MAX_CABLES_PER_PROJECT} cables of this project are in fan view"));
+            return Err(ProjectError::refused(format!("more than {MAX_CABLES_PER_PROJECT} cables of this project are in fan view")));
         }
         let mut top = match self.read_all() {
             FileState::Missing | FileState::NotJson => Map::new(),
-            FileState::Unusable(reason) => return Err(format!("{reason}; it was left as it is")),
+            FileState::Unusable(reason) => return Err(ProjectError::refused(format!("{reason}; it was left as it is"))),
             FileState::Usable(top) => top,
         };
         top.insert("format".into(), Value::String(FORMAT.into()));
@@ -298,12 +299,12 @@ impl Settings {
             projects.insert(key.clone(), json!({ "fan": ids, "used": crate::project::now_ms().unwrap_or(0) }));
         }
         let text = fit(top, projects, &key)?;
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(dir).map_err(|e| ProjectError::refused(e.to_string()))?;
         let tmp = dir.join(format!("{FILE_NAME}.{}.{}.tmp", process_id(), next_serial()));
         let written = std::fs::write(&tmp, text.as_bytes()).and_then(|()| std::fs::rename(&tmp, &path));
         if let Err(e) = written {
             let _ = std::fs::remove_file(&tmp);
-            return Err(e.to_string());
+            return Err(ProjectError::refused(e.to_string()));
         }
         Ok(())
     }
@@ -324,7 +325,7 @@ enum FileState {
 
 /// The file's text (LF-terminated) with `projects` under `top`, at most [`MAX_FILE_BYTES`]: the
 /// least recently used projects other than `keep` are dropped until it fits.
-fn fit(mut top: Map<String, Value>, mut projects: Map<String, Value>, keep: &str) -> Result<String, String> {
+fn fit(mut top: Map<String, Value>, mut projects: Map<String, Value>, keep: &str) -> Result<String, ProjectError> {
     let used = |v: &Value| v.get("used").and_then(Value::as_u64).unwrap_or(0);
     // Oldest first; equal times by key, so the order is total and repeatable.
     let mut others: Vec<(u64, String)> = projects.iter().filter(|(k, _)| k.as_str() != keep).map(|(k, v)| (used(v), k.clone())).collect();
@@ -332,7 +333,7 @@ fn fit(mut top: Map<String, Value>, mut projects: Map<String, Value>, keep: &str
     let mut others = others.into_iter();
     loop {
         top.insert("projects".into(), Value::Object(projects.clone()));
-        let mut text = serde_json::to_string(&Value::Object(top.clone())).map_err(|e| e.to_string())?;
+        let mut text = serde_json::to_string(&Value::Object(top.clone())).map_err(|e| ProjectError::refused(e.to_string()))?;
         text.push('\n');
         if text.len() as u64 <= MAX_FILE_BYTES {
             return Ok(text);
@@ -348,9 +349,9 @@ fn fit(mut top: Map<String, Value>, mut projects: Map<String, Value>, keep: &str
             dropped = true;
         }
         if !dropped {
-            return Err("too many cables of this project are in fan view to remember (the settings file would be \
-larger than 1 MiB)"
-                .into());
+            return Err(ProjectError::refused(
+                "too many cables of this project are in fan view to remember (the settings file would be larger than 1 MiB)",
+            ));
         }
     }
 }

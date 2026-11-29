@@ -579,7 +579,7 @@ impl Command for Cableview {
             let remembered = match (stored, p.display.view_settings.dir()) {
                 (Ok(()), Some(_)) => true,
                 (Err(e), Some(_)) => {
-                    reason = Some(e);
+                    reason = Some(e.to_string());
                     false
                 }
                 (_, None) => {

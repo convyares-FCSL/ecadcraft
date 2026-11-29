@@ -331,7 +331,7 @@ fn refusals_through_mcp_say_why_and_change_nothing() {
         ("cablecontinue", json!({"cable": "<c1>", "at": [0, 0], "toward": [0, 0]}), "`toward` must differ from `at`"),
         ("cablecontinue", json!({"cable": "<c1>", "at": [80, 5], "toward": [90, 5]}), "Cable -C01 already continues to another page"),
         ("cablegoto", json!({}), "`reference` (hex id) is required"),
-        ("cablegoto", json!({"reference": "<w0>"}), "no such reference"),
+        ("cablegoto", json!({"reference": "<w0>"}), "No such reference."),
         ("cablereferences", json!({"cable": "nope"}), "`cable` must be a hex id"),
         ("renamepage", json!({"page": "<supply>", "title": "   "}), "`title` must be a non-empty string"),
         ("renamepage", json!({"page": "<supply>", "title": "x".repeat(10_000)}), "`title` must be a non-empty string"),

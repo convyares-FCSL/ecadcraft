@@ -58,7 +58,8 @@ fn point(project: &ProjectHandle, s: &mut Session, page: PageId, device: &str, l
                 .iter()
                 .find(|(_, c)| c.owner == ConnectionPointOwner::Device(device) && c.label.as_deref() == Some(label))
                 .and_then(|(id, _)| ecad_model::connectivity::derive::connection_point_position(doc, page, *id))
-        })?
+        })
+        .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("{label} of {} is not on the page", device.hex()))
 }
 
@@ -77,9 +78,10 @@ pub fn measure(path: Option<&Path>, counts: &[usize], scratch: &Path) -> Result<
             std::fs::copy(p, &copy).map_err(|e| format!("copying {} to {}: {e}", p.display(), copy.display()))?;
             ProjectHandle::open_file_in(&mut s, path_text(&copy)?, SEED, ecad_engine::cables::views::Settings::none()).map_err(|e| e.to_string())?.0
         }
-        None => ecad_engine::Project::create_with(&mut s, "per-edit", SEED, ecad_engine::Persistence::File)?,
+        None => ecad_engine::Project::create_with(&mut s, "per-edit", SEED, ecad_engine::Persistence::File).map_err(|e| e.to_string())?,
     };
-    let mut last = project.read(&mut s, |p, _| p.ledger.document().page_order().last().copied())?.ok_or("the project has no page")?;
+    let mut last =
+        project.read(&mut s, |p, _| p.ledger.document().page_order().last().copied()).map_err(|e| e.to_string())?.ok_or("the project has no page")?;
     let (mut styles, mut wires, mut cats) = (Vec::new(), Vec::new(), Vec::new());
     let mut out = Vec::new();
     let mut page = last;
@@ -89,7 +91,7 @@ pub fn measure(path: Option<&Path>, counts: &[usize], scratch: &Path) -> Result<
             let v = run(&mut s, "newpage", &json!({"type": "schematic", "after": last.hex()}))?;
             page = PageId::parse(&id_of(&v, "page")?).ok_or("newpage gave no page id")?;
             last = page;
-            project.open_page(&mut s, page)?;
+            project.open_page(&mut s, page).map_err(|e| e.to_string())?;
         }
         // 8 wires a row, 45 mm apart, rows 50 mm apart: 40 spread over the drawing area.
         let (x, y) = ((40 + (k % 8) * 45) as f64, (40 + (k / 8) * 50) as f64);
@@ -151,7 +153,8 @@ pub fn refusal_snapshot(path: &Path, runs: usize, scratch: &Path) -> Result<Refu
     let mut s = Session::empty();
     let project =
         ProjectHandle::open_file_in(&mut s, path_text(&copy)?, SEED, ecad_engine::cables::views::Settings::none()).map_err(|e| e.to_string())?.0;
-    let devices: Vec<String> = project.read(&mut s, |p, _| p.ledger.document().devices().keys().map(|d| d.hex()).collect())?;
+    let devices: Vec<String> =
+        project.read(&mut s, |p, _| p.ledger.document().devices().keys().map(|d| d.hex()).collect()).map_err(|e| e.to_string())?;
     for (k, group) in devices.chunks(DESIGNATION_GROUP).enumerate() {
         run(&mut s, "setlocation", &json!({"devices": group, "value": format!("+CP{k}")}))?;
         run(&mut s, "setfunction", &json!({"devices": group, "value": format!("=F{k}")}))?;
@@ -183,7 +186,7 @@ pub fn refusal_snapshot(path: &Path, runs: usize, scratch: &Path) -> Result<Refu
     drop(project);
     drop(s);
     remove(&copy);
-    r
+    r.map_err(|e| e.to_string())
 }
 
 /// Free wires on the page before [`stacked`] times more.
@@ -198,11 +201,12 @@ pub const STACK: usize = 40;
 pub fn stacked(spacing: f64) -> Result<f64, String> {
     ecad_engine::install();
     let mut s = Session::empty();
-    let project = ecad_engine::Project::create_with(&mut s, "stacked", SEED, ecad_engine::Persistence::File)?;
-    let last = project.read(&mut s, |p, _| p.ledger.document().page_order().last().copied())?.ok_or("the project has no page")?;
+    let project = ecad_engine::Project::create_with(&mut s, "stacked", SEED, ecad_engine::Persistence::File).map_err(|e| e.to_string())?;
+    let last =
+        project.read(&mut s, |p, _| p.ledger.document().page_order().last().copied()).map_err(|e| e.to_string())?.ok_or("the project has no page")?;
     let v = run(&mut s, "newpage", &json!({"type": "schematic", "after": last.hex()}))?;
     let page = PageId::parse(&id_of(&v, "page")?).ok_or("newpage gave no page id")?;
-    project.open_page(&mut s, page)?;
+    project.open_page(&mut s, page).map_err(|e| e.to_string())?;
     let mut times = Vec::new();
     for k in 0..STACK + WINDOW {
         let y = 50.0 + k as f64 * spacing;

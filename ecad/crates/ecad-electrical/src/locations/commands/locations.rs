@@ -113,7 +113,7 @@ pub fn plan(doc: &Document, ids: &mut IdAllocator, objects: &[DeviceId], prop: &
     let mut pending = designations::Pending::default();
     let key = stored_key(doc, ids, a, text, &mut pending, &mut out)?;
     for c in objects {
-        let comp = doc.devices().get(c).ok_or(CmdError::refused("no such device"))?;
+        let comp = doc.devices().get(c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
         if prop != a.property() && crate::terminal_strips::strip_of(doc, *c).is_some() {
             return Err(CmdError::refused(
                 "A strip's positions and levels are where the strip is; set the strip's location (a split strip is two strips).",

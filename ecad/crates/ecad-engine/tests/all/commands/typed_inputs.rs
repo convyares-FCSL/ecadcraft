@@ -758,7 +758,7 @@ fn the_reference_commands_keep_their_rule_words() {
     let k = h.run("place", json!({"symbol": "coil", "at": [50, 50]})).unwrap_or(Value::Null);
     let c = k["component"].as_str().unwrap_or_default().to_string();
     let rows: &[(&str, Value, &str)] = &[
-        ("refgoto", json!({"source": "00000000000000000000000000000001"}), "no such reference"),
+        ("refgoto", json!({"source": "00000000000000000000000000000001"}), "No such reference."),
         ("mirrormove", json!({"component": "00000000000000000000000000000001", "placement": "below"}), "No such device."),
         ("mirrormove", json!({"component": c, "at": [1, 1], "placement": "below"}), "give `at` or `placement`, not both"),
         ("mirrormove", json!({"component": c}), "`at` ([x, y]) or `placement` (auto, below, right, off) is required"),
@@ -1301,7 +1301,7 @@ fn the_location_commands_keep_their_rule_words() {
         ("setlocation", json!({"component": k, "value": "+CP1", "aspect": "place"}), r#"`aspect` must be one of "function", "location", or null"#),
         ("setlocation", json!({"component": k, "value": "=F1", "aspect": "function", "type": "plug"}), "A function has no overrides"),
         ("setlocation", json!({"component": k, "value": "+CP1", "type": "head"}), "The head is the device; set the device's location."),
-        ("setlocation", json!({"component": "000000000000000000000000000000ab", "value": "+CP1"}), "no such device"),
+        ("setlocation", json!({"component": "000000000000000000000000000000ab", "value": "+CP1"}), "No such device."),
         ("setfunction", json!({"component": k, "value": "=F1", "type": "plug"}), "A function has no overrides: a device's parts share its function."),
         ("conflicts", json!({"answer": "maybe"}), r#"`answer` must be one of "move", "half", "leave", or null"#),
         ("conflicts", json!({"aspect": "x"}), r#"`aspect` must be one of "function", "location", or null"#),
@@ -2006,7 +2006,7 @@ fn the_device_commands_keep_their_rule_words() {
         ("deviceprops", json!({"component": "000000000000000000000000000000ab"}), "No such device."),
         ("devicedelete", json!({"component": "000000000000000000000000000000ab"}), "No such device."),
         ("ecaddelete", json!({}), "`conductor`, `component` or `cable` (hex id) is required"),
-        ("ecaddelete", json!({"conductor": "000000000000000000000000000000ab"}), "no such conductor"),
+        ("ecaddelete", json!({"conductor": "000000000000000000000000000000ab"}), "No such wire."),
         ("ecaddelete", json!({"cable": "000000000000000000000000000000ab"}), "No such cable."),
         ("tagsettings", json!({"padding": 7}), "`padding` must be a whole number from 1 to 6"),
         ("tagsettings", json!({"prefixes": {"coil": "K1"}}), "A prefix is 1 to 10 letters, for example K or SR."),

@@ -179,7 +179,7 @@ pub fn other_end(doc: &Document, reference: RepresentationId) -> Result<OtherEnd
     const NO_OTHER: &str = "this reference has no other end";
     const NOT_LOCATED: &str = "the other end cannot be located";
     let references = cables::all(doc);
-    let here = references.iter().find(|r| r.reference == reference).ok_or(CmdError::refused("no such reference"))?;
+    let here = references.iter().find(|r| r.reference == reference).ok_or(CmdError::NotFound(ecad_model::Noun::Reference))?;
     let other = here.partner().ok_or(CmdError::refused(NO_OTHER))?;
     let there = references.iter().find(|r| r.reference == other).ok_or(CmdError::refused(NO_OTHER))?;
     let item = there.item.ok_or(CmdError::refused(NOT_LOCATED))?;

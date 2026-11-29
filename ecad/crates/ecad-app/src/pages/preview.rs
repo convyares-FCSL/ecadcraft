@@ -131,7 +131,7 @@ impl Preview {
                         self.projections += 1;
                         self.drawn = None;
                     }
-                    Err(e) => self.error = Some(e),
+                    Err(e) => self.error = Some(e.to_string()),
                 }
             }
             return true;
@@ -172,7 +172,7 @@ impl Preview {
                 self.drawn = None;
                 self.error = None;
             }
-            Some(Err(e)) => self.error = Some(e),
+            Some(Err(e)) => self.error = Some(e.to_string()),
             None => {}
         }
         self.projected_at = Some(count);
@@ -199,7 +199,7 @@ impl Preview {
                 self.draws += 1;
                 self.drawn = Some((self.size, self.view));
             }
-            Err(e) => self.error = Some(e),
+            Err(e) => self.error = Some(e.to_string()),
         }
     }
 

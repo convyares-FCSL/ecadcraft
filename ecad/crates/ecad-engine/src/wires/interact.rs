@@ -1,6 +1,7 @@
 //! The click-based forms: Join Wires, Fix Wire Number and Renumber Wires.
 //! Each resolves its values from clicks and typed text, then commits the command's JSON form.
 
+use crate::ProjectError;
 use cadcraft_engine::doc::{Entity, EntityKind};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
@@ -17,8 +18,10 @@ fn wire_under(s: &Session, p: Vec2) -> R<(WireId, Pt, String)> {
     let tol = pick_radius(s).unwrap_or(ecad_electrical::wires::ON_WIRE).max(ecad_electrical::wires::ON_WIRE);
     read(s, |proj, page| {
         let doc = proj.ledger.document();
-        let on = ecad_electrical::wires::placing::route_at(doc, page, pt(p), tol, None).ok_or("Nothing there. Click a wire.")?;
-        let w = ecad_electrical::wires::routes::wire_of_route(doc, on.route).ok_or("That line joins no connection points yet. Click a wire.")?;
+        let on =
+            ecad_electrical::wires::placing::route_at(doc, page, pt(p), tol, None).ok_or(ProjectError::refused("Nothing there. Click a wire."))?;
+        let w = ecad_electrical::wires::routes::wire_of_route(doc, on.route)
+            .ok_or(ProjectError::refused("That line joins no connection points yet. Click a wire."))?;
         let number = ecad_model::connectivity::wiring::wire_number(doc, w).unwrap_or_else(|| "?".into());
         Ok((w, on.at, number))
     })

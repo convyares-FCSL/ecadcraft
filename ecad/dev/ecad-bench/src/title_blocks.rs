@@ -67,14 +67,16 @@ fn exec(s: &mut Session, cmd: &str, params: serde_json::Value) -> Result<(f64, s
 }
 
 fn frame_ms(project: &ProjectHandle, s: &mut Session) -> Result<f64, String> {
-    project.read(s, |p, _| {
-        let doc = p.ledger.document();
-        let page = doc.page_order().first().copied();
-        let t = Instant::now();
-        let n = page.map(|pg| frame::parts(&FrameInput::of(doc, pg, &Book::of(doc))).len());
-        std::hint::black_box(n);
-        t.elapsed().as_secs_f64() * 1e3
-    })
+    project
+        .read(s, |p, _| {
+            let doc = p.ledger.document();
+            let page = doc.page_order().first().copied();
+            let t = Instant::now();
+            let n = page.map(|pg| frame::parts(&FrameInput::of(doc, pg, &Book::of(doc))).len());
+            std::hint::black_box(n);
+            t.elapsed().as_secs_f64() * 1e3
+        })
+        .map_err(|e| e.to_string())
 }
 
 /// Measure the title block rows on a copy of `path`.
@@ -91,9 +93,12 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredTitle
         let mut s = Session::empty();
         let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
             .map_err(|e| e.to_string())?;
-        let first = project.read(&mut s, |p, _| p.ledger.document().page_order().first().copied())?.ok_or("the project has no page")?;
-        out.pages = project.read(&mut s, |p, _| p.ledger.document().page_order().len())?;
-        project.open_page(&mut s, first)?;
+        let first = project
+            .read(&mut s, |p, _| p.ledger.document().page_order().first().copied())
+            .map_err(|e| e.to_string())?
+            .ok_or("the project has no page")?;
+        out.pages = project.read(&mut s, |p, _| p.ledger.document().page_order().len()).map_err(|e| e.to_string())?;
+        project.open_page(&mut s, first).map_err(|e| e.to_string())?;
         let mut house = Vec::new();
         for _ in 0..runs.max(1) {
             house.push(frame_ms(&project, &mut s)?);
@@ -111,7 +116,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredTitle
         }
         out.own300_ms = median(&mut own);
         // Save with one page on screen: one frame worked out.
-        project.read(&mut s, |p, _| p.counts.frame_builds)?;
+        project.read(&mut s, |p, _| p.counts.frame_builds).map_err(|e| e.to_string())?;
         let mut save = Vec::new();
         let mut builds = Vec::new();
         for i in 0..runs.max(1) {
@@ -119,16 +124,16 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredTitle
             if let Some(BlockItem::Line { a, .. }) = l.items.first_mut() {
                 a.0 = (i % 5) as f64;
             }
-            let before = project.read(&mut s, |p, _| p.counts.frame_builds)?;
+            let before = project.read(&mut s, |p, _| p.counts.frame_builds).map_err(|e| e.to_string())?;
             let (ms, _) = exec(&mut s, "titleblock", json!({"id": id, "body": serde_json::to_value(&l).map_err(|e| e.to_string())?}))?;
             save.push(ms);
-            builds.push(project.read(&mut s, |p, _| p.counts.frame_builds)? - before);
+            builds.push(project.read(&mut s, |p, _| p.counts.frame_builds).map_err(|e| e.to_string())? - before);
         }
         out.save_ms = median(&mut save);
         out.save_builds = builds.iter().copied().max().unwrap_or(0);
-        let before = project.read(&mut s, |p, _| p.counts.frame_builds)?;
+        let before = project.read(&mut s, |p, _| p.counts.frame_builds).map_err(|e| e.to_string())?;
         exec(&mut s, "projectprops", json!({"props": {"bench_unread": "x"}}))?;
-        out.unread_builds = project.read(&mut s, |p, _| p.counts.frame_builds)? - before;
+        out.unread_builds = project.read(&mut s, |p, _| p.counts.frame_builds).map_err(|e| e.to_string())? - before;
         Ok::<(), String>(())
     })();
     remove(&copy);

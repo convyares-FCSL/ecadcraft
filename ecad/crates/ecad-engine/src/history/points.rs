@@ -2,6 +2,7 @@
 
 use super::replies::{ClosepointReply, PointinfoReply, RestoreReply, ShownPage, ShowpointReply};
 use super::*;
+use crate::ProjectError;
 use serde_json::Value;
 
 /// A point of the history as a command names it: a version, an issued revision or a step, on
@@ -49,13 +50,13 @@ pub(crate) fn restore_point(p: &Project, params: &Value) -> Result<Point, CmdErr
 /// A missing or unknown point, in words.
 pub(crate) fn point_at(p: &Project, q: &PointQuery) -> Result<Point, CmdError> {
     let branch = match &q.branch {
-        Some(b) => find_branch(p, b).map_err(CmdError::refused)?.0,
+        Some(b) => find_branch(p, b).map_err(CmdError::from)?.0,
         None => current(p),
     };
-    let head = if branch == current(p) { p.ledger.head() } else { find_branch(p, &branch.hex()).map_err(CmdError::refused)?.1.head.seq };
+    let head = if branch == current(p) { p.ledger.head() } else { find_branch(p, &branch.hex()).map_err(CmdError::from)?.1.head.seq };
     if let Some(name) = &q.version {
         let n = named_points(p, branch)
-            .map_err(CmdError::refused)?
+            .map_err(CmdError::from)?
             .into_iter()
             .find(|n| !n.is_revision() && n.name.eq_ignore_ascii_case(name.trim()))
             .ok_or_else(|| CmdError::refused(format!("There is no version \"{}\" on this branch's line.", name.trim())))?;
@@ -63,7 +64,7 @@ pub(crate) fn point_at(p: &Project, q: &PointQuery) -> Result<Point, CmdError> {
     }
     if let Some(rev) = &q.revision {
         let want = read_rev(p, rev).map_err(|e| CmdError::refused(e.to_string()))?;
-        let n = named_points(p, branch).map_err(CmdError::refused)?.into_iter().find(|n| n.point == PointName::Revision(want)).ok_or_else(|| {
+        let n = named_points(p, branch).map_err(CmdError::from)?.into_iter().find(|n| n.point == PointName::Revision(want)).ok_or_else(|| {
             CmdError::refused(format!("Rev {} has not been issued on this branch's line.", p.ledger.document().project().rev_scheme.show(want)))
         })?;
         return Ok(Point { branch: n.branch, seq: n.seq, title: n.name, kind: NodeKind::Revision });
@@ -86,10 +87,16 @@ pub(crate) fn point_at(p: &Project, q: &PointQuery) -> Result<Point, CmdError> {
 ///
 /// # Errors
 /// The file could not be read or replayed.
-pub fn state_at(p: &Project, pt: &Point) -> Result<Document, String> {
+pub fn state_at(p: &Project, pt: &Point) -> Result<Document, ProjectError> {
     match reads_saved(p, pt) {
-        true => p.storage.file.project().ok_or("this branch is not in a file")?.point_state(pt.branch, pt.seq).map_err(|e| e.to_string()),
-        false => p.ledger.state_at(pt.seq).map_err(|e| e.to_string()),
+        true => p
+            .storage
+            .file
+            .project()
+            .ok_or(ProjectError::refused("this branch is not in a file"))?
+            .point_state(pt.branch, pt.seq)
+            .map_err(ProjectError::from),
+        false => p.ledger.state_at(pt.seq).map_err(ProjectError::from),
     }
 }
 
@@ -131,11 +138,12 @@ pub(crate) fn issue_seq(p: &Project, branch: BranchId, at: u64, rev: Rev) -> Opt
 ///
 /// # Errors
 /// Not issued on this line, or the history could not be read.
-pub fn issued_state(p: &Project, rev: Rev) -> Result<(Named, u64, Document), String> {
+pub fn issued_state(p: &Project, rev: Rev) -> Result<(Named, u64, Document), ProjectError> {
     let n = named_points(p, current(p))?
         .into_iter()
         .find(|n| n.point == PointName::Revision(rev))
-        .ok_or_else(|| format!("Rev {} has not been issued on this branch's line.", p.ledger.document().project().rev_scheme.show(rev)))?;
+        .ok_or_else(|| format!("Rev {} has not been issued on this branch's line.", p.ledger.document().project().rev_scheme.show(rev)))
+        .map_err(ProjectError::refused)?;
     if let Some(seq) = issue_seq(p, n.branch, n.seq, rev) {
         let pt = Point { branch: n.branch, seq, title: n.name.clone(), kind: NodeKind::Revision };
         let doc = state_at(p, &pt)?;
@@ -163,7 +171,7 @@ pub(crate) fn reads_saved(p: &Project, pt: &Point) -> bool {
 
 /// Whether `pt` lies on the branch shown's line: its own steps, or its ancestry's at or before
 /// each fork (Restore only there).
-fn on_current_line(p: &Project, pt: &Point) -> Result<bool, String> {
+fn on_current_line(p: &Project, pt: &Point) -> Result<bool, ProjectError> {
     let line = lineage_of(p, current(p))?;
     for (i, (b, _)) in line.iter().enumerate() {
         if *b == pt.branch {
@@ -184,7 +192,7 @@ fn restores_key(key: &str) -> bool {
 
 /// The state Restore returns to: a saved point from the file (its nearest snapshot and at most
 /// the snapshot interval of steps), an unsaved one from the ledger.
-fn restore_target(p: &Project, pt: &Point) -> Result<Document, String> {
+fn restore_target(p: &Project, pt: &Point) -> Result<Document, ProjectError> {
     state_at(p, pt)
 }
 
@@ -194,9 +202,9 @@ fn restore_target(p: &Project, pt: &Point) -> Result<Document, String> {
 ///
 /// # Errors
 /// Not on the branch shown's line, or the history could not be read.
-pub(crate) fn plan_restore(p: &Project, pt: &Point) -> Result<RestorePlan, String> {
+pub(crate) fn plan_restore(p: &Project, pt: &Point) -> Result<RestorePlan, ProjectError> {
     if !on_current_line(p, pt)? {
-        return Err(format!("{} is on another branch: branch from here, or merge that branch.", pt.title));
+        return Err(ProjectError::refused(format!("{} is on another branch: branch from here, or merge that branch.", pt.title)));
     }
     let live = p.ledger.document();
     let then = restore_target(p, pt)?;
@@ -238,7 +246,7 @@ pub(crate) fn plan_restore(p: &Project, pt: &Point) -> Result<RestorePlan, Strin
 ///
 /// # Errors
 /// The history could not be read.
-pub fn point_info(p: &Project, pt: &Point) -> Result<PointinfoReply, String> {
+pub fn point_info(p: &Project, pt: &Point) -> Result<PointinfoReply, ProjectError> {
     let rows = branch_rows(p)?;
     let bname = rows.iter().find(|(id, _)| *id == pt.branch).map(|(_, b)| b.name.clone()).unwrap_or_else(|| "main".into());
     let first = match pt.kind {
@@ -351,7 +359,7 @@ impl Command for Pointinfo {
     fn run(q: PointQuery, s: &mut Session) -> Result<PointinfoReply, CmdError> {
         in_any_page(s, |p, _| {
             let pt = point_at(p, &q)?;
-            point_info(p, &pt).map_err(CmdError::refused)
+            point_info(p, &pt).map_err(CmdError::from)
         })
     }
 }
@@ -391,7 +399,7 @@ fn show_point(p: &mut Project, q: &PointQuery) -> Result<ShowpointReply, CmdErro
         }
         _ => pt.clone(),
     };
-    let then = state_at(p, &shown).map_err(CmdError::refused)?;
+    let then = state_at(p, &shown).map_err(CmdError::from)?;
     let book = ecad_model::document::book::Book::of(&then);
     let pages: Vec<ShownPage> = book
         .order
@@ -505,7 +513,7 @@ impl Command for Restore {
 /// `restore`'s work.
 fn restore(p: &mut Project, pg: &mut Pages<'_>, q: &PointQuery, preview: bool) -> Result<RestoreReply, CmdError> {
     let pt = point_at(p, q)?;
-    let plan = plan_restore(p, &pt).map_err(CmdError::refused)?;
+    let plan = plan_restore(p, &pt).map_err(CmdError::from)?;
     let quoted = match pt.kind {
         NodeKind::Version => pt.title.trim_start_matches("Version ").to_string(),
         _ => format!("\"{}\"", pt.title),

@@ -5,6 +5,7 @@
 //! symbol to that device (placing) or to make the device part of it (renaming), with "Choose
 //! another" as the other answer.
 
+use crate::ProjectError;
 use cadcraft_engine::doc::{Entity, EntityKind};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
@@ -414,7 +415,7 @@ impl Place {
                                 }
                                 read(s, |p, _| {
                                     ecad_electrical::devices::placing::join_labels(p.ledger.document(), c, self.symbol(), &Default::default())
-                                        .map_err(String::from)
+                                        .map_err(ProjectError::from)
                                 })
                                 .map_err(other)?;
                                 self.join = Some(c);
@@ -526,7 +527,7 @@ impl Place {
                 (Some(true), _) | (None, Input::Enter) => {
                     read(s, |p, _| {
                         ecad_electrical::devices::placing::join_labels(p.ledger.document(), c, self.symbol(), &Default::default())
-                            .map_err(String::from)
+                            .map_err(ProjectError::from)
                     })
                     .map_err(|e| {
                         self.stage = Stage::Tag;
@@ -561,8 +562,8 @@ impl Place {
                     Input::Enter => Some(self.default_rack(s)),
                     Input::Keyword(k) | Input::Text(k) if k.trim().eq_ignore_ascii_case("none") => Some(None),
                     Input::Keyword(k) | Input::Text(k) => {
-                        let r =
-                            read(s, |p, _| ecad_electrical::plc::rack::rack_named(p.ledger.document(), &k).map_err(String::from)).map_err(other)?;
+                        let r = read(s, |p, _| ecad_electrical::plc::rack::rack_named(p.ledger.document(), &k).map_err(ProjectError::from))
+                            .map_err(other)?;
                         Some(Some(r))
                     }
                     _ => None,
@@ -587,7 +588,7 @@ impl Place {
                 let rack = r.hex();
                 let slot = typed.as_deref().map(str::trim);
                 let at = read(s, |p, _| {
-                    ecad_electrical::plc::rack::place_target(p.ledger.document(), Some(Some(&rack)), slot, None).map_err(String::from)
+                    ecad_electrical::plc::rack::place_target(p.ledger.document(), Some(Some(&rack)), slot, None).map_err(ProjectError::from)
                 })
                 .map_err(other)?;
                 self.slot = at.map(|(_, n)| n);
@@ -717,9 +718,9 @@ const NOT_A_DEVICE: &str = "That is not a device.";
 const NOTHING_THERE: &str = "Nothing there. Click a device.";
 
 /// The device an object names: any item, tag text, terminal label or marker of a component.
-fn device_of(s: &Session, h: cadcraft_engine::doc::Handle) -> Result<DeviceId, String> {
+fn device_of(s: &Session, h: cadcraft_engine::doc::Handle) -> Result<DeviceId, ProjectError> {
     read(s, |p, page| {
-        let map = &p.pages.get(&page).ok_or(NOTHING_THERE)?.map;
+        let map = &p.pages.get(&page).ok_or(ProjectError::refused(NOTHING_THERE))?.map;
         let doc = p.ledger.document();
         let rep = match map.get(h) {
             Some(Mapped::Item(i)) => doc.representation_of_item(i).map(|(_, r)| r),
@@ -728,18 +729,18 @@ fn device_of(s: &Session, h: cadcraft_engine::doc::Handle) -> Result<DeviceId, S
         };
         match rep.map(|r| r.subject) {
             Some(Subject::Device(c)) => Ok(c),
-            _ => Err(NOT_A_DEVICE.into()),
+            _ => Err(ProjectError::refused(NOT_A_DEVICE)),
         }
     })
 }
 
-fn picked(s: &Session, i: &Input) -> Option<Result<DeviceId, String>> {
+fn picked(s: &Session, i: &Input) -> Option<Result<DeviceId, ProjectError>> {
     match i {
         Input::Point(p) => Some(match pick(s, *p) {
             Some(h) => device_of(s, h),
-            None => Err(NOTHING_THERE.into()),
+            None => Err(ProjectError::refused(NOTHING_THERE)),
         }),
-        Input::Pick(hs) => Some(hs.first().map_or_else(|| Err(NOTHING_THERE.into()), |h| device_of(s, *h))),
+        Input::Pick(hs) => Some(hs.first().map_or_else(|| Err(ProjectError::refused(NOTHING_THERE)), |h| device_of(s, *h))),
         _ => None,
     }
 }
@@ -832,7 +833,7 @@ impl Props {
                     Ok(Step::Continue)
                 }
                 Some(Err(m)) => {
-                    s.echo(m);
+                    s.echo(m.to_string());
                     Ok(Step::Continue)
                 }
                 None if i == Input::Enter => Ok(Step::Done),
@@ -973,7 +974,7 @@ impl Interactive for Delete {
                         Ok(Step::Continue)
                     }
                     Some(Err(m)) => {
-                        s.echo(m);
+                        s.echo(m.to_string());
                         Ok(Step::Continue)
                     }
                     None if i == Input::Enter => Ok(Step::Done),

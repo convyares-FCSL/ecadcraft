@@ -173,7 +173,7 @@ impl App {
                     self.panel.start_rename(page);
                 }
             }
-            Err(e) => self.cad.session.echo(e),
+            Err(e) => self.cad.session.echo(e.to_string()),
         }
     }
 

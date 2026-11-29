@@ -680,7 +680,7 @@ pub(crate) fn plan_box_with(
 /// # Errors
 /// Not a closed polyline, part of another object, or as [`plan_box_with`].
 pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: ItemId, values: &[(Aspect, &str)]) -> Result<Planned, CmdError> {
-    let it = doc.items().get(&item).ok_or(CmdError::refused("no such item"))?;
+    let it = doc.items().get(&item).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
     if let Some((_, r)) = doc.representation_of_item(item) {
         let who = match r.subject {
             Subject::Device(c) => crate::devices::tags::tag_words(doc, c),

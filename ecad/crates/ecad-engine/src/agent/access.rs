@@ -14,6 +14,7 @@
 //!
 //! Excluded: the listener, the gate and the banner (the desktop app), and anything stored in a project.
 
+use crate::ProjectError;
 use std::io::Read;
 use std::path::PathBuf;
 
@@ -178,15 +179,15 @@ pub fn load(settings: &Settings) -> Loaded {
 ///
 /// # Errors
 /// No settings folder, or the folder or file cannot be written; in words.
-pub fn store(settings: &Settings, p: &Preference) -> Result<(), String> {
-    let (Some(dir), Some(path)) = (settings.dir(), file(settings)) else { return Err("no settings folder".into()) };
+pub fn store(settings: &Settings, p: &Preference) -> Result<(), ProjectError> {
+    let (Some(dir), Some(path)) = (settings.dir(), file(settings)) else { return Err(ProjectError::refused("no settings folder")) };
     let text = format!("{}\n", json!({"format": FORMAT, "mode": p.mode.word(), "port": p.port}));
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir).map_err(|e| ProjectError::refused(e.to_string()))?;
     let tmp = dir.join(format!("{FILE_NAME}.{}.tmp", crate::session_seed()));
     let written = std::fs::write(&tmp, text.as_bytes()).and_then(|()| std::fs::rename(&tmp, &path));
     if let Err(e) = written {
         let _ = std::fs::remove_file(&tmp);
-        return Err(e.to_string());
+        return Err(ProjectError::refused(e.to_string()));
     }
     Ok(())
 }

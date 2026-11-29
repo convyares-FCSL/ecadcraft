@@ -118,8 +118,8 @@ fn unsupported_undo_options_are_reported_on_ecad_pages() {
 fn a_project_handle_only_works_with_its_own_session() {
     let (mut h, ..) = small_project(44);
     let mut other = cadcraft_engine::Session::empty();
-    assert_eq!(h.project.read(&mut other, |_, _| ()).err().as_deref(), Some(ecad_engine::NOT_ATTACHED));
-    assert_eq!(h.project.snapshot(&mut other, None).err().as_deref(), Some(ecad_engine::NOT_ATTACHED));
+    assert_eq!(h.project.read(&mut other, |_, _| ()).err(), Some(ecad_engine::ProjectError::NotAttached));
+    assert_eq!(h.project.snapshot(&mut other, None).err(), Some(ecad_engine::ProjectError::NotAttached));
     assert!(h.project.read(&mut h.s, |p, _| p.ledger.head()).is_ok());
 }
 

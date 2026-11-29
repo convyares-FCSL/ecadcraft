@@ -65,7 +65,8 @@ pub fn generate_rich(tier: Tier) -> Result<Generated, CorpusError> {
     crate::measure::add_coils(&mut g.ledger).map_err(CorpusError::Base)?;
     // A folder of its own: two projects generated in one process (tests) never share a file.
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let dir = scratch_dir(&format!("rich-{}-{}", tier.name, N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))).map_err(CorpusError::Project)?;
+    let dir = scratch_dir(&format!("rich-{}-{}", tier.name, N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
+        .map_err(|e| CorpusError::Project(e.to_string()))?;
     let path = dir.join("rich.ecad");
     let result = enrich(&g, &path);
     release_lock_file(&path);
@@ -95,10 +96,15 @@ fn enrich(g: &Generated, path: &std::path::Path) -> Result<ecad_model::Ledger, C
     crate::container::write(g, path).map_err(CorpusError::Base)?;
     let _ = ecad_engine::install();
     let mut s = Session::empty();
-    let (project, _) =
-        ProjectHandle::open_file_in(&mut s, path_text(path).map_err(CorpusError::Project)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
-            .map_err(|e| CorpusError::Project(e.to_string()))?;
-    let pages: Vec<PageId> = project.read(&mut s, |p, _| p.ledger.document().page_order().to_vec()).map_err(CorpusError::Project)?;
+    let (project, _) = ProjectHandle::open_file_in(
+        &mut s,
+        path_text(path).map_err(|e| CorpusError::Project(e.to_string()))?,
+        OPEN_SEED,
+        ecad_engine::cables::views::Settings::none(),
+    )
+    .map_err(|e| CorpusError::Project(e.to_string()))?;
+    let pages: Vec<PageId> =
+        project.read(&mut s, |p, _| p.ledger.document().page_order().to_vec()).map_err(|e| CorpusError::Project(e.to_string()))?;
     let page1 = *pages.first().ok_or(CorpusError::NoPages)?;
     run(&mut s, "openpage", json!({"page": page1.hex()}))?;
     // Terminal strips (with levels, accessories and jumper bars) and PLC racks go straight on the
@@ -112,7 +118,7 @@ fn enrich(g: &Generated, path: &std::path::Path) -> Result<ecad_model::Ledger, C
     ratings(&project, &mut s, &pages)?;
     run(&mut s, "openpage", json!({"page": page1.hex()}))?;
     run(&mut s, "qsave", json!({}))?;
-    project.read(&mut s, |p, _| p.ledger.clone()).map_err(CorpusError::Project)
+    project.read(&mut s, |p, _| p.ledger.clone()).map_err(|e| CorpusError::Project(e.to_string()))
 }
 
 /// A level strip (`LNPE`) on page 2 or 1: Place Terminals across new wires.
@@ -149,7 +155,7 @@ fn ratings(project: &ProjectHandle, s: &mut Session, pages: &[PageId]) -> Result
             let doc = p.ledger.document();
             (doc.wires().keys().copied().collect(), doc.cables().keys().copied().collect())
         })
-        .map_err(CorpusError::Project)?;
+        .map_err(|e| CorpusError::Project(e.to_string()))?;
     for chunk in cables.chunks(MANY) {
         let many: Vec<_> = chunk.iter().map(|k| json!({"cable": k.hex(), "manual": "16 A", "ambient": "40"})).collect();
         run(s, "rating", json!({"many": many}))?;

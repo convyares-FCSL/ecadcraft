@@ -13,6 +13,7 @@
 //! commit: nothing. A full build only on first show or another project. Used by is asked for the
 //! selected row once per change count, never per frame.
 
+use crate::AppError;
 use std::collections::BTreeMap;
 
 use ecad_electrical::commands::input::Said;
@@ -294,7 +295,7 @@ pub fn consequence(cat: &Catalogue, d: &Detail, field: &str, from: &str, to: &st
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum DetailAction {
     /// Run this command line, or say why it could not be written.
-    Run(Result<String, String>),
+    Run(Result<String, AppError>),
 }
 
 /// The detail's typing state.
@@ -313,7 +314,7 @@ pub struct DetailState {
 
 /// `C`'s line for `params`, as a detail action (a call that cannot be written says why).
 fn run<C: ecad_electrical::commands::request::Request>(params: &C::Params) -> DetailAction {
-    DetailAction::Run(ecad_engine::commands::line::<C>(params).map_err(|e| e.to_string()))
+    DetailAction::Run(ecad_engine::commands::line::<C>(params).map_err(AppError::from))
 }
 
 /// A `setstyle` naming the detail's style in its catalogue.

@@ -307,36 +307,59 @@ pub(crate) fn file_key(id: &str, key: &str) -> String {
     )
 }
 
+/// Why the agent may not run a command, in the words [`check`]'s callers show.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    /// Parameter `key` of `command` names a file.
+    #[error("{}", file_key(.command, .key))]
+    FileKey { command: String, key: String },
+    /// The command is never offered to agents.
+    #[error("{}", never(.0))]
+    Never(String),
+    /// The command is not among those offered to agents.
+    #[error("{}", not_offered(.0))]
+    NotOffered(String),
+    /// The command edits and writes are off.
+    #[error("{WRITES_OFF}")]
+    WritesOff,
+    /// The project opened read-only, for this reason.
+    #[error("{}", project_read_only(.0))]
+    ReadOnly(String),
+    /// The call would record more than one step.
+    #[error("{}", one_step(.0))]
+    OneStep(String),
+}
+
 /// Whether the agent may run command `id` (its canonical id) with `params`. `writes` says whether
 /// writes are on; `read_only` is why the project cannot be written, if it cannot.
 ///
 /// # Errors
-/// The refusal, in words, when the command must not run.
-pub fn check(id: &str, params: &Value, writes: bool, read_only: Option<&str>) -> Result<(), String> {
+/// The [`Refusal`] when the command must not run.
+pub fn check(id: &str, params: &Value, writes: bool, read_only: Option<&str>) -> Result<(), Refusal> {
     if let Some(o) = params.as_object()
         && !PATH_IS_NOT_A_FILE.contains(&id)
         && let Some(k) = FILE_KEYS.iter().find(|k| o.get(**k).is_some_and(|v| !v.is_null()))
     {
-        return Err(file_key(id, k));
+        return Err(Refusal::FileKey { command: id.into(), key: (*k).into() });
     }
     if let Some(k) = crate::commands::declared_file_keys(id).find(|k| params.get(*k).is_some_and(|v| !v.is_null())) {
-        return Err(file_key(id, k));
+        return Err(Refusal::FileKey { command: id.into(), key: k.into() });
     }
     if NEVER_COMMANDS.contains(&id) {
-        return Err(never(id));
+        return Err(Refusal::Never(id.into()));
     }
-    let Some(offer) = offered(id) else { return Err(not_offered(id)) };
+    let Some(offer) = offered(id) else { return Err(Refusal::NotOffered(id.into())) };
     if offer == Offered::Read || reads_only(id, params) {
         return Ok(());
     }
     if !writes {
-        return Err(WRITES_OFF.into());
+        return Err(Refusal::WritesOff);
     }
     if let Some(why) = read_only {
-        return Err(project_read_only(why));
+        return Err(Refusal::ReadOnly(why.into()));
     }
     if several_steps(id, params) {
-        return Err(one_step(id));
+        return Err(Refusal::OneStep(id.into()));
     }
     Ok(())
 }
@@ -355,7 +378,7 @@ mod tests {
             assert!(check(id, &json!({}), false, Some("locked")).is_ok(), "{id} reads a read-only project");
         }
         for id in ["cablereference", "cablecontinue", "cablecore", "cablefan", "renamepage", "movepage"] {
-            assert_eq!(check(id, &none, false, None), Err(WRITES_OFF.into()), "{id} writes");
+            assert_eq!(check(id, &none, false, None), Err(Refusal::WritesOff), "{id} writes");
         }
         for (id, p) in [
             ("undo", json!({"count": 3})),
@@ -365,41 +388,41 @@ mod tests {
             ("mredo", json!({"count": 5})),
             ("mredo", json!({"all": true})),
         ] {
-            assert_eq!(check(id, &p, true, None), Err(one_step(id)), "{id} {p}");
+            assert_eq!(check(id, &p, true, None), Err(Refusal::OneStep(id.into())), "{id} {p}");
         }
         for (id, p) in [("undo", json!({"count": 1})), ("redo", json!({})), ("u", json!({})), ("mredo", json!({"all": false}))] {
             assert!(check(id, &p, true, None).is_ok(), "{id} {p}");
         }
         assert!(check("audit", &none, true, None).is_err());
-        assert_eq!(check("setvar", &json!({"name": "osmode", "value": 1}), true, None), Err(never("setvar")));
+        assert_eq!(check("setvar", &json!({"name": "osmode", "value": 1}), true, None), Err(Refusal::Never("setvar".into())));
         for id in ["lisp", "appload", "blocklibraries", "insert", "hatch"] {
-            assert_eq!(check(id, &none, true, None), Err(never(id)), "{id}");
+            assert_eq!(check(id, &none, true, None), Err(Refusal::Never(id.into())), "{id}");
         }
         // Commands nobody offered are refused in every mode, as are names that are no command.
         for id in ["3dorbit", "layer", "pastetable", "nosuch"] {
-            assert_eq!(check(id, &none, true, None), Err(not_offered(id)), "{id}");
-            assert_eq!(check(id, &none, false, None), Err(not_offered(id)), "{id}");
+            assert_eq!(check(id, &none, true, None), Err(Refusal::NotOffered(id.into())), "{id}");
+            assert_eq!(check(id, &none, false, None), Err(Refusal::NotOffered(id.into())), "{id}");
         }
         assert!(check("entities", &none, false, Some("locked")).is_ok());
-        assert_eq!(check("line", &none, false, None), Err(WRITES_OFF.into()));
+        assert_eq!(check("line", &none, false, None), Err(Refusal::WritesOff));
         assert!(check("wire", &none, false, None).is_err());
         assert!(check("wire", &none, true, None).is_ok());
         assert!(check("wire", &none, true, Some("locked")).is_err());
         assert!(check("saveas", &none, true, None).is_err());
-        assert_eq!(check("agentaccess", &json!({"mode": "write"}), true, None), Err(AGENT_ACCESS.into()));
+        assert_eq!(check("agentaccess", &json!({"mode": "write"}), true, None), Err(Refusal::Never("agentaccess".into())));
         assert!(check("line", &json!({"path": "x.dxf"}), true, None).is_err());
         assert_eq!(check("newfolder", &json!({"folder": "A"}), true, None), Ok(()));
         assert!(check("entities", &json!({"path": null}), false, None).is_ok());
         // The check reads; `release` issues only without `rev`; no folder of its own.
         assert!(check("prerelease", &none, false, Some("locked")).is_ok());
         assert!(check("release", &json!({"rev": "A"}), false, Some("locked")).is_ok());
-        assert_eq!(check("release", &none, false, None), Err(WRITES_OFF.into()));
-        assert_eq!(check("release", &json!({"rev": null}), false, None), Err(WRITES_OFF.into()));
-        assert_eq!(check("release", &json!({"rev": "A", "existing": "replace"}), false, None), Err(WRITES_OFF.into()));
+        assert_eq!(check("release", &none, false, None), Err(Refusal::WritesOff));
+        assert_eq!(check("release", &json!({"rev": null}), false, None), Err(Refusal::WritesOff));
+        assert_eq!(check("release", &json!({"rev": "A", "existing": "replace"}), false, None), Err(Refusal::WritesOff));
         assert!(check("release", &json!({"rev": "A", "existing": "keep-both"}), false, None).is_ok());
         assert!(check("release", &json!({"rev": "A", "existing": "replace"}), true, None).is_ok());
         assert!(check("release", &none, true, None).is_ok());
-        assert_eq!(check("release", &json!({"folder": "x"}), true, None), Err(file_key("release", "folder")));
+        assert_eq!(check("release", &json!({"folder": "x"}), true, None), Err(Refusal::FileKey { command: "release".into(), key: "folder".into() }));
     }
 
     /// Every command the read lists name is offered, and every special form belongs to one of

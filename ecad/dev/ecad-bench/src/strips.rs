@@ -133,104 +133,114 @@ fn work(p: &ProjectHandle, s: &mut Session) -> usize {
 /// Add the strips, bridges and cables to the open project (one transaction per strip, straight
 /// on the ledger: no page is open on those objects yet).
 pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), String> {
-    project.configure(s, |p| -> Result<(), String> {
-        let pages: Vec<PageId> = p.ledger.document().page_order().iter().take(STRIPS).copied().collect();
-        let style = ecad_model::Style {
-            layer: p.default_layer,
-            color: ecad_model::Color::ByLayer,
-            linetype: ecad_model::text!(ecad_model::LinetypeName, "ByLayer"),
-            lineweight: -1,
-        };
-        // The lines: one loose route each (no wire until both ends land on connection points).
-        let mut ops = Vec::new();
-        for page in &pages {
-            for i in 0..TERMINAL_BLOCKS {
-                let x = X0 + PITCH * i as f64;
-                let (_, _, add) = ecad_electrical::wires::routes::add_route(
-                    &mut p.ids,
+    project
+        .configure(s, |p| -> Result<(), String> {
+            let pages: Vec<PageId> = p.ledger.document().page_order().iter().take(STRIPS).copied().collect();
+            let style = ecad_model::Style {
+                layer: p.default_layer,
+                color: ecad_model::Color::ByLayer,
+                linetype: ecad_model::text!(ecad_model::LinetypeName, "ByLayer"),
+                lineweight: -1,
+            };
+            // The lines: one loose route each (no wire until both ends land on connection points).
+            let mut ops = Vec::new();
+            for page in &pages {
+                for i in 0..TERMINAL_BLOCKS {
+                    let x = X0 + PITCH * i as f64;
+                    let (_, _, add) = ecad_electrical::wires::routes::add_route(
+                        &mut p.ids,
+                        *page,
+                        style.clone(),
+                        vec![Pt::new(x, 200.0), Pt::new(x, 0.0)],
+                        [RouteEnd::Free, RouteEnd::Free],
+                    );
+                    ops.extend(add);
+                }
+            }
+            p.ledger.commit(Author::User, "bench wires", ops).map_err(|e| e.to_string())?;
+            // A strip on each page, with bridges and cables (tags -W90001…, clear of the generator's).
+            let mut serial = 0usize;
+            let mut made: Vec<DeviceId> = Vec::new();
+            for page in &pages {
+                let f = ecad_engine::terminal_strips::commands::plan_fence_in(
+                    p,
                     *page,
                     style.clone(),
-                    vec![Pt::new(x, 200.0), Pt::new(x, 0.0)],
-                    [RouteEnd::Free, RouteEnd::Free],
-                );
-                ops.extend(add);
-            }
-        }
-        p.ledger.commit(Author::User, "bench wires", ops).map_err(|e| e.to_string())?;
-        // A strip on each page, with bridges and cables (tags -W90001…, clear of the generator's).
-        let mut serial = 0usize;
-        let mut made: Vec<DeviceId> = Vec::new();
-        for page in &pages {
-            let f = ecad_engine::terminal_strips::commands::plan_fence_in(
-                p,
-                *page,
-                style.clone(),
-                None,
-                false,
-                Pt::new(X0 - 5.0, 100.0),
-                Pt::new(X0 + PITCH * TERMINAL_BLOCKS as f64, 100.0),
-            )
-            .map_err(String::from)?;
-            made.push(f.strip);
-            let mut ops = f.ops;
-            for pair in f.placed.chunks(5) {
-                let (Some(a), Some(b)) = (pair.first(), pair.get(1)) else { continue };
-                let ia = f.placed.iter().position(|x| x.0 == a.0).unwrap_or(0) as f64;
-                let (xa, xb) = (X0 + PITCH * ia, X0 + PITCH * (ia + 1.0));
-                let route = ecad_electrical::terminal_strips::commands::terminal_strips::staple(Pt::new(xa, 100.0), Pt::new(xb, 100.0));
-                // A route from terminal to terminal: the commit's rewrite makes its wire.
-                let (_, _, add) =
-                    ecad_electrical::wires::routes::add_route(&mut p.ids, *page, style.clone(), route, [RouteEnd::Point(a.0), RouteEnd::Point(b.0)]);
-                ops.extend(add);
-            }
-            // Half the outside halves (the second halves) as two-core cables.
-            // Each a loose line (landed on its terminal, the other end free): the core sits on it.
-            let halves: Vec<(RouteId, ConnectionPointId)> = f.placed.iter().take(TERMINAL_BLOCKS / 2).map(|x| (x.3, x.0)).collect();
-            for two in halves.chunks(2) {
-                let k: CableId = p.ids.fresh();
-                let mut cable = ecad_model::Cable::default();
-                cable.properties.insert("type".into(), "YSLY-JZ 7G1.5".into());
-                serial += 1;
-                cable.tag = ecad_model::naming::tag::TagSlot::of_text(Some(&format!("-W9{serial:04}")), Default::default());
-                cable.cores = two
-                    .iter()
-                    .map(|(route, landed)| Core { position: CorePosition::Route { route: *route, landed: Some(*landed) }, ..Core::unplaced(None) })
-                    .collect();
-                ops.push(Op::CreateCable { id: k, cable });
-            }
-            p.ledger.commit(Author::User, "bench strip", ops).map_err(|e| e.to_string())?;
-        }
-        // Accessories, parts and links, one transaction.
-        let mut ops = Vec::new();
-        let doc = p.ledger.document();
-        let set = |ops: &mut Vec<Op>, object: ObjectRef, key: String, value: String| {
-            ops.push(Op::SetProperty { object, key, before: None, after: Some(value) });
-        };
-        for item in ecad_electrical::terminal_strips::accessories::PART_ITEMS {
-            if !doc.display().contains_key(&format!("strip_{item}_part_number")) {
-                set(&mut ops, ObjectRef::Project, format!("strip_{item}_part_number"), format!("{}-1", item.to_ascii_uppercase()));
-            }
-        }
-        set(&mut ops, ObjectRef::Project, "strip_marker_per_card".into(), "10".into());
-        for (i, c) in made.iter().enumerate() {
-            let o = ObjectRef::Device(*c);
-            set(&mut ops, o, "acc.start".into(), "end_stop".into());
-            set(&mut ops, o, "acc.end".into(), "end_plate,end_stop".into());
-            if i < 50 {
-                for n in (5..=TERMINAL_BLOCKS).step_by(5) {
-                    set(&mut ops, o, format!("acc.after.{n}"), "partition".into());
+                    None,
+                    false,
+                    Pt::new(X0 - 5.0, 100.0),
+                    Pt::new(X0 + PITCH * TERMINAL_BLOCKS as f64, 100.0),
+                )
+                .map_err(String::from)?;
+                made.push(f.strip);
+                let mut ops = f.ops;
+                for pair in f.placed.chunks(5) {
+                    let (Some(a), Some(b)) = (pair.first(), pair.get(1)) else { continue };
+                    let ia = f.placed.iter().position(|x| x.0 == a.0).unwrap_or(0) as f64;
+                    let (xa, xb) = (X0 + PITCH * ia, X0 + PITCH * (ia + 1.0));
+                    let route = ecad_electrical::terminal_strips::commands::terminal_strips::staple(Pt::new(xa, 100.0), Pt::new(xb, 100.0));
+                    // A route from terminal to terminal: the commit's rewrite makes its wire.
+                    let (_, _, add) = ecad_electrical::wires::routes::add_route(
+                        &mut p.ids,
+                        *page,
+                        style.clone(),
+                        route,
+                        [RouteEnd::Point(a.0), RouteEnd::Point(b.0)],
+                    );
+                    ops.extend(add);
                 }
-            } else if i < 100 {
-                for n in 1..=TERMINAL_BLOCKS {
-                    set(&mut ops, o, format!("acc.on.{n}"), "marker".into());
+                // Half the outside halves (the second halves) as two-core cables.
+                // Each a loose line (landed on its terminal, the other end free): the core sits on it.
+                let halves: Vec<(RouteId, ConnectionPointId)> = f.placed.iter().take(TERMINAL_BLOCKS / 2).map(|x| (x.3, x.0)).collect();
+                for two in halves.chunks(2) {
+                    let k: CableId = p.ids.fresh();
+                    let mut cable = ecad_model::Cable::default();
+                    cable.properties.insert("type".into(), "YSLY-JZ 7G1.5".into());
+                    serial += 1;
+                    cable.tag = ecad_model::naming::tag::TagSlot::of_text(Some(&format!("-W9{serial:04}")), Default::default());
+                    cable.cores = two
+                        .iter()
+                        .map(|(route, landed)| Core {
+                            position: CorePosition::Route { route: *route, landed: Some(*landed) },
+                            ..Core::unplaced(None)
+                        })
+                        .collect();
+                    ops.push(Op::CreateCable { id: k, cable });
+                }
+                p.ledger.commit(Author::User, "bench strip", ops).map_err(|e| e.to_string())?;
+            }
+            // Accessories, parts and links, one transaction.
+            let mut ops = Vec::new();
+            let doc = p.ledger.document();
+            let set = |ops: &mut Vec<Op>, object: ObjectRef, key: String, value: String| {
+                ops.push(Op::SetProperty { object, key, before: None, after: Some(value) });
+            };
+            for item in ecad_electrical::terminal_strips::accessories::PART_ITEMS {
+                if !doc.display().contains_key(&format!("strip_{item}_part_number")) {
+                    set(&mut ops, ObjectRef::Project, format!("strip_{item}_part_number"), format!("{}-1", item.to_ascii_uppercase()));
                 }
             }
-            set(&mut ops, o, "jumper_bar.1".into(), "1-4".into());
-            set(&mut ops, o, "jumper_bar.2".into(), "7, 9, 11".into());
-        }
-        p.ledger.commit(Author::User, "bench accessories", ops).map_err(|e| e.to_string())?;
-        Ok(())
-    })??;
+            set(&mut ops, ObjectRef::Project, "strip_marker_per_card".into(), "10".into());
+            for (i, c) in made.iter().enumerate() {
+                let o = ObjectRef::Device(*c);
+                set(&mut ops, o, "acc.start".into(), "end_stop".into());
+                set(&mut ops, o, "acc.end".into(), "end_plate,end_stop".into());
+                if i < 50 {
+                    for n in (5..=TERMINAL_BLOCKS).step_by(5) {
+                        set(&mut ops, o, format!("acc.after.{n}"), "partition".into());
+                    }
+                } else if i < 100 {
+                    for n in 1..=TERMINAL_BLOCKS {
+                        set(&mut ops, o, format!("acc.on.{n}"), "marker".into());
+                    }
+                }
+                set(&mut ops, o, "jumper_bar.1".into(), "1-4".into());
+                set(&mut ops, o, "jumper_bar.2".into(), "7, 9, 11".into());
+            }
+            p.ledger.commit(Author::User, "bench accessories", ops).map_err(|e| e.to_string())?;
+            Ok(())
+        })
+        .map_err(|e| e.to_string())??;
     run(s, "qsave", json!({}))?;
     Ok(())
 }
@@ -262,34 +272,40 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let mut spbuild = Vec::new();
         for _ in 0..runs {
             let sp = &mut spbuild;
-            build.push(project.configure(&mut s, |p| {
-                p.reports();
-                let doc = p.ledger.document();
-                let Some(o) = p.kept_reports() else { return 0.0 };
-                let t = Instant::now();
-                let cx = ecad_electrical::reports::PageCx::of(doc);
-                let built = ecad_electrical::terminal_strips::strip_model::Strips::build(doc, o, &cx);
-                // The graphic pages' kept data, built with the strips.
-                let t2 = Instant::now();
-                std::hint::black_box(ecad_electrical::terminal_strips::pages::StripPages::build(doc, &built));
-                sp.push(ms(t2));
-                for k in doc.cables().keys() {
-                    std::hint::black_box(ecad_electrical::terminal_strips::cores::cable_cores(doc, *k));
-                }
-                std::hint::black_box(&built);
-                ms(t)
-            })?);
+            build.push(
+                project
+                    .configure(&mut s, |p| {
+                        p.reports();
+                        let doc = p.ledger.document();
+                        let Some(o) = p.kept_reports() else { return 0.0 };
+                        let t = Instant::now();
+                        let cx = ecad_electrical::reports::PageCx::of(doc);
+                        let built = ecad_electrical::terminal_strips::strip_model::Strips::build(doc, o, &cx);
+                        // The graphic pages' kept data, built with the strips.
+                        let t2 = Instant::now();
+                        std::hint::black_box(ecad_electrical::terminal_strips::pages::StripPages::build(doc, &built));
+                        sp.push(ms(t2));
+                        for k in doc.cables().keys() {
+                            std::hint::black_box(ecad_electrical::terminal_strips::cores::cable_cores(doc, *k));
+                        }
+                        std::hint::black_box(&built);
+                        ms(t)
+                    })
+                    .map_err(|e| e.to_string())?,
+            );
         }
         out.stripbuild_ms = median(&mut build);
         out.spbuild_ms = median(&mut spbuild);
-        let (page1, first_strip, strips, connection_points, cables) = project.read(&mut s, |p, _| {
-            let doc = p.ledger.document();
-            let o = p.kept_reports();
-            let strips = o.map_or(0, |o| o.strips.len());
-            let connection_points = o.map_or(0, |o| o.strips.strips.values().map(|x| x.drawn).sum());
-            let first = o.and_then(|o| o.strips.sorted().first().map(|x| x.component));
-            (doc.page_order().first().copied(), first, strips, connection_points, doc.cables().len())
-        })?;
+        let (page1, first_strip, strips, connection_points, cables) = project
+            .read(&mut s, |p, _| {
+                let doc = p.ledger.document();
+                let o = p.kept_reports();
+                let strips = o.map_or(0, |o| o.strips.len());
+                let connection_points = o.map_or(0, |o| o.strips.strips.values().map(|x| x.drawn).sum());
+                let first = o.and_then(|o| o.strips.sorted().first().map(|x| x.component));
+                (doc.page_order().first().copied(), first, strips, connection_points, doc.cables().len())
+            })
+            .map_err(|e| e.to_string())?;
         (out.strips, out.connection_points, out.cables) = (strips, connection_points, cables);
         let page1: PageId = page1.ok_or("the project has no pages")?;
         let strip: DeviceId = first_strip.ok_or("no strip was added")?;
@@ -328,17 +344,19 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         }
         out.stripupd_ms = median(&mut upd);
         // The baseline: the same wire onto a device's connection point on page 1 (no strip).
-        let point = project.read(&mut s, |p, _| {
-            let doc = p.ledger.document();
-            doc.representations_on(page1).find_map(|(_, r)| {
-                let Subject::Device(c) = r.subject else { return None };
-                if ecad_electrical::terminal_strips::strip_of(doc, c).is_some() || !ecad_electrical::locations::is_device(doc, c) {
-                    return None;
-                }
-                let t = doc.connection_points_of(c).map(|(t, _)| t).next()?;
-                ecad_model::connectivity::derive::connection_point_position(doc, page1, t)
+        let point = project
+            .read(&mut s, |p, _| {
+                let doc = p.ledger.document();
+                doc.representations_on(page1).find_map(|(_, r)| {
+                    let Subject::Device(c) = r.subject else { return None };
+                    if ecad_electrical::terminal_strips::strip_of(doc, c).is_some() || !ecad_electrical::locations::is_device(doc, c) {
+                        return None;
+                    }
+                    let t = doc.connection_points_of(c).map(|(t, _)| t).next()?;
+                    ecad_model::connectivity::derive::connection_point_position(doc, page1, t)
+                })
             })
-        })?;
+            .map_err(|e| e.to_string())?;
         if let Some(at) = point {
             let mut base = Vec::new();
             for _ in 0..runs {
@@ -384,11 +402,15 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         out.accproj_ms = median(&mut proj);
         let mut lp = Vec::new();
         for _ in 0..runs {
-            lp.push(project.read(&mut s, |p, _| {
-                let t = Instant::now();
-                std::hint::black_box(ecad_electrical::terminal_strips::jumper_bars::parts_on_page(p.ledger.document(), page1));
-                ms(t)
-            })?);
+            lp.push(
+                project
+                    .read(&mut s, |p, _| {
+                        let t = Instant::now();
+                        std::hint::black_box(ecad_electrical::terminal_strips::jumper_bars::parts_on_page(p.ledger.document(), page1));
+                        ms(t)
+                    })
+                    .map_err(|e| e.to_string())?,
+            );
         }
         out.linkpage_ms = median(&mut lp);
         // Multi-level terminal blocks.
@@ -446,7 +468,8 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                     let first = *r.points.first()?;
                     (r.page == page1 && first.near(Pt::new(X0, 200.0), 1e-6) && r.ends[0] == RouteEnd::Free).then_some(*id)
                 })
-            })?
+            })
+            .map_err(|e| e.to_string())?
             .ok_or("no wire end at the lamp")?;
         run(&mut s, "connect", json!({"route": top.hex(), "end": "A", "connection_point": x2.hex()}))?;
         run(&mut s, "setprop", json!({"component": lamp_c.hex(), "key": "location", "value": "+FIELD"}))?;
@@ -464,14 +487,18 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let plan_page: PageId = hex(&plan, "page")?;
         let mut tplan = Vec::new();
         for _ in 0..runs {
-            tplan.push(project.configure(&mut s, |p| {
-                p.reports();
-                let doc = p.ledger.document();
-                let t = Instant::now();
-                let (input, total) = ecad_engine::pages::generated::input_of(doc, plan_page, p.kept_reports());
-                std::hint::black_box(ecad_engine::pages::generated::page_parts(doc, plan_page, &input, p.kept_reports(), total));
-                ms(t)
-            })?);
+            tplan.push(
+                project
+                    .configure(&mut s, |p| {
+                        p.reports();
+                        let doc = p.ledger.document();
+                        let t = Instant::now();
+                        let (input, total) = ecad_engine::pages::generated::input_of(doc, plan_page, p.kept_reports());
+                        std::hint::black_box(ecad_engine::pages::generated::page_parts(doc, plan_page, &input, p.kept_reports(), total));
+                        ms(t)
+                    })
+                    .map_err(|e| e.to_string())?,
+            );
         }
         out.tplan_ms = median(&mut tplan);
         // A graphic page of the same strip.
@@ -479,26 +506,32 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let sp_page: PageId = hex(&sp, "page")?;
         let mut spage = Vec::new();
         for _ in 0..runs {
-            spage.push(project.configure(&mut s, |p| {
-                p.reports();
-                let doc = p.ledger.document();
-                let t = Instant::now();
-                let (input, total) = ecad_engine::pages::generated::input_of(doc, sp_page, p.kept_reports());
-                std::hint::black_box(ecad_engine::pages::generated::page_parts(doc, sp_page, &input, p.kept_reports(), total));
-                ms(t)
-            })?);
+            spage.push(
+                project
+                    .configure(&mut s, |p| {
+                        p.reports();
+                        let doc = p.ledger.document();
+                        let t = Instant::now();
+                        let (input, total) = ecad_engine::pages::generated::input_of(doc, sp_page, p.kept_reports());
+                        std::hint::black_box(ecad_engine::pages::generated::page_parts(doc, sp_page, &input, p.kept_reports(), total));
+                        ms(t)
+                    })
+                    .map_err(|e| e.to_string())?,
+            );
         }
         out.spage_ms = median(&mut spage);
         // A wire of this strip and one of another strip; a cable of this strip.
-        let (mine, other, cable) = project.read(&mut s, |p, _| {
-            let doc = p.ledger.document();
-            let wire_of = |c: DeviceId| doc.connection_points_of(c).find_map(|(t, _)| doc.ends_at(t).into_iter().next().map(|(w, _)| w));
-            let other = p.kept_reports().and_then(|o| o.strips.strips.keys().copied().find(|c| *c != strip && *c != lv));
-            let cable = wire_of(strip).and_then(|_| {
-                doc.connection_points_of(strip).flat_map(|(t, _)| doc.ends_at(t)).find_map(|(w, _)| doc.cables_of(w).into_iter().next())
-            });
-            (wire_of(strip), other.and_then(wire_of), cable)
-        })?;
+        let (mine, other, cable) = project
+            .read(&mut s, |p, _| {
+                let doc = p.ledger.document();
+                let wire_of = |c: DeviceId| doc.connection_points_of(c).find_map(|(t, _)| doc.ends_at(t).into_iter().next().map(|(w, _)| w));
+                let other = p.kept_reports().and_then(|o| o.strips.strips.keys().copied().find(|c| *c != strip && *c != lv));
+                let cable = wire_of(strip).and_then(|_| {
+                    doc.connection_points_of(strip).flat_map(|(t, _)| doc.ends_at(t)).find_map(|(w, _)| doc.cables_of(w).into_iter().next())
+                });
+                (wire_of(strip), other.and_then(wire_of), cable)
+            })
+            .map_err(|e| e.to_string())?;
         run(&mut s, "openpage", json!({"page": sp_page.hex()}))?;
         let projections = |s: &mut Session| project.read(s, |p, _| p.counts.projections).unwrap_or(0);
         if let Some(w) = mine {

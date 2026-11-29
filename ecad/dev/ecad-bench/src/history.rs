@@ -106,7 +106,10 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
     let mut branches = 0;
     for _ in 0..runs {
         let t = Instant::now();
-        let (l, g) = p.read(&mut s, |p, _| history::graph(p, ecad_file::history::Show::default()).map(|g| (ecad_file::history::layout(&g), g)))??;
+        let (l, g) = p
+            .read(&mut s, |p, _| history::graph(p, ecad_file::history::Show::default()).map(|g| (ecad_file::history::layout(&g), g)))
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
         show.push(ms(t));
         nodes = g.nodes.len();
         branches = g.branches.len();
@@ -119,7 +122,8 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
         toggle(&mut s, n)?;
         let t = Instant::now();
         run(&mut s, "version", json!({"name": format!("Bench upd {i}")}))?;
-        let g = p.read(&mut s, |p, _| history::graph(p, ecad_file::history::Show::default()))??;
+        let g =
+            p.read(&mut s, |p, _| history::graph(p, ecad_file::history::Show::default())).map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
         upd.push(ms(t));
         std::hint::black_box(g);
     }
@@ -140,7 +144,7 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
         run(&mut s, "closepoint", json!({}))?;
     }
     // A step up to 1 999 past the nearest snapshot before it.
-    let head = p.read(&mut s, |p, _| p.ledger.head())?;
+    let head = p.read(&mut s, |p, _| p.ledger.head()).map_err(|e| e.to_string())?;
     let step = head.saturating_sub(1).max(1);
     let mut stepped = Vec::with_capacity(runs);
     for _ in 0..runs {
@@ -176,7 +180,8 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
     }
     // Merge: `runs` branches from Now, each changing 20 devices' descriptions; then main 2 000
     // steps ahead, one of the 20 changed there too.
-    let devices: Vec<String> = p.read(&mut s, |p, _| p.ledger.document().devices().keys().take(21).map(|c| c.hex()).collect())?;
+    let devices: Vec<String> =
+        p.read(&mut s, |p, _| p.ledger.document().devices().keys().take(21).map(|c| c.hex()).collect()).map_err(|e| e.to_string())?;
     if devices.len() < 21 {
         return Err("the bench project has fewer than 21 devices".into());
     }

@@ -394,7 +394,7 @@ fn make_symbol_on_a_wire_refuses_naming_it() {
     hs.push(handle);
     h.state_mut().cad.session.set_selection(hs);
     let e = h.state_mut().make_symbol(None).unwrap_err();
-    assert_eq!(e, "Wire 24V-05 is not plain geometry; Make symbol takes lines, arcs and text.");
+    assert_eq!(e.to_string(), "Wire 24V-05 is not plain geometry; Make symbol takes lines, arcs and text.");
     assert!(h.state().library.builder.is_none());
 }
 
