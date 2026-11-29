@@ -19,6 +19,9 @@ use ecad_engine::pages::preview::{PREVIEW_SPAN_MM, PreviewView, preview_drawing,
 use ecad_model::{PageId, Pt};
 use eframe::egui::{self, Rect, RichText, Sense, Stroke, pos2, vec2};
 
+/// The smallest the preview window can be made.
+const MIN_SIZE: egui::Vec2 = egui::vec2(240.0, 160.0);
+
 /// The preview window's egui id (and element name).
 pub(crate) const WINDOW_ID: &str = "ecad.preview";
 /// Accessible label of Open page.
@@ -223,8 +226,8 @@ impl Preview {
             .resizable(true)
             .collapsible(false)
             .default_size(vec2(DEFAULT_SIZE[0], DEFAULT_SIZE[1] + 22.0))
-            .min_size(vec2(240.0, 160.0))
-            .frame(egui::Frame::NONE.fill(col(s.panel)).stroke(Stroke::new(1.0, col(s.line))).corner_radius(0.0));
+            .min_size(MIN_SIZE)
+            .frame(egui::Frame::NONE.fill(col(s.panel)).stroke(Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, col(s.line))).corner_radius(0.0));
         if let Some(at) = self.open_at.take() {
             window = window.current_pos(at);
         }
@@ -234,7 +237,7 @@ impl Preview {
             // Title bar: lock, PREVIEW, the page, read-only, Open page, close.
             ui.horizontal(|ui| {
                 ui.set_height(22.0);
-                let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(ecad_widgets::tokens::size::ICON), Sense::hover());
                 icons::paint(ui.painter(), r, Icon::Lock, true);
                 ui.label(RichText::new("PREVIEW").small().strong().color(col(s.text_3)));
                 ui.label(RichText::new(&self.title).small().color(col(s.text)));
@@ -255,7 +258,7 @@ impl Preview {
                 });
             });
             // The image fills the rest.
-            let avail = ui.available_size().max(vec2(16.0, 16.0));
+            let avail = ui.available_size().max(egui::Vec2::splat(ecad_widgets::tokens::size::ICON));
             let ppp = ctx.pixels_per_point();
             self.size = [((avail.x * ppp).round() as u32).clamp(16, 4096), ((avail.y * ppp).round() as u32).clamp(16, 4096)];
             let (rect, resp) = ui.allocate_exact_size(avail, Sense::click_and_drag());
@@ -277,7 +280,7 @@ impl Preview {
             if let Some(at) = self.ring {
                 let c = self.to_screen(rect, at);
                 if rect.contains(c) {
-                    ui.painter().circle_stroke(c, RING_PX / 2.0, Stroke::new(2.0, col(sheet.selection)));
+                    ui.painter().circle_stroke(c, RING_PX / 2.0, Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, col(sheet.selection)));
                 }
             }
             self.image_rect = Some(rect);

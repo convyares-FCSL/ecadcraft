@@ -17,12 +17,18 @@
 
 use ecad_electrical::symbols;
 use ecad_widgets::prim;
+use ecad_widgets::prim::SearchField;
 use ecad_widgets::tokens::{Icon, line, radius, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::library::search::{Choice, Pick};
 use crate::shell::app::App;
 use crate::shell::bar;
+
+/// A tab, the room right of the search field, and a tile's picture.
+const TAB: egui::Vec2 = egui::vec2(36.0, 30.0);
+const SEARCH_GAP: f32 = 140.0;
+const TILE_PICTURE_H: f32 = 56.0;
 
 /// Accessible labels.
 pub const PICKER: &str = "Symbol picker";
@@ -36,6 +42,8 @@ pub(crate) const CONNECTOR_TAB: &str = "Connector";
 
 /// The panel's width, its tiles per row and most tiles shown.
 pub(crate) const WIDTH: f32 = 396.0;
+/// Room after the search field for its count ("12 of 40").
+const COUNT_WIDTH: f32 = 72.0;
 const COLUMNS: usize = 3;
 const MAX_TILES: usize = 9;
 const TILE_H: f32 = 104.0;
@@ -167,7 +175,7 @@ impl App {
             popover_frame().show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = space::M;
-                    let (r, resp) = ui.allocate_exact_size(vec2(36.0, 30.0), egui::Sense::click());
+                    let (r, resp) = ui.allocate_exact_size(TAB, egui::Sense::click());
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CHIP));
                     clicked |= resp.clicked();
                     thumb(ui, r, sym);
@@ -224,13 +232,12 @@ impl App {
                 ui.add_space(space::S);
                 // The search.
                 ui.horizontal(|ui| {
-                    let field = egui::TextEdit::singleline(query)
-                        .id_salt("ecad.shell.placing.field")
-                        .hint_text("Find a symbol, tag or family")
+                    let r = SearchField::new(query, FIELD)
+                        .id(egui::Id::unique("ecad.shell.placing.field"))
+                        .placeholder("Find a symbol, tag or family")
                         .char_limit(symbols::project::MAX_QUERY)
-                        .desired_width(WIDTH - 2.0 * space::L - 72.0);
-                    let r = ui.add(field);
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, FIELD));
+                        .width(WIDTH - 2.0 * space::L - COUNT_WIDTH)
+                        .show(ui);
                     if focus {
                         r.request_focus();
                     }
@@ -251,7 +258,7 @@ impl App {
                 }
                 ui.add_space(space::S);
                 ui.horizontal(|ui| {
-                    ui.allocate_ui(vec2(WIDTH - 2.0 * space::L - 140.0, 32.0), |ui| {
+                    ui.allocate_ui(vec2(WIDTH - 2.0 * space::L - SEARCH_GAP, ecad_widgets::tokens::size::SEARCH_FIELD), |ui| {
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new("This panel places by search. For categories, filters and previews:")
@@ -346,7 +353,7 @@ pub(crate) fn tabs(ui: &mut egui::Ui, symbol: bool) -> bool {
     ui.horizontal(|ui| {
         let w = (ui.available_width() - 32.0) / 2.0;
         for (label, on) in [(SYMBOL_TAB, symbol), (CONNECTOR_TAB, !symbol)] {
-            let (r, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click());
+            let (r, resp) = ui.allocate_exact_size(vec2(w, ecad_widgets::tokens::size::ROW_LIST), egui::Sense::click());
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, label));
             let s = ecad_widgets::SHELL;
             let fill = if on { s.raised } else { s.bg };
@@ -391,10 +398,10 @@ fn tile(ui: &mut egui::Ui, sym: &symbols::Starter, w: f32, on: bool) -> egui::Re
         r,
         ecad_widgets::style::corner(radius::TILE),
         ecad_widgets::color(fill),
-        egui::Stroke::new(1.0, ecad_widgets::color(stroke)),
+        egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(stroke)),
         egui::StrokeKind::Inside,
     );
-    thumb(ui, Rect::from_min_size(r.min + vec2(space::XS, space::XS), vec2(w - 2.0 * space::XS, 56.0)), Some(sym));
+    thumb(ui, Rect::from_min_size(r.min + vec2(space::XS, space::XS), vec2(w - 2.0 * space::XS, TILE_PICTURE_H)), Some(sym));
     let text = ui.painter().layout(sym.name.to_string(), bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text), w - 2.0 * space::XS);
     let y = r.top() + 62.0;
     ui.painter().galley(pos2(r.center().x - text.size().x / 2.0, y), text.clone(), ecad_widgets::color(s.text));

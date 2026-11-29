@@ -6,9 +6,16 @@ use ecad_drawing_style::text::commands::{KindRowParams, Textstyle, TextstylePara
 use ecad_electrical::commands::input::{Bounded, Said};
 use ecad_model::Word;
 use ecad_model::objects::styles::text::Weight;
+use ecad_widgets::control::{Select, TextEntry};
 use eframe::egui::{self, RichText};
 
 use {ecad_model::look::Shown, ecad_model::look::TextKind};
+
+/// Entry widths: the project font, a kind's font, its height and its Shown choice.
+const FONT_WIDTH: f32 = 200.0;
+const ROW_FONT_WIDTH: f32 = 110.0;
+const HEIGHT_WIDTH: f32 = 36.0;
+const SHOWN_WIDTH: f32 = 110.0;
 
 /// The section's element name.
 pub(crate) const SECTION_ID: &str = "ecad.projectsettings.text";
@@ -222,7 +229,7 @@ impl TextSection {
         ui.add_enabled_ui(!read_only, |ui| {
             ui.horizontal(|ui| {
                 ui.label("Font");
-                ui.add(egui::TextEdit::singleline(&mut self.font).desired_width(200.0)).accessible_name("ecad.projectsettings.text.font");
+                TextEntry::new(&mut self.font, "ecad.projectsettings.text.font").width(FONT_WIDTH).show(ui);
                 ui.menu_button("v", |ui| {
                     egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
                         for f in &self.families {
@@ -247,25 +254,24 @@ impl TextSection {
                 ui.end_row();
                 for r in &mut self.rows {
                     ui.label(r.label);
-                    ui.add(egui::TextEdit::singleline(&mut r.font).hint_text("project font").desired_width(110.0))
-                        .accessible_name(format!("ecad.projectsettings.text.{}.font", r.kind.word()));
-                    ui.add(egui::TextEdit::singleline(&mut r.height).desired_width(36.0))
-                        .accessible_name(format!("ecad.projectsettings.text.{}.height", r.kind.word()));
+                    let font_name = format!("ecad.projectsettings.text.{}.font", r.kind.word());
+                    TextEntry::new(&mut r.font, &font_name).placeholder("project font").width(ROW_FONT_WIDTH).show(ui);
+                    let height_name = format!("ecad.projectsettings.text.{}.height", r.kind.word());
+                    TextEntry::new(&mut r.height, &height_name).width(HEIGHT_WIDTH).show(ui);
                     ui.checkbox(&mut r.bold, "").accessible_name(format!("ecad.projectsettings.text.{}.bold", r.kind.word()));
                     let current = r.show.clone().unwrap_or_else(|| Shown::On.word().into());
                     ui.add_enabled_ui(!r.show_fixed, |ui| {
-                        egui::ComboBox::from_id_salt(format!("ecad.projectsettings.text.{}.show", r.kind.word()))
-                            .selected_text(show_words(&current))
-                            .show_ui(ui, |ui| {
-                                // First (once per run) is for tags only.
-                                let all = [Shown::On, Shown::Off, Shown::First];
-                                let offered = if r.kind == TextKind::Tag { &all[..] } else { &all[..2] };
-                                for w in offered.iter().map(|s| s.word()) {
-                                    if ui.selectable_label(current == w, show_words(w)).clicked() {
-                                        r.show = Some(w.to_string());
-                                    }
-                                }
-                            });
+                        // First (once per run) is for tags only.
+                        let all = [Shown::On, Shown::Off, Shown::First];
+                        let offered: Vec<&str> = (if r.kind == TextKind::Tag { &all[..] } else { &all[..2] }).iter().map(|s| s.word()).collect();
+                        let labels: Vec<&str> = offered.iter().map(|w| show_words(w)).collect();
+                        let mut at = offered.iter().position(|w| *w == current).unwrap_or(usize::MAX);
+                        let name = format!("ecad.projectsettings.text.{}.show", r.kind.word());
+                        if Select::new(&mut at, &labels, &name).placeholder(show_words(&current)).width(SHOWN_WIDTH).show(ui).changed()
+                            && let Some(w) = offered.get(at)
+                        {
+                            r.show = Some((*w).to_string());
+                        }
                     });
                     ui.end_row();
                 }

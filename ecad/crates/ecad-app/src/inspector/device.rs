@@ -12,6 +12,12 @@ use {ecad_electrical::checks::Object, ecad_electrical::checks::Severity};
 use crate::inspector::widgets as w;
 use crate::inspector::{Cx, InspectorAction, fields};
 
+/// A part's card, and the box with its quantity.
+const PART_CARD_H: f32 = 46.0;
+const QUANTITY_BOX: egui::Vec2 = egui::vec2(24.0, 22.0);
+/// A row in the drawn-at and connection lists.
+const ROW_H: f32 = 26.0;
+
 /// Accessible names.
 pub const OWN_CHECKS: &str = "ecad.inspector.own-checks";
 pub const DRAWN_ROW: &str = "ecad.inspector.drawn.row";
@@ -259,7 +265,7 @@ pub(crate) fn parts_summary(lines: usize, maker: Option<&str>, part_number: Opti
 pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::PartSetRow) {
     let s = ecad_widgets::SHELL;
     let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, 46.0), Sense::hover());
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, PART_CARD_H), Sense::hover());
     let name = format!("{}.row.{}", crate::inspector::PARTS, p.n);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
     let painter = ui.painter();
@@ -290,7 +296,7 @@ pub(crate) fn part_card(ui: &mut egui::Ui, p: &ecad_electrical::reports::bom::Pa
         w::font(ui, ui_type::SMALL),
         colour,
     );
-    let q = Rect::from_center_size(pos2(rect.right() - 20.0, rect.top() + 15.0), vec2(24.0, 22.0));
+    let q = Rect::from_center_size(pos2(rect.right() - 20.0, rect.top() + 15.0), QUANTITY_BOX);
     painter.rect_stroke(
         q,
         ecad_widgets::style::corner(radius::BADGE),
@@ -306,7 +312,7 @@ fn drawn_row(ui: &mut egui::Ui, r: &crate::references::drawn::DrawnRow, i: usize
     let s = ecad_widgets::SHELL;
     let width = ui.available_width();
     let sense = if r.rep.is_some() { Sense::click() } else { Sense::hover() };
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, 26.0), sense);
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, ROW_H), sense);
     let name = format!("{DRAWN_ROW}.{i}");
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, r.rep.is_some(), &name));
     let p = ui.painter();
@@ -332,7 +338,7 @@ fn drawn_row(ui: &mut egui::Ui, r: &crate::references::drawn::DrawnRow, i: usize
 
 fn connection_row(ui: &mut egui::Ui, c: &crate::inspector::details::ConnRow, i: usize) {
     let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, 26.0), Sense::hover());
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, ROW_H), Sense::hover());
     let name = format!("{CONNECTION_ROW}.{i}");
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
     let p = ui.painter();

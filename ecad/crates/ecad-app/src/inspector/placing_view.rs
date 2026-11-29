@@ -11,6 +11,13 @@ use crate::inspector::widgets as w;
 use crate::shell::app::App;
 use crate::shell::placing::{Shown, tag_in};
 
+/// A change line's mark: the tick, its stroke, px, and the column it sits in.
+const TICK: [egui::Vec2; 3] = [egui::vec2(-4.5, 0.0), egui::vec2(-1.5, 3.0), egui::vec2(4.5, -3.5)];
+const MARK_PX: f32 = 1.6;
+const MARK_COLUMN: f32 = 26.0;
+/// The height of the pill at a row's right.
+const PILL_H: f32 = 20.0;
+
 /// Accessible names.
 pub const CHANGES: &str = "ecad.inspector.placing.changes";
 pub(crate) const NOT_PLACED: &str = "not placed yet";
@@ -153,8 +160,10 @@ fn boxed(ui: &mut egui::Ui, label: &str, value: &str, hint: &str, name: &str) {
         p.text(pos2(rect.left() + space::M, rect.center().y), egui::Align2::LEFT_CENTER, value, w::font(ui, ui_type::BODY), w::text_2());
         if !hint.is_empty() {
             let g = p.layout_no_wrap(hint.to_string(), w::font(ui, ui_type::SMALL), w::text_3());
-            let pill =
-                egui::Rect::from_min_size(pos2(rect.right() - space::S - g.size().x - 12.0, rect.center().y - 10.0), vec2(g.size().x + 12.0, 20.0));
+            let pill = egui::Rect::from_min_size(
+                pos2(rect.right() - space::S - g.size().x - ecad_widgets::tokens::space::L, rect.center().y - PILL_H / 2.0),
+                vec2(g.size().x + ecad_widgets::tokens::space::L, PILL_H),
+            );
             p.rect_stroke(
                 pill,
                 ecad_widgets::style::corner(ecad_widgets::tokens::radius::pill(pill.height())),
@@ -176,17 +185,17 @@ fn change_line(ui: &mut egui::Ui, mark: &str, words: &str) {
     match mark {
         "ok" => {
             let c = ecad_widgets::color(s.ok);
-            p.line_segment([at + vec2(-4.5, 0.0), at + vec2(-1.5, 3.0)], Stroke::new(1.6, c));
-            p.line_segment([at + vec2(-1.5, 3.0), at + vec2(4.5, -3.5)], Stroke::new(1.6, c));
+            p.line_segment([at + TICK[0], at + TICK[1]], Stroke::new(MARK_PX, c));
+            p.line_segment([at + TICK[1], at + TICK[2]], Stroke::new(MARK_PX, c));
         }
         "free" => {
-            p.circle_stroke(at, 4.5, Stroke::new(1.6, ecad_widgets::color(s.connect)));
+            p.circle_stroke(at, 4.5, Stroke::new(MARK_PX, ecad_widgets::color(s.connect)));
         }
         _ => w::severity_mark(p, at, ecad_electrical::checks::Severity::Warning),
     }
-    let width = ui.available_width() - 26.0;
+    let width = ui.available_width() - MARK_COLUMN;
     ui.horizontal(|ui| {
-        ui.add_space(26.0);
+        ui.add_space(MARK_COLUMN);
         ui.vertical(|ui| {
             ui.set_max_width(width);
             ui.add(egui::Label::new(w::rich(ui, words, ui_type::BODY, w::text())).wrap());

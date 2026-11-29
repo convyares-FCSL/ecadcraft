@@ -53,7 +53,7 @@ pub(crate) fn paint(p: &egui::Painter, xf: &Xf, sheet: &ecad_model::palette::She
     };
     let provisional = ecad_widgets::color(sheet.provisional);
     for r in page.provisional.iter().filter_map(&bounds) {
-        dotted(p, pos2(r.min.x, r.max.y + 1.5), pos2(r.max.x, r.max.y + 1.5), Stroke::new(1.0, provisional));
+        dotted(p, pos2(r.min.x, r.max.y + 1.5), pos2(r.max.x, r.max.y + 1.5), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, provisional));
     }
     // Other placements of the selected device on this page: one dashed outline each.
     let stroke = Stroke::new(weight(xf, ecad_model::palette::line::SELECTION_MM).min(2.0), ecad_widgets::color(sheet.selection));

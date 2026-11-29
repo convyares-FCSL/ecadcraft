@@ -14,6 +14,8 @@
 
 pub mod debugger;
 use ecad_engine::agent::access::Mode;
+use ecad_widgets::control::{self, Select, TextEntry};
+use ecad_widgets::tokens::size;
 use eframe::egui::{self, RichText};
 
 use crate::developer::debugger::Debugger;
@@ -27,6 +29,14 @@ pub const DEBUGGER: &str = "Debugger";
 pub const INSPECT: &str = "Inspect Project";
 pub(crate) const SNAPSHOT: &str = "Export Inspector Snapshot";
 /// Element names of the Agent access row.
+/// The last reply, as text to read and copy.
+pub const REPLY: &str = "ecad.dev.reply";
+/// The project snapshot, as text to read and copy.
+pub const INSPECT_TEXT: &str = "ecad.dev.inspect";
+/// The port entry's width: five digits.
+const PORT_WIDTH: f32 = 52.0;
+/// Room left after the command field for its Run button.
+const RUN_BUTTON_WIDTH: f32 = 40.0;
 pub const AGENT_MODE: &str = "agent.access.mode";
 pub const AGENT_PORT: &str = "agent.access.port";
 pub const AGENT_STATUS: &str = "agent.access.status";
@@ -119,25 +129,17 @@ pub struct Parts<'a> {
 pub(crate) fn agent_row(ui: &mut egui::Ui, a: AgentRow<'_>, out: &mut Vec<Action>) {
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("Agent access").small());
-        let mut mode = a.mode;
-        let combo = ui.add_enabled_ui(!a.locked, |ui| {
-            egui::ComboBox::from_id_salt("ecad.agent.access.mode").selected_text(mode.label()).show_ui(ui, |ui| {
-                for m in [Mode::Off, Mode::Read, Mode::Write] {
-                    ui.selectable_value(&mut mode, m, m.label());
-                }
-            })
-        });
-        let r = combo.inner.response;
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, !a.locked, AGENT_MODE));
+        let labels = Mode::ALL.map(Mode::label);
+        let mut pick = Mode::ALL.iter().position(|m| *m == a.mode).unwrap_or(0);
+        let r = ui.add_enabled_ui(!a.locked, |ui| Select::new(&mut pick, &labels, AGENT_MODE).width(size::LABEL_COLUMN * 1.5).show(ui)).inner;
         if a.locked {
             r.on_disabled_hover_text(AGENT_THIS_RUN);
         }
-        if mode != a.mode {
+        if let Some(mode) = Mode::ALL.get(pick).copied().filter(|m| *m != a.mode) {
             out.push(Action::AgentMode(mode));
         }
         ui.label(RichText::new("Port").small());
-        let port = ui.add_enabled(!a.locked, egui::TextEdit::singleline(a.port).desired_width(52.0).char_limit(5));
-        port.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, !a.locked, AGENT_PORT));
+        let port = ui.add_enabled_ui(!a.locked, |ui| TextEntry::new(a.port, AGENT_PORT).width(PORT_WIDTH).char_limit(5).show(ui)).inner;
         if port.changed() {
             a.port.retain(|c| c.is_ascii_digit());
         }
@@ -205,14 +207,13 @@ pub fn show(ui: &mut egui::Ui, p: Parts<'_>) -> Vec<Action> {
         // The command field and Run, the template's note and the last reply.
         let mut submit = None;
         ui.horizontal(|ui| {
-            let field = ui.add(
-                egui::TextEdit::singleline(p.command)
-                    .id(egui::Id::unique("ecad.command.field"))
-                    .hint_text("wire {\"points\":[[0,0],[40,0]]}")
-                    .font(egui::TextStyle::Monospace)
-                    .desired_width(ui.available_width() - 40.0),
-            );
-            field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, FIELD));
+            let width = ui.available_width() - RUN_BUTTON_WIDTH;
+            let field = TextEntry::new(p.command, FIELD)
+                .id(egui::Id::unique("ecad.command.field"))
+                .placeholder("wire {\"points\":[[0,0],[40,0]]}")
+                .code(true)
+                .width(width)
+                .show(ui);
             let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if enter {
                 ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
@@ -230,7 +231,7 @@ pub fn show(ui: &mut egui::Ui, p: Parts<'_>) -> Vec<Action> {
         if !p.dev.reply.is_empty() {
             let text = p.dev.reply.join("\n");
             egui::ScrollArea::vertical().id_salt("ecad.dev.reply").max_height(80.0).show(ui, |ui| {
-                ui.add(egui::TextEdit::multiline(&mut text.as_str()).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY).desired_rows(1));
+                control::code_view(ui, &text, REPLY, Some(1));
             });
         }
         if let Some(line) = submit {
@@ -246,7 +247,7 @@ pub fn show(ui: &mut egui::Ui, p: Parts<'_>) -> Vec<Action> {
             Body::Inspect => {
                 if let Some(text) = &p.dev.inspect {
                     egui::ScrollArea::both().id_salt("ecad.dev.inspect").auto_shrink([false, false]).show(ui, |ui| {
-                        ui.add(egui::TextEdit::multiline(&mut text.as_str()).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY));
+                        control::code_view(ui, text, INSPECT_TEXT, None);
                     });
                 }
             }

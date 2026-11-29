@@ -1144,8 +1144,54 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         );
     }
 
-    /// A UI file not in [`RAW_CONTROL_FILES`] that uses `egui::TextEdit` or a `ComboBox` fails
-    /// `layers`; a listed one does not.
+    /// A plain number in a sizing call is found; tokens, named consts, zero, comments and tests are not.
+    #[test]
+    fn literal_sizes_are_found_and_tokens_are_not() {
+        let rows: &[(&str, usize)] = &[
+            ("ui.add_space(4.0);", 1),
+            ("let s = Stroke::new(1.0, c);", 1),
+            ("let r = Rect::from_min_size(p, vec2(12.0, h));", 1),
+            ("let r = egui::vec2(w, -3.5);", 1),
+            ("let v = egui::Vec2::splat(8.0);", 1),
+            ("let v = Vec2::new(2.0_f32, 0.0);", 1),
+            ("ui.add_space(space::M);", 0),
+            ("let s = Stroke::new(line::HAIRLINE_PX, c);", 0),
+            ("let v = vec2(0.0, 0.0);", 0),
+            ("let v = vec2(2.0 * space::S, w - 1.0);", 0),
+            ("let v = my_vec2(4.0);", 0),
+            ("// ui.add_space(4.0);", 0),
+            ("const CARD: egui::Vec2 = egui::vec2(400.0, 80.0);", 0),
+            (
+                "pub(crate) const TICK: [egui::Vec2; 2] = [
+    egui::vec2(1.0, 0.0),
+    egui::vec2(-1.0, 2.0),
+];
+ui.add_space(6.0);",
+                1,
+            ),
+            (
+                "fn f() {}
+#[cfg(test)]
+mod tests {
+    fn t() { ui.add_space(4.0); }
+}",
+                0,
+            ),
+        ];
+        for (text, n) in rows {
+            assert_eq!(literal_size_places("x.rs", text).len(), *n, "{text}");
+        }
+        assert_eq!(
+            literal_size_places(
+                "x.rs",
+                "const A: f32 = 1.0;
+ui.add_space(4.0);"
+            )[0],
+            "x.rs:2: ui.add_space(4.0);"
+        );
+    }
+
+    /// Any UI file that uses `egui::TextEdit` or a `ComboBox` fails `layers`: no file is exempt.
     #[test]
     fn a_new_ui_file_with_a_raw_text_edit_fails_layers() {
         let root = std::env::temp_dir().join(format!("ecad-xtask-raw-{}", std::process::id()));
@@ -1168,7 +1214,7 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         let v = source_violations(&meta).unwrap();
         let _ = std::fs::remove_dir_all(&root);
         assert!(v.iter().any(|m| m.starts_with("crates/ecad-app/src/new_panel.rs:1:") && m.contains("no raw egui value controls")), "{v:?}");
-        assert!(!v.iter().any(|m| m.contains("search.rs") && m.contains("raw egui value controls")), "allowlisted: {v:?}");
+        assert!(v.iter().any(|m| m.contains("library/search.rs:1:") && m.contains("raw egui value controls")), "no file is exempt: {v:?}");
         assert_eq!(
             raw_control_places("x.rs", "// egui::ComboBox::from_id_salt(1)\nlet c = ecad_widgets::control::Select::new(&mut i, &o, \"n\");").len(),
             0

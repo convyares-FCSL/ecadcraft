@@ -26,6 +26,19 @@ use eframe::egui::{self, Rect, pos2, vec2};
 use crate::shell::app::App;
 use crate::shell::{Workspace, bar};
 
+/// A pill's glyph, its fold chevron, and a glyph in the sheet menu.
+const GLYPH: f32 = 12.0;
+const CHEVRON: f32 = 10.0;
+const MENU_GLYPH: f32 = 14.0;
+/// The colour swatch in the colour pill and the sheet swatch in the sheet menu.
+const COLOUR_SWATCH: egui::Vec2 = egui::vec2(12.0, 9.0);
+const SHEET_SWATCH: egui::Vec2 = egui::vec2(14.0, 11.0);
+/// The sheet preview in the sheet card, and a row of the sheet menu.
+const SHEET_PREVIEW_H: f32 = 140.0;
+const MENU_ROW_H: f32 = 26.0;
+/// The tick by the chosen sheet: its points from the tick's centre.
+const TICK: [egui::Vec2; 3] = [egui::vec2(-5.0, 0.0), egui::vec2(-1.5, 3.5), egui::vec2(5.0, -4.0)];
+
 /// Accessible labels.
 pub const SAVE_STATE: &str = "Save state";
 /// The standard: opens Settings ▸ Standards.
@@ -229,7 +242,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         let label = format!("{}: {first}{star}", crate::shell::top_bar::REVISION_PILL);
         let r = bar::hit(ui, pill.shrink(1.0), &label, false, false, true).on_hover_text("History: revisions and changes");
         open_history = r.clicked();
-        let icon = Rect::from_center_size(pos2(pill.left() + space::M + 6.0, y), vec2(12.0, 12.0));
+        let icon = Rect::from_center_size(pos2(pill.left() + space::M + GLYPH / 2.0, y), egui::Vec2::splat(GLYPH));
         ecad_widgets::icons::paint(ui.painter(), icon, Icon::History, ecad_widgets::color(s.text_2));
         let e = bar::text_at(ui, icon.right() + space::S, y, &first, ui_type::SMALL, ecad_widgets::color(s.text_2));
         bar::text_at(ui, e, y, &star, ui_type::SMALL, ecad_widgets::color(s.provisional));
@@ -278,7 +291,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let mut x = zp.left() + space::XS;
     let fit_r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(fit_w, BTN));
     let fit = bar::hit(ui, fit_r, FIT, false, false, true).clicked();
-    let icon = Rect::from_center_size(pos2(fit_r.left() + space::S + 6.0, y), vec2(12.0, 12.0));
+    let icon = Rect::from_center_size(pos2(fit_r.left() + space::S + GLYPH / 2.0, y), egui::Vec2::splat(GLYPH));
     ecad_widgets::icons::paint(ui.painter(), icon, Icon::Fit, ecad_widgets::color(s.text_2));
     bar::text_at(ui, icon.right() + space::XS + 2.0, y, "Fit", ui_type::SMALL, ecad_widgets::color(s.text_2));
     x = fit_r.right();
@@ -316,12 +329,12 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     x = size_r.right();
     let col_r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(col_w, BTN));
     let col = bar::hit(ui, col_r, SHEET_COLOUR, false, false, true);
-    let sw = Rect::from_center_size(pos2(col_r.left() + space::S + 6.0, y), vec2(12.0, 9.0));
+    let sw = Rect::from_center_size(pos2(col_r.left() + space::S + COLOUR_SWATCH.x / 2.0, y), COLOUR_SWATCH);
     sheet_swatch(ui.painter(), sw, sheet);
     let e = bar::text_at(ui, sw.right() + space::XS, y, sheet_word, ui_type::SMALL, ecad_widgets::color(s.text_2));
     ecad_widgets::icons::paint(
         ui.painter(),
-        Rect::from_center_size(pos2(e + space::XS + 5.0, y), vec2(10.0, 10.0)),
+        Rect::from_center_size(pos2(e + space::XS + CHEVRON / 2.0, y), egui::Vec2::splat(CHEVRON)),
         Icon::ChevronUp,
         ecad_widgets::color(s.text_3),
     );
@@ -384,7 +397,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
         well,
         ecad_widgets::style::corner(ecad_widgets::tokens::radius::BUTTON),
         ecad_widgets::color(s.bg).gamma_multiply(0.8),
-        egui::Stroke::new(1.0, ecad_widgets::color(s.line)),
+        egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
         egui::StrokeKind::Inside,
     );
     let w = ui.interact(well, egui::Id::unique(PAGE_WELL), egui::Sense::hover());
@@ -567,7 +580,7 @@ fn draw_item(
     let s = ecad_widgets::SHELL;
     match i {
         Item::Folder(name) => {
-            let r = Rect::from_center_size(pos2(x + 10.0, y), vec2(14.0, 14.0));
+            let r = Rect::from_center_size(pos2(x + MENU_GLYPH / 2.0 + 3.0, y), egui::Vec2::splat(MENU_GLYPH));
             ecad_widgets::icons::paint(ui.painter(), r, Icon::Folder, ecad_widgets::color(s.text_3));
             ui.interact(r, egui::Id::unique(("ecad.well.folder", name)), egui::Sense::hover()).on_hover_text(name);
         }
@@ -590,16 +603,16 @@ fn draw_item(
             ui.painter().rect_stroke(
                 r,
                 ecad_widgets::tokens::radius::FIELD,
-                egui::Stroke::new(1.0, ecad_widgets::color(s.line)),
+                egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
                 egui::StrokeKind::Inside,
             );
             let resp = bar::hit(ui, r, &format!("Group {name}"), false, false, true).on_hover_text(name);
-            let icon = Rect::from_center_size(pos2(r.left() + 12.0, y), vec2(12.0, 12.0));
+            let icon = Rect::from_center_size(pos2(r.left() + ecad_widgets::tokens::space::L, y), egui::Vec2::splat(GLYPH));
             ecad_widgets::icons::paint(ui.painter(), icon, Icon::Folder, ecad_widgets::color(s.text_3));
             let e = bar::text_at(ui, icon.right() + space::XS, y, &count.to_string(), ui_type::SMALL, ecad_widgets::color(s.text_2));
             ecad_widgets::icons::paint(
                 ui.painter(),
-                Rect::from_center_size(pos2(e + 6.0, y), vec2(8.0, 8.0)),
+                Rect::from_center_size(pos2(e + ecad_widgets::tokens::space::S, y), egui::Vec2::splat(ecad_widgets::tokens::space::M)),
                 Icon::ChevronRight,
                 ecad_widgets::color(s.text_3),
             );
@@ -623,8 +636,14 @@ fn hover_preview(t: &App, ui: &egui::Ui, button: Rect, page: PageId, number: &st
         let card = Rect::from_min_size(at, size);
         let shadow = egui::epaint::Shadow { offset: [0, 4], blur: 16, spread: 0, color: egui::Color32::from_black_alpha(120) };
         ui.painter().add(shadow.as_shape(card, 6.0));
-        ui.painter().rect(card, 6.0, ecad_widgets::color(s.bg), egui::Stroke::new(1.0, ecad_widgets::color(s.line_strong)), egui::StrokeKind::Inside);
-        let sheet = Rect::from_min_size(card.min + vec2(space::S, space::S), vec2(size.x - 2.0 * space::S, 140.0));
+        ui.painter().rect(
+            card,
+            6.0,
+            ecad_widgets::color(s.bg),
+            egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line_strong)),
+            egui::StrokeKind::Inside,
+        );
+        let sheet = Rect::from_min_size(card.min + vec2(space::S, space::S), vec2(size.x - 2.0 * space::S, SHEET_PREVIEW_H));
         crate::shell::glyphs::preview(
             ui.painter(),
             sheet,
@@ -761,14 +780,19 @@ fn sheet_swatch(painter: &egui::Painter, r: Rect, sheet: crate::canvas::Sheet) {
             painter.add(egui::Shape::convex_polygon(tri, dark, egui::Stroke::NONE));
         }
     }
-    painter.rect_stroke(r, 1.5, egui::Stroke::new(1.0, ecad_widgets::color(s.line_strong)), egui::StrokeKind::Inside);
+    painter.rect_stroke(
+        r,
+        1.5,
+        egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line_strong)),
+        egui::StrokeKind::Inside,
+    );
 }
 
 /// One row of the sheet colour menu: swatch, name, what it does, and a tick when chosen. Its
 /// accessible label is the name alone ([`PAPER`], [`FOLLOW`], [`DARK`]).
 fn sheet_choice(ui: &mut egui::Ui, sheet: crate::canvas::Sheet, chosen: bool) -> egui::Response {
     let s = ecad_widgets::SHELL;
-    let (r, resp) = ui.allocate_exact_size(vec2(SHEET_MENU_W, 26.0), egui::Sense::click());
+    let (r, resp) = ui.allocate_exact_size(vec2(SHEET_MENU_W, MENU_ROW_H), egui::Sense::click());
     let name = sheet_label(sheet);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, name));
     if chosen || resp.hovered() {
@@ -776,13 +800,13 @@ fn sheet_choice(ui: &mut egui::Ui, sheet: crate::canvas::Sheet, chosen: bool) ->
         ui.painter().rect_filled(r, ecad_widgets::style::corner(ecad_widgets::tokens::radius::BUTTON), ecad_widgets::color(fill));
     }
     let y = r.center().y;
-    sheet_swatch(ui.painter(), Rect::from_center_size(pos2(r.left() + space::S + 7.0, y), vec2(14.0, 11.0)), sheet);
+    sheet_swatch(ui.painter(), Rect::from_center_size(pos2(r.left() + space::S + SHEET_SWATCH.x / 2.0, y), SHEET_SWATCH), sheet);
     let e = bar::text_at(ui, r.left() + space::S + 14.0 + space::S, y, name, ui_type::BODY, ecad_widgets::color(s.text));
     bar::text_at(ui, e, y, &format!(" · {}", sheet_hint(sheet)), ui_type::BODY, ecad_widgets::color(s.text_3));
     if chosen {
         let c = pos2(r.right() - space::S - 6.0, y);
-        let tick = vec![c + vec2(-5.0, 0.0), c + vec2(-1.5, 3.5), c + vec2(5.0, -4.0)];
-        ui.painter().add(egui::Shape::line(tick, egui::Stroke::new(1.5, ecad_widgets::color(s.accent_text))));
+        let tick = TICK.iter().map(|d| c + *d).collect::<Vec<_>>();
+        ui.painter().add(egui::Shape::line(tick, egui::Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, ecad_widgets::color(s.accent_text))));
     }
     resp
 }

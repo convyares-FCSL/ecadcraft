@@ -21,6 +21,16 @@ use eframe::egui::{self, Rect, Sense, pos2, vec2};
 use crate::shell::app::App;
 use crate::shell::bar;
 
+/// The network thumbnail's nodes, and the panel thumbnail's door.
+const NODE: f32 = 5.0;
+const PANEL_DOOR: egui::Vec2 = egui::vec2(4.0, 3.0);
+/// A section's fold chevron.
+const CHEVRON: f32 = 10.0;
+/// The widest the sheet, title block and zones choices grow in the table.
+const SHEET_W: f32 = 132.0;
+const TITLE_BLOCK_W: f32 = 120.0;
+const ZONES_W: f32 = 48.0;
+
 /// Accessible names.
 pub const TABLE: &str = "ecad.settings.pages.table";
 pub const ADD: &str = "ecad.settings.pages.add";
@@ -162,7 +172,7 @@ pub(crate) fn thumbnail(p: &egui::Painter, r: Rect, id: &StyleRef, holds: Holds)
     let (paper, ink) =
         (ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_PAPER), ecad_widgets::color(ecad_model::palette::sheet::THUMBNAIL_INK));
     p.rect_filled(r, 2.0, paper);
-    let st = egui::Stroke::new(1.0, ink);
+    let st = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
     let i = r.shrink2(vec2(r.width() * 0.12, r.height() * 0.16));
     let word = match id {
         StyleRef::Builtin(w) => w.as_str(),
@@ -183,13 +193,13 @@ pub(crate) fn thumbnail(p: &egui::Painter, r: Rect, id: &StyleRef, holds: Holds)
         "network" => {
             let a = pos2(lx(0.1), ly(0.5));
             let b = pos2(lx(0.45), ly(0.5));
-            p.rect_stroke(Rect::from_center_size(a, vec2(5.0, 5.0)), 0.0, st, egui::StrokeKind::Middle);
-            p.rect_stroke(Rect::from_center_size(b, vec2(5.0, 5.0)), 0.0, st, egui::StrokeKind::Middle);
-            p.line_segment([a + vec2(2.5, 0.0), b - vec2(2.5, 0.0)], st);
+            p.rect_stroke(Rect::from_center_size(a, egui::Vec2::splat(NODE)), 0.0, st, egui::StrokeKind::Middle);
+            p.rect_stroke(Rect::from_center_size(b, egui::Vec2::splat(NODE)), 0.0, st, egui::StrokeKind::Middle);
+            p.line_segment([a + vec2(NODE / 2.0, 0.0), b - vec2(NODE / 2.0, 0.0)], st);
             for y in [0.15, 0.85] {
                 let c = pos2(lx(0.85), ly(y));
-                p.rect_stroke(Rect::from_center_size(c, vec2(5.0, 5.0)), 0.0, st, egui::StrokeKind::Middle);
-                p.line_segment([b + vec2(2.5, 0.0), c - vec2(2.5, 0.0)], st);
+                p.rect_stroke(Rect::from_center_size(c, egui::Vec2::splat(NODE)), 0.0, st, egui::StrokeKind::Middle);
+                p.line_segment([b + vec2(NODE / 2.0, 0.0), c - vec2(NODE / 2.0, 0.0)], st);
             }
         }
         "singleline" => {
@@ -206,7 +216,7 @@ pub(crate) fn thumbnail(p: &egui::Painter, r: Rect, id: &StyleRef, holds: Holds)
                 p.hline(lx(0.05)..=lx(0.37), ly(k), st);
             }
             p.rect_stroke(Rect::from_min_max(pos2(lx(0.55), ly(0.0)), pos2(lx(1.0), ly(1.0))), 0.0, st, egui::StrokeKind::Middle);
-            p.rect_stroke(Rect::from_center_size(pos2(lx(0.72), ly(0.25)), vec2(4.0, 3.0)), 0.0, st, egui::StrokeKind::Middle);
+            p.rect_stroke(Rect::from_center_size(pos2(lx(0.72), ly(0.25)), PANEL_DOOR), 0.0, st, egui::StrokeKind::Middle);
         }
         // Plain: a sheet with a frame and nothing else.
         "plain" => {
@@ -226,7 +236,7 @@ pub(crate) fn thumbnail(p: &egui::Painter, r: Rect, id: &StyleRef, holds: Holds)
                 p.vline(lx(x), i.y_range(), st);
             }
             let accent = ecad_widgets::color(ecad_widgets::SHELL.accent);
-            let sa = egui::Stroke::new(1.0, accent);
+            let sa = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent);
             p.hline(lx(0.55)..=lx(0.95), ly(0.1), sa);
             p.vline(lx(0.65), ly(0.1)..=ly(1.0), sa);
             p.vline(lx(0.85), ly(0.1)..=ly(1.0), sa);
@@ -294,11 +304,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         if t.settings.pages.project_open {
             // The project's rows open: the table folds to its head, so their Save stays in view.
             let st = ecad_widgets::SHELL;
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ecad_widgets::tokens::size::PANEL_HEADER), Sense::click());
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, "ecad.settings.pages.types"));
             ecad_widgets::icons::paint(
                 ui.painter(),
-                Rect::from_center_size(pos2(r.left() + 6.0, r.center().y), vec2(10.0, 10.0)),
+                Rect::from_center_size(pos2(r.left() + ecad_widgets::tokens::space::S, r.center().y), egui::Vec2::splat(CHEVRON)),
                 ecad_widgets::tokens::Icon::ChevronRight,
                 ecad_widgets::color(st.text_2),
             );
@@ -428,7 +438,7 @@ fn col(r: Rect, i: usize) -> f32 {
 fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: &mut Vec<Do>) {
     let s = ecad_widgets::SHELL;
     let w = ui.available_width();
-    let (head, resp) = ui.allocate_exact_size(vec2(w, 32.0), Sense::hover());
+    let (head, resp) = ui.allocate_exact_size(vec2(w, ecad_widgets::tokens::size::ROW_GROUP), Sense::hover());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Grid, true, TABLE));
     let p = ui.painter().clone();
     for (i, (label, _)) in COLS.iter().enumerate() {
@@ -465,7 +475,7 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
         let y = r.center().y;
         let th = Rect::from_min_size(pos2(r.left() + space::XL, y - THUMB.y / 2.0), THUMB);
         thumbnail(&p, th, &row.id, row.holds);
-        p.rect_stroke(th, 2.0, egui::Stroke::new(1.0, ecad_widgets::color(s.line)), egui::StrokeKind::Outside);
+        p.rect_stroke(th, 2.0, egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)), egui::StrokeKind::Outside);
         // Type: the name (with the override dot) over the subtitle.
         let nx = col(r, 0);
         let has_sub = !row.subtitle.is_empty();
@@ -478,7 +488,10 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
             p.text(pos2(nx, y + 9.0), egui::Align2::LEFT_CENTER, row.subtitle, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_3));
         }
         // Sheet: a drop-down chip.
-        let sheet_r = Rect::from_min_size(pos2(col(r, 1), y - 14.0), vec2(((col(r, 2) - col(r, 1)) - space::L).min(132.0), 28.0));
+        let sheet_r = Rect::from_min_size(
+            pos2(col(r, 1), y - ecad_widgets::tokens::size::CONTROL / 2.0),
+            vec2(((col(r, 2) - col(r, 1)) - space::L).min(SHEET_W), ecad_widgets::tokens::size::CONTROL),
+        );
         let id = row.id.text();
         let sheet_resp = chip(
             ui,
@@ -495,7 +508,10 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
         ui.interact(fr, egui::Id::unique(("ecad.settings.pages.frame", &id)), Sense::hover())
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("ecad.settings.pages.frame.{id}")));
         // Title block.
-        let tb_r = Rect::from_min_size(pos2(col(r, 3), y - 14.0), vec2(((col(r, 4) - col(r, 3)) - space::L).min(120.0), 28.0));
+        let tb_r = Rect::from_min_size(
+            pos2(col(r, 3), y - ecad_widgets::tokens::size::CONTROL / 2.0),
+            vec2(((col(r, 4) - col(r, 3)) - space::L).min(TITLE_BLOCK_W), ecad_widgets::tokens::size::CONTROL),
+        );
         let tb = chip(
             ui,
             tb_r,
@@ -507,7 +523,7 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
         egui::Popup::menu(&tb).show(|ui| title_block_menu(ui, row, snap, todo));
         // Zones.
         let z = ui.scope_builder(
-            egui::UiBuilder::new().max_rect(Rect::from_min_size(pos2(col(r, 4), y - size::CONTROL / 2.0), vec2(48.0, size::CONTROL))),
+            egui::UiBuilder::new().max_rect(Rect::from_min_size(pos2(col(r, 4), y - size::CONTROL / 2.0), vec2(ZONES_W, size::CONTROL))),
             |ui| switch(ui, row.zones, writable, &format!("ecad.settings.pages.zones.{id}")),
         );
         if z.inner.clicked() {
@@ -705,7 +721,7 @@ fn preview(p: &egui::Painter, r: Rect, row: &TypeRow) {
     p.rect_filled(r, 2.0, paper);
     let k = r.width() / row.shown.width.max(1) as f32;
     let frame = Rect::from_min_max(pos2(r.left() + 10.0 * k, r.top() + 7.0 * k), pos2(r.right() - 10.0 * k, r.bottom() - 10.0 * k));
-    let st = egui::Stroke::new(1.0, ink);
+    let st = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
     p.rect_stroke(frame, 0.0, st, egui::StrokeKind::Middle);
     if row.zones {
         let (c, rr) = (row.shown.columns.max(1), row.shown.rows.max(1));
@@ -730,7 +746,7 @@ fn preview(p: &egui::Painter, r: Rect, row: &TypeRow) {
     if matches!(&row.id, StyleRef::Builtin(w) if w == ptype::PANEL) {
         let dashed = |a: Rect, label: &str| {
             let pts = [a.left_top(), a.right_top(), a.right_bottom(), a.left_bottom(), a.left_top()];
-            p.extend(egui::Shape::dashed_line(&pts, egui::Stroke::new(1.0, dim), 4.0, 3.0));
+            p.extend(egui::Shape::dashed_line(&pts, egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, dim), 4.0, 3.0));
             p.text(a.center(), egui::Align2::CENTER_CENTER, label, ecad_widgets::fonts::font(p.ctx(), ui_type::SMALL), dim);
         };
         let top = frame.top() + 20.0 * k;

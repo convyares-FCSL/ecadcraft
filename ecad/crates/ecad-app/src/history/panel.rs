@@ -41,6 +41,21 @@ use crate::agent::last_write::LiveSession;
 use crate::history::merge_dialog::MergeTarget;
 use crate::pages::project_panel::{Action, ROW_H};
 
+/// The indent of a row under a branch, past its lane.
+const INDENT: f32 = 20.0;
+/// The indent of a step's details, past its chip.
+const STEP_INDENT: f32 = 28.0;
+/// A branch row's height.
+const BRANCH_ROW_H: f32 = 29.0;
+/// A history entry's height: two lines.
+const ENTRY_ROW_H: f32 = 46.0;
+/// A chip's size (an author's initials, a badge's height).
+const CHIP: f32 = 22.0;
+/// The current branch's tick.
+const TICK: f32 = 10.0;
+/// The footer's padding.
+const FOOTER_PAD: egui::Vec2 = egui::vec2(10.0, 5.0);
+
 /// Accessible names: a session group's row (`history.session: claude · 14 changes ·
 /// 20:31–20:44`), its Undo session button, and an author chip (`history.author: You`).
 pub const SESSION_GROUP: &str = "history.session";
@@ -434,8 +449,8 @@ impl HistoryPanel {
         self.rows_drawn = drawn;
         // The footer.
         let foot = egui::Rect::from_min_max(pos2(r.left() - 8.0, (r.bottom() - footer_h).max(r.top())), pos2(r.right() + 8.0, r.bottom()));
-        ui.painter().hline(foot.x_range(), foot.top() + 0.5, Stroke::new(1.0, ecad_widgets::color(s.line)));
-        crate::shell::in_rect(ui, foot.shrink2(vec2(10.0, 5.0)), "ecad.history.footer", |ui| {
+        ui.painter().hline(foot.x_range(), foot.top() + 0.5, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
+        crate::shell::in_rect(ui, foot.shrink2(FOOTER_PAD), "ecad.history.footer", |ui| {
             ui.add(egui::Label::new(RichText::new(FOOTER).small().color(ecad_widgets::color(s.text_3))).wrap());
         });
         self.dialogs(ui, unsaved, &cur_name, &mut out);
@@ -475,7 +490,7 @@ impl HistoryPanel {
                 Some((e, _)) => format!("{e} error{} a full release", if *e == 1 { " stops" } else { "s stop" }),
             };
             ui.label(RichText::new(verdict).small().color(c(s.text_2)));
-            ui.add_space(2.0);
+            ui.add_space(ecad_widgets::tokens::space::XXS);
             ui.horizontal(|ui| {
                 let release = format!("Release {rev}\u{2026}");
                 if ui.add(ecad_widgets::prim::Button::new(&release).kind(ecad_widgets::prim::Kind::Primary).small()).clicked() {
@@ -525,7 +540,7 @@ impl HistoryPanel {
             });
         });
         let r = shown.response.rect;
-        ui.painter().rect_filled(egui::Rect::from_min_size(r.min, vec2(3.0, r.height())), 0.0, lime);
+        ui.painter().rect_filled(egui::Rect::from_min_size(r.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, r.height())), 0.0, lime);
         separator(ui);
     }
 
@@ -581,7 +596,7 @@ impl HistoryPanel {
         rows.sort_by_key(|b| (!b.current, b.status != BranchStatus::Open, b.fork.is_some()));
         let mut menu: Option<Action> = None;
         for b in &rows {
-            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 29.0), Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), BRANCH_ROW_H), Sense::click());
             let p = ui.painter_at(rect);
             let y = rect.center().y;
             let live = b.status == BranchStatus::Open;
@@ -597,7 +612,10 @@ impl HistoryPanel {
             } else {
                 c(s.text_3)
             };
-            p.line_segment([pos2(rect.left() + 10.0, y - 7.0), pos2(rect.left() + 10.0, y + 7.0)], Stroke::new(2.0, lane));
+            p.line_segment(
+                [pos2(rect.left() + 10.0, y - 7.0), pos2(rect.left() + 10.0, y + 7.0)],
+                Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, lane),
+            );
             p.circle_filled(pos2(rect.left() + 10.0, y - 7.0), 2.0, lane);
             let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);
             let small = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
@@ -615,7 +633,7 @@ impl HistoryPanel {
             let label = format!("Branch {}", b.name);
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, b.current, &label));
             if b.current {
-                let tick = egui::Rect::from_center_size(pos2(rect.right() - 12.0, y), vec2(10.0, 10.0));
+                let tick = egui::Rect::from_center_size(pos2(rect.right() - 12.0, y), egui::Vec2::splat(TICK));
                 crate::shell::glyphs::tick(&p, tick, c(s.accent_text));
             } else if live && writable {
                 let r = egui::Rect::from_min_max(pos2(rect.right() - 54.0, rect.top() + 3.0), pos2(rect.right() - 2.0, rect.bottom() - 3.0));
@@ -646,7 +664,7 @@ impl HistoryPanel {
         }
         // Merged and archived branches are listed on request.
         ui.horizontal(|ui| {
-            ui.add_space(20.0);
+            ui.add_space(INDENT);
             if ui.checkbox(&mut self.show.archived, RichText::new("Show merged and archived").small()).changed() {
                 self.invalidate();
             }
@@ -666,11 +684,11 @@ impl HistoryPanel {
         }
         // The filter: All for now; by branch and This page are placeholders.
         ui.horizontal(|ui| {
-            ui.add_space(20.0);
+            ui.add_space(INDENT);
             ui.spacing_mut().item_spacing.x = 2.0;
             for (name, on) in [("All", true), (cur_name, false), ("This page", false)] {
                 let w = crate::shell::bar::text_width(ui, name, ecad_widgets::tokens::ui_type::SMALL) + 14.0;
-                let (r, _) = ui.allocate_exact_size(vec2(w, 22.0), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(vec2(w, CHIP), Sense::hover());
                 let label = format!("Changes: {name}");
                 let enabled = on;
                 let b = crate::shell::bar::hit(ui, r, &label, on, false, enabled);
@@ -685,7 +703,7 @@ impl HistoryPanel {
                 );
             }
         });
-        ui.add_space(4.0);
+        ui.add_space(ecad_widgets::tokens::space::XS);
         let Some(sel) = self.anchor() else {
             separator(ui);
             return 0;
@@ -712,7 +730,7 @@ impl HistoryPanel {
                 let open = self.expanded.contains(&key);
                 let live = self.group_is_live(g);
                 ui.horizontal(|ui| {
-                    ui.add_space(20.0);
+                    ui.add_space(INDENT);
                     let (toggle, undo) = group_row(ui, g, open, live);
                     if toggle && !self.expanded.remove(&key) {
                         self.expanded.insert(key);
@@ -749,15 +767,17 @@ impl HistoryPanel {
         let bottom = ui.cursor().top();
         if bottom > top {
             let x = ui.max_rect().left() + 10.0;
-            ui.painter()
-                .line_segment([pos2(x, top), pos2(x, bottom)], Stroke::new(2.0, ecad_widgets::color(ecad_widgets::SHELL.accent).gamma_multiply(0.7)));
+            ui.painter().line_segment(
+                [pos2(x, top), pos2(x, bottom)],
+                Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ecad_widgets::color(ecad_widgets::SHELL.accent).gamma_multiply(0.7)),
+            );
         }
         // Show the rows already read first; past them, read the next page.
         let more_to_read = self.steps.len() as u64 >= STEPS_PAGE * (self.steps_more + 1);
         if hidden > 0 || more_to_read {
             let text = if hidden > 0 { format!("Show {hidden} earlier change{}", ecad_widgets::plural(hidden)) } else { EARLIER.to_string() };
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
+                ui.add_space(INDENT);
                 let b =
                     ui.add(egui::Label::new(RichText::new(text).color(ecad_widgets::color(ecad_widgets::SHELL.accent_text))).sense(Sense::click()));
                 b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, EARLIER));
@@ -772,7 +792,7 @@ impl HistoryPanel {
         }
         if self.steps.is_empty() {
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
+                ui.add_space(INDENT);
                 ui.label(RichText::new("No changes yet.").small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
             });
         }
@@ -786,11 +806,11 @@ impl HistoryPanel {
         let s = ecad_widgets::SHELL;
         let c = ecad_widgets::color;
         let picked = self.selected.as_ref().is_some_and(|x| x.branch == sel.branch && x.seq == r.seq && x.kind == NodeKind::Fork);
-        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
+        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ENTRY_ROW_H), Sense::click());
         let p = ui.painter_at(rect);
         if picked {
             p.rect_filled(rect, 0.0, c(s.accent_soft));
-            p.rect_filled(egui::Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, c(s.accent));
+            p.rect_filled(egui::Rect::from_min_size(rect.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, rect.height())), 0.0, c(s.accent));
         } else if resp.hovered() {
             p.rect_filled(rect, 0.0, c(s.hover));
         }
@@ -799,7 +819,7 @@ impl HistoryPanel {
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, format!("Step {}: {}", r.seq, r.label)));
         // The chip: AI for an agent; a neutral person for a person, since a person's change
         // records no name (the login's initials would mislabel someone else's changes).
-        let chip_r = egui::Rect::from_center_size(pos2(rect.left() + 34.0, rect.center().y), vec2(22.0, 22.0));
+        let chip_r = egui::Rect::from_center_size(pos2(rect.left() + 34.0, rect.center().y), egui::Vec2::splat(CHIP));
         match &r.agent {
             Some(_) => {
                 p.rect_filled(chip_r, 5.0, c(s.agent));
@@ -844,7 +864,7 @@ impl HistoryPanel {
             drawn += 1;
             let sel = Sel { branch: n.branch, seq: n.seq, kind: n.kind, name: n.name.clone() };
             let picked = self.selected.as_ref() == Some(&sel);
-            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ENTRY_ROW_H), Sense::click());
             let p = ui.painter_at(rect);
             if picked {
                 p.rect_filled(rect, 0.0, c(s.accent_soft));
@@ -889,7 +909,7 @@ impl HistoryPanel {
         // The graph is read a page at a time: the next page on request.
         if self.graph.more {
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
+                ui.add_space(INDENT);
                 let more = ui.add(egui::Label::new(RichText::new(OLDER).color(c(s.accent_text))).sense(Sense::click()));
                 more.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, OLDER));
                 if more.clicked() {
@@ -900,7 +920,7 @@ impl HistoryPanel {
         }
         if nodes.is_empty() {
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
+                ui.add_space(INDENT);
                 ui.label(RichText::new("Name a version to keep this point.").small().color(c(s.text_3)));
             });
         }
@@ -931,8 +951,8 @@ impl HistoryPanel {
         let branch_row = self.graph.branches.iter().find(|b| b.id == sel.branch).cloned();
         let closed = branch_row.as_ref().is_some_and(|b| b.status != BranchStatus::Open);
         ui.horizontal_wrapped(|ui| {
-            ui.add_space(28.0);
-            ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+            ui.add_space(STEP_INDENT);
+            ui.spacing_mut().item_spacing = egui::Vec2::splat(ecad_widgets::tokens::space::XS);
             if ui.add(ecad_widgets::prim::Button::new("Show").small()).accessible_name("ecad.history.show").clicked() {
                 out.push(Action::History(Do::ShowPoint(sel.params())));
             }
@@ -961,7 +981,7 @@ impl HistoryPanel {
                 }
             }
         });
-        ui.add_space(4.0);
+        ui.add_space(ecad_widgets::tokens::space::XS);
     }
 
     /// The point the Changes list counts back from: the branch shown's Now.
@@ -1279,13 +1299,13 @@ impl crate::shell::app::App {
 fn separator(ui: &mut egui::Ui) {
     let r = ui.max_rect();
     let y = ui.cursor().top() + 0.5;
-    ui.painter().hline(r.x_range(), y, Stroke::new(1.0, ecad_widgets::color(ecad_widgets::SHELL.line)));
-    ui.add_space(1.0);
+    ui.painter().hline(r.x_range(), y, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(ecad_widgets::SHELL.line)));
+    ui.add_space(ecad_widgets::tokens::line::HAIRLINE_PX);
 }
 
 /// A small square chip with `text` (the agent card's AI).
 fn chip(ui: &mut egui::Ui, text: &str, fill: Color32, ink: Color32) {
-    let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+    let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(CHIP), Sense::hover());
     ui.painter().rect_filled(r, 5.0, fill);
     ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, text, crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL), ink);
 }

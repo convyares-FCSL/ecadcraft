@@ -11,6 +11,10 @@ use eframe::egui::{self, Color32, Rect, RichText, Stroke, pos2, vec2};
 
 use crate::title_blocks::Editor;
 
+/// The frame preview, and its thin lines, px.
+const PREVIEW_H: f32 = 120.0;
+const PREVIEW_PX: f32 = 0.6;
+
 /// Element names.
 pub(crate) const SHEET: &str = "library.tb.frame.sheet";
 pub(crate) const MARGINS: [&str; 4] =
@@ -177,7 +181,7 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                 });
             });
             // The preview: the whole sheet with the block in place.
-            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), egui::Sense::hover());
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), PREVIEW_H), egui::Sense::hover());
             preview(ui, r, edit, ed.draft.as_ref().map(|d| d.now.layout.size));
             ui.horizontal(|ui| {
                 let a = ui.add_enabled(!read_only, egui::Button::new("Apply"));
@@ -220,13 +224,13 @@ fn preview(ui: &egui::Ui, r: Rect, e: &FrameEdit, block: Option<(f64, f64)>) {
     p.rect_filled(paper, 0.0, ecad_widgets::color(ecad_model::palette::sheet::PAPER.sheet));
     let m = e.margins;
     let frame = Rect::from_min_max(paper.min + vec2(m.left as f32 * k, m.top as f32 * k), paper.max - vec2(m.right as f32 * k, m.bottom as f32 * k));
-    p.rect_stroke(frame, 0.0, Stroke::new(1.0, ink), egui::StrokeKind::Middle);
+    p.rect_stroke(frame, 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink), egui::StrokeKind::Middle);
     for i in 1..spec.columns {
         let x = frame.left() + frame.width() * i as f32 / spec.columns as f32;
-        p.line_segment([pos2(x, frame.top()), pos2(x, frame.top() - 3.0)], Stroke::new(0.6, ink));
+        p.line_segment([pos2(x, frame.top()), pos2(x, frame.top() - 3.0)], Stroke::new(PREVIEW_PX, ink));
     }
     if let Some((bw, bh)) = block {
         let b = Rect::from_min_max(pos2((frame.right() - bw as f32 * k).max(frame.left()), frame.bottom() - bh as f32 * k), frame.right_bottom());
-        p.rect_stroke(b, 0.0, Stroke::new(1.0, ink), egui::StrokeKind::Middle);
+        p.rect_stroke(b, 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink), egui::StrokeKind::Middle);
     }
 }

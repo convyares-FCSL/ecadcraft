@@ -21,6 +21,9 @@ use serde_json::json;
 use crate::shell::app::App;
 use crate::shell::bar;
 
+/// A page type's thumbnail.
+const THUMB: egui::Vec2 = egui::vec2(24.0, 16.0);
+
 /// Accessible names.
 pub const PICKER: &str = "ecad.newpage.picker";
 /// Panel layout's tooltip.
@@ -266,7 +269,12 @@ impl App {
             ui.set_min_size(list.size());
             let p = ui.painter().clone();
             p.rect_filled(list, 6.0, ecad_widgets::color(s.raised));
-            p.rect_stroke(list, 6.0, egui::Stroke::new(1.0, ecad_widgets::color(s.line)), egui::StrokeKind::Inside);
+            p.rect_stroke(
+                list,
+                6.0,
+                egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
+                egui::StrokeKind::Inside,
+            );
             ui.interact(list, egui::Id::unique((PICKER, "ground")), Sense::hover())
                 .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Menu, true, PICKER));
             for (i, row) in pk.rows.iter().enumerate() {
@@ -293,7 +301,7 @@ impl App {
                         open_sub = Some((i, Some(0)));
                     }
                 }
-                let th = Rect::from_min_size(pos2(r.left() + space::S, r.center().y - 8.0), vec2(24.0, 16.0));
+                let th = Rect::from_min_size(pos2(r.left() + space::S, r.center().y - THUMB.y / 2.0), THUMB);
                 crate::settings::pages::thumbnail(&p, th, &row.id, row.holds);
                 let ink = if row.enabled { s.text } else { s.text_3 };
                 p.text(
@@ -325,7 +333,12 @@ impl App {
                 ui.set_min_size(sl.size());
                 let p = ui.painter().clone();
                 p.rect_filled(sl, 6.0, ecad_widgets::color(s.raised));
-                p.rect_stroke(sl, 6.0, egui::Stroke::new(1.0, ecad_widgets::color(s.line)), egui::StrokeKind::Inside);
+                p.rect_stroke(
+                    sl,
+                    6.0,
+                    egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
+                    egui::StrokeKind::Inside,
+                );
                 for (j, kr) in row.kinds.iter().enumerate() {
                     let r = Rect::from_min_size(
                         pos2(sl.left() + space::XS, sl.top() + space::XS + ROW_H * j as f32),
