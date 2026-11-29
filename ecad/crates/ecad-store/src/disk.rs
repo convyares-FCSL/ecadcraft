@@ -371,6 +371,78 @@ pub fn exists(path: &Path) -> bool {
     path.exists()
 }
 
+/// Whether `path` is a file (not a folder, and not missing).
+pub fn is_file(path: &Path) -> bool {
+    path.is_file()
+}
+
+/// The whole file at `path`, however large. Use [`read_all`] where the file may be hostile.
+///
+/// # Errors
+/// The file cannot be read.
+pub fn read(path: &Path) -> io::Result<Vec<u8>> {
+    std::fs::read(path)
+}
+
+/// Write `bytes` as the file at `path`, replacing what was there in place (not atomic: a reader can
+/// see part of it). The folder must exist.
+///
+/// # Errors
+/// The file cannot be created or written.
+pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    std::fs::write(path, bytes)
+}
+
+/// Write `bytes` as the file at `path` through a temporary file beside it, renamed over it
+/// ([`replace`]), making its folder first: a reader sees the old file or the new one, never part
+/// of one. Not flushed: for small settings files, not projects.
+///
+/// # Errors
+/// The folder, the temporary file or the rename failed; the temporary file is then removed (best
+/// effort) and `path` is unchanged.
+pub fn write_replacing(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    std::fs::create_dir_all(parent_dir(path))?;
+    let tmp = temp_path(path);
+    let written = std::fs::write(&tmp, bytes).and_then(|()| replace(&tmp, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written
+}
+
+/// Make the folder `dir` and any missing folders above it.
+///
+/// # Errors
+/// A folder cannot be made.
+pub fn create_dir_all(dir: &Path) -> io::Result<()> {
+    std::fs::create_dir_all(dir)
+}
+
+/// Remove the folder `dir` and everything in it.
+///
+/// # Errors
+/// Something in it cannot be removed (what was removed stays removed).
+pub fn remove_dir_all(dir: &Path) -> io::Result<()> {
+    std::fs::remove_dir_all(dir)
+}
+
+/// Copy the file `from` to `to`, replacing a file there.
+///
+/// # Errors
+/// `from` cannot be read or `to` cannot be written.
+pub fn copy(from: &Path, to: &Path) -> io::Result<()> {
+    std::fs::copy(from, to).map(|_| ())
+}
+
+/// Move the file or folder `from` to `to` (atomic within one file system). Retried briefly on
+/// Windows while another program has it open ([`retry_transient`]).
+///
+/// # Errors
+/// The move failed; nothing moved.
+pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    retry_transient(|| std::fs::rename(from, to))
+}
+
 /// The first bytes of the file at `path`: up to `n`, fewer if the file is shorter or one read
 /// returns fewer.
 ///
@@ -388,11 +460,20 @@ pub fn read_head(path: &Path, n: usize) -> io::Result<Vec<u8>> {
 /// # Errors
 /// The file cannot be read, or it is larger than `cap`.
 pub fn read_all(path: &Path, cap: u64) -> io::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    File::open(path)?.take(cap.saturating_add(1)).read_to_end(&mut bytes)?;
+    let bytes = read_up_to(path, cap.saturating_add(1))?;
     if bytes.len() as u64 > cap {
         return Err(io::Error::other(format!("the file is larger than {cap} bytes")));
     }
+    Ok(bytes)
+}
+
+/// The file at `path`, up to its first `n` bytes (all of it when shorter).
+///
+/// # Errors
+/// The file cannot be opened or read.
+pub fn read_up_to(path: &Path, n: u64) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    File::open(path)?.take(n).read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 

@@ -16,7 +16,6 @@ mod hover_and_marks {
 
     fn harness() -> Harness<'static, App> {
         ecad_engine::install();
-        ecad_engine::cables::views::isolate_for_tests();
         let mut t = App::new(None).unwrap();
         t.hover.delay = 0.0;
         let mut h = Harness::builder().with_size(egui::vec2(1920.0, 1200.0)).build_ui_state(
@@ -317,7 +316,6 @@ mod layout_refusals {
 
     fn harness() -> Harness<'static, App> {
         ecad_engine::install();
-        ecad_engine::cables::views::isolate_for_tests();
         let mut t = App::new(None).unwrap();
         t.hover.delay = 0.0;
         let mut h = Harness::builder().with_size(egui::vec2(1920.0, 1200.0)).build_ui_state(

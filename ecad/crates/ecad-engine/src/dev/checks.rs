@@ -279,7 +279,7 @@ pub fn read_storage(store: &ecad_file::Store, path: Option<&Path>) -> Result<Sto
     }
     drop(r);
     Ok(StorageRead {
-        file_bytes: path.and_then(|p| std::fs::metadata(p).ok()).map_or(0, |m| m.len()),
+        file_bytes: path.and_then(|p| ecad_store::disk::len(std::path::Path::new(p)).ok()).unwrap_or(0),
         tables,
         branches: read_branches(store)?,
         versions,

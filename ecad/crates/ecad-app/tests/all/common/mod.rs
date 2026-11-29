@@ -31,7 +31,7 @@ use crate::canvas::mouse_acceptance::{Collect, Deltas};
 
 /// Where a harness's app keeps remembered cable views.
 pub(crate) enum Views {
-    /// Leave the app's own setting (the tests isolate it from the developer's folder anyway).
+    /// Leave the app's own setting (tests install no host, so it has no settings folder).
     Untouched,
     /// Remember nothing.
     Nothing,
@@ -98,7 +98,6 @@ impl Opts {
 /// A kittest harness around an app, run for five frames.
 pub(crate) fn harness(opts: Opts) -> Harness<'static, App> {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = match opts.app {
         Some(t) => t,
         None => {

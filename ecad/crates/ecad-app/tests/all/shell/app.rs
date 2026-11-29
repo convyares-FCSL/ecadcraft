@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 
 fn new_app(snapshots: Option<PathBuf>) -> App {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::new(snapshots).unwrap();
     crate::common::save_as_services(&mut t);
     t
@@ -305,7 +304,6 @@ fn open_reopens_a_saved_project_with_its_history() {
     t.confirm_dialog();
     assert!(t.dialog().unwrap().2.unwrap_or_default().contains("could not open"));
     // Starting the app with a file that cannot be opened starts a new project and says why.
-    ecad_engine::cables::views::isolate_for_tests();
     let t2 = App::with_file(None, &junk).unwrap();
     assert!(t2.project_open());
     assert!(t2.notice().unwrap_or_default().contains("could not be opened"));
@@ -318,7 +316,6 @@ fn a_second_window_on_the_same_file_is_read_only() {
     let mut first = new_app(None);
     edit(&mut first);
     save_via_dialog(&mut first, &path);
-    ecad_engine::cables::views::isolate_for_tests();
     let mut second = App::with_file(None, &path).unwrap();
     assert!(second.notice().unwrap_or_default().contains("read-only"), "{:?}", second.notice());
     assert!(second.status().unwrap().file.read_only.is_some());
@@ -667,7 +664,6 @@ fn a_project_always_opens_on_draw() {
         assert_eq!(t.shell_state().workspace, Workspace::Draw, "opened from {from:?}, by list: {by_list}");
     }
     // Opened at start-up from a file.
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::with_file(None, &path).unwrap();
     t.shell.load(Some(&stored), None);
     one_frame(&mut t, &ctx);

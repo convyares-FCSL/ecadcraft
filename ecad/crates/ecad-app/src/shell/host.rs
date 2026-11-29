@@ -1,7 +1,7 @@
-//! What the host program supplies: the platform's default projects folder, the person's login name,
+//! What the host program supplies: the platform's default projects folder, the settings folder, the person's login name,
 //! the file manager, the project files in a folder, and the clock. The app has no disk, OS or time-zone access of its own
 //! (layer purpose; `cargo xtask layers` checks it); ecad-desktop installs a [`Host`] at start-up, and until then
-//! [`Host::default`] answers with neutral values (the engine's wall clock, UTC times, no file manager).
+//! [`Host::default`] answers with neutral values (the engine's wall clock, UTC times, no file manager, no settings folder).
 
 use std::path::Path;
 use std::sync::OnceLock;
@@ -13,6 +13,9 @@ pub struct Host {
     pub default_folder: String,
     /// The home folder that `~` in a typed path stands for; `None` when the platform has none.
     pub home: Option<std::path::PathBuf>,
+    /// Where per-user settings are kept (remembered cable views, the agent access preference), or
+    /// none: the program finds the folder ([`ecad_engine::cables::views::Settings::for_user`]).
+    pub settings: ecad_engine::cables::views::Settings,
     /// The person's login name; the top bar shows its initials.
     pub user: String,
     /// Open a folder in the system's file manager.
@@ -51,6 +54,7 @@ impl Default for Host {
         Host {
             default_folder: "~/ecad-projects".into(),
             home: None,
+            settings: ecad_engine::cables::views::Settings::none(),
             user: String::new(),
             open_folder: no_file_manager,
             list_projects: no_listing,

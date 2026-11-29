@@ -25,7 +25,7 @@ is in [`../developer/commands.md`](../developer/commands.md).
    CADCraft entities). A feature is **a file until it has both draw or interact code and session
    commands, then a folder**. No rules in the engine (`cargo xtask layers` checks it).
 4. **Commands are generic by default**: one runner in the engine does params, the rules call, the file
-   I/O a command declares (the engine reads and writes; Core never touches disk), commit, the JSON answer,
+   I/O a command declares (the engine reads and writes through `ecad_store::disk`; no other crate touches disk), commit, the JSON answer,
    the MCP schema, undo and the agent gate. An engine command file exists only for a session command.
 5. **Shared plumbing stays flat** and small.
 6. **lib.rs lists the areas**, one line each.
@@ -43,7 +43,7 @@ is in [`../developer/commands.md`](../developer/commands.md).
 | Crate | Layer | Purpose |
 | --- | --- | --- |
 | ecad-model | Core | the typed document and how it changes; definitions (title blocks, text kinds, the registry mechanism), the `Look` trait and the canvas palette |
-| ecad-store | Core | the only crate that touches disk for projects (redb) |
+| ecad-store | Core | the only crate that touches disk: projects (redb), and the file steps the engine takes |
 | ecad-file | Core | the `.ecad` format: records, chunks, history, verify |
 | ecad-electrical | Core | the electrical rules, one folder per feature |
 | ecad-drawing-style | Core | the look of a page: built-in title blocks and frames, text styles, fonts, text fitting; last in Core |

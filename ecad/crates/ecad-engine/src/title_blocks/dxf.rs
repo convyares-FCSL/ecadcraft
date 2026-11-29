@@ -145,7 +145,7 @@ impl std::error::Error for LogoError {}
 /// # Errors
 /// The file cannot be read, or as [`logo`].
 pub fn logo_from_file(path: &std::path::Path) -> Result<(String, Vec<Primitive>), LogoError> {
-    let bytes = std::fs::read(path).map_err(|e| LogoError(format!("Cannot read {}: {e}.", path.display())))?;
+    let bytes = ecad_store::disk::read(path).map_err(|e| LogoError(format!("Cannot read {}: {e}.", path.display())))?;
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     logo(&bytes).map(|prims| (name, prims)).map_err(LogoError)
 }
@@ -269,11 +269,11 @@ fn bytes_param(params: &Value) -> Result<Vec<u8>, String> {
         return Ok(t.as_bytes().to_vec());
     }
     let path = params.get("path").and_then(Value::as_str).map(str::trim).ok_or("Give `path` or `dxf` (the file's text).")?;
-    let meta = std::fs::metadata(path).map_err(|e| format!("Cannot read {path}: {e}."))?;
-    if meta.len() > MAX_DXF_BYTES as u64 {
+    let len = ecad_store::disk::len(std::path::Path::new(path)).map_err(|e| format!("Cannot read {path}: {e}."))?;
+    if len > MAX_DXF_BYTES as u64 {
         return Err(unreadable(&format!("it is larger than {} MB", MAX_DXF_BYTES / (1024 * 1024))));
     }
-    std::fs::read(path).map_err(|e| format!("Cannot read {path}: {e}."))
+    ecad_store::disk::read(std::path::Path::new(path)).map_err(|e| format!("Cannot read {path}: {e}."))
 }
 
 /// `titleblockimport {path | dxf, sheet, name?}` or `{id | name, item, path | dxf}`.

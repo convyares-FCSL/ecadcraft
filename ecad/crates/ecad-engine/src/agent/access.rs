@@ -14,7 +14,6 @@
 //!
 //! Excluded: the listener, the gate and the banner (the desktop app), and anything stored in a project.
 
-use std::io::Read;
 use std::path::PathBuf;
 
 use cadcraft_engine::{CommandSpec, Session};
@@ -134,15 +133,11 @@ pub fn file(settings: &Settings) -> Option<PathBuf> {
 pub fn load(settings: &Settings) -> Loaded {
     let bad = Loaded { preference: Preference::default(), warning: Some(UNREADABLE) };
     let Some(path) = file(settings) else { return Loaded::default() };
-    let f = match std::fs::File::open(&path) {
-        Ok(f) => f,
+    let bytes = match ecad_store::disk::read_all(&path, MAX_FILE_BYTES) {
+        Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Loaded::default(),
         Err(_) => return bad,
     };
-    let mut bytes = Vec::new();
-    if f.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > MAX_FILE_BYTES {
-        return bad;
-    }
     let Ok(Value::Object(top)) = serde_json::from_slice::<Value>(&bytes) else { return bad };
     if top.get("format").and_then(Value::as_str) != Some(FORMAT) {
         return bad;
@@ -158,21 +153,14 @@ pub fn load(settings: &Settings) -> Loaded {
     }
 }
 
-/// Write the preference (temporary file, then rename).
+/// Write the preference: a temporary file renamed over it (`ecad_store::disk::write_replacing`).
 ///
 /// # Errors
 /// No settings folder, or the folder or file cannot be written; in words.
 pub fn store(settings: &Settings, p: &Preference) -> Result<(), String> {
-    let (Some(dir), Some(path)) = (settings.dir(), file(settings)) else { return Err("no settings folder".into()) };
+    let Some(path) = file(settings) else { return Err("no settings folder".into()) };
     let text = format!("{}\n", json!({"format": FORMAT, "mode": p.mode.word(), "port": p.port}));
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let tmp = dir.join(format!("{FILE_NAME}.{}.tmp", crate::session_seed()));
-    let written = std::fs::write(&tmp, text.as_bytes()).and_then(|()| std::fs::rename(&tmp, &path));
-    if let Err(e) = written {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.to_string());
-    }
-    Ok(())
+    ecad_store::disk::write_replacing(&path, text.as_bytes()).map_err(|e| e.to_string())
 }
 
 /// The window's agent access state, as `agentaccess` reports it.
@@ -225,7 +213,7 @@ impl JsonCommand for AgentaccessParams {
             .map(|p| u16::try_from(p).ok().filter(|p| *p >= MIN_PORT).ok_or_else(|| err("`port` must be a port from 1024 to 65535")))
             .transpose()?;
         on_any_page(s, |p: &mut Project, _| {
-            let current = p.asks.agent_access_status.as_ref().map_or_else(|| load(&Settings::from_env()).preference, |s| s.preference);
+            let current = p.asks.agent_access_status.as_ref().map_or_else(|| load(&p.display.view_settings).preference, |s| s.preference);
             if mode.is_none() && port.is_none() {
                 return Ok(reply(p.asks.agent_access_status.as_ref(), current));
             }

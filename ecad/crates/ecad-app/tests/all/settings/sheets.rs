@@ -258,7 +258,6 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
 fn the_demo_on_its_sheets() {
     let Some(file) = std::env::var_os("ECAD_DEMO_FILE") else { return };
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::with_file(None, &file.to_string_lossy()).unwrap();
     t.dismiss_notice();
     let deltas: Deltas = Default::default();

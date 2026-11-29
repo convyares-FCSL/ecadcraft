@@ -140,7 +140,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | Crate | Layer | Purpose |
 | --- | --- | --- |
 | `ecad-model` | Core | The typed document and how it changes: objects, ops, transactions, history, merge, numbering, nets; definitions (title blocks, text kinds, the registry mechanism) and the canvas palette (`ecad_model::palette`) |
-| `ecad-store` | Core | The only crate that touches the disk for projects: the redb handle, the writer lock, atomic replacement, clock and randomness |
+| `ecad-store` | Core | The only crate that touches the disk: the redb handle, the writer lock, atomic replacement, the small file and folder steps the engine needs, clock and randomness |
 | `ecad-file` | Core | The `.ecad` format: records, canonical JSON, the history chain, snapshots, branches, Verify, Save and Save As |
 | `ecad-electrical` | Core | The electrical rules, one folder per feature, and the generic command declarations |
 | `ecad-drawing-style` | Core | The look of a page: built-in title blocks and frames, text styles, fonts, text fitting, `REGISTRY` |
@@ -239,8 +239,11 @@ description is [`../reference/file-format.md`](../reference/file-format.md). Wha
 - **Damage.** A file whose history does not replay opens read-only at its last good transaction, and the error
   names the first bad one.
 - **Only `ecad-store` touches the disk.** `ecad-file` works on the handles and bytes that `ecad-store`
-  supplies; the engine opens files a command declares. Where the OS cannot promise durability, the code says
-  so instead of reporting success.
+  supplies; the engine reads the files a command declares, writes releases and settings files, and does
+  each step through `ecad_store::disk`. The engine reads no folder from the environment for the app: the
+  program finds the settings folder (`Settings::for_user`) and the app gets it from its host. Where the OS
+  cannot promise durability, the code says so instead of reporting success. `cargo xtask layers` checks
+  Core, the engine and the app.
 
 ## Transactions
 
