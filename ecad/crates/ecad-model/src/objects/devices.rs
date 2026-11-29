@@ -115,6 +115,25 @@ impl DeviceGroup {
         self.rating_fields().iter().filter(|f| f.source != FieldSource::Datasheet).map(|f| f.word).collect()
     }
 
+    /// Whether a symbol of the group draws its rating line beside it as a text of its own (a
+    /// motor's nameplate, a lamp's colour and voltage); the others show their rating in the
+    /// symbol's slots or not at all.
+    pub fn draws_rating_text(self) -> bool {
+        match self {
+            DeviceGroup::Motor | DeviceGroup::Indicator => true,
+            DeviceGroup::PowerSupply
+            | DeviceGroup::Protection
+            | DeviceGroup::Switching
+            | DeviceGroup::Sensor
+            | DeviceGroup::Load
+            | DeviceGroup::TerminalStrip
+            | DeviceGroup::Connector
+            | DeviceGroup::PlcRack
+            | DeviceGroup::PlcModule
+            | DeviceGroup::General => false,
+        }
+    }
+
     /// The group's name as a person reads it (`Power supply`).
     pub fn label(self) -> &'static str {
         match self {

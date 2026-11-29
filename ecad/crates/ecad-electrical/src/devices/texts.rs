@@ -403,9 +403,8 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
 fn rating_text(
     doc: &Document, c: DeviceId, rid: RepresentationId, def: &Definition, pl: &Placement, m: &dyn Look, own: Option<ecad_model::look::OwnStyle>,
 ) -> Option<PageText> {
-    use ecad_model::objects::devices::DeviceGroup;
     let d = doc.devices().get(&c)?;
-    if !matches!(d.device_type.group(), DeviceGroup::Motor | DeviceGroup::Indicator) {
+    if !d.device_type.group().draws_rating_text() {
         return None;
     }
     let value = crate::devices::ratings::line(doc, d).map(|v| v.trim().to_string()).filter(|v| !v.is_empty())?;
