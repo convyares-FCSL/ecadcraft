@@ -123,6 +123,12 @@ Every refusal says what happened and that nothing changed, in words an agent can
 Live, the window adds its own: Read only, paused by the designer, another agent is the writer, the designer is in
 the middle of a command (after a 5 s wait), and an agent undoing a step that is not its own.
 
+A call that succeeds answers **JSON** in `content[0].text`. A call that fails answers a **sentence**: it sets
+`isError: true` and the same sentence is in `structuredContent.error`, so a client reads a field instead of
+parsing prose. Do not parse `content[0].text` as JSON before checking `isError` — the refusal table above is
+prose on purpose, and a client that parses unconditionally dies on the first refusal with a JSON error and
+mistakes it for a broken server.
+
 ## Every command arrives with its agent access
 
 - Every generic command that may edit has a row in `ecad/apps/ecad-mcp/tests/all/generic_commands_contracts.rs`:

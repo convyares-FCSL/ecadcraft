@@ -1234,3 +1234,34 @@ fn oops_trim_and_classic_array_from_an_agent_are_recorded_or_refused() {
         assert_eq!(r.log(), before, "{cmd}");
     }
 }
+
+/// A failing call says its sentence in a field too, so an agent reads `structuredContent.error` instead of
+/// parsing prose; a call that succeeds keeps the old shape, and the text of a failure is unchanged.
+#[test]
+fn a_failure_carries_its_sentence_in_structured_content_and_a_success_does_not() {
+    let mut c = writer(SEED + 91);
+
+    // A gate refusal: a file parameter.
+    let r = c.call("execute", json!({"command": "open", "params": {"path": "x.ecad"}}));
+    assert_eq!(r["isError"], json!(true), "{r}");
+    let text = r["content"][0]["text"].as_str().unwrap();
+    assert!(text.starts_with("Refused:"), "{text}");
+    assert_eq!(r["structuredContent"]["error"], json!(text), "{r}");
+
+    // A command that would change the project but cannot: the refusal is the same field.
+    let r = c.call("execute", json!({"command": "wire", "params": {"points": [[0, 0]]}}));
+    assert_eq!(r["isError"], json!(true), "{r}");
+    assert_eq!(r["structuredContent"]["error"], r["content"][0]["text"], "{r}");
+
+    // An ECAD tool rather than a command goes through the same place.
+    let r = c.call("save", json!({"path": "y.ecad"}));
+    assert_eq!(r["isError"], json!(true), "{r}");
+    assert_eq!(r["structuredContent"]["error"], r["content"][0]["text"], "{r}");
+
+    // A success is untouched: JSON in `text`, no `structuredContent` to double it.
+    let r = c.call("execute", json!({"command": "place", "params": {"symbol": "fuse", "at": [50, 50]}}));
+    assert!(r.get("isError").is_none(), "{r}");
+    assert!(r.get("structuredContent").is_none(), "{r}");
+    let v: Value = serde_json::from_str(r["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert!(v.get("component").is_some(), "{v}");
+}
