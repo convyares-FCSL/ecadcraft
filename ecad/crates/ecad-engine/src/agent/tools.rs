@@ -131,7 +131,7 @@ pub fn definitions(writes: bool, live: bool) -> Vec<Value> {
             "inputSchema": {"type": "object", "properties": {"offset": {"type": "integer", "minimum": 0}, "limit": {"type": "integer", "minimum": 0}}}}),
         json!({"name": "ecad_inspect", "description": "ecadinspect's read-only JSON snapshot of the project (live, or at transaction `seq`).",
             "inputSchema": {"type": "object", "properties": {"seq": {"type": "integer", "minimum": 0}}}}),
-        json!({"name": "describe_command", "description": "One command offered to agents: its parameters text, the JSON Schema of its parameters (`params`) and of its reply (`reply`; null while that command still answers untyped JSON), and whether it reads or writes (`agent`).",
+        json!({"name": "describe_command", "description": "One command offered to agents: its parameters text, the JSON Schema of its parameters (`params`) and of its reply (`reply`), and whether it reads or writes (`agent`).",
             "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}}),
         json!({"name": "save", "description": save, "inputSchema": {"type": "object", "properties": {}}}),
         json!({"name": "ecad_connection", "description": "Where this server's calls go: `mode` headless (no window) or bridged (the ECAD window, the person watches), the port, the window's project and whether it lets this agent write (`app.writes`, `app.why`), the agent name, the session id and whether this session is the window's writer.",

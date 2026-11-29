@@ -187,3 +187,24 @@ fn the_page_commands_replies_read_as_their_types() {
     let _: MovefolderReply = as_reply(c.exec("movefolder", json!({"folder": f, "parent": null})));
     let _: DeletefolderReply = as_reply(c.exec("deletefolder", json!({"folder": f})));
 }
+
+/// `ecadinspect` is described with its reply's schema, answers in the inspector's snapshot format
+/// (read back as its type with writes off), records nothing, and refuses a step past the head.
+#[test]
+fn ecadinspect_answers_the_inspector_snapshot_as_its_type() {
+    use crate::common::as_reply;
+    use ecad_engine::pages::commands::pages::InspectSnapshot;
+
+    let d = reader().ok("describe_command", json!({"id": "ecadinspect"}));
+    assert!(d["params"]["properties"]["seq"].is_object() && !d["reply"].is_null(), "{d}");
+    let mut c = crate::common::writer(74);
+    c.exec("newpage", json!({"title": "Supply"}));
+    let before = c.log();
+    let live: InspectSnapshot = as_reply(c.exec("ecadinspect", json!({})));
+    assert_eq!((live.0["format"].as_str(), live.0["kind"].as_str()), (Some("ecad-inspect/2"), Some("live")), "{}", live.0);
+    let first: InspectSnapshot = as_reply(c.exec("ecadinspect", json!({"seq": 0})));
+    assert_eq!((first.0["kind"].as_str(), first.0["seq"].as_u64()), (Some("historical"), Some(0)), "{}", first.0);
+    assert_eq!(c.log(), before, "a snapshot records nothing");
+    let e = reader().refused("execute", json!({"command": "ecadinspect", "params": {"seq": 999}}));
+    assert!(!e.is_empty());
+}

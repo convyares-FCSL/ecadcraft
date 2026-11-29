@@ -198,8 +198,7 @@ fn base_specs() -> Vec<CommandSpec> {
             .noundo(),
         CommandSpec::new("newpage", "New Page", crate::commands::input::typed::<crate::pages::commands::pages::Newpage>).noundo(),
         CommandSpec::new("openpage", "Open Page", crate::commands::input::typed::<crate::pages::commands::pages::Openpage>).noundo(),
-        CommandSpec::new("ecadinspect", "Inspect Project", crate::commands::input::run_json::<crate::pages::commands::pages::EcadinspectParams>)
-            .noundo(),
+        CommandSpec::new("ecadinspect", "Inspect Project", crate::commands::input::typed::<crate::pages::commands::pages::Ecadinspect>).noundo(),
         CommandSpec::new("joinwires", "Join Wires", crate::commands::input::typed::<crate::wires::commands::Joinwires>)
             .interactive(crate::wires::interact::joinwires)
             .noundo(),
@@ -346,9 +345,9 @@ pub fn schema_of(id: &str) -> Option<Value> {
     typed_commands().into_iter().find(|t| t.id == id).map(|t| (t.schema)())
 }
 
-/// The JSON Schema of command `id`'s reply, when its reply is typed.
+/// The JSON Schema of command `id`'s reply (none: no such command).
 pub fn reply_schema_of(id: &str) -> Option<Value> {
-    typed_commands().into_iter().find(|t| t.id == id).and_then(|t| t.reply).map(|f| f())
+    typed_commands().into_iter().find(|t| t.id == id).map(|t| (t.reply)())
 }
 
 /// The parameters text of typed command `id` (`help`, the command lists of MCP and the agent), made from
