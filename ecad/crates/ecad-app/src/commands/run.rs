@@ -625,9 +625,7 @@ impl App {
                     }
                 }
             }
-            A::ProjectInfo => self.open_project_popout(crate::settings::sheets::Popout::Info),
             A::ProjectSettings => self.open_project_popout(crate::settings::sheets::Popout::Settings),
-            A::Revisions => self.open_revisions(),
             A::BackToCurrent => {
                 let _ = self.run_line("closerevision {}");
                 self.dialogs.preview = None;

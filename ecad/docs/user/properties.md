@@ -65,12 +65,12 @@ pages with their toggles, and the **Sheet** read from the page's type. See [page
 Project values are not in the panel: they are in **Settings** (project menu, the project name at the
 top left):
 
-- **Project info** (project menu ▸ **Project info**): Name, Title, Drawing no., Customer, Status, the
+- **Project info** (Settings ▸ **Project info**): Name, Title, Drawing no., Customer, Status, the
   functions and locations list, the defaults for new pages, and **Other properties** (free name and
   value pairs), with a preview of the title block. **Save** writes, **Cancel** writes nothing.
-- **Pages and sheets** (project menu ▸ **Project settings**): the sheet, references, tags,
+- **Pages and sheets** (Settings ▸ **Pages and sheets ▸ Project sheet and numbering**): the sheet, references, tags,
   revisions, numbering and wires (see [styles.md](styles.md)).
-- **Revisions** (project menu ▸ **Revisions**): see [releases.md](releases.md).
+- **Revisions** (Settings ▸ **Versions and backups ▸ Revisions…**): see [releases.md](releases.md).
 
 ## User fields
 

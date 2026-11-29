@@ -16,6 +16,8 @@ pub mod designations;
 pub(crate) mod developer;
 pub(crate) mod display;
 pub(crate) mod later;
+/// The Revisions… button in Settings ▸ Versions and backups.
+pub use later::REVISIONS;
 pub mod pages;
 pub(crate) mod project;
 pub mod sheets;

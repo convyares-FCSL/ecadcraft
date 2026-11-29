@@ -11,7 +11,7 @@ Words used here are in the [glossary](../reference/glossary.md).
 ## How a reference reads
 
 A reference names a page number and a zone of that page's frame. The project chooses the style in
-**Project menu ▸ Project settings ▸ References ▸ Style**:
+**Settings ▸ Pages and sheets ▸ Project sheet and numbering ▸ References ▸ Style**:
 
 | Style | Example | Means |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ A reference names a page number and a zone of that page's frame. The project cho
 
 The built-in A3 sheet numbers its columns `1`–`8` and letters its rows `A`–`F`; see
 [Pages](pages.md#sheets-frames-and-zones). An end that cannot be found shows `?` (`/?` in the page and
-column style). Changing the sheet's grid changes reference texts on every page; Project settings says so.
+column style). Changing the sheet's grid changes reference texts on every page; the project's settings say so.
 
 The same setting from the command window: `projectprops {"reference_style": "page-column-row"}`
 (`page-zone`, `page-column-row` or `page-column`).
@@ -38,8 +38,8 @@ pole, power poles first, then the auxiliary contacts, each with the place where 
   than the part offers**. Text that does not read is refused under the field:
   `"3X" is not a contact list. Write it like 3P+1NO+1NC, or 13/14 NO, 21/22 NC.`
 - **Contact table** (inspector) places the table: Project default, Auto, Below, Right or Off. Off hides
-  the table; the places under the contacts stay. The project default is **Project settings ▸ References
-  ▸ Contact tables**.
+  the table; the places under the contacts stay. The project default is **Settings ▸ Pages and sheets ▸ Project sheet
+  and numbering ▸ References ▸ Contact tables**.
 - To put the table somewhere else, use **Move contact table** (search with Ctrl+K), pick the head, then
   click the new place. The table moves with its head after that.
 - Selecting the head lists its **Contacts** in the inspector, each with a **Go to** button; selecting a

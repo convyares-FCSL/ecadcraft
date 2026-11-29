@@ -94,12 +94,15 @@ Drives), OneDrive folders, Windows drives under `/mnt` in WSL, and macOS.
 
 ## Project info and project settings
 
-- **Project menu ▸ Project info** opens **Settings ▸ Project info**: title, drawing number,
+The project menu (the project name, top left) has one entry for each place: **Settings** holds the
+project's facts and settings, and the revisions are in History (the **Rev** pill in the status bar) and in
+**Settings ▸ Versions and backups**.
+
+- **Settings ▸ Project info**: title, drawing number,
   customer, status, the default function and location, and other properties, with a preview of
   the title block. It also holds the project's list of functions and locations
   ([Locations](locations.md)). **Save** and **Cancel** at the foot.
-- **Project menu ▸ Project settings** opens **Settings ▸ Pages and sheets** at the project's own
-  rows. Its sections:
+- **Settings ▸ Pages and sheets ▸ Project sheet and numbering**: the project's own rows. Its sections:
   - the sheet and references (see [Pages](pages.md)), and contact tables;
   - **Tags:** digits, upper case or as typed, the leading `-`, and each symbol's prefix
     ([Devices](devices.md#tag-settings));
@@ -109,7 +112,8 @@ Drives), OneDrive folders, Windows drives under `/mnt` in WSL, and macOS.
     or per wire ([Wires](wires.md#wire-settings)).
 
   A second tab holds the text styles ([Styles](styles.md)).
-- **Project menu ▸ Revisions** opens the revision list ([Releases](releases.md)).
+- **Settings ▸ Versions and backups ▸ Revisions…** leaves Settings and opens the revision list over the drawing
+  ([Releases](releases.md)).
 - **Project menu ▸ Settings** and **Standards** open Settings itself. Settings covers the window
   between the same top and bottom bars; Esc, **Back to Draw** or choosing a workspace leaves it,
   with the workspace, page and selection as they were. Its list: Project info, Standards, Pages
