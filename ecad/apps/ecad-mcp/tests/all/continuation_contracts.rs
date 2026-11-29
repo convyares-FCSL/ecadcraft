@@ -55,6 +55,23 @@ fn contcaption_and_place_with_a_caption_by_the_agent() {
 }
 
 #[test]
+fn place_says_which_reply_it_is_in_kind_so_a_client_need_not_guess() {
+    let mut c = writer(WRITER_SEED + 7);
+    // A starter symbol: `kind: "symbol"`, a `component`, no `aid`.
+    let s = c.exec("place", json!({"symbol": "fuse", "at": [100, 100]}));
+    assert_eq!(s["kind"], json!("symbol"), "{s}");
+    assert!(s.get("component").is_some() && s.get("aid").is_none(), "{s}");
+    // A definition without a starter is a symbol too (the built-in coil when none is given).
+    let d = c.exec("place", json!({"at": [150, 100]}));
+    assert_eq!(d["kind"], json!("symbol"), "{d}");
+    assert!(d.get("component").is_some(), "{d}");
+    // A continuation: `kind: "continuation"`, an `aid`, no `component`.
+    let a = c.exec("place", json!({"symbol": "continuation", "at": [100, 130], "name": "24V"}));
+    assert_eq!(a["kind"], json!("continuation"), "{a}");
+    assert!(a.get("aid").is_some() && a.get("component").is_none(), "{a}");
+}
+
+#[test]
 fn caption_writes_are_refused_with_writes_off() {
     let mut r = crate::mcp_contracts::reader();
     let log = r.log();
