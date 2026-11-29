@@ -93,22 +93,16 @@ fn quick_start_5j_merge_cancel_merge_and_update_by_clicks() {
     let d = h.state().dialogs.merge.clone().expect("the merge dialog is open");
     eprintln!(
         "Merge a branch into main, preview: title={} header={} counts={} note={:?}",
-        d.preview["title"], d.preview["header"], d.preview["counts"], d.switch_note
+        d.preview.title, d.preview.header, d.preview.counts, d.switch_note
     );
-    assert_eq!(d.preview["title"], json!("MERGE \"Option B\" INTO main"));
+    assert_eq!(d.preview.title, "MERGE \"Option B\" INTO main");
     assert!(
         d.switch_note.as_deref().is_some_and(|s| s.contains("switches to main") && s.contains("saving \"Option B\" first")),
         "{:?}",
         d.switch_note
     );
-    assert!(
-        d.preview["counts"].as_str().unwrap().starts_with("2 changes from the branch")
-            && d.preview["counts"].as_str().unwrap().ends_with("0 conflicts"),
-        "{}",
-        d.preview["counts"]
-    );
-    let changes: Vec<String> =
-        d.preview["changes"].as_array().unwrap().iter().map(|c| format!("{} {}", c["sign"].as_str().unwrap(), c["text"].as_str().unwrap())).collect();
+    assert!(d.preview.counts.starts_with("2 changes from the branch") && d.preview.counts.ends_with("0 conflicts"), "{}", d.preview.counts);
+    let changes: Vec<String> = d.preview.changes.iter().map(|c| format!("{} {}", c.sign, c.text)).collect();
     eprintln!("Merge a branch into main, changes: {changes:?}");
     assert!(changes.iter().any(|c| c.contains("-K01 · Description") && c.contains("Pump 1")), "{changes:?}");
     assert!(d.close_branch, "Close branch ticked by default");
@@ -141,9 +135,9 @@ fn quick_start_5j_merge_cancel_merge_and_update_by_clicks() {
     h.run_steps(3);
     click(&mut h, "ecad.project.branch.update");
     let d = h.state().dialogs.merge.clone().expect("the update dialog is open");
-    eprintln!("Update a branch from main, preview: title={} header={} counts={}", d.preview["title"], d.preview["header"], d.preview["counts"]);
-    assert!(d.preview["title"].as_str().unwrap().starts_with("UPDATE \"Option D\" FROM main"), "{}", d.preview["title"]);
-    assert!(d.preview["header"].as_str().unwrap().starts_with("Brings main's changes since"), "{}", d.preview["header"]);
+    eprintln!("Update a branch from main, preview: title={} header={} counts={}", d.preview.title, d.preview.header, d.preview.counts);
+    assert!(d.preview.title.starts_with("UPDATE \"Option D\" FROM main"), "{}", d.preview.title);
+    assert!(d.preview.header.starts_with("Brings main's changes since"), "{}", d.preview.header);
     assert!(!exists(&h, "ecad.merge.close"), "no Close box on an update");
     click(&mut h, "ecad.merge.ok");
     assert!(h.state().dialogs.merge.is_none(), "{:?}", h.state().dialogs.merge.as_ref().and_then(|d| d.error.clone()));
@@ -166,10 +160,10 @@ fn quick_start_5j_keep_main_for_all_then_merge() {
     h.run_steps(3);
     click(&mut h, "ecad.project.branch.merge");
     click(&mut h, "ecad.merge.allmain");
-    assert_eq!(h.state().dialogs.merge.as_ref().unwrap().preview["unanswered"], json!([]));
+    assert!(h.state().dialogs.merge.as_ref().unwrap().preview.unanswered.is_empty());
     let n = log_len(&mut h);
     click(&mut h, "ecad.merge.ok");
-    let still_open = h.state().dialogs.merge.as_ref().map(|d| (d.error.clone(), d.preview["counts"].clone()));
+    let still_open = h.state().dialogs.merge.as_ref().map(|d| (d.error.clone(), d.preview.counts.clone()));
     eprintln!(
         "Keep main for all + Merge: dialog {:?}; branch {}; steps {} -> {}; echo {:?}",
         still_open,

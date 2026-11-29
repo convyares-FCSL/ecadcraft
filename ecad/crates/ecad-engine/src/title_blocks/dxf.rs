@@ -23,9 +23,9 @@ use ecad_model::objects::title_block::{
     Align, BlockItem, LineWeight, MAX_BODY_PRIMS, MAX_ITEMS, MAX_LOGO_PRIMS, MAX_TEXT_MM, MIN_TEXT_MM, Rect, TextDraw, TitleBlockLayout, logo_words,
 };
 use ecad_model::{Op, Primitive, Pt};
-use serde_json::{Value, json};
 
-use crate::commands::{err, on_project};
+use crate::commands::in_project;
+use crate::title_blocks::commands::{TitleblockimportParams, TitleblockimportReply};
 
 /// Largest DXF read, in bytes (a guard on hostile input).
 pub(crate) const MAX_DXF_BYTES: usize = 16 * 1024 * 1024;
@@ -261,14 +261,14 @@ pub fn block(bytes: &[u8], spec: &SheetSpec, margins: &ecad_model::document::she
 }
 
 /// The bytes a call names: `dxf` (the file's text) or `path`.
-fn bytes_param(params: &Value) -> Result<Vec<u8>, String> {
-    if let Some(t) = params.get("dxf").and_then(Value::as_str) {
+fn bytes_param(params: &TitleblockimportParams) -> Result<Vec<u8>, String> {
+    if let Some(t) = params.dxf.as_deref() {
         if t.len() > MAX_DXF_BYTES {
             return Err(unreadable(&format!("it is larger than {} MB", MAX_DXF_BYTES / (1024 * 1024))));
         }
         return Ok(t.as_bytes().to_vec());
     }
-    let path = params.get("path").and_then(Value::as_str).map(str::trim).ok_or("Give `path` or `dxf` (the file's text).")?;
+    let path = params.path.as_deref().map(str::trim).ok_or("Give `path` or `dxf` (the file's text).")?;
     let meta = std::fs::metadata(path).map_err(|e| format!("Cannot read {path}: {e}."))?;
     if meta.len() > MAX_DXF_BYTES as u64 {
         return Err(unreadable(&format!("it is larger than {} MB", MAX_DXF_BYTES / (1024 * 1024))));
@@ -277,17 +277,15 @@ fn bytes_param(params: &Value) -> Result<Vec<u8>, String> {
 }
 
 /// `titleblockimport {path | dxf, sheet, name?}` or `{id | name, item, path | dxf}`.
-pub(crate) fn run_import(s: &mut Session, params: &Value) -> cadcraft_engine::Result<Value> {
-    let bytes = bytes_param(params).map_err(err)?;
-    if params.get("item").is_some() {
-        let n = params.get("item").and_then(Value::as_u64).ok_or_else(|| err("`item` is the logo item's number (from 0)."))?;
-        let prims = logo(&bytes).map_err(err)?;
+pub(crate) fn run_import(s: &mut Session, params: &TitleblockimportParams) -> Result<TitleblockimportReply, CmdError> {
+    let bytes = bytes_param(params).map_err(CmdError::refused)?;
+    if let Some(n) = params.item {
+        let prims = logo(&bytes).map_err(CmdError::refused)?;
         // This reader still refuses in words; they become a CmdError here.
-        return on_project(s, |p, pg, _| {
+        return in_project(s, |p, pg, _| {
             (|| {
                 let doc = p.ledger.document();
-                let text = |k: &str| params.get(k).and_then(Value::as_str);
-                let id = ecad_drawing_style::title_blocks::commands::frame(doc, text("id"), text("name"))?;
+                let id = ecad_drawing_style::title_blocks::commands::frame(doc, params.id.as_deref(), params.name.as_deref())?;
                 if id.is_builtin() {
                     return Err(ecad_drawing_style::title_blocks::commands::BUILTIN_READ_ONLY.into());
                 }
@@ -310,15 +308,15 @@ pub(crate) fn run_import(s: &mut Session, params: &Value) -> cadcraft_engine::Re
                 let name = ecad_model::registry::styles::name(doc, &ecad_drawing_style::catalogues::frame::CATALOGUE, &id);
                 let ops = vec![Op::SetStyle { layer, catalogue: FRAME_CATALOGUE, id: id.clone(), before, after: Some(after) }];
                 p.apply_edit(pg, "titleblockimport", &format!("Logo of {name}"), ops)?;
-                Ok(json!({"changed": true, "id": id.text(), "item": n, "shapes": count}))
+                Ok(TitleblockimportReply::Logo { changed: true, id: id.text(), item: n, shapes: count })
             })()
             .map_err(|e: String| CmdError::refused(e))
         });
     }
-    on_project(s, |p, pg, _| {
+    in_project(s, |p, pg, _| {
         (|| {
             let doc = p.ledger.document();
-            let spec = match params.get("sheet").and_then(Value::as_str) {
+            let spec = match params.sheet.as_deref() {
                 Some(t) => SheetSpec::parse(t)?,
                 None => doc.settings().sheet(),
             };
@@ -326,7 +324,7 @@ pub(crate) fn run_import(s: &mut Session, params: &Value) -> cadcraft_engine::Re
             let (layout, skipped) = block(&bytes, &spec, &margins)?;
             let items = layout.items.len();
             let base = format!("{} imported block", ecad_electrical::title_blocks::sheet_name(&spec));
-            let name = match params.get("name").and_then(Value::as_str).map(str::trim) {
+            let name = match params.name.as_deref().map(str::trim) {
                 Some(n) if ecad_model::objects::styles::is_name(n) => n.to_string(),
                 Some(_) => return Err(ecad_electrical::styles::commands::styles::STYLE_NEEDS_NAME.into()),
                 None => {
@@ -351,7 +349,7 @@ pub(crate) fn run_import(s: &mut Session, params: &Value) -> cadcraft_engine::Re
             ecad_electrical::styles::check_record(doc, &ecad_drawing_style::catalogues::frame::CATALOGUE, &id, StyleLayer::Project, &rec)?;
             let ops = vec![Op::SetStyle { layer: StyleLayer::Project, catalogue: FRAME_CATALOGUE, id: id.clone(), before: None, after: Some(rec) }];
             p.apply_edit(pg, "titleblockimport", &format!("Import title block {name}"), ops)?;
-            Ok(json!({"changed": true, "id": id.text(), "name": name, "items": items, "skipped": skipped}))
+            Ok(TitleblockimportReply::Frame { changed: true, id: id.text(), name, items, skipped })
         })()
         .map_err(|e: String| CmdError::refused(e))
     })

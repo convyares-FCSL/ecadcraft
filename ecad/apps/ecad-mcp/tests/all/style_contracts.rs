@@ -3,6 +3,7 @@
 //! transaction by `Author::Agent(<client>)`, and one undo restores
 //! the document; `styles` and `standard {}` read with writes off. `standard {from}` names another
 //! project file, which agents may not read (the server's file rule): refused in words.
+//! `describe_command` shows every style command, and each one's reply reads as its type.
 
 use ecad_model::Author;
 use serde_json::json;
@@ -91,4 +92,78 @@ fn category_and_wire_with_a_category_by_the_agent() {
     let d = c.doc();
     let cond = d.wires().iter().find(|(k, _)| k.hex() == id).unwrap().1;
     assert_eq!(cond.wire_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("dc24"));
+}
+
+#[test]
+fn describe_command_shows_the_style_commands() {
+    crate::common::assert_described(&[
+        "styles",
+        "standard",
+        "setstyle",
+        "deletestyle",
+        "promote",
+        "defaults",
+        "setdefault",
+        "textstyle",
+        "pagetexts",
+        "movetext",
+        "showtext",
+        "hiddentext",
+    ]);
+}
+
+#[test]
+fn the_style_commands_replies_read_as_their_types() {
+    use crate::common::as_reply;
+    use ecad_drawing_style::text::commands::TextstyleReply;
+    use ecad_electrical::styles::commands::defaults::DefaultsReply;
+    use ecad_electrical::styles::commands::styles::{DeletestyleReply, PromoteReply, StandardInfo, StandardReply, StyleRow, StylesReply};
+    use ecad_electrical::styles::commands::text::{DefaultEntry, MovetextReply, PagetextsReply};
+    use ecad_engine::styles::commands::{HiddentextReply, ShowLevelWord, ShowtextReply};
+
+    let mut c = writer(WRITER_SEED + 1);
+    let placed = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}));
+    let (k, rep) = (placed["component"].as_str().unwrap().to_string(), placed["representation"].as_str().unwrap().to_string());
+
+    let iec: StandardReply = as_reply(c.exec("standard", json!({})));
+    assert!(matches!(iec, StandardReply::Read(StandardInfo::Iec { .. })), "{iec:?}");
+    let made: StandardReply = as_reply(c.exec("standard", json!({"new": "House"})));
+    assert!(matches!(&made, StandardReply::Changed { changed: true, standard: StandardInfo::Own { .. }, .. }), "{made:?}");
+    let own: StandardReply = as_reply(c.exec("standard", json!({})));
+    assert!(matches!(own, StandardReply::Read(StandardInfo::Own { .. })), "{own:?}");
+
+    let styles: StylesReply = as_reply(c.exec("styles", json!({"catalogue": "text", "users": true})));
+    assert!(styles.styles.iter().all(|s| s.users.is_some()));
+    let large: StyleRow = as_reply(c.exec("setstyle", json!({"catalogue": "text", "new": true, "name": "Tag large", "fields": {"height": 5}})));
+    assert_eq!(large.changed, Some(true));
+    let promoted: PromoteReply = as_reply(c.exec("promote", json!({"catalogue": "text", "id": large.id})));
+    assert!(matches!(promoted, PromoteReply::Style { .. }), "{promoted:?}");
+    let _: DeletestyleReply = as_reply(c.exec("deletestyle", json!({"catalogue": "text", "id": large.id, "replace_with": "tag"})));
+
+    let defaults: DefaultsReply = as_reply(c.exec("defaults", json!({"group": "Text"})));
+    assert!(!defaults.defaults.is_empty());
+    let one: DefaultsReply = as_reply(c.exec("defaults", json!({"key": "symbol.coil.prefix"})));
+    assert_eq!(one.defaults.len(), 1, "{one:?}");
+    let set: DefaultEntry = as_reply(c.exec("setdefault", json!({"key": "symbol.coil.prefix", "value": "KA"})));
+    assert_eq!(set.changed, Some(true));
+    let promoted: PromoteReply = as_reply(c.exec("promote", json!({"key": "symbol.coil.prefix"})));
+    assert!(matches!(promoted, PromoteReply::Default { .. }), "{promoted:?}");
+    let family: DefaultEntry = as_reply(c.exec("setdefault", json!({"key": "symbol.coil.prefix", "level": "standard", "value": "Q"})));
+    assert_eq!((family.key.as_str(), family.changed), ("symbol.coil.prefix", Some(true)));
+
+    let table: TextstyleReply = as_reply(c.exec("textstyle", json!({})));
+    assert!(!table.changed && !table.kinds.is_empty());
+    let _: TextstyleReply = as_reply(c.exec("textstyle", json!({"kind": "tag", "weight": "bold"})));
+    let texts: PagetextsReply = as_reply(c.exec("pagetexts", json!({})));
+    assert!(!texts.texts.is_empty());
+    let moved: MovetextReply = as_reply(c.exec("movetext", json!({"representation": rep, "to": [120, 90]})));
+    assert!(moved.changed && moved.at.is_some(), "{moved:?}");
+    let back: MovetextReply = as_reply(c.exec("movetext", json!({"representation": rep, "reset": true})));
+    assert!(back.at.is_none(), "{back:?}");
+
+    let shown: ShowtextReply = as_reply(c.exec("showtext", json!({"kind": "tag", "show": "no", "component": k})));
+    assert_eq!((shown.level, shown.changed), (ShowLevelWord::Device, true));
+    let project: ShowtextReply = as_reply(c.exec("showtext", json!({"kind": "tag", "show": null})));
+    assert_eq!((project.level, project.target), (ShowLevelWord::Project, None));
+    let _: HiddentextReply = as_reply(c.exec("hiddentext", json!({"on": true})));
 }

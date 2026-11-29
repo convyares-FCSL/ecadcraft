@@ -3,11 +3,11 @@
 //!
 //! Every write is one transaction, committed through [`Project::apply_edit`]; nothing here opens a
 //! dialog. The interactive form of `connector` ([`crate::connectors::interact::connector`]) commits through
-//! this JSON form.
+//! the typed command.
 //!
-//! `connector` and `pinlabel` are thin shims: their params structs read the JSON, the
-//! rules in [`ecad_electrical::connectors::commands`] decide, and the shim commits the ops and answers in
-//! JSON. `place`'s connector form is [`place_half`], part of `place`'s shim.
+//! `connector` and `pinlabel` are thin shims: their params are typed, the rules in
+//! [`ecad_electrical::connectors::commands`] decide, and the shim commits the ops and answers with
+//! [`ConnectorReply`] or [`PinlabelReply`]. `place`'s connector form is [`place_half`], part of `place`'s shim.
 //!
 //! [`Project::apply_edit`]: crate::project::Project::apply_edit
 
@@ -18,37 +18,37 @@ use std::collections::BTreeSet;
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
-use ecad_electrical::connectors::commands::{self as rules, ConnectorInput, NamesInput, Pinlabel, PinlabelInput};
+use ecad_electrical::commands::run::Request;
+use ecad_electrical::connectors::commands::{self as rules, ConnectorInput, ConnectorReply, NamesInput, PinlabelInput, PinlabelReply};
 use ecad_model::{ConnectionPointId, PageId, Placement, Pt, WireId};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
-use crate::commands::input::{JsonCommand, Typed};
-use crate::commands::{err, in_project, on_project, plain_style};
+use crate::commands::input::{Command, Typed};
+use crate::commands::{in_project, plain_style};
 use ecad_electrical::commands::input::{Bounded, Point};
 use ecad_electrical::connectors::{self as cn, Names};
 use ecad_electrical::symbols::Starter;
 
 /// The commands of this module with a typed input.
-pub(crate) const TYPED: &[Typed] = &[Typed::json::<ConnectorParams>("connector"), Typed::json::<PinlabelParams>("pinlabel")];
+pub(crate) const TYPED: &[Typed] = &[Typed::of::<Connector>(), Typed::of::<Pinlabel>()];
 
 /// The commands this module adds (registered in `lanes.rs`).
 pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("connector", "Connector", crate::commands::input::run_json::<ConnectorParams>)
+        CommandSpec::new(Connector::ID, "Connector", crate::commands::input::typed::<Connector>)
             .interactive(crate::connectors::interact::connector)
             .noundo(),
-        CommandSpec::new("pinlabel", "Rename Pin", crate::commands::input::run_json::<PinlabelParams>).noundo(),
+        CommandSpec::new(Pinlabel::ID, "Rename Pin", crate::commands::input::typed::<Pinlabel>).noundo(),
     ]
 }
 
 // ---------------------------------------------------------------- connector
 
 /// Pin names: numbers, letters, the names as text, or a list.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(untagged)]
-enum NamesParam {
+pub enum NamesParam {
     /// The pin names in order.
     List(Vec<String>),
     /// `numbers`, `letters`, or the names as text (`L,N,PE`).
@@ -57,100 +57,106 @@ enum NamesParam {
 
 /// A connector: a row of whole halves, pins on the wires a line crosses (`line`) or on one wire (`wire`), or a
 /// bulkhead. Absent fields take the registry's `connector.maker.*` answers. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Default, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ConnectorParams {
+pub struct ConnectorParams {
     /// The connector to join: an id or a tag (absent: a new connector).
-    #[serde(default)]
-    device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
     /// Socket, plug or both (also `s`, `p` or `b`).
-    #[serde(default)]
-    halves: Option<Said<ConnectorSide>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub halves: Option<Said<ConnectorSide>>,
     /// The family (also `d-sub`, `sub-d` or `usb-a`).
-    #[serde(default)]
-    family: Option<Said<ecad_model::objects::devices::ConnectorFamily>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<Said<ecad_model::objects::devices::ConnectorFamily>>,
     /// The pin count, 1 to 64.
-    #[serde(default)]
-    pins: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pins: Option<u64>,
     /// numbers, letters, or the pin names ["L", "N", "PE"].
-    #[serde(default)]
-    names: Option<NamesParam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<NamesParam>,
     /// Row (whole halves) or pins (one pin on each wire).
-    #[serde(default)]
-    layout: Option<MakerLayout>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<MakerLayout>,
     /// Where a row (or a bulkhead) goes.
-    #[serde(default)]
-    at: Option<Point>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Point>,
     /// 0, 90, 180 or 270.
-    #[serde(default)]
-    rotation: Option<Degrees>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<Degrees>,
     /// A row's halves swapped.
-    #[serde(default)]
-    swap: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swap: Option<bool>,
     /// Pins: the line across the wires, [[x, y], [x, y]].
-    #[serde(default)]
-    line: Option<Bounded<Point, 2, 2>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<Bounded<Point, 2, 2>>,
     /// Pins: the one wire a pin lands on.
-    #[serde(default)]
-    wire: Option<WireId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire: Option<WireId>,
     /// The first pin's name.
-    #[serde(default)]
-    pin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
     /// The page (absent: the active one).
-    #[serde(default)]
-    page: Option<PageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
 }
 
-impl JsonCommand for ConnectorParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let degrees = self.rotation.unwrap_or_default();
+/// `connector`.
+pub enum Connector {}
+impl Request for Connector {
+    const ID: &'static str = "connector";
+    type Params = ConnectorParams;
+    type Reply = ConnectorReply;
+}
+
+impl Command for Connector {
+    fn run(params: ConnectorParams, s: &mut Session) -> Result<ConnectorReply, CmdError> {
+        let degrees = params.rotation.unwrap_or_default();
         if ![0.0, 90.0, 180.0, 270.0].contains(&degrees.0) {
-            return Err(err("`rotation` is 0, 90, 180 or 270"));
+            return Err(CmdError::input("`rotation` is 0, 90, 180 or 270"));
         }
-        let at = self.at.map(|p| p.0);
-        let line = self.line.and_then(|l| match l.0.as_slice() {
+        let at = params.at.map(|p| p.0);
+        let line = params.line.and_then(|l| match l.0.as_slice() {
             [a, b] => Some((a.0, b.0)),
             _ => None,
         });
         for p in at.iter().chain(line.iter().flat_map(|(a, b)| [a, b])) {
             if rules::out_of_range(*p) {
-                return Err(err(ecad_electrical::commands::input::OUT_OF_RANGE));
+                return Err(CmdError::input(ecad_electrical::commands::input::OUT_OF_RANGE));
             }
         }
-        let names = self.names.map(|n| match n {
+        let names = params.names.map(|n| match n {
             NamesParam::List(v) => NamesInput::List(v),
             NamesParam::Word(w) => NamesInput::Word(w),
         });
         let input = ConnectorInput {
-            page: self.page,
-            device: self.device,
-            halves: self.halves.map(|h| h.0),
-            family: self.family.map(|f| f.0),
-            pins: self.pins,
+            page: params.page,
+            device: params.device,
+            halves: params.halves.map(|h| h.0),
+            family: params.family.map(|f| f.0),
+            pins: params.pins,
             names,
-            layout: self.layout,
+            layout: params.layout,
             at,
             line,
-            wire: self.wire,
+            wire: params.wire,
             degrees,
-            swap: self.swap.unwrap_or(false),
-            pin: self.pin.map(|p| p.trim().to_string()),
+            swap: params.swap.unwrap_or(false),
+            pin: params.pin.map(|p| p.trim().to_string()),
         };
-        let v = on_project(s, |p, pg, active| {
+        let r = in_project(s, |p, pg, active| {
             let style = plain_style(p);
             let tol = p.tolerance;
             let done = rules::plan_connector(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, active, style, input, tol)?;
             // One transaction.
-            p.apply_edit(pg, "connector", &done.label, done.made.ops.clone())?;
+            p.apply_edit(pg, Connector::ID, &done.label, done.made.ops.clone())?;
             p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: None, device: done.made.component });
             let doc = p.ledger.document();
             let message = rules::echo(doc, &done);
-            Ok(rules::result_json(doc, &done.made, &message))
+            Ok(ConnectorReply::of(doc, &done.made, &message))
         })?;
-        if let Some(m) = v.get("message").and_then(Value::as_str) {
-            s.echo(m.to_string());
-        }
-        Ok(v)
+        s.echo(r.message.clone());
+        Ok(r)
     }
 }
 
@@ -267,42 +273,50 @@ pub(crate) fn place_half(
 
 /// Renames a connector pin on both halves in one transaction, or with `connection_point` and `to: "next"` moves
 /// that one drawn pin to its half's next free pin.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Default, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct PinlabelParams {
+pub struct PinlabelParams {
     /// The connector: an id or a tag.
-    #[serde(default)]
-    device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
     /// With `device`: the pin's current name.
-    #[serde(default)]
-    pin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
     /// One drawn pin.
-    #[serde(default)]
-    connection_point: Option<ConnectionPointId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_point: Option<ConnectionPointId>,
     /// The new pin name, or "next".
-    to: String,
+    pub to: String,
 }
 
-impl JsonCommand for PinlabelParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let input = PinlabelInput { device: self.device, pin: self.pin, connection_point: self.connection_point, to: self.to };
-        let v = on_project(s, |p, pg, _| {
+/// `pinlabel`.
+pub enum Pinlabel {}
+impl Request for Pinlabel {
+    const ID: &'static str = "pinlabel";
+    type Params = PinlabelParams;
+    type Reply = PinlabelReply;
+}
+
+impl Command for Pinlabel {
+    fn run(params: PinlabelParams, s: &mut Session) -> Result<PinlabelReply, CmdError> {
+        let input = PinlabelInput { device: params.device, pin: params.pin, connection_point: params.connection_point, to: params.to };
+        let r = in_project(s, |p, pg, _| {
             Ok(match rules::plan_pinlabel(p.ledger.document(), input)? {
-                Pinlabel::Unchanged { component, to } => json!({"changed": false, "component": component.hex(), "to": to}),
-                Pinlabel::Moved { component, from, to, ops, label, message } => {
-                    p.apply_edit(pg, "pinlabel", &label, ops)?;
-                    json!({"changed": true, "component": component.hex(), "from": from, "to": to, "message": message})
+                rules::Pinlabel::Unchanged { component, to } => PinlabelReply { changed: false, component, from: None, to, message: None },
+                rules::Pinlabel::Moved { component, from, to, ops, label, message } => {
+                    p.apply_edit(pg, Pinlabel::ID, &label, ops)?;
+                    PinlabelReply { changed: true, component, from: Some(from), to, message: Some(message) }
                 }
-                Pinlabel::Renamed { component, tag, from, to, ops, label } => {
-                    p.apply_edit(pg, "pinlabel", &label, ops)?;
+                rules::Pinlabel::Renamed { component, tag, from, to, ops, label } => {
+                    p.apply_edit(pg, Pinlabel::ID, &label, ops)?;
                     let message = rules::renamed_message(p.ledger.document(), component, &tag, &from, &to);
-                    json!({"changed": true, "component": component.hex(), "from": from, "to": to, "message": message})
+                    PinlabelReply { changed: true, component, from: Some(from), to, message: Some(message) }
                 }
             })
         })?;
-        if let Some(m) = v.get("message").and_then(Value::as_str) {
-            s.echo(m.to_string());
+        if let Some(m) = &r.message {
+            s.echo(m.clone());
         }
-        Ok(v)
+        Ok(r)
     }
 }

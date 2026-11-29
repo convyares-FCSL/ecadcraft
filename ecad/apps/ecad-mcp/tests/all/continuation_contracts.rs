@@ -6,7 +6,8 @@
 use ecad_engine::agent::policy;
 use serde_json::{Value, json};
 
-use crate::common::{assert_one_labelled, writer};
+use crate::common::{as_reply, assert_one_labelled, writer};
+use ecad_electrical::continuations::commands::ContcaptionReply;
 
 const WRITER_SEED: u64 = 49;
 
@@ -24,12 +25,14 @@ fn contcaption_and_place_with_a_caption_by_the_agent() {
     let b = c.exec("place", json!({"symbol": "continuation", "at": [300, 150], "name": "24V"}));
 
     let n = c.log().len();
-    let v = c.exec("contcaption", json!({"continuations": [hex(&a, "aid"), hex(&b, "aid")], "caption": "TO CONTROL SUPPLY"}));
-    assert_eq!((v["changed"].clone(), v["unchanged"].clone()), (json!(1), json!(1)), "{v}");
+    let v: ContcaptionReply =
+        as_reply(c.exec("contcaption", json!({"continuations": [hex(&a, "aid"), hex(&b, "aid")], "caption": "TO CONTROL SUPPLY"})));
+    assert_eq!((v.changed, v.unchanged, v.caption.as_deref()), (1, 1, Some("TO CONTROL SUPPLY")), "{v:?}");
     assert_one_labelled(&mut c, n, "Caption TO CONTROL SUPPLY");
 
     let n = c.log().len();
-    c.exec("contcaption", json!({"continuations": [hex(&a, "aid")], "caption": null}));
+    let r: ContcaptionReply = as_reply(c.exec("contcaption", json!({"continuations": [hex(&a, "aid")], "caption": null})));
+    assert!(r.changed == 1 && r.caption.is_none(), "{r:?}");
     assert_one_labelled(&mut c, n, "Remove caption");
 
     // Reading: each arrow lists the other; Go to opens it. Nothing is recorded.
@@ -69,4 +72,9 @@ fn caption_writes_are_refused_with_writes_off() {
     let v = r.exec("references", json!({}));
     assert!(v["references"].is_array(), "{v}");
     assert_eq!(r.log(), log, "nothing recorded with writes off");
+}
+
+#[test]
+fn describe_command_shows_contcaption() {
+    crate::common::assert_described(&["contcaption"]);
 }

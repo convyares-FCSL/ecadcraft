@@ -21,6 +21,8 @@ serde_json = { workspace = true }
 [dev-dependencies]
 # The tests name the electrical rules they check.
 ecad-electrical = { workspace = true }
+# The tests read text styles' replies as their types.
+ecad-drawing-style = { workspace = true }
 # The tests name engine types beyond `ecad_engine::cad` (design 065 §3, cut 11); the library does not.
 cadcraft-engine = { path = "../../../crates/engine" }
 # The bridge tests run the MCP server against the real window (#53: they lived in ecad-app's tests).

@@ -1,17 +1,17 @@
 //! The box commands: `locationbox` and
 //! `functionbox` draw a box carrying a location or a function, and propose its values for the
-//! devices inside. The box's rules and the JSON it answers sit here; the commands are generic
+//! devices inside. The box's rules and its reply sit here; the commands are generic
 //! ([`crate::commands::run`]). Excludes the click-based form, which is the engine's.
 
 use std::collections::BTreeSet;
 
-use ecad_model::{Document, IdAllocator, ItemId, Op, PageId, Pt};
+use ecad_model::{DeviceId, Document, IdAllocator, ItemId, Op, PageId, Pt, RepresentationId};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::{Bounded, Point};
-use crate::commands::run::{Cx, JsonGeneric, Outcome, Slot, State};
+use crate::commands::request::{Reply, Request};
+use crate::commands::run::{Cx, Generic, Outcome, Slot, State};
 use crate::error::CmdError;
 use crate::locations;
 use crate::locations::designations::{Aspect, Pending};
@@ -122,24 +122,70 @@ pub(crate) fn plan_box(
     Ok(BoxPlan { ops, label: format!("{kind} {shown}"), planned, proposed, inside: n, keeps: keeps.len(), message })
 }
 
-/// The JSON a box answers: the box, the proposal it made for the
-/// device symbols inside, and that proposal's conflicts.
-pub(crate) fn box_json(doc: &Document, plan: &BoxPlan) -> Value {
+/// A device inside a box that keeps another value.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct BoxConflict {
+    /// The device.
+    pub component: DeviceId,
+    /// Its tag, in words.
+    pub tag: String,
+    /// Function or location.
+    pub aspect: Aspect,
+    /// Its stored code.
+    pub from: String,
+    /// The box's code.
+    pub proposed: String,
+}
+
+/// What a box answers: the box, the proposal it made for the device symbols inside (`function` and
+/// `location`), and that proposal's conflicts.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct BoxReply {
+    /// The box's aid.
+    pub aid: ecad_model::AidId,
+    /// Its representation.
+    pub representation: RepresentationId,
+    /// Its outline's item.
+    pub item: ItemId,
+    /// How many devices are inside.
+    pub inside: usize,
+    /// How many of them keep another value.
+    pub keeps_own: usize,
+    /// What was done, in words.
+    pub message: String,
+    /// The proposal, per aspect.
+    #[serde(flatten)]
+    pub proposal: proposals::ProposalReply,
+    /// Every device that keeps another value, both aspects.
+    pub conflicts: Vec<BoxConflict>,
+}
+
+impl Reply for BoxReply {}
+
+/// What a box answers once its edit is committed.
+pub(crate) fn box_reply(doc: &Document, plan: &BoxPlan) -> BoxReply {
     let (planned, proposed) = (&plan.planned, &plan.proposed);
-    let mut v = json!({
-        "aid": planned.aid.hex(), "representation": planned.rep.hex(), "item": planned.item.hex(),
-        "inside": plan.inside, "keeps_own": plan.keeps, "message": plan.message,
-    });
-    if let (Some(o), Some(x)) = (v.as_object_mut(), proposals::json(doc, proposed).as_object()) {
-        o.extend(x.clone());
-    }
-    let conflicts: Vec<Value> = proposed
+    let conflicts = proposed
         .conflicts
         .iter()
-        .map(|c| json!({"component": c.component.hex(), "tag": crate::devices::tags::tag_words(doc, c.component), "aspect": c.aspect.word(), "from": c.from, "proposed": c.to}))
+        .map(|c| BoxConflict {
+            component: c.component,
+            tag: crate::devices::tags::tag_words(doc, c.component),
+            aspect: c.aspect,
+            from: c.from.clone(),
+            proposed: c.to.clone(),
+        })
         .collect();
-    v["conflicts"] = json!(conflicts);
-    v
+    BoxReply {
+        aid: planned.aid,
+        representation: planned.rep,
+        item: planned.item,
+        inside: plan.inside,
+        keeps_own: plan.keeps,
+        message: plan.message.clone(),
+        proposal: proposals::reply(doc, proposed),
+        conflicts,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -147,77 +193,91 @@ pub(crate) fn box_json(doc: &Document, plan: &BoxPlan) -> Value {
 
 /// A location box: an outline carrying a location (and a function, when given). Give exactly one of `corners`,
 /// `points` and `item`. It proposes its values for the devices inside. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LocationboxParams {
     /// The box's location: "+CP1".
-    location: String,
+    pub location: String,
     /// The box's function: "=F1".
-    #[serde(default)]
-    function: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function: Option<String>,
     /// Two opposite corners [[x, y], [x, y]].
-    #[serde(default)]
-    corners: Option<Bounded<Point, 2, 2>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corners: Option<Bounded<Point, 2, 2>>,
     /// A closed outline [[x, y], …].
-    #[serde(default)]
-    points: Option<Bounded<Point, 0, { crate::locations::MAX_VERTICES }>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub points: Option<Bounded<Point, 0, { crate::locations::MAX_VERTICES }>>,
     /// A closed polyline to take the outline from.
-    #[serde(default)]
-    item: Option<ItemId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<ItemId>,
     /// The page (default: the active page).
-    #[serde(default)]
-    page: Option<PageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
     /// What the box does to the devices inside: propose (default), move or keep.
-    #[serde(default)]
-    proposal: Option<proposals::ProposalWord>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<proposals::ProposalWord>,
 }
 
-impl JsonGeneric for LocationboxParams {
+/// `locationbox`: a box carrying a location.
+pub enum Locationbox {}
+impl Request for Locationbox {
     const ID: &'static str = "locationbox";
+    type Params = LocationboxParams;
+    type Reply = BoxReply;
+}
+
+impl Generic for Locationbox {
     const TITLE: &'static str = "Location Box";
     const STATE: State = State::Conflicts;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let b = BoxInput { function: self.function, location: Some(self.location), corners: self.corners, points: self.points, item: self.item };
-        b.run(cx, self.page, self.proposal)
+    fn run(p: LocationboxParams, cx: &mut Cx<'_>) -> Result<Outcome<BoxReply>, CmdError> {
+        let b = BoxInput { function: p.function, location: Some(p.location), corners: p.corners, points: p.points, item: p.item };
+        b.run(cx, p.page, p.proposal)
     }
 }
 
 /// A function box: an outline carrying a function (and a location, when given), drawn dash-dot. Give exactly one
 /// of `corners`, `points` and `item`. It proposes its values for the devices inside. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FunctionboxParams {
     /// The box's function: "=F1".
-    function: String,
+    pub function: String,
     /// The box's location: "+CP1".
-    #[serde(default)]
-    location: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
     /// Two opposite corners [[x, y], [x, y]].
-    #[serde(default)]
-    corners: Option<Bounded<Point, 2, 2>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corners: Option<Bounded<Point, 2, 2>>,
     /// A closed outline [[x, y], …].
-    #[serde(default)]
-    points: Option<Bounded<Point, 0, { crate::locations::MAX_VERTICES }>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub points: Option<Bounded<Point, 0, { crate::locations::MAX_VERTICES }>>,
     /// A closed polyline to take the outline from.
-    #[serde(default)]
-    item: Option<ItemId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<ItemId>,
     /// The page (default: the active page).
-    #[serde(default)]
-    page: Option<PageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
     /// What the box does to the devices inside: propose (default), move or keep.
-    #[serde(default)]
-    proposal: Option<proposals::ProposalWord>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<proposals::ProposalWord>,
 }
 
-impl JsonGeneric for FunctionboxParams {
+/// `functionbox`: a box carrying a function.
+pub enum Functionbox {}
+impl Request for Functionbox {
     const ID: &'static str = "functionbox";
+    type Params = FunctionboxParams;
+    type Reply = BoxReply;
+}
+
+impl Generic for Functionbox {
     const TITLE: &'static str = "Function Box";
     const STATE: State = State::Conflicts;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let b = BoxInput { function: Some(self.function), location: self.location, corners: self.corners, points: self.points, item: self.item };
-        b.run(cx, self.page, self.proposal)
+    fn run(p: FunctionboxParams, cx: &mut Cx<'_>) -> Result<Outcome<BoxReply>, CmdError> {
+        let b = BoxInput { function: Some(p.function), location: p.location, corners: p.corners, points: p.points, item: p.item };
+        b.run(cx, p.page, p.proposal)
     }
 }
 
@@ -234,7 +294,7 @@ impl BoxInput {
     /// A box: its values, outline, and the proposal it
     /// makes for the device symbols inside. The conflicts it finds wait for an answer when no
     /// device was moved.
-    fn run(self, cx: &mut Cx<'_>, page: Option<PageId>, proposal: Option<proposals::ProposalWord>) -> Result<Outcome, CmdError> {
+    fn run(self, cx: &mut Cx<'_>, page: Option<PageId>, proposal: Option<proposals::ProposalWord>) -> Result<Outcome<BoxReply>, CmdError> {
         let mode = crate::pages::commands::sheets::proposal_mode(proposal);
         let corners = self.corners.and_then(|c| match c.0.as_slice() {
             [a, b] => Some((a.0, b.0)),
@@ -253,6 +313,6 @@ impl BoxInput {
             **set = Some(plan.proposed.conflicts.clone());
         }
         let label = plan.label.clone();
-        Ok(Outcome::edit_then(label, ops, move |doc| box_json(doc, &plan)).echo_lines(lines))
+        Ok(Outcome::edit_then(label, ops, move |doc| box_reply(doc, &plan)).echo_lines(lines))
     }
 }

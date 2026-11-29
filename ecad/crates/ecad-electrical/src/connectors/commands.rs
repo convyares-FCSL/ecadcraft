@@ -2,10 +2,11 @@
 //! whole halves, pins on wires, or a bulkhead) and `pinlabel` (rename a pin on both halves, or move
 //! one drawn pin to its half's next free pin). Each function reads the document and returns the ops
 //! to commit and what to report; the engine crate's shims read the parameters, commit and answer
-//! in JSON.
+//! with [`ConnectorReply`] or [`PinlabelReply`].
 
 use ecad_model::geometry::units::{Degrees, Radians};
-use serde_json::{Value, json};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 use ecad_model::{
@@ -13,9 +14,11 @@ use ecad_model::{
 };
 
 use crate::commands::input::Words;
+use crate::commands::run::Reply;
 use crate::connectors::{self as cn, FamilyRules, Names, Shown};
 use crate::defaults::connectors::{ConnectorSide, MakerLayout};
 use crate::defaults::{self};
+use crate::devices::commands::place::{HalfPoint, Split};
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
 use crate::symbols::{Side, Starter};
@@ -673,24 +676,69 @@ pub fn renamed_message(doc: &Document, c: DeviceId, tag: &str, from: &str, to: &
     format!("{tag}:{from} is now {tag}:{to}{}.", if both { " (both halves)" } else { "" })
 }
 
-pub fn result_json(doc: &Document, m: &Made, message: &str) -> Value {
-    json!({
-        "component": m.component.hex(),
-        "tag": m.tag,
-        "new": m.new,
-        "connection_points": m.shown.iter().map(|x| json!({
-            "connection_point": x.connection_point.hex(),
-            "side": x.side.word(),
-            "key": x.side.key(),
-            "label": x.name,
-            "pin": x.name,
-            "name": cn::pin_name(doc, x.connection_point).unwrap_or_else(|| format!("{}:{}", m.tag, x.name)),
-        })).collect::<Vec<_>>(),
-        "split": m.splits.iter().map(|(r, n)| json!({"route": r.hex(), "new": n.hex()})).collect::<Vec<_>>(),
-        "echo": message,
-        "message": message,
-    })
+/// What `connector` answers: the connector, the pins it drew and the wires its pins split.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct ConnectorReply {
+    /// The connector.
+    pub component: DeviceId,
+    /// Its tag, in words.
+    pub tag: String,
+    /// Whether the connector is new (not joined).
+    pub new: bool,
+    /// The pins drawn.
+    pub connection_points: Vec<HalfPoint>,
+    /// The wires split where a pin landed.
+    pub split: Vec<Split>,
+    /// What the command line echoes.
+    pub echo: String,
+    /// What to tell the person (the same words as `echo`).
+    pub message: String,
 }
+impl Reply for ConnectorReply {}
+
+impl ConnectorReply {
+    /// The reply for connector `m`, saying `message`.
+    pub fn of(doc: &Document, m: &Made, message: &str) -> ConnectorReply {
+        ConnectorReply {
+            component: m.component,
+            tag: m.tag.clone(),
+            new: m.new,
+            connection_points: m
+                .shown
+                .iter()
+                .map(|x| HalfPoint {
+                    connection_point: x.connection_point,
+                    side: x.side,
+                    key: x.side.key(),
+                    label: x.name.clone(),
+                    pin: x.name.clone(),
+                    name: cn::pin_name(doc, x.connection_point).unwrap_or_else(|| format!("{}:{}", m.tag, x.name)),
+                })
+                .collect(),
+            split: m.splits.iter().map(|(route, new)| Split { route: *route, new: *new }).collect(),
+            echo: message.to_string(),
+            message: message.to_string(),
+        }
+    }
+}
+
+/// What `pinlabel` answers: the pin's name before and after, and what to tell the person when it changed.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct PinlabelReply {
+    /// Whether anything changed (false: the pin already had the name).
+    pub changed: bool,
+    /// The connector.
+    pub component: DeviceId,
+    /// The pin's name before (only when it changed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// The pin's name now.
+    pub to: String,
+    /// What to tell the person (only when it changed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+impl Reply for PinlabelReply {}
 
 /// Whether a point may not be used: not finite, or beyond [`crate::commands::input::MAX_COORD`].
 pub fn out_of_range(p: Pt) -> bool {

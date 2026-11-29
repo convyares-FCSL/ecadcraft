@@ -226,7 +226,7 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool) -> Vec<Out> {
     if section_head(ui, id, sec.title, &sec.hint) {
         if let Some(rp) = &sec.rating {
             let rp = crate::wires::rating::Panel { writable, ..rp.clone() };
-            out.extend(crate::wires::rating::show(ui, &rp).into_iter().map(|(c, v)| Out::Run(c, v)));
+            out.extend(crate::wires::rating::show(ui, &rp).into_iter().map(Out::Rating));
         }
         for p in &sec.props {
             prop_row(ui, p);
@@ -258,8 +258,8 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool) -> Vec<Out> {
 enum Out {
     Go(Go),
     Panel(crate::pages::project_panel::Action),
-    /// A `rating` call from the Rating section.
-    Run(&'static str, serde_json::Value),
+    /// A write from the Rating section.
+    Rating(crate::wires::rating::RatingWrite),
     /// The cable editor's ask, on its cable.
     Cable(ecad_model::CableId, crate::cables::editor::Ask),
 }
@@ -395,9 +395,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             }
             Out::Go(Go::Place(pg, at)) => t.goto_place(pg, at),
             Out::Panel(a) => t.panel_action(a),
-            Out::Run(cmd, params) => {
-                let _ = t.run_value(cmd, params);
-            }
+            Out::Rating(w) => t.rating_write(w),
             Out::Cable(k, a) => t.cable_ask(k, a),
         }
     }

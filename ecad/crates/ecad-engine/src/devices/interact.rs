@@ -10,13 +10,12 @@ use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::{DeviceId, Placement, Subject};
-use serde_json::{Value, json};
 
 use crate::devices::commands::PlaceParams;
 use crate::pointer::pick::{can_start, in_range, pick, pixel, pt, read};
 use crate::pointer::preview::{CONNECTION_POINT_ACI, CONNECTION_POINT_RING_PX, preview_entity, ring_kind};
 use crate::project::Mapped;
-use crate::properties::forms::{R, Safe, commit, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, other, paper_guard, safely};
 use ecad_electrical::commands::input::{OUT_OF_RANGE, TextOrNumber};
 use ecad_electrical::devices::commands::place::{PlaceReply, PlacedPoint};
 use ecad_electrical::devices::texts::TextOf;
@@ -794,15 +793,15 @@ impl Props {
 
     fn set(&mut self, s: &mut Session, c: DeviceId, key: &str, value: &str, merge: bool) -> R<Step> {
         let before = read(s, |p, _| Ok(ecad_electrical::devices::tags::tag_words(p.ledger.document(), c))).unwrap_or_default();
-        let mut params = json!({"component": c.hex(), "key": key, "value": value});
-        if merge {
-            params["merge"] = Value::Bool(true);
-        }
-        let r = commit(s, "setprop", &params)?;
-        if let Some(m) = r.get("message").and_then(Value::as_str) {
+        let params = ecad_electrical::properties::commands::SetpropParams {
+            merge: merge.then_some(true),
+            ..ecad_electrical::properties::commands::SetpropParams::device(c, key, Some(value.to_string()))
+        };
+        let r = crate::properties::forms::commit_of::<ecad_electrical::properties::commands::Setprop>(s, &params)?;
+        if let Some(m) = r.message() {
             s.echo(m.to_string());
         }
-        if let Some(into) = r.get("component").and_then(Value::as_str).and_then(DeviceId::parse) {
+        if let Some(into) = r.component() {
             self.device = Some(into);
         }
         let device = self.device.unwrap_or(c);
@@ -816,7 +815,7 @@ impl Props {
                 s.echo(format!("{before} is now {tag} ({n} symbol{} on {pages}).", if n == 1 { "" } else { "s" }));
             } else {
                 let label = ecad_electrical::devices::PROPERTIES.iter().find(|(k, _)| *k == key).map_or(key, |(_, l)| *l);
-                let shown = r.get("value").and_then(Value::as_str).unwrap_or("");
+                let shown = r.value().unwrap_or("");
                 s.echo(format!("{label} of {tag} set to \"{shown}\"."));
             }
         }

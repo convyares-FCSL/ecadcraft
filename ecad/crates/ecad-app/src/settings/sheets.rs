@@ -13,16 +13,20 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams, Revision, RevisionParams};
+use ecad_electrical::pages::commands::sheets::{ProjectReply, ReferenceStyleWord};
 use ecad_electrical::properties::Row;
 use ecad_electrical::properties::{PropsView, Target};
+use ecad_electrical::releases::revisions::PendingStyle;
 use ecad_electrical::wires::commands::nets::{Wiresettings, WiresettingsParams, WiresettingsReply};
+use ecad_engine::pages::commands::sheets::{Issuerevision, IssuerevisionParams};
 use ecad_model::SheetSpec;
+use ecad_model::geometry::colour::ColourWords;
 use ecad_widgets::control::{self, Decor, Select, TextEntry};
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Button, Checkbox, IconButton, Kind, Radio, Segmented, Tone};
 use ecad_widgets::tokens::{Icon, size, space};
 use eframe::egui;
-use serde_json::{Map, Value, json};
 
 pub(crate) const REVISIONS_ID: &str = "ecad.revisions";
 pub const ISSUE_UNDO_ID: &str = "ecad.issueundo";
@@ -86,20 +90,20 @@ pub struct ProjectProps {
     others_orig: Vec<(String, String)>,
     pub others: Vec<(String, String)>,
     pub revision: String,
-    style_orig: String,
-    /// `page-zone`, `page-column-row` or `page-column`.
-    pub style: String,
-    mirror_orig: String,
-    /// Where contact tables go by default: `auto`, `below`, `right` or `off`.
-    pub mirror: String,
+    style_orig: ReferenceStyleWord,
+    /// How cross-references are written.
+    pub style: ReferenceStyleWord,
+    mirror_orig: ecad_model::ContactMirror,
+    /// Where contact tables go by default.
+    pub mirror: ecad_model::ContactMirror,
     padding_orig: String,
     pub padding: String,
     prefixes_orig: Vec<(String, String)>,
     /// Starter symbol key → its prefix as the project uses it (`-K`).
     pub prefixes: Vec<(String, String)>,
-    colour_style_orig: String,
-    /// `code2`, `code3` or `name`.
-    pub colour_style: String,
+    colour_style_orig: ColourWords,
+    /// How label colours are written.
+    pub colour_style: ColourWords,
     label_height_orig: String,
     /// Wire label height, millimetres.
     pub label_height: String,
@@ -112,9 +116,9 @@ pub struct ProjectProps {
     tag_case_orig: ecad_model::naming::tag::Case,
     /// How tags are cased (`tags.case`).
     pub tag_case: ecad_model::naming::tag::Case,
-    pending_orig: String,
-    /// `star`, `draft` or `off`.
-    pub pending: String,
+    pending_orig: PendingStyle,
+    /// How the pending revision shows.
+    pub pending: PendingStyle,
     rev_columns_orig: String,
     /// The revision columns as written.
     pub rev_columns: String,
@@ -148,73 +152,51 @@ pub enum Out {
 }
 
 impl ProjectProps {
-    /// The dialog filled from `projectprops {}`'s result.
-    pub fn from_json(v: &Value, read_only: bool, popout: Popout) -> Self {
-        let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
-        let fields: BTreeMap<String, String> = FIELDS.iter().map(|(k, _)| (k.to_string(), text(k))).collect();
-        let sheet = SheetSpec::parse(&text("sheet")).unwrap_or_default();
-        let others: Vec<(String, String)> = v
-            .get("props")
-            .and_then(Value::as_object)
-            .map(|m| m.iter().map(|(k, x)| (k.clone(), x.as_str().unwrap_or_default().to_string())).collect())
-            .unwrap_or_default();
-        let step = v.get("page_number_step").and_then(Value::as_u64).unwrap_or(1) as u32;
-        let issued: Vec<&Value> = v.get("revisions").and_then(Value::as_array).into_iter().flatten().filter(|r| !r["issued"].is_null()).collect();
-        let revision = match issued.last() {
-            Some(r) => format!(
-                "Current: {}, {} \"{}\"",
-                r["rev"].as_str().unwrap_or_default(),
-                r["date"].as_str().unwrap_or_default(),
-                r["description"].as_str().unwrap_or_default()
-            ),
+    /// The dialog filled from `projectprops {}`'s reply.
+    pub fn from_reply(v: &ProjectReply, read_only: bool, popout: Popout) -> Self {
+        let fields: BTreeMap<String, String> = FIELDS.iter().map(|(k, _)| (k.to_string(), v.field(k).unwrap_or_default().to_string())).collect();
+        let sheet = SheetSpec::parse(&v.sheet).unwrap_or_default();
+        let others: Vec<(String, String)> = v.props.iter().map(|(k, x)| (k.clone(), x.clone())).collect();
+        let step = v.page_number_step;
+        let revision = match v.revisions.iter().rfind(|r| r.issued) {
+            Some(r) => format!("Current: {}, {} \"{}\"", r.rev, r.date, r.description),
             None => "Current: none issued".into(),
         };
-        let style = v.get("reference_style").and_then(Value::as_str).unwrap_or("page-column-row").to_string();
+        let style = v.reference_style;
         // The stored column list, else the columns as the project draws them.
-        let rev_columns = v.get("revision_columns_stored").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| {
-            v.get("revision_columns")
-                .and_then(Value::as_array)
-                .map(|a| a.iter().filter_map(|c| c["field"].as_str()).collect::<Vec<_>>().join(", "))
-                .unwrap_or_default()
-        });
-        let mirror = v.get("contact_mirror").and_then(Value::as_str).unwrap_or("auto").to_string();
-        let padding = v.get("tag_padding").and_then(Value::as_u64).unwrap_or(2).to_string();
-        let tag_case = v
-            .get("tag_case")
-            .and_then(Value::as_str)
-            .and_then(<ecad_model::naming::tag::Case as ecad_model::naming::words::Word>::parse)
-            .unwrap_or_default();
-        let colour_style = v.get("colour_style").and_then(Value::as_str).unwrap_or("code2").to_string();
-        let label_height = v.get("label_height").and_then(Value::as_f64).map_or_else(String::new, |h| h.to_string());
-        let prefixes: Vec<(String, String)> = v
-            .get("tag_prefixes")
-            .and_then(Value::as_object)
-            .map(|m| m.iter().map(|(k, x)| (k.clone(), x.as_str().unwrap_or_default().to_string())).collect())
-            .unwrap_or_default();
+        let rev_columns =
+            v.revision_columns_stored.clone().unwrap_or_else(|| v.revision_columns.iter().map(|c| c.field.as_str()).collect::<Vec<_>>().join(", "));
+        let mirror = v.contact_mirror;
+        let padding = v.tag_padding.to_string();
+        let tag_case = v.tag_case;
+        let colour_style = v.colour_style;
+        let label_height = v.label_height.to_string();
+        let prefixes: Vec<(String, String)> = v.tag_prefixes.iter().map(|(k, x)| (k.clone(), x.clone())).collect();
+        let pending = v.revision_pending;
         ProjectProps {
             popout,
-            style_orig: style.clone(),
+            style_orig: style,
             style,
-            mirror_orig: mirror.clone(),
+            mirror_orig: mirror,
             mirror,
             padding_orig: padding.clone(),
             padding,
             prefixes_orig: prefixes.clone(),
             prefixes,
-            colour_style_orig: colour_style.clone(),
+            colour_style_orig: colour_style,
             colour_style,
             label_height_orig: label_height.clone(),
             label_height,
-            tag_dash_orig: v.get("tag_dash").and_then(Value::as_bool).unwrap_or(true),
-            tag_dash: v.get("tag_dash").and_then(Value::as_bool).unwrap_or(true),
+            tag_dash_orig: v.tag_dash,
+            tag_dash: v.tag_dash,
             tag_case_orig: tag_case,
             tag_case,
-            pending_orig: text("revision_pending"),
-            pending: text("revision_pending"),
+            pending_orig: pending,
+            pending,
             rev_columns_orig: rev_columns.clone(),
             rev_columns,
-            provisional_orig: v.get("provisional").and_then(Value::as_bool).unwrap_or(false),
-            provisional: v.get("provisional").and_then(Value::as_bool).unwrap_or(false),
+            provisional_orig: v.provisional,
+            provisional: v.provisional,
             orig: fields.clone(),
             fields,
             sheet_orig: sheet,
@@ -249,15 +231,15 @@ impl ProjectProps {
     /// The command lines writing what changed in this popout, one per line (`projectprops`, then
     /// `textstyle` for the Text section); `None` when nothing did.
     pub fn line(&self) -> Result<Option<String>, String> {
-        let mut m = Map::new();
+        let mut p = ProjectpropsParams::default();
         if self.popout == Popout::Info {
-            self.info_fields(&mut m);
+            self.info_fields(&mut p);
         } else {
-            self.settings_fields(&mut m)?;
+            self.settings_fields(&mut p)?;
         }
         let mut lines: Vec<String> = Vec::new();
-        if !m.is_empty() {
-            lines.push(format!("projectprops {}", Value::Object(m)));
+        if !p.is_empty() {
+            lines.push(ecad_engine::commands::line::<Projectprops>(&p).map_err(|e| e.to_string())?);
         }
         if self.popout == Popout::Settings
             && let Some(t) = &self.text
@@ -271,92 +253,85 @@ impl ProjectProps {
         {
             lines.push(l);
         }
-        Ok((!lines.is_empty()).then(|| {
-            lines.join(
-                "
-",
-            )
-        }))
+        Ok((!lines.is_empty()).then(|| lines.join("\n")))
     }
 
-    fn settings_fields(&self, m: &mut Map<String, Value>) -> Result<(), String> {
+    fn settings_fields(&self, p: &mut ProjectpropsParams) -> Result<(), String> {
         if self.style != self.style_orig {
-            m.insert("reference_style".into(), Value::String(self.style.clone()));
+            p.reference_style = Some(Some(self.style));
         }
         if self.mirror != self.mirror_orig {
-            m.insert("contact_mirror".into(), Value::String(self.mirror.clone()));
+            p.contact_mirror = Some(Some(self.mirror));
         }
         if self.padding.trim() != self.padding_orig {
-            let n = ecad_electrical::fields::tag_digits(&self.padding).map_err(|e| e.to_string())?;
-            m.insert("tag_padding".into(), json!(n));
+            p.tag_padding = Some(Some(ecad_electrical::fields::tag_digits(&self.padding).map_err(|e| e.to_string())?));
         }
-        let mut px = Map::new();
-        for (k, v) in &self.prefixes {
-            if !self.prefixes_orig.contains(&(k.clone(), v.clone())) {
-                px.insert(k.clone(), Value::String(ecad_electrical::fields::tag_prefix(v)));
-            }
-        }
+        let px: BTreeMap<String, Option<String>> = self
+            .prefixes
+            .iter()
+            .filter(|(k, v)| !self.prefixes_orig.contains(&(k.clone(), v.clone())))
+            .map(|(k, v)| (k.clone(), Some(ecad_electrical::fields::tag_prefix(v))))
+            .collect();
         if !px.is_empty() {
-            m.insert("tag_prefixes".into(), Value::Object(px));
+            p.tag_prefixes = Some(Some(px));
         }
         if self.colour_style != self.colour_style_orig {
-            m.insert("colour_style".into(), Value::String(self.colour_style.clone()));
+            p.colour_style = Some(Some(self.colour_style));
         }
         if self.provisional != self.provisional_orig {
-            m.insert("provisional".into(), json!(self.provisional));
+            p.provisional = Some(Some(self.provisional));
         }
         // The tag style (the command rewrites the tags in the same transaction), the
         // pending marker and the revision columns.
         if self.tag_dash != self.tag_dash_orig {
-            m.insert("tag_dash".into(), json!(self.tag_dash));
+            p.tag_dash = Some(Some(self.tag_dash));
         }
         if self.tag_case != self.tag_case_orig {
-            m.insert("tag_case".into(), json!(self.tag_case));
+            p.tag_case = Some(Some(self.tag_case));
         }
         if self.pending != self.pending_orig {
-            m.insert("revision_pending".into(), Value::String(self.pending.clone()));
+            p.revision_pending = Some(Some(self.pending));
         }
         if self.rev_columns.trim() != self.rev_columns_orig.trim() {
             let t = self.rev_columns.trim();
             if !t.is_empty() {
                 ecad_electrical::releases::revisions::parse_columns(t)?;
             }
-            m.insert("revision_columns".into(), if t.is_empty() { Value::Null } else { Value::String(t.to_string()) });
+            p.revision_columns = Some((!t.is_empty()).then(|| t.to_string()));
         }
         if self.label_height.trim() != self.label_height_orig {
-            let h = ecad_electrical::fields::label_height(&self.label_height).map_err(|e| e.to_string())?;
-            m.insert("label_height".into(), json!(h));
+            p.label_height = Some(Some(ecad_electrical::fields::label_height(&self.label_height).map_err(|e| e.to_string())?));
         }
         let sheet = self.sheet()?;
         if sheet != self.sheet_orig {
-            m.insert("sheet".into(), Value::String(sheet.text()));
+            p.sheet = Some(Some(sheet.text()));
         }
         let step = ecad_electrical::fields::page_number_step(&self.step).map_err(|e| e.to_string())?;
         if step != self.step_orig {
-            m.insert("page_number_step".into(), json!(step));
+            p.page_number_step = Some(Some(u64::from(step)));
         }
         Ok(())
     }
 
-    fn info_fields(&self, m: &mut Map<String, Value>) {
+    fn info_fields(&self, p: &mut ProjectpropsParams) {
         for (k, v) in &self.fields {
             if self.orig.get(k) != Some(v) {
-                m.insert(k.clone(), if v.trim().is_empty() { Value::Null } else { Value::String(v.clone()) });
+                p.set_field(k, (!v.trim().is_empty()).then(|| v.clone()));
             }
         }
-        let mut props = Map::new();
+        let mut props = BTreeMap::new();
         for (k, v) in &self.others {
             if !self.others_orig.contains(&(k.clone(), v.clone())) && !k.trim().is_empty() {
-                props.insert(k.trim().to_string(), Value::String(v.clone()));
+                props.insert(k.trim().to_string(), Some(v.clone()));
             }
         }
         for (k, _) in &self.others_orig {
             if !self.others.iter().any(|(x, _)| x == k) {
-                props.insert(k.clone(), Value::Null);
+                props.insert(k.clone(), None);
             }
         }
         if !props.is_empty() {
-            m.insert("props".into(), Value::Object(props));
+            p.props = Some(props);
         }
     }
 
@@ -510,22 +485,23 @@ impl ProjectProps {
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
                 g.row("Style", |ui| {
-                    const STYLES: [&str; 3] = ["page-zone", "page-column-row", "page-column"];
+                    const STYLES: [ReferenceStyleWord; 3] = [ReferenceStyleWord::Zone, ReferenceStyleWord::ColumnRow, ReferenceStyleWord::Column];
                     let mut k = STYLES.iter().position(|w| *w == self.style).unwrap_or(usize::MAX);
                     if Segmented::new(&mut k, &["105/B3", "105-B-3", "/105.3"]).name("ecad.projectprops.style").show(ui).clicked.is_some()
                         && let Some(w) = STYLES.get(k)
                     {
-                        self.style = w.to_string();
+                        self.style = *w;
                     }
                 });
                 // Where a coil's contact table goes unless the device says.
                 g.row("Contact tables", |ui| {
-                    const MIRRORS: [&str; 4] = ["auto", "below", "right", "off"];
-                    let mut k = MIRRORS.iter().position(|w| *w == self.mirror).unwrap_or(usize::MAX);
-                    if Select::new(&mut k, &MIRRORS, "ecad.projectprops.contact_mirror").width(size::LABEL_COLUMN).show(ui).changed()
-                        && let Some(w) = MIRRORS.get(k)
+                    use ecad_model::ContactMirror;
+                    use ecad_model::naming::words::Word;
+                    let mut k = ContactMirror::ALL.iter().position(|w| *w == self.mirror).unwrap_or(usize::MAX);
+                    if Select::new(&mut k, ContactMirror::WORDS, "ecad.projectprops.contact_mirror").width(size::LABEL_COLUMN).show(ui).changed()
+                        && let Some(w) = ContactMirror::ALL.get(k)
                     {
-                        self.mirror = w.to_string();
+                        self.mirror = *w;
                     }
                 });
             });
@@ -570,12 +546,12 @@ impl ProjectProps {
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
                 g.row("Pending changes", |ui| {
-                    const PENDING: [&str; 3] = ["star", "draft", "off"];
-                    let mut k = PENDING.iter().position(|w| *w == self.pending.as_str()).unwrap_or(0);
+                    const PENDING: [PendingStyle; 3] = [PendingStyle::Star, PendingStyle::Draft, PendingStyle::Off];
+                    let mut k = PENDING.iter().position(|w| *w == self.pending).unwrap_or(0);
                     if Segmented::new(&mut k, &["D*", "E (draft)", "Off"]).name("ecad.project.props.revision_pending").show(ui).clicked.is_some()
                         && let Some(w) = PENDING.get(k)
                     {
-                        self.pending = w.to_string();
+                        self.pending = *w;
                     }
                 });
                 g.row("Columns", |ui| {
@@ -609,12 +585,12 @@ impl ProjectProps {
             prim::PropertyGrid::new().show(ui, |g| {
                 g.row("Colours", |ui| {
                     for (word, shown, name) in [
-                        ("code2", "BN BU GN/YE", "ecad.projectsettings.colours.code2"),
-                        ("code3", "BRN BLU GRN/YEL", "ecad.projectsettings.colours.code3"),
-                        ("name", "Brown Blue Green/Yellow", "ecad.projectsettings.colours.name"),
+                        (ColourWords::Code2, "BN BU GN/YE", "ecad.projectsettings.colours.code2"),
+                        (ColourWords::Code3, "BRN BLU GRN/YEL", "ecad.projectsettings.colours.code3"),
+                        (ColourWords::Name, "Brown Blue Green/Yellow", "ecad.projectsettings.colours.name"),
                     ] {
                         if Radio::new(self.colour_style == word, shown).show(ui).accessible_name(name).clicked() {
-                            self.colour_style = word.to_string();
+                            self.colour_style = word;
                         }
                     }
                 });
@@ -670,26 +646,22 @@ pub struct Revisions {
 }
 
 impl Revisions {
-    /// Filled from `projectprops {}`'s result.
-    pub fn from_json(v: &Value, read_only: bool) -> Self {
+    /// Filled from `projectprops {}`'s reply.
+    pub fn from_reply(v: &ProjectReply, read_only: bool) -> Self {
         let custom: Vec<(String, String)> = v
-            .get("revision_columns")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|c| Some((c["field"].as_str()?.to_string(), c["header"].as_str()?.to_string())))
+            .revision_columns
+            .iter()
+            .map(|c| (c.field.clone(), c.header.clone()))
             .filter(|(f, _)| !ecad_electrical::releases::revisions::SIX.contains(&f.as_str()))
             .collect();
         let rows: Vec<RevRow> = v
-            .get("revisions")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+            .revisions
+            .iter()
             .map(|r| RevRow {
-                fields: ecad_electrical::releases::revisions::SIX.map(|f| r[f].as_str().unwrap_or_default().to_string()),
-                extra: custom.iter().map(|(f, _)| r[f.as_str()].as_str().unwrap_or_default().to_string()).collect(),
-                issued: r["issued"].as_bool() == Some(true),
-                released: r.get("released").and_then(Value::as_str).map(str::to_string),
+                fields: ecad_electrical::releases::revisions::SIX.map(|f| r.field(f).unwrap_or_default().to_string()),
+                extra: custom.iter().map(|(f, _)| r.field(f).unwrap_or_default().to_string()).collect(),
+                issued: r.issued,
+                released: r.released.clone(),
                 folder: None,
                 folder_exists: false,
             })
@@ -698,7 +670,7 @@ impl Revisions {
         let custom_pending: Vec<String> =
             rows.iter().rev().find(|r| !r.issued).map(|r| r.extra.clone()).unwrap_or_else(|| vec![String::new(); custom.len()]);
         if pending[0].is_empty() {
-            pending[0] = v.get("pending_rev").and_then(Value::as_str).unwrap_or("A").to_string();
+            pending[0] = v.pending_rev.clone();
         }
         let mut issued: Vec<RevRow> = rows.into_iter().filter(|r| r.issued).collect();
         issued.reverse();
@@ -781,10 +753,8 @@ impl Revisions {
                             };
                             let r = TextEntry::new(v, &format!("ecad.revisions.pending.{f}")).width(w).show(ui);
                             if r.lost_focus() && self.orig.get(i) != Some(v) {
-                                let value = if v.trim().is_empty() { Value::Null } else { Value::String(v.clone()) };
-                                let mut m = Map::new();
-                                m.insert((*f).into(), value);
-                                out = Some(Out::Run(format!("revision {}", Value::Object(m))));
+                                let p = RevisionParams::one(f, (!v.trim().is_empty()).then(|| v.clone()));
+                                out = ecad_engine::commands::line::<Revision>(&p).ok().map(Out::Run);
                                 if let Some(o) = self.orig.get_mut(i) {
                                     *o = v.clone();
                                 }
@@ -795,8 +765,8 @@ impl Revisions {
                             let Some(v) = self.custom_pending.get_mut(i) else { continue };
                             let r = TextEntry::new(v, &format!("ecad.revisions.pending.{f}")).width(SHORT_W * 1.25).show(ui);
                             if r.lost_focus() && self.custom_orig.get(i) != Some(v) {
-                                let value = if v.trim().is_empty() { Value::Null } else { Value::String(v.clone()) };
-                                out = Some(Out::Run(format!("revision {}", json!({"fields": {f.as_str(): value}}))));
+                                let p = RevisionParams::one(f, (!v.trim().is_empty()).then(|| v.clone()));
+                                out = ecad_engine::commands::line::<Revision>(&p).ok().map(Out::Run);
                                 if let Some(o) = self.custom_orig.get_mut(i) {
                                     *o = v.clone();
                                 }
@@ -860,16 +830,16 @@ impl Revisions {
                         if ui.add(Button::new("Issue").kind(Kind::Primary).small()).clicked() {
                             self.confirming = false;
                             // Fields still being typed go with the issue (one transaction).
-                            let mut m = Map::new();
+                            let mut p = IssuerevisionParams::default();
                             for (i, f) in ecad_electrical::releases::revisions::SIX.iter().enumerate() {
                                 if let (Some(v), Some(o)) = (self.pending.get(i), self.orig.get(i))
                                     && v != o
                                     && !v.trim().is_empty()
                                 {
-                                    m.insert((*f).into(), Value::String(v.clone()));
+                                    p.set(f, Some(v.clone()));
                                 }
                             }
-                            out = Some(Out::Run(format!("issuerevision {}", Value::Object(m))));
+                            out = ecad_engine::commands::line::<Issuerevision>(&p).ok().map(Out::Run);
                         }
                         if ui.add(Button::new("Cancel").small()).clicked() {
                             self.confirming = false;

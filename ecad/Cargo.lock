@@ -1725,6 +1725,7 @@ dependencies = [
  "cadcraft-mcp",
  "cadcraft-ui-egui",
  "ecad-app",
+ "ecad-drawing-style",
  "ecad-electrical",
  "ecad-engine",
  "ecad-file",

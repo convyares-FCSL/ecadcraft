@@ -18,6 +18,7 @@ use crate::settings::sheets::{Out, Part, Popout};
 use crate::settings::{card, dashed_rect, later_row, row};
 use crate::shell::app::App;
 use crate::shell::bar;
+use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
 use ecad_electrical::wires::commands::nets::{Wiresettings, WiresettingsParams};
 
 /// Pages and sheets' two tabs.
@@ -316,20 +317,22 @@ impl App {
     /// Fill the Project info or Project settings copy from `projectprops {}` (reads only).
     pub fn fill_project_props(&mut self, popout: Popout) {
         let read_only = self.header().read_only;
-        match self.run_value("projectprops", serde_json::json!({})) {
+        match self.call::<Projectprops>(ProjectpropsParams::default()) {
             Ok(v) => {
-                let mut d = crate::settings::sheets::ProjectProps::from_json(&v, read_only, popout);
+                let mut d = crate::settings::sheets::ProjectProps::from_reply(&v, read_only, popout);
                 if popout == Popout::Settings {
                     // The Text section reads `textstyle {}`; the wire
                     // label rows read `wiresettings {}` (reads only).
-                    d.text =
-                        self.run_value("textstyle", serde_json::json!({})).ok().map(|t| crate::settings::text_styles::TextSection::from_json(&t));
+                    d.text = self
+                        .call::<ecad_drawing_style::text::commands::Textstyle>(Default::default())
+                        .ok()
+                        .map(|t| crate::settings::text_styles::TextSection::from_reply(&t));
                     d.labels =
                         self.call::<Wiresettings>(WiresettingsParams::default()).ok().map(|w| crate::settings::sheets::WireLabels::from_reply(&w));
                 }
                 self.dialogs.project_props = Some(d);
             }
-            Err(e) => self.cad.session.echo(e),
+            Err(e) => self.cad.session.echo(e.to_string()),
         }
     }
 

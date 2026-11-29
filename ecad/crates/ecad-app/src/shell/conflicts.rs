@@ -10,10 +10,13 @@
 //! (`Project::conflicts`, a short list kept by the proposing commands and cleared by any other
 //! edit); it reads nothing else of the project.
 
+use ecad_electrical::commands::input::Bounded;
+use ecad_electrical::locations::commands::locations::{AnswerWord, Conflicts, ConflictsParams};
+use ecad_electrical::locations::designations::Aspect;
+use ecad_model::DeviceId;
 use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::space;
 use eframe::egui::{self, Rect};
-use serde_json::json;
 
 use crate::shell::app::App;
 
@@ -27,8 +30,8 @@ pub(crate) const HALF: &str = "Half";
 /// Most rows shown; the rest are counted.
 pub(crate) const MAX_ROWS: usize = 8;
 
-/// One row: device id, tag, aspect word, from, to, and whether Half answers it.
-type Row = (ecad_model::DeviceId, String, &'static str, String, String, bool);
+/// One row: device id, tag, aspect, from, to, and whether Half answers it.
+type Row = (ecad_model::DeviceId, String, ecad_electrical::locations::designations::Aspect, String, String, bool);
 
 /// The rings' radius on the page, in millimetres.
 const RING_MM: f32 = 4.0;
@@ -52,7 +55,7 @@ impl App {
                             (
                                 c.component,
                                 ecad_electrical::devices::tags::tag_words(doc, c.component),
-                                c.aspect.word(),
+                                c.aspect,
                                 c.from.clone(),
                                 c.to.clone(),
                                 c.half.is_some(),
@@ -77,7 +80,7 @@ impl App {
         let mut ask: Option<String> = None;
         let mut chosen: Option<ecad_model::DeviceId> = None;
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) && self.cad.session.running.is_none() {
-            ask = Some(format!("conflicts {}", json!({"answer": "leave"})));
+            ask = answer(AnswerWord::Leave, None, None);
         }
         let s = ecad_widgets::SHELL;
         let devices: std::collections::BTreeSet<_> = rows.iter().map(|r| r.0).collect();
@@ -105,15 +108,15 @@ impl App {
                                     let _ = prim::read_value(ui, tag);
                                     let _ = prim::pill(ui, from, Tone::Warning);
                                     let _ = prim::read_value(ui, &format!("\u{2192} {to}"));
-                                    let r = ui.add(prim::Button::new("Move").small()).on_hover_text(format!("Set {tag}'s {aspect} to {to}"));
+                                    let r = ui.add(prim::Button::new("Move").small()).on_hover_text(format!("Set {tag}'s {} to {to}", aspect.word()));
                                     if r.clicked() {
-                                        ask = Some(format!("conflicts {}", json!({"answer": "move", "devices": [c.hex()], "aspect": aspect})));
+                                        ask = answer(AnswerWord::Move, Some(*c), Some(*aspect));
                                     }
                                     // A connector half just placed: give that half its own location.
                                     if *half {
                                         let r = ui.add(prim::Button::new(HALF).small()).on_hover_text(format!("Set only this half of {tag} to {to}"));
                                         if r.clicked() {
-                                            ask = Some(format!("conflicts {}", json!({"answer": "half", "devices": [c.hex()]})));
+                                            ask = answer(AnswerWord::Half, Some(*c), None);
                                         }
                                     }
                                 });
@@ -128,10 +131,10 @@ impl App {
                             }
                             ui.horizontal(|ui| {
                                 if ui.add(prim::Button::new(MOVE_ALL).small()).clicked() {
-                                    ask = Some(format!("conflicts {}", json!({"answer": "move"})));
+                                    ask = answer(AnswerWord::Move, None, None);
                                 }
                                 if ui.add(prim::Button::new(LEAVE_ALL).kind(prim::Kind::Quiet).small()).clicked() {
-                                    ask = Some(format!("conflicts {}", json!({"answer": "leave"})));
+                                    ask = answer(AnswerWord::Leave, None, None);
                                 }
                                 prim::keycap(ui, "Esc");
                                 prim::read_value(ui, "Leave (default)");
@@ -157,4 +160,10 @@ impl App {
             let _ = self.run_line(&cmd);
         }
     }
+}
+
+/// A `conflicts` answer as a command line: for `device` only, and `aspect` only, when given.
+fn answer(word: AnswerWord, device: Option<DeviceId>, aspect: Option<Aspect>) -> Option<String> {
+    let p = ConflictsParams { answer: Some(word), devices: device.map(|c| Bounded(vec![c])), aspect };
+    ecad_engine::commands::line::<Conflicts>(&p).ok()
 }

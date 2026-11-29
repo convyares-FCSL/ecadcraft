@@ -120,6 +120,32 @@ macro_rules! check_kinds {
                 }
             }
         }
+
+        /// Written as its JSON name.
+        impl serde::Serialize for Kind {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.serialize_str(self.name())
+            }
+        }
+
+        /// Read from its JSON name.
+        impl<'de> serde::Deserialize<'de> for Kind {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                let text = <String as serde::Deserialize>::deserialize(d)?;
+                Kind::ALL.iter().copied().find(|k| k.name() == text).ok_or_else(|| serde::de::Error::custom(format!("unknown check kind `{text}`")))
+            }
+        }
+
+        impl schemars::JsonSchema for Kind {
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                "CheckKind".into()
+            }
+
+            fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                let names: Vec<&str> = Kind::ALL.iter().map(|k| k.name()).collect();
+                schemars::json_schema!({"type": "string", "enum": names})
+            }
+        }
     };
     (@count count) => {
         true

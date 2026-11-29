@@ -111,6 +111,7 @@ impl Entry {
     }
 
     /// The older generic command `P`, answering with a JSON value.
+    #[expect(dead_code, reason = "every generic command is typed; the JSON form stays until it is removed")]
     pub(crate) const fn json<P: JsonGeneric>() -> Entry {
         Entry::declared::<Json<P>>()
     }

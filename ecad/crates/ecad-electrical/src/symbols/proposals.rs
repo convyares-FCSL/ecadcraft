@@ -19,7 +19,6 @@
 use std::collections::BTreeSet;
 
 use ecad_model::{DeviceId, Document, IdAllocator, ObjectRef, Op, PageId, Pt};
-use serde_json::{Value, json};
 
 use crate::error::CmdError;
 use crate::locations::designations::{self, Aspect, Pending};
@@ -412,91 +411,95 @@ pub(crate) fn spots_inside(doc: &Document, b: &LocBox) -> Vec<Spot> {
         .collect()
 }
 
-/// What a placement proposed, as `place` answers it: per aspect, the devices set and the
-/// devices left with another value.
-#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
-pub struct Proposed {
-    /// The function proposal.
-    pub function: AspectProposed,
-    /// The location proposal.
-    pub location: AspectProposed,
+/// A device's stored code for the aspect a proposal is about, under that aspect's word (`function` or
+/// `location`).
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
+pub enum StoredCode {
+    /// Its stored function.
+    #[serde(rename = "function")]
+    Function(String),
+    /// Its stored location.
+    #[serde(rename = "location")]
+    Location(String),
 }
 
-/// One aspect of a [`Proposed`].
-#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
-pub struct AspectProposed {
-    /// The devices that took the proposed value.
-    pub set: Vec<ProposedSet>,
-    /// The devices left with another value.
-    pub conflicts: Vec<ProposedConflict>,
-}
-
-/// A device that took a proposed value.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
-pub struct ProposedSet {
+/// A device set to the proposed code.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
+pub struct ProposalSet {
     /// The device.
     pub component: DeviceId,
-    /// The code it took.
+    /// The code it now has.
     pub value: String,
 }
 
-/// A device left with another value than the one proposed.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
-pub struct ProposedConflict {
+/// A device that keeps another code than the one proposed.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
+pub struct ProposalConflict {
     /// The device.
     pub component: DeviceId,
     /// Its tag, in words.
     pub tag: String,
-    /// Its value now (`?` for a key with no entry).
-    pub from: String,
-    /// The value proposed.
+    /// Function or location.
+    pub aspect: Aspect,
+    /// Its stored code, under the aspect's word.
+    #[serde(flatten)]
+    pub stored: StoredCode,
+    /// The code proposed.
     pub proposed: String,
-    /// Whether every one of its symbols is now in the proposal's context.
+    /// Every one of its symbols is now in the proposal's context.
     pub all_symbols: bool,
 }
 
-impl Proposed {
+/// What a proposal did for one aspect.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq, Default)]
+pub struct AspectProposal {
+    /// The devices set.
+    pub set: Vec<ProposalSet>,
+    /// The devices that keep another code.
+    pub conflicts: Vec<ProposalConflict>,
+}
+
+/// What a proposal did, per aspect.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq, Default)]
+pub struct ProposalReply {
+    /// For the function.
+    pub function: AspectProposal,
+    /// For the location.
+    pub location: AspectProposal,
+}
+
+/// What a placement proposed, as `place` answers it: the same shape as every proposal.
+pub type Proposed = ProposalReply;
+
+impl ProposalReply {
     /// What planned proposal `p` set and left.
-    pub fn of(doc: &Document, p: &Planned) -> Proposed {
-        let aspect = |a: Aspect| AspectProposed {
-            set: p.set.iter().filter(|(_, x, _)| *x == a).map(|(c, _, code)| ProposedSet { component: *c, value: code.clone() }).collect(),
-            conflicts: p
-                .conflicts
-                .iter()
-                .filter(|x| x.aspect == a)
-                .map(|x| ProposedConflict {
-                    component: x.component,
-                    tag: crate::devices::tags::tag_words(doc, x.component),
-                    from: x.from.clone(),
-                    proposed: x.to.clone(),
-                    all_symbols: x.all_symbols,
-                })
-                .collect(),
-        };
-        Proposed { function: aspect(Aspect::Function), location: aspect(Aspect::Location) }
+    pub fn of(doc: &Document, p: &Planned) -> ProposalReply {
+        reply(doc, p)
     }
 }
 
-/// The JSON of a planned proposal: per aspect `{value, set, conflicts}`, each
-/// conflict `{component, tag, aspect, location|function, proposed, all_symbols}`.
-pub fn json(doc: &Document, p: &Planned) -> Value {
-    let mut out = serde_json::Map::new();
-    for a in Aspect::ALL {
-        let set: Vec<Value> = p.set.iter().filter(|(_, x, _)| *x == a).map(|(c, _, code)| json!({"component": c.hex(), "value": code})).collect();
-        let conflicts: Vec<Value> = p
+/// What a planned proposal did, per aspect: the devices set and the conflicts.
+pub fn reply(doc: &Document, p: &Planned) -> ProposalReply {
+    let one = |a: Aspect| AspectProposal {
+        set: p.set.iter().filter(|(_, x, _)| *x == a).map(|(c, _, code)| ProposalSet { component: *c, value: code.clone() }).collect(),
+        conflicts: p
             .conflicts
             .iter()
             .filter(|x| x.aspect == a)
-            .map(|x| {
-                json!({
-                    "component": x.component.hex(), "tag": crate::devices::tags::tag_words(doc, x.component), "aspect": a.word(),
-                    a.word(): x.from, "proposed": x.to, "all_symbols": x.all_symbols,
-                })
+            .map(|x| ProposalConflict {
+                component: x.component,
+                tag: crate::devices::tags::tag_words(doc, x.component),
+                aspect: a,
+                stored: match a {
+                    Aspect::Function => StoredCode::Function(x.from.clone()),
+                    Aspect::Location => StoredCode::Location(x.from.clone()),
+                },
+                proposed: x.to.clone(),
+                all_symbols: x.all_symbols,
             })
-            .collect();
-        out.insert(a.word().into(), json!({"set": set, "conflicts": conflicts}));
-    }
-    Value::Object(out)
+            .collect(),
+    };
+    ProposalReply { function: one(Aspect::Function), location: one(Aspect::Location) }
 }
 
 /// The conflict list as the command line shows it, and the echo of what stayed:

@@ -3,18 +3,16 @@
 //! `ratingtable` writes. The engine crate's shims read the files, commit the ops and answer in
 //! JSON.
 
-use crate::circuits::circuit::Rating;
 use ecad_model::geometry::units::{Amps, Celsius, Percent, Volts};
 use ecad_model::objects::styles::{StyleLayer, StyleRecord, StyleRef, is_name};
 use ecad_model::objects::wire::{InstallMethod, SupplySystem};
-use ecad_model::{Document, IdAllocator, Op, Wire, WireId, Word};
+use ecad_model::{CableId, Document, IdAllocator, Op, Wire, WireId, Word};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::circuits::{self, RatedSubject};
 use crate::commands::input::{Bounded, TextOrNumber, nullable};
-use crate::commands::run::{Access, Cx, Got, Io, JsonGeneric, Outcome, Pages, Read};
+use crate::commands::run::{Access, Cx, Generic, Got, Io, Outcome, Pages, Read, Reply, Request};
 use crate::error::CmdError;
 use crate::styles::{self, cable, ratingtable};
 use ecad_model::objects::wire::Basis;
@@ -404,36 +402,195 @@ pub(crate) fn plan_table(doc: &Document, ids: &mut IdAllocator, w: &TableWrite) 
     Ok(TablePlan { ops, id, rows, odd: data.odd(), label })
 }
 
-/// One result as `ratings` returns it: the object the panel shows.
-pub(crate) fn rating_json(doc: &Document, r: &Rating) -> Value {
+/// The wire or cable a result is for, in words with its id.
+///
+/// Untagged, so each keeps its keys (`wire` with `conductor`, `cable` with `id`).
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum RatingSubject {
+    /// A panel wire.
+    Wire {
+        /// Its words (`wire 12`).
+        wire: String,
+        /// Its conductor.
+        conductor: WireId,
+    },
+    /// A cable.
+    Cable {
+        /// Its words (`-W01`).
+        cable: String,
+        /// The cable.
+        id: CableId,
+    },
+}
+
+/// A datasheet rating: the rated current at its reference temperature.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+pub struct RatedAt {
+    /// The rated current (A).
+    pub amps: f64,
+    /// Its reference temperature (\°C).
+    pub at: f64,
+}
+
+/// A rating table's value: the capacity for the size and method.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct TableValue {
+    /// The capacity (A).
+    pub amps: f64,
+    /// The cross-section (mm\²).
+    pub size: f64,
+    /// The installation method.
+    pub method: String,
+}
+
+/// The rating table used.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct TableUsed {
+    /// Its name.
+    pub name: String,
+    /// Where its values come from.
+    pub source: String,
+}
+
+/// One factor of a result.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct FactorRow {
+    /// `panel`, `bundling`, `ambient` or `grouping`.
+    pub name: String,
+    /// The factor.
+    pub factor: f64,
+    /// Its input (`40 \°C`, `3 on tray`, `0.80`).
+    pub input: String,
+    /// Where the input came from, in words.
+    pub from: String,
+}
+
+/// The device a result is checked against.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct ProtectingDevice {
+    /// Its tag (`-Q01`, `-F01:3`).
+    pub tag: String,
+    /// Its In (A), when its rating reads.
+    #[serde(rename = "in", deserialize_with = "Option::deserialize")]
+    #[schemars(required)]
+    pub amps: Option<f64>,
+    /// Named by `protected_by` or found by the trace.
+    pub how: circuits::trace::How,
+}
+
+/// The running design current.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+pub struct LoadRow {
+    /// The current (A).
+    pub amps: f64,
+    /// Typed on the subject, or from Power.
+    pub from: circuits::load::LoadFrom,
+}
+
+/// A cable's volt drop.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct VoltdropRow {
+    /// The drop (V).
+    pub volts: f64,
+    /// The drop (%).
+    pub percent: f64,
+    /// The drop as shown (`2.1 %`).
+    pub shown: String,
+    /// The current it is worked out for (A).
+    pub amps: f64,
+    /// Why this current (`typed`, `from Power`, `-Q01 rating`).
+    pub why: String,
+    /// The limit (%).
+    pub limit: f64,
+}
+
+/// One result as `rating` and `ratings` return it: what the Rating section shows.
+///
+/// The optional parts are always written, null when there is none.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct RatingRow {
+    /// The wire or cable.
+    pub subject: RatingSubject,
+    /// How the rating is found.
+    pub basis: ecad_model::objects::wire::Basis,
+    /// The datasheet rating.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(required)]
+    pub rated: Option<RatedAt>,
+    /// The rating table's value.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(required)]
+    pub table_value: Option<TableValue>,
+    /// The rating table used.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(required)]
+    pub table: Option<TableUsed>,
+    /// The factors applied.
+    pub factors: Vec<FactorRow>,
+    /// Iz (A), unrounded.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(required)]
+    pub iz: Option<f64>,
+    /// Iz as shown (`18.8 A`).
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(required)]
+    pub iz_shown: Option<String>,
+    /// The folded line (`18.8 A \≥ 4 A`, `no data`).
+    pub summary: String,
+    /// The device it is checked against.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(required)]
+    pub device: Option<ProtectingDevice>,
+    /// The running design current.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(required)]
+    pub load: Option<LoadRow>,
+    /// A cable's volt drop.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(required)]
+    pub voltdrop: Option<VoltdropRow>,
+    /// The cross-section used (mm\²).
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(required)]
+    pub size: Option<f64>,
+    /// The checks it fails.
+    pub checks: Vec<crate::checks::Kind>,
+}
+
+/// One result as `rating` and `ratings` return it.
+pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> RatingRow {
     let subject = match r.subject {
-        RatedSubject::Wire(c) => json!({"wire": r.subject.words(doc), "conductor": c.hex()}),
-        RatedSubject::Cable(k) => json!({"cable": r.subject.words(doc), "id": k.hex()}),
+        RatedSubject::Wire(conductor) => RatingSubject::Wire { wire: r.subject.words(doc), conductor },
+        RatedSubject::Cable(id) => RatingSubject::Cable { cable: r.subject.words(doc), id },
     };
-    let factors: Vec<Value> =
-        r.factors.iter().map(|f| json!({"name": f.name, "factor": f.factor, "input": f.input, "from": f.from.words()})).collect();
-    let device = r.device.as_ref().map(|d| json!({"tag": d.tag, "in": d.amps, "how": d.how.word()}));
-    let load = r.load.map(|l| json!({"amps": l.amps, "from": if l.from == circuits::load::LoadFrom::Typed { "typed" } else { "power" }}));
-    let vd = r.voltdrop.as_ref().map(|v| {
-        json!({"volts": v.volts, "percent": v.percent, "shown": format!("{} %", circuits::circuit::fmt_percent(v.percent)), "amps": v.amps, "why": v.why, "limit": v.limit})
-    });
-    let kinds: Vec<&str> = circuits::rows::rows(doc, r).iter().map(|c| c.kind.name()).collect();
-    json!({
-        "subject": subject,
-        "basis": r.basis.word(),
-        "rated": r.rated.map(|(a, at)| json!({"amps": a, "at": at})),
-        "table_value": r.table_value.map(|(a, size, m)| json!({"amps": a, "size": size, "method": m})),
-        "table": r.table.as_ref().map(|(n, src)| json!({"name": n, "source": src})),
-        "factors": factors,
-        "iz": r.iz,
-        "iz_shown": r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.device.as_ref().and_then(|d| d.amps)))),
-        "summary": r.summary(),
-        "device": device,
-        "load": load,
-        "voltdrop": vd,
-        "size": r.size,
-        "checks": kinds,
-    })
+    RatingRow {
+        subject,
+        basis: r.basis,
+        rated: r.rated.map(|(amps, at)| RatedAt { amps, at }),
+        table_value: r.table_value.map(|(amps, size, m)| TableValue { amps, size, method: m.to_string() }),
+        table: r.table.as_ref().map(|(name, source)| TableUsed { name: name.clone(), source: source.clone() }),
+        factors: r
+            .factors
+            .iter()
+            .map(|f| FactorRow { name: f.name.to_string(), factor: f.factor, input: f.input.clone(), from: f.from.words() })
+            .collect(),
+        iz: r.iz,
+        iz_shown: r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.device.as_ref().and_then(|d| d.amps)))),
+        summary: r.summary(),
+        device: r.device.as_ref().map(|d| ProtectingDevice { tag: d.tag.clone(), amps: d.amps, how: d.how }),
+        load: r.load.map(|l| LoadRow { amps: l.amps, from: l.from }),
+        voltdrop: r.voltdrop.as_ref().map(|v| VoltdropRow {
+            volts: v.volts,
+            percent: v.percent,
+            shown: format!("{} %", circuits::circuit::fmt_percent(v.percent)),
+            amps: v.amps,
+            why: v.why.clone(),
+            limit: v.limit,
+        }),
+        size: r.size,
+        checks: circuits::rows::rows(doc, r).iter().map(|c| c.kind).collect(),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -468,151 +625,151 @@ macro_rules! keys_of {
 }
 
 /// One subject of `rating {many}`: a wire or a cable, and the keys to set (null clears a key).
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RatingItemParams {
+pub struct RatingItemParams {
     /// A panel wire: its conductor id or wire number.
-    #[serde(default)]
-    wire: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire: Option<String>,
     /// A cable: its tag or id.
-    #[serde(default)]
-    cable: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable: Option<String>,
     /// How the rating is found: datasheet, table or manual.
-    #[serde(default, deserialize_with = "nullable")]
-    basis: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub basis: KeyValue,
     /// The rated current (A) when the basis is manual.
-    #[serde(default, deserialize_with = "nullable")]
-    manual: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub manual: KeyValue,
     /// Panel wires: a factor 0.30 to 1.00, or a circuit count ("3 bunched").
-    #[serde(default, deserialize_with = "nullable")]
-    bundling: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub bundling: KeyValue,
     /// The load current (A).
-    #[serde(default, deserialize_with = "nullable")]
-    load: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub load: KeyValue,
     /// The protecting device: a tag such as -Q01, or -F01:3 for a fuse of a bank.
-    #[serde(default, deserialize_with = "nullable")]
-    protected_by: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub protected_by: KeyValue,
     /// Cables: the IEC 60364-5-52 installation method.
-    #[serde(default, deserialize_with = "nullable")]
-    method: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub method: KeyValue,
     /// Cables: the ambient temperature (°C).
-    #[serde(default, deserialize_with = "nullable")]
-    ambient: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub ambient: KeyValue,
     /// Cables: the circuits grouped, 1 to 20.
-    #[serde(default, deserialize_with = "nullable")]
-    grouped: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub grouped: KeyValue,
     /// Cables: the voltage (V), for the voltage drop.
-    #[serde(default, deserialize_with = "nullable")]
-    voltage: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub voltage: KeyValue,
     /// Cables: ac1, ac3 or dc.
-    #[serde(default, deserialize_with = "nullable")]
-    system: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub system: KeyValue,
     /// Cables: the voltage drop limit (%).
-    #[serde(default, deserialize_with = "nullable")]
-    vd_limit: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub vd_limit: KeyValue,
     /// Cables: the cable type, an id or a name.
-    #[serde(default, deserialize_with = "nullable")]
-    cable_type: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub cable_type: KeyValue,
 }
 
 /// Sets the rating properties of a panel wire (`wire`), a cable (`cable`) or several (`many`) in one transaction:
 /// null clears a key, an absent key is untouched. Or `{location, temperature}` sets a location's panel
 /// temperature on its location boxes (null clears it).
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct RatingParams {
     /// A panel wire: its conductor id or wire number.
-    #[serde(default)]
-    wire: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire: Option<String>,
     /// A cable: its tag or id.
-    #[serde(default)]
-    cable: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable: Option<String>,
     /// Several subjects at once (at most 500), each `{wire | cable, …}`.
-    #[serde(default)]
-    many: Option<Bounded<RatingItemParams, 0, MAX_MANY>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub many: Option<Bounded<RatingItemParams, 0, MAX_MANY>>,
     /// How the rating is found: datasheet, table or manual.
-    #[serde(default, deserialize_with = "nullable")]
-    basis: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub basis: KeyValue,
     /// The rated current (A) when the basis is manual.
-    #[serde(default, deserialize_with = "nullable")]
-    manual: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub manual: KeyValue,
     /// Panel wires: a factor 0.30 to 1.00, or a circuit count ("3 bunched").
-    #[serde(default, deserialize_with = "nullable")]
-    bundling: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub bundling: KeyValue,
     /// The load current (A).
-    #[serde(default, deserialize_with = "nullable")]
-    load: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub load: KeyValue,
     /// The protecting device: a tag such as -Q01, or -F01:3 for a fuse of a bank.
-    #[serde(default, deserialize_with = "nullable")]
-    protected_by: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub protected_by: KeyValue,
     /// Cables: the IEC 60364-5-52 installation method.
-    #[serde(default, deserialize_with = "nullable")]
-    method: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub method: KeyValue,
     /// Cables: the ambient temperature (°C).
-    #[serde(default, deserialize_with = "nullable")]
-    ambient: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub ambient: KeyValue,
     /// Cables: the circuits grouped, 1 to 20.
-    #[serde(default, deserialize_with = "nullable")]
-    grouped: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub grouped: KeyValue,
     /// Cables: the voltage (V), for the voltage drop.
-    #[serde(default, deserialize_with = "nullable")]
-    voltage: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub voltage: KeyValue,
     /// Cables: ac1, ac3 or dc.
-    #[serde(default, deserialize_with = "nullable")]
-    system: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub system: KeyValue,
     /// Cables: the voltage drop limit (%).
-    #[serde(default, deserialize_with = "nullable")]
-    vd_limit: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub vd_limit: KeyValue,
     /// Cables: the cable type, an id or a name.
-    #[serde(default, deserialize_with = "nullable")]
-    cable_type: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub cable_type: KeyValue,
     /// A location (such as +CAB1) whose panel temperature is set, with `temperature`.
-    #[serde(default)]
-    location: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
     /// With `location`: the panel temperature (°C), or null to clear it.
-    #[serde(default, deserialize_with = "nullable")]
-    temperature: KeyValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub temperature: KeyValue,
 }
 
 /// Creates or replaces a rating table from CSV text (`{name, source?, csv, layer?}`, one transaction), reads one
 /// from a CSV file (`{import, name?, source?}`), or writes one to a CSV file (`{export, name?}`).
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct RatingtableParams {
     /// The table's name (default: the imported file's name, or "Rating table"); with `export`, the
     /// table to write (default: the one chosen).
-    #[serde(default)]
-    name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Where the values come from (at most 200 characters).
-    #[serde(default)]
-    source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     /// The rows, as CSV.
-    #[serde(default)]
-    csv: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub csv: Option<String>,
     /// Project (the default) or standard.
-    #[serde(default)]
-    layer: Option<crate::commands::input::Said<StyleLayer>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<crate::commands::input::Said<StyleLayer>>,
     /// Read the rows from this CSV file.
-    #[serde(default)]
-    import: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub import: Option<String>,
     /// Write the table to this CSV file.
-    #[serde(default)]
-    export: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub export: Option<String>,
 }
 
 /// The rating results the panel shows, a page at a time. Read only.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct RatingsParams {
     /// Only this panel wire: its conductor id or wire number.
-    #[serde(default)]
-    wire: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire: Option<String>,
     /// Only this cable: its tag or id.
-    #[serde(default)]
-    cable: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable: Option<String>,
     /// Skip this many (the `next` of the last call).
-    #[serde(default)]
-    from: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<u64>,
 }
 
 impl RatingItemParams {
@@ -622,6 +779,40 @@ impl RatingItemParams {
 }
 
 impl RatingParams {
+    /// The parameters for wire or cable `s`, with no keys yet.
+    pub fn of(s: RatedSubject) -> RatingParams {
+        match s {
+            RatedSubject::Wire(c) => RatingParams { wire: Some(c.hex()), ..RatingParams::default() },
+            RatedSubject::Cable(k) => RatingParams { cable: Some(k.hex()), ..RatingParams::default() },
+        }
+    }
+
+    /// The parameters that set a location's panel temperature (`None`: clear it).
+    pub fn temperature(location: &str, value: Option<TextOrNumber>) -> RatingParams {
+        RatingParams { location: Some(location.to_string()), temperature: Some(value), ..RatingParams::default() }
+    }
+
+    /// Set rating key `key` (one of [`KEYS`]) to `value` (`None`: clear it); false for a key that is not one.
+    pub fn set(&mut self, key: &str, value: Option<TextOrNumber>) -> bool {
+        let slot = match key {
+            "basis" => &mut self.basis,
+            "manual" => &mut self.manual,
+            "bundling" => &mut self.bundling,
+            "load" => &mut self.load,
+            "protected_by" => &mut self.protected_by,
+            "method" => &mut self.method,
+            "ambient" => &mut self.ambient,
+            "grouped" => &mut self.grouped,
+            "voltage" => &mut self.voltage,
+            "system" => &mut self.system,
+            "vd_limit" => &mut self.vd_limit,
+            "cable_type" => &mut self.cable_type,
+            _ => return false,
+        };
+        *slot = Some(value);
+        true
+    }
+
     fn single(&self) -> RatingItem {
         RatingItem { wire: self.wire.clone(), cable: self.cable.clone(), sets: sets_of(keys_of!(self)) }
     }
@@ -658,37 +849,73 @@ impl RatingParams {
     }
 }
 
-impl JsonGeneric for RatingParams {
+/// What `rating` answers: the new results of the subjects it set, or a location's panel temperature.
+///
+/// Untagged, so each keeps its keys (`ratings` only in `Rated`, `location` only in `Location`).
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum RatingReply {
+    /// Wires or cables rated.
+    Rated {
+        /// Whether anything changed.
+        changed: bool,
+        /// Their results (the first 200).
+        ratings: Vec<RatingRow>,
+    },
+    /// A location's panel temperature set.
+    Location {
+        /// Whether anything changed.
+        changed: bool,
+        /// The location.
+        location: String,
+        /// How many of its boxes carry it.
+        boxes: usize,
+        /// The temperature (\°C) as stored (null: cleared).
+        #[serde(deserialize_with = "Option::deserialize")]
+        #[schemars(required)]
+        temperature: Option<String>,
+    },
+}
+impl Reply for RatingReply {}
+
+/// `rating`.
+pub enum Rating {}
+impl Request for Rating {
     const ID: &'static str = "rating";
+    type Params = RatingParams;
+    type Reply = RatingReply;
+}
+
+impl Generic for Rating {
     const TITLE: &'static str = "Rating";
 
-    fn check(&self, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
-        match &self.location {
-            Some(loc) => self.location_temperature(loc).map(|_| ()),
-            None if self.temperature.is_some() => Err(not_a_key("temperature")),
+    fn check(p: &RatingParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        match &p.location {
+            Some(loc) => p.location_temperature(loc).map(|_| ()),
+            None if p.temperature.is_some() => Err(not_a_key("temperature")),
             None => Ok(()),
         }
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        self.check(cx.registry)?;
-        if let Some(loc) = &self.location {
-            let (typed, after) = self.location_temperature(loc)?;
+    fn run(p: RatingParams, cx: &mut Cx<'_>) -> Result<Outcome<RatingReply>, CmdError> {
+        Self::check(&p, cx.registry)?;
+        if let Some(loc) = &p.location {
+            let (typed, after) = p.location_temperature(loc)?;
             let planned = plan_temperature(cx.doc, &typed, after.as_deref())?;
             let changed = !planned.ops.is_empty();
-            let answer = json!({"changed": changed, "location": planned.location, "boxes": planned.boxes, "temperature": after});
+            let answer = RatingReply::Location { changed, location: planned.location, boxes: planned.boxes, temperature: after };
             return Ok(Outcome::edit_if_any(planned.label, planned.ops, answer));
         }
-        let items: Vec<RatingItem> = match &self.many {
+        let items: Vec<RatingItem> = match &p.many {
             Some(many) => many.0.iter().map(RatingItemParams::item).collect(),
-            None => vec![self.single()],
+            None => vec![p.single()],
         };
         let planned = plan_rating(cx.doc, &items)?;
         let changed = !planned.ops.is_empty();
         let subjects = planned.subjects;
-        Ok(Outcome::edit_then(planned.label, planned.ops, move |doc| {
-            let results: Vec<Value> = subjects.iter().take(PAGE).map(|s| rating_json(doc, &circuits::circuit::rating_of(doc, *s))).collect();
-            json!({"changed": changed, "ratings": results})
+        Ok(Outcome::edit_then(planned.label, planned.ops, move |doc| RatingReply::Rated {
+            changed,
+            ratings: subjects.iter().take(PAGE).map(|s| rating_row(doc, &circuits::circuit::rating_of(doc, *s))).collect(),
         }))
     }
 }
@@ -707,27 +934,65 @@ impl RatingtableParams {
     }
 }
 
-impl JsonGeneric for RatingtableParams {
+/// What `ratingtable` answers: the table written, or the file it was exported to.
+///
+/// Untagged, so each keeps its keys (`exported` only in `Exported`).
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum RatingtableReply {
+    /// Written to a CSV file.
+    Exported {
+        /// The file.
+        exported: String,
+        /// How many rows.
+        rows: usize,
+    },
+    /// Created or replaced.
+    Written {
+        /// Its style id.
+        id: String,
+        /// Its name.
+        name: String,
+        /// How many rows.
+        rows: usize,
+        /// Whether anything changed.
+        changed: bool,
+        /// What reads oddly in the rows, in words.
+        #[serde(deserialize_with = "Option::deserialize")]
+        #[schemars(required)]
+        odd: Option<String>,
+    },
+}
+impl Reply for RatingtableReply {}
+
+/// `ratingtable`.
+pub enum Ratingtable {}
+impl Request for Ratingtable {
     const ID: &'static str = "ratingtable";
+    type Params = RatingtableParams;
+    type Reply = RatingtableReply;
+}
+
+impl Generic for Ratingtable {
     const TITLE: &'static str = "Rating Table";
     const PAGES: Pages = Pages::ReadAnywhere;
     const IO: Io = Io { reads: &[("import", Read::Bytes(crate::devices::ratings::dataset::MAX_BYTES))], writes: &["export"] };
 
-    fn check(&self, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
-        self.source_given()
+    fn check(p: &RatingtableParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        p.source_given()
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
+    fn run(p: RatingtableParams, cx: &mut Cx<'_>) -> Result<Outcome<RatingtableReply>, CmdError> {
         let trim = |v: &Option<String>| v.as_deref().map(|t| t.trim().to_string());
-        let name = trim(&self.name);
-        if self.export.is_some() {
+        let name = trim(&p.name);
+        if let Some(exported) = trim(&p.export) {
             let t = export_table(cx.doc, name.as_deref())?;
-            let mut out = Outcome::answer(json!({"exported": trim(&self.export), "rows": t.data.rows.len()}));
+            let mut out = Outcome::answer(RatingtableReply::Exported { exported, rows: t.data.rows.len() });
             out.writes.push(("export", crate::devices::ratings::dataset::to_csv(&t.data).into_bytes()));
             return Ok(out);
         }
-        self.source_given()?;
-        let (csv, from_file) = match (trim(&self.import), self.csv) {
+        p.source_given()?;
+        let (csv, from_file) = match (trim(&p.import), p.csv) {
             (Some(path), _) => {
                 let bytes = match cx.read.get("import") {
                     Some(Ok(Got::Bytes(b))) => b,
@@ -748,44 +1013,65 @@ impl JsonGeneric for RatingtableParams {
             .and_then(|f| std::path::Path::new(f).file_stem().and_then(|s| s.to_str()))
             .map(str::to_string)
             .unwrap_or_else(|| "Rating table".to_string());
-        let w = TableWrite { csv, name: name.unwrap_or(default_name), source: trim(&self.source), layer: StyleLayer::Project };
+        let w = TableWrite { csv, name: name.unwrap_or(default_name), source: trim(&p.source), layer: StyleLayer::Project };
         // The rows, name and source are checked before the layer (as before).
         check_table(&w)?;
-        let w = TableWrite { layer: self.layer.map_or(StyleLayer::Project, |l| l.0), ..w };
+        let w = TableWrite { layer: p.layer.map_or(StyleLayer::Project, |l| l.0), ..w };
         let plan = plan_table(cx.doc, cx.ids, &w)?;
         let changed = !plan.ops.is_empty();
-        let answer = json!({"id": plan.id.text(), "name": w.name, "rows": plan.rows, "changed": changed, "odd": plan.odd});
+        let answer = RatingtableReply::Written { id: plan.id.text(), name: w.name, rows: plan.rows, changed, odd: plan.odd };
         Ok(Outcome::edit_if_any(plan.label, plan.ops, answer))
     }
 }
 
-impl JsonGeneric for RatingsParams {
+/// What `ratings` answers: a page of results.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct RatingsReply {
+    /// The results on this page (at most 200).
+    pub ratings: Vec<RatingRow>,
+    /// How many there are in all.
+    pub total: usize,
+    /// The `from` of the next page (null: this is the last).
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(required)]
+    pub next: Option<usize>,
+}
+impl Reply for RatingsReply {}
+
+/// `ratings`.
+pub enum Ratings {}
+impl Request for Ratings {
     const ID: &'static str = "ratings";
+    type Params = RatingsParams;
+    type Reply = RatingsReply;
+}
+
+impl Generic for Ratings {
     const TITLE: &'static str = "Ratings";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let from = usize::try_from(self.from.unwrap_or(0)).unwrap_or(usize::MAX);
+    fn run(p: RatingsParams, cx: &mut Cx<'_>) -> Result<Outcome<RatingsReply>, CmdError> {
+        let from = usize::try_from(p.from.unwrap_or(0)).unwrap_or(usize::MAX);
         let doc = cx.doc;
-        let subjects: Vec<RatedSubject> = if self.wire.is_some() || self.cable.is_some() {
-            subjects_of(doc, self.wire.as_deref(), self.cable.as_deref())?
+        let subjects: Vec<RatedSubject> = if p.wire.is_some() || p.cable.is_some() {
+            subjects_of(doc, p.wire.as_deref(), p.cable.as_deref())?
         } else {
             let ctx = circuits::circuit::Context::new(doc);
             circuits::circuit::subjects(doc, &ctx)
         };
         let total = subjects.len();
         let mut ctx = circuits::circuit::Context::new(doc);
-        let out: Vec<Value> = subjects
+        let ratings: Vec<RatingRow> = subjects
             .iter()
             .skip(from)
             .take(PAGE)
             .map(|s| {
                 let found = circuits::trace::trace_subject(doc, *s);
-                rating_json(doc, &circuits::circuit::evaluate(doc, &mut ctx, *s, &found))
+                rating_row(doc, &circuits::circuit::evaluate(doc, &mut ctx, *s, &found))
             })
             .collect();
         let next = (from.saturating_add(PAGE) < total).then_some(from.saturating_add(PAGE));
-        Ok(Outcome::answer(json!({"ratings": out, "total": total, "next": next})))
+        Ok(Outcome::answer(RatingsReply { ratings, total, next }))
     }
 }

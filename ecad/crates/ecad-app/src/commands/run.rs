@@ -3,6 +3,9 @@
 
 use crate::shell::app::*;
 use crate::{developer, settings, shell};
+use ecad_electrical::pages::commands::{folders, page_edits, page_types, props};
+use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
+use ecad_engine::pages::commands::pages::{Newpage, NewpageParams, Openpage, OpenpageParams};
 use ecad_model::PageId;
 use eframe::egui::{self};
 use serde_json::json;
@@ -45,6 +48,15 @@ impl App {
         let r = self.cad.cmdline(text);
         self.after_logic();
         r
+    }
+
+    /// Run command `C` with `params` as one command line (`name {json}`), as [`App::run_line`] does
+    /// (echoed, the app refreshed after): its refusal, or none.
+    pub(crate) fn run_typed<C: ecad_electrical::commands::request::Request>(&mut self, params: &C::Params) -> Option<String> {
+        match ecad_engine::commands::line::<C>(params) {
+            Ok(line) => self.run_line(&line),
+            Err(e) => Some(e.to_string()),
+        }
     }
 
     /// What to fill in for the template in the command field, if one was put there.
@@ -335,20 +347,17 @@ impl App {
                 self.show_sheet(page, sheet);
             }
             A::New => self.open_new_page_box(),
-            A::Rename(page, title) => {
-                let line = format!("renamepage {}", json!({"page": page.hex(), "title": title}));
-                match self.run_line(&line) {
-                    None => self.panel.rename = None,
-                    Some(e) => {
-                        if let Some(r) = &mut self.panel.rename {
-                            r.text = title;
-                            r.error = Some(e);
-                        }
+            A::Rename(page, title) => match self.run_typed::<page_edits::Renamepage>(&page_edits::RenamepageParams { page, title: title.clone() }) {
+                None => self.panel.rename = None,
+                Some(e) => {
+                    if let Some(r) = &mut self.panel.rename {
+                        r.text = title;
+                        r.error = Some(e);
                     }
                 }
-            }
+            },
             A::Move(page, index) => {
-                let _ = self.run_line(&format!("movepage {}", json!({"page": page.hex(), "index": index})));
+                let _ = self.run_typed::<page_edits::Movepage>(&page_edits::MovepageParams { page, index: Some(index), folder: None });
             }
             A::Preview(page) => self.preview_page(page),
             A::NewProject => self.close_then(AfterClose::New),
@@ -398,7 +407,9 @@ impl App {
                     p.read(&mut self.cad.session, |p, _| ecad_electrical::locations::shared_context(p.ledger.document(), c, a)).ok().flatten()
                 });
                 if let Some(code) = code {
-                    let _ = self.run_line(&format!("setlocation {}", json!({"component": c.hex(), "aspect": a.word(), "value": code})));
+                    use ecad_electrical::locations::commands::locations::{Setlocation, SetlocationParams};
+                    let p = SetlocationParams { component: Some(c), devices: None, value: Some(Some(code)), aspect: Some(a), r#type: None };
+                    let _ = self.run_typed::<Setlocation>(&p);
                 }
             }
             A::GoToDevice(c) => {
@@ -428,7 +439,9 @@ impl App {
                     .ok()
                 });
                 if let Some(v) = value {
-                    let _ = self.run_line(&format!("setprop {}", json!({"component": c.hex(), "key": "terminal_blocks", "value": v})));
+                    let _ = self.run_typed::<ecad_electrical::properties::commands::Setprop>(
+                        &ecad_electrical::properties::commands::SetpropParams::device(c, "terminal_blocks", Some(v)),
+                    );
                 }
             }
             A::RenumberStrip(c) => {
@@ -492,7 +505,7 @@ impl App {
             A::CableFix(f, k) => self.cable_fix(f, k),
             A::EditTitleBlock(page, item) => self.open_title_blocks(Some((page, item))),
             A::ClearPageSheet(page) => {
-                let _ = self.run_line(&format!("pageprops {}", serde_json::json!({"page": page, "sheet": null})));
+                let _ = self.run_typed::<props::Pageprops>(&props::PagepropsParams { page: Some(page), sheet: Some(None), ..Default::default() });
             }
             A::ShowCables => {
                 self.reports_view();
@@ -517,49 +530,37 @@ impl App {
                 self.publish_view(shell::PublishTab::Release);
             }
             A::NewGenerated(kind) => {
-                let mut v = json!({"generated": ecad_model::Word::word(kind)});
-                if let Some(f) = self.panel.target_folder() {
-                    v["folder"] = json!(f.hex());
-                }
-                let _ = self.run_line(&format!("newpage {v}"));
+                let folder = self.panel.target_folder();
+                let _ = self.run_typed::<Newpage>(&NewpageParams { generated: Some(kind), folder, ..Default::default() });
             }
             // New page ▸ Terminal strips.
             A::NewStripPage => {
-                let mut v = json!({"generated": "terminal_blocks", "style": "graphic"});
-                if let Some(f) = self.panel.target_folder() {
-                    v["folder"] = json!(f.hex());
-                }
-                let _ = self.run_line(&format!("newpage {v}"));
+                let p = NewpageParams {
+                    generated: Some(ecad_model::GenKind::TerminalBlocks),
+                    style: Some(ecad_electrical::defaults::strip_pages::StripPageForm::Graphic),
+                    folder: self.panel.target_folder(),
+                    ..Default::default()
+                };
+                let _ = self.run_typed::<Newpage>(&p);
             }
             A::MoveInto { page, folder, index } => {
-                let mut v = json!({"page": page.hex(), "folder": folder.map(|f| f.hex())});
-                if let Some(i) = index {
-                    v["index"] = json!(i);
-                }
-                let _ = self.run_line(&format!("movepage {v}"));
+                let _ = self.run_typed::<page_edits::Movepage>(&page_edits::MovepageParams { page, index, folder: Some(folder) });
             }
             A::MoveFolder { folder, parent } => {
-                let line = format!("movefolder {}", json!({"folder": folder.hex(), "parent": parent.map(|f| f.hex())}));
-                if let Some(e) = self.run_line(&line) {
+                if let Some(e) = self.run_typed::<folders::Movefolder>(&folders::MovefolderParams { folder, parent: Some(parent), index: None }) {
                     self.panel.note = Some(e);
                 }
             }
-            A::NewFolder(parent) => {
-                let r = self.run_value("newfolder", json!({"name": "New folder", "parent": parent.map(|f| f.hex())}));
-                match r {
-                    Ok(v) => {
-                        self.refresh_panel();
-                        if let Some(f) = ecad_engine::commands::reply::id::<ecad_model::FolderId>(&v, "folder") {
-                            self.panel.folded.remove(&f);
-                            self.panel.start_folder_rename(f);
-                        }
-                    }
-                    Err(e) => self.panel.note = Some(e),
+            A::NewFolder(parent) => match self.call::<folders::Newfolder>(folders::NewfolderParams { name: "New folder".into(), parent }) {
+                Ok(made) => {
+                    self.refresh_panel();
+                    self.panel.folded.remove(&made.folder);
+                    self.panel.start_folder_rename(made.folder);
                 }
-            }
+                Err(e) => self.panel.note = Some(e.to_string()),
+            },
             A::RenameFolder(folder, name) => {
-                let line = format!("renamefolder {}", json!({"folder": folder.hex(), "name": name}));
-                match self.run_line(&line) {
+                match self.run_typed::<folders::Renamefolder>(&folders::RenamefolderParams { folder, name: name.clone() }) {
                     None => self.panel.folder_rename = None,
                     Some(e) => {
                         if let Some(r) = &mut self.panel.folder_rename {
@@ -570,7 +571,7 @@ impl App {
                 }
             }
             A::DeleteFolder(folder) => {
-                let _ = self.run_line(&format!("deletefolder {}", json!({"folder": folder.hex()})));
+                let _ = self.run_typed::<folders::Deletefolder>(&folders::DeletefolderParams { folder });
             }
             // A group row's + opens the + Page picker, adding last in
             // that group.
@@ -583,8 +584,7 @@ impl App {
                 self.dialogs.new_page_folder = None;
             }
             A::SetFolderStart(folder, start) => {
-                let line = format!("folderprops {}", json!({"folder": folder.hex(), "start": start}));
-                match self.run_line(&line) {
+                match self.run_typed::<page_types::Folderprops>(&page_types::FolderpropsParams { folder, start: Some(start) }) {
                     None => self.panel.start_edit = None,
                     Some(e) => {
                         if let Some(r) = &mut self.panel.start_edit {
@@ -594,11 +594,7 @@ impl App {
                 }
             }
             A::RenumberPages(folder) => {
-                let v = match folder {
-                    Some(f) => json!({"folder": f.hex()}),
-                    None => json!({}),
-                };
-                if let Some(e) = self.run_line(&format!("renumberpages {v}")) {
+                if let Some(e) = self.run_typed::<page_types::Renumberpages>(&page_types::RenumberpagesParams { folder }) {
                     self.panel.note = Some(e);
                 }
             }
@@ -608,14 +604,18 @@ impl App {
                 }
             }
             A::DeletePages(pages) => {
-                let v = json!({"pages": pages.iter().map(|p| p.hex()).collect::<Vec<_>>()});
-                if let Some(e) = self.run_line(&format!("deletepage {v}")) {
+                if let Some(e) =
+                    self.run_typed::<Deletepage>(&DeletepageParams { page: None, pages: Some(ecad_electrical::commands::input::Bounded(pages)) })
+                {
                     self.panel.note = Some(e);
                 }
             }
             A::SetNumber(page, number) => {
-                let line = format!("pageprops {}", json!({"page": page.hex(), "number": number}));
-                match self.run_line(&line) {
+                match self.run_typed::<props::Pageprops>(&props::PagepropsParams {
+                    page: Some(page),
+                    number: Some(Some(number.clone())),
+                    ..Default::default()
+                }) {
                     None => self.panel.number_edit = None,
                     Some(e) => {
                         if let Some(r) = &mut self.panel.number_edit {
@@ -635,10 +635,13 @@ impl App {
             A::RevisionPage(page) => self.preview_revision_page(page),
             A::History(d) => self.history_action(d),
             A::SetDeviceProperty { component, key, value, conflict } => {
-                let value = json!(value);
-                let line = format!("setprop {}", json!({"component": component.hex(), "key": key, "value": value, "conflict": conflict}));
-                let value = value.as_str().unwrap_or_default().to_string();
-                if let Some(e) = self.run_line(&line) {
+                use ecad_electrical::commands::input::{Said, Words};
+                let conflict = conflict.and_then(ecad_electrical::properties::commands::Conflict::read).map(Said);
+                let p = ecad_electrical::properties::commands::SetpropParams {
+                    conflict,
+                    ..ecad_electrical::properties::commands::SetpropParams::device(component, key, Some(value.clone()))
+                };
+                if let Some(e) = self.run_typed::<ecad_electrical::properties::commands::Setprop>(&p) {
                     self.panel.devices.refused(component, key, &value, e);
                 } else {
                     self.panel.devices.error = None;
@@ -656,7 +659,7 @@ impl App {
             None => return,
         };
         if unsaved == 0 {
-            self.history_action(crate::history::panel::Do::Run("switchbranch", json!({"branch": branch})));
+            self.history_action(crate::history::panel::Do::Run(crate::history::panel::Write::switch(branch.to_string(), false)));
             return;
         }
         self.panel.tab = crate::pages::project_panel::Tab::History;
@@ -667,14 +670,24 @@ impl App {
         });
     }
 
-    /// Act on what the History tab asked for: each write is its command's JSON form.
+    /// Act on what the History tab asked for: each write runs its history command.
     pub fn history_action(&mut self, d: crate::history::panel::Do) {
-        use crate::history::panel::Do;
+        use crate::history::panel::{Do, Write};
+        use ecad_engine::history::{branches, points, versions};
         match d {
             Do::Agent(a) => self.agent_action(a),
-            Do::Run(cmd, params) => {
-                match self.run_click(cmd, params) {
-                    Ok(_) => {
+            Do::Run(w) => {
+                let r = match &w {
+                    Write::Switch(p) => self.click::<branches::Switchbranch>(p).map(drop),
+                    Write::Reopen(p) => self.click::<branches::Reopenbranch>(p).map(drop),
+                    Write::Version(p) => self.click::<versions::Version>(p).map(drop),
+                    Write::Branch(p) => self.click::<branches::Branch>(p).map(drop),
+                    Write::Rename(p) => self.click::<branches::Renamebranch>(p).map(drop),
+                    Write::Archive(p) => self.click::<branches::Archivebranch>(p).map(drop),
+                    Write::Restore(p) => self.click::<points::Restore>(p).map(drop),
+                };
+                match r {
+                    Ok(()) => {
                         self.panel.history.done();
                         // The same refresh as for a typed command.
                         self.sync_branch();
@@ -682,19 +695,17 @@ impl App {
                     Err(e) => self.panel.history.refused(e),
                 }
             }
-            Do::AskRestore(params) => {
-                let mut ask = params.clone();
-                ask["preview"] = json!(true);
-                match self.run_click("restore", ask) {
-                    Ok(v) => {
-                        let question = v["question"].as_str().unwrap_or_default().to_string();
-                        self.panel.history.dialog = Some(crate::history::panel::Dialog::Restore { params, question });
-                    }
-                    Err(e) => self.panel.history.refused(e),
+            Do::AskRestore(params) => match self.click::<points::Restore>(&points::RestoreParams::of(params.clone(), true)) {
+                Ok(ecad_engine::history::replies::RestoreReply::Preview { question, .. }) => {
+                    self.panel.history.dialog = Some(crate::history::panel::Dialog::Restore { params, question });
                 }
-            }
+                Ok(ecad_engine::history::replies::RestoreReply::Restored { .. }) => {
+                    self.panel.history.refused("The restore was made instead of asked.".to_string());
+                }
+                Err(e) => self.panel.history.refused(e),
+            },
             Do::SaveAs => self.request_save_as(),
-            Do::ShowPoint(params) => match self.run_click("showpoint", params) {
+            Do::ShowPoint(params) => match self.click::<points::Showpoint>(&params) {
                 Ok(_) => self.dialogs.preview = None,
                 Err(e) => self.panel.history.refused(e),
             },
@@ -702,20 +713,20 @@ impl App {
         }
     }
 
-    /// Open the merge dialog for `target` (`{from, into?}`) with its preview:
+    /// Open the merge dialog for `target` with its preview:
     /// nothing is written until Merge; a merge into another branch than the one shown says it
     /// switches there first.
-    pub fn ask_merge(&mut self, target: serde_json::Value) {
-        let mut ask = target.clone();
-        ask["preview"] = json!(true);
-        match self.run_click("merge", ask) {
-            Ok(v) => {
+    pub fn ask_merge(&mut self, target: crate::history::merge_dialog::MergeTarget) {
+        use ecad_engine::history::{merging, replies::MergeReply};
+        let ask = merging::MergeParams { preview: Some(true), ..target.params() };
+        match self.click::<merging::Merge>(&ask) {
+            Ok(MergeReply::Preview(v)) => {
                 let shown = self.branch_info().map(|b| b.name).unwrap_or_else(|| "main".into());
-                let into = v["into"].as_str().unwrap_or("main").to_string();
-                let note = (v["update"] != json!(true) && into != shown)
-                    .then(|| format!("This switches to {into} (saving \"{shown}\" first) and merges into it."));
-                self.dialogs.merge = Some(crate::history::merge_dialog::MergeDialog::new(target, v, note));
+                let note =
+                    (!v.update && v.into != shown).then(|| format!("This switches to {} (saving \"{shown}\" first) and merges into it.", v.into));
+                self.dialogs.merge = Some(crate::history::merge_dialog::MergeDialog::new(target, *v, note));
             }
+            Ok(_) => self.panel.history.refused("The merge did not answer with its preview.".to_string()),
             Err(e) => self.panel.history.refused(e),
         }
     }
@@ -813,7 +824,10 @@ impl App {
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
-        let r = self.cad.session.execute("openpage", &json!({"page": page.hex(), "sheet": sheet.saturating_add(1)}));
+        let r = ecad_engine::commands::call::<Openpage>(
+            &mut self.cad.session,
+            OpenpageParams { page, sheet: std::num::NonZeroUsize::new(sheet.saturating_add(1)) },
+        );
         if let Err(e) = &r {
             self.cad.session.echo(e.to_string());
         }
@@ -938,6 +952,17 @@ impl App {
         }
         self.after_logic();
         r
+    }
+
+    /// Run command `C` with `params` as a History or merge click, as [`App::run_click`] does, and
+    /// read its reply as its type.
+    ///
+    /// # Errors
+    /// The command's refusal (echoed), or a reply that does not read as `C::Reply`, in words.
+    pub(crate) fn click<C: ecad_electrical::commands::request::Request>(&mut self, params: &C::Params) -> Result<C::Reply, String> {
+        let params = ecad_engine::commands::params_json::<C>(params).map_err(|e| e.to_string())?;
+        let r = self.run_click(C::ID, params)?;
+        ecad_engine::commands::reply_of::<C>(r).map_err(|e| e.to_string())
     }
 
     /// Run command `C` with `params` through the command path, as [`App::run_value`] does (its

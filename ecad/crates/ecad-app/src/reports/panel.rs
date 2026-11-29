@@ -9,6 +9,15 @@
 //! Live while open: no refresh button. Rows are virtualised.
 
 use crate::shell::Hosted;
+
+/// The line writing a project default of the BOM (`None` when it cannot be written, never expected).
+fn project_default(key: &str, value: &str) -> Option<Out> {
+    use ecad_electrical::styles::commands::defaults::{Setdefault, Target, call};
+    ecad_engine::commands::line::<Setdefault>(&call(key, ecad_model::registry::Level::Project, Target::Project, Some(value))).ok().map(Out::Run)
+}
+use ecad_electrical::commands::input::Said;
+use ecad_electrical::defaults::print::PrintColour;
+use ecad_engine::reports::commands::{PrintbookParams, ScopeParam};
 use ecad_widgets::control::{Select, TextEntry, Toggle};
 use ecad_widgets::prim::{self, Button, Checkbox, Kind, Radio, SearchField, Tone};
 use ecad_widgets::tokens::{size, space};
@@ -321,7 +330,7 @@ impl Reports {
                 let mut article = self.view.article;
                 if Checkbox::new(&mut article, "Article number").show(ui).accessible_name(COLUMN_ARTICLE).changed() {
                     let v = ecad_model::naming::words::flag_word(article);
-                    *out = Some(Out::Run(format!("setdefault {}", serde_json::json!({"key": "bom.column.article", "level": "project", "value": v}))));
+                    *out = project_default("bom.column.article", v);
                     ui.close();
                 }
                 ui.menu_button("Rating \u{25b8}", |ui| {
@@ -335,10 +344,7 @@ impl Reports {
                             let words: Vec<&str> =
                                 choices.iter().map(|(w, _)| *w).filter(|w| if w == word { on } else { self.view.ratings.contains(w) }).collect();
                             let v = if words.is_empty() { "none".to_string() } else { words.join(", ") };
-                            *out = Some(Out::Run(format!(
-                                "setdefault {}",
-                                serde_json::json!({"key": "bom.column.rating", "level": "project", "value": v})
-                            )));
+                            *out = project_default("bom.column.rating", &v);
                             ui.close();
                         }
                     }
@@ -349,7 +355,7 @@ impl Reports {
                     let mut nested = self.view.nested;
                     if Checkbox::new(&mut nested, "Lines under devices").show(ui).accessible_name(COLUMN_NESTED).changed() {
                         let v = if nested { "nested" } else { "flat" };
-                        *out = Some(Out::Run(format!("setdefault {}", serde_json::json!({"key": "bom.lines", "level": "project", "value": v}))));
+                        *out = project_default("bom.lines", v);
                         ui.close();
                     }
                 }
@@ -583,7 +589,15 @@ impl Reports {
                                     let d = ui.add_enabled_ui(writable, |ui| ui.add(Button::new("Delete item").kind(Kind::Danger).small())).inner;
                                     let d = d.accessible_name(format!("ecad.reports.bom.row.{i}.delete"));
                                     if d.clicked() {
-                                        out = Some(Out::Run(format!("bomitem {}", serde_json::json!({"item": c.hex(), "delete": true}))));
+                                        out = ecad_engine::commands::line::<ecad_electrical::reports::commands::bom::Bomitem>(
+                                            &ecad_electrical::reports::commands::bom::BomitemParams {
+                                                item: Some(c),
+                                                delete: Some(true),
+                                                ..Default::default()
+                                            },
+                                        )
+                                        .ok()
+                                        .map(Out::Run);
                                         ui.close();
                                     }
                                 });
@@ -676,15 +690,14 @@ pub struct PrintBook {
 
 impl PrintBook {
     /// The `printbook` parameters.
-    pub fn params(&self) -> serde_json::Value {
+    pub fn params(&self) -> PrintbookParams {
         let scope = match self.scope {
-            ScopeKind::All => serde_json::json!("all"),
-            ScopeKind::Folder => serde_json::json!({"folder": self.folders.get(self.folder).map(|f| f.0.hex())}),
-            ScopeKind::Pages => serde_json::json!({"pages": self.pages}),
+            ScopeKind::All => ScopeParam::Word("all".to_string()),
+            ScopeKind::Folder => ScopeParam::Pick { folder: self.folders.get(self.folder).map(|f| f.0), pages: None },
+            ScopeKind::Pages => ScopeParam::Pick { folder: None, pages: Some(self.pages.clone()) },
         };
-        serde_json::json!({
-            "scope": scope, "path": self.path, "colour": if self.mono { "mono" } else { "screen" }, "lineweights": self.lineweights,
-        })
+        let colour = if self.mono { PrintColour::Mono } else { PrintColour::Colour };
+        PrintbookParams { scope: Some(scope), path: Some(self.path.clone()), colour: Some(Said(colour)), lineweights: Some(self.lineweights) }
     }
 
     /// The dialog. `Some(true)`: Print; `Some(false)`: Cancel.

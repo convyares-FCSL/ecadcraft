@@ -21,37 +21,39 @@
 //! - The graph's model (rows, session groups, time text, JSON rows) is
 //!   [`ecad_file::history`]; this module reads the project and the local zone for it.
 
-pub(crate) mod branches;
+pub mod branches;
 pub mod event_log;
-pub(crate) mod merging;
+pub mod merging;
 pub mod points;
+pub mod replies;
 pub mod versions;
-use branches::{ArchivebranchParams, BranchParams, BranchesParams, RenamebranchParams, ReopenbranchParams, SwitchbranchParams};
-use points::{ClosepointParams, PointQuery, PointinfoParams, RestoreParams, ShowpointParams};
+use branches::{Archivebranch, Branch, Branches, Renamebranch, Reopenbranch, Switchbranch};
+use points::{Closepoint, PointQuery, Pointinfo, Restore, Showpoint};
+use replies::{GraphBranch, GraphNode, HistoryReply, StepRow, StepsReply};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use versions::VersionParams;
+use versions::Version;
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
+use ecad_electrical::commands::request::Request;
 use ecad_file::chunks::{ChunkKey, ModelKind};
 use ecad_file::schema::{BranchId, BranchRecord, BranchStatus, RowKind};
 use ecad_model::{Document, Op, Transaction};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::access::Pages;
-use crate::commands::input::{JsonCommand, Typed, run_json};
-use crate::commands::{on_any_page, on_project};
+use crate::commands::input::{Command, Typed, typed};
+use crate::commands::{in_any_page, in_project};
 use crate::pages::commands::sheets::{RevisionView, next_view_id};
 use crate::project::Project;
 use ecad_electrical::releases::revisions;
 use ecad_model::{PointName, Rev, VersionName};
 
 use ecad_file::history::{
-    BranchRow, Graph, MAX_VERSION_NAME, Named, Node, NodeKind, PAGE, Point, RestorePlan, STEPS_PAGE, SessionGroup, Show, author_text, branch_json,
-    full_time_in, kind_word, merge_by_time_paged, node_json, short_time_in, status_word,
+    BranchRow, Graph, MAX_VERSION_NAME, Named, Node, NodeKind, PAGE, Point, RestorePlan, STEPS_PAGE, SessionGroup, Show, author_text, full_time_in,
+    merge_by_time_paged, short_time_in, status_word,
 };
 
 // ---------------------------------------------------------------- reading the project
@@ -435,70 +437,78 @@ pub(crate) fn find_branch(p: &Project, text: &str) -> Result<(BranchId, BranchRe
 
 /// The commands of this module with a typed input.
 pub const TYPED: &[Typed] = &[
-    Typed::json::<HistoryParams>("history"),
-    Typed::json::<StepsParams>("steps"),
-    Typed::json::<PointinfoParams>("pointinfo"),
-    Typed::json::<VersionParams>("version"),
-    Typed::json::<ShowpointParams>("showpoint"),
-    Typed::json::<ClosepointParams>("closepoint"),
-    Typed::json::<RestoreParams>("restore"),
-    Typed::json::<BranchesParams>("branches"),
-    Typed::json::<BranchParams>("branch"),
-    Typed::json::<RenamebranchParams>("renamebranch"),
-    Typed::json::<SwitchbranchParams>("switchbranch"),
-    Typed::json::<ArchivebranchParams>("archivebranch"),
-    Typed::json::<ReopenbranchParams>("reopenbranch"),
+    Typed::of::<History>(),
+    Typed::of::<Steps>(),
+    Typed::of::<Pointinfo>(),
+    Typed::of::<Version>(),
+    Typed::of::<Showpoint>(),
+    Typed::of::<Closepoint>(),
+    Typed::of::<Restore>(),
+    Typed::of::<Branches>(),
+    Typed::of::<Branch>(),
+    Typed::of::<Renamebranch>(),
+    Typed::of::<Switchbranch>(),
+    Typed::of::<Archivebranch>(),
+    Typed::of::<Reopenbranch>(),
 ];
 
 /// The commands this module adds.
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("history", "History", run_json::<HistoryParams>).noundo(),
-        CommandSpec::new("steps", "History Steps", run_json::<StepsParams>).noundo(),
-        CommandSpec::new("pointinfo", "Point Info", run_json::<PointinfoParams>).noundo(),
-        CommandSpec::new("version", "New Version", run_json::<VersionParams>).noundo(),
-        CommandSpec::new("showpoint", "Show Point", run_json::<ShowpointParams>).noundo(),
-        CommandSpec::new("closepoint", "Back to Current", run_json::<ClosepointParams>).noundo(),
-        CommandSpec::new("restore", "Restore", run_json::<RestoreParams>).noundo(),
-        CommandSpec::new("branches", "Branches", run_json::<BranchesParams>).noundo(),
-        CommandSpec::new("branch", "New Branch", run_json::<BranchParams>).noundo(),
-        CommandSpec::new("renamebranch", "Rename Branch", run_json::<RenamebranchParams>).noundo(),
-        CommandSpec::new("switchbranch", "Switch Branch", run_json::<SwitchbranchParams>).noundo(),
-        CommandSpec::new("archivebranch", "Archive Branch", run_json::<ArchivebranchParams>).noundo(),
-        CommandSpec::new("reopenbranch", "Reopen Branch", run_json::<ReopenbranchParams>).noundo(),
+        CommandSpec::new(History::ID, "History", typed::<History>).noundo(),
+        CommandSpec::new(Steps::ID, "History Steps", typed::<Steps>).noundo(),
+        CommandSpec::new(Pointinfo::ID, "Point Info", typed::<Pointinfo>).noundo(),
+        CommandSpec::new(Version::ID, "New Version", typed::<Version>).noundo(),
+        CommandSpec::new(Showpoint::ID, "Show Point", typed::<Showpoint>).noundo(),
+        CommandSpec::new(Closepoint::ID, "Back to Current", typed::<Closepoint>).noundo(),
+        CommandSpec::new(Restore::ID, "Restore", typed::<Restore>).noundo(),
+        CommandSpec::new(Branches::ID, "Branches", typed::<Branches>).noundo(),
+        CommandSpec::new(Branch::ID, "New Branch", typed::<Branch>).noundo(),
+        CommandSpec::new(Renamebranch::ID, "Rename Branch", typed::<Renamebranch>).noundo(),
+        CommandSpec::new(Switchbranch::ID, "Switch Branch", typed::<Switchbranch>).noundo(),
+        CommandSpec::new(Archivebranch::ID, "Archive Branch", typed::<Archivebranch>).noundo(),
+        CommandSpec::new(Reopenbranch::ID, "Reopen Branch", typed::<Reopenbranch>).noundo(),
     ]
 }
 
 /// The History graph, newest first, `limit` rows. Read only.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct HistoryParams {
+pub struct HistoryParams {
     /// Also the automatic steps.
-    #[serde(default)]
-    autos: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autos: Option<bool>,
     /// Also merged and archived branches.
-    #[serde(default)]
-    archived: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived: Option<bool>,
     /// Rows to read (default one page).
-    #[serde(default)]
-    limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
 }
 
-impl JsonCommand for HistoryParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
+/// `history`: the History graph.
+pub enum History {}
+impl Request for History {
+    const ID: &'static str = "history";
+    type Params = HistoryParams;
+    type Reply = HistoryReply;
+}
+
+impl Command for History {
+    fn run(params: HistoryParams, s: &mut Session) -> Result<HistoryReply, CmdError> {
         let show = Show {
-            autos: self.autos.unwrap_or(false),
-            archived: self.archived.unwrap_or(false),
-            limit: self.limit.map_or(0, |l| usize::try_from(l).unwrap_or(usize::MAX).max(1)),
+            autos: params.autos.unwrap_or(false),
+            archived: params.archived.unwrap_or(false),
+            limit: params.limit.map_or(0, |l| usize::try_from(l).unwrap_or(usize::MAX).max(1)),
         };
-        on_any_page(s, |p, _| {
+        in_any_page(s, |p, _| {
             let g = graph(p, show).map_err(CmdError::refused)?;
-            Ok(json!({
-                "current": g.current.map(|c| c.hex()),
-                "branches": g.branches.iter().map(branch_json).collect::<Vec<_>>(),
-                "nodes": g.nodes.iter().map(node_json).collect::<Vec<_>>(),
-                "more": g.more,
-            }))
+            Ok(HistoryReply {
+                current: g.current,
+                branches: g.branches.iter().map(GraphBranch::from).collect(),
+                nodes: g.nodes.iter().map(GraphNode::from).collect(),
+                more: g.more,
+            })
         })
     }
 }
@@ -521,32 +531,48 @@ pub fn steps(p: &Project, branch: BranchId, before: Option<u64>, limit: u64) -> 
 }
 
 /// The steps of a branch, newest first. Read only.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct StepsParams {
+pub struct StepsParams {
     /// The branch: its ID or name (default: the branch shown).
-    #[serde(default)]
-    branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
     /// Only steps before this one.
-    #[serde(default)]
-    before: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<u64>,
     /// At most this many (default 50, at most 1000).
-    #[serde(default)]
-    limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
 }
 
-impl JsonCommand for StepsParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let limit = self.limit.unwrap_or(STEPS_PAGE).clamp(1, 1_000);
-        on_any_page(s, |p, _| {
-            let b = match &self.branch {
+/// `steps`: a branch's steps.
+pub enum Steps {}
+impl Request for Steps {
+    const ID: &'static str = "steps";
+    type Params = StepsParams;
+    type Reply = StepsReply;
+}
+
+impl Command for Steps {
+    fn run(params: StepsParams, s: &mut Session) -> Result<StepsReply, CmdError> {
+        let limit = params.limit.unwrap_or(STEPS_PAGE).clamp(1, 1_000);
+        in_any_page(s, |p, _| {
+            let b = match &params.branch {
                 Some(t) => find_branch(p, t).map_err(CmdError::refused)?.0,
                 None => current(p),
             };
-            let v = steps(p, b, self.before, limit).map_err(CmdError::refused)?;
-            Ok(json!({"steps": v.iter().map(|t| json!({
-                "seq": t.seq, "label": t.label, "author": author_text(&t.author), "time": t.time_ms, "kind": kind_word(t.kind),
-            })).collect::<Vec<_>>()}))
+            let v = steps(p, b, params.before, limit).map_err(CmdError::refused)?;
+            let steps = v
+                .iter()
+                .map(|t| StepRow {
+                    seq: t.seq,
+                    label: t.label.as_str().to_string(),
+                    author: author_text(&t.author),
+                    time: t.time_ms,
+                    kind: t.kind.into(),
+                })
+                .collect();
+            Ok(StepsReply { steps })
         })
     }
 }

@@ -19,13 +19,15 @@ use std::path::PathBuf;
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
+use ecad_electrical::commands::input::Said;
+use ecad_electrical::commands::run::{Reply, Request};
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::cables::views::Settings;
-use crate::commands::input::{JsonCommand, Typed, run_json};
-use crate::commands::{err, on_any_page};
+use crate::commands::in_any_page;
+use crate::commands::input::{Command, Typed};
 use crate::project::Project;
 
 /// The preference file's name in the settings folder.
@@ -87,6 +89,20 @@ impl Mode {
     /// The mode a stored word names, exactly.
     pub fn stored(word: &str) -> Option<Mode> {
         Mode::ALL.into_iter().find(|m| m.word() == word)
+    }
+}
+
+/// A mode as a reply names it: its stored word.
+impl ecad_model::Word for Mode {
+    const ALL: &'static [Mode] = &Mode::ALL;
+    const WORDS: &'static [&'static str] = &["off", "read", "write"];
+
+    fn word(self) -> &'static str {
+        Mode::word(self)
+    }
+
+    fn parse(text: &str) -> Option<Mode> {
+        Mode::parse(text)
     }
 }
 
@@ -188,53 +204,80 @@ pub struct Status {
 }
 
 /// The commands of this module with a typed input.
-pub const TYPED: &[Typed] = &[Typed::json::<AgentaccessParams>("agentaccess")];
+pub const TYPED: &[Typed] = &[Typed::of::<Agentaccess>()];
 
 pub fn specs() -> Vec<CommandSpec> {
-    vec![CommandSpec::new("agentaccess", "Agent Access", run_json::<AgentaccessParams>).noundo()]
+    vec![CommandSpec::new(Agentaccess::ID, "Agent Access", crate::commands::input::typed::<Agentaccess>).noundo()]
 }
 
-fn reply(st: Option<&Status>, pref: Preference) -> Value {
-    json!({
-        "mode": pref.mode.word(),
-        "port": pref.port,
-        "listening": st.is_some_and(|s| s.listening),
-        "status": st.map_or_else(|| "Off".to_string(), |s| s.text.clone()),
-        "thisRun": st.is_some_and(|s| s.this_run),
-    })
+/// What `agentaccess` answers: the preference (as asked for, when it sets one) and the window's state now.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentaccessReply {
+    /// Off, read or write.
+    pub mode: Said<Mode>,
+    /// The port.
+    pub port: u16,
+    /// Something listens on the port now.
+    pub listening: bool,
+    /// The status text the person sees (`Off` when the window has not reported one).
+    pub status: String,
+    /// Set by `--control` for this run.
+    pub this_run: bool,
+}
+impl Reply for AgentaccessReply {}
+
+impl AgentaccessReply {
+    fn of(st: Option<&Status>, pref: Preference) -> AgentaccessReply {
+        AgentaccessReply {
+            mode: Said(pref.mode),
+            port: pref.port,
+            listening: st.is_some_and(|s| s.listening),
+            status: st.map_or_else(|| "Off".to_string(), |s| s.text.clone()),
+            this_run: st.is_some_and(|s| s.this_run),
+        }
+    }
 }
 
 /// The window's agent access: no fields reads it; `mode` and `port` set it. Set by the person only: agents are
 /// refused.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Default, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct AgentaccessParams {
+pub struct AgentaccessParams {
     /// Off, read or write (also the labels: "Read only", "Read and change").
-    #[serde(default)]
-    mode: Option<ecad_electrical::commands::input::Said<Mode>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<Said<Mode>>,
     /// The port, from 1024 to 65535.
-    #[serde(default)]
-    port: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<u64>,
 }
 
-impl JsonCommand for AgentaccessParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let mode = self.mode.map(|m| m.0);
-        let port = self
+/// `agentaccess`.
+pub enum Agentaccess {}
+impl Request for Agentaccess {
+    const ID: &'static str = "agentaccess";
+    type Params = AgentaccessParams;
+    type Reply = AgentaccessReply;
+}
+
+impl Command for Agentaccess {
+    fn run(p: AgentaccessParams, s: &mut Session) -> Result<AgentaccessReply, CmdError> {
+        let mode = p.mode.map(|m| m.0);
+        let port = p
             .port
-            .map(|p| u16::try_from(p).ok().filter(|p| *p >= MIN_PORT).ok_or_else(|| err("`port` must be a port from 1024 to 65535")))
+            .map(|p| u16::try_from(p).ok().filter(|p| *p >= MIN_PORT).ok_or_else(|| CmdError::input("`port` must be a port from 1024 to 65535")))
             .transpose()?;
-        on_any_page(s, |p: &mut Project, _| {
+        in_any_page(s, |p: &mut Project, _| {
             let current = p.asks.agent_access_status.as_ref().map_or_else(|| load(&Settings::from_env()).preference, |s| s.preference);
             if mode.is_none() && port.is_none() {
-                return Ok(reply(p.asks.agent_access_status.as_ref(), current));
+                return Ok(AgentaccessReply::of(p.asks.agent_access_status.as_ref(), current));
             }
             if p.asks.agent_access_status.as_ref().is_some_and(|s| s.this_run) {
                 return Err(CmdError::refused("Agent access is set by --control for this run; restart ECAD without it to change the preference."));
             }
             let want = Preference { mode: mode.unwrap_or(current.mode), port: port.unwrap_or(current.port) };
             p.asks.agent_access_request = Some(want);
-            Ok(reply(p.asks.agent_access_status.as_ref(), want))
+            Ok(AgentaccessReply::of(p.asks.agent_access_status.as_ref(), want))
         })
     }
 }

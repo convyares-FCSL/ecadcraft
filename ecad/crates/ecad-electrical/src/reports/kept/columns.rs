@@ -1,7 +1,7 @@
 //! The columns of the wire, cable and BOM reports, one type per report. Each column says its header (the
 //! table, the CSV and the app read it), its key in the agent's JSON rows (its word) and its cell of a
-//! row, so a table's headers, cells and keys all come from one list of columns ([`crate::reports::Table::of_columns`],
-//! [`crate::reports::rows_json`]). A report that shows only some columns (the cable report's optional ones,
+//! row, so a table's headers, cells and keys all come from one list of columns ([`Table::of_columns`],
+//! [`crate::reports::rows`]). A report that shows only some columns (the cable report's optional ones,
 //! the BOM's settings, a sheet of a paged report) picks them from that list.
 
 use std::borrow::Cow;
@@ -363,9 +363,13 @@ impl ReportColumn for BomColumn {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reports::{Table, rows_json};
+    use crate::reports::{CellValue, Table, rows};
 
-    /// The ids each report's rows carry (`wire_ids_json`, `cable_ids_json`, `bom_ids_json`), which no cell
+    /// A row with no ids of its own.
+    #[derive(Clone)]
+    struct NoIds;
+
+    /// The ids each report's rows carry (`WireRowIds`, `CableRowIds`, `BomRowIds`), which no cell
     /// key may hide; `flags` is in every row.
     const WIRE_IDS: &[&str] = &["conductor", "flags"];
     const CABLE_IDS: &[&str] = &["cable", "used", "spare", "over", "from_devices", "to_devices", "flags"];
@@ -402,26 +406,28 @@ mod tests {
     fn a_table_of_columns_keys_each_cell_by_its_column() {
         let t = Table::of_columns(WireColumn::ALL, [1, 2], |c, n| Cell::ok(format!("{}{n}", c.word())));
         assert_eq!(t.headers, WireColumn::ALL.iter().map(|c| c.header()).collect::<Vec<_>>());
-        let rows = rows_json(&t, WireColumn::ALL, &[]).unwrap();
+        let rows = rows(&t, WireColumn::ALL, vec![NoIds; 2]).unwrap();
         assert_eq!(rows.len(), 2);
         for c in WireColumn::ALL {
-            assert_eq!(rows[1][c.word()], format!("{}2", c.word()));
+            assert_eq!(rows[1].cells[c.word()], Some(CellValue::Text(format!("{}2", c.word()))));
         }
     }
 
-    /// A table whose headers or row lengths are not its columns' gives no rows: a key never names
-    /// another column's cell.
+    /// A table whose headers or row lengths are not its columns', or whose ids are not one per row,
+    /// gives no rows: a key never names another column's cell, and ids never another row's.
     #[test]
-    fn rows_json_refuses_a_table_that_is_not_of_its_columns() {
+    fn rows_refuses_a_table_that_is_not_of_its_columns() {
         let t = Table::of_columns(WireColumn::ALL, [1], |_, _| Cell::ok("x"));
         let fewer = &WireColumn::ALL[1..];
-        assert!(rows_json(&t, fewer, &[]).is_err(), "a column less");
+        assert!(rows(&t, fewer, vec![NoIds]).is_err(), "a column less");
         let mut swapped = WireColumn::ALL.to_vec();
         swapped.swap(0, 1);
-        assert!(rows_json(&t, &swapped, &[]).is_err(), "two columns swapped");
+        assert!(rows(&t, &swapped, vec![NoIds]).is_err(), "two columns swapped");
         let mut short = t.clone();
         short.rows[0].pop();
-        assert!(rows_json(&short, WireColumn::ALL, &[]).is_err(), "a row a cell short");
-        assert!(rows_json(&t, WireColumn::ALL, &[]).is_ok());
+        assert!(rows(&short, WireColumn::ALL, vec![NoIds]).is_err(), "a row a cell short");
+        assert!(rows(&t, WireColumn::ALL, Vec::<NoIds>::new()).is_err(), "no ids for its row");
+        assert!(rows(&t, WireColumn::ALL, vec![NoIds; 2]).is_err(), "ids for a row it lacks");
+        assert!(rows(&t, WireColumn::ALL, vec![NoIds]).is_ok());
     }
 }

@@ -15,6 +15,7 @@
 
 use ecad_electrical::defaults::{self};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
+use ecad_electrical::styles::commands::styles::{Standard, StandardParams};
 use ecad_model::registry::{Entry, Level, Scope, Source};
 use ecad_widgets::table::{Changed, Table, TableEvent};
 use eframe::egui::{self, RichText};
@@ -524,15 +525,15 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
         ui.label(RichText::new(e).small().color(ui.visuals().error_fg_color))
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, ERROR));
     }
-    let line = if reset {
-        Some(default_cmds::line(entry.key, Level::Project, Target::Project, None))
+    let call = if reset {
+        Some(default_cmds::call(entry.key, Level::Project, Target::Project, None))
     } else if apply && changes.is_some() {
-        parsed.ok().map(|s| default_cmds::line(entry.key, Level::Project, Target::Project, Some(&s)))
+        parsed.ok().map(|s| default_cmds::call(entry.key, Level::Project, Target::Project, Some(&s)))
     } else {
         None
     };
-    if let Some(line) = line {
-        let r = t.run_line(&line);
+    if let Some(call) = call {
+        let r = t.run_typed::<default_cmds::Setdefault>(&call);
         let v = &mut t.settings.standards;
         v.error = r;
         if v.error.is_none() {
@@ -556,7 +557,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
         .ok()
     });
     let Some((name, values, styles)) = read else { return };
-    let mut line: Option<String> = None;
+    let mut line: Option<StandardParams> = None;
     let mode = t.settings.standards.header.clone();
     let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
     ui.horizontal(|ui| {
@@ -613,8 +614,8 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             } else if go && text.trim().is_empty() {
                 t.settings.standards.header_error = Some("A standard needs a name.".into());
             } else if go {
-                let key = if making { "new" } else { "name" };
-                line = Some(format!("standard {{\"{key}\":{}}}", serde_json::Value::String(text.trim().to_string())));
+                let name = Some(text.trim().to_string());
+                line = Some(if making { StandardParams { new: name, ..Default::default() } } else { StandardParams { name, ..Default::default() } });
             } else if t.settings.standards.header != HeaderMode::Idle {
                 t.settings.standards.header = if making { HeaderMode::Make(text) } else { HeaderMode::Rename(text) };
             }
@@ -641,7 +642,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             if esc {
                 t.settings.standards.header = HeaderMode::Idle;
             } else if copy {
-                line = Some(format!("standard {{\"from\":{}}}", serde_json::Value::String(path.trim().to_string())));
+                line = Some(StandardParams { from: Some(path.trim().to_string()), ..Default::default() });
             } else if t.settings.standards.header != HeaderMode::Idle {
                 let fresh = if look {
                     match ecad_engine::file::read_standard(path.trim()) {
@@ -668,7 +669,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
                 }
             });
             if go {
-                line = Some("standard {\"remove\":true}".to_string());
+                line = Some(StandardParams { remove: Some(true), ..Default::default() });
             }
         }
     }
@@ -676,7 +677,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
         ui.label(RichText::new(e).small().color(ui.visuals().error_fg_color));
     }
     if let Some(line) = line {
-        let r = t.run_line(&line);
+        let r = t.run_typed::<Standard>(&line);
         let v = &mut t.settings.standards;
         if r.is_none() {
             v.header = HeaderMode::Idle;
@@ -736,7 +737,10 @@ fn style_detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     let actions = sc::show_detail(ui, cat, &d, &mut t.settings.standards.style_detail, writable, &others);
     for a in actions {
         let sc::DetailAction::Run(line) = a;
-        let r = t.run_line(&line);
+        let r = match line {
+            Ok(line) => t.run_line(&line),
+            Err(e) => Some(e),
+        };
         t.settings.standards.style_detail.error = r;
     }
 }

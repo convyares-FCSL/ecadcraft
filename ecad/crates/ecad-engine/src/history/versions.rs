@@ -1,5 +1,6 @@
 //! Version names and the `version` command.
 
+use super::replies::VersionReply;
 use super::*;
 
 // ---------------------------------------------------------------- versions
@@ -46,33 +47,41 @@ pub fn default_branch_name(p: &Project) -> String {
 }
 
 /// Keeps the project as it is now under this name: one step.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct VersionParams {
+pub struct VersionParams {
     /// The version's name.
-    name: String,
+    pub name: String,
     /// What it is (at most 1 000 characters).
-    #[serde(default)]
-    description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
-impl JsonCommand for VersionParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let description = self.description.as_deref().map(str::trim).filter(|d| !d.is_empty()).map(str::to_string);
-        on_project(s, |p, pg, _| {
+/// `version`: keep the project as it is now under a name.
+pub enum Version {}
+impl Request for Version {
+    const ID: &'static str = "version";
+    type Params = VersionParams;
+    type Reply = VersionReply;
+}
+
+impl Command for Version {
+    fn run(params: VersionParams, s: &mut Session) -> Result<VersionReply, CmdError> {
+        let description = params.description.as_deref().map(str::trim).filter(|d| !d.is_empty()).map(str::to_string);
+        in_project(s, |p, pg, _| {
             let head = p.ledger.head();
             if head == 0 {
                 return Err(CmdError::refused("Nothing to keep yet: draw or change something first."));
             }
-            let name = check_version_name(p, &self.name).map_err(CmdError::refused)?;
+            let name = check_version_name(p, &params.name).map_err(CmdError::refused)?;
             if description.as_ref().is_some_and(|d| d.chars().count() > 1_000 || d.chars().any(|c| c.is_control() && c != '\n')) {
                 return Err(CmdError::refused("A description is at most 1 000 characters."));
             }
             let ops = vec![Op::NameVersion { name: PointName::Version(name.clone()), at: head, description: description.clone() }];
-            p.apply_edit(pg, "version", &format!("Create version \"{name}\""), ops)?;
+            p.apply_edit(pg, Version::ID, &format!("Create version \"{name}\""), ops)?;
             let line = format!("Version \"{name}\" created. Save to keep it.");
             pg.echo(line.clone());
-            Ok(json!({"name": name, "at": head, "transaction": p.ledger.head(), "message": line}))
+            Ok(VersionReply { name: name.to_string(), at: head, transaction: p.ledger.head(), message: line })
         })
     }
 }

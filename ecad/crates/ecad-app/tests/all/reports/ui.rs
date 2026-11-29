@@ -207,7 +207,7 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     assert_eq!(h.state().dialogs.print_book.as_ref().unwrap().sheets, 7, "five pages, a cover and contents");
     save(&h, &deltas, "024-printbook.png");
     let v = h.state_mut().print_from_dialog().unwrap();
-    assert_eq!(v["sheets"], 7, "{v}");
+    assert_eq!(v.sheets, 7, "{v:?}");
     assert!(std::fs::metadata(&pdf).unwrap().len() > 1000);
     if let Some(shots) = out() {
         let _ = std::fs::copy(&pdf, shots.join("024-demo.pdf"));

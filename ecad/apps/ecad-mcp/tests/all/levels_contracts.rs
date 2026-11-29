@@ -9,8 +9,9 @@ use ecad_engine::agent::policy;
 use ecad_model::{Author, ObjectRef, Op};
 use serde_json::{Value, json};
 
-use crate::common::writer;
+use crate::common::{as_reply, writer};
 use crate::mcp_contracts::{AGENT, Client, reader};
+use ecad_electrical::terminal_strips::commands::levels::{TerminalblocklabelReply, TopositionReply};
 
 const WRITER_SEED: u64 = 36;
 
@@ -60,9 +61,13 @@ fn multi_level_terminal_block_commands_through_execute() {
     assert_eq!(last_by_agent(&mut c).0, "Place terminal level");
     // Labels.
     let t = hex(&l["connection_points"][0], "connection_point");
-    c.exec("terminalblocklabel", json!({"connection_point": t, "text": "1L"}));
+    let r: TerminalblocklabelReply = as_reply(c.exec("terminalblocklabel", json!({"connection_point": t, "text": "1L"})));
+    assert!(r.changed, "{r:?}");
     assert_eq!(set(&last_by_agent(&mut c).1, "block_label.1.1").as_deref(), Some("1L"));
-    c.exec("terminalblocklabel", json!({"connection_point": t, "position": "10"}));
+    let r: TerminalblocklabelReply = as_reply(c.exec("terminalblocklabel", json!({"connection_point": t, "position": "10"})));
+    assert!(r.changed);
+    let same: TerminalblocklabelReply = as_reply(c.exec("terminalblocklabel", json!({"connection_point": t, "position": "10"})));
+    assert!(!same.changed && same.lines.is_empty(), "{same:?}");
     let (label, ops) = last_by_agent(&mut c);
     assert_eq!(label, "Relabel position");
     assert_eq!(set(&ops, "block_label.10.1").as_deref(), Some("1L"), "the level's label moves with its position");
@@ -97,7 +102,8 @@ fn multi_level_terminal_block_commands_through_execute() {
     assert_eq!(set(&last_by_agent(&mut c).1, &format!("rating.{fpos}")).as_deref(), Some("2 A"));
     let dev = c.exec("place", json!({"symbol": "fuse_terminal_block", "at": [250, 300]}));
     let dev = hex(&dev, "component");
-    c.exec("toposition", json!({"device": dev, "strip": strip}));
+    let r: TopositionReply = as_reply(c.exec("toposition", json!({"device": dev, "strip": strip})));
+    assert_eq!(r.strip.hex(), strip);
     let (label, ops) = last_by_agent(&mut c);
     assert!(label.contains("\u{2192} -X01:"), "{label}");
     assert!(ops.iter().any(|o| matches!(o, Op::DeleteDevice { .. })));
@@ -139,4 +145,9 @@ fn with_writes_off_the_level_writes_are_refused_and_the_reads_work() {
     c.exec("checks", json!({}));
     c.exec("defaults", json!({"group": "Terminals"}));
     assert_eq!(c.log(), before, "nothing recorded");
+}
+
+#[test]
+fn describe_command_shows_the_level_commands() {
+    crate::common::assert_described(&["terminalblocklabel", "toposition"]);
 }

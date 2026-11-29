@@ -1,18 +1,18 @@
 //! The interactive form of Caption Continuations: select arrows,
 //! then type the caption (Enter keeps the session's last one, `R` removes). Like every ECAD form it
-//! only collects values; the commit runs the JSON form `contcaption`. Esc writes nothing.
+//! only collects values; the commit runs `contcaption` with them. Esc writes nothing.
 
 use std::collections::BTreeSet;
 
 use cadcraft_engine::doc::Handle;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_model::{AidId, Subject};
-use serde_json::json;
 
 use crate::pointer::pick::{can_start, in_range, pick, read};
 use crate::project::Mapped;
-use crate::properties::forms::{R, Safe, commit, other, paper_guard, safely};
-use ecad_electrical::commands::input::OUT_OF_RANGE;
+use crate::properties::forms::{R, Safe, commit_of, other, paper_guard, safely};
+use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE};
+use ecad_electrical::continuations::commands::{Contcaption, ContcaptionParams};
 
 const NONE_SELECTED: &str = "No continuation arrows selected.";
 
@@ -80,8 +80,8 @@ impl Caption {
     }
 
     fn finish(&mut self, s: &mut Session, caption: Option<String>) -> R<Step> {
-        let ids: Vec<String> = self.arrows.iter().map(|c| c.hex()).collect();
-        commit(s, "contcaption", &json!({"continuations": ids, "caption": caption}))?;
+        let p = ContcaptionParams { continuations: Bounded(self.arrows.iter().copied().collect()), caption: Some(caption) };
+        commit_of::<Contcaption>(s, &p)?;
         Ok(Step::Done)
     }
 

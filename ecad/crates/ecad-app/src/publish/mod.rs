@@ -635,7 +635,7 @@ impl App {
         });
         if export {
             self.publish.note = match self.print_from_dialog() {
-                Ok(v) => Some(format!("Wrote {}", v["path"].as_str().unwrap_or("the PDF"))),
+                Ok(v) => Some(format!("Wrote {}", v.files.iter().find_map(|f| f.path.as_deref()).unwrap_or("the PDF"))),
                 Err(_) => None,
             };
             self.publish.counted = None;

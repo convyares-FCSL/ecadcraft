@@ -123,7 +123,7 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
         assert_eq!(d.popout, sheets::Popout::Settings);
-        d.style = "page-column".into();
+        d.style = ecad_electrical::pages::commands::sheets::ReferenceStyleWord::Column;
         d.padding = "3".into();
     }
     h.run_steps(2);

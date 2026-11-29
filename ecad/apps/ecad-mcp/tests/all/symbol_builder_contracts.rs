@@ -103,3 +103,39 @@ fn writes_off_refuses_symbol_writes_and_allows_the_impact() {
     assert!(policy::check("symbolimpact", &json!({}), false, None).is_ok());
     assert_eq!(r.log(), log, "nothing recorded with writes off");
 }
+
+#[test]
+fn the_symbol_replies_read_as_their_types() {
+    use crate::common::as_reply;
+    use ecad_electrical::symbols::builder::{ImpactReply, SymbolEdited, SymbolUpdated};
+    use ecad_electrical::symbols::commands::SymbolVersion;
+    use ecad_engine::symbols::commands::MakesymbolReply;
+    let mut c = writer(WRITER_SEED);
+    let v: SymbolVersion = as_reply(c.exec("symbolnew", float(json!({}))));
+    assert_eq!((v.version, v.key.as_deref()), (Some(1), Some("float1")), "{v:?}");
+    let p1 = c.exec("place", json!({"symbol": "float1", "at": [100, 100]}));
+    c.exec("place", json!({"symbol": "float1", "at": [150, 100]}));
+    let moved = json!([{"key": "1", "label": "BN", "at": [0, 10]}, {"key": "2", "label": "BU", "at": [0, -5]}]);
+    let i: ImpactReply = as_reply(c.exec("symbolimpact", float(json!({"definition": v.definition, "points": moved}))));
+    assert_eq!((i.copies, i.rows.len(), i.version), (2, 2, 2), "{i:?}");
+    let rep = p1["representation"].as_str().unwrap();
+    let e: SymbolEdited =
+        as_reply(c.exec("symboledit", float(json!({"definition": v.definition, "points": moved, "update": "selected", "copies": [rep]}))));
+    assert_eq!((e.version.version, e.updated, e.left), (Some(2), 1, 1), "{e:?}");
+    let u: SymbolUpdated = as_reply(c.exec("symbolupdate", json!({"lineage": e.version.lineage})));
+    assert_eq!(u.updated, 1, "{u:?}");
+    let before = line_handles(&mut c);
+    c.exec("line", json!({"points": [[200, 200], [210, 200]]}));
+    let handles: Vec<String> = line_handles(&mut c).into_iter().filter(|h| !before.contains(h)).collect();
+    let m: MakesymbolReply = as_reply(c.exec(
+        "makesymbol",
+        json!({"handles": handles, "name": "Corner", "key": "corner", "defaults": {"prefix": "A"},
+            "points": [{"key": "1", "at": [200, 200]}], "slots": [{"text": "tag", "at": [195, 205]}]}),
+    ));
+    assert_eq!(m.device.and_then(|d| d.tag).as_deref(), Some("-A01"));
+}
+
+#[test]
+fn describe_command_shows_the_symbol_commands() {
+    crate::common::assert_described(&["symbolnew", "symboledit", "symbolimpact", "symbolupdate", "makesymbol"]);
+}

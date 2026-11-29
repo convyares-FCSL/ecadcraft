@@ -12,12 +12,18 @@
 //! The tab's copy ([`PageView`]) is read again only when the project's change count moves or
 //! another page is shown.
 
+use std::collections::BTreeMap;
+
+use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
 use ecad_electrical::pages::front::Block;
+use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
+use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
+use ecad_engine::pages::commands::pages::{Newpage, NewpageParams, Openpage, OpenpageParams};
 use ecad_model::GenKind;
 use ecad_model::PageId;
+use ecad_model::registry::Level;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui;
-use serde_json::json;
 
 use crate::inspector::widgets;
 use crate::shell::app::App;
@@ -364,38 +370,43 @@ fn act(t: &mut App, v: &PageView, d: Do) {
             Ok(())
         }
         Do::Rows(key, text) => {
-            let value = if text.trim().is_empty() { serde_json::Value::Null } else { serde_json::Value::String(text) };
-            let r = t.run_value("projectprops", json!({"props": {key: value}})).map(|_| ());
+            let value = (!text.trim().is_empty()).then_some(text);
+            let p = ProjectpropsParams { props: Some(BTreeMap::from([(key.to_string(), value)])), ..Default::default() };
+            let r = t.call::<Projectprops>(p).map(|_| ()).map_err(|e| e.to_string());
             if r.is_ok() {
                 t.settings.page_tab.editor = None;
             }
             r
         }
-        Do::Block(b, on) => t
-            .run_value("setdefault", json!({"key": b.entry().key, "level": "project", "value": ecad_model::naming::words::flag_word(on)}))
-            .map(|_| ()),
+        Do::Block(b, on) => {
+            let p = default_cmds::call(b.entry().key, Level::Project, Target::Project, Some(ecad_model::naming::words::flag_word(on)));
+            t.call::<default_cmds::Setdefault>(p).map(|_| ()).map_err(|e| e.to_string())
+        }
         Do::Notes(text) => {
-            let value = if text.trim().is_empty() { serde_json::Value::Null } else { serde_json::Value::String(text) };
-            let r = t.run_value("projectprops", json!({"props": {ecad_electrical::pages::front::NOTES_KEY: value}})).map(|_| ());
+            let value = (!text.trim().is_empty()).then_some(text);
+            let p = ProjectpropsParams {
+                props: Some(BTreeMap::from([(ecad_electrical::pages::front::NOTES_KEY.to_string(), value)])),
+                ..Default::default()
+            };
+            let r = t.call::<Projectprops>(p).map(|_| ()).map_err(|e| e.to_string());
             if r.is_ok() {
                 t.settings.page_tab.editor = None;
             }
             r
         }
         Do::Front(kind, true) => {
-            let mut p = json!({"type": "front", "generated": ecad_model::Word::word(kind)});
-            if let Some(a) = v.last_front {
-                p["after"] = json!(a.hex());
-            }
+            let p = NewpageParams { ty: Some("front".into()), generated: Some(kind), after: v.last_front, ..Default::default() };
             let back = v.page;
-            let r = t.run_value("newpage", p).map(|_| ());
+            let r = t.call::<Newpage>(p).map(|_| ()).map_err(|e| e.to_string());
             // Stay on the page holding the toggles.
-            let _ = t.run_value("openpage", json!({"page": back.hex()}));
+            let _ = t.call::<Openpage>(OpenpageParams { page: back, sheet: None });
             r
         }
         Do::Front(kind, false) => {
-            let pages: Vec<String> = v.front.iter().filter(|f| f.kind == kind).flat_map(|f| f.pages.iter().map(|(p, _)| p.hex())).collect();
-            t.run_value("deletepage", json!({"pages": pages})).map(|_| ())
+            let pages: Vec<PageId> = v.front.iter().filter(|f| f.kind == kind).flat_map(|f| f.pages.iter().map(|(p, _)| *p)).collect();
+            t.call::<Deletepage>(DeletepageParams { page: None, pages: Some(ecad_electrical::commands::input::Bounded(pages)) })
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         }
         Do::Settings(id) => {
             t.open_settings(crate::settings::Section::Pages);

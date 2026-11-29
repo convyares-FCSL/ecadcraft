@@ -7,11 +7,10 @@ use ecad_model::{Document, IdAllocator, ListDescription, ObjectRef, Op};
 
 use crate::locations::designations::{self, Aspect, Entry, Uses};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::nullable;
-use crate::commands::run::{Access, Cx, JsonGeneric, Outcome, Pages};
+use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
 
 /// The aspect a call must name where its other fields allow none (`designationremove`).
@@ -275,184 +274,333 @@ pub fn rows_changed_since(ledger: &ecad_model::Ledger, seen: usize) -> bool {
 // ---------------------------------------------------------------------------------------------
 // The commands (generic: crate::commands::run)
 
+/// One entry of the list with its counts.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct DesignationRow {
+    /// Its key: what devices, boxes and pages store.
+    pub key: String,
+    /// Its code: "=F1", "+CP1".
+    pub code: String,
+    /// What it is.
+    pub description: Option<String>,
+    /// How many devices have it.
+    pub devices: usize,
+    /// How many devices store it in an override (`location.<type>`).
+    pub overrides: usize,
+    /// How many location boxes have it.
+    pub boxes: usize,
+    /// How many pages have it.
+    pub pages: usize,
+    /// Whether it is the project default.
+    pub default: bool,
+    /// Whether nothing uses it.
+    pub unused: bool,
+    /// What uses it, in words.
+    pub uses: String,
+}
+
+/// One aspect's list.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct DesignationList {
+    /// Its entries, in the list's order.
+    pub entries: Vec<DesignationRow>,
+    /// Keys stored with no entry (only merges of branches make them).
+    pub missing: Vec<String>,
+}
+
+/// What `designations` answers: each aspect asked for, under its plural.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct DesignationsReply {
+    /// The functions, when asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub functions: Option<DesignationList>,
+    /// The locations, when asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locations: Option<DesignationList>,
+}
+impl Reply for DesignationsReply {}
+
+impl DesignationsReply {
+    /// Aspect `a`'s entries (none when it was not asked for).
+    pub fn entries(&self, a: Aspect) -> &[DesignationRow] {
+        let list = match a {
+            Aspect::Function => &self.functions,
+            Aspect::Location => &self.locations,
+        };
+        list.as_ref().map_or(&[], |l| &l.entries)
+    }
+}
+
 /// The list with its counts, as `designations` answers (`only`: one aspect), for the command and
 /// for Settings ▸ Project info. `uses` must be caught up.
-pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> Value {
-    let mut out = serde_json::Map::new();
+pub fn rows(doc: &Document, uses: &Uses, only: Option<Aspect>) -> DesignationsReply {
+    let mut out = DesignationsReply::default();
     for a in Aspect::ALL.into_iter().filter(|a| only.is_none_or(|o| o == *a)) {
         let default = designations::default_key(doc.project(), a);
-        let rows: Vec<Value> = designations::entries(doc, a)
+        let entries = designations::entries(doc, a)
             .into_iter()
             .map(|e| {
                 let c = uses.counts(a, &e.key);
-                json!({
-                    "key": e.key, "code": e.code, "description": e.description,
-                    "devices": c.devices, "overrides": c.overrides, "boxes": c.boxes, "pages": c.pages,
-                    "default": default.as_ref() == Some(&e.key), "unused": c.unused(), "uses": c.words(),
-                })
+                DesignationRow {
+                    default: default.as_ref() == Some(&e.key),
+                    key: e.key,
+                    code: e.code,
+                    description: e.description,
+                    devices: c.devices,
+                    overrides: c.overrides,
+                    boxes: c.boxes,
+                    pages: c.pages,
+                    unused: c.unused(),
+                    uses: c.words(),
+                }
             })
             .collect();
         // Stored keys with no entry (only merges of branches make them).
-        let missing: Vec<&str> = uses.keys(a).filter(|k| designations::code_of(doc, a, k).is_none()).collect();
-        out.insert(a.plural().into(), json!({"entries": rows, "missing": missing}));
+        let missing = uses.keys(a).filter(|k| designations::code_of(doc, a, k).is_none()).map(str::to_string).collect();
+        let list = Some(DesignationList { entries, missing });
+        match a {
+            Aspect::Function => out.functions = list,
+            Aspect::Location => out.locations = list,
+        }
     }
-    Value::Object(out)
+    out
 }
 
 /// Each function or location entry's key, code, description and counts. Read only.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct DesignationsParams {
     /// Function or location (default: both).
-    #[serde(default)]
-    aspect: Option<Aspect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aspect: Option<Aspect>,
 }
 
-impl JsonGeneric for DesignationsParams {
+/// `designations`: the project's lists of functions and locations.
+pub enum Designations {}
+impl Request for Designations {
     const ID: &'static str = "designations";
+    type Params = DesignationsParams;
+    type Reply = DesignationsReply;
+}
+
+impl Generic for Designations {
     const TITLE: &'static str = "Functions and Locations";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let only = self.aspect;
+    fn run(p: DesignationsParams, cx: &mut Cx<'_>) -> Result<Outcome<DesignationsReply>, CmdError> {
         let doc = cx.doc;
-        Ok(Outcome::answer(rows(doc, cx.uses(), only)))
+        Ok(Outcome::answer(rows(doc, cx.uses(), p.aspect)))
     }
 }
 
+/// What `designationadd` and `designationedit` answer: the entry, and whether anything changed.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct DesignationChanged {
+    /// Whether the list changed.
+    pub changed: bool,
+    /// The entry's key.
+    pub key: String,
+    /// Its code after the call.
+    pub code: String,
+}
+impl Reply for DesignationChanged {}
+
 /// Adds an entry to the project's function or location list. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AddParams {
     /// Function or location.
-    aspect: Aspect,
+    pub aspect: Aspect,
     /// The code: "=F1", "+CP1".
-    code: String,
+    pub code: String,
     /// What it is.
-    #[serde(default)]
-    description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
-impl JsonGeneric for AddParams {
+/// `designationadd`.
+pub enum Designationadd {}
+impl Request for Designationadd {
     const ID: &'static str = "designationadd";
+    type Params = AddParams;
+    type Reply = DesignationChanged;
+}
+
+impl Generic for Designationadd {
     const TITLE: &'static str = "Add Function or Location";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let a = self.aspect;
-        let plan = plan_add(cx.doc, cx.ids, a, &self.code, self.description.as_deref())?;
-        Ok(Outcome::edit(plan.label, plan.ops, json!({"changed": true, "key": plan.key, "code": plan.code})))
+    fn run(p: AddParams, cx: &mut Cx<'_>) -> Result<Outcome<DesignationChanged>, CmdError> {
+        let plan = plan_add(cx.doc, cx.ids, p.aspect, &p.code, p.description.as_deref())?;
+        Ok(Outcome::edit(plan.label, plan.ops, DesignationChanged { changed: true, key: plan.key, code: plan.code }))
     }
 }
 
 /// Renames or describes an entry: `{aspect, key, code?, description?}` (`code` is the new code), or `{aspect,
 /// code, to, description?}` (`code` names the entry, `to` is the new code). Everything that stores the key shows
 /// the new code. One transaction; a code another entry has is refused: merge instead.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EditParams {
     /// Function or location.
-    aspect: Aspect,
+    pub aspect: Aspect,
     /// The entry's key; with it, `code` is the new code.
-    #[serde(default)]
-    key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     /// The new code (with `key`), or the entry's code (without).
-    #[serde(default)]
-    code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
     /// The new code (without `key`).
-    #[serde(default)]
-    to: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
     /// The old name of `to`.
-    #[serde(default)]
-    new_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_code: Option<String>,
     /// The description, or null to clear it.
-    #[serde(default, deserialize_with = "nullable")]
-    description: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub description: Option<Option<String>>,
 }
 
-impl JsonGeneric for EditParams {
+/// `designationedit`.
+pub enum Designationedit {}
+impl Request for Designationedit {
     const ID: &'static str = "designationedit";
+    type Params = EditParams;
+    type Reply = DesignationChanged;
+}
+
+impl Generic for Designationedit {
     const TITLE: &'static str = "Rename Function or Location";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let a = self.aspect;
-        let edit = EditInput { key: self.key, code: self.code, to: self.to, new_code: self.new_code, description: self.description };
-        let plan = plan_edit(cx.doc, a, edit)?;
+    fn run(p: EditParams, cx: &mut Cx<'_>) -> Result<Outcome<DesignationChanged>, CmdError> {
+        let edit = EditInput { key: p.key, code: p.code, to: p.to, new_code: p.new_code, description: p.description };
+        let plan = plan_edit(cx.doc, p.aspect, edit)?;
         if plan.ops.is_empty() {
-            return Ok(Outcome::answer(json!({"changed": false, "key": plan.key, "code": plan.code})));
+            return Ok(Outcome::answer(DesignationChanged { changed: false, key: plan.key, code: plan.code }));
         }
-        Ok(Outcome::edit(plan.label, plan.ops, json!({"changed": true, "key": plan.key, "code": plan.code})))
+        Ok(Outcome::edit(plan.label, plan.ops, DesignationChanged { changed: true, key: plan.key, code: plan.code }))
     }
 }
 
 /// Every user of `from` takes `into`, and `from` is removed. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MergeParams {
     /// Function or location.
-    aspect: Aspect,
+    pub aspect: Aspect,
     /// The entry merged away: its key or code.
-    from: String,
+    pub from: String,
     /// The entry kept: its key or code.
-    into: String,
+    pub into: String,
 }
 
-impl JsonGeneric for MergeParams {
+/// What `designationmerge` answers.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct DesignationmergeReply {
+    /// Always true.
+    pub changed: bool,
+    /// The code merged away.
+    pub from: String,
+    /// The code kept.
+    pub into: String,
+    /// The kept entry's key.
+    pub key: String,
+    /// What moved, in words.
+    pub moved: String,
+}
+impl Reply for DesignationmergeReply {}
+
+/// `designationmerge`.
+pub enum Designationmerge {}
+impl Request for Designationmerge {
     const ID: &'static str = "designationmerge";
+    type Params = MergeParams;
+    type Reply = DesignationmergeReply;
+}
+
+impl Generic for Designationmerge {
     const TITLE: &'static str = "Merge Functions or Locations";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let a = self.aspect;
+    fn run(p: MergeParams, cx: &mut Cx<'_>) -> Result<Outcome<DesignationmergeReply>, CmdError> {
         let doc = cx.doc;
-        let m = plan_merge(doc, cx.uses(), a, &self.from, &self.into)?;
-        Ok(Outcome::edit(m.label, m.ops, json!({"changed": true, "from": m.from, "into": m.into, "key": m.key, "moved": m.moved})))
+        let m = plan_merge(doc, cx.uses(), p.aspect, &p.from, &p.into)?;
+        Ok(Outcome::edit(m.label, m.ops, DesignationmergeReply { changed: true, from: m.from, into: m.into, key: m.key, moved: m.moved }))
     }
 }
 
 /// Removes an entry nothing uses (`{aspect, key | code}`), or every entry nothing uses (`{aspect?, unused:
 /// true}`). One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct RemoveParams {
     /// Function or location (with `unused`, default both).
-    #[serde(default)]
-    aspect: Option<Aspect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aspect: Option<Aspect>,
     /// The entry's key.
-    #[serde(default)]
-    key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     /// The entry's code.
-    #[serde(default)]
-    code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
     /// Remove every entry nothing uses.
-    #[serde(default)]
-    unused: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unused: Option<bool>,
 }
 
-impl JsonGeneric for RemoveParams {
+/// What `designationremove` answers: the codes removed by `unused`, or the one entry's code.
+///
+/// Untagged, so the two shapes keep their keys: `Unused` is tried first (only it has `removed`).
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum DesignationremoveReply {
+    /// Every unused entry.
+    Unused {
+        /// Whether anything was removed.
+        changed: bool,
+        /// The codes removed.
+        removed: Vec<String>,
+    },
+    /// One entry.
+    One {
+        /// Always true.
+        changed: bool,
+        /// Its code.
+        code: String,
+    },
+}
+impl Reply for DesignationremoveReply {}
+
+/// `designationremove`.
+pub enum Designationremove {}
+impl Request for Designationremove {
     const ID: &'static str = "designationremove";
+    type Params = RemoveParams;
+    type Reply = DesignationremoveReply;
+}
+
+impl Generic for Designationremove {
     const TITLE: &'static str = "Remove Function or Location";
 
-    fn check(&self, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
-        match self.unused == Some(true) {
+    fn check(p: &RemoveParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        match p.unused == Some(true) {
             true => Ok(()),
-            false => required_aspect(self.aspect).map(|_| ()),
+            false => required_aspect(p.aspect).map(|_| ()),
         }
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
+    fn run(p: RemoveParams, cx: &mut Cx<'_>) -> Result<Outcome<DesignationremoveReply>, CmdError> {
         let doc = cx.doc;
-        if self.unused == Some(true) {
-            let only = self.aspect;
-            let (ops, codes) = plan_remove_unused(doc, cx.uses(), only);
+        if p.unused == Some(true) {
+            let (ops, codes) = plan_remove_unused(doc, cx.uses(), p.aspect);
             if codes.is_empty() {
-                return Ok(Outcome::answer(json!({"changed": false, "removed": []})));
+                return Ok(Outcome::answer(DesignationremoveReply::Unused { changed: false, removed: Vec::new() }));
             }
             let n = codes.len();
             let label = format!("Remove {n} unused {}", if n == 1 { "entry" } else { "entries" });
-            return Ok(Outcome::edit(label, ops, json!({"changed": true, "removed": codes})));
+            return Ok(Outcome::edit(label, ops, DesignationremoveReply::Unused { changed: true, removed: codes }));
         }
-        let a = required_aspect(self.aspect)?;
-        let (ops, code) = plan_remove(doc, cx.uses(), a, self.key.as_deref(), self.code.as_deref())?;
-        Ok(Outcome::edit(format!("Remove {} {code}", a.word()), ops, json!({"changed": true, "code": code})))
+        let a = required_aspect(p.aspect)?;
+        let (ops, code) = plan_remove(doc, cx.uses(), a, p.key.as_deref(), p.code.as_deref())?;
+        Ok(Outcome::edit(format!("Remove {} {code}", a.word()), ops, DesignationremoveReply::One { changed: true, code }))
     }
 }

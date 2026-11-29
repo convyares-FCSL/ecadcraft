@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 
+use ecad_electrical::pages::commands::props::{Revision, RevisionParams};
 use ecad_electrical::releases::release::{Accept, Existing, Group, Provisional};
 use ecad_engine::releases::commands::ReleaseParams;
 use ecad_engine::releases::release::View;
@@ -16,7 +17,6 @@ use ecad_widgets::dialog::action;
 use ecad_widgets::prim::{self, Button, Kind, Tone};
 use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, RichText};
-use serde_json::{Map, Value};
 use {ecad_electrical::checks::Check, ecad_electrical::checks::Severity};
 
 /// The window's id and accessible name.
@@ -180,10 +180,8 @@ impl ReleaseDialog {
                     let name = format!("ecad.release.{f}");
                     let r = g.row(label, |ui| TextEntry::new(val, &name).read_only(!editable).show(ui));
                     if r.lost_focus() && self.orig.get(i) != Some(val) {
-                        let value = if val.trim().is_empty() { Value::Null } else { Value::String(val.clone()) };
-                        let mut m = Map::new();
-                        m.insert((*f).into(), value);
-                        out = Some(Out::Run(format!("revision {}", Value::Object(m))));
+                        let p = RevisionParams::one(f, (!val.trim().is_empty()).then(|| val.clone()));
+                        out = ecad_engine::commands::line::<Revision>(&p).ok().map(Out::Run);
                         if let Some(o) = self.orig.get_mut(i) {
                             *o = val.clone();
                         }

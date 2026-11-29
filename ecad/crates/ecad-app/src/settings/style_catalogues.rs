@@ -13,7 +13,12 @@
 //! commit: nothing. A full build only on first show or another project. Used by is asked for the
 //! selected row once per change count, never per frame.
 
+use std::collections::BTreeMap;
+
+use ecad_electrical::commands::input::Said;
+use ecad_electrical::styles::commands::styles::{Deletestyle, DeletestyleParams, FieldParam, Promote, PromoteParams, Setstyle, SetstyleParams};
 use ecad_electrical::styles::{self};
+use ecad_model::StyleLayer;
 use ecad_model::registry::Source;
 use ecad_model::registry::styles::{Catalogue, Layer};
 use ecad_model::{Document, StyleRef};
@@ -288,8 +293,8 @@ pub fn consequence(cat: &Catalogue, d: &Detail, field: &str, from: &str, to: &st
 /// What the detail asks the screen for.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum DetailAction {
-    /// Run this command line.
-    Run(String),
+    /// Run this command line, or say why it could not be written.
+    Run(Result<String, String>),
 }
 
 /// The detail's typing state.
@@ -306,8 +311,14 @@ pub struct DetailState {
     pub error: Option<String>,
 }
 
-fn quote(s: &str) -> String {
-    serde_json::Value::String(s.to_string()).to_string()
+/// `C`'s line for `params`, as a detail action (a call that cannot be written says why).
+fn run<C: ecad_electrical::commands::request::Request>(params: &C::Params) -> DetailAction {
+    DetailAction::Run(ecad_engine::commands::line::<C>(params).map_err(|e| e.to_string()))
+}
+
+/// A `setstyle` naming the detail's style in its catalogue.
+fn setstyle(cat: &Catalogue, d: &Detail) -> SetstyleParams {
+    SetstyleParams { catalogue: cat.catalogue, id: Some(d.id.text()), name: None, new: None, copy_of: None, rename: None, fields: None, layer: None }
 }
 
 /// Draw the style detail of `d`: the consequence line first, then each field's
@@ -317,8 +328,7 @@ pub(crate) fn show_detail(
     ui: &mut egui::Ui, cat: &Catalogue, d: &Detail, st: &mut DetailState, writable: bool, others: &[(String, String)],
 ) -> Vec<DetailAction> {
     let mut out = Vec::new();
-    let id = quote(&d.id.text());
-    let level = if st.at_standard && d.has_standard { "standard" } else { "project" };
+    let level = if st.at_standard && d.has_standard { StyleLayer::Standard } else { StyleLayer::Project };
     // The consequence line comes first.
     if let Some(field) = st.field
         && let Some(f) = d.fields.iter().find(|f| f.key == field)
@@ -365,27 +375,22 @@ pub(crate) fn show_detail(
                 st.field = Some(f.key);
                 st.edit = text;
             }
-            let at_level = if level == "standard" { &f.standard } else { &f.project };
+            let at_level = if level == StyleLayer::Standard { &f.standard } else { &f.project };
             ui.horizontal(|ui| {
                 let apply = editing && st.edit.trim() != f.current;
                 if ui.add_enabled(writable && apply, egui::Button::new("Apply").small()).widget_info_named(APPLY).clicked() {
-                    let v = st.edit.trim();
-                    let value = ecad_electrical::fields::style_value(v).to_string();
-                    out.push(DetailAction::Run(format!(
-                        "setstyle {{\"catalogue\":\"{}\",\"id\":{id},\"layer\":\"{level}\",\"fields\":{{\"{}\":{value}}}}}",
-                        cat.catalogue, f.key
-                    )));
+                    let value = FieldParam::of_text(st.edit.trim());
+                    let fields = BTreeMap::from([(f.key.to_string(), Some(value))]);
+                    out.push(run::<Setstyle>(&SetstyleParams { layer: Some(Said(level)), fields: Some(fields), ..setstyle(cat, d) }));
                     st.field = None;
                 }
                 if at_level.is_some() {
-                    let reset = format!("{DETAIL}.reset.{level}.{}", f.key);
+                    let reset = format!("{DETAIL}.reset.{}.{}", level.word(), f.key);
                     let r = ui.add_enabled(writable, egui::Button::new("Reset").small());
                     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, &reset));
                     if r.clicked() {
-                        out.push(DetailAction::Run(format!(
-                            "setstyle {{\"catalogue\":\"{}\",\"id\":{id},\"layer\":\"{level}\",\"fields\":{{\"{}\":null}}}}",
-                            cat.catalogue, f.key
-                        )));
+                        let fields = BTreeMap::from([(f.key.to_string(), None)]);
+                        out.push(run::<Setstyle>(&SetstyleParams { layer: Some(Said(level)), fields: Some(fields), ..setstyle(cat, d) }));
                     }
                 }
             });
@@ -411,7 +416,7 @@ pub(crate) fn show_detail(
             && d.layer == Layer::Project
             && ui.add_enabled(writable, egui::Button::new("Promote to standard").small()).widget_info_named(PROMOTE).clicked()
         {
-            out.push(DetailAction::Run(format!("promote {{\"catalogue\":\"{}\",\"id\":{id}}}", cat.catalogue)));
+            out.push(run::<Promote>(&PromoteParams { key: None, catalogue: Some(cat.catalogue), id: Some(d.id.text()), name: None }));
         }
     });
     if let Some((new, text)) = &mut st.name {
@@ -426,11 +431,11 @@ pub(crate) fn show_detail(
             cancel = ui.small_button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
         });
         if go {
-            let n = quote(text.trim());
-            out.push(DetailAction::Run(if is_new {
-                format!("setstyle {{\"catalogue\":\"{}\",\"new\":true,\"name\":{n},\"copy_of\":{id},\"layer\":\"{level}\"}}", cat.catalogue)
+            let n = Some(text.trim().to_string());
+            out.push(run::<Setstyle>(&if is_new {
+                SetstyleParams { id: None, new: Some(true), name: n, copy_of: Some(d.id.text()), layer: Some(Said(level)), ..setstyle(cat, d) }
             } else {
-                format!("setstyle {{\"catalogue\":\"{}\",\"id\":{id},\"rename\":{n}}}", cat.catalogue)
+                SetstyleParams { rename: n, ..setstyle(cat, d) }
             }));
         }
         if go || cancel {
@@ -458,8 +463,8 @@ pub(crate) fn show_detail(
             cancel = ui.small_button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
         });
         if go {
-            let with = if users.is_empty() || pick.is_empty() { String::new() } else { format!(",\"replace_with\":{}", quote(pick)) };
-            out.push(DetailAction::Run(format!("deletesetstyle {{\"catalogue\":\"{}\",\"id\":{id}{with}}}", cat.catalogue)));
+            let replace_with = (!users.is_empty() && !pick.is_empty()).then(|| pick.clone());
+            out.push(run::<Deletestyle>(&DeletestyleParams { catalogue: cat.catalogue, id: Some(d.id.text()), name: None, replace_with }));
         }
         if go || cancel {
             st.replace = None;

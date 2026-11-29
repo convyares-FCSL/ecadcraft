@@ -744,7 +744,7 @@ impl Project {
     /// How many pages are open.
     /// The functions and locations list with its counts, as `designations` answers (Settings ▸
     /// Project info). Catches the use index up first.
-    pub fn designation_rows(&mut self) -> serde_json::Value {
+    pub fn designation_rows(&mut self) -> ecad_electrical::locations::commands::designations::DesignationsReply {
         self.indexes.designation_uses.catch_up(&self.ledger);
         ecad_electrical::locations::commands::designations::rows(self.ledger.document(), &self.indexes.designation_uses, None)
     }

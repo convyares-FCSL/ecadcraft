@@ -11,7 +11,6 @@ use std::sync::Arc;
 use ecad_app::history::panel;
 use ecad_file::history::NodeKind;
 use egui_kittest::Harness;
-use serde_json::json;
 
 use crate::canvas::mouse_acceptance::{Deltas, doc, harness_with, ok, shot};
 use crate::checks::ui::demo_file;
@@ -67,15 +66,15 @@ fn the_branch_bar_merges_into_main_through_the_dialog_and_undo_asks_first() {
     click(&mut h, "ecad.project.branch.merge");
     let d = h.state().dialogs.merge.clone().expect("the merge dialog is open");
     assert!(d.switch_note.as_deref().is_some_and(|n| n.contains("switches to main")), "{:?}", d.switch_note);
-    let conflicts = d.preview["conflicts"].as_array().cloned().unwrap();
-    assert_eq!(conflicts.len(), 1, "{}", d.preview);
-    let id = conflicts[0]["id"].as_str().unwrap().to_string();
+    let conflicts = d.preview.conflicts.clone();
+    assert_eq!(conflicts.len(), 1, "{:?}", d.preview);
+    let id = conflicts[0].id.clone();
     assert_eq!(h.state_mut().branch_info().unwrap().name, "Option B", "nothing switched yet");
     // Merge is disabled until the conflict has a choice.
     click(&mut h, "ecad.merge.ok");
     assert!(h.state().dialogs.merge.is_some(), "a disabled Merge does nothing");
     click(&mut h, &format!("ecad.merge.conflict.{id}.branch"));
-    assert_eq!(h.state().dialogs.merge.as_ref().unwrap().preview["unanswered"], json!([]));
+    assert!(h.state().dialogs.merge.as_ref().unwrap().preview.unanswered.is_empty());
     save_shot(&h, &deltas, "020-merge.png");
     click(&mut h, "ecad.merge.ok");
     assert!(h.state().dialogs.merge.is_none(), "{:?}", h.state().dialogs.merge.as_ref().and_then(|d| d.error.clone()));

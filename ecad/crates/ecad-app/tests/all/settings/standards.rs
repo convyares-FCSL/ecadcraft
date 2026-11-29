@@ -173,7 +173,7 @@ fn the_inspector_sets_a_symbols_tag_shown_and_resets_it() {
     let (mut h, rep) = fixture(None);
     let before = head(&mut h);
     // The row's list sets it on this symbol (one `setdefault`); Reset takes it off.
-    let line = ecad_electrical::styles::commands::defaults::line(
+    let line = ecad_app::inspector::setdefault_line(
         "text.tag.show",
         ecad_model::registry::Level::Object,
         ecad_electrical::styles::commands::defaults::Target::Symbol(rep),
