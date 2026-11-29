@@ -112,7 +112,8 @@ tests.
 
 **Pull requests into `dev` (the quick check, Linux):** `cargo fmt --all -- --check`, clippy with all targets and
 features (so every test must still compile), then `cargo xtask test-changed --base origin/dev
---with-dependents`. A push to `dev` builds every test binary for the cache the pull requests restore, and runs
+--with-dependents`, which ends with one run of the load bench's small tier when `ecad-bench` is among the crates
+tested (about two minutes; it fails only if a project does not open and measure cleanly). A push to `dev` builds every test binary for the cache the pull requests restore, and runs
 nothing.
 
 **The QA gate** (pull requests into `main`, pushes to `main`, and by hand): CADCraft's own workspace, and the ECAD
@@ -143,8 +144,8 @@ rustdoc warning an error, so a broken link fails it. Private items are included 
 
 `cargo xtask bench` builds synthetic projects, writes them as `.ecad` files and times opening, the first page,
 an edit, saving, drawing edits, page switching, list rebuilds and more per area. It is a release build, run on
-demand: never part of `cargo xtask ci`, `cargo test --workspace` or the pull-request checks. The large tier runs
-at the QA gate.
+demand: never part of `cargo xtask ci` or `cargo test --workspace`. The pull-request check runs the small tier
+once (above), and the large tier runs at the QA gate.
 
 ```sh
 cargo xtask bench                         # small, medium and the print project
@@ -177,6 +178,23 @@ cargo xtask bench --tier medium --projects <folder> --compare target/bench/<earl
   whether both runs measured the same project file or what differs.
 - It sets no pass or fail limits; it fails only if a project does not open cleanly. Results depend on the
   machine, so compare runs from the same machine.
+
+### The ratio gate
+
+`cargo xtask bench-gate` fails when a step of the medium tier is more than 1.5 times and 1 ms slower than this
+machine's baseline (`RATIO` and `FLOOR_MS` in `dev/xtask/src/bench_gate.rs`, with the reason). A step over that
+in one run is measured again, and fails only if it is over in both: one run puts a few short steps over on
+unchanged code. Run it with nothing else building or testing on the machine: a busy machine looks like a slower step
+(another lane's builds put the report steps at about 2× in both runs). Both sides measure
+the same project files: `cargo xtask bench-gate record` runs the medium tier, keeping its projects beside the
+baseline in `ecad/target/bench/baseline-medium/`, and the gate measures copies of those files rather than
+generating new ones. If the recorded files are not the project the gate measured (a missing row, another file),
+it refuses and asks for a new baseline; record one again after a format change.
+
+```sh
+cargo xtask bench-gate record   # once, on the commit to compare with
+cargo xtask bench-gate          # after the change
+```
 
 **When to bench.** While building, bench on the **medium** project. Run the large tier once, at the end, and only
 for the operations the change sets targets for. Print Book and release use the **print** project (25 pages),

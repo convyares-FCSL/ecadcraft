@@ -20,10 +20,13 @@
 //!   desktop-only, so there is no wasm build.
 //! - `bench`: the project load benchmark, release build, run on demand only. It is
 //!   deliberately not part of `ci`; arguments after `bench` are passed to `ecad-bench`.
+//! - `bench-gate`: the medium tier against this machine's recorded baseline, measured on the same
+//!   project files; fails when a step is more than its ratio slower (`bench_gate`).
 //! - `test-changed`: the fast tests of the crates changed since the last push (the upstream
 //!   branch; `--base` for another ref), and with `--with-dependents` of every crate that depends
 //!   on them. The worker's default check; CI's quick
-//!   check runs it with `--base origin/dev --with-dependents` on pull requests into dev.
+//!   check runs it with `--base origin/dev --with-dependents` on pull requests into dev, which also
+//!   runs the bench's small tier once when `ecad-bench` is among the crates.
 //! - `clean-builds`: delete the build folders of every checkout under a folder, skipping those in
 //!   use, and remove worktrees whose branch is merged into `origin/dev` (see [`clean`]).
 
@@ -41,6 +44,7 @@ use layers::*;
 use readme::*;
 use ui_style::*;
 
+mod bench_gate;
 mod clean;
 mod drawn_text;
 mod engine_guards;
@@ -273,13 +277,14 @@ fn ci() -> Result<(), String> {
     run(Command::new(env!("CARGO")).args(["test", "--workspace", "--all-features", "--", "--include-ignored"]).current_dir(ecad_root()))
 }
 
-const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|demo|test-changed|clean-builds>
+const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|bench-gate|demo|test-changed|clean-builds>
   test-changed [--base <ref>] [--with-dependents] [--dry-run] [-- <test arguments>]
         fast tests of the crates changed since <ref> (default: the branch's upstream, so what
         was not pushed yet; for a branch never pushed, since its merge base with origin/dev;
         committed or not); never the slow set (#[ignore = \"slow: …\"]), which runs at the QA
         gate; --with-dependents also tests every crate that depends on them (CI runs that on
-        pull requests into dev, so workers leave it off); --dry-run only names the crates
+        pull requests into dev, so workers leave it off), and then runs the bench's small tier
+        once when ecad-bench is among them; --dry-run only names the crates
   lint
         every check of ci except the tests: fmt, clippy (all features and default), layers,
         patches
@@ -294,7 +299,10 @@ const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|demo|t
         write the demo project (default C:\\dev\\ecad-projects\\demo.ecad, ~/ecad-projects/demo.ecad
         elsewhere) from ecad/examples/demo/commands.jsonl; an existing file needs --force
   bench [--tier small|medium|large|all] [--keep <folder>] [--projects <folder>] [--compare <earlier.json>]
-        project load benchmark (release build), run on demand only; not part of ci";
+        project load benchmark (release build), run on demand only; not part of ci
+  bench-gate [record]
+        the medium tier on the projects recorded with `record`, failing when a step is more than
+        1.5x and 1 ms slower than that baseline (kept in ecad/target/bench, one per machine)";
 
 /// The demo project (`ecad-demo`, built from `ecad/examples/demo/commands.jsonl` through the MCP
 /// `execute` tool), with `args` passed through: `[<path.ecad>] [--force]`.
@@ -487,7 +495,14 @@ fn test_changed(args: &[String]) -> Result<(), String> {
     if !passed.is_empty() {
         cmd.arg("--").args(passed);
     }
-    run(&mut cmd)
+    run(&mut cmd)?;
+    // Pull requests into dev run this with --with-dependents: the small tier of the load bench runs there too,
+    // once, in the test build already made. It times nothing against a baseline (CI machines differ); it fails
+    // only when a generated project does not open and measure cleanly. The ratio gate is `bench-gate`.
+    if with_dependents && passed.is_empty() && crates.iter().any(|c| c == "ecad-bench") {
+        run(Command::new(env!("CARGO")).args(["run", "--package", "ecad-bench", "--", "--tier", "small", "--runs", "1"]).current_dir(&root))?;
+    }
+    Ok(())
 }
 
 fn main() -> ExitCode {
@@ -500,6 +515,7 @@ fn main() -> ExitCode {
         "doc" => doc(),
         "ci" => ci(),
         "bench" => bench(rest),
+        "bench-gate" => bench_gate::bench_gate(rest),
         "demo" => demo(rest),
         "test-changed" => test_changed(rest),
         "clean-builds" => clean::clean_builds(rest, &ecad_root()),
@@ -1189,6 +1205,30 @@ ui.add_space(4.0);"
             )[0],
             "x.rs:2: ui.add_space(4.0);"
         );
+    }
+
+    /// The bench gate fails a step over the ratio and the floor, passes noise, and refuses another project.
+    #[test]
+    fn the_bench_gate_fails_a_slower_step_on_the_same_project_only() {
+        let row = |sha: &str, nets: f64, open: f64, bom: f64| serde_json::json!({"tier": "medium", "variant": "lean", "workload": {"sha256": sha, "bytes": 1}, "nets_ms": nets, "open_ms": open, "pages": 99, "bom": {"bomline_ms": bom}});
+        let file = |r: Value| serde_json::json!({"rows": [r]});
+        let was = file(row("a", 6.0, 0.4, 2.0));
+        let rows: &[(Value, &[&str])] = &[
+            (file(row("a", 6.5, 0.4, 2.0)), &[]),
+            (file(row("a", 14.5, 0.4, 2.0)), &["medium lean nets_ms: 6.0 → 14.5 ms"]),
+            // Under a millisecond slower: timer noise, whatever the ratio.
+            (file(row("a", 6.0, 1.2, 2.0)), &[]),
+            (file(row("a", 6.0, 0.4, 3.5)), &["medium lean bom.bomline_ms: 2.0 → 3.5 ms"]),
+        ];
+        for (now, want) in rows {
+            assert_eq!(bench_gate::slower_steps(&was, now).unwrap(), *want, "{now}");
+        }
+        // Over in one run only is noise; over in both fails, with the second run's figures.
+        let first = ["medium lean nets_ms: 6.0 → 14.5 ms".to_string(), "medium churned draw_move_ms: 2.1 → 3.3 ms".to_string()];
+        let second = ["medium lean nets_ms: 6.0 → 14.1 ms".to_string(), "medium lean v2_save_ms: 3.0 → 4.6 ms".to_string()];
+        assert_eq!(bench_gate::confirmed(&first, &second), ["medium lean nets_ms: 6.0 → 14.1 ms"]);
+        let other = bench_gate::slower_steps(&was, &file(row("b", 6.0, 0.4, 2.0))).unwrap_err();
+        assert!(other.contains("different project file"), "{other}");
     }
 
     /// Any UI file that uses `egui::TextEdit` or a `ComboBox` fails `layers`: no file is exempt.
