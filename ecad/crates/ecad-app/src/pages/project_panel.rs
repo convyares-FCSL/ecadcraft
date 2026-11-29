@@ -12,6 +12,7 @@
 //!
 //! Excluded: deleting pages (no command exists), lists of cables, components or references.
 
+use ecad_widgets::control::InPlace as InPlaceField;
 use std::collections::BTreeSet;
 
 use cadcraft_ui_egui::icons::{self, Icon};
@@ -1356,25 +1357,8 @@ impl ProjectPanel {
     fn rename_field(&mut self, ui: &mut egui::Ui, rect: Rect, out: &mut Vec<Action>) {
         let Some(r) = &mut self.rename else { return };
         let id = egui::Id::unique("ecad.project.rename");
-        let opening = egui::TextEdit::load_state(ui.ctx(), id).is_none();
         let error = r.error.is_some();
-        let edit = egui::TextEdit::singleline(&mut r.text)
-            .id(id)
-            .font(egui::TextStyle::Monospace.resolve(ui.style()))
-            .margin(egui::Margin::symmetric(2, 0))
-            .frame(
-                egui::Frame::NONE
-                    .stroke(Stroke::new(1.0, if error { crate::shell::left::colours().error } else { crate::shell::left::colours().accent })),
-            );
-        let resp = ui.put(rect, edit).accessible_name(RENAME);
-        if opening {
-            resp.request_focus();
-            if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), id) {
-                let all = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(r.old.chars().count()));
-                state.cursor.set_char_range(Some(all));
-                state.store(ui.ctx(), id);
-            }
-        }
+        let resp = InPlaceField::new(&mut r.text, id, RENAME).select(r.old.chars().count()).refused(error).show(ui, rect);
         if let Some(e) = &r.error {
             egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), id.with("error"), egui::PopupAnchor::Position(rect.left_bottom()))
                 .show(|ui| ui.label(RichText::new(e).small().color(crate::shell::left::colours().error)));
@@ -1390,7 +1374,7 @@ impl ProjectPanel {
             let page = r.page;
             let text = r.text.trim().to_string();
             let same = text == r.old;
-            ui.ctx().data_mut(|d| d.remove::<egui::text_edit::TextEditState>(id));
+            InPlaceField::close(ui.ctx(), id);
             if esc || same {
                 self.rename = None;
             } else {
@@ -1467,22 +1451,8 @@ impl ProjectPanel {
 /// to cancel (Esc or unchanged), `None` while typing.
 fn in_place<T>(ui: &mut egui::Ui, rect: Rect, id: &str, label: &str, edit: &mut InPlace<T>) -> Option<(String, bool)> {
     let id = egui::Id::unique(id);
-    let opening = egui::TextEdit::load_state(ui.ctx(), id).is_none();
-    let colour = if edit.error.is_some() { crate::shell::left::colours().error } else { crate::shell::left::colours().accent };
-    let field = egui::TextEdit::singleline(&mut edit.text)
-        .id(id)
-        .font(egui::TextStyle::Monospace.resolve(ui.style()))
-        .margin(egui::Margin::symmetric(2, 0))
-        .frame(egui::Frame::NONE.stroke(Stroke::new(1.0, colour)));
-    let resp = ui.put(rect, field).accessible_name(label);
-    if opening {
-        resp.request_focus();
-        if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), id) {
-            let all = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(edit.old.chars().count()));
-            state.cursor.set_char_range(Some(all));
-            state.store(ui.ctx(), id);
-        }
-    }
+    let refused = edit.error.is_some();
+    let resp = InPlaceField::new(&mut edit.text, id, label).select(edit.old.chars().count()).refused(refused).show(ui, rect);
     if let Some(e) = &edit.error {
         egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), id.with("error"), egui::PopupAnchor::Position(rect.left_bottom()))
             .show(|ui| ui.label(RichText::new(e).small().color(crate::shell::left::colours().error)));
@@ -1495,7 +1465,7 @@ fn in_place<T>(ui: &mut egui::Ui, rect: Rect, id: &str, label: &str, edit: &mut 
         i.consume_key(Modifiers::NONE, Key::Enter);
         i.consume_key(Modifiers::NONE, Key::Escape);
     });
-    ui.ctx().data_mut(|d| d.remove::<egui::text_edit::TextEditState>(id));
+    InPlaceField::close(ui.ctx(), id);
     let text = edit.text.trim().to_string();
     if esc || text == edit.old {
         return Some((text, false));

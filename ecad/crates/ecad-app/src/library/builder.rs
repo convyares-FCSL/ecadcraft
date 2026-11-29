@@ -9,12 +9,16 @@
 
 use ecad_model::geometry::units::Radians;
 use ecad_model::{Primitive, Pt, TextHAlign, TextVAlign};
+use ecad_widgets::control::TextEntry;
 use ecad_widgets::tokens::{Icon, size, space};
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
 use crate::library::draft::{self, Draft, GRID_MM, Picked, TEXT_MM};
 use crate::library::review::Review;
 use ecad_electrical::symbols::offers::{Offer, on_point_grid};
+
+/// The width of a text or label typed in place on the canvas.
+const ENTRY_WIDTH: f32 = 140.0;
 
 /// Element names.
 pub(crate) const BUILDER: &str = "library.builder";
@@ -1038,8 +1042,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
         let placeholder = if matches!(e, Entry::Label(_)) { "Label?" } else { "Text" };
         let mut done = None;
         egui::Area::new(egui::Id::unique(ENTRY)).order(egui::Order::Foreground).fixed_pos(q).show(ui.ctx(), |ui| {
-            let r = ui.add(egui::TextEdit::singleline(text).hint_text(placeholder).desired_width(140.0));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, ENTRY));
+            let r = TextEntry::new(text, ENTRY).placeholder(placeholder).width(ENTRY_WIDTH).show(ui);
             if !r.has_focus() && !r.lost_focus() {
                 r.request_focus();
             }

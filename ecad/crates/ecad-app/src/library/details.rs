@@ -4,11 +4,15 @@
 //! with a button for each; Save, Save as new, Cancel.
 
 use ecad_model::geometry::units::Degrees;
+use ecad_widgets::control::TextEntry;
 use ecad_widgets::tokens::space;
 use eframe::egui::{self, Color32, RichText};
 
 use crate::library::builder::{Builder, Tool};
 use crate::library::draft::{self, Missing, Picked, Source};
+
+/// The width of a point's label entry.
+const LABEL_WIDTH: f32 = 120.0;
 
 /// Element names.
 pub const DETAILS: &str = "library.details";
@@ -85,8 +89,7 @@ fn field(ui: &mut egui::Ui, b: &mut Builder, label: &str, name: &'static str, wh
         3 => &mut d.description,
         _ => &mut d.rating,
     };
-    let r = ui.add_enabled(!read_only, egui::TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY));
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, !read_only, name));
+    let r = ui.add_enabled_ui(!read_only, |ui| TextEntry::new(text, name).placeholder(hint).show(ui)).inner;
     if b.focus == Some(name) {
         r.request_focus();
         b.focus = None;
@@ -189,7 +192,8 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
                 b.selected = Some(Picked::Point(i));
             }
             let mut label = p.label.as_ref().map(ToString::to_string).unwrap_or_default();
-            let e = ui.add_enabled(!fixed, egui::TextEdit::singleline(&mut label).hint_text("label").desired_width(120.0));
+            let label_name = format!("library.details.points.label.{}", p.key);
+            let e = ui.add_enabled_ui(!fixed, |ui| TextEntry::new(&mut label, &label_name).placeholder("label").width(LABEL_WIDTH).show(ui)).inner;
             if e.changed() {
                 b.draft.set_label(i, &label);
             }

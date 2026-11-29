@@ -53,10 +53,10 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
 - **Local styling** (`LOCAL_STYLE`): colours, fonts and corner radii written in place (`Color32::from_rgb`,
   `FontId::new`, `CornerRadius`, egui's named colours, CADCraft's theme colours read directly). Colours, sizes and
   fonts come from the `ecad-widgets` tokens. A plain ban.
-- **Raw value controls** (`RAW_CONTROL`): `egui::TextEdit` and `egui::ComboBox`. Panels and dialogs use
-  `ecad_widgets::control`, so anything the person can change looks editable and a read value never looks like an
-  input ([`ui-components.md`](ui-components.md)). The files made before the components are listed in
-  `RAW_CONTROL_FILES`; any other file may not have one.
+- **Raw value controls** (`RAW_CONTROL`): `egui::TextEdit` and `egui::ComboBox`, in any file. Panels and dialogs
+  use `ecad_widgets::control` and `ecad_widgets::prim`, so anything the person can change looks editable and a read
+  value never looks like an input ([`ui-components.md`](ui-components.md)). A plain ban: a control that is missing
+  is added to `ecad-widgets` and its gallery.
 
 ## Drawn text
 

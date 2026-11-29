@@ -15,10 +15,13 @@
 
 use ecad_electrical::symbols;
 use ecad_model::{DeviceId, Document, Subject};
+use ecad_widgets::prim::SearchField;
 use eframe::egui;
 
 /// The text field's element name.
 pub(crate) const FIELD_ID: &str = "ecad.symbolsearch";
+/// The search field's width.
+const FIELD_WIDTH: f32 = 420.0;
 /// The results list's element name.
 pub(crate) const RESULTS_ID: &str = "ecad.symbolresults";
 /// The second step's list.
@@ -321,14 +324,13 @@ impl SymbolSearch {
                 }
                 return;
             }
-            let label = ui.label(FIELD_LABEL);
-            let field = egui::TextEdit::singleline(&mut self.query)
-                .id_salt(FIELD_ID)
-                .hint_text("Find symbol or device…")
+            // The field is named for the reader; its placeholder says the same.
+            let r = SearchField::new(&mut self.query, FIELD_LABEL)
+                .id(egui::Id::unique(FIELD_ID))
+                .placeholder("Find symbol or device…")
                 .char_limit(symbols::project::MAX_QUERY)
-                .font(egui::TextStyle::Monospace)
-                .desired_width(420.0);
-            let r = ui.add(field).labelled_by(label.id);
+                .width(FIELD_WIDTH)
+                .show(ui);
             if std::mem::take(&mut self.focus) {
                 r.request_focus();
             }

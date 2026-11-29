@@ -1,6 +1,5 @@
 //! ECAD's UI sources (App and Programs) take their look from the `ecad-widgets` tokens and their value
-//! controls from `ecad_widgets::control`: no local styling, and no raw egui value control outside the files
-//! still listed in [`RAW_CONTROL_FILES`].
+//! controls from `ecad_widgets::control`: no local styling, and no raw egui value control.
 
 use super::*;
 
@@ -26,29 +25,12 @@ pub(crate) const LOCAL_STYLE: &[&str] = &[
     "Color32::YELLOW",
 ];
 
-/// Raw egui value controls (`docs/developer/ui-components.md`): panels and dialogs use
-/// `ecad_widgets::control` (text entry, number with unit, selector, toggle, value box) instead, so
-/// anything the person can change looks editable and a read value never looks like an input.
+/// Raw egui value controls (`docs/developer/ui-components.md`), banned in every ECAD UI file: panels and
+/// dialogs use `ecad_widgets::control` and `ecad_widgets::prim` (text entry, number with unit, selector,
+/// toggle, value box, search field, in-place field, code view) instead. It prevents a panel drawing its own
+/// input, which would look unlike the others and break the rule that anything the person can change looks
+/// editable and a read value never looks like an input. A missing control is added to `ecad-widgets`.
 pub(crate) const RAW_CONTROL: &[&str] = &["TextEdit::", "ComboBox::"];
-
-/// ECAD UI files that still use raw egui value controls ([`RAW_CONTROL`]): panels made before the
-/// components, converted to `ecad_widgets::control` in a later pass. No counts: a listed file may keep
-/// its controls, any other file may not, and a listed file that has none left fails until it is removed.
-pub(crate) const RAW_CONTROL_FILES: &[&str] = &[
-    "crates/ecad-app/src/developer/mod.rs",
-    "crates/ecad-app/src/library/builder.rs",
-    "crates/ecad-app/src/library/details.rs",
-    "crates/ecad-app/src/settings/style_catalogues.rs",
-    "crates/ecad-app/src/pages/project_panel.rs",
-    "crates/ecad-app/src/publish/mod.rs",
-    "crates/ecad-app/src/library/search.rs",
-    "crates/ecad-app/src/settings/project.rs",
-    "crates/ecad-app/src/settings/standards.rs",
-    "crates/ecad-app/src/shell/placing.rs",
-    "crates/ecad-app/src/inspector/layout_tab.rs",
-    "crates/ecad-app/src/inspector/mod.rs",
-    "crates/ecad-app/src/settings/text_styles.rs",
-];
 
 /// The places in one ECAD UI source file (`rel`, `/` separated) that style locally
 /// ([`LOCAL_STYLE`]), as `rel:line: text`; comment lines and `//` comments are skipped.

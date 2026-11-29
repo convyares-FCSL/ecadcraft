@@ -17,6 +17,7 @@
 
 use ecad_electrical::symbols;
 use ecad_widgets::prim;
+use ecad_widgets::prim::SearchField;
 use ecad_widgets::tokens::{Icon, line, radius, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
@@ -36,6 +37,8 @@ pub(crate) const CONNECTOR_TAB: &str = "Connector";
 
 /// The panel's width, its tiles per row and most tiles shown.
 pub(crate) const WIDTH: f32 = 396.0;
+/// Room after the search field for its count ("12 of 40").
+const COUNT_WIDTH: f32 = 72.0;
 const COLUMNS: usize = 3;
 const MAX_TILES: usize = 9;
 const TILE_H: f32 = 104.0;
@@ -224,13 +227,12 @@ impl App {
                 ui.add_space(space::S);
                 // The search.
                 ui.horizontal(|ui| {
-                    let field = egui::TextEdit::singleline(query)
-                        .id_salt("ecad.shell.placing.field")
-                        .hint_text("Find a symbol, tag or family")
+                    let r = SearchField::new(query, FIELD)
+                        .id(egui::Id::unique("ecad.shell.placing.field"))
+                        .placeholder("Find a symbol, tag or family")
                         .char_limit(symbols::project::MAX_QUERY)
-                        .desired_width(WIDTH - 2.0 * space::L - 72.0);
-                    let r = ui.add(field);
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, FIELD));
+                        .width(WIDTH - 2.0 * space::L - COUNT_WIDTH)
+                        .show(ui);
                     if focus {
                         r.request_focus();
                     }

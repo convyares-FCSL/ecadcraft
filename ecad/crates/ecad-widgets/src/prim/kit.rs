@@ -355,12 +355,24 @@ pub struct SearchField<'a> {
     name: &'a str,
     placeholder: &'a str,
     width: Option<f32>,
+    id: Option<egui::Id>,
+    char_limit: Option<usize>,
     look: Look,
 }
 
 impl<'a> SearchField<'a> {
     pub fn new(text: &'a mut String, name: &'a str) -> Self {
-        Self { text, name, placeholder: "Search", width: None, look: Look::Auto }
+        Self { text, name, placeholder: "Search", width: None, id: None, char_limit: None, look: Look::Auto }
+    }
+    /// The editor's id, when another part of the app gives it the focus.
+    pub fn id(mut self, id: egui::Id) -> Self {
+        self.id = Some(id);
+        self
+    }
+    /// At most `limit` characters can be typed.
+    pub fn char_limit(mut self, limit: usize) -> Self {
+        self.char_limit = Some(limit);
+        self
     }
     pub fn placeholder(mut self, placeholder: &'a str) -> Self {
         self.placeholder = placeholder;
@@ -378,6 +390,12 @@ impl<'a> SearchField<'a> {
         let mut f = Field::new(self.text, FieldKind::Search, self.name).placeholder(self.placeholder).look(self.look);
         if let Some(w) = self.width {
             f = f.width(w);
+        }
+        if let Some(id) = self.id {
+            f = f.id(id);
+        }
+        if let Some(limit) = self.char_limit {
+            f = f.char_limit(limit);
         }
         f.show(ui)
     }

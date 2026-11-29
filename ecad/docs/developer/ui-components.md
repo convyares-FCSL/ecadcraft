@@ -2,8 +2,7 @@
 
 One component per kind of control, all in `ecad_widgets` and all drawn from its tokens (`ecad_widgets::tokens`;
 the values are in [`../reference/tokens.md`](../reference/tokens.md)). Panels and dialogs use these and nothing
-hand-rolled. `cargo xtask layers` fails on a new raw `egui::TextEdit` or `ComboBox` in an ECAD UI crate; the
-files that still have one are listed in `RAW_CONTROL_FILES` (no counts) until they are converted
+hand-rolled. `cargo xtask layers` fails on any raw `egui::TextEdit` or `ComboBox` in an ECAD UI crate
 ([`guards.md`](guards.md#ui-style)).
 
 ## The rule
@@ -36,7 +35,7 @@ Every box is `size.control_small` high, centred in a `size.control` row, after a
 
 | Component | For | Use it rather than another when | API |
 | --- | --- | --- | --- |
-| Text entry | Free text typed here: a tag, a description | The value is typed and has no fixed list | `control::TextEntry` |
+| Text entry | Free text typed here: a tag, a description | The value is typed and has no fixed list | `control::TextEntry` (`code(true)`: a command or a path, in the code font; `char_limit(n)`) |
 | Number with unit | A number typed here, with its unit: `2.5 mm²`, `12 m`, `4 A`, `24 V`, `40 °C` | The value is a quantity. The unit is drawn after the number and never typed. Anything that isn't a number shows as invalid | `TextEntry::number(unit)` |
 | Selector | One of a list longer than about five, or of names: a wire type, a cable type | The choices don't fit side by side, or come from a catalogue | `control::Select` (box and chevron, opens the list) |
 | Segmented choice | One of two to six short choices, all visible: basis, scope, a text size | Every choice should be seen at once | `prim::Segmented` |
@@ -72,7 +71,9 @@ before the code. All four are in the gallery.
 | Text styles | A dialog's heading, body text, a section's caption, a short note in a status tone (an error under a field) | `prim::heading`, `prim::body`, `prim::caption`, `prim::note` |
 | Checkbox | A yes or no confirmed with the dialog's button (a setting applied at once is a Toggle) | `prim::Checkbox` |
 | Radio | One of a few choices that each need words (for short choices, Segmented) | `prim::Radio` |
-| Search field | The search box with its lens | `prim::SearchField` |
+| Search field | The search box with its lens (an id when another part of the app gives it the focus, a character limit) | `prim::SearchField` |
+| In-place field | A name typed over its own row (renaming a page in a list): the code font, an `accent` outline (`error` while refused), the old text selected when it opens | `control::InPlace` |
+| Code view | Text to read and copy in the code font: a command's reply, a project snapshot | `control::code_view` |
 | Dialog footer | A dialog's buttons: one primary (or danger when it deletes), Cancel secondary | `dialog::action`; widths `Dialog::small` / `medium` (`size.dialog_s`, `size.dialog_m`) |
 
 Ink on the accent is `shell.on_accent`; the `AI` chip's letters are `shell.ai_ink`. There is one error red

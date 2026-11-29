@@ -1130,8 +1130,7 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         );
     }
 
-    /// A UI file not in [`RAW_CONTROL_FILES`] that uses `egui::TextEdit` or a `ComboBox` fails
-    /// `layers`; a listed one does not.
+    /// Any UI file that uses `egui::TextEdit` or a `ComboBox` fails `layers`: no file is exempt.
     #[test]
     fn a_new_ui_file_with_a_raw_text_edit_fails_layers() {
         let root = std::env::temp_dir().join(format!("ecad-xtask-raw-{}", std::process::id()));
@@ -1154,7 +1153,7 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         let v = source_violations(&meta).unwrap();
         let _ = std::fs::remove_dir_all(&root);
         assert!(v.iter().any(|m| m.starts_with("crates/ecad-app/src/new_panel.rs:1:") && m.contains("no raw egui value controls")), "{v:?}");
-        assert!(!v.iter().any(|m| m.contains("search.rs") && m.contains("raw egui value controls")), "allowlisted: {v:?}");
+        assert!(v.iter().any(|m| m.contains("library/search.rs:1:") && m.contains("raw egui value controls")), "no file is exempt: {v:?}");
         assert_eq!(
             raw_control_places("x.rs", "// egui::ComboBox::from_id_salt(1)\nlet c = ecad_widgets::control::Select::new(&mut i, &o, \"n\");").len(),
             0

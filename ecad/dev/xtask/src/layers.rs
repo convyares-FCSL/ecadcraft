@@ -496,7 +496,6 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);
     let mut out = Vec::new();
     let mut hooks_used: BTreeSet<&str> = BTreeSet::new();
-    let mut raw_seen: BTreeSet<&str> = BTreeSet::new();
     for p in meta["packages"].as_array().ok_or("cargo metadata: no packages")? {
         let name = p["name"].as_str().unwrap_or_default();
         let class = class_of(name);
@@ -521,19 +520,10 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
                 out.extend(
                     local_style_places(&rel, &text).into_iter().map(|p| format!("{p} (no local styling: take it from the ecad-widgets tokens)")),
                 );
-                let places = raw_control_places(&rel, &text);
-                match RAW_CONTROL_FILES.iter().find(|path| **path == rel) {
-                    Some(path) if !places.is_empty() => {
-                        raw_seen.insert(path);
-                    }
-                    _ => out.extend(places.into_iter().map(|p| format!("{p} (no raw egui value controls: use ecad_widgets::control)"))),
-                }
+                out.extend(
+                    raw_control_places(&rel, &text).into_iter().map(|p| format!("{p} (no raw egui value controls: use ecad_widgets::control)")),
+                );
             }
-        }
-    }
-    for path in RAW_CONTROL_FILES {
-        if !raw_seen.contains(path) {
-            out.push(format!("{path}: in RAW_CONTROL_FILES but has no raw egui value control left; remove the entry"));
         }
     }
     for path in DEV_FEATURE_HOOKS.0 {

@@ -16,6 +16,7 @@
 //! Thumbnails are the page drawn from the model ([`ecad_engine::pages::preview`]), at most
 //! [`THUMBS_PER_FRAME`] a frame, kept until a change touches their page.
 
+use ecad_widgets::control::TextEntry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_engine::pages::preview::{PreviewView, preview_drawing, rasterise};
@@ -556,8 +557,7 @@ impl App {
                             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::CheckBox, true, LINEWEIGHTS));
                     });
                     kv(ui, "File", &mut |ui| {
-                        let r = ui.add(egui::TextEdit::singleline(&mut d.path).desired_width(ui.available_width()));
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, PATH));
+                        TextEntry::new(&mut d.path, PATH).show(ui);
                     });
                 });
                 ui.add_space(space::S);

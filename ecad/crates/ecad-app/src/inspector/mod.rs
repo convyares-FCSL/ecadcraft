@@ -59,6 +59,7 @@ use ecad_engine::project::Mapped;
 use ecad_model::look::TextKind;
 use ecad_model::registry::{Entry, Kind, Level, Scope, Source};
 use ecad_model::{ObjectRef, PageId, RepresentationId, Subject};
+use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::tokens::{Icon, size, space, ui_type};
 use eframe::egui::{self, Rect, RichText, pos2, vec2};
 
@@ -66,6 +67,8 @@ use crate::shell::Slots;
 use crate::shell::app::App;
 use crate::shell::state::RightTab;
 
+/// The widest a value box in the Properties panel grows.
+const VALUE_WIDTH: f32 = 240.0;
 /// Accessible labels.
 pub const COLLAPSE: &str = "Collapse the details panel";
 pub const TITLE: &str = "PROPERTIES";
@@ -964,15 +967,10 @@ impl Inspector {
                 // styles, by name; choosing runs `setdefault … level object` with the ID.
                 Some((level, target)) if !row.styles.is_empty() => {
                     let name = format!("ecad.inspector.style.{}", row.key);
-                    let mut pick = None;
-                    let combo = egui::ComboBox::from_id_salt(&name).selected_text(&row.value).width(width.min(240.0)).show_ui(ui, |ui| {
-                        for (id, n) in &row.styles {
-                            if ui.selectable_label(*n == row.value, n).clicked() {
-                                pick = Some(id.clone());
-                            }
-                        }
-                    });
-                    combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &name));
+                    let names: Vec<&str> = row.styles.iter().map(|(_, n)| n.as_str()).collect();
+                    let mut at = names.iter().position(|n| *n == row.value).unwrap_or(usize::MAX);
+                    let r = Select::new(&mut at, &names, &name).placeholder(&row.value).width(width.min(VALUE_WIDTH)).show(ui);
+                    let pick = r.changed().then(|| row.styles.get(at).map(|(id, _)| id.clone())).flatten();
                     if let Some(id) = pick {
                         // A wire's category runs `category` (it may set the potential).
                         let line = match target {
@@ -990,23 +988,16 @@ impl Inspector {
                     }
                 }
                 Some((level, target)) if !row.choices.is_empty() => {
-                    let mut pick = None;
-                    let combo = egui::ComboBox::from_id_salt(&name).selected_text(&row.value).width(width.min(240.0)).show_ui(ui, |ui| {
-                        for w in row.choices {
-                            if ui.selectable_label(false, *w).clicked() {
-                                pick = Some(*w);
-                            }
-                        }
-                    });
-                    combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &name));
+                    let mut at = row.choices.iter().position(|w| *w == row.value).unwrap_or(usize::MAX);
+                    let r = Select::new(&mut at, row.choices, &name).placeholder(&row.value).width(width.min(VALUE_WIDTH)).show(ui);
+                    let pick = r.changed().then(|| row.choices.get(at).copied()).flatten();
                     if let Some(w) = pick {
                         out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, Some(w))));
                     }
                 }
                 Some((level, target)) => {
                     let buf = self.edits.entry(row.key).or_insert_with(|| row.value.trim_end_matches(" mm").to_string());
-                    let r = ui.add(egui::TextEdit::singleline(buf).desired_width(width.min(240.0)));
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, &name));
+                    let r = TextEntry::new(buf, &name).width(width.min(VALUE_WIDTH)).show(ui);
                     if r.lost_focus() && buf.trim() != row.value.trim_end_matches(" mm") {
                         out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, Some(buf.trim()))));
                     }
@@ -1062,13 +1053,12 @@ impl Inspector {
                 });
             });
             let name = format!("ecad.props.connector.{}", row.key);
-            let width = ui.available_width().min(240.0);
+            let width = ui.available_width().min(VALUE_WIDTH);
             match (&row.set, writable) {
                 (Some(set), true) => {
                     let start = if row.value == "?" { String::new() } else { row.value.clone() };
                     let buf = self.connector_edits.entry(row.key.clone()).or_insert(start);
-                    let r = ui.add(egui::TextEdit::singleline(buf).desired_width(width));
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, &name));
+                    let r = TextEntry::new(buf, &name).width(width).show(ui);
                     if r.lost_focus() && buf.trim() != row.value.trim() {
                         out.push(InspectorAction::RunLine(set.line(buf).map_err(|e| e.to_string())));
                     }

@@ -6,11 +6,15 @@
 
 use ecad_model::look::TextKind;
 use ecad_model::registry::Source;
+use ecad_widgets::control::Select;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Sense, pos2, vec2};
 
 use crate::inspector::widgets as w;
 use crate::inspector::{Cx, InspectorAction, fields};
+
+/// The text size box: a size such as 3.5 and its chevron.
+const SIZE_WIDTH: f32 = 52.0;
 
 /// Accessible names.
 pub const ROTATION: &str = "ecad.inspector.layout.rotation";
@@ -278,19 +282,12 @@ impl crate::inspector::Inspector {
                 match s.here.filter(|_| writable && !s.styles.is_empty()) {
                     Some((level, target)) => {
                         let name = format!("ecad.inspector.style.{}", s.key);
-                        let mut pick = None;
-                        let combo = egui::ComboBox::from_id_salt(&name).selected_text(w::rich(ui, size, ui_type::BODY, colour)).width(52.0).show_ui(
-                            ui,
-                            |ui| {
-                                for (id, n) in &s.styles {
-                                    if ui.selectable_label(*n == s.value, n).clicked() {
-                                        pick = Some(id.clone());
-                                    }
-                                }
-                            },
-                        );
-                        combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &name));
-                        combo.response.on_hover_text(format!("Style: {}", s.value));
+                        // The box shows the size; the list names the catalogue's styles.
+                        let names: Vec<&str> = s.styles.iter().map(|(_, n)| n.as_str()).collect();
+                        let mut at = usize::MAX;
+                        let r = Select::new(&mut at, &names, &name).placeholder(size).width(SIZE_WIDTH).show(ui);
+                        let pick = r.changed().then(|| s.styles.get(at).map(|(id, _)| id.clone())).flatten();
+                        r.on_hover_text(format!("Style: {}", s.value));
                         if let Some(id) = pick {
                             out.push(InspectorAction::Run(s.key, crate::inspector::setdefault_line(s.key, level, target, Some(&id))));
                         }

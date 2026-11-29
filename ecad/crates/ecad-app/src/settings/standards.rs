@@ -17,6 +17,7 @@ use ecad_electrical::defaults::{self};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
 use ecad_electrical::styles::commands::styles::{Standard, StandardParams};
 use ecad_model::registry::{Entry, Level, Scope, Source};
+use ecad_widgets::control::TextEntry;
 use ecad_widgets::table::{Changed, Table, TableEvent};
 use eframe::egui::{self, RichText};
 
@@ -25,6 +26,11 @@ use crate::settings::style_catalogues::{self as sc, CatalogueSource, DetailState
 use crate::shell::app::App;
 use crate::shell::bar;
 use ecad_widgets::tokens::{space, ui_type};
+
+/// Entry widths: a value, a standard's name, a project's path.
+const VALUE_WIDTH: f32 = 160.0;
+const NAME_WIDTH: f32 = 200.0;
+const PATH_WIDTH: f32 = 320.0;
 
 /// Accessible names.
 pub const STANDARD_LINE: &str = "ecad.standards.standard";
@@ -494,8 +500,7 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     let mut reset = false;
     let v = &mut t.settings.standards;
     ui.horizontal(|ui| {
-        let r = ui.add_enabled(writable, egui::TextEdit::singleline(&mut v.edit).desired_width(160.0));
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, writable, VALUE));
+        let r = ui.add_enabled_ui(writable, |ui| TextEntry::new(&mut v.edit, VALUE).width(VALUE_WIDTH).show(ui)).inner;
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         apply = ui.add_enabled(writable, egui::Button::new("Apply")).widget_info_named(APPLY).clicked() || (enter && writable);
         if d.from == Source::Project {
@@ -601,8 +606,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             let making = matches!(t.settings.standards.header, HeaderMode::Make(_));
             let mut go = false;
             ui.horizontal(|ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(200.0).hint_text("Standard name"));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, HEADER_NAME));
+                let r = TextEntry::new(&mut text, HEADER_NAME).placeholder("Standard name").width(NAME_WIDTH).show(ui);
                 go = ui.button(if making { "Make" } else { "Rename" }).widget_info_named(HEADER_CONFIRM).clicked()
                     || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                 if ui.button("Cancel").clicked() {
@@ -624,8 +628,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             let mut look = false;
             let mut copy = false;
             ui.horizontal(|ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut path).desired_width(320.0).hint_text("Path of a .ecad project"));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, HEADER_NAME));
+                let r = TextEntry::new(&mut path, HEADER_NAME).placeholder("Path of a .ecad project").width(PATH_WIDTH).show(ui);
                 look = ui.button("Read").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                 if read.is_some() {
                     copy = ui.button("Copy").widget_info_named(HEADER_CONFIRM).clicked();
