@@ -1,6 +1,7 @@
 //! The checks the kept models answer: boxes, strips, the BOM and their counts.
 
 use super::*;
+use crate::terminal_strips::checks::accessory_checks;
 
 impl ReportModels {
     pub(super) fn set_box_checks(&mut self, doc: &Document, page: PageId) {

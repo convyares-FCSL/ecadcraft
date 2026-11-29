@@ -10,8 +10,8 @@
 //! models' revision changed, and only while the tab is shown; the core table also when another
 //! cable is selected.
 
+use ecad_electrical::cables::cores::CoreState;
 use ecad_electrical::reports::kept::{CableColumn, CoreColumn, ReportModels};
-use ecad_electrical::terminal_strips::cores::CoreState;
 use ecad_model::CableId;
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
@@ -158,7 +158,7 @@ impl ReportColumns for CablesSource {
                 match r.flag(k) {
                     Some(_) => Cell::Badge("check".into(), Tone::Warning),
                     None if let Some(n) = self.spare(k).filter(|n| *n > 0) => {
-                        Cell::Read { text: ecad_electrical::terminal_strips::cores::spare_core_words(n), go: false }
+                        Cell::Read { text: ecad_electrical::cables::cores::spare_core_words(n), go: false }
                     }
                     None => Cell::Badge("ok".into(), Tone::Ok),
                 }
@@ -210,7 +210,7 @@ pub struct CoresSource {
     pub field_wires: Vec<String>,
     pub unused: std::collections::BTreeSet<String>,
     /// Each row's state against the cable's offer.
-    pub states: Vec<ecad_electrical::terminal_strips::cores::CoreState>,
+    pub states: Vec<ecad_electrical::cables::cores::CoreState>,
     /// Whether the selected cable is drawn.
     pub drawn: bool,
 }

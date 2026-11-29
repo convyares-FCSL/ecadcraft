@@ -28,7 +28,7 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
         }
     }
     if let Some(n) = v.source.spare(k).filter(|n| *n > 0) {
-        checks.push((format!("{}.", ecad_electrical::terminal_strips::cores::spare_core_words(n)), Tone::Neutral));
+        checks.push((format!("{}.", ecad_electrical::cables::cores::spare_core_words(n)), Tone::Neutral));
     }
     // A cable not drawn says so (Info), with no core rows.
     let drawn = v.source.drawn(k);

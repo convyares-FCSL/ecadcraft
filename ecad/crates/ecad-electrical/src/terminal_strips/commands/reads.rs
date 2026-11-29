@@ -2,11 +2,11 @@
 //! one definition each ([`Stripplan`], [`Cablecores`]): they read the report models, answer with the plan types
 //! ([`super::plan`]) and record nothing.
 
-use ecad_model::{CableId, DeviceId, Noun, WireId};
+use ecad_model::{DeviceId, Noun};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::plan::{self, CablecoresReply, CoreRow, CoreState, StripplanReply};
+use super::plan::{self, StripplanReply};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Request};
 use crate::error::CmdError;
 use crate::terminal_strips::commands::terminal_strips as rules;
@@ -61,67 +61,5 @@ impl Generic for Stripplan {
         let strips =
             page.parts.iter().filter_map(|(i, first, end)| shown.get(*i).map(|d| plan::strip_plan(d, style, *first, *end, accessories))).collect();
         Ok(Outcome::answer(StripplanReply { strips, total: page.total, fields: plan::plan_fields(), next: page.next }))
-    }
-}
-
-/// A cable's offered cores: used, spare and over. Read only.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct CablecoresParams {
-    /// The cable.
-    pub cable: CableId,
-}
-
-/// `cablecores`: a cable's cores.
-pub enum Cablecores {}
-impl Request for Cablecores {
-    const ID: &'static str = "cablecores";
-    type Params = CablecoresParams;
-    type Reply = CablecoresReply;
-}
-
-impl Generic for Cablecores {
-    const TITLE: &'static str = "Cable Cores";
-    const PAGES: Pages = Pages::Any;
-    const ACCESS: Access = Access::Reads;
-
-    fn run(p: CablecoresParams, cx: &mut Cx<'_>) -> Result<Outcome<CablecoresReply>, CmdError> {
-        let k = p.cable;
-        let doc = cx.doc;
-        let o = cx.derived.reports(doc);
-        let row = o.cable_row(k).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
-        let style = doc.settings().reference_style();
-        let count = &row.count;
-        let member = |i: usize, label: Option<String>, state: CoreState| {
-            let w: Option<WireId> = row.members.get(i).copied();
-            let wire = w.and_then(|w| o.wire(w)).and_then(|r| r.wire_number.clone());
-            // A core is a chain of members through continuations, From to To.
-            let (from, to) = o.chain_ends(&row, i, style);
-            CoreRow { label, state, conductor: w, wire, from, to }
-        };
-        // The rows are the cable's core chains, each with its stored label.
-        let stored = |i: usize| row.member_cores.get(i).cloned().flatten();
-        let cores = match &count.offer {
-            Some(offer) => offer
-                .iter()
-                .map(|label| match count.matched.iter().position(|m| m.as_deref() == Some(label.as_str())) {
-                    Some(i) => member(i, Some(label.clone()), CoreState::Used),
-                    // A spare core has no ends.
-                    None => CoreRow { label: Some(label.clone()), state: CoreState::Spare, conductor: None, wire: None, from: None, to: None },
-                })
-                .collect(),
-            None => (0..row.members.len()).map(|i| member(i, stored(i), CoreState::Used)).collect(),
-        };
-        let over = count.over.iter().map(|i| member(*i, stored(*i), CoreState::Over)).collect();
-        Ok(Outcome::answer(CablecoresReply {
-            cable: k,
-            tag: row.tag.clone(),
-            offer: count.offer_text.clone(),
-            source: count.source,
-            used: count.used(),
-            spare: count.offer.as_ref().map(|_| count.spare.clone()),
-            cores,
-            over,
-        }))
     }
 }

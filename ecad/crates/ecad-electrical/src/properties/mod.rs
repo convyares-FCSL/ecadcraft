@@ -815,12 +815,12 @@ pub fn cable_section(doc: &Document, k: CableId) -> Section {
         "Description",
         cable.and_then(|c| c.description()).unwrap_or_default().to_string(),
     ));
-    rows.extend(free_rows(props, &[crate::terminal_strips::CORES_KEY]));
+    rows.extend(free_rows(props, &[crate::cables::cores::CORES_KEY]));
     // Cores (its own, else read from the type, shown faint) and the
     // read-only Used / Spare with Show cores.
-    let count = crate::terminal_strips::cores::cable_cores(doc, k).unwrap_or_default();
-    let own = props.and_then(|p| p.get(crate::terminal_strips::CORES_KEY)).cloned();
-    let mut cores = Row::rw(crate::terminal_strips::CORES_KEY, "Cores", own.clone().unwrap_or_default());
+    let count = crate::cables::cores::cable_cores(doc, k).unwrap_or_default();
+    let own = props.and_then(|p| p.get(crate::cables::cores::CORES_KEY)).cloned();
+    let mut cores = Row::rw(crate::cables::cores::CORES_KEY, "Cores", own.clone().unwrap_or_default());
     if own.is_none()
         && let Some(t) = &count.offer_text
     {

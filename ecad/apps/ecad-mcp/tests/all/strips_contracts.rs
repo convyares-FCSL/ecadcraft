@@ -116,10 +116,11 @@ fn with_writes_off_the_strip_writes_are_refused_and_the_reads_work() {
 /// types: what an agent gets is what the type says.
 #[test]
 fn the_strip_commands_describe_and_answer_as_their_types() {
+    use ecad_electrical::cables::commands::cores::CablecoresReply;
     use ecad_electrical::terminal_strips::commands::accessories::{AccessoryReply, JumperReply};
     use ecad_electrical::terminal_strips::commands::levels::TerminalblocklabelReply;
     use ecad_electrical::terminal_strips::commands::place_blocks::TerminalBlocksReply;
-    use ecad_electrical::terminal_strips::commands::plan::{CablecoresReply, PlanRow, StripplanReply};
+    use ecad_electrical::terminal_strips::commands::plan::{PlanRow, StripplanReply};
     use ecad_engine::terminal_strips::commands::BridgeReply;
     fn read<T: ecad_electrical::commands::run::Reply>(v: Value) -> T {
         serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
