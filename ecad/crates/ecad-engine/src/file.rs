@@ -24,11 +24,11 @@ pub fn normalize(path: &str) -> Result<String, PathError> {
 ///
 /// # Errors
 /// A path or file that does not open as a project, or a project with no standard.
-pub fn read_standard(path: &str) -> Result<ecad_model::Standard, ecad_electrical::CmdError> {
+pub fn read_standard(path: &str) -> Result<ecad_model::Standard, ProjectFileError> {
     let path = normalize(path)?;
     let opened = Binding::open_read_only(&path, 0x050a, "ecad standard copy")?;
     let doc = opened.ledger.document();
-    doc.standard().cloned().ok_or(ecad_electrical::CmdError::refused(ecad_electrical::styles::commands::styles::NOTHING_TO_COPY))
+    doc.standard().cloned().ok_or_else(|| ProjectFileError::NoStandard(ecad_electrical::styles::commands::styles::NOTHING_TO_COPY.to_string()))
 }
 
 /// A `.ecad` path from a resolved one (no `~` left): `.ecad` added when there is no extension.
@@ -83,6 +83,9 @@ pub enum ProjectFileError {
     /// A branch action refused in its own words (a branch that does not exist, a name taken).
     #[error("{0}")]
     Refused(String),
+    /// The project opened but holds no standard to copy.
+    #[error("{0}")]
+    NoStandard(String),
     /// Any other failure to read or write the file.
     #[error("{0}")]
     Io(String),
@@ -110,6 +113,7 @@ impl ProjectFileError {
             Self::Unconfirmed(m) => Self::Unconfirmed(say(m)),
             Self::NoFileYet(m) => Self::NoFileYet(say(m)),
             Self::Refused(m) => Self::Refused(say(m)),
+            Self::NoStandard(m) => Self::NoStandard(say(m)),
             Self::Io(m) => Self::Io(say(m)),
             Self::Other(m) => Self::Other(say(m)),
         }
