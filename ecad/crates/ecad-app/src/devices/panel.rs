@@ -21,6 +21,11 @@ use eframe::egui::{self, Rect, RichText, Stroke, pos2, vec2};
 use crate::devices::list::{self as dl, DevicesSource, NOT_PLACED};
 use crate::pages::project_panel::Action;
 
+/// A group's fold chevron.
+const CHEVRON: f32 = 10.0;
+/// The footer's text, two lines.
+const FOOTER_TEXT_H: f32 = 30.0;
+
 /// Accessible label of the filter field.
 pub const FILTER: &str = "Filter Devices";
 /// The merge offer's button.
@@ -251,21 +256,21 @@ impl DevicesPanel {
         let c = ecad_widgets::color;
         let r = ui.max_rect();
         ecad_widgets::prim::Field::new(&mut self.filter, ecad_widgets::prim::FieldKind::Search, FILTER).placeholder(FIND).show(ui);
-        ui.add_space(6.0);
+        ui.add_space(ecad_widgets::tokens::space::S);
         let mut g = self.grouping.index();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             for (i, grouping) in Grouping::ALL.iter().enumerate() {
                 let on = g == i;
                 let w = crate::shell::bar::text_width(ui, grouping.label(), ecad_widgets::tokens::ui_type::BODY) + 16.0;
-                let (rect, _) = ui.allocate_exact_size(vec2(w, 24.0), egui::Sense::hover());
+                let (rect, _) = ui.allocate_exact_size(vec2(w, ecad_widgets::tokens::size::CONTROL_SMALL), egui::Sense::hover());
                 if crate::shell::bar::text_button(ui, rect, grouping.label(), &format!("Group by {}", grouping.label()), on, false).clicked() {
                     g = i;
                 }
             }
         });
         self.grouping = Grouping::ALL.get(g).copied().unwrap_or_default();
-        ui.add_space(6.0);
+        ui.add_space(ecad_widgets::tokens::space::S);
         // The clash box of a refused tag edit, above the list.
         self.clash_box(ui, &mut out);
         if let Some(n) = &self.note {
@@ -297,7 +302,7 @@ impl DevicesPanel {
                     match line {
                         Line::Group { key, name, count, unplaced } => {
                             let folded = self.folded.contains(key);
-                            let chev = Rect::from_center_size(pos2(rect.left() + 8.0, y), vec2(10.0, 10.0));
+                            let chev = Rect::from_center_size(pos2(rect.left() + ecad_widgets::tokens::space::M, y), egui::Vec2::splat(CHEVRON));
                             let icon = if folded { ecad_widgets::tokens::Icon::ChevronRight } else { ecad_widgets::tokens::Icon::ChevronDown };
                             ecad_widgets::icons::paint(&p, chev, icon, c(s.text_3));
                             let ink = if *unplaced { c(s.accent_text) } else { c(s.text_2) };
@@ -318,7 +323,11 @@ impl DevicesPanel {
                             let picked = self.selected == Some(e.id);
                             if picked {
                                 p.rect_filled(rect, 0.0, c(s.accent_soft));
-                                p.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, c(s.accent));
+                                p.rect_filled(
+                                    Rect::from_min_size(rect.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, rect.height())),
+                                    0.0,
+                                    c(s.accent),
+                                );
                             } else if resp.hovered() {
                                 p.rect_filled(rect, 0.0, c(s.hover));
                             }
@@ -382,13 +391,13 @@ impl DevicesPanel {
         }
         // The footer.
         let foot = Rect::from_min_max(pos2(r.left() - 8.0, (r.bottom() - footer_h).max(r.top())), pos2(r.right() + 8.0, r.bottom()));
-        ui.painter().hline(foot.x_range(), foot.top() + 0.5, Stroke::new(1.0, c(s.line)));
-        let inner = foot.shrink2(vec2(8.0, 6.0));
+        ui.painter().hline(foot.x_range(), foot.top() + 0.5, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c(s.line)));
+        let inner = foot.shrink2(vec2(ecad_widgets::tokens::space::M, ecad_widgets::tokens::space::S));
         crate::shell::in_rect(ui, inner, "ecad.devices.footer", |ui| {
             ui.horizontal_centered(|ui| {
                 let _ = writable;
                 let w = (ui.available_width() - 84.0).max(40.0);
-                ui.add_sized(vec2(w, 30.0), egui::Label::new(RichText::new(FOOTER).small().color(c(s.text_3))).wrap());
+                ui.add_sized(vec2(w, FOOTER_TEXT_H), egui::Label::new(RichText::new(FOOTER).small().color(c(s.text_3))).wrap());
                 if ui.add(ecad_widgets::prim::Button::new(PROJECT).small()).clicked() {
                     out.push(Action::ProjectDevices);
                 }
@@ -491,7 +500,7 @@ impl DevicesPanel {
                 }
             });
         }
-        ui.add_space(4.0);
+        ui.add_space(ecad_widgets::tokens::space::XS);
     }
 
     /// The tab's contents: Renumber, the table, the selected device's properties. Returns the
@@ -596,9 +605,9 @@ impl DevicesPanel {
             ecad_widgets::color(ecad_widgets::SHELL.accent),
         );
         if caption {
-            ui.add_space(4.0);
+            ui.add_space(ecad_widgets::tokens::space::XS);
             ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top(), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, line));
-            ui.add_space(4.0);
+            ui.add_space(ecad_widgets::tokens::space::XS);
             ui.label(RichText::new(format!("DEVICE {}", e.shown().as_deref().unwrap_or("(no tag)"))).small().strong().color(dim));
         }
         ui.spacing_mut().item_spacing.y = 0.0;

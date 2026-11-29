@@ -57,6 +57,12 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
   use `ecad_widgets::control` and `ecad_widgets::prim`, so anything the person can change looks editable and a read
   value never looks like an input ([`ui-components.md`](ui-components.md)). A plain ban: a control that is missing
   is added to `ecad-widgets` and its gallery.
+- **Literal sizes** (`LITERAL_SIZE`): a plain non-zero number given to `add_space`, `Stroke::new`, `vec2`,
+  `Vec2::new` or `Vec2::splat`, so sizes do not drift apart panel by panel. A size with a role shared across the
+  app (a gap, a row height, a control, a line weight) is a token of `ecad_widgets::tokens` (`space`, `size`,
+  `line`; [`tokens.md`](../reference/tokens.md)); a size that belongs to one drawing (a glyph's points, a card's
+  height) is a named `const` in its file, which the guard does not read. Comments and test modules are skipped.
+  A plain ban.
 
 ## Drawn text
 

@@ -5,8 +5,11 @@
 
 use eframe::egui::{Color32, Painter, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
 
+/// The thin stroke of the small glyphs, px.
+const GLYPH_PX: f32 = 1.3;
+
 fn stroke(c: Color32) -> Stroke {
-    Stroke::new(1.3, c)
+    Stroke::new(GLYPH_PX, c)
 }
 
 /// A push pin: a head, a collar and a needle, upright in `r`.
@@ -48,7 +51,7 @@ pub(crate) fn checkbox(p: &Painter, r: Rect, on: bool, accent: Color32, line: Co
         p.rect_filled(r, 2.0, accent);
         tick(p, r.shrink(2.5), ecad_widgets::color(ecad_widgets::SHELL.on_accent));
     } else {
-        p.rect_stroke(r, 2.0, Stroke::new(1.0, line), StrokeKind::Inside);
+        p.rect_stroke(r, 2.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, line), StrokeKind::Inside);
         tick(p, r.shrink(3.0), faint);
     }
 }
@@ -58,8 +61,8 @@ pub(crate) fn tick(p: &Painter, r: Rect, c: Color32) {
     let a = pos2(r.left(), r.center().y);
     let b = pos2(r.left() + r.width() * 0.38, r.bottom() - r.height() * 0.1);
     let d = pos2(r.right(), r.top() + r.height() * 0.12);
-    p.line_segment([a, b], Stroke::new(1.5, c));
-    p.line_segment([b, d], Stroke::new(1.5, c));
+    p.line_segment([a, b], Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, c));
+    p.line_segment([b, d], Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, c));
 }
 
 /// A person: a head over shoulders (an author with no recorded name).
@@ -78,7 +81,7 @@ pub(crate) fn thumbnail(p: &Painter, r: Rect, paper: Color32, ink: Color32, outl
     let inner = r.shrink(r.width() * 0.1);
     let x = |f: f32| inner.left() + inner.width() * f;
     let y = |f: f32| inner.top() + inner.height() * f;
-    let thin = Stroke::new(1.0, ink);
+    let thin = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
     for f in [0.14, 0.28, 0.42] {
         p.line_segment([pos2(x(f), y(0.05)), pos2(x(f), y(0.95))], thin);
     }
@@ -88,10 +91,10 @@ pub(crate) fn thumbnail(p: &Painter, r: Rect, paper: Color32, ink: Color32, outl
     p.line_segment([pos2(body.center().x, body.bottom()), pos2(body.center().x, y(0.95))], thin);
     match outline {
         Some(c) => {
-            p.rect_stroke(r.expand(1.0), 2.0, Stroke::new(1.5, c), StrokeKind::Inside);
+            p.rect_stroke(r.expand(1.0), 2.0, Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, c), StrokeKind::Inside);
         }
         None => {
-            p.rect_stroke(r, 1.0, Stroke::new(1.0, ink.gamma_multiply(0.6)), StrokeKind::Inside);
+            p.rect_stroke(r, 1.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink.gamma_multiply(0.6)), StrokeKind::Inside);
         }
     }
 }
@@ -100,14 +103,14 @@ pub(crate) fn thumbnail(p: &Painter, r: Rect, paper: Color32, ink: Color32, outl
 pub(crate) fn preview(p: &Painter, r: Rect, paper: Color32, ink: Color32) {
     p.rect_filled(r, 2.0, paper);
     let frame = r.shrink(6.0);
-    p.rect_stroke(frame, 0.0, Stroke::new(1.0, ink), StrokeKind::Inside);
-    let thin = Stroke::new(1.0, ink);
+    p.rect_stroke(frame, 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink), StrokeKind::Inside);
+    let thin = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
     let x = |f: f32| frame.left() + frame.width() * f;
     let y = |f: f32| frame.top() + frame.height() * f;
     for f in [0.1, 0.17, 0.24, 0.31, 0.38] {
         p.line_segment([pos2(x(f), y(0.12)), pos2(x(f), y(0.7))], thin);
     }
-    let dash = Stroke::new(1.0, ink.gamma_multiply(0.7));
+    let dash = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink.gamma_multiply(0.7));
     p.line_segment([pos2(x(0.05), y(0.3)), pos2(x(0.45), y(0.3))], dash);
     for i in 0..3 {
         let b = Rect::from_min_size(pos2(x(0.55), y(0.18 + 0.16 * i as f32)), vec2(frame.width() * 0.35, frame.height() * 0.1));
@@ -120,5 +123,5 @@ pub(crate) fn preview(p: &Painter, r: Rect, paper: Color32, ink: Color32) {
 /// A lane dot of the Changes graph: filled in the lane's colour, ringed in the panel's ground.
 pub(crate) fn lane_dot(p: &Painter, at: Pos2, c: Color32, ground: Color32) {
     p.circle_filled(at, 4.0, ground);
-    p.circle_stroke(at, 3.0, Stroke::new(1.5, c));
+    p.circle_stroke(at, 3.0, Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, c));
 }

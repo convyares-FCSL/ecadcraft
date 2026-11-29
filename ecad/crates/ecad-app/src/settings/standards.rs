@@ -27,6 +27,10 @@ use crate::shell::app::App;
 use crate::shell::bar;
 use ecad_widgets::tokens::{space, ui_type};
 
+/// A standard's card, and the tag in its corner.
+const CARD_H: f32 = 84.0;
+const TAG: egui::Vec2 = egui::vec2(52.0, 20.0);
+
 /// Entry widths: a value, a standard's name, a project's path.
 const VALUE_WIDTH: f32 = 160.0;
 const NAME_WIDTH: f32 = 200.0;
@@ -327,7 +331,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     let mut choose = None;
     let mut y = list.top() + space::S;
     for (i, (label, name)) in tabs.into_iter().enumerate() {
-        let r = egui::Rect::from_min_size(egui::pos2(list.left(), y), egui::vec2(list.width() - 1.0, 30.0));
+        let r = egui::Rect::from_min_size(
+            egui::pos2(list.left(), y),
+            egui::vec2(list.width() - ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::tokens::size::ROW_TABLE),
+        );
         y += 30.0;
         let on = t.settings.standards.catalogue == i;
         let resp = ui.interact(r, egui::Id::unique(("ecad.standards.catalogue", name)), egui::Sense::click());
@@ -414,7 +421,7 @@ fn standard_cards(ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.x = gap;
         for (i, (title, body)) in cards.iter().enumerate() {
             let on = i == 0;
-            let (r, resp) = ui.allocate_exact_size(egui::vec2(w, 84.0), egui::Sense::hover());
+            let (r, resp) = ui.allocate_exact_size(egui::vec2(w, CARD_H), egui::Sense::hover());
             if on {
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, true, CARD_IEC));
             } else {
@@ -426,7 +433,11 @@ fn standard_cards(ui: &mut egui::Ui) {
             let edge = egui::Stroke::new(if on { 1.5 } else { 1.0 }, ecad_widgets::color(if on { s.accent } else { s.line }));
             p.rect_stroke(r, corner, edge, egui::StrokeKind::Inside);
             let dot = egui::pos2(r.left() + 20.0, r.top() + 22.0);
-            p.circle_stroke(dot, 7.0, egui::Stroke::new(1.5, ecad_widgets::color(if on { s.accent } else { s.text_3 })));
+            p.circle_stroke(
+                dot,
+                7.0,
+                egui::Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, ecad_widgets::color(if on { s.accent } else { s.text_3 })),
+            );
             if on {
                 p.circle_filled(dot, 3.5, ecad_widgets::color(s.accent));
             }
@@ -439,8 +450,16 @@ fn standard_cards(ui: &mut egui::Ui) {
                 ink,
             );
             if on {
-                let tag = egui::Rect::from_min_size(egui::pos2(r.right() - 64.0, r.top() + 12.0), egui::vec2(52.0, 20.0));
-                p.rect_stroke(tag, ecad_widgets::style::corner(4.0), egui::Stroke::new(1.0, ecad_widgets::color(s.accent)), egui::StrokeKind::Inside);
+                let tag = egui::Rect::from_min_size(
+                    egui::pos2(r.right() - TAG.x - ecad_widgets::tokens::space::L, r.top() + ecad_widgets::tokens::space::L),
+                    TAG,
+                );
+                p.rect_stroke(
+                    tag,
+                    ecad_widgets::style::corner(4.0),
+                    egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.accent)),
+                    egui::StrokeKind::Inside,
+                );
                 p.text(tag.center(), egui::Align2::CENTER_CENTER, "in use", bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.accent_text));
             }
             let g = p.layout(body.to_string(), bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2), r.width() - 32.0);

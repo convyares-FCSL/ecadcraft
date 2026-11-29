@@ -11,6 +11,14 @@ use crate::library::browser::{self, Browser, Listing};
 use crate::shell::bar;
 use crate::title_blocks::{Act, DxfAsk, Editor, TbWrite, Tool};
 
+/// A title block's thumbnail, and the strokes of its frame and lines, px.
+const THUMB: egui::Vec2 = egui::vec2(56.0, 40.0);
+const THUMB_FRAME_PX: f32 = 0.8;
+const THUMB_LINE_PX: f32 = 0.6;
+/// The track of the show-all switch, and a row's chip.
+const TOGGLE_TRACK: egui::Vec2 = egui::vec2(30.0, 16.0);
+const CHIP_H: f32 = 18.0;
+
 /// Element names.
 pub const NEW: &str = "library.tb.list.new";
 pub const IMPORT: &str = "library.tb.list.import";
@@ -141,7 +149,7 @@ pub fn head(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, ed: 
             ui.add_space(space::M);
             for t in Tool::ALL {
                 let w = bar::text_width(ui, t.label(), ui_type::BODY) + 2.0 * space::M;
-                let (r, _) = ui.allocate_exact_size(vec2(w, 28.0), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(vec2(w, ecad_widgets::tokens::size::ROW_LIST), Sense::hover());
                 let enabled = !builtin || t == Tool::Select;
                 let resp = bar::hit(ui, r, &t.name(), ed.tool == t, true, enabled);
                 ui.painter().text(r.center(), Align2::CENTER_CENTER, t.label(), bar::font(ui, ui_type::BODY), bar::ink(ed.tool == t, true, enabled));
@@ -174,12 +182,12 @@ pub fn head(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, ed: 
 fn switch(ui: &mut egui::Ui, label: &str, name: &str, on: &mut bool) {
     let s = ecad_widgets::SHELL;
     let w = 30.0 + 6.0 + bar::text_width(ui, label, ui_type::BODY) + space::M;
-    let (r, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
+    let (r, resp) = ui.allocate_exact_size(vec2(w, ecad_widgets::tokens::size::ROW_LIST), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, *on, name));
     if resp.clicked() {
         *on = !*on;
     }
-    let track = Rect::from_min_size(pos2(r.left(), r.center().y - 8.0), vec2(30.0, 16.0));
+    let track = Rect::from_min_size(pos2(r.left(), r.center().y - TOGGLE_TRACK.y / 2.0), TOGGLE_TRACK);
     ui.painter().rect_filled(track, 8.0, c32(if *on { s.accent } else { s.line_strong }));
     let knob = if *on { track.right() - 8.0 } else { track.left() + 8.0 };
     ui.painter().circle_filled(pos2(knob, track.center().y), 6.0, c32(s.on_accent));
@@ -207,7 +215,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                 } else if resp.hovered() {
                     ui.painter().rect_filled(rect, 4.0, c32(s.hover));
                 }
-                let thumb = Rect::from_min_size(rect.min + vec2(space::S, 8.0), vec2(56.0, 40.0));
+                let thumb = Rect::from_min_size(rect.min + vec2(space::S, space::M), THUMB);
                 paint_thumb(ui, thumb, &r.layout);
                 let x = thumb.right() + space::M;
                 let dot = !drafts_key.is_empty() && ed.drafts.has(drafts_key, &r.id) && !on;
@@ -298,15 +306,15 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
         ui.label(egui::RichText::new("Fields · drag onto the block").font(bar::font(ui, ui_type::SMALL)).color(c32(s.text_3)));
         let read_only = ed.draft.as_ref().is_none_or(|d| d.builtin);
         for (i, row) in PALETTE.iter().enumerate() {
-            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click_and_drag());
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ecad_widgets::tokens::size::ROW_TABLE), Sense::click_and_drag());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !read_only, row.name()));
             if resp.hovered() && !read_only {
                 ui.painter().rect_filled(rect, 4.0, c32(s.hover));
             }
             bar::text_at(ui, rect.left() + space::S, rect.center().y, row.label, ui_type::BODY, c32(if read_only { s.text_3 } else { s.text }));
             let chip_w = bar::text_width(ui, row.chip, ui_type::SMALL) + 12.0;
-            let chip = Rect::from_center_size(pos2(rect.right() - space::S - chip_w / 2.0, rect.center().y), vec2(chip_w, 18.0));
-            ui.painter().rect(chip, 4.0, c32(s.raised), Stroke::new(1.0, c32(s.line)), egui::StrokeKind::Inside);
+            let chip = Rect::from_center_size(pos2(rect.right() - space::S - chip_w / 2.0, rect.center().y), vec2(chip_w, CHIP_H));
+            ui.painter().rect(chip, 4.0, c32(s.raised), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)), egui::StrokeKind::Inside);
             ui.painter().text(chip.center(), Align2::CENTER_CENTER, row.chip, bar::font(ui, ui_type::SMALL), c32(s.text_3));
             if read_only {
                 continue;
@@ -386,7 +394,13 @@ fn row_menu(ui: &mut egui::Ui, r: &crate::title_blocks::Row, writable: bool, act
 pub(crate) fn paint_thumb(ui: &egui::Ui, rect: Rect, l: &TitleBlockLayout) {
     let s = ecad_widgets::SHELL;
     let p = ui.painter();
-    p.rect(rect, 2.0, ecad_widgets::color(ecad_model::palette::sheet::PAPER.sheet), Stroke::new(1.0, c32(s.line)), egui::StrokeKind::Inside);
+    p.rect(
+        rect,
+        2.0,
+        ecad_widgets::color(ecad_model::palette::sheet::PAPER.sheet),
+        Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)),
+        egui::StrokeKind::Inside,
+    );
     let (w, h) = l.size;
     if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) {
         return;
@@ -398,12 +412,12 @@ pub(crate) fn paint_thumb(ui: &egui::Ui, rect: Rect, l: &TitleBlockLayout) {
     let bh = (h * k) as f32;
     let o = pos2(inner.right() - bw, inner.bottom());
     let ink = ecad_widgets::color(ecad_model::palette::sheet::PAPER.ink);
-    p.rect_stroke(Rect::from_min_max(inner.min, inner.max), 0.0, Stroke::new(0.8, ink), egui::StrokeKind::Inside);
-    p.rect_stroke(Rect::from_min_max(pos2(o.x, o.y - bh), pos2(o.x + bw, o.y)), 0.0, Stroke::new(0.8, ink), egui::StrokeKind::Inside);
+    p.rect_stroke(Rect::from_min_max(inner.min, inner.max), 0.0, Stroke::new(THUMB_FRAME_PX, ink), egui::StrokeKind::Inside);
+    p.rect_stroke(Rect::from_min_max(pos2(o.x, o.y - bh), pos2(o.x + bw, o.y)), 0.0, Stroke::new(THUMB_FRAME_PX, ink), egui::StrokeKind::Inside);
     for item in l.items.iter().take(200) {
         if let BlockItem::Line { a, b, .. } = item {
             let q = |x: f64, y: f64| pos2(o.x + (x * k) as f32, o.y - (y * k) as f32);
-            p.line_segment([q(a.0, a.1), q(b.0, b.1)], Stroke::new(0.6, ink));
+            p.line_segment([q(a.0, a.1), q(b.0, b.1)], Stroke::new(THUMB_LINE_PX, ink));
         }
     }
 }

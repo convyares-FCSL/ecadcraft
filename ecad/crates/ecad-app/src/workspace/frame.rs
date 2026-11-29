@@ -19,6 +19,9 @@ use eframe::egui::{self, Rect, Role, Sense, Stroke, StrokeKind, WidgetInfo, pos2
 use crate::shell::app::App;
 use crate::shell::{ListsView, in_rect};
 
+/// The tag with a zone's name.
+const ZONE_TAG: egui::Vec2 = egui::vec2(44.0, 20.0);
+
 /// The head's height (the tab strip and the actions), px.
 pub const HEAD: f32 = 48.0;
 /// The foot's height, px.
@@ -146,7 +149,7 @@ fn foot(ui: &mut egui::Ui, legend: bool, read: &str, counts: &[(String, prim::To
     ui.horizontal_centered(|ui| {
         ui.add_space(space::L);
         if legend {
-            let (r, _) = ui.allocate_exact_size(vec2(44.0, 20.0), Sense::hover());
+            let (r, _) = ui.allocate_exact_size(ZONE_TAG, Sense::hover());
             let p = ui.painter();
             p.rect_filled(r, ecad_widgets::style::corner(radius::CHIP), ecad_widgets::color(s.raised));
             p.rect_stroke(

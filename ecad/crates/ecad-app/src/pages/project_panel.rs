@@ -20,6 +20,13 @@ use ecad_engine::{PageRow, TreeRow};
 use ecad_model::{FolderId, PageId};
 use eframe::egui::{self, Color32, Key, Modifiers, Rect, RichText, Sense, Stroke, pos2, vec2};
 
+/// A folder's fold chevron, the folder and check marks, and a folder's add button.
+const CHEVRON: f32 = 10.0;
+const MARK: f32 = 14.0;
+const ADD_BUTTON: f32 = 20.0;
+/// A page's thumbnail in the list.
+const THUMB: egui::Vec2 = egui::vec2(38.0, 26.0);
+
 /// Row height.
 pub const ROW_H: f32 = 20.0;
 /// Book's row height: with thumbnails, and as a plain list.
@@ -629,7 +636,7 @@ impl ProjectPanel {
                 });
             });
             let r = shown.response.rect;
-            ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(3.0, r.height())), 0.0, t.accent);
+            ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, r.height())), 0.0, t.accent);
         }
         // The revision opened read-only: its bar and Back to current.
         if let Some(bar) = self.revision.clone() {
@@ -644,7 +651,7 @@ impl ProjectPanel {
             });
             // `ecad.revision-bar`: a 3 px accent bar on its left.
             let r = shown.response.rect;
-            ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(3.0, r.height())), 0.0, t.accent);
+            ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, r.height())), 0.0, t.accent);
         }
         // Writes are off while an issued revision is open read-only.
         let writable = writable && self.revision.is_none();
@@ -675,7 +682,7 @@ impl ProjectPanel {
         if self.find != before {
             self.relayout();
         }
-        ui.add_space(4.0);
+        ui.add_space(ecad_widgets::tokens::space::XS);
         for w in &header.warnings {
             ui.add(egui::Label::new(RichText::new(w).small().color(t.warn)).wrap());
         }
@@ -773,7 +780,7 @@ impl ProjectPanel {
             {
                 let y = top + g as f32 * rh;
                 let r = ui.max_rect();
-                ui.painter().hline(r.x_range(), y, Stroke::new(2.0, t.accent));
+                ui.painter().hline(r.x_range(), y, Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, t.accent));
             }
             first_top
         });
@@ -916,7 +923,7 @@ impl ProjectPanel {
         let p = ui.painter_at(rect);
         let target = self.drag.and_then(|d| d.onto) == Some(id);
         if target {
-            p.rect_stroke(rect.shrink(0.5), 0.0, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
+            p.rect_stroke(rect.shrink(0.5), 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, t.accent), egui::StrokeKind::Inside);
         } else if resp.hovered() {
             p.rect_filled(rect, 0.0, t.chrome);
         }
@@ -924,7 +931,7 @@ impl ProjectPanel {
         let y = rect.center().y;
         let ink = |c| ecad_widgets::color(c);
         let s = ecad_widgets::SHELL;
-        let chev = Rect::from_min_size(pos2(x, y - 5.0), vec2(10.0, 10.0));
+        let chev = Rect::from_min_size(pos2(x, y - 5.0), egui::Vec2::splat(CHEVRON));
         let folded = self.folded.contains(&id);
         ecad_widgets::icons::paint(
             &p,
@@ -933,7 +940,7 @@ impl ProjectPanel {
             ink(s.text_3),
         );
         // A group is a folder icon, its name, its page count and a +.
-        let folder = Rect::from_min_size(pos2(chev.right() + 6.0, y - 7.0), vec2(14.0, 14.0));
+        let folder = Rect::from_min_size(pos2(chev.right() + 6.0, y - 7.0), egui::Vec2::splat(MARK));
         ecad_widgets::icons::paint(&p, folder, ecad_widgets::tokens::Icon::Folder, ink(s.text_3));
         let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY_EMPHASIS);
         if self.folder_rename.as_ref().is_some_and(|r| r.of == id) {
@@ -946,7 +953,7 @@ impl ProjectPanel {
             let field = Rect::from_min_max(pos2(rect.right() - 90.0, rect.top() + 4.0), pos2(rect.right() - 4.0, rect.bottom() - 4.0));
             self.start_field(ui, field, out);
         }
-        let add = Rect::from_center_size(pos2(rect.right() - 10.0, y), vec2(20.0, 20.0));
+        let add = Rect::from_center_size(pos2(rect.right() - 10.0, y), egui::Vec2::splat(ADD_BUTTON));
         let count = p.text(
             pos2(add.left() - 8.0, y),
             egui::Align2::RIGHT_CENTER,
@@ -1083,19 +1090,19 @@ impl ProjectPanel {
         let dragging = self.drag.is_some_and(|d| d.page == row.id);
         if active {
             p.rect_filled(full, 0.0, ecad_widgets::color(s.accent_soft));
-            p.rect_filled(Rect::from_min_size(full.min, vec2(3.0, full.height())), 0.0, t.accent);
+            p.rect_filled(Rect::from_min_size(full.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, full.height())), 0.0, t.accent);
         } else if picked {
             p.rect_filled(full, 0.0, ecad_widgets::color(if resp.hovered() { s.hover } else { s.raised }));
         } else if resp.hovered() {
             p.rect_filled(full, 0.0, t.chrome);
         }
         if self.armed && self.cursor == Some(i) {
-            p.rect_stroke(full.shrink(0.5), 0.0, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
+            p.rect_stroke(full.shrink(0.5), 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, t.accent), egui::StrokeKind::Inside);
         }
         let fade = |c: Color32| if dragging { c.gamma_multiply(0.5) } else { c };
         let y = rect.center().y;
         // The checkbox: ticks the page for the footer's actions.
-        let check = Rect::from_center_size(pos2(rect.left() + 10.0, y), vec2(14.0, 14.0));
+        let check = Rect::from_center_size(pos2(rect.left() + 10.0, y), egui::Vec2::splat(MARK));
         crate::shell::glyphs::checkbox(
             &p,
             check,
@@ -1106,7 +1113,7 @@ impl ProjectPanel {
         );
         let mut x = check.right() + 8.0;
         if self.thumbnails {
-            let thumb = Rect::from_min_size(pos2(x, y - 13.0), vec2(38.0, 26.0));
+            let thumb = Rect::from_min_size(pos2(x, y - THUMB.y / 2.0), THUMB);
             let outline = active.then_some(t.accent);
             crate::shell::glyphs::thumbnail(
                 &p,
@@ -1135,7 +1142,7 @@ impl ProjectPanel {
             p.circle_filled(pos2(right + 6.0, y), 3.0, t.accent_text);
         }
         if previewed {
-            let r = Rect::from_center_size(pos2(rect.right() - 10.0, y), vec2(12.0, 12.0));
+            let r = Rect::from_center_size(pos2(rect.right() - 10.0, y), egui::Vec2::splat(ecad_widgets::tokens::space::L));
             icons::paint(&p, r, Icon::Preview, true);
         }
 
@@ -1220,8 +1227,8 @@ impl ProjectPanel {
         let t = crate::shell::left::colours();
         let s = ecad_widgets::SHELL;
         let area = Rect::from_min_max(pos2(r.left() - 8.0, top.max(r.top())), pos2(r.right() + 8.0, r.bottom()));
-        ui.painter().hline(area.x_range(), area.top() + 0.5, Stroke::new(1.0, ecad_widgets::color(s.line)));
-        let inner = area.shrink2(vec2(8.0, 6.0));
+        ui.painter().hline(area.x_range(), area.top() + 0.5, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
+        let inner = area.shrink2(vec2(ecad_widgets::tokens::space::M, ecad_widgets::tokens::space::S));
         // Pages no longer in the book drop out of the ticks.
         if !self.picked.is_empty() {
             let rows = &self.rows;
@@ -1229,7 +1236,7 @@ impl ProjectPanel {
         }
         let read_only = if writable { None } else { Some(READ_ONLY) };
         crate::shell::in_rect(ui, inner, "ecad.book.footer", |ui| {
-            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+            ui.spacing_mut().item_spacing = egui::Vec2::splat(ecad_widgets::tokens::space::S);
             if self.picked.is_empty() {
                 ui.horizontal(|ui| {
                     let new_page = ecad_widgets::prim::Button::new(NEW_PAGE).small();

@@ -113,7 +113,7 @@ impl App {
                             return;
                         }
                         // The tool's icon and name, a divider, then what the click will do.
-                        let (ir, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                        let (ir, _) = ui.allocate_exact_size(egui::Vec2::splat(ecad_widgets::tokens::size::ICON), egui::Sense::hover());
                         ecad_widgets::icons::paint(ui.painter(), ir, icon, ecad_widgets::color(s.accent_text));
                         ui.label(
                             egui::RichText::new(&title)

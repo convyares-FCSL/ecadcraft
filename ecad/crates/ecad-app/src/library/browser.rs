@@ -18,6 +18,22 @@ use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, pos2, vec2}
 
 use crate::shell::bar;
 
+/// A point mark's ring stroke, px, and where its label sits.
+const PIN_PX: f32 = 1.25;
+const PIN_LABEL: egui::Vec2 = egui::vec2(5.0, -5.0);
+/// A chip's height in the filter row and the scope pill.
+const CHIP_H: f32 = 22.0;
+/// The gap between chip groups.
+const GAP_H: f32 = 18.0;
+/// A symbol tile: its picture's height, and its name's inset and height.
+const TILE_PICTURE_H: f32 = 84.0;
+const TILE_TEXT_INSET: f32 = 10.0;
+const TILE_TEXT_H: f32 = 36.0;
+/// The preview's height in the details.
+const PREVIEW_H: f32 = 170.0;
+/// A swatch row's width.
+const SWATCH_W: f32 = 100.0;
+
 /// Element names.
 pub(crate) const BROWSER: &str = "library.browser";
 pub const NEW: &str = "library.browser.new";
@@ -330,19 +346,13 @@ pub(crate) fn paint_symbol(p: &egui::Painter, rect: Rect, d: &Definition, ink: C
     }
     if let Some((ring, slot)) = marks {
         for t in &d.connection_points {
-            p.circle_stroke(at(t.at), 3.5, Stroke::new(1.25, ring));
-            p.text(
-                at(t.at) + vec2(5.0, -5.0),
-                Align2::LEFT_BOTTOM,
-                &t.key,
-                ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::MICRO.size),
-                ring,
-            );
+            p.circle_stroke(at(t.at), 3.5, Stroke::new(PIN_PX, ring));
+            p.text(at(t.at) + PIN_LABEL, Align2::LEFT_BOTTOM, &t.key, ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::MICRO.size), ring);
         }
         for sl in &d.texts {
             p.circle_filled(at(sl.at), 2.0, slot);
             p.text(
-                at(sl.at) + vec2(4.0, 0.0),
+                at(sl.at) + vec2(ecad_widgets::tokens::space::XS, 0.0),
                 Align2::LEFT_CENTER,
                 crate::library::draft::slot_label(&sl.text.word()),
                 ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::MICRO.size),
@@ -357,7 +367,7 @@ fn chip(ui: &mut egui::Ui, text: &str, on: bool, enabled: bool, reason: &str) ->
     let s = ecad_widgets::SHELL;
     let font = bar::font(ui, ui_type::SMALL);
     let w = bar::text_width(ui, text, ui_type::SMALL) + 2.0 * space::S;
-    let (r, resp) = ui.allocate_exact_size(vec2(w, 22.0), if enabled { Sense::click() } else { Sense::hover() });
+    let (r, resp) = ui.allocate_exact_size(vec2(w, CHIP_H), if enabled { Sense::click() } else { Sense::hover() });
     let fill = if on {
         Some(s.accent_soft)
     } else if resp.hovered() && enabled {
@@ -390,8 +400,8 @@ fn filter_label(ui: &mut egui::Ui, text: &str) {
 }
 
 fn divider(ui: &mut egui::Ui) {
-    let (r, _) = ui.allocate_exact_size(vec2(space::M, 18.0), Sense::hover());
-    ui.painter().vline(r.center().x, r.y_range(), Stroke::new(1.0, c32(ecad_widgets::SHELL.line)));
+    let (r, _) = ui.allocate_exact_size(vec2(space::M, GAP_H), Sense::hover());
+    ui.painter().vline(r.center().x, r.y_range(), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(ecad_widgets::SHELL.line)));
 }
 
 /// The Library's tabs, one pill (also the title block editor's toolbar).
@@ -404,11 +414,11 @@ pub fn tabs(ui: &mut egui::Ui, b: &mut Browser, list: &Listing) {
         })
         .collect();
     let widths: Vec<f32> = labels.iter().map(|l| bar::text_width(ui, l, ui_type::BODY) + 2.0 * space::M).collect();
-    let (pill, _) = ui.allocate_exact_size(vec2(widths.iter().sum::<f32>() + 2.0 * space::XS, 28.0), Sense::hover());
+    let (pill, _) = ui.allocate_exact_size(vec2(widths.iter().sum::<f32>() + 2.0 * space::XS, ecad_widgets::tokens::size::CONTROL), Sense::hover());
     bar::pill(ui, pill);
     let mut x = pill.left() + space::XS;
     for ((tab, label), w) in LibraryTab::ALL.iter().zip(&labels).zip(&widths) {
-        let r = Rect::from_min_size(pos2(x, pill.top() + 3.0), vec2(*w, 22.0));
+        let r = Rect::from_min_size(pos2(x, pill.top() + 3.0), vec2(*w, CHIP_H));
         let on = b.tab == *tab;
         let resp = bar::text_button(ui, r, label, &tab.name(), on, false);
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, tab.name()));
@@ -515,7 +525,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
     let tree_top = Rect::from_min_max(tree.min, pos2(tree.right(), tree.bottom() - sources_h));
     ui.scope_builder(egui::UiBuilder::new().max_rect(tree_top.shrink2(vec2(0.0, space::S))), |ui| {
         let row = |ui: &mut egui::Ui, b: &mut Browser, c: Category, label: &str, n: usize| {
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ecad_widgets::tokens::size::ROW_LIST), Sense::click());
             let on = b.category == c;
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("library.category.{}", label.to_lowercase())));
             if on {
@@ -636,7 +646,10 @@ fn tile(ui: &mut egui::Ui, b: &mut Browser, e: &Entry, sheet: &ecad_model::palet
         ),
         egui::StrokeKind::Inside,
     );
-    let pic = Rect::from_min_size(r.min + vec2(8.0, 8.0), vec2(r.width() - 16.0, 84.0));
+    let pic = Rect::from_min_size(
+        r.min + egui::Vec2::splat(ecad_widgets::tokens::space::M),
+        vec2(r.width() - 2.0 * ecad_widgets::tokens::space::M, TILE_PICTURE_H),
+    );
     p.rect_filled(pic, 3.0, c32(sheet.sheet));
     if let Some(d) = &e.def {
         let marks = resp.hovered().then(|| (c32(sheet.connection_point), c32(sheet.placement_preview)));
@@ -644,7 +657,7 @@ fn tile(ui: &mut egui::Ui, b: &mut Browser, e: &Entry, sheet: &ecad_model::palet
     }
     let name = p.layout(e.name.clone(), ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::BODY.size), c32(s.text), r.width() - 20.0);
     let name_h = name.size().y.min(36.0);
-    p.with_clip_rect(Rect::from_min_size(pos2(r.left() + 10.0, pic.bottom() + 6.0), vec2(r.width() - 20.0, 36.0))).galley(
+    p.with_clip_rect(Rect::from_min_size(pos2(r.left() + 10.0, pic.bottom() + 6.0), vec2(r.width() - 2.0 * TILE_TEXT_INSET, TILE_TEXT_H))).galley(
         pos2(r.left() + 10.0, pic.bottom() + 6.0),
         name,
         c32(s.text),
@@ -706,7 +719,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
         return acts;
     };
     if let Some(d) = &e.def {
-        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 170.0), Sense::hover());
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), PREVIEW_H), Sense::hover());
         let sheet = crate::canvas::Sheet::Paper.tokens();
         ui.painter().rect_filled(r, 4.0, c32(sheet.sheet));
         paint_symbol(ui.painter(), r.shrink(24.0), d, c32(sheet.ink), Some((c32(sheet.connection_point), c32(sheet.placement_preview))));
@@ -736,7 +749,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
     };
     let kv = |ui: &mut egui::Ui, k: &str, v: &str| {
         ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(100.0, 22.0), Sense::hover());
+            let (r, _) = ui.allocate_exact_size(vec2(SWATCH_W, CHIP_H), Sense::hover());
             ui.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, k, bar::font(ui, ui_type::SMALL), c32(s.text_2));
             ui.label(egui::RichText::new(v).color(c32(s.text)));
         });

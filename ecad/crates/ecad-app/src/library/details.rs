@@ -11,6 +11,14 @@ use eframe::egui::{self, Color32, RichText};
 use crate::library::builder::{Builder, Tool};
 use crate::library::draft::{self, Missing, Picked, Source};
 
+/// The check mark: a tick's points (from the box's left centre, bottom centre and right top) and stroke, px.
+const TICK: [egui::Vec2; 3] = [egui::vec2(1.0, 0.0), egui::vec2(-1.0, -2.0), egui::vec2(-1.0, 2.0)];
+const TICK_PX: f32 = 1.6;
+/// The warning mark: its triangle's points (from the box's top centre and bottom corners), bar and stroke, px.
+const TRIANGLE: [egui::Vec2; 3] = [egui::vec2(0.0, 1.0), egui::vec2(0.5, -1.0), egui::vec2(-0.5, -1.0)];
+const WARNING_BAR: [egui::Vec2; 2] = [egui::vec2(0.0, -1.5), egui::vec2(0.0, 1.5)];
+const WARNING_PX: f32 = 1.3;
+
 /// The width of a point's label entry.
 const LABEL_WIDTH: f32 = 120.0;
 
@@ -71,7 +79,7 @@ fn c32(c: ecad_model::palette::Color) -> Color32 {
 fn section(ui: &mut egui::Ui, title: &str) {
     let s = ecad_widgets::SHELL;
     ui.add_space(space::M);
-    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
+    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ecad_widgets::tokens::line::HAIRLINE_PX), egui::Sense::hover());
     ui.painter().hline(r.x_range(), r.center().y, egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)));
     ui.add_space(space::S);
     ui.label(RichText::new(title).strong().color(c32(s.text)));
@@ -102,18 +110,17 @@ fn need(ui: &mut egui::Ui, done: bool, text: &str, pill: &str, item: &str, butto
     let mut clicked = false;
     let r = ui.horizontal(|ui| {
         // A tick or a warning triangle, drawn (the UI font has no tick).
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(ecad_widgets::tokens::space::L), egui::Sense::hover());
         let p = ui.painter();
         if done {
-            let st = egui::Stroke::new(1.6, c32(s.ok));
-            p.line_segment([rect.left_center() + egui::vec2(1.0, 0.0), rect.center_bottom() + egui::vec2(-1.0, -2.0)], st);
-            p.line_segment([rect.center_bottom() + egui::vec2(-1.0, -2.0), rect.right_top() + egui::vec2(-1.0, 2.0)], st);
+            let st = egui::Stroke::new(TICK_PX, c32(s.ok));
+            p.line_segment([rect.left_center() + TICK[0], rect.center_bottom() + TICK[1]], st);
+            p.line_segment([rect.center_bottom() + TICK[1], rect.right_top() + TICK[2]], st);
         } else {
-            let st = egui::Stroke::new(1.3, c32(s.warning));
-            let (t, l, r) =
-                (rect.center_top() + egui::vec2(0.0, 1.0), rect.left_bottom() + egui::vec2(0.5, -1.0), rect.right_bottom() + egui::vec2(-0.5, -1.0));
+            let st = egui::Stroke::new(WARNING_PX, c32(s.warning));
+            let (t, l, r) = (rect.center_top() + TRIANGLE[0], rect.left_bottom() + TRIANGLE[1], rect.right_bottom() + TRIANGLE[2]);
             p.add(egui::Shape::closed_line(vec![t, r, l], st));
-            p.line_segment([rect.center() + egui::vec2(0.0, -1.5), rect.center() + egui::vec2(0.0, 1.5)], st);
+            p.line_segment([rect.center() + WARNING_BAR[0], rect.center() + WARNING_BAR[1]], st);
         }
         ui.label(RichText::new(text).small().color(if done { c32(s.text) } else { c32(s.warning) }));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

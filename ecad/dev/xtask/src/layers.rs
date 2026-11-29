@@ -523,6 +523,11 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
                 out.extend(
                     raw_control_places(&rel, &text).into_iter().map(|p| format!("{p} (no raw egui value controls: use ecad_widgets::control)")),
                 );
+                out.extend(
+                    literal_size_places(&rel, &text)
+                        .into_iter()
+                        .map(|p| format!("{p} (no literal sizes: an ecad-widgets token, or a named const for one drawing)")),
+                );
             }
         }
     }

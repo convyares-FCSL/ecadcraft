@@ -60,7 +60,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     x = bar::text_at(ui, x, y, &to, ui_type::BODY, ecad_widgets::color(s.text));
     bar::text_at(ui, x, y, "  ·  the changes are listed once Compare comes", ui_type::SMALL, ecad_widgets::color(s.text_3));
     let close_w = bar::text_width(ui, CLOSE, ui_type::BODY) + 2.0 * space::M;
-    let close_r = Rect::from_center_size(pos2(head.right() - space::M - close_w / 2.0, y), vec2(close_w, 28.0));
+    let close_r = Rect::from_center_size(pos2(head.right() - space::M - close_w / 2.0, y), vec2(close_w, ecad_widgets::tokens::size::CONTROL));
     let close = crate::shell::in_rect(ui, close_r, "ecad.compare.close", |ui| ui.add(Button::new(CLOSE))).clicked();
 
     // The list: its column heads, then the placeholder line.

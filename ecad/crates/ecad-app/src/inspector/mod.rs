@@ -403,7 +403,10 @@ fn rail(t: &mut App, ui: &mut egui::Ui, rect: Rect, open: bool) {
         ecad_widgets::icons::paint(ui.painter(), icon_rect, icon, if on { ecad_widgets::color(s.accent_text) } else { ink });
         let word = if tab == RightTab::Device { shows_word(t) } else { tab.label() };
         ui.painter().text(pos2(r.center().x, r.bottom() - 9.0), egui::Align2::CENTER_CENTER, word, crate::shell::bar::font(ui, label_style), ink);
-        let mark = Rect::from_center_size(pos2(r.left() + 4.0, icon_rect.center().y), vec2(8.0, 8.0));
+        let mark = Rect::from_center_size(
+            pos2(r.left() + ecad_widgets::tokens::space::XS, icon_rect.center().y),
+            egui::Vec2::splat(ecad_widgets::tokens::space::M),
+        );
         // ‹ opens towards the canvas; › while open (the strip's marks, mirrored).
         let chevron = if on { Icon::ChevronRight } else { Icon::ChevronLeft };
         ecad_widgets::icons::paint(ui.painter(), mark, chevron, ecad_widgets::color(s.text_3));
