@@ -120,7 +120,8 @@ Every refusal says what happened and that nothing changed, in words an agent can
 | Several undo steps | `Refused: UNDO takes one step per call here …` |
 | The project is busy | `Refused: the project could not be checked just now (it is busy). Nothing was changed; try again.` |
 
-Live, the window adds its own: Read only, paused by the designer, another agent is the writer, the designer is in
+Live, the window adds its own: Read only, paused by the designer, another agent is the writer (given up after a
+minute of silence, so a client that was killed cannot keep it), the designer is in
 the middle of a command (after a 5 s wait), and an agent undoing a step that is not its own.
 
 ## Every command arrives with its agent access

@@ -17,7 +17,9 @@ to set up the server, its tools and the protocol are in [../agents/mcp.md](../ag
   refused.
 
 An agent's `u` and redo take back only its own steps. One agent changes the project at a time;
-others can read.
+others can read. The role is a lease: an agent that says nothing for a minute gives it up, so a
+client that was stopped or killed cannot lock the project for others, and its next change takes the
+role again if it is still free.
 
 ## Writes on or off
 
