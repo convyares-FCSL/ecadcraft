@@ -286,6 +286,20 @@ impl Backend for Gated {
 fn response(id: Value, result: Value) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "result": result})
 }
+
+/// A failing tool result also carries its sentence in `structuredContent`, so a client that wants a
+/// field need not parse prose: `content` stays exactly as it was, because the sentence is what a
+/// person reads and what the refusal table in `docs/agents/mcp.md` promises. A success is left
+/// alone — its `content` is already JSON. Nothing is added twice.
+fn with_structured_error(result: &mut Value) {
+    if result.get("isError").and_then(Value::as_bool) != Some(true) || result.get("structuredContent").is_some() {
+        return;
+    }
+    let text = result.pointer("/content/0/text").and_then(Value::as_str).unwrap_or_default().to_string();
+    if let Some(o) = result.as_object_mut() {
+        o.insert("structuredContent".into(), json!({ "error": text }));
+    }
+}
 fn error(id: Value, code: i64, message: impl Into<String>) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message.into()}})
 }
@@ -589,12 +603,20 @@ impl EcadMcp {
                     let args = params.get("arguments").cloned().unwrap_or(Value::Null);
                     let r = self.state_mut().and_then(|mut s| s.tool(name, &args));
                     return Some(match r {
-                        Ok(v) => response(id, v),
+                        Ok(mut v) => {
+                            with_structured_error(&mut v);
+                            response(id, v)
+                        }
                         Err(m) => error(id, INVALID_PARAMS, m),
                     });
                 }
                 if CADCRAFT_TOOLS.contains(&name) {
-                    return self.inner.handle(msg);
+                    // CADCraft's tools answer their own results: give a failure the same field.
+                    let mut r = self.inner.handle(msg);
+                    if let Some(res) = r.as_mut().and_then(|m| m.get_mut("result")) {
+                        with_structured_error(res);
+                    }
+                    return r;
                 }
                 Some(error(id, INVALID_PARAMS, not_offered(name)))
             }
