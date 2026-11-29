@@ -167,7 +167,6 @@ pub(crate) fn new_app() -> App {
 /// The app as it starts (UI rev 3, board 1.01: both sides closed).
 pub(crate) fn rev3_app() -> App {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::new(None).unwrap();
     t.hover.delay = 0.0;
     t
@@ -709,7 +708,6 @@ fn a_read_only_project_lists_and_switches_but_writes_nothing() {
     let mut first = new_app();
     assert!(first.submit_command(r#"newpage {"title":"Field"}"#).is_none());
     first.save_as(&path).unwrap();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut second = App::with_file(None, &path).unwrap();
     second.dismiss_notice();
     open_panels(&mut second);

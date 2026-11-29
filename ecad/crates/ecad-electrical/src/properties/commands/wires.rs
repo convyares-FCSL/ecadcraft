@@ -88,11 +88,10 @@ pub(crate) fn cable_value(doc: &Document, o: ObjectRef, key: &str, value: Option
         };
         return Ok(Op::modify_cable(k, cab, after));
     }
-    let stored =
-        if key == crate::terminal_strips::CORES_KEY { crate::terminal_strips::cores::cores_value(value)? } else { value.map(str::to_string) };
+    let stored = if key == crate::cables::cores::CORES_KEY { crate::cables::cores::cores_value(value)? } else { value.map(str::to_string) };
     // The description is a field; any other key is a property.
     after.set_value(key, stored.as_deref()).map_err(|e| CmdError::refused(e.to_string()))?;
-    if key == crate::terminal_strips::CORES_KEY || key == crate::cables::CableField::Type.key() {
+    if key == crate::cables::cores::CORES_KEY || key == crate::cables::CableField::Type.key() {
         crate::styles::cable::sync_offered_cores(doc, cab, &mut after);
     }
     Ok(Op::modify_cable(k, cab, after))

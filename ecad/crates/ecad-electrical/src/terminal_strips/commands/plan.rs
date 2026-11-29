@@ -1,16 +1,15 @@
 //! The terminal plan as `stripplan` and `cablecores` answer it: each strip with its rows (terminal blocks and,
 //! with accessories, gap rows), its types and jumper bars, and a cable's cores. Built from the report models
-//! ([`crate::terminal_strips::strip_model`], [`crate::terminal_strips::cores`]); nothing here records anything.
+//! ([`crate::terminal_strips::strip_model`], [`crate::cables::cores`]); nothing here records anything.
 
 use std::collections::BTreeMap;
 
-use ecad_model::{CableId, ConnectionPointId, DeviceId, WireId};
+use ecad_model::{ConnectionPointId, DeviceId, WireId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::commands::run::Reply;
 use crate::terminal_strips::accessories::{Acc, JumperBarInfo};
-use crate::terminal_strips::cores::OfferSource;
 use crate::terminal_strips::strip_model::{BlockRow, PlanItem, SideCell, StripData};
 
 // ---------------------------------------------------------------- stripplan
@@ -361,7 +360,7 @@ pub(crate) fn strip_plan(s: &StripData, style: ecad_model::ReferenceStyle, first
                 state: RowState::Accessory,
                 accessory: *acc,
                 gap: (*gap).to_string(),
-                part_number: s.acc.gap_part(*acc, crate::reports::gap_pe(s, gap)).cloned(),
+                part_number: s.acc.gap_part(*acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned(),
                 maker: s.acc.makers.get(acc.key()).cloned(),
             }),
             PlanItem::Block(i, r) => {
@@ -393,66 +392,4 @@ pub(crate) fn strip_plan(s: &StripData, style: ecad_model::ReferenceStyle, first
         accessories: accessories.then(|| Acc::ALL.iter().map(|a| (*a, s.acc.count(*a))).collect()),
         jumper_bars: accessories.then(|| s.acc.jumper_bars.iter().map(jumper_bar).collect()),
     }
-}
-
-// ---------------------------------------------------------------- cablecores
-
-/// `cablecores`' answer: a cable's offered cores, used, spare and over.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct CablecoresReply {
-    /// The cable.
-    pub cable: CableId,
-    /// Its tag.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tag: Option<String>,
-    /// The cores offered, as written (`4G`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub offer: Option<String>,
-    /// Where the offer comes from.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<OfferSource>,
-    /// How many cores are used.
-    pub used: usize,
-    /// The offered cores not used, when there is an offer.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub spare: Option<Vec<String>>,
-    /// The cores: the offer's, in order, or every member's when there is no offer.
-    pub cores: Vec<CoreRow>,
-    /// Members beyond the offer.
-    pub over: Vec<CoreRow>,
-}
-impl Reply for CablecoresReply {}
-
-/// Whether a core is used.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum CoreState {
-    /// A wire runs on it.
-    Used,
-    /// Offered, with no wire.
-    Spare,
-    /// A wire beyond the offer.
-    Over,
-}
-
-/// One core of a cable: a chain of members through continuations, From to To.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct CoreRow {
-    /// Its label.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-    /// Used, spare or over.
-    pub state: CoreState,
-    /// The wire on it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conductor: Option<WireId>,
-    /// That wire's number.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wire: Option<String>,
-    /// Where the chain starts.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub from: Option<String>,
-    /// Where it ends.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to: Option<String>,
 }

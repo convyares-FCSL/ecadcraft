@@ -13,7 +13,6 @@ use serde_json::json;
 
 fn new_app() -> App {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::new(None).unwrap();
     crate::pages::project_panel::open_panels(&mut t);
     t
@@ -219,7 +218,6 @@ fn a_read_only_project_is_treated_as_the_typed_command_treats_it() {
     let mut first = new_app();
     first.save_as(&path).unwrap();
     // A second window: the same file opens read-only.
-    ecad_engine::cables::views::isolate_for_tests();
     let mut second = App::with_file(None, &path).unwrap();
     assert!(second.status().unwrap().file.read_only.is_some());
     second.tool("ecad.inspect").unwrap();

@@ -219,7 +219,6 @@ struct Opened {
 
 fn open_small(tag: &str) -> Opened {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let g = generate(tier("small").unwrap(), Variant::Lean).unwrap();
     let dir = std::env::temp_dir().join(format!("ecad-014-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

@@ -166,13 +166,10 @@ fn given<'a>(params: &'a Value, key: &str) -> Option<&'a str> {
 
 /// What the file at `path` gives as `what` declares, or why it could not be read.
 fn read_file(path: &str, what: Reads) -> Result<Got, Unread> {
-    use std::io::Read as _;
     match what {
         Reads::Bytes(max) => {
-            let mut buf = Vec::new();
-            let f = std::fs::File::open(path).map_err(|e| Unread(e.to_string()))?;
-            f.take(u64::try_from(max).unwrap_or(u64::MAX).saturating_add(1)).read_to_end(&mut buf).map_err(|e| Unread(e.to_string()))?;
-            Ok(Got::Bytes(buf))
+            let n = u64::try_from(max).unwrap_or(u64::MAX).saturating_add(1);
+            ecad_store::disk::read_up_to(std::path::Path::new(path), n).map(Got::Bytes).map_err(|e| Unread(e.to_string()))
         }
         Reads::Standard => crate::file::read_standard(path).map(|s| Got::Standard(Box::new(s))).map_err(|e| Unread(e.to_string())),
     }

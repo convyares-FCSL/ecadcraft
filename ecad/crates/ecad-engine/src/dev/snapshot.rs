@@ -210,9 +210,9 @@ pub fn snapshot(name: &str, ledger: &Ledger, at: Option<u64>, events: &EventLog,
 pub fn write_snapshot_file(snap: &Value, dir: &std::path::Path, why: &str, count: u32, stamp: u64) -> std::io::Result<std::path::PathBuf> {
     let head = snap.get("seq").and_then(Value::as_u64).unwrap_or(0);
     let path = dir.join(format!("ecad-desktop-{stamp}-{count:02}-seq{head:03}-{why}.json"));
-    std::fs::create_dir_all(dir)?;
+    ecad_store::disk::create_dir_all(dir)?;
     let bytes = serde_json::to_vec_pretty(snap).map_err(std::io::Error::other)?;
-    std::fs::write(&path, bytes)?;
+    ecad_store::disk::write(&path, &bytes)?;
     Ok(path)
 }
 

@@ -123,7 +123,7 @@ pub(crate) const MAX_GLAND_CHARS: usize = 16;
 pub const SHIELDS: [&str; 4] = ["none", "overall", "pairs", "overall+pairs"];
 
 fn is_offer(s: &str) -> bool {
-    crate::terminal_strips::cores::parse_cores(s).is_ok()
+    crate::cables::cores::parse_cores(s).is_ok()
 }
 
 fn is_shield(s: &str) -> bool {
@@ -189,25 +189,25 @@ pub fn type_text(doc: &Document, id: &StyleRef, key: &str) -> Option<String> {
 
 /// Cable `k`'s core offer and where it comes from: its own `cores`,
 /// else its cable type's `cores`, else its `type` notation; `None` when unknown.
-pub fn offer(doc: &Document, k: CableId) -> Option<(Vec<String>, crate::terminal_strips::cores::OfferSource, String)> {
+pub fn offer(doc: &Document, k: CableId) -> Option<(Vec<String>, crate::cables::cores::OfferSource, String)> {
     offer_of(doc, doc.cables().get(&k)?)
 }
 
 /// [`offer`] for cable `cab` (one about to be written).
-pub fn offer_of(doc: &Document, cab: &ecad_model::Cable) -> Option<(Vec<String>, crate::terminal_strips::cores::OfferSource, String)> {
+pub fn offer_of(doc: &Document, cab: &ecad_model::Cable) -> Option<(Vec<String>, crate::cables::cores::OfferSource, String)> {
     let props = &cab.properties;
-    if let Some(v) = props.get(crate::terminal_strips::CORES_KEY).map(|v| v.trim()).filter(|v| !v.is_empty())
-        && let Ok(c) = crate::terminal_strips::cores::parse_cores(v)
+    if let Some(v) = props.get(crate::cables::cores::CORES_KEY).map(|v| v.trim()).filter(|v| !v.is_empty())
+        && let Ok(c) = crate::cables::cores::parse_cores(v)
     {
-        return Some((c, crate::terminal_strips::cores::OfferSource::Cores, v.to_string()));
+        return Some((c, crate::cables::cores::OfferSource::Cores, v.to_string()));
     }
     let ty = cab.cable_type.as_ref().filter(|id| ecad_model::registry::styles::exists(doc, &crate::styles::cable::CATALOGUE, id));
     if let Some(v) = ty.as_ref().and_then(|id| type_text(doc, id, TYPE_CORES))
-        && let Ok(c) = crate::terminal_strips::cores::parse_cores(&v)
+        && let Ok(c) = crate::cables::cores::parse_cores(&v)
     {
-        return Some((c, crate::terminal_strips::cores::OfferSource::Cores, v));
+        return Some((c, crate::cables::cores::OfferSource::Cores, v));
     }
-    crate::terminal_strips::cores::cable_offer(props)
+    crate::cables::cores::cable_offer(props)
 }
 
 /// Store the cores `after`'s offer names (a write rule): every offered core no
@@ -397,7 +397,7 @@ pub fn size(doc: &Document, k: CableId) -> Option<String> {
         .and_then(|id| ecad_model::registry::styles::field_of(doc, &crate::styles::cable::CATALOGUE, &id, "size", None))
         .and_then(|r| crate::devices::ratings::parse::cross_section(&r.text()));
     from_type
-        .or_else(|| doc.cables().get(&k).and_then(|x| x.properties.get("type")).and_then(|t| crate::terminal_strips::cores::notation_size(t)))
+        .or_else(|| doc.cables().get(&k).and_then(|x| x.properties.get("type")).and_then(|t| crate::cables::cores::notation_size(t)))
         .map(crate::devices::ratings::dataset::fmt_num)
 }
 
@@ -478,7 +478,7 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
         ("maker", Some(v)) => t.maker = Some(text_of(key, v)?),
         ("description", Some(v)) => t.description = Some(text_of(key, v)?),
         (TYPE_CORES, Some(v)) => {
-            crate::terminal_strips::cores::parse_cores(v)?;
+            crate::cables::cores::parse_cores(v)?;
             t.cores = Some(text_of(key, v)?);
         }
         (TYPE_SHIELD, Some(v)) => t.shield = Some(Word::parse(v).ok_or_else(|| bad(&SHIELDS.join(", ")))?),

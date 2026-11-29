@@ -193,7 +193,7 @@ impl DiskProject {
 
     fn open_as(path: &Path, seed: u64, writer: &str, reading: bool) -> Result<OpenedDisk, DiskError> {
         let open_err = |e: OpenFailure| DiskError::Open { path: show(path), error: e };
-        if !path.is_file() {
+        if !ecad_store::disk::is_file(path) {
             return Err(open_err(OpenFailure::NoFile));
         }
         let attempt = if reading { Ok(LockAttempt::HeldByOther { holder: None }) } else { WriterLock::try_acquire(path, &holder_record(writer)) };

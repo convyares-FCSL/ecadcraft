@@ -18,7 +18,6 @@ use crate::window::bridge::{H, conductors, live_app, person_wire, server, wire};
 /// An app with no bridge, 1920 × 1080, its banner set by hand.
 fn plain() -> H {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let t = App::new(None).unwrap();
     let mut h = Harness::builder().with_size(eframe::egui::vec2(1920.0, 1080.0)).build_ui_state(
         |ui, t: &mut App| {
@@ -220,7 +219,6 @@ fn screenshots_of_the_banner_history_and_outline() {
     let Some(out) = crate::window::common::shots() else { return };
     let deltas: crate::window::common::Deltas = std::sync::Arc::default();
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::new(None).unwrap();
     let port = crate::common::free_port();
     t.agent.control_flag(port);

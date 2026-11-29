@@ -141,8 +141,7 @@ impl ProjectBuilder {
     /// Run the steps. Panics, naming the step and the command's message, when a command refuses.
     pub fn build(self) -> Built {
         crate::install();
-        // Never the developer's own cable-views.json.
-        crate::cables::views::isolate_for_tests();
+        // A test project remembers no cable views: `Project::create` gives it no settings folder.
         let mut s = Session::empty();
         let project = Project::create(&mut s, "Demo", self.seed).expect("create the project");
         let doc = read_doc(&project, &mut s);

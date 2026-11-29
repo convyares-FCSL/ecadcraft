@@ -873,8 +873,8 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         assert_eq!(string_error_counts(text), (2, 1));
     }
 
-    /// Direct OS access in Core and the app is found where a name starts, outside comments and the
-    /// test module; the app may read the monotonic clock.
+    /// Direct OS access in Core and the app, and disk access in the engine, is found where a name
+    /// starts, outside comments and the test module; the app may read the monotonic clock.
     #[test]
     fn os_access_is_found_outside_comments_and_tests() {
         let rows: &[(&str, usize)] = &[
@@ -887,6 +887,10 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             ("let t = Instant::now();", 1),
             ("let t = chrono::Utc::now();", 1),
             ("let r = prefs::get();", 0),
+            ("if path.is_file() {", 1),
+            ("if !dir.exists() {", 1),
+            ("let m = path.metadata()?;", 1),
+            ("if ecad_store::disk::exists(dir) {", 0),
             ("// std::fs::read in a comment", 0),
             ("let a = 1;\n#[cfg(test)]\nmod tests {\n    fn t() { std::fs::read(\"x\"); }\n}", 0),
         ];
@@ -902,6 +906,16 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         ];
         for (text, n) in app {
             assert_eq!(os_places(Class::App, "crates/ecad-app/src/x.rs", text).len(), *n, "{text}");
+        }
+        let engine: &[(&str, usize)] = &[
+            ("let b = std::fs::read(p)?;", 1),
+            ("if folder.exists() {", 1),
+            ("let v = std::env::var_os(\"HOME\");", 0),
+            ("let t = std::time::SystemTime::now();", 0),
+            ("let b = ecad_store::disk::read(p)?;", 0),
+        ];
+        for (text, n) in engine {
+            assert_eq!(os_places(Class::Engine, "crates/ecad-engine/src/x.rs", text).len(), *n, "{text}");
         }
     }
 

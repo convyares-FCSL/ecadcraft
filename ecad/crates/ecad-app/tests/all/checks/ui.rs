@@ -39,7 +39,6 @@ pub(crate) fn demo_file(dir: &std::path::Path) -> String {
     let path = dir.join("demo.ecad").to_string_lossy().into_owned();
     let _ = std::fs::remove_file(&path);
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = ecad_app::shell::app::App::new(None).unwrap();
     let p = t.project().unwrap().clone();
     p.configure(&mut t.cad.session, |p| p.caller.author = ecad_model::Author::Agent("ecad-demo".into())).unwrap();

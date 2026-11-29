@@ -1,11 +1,20 @@
 //! A cable's cores: the core offer, its notation (`7G1.5`), and the used, spare and
 //! over count of its members.
+//!
+//! A cable's **core offer** is its `cores` property, else read from its `type` (`7G1.5` → `7G`).
+//! Members are matched to it by label first, then in member order: **used**, **spare** and
+//! **over**.
 
 use std::collections::BTreeSet;
 
 use ecad_model::{CableId, Core, Document};
 
-use super::*;
+/// The cable property that offers cores.
+pub(crate) const CORES_KEY: &str = "cores";
+/// Most cores a cable offers.
+pub const MAX_CORES: usize = 100;
+/// The green-yellow core of an IEC `G` cable.
+pub const GNYE: &str = "GNYE";
 use crate::CmdError;
 
 fn cores_refusal(text: &str) -> CmdError {

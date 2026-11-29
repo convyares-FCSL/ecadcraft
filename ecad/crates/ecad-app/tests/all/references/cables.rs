@@ -13,7 +13,6 @@ use egui_kittest::kittest::Queryable;
 
 fn new_app() -> App {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::new(None).unwrap();
     crate::pages::project_panel::open_panels(&mut t);
     t

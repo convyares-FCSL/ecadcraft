@@ -1,6 +1,7 @@
 //! The report tables: the BOM, the wire and cable lists, the terminal block plan and the core table.
 
 use super::*;
+use crate::terminal_strips::checks::gap_pe;
 use ecad_model::Word;
 
 impl ReportModels {
@@ -278,10 +279,10 @@ impl ReportModels {
         self.core_rows(k).0
     }
 
-    /// [`ReportModels::core_table`] with each row's [`CoreState`](crate::terminal_strips::cores::CoreState),
+    /// [`ReportModels::core_table`] with each row's [`CoreState`](crate::cables::cores::CoreState),
     /// in row order.
-    pub fn core_rows(&self, k: CableId) -> (Table, Vec<crate::terminal_strips::cores::CoreState>) {
-        use crate::terminal_strips::cores::CoreState;
+    pub fn core_rows(&self, k: CableId) -> (Table, Vec<crate::cables::cores::CoreState>) {
+        use crate::cables::cores::CoreState;
         let mut t = Table { headers: CoreColumn::headers(), rows: Vec::new() };
         let mut states = Vec::new();
         let Some(r) = self.cables.get(&k) else { return (t, states) };

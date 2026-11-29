@@ -69,11 +69,11 @@ pub const UNREADABLE: &str = "Refused: the project could not be checked just now
 pub fn inline_screenshot(v: serde_json::Value) -> serde_json::Value {
     use serde_json::{Value, json};
     let Some(path) = v.pointer("/result/path").and_then(Value::as_str).map(str::to_string) else { return v };
-    let bytes = match std::fs::read(&path) {
+    let bytes = match ecad_store::disk::read(std::path::Path::new(&path)) {
         Ok(b) => b,
         Err(e) => return json!({"ok": false, "error": format!("the screenshot could not be read back: {e}")}),
     };
-    let _ = std::fs::remove_file(&path);
+    let _ = ecad_store::disk::remove_file(std::path::Path::new(&path));
     let w = v.pointer("/result/width").cloned().unwrap_or(Value::Null);
     let h = v.pointer("/result/height").cloned().unwrap_or(Value::Null);
     json!({"ok": true, "result": {"pngBase64": crate::export::printbook::base64(&bytes), "width": w, "height": h, "bytes": bytes.len()}})

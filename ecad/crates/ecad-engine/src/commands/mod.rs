@@ -111,7 +111,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::terminal_strips::commands::place_blocks::TerminalBlocks>()
         .interactive(crate::terminal_strips::interact::terminal_blocks::terminal_blocks),
     Entry::of::<ecad_electrical::terminal_strips::commands::reads::Stripplan>(),
-    Entry::of::<ecad_electrical::terminal_strips::commands::reads::Cablecores>(),
+    Entry::of::<ecad_electrical::cables::commands::cores::Cablecores>(),
     Entry::of::<ecad_electrical::plc::commands::racks::Plcslot>(),
     Entry::of::<ecad_electrical::plc::commands::racks::Plcracks>(),
     Entry::of::<ecad_electrical::plc::commands::racks::Plccardtype>(),
@@ -178,16 +178,16 @@ fn base_specs() -> Vec<CommandSpec> {
             .interactive(crate::properties::forms::wire::wire)
             .noundo(),
         CommandSpec::new("cableslash", "Cable Slash", crate::commands::input::typed::<crate::cables::commands::Cableslash>)
-            .interactive(crate::properties::forms::cable_slash::cableslash)
+            .interactive(crate::cables::interact::slash::cableslash)
             .noundo(),
         CommandSpec::new("cableview", "Cable View", crate::commands::input::typed::<crate::cables::commands::Cableview>)
-            .interactive(crate::properties::forms::cable_view::cableview)
+            .interactive(crate::cables::interact::view::cableview)
             .noundo(),
         CommandSpec::new("cablecore", "Core Label", crate::commands::input::typed::<crate::cables::commands::Cablecore>)
-            .interactive(crate::properties::forms::cable_core::cablecore)
+            .interactive(crate::cables::interact::core::cablecore)
             .noundo(),
         CommandSpec::new("cablefan", "Cable Join", crate::commands::input::typed::<crate::cables::commands::Cablefan>)
-            .interactive(crate::properties::forms::cable_fan::cablefan)
+            .interactive(crate::cables::interact::fan::cablefan)
             .noundo(),
         CommandSpec::new("cablegoto", "Go to Reference", crate::commands::input::typed::<crate::references::commands::cables::Cablegoto>)
             .interactive(crate::references::interact::cables::cablegoto)

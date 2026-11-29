@@ -397,7 +397,11 @@ fn child_app_reopen() {
     };
     let settings = PathBuf::from(std::env::var_os("ECAD_SETTINGS_DIR").unwrap());
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
+    // As ecad-desktop does: the host gives the app this user's settings folder.
+    ecad_app::shell::host::install(ecad_app::shell::host::Host {
+        settings: views::Settings::for_user(|k| std::env::var_os(k)),
+        ..ecad_app::shell::host::Host::default()
+    });
     let mut t = App::new(None).unwrap();
     t.hover.delay = 0.0;
     let mut h = build(t, None);
@@ -421,8 +425,7 @@ fn child_app_reopen() {
     let (fan_id, trad_id) = (ids[0].clone(), ids[1].clone());
     assert_eq!(h.state_mut().status().unwrap().unsaved, 0, "a switch is not an unsaved change");
     drop(h);
-    // Reopen through the app (reads ECAD_SETTINGS_DIR).
-    ecad_engine::cables::views::isolate_for_tests();
+    // Reopen through the app (the host's settings folder).
     let t = App::with_file(None, &path).unwrap();
     let mut h = build(t, None);
     assert!(h.state().notice().is_none_or(|n| !n.contains("could not be read")), "{:?}", h.state().notice());
@@ -433,7 +436,6 @@ fn child_app_reopen() {
     drop(h);
     // Garbage settings: all traditional, the message once, the open works.
     std::fs::write(settings.join(views::FILE_NAME), [0xde, 0xad, 0xbe, 0xef, 0x00, 0x7b]).unwrap();
-    ecad_engine::cables::views::isolate_for_tests();
     let t = App::with_file(None, &path).unwrap();
     let mut h = build(t, None);
     let log = h.state().cad.session.log.clone();
