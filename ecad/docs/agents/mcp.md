@@ -72,6 +72,11 @@ answering (closed?)…" until it is back.
 CADCraft's `command_line`, `script`, `cancel`, `new_drawing` and `open` are not offered: typed lines could reach
 file commands and several commands per call. Asking for one gives "unknown tool `…`" with the reason.
 
+`place` is one command with two replies, and each says which it is in `kind`: a starter symbol answers
+`kind: "symbol"` with its `component` (the device id a second symbol joins with `device`), a
+continuation answers `kind: "continuation"` with its `aid`. Read `kind`, not the presence of a key:
+a symbol has no `aid` and a continuation has no `component`.
+
 ## The gate
 
 `ecad_engine::agent::policy` decides what `execute` may run; `ecad_engine::agent::gate` runs it. The same code

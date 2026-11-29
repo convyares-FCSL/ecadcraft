@@ -225,6 +225,7 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> cadcraft_engine::Result
             }
         }
         let mut v = json!({
+            "kind": "symbol",
             "component": plan.component.hex(),
             "representation": plan.representation.hex(),
             "item": plan.item.hex(),
@@ -312,7 +313,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> cadcraft_engine::Re
             },
         });
         p.apply_edit(pg, "place", "Place symbol", ops)?;
-        Ok(json!({"component": c.hex(), "item": item.hex(), "definition": def_id.hex(), "connection_points": connection_points}))
+        Ok(json!({"kind": "symbol", "component": c.hex(), "item": item.hex(), "definition": def_id.hex(), "connection_points": connection_points}))
     })
 }
 

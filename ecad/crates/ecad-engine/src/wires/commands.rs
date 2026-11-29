@@ -152,7 +152,8 @@ pub(crate) fn quiet_ends(p: &Project, page: PageId) -> Vec<Pt> {
 
 /// `place {symbol: "continuation", at, rotation?, mirror?, name, caption?}`: a continuation, a
 /// drawing aid, part of `place`
-/// ([`crate::devices::commands::PlaceParams`]). Answers its `aid`.
+/// ([`crate::devices::commands::PlaceParams`]). Answers `kind: "continuation"` and its `aid`; the
+/// symbol form answers `kind: "symbol"` and its `component`.
 pub(crate) fn place_tagless(
     s: &mut Session, params: &crate::devices::commands::PlaceParams, starter: &'static Starter, at: Pt, degrees: Degrees, mirror: bool,
 ) -> cadcraft_engine::Result<Value> {
@@ -170,6 +171,7 @@ pub(crate) fn place_tagless(
             p.defaults.last_continuation = Some(n.clone());
         }
         Ok(json!({
+            "kind": "continuation",
             "aid": t.aid.hex(),
             "representation": t.representation.hex(),
             "item": t.item.hex(),
