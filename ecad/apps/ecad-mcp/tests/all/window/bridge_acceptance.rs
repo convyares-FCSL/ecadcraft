@@ -1089,6 +1089,42 @@ fn one_writer_at_a_time_the_second_reads_until_the_first_says_bye() {
     assert!(live.h.query_by_label("agent.banner").is_none());
 }
 
+#[test]
+fn a_silent_writer_loses_the_role_after_the_lease_so_a_killed_client_cannot_lock_the_project() {
+    lock();
+    let mut live = Live::new("write");
+    // The lease runs on a simulated clock: the test says how long the silence is.
+    let clock = ecad_app::agent::Clock::simulated();
+    live.h.state_mut().agent.clock = clock.clone();
+    let mut a = Agent::start(&mut live, AGENT, true);
+    a.wire(&mut live, 0.0);
+    let mut b = Agent::start(&mut live, "second", true);
+    let before = live.log();
+    let m = b.exec_refused(&mut live, "wire", json!({"points": [[0, 5], [60, 5]]}));
+    assert!(m.contains(&format!("another agent ({AGENT}) is changing this project")), "{m}");
+    // A's client was killed, so it will never say goodbye. Just short of the lease, it still holds.
+    clock.advance(ecad_app::agent::WRITER_IDLE - Duration::from_millis(1));
+    for _ in 0..3 {
+        live.pump();
+    }
+    let m = b.exec_refused(&mut live, "wire", json!({"points": [[0, 5], [60, 5]]}));
+    assert!(m.contains("another agent"), "the role is held until the lease ends: {m}");
+    assert_eq!(live.log(), before, "nothing changed while the role was held");
+    // At the lease the role is free, and the second session writes.
+    clock.advance(Duration::from_millis(1));
+    for _ in 0..3 {
+        live.pump();
+    }
+    b.wire(&mut live, 5.0);
+    assert_eq!(live.log().last().unwrap().author, Author::Agent("second".into()), "the lease released the writer");
+    // A's session is not finished by the lease: it reads, and its write is refused as a non-writer.
+    assert!(a.ok(&mut live, "ecad_project", json!({})).is_object(), "the silent session is still a session");
+    let m = a.exec_refused(&mut live, "wire", json!({"points": [[0, 9], [60, 9]]}));
+    assert!(m.contains("another agent (second) is changing this project; this session can read"), "{m}");
+    b.close(Some(&mut live));
+    a.close(Some(&mut live));
+}
+
 // ============================================================================================
 // AC 11: mode
 // ============================================================================================

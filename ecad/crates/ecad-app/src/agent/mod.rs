@@ -53,6 +53,12 @@ pub(crate) const AGENT_HOLD: Duration = Duration::from_secs(5);
 pub(crate) const MAX_AGENT_CALLS_PER_FRAME: usize = 8;
 /// A bridge session without a call for this long is finished (its writer role released).
 pub(crate) const SESSION_IDLE: Duration = Duration::from_secs(600);
+/// A session that holds the writer role and has made no call for this long loses the role without
+/// being finished. A client that is killed cannot send `ecad.bye`, and until this existed the
+/// project stayed locked until [`SESSION_IDLE`] — ten minutes for every other agent, with no way to
+/// see who held it. The session itself stays (its steps, its banner, its undo) and takes the role
+/// again on its next write if it is still free ([`Agent::take_writer`]).
+pub const WRITER_IDLE: Duration = Duration::from_secs(60);
 /// Most bridge sessions remembered at once; the oldest finished one is forgotten first.
 pub(crate) const MAX_SESSIONS: usize = 64;
 /// How long the banner shows a write after it was accepted.
@@ -397,8 +403,9 @@ impl Agent {
     }
 
     /// Sessions idle for [`SESSION_IDLE`] are finished; the oldest finished ones are forgotten.
+    /// A writer that has gone quiet loses the role after [`WRITER_IDLE`] and stays a session.
     fn expire_sessions(&mut self) {
-        let now = Instant::now();
+        let now = self.clock.now();
         let mut finished_writer = false;
         for (id, s) in &mut self.sessions {
             if !s.finished && now.duration_since(s.last_call) >= SESSION_IDLE {
@@ -407,6 +414,18 @@ impl Agent {
             }
         }
         if finished_writer {
+            self.writer = None;
+        }
+        // The writer role is a lease: a killed client says nothing, so silence gives it up before
+        // its session is finished. An unknown holder (evicted, finished) gives it up at once.
+        let stale = match self.writer.as_deref() {
+            None => false,
+            Some(w) => match self.sessions.get(w) {
+                None => true,
+                Some(s) => now.duration_since(s.last_call) >= WRITER_IDLE,
+            },
+        };
+        if stale {
             self.writer = None;
         }
         if let Some(b) = &mut self.banner
@@ -771,7 +790,7 @@ impl App {
         }
         let name = agent_name(given);
         let write = params.get("write").and_then(Value::as_bool).unwrap_or(false);
-        let now = Instant::now();
+        let now = self.agent.clock.now();
         let known = self.agent.sessions.get(&session).map(|s| (s.disconnected, s.name.clone()));
         match known {
             Some((true, _)) => return not_run(DISCONNECTED),
@@ -882,7 +901,7 @@ impl App {
         let Some(line) = params.get("line").and_then(Value::as_u64) else {
             return Err(not_run("`line` must be a whole number (the request line's counter)"));
         };
-        s.last_call = Instant::now();
+        s.last_call = self.agent.clock.now();
         s.finished = false;
         if line != s.line {
             s.line = line;
