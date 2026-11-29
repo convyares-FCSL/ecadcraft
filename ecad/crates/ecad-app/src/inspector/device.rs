@@ -118,6 +118,22 @@ fn generic(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section) {
     }
 }
 
+/// The hint beside an Identity row: a tag's state (`fixed`, else `auto`), `device` for an override
+/// showing the device's own location, `?` for an unset function or location (stored on the
+/// device or nothing; never inherited).
+fn identity_hint(row: &Row) -> &'static str {
+    if row.key == ecad_model::naming::tag::TAG_KEY {
+        return if row.tag_state == Some(ecad_model::naming::tag::TagState::Fixed) { "fixed" } else { "auto" };
+    }
+    if row.inherited {
+        return "device";
+    }
+    if row.value.is_empty() && ecad_electrical::locations::designations::Aspect::of_property(&row.key).is_some() {
+        return "?";
+    }
+    ""
+}
+
 fn find<'s>(s: &'s Section, key: &str) -> Option<&'s Row> {
     s.rows.iter().find(|r| r.key == key)
 }
@@ -148,28 +164,14 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
     let summary = if d.description.is_empty() { d.tag.clone() } else { format!("{} \u{b7} {}", d.tag, d.description) };
     let mut folded = std::mem::take(&mut insp.folded);
     w::section(ui, &mut folded, full, "identity", "Identity", &summary, false, |ui| {
-        let fixed = find(s, "tag").and_then(|r| r.tag_state) == Some(ecad_model::naming::tag::TagState::Fixed);
-        for (key, label) in [("tag", "Tag"), ("function", "Function"), ("location", "Location"), ("description", "Description")] {
-            let Some(row) = find(s, key) else { continue };
-            let hint = match key {
-                "tag" if fixed => "fixed",
-                "tag" => "auto",
-                // Stored on the device or nothing; never inherited.
-                "location" | "function" if row.value.is_empty() => "?",
-                _ => "",
-            };
-            fields::prop(ui, sh, target, "device", row, label, hint);
-            // The overrides under Location: a connector's halves, a field
-            // device's terminals.
-            if key == "location" {
-                for o in s.rows.iter().filter(|r| ecad_model::naming::keys::in_area(&r.key, ecad_model::naming::keys::Area::Location)) {
-                    fields::prop(ui, sh, target, "device", o, &o.label, if o.inherited { "device" } else { "" });
-                }
+        // The rows in electrical's order: tag, function, location with its overrides (a
+        // connector's halves, a field device's terminals), description, the symbol's type.
+        for row in s.rows.iter().filter(|r| r.place == DevicePlace::Identity) {
+            if row.key == ecad_electrical::properties::REP_TYPE_KEY {
+                w::read(ui, &row.label, &row.value, "ecad.inspector.rep_type");
+            } else {
+                fields::prop(ui, sh, target, "device", row, &row.label, identity_hint(row));
             }
-        }
-        // The selected symbol's type.
-        if let Some(row) = find(s, "rep_type") {
-            w::read(ui, "Symbol type", &row.value, "ecad.inspector.rep_type");
         }
         w::row(ui, "Symbol", |ui| {
             ui.label(w::rich(ui, &d.symbol_name, ui_type::BODY, w::text()));
@@ -192,10 +194,8 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
             .response
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, crate::inspector::PARTS));
         }
-        for (key, label) in [("maker", "Maker"), ("part_number", "Part number")] {
-            if let Some(row) = find(s, key) {
-                fields::prop(ui, sh, target, "device", row, label, if parts.is_empty() { "" } else { "main part" });
-            }
+        for row in s.rows.iter().filter(|r| r.place == DevicePlace::Parts) {
+            fields::prop(ui, sh, target, "device", row, &row.label, if parts.is_empty() { "" } else { "main part" });
         }
         ui.horizontal(|ui| {
             w::button(ui, "+ Accessory", false, Some(NOT_YET));

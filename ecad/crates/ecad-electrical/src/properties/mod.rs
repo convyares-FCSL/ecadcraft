@@ -327,13 +327,22 @@ fn box_style_row(doc: &Document, registry: &ecad_model::registry::data::Registry
 /// The registry key of the project's location box style.
 const LOCATION_STYLE_KEY: &str = "location.style";
 
+/// The device properties in the order the Device tab shows them: Identity (tag, function,
+/// location with its overrides, description), then Parts (maker, part number). The same keys as
+/// [`crate::devices::PROPERTIES`], whose order the Devices list keeps.
+pub const DEVICE_TAB: [&str; 6] = ["tag", "function", "location", "description", "maker", "part_number"];
+
+/// The key of the read row giving the selected symbol's type ([`DevicePlace::Identity`]).
+pub const REP_TYPE_KEY: &str = "rep_type";
+
 pub fn device_section(
     doc: &Document, registry: &ecad_model::registry::data::Registry, plc: Option<&crate::plc::kept::Plc>, devices: &BTreeSet<DeviceId>,
     symbol: Option<ecad_model::RepresentationId>,
 ) -> Section {
     let one = devices.len() == 1;
     let mut rows = Vec::new();
-    for (key, label) in crate::devices::PROPERTIES {
+    for key in DEVICE_TAB {
+        let Some(&(key, label)) = crate::devices::PROPERTIES.iter().find(|(k, _)| *k == key) else { continue };
         // A tag is shown as drawn, with the `?` of a provisional one.
         let read = |x: &ecad_model::Device| if key == "tag" { x.tag_shown() } else { x.value(key) };
         let values: BTreeSet<Option<String>> = devices.iter().map(|c| doc.devices().get(c).and_then(read)).collect();
@@ -388,7 +397,7 @@ pub fn device_section(
             rows.push(Row { place: DevicePlace::Shown, ..Row::ro("symbol", "This symbol", this) });
             // The symbol's type, from its definition.
             let rep_type = crate::symbols::reps::rep_type(doc, r).word().to_string();
-            rows.push(Row { place: DevicePlace::Identity, ..Row::ro("rep_type", "Symbol", rep_type) });
+            rows.push(Row { place: DevicePlace::Identity, ..Row::ro(REP_TYPE_KEY, "Symbol type", rep_type) });
             let book = Book::of(doc);
             let grid = ecad_model::document::sheet::Grid::of(doc, r.page);
             let at = r
