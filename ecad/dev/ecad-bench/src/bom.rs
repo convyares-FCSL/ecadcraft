@@ -112,7 +112,7 @@ pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[Devic
         })
         .map_err(|e| e.to_string())?;
     if !same {
-        return Err("brief 047: the kept BOM differs from a rebuild".into());
+        return Err("the kept BOM differs from a rebuild".into());
     }
     Ok(out)
 }

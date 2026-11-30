@@ -7,7 +7,7 @@
 //! - `views::drawings_on_page`;
 //! - the page projection itself.
 //!
-//! It runs only when `ECAD_R3_PROJECT` names a kept `.ecad` file.
+//! It runs only when `ECAD_KEPT_PROJECT` names a kept `.ecad` file.
 
 use std::collections::BTreeSet;
 use std::time::Instant;
@@ -34,8 +34,8 @@ fn time(runs: usize, mut f: impl FnMut()) -> f64 {
 
 #[test]
 fn whole_document_work_per_commit() {
-    let Some(path) = std::env::var_os("ECAD_R3_PROJECT") else {
-        eprintln!("ECAD_R3_PROJECT not set: probe skipped");
+    let Some(path) = std::env::var_os("ECAD_KEPT_PROJECT") else {
+        eprintln!("ECAD_KEPT_PROJECT not set: probe skipped");
         return;
     };
     ecad_engine::install();

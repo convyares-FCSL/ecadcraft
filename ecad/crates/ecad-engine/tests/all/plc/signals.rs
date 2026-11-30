@@ -116,7 +116,7 @@ fn a_b_rows_carry_tag_safe_drives_and_test() {
 // ---------------------------------------------------------------- C: tags
 
 #[test]
-fn c_a_tag_is_one_transaction_and_a_duplicate_is_refused_in_words() {
+fn a_tag_is_one_transaction_and_a_duplicate_is_refused_in_words() {
     let F { mut h, a03 } = p56(5602);
     let head = h.head();
     h.run("plcchannel", json!({"card": "-A03", "channel": 9, "tag": "Spare_9"})).unwrap();
@@ -139,7 +139,7 @@ fn c_a_tag_is_one_transaction_and_a_duplicate_is_refused_in_words() {
 // ---------------------------------------------------------------- D: safe states
 
 #[test]
-fn d_safe_states_default_and_follow_setdefault() {
+fn safe_states_default_and_follow_setdefault() {
     let F { mut h, .. } = p56(5603);
     h.run("plcchannel", json!({"card": "-A03", "channel": 4, "safe": "On"})).unwrap();
     let r = rows(&mut h, "-A03");
@@ -168,7 +168,7 @@ fn d_safe_states_default_and_follow_setdefault() {
 // ---------------------------------------------------------------- E: Drives
 
 #[test]
-fn e_drives_reaches_the_end_device_through_a_connection_point() {
+fn drives_reaches_the_end_device_through_a_connection_point() {
     let F { mut h, .. } = p56(5604);
     let r = rows(&mut h, "-A03");
     let d = r[2]["drives"].as_array().unwrap();
@@ -182,7 +182,7 @@ fn e_drives_reaches_the_end_device_through_a_connection_point() {
 // ---------------------------------------------------------------- F, G: import
 
 #[test]
-fn i_export_then_import_round_trips_and_counts_untagged() {
+fn export_then_import_round_trips_and_counts_untagged() {
     let F { mut h, a03 } = p56(5608);
     h.run("plcchannel", json!({"card": "-A03", "channel": 10, "text": "Reserved, no tag"})).unwrap();
     let head = h.head();
@@ -213,7 +213,7 @@ fn i_export_then_import_round_trips_and_counts_untagged() {
 }
 
 #[test]
-fn f_g_import_an_io_list_fills_tags_and_descriptions_one_way() {
+fn import_an_io_list_fills_tags_and_descriptions_one_way() {
     let F { mut h, a03 } = p56(5605);
     let head = h.head();
     let v = import(&mut h, P56_TAGS, json!({"dry_run": true})).unwrap();
@@ -247,7 +247,7 @@ fn f_g_import_an_io_list_fills_tags_and_descriptions_one_way() {
 }
 
 #[test]
-fn j_an_import_that_would_give_two_channels_one_tag_is_refused_whole() {
+fn an_import_that_would_give_two_channels_one_tag_is_refused_whole() {
     let F { mut h, .. } = p56(5609);
     let head = h.head();
     // Two names that differ only in case, at two addresses.
@@ -263,7 +263,7 @@ fn j_an_import_that_would_give_two_channels_one_tag_is_refused_whole() {
 }
 
 #[test]
-fn j_other_files_and_a_missing_column_are_refused_in_words() {
+fn other_files_and_a_missing_column_are_refused_in_words() {
     let F { mut h, .. } = p56(5618);
     let head = h.head();
     let e = import(&mut h, "PK\u{3}\u{4}\u{14}\u{0}\u{6}\u{0}[Content_Types].xml", json!({})).unwrap_err();
@@ -299,7 +299,7 @@ fn exported_fields_never_run_as_formulas_and_read_back() {
 }
 
 #[test]
-fn m_the_first_rack_brings_the_rack_page_into_the_book() {
+fn the_first_rack_brings_the_rack_page_into_the_book() {
     let mut h = H::new(5620);
     let racks = |h: &mut H| {
         let d = h.doc();
@@ -427,7 +427,7 @@ fn the_percent_style_writes_percent_addresses() {
 // ---------------------------------------------------------------- O: hostile
 
 #[test]
-fn o_hostile_files_are_refused_skipped_or_counted_never_a_panic() {
+fn hostile_files_are_refused_skipped_or_counted_never_a_panic() {
     let F { mut h, .. } = p56(5615);
     let head = h.head();
     let mut many = String::from("name,address\n");

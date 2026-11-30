@@ -3,7 +3,7 @@
 //! MOVE, click a base point on a connection point, click the second point) and write what changed to a
 //! text file, so the same probe can be run on the branch and on its base and the two compared.
 //!
-//! Runs only when `ECAD_014_PROJECT` names a kept `.ecad` file; `ECAD_014_OUT` names the output.
+//! Runs only when `ECAD_KEPT_PROJECT` names a kept `.ecad` file; `ECAD_MOVE_PROBE_OUT` names the output.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -49,8 +49,8 @@ fn diff(text: &mut String, before: &Document, after: &Document, page: PageId) {
 
 #[test]
 fn move_components_with_wires_on_the_kept_small_project() {
-    let (Some(path), Some(out)) = (std::env::var_os("ECAD_014_PROJECT"), std::env::var_os("ECAD_014_OUT")) else {
-        eprintln!("ECAD_014_PROJECT / ECAD_014_OUT not set: probe skipped");
+    let (Some(path), Some(out)) = (std::env::var_os("ECAD_KEPT_PROJECT"), std::env::var_os("ECAD_MOVE_PROBE_OUT")) else {
+        eprintln!("ECAD_KEPT_PROJECT / ECAD_MOVE_PROBE_OUT not set: probe skipped");
         return;
     };
     ecad_engine::install();

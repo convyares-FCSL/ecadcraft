@@ -471,7 +471,7 @@ fn an_invalid_sheet_falls_back_to_a3_everywhere() {
 /// Review W5: each new command undone and redone: the document after redo equals the document
 /// after the command, and redoing an issue asks nothing and names Rev A again.
 #[test]
-fn every_019_command_redoes_exactly() {
+fn every_sheet_command_redoes_exactly() {
     let mut s = fixture();
     s.h.run("revision", json!({"description": "First issue", "drawn": "CVA"})).unwrap();
     let outer: FolderId = id(&s.h.run("newfolder", json!({"name": "A"})).unwrap(), "folder");
