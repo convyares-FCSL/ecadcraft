@@ -65,7 +65,7 @@ fn view(h: &H) -> &IoView {
 }
 
 #[test]
-fn j_k_l_m_lists_plc_tiles_filter_the_table_and_edit_it() {
+fn lists_plc_tiles_filter_the_table_and_edit_it() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     fixture(&mut h);

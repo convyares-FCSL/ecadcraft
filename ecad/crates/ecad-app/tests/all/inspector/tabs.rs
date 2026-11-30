@@ -71,7 +71,7 @@ fn select_coil(h: &mut H, tab: RightTab) {
 }
 
 #[test]
-fn the_device_tab_has_the_boards_header_status_and_folding_sections() {
+fn the_device_tab_has_its_header_status_and_folding_sections() {
     let (mut h, dir, _one) = harness(None);
     select_coil(&mut h, RightTab::Device);
     let d = h.state().settings.inspector.device.clone().expect("the device's details");
@@ -190,7 +190,7 @@ fn the_checks_tab_switches_between_this_page_and_the_project() {
 /// Boards 1.05, 1.06 and 1.07 at 1920 × 1080 for the side-by-side; nothing is asserted about the
 /// pictures.
 #[test]
-fn screenshots_of_boards_1_05_to_1_07() {
+fn screenshots_of_the_device_layout_and_checks_tabs() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let (mut h, dir, _one) = harness(Some(deltas.clone()));

@@ -244,7 +244,7 @@ fn a_refused_click_shows_what_why_and_show_it() {
 }
 
 #[test]
-fn every_key_the_brief_names() {
+fn every_tool_key_starts_its_groups_first_tool() {
     let F { mut h, k1, coil_at, .. } = fixture();
     let main = h.state().shell.slots.unwrap().main.center();
     h.event(Event::PointerMoved(main));

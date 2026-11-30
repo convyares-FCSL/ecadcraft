@@ -150,7 +150,7 @@ fn wires_group_by_potential_and_the_terminal_block_plan_by_strip() {
 }
 
 #[test]
-fn the_plc_cards_are_at_the_boards_scale() {
+fn the_plc_cards_are_drawn_at_their_token_sizes() {
     use ecad_widgets::table::strip;
     assert_eq!((strip::TILE_WIDTH, strip::MARK, strip::MARK_GAP), (196.0, 13.0, 4.0));
     let deltas: Deltas = std::sync::Arc::default();
@@ -172,7 +172,7 @@ fn the_plc_cards_are_at_the_boards_scale() {
 /// Boards 2.01–2.06 at 1920 × 1080 for the side-by-side (written only when `ECAD_TESTER_SHOTS`
 /// names a folder and a wgpu adapter exists; nothing is asserted about the pictures).
 #[test]
-fn screenshots_of_boards_2_01_to_2_06() {
+fn screenshots_of_each_project_tab_with_a_row_selected() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let deltas: Deltas = std::sync::Arc::default();

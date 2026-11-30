@@ -257,7 +257,7 @@ fn hovering_a_page_in_the_well_shows_its_preview() {
 /// Boards 1.02, 1.03, 1.04 and 1.08 at 1920 × 1080 (written only when `ECAD_TESTER_SHOTS` names a
 /// folder and a wgpu adapter exists; nothing is asserted about the pictures).
 #[test]
-fn screenshots_of_boards_1_02_to_1_08() {
+fn screenshots_of_pinned_and_floating_panels_and_the_well_preview() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let dir = std::env::temp_dir().join(format!("ecad-uiv3a-shots-{}", std::process::id()));

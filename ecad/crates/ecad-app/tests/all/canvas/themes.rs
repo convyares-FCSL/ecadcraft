@@ -104,7 +104,7 @@ fn a_new_projects_zones_are_numbered_across_and_lettered_down() {
 /// `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted about the
 /// pictures).
 #[test]
-fn screenshots_of_boards_1_15_to_1_18() {
+fn screenshots_of_both_themes_the_parts_list_and_compare() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let dir = std::env::temp_dir().join(format!("ecad-uiv3d-shots-{}", std::process::id()));

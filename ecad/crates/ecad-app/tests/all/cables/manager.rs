@@ -238,7 +238,7 @@ fn one_exact(h: &mut H, label: &str, act: impl FnOnce(&mut H)) -> Document {
 }
 
 #[test]
-fn t1_plus_cable_edit_and_remove_are_one_transaction_each_with_exact_undo() {
+fn plus_cable_edit_and_remove_are_one_transaction_each_with_exact_undo() {
     let mut h = harness(Deltas::default());
     let dir = demo_in_temp(&mut h, "tx");
     let before: Vec<CableId> = doc(&mut h).cables().keys().copied().collect();
@@ -266,7 +266,7 @@ fn t1_plus_cable_edit_and_remove_are_one_transaction_each_with_exact_undo() {
 }
 
 #[test]
-fn t2_remove_of_a_drawn_cable_writes_nothing_and_its_go_to_shows_the_page() {
+fn removing_a_drawn_cable_writes_nothing_and_its_go_to_shows_the_page() {
     let mut h = harness(Deltas::default());
     let dir = demo_in_temp(&mut h, "rm");
     let d = doc(&mut h);
@@ -288,7 +288,7 @@ fn t2_remove_of_a_drawn_cable_writes_nothing_and_its_go_to_shows_the_page() {
 }
 
 #[test]
-fn t3_the_slash_picker_lists_new_cable_then_not_drawn_then_drawn() {
+fn the_slash_picker_lists_new_cable_then_not_drawn_then_drawn() {
     let mut h = harness(Deltas::default());
     let dir = demo_in_temp(&mut h, "pick");
     ok(&mut h, r#"cablenew {"tag":"-W08","cores":"4G"}"#);

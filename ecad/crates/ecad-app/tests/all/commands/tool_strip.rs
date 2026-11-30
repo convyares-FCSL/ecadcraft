@@ -81,7 +81,7 @@ fn running(h: &H) -> Option<String> {
 const LAMP: Pos2 = Pos2::new(396.0, 813.0);
 
 #[test]
-fn every_group_has_a_flyout_with_the_boards_items_and_placeholders_stay_greyed() {
+fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
     use ecad_app::commands::actions::{Enabled, ToolGroup};
     let labels = |g: ToolGroup| g.tools().iter().map(|a| a.label).collect::<Vec<_>>();
     assert_eq!(
@@ -235,7 +235,7 @@ fn the_ortho_popout_sets_90_degrees_45_degree_steps_or_free() {
 /// `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted about the
 /// pictures).
 #[test]
-fn screenshots_of_boards_1_09_to_1_14() {
+fn screenshots_of_the_flyouts_the_picker_the_connector_maker_and_the_wheel() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let dir = temp("shots");

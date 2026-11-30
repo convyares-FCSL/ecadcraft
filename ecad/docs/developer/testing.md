@@ -20,7 +20,7 @@ Which crate a test belongs to:
 | A rule: a `&Document` in, a result out | `ecad-electrical/tests/all/<feature>/` |
 | A session, drawing or click test, or a command run through the engine | `ecad-engine/tests/all/<feature>/` |
 | A screen, panel or dialog | `ecad-app/tests/all/<feature>/` |
-| An agent's view of a command (MCP contract tests) | `ecad/apps/ecad-mcp/tests/all/` |
+| An agent's view of a command (MCP contract tests) | `ecad-mcp/tests/all/<feature>/`; the generic-command table and the shared helpers stay at `tests/all/` (`generic_commands_contracts.rs`, `mcp_contracts.rs`) |
 | The file format | `ecad-file/tests/all/` (with the golden file in `tests/golden/`) |
 | The xtask guards | unit tests in `ecad/dev/xtask/src/` |
 

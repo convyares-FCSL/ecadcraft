@@ -276,7 +276,7 @@ fn shown_standards() -> H {
 /// §12.9: `style` on `tag` patches (`patches +1`, `rebuilds +0`); an unrelated commit touches
 /// nothing; a standard value and `SetStandard` patch, never rebuild.
 #[test]
-fn a09_style_changes_patch_the_standards_tables_and_rebuild_none() {
+fn style_changes_patch_the_standards_tables_and_rebuild_none() {
     let mut h = shown_standards();
     let (rebuilds, patches) = counters(&h);
     assert_eq!(rebuilds, 1, "built on first show");
@@ -299,7 +299,7 @@ fn a09_style_changes_patch_the_standards_tables_and_rebuild_none() {
 
 /// Brief 050b AC 6: a category change patches, rebuilds nothing.
 #[test]
-fn b_a_category_change_patches_and_rebuilds_none() {
+fn a_wire_category_change_patches_and_rebuilds_none() {
     let mut h = shown_standards();
     let (rebuilds, patches) = counters(&h);
     ok(&mut h, r#"setstyle {"catalogue":"wire","id":"dc24","fields":{"colours":"RD"}}"#);
@@ -315,7 +315,7 @@ fn b_a_category_change_patches_and_rebuilds_none() {
 /// `ecad.standards.defaults` and `.text_styles` stay as aliases); the standard header and its Make
 /// button are named.
 #[test]
-fn a09_the_catalogue_strip_and_the_header_are_named() {
+fn the_catalogue_strip_and_the_header_are_named() {
     let h = shown_standards();
     let missing: Vec<String> = ["defaults", "text", "location", "frame"]
         .iter()
@@ -329,7 +329,7 @@ fn a09_the_catalogue_strip_and_the_header_are_named() {
 
 /// §9 (050b): the Wire categories tab.
 #[test]
-fn b_the_wire_categories_tab_is_named() {
+fn the_wire_categories_tab_is_named() {
     let h = shown_standards();
     assert!(h.query_by_label("ecad.standards.catalogue.wire").is_some());
 }

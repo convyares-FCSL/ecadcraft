@@ -27,7 +27,7 @@ fn refused_with_writes_off(command: &str, params: Value) {
 }
 
 #[test]
-fn q_plcpage_and_a_fence_by_the_agent_and_refused_with_writes_off() {
+fn plcpage_and_a_fence_by_the_agent_and_refused_with_writes_off() {
     let mut c = writer(5151);
     by_agent(&mut c, "place", json!({"symbol": "plccpu", "at": [50, 300]}));
     let di = by_agent(&mut c, "place", json!({"symbol": "plcdi", "at": [100, 300]}));
@@ -55,7 +55,7 @@ fn q_plcpage_and_a_fence_by_the_agent_and_refused_with_writes_off() {
 }
 
 #[test]
-fn q_plcracks_with_writes_off_records_nothing() {
+fn plcracks_with_writes_off_records_nothing() {
     let mut r = crate::mcp_contracts::reader();
     let log = r.log();
     let v = r.exec("plcracks", json!({}));

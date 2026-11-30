@@ -252,7 +252,7 @@ fn the_page_well_opens_the_shown_pages_group_and_folds_the_others() {
 /// folder and a wgpu adapter exists; nothing is asserted about the pictures): the start, then the
 /// demo project with a page open in the well.
 #[test]
-fn screenshots_of_board_1_01() {
+fn screenshots_of_the_window_on_start_and_with_the_inspector() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let dir = std::env::temp_dir().join(format!("ecad-uiv3-shots-{}", std::process::id()));

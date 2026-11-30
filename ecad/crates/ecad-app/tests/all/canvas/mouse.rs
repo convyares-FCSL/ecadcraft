@@ -377,7 +377,7 @@ fn coil_and_wire_by_clicks(h: &mut Harness<'static, App>) {
 /// AC3 / design check E with connection points placed by clicks: the result has the structure of the same
 /// example built by JSON lines (IDs aside; bends to screen precision are snapped to the grid below).
 #[test]
-fn ac3_quick_start_with_clicked_connection_points_matches_the_json_example() {
+fn the_quick_start_with_clicked_connection_points_matches_the_json_example() {
     let mut h = harness_with_panels();
     component_by_clicks(&mut h);
     let d = doc(&mut h);
@@ -446,7 +446,7 @@ fn ac3_quick_start_with_clicked_connection_points_matches_the_json_example() {
 /// Owner answer Q4 in the real UI: a value typed at the prompt near (not on) a terminal is taken
 /// literally, even while the pointer rests on the drawing.
 #[test]
-fn q4_a_typed_point_near_a_connection_point_does_not_attach_in_the_ui() {
+fn a_typed_point_near_a_connection_point_does_not_attach_in_the_ui() {
     let mut h = harness_with_panels();
     ok(&mut h, "line 0,0 40,0 40,20 0,20 c");
     view(&mut h);
@@ -509,7 +509,7 @@ fn ctrl_z_during_wire_removes_the_last_point_and_space_is_enter() {
 /// AC5: hovering the terminal ring names the terminal; hovering writes nothing (head, selection,
 /// unsaved state of the project and of the page tab); the tooltip goes when a command starts.
 #[test]
-fn ac5_hovering_a_connection_point_names_it_and_writes_nothing() {
+fn hovering_a_connection_point_names_it_and_writes_nothing() {
     let dir = std::env::temp_dir().join(format!("ecad-tester-008-hover-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
     let mut h = harness_with_panels();
@@ -626,7 +626,7 @@ fn overlay_shapes(h: &Harness<'static, App>) -> Vec<(Pos2, f32, egui::Color32, b
 /// Design check H: the terminal ring (8 px, cyan), attached dot (4 px, green) and loose square
 /// (6 px, neutral) are painted at those sizes at zoom extents, ×0.01 and ×100.
 #[test]
-fn h_glyphs_keep_their_token_sizes_at_every_zoom() {
+fn glyphs_keep_their_token_sizes_at_every_zoom() {
     let mut h = harness_with_panels();
     ok(&mut h, "line 0,0 40,0 40,20 0,20 c");
     let lines: Vec<String> = h
@@ -800,7 +800,7 @@ fn painted_near(img: &egui::ColorImage, at: Pos2, r: f32, want: egui::Color32) -
 /// written to `$ECAD_TESTER_SHOTS` only; without it (CI), or without a wgpu adapter, this test only
 /// builds the scenes.
 #[test]
-fn ac6_reference_screenshots() {
+fn drawing_by_mouse_screenshots() {
     let out = std::env::var_os("ECAD_TESTER_SHOTS").map(std::path::PathBuf::from);
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));

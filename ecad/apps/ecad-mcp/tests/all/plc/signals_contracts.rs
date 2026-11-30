@@ -30,7 +30,7 @@ fn refused_with_writes_off(command: &str, params: Value) {
 }
 
 #[test]
-fn n_writes_are_the_agents_one_transaction_each_and_refused_with_writes_off() {
+fn signal_writes_are_the_agents_one_transaction_each_and_refused_with_writes_off() {
     let mut c = writer(5661);
     by_agent(&mut c, "place", json!({"symbol": "plccpu", "at": [50, 300]}));
     by_agent(&mut c, "place", json!({"symbol": "plcdq", "at": [100, 300]}));
@@ -51,7 +51,7 @@ fn n_writes_are_the_agents_one_transaction_each_and_refused_with_writes_off() {
 }
 
 #[test]
-fn n_reads_work_with_writes_off_and_record_nothing() {
+fn signal_reads_work_with_writes_off_and_record_nothing() {
     let mut r = crate::mcp_contracts::reader();
     let log = r.log();
     let v = r.exec("plcimport", json!({"text": TAGS, "dry_run": true}));
@@ -65,7 +65,7 @@ fn n_reads_work_with_writes_off_and_record_nothing() {
 }
 
 #[test]
-fn n_a_file_path_is_refused_from_an_agent() {
+fn a_file_path_is_refused_from_an_agent() {
     let mut c = writer(5662);
     let log = c.log();
     let m = c.refused("execute", json!({"command": "plcexport", "params": {"path": "tags.csv"}}));

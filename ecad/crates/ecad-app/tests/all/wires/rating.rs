@@ -79,7 +79,7 @@ fn rated(h: &mut H, dir: &std::path::Path) -> (ecad_model::WireId, ecad_model::C
 }
 
 #[test]
-fn the_rating_sections_show_boards_2_05_and_2_06() {
+fn the_wire_and_cable_rating_sections_show_their_rows() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     let dir = std::env::temp_dir().join(format!("ecad-057-ui-{}", std::process::id()));

@@ -87,7 +87,7 @@ fn channel_and_address_writes_by_the_agent_and_refused_with_writes_off() {
 }
 
 #[test]
-fn c5_iolist_works_with_writes_off() {
+fn iolist_works_with_writes_off() {
     let mut r = crate::mcp_contracts::reader();
     let log = r.log();
     let v = r.exec("iolist", json!({}));

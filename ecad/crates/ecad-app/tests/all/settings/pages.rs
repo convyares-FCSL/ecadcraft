@@ -93,7 +93,7 @@ fn the_new_page_picker_adds_a_typed_page_after_the_open_one() {
 /// `054-cover-editor.png` with the notes in the table editor),
 /// and `054-pages-and-sheets.png` (Panel layout selected) beside board 5.02.
 #[test]
-fn the_cover_and_its_page_tab_with_the_board_screenshots() {
+fn the_cover_and_its_page_tab_with_screenshots() {
     use crate::pages::project_panel::{Deltas, take};
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = build(new_app(), Some(deltas.clone()));
@@ -259,7 +259,7 @@ fn on_page_101() -> (H, ecad_model::PageId) {
 /// AC14, §4.1: from the page well on page 101 the picker highlights Schematic, shows `102` at its
 /// right, and Enter adds 102 right after 101 (one transaction); the status line says so.
 #[test]
-fn ac14_the_picker_adds_102_right_after_101() {
+fn the_page_picker_adds_102_right_after_101() {
     let (mut h, p101) = on_page_101();
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
     assert!(has(&h, "ecad.newpage.picker"), "the picker opens");
@@ -290,7 +290,7 @@ fn ac14_the_picker_adds_102_right_after_101() {
 /// AC14, §4.1: Esc closes the picker and writes nothing; Panel layout is disabled with its tooltip;
 /// Cover sheet opens its kinds.
 #[test]
-fn ac14_esc_writes_nothing_and_panel_layout_is_disabled() {
+fn the_page_picker_esc_writes_nothing_and_panel_layout_is_disabled() {
     let (mut h, _) = on_page_101();
     let head0 = head(&mut h);
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
@@ -311,7 +311,7 @@ fn ac14_esc_writes_nothing_and_panel_layout_is_disabled() {
 /// AC13, §5.2: each control of Settings ▸ Pages and sheets writes one `setstyle`: the Zones toggle
 /// and the Position segment of Schematic; the Pages count reads the types index.
 #[test]
-fn ac13_each_settings_control_writes_one_setstyle() {
+fn each_page_settings_control_writes_one_setstyle() {
     let mut h = shell();
     h.state_mut().open_settings(Section::Pages);
     h.run_steps(4);
@@ -343,7 +343,7 @@ fn ac13_each_settings_control_writes_one_setstyle() {
 
 /// AC13, §5.5: read only (a revision open) disables every control.
 #[test]
-fn ac13_read_only_disables_every_control() {
+fn read_only_disables_every_page_settings_control() {
     let mut h = shell();
     run(&mut h, "revision", json!({"description": "first", "drawn": "T"}));
     run(&mut h, "issuerevision", json!({}));

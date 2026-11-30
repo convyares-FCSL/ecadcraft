@@ -155,7 +155,7 @@ fn a_redo_of_several_steps_in_one_call_is_refused_and_leaves_the_project_as_it_w
 
 /// One `u` per call is one step, and is the agent's (criterion 2, from outside).
 #[test]
-fn u_and_redo_are_one_step_each_and_the_agents() {
+fn undo_and_redo_are_one_step_each_and_the_agents() {
     let mut c = writer();
     three_wires(&mut c);
     let all_three: Document = c.doc();

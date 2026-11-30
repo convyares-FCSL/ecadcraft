@@ -327,7 +327,7 @@ fn the_cable_view_entry_is_in_wiring_after_cable_slash() {
 /// AC5 and design checks A, C, D, K: by label, both ways, banner unchanged, `u` undoes the slash,
 /// the reference screenshots.
 #[test]
-fn ac5_cable_view_by_label_and_reference_screenshots() {
+fn cable_view_by_label_with_screenshots() {
     let out = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from);
     let settings = Tmp::new("ac5");
     let deltas: Deltas = Arc::default();
@@ -433,7 +433,7 @@ fn ac5_cable_view_by_label_and_reference_screenshots() {
 
 /// AC2 through the app's open path, in a child process (see the module docs).
 #[test]
-fn ac2_app_reopens_each_cable_in_its_view() {
+fn the_app_reopens_each_cable_in_its_view() {
     let settings = Tmp::new("reopen-settings");
     let work = Tmp::new("reopen-work");
     let decoy = Tmp::new("reopen-decoy");
@@ -453,14 +453,14 @@ fn ac2_app_reopens_each_cable_in_its_view() {
 }
 
 #[test]
-#[ignore = "run by ac2_app_reopens_each_cable_in_its_view in a child process"]
+#[ignore = "run by the_app_reopens_each_cable_in_its_view in a child process"]
 fn child_app_reopen() {
     // Only as a child of its test, which sets `ECAD_TEST_CHILD`; run directly, it does nothing.
     if std::env::var_os("ECAD_TEST_CHILD").is_none() {
         return;
     }
     let Some(work) = std::env::var_os("ECAD_TESTER_WORK").map(PathBuf::from) else {
-        panic!("run only as a child of ac2_app_reopens_each_cable_in_its_view");
+        panic!("run only as a child of the_app_reopens_each_cable_in_its_view");
     };
     let settings = PathBuf::from(std::env::var_os("ECAD_SETTINGS_DIR").unwrap());
     ecad_engine::install();
