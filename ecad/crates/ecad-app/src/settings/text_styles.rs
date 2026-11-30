@@ -336,7 +336,7 @@ mod tests {
     }
 
     #[test]
-    fn lane_kinds_keep_their_shown_rule() {
+    fn fixed_kinds_always_show_and_a_tag_does_not() {
         let t = read();
         for k in [TextKind::WireLabel, TextKind::Grid, TextKind::TitleValue, TextKind::Table] {
             assert!(t.rows.iter().find(|r| r.kind == k).unwrap().show_fixed, "{k:?}");

@@ -156,7 +156,7 @@ fn placing_opens_the_picker_then_folds_it_to_a_chip_that_p_reopens() {
 }
 
 #[test]
-fn the_connector_maker_lays_out_044s_questions_and_its_chips_answer_them() {
+fn the_connector_maker_lays_out_its_questions_and_its_chips_answer_them() {
     use ecad_app::shell::connector;
     let dir = temp("maker");
     let mut h = window(None);
@@ -305,7 +305,7 @@ fn type_answer(h: &mut H, text: &str) {
 /// Review of #94, finding 1: P while a prompt takes text (a tag such as -P02) is that text, not
 /// the picker.
 #[test]
-fn p_does_not_open_the_picker_while_a_tag_is_being_typed() {
+fn the_p_key_does_not_open_the_picker_while_a_tag_is_being_typed() {
     use ecad_app::shell::placing::Shown;
     let dir = temp("ptag");
     let mut h = window(None);

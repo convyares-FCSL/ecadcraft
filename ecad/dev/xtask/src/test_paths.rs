@@ -20,11 +20,7 @@ use serde_json::Value;
 /// Crates whose tests are not renamed yet: their test paths and names are not checked. A listed crate whose tests
 /// pass the guard fails until it leaves the list, so the list only shrinks.
 #[rustfmt::skip]
-const NOT_YET_RENAMED: &[(&str, &str)] = &[
-    ("ecad-app", "its screen and panel tests are renamed after the app's conflicts are resolved"),
-    ("ecad-mcp", "its flat contract files move into feature folders with the app's renames"),
-    ("ecad-desktop", "renamed with the app"),
-];
+const NOT_YET_RENAMED: &[(&str, &str)] = &[];
 
 /// Whether `word` is a step id: one or two letters, then digits, then at most one letter.
 fn step_id(word: &str) -> bool {
