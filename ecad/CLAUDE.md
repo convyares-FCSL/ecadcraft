@@ -189,7 +189,7 @@ cargo xtask patches               # only when files outside ecad/ changed
   hint), `control::read_text` / `prim::read_value` (read from the drawing), `control::link`,
   `panel::status_pill`, `panel::section_header`, `prim::Button`. No hand-rolled `egui` labels or
   inputs for values. Anything the person can change looks editable at a glance; a read value never
-  looks like an input. `cargo xtask layers` fails on a new raw `egui::TextEdit` or `ComboBox` in an
+  looks like an input. `cargo xtask layers` fails on any raw `egui::TextEdit` or `ComboBox` in an
   ECAD UI crate, in every file (no list, no counts). A
   missing component is added to `ecad_widgets` and its gallery (`showcase::components`), not drawn in the
   panel.
