@@ -36,8 +36,9 @@ same gaps (for example **Devices without a part number**); see [checks.md](check
 - **Columns ▾** adds **Article number**, **Rating ▸** (one column per rating field, such as Rated
   current), and, by location, **Lines under devices** (each device's part lines under it, marked
   `↳`). These choices are project defaults, also listed in Settings ▸ Standards.
-- A row whose devices disagree (two article numbers, two ratings) shows the most common value and
-  is flagged.
+- An article number or rating is shown only when every device in the row has the same one. When
+  they differ (another value, or none), the cell shows `?` and its flag says which devices have
+  which value.
 
 ### Part lines
 
