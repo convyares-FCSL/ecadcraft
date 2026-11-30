@@ -1,5 +1,6 @@
 //! Project ▸ Wires: the workspace's right panel for the selected wire.
 
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::reports::kept::WireColumn;
 use ecad_widgets::prim::Tone;
 
@@ -24,14 +25,17 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
     let has_category = !rows.text(k, WireColumn::Category.header()).trim().is_empty();
     let (colour_own, size_own) = v.own.get(k).copied().unwrap_or_default();
     let source = |own: bool, value: &str| match (own, has_category && !value.trim().is_empty()) {
-        (true, _) => "set here",
-        (false, true) => "from category",
+        (true, _) => i18n::t("set here"),
+        (false, true) => i18n::t("from category"),
         (false, false) => "",
     };
     Some(Detail {
         title: number.clone(),
         provisional: v.source.provisional(k),
-        subtitle: format!("Wire \u{b7} {from} to {to} \u{b7} {page}"),
+        subtitle: i18n::format(
+            "Wire \u{b7} {from} to {to} \u{b7} {page}",
+            &[("from", from.to_string()), ("to", to.to_string()), ("page", page.to_string())],
+        ),
         go: v.gos.get(k).copied().flatten().map(|(pg, at)| (page.clone(), Go::Place(pg, at))),
         checks,
         editor: false,
@@ -39,40 +43,44 @@ pub(crate) fn wire(t: &App, k: usize) -> Option<Detail> {
         core_fixes: Vec::new(),
         sections: vec![
             Section {
-                title: "Identity",
+                title: i18n::t("Identity"),
                 props: vec![
-                    set("Number", nonempty(&number), number_hint).bold(),
-                    set("Potential", nonempty(&rows.text(k, WireColumn::Potential.header())), "from the drawing"),
-                    read("From", nonempty(&from)),
-                    read("To", nonempty(&to)),
+                    set(i18n::t("Number"), nonempty(&number), number_hint).bold(),
+                    set(i18n::t("Potential"), nonempty(&rows.text(k, WireColumn::Potential.header())), i18n::t("from the drawing")),
+                    read(i18n::t("From"), nonempty(&from)),
+                    read(i18n::t("To"), nonempty(&to)),
                 ],
                 ..Section::default()
             },
             Section {
-                title: "Made as",
-                hint: "from the category".into(),
+                title: i18n::t("Made as"),
+                hint: i18n::t("from the category").into(),
                 props: vec![
-                    set("Category", nonempty(&rows.text(k, WireColumn::Category.header())), "").choice(),
+                    set(i18n::t("Category"), nonempty(&rows.text(k, WireColumn::Category.header())), "").choice(),
                     set(
-                        "Colour",
+                        i18n::t("Colour"),
                         nonempty(&rows.text(k, WireColumn::Colour.header())),
                         source(colour_own, &rows.text(k, WireColumn::Colour.header())),
                     )
                     .swatch(&rows.text(k, WireColumn::Colour.header())),
                     set(
-                        "Size",
+                        i18n::t("Size"),
                         nonempty(&rows.text(k, WireColumn::CrossSection.header())),
                         source(size_own, &rows.text(k, WireColumn::CrossSection.header())),
                     )
                     .unit(MM2),
-                    read("Cable", nonempty(&rows.text(k, WireColumn::Cable.header()))),
+                    read(i18n::t("Cable"), nonempty(&rows.text(k, WireColumn::Cable.header()))),
                 ],
                 ..Section::default()
             },
             rating_section(t, v.source.rating(k), &v.source.rating.methods),
             Section {
-                title: "Ends",
-                props: vec![later("Ferrules", CABLE_MANAGER_COMES), later("Marker", CABLE_MANAGER_COMES), later("Length", CABLE_MANAGER_COMES)],
+                title: i18n::t("Ends"),
+                props: vec![
+                    later(i18n::t("Ferrules"), i18n::t(CABLE_MANAGER_COMES)),
+                    later(i18n::t("Marker"), i18n::t(CABLE_MANAGER_COMES)),
+                    later(i18n::t("Length"), i18n::t(CABLE_MANAGER_COMES)),
+                ],
                 ..Section::default()
             },
         ],

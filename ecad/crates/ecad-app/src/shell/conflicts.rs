@@ -10,6 +10,7 @@
 //! (`Project::conflicts`, a short list kept by the proposing commands and cleared by any other
 //! edit); it reads nothing else of the project.
 
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::locations::commands::locations::{AnswerWord, Conflicts, ConflictsParams};
 use ecad_electrical::locations::designations::Aspect;
@@ -85,8 +86,11 @@ impl App {
         let s = ecad_widgets::SHELL;
         let devices: std::collections::BTreeSet<_> = rows.iter().map(|r| r.0).collect();
         let n = devices.len();
-        let head =
-            if n == 1 { "1 device has another location or function.".to_string() } else { format!("{n} devices have another location or function.") };
+        let head = if n == 1 {
+            i18n::t("1 device has another location or function.").to_string()
+        } else {
+            i18n::format("{n} devices have another location or function.", &[("n", n.to_string())])
+        };
         let rect = Rect::from_min_size(page.min, egui::vec2(page.width(), 0.0));
         egui::Area::new(egui::Id::unique(LIST))
             .order(egui::Order::Foreground)
@@ -100,7 +104,7 @@ impl App {
                     .inner_margin(egui::Margin::symmetric(space::L as i8, space::S as i8))
                     .show(ui, |ui| {
                         ui.scope(|ui| {
-                            prim::pill(ui, "Location", Tone::Neutral);
+                            prim::pill(ui, i18n::t("Location"), Tone::Neutral);
                             prim::read_value(ui, &head);
                             for (c, tag, aspect, from, to, half) in rows.iter().take(MAX_ROWS) {
                                 let row = ui.horizontal(|ui| {
@@ -108,13 +112,19 @@ impl App {
                                     let _ = prim::read_value(ui, tag);
                                     let _ = prim::pill(ui, from, Tone::Warning);
                                     let _ = prim::read_value(ui, &format!("\u{2192} {to}"));
-                                    let r = ui.add(prim::Button::new("Move").small()).on_hover_text(format!("Set {tag}'s {} to {to}", aspect.word()));
+                                    let r = ui.add(prim::Button::new(i18n::t("Move")).small()).on_hover_text(i18n::format(
+                                        "Set {tag}'s {aspect} to {to}",
+                                        &[("tag", tag.to_string()), ("aspect", aspect.word().to_string()), ("to", to.to_string())],
+                                    ));
                                     if r.clicked() {
                                         ask = answer(AnswerWord::Move, Some(*c), Some(*aspect));
                                     }
                                     // A connector half just placed: give that half its own location.
                                     if *half {
-                                        let r = ui.add(prim::Button::new(HALF).small()).on_hover_text(format!("Set only this half of {tag} to {to}"));
+                                        let r = ui.add(prim::Button::new(i18n::t(HALF)).small()).on_hover_text(i18n::format(
+                                            "Set only this half of {tag} to {to}",
+                                            &[("tag", tag.to_string()), ("to", to.to_string())],
+                                        ));
                                         if r.clicked() {
                                             ask = answer(AnswerWord::Half, Some(*c), None);
                                         }
@@ -127,17 +137,20 @@ impl App {
                                 }
                             }
                             if rows.len() > MAX_ROWS {
-                                prim::read_value(ui, &format!("+{} more (Move to set them one by one)", rows.len() - MAX_ROWS));
+                                prim::read_value(
+                                    ui,
+                                    &i18n::format("+{rows} more (Move to set them one by one)", &[("rows", (rows.len() - MAX_ROWS).to_string())]),
+                                );
                             }
                             ui.horizontal(|ui| {
-                                if ui.add(prim::Button::new(MOVE_ALL).small()).clicked() {
+                                if ui.add(prim::Button::new(i18n::t(MOVE_ALL)).small()).clicked() {
                                     ask = answer(AnswerWord::Move, None, None);
                                 }
-                                if ui.add(prim::Button::new(LEAVE_ALL).kind(prim::Kind::Quiet).small()).clicked() {
+                                if ui.add(prim::Button::new(i18n::t(LEAVE_ALL)).kind(prim::Kind::Quiet).small()).clicked() {
                                     ask = answer(AnswerWord::Leave, None, None);
                                 }
-                                prim::keycap(ui, "Esc");
-                                prim::read_value(ui, "Leave (default)");
+                                prim::keycap(ui, i18n::t("Esc"));
+                                prim::read_value(ui, i18n::t("Leave (default)"));
                             });
                         })
                         .response

@@ -199,8 +199,9 @@ fn a_replacement_waits_for_a_program_that_briefly_holds_the_target() {
 /// Run by the killed-writer tests in a child process: take the lock named by
 /// `ECAD_LOCK_CHILD`, say so, and wait to be killed.
 #[test]
+#[ignore = "run by a_killed_writer_releases_its_lock and another_process_is_told_who_holds_the_lock_where_the_system_shows_it in a child process"]
 fn child_holds_lock_until_killed() {
-    let Ok(project) = std::env::var("ECAD_LOCK_CHILD") else { return };
+    let Some(project) = std::env::var_os("ECAD_TEST_CHILD").and(std::env::var_os("ECAD_LOCK_CHILD")) else { return };
     let (_lock, _) = acquired(Path::new(&project), &format!("pid {} (child)", std::process::id()));
     println!("LOCKED");
     loop {
@@ -213,7 +214,8 @@ fn child_holds_lock_until_killed() {
 fn child_holding_lock(project: &Path) -> (std::process::Child, String) {
     use std::io::BufRead;
     let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "disk_contracts::child_holds_lock_until_killed", "--nocapture", "--test-threads=1"])
+        .args(["--ignored", "--exact", "disk_contracts::child_holds_lock_until_killed", "--nocapture", "--test-threads=1"])
+        .env("ECAD_TEST_CHILD", "1")
         .env("ECAD_LOCK_CHILD", project)
         .stdout(std::process::Stdio::piped())
         .spawn()

@@ -167,8 +167,16 @@ pub enum DevicePlace {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowKind {
     Value,
-    /// The visibility of one kind of text (the Texts group), shown on the Layout tab.
-    Text(ecad_model::look::TextKind),
+    /// The visibility of one kind of text (the Texts group) at one level, shown on the Layout tab.
+    Text(ecad_model::look::TextKind, TextLevel),
+}
+
+/// Where a Texts row's visibility is stored: for the whole device, one symbol of it, or a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextLevel {
+    Device,
+    Symbol,
+    Page,
 }
 
 impl Row {
@@ -928,7 +936,14 @@ fn text_rows(doc: &Document, registry: &ecad_model::registry::data::Registry, at
         let value = own.as_deref().map_or_else(|| default.clone(), |w| shown_words(w).to_string());
         let label = format!("{group}: {}", kind.words());
         let mut r = Row::rw(&key, &label, value);
-        r.kind = RowKind::Text(*kind);
+        r.kind = RowKind::Text(
+            *kind,
+            match at {
+                TextsAt::Device(_) => TextLevel::Device,
+                TextsAt::Symbol(..) => TextLevel::Symbol,
+                TextsAt::Page(_) => TextLevel::Page,
+            },
+        );
         r.inherited = own.is_none();
         r.choices = vec![default, "Shown".into(), "Hidden".into()];
         if *kind == TextKind::Tag {

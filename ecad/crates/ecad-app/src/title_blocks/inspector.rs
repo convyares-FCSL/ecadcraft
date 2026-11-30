@@ -2,6 +2,7 @@
 //! texts) and Box (every item), folding; with nothing selected, the block itself with Save,
 //! Discard, Duplicate for… and Delete….
 
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::title_blocks::bind;
 use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, LineWeight, Newest, SIZES, TextDraw};
 use ecad_widgets::tokens::space;
@@ -72,11 +73,11 @@ fn sources() -> Vec<(&'static str, Vec<(&'static str, String)>)> {
     for row in PALETTE.iter() {
         if let Drops::Fields(f) = row.drops {
             let group = match row.chip {
-                "project" => "Project",
-                "page" => "Page",
-                "revision" => "Revision",
-                "people" => "People",
-                _ => "Print",
+                "project" => i18n::t("Project"),
+                "page" => i18n::t("Page"),
+                "revision" => i18n::t("Revision"),
+                "people" => i18n::t("People"),
+                _ => i18n::t("Print"),
             };
             for (b, _) in f {
                 let name = Binding::parse(b).map(|x| bind::name(&x)).unwrap_or_default();
@@ -100,8 +101,8 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
     let sample_on = ed.sample;
     let edit_text = ed.canvas.edit_text.take();
     let Some(d) = ed.draft.as_mut() else {
-        ui.label(RichText::new("Title blocks").font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::TITLE)));
-        grey(ui, "Pick a title block on the left.");
+        ui.label(RichText::new(i18n::t("Title blocks")).font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::TITLE)));
+        grey(ui, i18n::t("Pick a title block on the left."));
         return acts;
     };
     let read_only = d.builtin;
@@ -114,27 +115,27 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
     let Some(item) = d.now.layout.items.get(first).cloned() else { return acts };
     // The header: the item's name and a grey line.
     let (title, kind) = match &item {
-        BlockItem::Field { bind: b, .. } => (bind::name(b), "Field"),
-        BlockItem::Text { .. } => ("Text".to_string(), "Text"),
-        BlockItem::Line { .. } => ("Line".to_string(), "Line"),
-        BlockItem::RevTable { .. } => ("Revision table".to_string(), "Table"),
-        BlockItem::Logo { name, .. } => (if name.is_empty() { "Logo".to_string() } else { name.clone() }, "Logo"),
+        BlockItem::Field { bind: b, .. } => (bind::name(b), i18n::t("Field")),
+        BlockItem::Text { .. } => (i18n::t("Text").to_string(), i18n::t("Text")),
+        BlockItem::Line { .. } => (i18n::t("Line").to_string(), i18n::t("Line")),
+        BlockItem::RevTable { .. } => (i18n::t("Revision table").to_string(), i18n::t("Table")),
+        BlockItem::Logo { name, .. } => (if name.is_empty() { i18n::t("Logo").to_string() } else { name.clone() }, i18n::t("Logo")),
     };
-    let title = if sel.len() > 1 { format!("{} items", sel.len()) } else { title };
+    let title = if sel.len() > 1 { i18n::format("{count} items", &[("count", sel.len().to_string())]) } else { title };
     ui.label(RichText::new(title).font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::OBJECT)).color(c32(s.text)));
     grey(ui, &format!("{kind} · {}", d.now.name));
     if read_only {
         egui::Frame::new().fill(c32(s.accent_soft)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
-            ui.label(RichText::new(crate::title_blocks::BUILTIN_NOTE).small());
+            ui.label(RichText::new(i18n::t(crate::title_blocks::BUILTIN_NOTE)).small());
         });
     }
     ui.add_enabled_ui(!read_only, |ui| {
         // Value (fields only).
         if let BlockItem::Field { bind: b, if_empty, .. } = &item {
             let shown = sample.as_ref().filter(|_| sample_on).map(|sm| (bind::shown(sm.value(b), if_empty), sm.page.clone()));
-            section(ui, "Value", &bind::name(b), |ui| {
+            section(ui, i18n::t("Value"), &bind::name(b), |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Filled from").small().color(c32(s.text_2)));
+                    ui.label(RichText::new(i18n::t("Filled from")).small().color(c32(s.text_2)));
                     let mut pick = None;
                     // The bindings, grouped by their source, then Project field… (a free key).
                     let mut binds: Vec<&'static str> = Vec::new();
@@ -145,7 +146,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                             labels.push(format!("{group} ▸ {name}"));
                         }
                     }
-                    labels.push("Project field…".to_string());
+                    labels.push(i18n::t("Project field…").to_string());
                     let options: Vec<&str> = labels.iter().map(String::as_str).collect();
                     let current = format!("{} ▸ {}", capital(bind::chip(b)), bind::name(b));
                     let mut i = binds.iter().position(|x| *x == b.text()).unwrap_or(usize::MAX);
@@ -173,7 +174,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     }
                 });
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Shows").small().color(c32(s.text_2)));
+                    ui.label(RichText::new(i18n::t("Shows")).small().color(c32(s.text_2)));
                     match &shown {
                         Some((v, page)) => {
                             ui.label(RichText::new(if v.is_empty() { "(empty)" } else { v }).color(c32(s.text_2)));
@@ -183,14 +184,14 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     }
                 });
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("If empty").small().color(c32(s.text_2)));
+                    ui.label(RichText::new(i18n::t("If empty")).small().color(c32(s.text_2)));
                     let mut i = match if_empty {
                         IfEmpty::Blank => 0,
                         IfEmpty::Dash => 1,
                         IfEmpty::Missing => 2,
                         IfEmpty::Text(_) => 3,
                     };
-                    let r = ecad_widgets::prim::segmented(ui, &mut i, &["Blank", "Dash", "?", "Text…"]);
+                    let r = ecad_widgets::prim::segmented(ui, &mut i, &[i18n::t("Blank"), i18n::t("Dash"), "?", i18n::t("Text…")]);
                     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, IFEMPTY));
                     let now = match i {
                         0 => IfEmpty::Blank,
@@ -229,108 +230,116 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
             _ => None,
         };
         if let Some(draw) = draw {
-            section(ui, "Style", &format!("{} mm{}", draw.size, if draw.bold { ", bold" } else { "" }), |ui| {
-                if let BlockItem::Text { text, .. } = &item {
-                    ui.label(RichText::new("Text").small().color(c32(s.text_2)));
-                    let mut t = text.clone();
-                    let r = ecad_widgets::control::TextEntry::new(&mut t, TEXT).show(ui);
-                    limit(&mut t, ecad_model::objects::title_block::MAX_BODY_TEXT);
-                    if edit_text == Some(first) {
-                        r.request_focus();
+            section(
+                ui,
+                i18n::t("Style"),
+                &i18n::format(
+                    "{size} mm{bold}",
+                    &[("size", draw.size.to_string()), ("bold", (if draw.bold { i18n::t(", bold") } else { "" }).to_string())],
+                ),
+                |ui| {
+                    if let BlockItem::Text { text, .. } = &item {
+                        ui.label(RichText::new(i18n::t("Text")).small().color(c32(s.text_2)));
+                        let mut t = text.clone();
+                        let r = ecad_widgets::control::TextEntry::new(&mut t, TEXT).show(ui);
+                        limit(&mut t, ecad_model::objects::title_block::MAX_BODY_TEXT);
+                        if edit_text == Some(first) {
+                            r.request_focus();
+                        }
+                        if r.changed()
+                            && let Some(BlockItem::Text { text: x, .. }) = d.now.layout.items.get_mut(first)
+                        {
+                            *x = t;
+                        }
+                        let mf = ui.small_button(i18n::t("Make field"));
+                        named(mf.clone(), MAKE_FIELD);
+                        if mf.clicked() {
+                            make_field(d, first);
+                            acts.push(Act::Resample);
+                        }
                     }
-                    if r.changed()
-                        && let Some(BlockItem::Text { text: x, .. }) = d.now.layout.items.get_mut(first)
-                    {
-                        *x = t;
+                    if let BlockItem::Field { label, .. } = &item {
+                        ui.horizontal(|ui| {
+                            let mut on = label.is_some();
+                            let r = ui.checkbox(&mut on, i18n::t("Label"));
+                            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, LABEL));
+                            let mut text = label.clone().unwrap_or_default();
+                            let t = ui.add_enabled_ui(on, |ui| ecad_widgets::control::TextEntry::new(&mut text, LABEL_TEXT).show(ui)).inner;
+                            limit(&mut text, ecad_model::objects::title_block::MAX_BODY_TEXT);
+                            if r.changed() || t.changed() {
+                                let new = on.then(|| text.clone());
+                                set_fields(d, &sel, |it| {
+                                    if let BlockItem::Field { label: x, .. } = it {
+                                        *x = new.clone();
+                                    }
+                                });
+                            }
+                        });
                     }
-                    let mf = ui.small_button("Make field");
-                    named(mf.clone(), MAKE_FIELD);
-                    if mf.clicked() {
-                        make_field(d, first);
-                        acts.push(Act::Resample);
-                    }
-                }
-                if let BlockItem::Field { label, .. } = &item {
                     ui.horizontal(|ui| {
-                        let mut on = label.is_some();
-                        let r = ui.checkbox(&mut on, "Label");
-                        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, LABEL));
-                        let mut text = label.clone().unwrap_or_default();
-                        let t = ui.add_enabled_ui(on, |ui| ecad_widgets::control::TextEntry::new(&mut text, LABEL_TEXT).show(ui)).inner;
-                        limit(&mut text, ecad_model::objects::title_block::MAX_BODY_TEXT);
-                        if r.changed() || t.changed() {
-                            let new = on.then(|| text.clone());
-                            set_fields(d, &sel, |it| {
-                                if let BlockItem::Field { label: x, .. } = it {
-                                    *x = new.clone();
-                                }
-                            });
+                        ui.label(RichText::new(i18n::t("Size")).small().color(c32(s.text_2)));
+                        let labels: Vec<String> = SIZES.iter().map(|v| format!("{v}")).collect();
+                        let references: Vec<&str> = labels.iter().map(String::as_str).collect();
+                        let mut i = SIZES.iter().position(|v| (v - draw.size).abs() < 1e-9).unwrap_or(usize::MAX);
+                        let r = ecad_widgets::prim::segmented(ui, &mut i, &references);
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, SIZE));
+                        if let Some(v) = SIZES.get(i).filter(|v| (**v - draw.size).abs() > 1e-9) {
+                            set_draw(d, &sel, |l| l.size = *v);
                         }
                     });
-                }
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Size").small().color(c32(s.text_2)));
-                    let labels: Vec<String> = SIZES.iter().map(|v| format!("{v}")).collect();
-                    let references: Vec<&str> = labels.iter().map(String::as_str).collect();
-                    let mut i = SIZES.iter().position(|v| (v - draw.size).abs() < 1e-9).unwrap_or(usize::MAX);
-                    let r = ecad_widgets::prim::segmented(ui, &mut i, &references);
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, SIZE));
-                    if let Some(v) = SIZES.get(i).filter(|v| (**v - draw.size).abs() > 1e-9) {
-                        set_draw(d, &sel, |l| l.size = *v);
-                    }
-                });
-                ui.horizontal(|ui| {
-                    let mut b = draw.bold;
-                    let r = ui.checkbox(&mut b, "Bold");
-                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, b, BOLD));
-                    if r.changed() {
-                        set_draw(d, &sel, |l| l.bold = b);
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Align").small().color(c32(s.text_2)));
-                    let mut i = match draw.align {
-                        Align::Left => 0,
-                        Align::Centre => 1,
-                        Align::Right => 2,
-                    };
-                    let r = ecad_widgets::prim::segmented(ui, &mut i, &["Left", "Centre", "Right"]);
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, ALIGN));
-                    let a = [Align::Left, Align::Centre, Align::Right].get(i).copied().unwrap_or_default();
-                    if a != draw.align {
-                        set_draw(d, &sel, |l| l.align = a);
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Colour").small().color(c32(s.text_2)));
-                    let mut i = usize::from(draw.colour == Ink::Red);
-                    let r = ecad_widgets::prim::segmented(ui, &mut i, &["Ink", "Red"]);
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, COLOUR));
-                    let c = if i == 1 { Ink::Red } else { Ink::Ink };
-                    if c != draw.colour {
-                        set_draw(d, &sel, |l| l.colour = c);
-                    }
-                });
-            });
+                    ui.horizontal(|ui| {
+                        let mut b = draw.bold;
+                        let r = ui.checkbox(&mut b, i18n::t("Bold"));
+                        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, b, BOLD));
+                        if r.changed() {
+                            set_draw(d, &sel, |l| l.bold = b);
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(i18n::t("Align")).small().color(c32(s.text_2)));
+                        let mut i = match draw.align {
+                            Align::Left => 0,
+                            Align::Centre => 1,
+                            Align::Right => 2,
+                        };
+                        let r = ecad_widgets::prim::segmented(ui, &mut i, &[i18n::t("Left"), i18n::t("Centre"), i18n::t("Right")]);
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, ALIGN));
+                        let a = [Align::Left, Align::Centre, Align::Right].get(i).copied().unwrap_or_default();
+                        if a != draw.align {
+                            set_draw(d, &sel, |l| l.align = a);
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(i18n::t("Colour")).small().color(c32(s.text_2)));
+                        let mut i = usize::from(draw.colour == Ink::Red);
+                        let r = ecad_widgets::prim::segmented(ui, &mut i, &[i18n::t("Ink"), i18n::t("Red")]);
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, COLOUR));
+                        let c = if i == 1 { Ink::Red } else { Ink::Ink };
+                        if c != draw.colour {
+                            set_draw(d, &sel, |l| l.colour = c);
+                        }
+                    });
+                },
+            );
         }
         // Box (every item).
-        section(ui, "Box", "mm", |ui| match &item {
+        section(ui, i18n::t("Box"), "mm", |ui| match &item {
             BlockItem::Line { a, b, weight } => {
                 let mut v = [a.0, a.1, b.0, b.1];
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("From").small().color(c32(s.text_2)));
+                    ui.label(RichText::new(i18n::t("From")).small().color(c32(s.text_2)));
                     num(ui, &mut v[0], BOX[0]);
                     num(ui, &mut v[1], BOX[1]);
                 });
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("To").small().color(c32(s.text_2)));
+                    ui.label(RichText::new(i18n::t("To")).small().color(c32(s.text_2)));
                     num(ui, &mut v[2], BOX[2]);
                     num(ui, &mut v[3], BOX[3]);
                 });
                 let mut wi = usize::from(*weight == LineWeight::Thick);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Weight").small().color(c32(s.text_2)));
-                    let r = ecad_widgets::prim::segmented(ui, &mut wi, &["Thin", "Thick"]);
+                    ui.label(RichText::new(i18n::t("Weight")).small().color(c32(s.text_2)));
+                    let r = ecad_widgets::prim::segmented(ui, &mut wi, &[i18n::t("Thin"), i18n::t("Thick")]);
                     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, WEIGHT));
                 });
                 let nw = if wi == 1 { LineWeight::Thick } else { LineWeight::Thin };
@@ -346,12 +355,12 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                 let Some(r) = other.bounds() else { return };
                 let mut v = [r.x, r.y, r.w, r.h];
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Position").small().color(c32(s.text_2)));
+                    ui.label(RichText::new(i18n::t("Position")).small().color(c32(s.text_2)));
                     num(ui, &mut v[0], BOX[0]);
                     num(ui, &mut v[1], BOX[1]);
                 });
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Size").small().color(c32(s.text_2)));
+                    ui.label(RichText::new(i18n::t("Size")).small().color(c32(s.text_2)));
                     num(ui, &mut v[2], BOX[2]);
                     num(ui, &mut v[3], BOX[3]);
                 });
@@ -359,7 +368,14 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                 let nr = ecad_model::objects::title_block::Rect::new(v[0], v[1], v[2].max(0.5), v[3].max(0.5));
                 if nr != r {
                     if nr.x < 0.0 || nr.y < 0.0 || nr.right() > bw + 1e-9 || nr.top() > bh + 1e-9 {
-                        ui.label(RichText::new(format!("Keep it inside the block ({} × {} mm).", fmt(bw), fmt(bh))).small().color(c32(s.warning)));
+                        ui.label(
+                            RichText::new(i18n::format(
+                                "Keep it inside the block ({bw} × {bh} mm).",
+                                &[("bw", fmt(bw).to_string()), ("bh", fmt(bh).to_string())],
+                            ))
+                            .small()
+                            .color(c32(s.warning)),
+                        );
                     } else {
                         d.step();
                         let (dx, dy) = (nr.x - r.x, nr.y - r.y);
@@ -377,22 +393,22 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                 if let BlockItem::RevTable { rows, header, newest, .. } = other {
                     let (mut rws, mut hd, mut nw) = (*rows, *header, usize::from(*newest == Newest::Bottom));
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Rows").small().color(c32(s.text_2)));
+                        ui.label(RichText::new(i18n::t("Rows")).small().color(c32(s.text_2)));
                         let r = ui.add(egui::DragValue::new(&mut rws).range(1..=ecad_model::objects::title_block::MAX_TABLE_ROWS));
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, ROWS));
-                        let h = ui.checkbox(&mut hd, "Header");
+                        let h = ui.checkbox(&mut hd, i18n::t("Header"));
                         h.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, hd, HEADER));
                     });
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Newest").small().color(c32(s.text_2)));
-                        let r = ecad_widgets::prim::segmented(ui, &mut nw, &["Top", "Bottom"]);
+                        ui.label(RichText::new(i18n::t("Newest")).small().color(c32(s.text_2)));
+                        let r = ecad_widgets::prim::segmented(ui, &mut nw, &[i18n::t("Top"), i18n::t("Bottom")]);
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, NEWEST));
                     });
                     let cols = sample
                         .as_ref()
                         .map(|s| s.input.rev_columns.iter().map(|c| c.header.clone()).collect::<Vec<_>>().join(", "))
                         .unwrap_or_default();
-                    grey(ui, &format!("Columns from Settings ▸ Revisions: {cols}"));
+                    grey(ui, &i18n::format("Columns from Settings ▸ Revisions: {cols}", &[("cols", cols.to_string())]));
                     let n = if nw == 1 { Newest::Bottom } else { Newest::Top };
                     if (rws, hd, n) != (*rows, *header, *newest) {
                         d.step();
@@ -402,12 +418,12 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     }
                 }
                 if let BlockItem::Logo { prims, .. } = other {
-                    let rp = ui.small_button("Replace…");
+                    let rp = ui.small_button(i18n::t("Replace…"));
                     named(rp.clone(), "library.tb.inspector.logo.replace");
                     if rp.clicked() {
                         ed.dxf = Some(crate::title_blocks::DxfAsk { logo_at: Some(r), ..crate::title_blocks::DxfAsk::default() });
                     }
-                    grey(ui, &format!("{} shapes", prims.len()));
+                    grey(ui, &i18n::format("{count} shapes", &[("count", prims.len().to_string())]));
                 }
             }
         });
@@ -496,17 +512,17 @@ fn block_panel(
     ui.label(RichText::new(&d.now.name).font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::OBJECT)).color(c32(s.text)));
     let outside = d.outside().len();
     let line = if outside > 0 {
-        format!("{outside} item{} outside the block", if outside == 1 { " is" } else { "s are" })
+        i18n::count(outside as u64, "{n} item is outside the block", "{n} items are outside the block")
     } else {
-        format!("Title block · {} items", d.now.layout.items.len())
+        i18n::format("Title block · {count} items", &[("count", d.now.layout.items.len().to_string())])
     };
     ui.label(RichText::new(line).small().color(if outside > 0 { c32(s.warning) } else { c32(s.text_3) }));
     if d.builtin {
         egui::Frame::new().fill(c32(s.accent_soft)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
-            ui.label(RichText::new(crate::title_blocks::BUILTIN_NOTE).small());
+            ui.label(RichText::new(i18n::t(crate::title_blocks::BUILTIN_NOTE)).small());
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Duplicate for").small());
+            ui.label(RichText::new(i18n::t("Duplicate for")).small());
             for size in ["A3", "A2", "A1", "A0"] {
                 let b = ui.add_enabled(writable, egui::Button::new(size).small());
                 b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, format!("{DUPLICATE}.{}", size.to_lowercase())));
@@ -520,23 +536,23 @@ fn block_panel(
     // Save first: the consequence line, then the buttons.
     let changed = d.changed();
     let consequence = match pages {
-        0 => "Saving changes no pages yet.".to_string(),
-        1 => "Saving changes 1 page.".to_string(),
-        n => format!("Saving changes {n} pages."),
+        0 => i18n::t("Saving changes no pages yet.").to_string(),
+        1 => i18n::t("Saving changes 1 page.").to_string(),
+        n => i18n::format("Saving changes {n} pages.", &[("n", n.to_string())]),
     };
     if changed {
         ui.label(RichText::new(&consequence).color(c32(s.text))).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, CONSEQUENCE));
     }
     ui.horizontal(|ui| {
         let save = ui.add(crate::title_blocks::list::gate(
-            ecad_widgets::prim::Button::new("Save").kind(ecad_widgets::prim::Kind::Primary).small(),
+            ecad_widgets::prim::Button::new(i18n::t("Save")).kind(ecad_widgets::prim::Kind::Primary).small(),
             writable && changed,
         ));
         save.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable && changed, SAVE));
         if save.clicked() && writable && changed {
             acts.push(Act::Save);
         }
-        let discard = ui.add_enabled(changed, egui::Button::new("Discard").small());
+        let discard = ui.add_enabled(changed, egui::Button::new(i18n::t("Discard")).small());
         discard.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, changed, DISCARD));
         if discard.clicked() {
             *ask_discard = true;
@@ -547,11 +563,11 @@ fn block_panel(
     }
     if *ask_discard {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("Discard the changes to {}?", d.now.name)).small());
-            if ui.small_button("Discard").clicked() {
+            ui.label(RichText::new(i18n::format("Discard the changes to {name}?", &[("name", d.now.name.to_string())])).small());
+            if ui.small_button(i18n::t("Discard")).clicked() {
                 acts.push(Act::Discard);
             }
-            if ui.small_button("Keep").clicked() {
+            if ui.small_button(i18n::t("Keep")).clicked() {
                 *ask_discard = false;
             }
         });
@@ -560,7 +576,7 @@ fn block_panel(
         ui.label(RichText::new(n).small().color(c32(s.warning)));
     }
     ui.add_space(space::M);
-    ui.label(RichText::new("Name").small().color(c32(s.text_2)));
+    ui.label(RichText::new(i18n::t("Name")).small().color(c32(s.text_2)));
     let mut name = d.now.name.clone();
     let r = ecad_widgets::control::TextEntry::new(&mut name, NAME).show(ui);
     limit(&mut name, ecad_model::objects::styles::MAX_NAME_CHARS);
@@ -568,9 +584,15 @@ fn block_panel(
         d.now.name = name;
     }
     let sheet = d.now.fields.get("sheet").cloned().unwrap_or_default();
-    grey(ui, &format!("Sheet {} (from Frame…)", if sheet == "page" { "of each page".to_string() } else { sheet }));
+    grey(
+        ui,
+        &i18n::format(
+            "Sheet {sheet} (from Frame…)",
+            &[("sheet", (if sheet == "page" { i18n::t("of each page").to_string() } else { sheet }).to_string())],
+        ),
+    );
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Size").small().color(c32(s.text_2)));
+        ui.label(RichText::new(i18n::t("Size")).small().color(c32(s.text_2)));
         let (mut w, mut h) = d.now.layout.size;
         let a = ui.add(egui::DragValue::new(&mut w).range(1.0..=2400.0).suffix(" mm"));
         ui.label("×");
@@ -581,24 +603,22 @@ fn block_panel(
             d.now.layout.size = (snap(w, false), snap(h, false));
         }
     });
-    let layer_word = match layer {
-        Some(ecad_model::registry::styles::Layer::Standard) => "Standard",
-        _ => "Project",
-    };
+    let in_project = !matches!(layer, Some(ecad_model::registry::styles::Layer::Standard));
+    let layer_word = if in_project { i18n::t("Project") } else { i18n::t("Standard") };
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Layer").small().color(c32(s.text_2)));
+        ui.label(RichText::new(i18n::t("Layer")).small().color(c32(s.text_2)));
         ui.label(layer_word).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, LAYER));
-        if layer_word == "Project" {
-            let p = ui.add_enabled(writable, egui::Button::new("Promote to standard").small());
+        if in_project {
+            let p = ui.add_enabled(writable, egui::Button::new(i18n::t("Promote to standard")).small());
             if p.clicked() {
                 acts.push(Act::Run(TbWrite::Promote(d.id.clone())));
             }
         }
     });
-    grey(ui, &format!("Used by {pages} page{}", ecad_widgets::plural(pages)));
+    grey(ui, &i18n::format("Used by {pages}", &[("pages", i18n::count(pages as u64, "{n} page", "{n} pages"))]));
     ui.add_space(space::M);
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Duplicate for").small());
+        ui.label(RichText::new(i18n::t("Duplicate for")).small());
         for size in ["A3", "A2", "A1", "A0"] {
             let b = ui.add_enabled(writable, egui::Button::new(size).small());
             b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, format!("{DUPLICATE}.{}", size.to_lowercase())));
@@ -607,7 +627,7 @@ fn block_panel(
             }
         }
     });
-    let del = ui.add_enabled(writable, egui::Button::new("Delete… (its pages go back to the built-in)").small());
+    let del = ui.add_enabled(writable, egui::Button::new(i18n::t("Delete… (its pages go back to the built-in)")).small());
     del.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, DELETE));
     if del.clicked() {
         acts.push(Act::Run(TbWrite::Delete(d.id.clone())));

@@ -15,6 +15,7 @@
 //! Update map: the tiles come from the built-in table (no project read); the second step is read
 //! from the project when the symbol or the project's change count moved.
 
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::symbols;
 use ecad_widgets::prim;
 use ecad_widgets::prim::SearchField;
@@ -92,7 +93,7 @@ pub enum Shown {
 /// The tag a Place Symbol prompt names ("… (new device -K02, rotation 0)" or "… (joins -K01 as
 /// 13/14, …)"), if it names one.
 pub(crate) fn tag_in(prompt: &str) -> Option<String> {
-    let after = ["new device ", "joins "].iter().find_map(|w| prompt.split_once(w).map(|(_, rest)| rest))?;
+    let after = [i18n::t("new device "), "joins "].iter().find_map(|w| prompt.split_once(w).map(|(_, rest)| rest))?;
     let tag: String = after.chars().take_while(|c| !c.is_whitespace() && *c != ',' && *c != ')').collect();
     (!tag.is_empty()).then_some(tag)
 }
@@ -165,10 +166,10 @@ impl App {
         let s = ecad_widgets::SHELL;
         let sym = self.shell.tools.placing.symbol.map(symbols::catalogue::starter);
         let tag = self.cad.session.current_prompt().and_then(|p| tag_in(&p.message));
-        let name = sym.map_or("Symbol", |x| x.name);
+        let name = sym.map_or(i18n::t("Symbol"), |x| x.name);
         let as_words = match &tag {
-            Some(t) => format!("as {t} · IEC built-in"),
-            None => "IEC built-in".to_string(),
+            Some(t) => i18n::format("as {t} · IEC built-in", &[("t", t.to_string())]),
+            None => i18n::t("IEC built-in").to_string(),
         };
         let mut clicked = false;
         let area = egui::Area::new(egui::Id::unique("ecad.shell.placing.chip")).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
@@ -193,8 +194,8 @@ impl App {
                         );
                     });
                     ui.separator();
-                    let change = ui.add(prim::Button::new("Change").kind(prim::Kind::Quiet).small());
-                    change.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CHANGE));
+                    let change = ui.add(prim::Button::new(i18n::t("Change")).kind(prim::Kind::Quiet).small());
+                    change.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, i18n::t(CHANGE)));
                     clicked |= change.clicked();
                     prim::keycap(ui, "P");
                     clicked |= ui.add(prim::IconButton::new(Icon::Search, SEARCH)).clicked();
@@ -234,14 +235,14 @@ impl App {
                 ui.horizontal(|ui| {
                     let r = SearchField::new(query, FIELD)
                         .id(egui::Id::unique("ecad.shell.placing.field"))
-                        .placeholder("Find a symbol, tag or family")
+                        .placeholder(i18n::t("Find a symbol, tag or family"))
                         .char_limit(symbols::project::MAX_QUERY)
                         .width(WIDTH - 2.0 * space::L - COUNT_WIDTH)
                         .show(ui);
                     if focus {
                         r.request_focus();
                     }
-                    prim::read_value(ui, &format!("{} of {total}", found.len()));
+                    prim::read_value(ui, &i18n::format("{count} of {total}", &[("count", found.len().to_string()), ("total", total.to_string())]));
                 });
                 ui.add_space(space::S);
                 // The tiles.
@@ -261,14 +262,14 @@ impl App {
                     ui.allocate_ui(vec2(WIDTH - 2.0 * space::L - SEARCH_GAP, ecad_widgets::tokens::size::SEARCH_FIELD), |ui| {
                         ui.add(
                             egui::Label::new(
-                                egui::RichText::new("This panel places by search. For categories, filters and previews:")
+                                egui::RichText::new(i18n::t("This panel places by search. For categories, filters and previews:"))
                                     .font(ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL))
                                     .color(ecad_widgets::color(s.text_2)),
                             )
                             .wrap(),
                         )
                     });
-                    browse = ui.add(prim::Button::new(BROWSE).small()).clicked();
+                    browse = ui.add(prim::Button::new(i18n::t(BROWSE)).small()).clicked();
                 });
                 // The second step: what the chosen symbol is placed as.
                 if let Some(sym) = chosen_key.map(symbols::catalogue::starter)
@@ -281,7 +282,13 @@ impl App {
                                 .font(ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS))
                                 .color(ecad_widgets::color(s.text)),
                         );
-                        prim::read_value(ui, &format!("tag letter {} · {}", sym.prefix(), sym.labels().join(", ")));
+                        prim::read_value(
+                            ui,
+                            &i18n::format(
+                                "tag letter {sym} · {sym2}",
+                                &[("sym", sym.prefix().to_string()), ("sym2", (sym.labels().join(", ")).to_string())],
+                            ),
+                        );
                     });
                     for (i, c) in choices.iter().enumerate() {
                         if ui
@@ -352,7 +359,7 @@ pub(crate) fn tabs(ui: &mut egui::Ui, symbol: bool) -> bool {
     let mut other = false;
     ui.horizontal(|ui| {
         let w = (ui.available_width() - 32.0) / 2.0;
-        for (label, on) in [(SYMBOL_TAB, symbol), (CONNECTOR_TAB, !symbol)] {
+        for (label, on) in [(i18n::t(SYMBOL_TAB), symbol), (i18n::t(CONNECTOR_TAB), !symbol)] {
             let (r, resp) = ui.allocate_exact_size(vec2(w, ecad_widgets::tokens::size::ROW_LIST), egui::Sense::click());
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, label));
             let s = ecad_widgets::SHELL;
@@ -408,7 +415,7 @@ fn tile(ui: &mut egui::Ui, sym: &symbols::Starter, w: f32, on: bool) -> egui::Re
     ui.painter().text(
         pos2(r.center().x, (y + text.size().y + 8.0).min(r.bottom() - 7.0)),
         egui::Align2::CENTER_CENTER,
-        "IEC built-in",
+        i18n::t("IEC built-in"),
         bar::font(ui, ui_type::CAPTION),
         ecad_widgets::color(s.text_3),
     );

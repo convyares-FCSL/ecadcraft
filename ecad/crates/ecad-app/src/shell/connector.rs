@@ -8,6 +8,7 @@
 //! The sections that have no answer in that form yet (more families and variants, pin
 //! descriptions, the shield contact, hood and housing, Save as a type) are shown greyed in place.
 
+use cadcraft_ui_egui::i18n;
 use std::collections::BTreeMap;
 
 use ecad_engine::cad::Input;
@@ -72,10 +73,10 @@ pub struct State {
 /// The Halves row for tag `t` and the Halves answer (`None`: not answered yet).
 pub(crate) fn halves_words(t: &str, halves: Option<&str>) -> String {
     match halves {
-        Some("Socket") => format!("{t}.S socket"),
-        Some("Plug") => format!("{t}.P plug"),
-        Some(_) => format!("{t}.S socket, {t}.P plug"),
-        None => "set under Which halves".into(),
+        Some("Socket") => i18n::format("{t}.S socket", &[("t", t.to_string())]),
+        Some("Plug") => i18n::format("{t}.P plug", &[("t", t.to_string())]),
+        Some(_) => i18n::format("{t}.S socket, {t}.P plug", &[("t", t.to_string())]),
+        None => i18n::t("set under Which halves").into(),
     }
 }
 
@@ -162,7 +163,7 @@ impl App {
                                         chips(ui, variants, &keywords, default.as_deref(), &mut send);
                                     });
                                 }
-                                prim::read_value(ui, "or search the library for another type");
+                                prim::read_value(ui, i18n::t("or search the library for another type"));
                             }
                             2 => {
                                 ui.horizontal_wrapped(|ui| {
@@ -172,16 +173,16 @@ impl App {
                                         }
                                     }
                                 });
-                                ui.add(prim::Button::new("Shield contact on the housing").small().disabled(LATER));
-                                prim::read_value(ui, "Pin descriptions come later; names are set here.");
+                                ui.add(prim::Button::new(i18n::t("Shield contact on the housing")).small().disabled(i18n::t(LATER)));
+                                prim::read_value(ui, i18n::t("Pin descriptions come later; names are set here."));
                             }
                             _ => {
                                 ui.horizontal_wrapped(|ui| {
                                     for k in &keywords {
                                         let words = if k == "Row" {
-                                            "All pins in a row"
+                                            i18n::t("All pins in a row")
                                         } else if k == "Pins" {
-                                            "Pin by pin across wires"
+                                            i18n::t("Pin by pin across wires")
                                         } else {
                                             k.as_str()
                                         };
@@ -197,7 +198,7 @@ impl App {
                     ui.separator();
                     // Tag, description and the two halves (one device, two halves).
                     let t = tag.clone().unwrap_or_else(|| "-X?".into());
-                    row(ui, "Tag", &t);
+                    row(ui, i18n::t("Tag"), &t);
                     // The form's first question: a new connector (its next free tag) or one to add to.
                     if label == "Connector" {
                         ui.horizontal(|ui| {
@@ -206,18 +207,18 @@ impl App {
                                     send = Some(k.clone());
                                 }
                             }
-                            prim::read_value(ui, "or type a connector's tag to add to it");
+                            prim::read_value(ui, i18n::t("or type a connector's tag to add to it"));
                         });
                     }
-                    row(ui, "Description", "Set it in the inspector after placing");
-                    row(ui, "Halves", &halves_words(&t, answers.get("Halves").map(String::as_str)));
+                    row(ui, i18n::t("Description"), i18n::t("Set it in the inspector after placing"));
+                    row(ui, i18n::t("Halves"), &halves_words(&t, answers.get("Halves").map(String::as_str)));
                     ui.horizontal(|ui| {
                         ui.allocate_ui(
                             vec2(crate::shell::placing::WIDTH - 2.0 * space::L - SEARCH_GAP, ecad_widgets::tokens::size::SEARCH_FIELD),
                             |ui| {
                                 ui.add(
                                     egui::Label::new(
-                                        egui::RichText::new("One device with two halves; each half keeps its own location and parts.")
+                                        egui::RichText::new(i18n::t("One device with two halves; each half keeps its own location and parts."))
                                             .font(ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL))
                                             .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),
                                     )
@@ -225,7 +226,7 @@ impl App {
                                 )
                             },
                         );
-                        ui.add(prim::Button::new("Save as a type").small().disabled(LATER));
+                        ui.add(prim::Button::new(i18n::t("Save as a type")).small().disabled(i18n::t(LATER)));
                     });
                 });
             });
@@ -247,13 +248,13 @@ impl App {
 /// A section's folded summary: its answers, or what the open prompt offers.
 fn summary(i: usize, prompts: &[&str], answers: &BTreeMap<String, String>, open: bool) -> String {
     if i == 3 {
-        return "not in the library yet".into();
+        return i18n::t("not in the library yet").into();
     }
     let given: Vec<String> = prompts.iter().filter_map(|p| answers.get(*p)).map(|a| words(a)).collect();
     if !given.is_empty() {
         return given.join(" · ");
     }
-    if open { "choose below".into() } else { "next".into() }
+    if open { i18n::t("choose below").into() } else { "next".into() }
 }
 
 /// A typed answer as the prompt's keyword when it names one (`m12` is `M12`), else as typed.
@@ -264,14 +265,14 @@ fn keyword_of(answer: &str, keywords: &[String]) -> String {
 /// A form keyword in the maker's words.
 fn words(k: &str) -> String {
     match k {
-        "Both" => "Plug and socket".into(),
-        "Socket" => "Socket only".into(),
-        "Plug" => "Plug only".into(),
+        "Both" => i18n::t("Plug and socket").into(),
+        "Socket" => i18n::t("Socket only").into(),
+        "Plug" => i18n::t("Plug only").into(),
         "Dsub" => "D-sub".into(),
         "USBA" => "USB-A".into(),
         "USBB" => "USB-B".into(),
-        "Row" => "all pins in a row".into(),
-        "Pins" => "pin by pin".into(),
+        "Row" => i18n::t("all pins in a row").into(),
+        "Pins" => i18n::t("pin by pin").into(),
         other => other.to_string(),
     }
 }
@@ -296,7 +297,7 @@ fn chips(ui: &mut egui::Ui, options: &[(&str, Option<&str>)], keywords: &[String
                     }
                 }
                 None => {
-                    ui.add(prim::Button::new(text).small().disabled(LATER));
+                    ui.add(prim::Button::new(text).small().disabled(i18n::t(LATER)));
                 }
             }
         }

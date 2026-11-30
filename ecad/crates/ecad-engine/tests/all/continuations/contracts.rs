@@ -158,7 +158,7 @@ fn the_reference_style_and_an_unlocated_end() {
 /// changed); renumbering 103 while 101 is on screen redraws 101 at once. Both failed before brief
 /// 049: a moved arrow touched only its own page, and the watch derived nothing for it.
 #[test]
-fn f1_a_moved_arrow_and_a_renumbered_page_redraw_the_other_ends() {
+fn a_moved_arrow_and_a_renumbered_page_redraw_the_other_ends() {
     let mut f = fixture(0x49_05);
     let [(a_c, a), (b_c, b), (_, c)] = f.arrows;
     f.h.activate(f.pages[1]);

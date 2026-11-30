@@ -285,7 +285,7 @@ fn accessories_and_links_survive_save_and_reopen() {
 /// Brief 030, AC 8: a project as 028 wrote it (a strip, no 030 keys) opens with no new
 /// transaction and the same document, and shows no accessories or links.
 #[test]
-fn a_028_project_opens_unchanged_with_no_accessories() {
+fn a_strip_project_without_accessory_keys_opens_unchanged() {
     let d = TempDir::new("acc-028");
     let (mut h, path, _) = strip_project(&d, "old", 0x30_aa);
     let (doc, log, head) = (h.doc(), h.p(|p| p.ledger.full_log().unwrap()), h.head());

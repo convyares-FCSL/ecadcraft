@@ -55,6 +55,7 @@ mod readme;
 mod starter_guards;
 mod types_guards;
 mod ui_style;
+mod ui_text;
 mod views_guards;
 
 fn ecad_root() -> PathBuf {

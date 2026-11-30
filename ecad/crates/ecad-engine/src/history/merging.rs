@@ -558,6 +558,8 @@ pub(crate) fn preview(prep: &Prepared, plan: &Plan) -> MergePreview {
                 chosen: c.chosen.as_ref().map(|x| choice_word(s, x)),
                 unavailable: plan.unavailable.get(&c.id).map(|why| Unavailable { choice: ChoiceWord::One, why: why.clone() }),
                 object: state::name_of(&docs, c.object),
+                cable: matches!(c.object, Obj::Cable(_)),
+                drop_unconnects: c.drop_unconnects,
             }
         })
         .collect();

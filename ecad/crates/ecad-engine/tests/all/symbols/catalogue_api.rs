@@ -8,7 +8,7 @@ use ecad_electrical::symbols::anchors::{Anchor, HAlign, TextRole, VAlign};
 use ecad_electrical::symbols::catalogue::STARTERS;
 use ecad_model::Word;
 
-use crate::symbols::library_acceptance::catalogue;
+use crate::symbols::library::catalogue;
 
 fn s(key: &str) -> &'static symbols::Starter {
     symbols::catalogue::by_key(key).unwrap_or_else(|| panic!("{key} missing"))
@@ -106,7 +106,7 @@ fn quiet_lists() {
     // Brief 044's pins are quiet like 034's connector bodies (design 044 §3.2).
     for st in STARTERS.iter().filter(|s| !matches!(s.key.word(), "pinpair" | "pins" | "pinp")) {
         // Brief 045's starters are design 045's.
-        if crate::symbols::library_acceptance::BRIEF_045.contains(&st.key.word()) {
+        if crate::symbols::library::PLC_CARD_STARTERS.contains(&st.key.word()) {
             continue;
         }
         let Ok(d) = st.definition() else { panic!("{}", st.key) };
@@ -191,7 +191,7 @@ fn anchors() {
         // Brief 044's pins (design 044 §3.2) show their half's tag only; brief 045's channel cells
         // have design 045 §7.1's anchors (`plc_contracts`).
         if matches!(st.key.word(), "pinpair" | "pins" | "pinp")
-            || (crate::symbols::library_acceptance::BRIEF_045.contains(&st.key.word()) && st.key.word().starts_with("ch"))
+            || (crate::symbols::library::PLC_CARD_STARTERS.contains(&st.key.word()) && st.key.word().starts_with("ch"))
         {
             continue;
         }

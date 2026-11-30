@@ -35,7 +35,7 @@ fn rows(h: &mut H, params: Value) -> Vec<Value> {
 }
 
 #[test]
-fn n_one_row_per_channel_of_every_card_with_states_targets_and_wires() {
+fn one_row_per_channel_of_every_card_with_states_targets_and_wires() {
     let F { mut h, di, .. } = fixture(4541);
     h.run("plcchannel", json!({"card": di.hex(), "channel": 9, "text": "Spare sensor"})).unwrap();
     let head = h.head();
@@ -74,7 +74,7 @@ fn n_one_row_per_channel_of_every_card_with_states_targets_and_wires() {
 }
 
 #[test]
-fn o_the_generated_page_heads_each_card_and_marks_typed_addresses() {
+fn the_generated_page_heads_each_card_and_marks_typed_addresses() {
     let F { mut h, di, .. } = fixture(4542);
     h.run("plcchannel", json!({"card": di.hex(), "channel": 3, "address": "I9.9"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
@@ -97,7 +97,7 @@ fn o_the_generated_page_heads_each_card_and_marks_typed_addresses() {
 }
 
 #[test]
-fn p_the_release_csv_and_its_missing_reason() {
+fn the_release_csv_and_its_missing_reason() {
     let F { mut h, .. } = fixture(4543);
     let slot = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "io-list").expect("an io-list slot");
     assert_eq!(slot.suffix, " IO list.csv");
@@ -114,7 +114,7 @@ fn p_the_release_csv_and_its_missing_reason() {
 }
 
 #[test]
-fn q_renaming_a_target_patches_only_its_cards_rows() {
+fn renaming_a_target_patches_only_its_cards_rows() {
     let F { mut h, di, lamps } = fixture(4545);
     h.cfg(|p| {
         p.reports();

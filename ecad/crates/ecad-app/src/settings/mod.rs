@@ -27,6 +27,7 @@ pub(crate) mod standards_list;
 pub mod style_catalogues;
 pub(crate) mod text_styles;
 
+use cadcraft_ui_egui::i18n;
 use ecad_widgets::tokens::{Icon, space, ui_type};
 use eframe::egui::{self, Key, Modifiers, Rect, pos2, vec2};
 
@@ -97,33 +98,33 @@ impl Section {
     /// The words in the list and the title.
     pub fn label(self) -> &'static str {
         match self {
-            Section::Standards => "Standards",
-            Section::Project => "Project info",
-            Section::Pages | Section::TextStyles => "Pages and sheets",
-            Section::Libraries => "Libraries",
-            Section::AgentAccess => "Agent access",
-            Section::Versions => "Versions and backups",
-            Section::Display | Section::Developer => "Appearance",
-            Section::Shortcuts => "Shortcuts",
+            Section::Standards => i18n::t("Standards"),
+            Section::Project => i18n::t("Project info"),
+            Section::Pages | Section::TextStyles => i18n::t("Pages and sheets"),
+            Section::Libraries => i18n::t("Libraries"),
+            Section::AgentAccess => i18n::t("Agent access"),
+            Section::Versions => i18n::t("Versions and backups"),
+            Section::Display | Section::Developer => i18n::t("Appearance"),
+            Section::Shortcuts => i18n::t("Shortcuts"),
         }
     }
 
     /// The line beside the title: what the section is for.
     pub fn about(self) -> &'static str {
         match self {
-            Section::Standards => {
-                "Every default has one entry here. A value is taken from the nearest level that sets it: built-in, standard, project, page, object."
-            }
-            Section::Project => {
-                "What the project is and who it is for. These values fill every title block, report header and PDF property, so you set them once here."
-            }
-            Section::Pages => pages::ABOUT,
-            Section::TextStyles => "The sheet and its grid, references, tags, revisions, numbering, wires and text.",
-            Section::Libraries => "Where this project's symbols come from.",
-            Section::AgentAccess => "Whether an agent may read this project, or read and change it.",
-            Section::Versions => "Revisions, named versions and backups of this project.",
-            Section::Display | Section::Developer => "How ECADCraft looks on this computer.",
-            Section::Shortcuts => "The keys on this computer.",
+            Section::Standards => i18n::t(
+                "Every default has one entry here. A value is taken from the nearest level that sets it: built-in, standard, project, page, object.",
+            ),
+            Section::Project => i18n::t(
+                "What the project is and who it is for. These values fill every title block, report header and PDF property, so you set them once here.",
+            ),
+            Section::Pages => i18n::t(pages::ABOUT),
+            Section::TextStyles => i18n::t("The sheet and its grid, references, tags, revisions, numbering, wires and text."),
+            Section::Libraries => i18n::t("Where this project's symbols come from."),
+            Section::AgentAccess => i18n::t("Whether an agent may read this project, or read and change it."),
+            Section::Versions => i18n::t("Revisions, named versions and backups of this project."),
+            Section::Display | Section::Developer => i18n::t("How ECADCraft looks on this computer."),
+            Section::Shortcuts => i18n::t("The keys on this computer."),
         }
     }
 
@@ -198,8 +199,8 @@ impl App {
         let ws = self.settings.over.unwrap_or(Workspace::Draw);
         let page = self.panel.active.and_then(|a| self.panel.rows().iter().find(|r| r.id == a)).map(|r| r.number.clone());
         match (ws, page) {
-            (Workspace::Draw, Some(n)) => format!("Back to Draw, page {n}"),
-            (w, _) => format!("Back to {}", w.label()),
+            (Workspace::Draw, Some(n)) => i18n::format("Back to Draw, page {n}", &[("n", n.to_string())]),
+            (w, _) => i18n::format("Back to {w}", &[("w", w.label().to_string())]),
         }
     }
 }
@@ -337,7 +338,7 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
         egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line_strong)),
         egui::StrokeKind::Inside,
     );
-    ui.painter().text(cap.center(), egui::Align2::CENTER_CENTER, "Esc", bar::font(ui, ui_type::CAPTION), ecad_widgets::color(s.text_2));
+    ui.painter().text(cap.center(), egui::Align2::CENTER_CENTER, i18n::t("Esc"), bar::font(ui, ui_type::CAPTION), ecad_widgets::color(s.text_2));
     let mut yy = back_r.bottom() + space::S;
     ui.painter().hline(list.x_range(), yy - 0.5, line);
     yy += space::M;
@@ -348,7 +349,7 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
             if i > 0 {
                 yy += space::L;
             }
-            let group = if i == 0 { "Settings · this project" } else { "Settings · this computer" };
+            let group = if i == 0 { i18n::t("Settings · this project") } else { i18n::t("Settings · this computer") };
             bar::text_at(ui, list.left() + space::L, yy + 8.0, group, ui_type::CAPTION, ecad_widgets::color(s.text_3));
             yy += 24.0;
         }
@@ -468,7 +469,7 @@ pub(crate) fn later_box(ui: &mut egui::Ui, words: &str, h: f32) {
         bar::font(ui, ui_type::BODY),
         ecad_widgets::color(s.text_3),
     );
-    resp.on_hover_text("Not available yet");
+    resp.on_hover_text(i18n::t("Not available yet"));
 }
 
 /// A dashed rectangle outline.

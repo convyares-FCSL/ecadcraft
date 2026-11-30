@@ -16,6 +16,7 @@ pub mod search;
 pub(crate) mod view;
 
 use crate::AppError;
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::commands::run::Request;
 use ecad_electrical::symbols;
@@ -408,7 +409,7 @@ impl App {
             Some((shown, Content::of(newest.def), newest.def.name.clone()))
         });
         let Ok(Some((shown, content, name))) = found else {
-            self.cad.session.echo("That copy shows the newest version.".to_string());
+            self.cad.session.echo(i18n::t("That copy shows the newest version.").to_string());
             return;
         };
         let mut params = Draft::of_content(&content, Source::New).params();

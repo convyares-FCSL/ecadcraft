@@ -8,6 +8,7 @@
 //! The rows are drawn by the one table ([`crate::checks::list`]), patched with the rows
 //! that appeared or went; this tab is its host until the shell places it.
 
+use cadcraft_ui_egui::i18n;
 use std::collections::BTreeSet;
 
 use eframe::egui::{self, RichText};
@@ -78,14 +79,14 @@ pub(crate) const RAISE_SLOTS: &str = "Raise slots";
 /// The two buttons of a fix that has two.
 pub fn pair(f: Fix) -> Option<[&'static str; 2]> {
     match f {
-        Fix::AccessoryOrphan(..) => Some([MOVE_TO_END, REMOVE]),
-        Fix::JumperBarAcrossPartition(..) => Some([SPLIT_JUMPER_BAR, REMOVE_PARTITION]),
-        Fix::JumperBarOrphan(..) => Some([DROP_MISSING, DELETE_JUMPER_BAR]),
-        Fix::LevelMissing(..) => Some([DROP_MISSING_LEVELS, DELETE_JUMPER_BAR]),
-        Fix::CoreOpen(..) => Some([TICK_NOT_USED, GO_TO_OPEN_END]),
+        Fix::AccessoryOrphan(..) => Some([i18n::t(MOVE_TO_END), i18n::t(REMOVE)]),
+        Fix::JumperBarAcrossPartition(..) => Some([i18n::t(SPLIT_JUMPER_BAR), i18n::t(REMOVE_PARTITION)]),
+        Fix::JumperBarOrphan(..) => Some([i18n::t(DROP_MISSING), i18n::t(DELETE_JUMPER_BAR)]),
+        Fix::LevelMissing(..) => Some([i18n::t(DROP_MISSING_LEVELS), i18n::t(DELETE_JUMPER_BAR)]),
+        Fix::CoreOpen(..) => Some([i18n::t(TICK_NOT_USED), i18n::t(GO_TO_OPEN_END)]),
         Fix::AssignCable(_) | Fix::UseDrawing(..) => crate::cables::manager::pair(f),
-        Fix::Plc(_, ecad_electrical::plc::PlcFix::RackMissing) => Some([PUT_IN_RACK, TAKE_OUT_OF_RACK]),
-        Fix::Plc(_, ecad_electrical::plc::PlcFix::SlotRange) => Some([RAISE_SLOTS, MOVE_TO_FREE_SLOT]),
+        Fix::Plc(_, ecad_electrical::plc::PlcFix::RackMissing) => Some([i18n::t(PUT_IN_RACK), i18n::t(TAKE_OUT_OF_RACK)]),
+        Fix::Plc(_, ecad_electrical::plc::PlcFix::SlotRange) => Some([i18n::t(RAISE_SLOTS), i18n::t(MOVE_TO_FREE_SLOT)]),
         _ => None,
     }
 }
@@ -101,9 +102,9 @@ pub struct Row {
 /// The accessible label of a row: `Warning: Open end, /3.2, -W01 3`.
 pub fn row_label(r: &Row) -> String {
     let sev = match r.check.severity() {
-        Severity::Error => "Error",
-        Severity::Warning => "Warning",
-        Severity::Info => "Info",
+        Severity::Error => i18n::t("Error"),
+        Severity::Warning => i18n::t("Warning"),
+        Severity::Info => i18n::t("Info"),
     };
     format!("{sev}: {}, {}, {}", r.check.what(), r.locator, r.check.which)
 }
@@ -140,8 +141,8 @@ pub struct ChecksPanel {
 
 impl Default for ChecksPanel {
     fn default() -> Self {
-        let mut table = ecad_widgets::table::Table::new("ecad.checks", "Checks");
-        table.empty = NO_PROBLEMS;
+        let mut table = ecad_widgets::table::Table::new("ecad.checks", i18n::t("Checks"));
+        table.empty = i18n::t(NO_PROBLEMS);
         Self {
             rows: Vec::new(),
             seen: None,
@@ -173,7 +174,11 @@ impl ChecksPanel {
 
     /// The title of the tab: `Checks (5)`.
     pub fn title(&self) -> String {
-        if self.rows.is_empty() { CHECKS_TAB.to_string() } else { format!("{CHECKS_TAB} ({})", self.rows.len()) }
+        if self.rows.is_empty() {
+            i18n::t(CHECKS_TAB).to_string()
+        } else {
+            i18n::format("{tab} ({count})", &[("tab", i18n::t(CHECKS_TAB).to_string()), ("count", self.rows.len().to_string())])
+        }
     }
 
     /// Forget the copy: the next [`ChecksPanel::sync`] takes it again and the table is built
@@ -303,13 +308,13 @@ impl ChecksPanel {
         use ecad_widgets::table::TableEvent;
         let mut out = Vec::new();
         if self.building {
-            ecad_widgets::prim::note(ui, RUNNING, ecad_widgets::prim::Tone::Neutral);
+            ecad_widgets::prim::note(ui, i18n::t(RUNNING), ecad_widgets::prim::Tone::Neutral);
             return out;
         }
         let dim = ecad_widgets::color(ecad_widgets::SHELL.text_2);
         ui.horizontal(|ui| {
-            let label = if self.hidden.is_empty() { "All kinds" } else { "Some kinds" };
-            ui.label(RichText::new("Show:").small());
+            let label = if self.hidden.is_empty() { i18n::t("All kinds") } else { i18n::t("Some kinds") };
+            ui.label(RichText::new(i18n::t("Show:")).small());
             ui.menu_button(RichText::new(format!("{label} \u{25be}")).small(), |ui| {
                 for k in Kind::ALL {
                     let mut on = !self.hidden.contains(&k);

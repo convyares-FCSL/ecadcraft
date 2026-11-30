@@ -8,6 +8,7 @@
 //! ([`symbol_rules::problems`]), so the builder and the JSON form refuse in the same words.
 
 use crate::AppError;
+use cadcraft_ui_egui::i18n;
 use ecad_model::geometry::units::Degrees;
 use ecad_model::geometry::units::Radians;
 use std::collections::BTreeMap;
@@ -201,7 +202,7 @@ impl Draft {
 
     /// The name it is shown by: its name, else "New symbol".
     pub fn shown_name(&self) -> &str {
-        if self.name.trim().is_empty() { NEW_NAME } else { self.name.trim() }
+        if self.name.trim().is_empty() { i18n::t(NEW_NAME) } else { self.name.trim() }
     }
 
     /// Whether its drawing and points come from the page as they are (a promoted component).
@@ -254,14 +255,14 @@ impl Draft {
     /// being moved.
     pub fn point_refusal(&self, at: Pt, except: Option<usize>) -> Option<String> {
         if !on_point_grid(at) {
-            return Some(format!("A point goes on the {} mm grid.", fmt_mm(POINT_GRID_MM)));
+            return Some(i18n::format("A point goes on the {grid} mm grid.", &[("grid", fmt_mm(POINT_GRID_MM).to_string())]));
         }
         self.shape
             .points
             .iter()
             .enumerate()
             .find(|(i, p)| Some(*i) != except && same(p.at, at))
-            .map(|(_, p)| format!("Point {} is already here.", p.key))
+            .map(|(_, p)| i18n::format("Point {key} is already here.", &[("key", p.key.to_string())]))
     }
 
     /// Add a connection point at `at`: its index, or the refusal.

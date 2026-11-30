@@ -2,6 +2,7 @@
 
 use crate::shell;
 use crate::shell::app::*;
+use ecad_engine::pointer::hover::HoverLine;
 use eframe::egui::{self, RichText};
 
 impl App {
@@ -10,7 +11,7 @@ impl App {
     /// reads.
     /// The cable reference end under the pointer (its point within the pick box, or its text),
     /// with its hover lines; model space only, as for terminals.
-    fn reference_under(&mut self, at: egui::Pos2) -> Option<(ecad_model::RepresentationId, Vec<String>)> {
+    fn reference_under(&mut self, at: egui::Pos2) -> Option<(ecad_model::RepresentationId, Vec<HoverLine>)> {
         if self.cad.session.layout_space() != ecad_engine::cad::Space::Model {
             return None;
         }
@@ -25,7 +26,7 @@ impl App {
         p.read(&mut self.cad.session, |p, _| ecad_engine::pointer::hover::hover_reference(p, uid, world, radius)).ok().flatten()
     }
 
-    fn connection_point_under(&mut self, at: egui::Pos2) -> Option<(ecad_model::ConnectionPointId, Vec<String>)> {
+    fn connection_point_under(&mut self, at: egui::Pos2) -> Option<(ecad_model::ConnectionPointId, Vec<HoverLine>)> {
         // Terminals are at model positions: in a paper-space layout (or one of its viewports) the
         // canvas shows the sheet, and nothing on it is a terminal.
         if self.cad.session.layout_space() != ecad_engine::cad::Space::Model {
@@ -43,7 +44,7 @@ impl App {
     }
 
     /// The hover description shown now, if any.
-    pub fn hover_lines(&self) -> Option<&[String]> {
+    pub fn hover_lines(&self) -> Option<&[HoverLine]> {
         self.hover.lines.as_deref()
     }
 
@@ -115,9 +116,8 @@ impl App {
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     for (i, line) in lines.iter().enumerate() {
-                        let dim = i > 0 && (line.starts_with("id ") || line.contains("not connected"));
-                        let text = RichText::new(line).monospace().small();
-                        ui.label(text.color(if dim { t.text_dim } else { t.text }));
+                        let text = RichText::new(&line.text).monospace().small();
+                        ui.label(text.color(if i > 0 && line.quiet { t.text_dim } else { t.text }));
                     }
                 });
             });

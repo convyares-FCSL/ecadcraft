@@ -82,17 +82,17 @@ impl<'a> Field<'a> {
 
     /// The message that makes the field invalid, if any: the one given, else for a number field
     /// text that does not parse.
-    fn problem(&self) -> Option<&'a str> {
+    fn problem(&self, ctx: &egui::Context) -> Option<&'a str> {
         self.invalid.or_else(|| {
             let t = self.text.trim();
-            (self.kind == FieldKind::Number && !t.is_empty() && t.parse::<f64>().is_err()).then_some(NOT_A_NUMBER)
+            (self.kind == FieldKind::Number && !t.is_empty() && t.parse::<f64>().is_err()).then(|| crate::i18n::t(ctx, NOT_A_NUMBER))
         })
     }
 
     /// Draw it. The response is the text editor's (`changed`, `has_focus`, `lost_focus`).
     pub fn show(self, ui: &mut Ui) -> Response {
         let s = crate::SHELL;
-        let problem = self.problem();
+        let problem = self.problem(ui.ctx());
         let h = if self.kind == FieldKind::Search { size::SEARCH_FIELD } else { size::CONTROL };
         let w = self.width.unwrap_or(ui.spacing().text_edit_width);
         let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());

@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use ecad_model::DeviceId;
 use serde_json::{Value, json};
 
-use crate::plc::acceptance::*;
+use crate::plc::contracts::*;
 
 /// Fixture P with check F's fence on `-A03` and every channel of every card drawn (rest), so each
 /// card's addresses are on a page.
@@ -76,7 +76,7 @@ fn block_start(p: &mut P, card: &str, dir: &str) -> Option<u64> {
 /// I: `byte.bit` (built-in): `-A03` I0.0–I1.7, `-A04` I2.0–I3.7, `-A05` IW4…IW10, `-A06` inputs
 /// IW12…IW18 and outputs from QW0, `-A07` Q8.0–Q9.7; the CM takes no address.
 #[test]
-fn i_byte_bit_addresses() {
+fn byte_bit_addresses() {
     let (mut p, _) = all_drawn(0x7045_3e001);
     let t = all_texts(&mut p);
     has_all(&t, &digital("I", 0..=1), "-A03");
@@ -94,7 +94,7 @@ fn i_byte_bit_addresses() {
 /// I: `iec` and `slot` styles, then `none`, each one transaction by `plcaddress {rack, style}`;
 /// every drawn address follows (live, never stored).
 #[test]
-fn i_each_address_style() {
+fn each_address_style() {
     let (mut p, c) = all_drawn(0x7045_3e002);
     let rack = p.rack.hex();
     step(&mut p.h, "plcaddress", json!({"rack": rack, "style": "iec"}));
@@ -128,7 +128,7 @@ fn i_each_address_style() {
 /// I: the rack's input and output starts move every block (`plcaddress {rack, input_start,
 /// output_start}`).
 #[test]
-fn i_rack_starts() {
+fn rack_starts() {
     let (mut p, _) = all_drawn(0x7045_3e003);
     step(&mut p.h, "plcaddress", json!({"rack": p.rack.hex(), "input_start": 100, "output_start": 200}));
     let t = all_texts(&mut p);
@@ -139,12 +139,12 @@ fn i_rack_starts() {
 
 /// I: a card's size override (`plcaddress {card, size}`) moves the cards after it.
 #[test]
-fn i_size_override() {
+fn size_override() {
     let (mut p, c) = all_drawn(0x7045_3e004);
     step(&mut p.h, "plcaddress", json!({"card": c["-A03"].hex(), "size": 4}));
     let t = all_texts(&mut p);
     has_all(&t, &digital("I", 4..=5), "-A04 after a 4-byte -A03");
-    assert_eq!(prop(&p.h.doc(), c["-A03"], "plc.addr.size").as_deref(), Some("4"), "FP3");
+    assert_eq!(doc_prop(&p.h.doc(), c["-A03"], "plc.addr.size").as_deref(), Some("4"), "FP3");
 }
 
 // ------------------------------------------------------------------------------- J (AC 3)
@@ -153,7 +153,7 @@ fn i_size_override() {
 /// addresses change; after `plcaddress fix` the same move changes no address; `clear` makes them
 /// automatic again.
 #[test]
-fn j_live_addresses_fix_and_clear() {
+fn live_addresses_fix_and_clear() {
     let (mut p, c) = all_drawn(0x7045_4e001);
     let rack = p.rack.hex();
     let before = all_texts(&mut p);
@@ -172,21 +172,21 @@ fn j_live_addresses_fix_and_clear() {
     let e = echo(&p.h, 3);
     assert!(e.contains("cards pinned at their current addresses"), "{e}");
     let d = p.h.doc();
-    assert_eq!(prop(&d, c["-A04"], "plc.addr.start").as_deref(), Some("2"));
-    assert_eq!(prop(&d, c["-A05"], "plc.addr.start").as_deref(), Some("4"));
+    assert_eq!(doc_prop(&d, c["-A04"], "plc.addr.start").as_deref(), Some("2"));
+    assert_eq!(doc_prop(&d, c["-A05"], "plc.addr.start").as_deref(), Some("4"));
     p.h.run("plcslot", json!({"card": c["-A03"].hex(), "slot": 9})).unwrap();
     assert_eq!(addresses(&all_texts(&mut p)), addresses(&before), "pinned: a slot move changes no address");
     // Clear: automatic again, -A03 now after -A06.
     step(&mut p.h, "plcaddress", json!({"rack": rack, "clear": true}));
     let d = p.h.doc();
-    assert!(c.values().all(|x| prop(&d, *x, "plc.addr.start").is_none()), "every pin removed");
+    assert!(c.values().all(|x| doc_prop(&d, *x, "plc.addr.start").is_none()), "every pin removed");
     has_all(&all_texts(&mut p), &digital("I", 18..=19), "automatic again");
     p.h.check();
 }
 
 /// §5.1: a pinned start keeps a card's addresses and the cards after it follow it; `null` unpins.
 #[test]
-fn j_pinned_start_on_one_card() {
+fn pinned_start_on_one_card() {
     let (mut p, c) = all_drawn(0x7045_4e002);
     step(&mut p.h, "plcaddress", json!({"card": c["-A05"].hex(), "start": 20}));
     let e = echo(&p.h, 3);
@@ -200,7 +200,7 @@ fn j_pinned_start_on_one_card() {
     p.h.run("plcslot", json!({"card": c["-A03"].hex(), "slot": 10})).unwrap();
     has_all(&all_texts(&mut p), &words("IW", &[20]), "-A05 keeps its start");
     step(&mut p.h, "plcaddress", json!({"card": c["-A05"].hex(), "start": null}));
-    assert_eq!(prop(&p.h.doc(), c["-A05"], "plc.addr.start"), None);
+    assert_eq!(doc_prop(&p.h.doc(), c["-A05"], "plc.addr.start"), None);
 }
 
 // ------------------------------------------------------------------------------- K, M (AC 4, 6)
@@ -209,7 +209,7 @@ fn j_pinned_start_on_one_card() {
 /// `address-twice` (go-to the typed one); **Clear the typed address** clears it; the same address in
 /// another rack raises nothing (Q8).
 #[test]
-fn k_address_twice_within_a_rack_only() {
+fn address_twice_within_a_rack_only() {
     let (mut p, c) = all_drawn(0x7045_5e101);
     p.h.run("plcchannel", json!({"card": c["-A03"].hex(), "channel": 3, "address": "I2.3"})).unwrap();
     let rows = checks_of(&mut p.h, "address-twice");
@@ -230,7 +230,7 @@ fn k_address_twice_within_a_rack_only() {
 
 /// M: `address-overlap`: `-A05` pinned at 0 overlaps `-A03`; **Unpin -A05** clears it.
 #[test]
-fn m_address_overlap_and_unpin() {
+fn address_overlap_and_unpin() {
     let (mut p, c) = all_drawn(0x7045_7e401);
     p.h.run("plcaddress", json!({"card": c["-A05"].hex(), "start": 0})).unwrap();
     let rows = checks_of(&mut p.h, "address-overlap");
@@ -245,7 +245,7 @@ fn m_address_overlap_and_unpin() {
 /// M / §5.5: a block passing byte 65535 gets no address and an `address-overflow` row; **Unpin**
 /// clears it; never a panic.
 #[test]
-fn m_address_overflow() {
+fn address_overflow() {
     let (mut p, c) = all_drawn(0x7045_7e402);
     p.h.run("plcaddress", json!({"card": c["-A04"].hex(), "start": 65535, "size": 4096})).unwrap();
     let rows = checks_of(&mut p.h, "address-overflow");
@@ -262,7 +262,7 @@ fn m_address_overflow() {
 
 /// M: `no-address`: style `none` with used channels: one Info count row.
 #[test]
-fn m_no_address_count_row() {
+fn no_address_count_row() {
     let (mut p, _) = all_drawn(0x7045_7e403);
     p.h.run("plcaddress", json!({"rack": p.rack.hex(), "style": "none"})).unwrap();
     let rows = checks_of(&mut p.h, "no-address");
@@ -277,7 +277,7 @@ fn m_no_address_count_row() {
 
 /// T: hostile address params and stored values: refusal or row, never a panic.
 #[test]
-fn t_hostile_addresses() {
+fn hostile_addresses() {
     let (mut p, c) = all_drawn(0x7045_ae401);
     let a03 = c["-A03"].hex();
     let rack = p.rack.hex();

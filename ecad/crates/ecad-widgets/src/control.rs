@@ -330,7 +330,7 @@ impl<'a> TextEntry<'a> {
         }
         let problem = self.invalid.or_else(|| {
             let t = self.text.trim().trim_end_matches(self.decor.unit).trim();
-            (self.number && !t.is_empty() && t.replace(',', ".").parse::<f64>().is_err()).then_some(NOT_A_NUMBER)
+            (self.number && !t.is_empty() && t.replace(',', ".").parse::<f64>().is_err()).then(|| crate::i18n::t(ui.ctx(), NOT_A_NUMBER))
         });
         let disabled = !ui.is_enabled();
         let (rect, _) = strip(ui, self.width, Sense::hover());

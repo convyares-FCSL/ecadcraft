@@ -164,7 +164,7 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
 // ---------------------------------------------------------------- B, C
 
 #[test]
-fn b_a_coil_and_two_contacts_on_two_pages_are_one_device() {
+fn a_coil_and_two_contacts_on_two_pages_are_one_device() {
     let mut f = k1();
     assert_eq!((labels(&f.no), labels(&f.nc)), (vec!["13".to_string(), "14".into()], vec!["21".to_string(), "22".into()]));
     assert_eq!((f.no["joined"].clone(), f.nc["joined"].clone()), (json!(true), json!(true)));
@@ -183,7 +183,7 @@ fn b_a_coil_and_two_contacts_on_two_pages_are_one_device() {
 }
 
 #[test]
-fn c_renaming_the_tag_updates_every_symbol_in_one_undoable_transaction() {
+fn renaming_the_tag_updates_every_symbol_in_one_undoable_transaction() {
     let mut f = k1();
     let r = f.h.run("setprop", json!({"device": f.k1.hex(), "key": "tag", "value": "k5"})).unwrap();
     assert_eq!(r["value"], json!("-K05"));
@@ -243,7 +243,7 @@ fn a_refusal_is_cleared_by_the_next_command() {
 // ---------------------------------------------------------------- D (duplicates: never a dead end)
 
 #[test]
-fn d_a_duplicate_tag_names_the_device_and_offers_the_ways_forward() {
+fn a_duplicate_tag_names_the_device_and_offers_the_ways_forward() {
     let mut f = k1();
     f.h.activate(f.p1);
     let k2: DeviceId = id(&place(&mut f.h, "coil", [60.0, 0.0]), "device");
@@ -271,7 +271,7 @@ fn d_a_duplicate_tag_names_the_device_and_offers_the_ways_forward() {
 }
 
 #[test]
-fn d_placing_with_an_existing_tag_adds_the_symbol_to_that_device() {
+fn placing_with_an_existing_tag_adds_the_symbol_to_that_device() {
     let mut f = k1();
     let r = f.h.run("place", json!({"symbol": "no", "at": [100, 0], "tag": "K1"})).unwrap();
     assert_eq!((r["joined"].clone(), r["device"].clone()), (json!(true), json!(f.k1.hex())));
@@ -280,7 +280,7 @@ fn d_placing_with_an_existing_tag_adds_the_symbol_to_that_device() {
 }
 
 #[test]
-fn d_merging_a_renamed_device_moves_its_symbols_connection_points_and_wires() {
+fn merging_a_renamed_device_moves_its_symbols_connection_points_and_wires() {
     let mut f = k1();
     // A NO contact placed as its own device (-K02) on page 2, wired at its 13.
     let k2v = place(&mut f.h, "no", [100.0, 0.0]);
@@ -306,7 +306,7 @@ fn d_merging_a_renamed_device_moves_its_symbols_connection_points_and_wires() {
 }
 
 #[test]
-fn d_next_number_is_the_highest_plus_one_and_deleted_tags_are_not_reused() {
+fn next_number_is_the_highest_plus_one_and_deleted_tags_are_not_reused() {
     let mut h = new_h();
     let k1: DeviceId = id(&place(&mut h, "coil", [0.0, 0.0]), "device");
     let k2: DeviceId = id(&place(&mut h, "coil", [50.0, 0.0]), "device");
@@ -319,7 +319,7 @@ fn d_next_number_is_the_highest_plus_one_and_deleted_tags_are_not_reused() {
 // ---------------------------------------------------------------- E
 
 #[test]
-fn e_save_and_reopen_keep_tags_devices_and_embedded_definitions() {
+fn save_and_reopen_keep_tags_devices_and_embedded_definitions() {
     let mut f = k1();
     f.h.run("setprop", json!({"device": f.k1.hex(), "key": "maker", "value": "Acme"})).unwrap();
     f.h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
@@ -348,7 +348,7 @@ fn e_save_and_reopen_keep_tags_devices_and_embedded_definitions() {
 /// then only what each change adds, so the prompt's preview, which never reads the log, already
 /// knows a deleted tag after reopening.
 #[test]
-fn e_a_reopened_project_previews_the_next_tag_from_its_history() {
+fn a_reopened_project_previews_the_next_tag_from_its_history() {
     let mut h = new_h();
     place(&mut h, "coil", [0.0, 0.0]);
     let k2: DeviceId = id(&place(&mut h, "coil", [50.0, 0.0]), "device");
@@ -377,7 +377,7 @@ fn e_a_reopened_project_previews_the_next_tag_from_its_history() {
 /// old or hand-edited file) is refused before merging, with words that say what to do, not with
 /// a model invariant.
 #[test]
-fn d_merging_a_device_whose_symbol_shows_no_connection_points_is_refused_clearly() {
+fn merging_a_device_whose_symbol_shows_no_connection_points_is_refused_clearly() {
     let mut f = k1();
     let k2: DeviceId = id(&place(&mut f.h, "no", [100.0, 0.0]), "device");
     let mut doc = f.h.doc();
@@ -400,7 +400,7 @@ fn d_merging_a_device_whose_symbol_shows_no_connection_points_is_refused_clearly
 // ---------------------------------------------------------------- G (interactive)
 
 #[test]
-fn g_typed_search_then_device_then_click_records_the_json_join() {
+fn typed_search_then_device_then_click_records_the_json_join() {
     let mut h = new_h();
     let k1: DeviceId = id(&place(&mut h, "coil", [0.0, 0.0]), "device");
     h.s.start("place").unwrap();
@@ -433,7 +433,7 @@ fn g_typed_search_then_device_then_click_records_the_json_join() {
 }
 
 #[test]
-fn g_a_typed_tag_that_exists_offers_to_add_the_symbol_to_that_device() {
+fn a_typed_tag_that_exists_offers_to_add_the_symbol_to_that_device() {
     let mut h = new_h();
     let k1: DeviceId = id(&place(&mut h, "coil", [0.0, 0.0]), "device");
     h.s.start("place").unwrap();
@@ -462,7 +462,7 @@ fn g_a_typed_tag_that_exists_offers_to_add_the_symbol_to_that_device() {
 }
 
 #[test]
-fn g_device_properties_renames_and_asks_before_merging() {
+fn device_properties_renames_and_asks_before_merging() {
     let mut f = k1();
     f.h.activate(f.p1);
     let k2: DeviceId = id(&place(&mut f.h, "no", [100.0, 0.0]), "device");
@@ -506,7 +506,7 @@ fn g_device_properties_renames_and_asks_before_merging() {
 // ---------------------------------------------------------------- H (refusals, hostile input)
 
 #[test]
-fn h_refusals_say_why_and_write_nothing() {
+fn refusals_say_why_and_write_nothing() {
     let mut f = k1();
     let head = f.h.head();
     let cases: Vec<(Value, &str)> = vec![
@@ -541,7 +541,7 @@ fn h_refusals_say_why_and_write_nothing() {
 // ---------------------------------------------------------------- I (erase, delete, move, copy)
 
 #[test]
-fn i_erasing_one_symbol_keeps_the_device_and_the_last_one_deletes_it() {
+fn erasing_one_symbol_keeps_the_device_and_the_last_one_deletes_it() {
     let mut f = k1();
     let nc_item: ItemId = id(&f.nc, "item");
     let h = f.h.handle_of(f.p2, nc_item);
@@ -570,7 +570,7 @@ fn i_erasing_one_symbol_keeps_the_device_and_the_last_one_deletes_it() {
 }
 
 #[test]
-fn i_delete_device_asks_first() {
+fn delete_device_asks_first() {
     let mut f = k1();
     let item: ItemId = id(&f.no, "item");
     let h = f.h.handle_of(f.p2, item);
@@ -590,7 +590,7 @@ fn i_delete_device_asks_first() {
 }
 
 #[test]
-fn i_moving_a_contact_moves_its_connection_points_and_copying_a_device_gives_the_next_tag() {
+fn moving_a_contact_moves_its_connection_points_and_copying_a_device_gives_the_next_tag() {
     let mut f = k1();
     let w: ecad_model::RouteId = id(&f.h.run("wire", json!({"points": [[0, 10], [0, 40]]})).unwrap(), "route");
     let t13: ConnectionPointId = id(&f.no["connection_points"][0], "connection_point");

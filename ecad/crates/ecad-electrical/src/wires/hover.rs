@@ -2,15 +2,19 @@
 
 use ecad_model::{Document, End, PageId, RouteEnd, RouteId, WireId};
 
+use crate::hover::HoverLine;
 use crate::terminal_strips::terminal_blocks::{connection_point_name, short};
 
 /// A wire's lens: wire `w` (the one a clicked line stands for, when it has one) and the open ends
 /// of route `route` (the line clicked, or the wire's line on `page`).
-pub fn wire_lines(doc: &Document, w: Option<WireId>, route: Option<RouteId>, page: PageId) -> Vec<String> {
+pub fn wire_lines(doc: &Document, w: Option<WireId>, route: Option<RouteId>, page: PageId) -> Vec<HoverLine> {
     let conductor = w.and_then(|w| doc.wires().get(&w));
-    let mut lines = match w {
-        Some(w) => vec![format!("Wire {}", conductor.and_then(|x| x.number_text()).unwrap_or("(no number)")), format!("id {}", w.hex())],
-        None => vec!["Wire line (no connection points yet)".to_string()],
+    let mut lines: Vec<HoverLine> = match w {
+        Some(w) => vec![
+            format!("Wire {}", conductor.and_then(|x| x.number_text()).unwrap_or("(no number)")).into(),
+            HoverLine::quiet(format!("id {}", w.hex())),
+        ],
+        None => vec!["Wire line (no connection points yet)".into()],
     };
     if let Some((w, k)) = w.and_then(|w| doc.cables_of(w).first().map(|k| (w, *k))) {
         let name = match doc.cables().get(&k).and_then(|x| x.tag_shown()) {
@@ -18,8 +22,8 @@ pub fn wire_lines(doc: &Document, w: Option<WireId>, route: Option<RouteId>, pag
             None => format!("{}\u{2026}", short(&k.hex())),
         };
         match crate::cables::hover::core_of(doc, k, w) {
-            Some(c) => lines.push(format!("In cable {name}, core {c}")),
-            None => lines.push(format!("In cable {name}")),
+            Some(c) => lines.push(format!("In cable {name}, core {c}").into()),
+            None => lines.push(format!("In cable {name}").into()),
         }
     }
     if let Some(c) = conductor {
@@ -30,8 +34,8 @@ pub fn wire_lines(doc: &Document, w: Option<WireId>, route: Option<RouteId>, pag
                 Some(x) if x.owner.aid().is_some() => {
                     let words = super::words::point_words(doc, t);
                     match words.strip_prefix('\u{2192}') {
-                        Some(name) => format!("End {end:?}: continuation {name}"),
-                        None => format!("End {end:?}: {words}"),
+                        Some(name) => format!("End {end:?}: continuation {name}").into(),
+                        None => format!("End {end:?}: {words}").into(),
                     }
                 }
                 Some(x) => {
@@ -40,9 +44,9 @@ pub fn wire_lines(doc: &Document, w: Option<WireId>, route: Option<RouteId>, pag
                         .and_then(|c| doc.devices().get(&c))
                         .and_then(|c| c.tag_shown())
                         .unwrap_or_else(|| short(&x.owner.subject_hex()).to_string());
-                    format!("End {end:?}: connection point {} of {of}", connection_point_name(doc, t))
+                    format!("End {end:?}: connection point {} of {of}", connection_point_name(doc, t)).into()
                 }
-                None => format!("End {end:?}: not connected"),
+                None => HoverLine::quiet(format!("End {end:?}: not connected")),
             });
         }
     }
@@ -58,14 +62,14 @@ pub fn wire_lines(doc: &Document, w: Option<WireId>, route: Option<RouteId>, pag
                         Some(w) => format!("wire {}", ecad_model::connectivity::wiring::wire_number(doc, w).unwrap_or_else(|| "(no number)".into())),
                         None => "a line with no wire yet".into(),
                     };
-                    lines.push(format!("End {end:?} joins {joined} (a T)."));
+                    lines.push(format!("End {end:?} joins {joined} (a T).").into());
                 }
                 RouteEnd::Free => {
                     if let Some(on) = super::placing::route_at(doc, page, at, super::ON_WIRE, Some(r)) {
                         let number = super::routes::wire_of_route(doc, on.route)
                             .and_then(|w| ecad_model::connectivity::wiring::wire_number(doc, w))
                             .unwrap_or_else(|| "?".into());
-                        lines.push(format!("Open end: looks connected to {number}; Join Wires joins them."));
+                        lines.push(format!("Open end: looks connected to {number}; Join Wires joins them.").into());
                     }
                 }
                 RouteEnd::Point(_) => {}
@@ -80,7 +84,7 @@ pub fn wire_lines(doc: &Document, w: Option<WireId>, route: Option<RouteId>, pag
         .map(|p| crate::references::cables::page_number_words(doc, p))
         .collect();
     if !others.is_empty() {
-        lines.push(format!("Also drawn on {}", others.join(", ")));
+        lines.push(format!("Also drawn on {}", others.join(", ")).into());
     }
     // The wire's number, potential, label and net (the Properties panel shows the same facts).
     lines.extend(super::words::hover_lines(doc, w));
