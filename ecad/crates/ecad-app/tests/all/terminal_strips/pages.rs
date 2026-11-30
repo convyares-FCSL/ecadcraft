@@ -83,8 +83,8 @@ fn fixture_g(h: &mut H) -> DeviceId {
 
 #[test]
 fn new_page_terminal_strips_makes_and_opens_a_graphic_page() {
-    let deltas: crate::canvas::mouse_acceptance::Deltas = Arc::default();
-    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse_acceptance::Collect(deltas.clone())).build_ui_state(
+    let deltas: crate::canvas::mouse::Deltas = Arc::default();
+    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse::Collect(deltas.clone())).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);
@@ -104,20 +104,20 @@ fn new_page_terminal_strips_makes_and_opens_a_graphic_page() {
     let Some(out) = shots() else { return };
     let _ = std::fs::create_dir_all(&out);
     view(&mut h, 0.0, 0.0, 420.0, 297.0);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("046-strip-page.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("046-strip-page.png"));
     h.state_mut().sheet_command("ui.sheet dark");
     h.run_steps(4);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("046-strip-page-dark.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("046-strip-page-dark.png"));
     h.state_mut().sheet_command("ui.sheet paper");
     h.run_steps(2);
     // A detail: the cable box and the far device.
     view(&mut h, 20.0, 60.0, 150.0, 200.0);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("046-strip-detail.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("046-strip-detail.png"));
     // A 45-position strip's second sheet, with a link over the break.
     exec(&mut h, "setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "45"}));
     exec(&mut h, "setprop", json!({"device": x1.hex(), "key": "jumper_bar.2", "value": "30-45"}));
     view(&mut h, 470.0, 0.0, 890.0, 297.0);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("046-strip-sheet2.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("046-strip-sheet2.png"));
     view(&mut h, 0.0, 0.0, 420.0, 297.0);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("046-strip-sheet1.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("046-strip-sheet1.png"));
 }

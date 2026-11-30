@@ -10,7 +10,7 @@ use ecad_app::developer;
 use eframe::egui::{self, FontFamily, TextStyle};
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse_acceptance::{Collect, Deltas, harness_with, shot};
+use crate::canvas::mouse::{Collect, Deltas, harness_with, shot};
 
 #[test]
 fn the_app_uses_ecad_fonts_and_shows_the_primitives_page() {

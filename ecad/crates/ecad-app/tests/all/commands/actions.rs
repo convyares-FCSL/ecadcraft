@@ -175,7 +175,7 @@ fn ecad_ids() -> BTreeSet<String> {
 }
 
 #[test]
-fn the_lane_adds_no_command_so_mcp_lists_the_same_ones() {
+fn the_ecad_command_registry_is_the_set_mcp_lists() {
     let want: BTreeSet<String> = ECAD_COMMANDS.iter().map(|s| (*s).to_string()).collect();
     assert_eq!(ecad_ids(), want, "ECAD's registry (what MCP's list_commands lists) changed");
 }

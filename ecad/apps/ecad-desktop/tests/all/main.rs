@@ -4,4 +4,3 @@
 mod args;
 mod folder;
 mod startup;
-mod startup_acceptance;

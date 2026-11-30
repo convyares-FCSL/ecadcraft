@@ -14,7 +14,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use crate::canvas::mouse_acceptance::{Collect, Deltas};
+use crate::canvas::mouse::{Collect, Deltas};
 use crate::pages::project_panel::{doc, head, new_app, ok, take};
 
 type H = Harness<'static, App>;
@@ -103,7 +103,7 @@ fn import(h: &mut H) {
 }
 
 #[test]
-fn a_b_g_project_plc_is_the_signal_list_of_board_2_03() {
+fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     p56(&mut h);
@@ -160,7 +160,7 @@ fn head_of(h: &mut H) -> u64 {
 }
 
 #[test]
-fn f_import_an_io_list_from_the_path_row_is_one_transaction_and_refusals_stay_in_the_row() {
+fn importing_an_io_list_from_the_path_row_is_one_transaction_and_refusals_stay_in_the_row() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     p56(&mut h);
@@ -286,7 +286,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
 }
 
 #[test]
-fn i_export_tags_writes_the_rack_and_changes_nothing() {
+fn export_tags_writes_the_rack_and_changes_nothing() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
     p56(&mut h);
@@ -312,7 +312,7 @@ fn i_export_tags_writes_the_rack_and_changes_nothing() {
 }
 
 #[test]
-fn m_the_rack_sheet_prints_the_new_tile_lines() {
+fn the_rack_sheet_prints_the_new_tile_lines() {
     let Some(_) = crate::pages::project_panel::shots() else { return };
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());

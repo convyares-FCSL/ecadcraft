@@ -9,7 +9,7 @@ use std::sync::Arc;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse_acceptance::{Deltas, doc, harness_with, head, ok, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, head, ok, shot};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 

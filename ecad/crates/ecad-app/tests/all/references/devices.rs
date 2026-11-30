@@ -13,7 +13,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
-use crate::canvas::mouse_acceptance::{Deltas, harness_with, shot};
+use crate::canvas::mouse::{Deltas, harness_with, shot};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 

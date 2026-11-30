@@ -257,14 +257,14 @@ fn hovering_a_page_in_the_well_shows_its_preview() {
 /// Boards 1.02, 1.03, 1.04 and 1.08 at 1920 × 1080 (written only when `ECAD_TESTER_SHOTS` names a
 /// folder and a wgpu adapter exists; nothing is asserted about the pictures).
 #[test]
-fn screenshots_of_boards_1_02_to_1_08() {
+fn screenshots_of_pinned_and_floating_panels_and_the_well_preview() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let dir = std::env::temp_dir().join(format!("ecad-uiv3a-shots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
-    let deltas: crate::canvas::mouse_acceptance::Deltas = std::sync::Arc::default();
-    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse_acceptance::Collect(deltas.clone())).build_ui_state(
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
+    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse::Collect(deltas.clone())).build_ui_state(
         |ui, t: &mut App| {
             let r = ui.ctx().content_rect();
             ui.scope_builder(eframe::egui::UiBuilder::new().max_rect(r), |ui| {
@@ -286,7 +286,7 @@ fn screenshots_of_boards_1_02_to_1_08() {
     let shot = |h: &mut Harness<'static, App>, name: &str| {
         h.state_mut().fit_sheet();
         h.run_steps(4);
-        let _ = crate::canvas::mouse_acceptance::shot(h, &deltas, &out.join(name));
+        let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
     };
     // 1.02: Book pinned, two pages ticked.
     h.state_mut().set_left_tab(LeftTab::Pages);
@@ -297,7 +297,7 @@ fn screenshots_of_boards_1_02_to_1_08() {
     // 1.03: Devices floating.
     h.state_mut().set_left_tab(LeftTab::Devices);
     h.run_steps(4);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("uiv3-A-1.03-ours.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-A-1.03-ours.png"));
     // 1.04: History pinned.
     h.state_mut().set_left_tab(LeftTab::History);
     h.state_mut().toggle_pin();
@@ -316,6 +316,6 @@ fn screenshots_of_boards_1_02_to_1_08() {
     let at = h.get_by_label("Page 5").rect().center();
     h.event(egui::Event::PointerMoved(at));
     h.run_steps(4);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("uiv3-A-1.08-ours.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-A-1.08-ours.png"));
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -28,10 +28,10 @@ fn shell() -> H {
     shell_with(None)
 }
 
-fn shell_with(deltas: Option<crate::canvas::mouse_acceptance::Deltas>) -> H {
+fn shell_with(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
     let mut b = Harness::builder().with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
     if let Some(d) = deltas {
-        b = b.renderer(crate::canvas::mouse_acceptance::Collect(d));
+        b = b.renderer(crate::canvas::mouse::Collect(d));
     }
     let mut h = b.build_ui_state(
         |ui, t: &mut App| {
@@ -84,7 +84,7 @@ fn fixture() -> F {
     fixture_with(None)
 }
 
-fn fixture_with(deltas: Option<crate::canvas::mouse_acceptance::Deltas>) -> F {
+fn fixture_with(deltas: Option<crate::canvas::mouse::Deltas>) -> F {
     let mut h = shell_with(deltas);
     let t = h.state_mut();
     t.cad.session.viewport_px = (1280.0, 800.0);
@@ -244,7 +244,7 @@ fn a_refused_click_shows_what_why_and_show_it() {
 }
 
 #[test]
-fn every_key_the_brief_names() {
+fn every_tool_key_starts_its_groups_first_tool() {
     let F { mut h, k1, coil_at, .. } = fixture();
     let main = h.state().shell.slots.unwrap().main.center();
     h.event(Event::PointerMoved(main));
@@ -386,10 +386,10 @@ fn a_page_row_opens_its_wheel() {
 #[test]
 fn screenshots_for_the_owner() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
-    let deltas: crate::canvas::mouse_acceptance::Deltas = std::sync::Arc::default();
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let F { mut h, coil_at, a1, wire, .. } = fixture_with(Some(deltas.clone()));
     let shot = |h: &H, name: &str| {
-        let _ = crate::canvas::mouse_acceptance::shot(h, &deltas, &out.join(name));
+        let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
     };
     // The device wheel, hovering the greyed Go to contacts.
     let at = to_screen(&h, coil_at);
