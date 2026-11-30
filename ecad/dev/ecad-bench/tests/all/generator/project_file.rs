@@ -28,7 +28,7 @@ fn dir(tag: &str) -> PathBuf {
 }
 
 fn shape(path: &Path) -> Shape {
-    let o = DiskProject::open(path, 3, "lane_benchv2").unwrap();
+    let o = DiskProject::open(path, 3, "bench").unwrap();
     assert!(o.report.damage.is_none(), "{:?}", o.report.damage);
     let doc = o.ledger.document().clone();
     Shape { pages: doc.pages().len(), devices: doc.devices().len(), wires: doc.wires().len(), history: o.ledger.head(), document: doc }
@@ -60,7 +60,7 @@ fn every_transaction_written_straight_to_version_2_matches_the_generated_history
     let d = dir("tx");
     let g = generate(TINY, Variant::Churned).unwrap();
     let path = direct(&g, &d);
-    let o = DiskProject::open(&path, 4, "lane_benchv2").unwrap();
+    let o = DiskProject::open(&path, 4, "bench").unwrap();
     let history = o.ledger.history().unwrap();
     for tx in g.ledger.log() {
         assert_eq!(&history.transaction(tx.seq).unwrap(), tx, "transaction {}", tx.seq);

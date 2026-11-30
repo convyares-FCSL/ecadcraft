@@ -213,7 +213,7 @@ fn child_holds_lock_until_killed() {
 fn child_holding_lock(project: &Path) -> (std::process::Child, String) {
     use std::io::BufRead;
     let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "child_holds_lock_until_killed", "--nocapture", "--test-threads=1"])
+        .args(["--exact", "disk_contracts::child_holds_lock_until_killed", "--nocapture", "--test-threads=1"])
         .env("ECAD_LOCK_CHILD", project)
         .stdout(std::process::Stdio::piped())
         .spawn()

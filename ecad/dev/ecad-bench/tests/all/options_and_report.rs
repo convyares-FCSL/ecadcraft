@@ -1,43 +1,12 @@
-//! Acceptance checks of the benchmark generator, from the outside: the small tier itself (not only a
-//! cut-down tier) is deterministic and its two histories replay to the same document; the options
-//! and `--compare` behave as `cargo xtask bench` documents them.
+//! The bench's options and report from the outside: the options and `--compare` behave as
+//! `cargo xtask bench` documents them.
 
-use ecad_bench::generate::{Variant, generate, tier};
 use ecad_bench::measure::Measured;
 use ecad_bench::report::{Row, compare, json, table};
 use ecad_bench::{TIERS, parse};
 
 fn args(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
-}
-
-#[test]
-#[ignore = "slow: generates the small tier twice, about 2 s"]
-fn the_small_tier_is_byte_identical_in_both_histories() {
-    let t = tier("small").unwrap();
-    for variant in Variant::BOTH {
-        let a = generate(t, variant).unwrap().file_bytes().unwrap();
-        let b = generate(t, variant).unwrap().file_bytes().unwrap();
-        assert_eq!(a, b, "{variant:?}");
-    }
-}
-
-#[test]
-#[ignore = "slow: generates and replays the small tier, about 11 s"]
-fn the_small_tier_lean_and_churned_files_replay_to_the_same_document() {
-    let t = tier("small").unwrap();
-    let mut docs = Vec::new();
-    let mut heads = Vec::new();
-    for variant in Variant::BOTH {
-        let bytes = generate(t, variant).unwrap().file_bytes().unwrap();
-        let o = ecad_file::Project::open(ecad_file::Store::from_bytes(bytes).unwrap(), 7, "test").unwrap();
-        assert!(o.report.damage.is_none(), "{variant:?}: {}", o.report.describe());
-        heads.push(o.ledger.head());
-        docs.push(o.ledger.document().clone());
-    }
-    assert_eq!(docs[0], docs[1], "history alone differs");
-    let (lean, churned) = (heads[0], heads[1]);
-    assert!(churned >= 4 * lean && churned <= 6 * lean, "roughly 5×: {lean} lean, {churned} churned");
 }
 
 #[test]

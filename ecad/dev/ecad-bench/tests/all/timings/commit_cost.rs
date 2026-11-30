@@ -33,7 +33,7 @@ fn time(runs: usize, mut f: impl FnMut()) -> f64 {
 }
 
 #[test]
-fn tester_014_r3_whole_document_work_per_commit() {
+fn whole_document_work_per_commit() {
     let Some(path) = std::env::var_os("ECAD_R3_PROJECT") else {
         eprintln!("ECAD_R3_PROJECT not set: probe skipped");
         return;
