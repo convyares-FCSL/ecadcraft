@@ -17,7 +17,7 @@ use ecad_model::{ItemKind, PageId, Primitive, Pt, Subject};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-/// Edits to make at least (brief 014: 1,000 randomised edits).
+/// Edits to make at least.
 const EDITS: u64 = 1_200;
 /// Edits accepted (the log grew) at least.
 const ACCEPTED: u64 = 800;
@@ -83,7 +83,7 @@ fn page_state(project: &ProjectHandle, s: &mut Session, page: PageId) -> Page {
                 let Some((_, r)) = doc.representation_of_item(item) else { continue };
                 match r.subject {
                     Subject::Device(_) if r.items.first() == Some(&item) => symbols.push(*h),
-                    // A conductor's drawing is its route's (design 072 F31).
+                    // A conductor's drawing is its route's.
                     Subject::Route(_) => {
                         if let Some(ItemKind::Primitive(prim)) = doc.items().get(&item).map(|i| &i.kind)
                             && let Some((a, b)) = prim.path_ends()

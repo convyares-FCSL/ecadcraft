@@ -146,7 +146,7 @@ fn routes_and_their_ops_are_shown_raw_and_readable() {
 
 #[test]
 fn core_positions_are_shown_raw_and_readable() {
-    // Owner ruling, 2026-11-18: a core on a loose line, with its landed end, and an unplaced core.
+    // A core on a loose line, with its landed end, and an unplaced core.
     use ecad_model::{Cable, CableId, Core, CorePosition, PageId, Pt, Route, RouteEnd, RouteId};
     let dir = TempDir::new("072d-cores");
     let mut l = history();
@@ -195,7 +195,7 @@ fn core_positions_are_shown_raw_and_readable() {
 
 #[test]
 fn number_by_and_its_settings_op_are_shown_raw_and_readable() {
-    // Design 072 F40 (A15): `wiring.number_by` in the Project view and in the settings op.
+    // `wiring.number_by` in the Project view and in the settings op.
     let dir = TempDir::new("072d-number-by");
     let mut l = history();
     let before = l.document().settings().clone();
@@ -220,7 +220,7 @@ fn number_by_and_its_settings_op_are_shown_raw_and_readable() {
 
 #[test]
 fn accepts_is_shown_raw_readable_and_on_the_device_row() {
-    // Design 072 F38 (A15): a point's `accepts` in the AddConnectionPoint op and the Devices view.
+    // A point's `accepts` in the AddConnectionPoint op and the Devices view.
     let dir = TempDir::new("072d-accepts");
     let mut l = history();
     let mut ids = IdAllocator::seeded(74);
@@ -256,7 +256,7 @@ fn accepts_is_shown_raw_readable_and_on_the_device_row() {
 
 #[test]
 fn a_cores_label_colours_and_purpose_are_shown_raw_readable_and_on_the_cable_row() {
-    // Design 072 §4.5 (c1): a core's purpose is stored apart from its position.
+    // A core's purpose is stored apart from its position.
     use ecad_model::{Cable, CableId, Core, CoreLabel, Purpose};
     let dir = TempDir::new("072d-purpose");
     let mut l = history();
@@ -293,7 +293,7 @@ fn a_cores_label_colours_and_purpose_are_shown_raw_readable_and_on_the_cable_row
 
 #[test]
 fn cable_reference_points_are_shown_raw_and_readable() {
-    // Design 072 §4.4 (F4, overseer ruling): a cable reference places one named point per core, and
+    // A cable reference places one named point per core, and
     // the core lists its points. The .ecad is never a black box: both views show them.
     use ecad_model::{Cable, CableId, Core, Form, Item, ItemId, ItemKind, PageId, Primitive, Pt, Representation, RepresentationId, Style, Subject};
     let dir = TempDir::new("072d-ref-points");
@@ -345,7 +345,7 @@ fn cable_reference_points_are_shown_raw_and_readable() {
 
 #[test]
 fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
-    // Design 072 §4.4 (F5, overseer 2026-11-20): continuations are named points, so a core through
+    // Continuations are named points, so a core through
     // a continuation pair is one wire from page 1's point to page 2's, and a slash with the cable's
     // tag on page 2 only shows the cable there. Both slashes, the one member and its two ends read
     // in the Raw and Readable views and in the cable rows.
@@ -373,7 +373,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
         accepts: Default::default(),
         protective_earth: false,
     };
-    // Design 072 §6.2: a continuation is a drawing aid.
+    // A continuation is a drawing aid.
     let arrow = || ecad_model::Aid::Continuation { name: Some(ecad_model::objects::aid::ContinuationName::new("A1").unwrap()), caption: None };
     let slash = |id: ItemId, page: PageId| Op::AddItem {
         id,

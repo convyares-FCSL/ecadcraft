@@ -16,7 +16,7 @@ fn round_trip(t: &DeviceType) {
     assert_eq!(&back, t, "{text}");
 }
 
-/// A2: stations, modules of every function, channels and attributes round-trip.
+/// Stations, modules of every function, channels and attributes round-trip.
 #[test]
 fn stations_and_modules_round_trip() {
     round_trip(&DeviceType::PlcRack(PlcRack::default()));
@@ -53,7 +53,7 @@ fn stations_and_modules_round_trip() {
     assert_eq!(AddressStyle::ByteBit.word(), "byte.bit");
 }
 
-/// A4: an unknown word or field, an invalid address or a hidden character is a read error.
+/// An unknown word or field, an invalid address or a hidden character is a read error.
 #[test]
 fn reading_is_strict() {
     for bad in [
@@ -95,7 +95,7 @@ fn channels_number_across_groups() {
     assert!(!none.edit_channel(0, |c| c.text = Text::new("x").ok()));
 }
 
-/// A3: the property keys the fields replaced are reserved.
+/// The property keys the fields replaced are reserved.
 #[test]
 fn the_replaced_keys_are_reserved() {
     for k in ["plc.rack", "plc.slot", "plc.channels", "plc.addr.start", "plc.addr.size", "plc.kind", "plc.ch.3.text", "plc.ch.0.tag"] {
@@ -114,7 +114,7 @@ fn network_addresses_read_strictly() {
     }
 }
 
-/// Design 072 §3, design 045 FP2 withdrawn (no compatibility before v1): a PLC module's point is
+/// A PLC module's point is
 /// a channel's (`.0.in`) or its own symbol's. An old `I1.3` channel key is unknown: a commit with
 /// it is refused, and a history holding it stops there when read (the project opens read-only at
 /// the last good transaction). Nothing reads a channel out of its text.

@@ -36,7 +36,7 @@ fn child_probe() {
     if std::env::var_os("ECAD_TEST_CHILD").is_none() {
         return;
     }
-    // The program passes the switch in (design 065 §3.1); here the test harness is the program.
+    // The program passes the switch in; here the test harness is the program.
     document::ledger::set_verify_invariants(document::ledger::verify_switch_on(std::env::var_os("ECAD_VERIFY_INVARIANTS").as_deref()));
     let doc = invalid_checkpoint();
     assert!(doc.check().is_err(), "the checkpoint is invalid");
@@ -164,7 +164,7 @@ fn indexes_match_a_rebuild_after_every_rolled_back_transaction() {
     }
 }
 
-/// Brief 029: [`Check::Commit`] runs exactly the commit-time check whatever the build's verify
+/// [`Check::Commit`] runs exactly the commit-time check whatever the build's verify
 /// mode (every `cargo test` is in verify mode), so the file's Verify costs and decides the same in
 /// tests and in release; [`Check::Full`] runs the full check after every transaction.
 #[test]

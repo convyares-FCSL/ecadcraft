@@ -73,7 +73,7 @@ pub(crate) fn written(dir: &TempDir, l: &Ledger) -> PathBuf {
 
 pub(crate) const WRITER: &str = "ecad-inspector tests";
 
-/// The rich fixture (design 029 §8): main with two pages, three devices (two tagged `-K1`, a
+/// The rich fixture: main with two pages, three devices (two tagged `-K1`, a
 /// duplicate), connection points, two wires on one net, a cable, a revision issued as a version,
 /// and the tag text `TITLE` in a page title and a property; a branch `Option B` forked from main
 /// with edits of its own. Snapshots every 16 transactions. Returns the file's path.
@@ -121,7 +121,7 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
     let (k1b, _) = device(&mut ids, "-K1", &["A1"]);
     let (x1, x1t) = device(&mut ids, "-X1", &["3", "4"]);
     l.commit(Author::User, "Devices", [k1, k1b, x1].concat()).unwrap();
-    // Whole wires, no routes (design 072 §4.2): one net, its order 1 then 2.
+    // Whole wires, no routes: one net, its order 1 then 2.
     let net: NetId = ids.fresh();
     let wire = |ids: &mut IdAllocator, number: &str, order: u16, a: ConnectionPointId, b: ConnectionPointId| -> (WireId, Op) {
         let w: WireId = ids.fresh();

@@ -96,18 +96,20 @@ empty.
 
 `history_guards.rs`. It prevents comments and docs that say where something came from instead of what it does. It
 reads every comment and every string literal (a message or a `#[doc = …]` carries history as easily; a file's own
-`#[cfg(test)]` module is left out) in every `src/` of the workspace, the `#` comments of the built-in data under
+`#[cfg(test)]` module is left out) in every `src/` of the workspace, the comments of each crate's `tests/` (their
+strings are fixtures and expected words; the tests of `ecad-engine`, `ecad-app`, `ecad-mcp` and `ecad-desktop` are not read yet),
+the `#` comments of the built-in data under
 each crate's `defaults/` (`.toml`) and of each crate's `Cargo.toml`, and every line of the current docs (the
 Markdown under `ecad/docs` outside `archive/` and `briefs/`, fenced code blocks left out). It refuses a section
 mark, who decided something and when, an issue or pull request number, brief, design, lane or finding numbers, the
 old requirement ids, and dates. In the source and its manifests it also refuses what a doc may say on purpose:
 phrases that name the work ("this brief", "this lane's"), a citation cut short (`(brief` or `(design` with nothing
-after it), a plan step tag (`(R7)`), a product version (`0.2.3`), a pull request or scope item. In a string
+after it), a plan step tag (`(R7)`, or a comment that opens with one, `F2a:`), a product version (`0.2.3`), a pull request or scope item. In a string
 literal a date, a version, a zero-padded number and a short code in brackets are values, so they are allowed
 there; xtask's own strings (the guards' word lists) are not read. Such a citation goes stale with the next change,
 and a reader cannot open most of them: history lives in git and in `ecad/docs/archive`. A hard zero with no
 allowlist; rewrite the line to say what is true now. Domain text that looks similar is not refused: a jumper bar
-lane, a jumper bar tag (`JB-10`), a PLC address (`%Q2.2`), a paper size (`(A3)`), a gland (`(M20)`), an invariant
+lane, a jumper bar tag (`JB-10`), a PLC address (`%Q2.2`), a paper size (`(A3)`), a gland (`(M20)`), a phase (`L1:`), an invariant
 or guard id (`(I23)`, `(G14)`), a number with a thousands space, a timestamp, a date in a backticked example.
 
 It also refuses a brief in `ecad/docs/briefs/` whose `Status:` line says it is finished (done, delivered,

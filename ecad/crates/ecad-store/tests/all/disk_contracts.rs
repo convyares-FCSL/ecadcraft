@@ -57,7 +57,7 @@ fn an_active_lock_refuses_other_writers_and_a_crash_never_locks_out() {
 }
 
 /// What a refused writer is told about the holder: its record, except on Windows, where the
-/// mandatory lock keeps the record unreadable and nothing is shown (owner decision, brief 002).
+/// mandatory lock keeps the record unreadable and nothing is shown.
 fn expected_holder(record: &str) -> Option<&str> {
     assert_eq!(disk::HOLDER_SHOWN, !cfg!(windows));
     disk::HOLDER_SHOWN.then_some(record)

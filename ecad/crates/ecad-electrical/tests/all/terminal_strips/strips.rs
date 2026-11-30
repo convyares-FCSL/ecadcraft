@@ -38,7 +38,7 @@ fn core_offers_from_cores_and_from_type() {
     assert_eq!(offer_from_type("12G"), None);
 }
 
-/// Owner decisions 2026-11-12: the core notations of a cable type.
+/// The core notations of a cable type.
 #[test]
 fn cable_type_notations() {
     let cores = |t: &str| {

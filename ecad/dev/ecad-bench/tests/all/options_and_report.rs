@@ -108,7 +108,7 @@ fn compare_says_whether_both_runs_measured_the_same_project() {
 }
 
 /// The report compares the version 2 container with its targets only, never with the version 1
-/// file it was converted from (owner, 2026-11-13): no `v1 MB` or `convert ms` column, no
+/// file it was converted from: no `v1 MB` or `convert ms` column, no
 /// `convert_ms` in the JSON or in `--compare`.
 #[test]
 fn the_report_has_no_version_1_comparison() {

@@ -117,7 +117,7 @@ fn frame_block(r: &mut StyleRecord) -> Option<&mut TitleBlockLayout> {
     }
 }
 
-/// The op record (v1's encoding) carries the body; a record without one is unchanged from 050a.
+/// The op record carries the body; a record without one has no body field.
 #[test]
 fn the_op_record_carries_the_body_and_reads_it_back() {
     let l = ledger();
@@ -138,19 +138,18 @@ fn the_op_record_carries_the_body_and_reads_it_back() {
     assert!(v["ops"][0]["after"]["body"]["frame"].is_null(), "a text record has a text body: {v}");
 }
 
-/// Design 072 §8 (strict words): an unknown field in a frame body is a read error; an unknown item
-/// kind and an unknown binding source inside the title block still read (lane E's step 4 makes
-/// them strict).
+/// An unknown field in a frame body is a read error; an unknown item
+/// kind and an unknown binding source inside the title block still read.
 #[test]
 fn an_unknown_body_field_is_refused_and_title_block_items_read() {
     let l = ledger();
     let tx = l.full_log().unwrap().into_iter().next().unwrap();
     let v0 = ecad_file::record::tx_value(&tx, &[0u8; 32]).unwrap();
-    // Design 072 §8: an unknown field in a frame body is refused.
+    // An unknown field in a frame body is refused.
     let mut stamped = v0.clone();
     stamped["ops"][0]["after"]["body"]["frame"]["stamp"] = serde_json::json!({"text": "DRAFT"});
     assert!(ecad_file::record::decode_tx(&stamped).is_err(), "an unknown body field is refused");
-    // Design 072 §5.4: an unknown item kind, an unknown binding source or a revision binding
+    // An unknown item kind, an unknown binding source or a revision binding
     // naming no revision field inside a title block does not read (the project opens read-only).
     let items = |extra: serde_json::Value| {
         let mut v = v0.clone();

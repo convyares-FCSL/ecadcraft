@@ -252,7 +252,7 @@ pub fn crossings(doc: &Document, page: PageId, from: Pt, to: Pt, tol: f64) -> Cr
         }
     }
     order(&mut out.members, tol);
-    // C6: a wire drawn by several routes counts once, at its first crossing.
+    // A wire drawn by several routes counts once, at its first crossing.
     let mut seen = BTreeSet::new();
     out.members.retain(|m| seen.insert(m.position));
     out.touched.sort_unstable();

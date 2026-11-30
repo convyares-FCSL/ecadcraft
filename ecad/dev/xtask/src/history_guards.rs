@@ -176,17 +176,27 @@ fn at_word_start(rest: &str, prev: Option<char>, prev2: Option<char>, in_code: b
 /// Phrases that only cite the work that made the code (whole words, any case).
 const PHRASES: &[&str] = &["this brief", "the brief", "both briefs", "these briefs", "that brief", "brief's", "this lane's"];
 
+/// The first letters of short codes that are domain names: a paper size (`A3`), a gland or thread (`M20`, `PG9`),
+/// an invariant (`I23`), a guard (`G14`) and a phase (`L1`).
+const DOMAIN_LETTERS: [char; 6] = ['A', 'G', 'I', 'L', 'M', 'P'];
+
 /// `rest` (just after a `(`) is a plan step tag: one or two capitals, a number, then `)` or ` to ` (`(R7)`, `(US3)`,
-/// `(R1 to R3)`). A paper size (`(A3)`), a gland or thread (`(M20)`, `(PG9)`), an invariant (`(I23)`) and a guard
-/// (`(G14)`) are domain names.
+/// `(R1 to R3)`), not starting with one of the [`DOMAIN_LETTERS`].
 fn step_tag(rest: &str) -> bool {
     let caps = rest.bytes().take_while(u8::is_ascii_uppercase).count();
     let digits = rest[caps..].bytes().take_while(u8::is_ascii_digit).count();
     let after = &rest[caps + digits..];
-    (1..=2).contains(&caps)
-        && (1..=2).contains(&digits)
-        && !rest.starts_with(['A', 'G', 'I', 'M', 'P'])
-        && (after.starts_with(')') || after.starts_with(" to "))
+    (1..=2).contains(&caps) && (1..=2).contains(&digits) && !rest.starts_with(DOMAIN_LETTERS) && (after.starts_with(')') || after.starts_with(" to "))
+}
+
+/// A Rust comment that opens with a plan step tag: one or two capitals, a number and perhaps a letter, then `:` or
+/// `,` (`F2a:`, `T2,`). The letters [`step_tag`] leaves out, and a phase (`L1:`), are domain names.
+fn lead_tag(comment: &str) -> bool {
+    let t = comment.trim_start().trim_start_matches(['/', '!']).trim_start();
+    let caps = t.bytes().take_while(u8::is_ascii_uppercase).count();
+    let digits = t[caps..].bytes().take_while(u8::is_ascii_digit).count();
+    let after = t[caps + digits..].trim_start_matches(|c: char| c.is_ascii_lowercase());
+    (1..=2).contains(&caps) && (1..=2).contains(&digits) && !t.starts_with(DOMAIN_LETTERS) && after.starts_with([':', ','])
 }
 
 /// The citations only the source is held to, at a word start `rest` outside a code span (`prev` is the character
@@ -259,8 +269,14 @@ const VALUE_KINDS: &[&str] = &["a date", "a brief number", "a product version", 
 /// The citing lines of `text`, whose comments start with `mark`: (line number, kind). With `strings` (Rust) the
 /// string literals are read too, up to the file's `#[cfg(test)]` module, for the kinds that are never a value.
 fn places(text: &str, mark: &str, strings: bool) -> Vec<(usize, &'static str)> {
-    let mut out: Vec<(usize, &'static str)> =
-        text.lines().enumerate().filter_map(|(i, l)| comment_of(l, mark).and_then(code_citation).map(|k| (i + 1, k))).collect();
+    let mut out: Vec<(usize, &'static str)> = text
+        .lines()
+        .enumerate()
+        .filter_map(|(i, l)| {
+            let c = comment_of(l, mark)?;
+            code_citation(c).or_else(|| (mark == "//" && lead_tag(c)).then_some("a plan step")).map(|k| (i + 1, k))
+        })
+        .collect();
     if strings {
         // A file's own test module quotes citations on purpose.
         let tests = text.lines().position(|l| l.trim() == "#[cfg(test)]").map_or(usize::MAX, |i| i + 1);
@@ -416,6 +432,9 @@ fn finished_briefs(dir: &std::path::Path) -> Vec<PathBuf> {
     out
 }
 
+/// The crates whose tests the guard does not read yet: their tests are still being renamed.
+const TESTS_NOT_READ: &[&str] = &["ecad-engine", "ecad-app", "ecad-mcp", "ecad-desktop"];
+
 /// The guard's problems, if any.
 pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);
@@ -424,17 +443,23 @@ pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
         let Some(dir) = dir else { continue };
         let mut paths = Vec::new();
         super::rust_files(&dir.join("src"), &mut paths);
-        let mut paths: Vec<(PathBuf, &str)> = paths.into_iter().map(|p| (p, "//")).collect();
-        paths.extend(toml_files(&dir.join("defaults")).into_iter().map(|p| (p, "#")));
-        paths.push((dir.join("Cargo.toml"), "#"));
-        paths.sort();
         // xtask's own strings are the guards' word lists and messages.
         let strings = !dir.ends_with("xtask");
-        for (f, mark) in paths {
+        let mut paths: Vec<(PathBuf, &str, bool)> = paths.into_iter().map(|p| (p, "//", strings)).collect();
+        // Tests are read for their comments only: their strings are fixtures and expected words.
+        if !TESTS_NOT_READ.iter().any(|c| dir.ends_with(c)) {
+            let mut tests = Vec::new();
+            super::rust_files(&dir.join("tests"), &mut tests);
+            paths.extend(tests.into_iter().map(|p| (p, "//", false)));
+        }
+        paths.extend(toml_files(&dir.join("defaults")).into_iter().map(|p| (p, "#", false)));
+        paths.push((dir.join("Cargo.toml"), "#", false));
+        paths.sort();
+        for (f, mark, strings) in paths {
             let text = std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
             let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
             out.extend(
-                places(&text, mark, strings && mark == "//")
+                places(&text, mark, strings)
                     .into_iter()
                     .map(|(l, kind)| format!("{rel}:{l}: a comment cites history ({kind}); say what the code does now, in domain words")),
             );
@@ -544,6 +569,14 @@ let e = "2026-11-12";
         assert_eq!(places(rs, "//", true), vec![(4, "a section mark"), (5, "a brief or design number")]);
         let lits: Vec<String> = string_literals(r#"x('\'', "a\"b", 'q'); // "c""#).into_iter().map(|(_, t)| t).collect();
         assert_eq!(lits, ["ab"]);
+    }
+
+    /// A comment that opens with a step tag is history; a phase, a paper size, an invariant or a guard is not.
+    #[test]
+    fn a_leading_step_tag_is_found() {
+        let rs = "// F2a: loose parts\n/// T2, every kind\n//! C1: one sample\n// L1: the phase\n/// A3: 420 by 297\n// I14: valid\n";
+        assert_eq!(places(rs, "//", false), vec![(1, "a plan step"), (2, "a plan step"), (3, "a plan step")]);
+        assert_eq!(places("# F2: same bytes\n", "#", false), vec![]);
     }
 
     #[test]

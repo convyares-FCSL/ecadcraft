@@ -5,7 +5,7 @@ use ecad_model::{ObjectRef, Op};
 
 use crate::document::incremental::{all_ops, applicable, base};
 
-/// The kind of effect each op gives (design 064 §3.2).
+/// The kind of effect each op gives.
 fn expected(op: &Op) -> EffectKind {
     match op.name() {
         "AddPage" | "RemovePage" | "ModifyPage" => EffectKind::Page,
@@ -33,7 +33,7 @@ fn expected(op: &Op) -> EffectKind {
     }
 }
 
-/// C1: one sample of every op gives exactly one effect, of its kind, and every kind is reached.
+/// One sample of every op gives exactly one effect, of its kind, and every kind is reached.
 #[test]
 fn every_op_has_an_effect() {
     let mut b = base();
@@ -52,7 +52,7 @@ fn every_op_has_an_effect() {
     assert_eq!(reached.len(), EffectKind::ALL.len(), "every effect kind has an op");
 }
 
-/// C1: a remove and an add of one page, connection point or folder fold into one effect with both
+/// A remove and an add of one page, connection point or folder fold into one effect with both
 /// sides, where the remove stood; a pair split by an op naming the object, or of two ids, does not.
 #[test]
 fn pairs_fold() {

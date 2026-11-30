@@ -207,7 +207,7 @@ fn the_banner_prints_the_address_with_the_token() {
     assert_eq!(s.token().len(), 24, "96 bits as hex");
 }
 
-/// Reviewer 029: at most `MAX_CONNECTIONS` connections at once; more are answered 503.
+/// At most `MAX_CONNECTIONS` connections at once; more are answered 503.
 #[test]
 fn connections_are_capped() {
     let dir = TempDir::new("serve-cap");
@@ -236,7 +236,7 @@ fn poll_code(port: u16, host: &str, done: impl Fn(u16) -> bool) -> u16 {
     }
 }
 
-/// Reviewer 029: a head that does not arrive within the time limit is answered 408.
+/// A head that does not arrive within the time limit is answered 408.
 #[test]
 #[ignore = "slow: waits out the 10 s head time limit"]
 fn a_slow_head_times_out() {

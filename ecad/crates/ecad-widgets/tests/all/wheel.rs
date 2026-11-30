@@ -14,7 +14,7 @@ fn slots_are_43_degrees_with_2_degree_gaps_between_the_radii() {
     for i in 0..wt::SLOTS {
         assert_eq!(slot_at(C, slot_center(C, i)), Some(i), "slot {i}'s middle");
     }
-    // UI rev 3 (board 1.14): about 190 px across.
+    // About 190 px across.
     assert!((180.0..=200.0).contains(&(2.0 * wt::OUTER_RADIUS)));
     // Top is up; right is slot 2 (clockwise).
     assert_eq!(slot_at(C, C + vec2(0.0, -60.0)), Some(0));

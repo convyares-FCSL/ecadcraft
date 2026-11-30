@@ -160,7 +160,7 @@ fn rewrite(p: &Path, b: BranchId, from: u64, txs: &[Transaction]) {
     });
 }
 
-/// The Verify before 029, as a reference: rows against the chain, the replay with the full check
+/// The full Verify, as a reference: rows against the chain, the replay with the full check
 /// after every transaction, merge rows, then each snapshot (and its chunks) against a forward
 /// replay. One failure line each, naming the branch and the transaction or snapshot.
 fn reference(p: &Path) -> Vec<String> {

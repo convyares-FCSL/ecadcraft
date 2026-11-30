@@ -99,7 +99,7 @@ fn a_stale_before_is_refused() {
     assert!(e.to_string().contains("differs"), "{e}");
 }
 
-/// Design 072 F1: the catalogue is typed, so an unknown catalogue word in a stored op is a read
+/// The catalogue is typed, so an unknown catalogue word in a stored op is a read
 /// error, not a record of an unknown catalogue.
 #[test]
 fn an_unknown_catalogue_word_is_a_read_error() {
@@ -284,7 +284,7 @@ fn merged(base: &Ledger, t_ops: Vec<Op>, s_ops: Vec<Op>, choices: &BTreeMap<Stri
     (plan, Some(d))
 }
 
-/// Review of PR 88, finding 2 (risk 20): a standard removed on one side while the other side
+/// A standard removed on one side while the other side
 /// changes a value or a standard-layer style is one conflict; either answer keeps the result whole
 /// (the standard with the other side's changes, or no standard), never a silent loss.
 #[test]

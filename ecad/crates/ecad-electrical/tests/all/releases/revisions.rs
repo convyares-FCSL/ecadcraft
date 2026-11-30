@@ -90,7 +90,7 @@ fn hostile_settings_read_as_absent() {
             parts.display.insert(COLUMNS_KEY.into(), v);
         });
         let cols = columns(&doc);
-        // Brief 055 (FP5): the built-in columns, ECR after Rev.
+        // The built-in columns, ECR after Rev.
         assert_eq!(
             cols.iter().map(|c| c.field.as_str()).collect::<Vec<_>>(),
             ["rev", "ecr", "date", "description", "drawn", "checked", "approved"],

@@ -100,7 +100,7 @@ fn a_branch_from_an_older_point_snapshots_and_reads_its_ancestry() {
         line(&mut bl, &mut ids, page, layer, 100.0 + f64::from(i));
     }
     proj.save(&mut bl).unwrap();
-    // A version on the branch, with a description (FQ5).
+    // A version on the branch, with a description.
     let vat = bl.head();
     bl.commit(
         Author::User,
@@ -232,8 +232,8 @@ fn unknown_fields_in_branch_and_version_rows_are_refused() {
     assert!(!opens(&p3), "an unknown version field is refused");
 }
 
-/// Showing a point costs its nearest snapshot plus a bounded replay, however long the history
-/// (reviewer finding 2), on main and on a branch: snapshots are written by the save at or after
+/// Showing a point costs its nearest snapshot plus a bounded replay, however long the history,
+/// on main and on a branch: snapshots are written by the save at or after
 /// each interval, so the replay is at most the interval plus one save's steps per level.
 #[test]
 fn a_point_is_read_from_its_nearest_snapshot_never_further_back_than_the_interval() {

@@ -53,7 +53,7 @@ fn check_shape(g: &Generated, doc: &Document) {
     assert_eq!(g.continuations.len(), t.pages - 1, "one continued cable per page boundary");
     let references = doc.representations().values().filter(|r| r.role == ecad_model::Role::Reference).count();
     assert_eq!(references, 2 * (t.pages - 1));
-    // Brief 010's derivation recognises them: two partnered ends per continued cable, no orphans.
+    // The derivation finds two partnered ends per continued cable, no orphans.
     let derived = ecad_model::connectivity::derive::cable_references(doc);
     assert_eq!(derived.len(), 2 * (t.pages - 1), "every generated reference is derived");
     assert!(derived.iter().all(|r| !r.orphan && r.partner_count == 1), "each end has its partner");
@@ -69,7 +69,7 @@ fn check_shape(g: &Generated, doc: &Document) {
             assert_eq!(r.page, if i == 0 { c.from } else { c.to });
         }
         // Drawn on the first page by its routes; on the next page one stub each, a route with
-        // free ends (cross-page wires form in lane F).
+        // free ends.
         let members = &doc.cables().get(&c.cable).unwrap().cores;
         for m in members {
             let w = doc.wires().get(&m.wire().expect("a core on a wire")).expect("its wire");
@@ -137,7 +137,7 @@ fn a_generated_project_opens_in_a_session_and_shows_every_page() {
         project.open_page(&mut s, *page).unwrap();
         assert_eq!(project.read(&mut s, |p, _| p.active_page()).unwrap(), Some(*page));
     }
-    // Brief 016: one page window, whatever was shown before.
+    // One page window, whatever was shown before.
     assert_eq!(project.read(&mut s, |p, _| p.open_pages()).unwrap(), 1);
     assert_eq!(s.docs.len(), 1);
     drop(project);

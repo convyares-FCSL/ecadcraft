@@ -75,7 +75,7 @@ fn a_device_s_text_fields_are_shown_raw_and_readable() {
     assert!(text.contains("\"description\":\"Main pump\"") && text.contains("\"maker\":\"Siemens\""), "{text}");
 }
 
-/// Step 2c (design 072 §6.3, A15): a device's location and function, with their `fixed` flags,
+/// A device's location and function, with their `fixed` flags,
 /// show in the readable log and in the devices view as their codes.
 #[test]
 fn a_device_s_location_and_function_are_shown() {
@@ -115,7 +115,7 @@ fn a_device_s_location_and_function_are_shown() {
     );
 }
 
-/// Step 3, Connector (A15): a connector's family, pins and half parts show in the readable log.
+/// A connector's family, pins and half parts show in the readable log.
 #[test]
 fn a_connector_s_data_is_shown() {
     use ecad_model::objects::devices::{Connector, ConnectorFamily, PartText, PinCount};
@@ -137,7 +137,7 @@ fn a_connector_s_data_is_shown() {
     }
 }
 
-/// Step 4, Connector (A15): a connector's `mating` shows in the readable log and the Readable row
+/// A connector's `mating` shows in the readable log and the Readable row
 /// view, and the Raw view is the stored bytes.
 #[test]
 fn a_connector_s_mating_is_shown_raw_and_readable() {
@@ -148,7 +148,7 @@ fn a_connector_s_mating_is_shown_raw_and_readable() {
     shown_raw_and_readable("072b-mating", 83, before, after, &["connector", "m12", "mating"], "mating");
 }
 
-/// Step 4, contacts (A15): a switching device's typed contacts and table placement show in the
+/// A switching device's typed contacts and table placement show in the
 /// readable log and the Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn contacts_and_the_contact_table_are_shown_raw_and_readable() {
@@ -169,7 +169,7 @@ fn contacts_and_the_contact_table_are_shown_raw_and_readable() {
     );
 }
 
-/// Step 3, Protection (A15): a protective device's typed rating and its note show in the readable
+/// A protective device's typed rating and its note show in the readable
 /// log.
 #[test]
 fn a_protective_rating_is_shown() {
@@ -195,7 +195,7 @@ fn a_protective_rating_is_shown() {
     }
 }
 
-/// Step 3, Switching (A15): a switching device's operator and typed rating show in the readable
+/// A switching device's operator and typed rating show in the readable
 /// log and the Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn a_switching_rating_is_shown_raw_and_readable() {
@@ -212,7 +212,7 @@ fn a_switching_rating_is_shown_raw_and_readable() {
     shown_raw_and_readable("072b-switching", 77, before, after, &["switching", "operator", "coil", "voltage", "dc", "ac3_current"], "ac3_current");
 }
 
-/// Step 3, Sensor (A15): a sensor's kind and typed supply show in the readable log and the
+/// A sensor's kind and typed supply show in the readable log and the
 /// Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn a_sensor_rating_is_shown_raw_and_readable() {
@@ -224,7 +224,7 @@ fn a_sensor_rating_is_shown_raw_and_readable() {
     shown_raw_and_readable("072b-sensor", 78, before, after, &["sensor", "sensing", "proximity", "pnp", "supply", "dc"], "supply");
 }
 
-/// Step 3, TerminalStrip (A15): a strip's typed fuse position rating shows in the readable log
+/// A strip's typed fuse position rating shows in the readable log
 /// and the Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn a_strip_fuse_position_rating_is_shown_raw_and_readable() {
@@ -237,7 +237,7 @@ fn a_strip_fuse_position_rating_is_shown_raw_and_readable() {
     shown_raw_and_readable("072b-strip", 79, before, after, &["terminal_strip", "fuses", "rated_current"], "fuses");
 }
 
-/// Step 3, Motor (A15): a motor's phases and typed nameplate show in the readable log and the
+/// A motor's phases and typed nameplate show in the readable log and the
 /// Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn a_motor_rating_is_shown_raw_and_readable() {
@@ -249,7 +249,7 @@ fn a_motor_rating_is_shown_raw_and_readable() {
     shown_raw_and_readable("072b-motor", 79, before, after, &["motor", "phases", "three", "rated_power", "star_delta"], "rated_power");
 }
 
-/// Step 3, Load (A15): a load's typed power shows in the readable log and the Readable row view,
+/// A load's typed power shows in the readable log and the Readable row view,
 /// and the Raw view is the stored bytes.
 #[test]
 fn a_load_rating_is_shown_raw_and_readable() {
@@ -260,7 +260,7 @@ fn a_load_rating_is_shown_raw_and_readable() {
     shown_raw_and_readable("072b-load", 80, before, after, &["load", "rated_power"], "rated_power");
 }
 
-/// Step 3, Indicator (A15): an indicator's signal and typed colour and voltage show in the readable
+/// An indicator's signal and typed colour and voltage show in the readable
 /// log and the Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn an_indicator_rating_is_shown_raw_and_readable() {
@@ -276,7 +276,7 @@ fn an_indicator_rating_is_shown_raw_and_readable() {
     shown_raw_and_readable("072b-lamp", 81, before, after, &["indicator", "signal", "steady", "colour", "rated_voltage"], "rated_voltage");
 }
 
-/// Step 3, PowerSupply (A15): a supply's kind and typed voltages show in the readable log and the
+/// A supply's kind and typed voltages show in the readable log and the
 /// Readable row view, and the Raw view is the stored bytes.
 #[test]
 fn a_power_supply_rating_is_shown_raw_and_readable() {
@@ -333,7 +333,7 @@ fn shown(name: &str, setup: Vec<Op>, last_ops: Vec<Op>, op: &str, log_words: &[&
     assert_eq!(raw["ok"]["hex"], ecad_inspector::text::hex(&bytes.unwrap()));
 }
 
-/// Step 4, roles (A15, design 072 §4.4, F3′): a definition's declared part and a representation's
+/// A definition's declared part and a representation's
 /// stored role show as their words in the readable log and the Readable row view, and the Raw view
 /// is the stored bytes.
 #[test]
@@ -361,7 +361,7 @@ fn a_symbol_s_part_and_a_representation_s_role_are_shown_raw_and_readable() {
     );
 }
 
-/// Step 5, user fields (A15, design 072 §2.8): the project's field list (`ModifyProject`) and a
+/// The project's field list (`ModifyProject`) and a
 /// device's value (`ModifyDevice`) show in the readable log and the Readable row view, and the
 /// Raw view is the stored bytes.
 #[test]
@@ -382,7 +382,7 @@ fn user_fields_and_a_device_s_value_are_shown_raw_and_readable() {
     shown("072b-user-value", setup, vec![Op::ModifyDevice { id: c, before, after }], "ModifyDevice", &["user", "12.5"], "12.5");
 }
 
-/// Step 5, device links (A15, design 072 §2.6): `AddDeviceLink` and `RemoveDeviceLink` show
+/// `AddDeviceLink` and `RemoveDeviceLink` show
 /// with their kind and devices in the readable log and the Readable row view, and the Raw view
 /// is the stored bytes.
 #[test]

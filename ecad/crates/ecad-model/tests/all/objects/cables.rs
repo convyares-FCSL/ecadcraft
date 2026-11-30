@@ -94,7 +94,7 @@ fn a_cables_fields_are_never_in_its_properties() {
     assert!(l.commit(Author::User, "bag", vec![Op::ModifyCable { id: k, before, after }]).is_err());
 }
 
-/// S1 (#2): a cable's tag (with its state) and its description are fields, as a device's are: a bag
+/// A cable's tag (with its state) and its description are fields, as a device's are: a bag
 /// holding one is refused, and the typed field reads back through the same `get`/`value` route.
 #[test]
 fn a_cables_tag_and_description_are_fields_not_properties() {

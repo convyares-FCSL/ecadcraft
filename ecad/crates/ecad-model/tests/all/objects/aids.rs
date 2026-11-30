@@ -98,7 +98,7 @@ fn the_diff_between_two_documents_records_aid_ops() {
     assert_eq!(ecad_model::document::diff::ops_between(&after, &before, &keep), vec![Op::DeleteAid { id: a, aid: arrow("L1") }]);
 }
 
-// ---------------------------------------------------------------- F2a: loose parts (§6.4)
+// ---------------------------------------------------------------- loose parts
 
 fn rail(qty: &str) -> ecad_model::objects::loose_part::LoosePart {
     use ecad_model::objects::loose_part::LooseDescription as Description;

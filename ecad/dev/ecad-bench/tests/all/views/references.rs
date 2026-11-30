@@ -87,14 +87,14 @@ fn references_view_agrees(tier: Tier, stride: usize) -> usize {
     checked
 }
 
-/// Step 5: `ReferencesView` on the small tier's recorded history.
+/// `ReferencesView` on the small tier's recorded history.
 #[test]
 fn the_references_view_follows_the_whole_document_on_the_small_corpus() {
     let n = references_view_agrees(tier("small").unwrap(), 1);
     assert!(n > 10, "{n} transactions");
 }
 
-/// Step 5: `ReferencesView` on the medium tier's recorded history (design 064 §10), compared with a
+/// `ReferencesView` on the medium tier's recorded history, compared with a
 /// whole rebuild every 50th transaction: comparing each one rebuilds every reference thousands of
 /// times.
 #[test]

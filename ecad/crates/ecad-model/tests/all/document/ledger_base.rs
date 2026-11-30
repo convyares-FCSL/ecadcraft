@@ -166,7 +166,7 @@ fn snapshot_stacks_deeper_than_the_history_are_refused() {
     assert!(Ledger::from_base(crafted(0, 0, 0), vec![], 1).is_ok(), "whole stacks need no cap");
 }
 
-/// Brief 021: a snapshot records only the top of each stack. Undo and redo below it read the
+/// A snapshot records only the top of each stack. Undo and redo below it read the
 /// whole stacks from the history once, and then behave exactly as a replayed ledger.
 #[test]
 fn stacks_cut_at_the_snapshot_are_read_whole_once_when_undo_goes_below_them() {

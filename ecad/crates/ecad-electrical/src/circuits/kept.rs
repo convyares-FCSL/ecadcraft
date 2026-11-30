@@ -469,7 +469,7 @@ impl Kept {
                 results.extend(cable::users(doc, id).into_iter().map(RatedSubject::Cable));
             }
         }
-        // D1: a location's temperature reaches the wires at it; a device moved, its wires; a box
+        // A location's temperature reaches the wires at it; a device moved, its wires; a box
         // moved, the wires of the devices on its page.
         for l in &touch.locations {
             if let Some(set) = self.at.get(l) {

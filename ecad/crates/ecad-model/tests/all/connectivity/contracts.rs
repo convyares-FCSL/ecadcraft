@@ -64,7 +64,7 @@ impl P {
         (c, ts)
     }
 
-    /// A continuation (a drawing aid, design 072 §6.2) named `name`, with its one point.
+    /// A continuation named `name`, with its one point.
     fn continuation(&mut self, name: &str) -> (AidId, ConnectionPointId) {
         let a: AidId = self.ids.fresh();
         let t: ConnectionPointId = self.ids.fresh();
@@ -150,7 +150,7 @@ impl P {
     }
 }
 
-/// Design 022 §2 and §15 B: what joins and what does not.
+/// What joins and what does not.
 #[test]
 fn nets_join_through_attachments_continuations_and_bridges_only() {
     let mut p = P::new();
@@ -264,7 +264,7 @@ fn derived_nets_join_wire_ends_only_and_the_kept_nets_add_bridges_links_and_cont
 }
 
 /// A cable core is an ordinary conductor: a cable continued on another page keeps one net per
-/// core, and the wire on the same terminal is in it (design 022 §2).
+/// core, and the wire on the same terminal is in it.
 #[test]
 fn a_cable_core_runs_its_net_through() {
     let mut p = P::new();
@@ -290,7 +290,7 @@ fn a_cable_core_runs_its_net_through() {
     assert_eq!(p.number(core1), p.number(field));
 }
 
-/// Design 022 §5.2, every row of the rules table.
+/// Every row of the joining rules table.
 #[test]
 fn the_numbering_rules() {
     let mut p = P::new();
@@ -314,7 +314,7 @@ fn the_numbering_rules() {
     p.delete(bridge);
     assert_eq!(p.number(a).as_deref(), Some("01"));
     assert_eq!(p.number(a2).as_deref(), Some("01"));
-    // Next free is the highest used plus one: 02 is no longer carried, so it returns (Q6).
+    // Next free is the highest used plus one: 02 is no longer carried, so it returns.
     assert_eq!(p.number(b).as_deref(), Some("02"));
     // Merge, one fixed: the fixed number wins and is written fixed on all.
     p.fix(b, "24V-99");
@@ -355,7 +355,7 @@ fn a_potential_sets_the_prefix_and_a_potential_change_renumbers_an_automatic_num
     assert_eq!(p.number(pe1).as_deref(), Some("PE"));
     assert_eq!(p.number(pe2).as_deref(), Some("PE"));
     assert!(wiring::sharing(p.doc(), "PE").is_empty());
-    // Changing the potential renumbers to the next free of the new prefix (Q7)...
+    // Changing the potential renumbers to the next free of the new prefix...
     p.set(b, "potential", Some("0V"));
     assert_eq!(p.number(b).as_deref(), Some("0V-01"));
     // ...but a fixed number stays.
@@ -440,7 +440,7 @@ fn a_refused_transaction_leaves_nets_as_they_were() {
     assert_eq!(p.doc().connectivity().differs_from(&before), None);
 }
 
-/// Design 022 §4: a long random op sequence; after every step the kept nets equal a fresh build.
+/// A long random op sequence; after every step the kept nets equal a fresh build.
 #[test]
 fn random_ops_keep_nets_equal_to_a_fresh_build() {
     random_ops(0x2545_f491_4f6c_dd1d, 600);
@@ -550,7 +550,7 @@ fn random_ops(seed: u64, steps: usize) {
     }
 }
 
-/// An unrelated edit leaves every net untouched (design 022 §11's "nothing" rows): the kept
+/// An unrelated edit leaves every net untouched: the kept
 /// nets are the same object values, and the pass writes nothing.
 #[test]
 fn unrelated_ops_change_no_net_and_number_nothing() {
@@ -569,7 +569,7 @@ fn unrelated_ops_change_no_net_and_number_nothing() {
     assert_eq!(p.doc().connectivity().differs_from(&before), None);
 }
 
-/// Brief 030 (design 030 §5.2, FP7): a strip's `jumper_bar.<n>` joins the nets of the terminals it
+/// A strip's `jumper_bar.<n>` joins the nets of the terminals it
 /// names, in the same transaction as the numbering pass; changing or clearing it splits them;
 /// relabelling a terminal keeps the link on its label; the kept nets match a rebuild.
 #[test]
@@ -615,7 +615,7 @@ fn links_join_connection_points_by_label_and_number_in_the_same_transaction() {
     p.check();
 }
 
-/// Review of PR #57, 2: a 999-position strip with a long skip link and a full range builds its
+/// A 999-position strip with a long skip link and a full range builds its
 /// nets in normal time, and the kept nets match a rebuild after an edit.
 #[test]
 #[ignore = "slow: 999 terminals, two incremental link commits (the build itself is timed below 5 s)"]

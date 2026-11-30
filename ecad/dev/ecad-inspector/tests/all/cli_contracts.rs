@@ -41,7 +41,7 @@ fn ecadinspect_shows_every_table() {
     assert!(verify.trim_end().ends_with("OK"), "{verify}");
 }
 
-/// Tester, brief 020a: `ecadinspect` on a file with branches (one forked from a version, one
+/// `ecadinspect` on a file with branches (one forked from a version, one
 /// archived, a branch of a branch): `verify` passes, `branches` shows each fork, `log` reads a
 /// branch by name and `versions` lists a branch's own version.
 #[test]

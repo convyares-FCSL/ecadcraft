@@ -10,7 +10,7 @@ fn every_text_colour_meets_4_5_to_1_on_its_background() {
     let failing: Vec<String> =
         pairs.iter().filter(|(_, t, _, g)| t.contrast(*g) < 4.5).map(|(tn, t, gn, g)| format!("{tn} on {gn}: {:.2}", t.contrast(*g))).collect();
     assert!(failing.is_empty(), "below 4.5:1: {failing:?}");
-    // Spec §4: text-3 on raised 4.6:1, white on accent 4.9:1 (to the spec's rounding).
+    // Text-3 on raised 4.6:1, white on accent 4.9:1.
     let text_3 = GRAPHITE.text_3.contrast(GRAPHITE.raised);
     assert!(text_3 >= 4.5 && (text_3 - 4.6).abs() < 0.05, "text_3 on raised {text_3:.2}");
     let white = ecad_widgets::tokens::WHITE.contrast(GRAPHITE.accent);
@@ -20,7 +20,7 @@ fn every_text_colour_meets_4_5_to_1_on_its_background() {
     assert!(!pairs.iter().any(|(t, _, g, _)| *t == "text_3" && (*g == "hover" || *g == "active")));
 }
 
-/// UI rev 3 (board 1.17): the light shell's text colours reach 4.5:1 on their backgrounds too,
+/// The light shell's text colours reach 4.5:1 on their backgrounds too,
 /// and every token is a colour of its own set (none left at Graphite's dark value), except the
 /// accent and the white ink on it, which are the same in both.
 #[test]
