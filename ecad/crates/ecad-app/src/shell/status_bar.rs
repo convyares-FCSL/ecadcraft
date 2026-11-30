@@ -197,6 +197,34 @@ impl App {
     }
 }
 
+/// Whether the open project is saved, and if not, why: the status pill's words and dot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveState {
+    /// No project is open.
+    NoProject,
+    /// The file is open read-only.
+    ReadOnly,
+    /// This many transactions are not saved.
+    Unsaved(u64),
+    /// A new project that has no file yet.
+    NotSavedYet,
+    /// Everything is in the file.
+    Saved,
+}
+
+impl SaveState {
+    /// The words the pill shows, in the language shown.
+    pub fn shown(self) -> String {
+        match self {
+            SaveState::NoProject => i18n::t("No project").into(),
+            SaveState::ReadOnly => i18n::t("Read-only").into(),
+            SaveState::Unsaved(n) => i18n::format("Unsaved changes ({unsaved})", &[("unsaved", n.to_string())]),
+            SaveState::NotSavedYet => i18n::t("Not saved yet").into(),
+            SaveState::Saved => i18n::t("Saved").into(),
+        }
+    }
+}
+
 /// Draw the bottom bar in `rect`.
 pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let s = ecad_widgets::SHELL;
@@ -210,21 +238,21 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
 
     // ---- Status: saved, revision, checks.
     let save = t.save_state();
-    let saved_text = match (&save[..], t.shell.saved_at.as_deref()) {
-        ("Saved", Some(at)) => i18n::format("Saved {at}", &[("at", at.to_string())]),
-        _ => i18n::t(&save).to_string(),
+    let saved_text = match (save, t.shell.saved_at.as_deref()) {
+        (SaveState::Saved, Some(at)) => i18n::format("Saved {at}", &[("at", at.to_string())]),
+        _ => save.shown(),
     };
-    let dot = match &save[..] {
-        "Saved" => Some(s.ok),
-        "No project" => None,
-        "Read-only" => Some(s.error),
-        _ => Some(s.warning),
+    let dot = match save {
+        SaveState::Saved => Some(s.ok),
+        SaveState::NoProject => None,
+        SaveState::ReadOnly => Some(s.error),
+        SaveState::Unsaved(_) | SaveState::NotSavedYet => Some(s.warning),
     };
     let w = bar::text_width(ui, &saved_text, ui_type::SMALL) + 2.0 * space::M + if dot.is_some() { 12.0 } else { 0.0 };
     let saved = pill_at(rect.left() + space::M, w);
     bar::pill(ui, saved);
     let r = ui.interact(saved, egui::Id::unique(SAVE_STATE), egui::Sense::hover());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{SAVE_STATE}: {save}")));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{SAVE_STATE}: {}", save.shown())));
     let mut x = saved.left() + space::M;
     if let Some(c) = dot {
         bar::dot(ui, pos2(x + 3.0, y), 3.5, ecad_widgets::color(c));
@@ -713,23 +741,23 @@ impl App {
         name.map_or_else(|| i18n::t(STANDARD).to_string(), |n| i18n::format("Standard: {n}", &[("n", n.to_string())]))
     }
 
-    /// "Saved", "Unsaved changes", "Read-only", or "No project".
-    pub fn save_state(&mut self) -> String {
+    /// Whether the open project is saved, and if not, why.
+    pub fn save_state(&mut self) -> SaveState {
         let state = match self.status() {
-            None => i18n::t("No project").to_string(),
-            Some(s) if s.file.read_only.is_some() => i18n::t("Read-only").into(),
-            Some(s) if s.unsaved > 0 => i18n::format("Unsaved changes ({unsaved})", &[("unsaved", s.unsaved.to_string())]),
-            Some(s) if s.file.path.is_none() => i18n::t("Not saved yet").into(),
-            Some(_) => i18n::t("Saved").into(),
+            None => SaveState::NoProject,
+            Some(s) if s.file.read_only.is_some() => SaveState::ReadOnly,
+            Some(s) if s.unsaved > 0 => SaveState::Unsaved(s.unsaved),
+            Some(s) if s.file.path.is_none() => SaveState::NotSavedYet,
+            Some(_) => SaveState::Saved,
         };
         // The time it became saved (this session; local time from the host).
-        if state == "Saved" && self.shell.saved_was.as_deref() != Some(i18n::t("Saved")) {
+        if state == SaveState::Saved && self.shell.saved_was != Some(SaveState::Saved) {
             self.shell.saved_at = Some({
                 let h = crate::shell::host::host();
                 (h.local_time)((h.now_ms)(), false)
             });
         }
-        self.shell.saved_was = Some(state.clone());
+        self.shell.saved_was = Some(state);
         state
     }
 

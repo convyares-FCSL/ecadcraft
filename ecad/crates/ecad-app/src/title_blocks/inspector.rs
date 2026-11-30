@@ -603,14 +603,12 @@ fn block_panel(
             d.now.layout.size = (snap(w, false), snap(h, false));
         }
     });
-    let layer_word = match layer {
-        Some(ecad_model::registry::styles::Layer::Standard) => i18n::t("Standard"),
-        _ => i18n::t("Project"),
-    };
+    let in_project = !matches!(layer, Some(ecad_model::registry::styles::Layer::Standard));
+    let layer_word = if in_project { i18n::t("Project") } else { i18n::t("Standard") };
     ui.horizontal(|ui| {
         ui.label(RichText::new(i18n::t("Layer")).small().color(c32(s.text_2)));
         ui.label(layer_word).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, LAYER));
-        if layer_word == "Project" {
+        if in_project {
             let p = ui.add_enabled(writable, egui::Button::new(i18n::t("Promote to standard")).small());
             if p.clicked() {
                 acts.push(Act::Run(TbWrite::Promote(d.id.clone())));

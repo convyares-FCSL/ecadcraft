@@ -17,7 +17,21 @@ use crate::shell::{Slots, bar};
 /// The header's Close compare button.
 pub const CLOSE: &str = "Close compare";
 /// The list's columns and their widths, px; the change takes the rest.
-pub const COLUMNS: [(&str, f32); 4] = [("Cloud", 56.0), ("Zone", 70.0), ("Change since", 0.0), ("By", 96.0)];
+pub const COLUMNS: [Column; 4] = [
+    Column { head: "Cloud", width: 56.0, since: false },
+    Column { head: "Zone", width: 70.0, since: false },
+    Column { head: "Change since", width: 0.0, since: true },
+    Column { head: "By", width: 96.0, since: false },
+];
+
+/// One column of the Compare list: its head, its width (`0.0` takes what is left) and whether the
+/// head names the revision compared from after its words.
+#[derive(Debug, Clone, Copy)]
+pub struct Column {
+    pub head: &'static str,
+    pub width: f32,
+    pub since: bool,
+}
 /// What the list says until Compare is built.
 pub const NOT_YET: &str = "The changes since the last revision, with their clouds on the page, will list here when Compare comes.";
 
@@ -69,11 +83,12 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     ui.painter().hline(list.x_range(), list.top() + 0.5, hair);
     let row_h = 28.0;
     let heads = Rect::from_min_size(list.min, vec2(list.width(), row_h));
-    let fixed: f32 = COLUMNS.iter().map(|c| c.1).sum();
+    let fixed: f32 = COLUMNS.iter().map(|c| c.width).sum();
     let mut cx = heads.left() + space::M;
-    for (name, w) in COLUMNS {
-        let w = if w == 0.0 { (heads.width() - 2.0 * space::M - fixed).max(0.0) } else { w };
-        let text = if name == "Change since" { format!("{name} {from}") } else { name.to_string() };
+    for c in COLUMNS {
+        let w = if c.width == 0.0 { (heads.width() - 2.0 * space::M - fixed).max(0.0) } else { c.width };
+        let head = i18n::t(c.head);
+        let text = if c.since { format!("{head} {from}") } else { head.to_string() };
         bar::text_at(ui, cx, heads.center().y, &text, ui_type::SMALL, ecad_widgets::color(s.text_3));
         cx += w;
     }

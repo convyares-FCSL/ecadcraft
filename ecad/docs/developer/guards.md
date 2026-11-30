@@ -80,8 +80,8 @@ without the display-time lookup, which would stay English in every language once
 It does not read: `const` and `static` items themselves (their English is the key, which tests name) and `const fn`
 bodies; ids and command text (no capital, no space); a value compared or looked up (`==`, a match pattern,
 `starts_with(`, `get(`, `Id::new(`); a const carried in a struct field (`empty: NOTHING`), which the code that draws
-the field looks up; text for agents (`json!`, `not_run(`, `failed(`, and a function whose doc comment says
-`Agent wire text`); attributes, raw and byte strings, and the trailing test module.
+the field looks up; text for agents (`json!`, `not_run(`, `failed(`; sentences an agent reads come from a typed value's `const fn`,
+like the agent bridge's `Busy`); attributes, raw and byte strings, and the trailing test module.
 
 **Error text is skipped:** a literal on a line with `Err(`, `map_err(`, `ok_or(`, `#[error(`, `write!(f`, or printing
 (`println!`, `eprintln!`, `log::`) is not read. Errors belong to their own lane, and how they are translated is

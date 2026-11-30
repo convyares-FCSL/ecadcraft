@@ -155,10 +155,7 @@ impl Review {
         };
         h.push_str(&i18n::format(
             " · {copies} on {pages}",
-            &[
-                ("copies", i18n::count(n as u64, "{n} placed copy", "{n} placed copies")),
-                ("pages", i18n::count(self.pages, "{n} page", "{n} pages")),
-            ],
+            &[("copies", i18n::count(n as u64, "{n} placed copy", "{n} placed copies")), ("pages", i18n::count(self.pages, "{n} page", "{n} pages"))],
         ));
         let c = self.clashes();
         if c > 0 {

@@ -88,7 +88,7 @@ pub struct AgentBanner {
     /// Other connected sessions (read only).
     pub others: usize,
     /// What a held write waits for (`the designer is in the middle of WIRE`).
-    pub held: Option<String>,
+    pub held: Option<crate::agent::Busy>,
     /// The write flash runs until then.
     pub flash_until: Option<Instant>,
     /// Why access stopped (Error).
@@ -140,10 +140,10 @@ impl AgentBanner {
     /// The middle text for `state`.
     pub fn state_text(&self, state: BannerState) -> String {
         match state {
-            BannerState::Connected | BannerState::Writing => "changing".into(),
+            BannerState::Connected | BannerState::Writing => i18n::t("changing").into(),
             BannerState::Held => i18n::format(
                 "waiting for you to finish{held_what}",
-                &[("held_what", (self.held.as_deref().map_or(String::new(), held_what)).to_string())],
+                &[("held_what", self.held.as_ref().map_or(String::new(), crate::agent::Busy::shown))],
             ),
             BannerState::Paused => i18n::t("paused — agent changes are refused").into(),
             BannerState::ReadOnly => {
@@ -156,7 +156,9 @@ impl AgentBanner {
 
     /// The last change's text: `last: #57 Wire W12 · 14:02:11`.
     pub fn last_text(&self) -> Option<String> {
-        self.last_change.as_ref().map(|c| format!("last: #{} {} · {}", c.seq, c.label, clock(c.time_ms)))
+        self.last_change.as_ref().map(|c| {
+            i18n::format("last: #{seq} {label} · {time}", &[("seq", c.seq.to_string()), ("label", c.label.clone()), ("time", clock(c.time_ms))])
+        })
     }
 
     /// The whole strip as one line (the minimal rendering; tests read it).
@@ -170,7 +172,7 @@ impl AgentBanner {
             parts.push(i18n::format("{steps} steps", &[("steps", self.steps.to_string())]));
         }
         if let Some(r) = &self.last_refusal {
-            parts.push(format!("refused: {r}"));
+            parts.push(i18n::format("refused: {why}", &[("why", r.clone())]));
         }
         if self.others > 0 {
             parts.push(i18n::format("+{others} reading", &[("others", self.others.to_string())]));
@@ -185,14 +187,6 @@ impl AgentBanner {
             BannerState::Error => (false, false, false, true),
             _ => (true, true, true, false),
         }
-    }
-}
-
-/// ` WIRE` from `the designer is in the middle of WIRE`; other reasons in brackets.
-fn held_what(said: &str) -> String {
-    match said.strip_prefix("the designer is in the middle of ") {
-        Some(id) => format!(" {id}"),
-        None => format!(" ({said})"),
     }
 }
 
@@ -430,7 +424,7 @@ mod tests {
         assert_eq!(b.shown_state(now), BannerState::Writing);
         assert!(b.text(now).contains("last: #57 Wire W12"));
         assert!(b.text(now).contains("12 steps"));
-        b.held = Some("the designer is in the middle of WIRE".into());
+        b.held = Some(crate::agent::Busy::Running("WIRE".into()));
         assert_eq!(b.state_text(b.shown_state(now)), "waiting for you to finish WIRE");
         b.held = None;
         b.last_refusal = Some("one call may record at most 1 transaction".into());

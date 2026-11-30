@@ -11,8 +11,8 @@
 //! Not on screen, so not read: `const` and `static` items themselves (they keep the English key,
 //! which tests name); ids and command text (no capital, no space: `ecad.page.next`); a literal
 //! compared or looked up (`==`, `starts_with(`, `get(`, a match pattern, `Id::new(`); JSON for agents
-//! (`json!`), a refusal sent to an agent (`not_run(`, `failed(`) and a function documented as `Agent wire text`;
-//! error text (`Err(`, `map_err`, `ok_or`, `#[error(`, `write!(f`, printing), which the error lane owns
+//! (`json!`), a refusal sent to an agent (`not_run(`, `failed(`); error
+//! text (`Err(`, `map_err`, `ok_or`, `#[error(`, `write!(f`, printing), which the error lane owns
 //! and whose translation is decided with the first catalog; attributes; raw and byte strings.
 
 use std::collections::BTreeSet;
@@ -48,9 +48,6 @@ const DATA_CALLS: &[&str] = &[
     "not_run(",
     "failed(",
 ];
-
-/// The doc-comment words that mark a function whose text goes to agents, not to the screen.
-pub(crate) const AGENT_WIRE: &str = "Agent wire text";
 
 /// A string literal: byte offsets of its opening and closing quote, and its contents.
 struct Literal {
@@ -242,22 +239,6 @@ fn close_of(code: &str, open: usize) -> Option<usize> {
     None
 }
 
-/// The byte ranges of the functions documented as [`AGENT_WIRE`] in `text`, from doc comment to body end.
-fn agent_wire_spans(text: &str, code: &str) -> Vec<(usize, usize)> {
-    let mut out = Vec::new();
-    let mut from = 0;
-    while let Some(at) = text[from..].find(AGENT_WIRE).map(|n| from + n) {
-        from = at + AGENT_WIRE.len();
-        let line_start = text[..at].rfind('\n').map_or(0, |n| n + 1);
-        if !text[line_start..at].trim_start().starts_with("///") {
-            continue;
-        }
-        let Some(open) = code[at..].find("fn ").and_then(|f| code[at + f..].find('{').map(|b| at + f + b)) else { continue };
-        out.push((line_start, close_of(code, open).unwrap_or(code.len())));
-    }
-    out
-}
-
 /// The byte ranges of `const fn` bodies in `code`: a const fn cannot call the lookup, so its words are
 /// keys like a const's, looked up where they are shown.
 fn const_fn_spans(code: &str) -> Vec<(usize, usize)> {
@@ -371,7 +352,6 @@ pub(crate) fn screen_text_places(rel: &str, text: &str, names: &BTreeSet<String>
     let (code, lits) = lex(text);
     let mut skip = const_items(&code);
     skip.extend(macro_spans(&code, "json"));
-    skip.extend(agent_wire_spans(text, &code));
     skip.extend(const_fn_spans(&code));
     let mut lines = BTreeSet::new();
     for l in &lits {
@@ -457,16 +437,12 @@ mod tests {
     }
 
     #[test]
-    fn consts_const_fns_and_agent_wire_text_keep_their_english() {
+    fn consts_and_const_fns_keep_their_english() {
         let names = BTreeSet::new();
         let text = r#"
 pub const SAVE: &str = "Save project";
 const fn name(i: u8) -> &'static str {
     match i { 0 => "Select", _ => "Wire" }
-}
-/// Said to an agent. Agent wire text: English, never translated.
-fn busy() -> String {
-    "the designer is typing a command".into()
 }
 #[cfg(test)]
 mod tests {

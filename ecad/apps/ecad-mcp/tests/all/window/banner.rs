@@ -63,7 +63,7 @@ fn the_styled_banner_keeps_the_contract_through_every_state() {
     // Held: waits for the person (the app clears a hold it does not have, so the strip is drawn
     // on its own here).
     let mut held = banner.clone();
-    held.held = Some("the designer is in the middle of WIRE".into());
+    held.held = Some(ecad_app::agent::Busy::Running("WIRE".into()));
     assert_eq!(held.state_text(held.shown_state(Instant::now())), "waiting for you to finish WIRE");
     let mut strip = Harness::new_ui(move |ui| {
         let _ = b::show(ui, &held, false, Some(0));

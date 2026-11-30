@@ -22,6 +22,7 @@
 //! the banner's final look (the UI shell).
 
 pub mod banner;
+pub mod busy;
 pub mod last_write;
 pub mod undo_session;
 
@@ -47,6 +48,7 @@ use serde_json::{Value, json};
 
 use crate::shell::app::App;
 pub use banner::{AgentBanner, BannerAction, BannerState, LastChange};
+pub use busy::{Busy, Dialog, held_refusal, not_writer};
 
 /// How long a call that may change the project waits while the person is busy.
 pub(crate) const AGENT_HOLD: Duration = Duration::from_secs(5);
@@ -78,16 +80,6 @@ pub(crate) const RESETTING: &str =
 /// Logged once when the reset has to wait.
 pub(crate) const RESETTING_LOG: &str =
     "Agent access: the project was busy, so you are not yet the author again; ECAD keeps trying, and agent calls wait.";
-
-/// Said to a write by a session that is not the writer. Agent wire text: English, never translated.
-pub fn not_writer(writer: &str) -> String {
-    format!("another agent ({writer}) is changing this project; this session can read")
-}
-
-/// Said after a write was held for [`AGENT_HOLD`]. Agent wire text: English, never translated.
-pub fn held_refusal(said: &str) -> String {
-    format!("Refused: {said}; nothing was changed. Try again when they finish.")
-}
 
 /// One bridge session (one `ecad-mcp` process), from `ecad.hello` to `ecad.bye` or idle.
 #[derive(Debug)]
@@ -538,7 +530,7 @@ impl App {
         let mut kept: VecDeque<Waiting> = VecDeque::new();
         // Sessions with a request held this frame: their later requests keep their order.
         let mut blocked: Vec<String> = Vec::new();
-        let mut held_by: Option<String> = None;
+        let mut held_by: Option<Busy> = None;
         while let Some(w) = self.agent.waiting.pop_front() {
             if answered >= MAX_AGENT_CALLS_PER_FRAME {
                 kept.push_back(w);
@@ -664,65 +656,51 @@ impl App {
         });
     }
 
-    /// The person is busy, and in what words, or `None`. Agent wire text: English, never translated (the
-    /// banner shows it in brackets).
-    pub fn agent_busy(&self, ctx: &egui::Context) -> Option<String> {
+    /// What the person is doing that holds an agent's write, or `None`.
+    pub fn agent_busy(&self, ctx: &egui::Context) -> Option<Busy> {
         let s = &self.cad.session;
         if let Some(r) = s.running.as_ref().or(s.suspended.as_ref()) {
-            return Some(format!("the designer is in the middle of {}", r.id.to_ascii_uppercase()));
+            return Some(Busy::Running(r.id.to_ascii_uppercase()));
         }
-        if let Some(title) = self.open_dialog_title() {
-            return Some(format!("the designer has the {title} dialog open"));
+        if let Some(d) = self.open_agent_hold_dialog() {
+            return Some(Busy::Dialog(d));
         }
         // CADCraft's own dialogs (Options, Layer Properties…): `UiState::dialog` names the open one.
         if let Some(d) = &self.cad.ui.dialog {
-            return Some(format!("the designer has the {d} dialog open"));
+            return Some(Busy::CadDialog(d.to_string()));
         }
         let dragging =
             ctx.input(|i| i.pointer.any_down() && i.pointer.interact_pos().is_some_and(|at| self.cad.canvas.rect.is_some_and(|r| r.contains(at))));
         if dragging {
-            return Some("the designer is dragging on the drawing".into());
+            return Some(Busy::Dragging);
         }
         if !self.command.text.trim().is_empty() || !self.cad.cmd.buffer.trim().is_empty() {
-            return Some("the designer is typing a command".into());
+            return Some(Busy::Typing);
         }
         None
     }
 
-    /// The title of an app dialog that is open, if any, for [`App::agent_busy`]. Agent wire text: English,
-    /// never translated.
-    fn open_dialog_title(&self) -> Option<&'static str> {
+    /// The app dialog that is open, if any.
+    fn open_agent_hold_dialog(&self) -> Option<Dialog> {
         if let Some(d) = &self.files.dialog {
             return Some(match d.kind {
-                crate::shell::app::DialogKind::Open => "Open",
-                crate::shell::app::DialogKind::SaveAs => "Save As",
+                crate::shell::app::DialogKind::Open => Dialog::Open,
+                crate::shell::app::DialogKind::SaveAs => Dialog::SaveAs,
             });
         }
         if self.files.held.is_some() || self.cad.closing.is_some() || self.cad.save_loss.is_some() {
-            return Some("Save changes");
+            return Some(Dialog::SaveChanges);
         }
-        if self.dialogs.merge.is_some() {
-            return Some("Merge");
-        }
-        if self.dialogs.renumber.is_some() {
-            return Some("Renumber");
-        }
-        if self.dialogs.release.is_some() {
-            return Some("Release");
-        }
-        if self.dialogs.project_props.is_some() {
-            return Some("Project Properties");
-        }
-        if self.dialogs.name_box.is_some() {
-            return Some("Page name");
-        }
-        if self.dialogs.issue_prompt.is_some() {
-            return Some("Issue revision");
-        }
-        if self.agent.undo_confirm.is_some() {
-            return Some("Undo agent session");
-        }
-        None
+        let open = [
+            (self.dialogs.merge.is_some(), Dialog::Merge),
+            (self.dialogs.renumber.is_some(), Dialog::Renumber),
+            (self.dialogs.release.is_some(), Dialog::Release),
+            (self.dialogs.project_props.is_some(), Dialog::ProjectProperties),
+            (self.dialogs.name_box.is_some(), Dialog::PageName),
+            (self.dialogs.issue_prompt.is_some(), Dialog::IssueRevision),
+            (self.agent.undo_confirm.is_some(), Dialog::UndoAgentSession),
+        ];
+        open.into_iter().find_map(|(is, d)| is.then_some(d))
     }
 
     /// Answer one begun request. Returns the request and its reply, or `None` when it was

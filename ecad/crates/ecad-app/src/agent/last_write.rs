@@ -211,8 +211,12 @@ impl App {
                     }
                 }
                 if !boxes.is_empty() {
-                    let chip = chip.map_or_else(|| ecad_file::history::author_text(&t.author), str::to_string);
-                    out.push(Outline { kind, chip: if chip == "you" { i18n::t("You").into() } else { chip }, boxes });
+                    let chip = match (chip, &t.author) {
+                        (Some(c), _) => c.to_string(),
+                        (None, ecad_model::Author::User) => i18n::t("You").into(),
+                        (None, ecad_model::Author::Agent(name)) => name.clone(),
+                    };
+                    out.push(Outline { kind, chip, boxes });
                 }
             };
             if let Some((seq, branch, name)) = agent

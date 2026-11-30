@@ -187,7 +187,7 @@ pub struct Shell {
     /// When the project last became saved in this session (`HH:MM`, local), and the save state
     /// last frame.
     pub saved_at: Option<String>,
-    pub saved_was: Option<String>,
+    pub saved_was: Option<status_bar::SaveState>,
     /// The + Page picker while it is open.
     pub new_page: Option<new_page::Picker>,
 }

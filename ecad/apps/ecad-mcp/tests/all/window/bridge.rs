@@ -305,7 +305,7 @@ fn a_write_waits_while_the_person_is_in_the_middle_of_wire_then_is_refused_unrun
     let start = Instant::now();
     let e = a.exec_refused(&mut h, "wire", wire(0.0));
     assert!(start.elapsed() >= h.state().agent.hold, "held first");
-    assert_eq!(e, agent::held_refusal("the designer is in the middle of WIRE"));
+    assert_eq!(e, agent::held_refusal(&agent::Busy::Running("WIRE".into())));
     assert_eq!(log_len(&mut h), before);
     h.state_mut().cad.session.cancel();
     a.exec(&mut h, "wire", wire(0.0));

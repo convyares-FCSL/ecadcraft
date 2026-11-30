@@ -32,7 +32,8 @@ The English text is its own key; there is no catalog yet, so the lookup returns 
   `ecad_widgets::i18n::install` when it styles a context. With none installed (widget tests, the gallery on its own) the English is shown as written.
   There is no process-wide translator, so two test harnesses never share one.
 - **Not translated:** ids and command text, values compared or looked up, error text (decided with the first
-  catalog), and text for agents (the bridge's replies and a function marked `Agent wire text`).
+  catalog), and text for agents: the bridge's replies, and the sentences of typed values such as the agent
+  bridge's `Busy`, whose English comes from a `const fn` and whose looked-up form is what the banner shows.
 
 `cargo xtask layers` refuses English on screen that skips the lookup ([`guards.md`](guards.md), "On-screen text").
 

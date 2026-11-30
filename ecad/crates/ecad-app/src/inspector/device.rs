@@ -230,7 +230,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         insp.show_placements(ui, out);
     });
     // Connections.
-    let connected = d.connections.iter().filter(|c| c.wire != "not connected").count();
+    let connected = d.connections.iter().filter(|c| !c.open).count();
     w::section(ui, &mut folded, full, "connections", i18n::t("Connections"), &connected.to_string(), false, |ui| {
         if d.connections.is_empty() {
             ui.label(w::rich(ui, i18n::t("No connection points."), ui_type::SMALL, w::text_3()));
@@ -349,7 +349,7 @@ fn connection_row(ui: &mut egui::Ui, c: &crate::inspector::details::ConnRow, i: 
     let name = format!("{CONNECTION_ROW}.{i}");
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
     let p = ui.painter();
-    let open = c.wire == "not connected";
+    let open = c.open;
     p.text(
         pos2(rect.left() + space::M, rect.center().y),
         egui::Align2::LEFT_CENTER,

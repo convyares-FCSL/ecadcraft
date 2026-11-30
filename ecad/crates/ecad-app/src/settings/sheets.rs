@@ -42,8 +42,17 @@ pub const FIELDS: [(&str, &str); 6] = [
     ("location", "Location"),
 ];
 
-/// The sizes the Size combo offers.
-pub const SIZES: [&str; 5] = ["A3", "A2", "A1", "A0", "Custom…"];
+/// The paper presets the Size combo offers before "Custom…".
+pub const PRESETS: [&str; 4] = ["A3", "A2", "A1", "A0"];
+
+/// The paper size chosen in the Size combo: a preset by name, or a custom width and height.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SheetSize {
+    /// One of [`PRESETS`].
+    Preset(&'static str),
+    /// The width and height fields give the size.
+    Custom,
+}
 
 /// Which project popout a [`ProjectProps`] is (project-level
 /// things are popouts of the Project panel, not part of Properties).
@@ -79,7 +88,7 @@ pub struct ProjectProps {
     orig: BTreeMap<String, String>,
     pub fields: BTreeMap<String, String>,
     sheet_orig: SheetSpec,
-    pub size: String,
+    pub size: SheetSize,
     pub width: String,
     pub height: String,
     pub columns: String,
@@ -204,7 +213,7 @@ impl ProjectProps {
             orig: fields.clone(),
             fields,
             sheet_orig: sheet,
-            size: sheet.preset_name().map_or_else(|| i18n::t("Custom…").to_string(), str::to_string),
+            size: sheet.preset_name().map_or(SheetSize::Custom, SheetSize::Preset),
             width: sheet.width.to_string(),
             height: sheet.height.to_string(),
             columns: sheet.columns.to_string(),
@@ -226,19 +235,15 @@ impl ProjectProps {
     /// The sheet the fields describe, or why it cannot be.
     pub fn sheet(&self) -> Result<SheetSpec, String> {
         let words = |b: bool| if b { "letters" } else { "numbers" };
-        let size = if self.size.starts_with("Custom") { format!("{}x{}", self.width.trim(), self.height.trim()) } else { self.size.clone() };
-        SheetSpec::parse(&i18n::format(
-            "{size} {columns}x{rows} {column_letters} {row_letters}",
-            &[
-                ("size", size.to_string()),
-                ("columns", self.columns.trim().to_string()),
-                ("rows", self.rows.trim().to_string()),
-                ("column_letters", words(self.column_letters).to_string()),
-                ("row_letters", words(self.row_letters).to_string()),
-            ],
-        ))
-        .map_err(|e| e.to_string())
-        .map_err(|e| if e.starts_with("Sheet") { "Width 420 to 2400 mm, height 250 to 2400 mm, 1 to 26 columns and rows.".into() } else { e })
+        let size = match self.size {
+            SheetSize::Preset(name) => name.to_string(),
+            SheetSize::Custom => format!("{}x{}", self.width.trim(), self.height.trim()),
+        };
+        let grid = format!("{}x{}", self.columns.trim(), self.rows.trim());
+        // The spec is command text, read by `SheetSpec::parse`: never looked up.
+        SheetSpec::parse(&[size.as_str(), grid.as_str(), words(self.column_letters), words(self.row_letters)].join(" "))
+            .map_err(|e| e.to_string())
+            .map_err(|e| if e.starts_with("Sheet") { "Width 420 to 2400 mm, height 250 to 2400 mm, 1 to 26 columns and rows.".into() } else { e })
     }
 
     /// The command lines writing what changed in this popout, one per line (`projectprops`, then
@@ -462,19 +467,21 @@ impl ProjectProps {
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
                 g.row(i18n::t("Size"), |ui| {
-                    let mut k = SIZES.iter().position(|s| *s == self.size).unwrap_or(usize::MAX);
-                    if Select::new(&mut k, &SIZES, "ecad.projectprops.size").width(size::LABEL_COLUMN).show(ui).changed()
-                        && let Some(s) = SIZES.get(k)
-                    {
-                        self.size = s.to_string();
-                        if let Some(p) = SheetSpec::preset(s) {
+                    let labels: Vec<&str> = PRESETS.iter().copied().chain([i18n::t("Custom…")]).collect();
+                    let mut k = match self.size {
+                        SheetSize::Preset(name) => PRESETS.iter().position(|p| *p == name).unwrap_or(usize::MAX),
+                        SheetSize::Custom => PRESETS.len(),
+                    };
+                    if Select::new(&mut k, &labels, "ecad.projectprops.size").width(size::LABEL_COLUMN).show(ui).changed() {
+                        self.size = PRESETS.get(k).map_or(SheetSize::Custom, |p| SheetSize::Preset(p));
+                        if let Some(p) = PRESETS.get(k).and_then(|name| SheetSpec::preset(name)) {
                             self.columns = p.columns.to_string();
                             self.rows = p.rows.to_string();
                             self.width = p.width.to_string();
                             self.height = p.height.to_string();
                         }
                     }
-                    if self.size.starts_with("Custom") {
+                    if self.size == SheetSize::Custom {
                         TextEntry::new(&mut self.width, "ecad.projectprops.width").number("mm").width(SHORT_W * 1.5).show(ui);
                         prim::body(ui, "\u{d7}", true);
                         TextEntry::new(&mut self.height, "ecad.projectprops.height").number("mm").width(SHORT_W * 1.5).show(ui);
