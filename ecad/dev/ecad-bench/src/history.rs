@@ -189,13 +189,13 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
     for i in 0..runs {
         run(&mut s, "branch", json!({"name": format!("Bench merge {i}"), "switch": true}))?;
         for (j, d) in devices.iter().take(20).enumerate() {
-            run(&mut s, "setprop", json!({"component": d, "key": "description", "value": format!("Branch {i} device {j}")}))?;
+            run(&mut s, "setprop", json!({"device": d, "key": "description", "value": format!("Branch {i} device {j}")}))?;
         }
         run(&mut s, "switchbranch", json!({"branch": "main", "save": true}))?;
     }
     for k in 0..2_000u64 {
         if k == 1_000 {
-            run(&mut s, "setprop", json!({"component": devices[0], "key": "description", "value": "Main's description"}))?;
+            run(&mut s, "setprop", json!({"device": devices[0], "key": "description", "value": "Main's description"}))?;
         } else {
             n += 1;
             toggle(&mut s, n)?;

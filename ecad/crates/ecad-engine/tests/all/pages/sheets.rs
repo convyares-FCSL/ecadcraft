@@ -278,7 +278,7 @@ fn issuing_a_revision_names_the_log_point_and_reopens_as_it_was() {
     let ends: Vec<ecad_model::Pt> = [0.0, 40.0]
         .into_iter()
         .map(|x| {
-            let coil: ecad_model::DeviceId = id(&s.h.run("place", json!({"symbol": "coil", "at": [x, 200]})).unwrap(), "component");
+            let coil: ecad_model::DeviceId = id(&s.h.run("place", json!({"symbol": "coil", "at": [x, 200]})).unwrap(), "device");
             let doc = s.h.doc();
             ecad_model::connectivity::derive::connection_point_positions(&doc, s.supply)
                 .into_iter()
@@ -404,18 +404,18 @@ fn row(v: &ecad_electrical::properties::PropsView, key: &str) -> String {
 fn wire_and_reference_properties_follow_the_objects_they_name() {
     let mut s = fixture_paired();
     // A coil and a wire from its first connection point.
-    let coil: ecad_model::DeviceId = id(&s.h.run("place", json!({"symbol": "coil", "at": [200, 150]})).unwrap(), "component");
+    let coil: ecad_model::DeviceId = id(&s.h.run("place", json!({"symbol": "coil", "at": [200, 150]})).unwrap(), "device");
     let doc = s.h.doc();
     let (_, _, at) = ecad_model::connectivity::derive::connection_point_positions(&doc, s.supply)
         .into_iter()
         .find(|(t, _, _)| doc.connection_points()[t].device().unwrap() == coil)
         .unwrap();
-    let w: WireId = id(&s.h.wire_pp(&[(at.x, at.y), (at.x + 40.0, at.y)]).unwrap(), "conductor");
+    let w: WireId = id(&s.h.wire_pp(&[(at.x, at.y), (at.x + 40.0, at.y)]).unwrap(), "wire");
     let route = s.h.route_handle(s.supply, w);
     let v = props_of(&mut s.h, s.supply, &[route]);
     assert!(row(&v, "from").starts_with("-K01:") || row(&v, "to").starts_with("-K01:"), "{v:?}");
     let n = s.h.p(|p| p.change_count());
-    s.h.run("setprop", json!({"component": coil.hex(), "key": "tag", "value": "K7"})).unwrap();
+    s.h.run("setprop", json!({"device": coil.hex(), "key": "tag", "value": "K7"})).unwrap();
     let touched = s.h.p(|p| p.props_changes_since(n)).unwrap();
     assert!(touched.iter().any(|o| v.deps.contains(o)), "the rename meets the wire view's dependencies");
     let v = props_of(&mut s.h, s.supply, &[route]);

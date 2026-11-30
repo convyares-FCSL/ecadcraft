@@ -265,7 +265,7 @@ impl PlaceConnector {
         let made = commit_of::<Connector>(s, &params)?;
         // The tool repeats on the connector it made (one transaction per line).
         if self.device.is_none() {
-            self.device = Some((made.component, made.tag));
+            self.device = Some((made.device, made.tag));
         }
         self.drawn += 1;
         self.first = None;

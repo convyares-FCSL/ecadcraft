@@ -105,8 +105,8 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPages
             first.push(exec(&mut s, "place", json!({"symbol": "sel", "at": [x, 260.0]}))?.0);
             second.push(exec(&mut s, "place", json!({"symbol": "sel", "at": [x + 10.0, 260.0]}))?.0);
             let (_, w) = exec(&mut s, "wire", json!({"points": [[x, 250.0], [x + 15.0, 250.0]]}))?;
-            let c = w.get("conductor").and_then(|x| x.as_str()).unwrap_or_default().to_string();
-            wire.push(exec(&mut s, "category", json!({"conductor": c, "value": "dc24"}))?.0);
+            let c = w.get("wire").and_then(|x| x.as_str()).unwrap_or_default().to_string();
+            wire.push(exec(&mut s, "category", json!({"wire": c, "value": "dc24"}))?.0);
             for _ in 0..4 {
                 s.execute("u", &json!({})).map_err(|e| e.to_string())?;
             }

@@ -78,7 +78,7 @@ pub(crate) fn populate(s: &mut Session, pages: &[PageId]) -> Result<usize, Strin
     for i in 0..50 {
         let (Some(a), Some(b)) = (page(2 * i), page(2 * i + 1)) else { break };
         let v = run(s, "connector", json!({"halves": "socket", "family": "dsub", "pins": 25, "layout": "row", "at": [X0, 320.0], "page": a.hex()}))?;
-        let c: DeviceId = hex(&v, "component")?;
+        let c: DeviceId = hex(&v, "device")?;
         run(s, "connector", json!({"halves": "plug", "device": c.hex(), "layout": "row", "at": [X0, 300.0], "page": b.hex()}))?;
         n += 1;
     }

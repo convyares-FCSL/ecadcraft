@@ -246,7 +246,7 @@ pub(crate) fn in_project<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut P
 /// # fn f(s: &mut ecad_engine::cad::Session) -> Result<(), ecad_electrical::CmdError> {
 /// use ecad_electrical::wires::commands::nets::{Net, NetParams};
 /// let net = ecad_engine::commands::call::<Net>(s, NetParams { number: Some("24V-01".into()), ..NetParams::default() })?;
-/// println!("{} wires", net.conductors.len());
+/// println!("{} wires", net.wires.len());
 /// # Ok(()) }
 /// ```
 pub fn call<C: Request>(s: &mut Session, params: C::Params) -> Result<C::Reply, CmdError> {

@@ -110,7 +110,7 @@ struct WireNumber {
 
 impl WireNumber {
     fn fix(&mut self, s: &mut Session, w: WireId, value: Value, conflict: Option<&str>) -> R<Step> {
-        let mut params = json!({"conductor": w.hex(), "value": value});
+        let mut params = json!({"wire": w.hex(), "value": value});
         if let Some(c) = conflict {
             params["conflict"] = json!(c);
         }

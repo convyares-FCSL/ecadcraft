@@ -72,7 +72,7 @@ fn page_of(doc: &Document, c: DeviceId) -> Option<PageId> {
 
 fn place(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
     let r = h.run("place", json!({"symbol": symbol, "at": [at.0, at.1]})).unwrap();
-    id(&r, "component")
+    id(&r, "device")
 }
 
 /// What device `c`'s go-to symbol's context proposes (design 052 §5.3): a box, the page, the
@@ -212,8 +212,8 @@ fn fixture(seed: u64) -> Fx {
     let b = place(&mut h, "terminal_block", (160.0, 220.0));
     h.run("wire", json!({"points": pts(&[(60.0, 220.0), (160.0, 220.0)])})).unwrap();
     h.run("cableslash", json!({"from": [110, 230], "to": [110, 210]})).unwrap();
-    h.run("setprop", json!({"component": a.hex(), "key": "part_number", "value": "UT 2.5"})).unwrap();
-    h.run("setprop", json!({"component": b.hex(), "key": "part_number", "value": "UT 2.5"})).unwrap();
+    h.run("setprop", json!({"device": a.hex(), "key": "part_number", "value": "UT 2.5"})).unwrap();
+    h.run("setprop", json!({"device": b.hex(), "key": "part_number", "value": "UT 2.5"})).unwrap();
     let p2: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     for (x, y) in [(50.0, 80.0), (120.0, 150.0), (300.0, 200.0)] {
         place(&mut h, "coil", (x, y));
@@ -290,7 +290,7 @@ fn step(f: &mut Fx, r: &mut Rng, act: Act) -> Result<Value, String> {
             let v = if r.below(3) == 0 { Value::Null } else { json!(r.pick(LOCS)) };
             if r.below(2) == 0 {
                 let Some(c) = r.pick(&all) else { return Err("no device".into()) };
-                f.h.run("setprop", json!({"component": c.hex(), "key": "location", "value": v}))
+                f.h.run("setprop", json!({"device": c.hex(), "key": "location", "value": v}))
             } else {
                 let some: Vec<String> = all.iter().filter(|_| r.below(2) == 0).map(|c| c.hex()).collect();
                 f.h.run("setprop", json!({"devices": some, "key": "location", "value": v}))
@@ -313,7 +313,7 @@ fn step(f: &mut Fx, r: &mut Rng, act: Act) -> Result<Value, String> {
                 _ if r.below(4) == 0 => Value::Null,
                 _ => json!(["UT 2.5", "ut 2.5", "CT-9A, 24 V", "=SUM(A1)", "Say \"hi\""][r.below(5)]),
             };
-            f.h.run("setprop", json!({"component": c.hex(), "key": key, "value": v}))
+            f.h.run("setprop", json!({"device": c.hex(), "key": key, "value": v}))
         }
         Act::Group => {
             // Move, rotate or mirror a box together with some devices on its page.
@@ -460,7 +460,7 @@ fn two_page_device(seed: u64) -> (H, PageId, PageId, DeviceId) {
 fn moving_a_page_moves_the_go_to_of_the_devices_drawn_on_it() {
     let mut h = H::new(0x24_7108);
     let p1 = h.first_page();
-    let k: DeviceId = id(&h.run("place", json!({"symbol": "no", "at": [100.0, 100.0]})).unwrap(), "component");
+    let k: DeviceId = id(&h.run("place", json!({"symbol": "no", "at": [100.0, 100.0]})).unwrap(), "device");
     let p2: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.activate(p2);
     h.run("place", json!({"symbol": "no", "at": [100.0, 100.0], "device": k.hex()})).unwrap();
@@ -478,7 +478,7 @@ fn moving_a_page_moves_the_go_to_of_the_devices_drawn_on_it() {
 #[test]
 fn a_page_location_redraws_the_device_tags_on_its_other_pages() {
     let (mut h, p1, _, k) = two_page_device(0x24_7104);
-    h.run("setprop", json!({"component": k.hex(), "key": "description", "value": "Pump"})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "description", "value": "Pump"})).unwrap();
     h.run("pageprops", json!({"page": p1.hex(), "location": "+CP1"})).unwrap();
     verify(&mut h, "page 1's location set, page 2 shown");
     h.run("u", Value::Null).unwrap();
@@ -501,7 +501,7 @@ fn a_project_location_redraws_the_device_tags_on_its_other_pages() {
 fn a_device_location_redraws_its_tags_on_every_page() {
     let (mut h, p1, _, k) = two_page_device(0x24_7106);
     h.activate(p1);
-    h.run("setprop", json!({"component": k.hex(), "key": "location", "value": "+JB1"})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "location", "value": "+JB1"})).unwrap();
     verify(&mut h, "own location set");
 }
 
@@ -726,9 +726,9 @@ fn bom_csv_survives_hostile_values_end_to_end() {
     keep_models(&mut h);
     let k = place(&mut h, "coil", (100.0, 100.0));
     let nasty = "=HYPERLINK(\"x\",\"y\"), \"quoted\"\nnext";
-    h.run("setprop", json!({"component": k.hex(), "key": "description", "value": nasty})).ok();
-    h.run("setprop", json!({"component": k.hex(), "key": "maker", "value": "@evil"})).unwrap();
-    h.run("setprop", json!({"component": k.hex(), "key": "part_number", "value": "-1+2"})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "description", "value": nasty})).ok();
+    h.run("setprop", json!({"device": k.hex(), "key": "maker", "value": "@evil"})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "part_number", "value": "-1+2"})).unwrap();
     let dir = std::env::temp_dir().join(format!("ecad-t024-{}", std::process::id()));
     let path = dir.join("bom.csv");
     h.run("bom", json!({"path": path.to_string_lossy()})).unwrap();
@@ -805,7 +805,7 @@ fn bom_page_overflow_counts_sheets_and_loses_no_row() {
     // A second location adds a heading row.
     let doc = h.doc();
     let some = devices(&doc)[0];
-    h.run("setprop", json!({"component": some.hex(), "key": "location", "value": "+CP2"})).unwrap();
+    h.run("setprop", json!({"device": some.hex(), "key": "location", "value": "+CP2"})).unwrap();
     verify(&mut h, "second block");
     let doc = h.doc();
     let t = texts(&doc, bom);
@@ -970,7 +970,7 @@ fn save_and_reopen_keep_boxes_locations_and_generated_pages() {
     let k1 = place(&mut h, "coil", (100.0, 100.0));
     let k2 = place(&mut h, "coil", (300.0, 200.0));
     h.run("locationbox", json!({"location": "+JB1", "points": [[80, 80], [160, 80], [170, 120], [80, 140]]})).unwrap();
-    h.run("setprop", json!({"component": k2.hex(), "key": "location", "value": "+CP9"})).unwrap();
+    h.run("setprop", json!({"device": k2.hex(), "key": "location", "value": "+CP9"})).unwrap();
     for g in ["cover", "contents", "revisions", "bom-location"] {
         h.run("newpage", json!({"generated": g})).unwrap();
     }

@@ -138,7 +138,7 @@ pub struct Mirrored {
     pub message: String,
 }
 
-/// `mirrormove {component, at? | placement?}`: where device `c`'s contact table goes, as one
+/// `mirrormove {device, at? | placement?}`: where device `c`'s contact table goes, as one
 /// `ModifyDevice` of its `contact_table`.
 ///
 /// # Errors
@@ -178,7 +178,7 @@ pub const MAX_LIMIT: usize = 2000;
 pub struct DeviceReferencesParams {
     /// Only this device's references.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub component: Option<DeviceId>,
+    pub device: Option<DeviceId>,
     /// Only this continuation arrow's other ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aid: Option<ecad_model::AidId>,
@@ -201,7 +201,7 @@ pub struct DeviceReferencesParams {
 #[serde(deny_unknown_fields)]
 pub struct ContactsParams {
     /// The device.
-    pub component: DeviceId,
+    pub device: DeviceId,
 }
 
 /// Where a device's contact table goes: a page point (`at`) or a placement.
@@ -209,7 +209,7 @@ pub struct ContactsParams {
 #[serde(deny_unknown_fields)]
 pub struct MirrormoveParams {
     /// The device.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// A page point for the table.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
@@ -239,7 +239,7 @@ impl Generic for References {
         let limit = p.limit.map_or(DEFAULT_LIMIT, |n| usize::try_from(n).unwrap_or(MAX_LIMIT).clamp(1, MAX_LIMIT));
         let after = p.after.map_or(Ok(0), |n| usize::try_from(n).map_err(|_| CmdError::refused("`after` must be a number")))?;
         let doc = cx.doc;
-        let reply = devices::read::device_references(doc, cx.derived.references(), p.component, p.aid, p.cable, p.page, limit, after)?;
+        let reply = devices::read::device_references(doc, cx.derived.references(), p.device, p.aid, p.cable, p.page, limit, after)?;
         Ok(Outcome::answer(reply))
     }
 }
@@ -258,7 +258,7 @@ impl Generic for Contacts {
     const ACCESS: Access = Access::Reads;
 
     fn run(p: ContactsParams, cx: &mut Cx<'_>) -> Result<Outcome<devices::read::ContactsReply>, CmdError> {
-        Ok(Outcome::answer(devices::read::contacts_measured(cx.doc, p.component, cx.look)?))
+        Ok(Outcome::answer(devices::read::contacts_measured(cx.doc, p.device, cx.look)?))
     }
 }
 
@@ -288,7 +288,7 @@ impl Generic for Mirrormove {
 
     fn run(p: MirrormoveParams, cx: &mut Cx<'_>) -> Result<Outcome<MirrormoveReply>, CmdError> {
         let at = p.at.map(|a| a.0);
-        let m = plan_mirrormove(cx.doc, p.component, at, p.placement)?;
+        let m = plan_mirrormove(cx.doc, p.device, at, p.placement)?;
         if m.ops.is_empty() {
             return Ok(Outcome::answer(MirrormoveReply { changed: false, mirror: m.mirror, message: None }));
         }

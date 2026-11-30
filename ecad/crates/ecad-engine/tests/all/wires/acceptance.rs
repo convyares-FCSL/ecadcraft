@@ -32,7 +32,7 @@ fn wire(h: &mut H, points: &[(f64, f64)], extra: Value) -> Value {
 }
 
 fn cid(v: &Value) -> WireId {
-    id(v, "conductor")
+    id(v, "wire")
 }
 
 /// The route a `wire` or `joinwires` result names.
@@ -83,7 +83,7 @@ fn connection_point(h: &mut H, at: (f64, f64), tag: &str) -> (DeviceId, Connecti
     let t: ConnectionPointId = id(&r["connection_points"][0], "connection_point");
     let page = h.p(|p| p.active_page()).expect("an active page");
     let at = h.connection_point_pos(page, t);
-    (id(&r, "component"), t, at)
+    (id(&r, "device"), t, at)
 }
 
 fn continuation(h: &mut H, at: (f64, f64), name: &str, rotation: f64) -> ecad_model::AidId {
@@ -202,8 +202,8 @@ fn fixed_pair(h: &mut H, y: f64) -> (WireId, WireId) {
     let x = cid(&wire(h, &[(p2.x, p2.y), (25.0, y)], json!({})));
     wire(h, &[(p3.x, p3.y), (100.0, y)], json!({}));
     let z = cid(&wire(h, &[(p4.x, p4.y), (125.0, y)], json!({})));
-    h.run("wirenumber", json!({"conductor": x.hex(), "value": "24V-03"})).unwrap();
-    h.run("wirenumber", json!({"conductor": z.hex(), "value": "24V-07"})).unwrap();
+    h.run("wirenumber", json!({"wire": x.hex(), "value": "24V-03"})).unwrap();
+    h.run("wirenumber", json!({"wire": z.hex(), "value": "24V-07"})).unwrap();
     (x, z)
 }
 
@@ -420,7 +420,7 @@ fn w04(seed: u64) -> W04 {
         let (_, _, tp) = connection_point(&mut h, (x, 100.0), &format!("X{}", i + 1));
         continuation(&mut h, (tp.x, 40.0), &format!("A{}", i + 1), 0.0);
         let r = wire(&mut h, &[(tp.x, tp.y), (tp.x, 40.0)], json!({}));
-        assert!(r["conductor"].is_null(), "fixture: no partner yet, no wire: {r}");
+        assert!(r["wire"].is_null(), "fixture: no partner yet, no wire: {r}");
     }
     let v = h.run("cableslash", json!({"from": [90, 70], "to": [150, 70], "tag": "-W04"})).unwrap();
     let cable: CableId = id(&v, "cable");
@@ -502,7 +502,7 @@ fn t13_a_cable_continued_on_a_second_page() {
     let cores = r["cores"].as_array().cloned().unwrap_or_default();
     assert_eq!(cores.len(), 3, "{r}");
     for (i, w) in f.w.iter().enumerate() {
-        let row = cores.iter().find(|c| c["conductor"] == json!(w.hex())).unwrap_or_else(|| panic!("{w} in {r}"));
+        let row = cores.iter().find(|c| c["wire"] == json!(w.hex())).unwrap_or_else(|| panic!("{w} in {r}"));
         assert_eq!(row["core"], json!(offer[i]), "{r}");
     }
     let tx = last_tx(&mut f.h);
@@ -737,7 +737,7 @@ fn t15_label_rule_on_a_bus_with_short_drops() {
 
     // "net" again; one drop with its own cross-section is labelled too (owner Q7).
     h.run("wiresettings", json!({"label_rule": "net"})).unwrap();
-    h.run("setprop", json!({"conductor": drops[2].hex(), "key": "size", "value": "2.5"})).unwrap();
+    h.run("setprop", json!({"wire": drops[2].hex(), "key": "size", "value": "2.5"})).unwrap();
     let doc = h.doc();
     let labels = ecad_engine::wires::draw::labels_on_page(&doc, page);
     assert_eq!(labels.len(), 2, "{labels:?}");

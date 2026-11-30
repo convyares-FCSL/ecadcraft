@@ -116,7 +116,7 @@ pub(crate) fn place_channel(
             .collect();
         let proposed = crate::symbols::draw::finish_place(p, pg, card, !new, &proposed);
         Ok(ecad_electrical::devices::commands::place::PlacedChannel {
-            component: card,
+            device: card,
             tag: card_tag,
             joined: !new,
             channel: j.index + first,

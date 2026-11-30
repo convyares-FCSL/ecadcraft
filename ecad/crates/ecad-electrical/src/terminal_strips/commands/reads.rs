@@ -97,7 +97,7 @@ impl Generic for Cablecores {
             let wire = w.and_then(|w| o.wire(w)).and_then(|r| r.wire_number.clone());
             // A core is a chain of members through continuations, From to To.
             let (from, to) = o.chain_ends(&row, i, style);
-            CoreRow { label, state, conductor: w, wire, from, to }
+            CoreRow { label, state, wire: w, wire_number: wire, from, to }
         };
         // The rows are the cable's core chains, each with its stored label.
         let stored = |i: usize| row.member_cores.get(i).cloned().flatten();
@@ -107,7 +107,7 @@ impl Generic for Cablecores {
                 .map(|label| match count.matched.iter().position(|m| m.as_deref() == Some(label.as_str())) {
                     Some(i) => member(i, Some(label.clone()), CoreState::Used),
                     // A spare core has no ends.
-                    None => CoreRow { label: Some(label.clone()), state: CoreState::Spare, conductor: None, wire: None, from: None, to: None },
+                    None => CoreRow { label: Some(label.clone()), state: CoreState::Spare, wire: None, wire_number: None, from: None, to: None },
                 })
                 .collect(),
             None => (0..row.members.len()).map(|i| member(i, stored(i), CoreState::Used)).collect(),

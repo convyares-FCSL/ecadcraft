@@ -190,13 +190,13 @@ pub struct BlockPlan {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SideCellPlan {
     /// The wire.
-    pub conductor: WireId,
+    pub wire: WireId,
     /// Where it goes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
     /// Its wire number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wire: Option<String>,
+    pub wire_number: Option<String>,
     /// Outside: the cable it runs in (`?` for a cable with no tag).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable: Option<String>,
@@ -274,9 +274,9 @@ pub(crate) fn plan_fields() -> Vec<PlanField> {
 
 fn side(c: &SideCell, outside: bool) -> SideCellPlan {
     SideCellPlan {
-        conductor: c.conductor,
+        wire: c.conductor,
         target: c.target.clone(),
-        wire: c.wire.clone(),
+        wire_number: c.wire.clone(),
         cable: outside.then(|| c.cable.as_ref().map(|(_, t)| t.clone().unwrap_or_else(|| "?".into()))).flatten(),
         core: outside.then(|| c.core.clone()).flatten(),
     }
@@ -445,10 +445,10 @@ pub struct CoreRow {
     pub state: CoreState,
     /// The wire on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conductor: Option<WireId>,
+    pub wire: Option<WireId>,
     /// That wire's number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wire: Option<String>,
+    pub wire_number: Option<String>,
     /// Where the chain starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,

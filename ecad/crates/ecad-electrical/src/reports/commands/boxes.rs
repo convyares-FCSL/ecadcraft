@@ -126,7 +126,7 @@ pub(crate) fn plan_box(
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct BoxConflict {
     /// The device.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// Its tag, in words.
     pub tag: String,
     /// Function or location.
@@ -169,7 +169,7 @@ pub(crate) fn box_reply(doc: &Document, plan: &BoxPlan) -> BoxReply {
         .conflicts
         .iter()
         .map(|c| BoxConflict {
-            component: c.component,
+            device: c.component,
             tag: crate::devices::tags::tag_words(doc, c.component),
             aspect: c.aspect,
             from: c.from.clone(),

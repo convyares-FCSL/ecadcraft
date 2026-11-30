@@ -982,7 +982,7 @@ impl Interactive for Delete {
                 };
             };
             if yes(&i) == Some(true) {
-                let params = ecad_electrical::devices::commands::devices::DevicedeleteParams { component: c };
+                let params = ecad_electrical::devices::commands::devices::DevicedeleteParams { device: c };
                 let r = crate::commands::call::<ecad_electrical::devices::commands::devices::Devicedelete>(s, params)
                     .map_err(|e| other(e.to_string()))?;
                 s.echo(r.message);

@@ -341,7 +341,7 @@ pub enum FreeEnd {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SkippedCore {
     /// The core's conductor.
-    pub conductor: String,
+    pub wire: String,
     /// Why, in words.
     pub reason: String,
 }
@@ -382,7 +382,7 @@ impl Generic for Cablecontinue {
             })
             .collect();
         let skipped: Vec<SkippedCore> =
-            done.plan.skipped.iter().map(|(w, why)| SkippedCore { conductor: w.clone(), reason: why.reason().to_string() }).collect();
+            done.plan.skipped.iter().map(|(w, why)| SkippedCore { wire: w.clone(), reason: why.reason().to_string() }).collect();
         let plan = done.plan;
         Ok(Outcome::edit_then("Continue cable", done.ops, move |doc| {
             let (text, _, partner) = reference_fields(doc, rep);

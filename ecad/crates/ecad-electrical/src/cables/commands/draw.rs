@@ -111,7 +111,7 @@ pub fn slash_new(
     Ok(Slashed { cable, item, rep, ops })
 }
 
-/// The wires a slash crossed, in crossing order (the `conductors` of a result).
+/// The wires a slash crossed, in crossing order (the `wires` of a result).
 pub fn crossing_wires(members: &[slash::Crossing]) -> Vec<WireId> {
     members.iter().filter_map(|m| m.wire()).collect()
 }
@@ -176,7 +176,7 @@ pub fn plan_slash_assign(
     Ok(SlashAssign { item, rep, cores, ops })
 }
 
-/// The ops of `cableadd`: `conductors` become members of `existing`, or of a new cable tagged
+/// The ops of `cableadd`: `wires` become members of `existing`, or of a new cable tagged
 /// `tag` (or the next free tag). A cable with a core offer gives each new member the next free
 /// core, in the order given. Returns the cable and the ops.
 ///
@@ -197,7 +197,7 @@ pub fn add_to_cable(
     // Each wire once per call, and the cap holds for the whole cable, not only for one call.
     let mut seen = BTreeSet::new();
     if let Some(w) = conductors.iter().find(|w| !seen.insert(**w)) {
-        return Err(CmdError::refused(format!("`conductors` lists wire {} twice; nothing was changed", w.hex())));
+        return Err(CmdError::refused(format!("`wires` lists wire {} twice; nothing was changed", w.hex())));
     }
     let had = match existing {
         Some(c) => doc
@@ -280,7 +280,7 @@ pub struct CoreSet {
     pub ops: Vec<Op>,
 }
 
-/// `cablecore {conductor, core}`: the ops setting or clearing wire
+/// `cablecore {wire, core}`: the ops setting or clearing wire
 /// `conductor`'s core label.
 ///
 /// # Errors

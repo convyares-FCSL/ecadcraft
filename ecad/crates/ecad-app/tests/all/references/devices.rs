@@ -65,18 +65,18 @@ fn the_coil_table_the_contact_texts_properties_and_checks() {
     };
     run(&mut h, "pageprops", json!({"page": p100.hex(), "number": "100", "title": "Supply"}));
     let coil = run(&mut h, "place", json!({"symbol": "coil", "at": [75, 180]}));
-    let k1 = hex(&coil, "component");
+    let k1 = hex(&coil, "device");
     run(&mut h, "wire", json!({"points": [[75, 170], [75, 150]]}));
     run(&mut h, "wire", json!({"points": [[40, 150], [200, 150]]}));
     run(&mut h, "place", json!({"symbol": "power3", "at": [125, 180], "device": k1}));
-    run(&mut h, "setprop", json!({"component": k1, "key": "contacts", "value": "3P+2NO+1NC"}));
+    run(&mut h, "setprop", json!({"device": k1, "key": "contacts", "value": "3P+2NO+1NC"}));
     let p105 = hex(&run(&mut h, "newpage", json!({"title": "Motor control", "number": "105"})), "page");
     run(&mut h, "place", json!({"symbol": "no", "at": [100, 150], "device": k1}));
     run(&mut h, "place", json!({"symbol": "nc", "at": [100, 100], "device": k1}));
     run(&mut h, "place", json!({"symbol": "no", "at": [150, 150], "device": k1}));
     run(&mut h, "place", json!({"symbol": "no", "at": [200, 150], "device": k1}));
     let mcb = run(&mut h, "place", json!({"symbol": "mcb1", "at": [250, 150]}));
-    run(&mut h, "place", json!({"symbol": "nc", "at": [300, 150], "device": hex(&mcb, "component")}));
+    run(&mut h, "place", json!({"symbol": "nc", "at": [300, 150], "device": hex(&mcb, "device")}));
 
     // Page 105: every contact shows its coil's or its MCB's place.
     view(&mut h, 80.0, 70.0, 320.0, 175.0);

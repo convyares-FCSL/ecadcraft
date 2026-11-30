@@ -119,7 +119,7 @@ fn q_renaming_a_target_patches_only_its_cards_rows() {
     h.cfg(|p| {
         p.reports();
     });
-    h.run("setprop", json!({"component": lamps[0].hex(), "key": "tag", "value": "-P99"})).unwrap();
+    h.run("setprop", json!({"device": lamps[0].hex(), "key": "tag", "value": "-P99"})).unwrap();
     let changed = h.cfg(|p| p.reports().plc.rows_changed.clone());
     assert_eq!(changed.into_iter().collect::<Vec<_>>(), [di], "only the DI card's rows");
     let r = rows(&mut h, json!({"card": "-A02"}));

@@ -280,13 +280,13 @@ fn tag_page(h: &mut Harness<'static, App>, page: PageId, name: &str) {
     for c in comps {
         let on_page = d.representations_of(ecad_model::Subject::Device(c)).any(|(_, r)| r.page == page);
         if on_page {
-            ok(h, &format!(r#"setprop {{"component":"{}","key":"tag","value":"{name}"}}"#, c.hex()));
+            ok(h, &format!(r#"setprop {{"device":"{}","key":"tag","value":"{name}"}}"#, c.hex()));
         }
     }
     let wires: Vec<_> = d.wires().iter().filter(|(_, c)| c.number.is_none()).map(|(k, _)| *k).collect();
     for w in wires {
         if let Some((a, _)) = ecad_model::connectivity::derive::route_on_page(&d, w, page).and_then(|(_, p)| p.path_ends()) {
-            ok(h, &format!(r#"wirenumber {{"conductor":"{}","value":"W{}"}}"#, w.hex(), a.y));
+            ok(h, &format!(r#"wirenumber {{"wire":"{}","value":"W{}"}}"#, w.hex(), a.y));
         }
     }
 }

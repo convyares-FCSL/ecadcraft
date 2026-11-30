@@ -217,11 +217,10 @@ pub fn part_rows(
 /// What a field's commit runs, or `None` when nothing changed.
 pub fn field_line(c: DeviceId, key: &str, value: &str) -> Option<String> {
     let v = value.trim();
-    let setprop = |k: &str| {
-        format!("setprop {}", json!({"component": c.hex(), "key": k, "value": if v.is_empty() { serde_json::Value::Null } else { json!(v) }}))
-    };
+    let setprop =
+        |k: &str| format!("setprop {}", json!({"device": c.hex(), "key": k, "value": if v.is_empty() { serde_json::Value::Null } else { json!(v) }}));
     Some(match key {
-        "tag" => format!("setprop {}", json!({"component": c.hex(), "key": "tag", "value": v, "conflict": "swap"})),
+        "tag" => format!("setprop {}", json!({"device": c.hex(), "key": "tag", "value": v, "conflict": "swap"})),
         "description" | "function" | "location" | "maker" | "part_number" => setprop(key),
         "slot" => line::<Plcslot>(&PlcslotParams { card: c.hex(), rack: None, slot: Some(TextOrNumber::Text(v.to_string())), swap: None }).ok()?,
         "start" => {
@@ -455,7 +454,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                             (!v.trim().is_empty()).then(|| Some(ecad_electrical::commands::input::TextOrNumber::Text(v.trim().to_string())))
                         };
                         let line = bom::LineParams { description: given(&d), part_number: given(&pn), maker: given(&m), ..Default::default() };
-                        let params = bom::PartlineParams { component: Some(c), add: Some(bom::AddParam::One(line)), ..Default::default() };
+                        let params = bom::PartlineParams { device: Some(c), add: Some(bom::AddParam::One(line)), ..Default::default() };
                         match ecad_engine::commands::line::<bom::Partline>(&params) {
                             Ok(l) => lines.push(("accessory", l)),
                             Err(e) => st.error = Some(("accessory", e.to_string())),

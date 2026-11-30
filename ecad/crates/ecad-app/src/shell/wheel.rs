@@ -275,8 +275,7 @@ impl crate::shell::app::App {
             Params::Choose(Choices::Potentials) => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
                 let w = t.conductor.ok_or_else(need).map_err(AppError::refused)?;
-                (self.cad.run(a.command, json!({"conductor": w.hex(), "value": choice.unwrap_or(Value::Null)})).map(|_| ()))
-                    .map_err(AppError::refused)
+                (self.cad.run(a.command, json!({"wire": w.hex(), "value": choice.unwrap_or(Value::Null)})).map(|_| ())).map_err(AppError::refused)
             }
             Params::App(app) => self.app_action(a, app, target),
         };
@@ -355,8 +354,8 @@ impl crate::shell::app::App {
             App::ShowNet => {
                 let t = target.ok_or(AppError::refused("no wire"))?;
                 let w = t.conductor.ok_or(AppError::refused("no wire"))?;
-                let net = self.call::<Net>(NetParams { conductor: Some(w), ..NetParams::default() }).map_err(AppError::from)?;
-                let wires = net.conductors;
+                let net = self.call::<Net>(NetParams { wire: Some(w), ..NetParams::default() }).map_err(AppError::from)?;
+                let wires = net.wires;
                 if let (Some(pg), Some(p)) = (page, self.project.clone()) {
                     let handles = p.read(&mut self.cad.session, |p, _| {
                         wires
@@ -481,16 +480,16 @@ impl crate::shell::app::App {
 /// The JSON form's parameters for an [`Params::Id`] action on `t`.
 fn id_params(of: IdOf, t: &Target) -> Option<Value> {
     Some(match of {
-        IdOf::Device => json!({"component": t.component?.hex()}),
-        IdOf::Wire => json!({"conductor": t.conductor?.hex()}),
+        IdOf::Device => json!({"device": t.component?.hex()}),
+        IdOf::Wire => json!({"wire": t.conductor?.hex()}),
         IdOf::Cable => json!({"cable": t.cable?.hex()}),
         IdOf::Source => json!({"source": t.representation?.hex()}),
-        IdOf::Conductors => json!({"conductors": [t.conductor?.hex()]}),
+        IdOf::Conductors => json!({"wires": [t.conductor?.hex()]}),
         IdOf::End => json!({"route": t.route?.hex(), "end": match t.end? { ecad_model::End::A => "A", ecad_model::End::B => "B" }}),
         IdOf::Electrical => match (t.cable, t.conductor, t.component) {
             (Some(k), _, _) if t.kind == ObjectKind::Cable => json!({"cable": k.hex()}),
-            (_, Some(w), _) => json!({"conductor": w.hex()}),
-            (_, _, Some(c)) => json!({"component": c.hex()}),
+            (_, Some(w), _) => json!({"wire": w.hex()}),
+            (_, _, Some(c)) => json!({"device": c.hex()}),
             (Some(k), _, _) => json!({"cable": k.hex()}),
             _ => return None,
         },

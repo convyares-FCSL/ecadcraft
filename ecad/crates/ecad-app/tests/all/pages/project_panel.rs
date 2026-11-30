@@ -755,7 +755,7 @@ pub(crate) fn devices_fixture(h: &mut Harness<'static, App>) -> (ecad_model::Dev
         p.read(&mut t.cad.session, |p, _| p.ledger.document().page_order()[0]).unwrap()
     };
     let coil = t.cad.run("place", serde_json::json!({"symbol": "coil", "at": [0, 0]})).unwrap();
-    let coil = coil["component"].as_str().unwrap().to_string();
+    let coil = coil["device"].as_str().unwrap().to_string();
     t.cad.run("newpage", serde_json::json!({"title": "Field"})).unwrap();
     t.cad.run("place", serde_json::json!({"symbol": "no", "at": [45, 0], "device": coil})).unwrap();
     let page2 = {
@@ -902,7 +902,7 @@ fn devices_tab_refreshes_only_the_devices_a_change_touches() {
 
     // A tag rename: one update, one device refreshed, regrouped under its new prefix.
     let before = h.state().panel.devices.entries().to_vec();
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"tag","value":"S7"}}"#, coil.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"tag","value":"S7"}}"#, coil.hex()));
     h.run_steps(2);
     assert_eq!(count(&h), (rebuilds, updates + 1, refreshed + 1), "only that device");
     let after = h.state().panel.devices.entries().to_vec();
@@ -956,7 +956,7 @@ fn page_rows_and_find_symbol_are_read_only_when_their_inputs_change() {
     h.run_steps(3);
     assert_eq!(count(&h), (rows, search), "wires and lines leave the page rows and the search alone");
 
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"description","value":"Pump"}}"#, coil.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"description","value":"Pump"}}"#, coil.hex()));
     h.run_steps(3);
     assert_eq!(h.state().panel.rebuilds, rows, "a device change leaves the page rows");
     assert_eq!(h.state().search.rebuilds, search + 2, "the rows and the second step, once each");
@@ -993,7 +993,7 @@ fn the_developer_section_hosts_the_command_the_debugger_and_inspect() {
         "
 ",
     );
-    assert!(reply.contains("conductor"), "the reply is shown in the section: {reply}");
+    assert!(reply.contains("\"wire\""), "the reply is shown in the section: {reply}");
     // The debugger, inline.
     click(&mut h, ecad_app::developer::DEBUGGER);
     assert!(h.state().debugger.open, "{:?} {:?}", h.state().developer.body, h.state().developer.open);

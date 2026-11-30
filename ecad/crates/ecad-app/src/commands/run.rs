@@ -409,7 +409,7 @@ impl App {
                 });
                 if let Some(code) = code {
                     use ecad_electrical::locations::commands::locations::{Setlocation, SetlocationParams};
-                    let p = SetlocationParams { component: Some(c), devices: None, value: Some(Some(code)), aspect: Some(a), r#type: None };
+                    let p = SetlocationParams { device: Some(c), devices: None, value: Some(Some(code)), aspect: Some(a), r#type: None };
                     let _ = self.run_typed::<Setlocation>(&p);
                 }
             }
@@ -465,7 +465,7 @@ impl App {
                     .flatten()
                 });
                 if let Some(l) = label {
-                    let _ = self.run_line(&format!("cablecore {}", json!({"conductor": w.hex(), "core": l})));
+                    let _ = self.run_line(&format!("cablecore {}", json!({"wire": w.hex(), "core": l})));
                 }
             }
             // The page row's wheel.

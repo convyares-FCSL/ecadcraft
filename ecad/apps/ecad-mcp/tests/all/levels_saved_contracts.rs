@@ -60,10 +60,10 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
             c.exec("wire", json!({"points": [[x, 250], [x, 150]]}));
         }
         let f = c.exec("place", json!({"symbol": "fuse_terminal_block", "at": [700, 200]}));
-        let fuse = hex(&f, "component");
+        let fuse = hex(&f, "device");
         c.exec("wire", json!({"points": [[700, 210], [700, 260]]}));
         c.exec("wire", json!({"points": [[700, 190], [700, 140]]}));
-        c.exec("setprop", json!({"component": fuse, "key": "rating", "value": "4A"}));
+        c.exec("setprop", json!({"device": fuse, "key": "rating", "value": "4A"}));
 
         // The L fence makes the strip; each write after it one transaction by the agent.
         let n = c.log().len();
@@ -78,11 +78,11 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
             ("terminalblocks", json!({"strip": x1, "type": "LNPE", "level": "N", "from": [190, 200], "to": [230, 200]}), &[]),
             ("place", json!({"symbol": "terminal_block_lnpe.3", "at": [300, 200], "device": x1}), &[]),
             ("terminalblocks", json!({"strip": x1, "type": "LNPE", "level": "PE", "position": "2", "from": [305, 200], "to": [315, 200]}), &[]),
-            ("setprop", json!({"component": x1, "key": "block_label.1.1", "value": "L1"}), &["block_label.1.1"]),
-            ("setprop", json!({"component": x1, "key": "part_number.terminal_block_lnpe", "value": "LNPE-1"}), &["part_number.terminal_block_lnpe"]),
-            ("setprop", json!({"component": x1, "key": "terminal_blocks", "value": "3LNPE+2x3"}), &["terminal_blocks"]),
-            ("setprop", json!({"component": x1, "key": "jumper_bar.1", "value": "1.2-3.2"}), &["jumper_bar.1"]),
-            ("setprop", json!({"component": x1, "key": "terminal_block.level.separator", "value": "-"}), &["terminal_block.level.separator"]),
+            ("setprop", json!({"device": x1, "key": "block_label.1.1", "value": "L1"}), &["block_label.1.1"]),
+            ("setprop", json!({"device": x1, "key": "part_number.terminal_block_lnpe", "value": "LNPE-1"}), &["part_number.terminal_block_lnpe"]),
+            ("setprop", json!({"device": x1, "key": "terminal_blocks", "value": "3LNPE+2x3"}), &["terminal_blocks"]),
+            ("setprop", json!({"device": x1, "key": "jumper_bar.1", "value": "1.2-3.2"}), &["jumper_bar.1"]),
+            ("setprop", json!({"device": x1, "key": "terminal_block.level.separator", "value": "-"}), &["terminal_block.level.separator"]),
             ("projectprops", json!({"props": {"strip_terminal_block_lnpe_part_number": "LNPE-P"}}), &["strip_terminal_block_lnpe_part_number"]),
             (
                 "projectprops",
@@ -91,7 +91,7 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
             ),
             ("jumper", json!({"strip": x2, "positions": "1.1-2.1"}), &["jumper_bar.1"]),
             ("terminalblocks", json!({"strip": x2, "type": "FUSE", "level": "All", "from": [395, 200], "to": [405, 200]}), &[]),
-            ("setprop", json!({"component": x2, "key": "rating.3", "value": "2A"}), &["rating.3"]),
+            ("setprop", json!({"device": x2, "key": "rating.3", "value": "2A"}), &["rating.3"]),
             ("toposition", json!({"device": fuse, "strip": x2}), &["rating.4"]),
             ("renumber", json!({"kind": "terminal_blocks", "start": 1}), &[]),
         ];
@@ -127,9 +127,9 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
         // Hostile input: refused through MCP, nothing recorded.
         let n = c.log().len();
         for (cmd, params) in [
-            ("setprop", json!({"component": x1, "key": "terminal_blocks", "value": "1000x2"})),
-            ("setprop", json!({"component": x1, "key": "terminal_blocks", "value": "6Q3"})),
-            ("setprop", json!({"component": x1, "key": "jumper_bar.2", "value": "1.1-4.2"})),
+            ("setprop", json!({"device": x1, "key": "terminal_blocks", "value": "1000x2"})),
+            ("setprop", json!({"device": x1, "key": "terminal_blocks", "value": "6Q3"})),
+            ("setprop", json!({"device": x1, "key": "jumper_bar.2", "value": "1.1-4.2"})),
             ("terminalblocklabel", json!({"connection_point": t, "position": "x".repeat(10_000)})),
             ("terminalblocklabel", json!({"connection_point": t, "position": "1"})),
             ("toposition", json!({"device": x1, "strip": x2})),
@@ -170,11 +170,11 @@ fn level_writes_by_the_agent_then_refused_with_writes_off() {
         ("terminalblocklabel", json!({"connection_point": t, "text": "X"})),
         ("toposition", json!({"device": fuse, "strip": x2})),
         ("jumper", json!({"strip": x1, "positions": "1.3-2.3"})),
-        ("setprop", json!({"component": x1, "key": "block_label.1.2", "value": "N"})),
-        ("setprop", json!({"component": x2, "key": "rating.3", "value": "6A"})),
-        ("setprop", json!({"component": x1, "key": "part_number.terminal_block_lnpe", "value": "X"})),
-        ("setprop", json!({"component": x1, "key": "terminal_blocks", "value": "4LNPE"})),
-        ("setprop", json!({"component": x1, "key": "jumper_bar.1", "value": "1.1-2.1"})),
+        ("setprop", json!({"device": x1, "key": "block_label.1.2", "value": "N"})),
+        ("setprop", json!({"device": x2, "key": "rating.3", "value": "6A"})),
+        ("setprop", json!({"device": x1, "key": "part_number.terminal_block_lnpe", "value": "X"})),
+        ("setprop", json!({"device": x1, "key": "terminal_blocks", "value": "4LNPE"})),
+        ("setprop", json!({"device": x1, "key": "jumper_bar.1", "value": "1.1-2.1"})),
         ("projectprops", json!({"props": {"strip_terminal_block_lnpe_part_number": "X"}})),
         ("projectprops", json!({"props": {"terminal_block.level.separator": ""}})),
         ("renumber", json!({"kind": "terminal_blocks", "start": 5})),

@@ -42,7 +42,7 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<Part> {
     ecad_electrical::references::devices::table::parts_on_page_measured(doc, page, &LOOK)
 }
 
-/// `contacts {component}`'s result, its table laid out with CADCraft's fonts
+/// `contacts {device}`'s result, its table laid out with CADCraft's fonts
 /// ([`ecad_electrical::references::devices::read::contacts_measured`]).
 ///
 /// # Errors

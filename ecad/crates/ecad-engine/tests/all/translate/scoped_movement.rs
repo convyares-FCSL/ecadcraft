@@ -43,8 +43,8 @@ fn component(h: &mut H, page: PageId, outline: &str, at: [(f64, f64); 3], name: 
     h.cmdline(outline);
     let lines = h.lines_on(page);
     let r = h.run("convertcomponent", json!({"handles": lines.iter().map(|x| x.hex()).collect::<Vec<_>>()})).unwrap();
-    let c = r["component"].as_str().unwrap().to_string();
-    h.run("setprop", json!({"component": c, "key": "tag", "value": name})).unwrap();
+    let c = r["device"].as_str().unwrap().to_string();
+    h.run("setprop", json!({"device": c, "key": "tag", "value": name})).unwrap();
     at.map(|(x, y)| id(&h.run("addconnectionpoint", json!({"handle": lines[0].hex(), "at": [x, y]})).unwrap(), "connection_point"))
 }
 
@@ -87,7 +87,7 @@ fn connected(seed: u64) -> R {
     let w: Vec<WireId> = doc.cables()[&c1].cores.iter().filter_map(|c| c.position.wire()).collect();
     assert_eq!(w.len(), 3, "three wires once landed on K2");
     for (c, y) in w.iter().zip(["0", "5", "10"]) {
-        h.run("wirenumber", json!({"conductor": c.hex(), "value": format!("W{y}")})).unwrap();
+        h.run("wirenumber", json!({"wire": c.hex(), "value": format!("W{y}")})).unwrap();
     }
     R { h, supply, field, c1, w: [w[0], w[1], w[2]], k1, k2 }
 }

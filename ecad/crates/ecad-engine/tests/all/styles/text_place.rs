@@ -11,7 +11,7 @@ const SEED: u64 = 0x31_02;
 
 fn place(h: &mut H, symbol: &str, at: [f64; 2]) -> (DeviceId, RepresentationId) {
     let v = h.run("place", json!({"symbol": symbol, "at": at})).unwrap();
-    let c: DeviceId = id(&v, "component");
+    let c: DeviceId = id(&v, "device");
     let r = h.doc().representations_of(Subject::Device(c)).map(|(r, _)| r).next().unwrap();
     (c, r)
 }
@@ -85,7 +85,7 @@ fn a_moved_tag_follows_its_symbol_and_reset_puts_it_back() {
     let row = tag_row(&mut h, page, r);
     assert!((row["at"][0].as_f64().unwrap() - 150.0).abs() < 1e-6, "{row}");
     // Renumbering keeps it (the key names the representation, not the tag).
-    h.run("setprop", json!({"component": c.hex(), "key": "tag", "value": "-K77"})).unwrap();
+    h.run("setprop", json!({"device": c.hex(), "key": "tag", "value": "-K77"})).unwrap();
     assert_eq!(tag_row(&mut h, page, r)["moved"], json!(true));
     // Reset: placed automatically again.
     h.run("movetext", json!({"representation": r.hex(), "kind": "tag", "reset": true})).unwrap();

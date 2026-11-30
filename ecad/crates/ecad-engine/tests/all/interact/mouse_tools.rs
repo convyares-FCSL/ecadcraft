@@ -89,7 +89,7 @@ fn base(h: &mut H) -> DeviceId {
     let lines: Vec<String> =
         h.s.doc().unwrap().model.iter().filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER).map(|e| e.handle.hex()).collect();
     let r = h.run("convertcomponent", json!({ "handles": lines })).unwrap();
-    let c: DeviceId = common::id(&r, "component");
+    let c: DeviceId = common::id(&r, "device");
     let right = line_handle(h, 40.0, 0.0, 40.0, 20.0);
     h.run("addconnectionpoint", json!({"handle": right.hex(), "at": [40, 10], "label": "1"})).unwrap();
     h.run("place", json!({"at": [100, 0], "rotation": 90})).unwrap();

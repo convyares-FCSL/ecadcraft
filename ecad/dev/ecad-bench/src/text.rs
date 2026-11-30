@@ -82,7 +82,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredText,
             style.push(t.elapsed().as_secs_f64() * 1e3);
             if let Some(c) = device {
                 let t = Instant::now();
-                s.execute("setprop", &json!({"component": c.hex(), "key": "maker", "value": format!("M{i}")})).map_err(|e| e.to_string())?;
+                s.execute("setprop", &json!({"device": c.hex(), "key": "maker", "value": format!("M{i}")})).map_err(|e| e.to_string())?;
                 prop.push(t.elapsed().as_secs_f64() * 1e3);
             }
         }

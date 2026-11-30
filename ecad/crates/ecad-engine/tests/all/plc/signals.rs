@@ -386,7 +386,7 @@ fn a_type_change_keeps_tags_and_descriptions_and_changes_the_signal_type() {
 fn checks_a_tag_twice_names_the_other_channel() {
     let F { mut h, a03 } = p56(5613);
     // Only a raw setprop or a merge can do this; plcchannel refuses it.
-    h.run("setprop", json!({"component": a03.hex(), "key": "plc.ch.3.tag", "value": "VALVE_INLET"})).unwrap();
+    h.run("setprop", json!({"device": a03.hex(), "key": "plc.ch.3.tag", "value": "VALVE_INLET"})).unwrap();
     let rows = h.run("checks", json!({"kinds": ["plc-tag-twice"]})).unwrap()["checks"].as_array().cloned().unwrap();
     assert_eq!(rows.len(), 2, "one row per channel: {rows:?}");
     let which: Vec<String> = rows.iter().map(|r| r["which"].as_str().unwrap_or_default().to_string()).collect();

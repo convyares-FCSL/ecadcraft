@@ -55,7 +55,7 @@ A reply that can take more than one shape names its shape in one field, and its 
 `symbol` (a starter symbol), `continuation`, `level` (a terminal level), `channel` (a PLC
 channel), `half` (a connector half or pin), `project_symbol` or `definition`. Every form that makes
 or joins a device also answers what the placement proposed, under `function` and `location`: each
-with `set` (the devices that took the value) and `conflicts` (each with `component`, `tag`, `from`,
+with `set` (the devices that took the value) and `conflicts` (each with `device`, `tag`, `from`,
 `proposed` and `all_symbols`). Commands with several outcomes say which in `how` (`ecaddelete`,
 `userfield`, `renumber` and `finalise`: `preview`, `renumbered` or `unchanged`, …).
 
@@ -68,7 +68,7 @@ report's column type (`WireColumn`, `CableColumn`, `BomColumn` in
 `ecad/crates/ecad-electrical/src/reports/kept/columns.rs`), the same list that makes the table and the CSV
 headers, so the keys and the cells always line up.
 
-- **`wirelist`:** ids `conductor`; cells `wire_number`, `from`, `from_location`, `to`, `to_location`,
+- **`wirelist`:** ids `wire`; cells `wire_number`, `from`, `from_location`, `to`, `to_location`,
   `cross_section`, `colour`, `potential`, `category`, `cable`, `page`.
 - **`cablelist`:** ids `cable`, `used` and `spare` (counts; `spare` left out when the cable's cores are not
   known), `over`, `from_devices`, `to_devices`; cells `tag`, `type`, `cores` (a number), `from_location`,

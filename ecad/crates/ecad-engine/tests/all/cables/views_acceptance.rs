@@ -106,7 +106,7 @@ fn fixture_on(mut h: H) -> G {
     let mut wires = Vec::new();
     for y in [0, 5, 10] {
         let r = wire_pp(&mut h, json!([[0, y], [60, y]])).unwrap();
-        wires.push(id(&r, "conductor"));
+        wires.push(id(&r, "wire"));
     }
     let r = h.run("cableslash", json!({"from": [28, -3], "to": [32, 18], "tag": "C1"})).unwrap();
     h.run("zoom", json!({"mode": "window", "p1": [-20, -30], "p2": [80, 50]})).unwrap();
@@ -758,7 +758,7 @@ fn parallel_cable(h: &mut H, y0: f64, n: usize, gap: f64) -> CableId {
         wire_pp(h, json!([[0.0, y], [60.0, y]])).unwrap();
     }
     let r = h.run("cableslash", json!({"from": [20.0, y0 - gap / 2.0], "to": [20.0, y0 + (n as f64 - 0.5) * gap]})).unwrap();
-    assert_eq!(r["conductors"].as_array().unwrap().len(), n);
+    assert_eq!(r["wires"].as_array().unwrap().len(), n);
     id(&r, "cable")
 }
 
@@ -797,7 +797,7 @@ fn ac3_fans_of_one_two_and_twenty_wires() {
     // A fan cable left with one wire is drawn traditional on the page (design 009 §4.1): its
     // route is drawn, no panic.
     let members: Vec<WireId> = h.doc().cables()[&two].cores.iter().filter_map(|m| m.wire()).collect();
-    h.run("ecaddelete", json!({"conductor": members[1].hex()})).unwrap();
+    h.run("ecaddelete", json!({"wire": members[1].hex()})).unwrap();
     h.check();
     assert_eq!(view_of(&mut h, two), "fan");
     let doc = h.doc();
@@ -807,8 +807,8 @@ fn ac3_fans_of_one_two_and_twenty_wires() {
     h.run("u", Value::Null).unwrap();
     h.check();
     // An emptied cable in fan view (owner Q4 of 004: it stays): nothing drawn, no panic.
-    h.run("ecaddelete", json!({"conductor": members[0].hex()})).unwrap();
-    h.run("ecaddelete", json!({"conductor": members[1].hex()})).unwrap();
+    h.run("ecaddelete", json!({"wire": members[0].hex()})).unwrap();
+    h.run("ecaddelete", json!({"wire": members[1].hex()})).unwrap();
     h.check();
     let _ = views_of(&mut h);
     set(&mut h, two, "traditional");
@@ -934,7 +934,7 @@ fn ac3_a_fan_that_cannot_be_drawn_stays_traditional_and_says_so() {
         eprintln!("the slash does not take the overflowing wire: {r}; the fallback is not reachable from outside");
         return;
     }
-    assert_eq!(h.doc().cables()[&k].cores[1].wire(), Some(id::<WireId>(&huge, "conductor")), "the reference");
+    assert_eq!(h.doc().cables()[&k].cores[1].wire(), Some(id::<WireId>(&huge, "wire")), "the reference");
     let r = h.run("cableview", json!({"cable": k.hex(), "view": "fan"})).unwrap();
     assert_eq!(r["view"], "fan", "{r}");
     h.check();

@@ -115,7 +115,7 @@ impl CableSlash {
         let ids = |key: &str| -> Vec<u128> {
             r.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(|v| v.as_str().and_then(ecad_model::hex_id)).collect()
         };
-        let (members, loose) = (ids("conductors"), ids("lines"));
+        let (members, loose) = (ids("wires"), ids("lines"));
         let (ignored, touched) = (ids("ignored").len(), ids("touched").len());
         let cable = ecad_model::hex_id(&hex_of(&r, "cable")).unwrap_or_default();
         let lines = read(s, |p, _| {

@@ -80,7 +80,7 @@ fn the_page_is_paper_without_viewcube_ucs_icon_label_or_grid_and_dark_is_one_com
 
 /// The coil `-K01` and two contacts on page 1, a third contact on page 2; back on page 1.
 fn device_on_two_pages(h: &mut Harness<'static, App>) -> (DeviceId, PageId, PageId, Vec<Handle>) {
-    let k: DeviceId = hex_id(&exec(h, "place", json!({"symbol": "coil", "at": [60, 200]})), "component");
+    let k: DeviceId = hex_id(&exec(h, "place", json!({"symbol": "coil", "at": [60, 200]})), "device");
     exec(h, "place", json!({"symbol": "no", "at": [160, 200], "device": k.hex()}));
     exec(h, "place", json!({"symbol": "nc", "at": [220, 200], "device": k.hex()}));
     let p1 = h.state().panel.active.expect("a page");
@@ -193,8 +193,8 @@ fn screenshots_of_the_canvas() {
     crate::common::points_at(h.state_mut(), &[(120.0, 130.0), (200.0, 130.0), (120.0, 120.0), (200.0, 120.0)]);
     for (y, code) in [(130.0, "GNYE"), (120.0, "BU")] {
         let w = exec(&mut h, "wire", json!({"points": [[120.0, y], [200.0, y]]}));
-        let c = w["conductor"].as_str().unwrap().to_string();
-        exec(&mut h, "setprop", json!({"conductor": c, "key": "colours", "value": code}));
+        let c = w["wire"].as_str().unwrap().to_string();
+        exec(&mut h, "setprop", json!({"wire": c, "key": "colours", "value": code}));
     }
     exec(&mut h, "wire", json!({"points": [[160.0, 145.0], [160.0, 130.0]], "join": false}));
     h.state_mut().zoom_to_drawing();

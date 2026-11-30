@@ -182,7 +182,7 @@ fn fixture(seed: u64) -> R {
     let mut h = H::new(seed);
     let cab: ecad_model::AidId = id(&h.run("locationbox", json!({"location": "+CAB1", "corners": [[20, 150], [400, 420]]})).unwrap(), "aid");
     let q01 = placed(&mut h, "mcb1", 100.0, 300.0);
-    h.run("setprop", json!({"component": q01.hex(), "key": "rating", "value": "4A C"})).unwrap();
+    h.run("setprop", json!({"device": q01.hex(), "key": "rating", "value": "4A C"})).unwrap();
     let lamp = placed(&mut h, "lamp", 100.0, 200.0);
     h.run("wire", json!({"points": pts(&[(100.0, 290.0), (100.0, 210.0)])})).unwrap();
     let x = h.run("place", json!({"symbol": "terminal_block", "at": [100, 250], "tag": "-X01"})).unwrap();
@@ -195,7 +195,7 @@ fn fixture(seed: u64) -> R {
         )
         .unwrap(),
     );
-    h.run("category", json!({"conductor": wire.hex(), "value": category})).unwrap();
+    h.run("category", json!({"wire": wire.hex(), "value": category})).unwrap();
     R { h, q01, cab, wire, category }
 }
 
@@ -232,7 +232,7 @@ fn table(h: &mut H, extra: &str) -> String {
 /// to a lamp; cable `type` text `type_text`, `length` `len`. Returns the MCB.
 fn cable(h: &mut H, x: f64, tag: &str, dev_rating: &str, type_text: &str, len: &str) -> DeviceId {
     let dev = placed(h, "mcb1", x, 120.0);
-    h.run("setprop", json!({"component": dev.hex(), "key": "rating", "value": dev_rating})).unwrap();
+    h.run("setprop", json!({"device": dev.hex(), "key": "rating", "value": dev_rating})).unwrap();
     placed(h, "lamp", x, 20.0);
     h.run("wire", json!({"points": pts(&[(x, 110.0), (x, 30.0)])})).unwrap();
     let v = h.run("cableslash", json!({"from": [x - 5.0, 70.0], "to": [x + 5.0, 70.0], "tag": tag})).unwrap();
@@ -274,7 +274,7 @@ fn c02_underrated_wire_is_an_error_with_a_fix_and_undo_clears_it() {
     let R { mut h, q01, cab, wire, .. } = fixture(5702);
     box_temp(&mut h, cab, "44");
     h.run("rating", json!({"wire": wire.hex(), "bundling": 0.85})).unwrap();
-    h.run("setprop", json!({"component": q01.hex(), "key": "rating", "value": "C25"})).unwrap();
+    h.run("setprop", json!({"device": q01.hex(), "key": "rating", "value": "C25"})).unwrap();
     let rows = checks_of(&mut h, "rating-under");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
@@ -292,11 +292,11 @@ fn c03_rounding_near_the_device_rating_shows_the_extra_digit_and_compares_unroun
     let R { mut h, q01, cab, wire, .. } = fixture(5703);
     box_temp(&mut h, cab, "44");
     h.run("rating", json!({"wire": wire.hex(), "bundling": 0.85})).unwrap();
-    h.run("setprop", json!({"component": q01.hex(), "key": "rating", "value": "C21.6"})).unwrap();
+    h.run("setprop", json!({"device": q01.hex(), "key": "rating", "value": "C21.6"})).unwrap();
     let rows = rows_text(&mut h, "rating-under");
     assert_eq!(rows.len(), 1, "unrounded 21.5985 < 21.6: {rows:?}");
     assert!(rows[0].contains("21.60 A"), "the extra digit: {rows:?}");
-    h.run("setprop", json!({"component": q01.hex(), "key": "rating", "value": "C21.55"})).unwrap();
+    h.run("setprop", json!({"device": q01.hex(), "key": "rating", "value": "C21.55"})).unwrap();
     assert!(rows_text(&mut h, "rating-under").is_empty(), "21.5985 ≥ 21.55");
     assert!(wire_r(&mut h, wire).to_string().contains("21.60"), "within 0.05 A: two decimals");
 }
@@ -363,7 +363,7 @@ fn c06_a_wire_across_two_locations_takes_the_hotter() {
     box_temp(&mut h, cab2, "56");
     // Brief 052: a box only proposes; the lamp, placed inside +CAB1, is moved to +CAB2 by hand.
     let lamp = h.doc().components_tagged("-H01")[0];
-    h.run("setlocation", json!({"component": lamp.hex(), "value": "+CAB2"})).unwrap();
+    h.run("setlocation", json!({"device": lamp.hex(), "value": "+CAB2"})).unwrap();
     // k = round2(√(24/60)) = round2(0.632456) = 0.63.
     let r = wire_r(&mut h, wire);
     assert!((fval(&r, "panel") - 0.63).abs() < EPS, "the hotter end: {r}");
@@ -478,7 +478,7 @@ fn t04_a_panel_wire_on_the_table_basis_uses_b1_only() {
 #[test]
 fn m01_manual_basis_and_its_hostile_values() {
     let R { mut h, q01, wire, .. } = fixture(5711);
-    h.run("setprop", json!({"component": q01.hex(), "key": "rating", "value": "C16"})).unwrap();
+    h.run("setprop", json!({"device": q01.hex(), "key": "rating", "value": "C16"})).unwrap();
     h.run("rating", json!({"wire": wire.hex(), "basis": "manual", "manual": "10 A"})).unwrap();
     let r = wire_r(&mut h, wire);
     assert!((iz(&r) - 10.0).abs() < EPS);
@@ -611,8 +611,8 @@ fn d01_device_rating_text_is_read_or_reported_unread() {
     let R { mut h, q01, wire, .. } = fixture(5716);
     h.run("rating", json!({"wire": wire.hex(), "bundling": 0.85})).unwrap();
     // Longer than a rating note (64 characters) is refused on write.
-    assert!(h.run("setprop", json!({"component": q01.hex(), "key": "rating", "value": "9".repeat(10_000)})).is_err());
-    assert!(h.run("setprop", json!({"component": q01.hex(), "key": "rating", "value": "x".repeat(65)})).is_err());
+    assert!(h.run("setprop", json!({"device": q01.hex(), "key": "rating", "value": "9".repeat(10_000)})).is_err());
+    assert!(h.run("setprop", json!({"device": q01.hex(), "key": "rating", "value": "x".repeat(65)})).is_err());
     // Design 072 §2.2: the MCB's text is read into its typed fields (In read from them), or kept
     // as a note (no In: the unread row); ambiguous or wrong text is refused, the rating unchanged.
     let cases: Vec<(&str, Option<Option<f64>>)> = vec![
@@ -630,7 +630,7 @@ fn d01_device_rating_text_is_read_or_reported_unread() {
         ("C6301", None),
     ];
     for (text, want) in cases {
-        let set = h.run("setprop", json!({"component": q01.hex(), "key": "rating", "value": text}));
+        let set = h.run("setprop", json!({"device": q01.hex(), "key": "rating", "value": text}));
         let Some(want) = want else {
             assert!(set.is_err(), "{text}: refused");
             continue;
@@ -658,9 +658,9 @@ fn d01_device_rating_text_is_read_or_reported_unread() {
 fn d02_protected_by_a_fuse_of_a_bank_and_by_hand() {
     let R { mut h, wire, .. } = fixture(5717);
     let f01 = placed(&mut h, "fusebank4", 300.0, 300.0);
-    h.run("setprop", json!({"component": f01.hex(), "key": "tag", "value": "-F01"})).ok();
+    h.run("setprop", json!({"device": f01.hex(), "key": "tag", "value": "-F01"})).ok();
     let tag = crate::plc::contracts::tag(&mut h, f01);
-    h.run("setprop", json!({"component": f01.hex(), "key": "rating.3", "value": "2 A"})).unwrap();
+    h.run("setprop", json!({"device": f01.hex(), "key": "rating.3", "value": "2 A"})).unwrap();
     let head = h.head();
     h.run("rating", json!({"wire": wire.hex(), "protected_by": format!("{tag}:3")})).unwrap();
     assert_eq!(h.head(), head + 1);
@@ -671,16 +671,16 @@ fn d02_protected_by_a_fuse_of_a_bank_and_by_hand() {
     // is stored; a dangling one comes only from a file, ecad-electrical's protection tests).
     let e = refused(&mut h, "rating", json!({"wire": wire.hex(), "protected_by": "-Q09"}));
     assert!(e.contains("-Q09"), "{e}");
-    refused(&mut h, "setprop", json!({"conductor": wire.hex(), "key": "protected_by", "value": "-Q09"}));
+    refused(&mut h, "setprop", json!({"wire": wire.hex(), "key": "protected_by", "value": "-Q09"}));
     // A non-protective device named by hand. Design 072 §2.2: a coil has no protective rating
     // (its AC-3 current is a switching rating), so `rating` refuses it, and so does setprop
     // (lane D stores `protected_by` typed, through the same rule).
     let k01 = placed(&mut h, "coil", 340.0, 300.0);
-    h.run("setprop", json!({"component": k01.hex(), "key": "rating", "value": "AC-3 3 A"})).unwrap();
+    h.run("setprop", json!({"device": k01.hex(), "key": "rating", "value": "AC-3 3 A"})).unwrap();
     let k = crate::plc::contracts::tag(&mut h, k01);
     let e = refused(&mut h, "rating", json!({"wire": wire.hex(), "protected_by": k}));
     assert!(e.contains("no rated current"), "{e}");
-    let e = refused(&mut h, "setprop", json!({"conductor": wire.hex(), "key": "protected_by", "value": k}));
+    let e = refused(&mut h, "setprop", json!({"wire": wire.hex(), "key": "protected_by", "value": k}));
     assert!(e.contains("no rated current"), "{e}");
     assert_eq!(device_in(&wire_r(&mut h, wire)), Some(2.0), "the fuse found by hand stays");
 }
@@ -693,30 +693,29 @@ fn tr01_trace_line_side_rcd_and_two_devices() {
     let R { mut h, category, .. } = fixture(5718);
     // Line side of -Q01: -Q00 above feeds it; a wire -Q00:2 → -Q01:1 is protected by -Q00.
     let q00 = placed(&mut h, "mcb1", 100.0, 370.0);
-    h.run("setprop", json!({"component": q00.hex(), "key": "rating", "value": "C10"})).unwrap();
-    let w = id::<WireId>(&h.run("wire", json!({"points": pts(&[(100.0, 360.0), (100.0, 310.0)])})).unwrap(), "conductor");
-    h.run("category", json!({"conductor": w.hex(), "value": category})).unwrap();
+    h.run("setprop", json!({"device": q00.hex(), "key": "rating", "value": "C10"})).unwrap();
+    let w = id::<WireId>(&h.run("wire", json!({"points": pts(&[(100.0, 360.0), (100.0, 310.0)])})).unwrap(), "wire");
+    h.run("category", json!({"wire": w.hex(), "value": category})).unwrap();
     let r = wire_r(&mut h, w);
     assert_eq!(device_in(&r), Some(10.0), "line side of -Q01: its feeder, not -Q01: {r}");
     // RCD -Q10 between -Q02 (6 A) and a lamp: crossed by pole.
     let q02 = placed(&mut h, "mcb1", 200.0, 340.0);
-    h.run("setprop", json!({"component": q02.hex(), "key": "rating", "value": "C6"})).unwrap();
+    h.run("setprop", json!({"device": q02.hex(), "key": "rating", "value": "C6"})).unwrap();
     placed(&mut h, "rcd2", 200.0, 290.0);
     let lamp = placed(&mut h, "lamp", 200.0, 220.0);
     h.run("wire", json!({"points": pts(&[(200.0, 330.0), (200.0, 300.0)])})).unwrap();
     h.run("wire", json!({"points": pts(&[(200.0, 280.0), (200.0, 230.0)])})).unwrap();
     let w2 = conductor_at(&mut h, lamp, "X1");
-    h.run("category", json!({"conductor": w2.hex(), "value": category})).unwrap();
+    h.run("category", json!({"wire": w2.hex(), "value": category})).unwrap();
     let r = wire_r(&mut h, w2);
     assert_eq!(device_in(&r), Some(6.0), "the RCD is crossed: {r}");
     // Two MCBs on one net: -Q03 6 A and -Q04 10 A, both load sides joined.
     let q03 = placed(&mut h, "mcb1", 300.0, 350.0);
     let q04 = placed(&mut h, "mcb1", 340.0, 350.0);
-    h.run("setprop", json!({"component": q03.hex(), "key": "rating", "value": "C6"})).unwrap();
-    h.run("setprop", json!({"component": q04.hex(), "key": "rating", "value": "C10"})).unwrap();
-    let w3 =
-        id::<WireId>(&h.run("wire", json!({"points": pts(&[(300.0, 340.0), (300.0, 300.0), (340.0, 300.0), (340.0, 340.0)])})).unwrap(), "conductor");
-    h.run("category", json!({"conductor": w3.hex(), "value": category})).unwrap();
+    h.run("setprop", json!({"device": q03.hex(), "key": "rating", "value": "C6"})).unwrap();
+    h.run("setprop", json!({"device": q04.hex(), "key": "rating", "value": "C10"})).unwrap();
+    let w3 = id::<WireId>(&h.run("wire", json!({"points": pts(&[(300.0, 340.0), (300.0, 300.0), (340.0, 300.0), (340.0, 340.0)])})).unwrap(), "wire");
+    h.run("category", json!({"wire": w3.hex(), "value": category})).unwrap();
     let r = wire_r(&mut h, w3);
     assert_eq!(device_in(&r), Some(10.0), "the largest In: {r}");
     let rows = rows_text(&mut h, "rating-two-devices");
@@ -733,7 +732,7 @@ fn tr02_a_long_chain_stops_after_64_nets() {
     // connector pins keep one net, so they do not make a long trace.)
     let mut h = H::new(5719);
     let q = placed(&mut h, "mcb1", 10.0, 430.0);
-    h.run("setprop", json!({"component": q.hex(), "key": "rating", "value": "C4"})).unwrap();
+    h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "C4"})).unwrap();
     let lamp = placed(&mut h, "lamp", 130.0, -20.0);
     let xs = [10.0, 40.0, 70.0, 100.0, 130.0];
     for x in xs {
@@ -769,17 +768,17 @@ fn tr02_a_long_chain_stops_after_64_nets() {
 fn n01_no_rating_data_no_rows_then_rows_only_for_rated_wires() {
     let mut h = H::new(5720);
     let q = placed(&mut h, "mcb1", 100.0, 300.0);
-    h.run("setprop", json!({"component": q.hex(), "key": "rating", "value": "C4"})).unwrap();
+    h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "C4"})).unwrap();
     let l1 = placed(&mut h, "lamp", 100.0, 200.0);
     h.run("wire", json!({"points": pts(&[(100.0, 290.0), (100.0, 210.0)])})).unwrap();
     let q2 = placed(&mut h, "mcb1", 200.0, 300.0);
-    h.run("setprop", json!({"component": q2.hex(), "key": "rating", "value": "C4"})).unwrap();
+    h.run("setprop", json!({"device": q2.hex(), "key": "rating", "value": "C4"})).unwrap();
     placed(&mut h, "lamp", 200.0, 200.0);
     h.run("wire", json!({"points": pts(&[(200.0, 290.0), (200.0, 210.0)])})).unwrap();
     assert_eq!(all_rating_rows(&mut h), 0, "no rating data anywhere: no rows (no nagging)");
     let cat = own_id(&h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Synth rated", "fields": {"rated_current": 2}})).unwrap());
     let w = conductor_at(&mut h, l1, "X1");
-    h.run("category", json!({"conductor": w.hex(), "value": cat})).unwrap();
+    h.run("category", json!({"wire": w.hex(), "value": cat})).unwrap();
     // Rated 2 A × k(40 °C, default 30/70) — whatever the factor, ≤ 2 A < 4 A: under.
     assert_eq!(checks_of(&mut h, "rating-under").len(), 1);
     let nd = rows_text(&mut h, "rating-no-data");
@@ -923,11 +922,11 @@ fn u01_a_device_rating_change_rechecks_only_its_subjects() {
     let R { mut h, q01, category, .. } = fixture(5725);
     // A second, independent protected wire under -Q02.
     let q02 = placed(&mut h, "mcb1", 200.0, 300.0);
-    h.run("setprop", json!({"component": q02.hex(), "key": "rating", "value": "C4"})).unwrap();
+    h.run("setprop", json!({"device": q02.hex(), "key": "rating", "value": "C4"})).unwrap();
     let l2 = placed(&mut h, "lamp", 200.0, 200.0);
     h.run("wire", json!({"points": pts(&[(200.0, 290.0), (200.0, 210.0)])})).unwrap();
     let w2 = conductor_at(&mut h, l2, "X1");
-    h.run("category", json!({"conductor": w2.hex(), "value": category})).unwrap();
+    h.run("category", json!({"wire": w2.hex(), "value": category})).unwrap();
     // (evaluated, retraced, re-checked subjects) of the last update (design 057 §10).
     let last = |h: &mut H| {
         h.cfg(|p| {
@@ -936,11 +935,11 @@ fn u01_a_device_rating_change_rechecks_only_its_subjects() {
         })
     };
     let _ = last(&mut h);
-    h.run("setprop", json!({"component": q01.hex(), "key": "rating", "value": "C6"})).unwrap();
+    h.run("setprop", json!({"device": q01.hex(), "key": "rating", "value": "C6"})).unwrap();
     let (ev, re, set) = last(&mut h);
     assert_eq!((ev, set.len()), (1, 1), "protects[-Q01] only: {set:?}");
     assert_eq!(re, 0, "a device rating change re-checks results, never re-traces");
-    h.run("setprop", json!({"component": l2.hex(), "key": "description", "value": "Lamp"})).unwrap();
+    h.run("setprop", json!({"device": l2.hex(), "key": "description", "value": "Lamp"})).unwrap();
     let (ev, re, _) = last(&mut h);
     assert_eq!((ev, re), (0, 0), "an unrelated edit re-checks nothing");
     h.run("setstyle", json!({"catalogue": "wire", "id": category, "fields": {"rated_current": 34}})).unwrap();
@@ -1046,11 +1045,11 @@ fn u02_a_location_temperature_rechecks_only_the_wires_there() {
     let R { mut h, cab, category, .. } = fixture(5728);
     // A second rated wire outside +CAB1 (the box ends at y 150).
     let q = placed(&mut h, "mcb1", 300.0, 120.0);
-    h.run("setprop", json!({"component": q.hex(), "key": "rating", "value": "C4"})).unwrap();
+    h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "C4"})).unwrap();
     let l = placed(&mut h, "lamp", 300.0, 40.0);
     h.run("wire", json!({"points": pts(&[(300.0, 110.0), (300.0, 50.0)])})).unwrap();
     let w = conductor_at(&mut h, l, "X1");
-    h.run("category", json!({"conductor": w.hex(), "value": category})).unwrap();
+    h.run("category", json!({"wire": w.hex(), "value": category})).unwrap();
     // Bring the kept results up to date first: the update is lazy, so a later read would cover the
     // wire and category commits too.
     h.cfg(|p| {
@@ -1082,7 +1081,7 @@ fn f01_a_location_temperature_can_be_set() {
 fn tr03_the_trace_crosses_connector_pin_pairs() {
     let mut h = H::new(5730);
     let q = placed(&mut h, "mcb1", 10.0, 150.0);
-    h.run("setprop", json!({"component": q.hex(), "key": "rating", "value": "C4"})).unwrap();
+    h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "C4"})).unwrap();
     let lamp = placed(&mut h, "lamp", 10.0, 0.0);
     for j in 0..3 {
         h.run("place", json!({"symbol": "pinpair", "at": [10.0, 40.0 + 15.0 * f64::from(j)]})).unwrap();

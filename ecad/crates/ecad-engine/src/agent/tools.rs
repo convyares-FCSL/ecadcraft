@@ -300,7 +300,7 @@ fn project(st: &mut Host<'_>, limit: u64) -> Result<Value, ProjectError> {
             let members: Vec<Value> = c
                 .cores
                 .iter()
-                .map(|m| json!({"conductor": m.wire().map(|w| w.hex()), "line": m.route().map(|r| r.hex()), "core": m.label_str(), "spare": m.is_spare()}))
+                .map(|m| json!({"wire": m.wire().map(|w| w.hex()), "line": m.route().map(|r| r.hex()), "core": m.label_str(), "spare": m.is_spare()}))
                 .collect();
             json!({"id": id.hex(), "tag": c.tag_shown(), "tag_state": c.tag.state().map(ecad_model::naming::words::Word::word), "description": c.description(), "properties": c.properties, "members": members})
         });
@@ -313,7 +313,7 @@ fn project(st: &mut Host<'_>, limit: u64) -> Result<Value, ProjectError> {
         let nets = nets.into_iter().map(|n| {
             json!({
                 "connection_points": n.connection_points.iter().map(|t| t.hex()).collect::<Vec<_>>(),
-                "conductors": n.wires.iter().map(|c| c.hex()).collect::<Vec<_>>(),
+                "wires": n.wires.iter().map(|c| c.hex()).collect::<Vec<_>>(),
                 "continuations": n.names,
                 "numbers": n.numbers.keys().collect::<Vec<_>>(),
             })
@@ -330,7 +330,7 @@ fn project(st: &mut Host<'_>, limit: u64) -> Result<Value, ProjectError> {
             "unsavedTransactions": p.unsaved_transactions(),
             "pages": listed(pages, doc.page_order().len(), limit),
             "devices": listed(devices, doc.devices().len(), limit),
-            "conductors": listed(conductors, doc.wires().len(), limit),
+            "wires": listed(conductors, doc.wires().len(), limit),
             "cables": listed(cables, doc.cables().len(), limit),
             "nets": listed(nets, net_count, limit),
         })

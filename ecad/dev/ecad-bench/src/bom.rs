@@ -57,7 +57,7 @@ pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[Devic
     let line = json!({"part_number": "AB-1NO", "maker": "Generic", "description": "Aux block 1NO"});
     let mut v = Vec::new();
     for _ in 0..runs {
-        v.push(timed(s, "partline", json!({"component": one, "add": line}))?);
+        v.push(timed(s, "partline", json!({"device": one, "add": line}))?);
         run(s, "undo", json!({}))?;
     }
     out.bomline_ms = median(&mut v);

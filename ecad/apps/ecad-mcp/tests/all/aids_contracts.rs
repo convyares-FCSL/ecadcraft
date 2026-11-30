@@ -120,7 +120,7 @@ fn a_location_boxs_own_style_through_mcp() {
     let before = c.log();
     let m = c.refused("execute", json!({"command": "setprop", "params": {"aids": [b], "key": "style", "value": "No such style"}}));
     assert!(m.contains("No such style"), "{m}");
-    let m = c.refused("execute", json!({"command": "setlocation", "params": {"component": b, "value": "+CP2"}}));
+    let m = c.refused("execute", json!({"command": "setlocation", "params": {"device": b, "value": "+CP2"}}));
     assert!(m.contains(&format!("{b} is a location box; edit it with setprop {{aids}}")), "{m}");
     assert_eq!(c.log(), before, "nothing recorded");
 }

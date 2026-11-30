@@ -159,8 +159,8 @@ pub enum FileError {
     /// An item or representation in another page's chunk (`what`: "item" or "representation").
     #[error("{what} {id} is in the chunk of page {page} but on another page")]
     OnAnotherPage { what: &'static str, id: String, page: String },
-    /// A key that is not a component chunk, where one was asked for.
-    #[error("{0} is not a component chunk")]
+    /// A key that is not a device chunk, where one was asked for.
+    #[error("{0} is not a device chunk")]
     NotDeviceChunk(String),
     /// A chunk whose body does not match its hash.
     #[error("chunk {0} does not match its hash")]

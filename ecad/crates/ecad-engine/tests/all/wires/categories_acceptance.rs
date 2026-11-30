@@ -46,7 +46,7 @@ fn wire_at(h: &mut H, y: f64, potential: Option<&str>) -> WireId {
     if let Some(v) = potential {
         p["potential"] = json!(v);
     }
-    id(&h.run("wire", p.clone()).unwrap_or_else(|e| panic!("wire {p}: {e}")), "conductor")
+    id(&h.run("wire", p.clone()).unwrap_or_else(|e| panic!("wire {p}: {e}")), "wire")
 }
 
 fn label(h: &mut H, page: PageId, c: WireId) -> Option<String> {
@@ -67,7 +67,7 @@ fn route_entity(h: &mut H, page: PageId, c: WireId) -> std::sync::Arc<cadcraft_e
 }
 
 fn net_potential(h: &mut H, c: WireId) -> String {
-    s(&h.run("net", json!({"conductor": c.hex()})).unwrap()["potential"])
+    s(&h.run("net", json!({"wire": c.hex()})).unwrap()["potential"])
 }
 
 fn wirelist(h: &mut H) -> Vec<Value> {
@@ -77,7 +77,7 @@ fn wirelist(h: &mut H) -> Vec<Value> {
 /// The wire report row of `c` (rows are in the order of `o.wires()`; the row carries no ID, so it
 /// is found by its wire number).
 fn wire_row(h: &mut H, c: WireId) -> Value {
-    let number = s(&h.run("net", json!({"conductor": c.hex()})).unwrap()["number"]);
+    let number = s(&h.run("net", json!({"wire": c.hex()})).unwrap()["number"]);
     wirelist(h).into_iter().find(|r| s(&r["wire_number"]) == number).unwrap_or_else(|| panic!("no wire row {number}"))
 }
 
@@ -169,7 +169,7 @@ fn b12_a_category_colour_reaches_every_user_but_an_overridden_one() {
     let a = wire_at(&mut h, 20.0, Some("24V"));
     let b = wire_at(&mut h, 40.0, Some("24V"));
     let own = wire_at(&mut h, 60.0, Some("24V"));
-    h.run("setprop", json!({"conductor": own.hex(), "key": "colours", "value": "VT"})).unwrap();
+    h.run("setprop", json!({"wire": own.hex(), "key": "colours", "value": "VT"})).unwrap();
     let (_, tx) = one_tx(&mut h, "setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD"}}));
     assert_eq!(op_names(&tx), ["SetStyle"], "a category is a style record, no new op");
     for w in [a, b] {
@@ -181,7 +181,7 @@ fn b12_a_category_colour_reaches_every_user_but_an_overridden_one() {
     let row = wire_row(&mut h, own);
     assert!(row.to_string().contains("VT"), "{row}");
     // Reset: the conductor follows the category.
-    h.run("setprop", json!({"conductor": own.hex(), "key": "colours", "value": null})).unwrap();
+    h.run("setprop", json!({"wire": own.hex(), "key": "colours", "value": null})).unwrap();
     assert!(label(&mut h, page, own).is_some_and(|t| t.ends_with(" RD")));
     undo(&mut h);
     undo(&mut h);
@@ -196,7 +196,7 @@ fn b12_the_wire_report_shows_category_and_resolved_values() {
     let w = wire_at(&mut h, 20.0, Some("24V"));
     let r = wire_row(&mut h, w);
     assert_eq!((s(&r["colour"]), s(&r["cross_section"]), s(&r["category"])), ("BU".into(), "0.5".into(), "24 V DC".into()), "{r}");
-    h.run("setprop", json!({"conductor": w.hex(), "key": "size", "value": "1.5"})).unwrap();
+    h.run("setprop", json!({"wire": w.hex(), "key": "size", "value": "1.5"})).unwrap();
     let r = wire_row(&mut h, w);
     assert!(s(&r["cross_section"]).contains("1.5"), "{r}");
     let plain = wire_at(&mut h, 60.0, None);
@@ -214,10 +214,10 @@ fn b13_category_on_a_conductor_and_the_potential_rule() {
     let mut h = H::new(0x50b_1301);
     let a = wire_at(&mut h, 20.0, Some("24V"));
     h.points_at(&[(30.0, 60.0)]);
-    let b: WireId = id(&h.run("wire", json!({"points": pts(&[(30.0, 20.0), (30.0, 60.0)])})).unwrap(), "conductor"); // a tee: its own conductor
+    let b: WireId = id(&h.run("wire", json!({"points": pts(&[(30.0, 20.0), (30.0, 60.0)])})).unwrap(), "wire"); // a tee: its own conductor
     assert_ne!(a, b, "two conductors");
     assert_eq!(net_potential(&mut h, b), "24V", "joined into the 24V net");
-    let (_, tx) = one_tx(&mut h, "category", json!({"conductor": a.hex(), "value": "signal"}));
+    let (_, tx) = one_tx(&mut h, "category", json!({"wire": a.hex(), "value": "signal"}));
     assert!(
         matches!(tx.ops.as_slice(), [Op::ModifyWire { id, after, .. }] if *id == a && after.wire_type.as_ref().map(ecad_model::StyleRef::text).as_deref() == Some("signal")),
         "{:?}",
@@ -228,7 +228,7 @@ fn b13_category_on_a_conductor_and_the_potential_rule() {
     assert_eq!(net_potential(&mut h, a), "24V", "the net keeps 24V");
     // No potential: the category writes it, one transaction.
     let c = wire_at(&mut h, 80.0, None);
-    let (_, tx) = one_tx(&mut h, "category", json!({"conductor": c.hex(), "value": "24 V DC"}));
+    let (_, tx) = one_tx(&mut h, "category", json!({"wire": c.hex(), "value": "24 V DC"}));
     assert!(tx.ops.len() >= 2, "category and potential together: {:?}", tx.ops);
     assert_eq!(net_potential(&mut h, c), "24V");
     assert_eq!(draw_category(&mut h, c).as_deref(), Some("dc24"));
@@ -236,13 +236,13 @@ fn b13_category_on_a_conductor_and_the_potential_rule() {
     assert_eq!(net_potential(&mut h, c), "", "one undo takes both back");
     // Another potential is never changed.
     let l = wire_at(&mut h, 120.0, Some("L"));
-    let (v, _) = one_tx(&mut h, "category", json!({"conductor": l.hex(), "value": "dc24"}));
+    let (v, _) = one_tx(&mut h, "category", json!({"wire": l.hex(), "value": "dc24"}));
     assert_eq!(net_potential(&mut h, l), "L");
     assert!(v.to_string().contains("keeps potential L"), "{v}");
     // `net` form: every conductor of the net; `conductors` form; null clears.
     one_tx(&mut h, "category", json!({"net": a.hex(), "value": "analogue"}));
     assert_eq!((draw_category(&mut h, a).as_deref(), draw_category(&mut h, b).as_deref()), (Some("analogue"), Some("analogue")));
-    one_tx(&mut h, "category", json!({"conductors": [a.hex(), b.hex()], "value": null}));
+    one_tx(&mut h, "category", json!({"wires": [a.hex(), b.hex()], "value": null}));
     assert_eq!((draw_category(&mut h, a).as_deref(), draw_category(&mut h, b).as_deref()), (Some("dc24"), Some("dc24")), "cleared: from potential");
 }
 
@@ -254,10 +254,10 @@ fn b13_a_potential_change_moves_only_unassigned_conductors() {
     let page = h.first_page();
     let a = wire_at(&mut h, 20.0, Some("24V"));
     h.points_at(&[(30.0, 60.0)]);
-    let b: WireId = id(&h.run("wire", json!({"points": pts(&[(30.0, 20.0), (30.0, 60.0)])})).unwrap(), "conductor"); // a tee: its own conductor
+    let b: WireId = id(&h.run("wire", json!({"points": pts(&[(30.0, 20.0), (30.0, 60.0)])})).unwrap(), "wire"); // a tee: its own conductor
     assert_ne!(a, b, "two conductors");
-    h.run("category", json!({"conductor": b.hex(), "value": "signal"})).unwrap();
-    h.run("potential", json!({"conductor": a.hex(), "value": "0V"})).unwrap();
+    h.run("category", json!({"wire": b.hex(), "value": "signal"})).unwrap();
+    h.run("potential", json!({"wire": a.hex(), "value": "0V"})).unwrap();
     assert_eq!(draw_category(&mut h, a).as_deref(), Some("dc0"));
     assert_eq!(draw_category(&mut h, b).as_deref(), Some("signal"), "own category kept");
     assert!(label(&mut h, page, a).is_some_and(|t| t.starts_with("0V-")));
@@ -270,7 +270,7 @@ fn b13_wire_with_a_category_and_the_prompt_keyword() {
     let mut h = H::new(0x50b_1303);
     h.points_at(&[(0.0, 20.0), (60.0, 20.0)]);
     let (v, _) = one_tx(&mut h, "wire", json!({"points": pts(&[(0.0, 20.0), (60.0, 20.0)]), "category": "dc24"}));
-    let w: WireId = id(&v, "conductor");
+    let w: WireId = id(&v, "wire");
     assert_eq!(h.doc().wires()[&w].wire_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("dc24"));
     assert_eq!(net_potential(&mut h, w), "24V", "no potential before: the category's is written");
     refused(&mut h, "wire", json!({"points": pts(&[(0.0, 40.0), (60.0, 40.0)]), "category": "nope"}));
@@ -364,7 +364,7 @@ fn b15_bom_wire_rows_and_the_allowance() {
     assert_eq!(num(&r["qty"]), Some(4.5));
     // An own colour: its effective row.
     let red = wire_at(&mut h, 80.0, Some("24V"));
-    h.run("setprop", json!({"conductor": red.hex(), "key": "colours", "value": "RD"})).unwrap();
+    h.run("setprop", json!({"wire": red.hex(), "key": "colours", "value": "RD"})).unwrap();
     let parts: Vec<Value> = bom(&mut h).into_iter().filter(|r| s(&r["part_number"]) == "W-05-BU").collect();
     assert_eq!(parts.len(), 2, "one row per (part, colour, cross-section): {parts:?}");
     // Allowance 0: no Qty, the count in the note, and the check.
@@ -453,13 +453,13 @@ fn b18_category_records_and_choices_round_trip() {
     // The wire's two connection points (design 072), before the trail starts.
     h.points_at(&[(0.0, 20.0), (60.0, 20.0)]);
     h.trail = vec![h.doc()];
-    let a: WireId = id(&h.run("wire", json!({"points": pts(&[(0.0, 20.0), (60.0, 20.0)]), "potential": "24V"})).unwrap(), "conductor");
+    let a: WireId = id(&h.run("wire", json!({"points": pts(&[(0.0, 20.0), (60.0, 20.0)]), "potential": "24V"})).unwrap(), "wire");
     h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD", "part_number": "W-05", "allowance": 2}})).unwrap();
     let ac = own_id(
         &h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "48 V AC", "copy_of": "signal", "fields": {"potential": "48V"}}))
             .unwrap(),
     );
-    h.run("category", json!({"conductor": a.hex(), "value": ac})).unwrap();
+    h.run("category", json!({"wire": a.hex(), "value": ac})).unwrap();
     h.run("setdefault", json!({"key": "wire.category", "level": "project", "value": "signal"})).unwrap();
     h.run("setstyle", json!({"catalogue": "wire", "id": "pe", "fields": {"line_weight": 0.5}})).unwrap();
     let trail = h.trail.clone();
@@ -529,10 +529,10 @@ fn b_hostile_category_input_never_panics() {
     let w = wire_at(&mut h, 20.0, Some("24V"));
     let long = "x".repeat(10_000);
     for (cmd, params) in [
-        ("category", json!({"conductor": w.hex(), "value": long})),
-        ("category", json!({"conductor": w.hex(), "value": "dc\u{0}24"})),
-        ("category", json!({"conductor": "zz", "value": "dc24"})),
-        ("category", json!({"conductors": (0..10_000).map(|_| w.hex()).collect::<Vec<_>>(), "value": "nope"})),
+        ("category", json!({"wire": w.hex(), "value": long})),
+        ("category", json!({"wire": w.hex(), "value": "dc\u{0}24"})),
+        ("category", json!({"wire": "zz", "value": "dc24"})),
+        ("category", json!({"wires": (0..10_000).map(|_| w.hex()).collect::<Vec<_>>(), "value": "nope"})),
         ("category", json!({"value": "dc24"})),
         ("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": long}})),
         ("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"line_weight": "NaN"}})),
@@ -562,7 +562,7 @@ fn b_users_of_a_category() {
     wire_at(&mut h, 20.0, Some("24V"));
     wire_at(&mut h, 40.0, Some("24V"));
     let c = wire_at(&mut h, 60.0, None);
-    h.run("category", json!({"conductor": c.hex(), "value": "dc24"})).unwrap();
+    h.run("category", json!({"wire": c.hex(), "value": "dc24"})).unwrap();
     let rows = rows_of(h.run("styles", json!({"catalogue": "wire", "users": true})).unwrap());
     let r = rows.iter().find(|r| s(&r["id"]) == "dc24").unwrap();
     assert_eq!((r["users"]["explicit"].as_u64(), r["users"]["implicit"].as_u64()), (Some(1), Some(2)), "{r}");
@@ -614,7 +614,7 @@ fn a_page_draws_its_wires_in_their_categories_among_800() {
         .map(|k| {
             let w = wire_at(&mut h, f64::from(k) * 8.0, None);
             let i = k as usize * 20 + 3;
-            h.run("category", json!({"conductor": w.hex(), "value": ids[i]})).unwrap();
+            h.run("category", json!({"wire": w.hex(), "value": ids[i]})).unwrap();
             (w, CODES[i % CODES.len()])
         })
         .collect();

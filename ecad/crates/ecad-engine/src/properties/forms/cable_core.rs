@@ -81,7 +81,7 @@ impl CableCore {
                 }
                 let core = if clear { Value::Null } else { Value::String(t.clone()) };
                 // Refused: the message, and the same wire's prompt again.
-                let r = match commit(s, "cablecore", &json!({"conductor": w.hex(), "core": core})) {
+                let r = match commit(s, "cablecore", &json!({"wire": w.hex(), "core": core})) {
                     Ok(r) => r,
                     Err(e) => {
                         self.picked = Some((w, name, old));

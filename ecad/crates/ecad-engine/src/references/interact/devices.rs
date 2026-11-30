@@ -89,7 +89,7 @@ impl MirrorMove {
     }
 
     fn commit(s: &mut Session, c: DeviceId, at: Option<Pt>, placement: Option<ContactMirror>) -> R<Step> {
-        let params = MirrormoveParams { component: c, at: at.map(Point), placement };
+        let params = MirrormoveParams { device: c, at: at.map(Point), placement };
         let moved = crate::commands::call::<Mirrormove>(s, params).map_err(|e| other(e.to_string()))?;
         s.echo(moved.message.unwrap_or_else(|| "The contact table is already there.".to_string()));
         Ok(Step::Done)

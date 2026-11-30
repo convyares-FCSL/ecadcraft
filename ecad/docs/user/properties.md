@@ -86,7 +86,7 @@ There is no panel for defining user fields yet; use the command line (or an agen
   `userfield {"name":"Row","remove":true}` removes it and clears its values. The answer says in
   `how` which: `added` (with the field's ID) or `removed` (with how many devices' values it
   cleared).
-- `setprop {"component":"<id>","key":"user.Row","value":"12.5 mm"}` sets a device's value.
+- `setprop {"device":"<id>","key":"user.Row","value":"12.5 mm"}` sets a device's value.
 
 ## Device links
 
@@ -99,8 +99,8 @@ ID), `unlinkdevices {"link":"<id>"}` removes it.
 
 ## Typed forms
 
-- `setprop {"component":"<id>","key":"description","value":"Pump contactor"}`; several devices at
-  once with `"components":[…]` (each value is checked as it would be on one device).
+- `setprop {"device":"<id>","key":"description","value":"Pump contactor"}`; several devices at
+  once with `"devices":[…]` (each value is checked as it would be on one device).
 - `pageprops {"page":"<id>"}` reads a page's properties; add fields to set them.
 - `projectprops {}` reads the project's; add fields to set them.
 

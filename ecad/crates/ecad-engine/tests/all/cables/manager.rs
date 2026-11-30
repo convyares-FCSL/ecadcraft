@@ -27,7 +27,7 @@ fn wires(h: &mut H, n: usize) -> Vec<WireId> {
     (0..n)
         .map(|i| {
             let x = 10.0 * i as f64;
-            id(&h.run("wire", json!({"points": pts(&[(x, 0.0), (x, 50.0)])})).unwrap(), "conductor")
+            id(&h.run("wire", json!({"points": pts(&[(x, 0.0), (x, 50.0)])})).unwrap(), "wire")
         })
         .collect()
 }
@@ -81,7 +81,7 @@ fn cablenew_makes_a_cable_that_is_not_drawn_in_one_transaction() {
 #[test]
 fn cablenew_refuses_a_tag_a_device_holds_and_writes_nothing() {
     let (mut h, _, c2, _) = crate::common::small_project(5902);
-    h.run("setprop", json!({"component": c2.hex(), "key": "tag", "value": "-K01"})).unwrap();
+    h.run("setprop", json!({"device": c2.hex(), "key": "tag", "value": "-K01"})).unwrap();
     let tag = "-K01";
     let head = h.head();
     let e = h.run("cablenew", json!({"tag": tag})).unwrap_err();
@@ -218,7 +218,7 @@ fn slashing_more_wires_than_free_cores_is_refused() {
     assert_eq!(h.head(), head);
     // cableadd onto it takes the same rule.
     let ws: Vec<String> = h.doc().wires().keys().map(|c| c.hex()).collect();
-    let e = h.run("cableadd", json!({"conductors": ws, "cable": k.hex()})).unwrap_err();
+    let e = h.run("cableadd", json!({"wires": ws, "cable": k.hex()})).unwrap_err();
     assert!(e.contains("free cores"), "{e}");
     assert_eq!(h.head(), head);
 }
@@ -238,10 +238,10 @@ fn a_wire_already_in_a_cable_is_refused_when_assigning() {
 #[test]
 fn a_drawn_cable_end_off_its_plan_warns_for_that_end_only() {
     let mut h = H::new(5910);
-    let a = id::<ecad_model::DeviceId>(&h.run("place", json!({"at": [0, 100], "rotation": 90})).unwrap(), "component");
-    let b = id::<ecad_model::DeviceId>(&h.run("place", json!({"at": [0, -100], "rotation": 90})).unwrap(), "component");
-    h.run("setlocation", json!({"component": a.hex(), "value": "+CAB1"})).unwrap();
-    h.run("setlocation", json!({"component": b.hex(), "value": "+JB1"})).unwrap();
+    let a = id::<ecad_model::DeviceId>(&h.run("place", json!({"at": [0, 100], "rotation": 90})).unwrap(), "device");
+    let b = id::<ecad_model::DeviceId>(&h.run("place", json!({"at": [0, -100], "rotation": 90})).unwrap(), "device");
+    h.run("setlocation", json!({"device": a.hex(), "value": "+CAB1"})).unwrap();
+    h.run("setlocation", json!({"device": b.hex(), "value": "+JB1"})).unwrap();
     let doc = h.doc();
     let page = h.first_page();
     let tp = ecad_model::connectivity::derive::connection_point_positions(&doc, page);
@@ -262,7 +262,7 @@ fn a_drawn_cable_end_off_its_plan_warns_for_that_end_only() {
     h.run("cableedit", json!({"cable": k.hex(), "set": {"to": {"location": "+JB1"}}})).unwrap();
     assert!(checks_of(&mut h, "cable-end-off-plan").is_empty());
     // A device's location change re-checks the cable (update map).
-    h.run("setlocation", json!({"component": b.hex(), "value": "+JB2"})).unwrap();
+    h.run("setlocation", json!({"device": b.hex(), "value": "+JB2"})).unwrap();
     assert_eq!(checks_of(&mut h, "cable-end-off-plan").len(), 1);
 }
 

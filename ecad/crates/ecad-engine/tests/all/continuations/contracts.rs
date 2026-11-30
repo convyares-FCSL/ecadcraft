@@ -289,10 +289,10 @@ fn caption_rules_and_wrapping() {
     let e = f.h.run("setprop", json!({"aids": [c.hex()], "key": CAPTION_KEY, "value": "A\nB"})).unwrap_err();
     assert_eq!(e, CAPTION_RULE);
     let coil = f.h.run("place", json!({"symbol": "coil", "at": [250, 150]})).unwrap();
-    let k: DeviceId = id(&coil, "component");
+    let k: DeviceId = id(&coil, "device");
     let e = f.h.run("contcaption", json!({"continuations": [k.hex()], "caption": "X"})).unwrap_err();
     assert_eq!(e, ecad_electrical::continuations::NO_SUCH_ARROW, "a device is not an arrow");
-    let e = f.h.run("setprop", json!({"component": k.hex(), "key": CAPTION_KEY, "value": "X"})).unwrap_err();
+    let e = f.h.run("setprop", json!({"device": k.hex(), "key": CAPTION_KEY, "value": "X"})).unwrap_err();
     assert!(e.contains("that is a device"), "{e}");
     // The junction went with routes (design 072 D): a T is a line landing on a line.
     let e = f.h.run("place", json!({"symbol": "junction", "at": [10, 10], "caption": "X"})).unwrap_err();

@@ -18,7 +18,7 @@ fn a_six_cards_take_the_rack_and_the_next_free_slot() {
     let rack_hex = p.rack.hex();
     for (i, (sym, t, slot)) in CARDS.iter().enumerate() {
         let v = step(&mut p.h, "place", json!({"symbol": sym, "at": [140.0 + 40.0 * i as f64, 200]}));
-        let c: DeviceId = id(&v, "component");
+        let c: DeviceId = id(&v, "device");
         let d = p.h.doc();
         assert_eq!(tag(&d, c), *t);
         assert_eq!(prop(&d, c, "plc.rack").as_deref(), Some(rack_hex.as_str()), "FP1: the rack's 32-hex ID");
@@ -107,7 +107,7 @@ fn a_place_prompts_rack_then_slot() {
 fn a_no_rack_no_prompt() {
     let mut h = H::new(0x7045_a004);
     let v = step(&mut h, "place", json!({"symbol": "plcdi", "at": [100, 200]}));
-    let c: DeviceId = id(&v, "component");
+    let c: DeviceId = id(&v, "device");
     let d = h.doc();
     assert_eq!((prop(&d, c, "plc.rack"), prop(&d, c, "plc.slot")), (None, None));
     let v = h.run("plcracks", json!({})).unwrap();
@@ -159,7 +159,7 @@ fn b_two_racks_need_a_name() {
     p.h.activate(p.cpu_page);
     p.h.run("place", json!({"symbol": "plcim", "at": [400, 200], "tag": "-A20"})).unwrap();
     let v = place_card(&mut p.h, "plcdi", 140.0, json!({"rack": null}));
-    let card: DeviceId = id(&v, "component");
+    let card: DeviceId = id(&v, "device");
     refused(&mut p.h, "plcslot", json!({"card": card.hex()}), &["Name a rack: the project has 2 (-A01, -A20)."]);
 }
 
@@ -181,7 +181,7 @@ fn b_plcslot_echo_names_tags_and_counts() {
 #[test]
 fn c_slot_range_row_and_both_fixes() {
     let (mut p, c) = with_cards(0x7045_c001);
-    p.h.run("setprop", json!({"component": c["-A04"].hex(), "key": "plc.slot", "value": "40"})).unwrap();
+    p.h.run("setprop", json!({"device": c["-A04"].hex(), "key": "plc.slot", "value": "40"})).unwrap();
     let rows = checks_of(&mut p.h, "slot-range");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let t = rows[0].to_string();
@@ -189,7 +189,7 @@ fn c_slot_range_row_and_both_fixes() {
     assert!(!t.contains(&p.rack.hex()), "{t}");
     assert_eq!(rows[0]["severity"], "warning");
     rows_have_a_way_out(&mut p.h, "slot-range");
-    step(&mut p.h, "setdefault", json!({"key": "plc.slots", "level": "object", "component": p.rack.hex(), "value": 40}));
+    step(&mut p.h, "setdefault", json!({"key": "plc.slots", "level": "object", "device": p.rack.hex(), "value": 40}));
     assert!(checks_of(&mut p.h, "slot-range").is_empty());
     p.h.cmdline("u");
     assert_eq!(checks_of(&mut p.h, "slot-range").len(), 1);
@@ -279,7 +279,7 @@ fn e_034_bodies_are_cards_in_no_rack() {
 #[test]
 fn d_round_trip_and_retag() {
     let (mut p, c) = with_cards(0x7045_d001);
-    p.h.run("setprop", json!({"component": c["-A04"].hex(), "key": "plc.channels", "value": "32"})).unwrap();
+    p.h.run("setprop", json!({"device": c["-A04"].hex(), "key": "plc.channels", "value": "32"})).unwrap();
     let before = p.h.doc();
     let rows_before = slots(&mut p.h, "-A01");
     let cpu_page = p.cpu_page;
@@ -292,7 +292,7 @@ fn d_round_trip_and_retag() {
     h.activate(cpu_page);
     let caps: Vec<String> = text_values(&mut h, cpu_page).into_iter().filter(|t| t.starts_with("-A01 slot ")).collect();
     assert_eq!(caps.len(), 6, "a caption per card in a rack (§7.2): {caps:?}");
-    step(&mut h, "setprop", json!({"component": rack.hex(), "key": "tag", "value": "-A10"}));
+    step(&mut h, "setprop", json!({"device": rack.hex(), "key": "tag", "value": "-A10"}));
     let d = h.doc();
     let props_after: Vec<_> = c.values().map(|x| d.devices()[x].properties.clone()).collect();
     assert_eq!(props_before, props_after, "retagging the rack touches no card");
@@ -311,7 +311,7 @@ fn fp1_deleting_a_rack_takes_its_cards_out_in_one_transaction() {
     let (mut p, c) = with_cards(0x7045_f001);
     let before = p.h.doc();
     let head = p.h.head();
-    p.h.run("devicedelete", json!({"component": p.rack.hex()})).unwrap();
+    p.h.run("devicedelete", json!({"device": p.rack.hex()})).unwrap();
     assert_eq!(p.h.head(), head + 1, "one transaction");
     let d = p.h.doc();
     assert!(!d.devices().contains_key(&p.rack));
@@ -422,16 +422,16 @@ fn registry_a_entries() {
     ] {
         assert!(keys.iter().any(|x| x == k), "{k} missing from {keys:?}");
     }
-    p.h.run("setprop", json!({"component": c["-A04"].hex(), "key": "plc.channels", "value": "8"})).unwrap();
+    p.h.run("setprop", json!({"device": c["-A04"].hex(), "key": "plc.channels", "value": "8"})).unwrap();
     step(&mut p.h, "setdefault", json!({"key": "plc.di.channels", "level": "project", "value": 32}));
     // Design 072 §3: a placed card keeps its count; a new one takes the project's.
     assert_eq!(slot_row(&mut p.h, "-A03").and_then(|r| num(&r["channels"])), Some(16));
     let v = place_card(&mut p.h, "plcdi", 460.0, json!({}));
-    assert_eq!(prop(&p.h.doc(), id(&v, "component"), "plc.channels").as_deref(), Some("32"));
+    assert_eq!(prop(&p.h.doc(), id(&v, "device"), "plc.channels").as_deref(), Some("32"));
     assert_eq!(slot_row(&mut p.h, "-A04").and_then(|r| num(&r["channels"])), Some(8), "own value kept");
-    step(&mut p.h, "setdefault", json!({"key": "plc.slot.first", "level": "object", "component": p.rack.hex(), "value": "0"}));
+    step(&mut p.h, "setdefault", json!({"key": "plc.slot.first", "level": "object", "device": p.rack.hex(), "value": "0"}));
     let v = place_card(&mut p.h, "plcdq", 500.0, json!({}));
-    assert_eq!(prop(&p.h.doc(), id(&v, "component"), "plc.slot").as_deref(), Some("0"), "slot 0 is free once slots start at 0");
+    assert_eq!(prop(&p.h.doc(), id(&v, "device"), "plc.slot").as_deref(), Some("0"), "slot 0 is free once slots start at 0");
 }
 
 // ------------------------------------------------------------------------------- T (a)
@@ -443,20 +443,20 @@ fn t_hostile_slots_racks_and_captions() {
     let (mut p, c) = with_cards(0x7045_ae001);
     let a03 = c["-A03"].hex();
     for v in ["-1", "1000", "99999999999999999999", "", " 3", "3.5", "NaN", "\u{0663}"] {
-        survives(&mut p.h, "setprop", json!({"component": a03, "key": "plc.slot", "value": v}));
+        survives(&mut p.h, "setprop", json!({"device": a03, "key": "plc.slot", "value": v}));
         survives(&mut p.h, "plcslot", json!({"card": a03, "slot": v}));
     }
     for v in [json!(-1), json!(1000), json!(1e300), json!(u64::MAX), json!("x"), json!([1])] {
         survives(&mut p.h, "plcslot", json!({"card": a03, "slot": v}));
     }
     for v in ["257", "-1", "99999999999999999999", "1e9"] {
-        survives(&mut p.h, "setprop", json!({"component": a03, "key": "plc.channels", "value": v}));
+        survives(&mut p.h, "setprop", json!({"device": a03, "key": "plc.channels", "value": v}));
     }
     for v in [json!("{rack}{nope}"), json!("x".repeat(10_000)), json!("{slot:99}"), json!("{")] {
         survives(&mut p.h, "setdefault", json!({"key": "plc.card.caption", "level": "project", "value": v}));
     }
     for v in [json!(0), json!(1000), json!(-5), json!("many")] {
-        survives(&mut p.h, "setdefault", json!({"key": "plc.slots", "level": "object", "component": p.rack.hex(), "value": v}));
+        survives(&mut p.h, "setdefault", json!({"key": "plc.slots", "level": "object", "device": p.rack.hex(), "value": v}));
     }
     // A card naming itself; the largest slot and count the module holds.
     raw_setprop(&mut p.h, c["-A03"], "plc.rack", Some(&c["-A03"].hex()));
@@ -478,7 +478,7 @@ fn a_undo_redo_replay_across_rack_edits() {
     let start = p.h.doc();
     p.h.run("plcslot", json!({"card": c["-A03"].hex(), "slot": 4, "swap": true})).unwrap();
     p.h.run("plcslot", json!({"card": c["-A06"].hex(), "rack": null})).unwrap();
-    p.h.run("devicedelete", json!({"component": p.rack.hex()})).unwrap();
+    p.h.run("devicedelete", json!({"device": p.rack.hex()})).unwrap();
     for _ in 0..3 {
         p.h.cmdline("u");
     }

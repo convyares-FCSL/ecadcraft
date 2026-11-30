@@ -253,7 +253,7 @@ pub(crate) fn place_half(
         let split = land.iter().map(|l| ecad_electrical::devices::commands::place::Split { route: l.route, new: l.new }).collect();
         let proposed = crate::symbols::draw::finish_place(p, pg, c, !new, &proposed);
         Ok(ecad_electrical::devices::commands::place::PlacedHalf {
-            component: c,
+            device: c,
             tag: tag_text,
             joined: !new,
             representation: rep,
@@ -302,15 +302,15 @@ impl Command for Pinlabel {
         let input = PinlabelInput { device: params.device, pin: params.pin, connection_point: params.connection_point, to: params.to };
         let r = in_project(s, |p, pg, _| {
             Ok(match rules::plan_pinlabel(p.ledger.document(), input)? {
-                rules::Pinlabel::Unchanged { component, to } => PinlabelReply { changed: false, component, from: None, to, message: None },
+                rules::Pinlabel::Unchanged { component, to } => PinlabelReply { changed: false, device: component, from: None, to, message: None },
                 rules::Pinlabel::Moved { component, from, to, ops, label, message } => {
                     p.apply_edit(pg, Pinlabel::ID, &label, ops)?;
-                    PinlabelReply { changed: true, component, from: Some(from), to, message: Some(message) }
+                    PinlabelReply { changed: true, device: component, from: Some(from), to, message: Some(message) }
                 }
                 rules::Pinlabel::Renamed { component, tag, from, to, ops, label } => {
                     p.apply_edit(pg, Pinlabel::ID, &label, ops)?;
                     let message = rules::renamed_message(p.ledger.document(), component, &tag, &from, &to);
-                    PinlabelReply { changed: true, component, from: Some(from), to, message: Some(message) }
+                    PinlabelReply { changed: true, device: component, from: Some(from), to, message: Some(message) }
                 }
             })
         })?;

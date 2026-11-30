@@ -404,7 +404,7 @@ pub(crate) fn plan_table(doc: &Document, ids: &mut IdAllocator, w: &TableWrite) 
 
 /// The wire or cable a result is for, in words with its id.
 ///
-/// Untagged, so each keeps its keys (`wire` with `conductor`, `cable` with `id`).
+/// Untagged, so each keeps its keys (`wire` or `cable`, each with `id`).
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum RatingSubject {
@@ -412,8 +412,8 @@ pub enum RatingSubject {
     Wire {
         /// Its words (`wire 12`).
         wire: String,
-        /// Its conductor.
-        conductor: WireId,
+        /// The wire.
+        id: WireId,
     },
     /// A cable.
     Cable {
@@ -561,7 +561,7 @@ pub struct RatingRow {
 /// One result as `rating` and `ratings` return it.
 pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> RatingRow {
     let subject = match r.subject {
-        RatedSubject::Wire(conductor) => RatingSubject::Wire { wire: r.subject.words(doc), conductor },
+        RatedSubject::Wire(conductor) => RatingSubject::Wire { wire: r.subject.words(doc), id: conductor },
         RatedSubject::Cable(id) => RatingSubject::Cable { cable: r.subject.words(doc), id },
     };
     RatingRow {

@@ -16,7 +16,7 @@ fn save_from_either_page_saves_the_whole_project() {
     h.run("wire", json!({"points": [[0, 0], [30, 0]]})).unwrap();
     // Save from page 2 after edits on both pages.
     h.activate(p1);
-    h.run("setprop", json!({"component": c1.hex(), "key": "tag", "value": "-K1"})).unwrap();
+    h.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-K1"})).unwrap();
     h.activate(p2);
     h.run("qsave", Value::Null).unwrap();
     let (head, persisted, len) = h.p(|p| (p.ledger.head(), p.ledger.persisted(), p.ledger.log().len()));
@@ -161,7 +161,7 @@ fn undo_and_redo_bring_the_page_they_change_to_the_front() {
     let spare = h.doc().page_order()[2];
     h.activate(field);
     let w = h.wire_pp(&[(0.0, 0.0), (30.0, 0.0)]).unwrap();
-    let wire: ecad_model::WireId = common::id(&w, "conductor");
+    let wire: ecad_model::WireId = common::id(&w, "wire");
     let count = |h: &mut common::H| h.pv(|p, pg| pg.entities_of(p, field).len());
     let with_wire = count(&mut h);
     h.activate(spare);

@@ -406,16 +406,16 @@ fn wire_categories_in_use_cross_zero_only() {
     let d0 = h.doc();
     let mut uses = ecad_electrical::pages::front::Uses::build(&d0);
     let last = |h: &mut H| h.p(|p| p.ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default());
-    let w: ecad_model::WireId = id(&h.wire_pp(&[(0.0, 0.0), (60.0, 0.0)]).unwrap(), "conductor");
+    let w: ecad_model::WireId = id(&h.wire_pp(&[(0.0, 0.0), (60.0, 0.0)]).unwrap(), "wire");
     let ops = last(&mut h);
     uses.update(&h.doc(), &ops);
-    h.run("category", json!({"conductor": w.hex(), "value": "dc24"})).unwrap();
+    h.run("category", json!({"wire": w.hex(), "value": "dc24"})).unwrap();
     let ops = last(&mut h);
     assert!(uses.update(&h.doc(), &ops), "the first 24 V DC wire");
-    let w2: ecad_model::WireId = id(&h.wire_pp(&[(0.0, 20.0), (60.0, 20.0)]).unwrap(), "conductor");
+    let w2: ecad_model::WireId = id(&h.wire_pp(&[(0.0, 20.0), (60.0, 20.0)]).unwrap(), "wire");
     let ops = last(&mut h);
     uses.update(&h.doc(), &ops);
-    h.run("category", json!({"conductor": w2.hex(), "value": "dc24"})).unwrap();
+    h.run("category", json!({"wire": w2.hex(), "value": "dc24"})).unwrap();
     let ops = last(&mut h);
     assert!(!uses.update(&h.doc(), &ops), "a second 24 V DC wire changes nothing on the cover");
 }
@@ -513,7 +513,7 @@ fn structure_codes_show_the_052_codes_and_follow_a_rename() {
     h.activate(first);
     h.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap();
     let c = h.doc().devices().keys().copied().next().unwrap();
-    h.run("setlocation", json!({"component": c.hex(), "value": "+CP1"})).unwrap();
+    h.run("setlocation", json!({"device": c.hex(), "value": "+CP1"})).unwrap();
     h.run("setdefault", json!({"key": "front.cover.structure_codes", "level": "project", "value": "on"})).unwrap();
     let key = h.doc().devices().get(&c).and_then(|x| x.value("location")).unwrap();
     assert_ne!(key, "+CP1", "052 stores the entry key");

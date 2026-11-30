@@ -37,11 +37,11 @@ fn texts(rows: &[Value]) -> Vec<String> {
 }
 
 fn place(h: &mut H, symbol: &str, at: [f64; 2], tag: &str) -> DeviceId {
-    id(&h.run("place", json!({"symbol": symbol, "at": at, "tag": tag})).unwrap_or_else(|e| panic!("place {symbol}: {e}")), "component")
+    id(&h.run("place", json!({"symbol": symbol, "at": at, "tag": tag})).unwrap_or_else(|e| panic!("place {symbol}: {e}")), "device")
 }
 
 fn wire(h: &mut H, points: &[(f64, f64)]) -> WireId {
-    id(&h.wire_pp(points).unwrap_or_else(|e| panic!("wire {points:?}: {e}")), "conductor")
+    id(&h.wire_pp(points).unwrap_or_else(|e| panic!("wire {points:?}: {e}")), "wire")
 }
 
 fn setprop(h: &mut H, what: &str, idv: String, key: &str, value: Value) {
@@ -69,10 +69,10 @@ fn fixture() -> Fx {
     let _k01 = place(&mut h, "power3", [50.0, 50.0], "-K01");
     let _x01 = place(&mut h, "terminal_block", [50.0, 0.0], "-X01");
     let _x02 = place(&mut h, "terminal_block", [150.0, 0.0], "-X02");
-    setprop(&mut h, "component", q01.hex(), "rating", json!("4A C"));
+    setprop(&mut h, "device", q01.hex(), "rating", json!("4A C"));
     let _feed = wire(&mut h, &[(50.0, 90.0), (50.0, 60.0)]);
     let l2 = wire(&mut h, &[(50.0, 40.0), (50.0, 0.0)]);
-    h.run("potential", json!({"conductor": l2.hex(), "value": "L2"})).unwrap();
+    h.run("potential", json!({"wire": l2.hex(), "value": "L2"})).unwrap();
     let core = wire(&mut h, &[(50.0, 0.0), (150.0, 0.0)]);
     let w01: CableId = id(&h.run("cableslash", json!({"from": [100, -5], "to": [100, 5], "tag": "-W01"})).unwrap(), "cable");
     Fx { h, q01, l2, core, w01 }
@@ -103,7 +103,7 @@ fn c1_c2_datasheet_pass_then_under_then_undo() {
     let panel = r["factors"].as_array().unwrap().iter().find(|f| f["name"] == "panel").cloned().unwrap();
     assert_eq!(panel["factor"], json!(0.87));
     assert!(checks_of(&mut f.h, "rating-under").is_empty());
-    setprop(&mut f.h, "component", f.q01.hex(), "rating", json!("C20"));
+    setprop(&mut f.h, "device", f.q01.hex(), "rating", json!("C20"));
     let under = texts(&checks_of(&mut f.h, "rating-under"));
     assert_eq!(under.len(), 1, "{under:?}");
     assert!(under[0].ends_with("carries 18.8 A; -Q01 is 20 A"), "{under:?}");
@@ -196,7 +196,7 @@ fn c12_protected_by() {
     assert!(e.contains("-Q09"), "{e}");
     // Design 072 step d: `protected_by` stores the device itself, so setprop refuses it too; a
     // dangling one comes only from a file (ecad-electrical's protection tests).
-    assert!(f.h.run("setprop", json!({"conductor": f.l2.hex(), "key": "protected_by", "value": "-Q09"})).is_err());
+    assert!(f.h.run("setprop", json!({"wire": f.l2.hex(), "key": "protected_by", "value": "-Q09"})).is_err());
     assert!(checks_of(&mut f.h, "rating-device-missing").is_empty());
 }
 
@@ -288,8 +288,8 @@ fn c11_two_devices_and_the_bound() {
     rate_category(&mut f.h);
     // A second MCB feeding the same net as -Q01's load side.
     let q02 = place(&mut f.h, "mcb1", [80.0, 100.0], "-Q02");
-    setprop(&mut f.h, "component", q02.hex(), "rating", json!("C10"));
-    setprop(&mut f.h, "component", f.q01.hex(), "rating", json!("C6"));
+    setprop(&mut f.h, "device", q02.hex(), "rating", json!("C10"));
+    setprop(&mut f.h, "device", f.q01.hex(), "rating", json!("C6"));
     wire(&mut f.h, &[(80.0, 90.0), (50.0, 90.0)]);
     let r = ratings(&mut f.h, json!({"wire": f.l2.hex()}));
     assert_eq!(r["device"]["tag"], json!("-Q02"), "{r}");
@@ -304,7 +304,7 @@ fn c16_update_map_rechecks_only_what_a_device_protects() {
     let doc = f.h.doc();
     let mut k = circuits::kept::Kept::build(&doc);
     let before = doc.clone();
-    setprop(&mut f.h, "component", f.q01.hex(), "rating", json!("C20"));
+    setprop(&mut f.h, "device", f.q01.hex(), "rating", json!("C20"));
     let after = f.h.doc();
     let ops: Vec<ecad_model::Op> = f.h.p(|p| p.ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default());
     let mut touch = circuits::kept::Touch::default();
@@ -401,7 +401,7 @@ fn f1_a_location_temperature_is_set_by_rating_and_rechecks_only_the_wires_there(
     assert_eq!(k.retraced, 0);
     // A device's own location reaches its wires only.
     let mut k = circuits::kept::Kept::build(&after);
-    setprop(&mut f.h, "component", f.q01.hex(), "location", json!("+CAB2"));
+    setprop(&mut f.h, "device", f.q01.hex(), "location", json!("+CAB2"));
     let later = f.h.doc();
     let ops: Vec<ecad_model::Op> = f.h.p(|p| p.ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default());
     let mut touch = circuits::kept::Touch::default();
@@ -432,7 +432,7 @@ fn f1_a_location_temperature_is_set_by_rating_and_rechecks_only_the_wires_there(
 fn f2_near_the_device_rating_the_row_shows_the_extra_digit() {
     let mut f = fixture();
     f.h.run("rating", json!({"wire": f.l2.hex(), "basis": "manual", "manual": "21.5985"})).unwrap();
-    setprop(&mut f.h, "component", f.q01.hex(), "rating", json!("C21.6"));
+    setprop(&mut f.h, "device", f.q01.hex(), "rating", json!("C21.6"));
     let under = texts(&checks_of(&mut f.h, "rating-under"));
     assert!(under.len() == 1 && under[0].ends_with("carries 21.60 A; -Q01 is 21.6 A"), "{under:?}");
 }
@@ -480,7 +480,7 @@ fn a_strip_fuse_position_protects_its_out_point_only() {
         }
     }
     let label = doc.connection_points_of(x).find_map(|(_, t)| t.label.clone()).unwrap();
-    setprop(&mut h, "component", x.hex(), &format!("rating.{label}"), json!("2 A"));
+    setprop(&mut h, "device", x.hex(), &format!("rating.{label}"), json!("2 A"));
     let at = |c: char| points.iter().find(|(s, _)| *s == c).map(|(_, p)| *p).unwrap();
     let (i, o) = (at('i'), at('o'));
     let supply = wire(&mut h, &[(i.x, i.y), (i.x + 40.0, i.y + 40.0)]);

@@ -454,9 +454,9 @@ impl H {
 /// Give device `c` (hex id) the tag state `state` (`automatic`, `fixed` or `provisional`), keeping its
 /// bare tag: the `tag` key takes the state and the tag as one value (S6, #3).
 pub(crate) fn set_tag_state(h: &mut H, c: &str, state: &str) -> Result<Value, String> {
-    let props = h.run("deviceprops", json!({"component": c}))?;
+    let props = h.run("deviceprops", json!({"device": c}))?;
     let value = json!({"state": state, "tag": props["tag"]["tag"]}).to_string();
-    h.run("setprop", json!({"component": c, "key": "tag", "value": value}))
+    h.run("setprop", json!({"device": c, "key": "tag", "value": value}))
 }
 
 /// `place` a symbol at `at`; the command's JSON result (`component`, ...).
@@ -481,14 +481,14 @@ pub(crate) fn small_project(seed: u64) -> (H, DeviceId, DeviceId, WireId) {
     h.cmdline("line 0,0 40,0 40,20 0,20 c");
     let first = h.first_page();
     let lines = h.lines_on(first);
-    let c1: DeviceId = id(&h.run("convertcomponent", json!({"handles": lines.iter().map(|x| x.hex()).collect::<Vec<_>>()})).unwrap(), "component");
+    let c1: DeviceId = id(&h.run("convertcomponent", json!({"handles": lines.iter().map(|x| x.hex()).collect::<Vec<_>>()})).unwrap(), "device");
     h.run("addconnectionpoint", json!({"handle": lines[1].hex(), "at": [40, 10]})).unwrap();
-    let c2: DeviceId = id(&h.run("place", json!({"at": [100, 0], "rotation": 90})).unwrap(), "component");
+    let c2: DeviceId = id(&h.run("place", json!({"at": [100, 0], "rotation": 90})).unwrap(), "device");
     // Wire to the rotated symbol's first terminal, wherever the placement puts it.
     let doc = h.doc();
     let (rid, _) = doc.representations_of(ecad_model::Subject::Device(c2)).next().unwrap();
     let to = ecad_model::connectivity::derive::connection_point_positions(&doc, first).into_iter().find(|(_, r, _)| *r == rid).unwrap().2;
-    let w: WireId = id(&h.run("wire", json!({"points": pts(&[(40.0, 10.0), (to.x, to.y)])})).unwrap(), "conductor");
+    let w: WireId = id(&h.run("wire", json!({"points": pts(&[(40.0, 10.0), (to.x, to.y)])})).unwrap(), "wire");
     assert!(doc.wires().is_empty());
     assert!(h.doc().wires().contains_key(&w), "the wire between the two points");
     (h, c1, c2, w)

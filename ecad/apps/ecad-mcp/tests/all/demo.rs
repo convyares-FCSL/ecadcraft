@@ -190,7 +190,7 @@ fn the_demo_locations_reports_and_generated_pages() {
         })
         .collect();
     for (c, v) in tagged {
-        mcp.with_session(|s, _| s.execute("setlocation", &serde_json::json!({"component": c.hex(), "value": v})).map(|_| ()))
+        mcp.with_session(|s, _| s.execute("setlocation", &serde_json::json!({"device": c.hex(), "value": v})).map(|_| ()))
             .unwrap()
             .unwrap_or_else(|e| panic!("{e}"));
     }

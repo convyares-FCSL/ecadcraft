@@ -52,7 +52,7 @@ fn each_new_symbol_places_as_the_agent_and_reuses_its_definition() {
         if !matches!(s.key, StarterKey::Pinpair | StarterKey::Pins | StarterKey::Pinp) {
             assert_eq!(labels(&r), s.labels(), "{}", s.key);
         }
-        let cid: ecad_model::DeviceId = u128::from_str_radix(r["component"].as_str().unwrap(), 16).unwrap().into();
+        let cid: ecad_model::DeviceId = u128::from_str_radix(r["device"].as_str().unwrap(), 16).unwrap().into();
         let doc = c.doc();
         let want = if connector { "Connector" } else { s.name };
         assert_eq!(doc.devices()[&cid].get("description"), Some(want), "{}: description", s.key);
@@ -68,25 +68,25 @@ fn each_new_symbol_places_as_the_agent_and_reuses_its_definition() {
 #[test]
 fn a_change_over_join_and_ratings_record_as_the_agent() {
     let mut c = writer(WRITER_SEED);
-    let k1 = c.exec("place", json!({"symbol": "coil", "at": [0, 0]}))["component"].as_str().unwrap().to_string();
+    let k1 = c.exec("place", json!({"symbol": "coil", "at": [0, 0]}))["device"].as_str().unwrap().to_string();
     for (key, want) in [("co", vec!["11", "12", "14"]), ("no", vec!["23", "24"]), ("co", vec!["31", "32", "34"])] {
         let n = c.log().len();
         let r = c.exec("place", json!({"symbol": key, "at": [40, 0], "device": k1}));
         assert_one_by_agent(&mut c, n, "write");
         assert_eq!(labels(&r), want, "{key}");
     }
-    let f = c.exec("place", json!({"symbol": "fusebank8", "at": [0, -100]}))["component"].as_str().unwrap().to_string();
+    let f = c.exec("place", json!({"symbol": "fusebank8", "at": [0, -100]}))["device"].as_str().unwrap().to_string();
     let n = c.log().len();
-    c.exec("setprop", json!({"component": f, "key": "rating.3", "value": "2A"}));
+    c.exec("setprop", json!({"device": f, "key": "rating.3", "value": "2A"}));
     let tx = assert_one_by_agent(&mut c, n, "write");
     assert!(tx.ops.iter().any(|o| matches!(o, Op::ModifyDevice { after, .. } if after.value("rating.3").as_deref() == Some("2 A"))));
     let before = c.log();
-    let m = c.refused("execute", json!({"command": "setprop", "params": {"component": f, "key": "rating.13", "value": "2A"}}));
+    let m = c.refused("execute", json!({"command": "setprop", "params": {"device": f, "key": "rating.13", "value": "2A"}}));
     assert!(m.contains("-F01 has no fuse 13."), "{m}");
     assert_eq!(c.log(), before, "head unchanged");
-    let q = c.exec("place", json!({"symbol": "rcbo2", "at": [0, -200]}))["component"].as_str().unwrap().to_string();
+    let q = c.exec("place", json!({"symbol": "rcbo2", "at": [0, -200]}))["device"].as_str().unwrap().to_string();
     let n = c.log().len();
-    c.exec("setprop", json!({"component": q, "key": "rating", "value": "13A C 30mA"}));
+    c.exec("setprop", json!({"device": q, "key": "rating", "value": "13A C 30mA"}));
     let tx = assert_one_by_agent(&mut c, n, "write");
     assert!(tx.ops.iter().any(|o| matches!(o, Op::ModifyDevice { after, .. } if after.value("rating").as_deref() == Some("curve C, 13 A, 30 mA"))));
 }
@@ -99,8 +99,8 @@ fn with_writes_off_placing_joining_and_ratings_are_refused() {
         ("place", json!({"symbol": "co", "at": [0, 0]})),
         ("place", json!({"symbol": "fusebank8", "at": [0, 0]})),
         ("place", json!({"symbol": "co", "at": [0, 0], "device": "1"})),
-        ("setprop", json!({"component": "1", "key": "rating", "value": "6A"})),
-        ("setprop", json!({"component": "1", "key": "rating.3", "value": "2A"})),
+        ("setprop", json!({"device": "1", "key": "rating", "value": "6A"})),
+        ("setprop", json!({"device": "1", "key": "rating.3", "value": "2A"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));
         assert_eq!(m, policy::WRITES_OFF, "{cmd} {params}");
@@ -111,14 +111,14 @@ fn with_writes_off_placing_joining_and_ratings_are_refused() {
 #[test]
 fn hostile_keys_and_ratings_get_an_error_never_a_panic() {
     let mut c = writer(WRITER_SEED);
-    let f = c.exec("place", json!({"symbol": "fusebank4", "at": [0, 0]}))["component"].as_str().unwrap().to_string();
+    let f = c.exec("place", json!({"symbol": "fusebank4", "at": [0, 0]}))["device"].as_str().unwrap().to_string();
     let before = c.log();
     for (cmd, params) in [
         ("place", json!({"symbol": "nonsense", "at": [0, 0]})),
         ("place", json!({"symbol": "fusebank99999999999999999999", "at": [0, 0]})),
-        ("setprop", json!({"component": f, "key": "rating", "value": "x".repeat(10_000)})),
-        ("setprop", json!({"component": f, "key": "rating", "value": "6A\u{1}"})),
-        ("setprop", json!({"component": f, "key": format!("rating.{}", "9".repeat(10_000)), "value": "1A"})),
+        ("setprop", json!({"device": f, "key": "rating", "value": "x".repeat(10_000)})),
+        ("setprop", json!({"device": f, "key": "rating", "value": "6A\u{1}"})),
+        ("setprop", json!({"device": f, "key": format!("rating.{}", "9".repeat(10_000)), "value": "1A"})),
     ] {
         c.refused("execute", json!({"command": cmd, "params": params}));
     }

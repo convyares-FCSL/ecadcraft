@@ -438,8 +438,7 @@ fn the_update_maps_follow_frame_choices_and_frame_geometry() {
     }
     let c1: ecad_model::CableId = crate::common::id(&h.run("cableslash", json!({"from": [88, -3], "to": [92, 12], "tag": "C1"})).unwrap(), "cable");
     h.run("cablereference", json!({"cable": c1.hex(), "at": [380, 5]})).unwrap();
-    let coil: ecad_model::DeviceId =
-        crate::common::id(&h.run("place", json!({"symbol": "coil", "at": [200, 150], "tag": "K1"})).unwrap(), "component");
+    let coil: ecad_model::DeviceId = crate::common::id(&h.run("place", json!({"symbol": "coil", "at": [200, 150], "tag": "K1"})).unwrap(), "device");
     let id = new_frame(&mut h, "A2");
     let doc = h.doc();
     let choice = |object| Op::SetProperty { object, key: "print.frame.style".into(), before: None, after: Some(id.clone()) };

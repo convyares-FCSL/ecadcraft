@@ -61,8 +61,8 @@ fn fixture() -> (Client, Fx) {
     let page = c.doc().page_order()[0].hex();
     let folder = s(&c.exec("newfolder", json!({"name": "Schematic"})), "folder");
     let coil = c.exec("place", json!({"symbol": "coil", "at": [30, 65]}));
-    let contact = s(&c.exec("place", json!({"symbol": "no", "at": [65, 100]})), "component");
-    let conductor = s(&c.wire_pp(json!({"points": [[200, 20], [260, 20]], "potential": "24V"})), "conductor");
+    let contact = s(&c.exec("place", json!({"symbol": "no", "at": [65, 100]})), "device");
+    let conductor = s(&c.wire_pp(json!({"points": [[200, 20], [260, 20]], "potential": "24V"})), "wire");
     let route = s(&c.exec("wire", json!({"points": [[100, 40], [160, 40]]})), "route");
     for x in [100, 120, 140, 160] {
         c.wire_pp(json!({"points": [[x, 200], [x, 100]]}));
@@ -72,13 +72,13 @@ fn fixture() -> (Client, Fx) {
         c.exec("wire", json!({"points": [[x, 100], [x, 70]]}));
     }
     let cable = s(&c.exec("cableslash", json!({"from": [315, 82], "to": [345, 88], "tag": "-W01"})), "cable");
-    let rack = s(&c.exec("place", json!({"symbol": "plccpu", "at": [250, 250]})), "component");
-    let card = s(&c.exec("place", json!({"symbol": "plcdi", "at": [290, 250], "rack": rack, "slot": 2})), "component");
+    let rack = s(&c.exec("place", json!({"symbol": "plccpu", "at": [250, 250]})), "device");
+    let card = s(&c.exec("place", json!({"symbol": "plcdi", "at": [290, 250], "rack": rack, "slot": 2})), "device");
     let continuation = s(&c.exec("place", json!({"symbol": "continuation", "at": [380, 150], "name": "24V"})), "aid");
     let fx = Fx {
         page,
         folder,
-        coil: s(&coil, "component"),
+        coil: s(&coil, "device"),
         coil_rep: s(&coil, "representation"),
         coil_points: points(&coil),
         contact,
@@ -141,53 +141,53 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
     ("cablereference", |_, f| json!({"cable": f.cable, "at": [330, 65]})),
     // A cable drawn on a page is deleted there; one made in the cable manager is removed.
     ("cableremove", |c, _| json!({"cable": s(&c.exec("cablenew", json!({"tag": "-W09"})), "cable")})),
-    ("category", |_, f| json!({"conductor": f.conductor, "value": "signal"})),
+    ("category", |_, f| json!({"wire": f.conductor, "value": "signal"})),
     ("connect", |_, f| json!({"route": f.route, "connection_point": f.coil_points[0], "end": "B"})),
     ("contcaption", |_, f| json!({"continuations": [f.continuation], "caption": "TO PSU"})),
     ("disconnect", |c, f| {
         c.exec("connect", json!({"route": f.route, "connection_point": f.coil_points[0], "end": "B"}));
         json!({"route": f.route, "end": "B"})
     }),
-    ("potential", |_, f| json!({"conductor": f.conductor, "value": "L1"})),
+    ("potential", |_, f| json!({"wire": f.conductor, "value": "L1"})),
     ("rating", |_, f| json!({"wire": f.conductor, "manual": "12 A"})),
     ("ratingtable", |_, _| json!({"name": "Synthetic", "source": "made up for tests", "csv": RATING_CSV})),
     ("renumberwires", |c, _| {
         c.exec("wiresettings", json!({"scheme": "page", "digits": 3}));
         json!({"scope": "all"})
     }),
-    ("wirenumber", |_, f| json!({"conductor": f.conductor, "value": "24V-50"})),
+    ("wirenumber", |_, f| json!({"wire": f.conductor, "value": "24V-50"})),
     ("wiresettings", |_, _| json!({"label_rule": "each", "label_min_length": 10})),
 ];
 
 /// Devices, their parts and symbols, and numbering.
 const DEVICES: &[(&str, Params)] = &[
     ("article", |c, f| {
-        c.exec("partline", json!({"component": f.coil, "add": {"part_number": "AB-1NO"}}));
+        c.exec("partline", json!({"device": f.coil, "add": {"part_number": "AB-1NO"}}));
         json!({"part_number": "AB-1NO", "article_number": "A-0110"})
     }),
     ("bomitem", |_, _| json!({"description": "DIN rail 35x7.5", "qty": "1.5", "unit": "m"})),
-    ("devicedelete", |_, f| json!({"component": f.contact})),
-    ("ecaddelete", |_, f| json!({"component": f.contact})),
+    ("devicedelete", |_, f| json!({"device": f.contact})),
+    ("ecaddelete", |_, f| json!({"device": f.contact})),
     ("finalise", |c, _| {
         c.exec("numbering", json!({"provisional": true}));
         c.exec("place", json!({"symbol": "coil", "at": [60, 250]}));
         json!({})
     }),
     ("linkdevices", |c, f| {
-        let other = s(&c.exec("place", json!({"symbol": "coil", "at": [60, 250]})), "component");
+        let other = s(&c.exec("place", json!({"symbol": "coil", "at": [60, 250]})), "device");
         json!({"kind": "mechanical_interlock", "devices": [f.coil, other]})
     }),
     ("mirrormove", |c, f| {
         c.exec("place", json!({"symbol": "no", "at": [200, 250], "device": f.coil}));
-        json!({"component": f.coil, "at": [75, 45]})
+        json!({"device": f.coil, "at": [75, 45]})
     }),
     ("movetext", |_, f| json!({"representation": f.coil_rep, "kind": "tag", "to": [10, 20]})),
     ("numbering", |_, _| json!({"provisional": true})),
-    ("partline", |_, f| json!({"component": f.coil, "add": {"part_number": "AB-1NO", "maker": "Generic"}})),
+    ("partline", |_, f| json!({"device": f.coil, "add": {"part_number": "AB-1NO", "maker": "Generic"}})),
     ("renumber", |_, _| json!({"kind": "terminal_blocks", "start": 3})),
-    ("setfunction", |_, f| json!({"component": f.coil, "value": "=F1"})),
-    ("setlocation", |_, f| json!({"component": f.coil, "value": "+CP1"})),
-    ("setprop", |_, f| json!({"component": f.coil, "key": "description", "value": "Pump contactor"})),
+    ("setfunction", |_, f| json!({"device": f.coil, "value": "=F1"})),
+    ("setlocation", |_, f| json!({"device": f.coil, "value": "+CP1"})),
+    ("setprop", |_, f| json!({"device": f.coil, "key": "description", "value": "Pump contactor"})),
     ("symboledit", |c, _| {
         let (def, rep) = float_switch_placed(c);
         let moved = json!([{"key": "1", "label": "BN", "at": [0, 10]}, {"key": "2", "label": "BU", "at": [0, -5]}]);
@@ -202,7 +202,7 @@ const DEVICES: &[(&str, Params)] = &[
     }),
     ("tagsettings", |_, _| json!({"padding": 3})),
     ("unlinkdevices", |c, f| {
-        let other = s(&c.exec("place", json!({"symbol": "coil", "at": [60, 250]})), "component");
+        let other = s(&c.exec("place", json!({"symbol": "coil", "at": [60, 250]})), "device");
         let link = c.exec("linkdevices", json!({"kind": "mechanical_interlock", "devices": [f.coil, other]}));
         json!({"link": s(&link, "link")})
     }),
@@ -225,7 +225,7 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("terminalblocklabel", |_, f| json!({"connection_point": f.strip_points[0], "text": "1L"})),
     ("terminalblocks", |_, _| json!({"from": [90, 120], "to": [170, 120]})),
     ("toposition", |c, f| {
-        let device = s(&c.exec("place", json!({"symbol": "fuse_terminal_block", "at": [250, 180]})), "component");
+        let device = s(&c.exec("place", json!({"symbol": "fuse_terminal_block", "at": [250, 180]})), "device");
         json!({"device": device, "strip": f.strip})
     }),
 ];
@@ -233,7 +233,7 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
 /// Folders, pages, designations, the project and its styles.
 const PAGES_AND_STYLES: &[(&str, Params)] = &[
     ("conflicts", |c, f| {
-        c.exec("setfunction", json!({"component": f.contact, "value": "=F2"}));
+        c.exec("setfunction", json!({"device": f.contact, "value": "=F2"}));
         c.exec("functionbox", json!({"function": "=F3", "corners": [[50, 85], [80, 115]]}));
         json!({"answer": "move"})
     }),
@@ -368,7 +368,7 @@ fn the_generic_read_commands_record_nothing_with_writes_off() {
     let read_log = r.log();
     for id in generic(Access::Reads) {
         assert!(policy::is_read_command(id), "{id} declares Reads, so the gate lets it through");
-        for p in [json!({}), json!({"component": f.coil, "page": f.page, "cable": f.cable, "card": f.card})] {
+        for p in [json!({}), json!({"device": f.coil, "page": f.page, "cable": f.cable, "card": f.card})] {
             r.call("execute", json!({"command": id, "params": p}));
             c.call("execute", json!({"command": id, "params": p}));
         }

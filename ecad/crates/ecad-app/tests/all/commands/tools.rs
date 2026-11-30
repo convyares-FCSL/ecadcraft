@@ -171,7 +171,7 @@ fn a_template_fills_the_command_field_and_its_placeholders_never_run() {
     h.get_by_label("Set Property").click();
     h.run_steps(4);
     let t = h.state_mut();
-    assert_eq!(t.command.text, r#"setprop {"component":"<component id>","key":"tag","value":"<value>"}"#);
+    assert_eq!(t.command.text, r#"setprop {"device":"<device id>","key":"tag","value":"<value>"}"#);
     assert!(t.command_hint().unwrap().starts_with("Set Property:"));
     assert_eq!(head(t), before, "nothing ran");
     assert_eq!(t.cad.session.selection(), selection, "the selection is left as it was");
@@ -200,9 +200,9 @@ fn templates_take_ids_from_the_selection() {
     let h = p.read(&mut t.cad.session, |p, _| p.pages[&page].map.item(item).unwrap()).unwrap();
     t.cad.session.set_selection(vec![h]);
     t.tool("ecad.setprop").unwrap();
-    assert_eq!(t.command.text, format!(r#"setprop {{"conductor":"{}","key":"tag","value":"<value>"}}"#, cid.hex()));
+    assert_eq!(t.command.text, format!(r#"setprop {{"wire":"{}","key":"tag","value":"<value>"}}"#, cid.hex()));
     t.tool("ecad.delete").unwrap();
-    assert_eq!(t.command.text, format!(r#"ecaddelete {{"conductor":"{}"}}"#, cid.hex()));
+    assert_eq!(t.command.text, format!(r#"ecaddelete {{"wire":"{}"}}"#, cid.hex()));
     t.tool("ecad.cableadd").unwrap();
     assert!(t.command.text.contains(&cid.hex()));
     // With the value filled in, the template runs as the typed command would.
@@ -285,7 +285,7 @@ fn a_huge_selection_is_followed_only_so_far() {
     let handles: Vec<Handle> = (1..=(tools::MAX_PICKED as u64 + 50)).map(Handle).collect();
     t.cad.session.set_selection(handles);
     t.tool("ecad.setprop").unwrap();
-    assert!(t.command.text.contains("<component id>"), "nothing it names is ECAD: placeholders stay");
+    assert!(t.command.text.contains("<device id>"), "nothing it names is ECAD: placeholders stay");
     let p = t.project().unwrap().clone();
     let uid = t.cad.session.state().unwrap().uid;
     let many: Vec<Handle> = (1..=(tools::MAX_PICKED as u64 + 50)).map(Handle).collect();

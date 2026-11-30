@@ -146,9 +146,9 @@ fn ratings(project: &ProjectHandle, s: &mut Session, pages: &[PageId]) -> Result
         run(s, "openpage", json!({"page": page.hex()}))?;
         let symbol = if i % 2 == 0 { "mcb1" } else { "fuse" };
         let v = run(s, "place", json!({"symbol": symbol, "at": [900.0, 120.0 + 30.0 * (i / pages.len().max(1)) as f64]}))?;
-        let c = v["component"].as_str().ok_or_else(|| CorpusError::NoComponent(v.to_string()))?.to_string();
+        let c = v["device"].as_str().ok_or_else(|| CorpusError::NoComponent(v.to_string()))?.to_string();
         let value = if i % 2 == 0 { "C16" } else { "10 A" };
-        run(s, "setprop", json!({"component": c, "key": "rating", "value": value}))?;
+        run(s, "setprop", json!({"device": c, "key": "rating", "value": value}))?;
     }
     let (wires, cables): (Vec<WireId>, Vec<CableId>) = project
         .read(s, |p, _| {

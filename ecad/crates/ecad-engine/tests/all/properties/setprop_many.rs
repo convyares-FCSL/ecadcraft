@@ -11,7 +11,7 @@ fn fixture(h: &mut H) -> (Vec<DeviceId>, DeviceId) {
     let mut conns = Vec::new();
     for y in [50.0, 120.0] {
         let v = h.run("connector", json!({"halves": "both", "family": "plain", "pins": 4, "layout": "row", "at": [50, y]})).unwrap();
-        conns.push(id(&v, "component"));
+        conns.push(id(&v, "device"));
     }
     for i in 0..3 {
         let x = 200.0 + 10.0 * f64::from(i);
@@ -32,7 +32,7 @@ fn setprop_on_several_components_walks_the_single_component_rules() {
     // Design 072 §3: a pinned start is a PLC module's field.
     h.run("place", json!({"symbol": "plccpu", "at": [400, 40]})).unwrap();
     let cards: Vec<DeviceId> =
-        [440.0, 480.0].iter().map(|x| id::<DeviceId>(&h.run("place", json!({"symbol": "plcdi", "at": [*x, 40.0]})).unwrap(), "component")).collect();
+        [440.0, 480.0].iter().map(|x| id::<DeviceId>(&h.run("place", json!({"symbol": "plcdi", "at": [*x, 40.0]})).unwrap(), "device")).collect();
     // (components, key, refused value, accepted value, stored value)
     let cases: Vec<(Vec<DeviceId>, &str, &str, &str, &str)> = vec![
         (conns.clone(), "pins", "abc", " 6 ", "6"),
@@ -41,7 +41,7 @@ fn setprop_on_several_components_walks_the_single_component_rules() {
         (vec![strip], label_key, &long_label, "Top", "Top"),
     ];
     for (cs, key, bad, good, stored) in cases {
-        let single = h.run("setprop", json!({"component": cs[0].hex(), "key": key, "value": bad}));
+        let single = h.run("setprop", json!({"device": cs[0].hex(), "key": key, "value": bad}));
         assert!(single.is_err(), "{key}={bad:?} on one component should be refused, got {single:?}");
         let many: Vec<Value> = cs.iter().map(|c| json!(c.hex())).collect();
         let before = h.head();

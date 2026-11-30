@@ -979,7 +979,7 @@ impl Inspector {
                         let line = match target {
                             Target::Wire(c) if row.key == ecad_model::connectivity::wiring::WIRE_CATEGORY => {
                                 let p = ecad_electrical::wires::commands::nets::CategoryParams {
-                                    conductor: Some(c),
+                                    wire: Some(c),
                                     value: Some(Some(id.clone())),
                                     ..Default::default()
                                 };

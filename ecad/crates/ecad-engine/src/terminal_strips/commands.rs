@@ -139,7 +139,7 @@ pub(crate) fn place_level(
         let joined = strip.is_some();
         let proposed = crate::symbols::draw::finish_place(p, pg, c, joined, &proposed);
         Ok(ecad_electrical::devices::commands::place::PlacedLevel {
-            component: c,
+            device: c,
             symbol: starter.key.to_string(),
             tag: tag_text,
             position,
@@ -170,7 +170,7 @@ pub struct BridgeParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct BridgeReply {
     /// The wire between the two terminals.
-    pub conductor: Option<WireId>,
+    pub wire: Option<WireId>,
     /// The line drawn, when one was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<RouteId>,
@@ -197,12 +197,12 @@ impl Command for DrawBridge {
             let style = plain_style(p);
             match rules::plan_bridge(p.ledger.document(), &mut p.ids, page, style, params.from, params.to)? {
                 Bridge::Already { conductor, same, message } => {
-                    Ok(BridgeReply { conductor: Some(conductor), route: None, bridge: same, changed: false, message })
+                    Ok(BridgeReply { wire: Some(conductor), route: None, bridge: same, changed: false, message })
                 }
                 Bridge::Drawn { ops, label, route, same, message } => {
                     p.apply_edit(pg, "bridge", &label, ops)?;
                     let conductor = ecad_electrical::wires::routes::wire_between(p.ledger.document(), params.from, params.to);
-                    Ok(BridgeReply { conductor, route: Some(route), bridge: same, changed: true, message })
+                    Ok(BridgeReply { wire: conductor, route: Some(route), bridge: same, changed: true, message })
                 }
             }
         })?;

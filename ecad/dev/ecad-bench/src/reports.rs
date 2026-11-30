@@ -218,7 +218,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         for i in 0..runs {
             projloc.push(timed(&mut s, "projectprops", json!({"location": format!("+P{i}")}))?);
             if let Some(c) = devices.get(100).or(devices.first()) {
-                bomupd.push(timed(&mut s, "setprop", json!({"component": c.hex(), "key": "part_number", "value": format!("PN-{i}")}))?);
+                bomupd.push(timed(&mut s, "setprop", json!({"device": c.hex(), "key": "part_number", "value": format!("PN-{i}")}))?);
                 out.work = out.work.max(work(&project, &mut s));
             }
         }

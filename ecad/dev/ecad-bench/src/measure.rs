@@ -653,11 +653,11 @@ fn device_edits(path: &Path, copy: &Path, runs: usize) -> Result<DrawTimes, Stri
             let x = -1000.0 - 50.0 * run as f64;
             let (t, r) = timed(&mut s, "place", json!({"symbol": "coil", "at": [x, -1000.0]}))?;
             places.push(t);
-            let device = r["component"].clone();
+            let device = r["device"].clone();
             let (t, _) = timed(&mut s, "place", json!({"symbol": "no", "at": [x, -1050.0], "device": device}))?;
             joins.push(t);
             let tag = format!("-KB{:02}", run + 1);
-            let (t, _) = timed(&mut s, "setprop", json!({"component": device, "key": "tag", "value": tag}))?;
+            let (t, _) = timed(&mut s, "setprop", json!({"device": device, "key": "tag", "value": tag}))?;
             tags.push(t);
         }
         drop(project);
@@ -727,7 +727,7 @@ fn numbering_edits(path: &Path, copy: &Path, runs: usize) -> Result<NumberingTim
                         .unwrap_or_default()
                 })
                 .map_err(|e| e.to_string())?;
-            let (x, _) = run(&mut s, "setprop", json!({"component": a, "key": "tag", "value": b_tag, "conflict": "swap"}))?;
+            let (x, _) = run(&mut s, "setprop", json!({"device": a, "key": "tag", "value": b_tag, "conflict": "swap"}))?;
             swap.push(x);
             run(&mut s, "u", json!({}))?;
             run(&mut s, "numbering", json!({"provisional": true}))?;
@@ -1077,7 +1077,7 @@ fn switch_pages(path: &Path, copy: &Path) -> Result<Switches, String> {
             let rep = found.map(|(r, _)| r);
             // One device property edit, then the list brought up to date (only that device).
             if let Some((_, c)) = found {
-                s.execute("setprop", &json!({"component": c.hex(), "key": "description", "value": format!("bench {page}")}))
+                s.execute("setprop", &json!({"device": c.hex(), "key": "description", "value": format!("bench {page}")}))
                     .map_err(|e| format!("setprop {c}: {e}"))?;
                 let t = Instant::now();
                 let changed = project.read(&mut s, |p, _| list.sync(1, p)).map_err(|e| e.to_string())?;

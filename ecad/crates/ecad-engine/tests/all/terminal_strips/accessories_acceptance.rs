@@ -35,8 +35,8 @@ fn fixture(seed: u64, parts: bool) -> A {
     let page = h.first_page();
     h.run("locationbox", json!({"location": "+CP1", "corners": [[20, 150], [400, 280]]})).unwrap();
     h.run("locationbox", json!({"location": "+FIELD", "corners": [[20, 20], [400, 140]]})).unwrap();
-    let k1: DeviceId = id(&place(&mut h, "coil", (100.0, 220.0)), "component");
-    let k2: DeviceId = id(&place(&mut h, "coil", (150.0, 220.0)), "component");
+    let k1: DeviceId = id(&place(&mut h, "coil", (100.0, 220.0)), "device");
+    let k2: DeviceId = id(&place(&mut h, "coil", (150.0, 220.0)), "device");
     h.run("place", json!({"symbol": "no", "at": [200, 220], "device": k1.hex()})).unwrap();
     h.run("place", json!({"symbol": "no", "at": [250, 220], "device": k2.hex()})).unwrap();
     place(&mut h, "motor3", (110.0, 50.0));
@@ -58,7 +58,7 @@ fn fixture(seed: u64, parts: bool) -> A {
     let t: Vec<ConnectionPointId> = v["connection_points"].as_array().unwrap().iter().map(|x| id(x, "connection_point")).collect();
     assert_eq!(t.len(), 4, "{v}");
     h.run("bridge", json!({"from": t[2].hex(), "to": t[3].hex()})).unwrap();
-    h.run("setprop", json!({"component": x1.hex(), "key": "terminal_blocks", "value": "12+2PE"})).unwrap();
+    h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "12+2PE"})).unwrap();
     h.run("place", json!({"symbol": "terminal_block_pe", "at": [360, 250], "device": x1.hex()})).unwrap();
     if parts {
         h.run(
@@ -333,7 +333,7 @@ fn b_to_d_placing_accessories_plan_bom_undo_redo() {
     step(&mut a.h, "accessory", json!({"connection_point": a.t[1].hex(), "items": ["end_plate"]}));
     assert_eq!(prop(&mut a.h, a.x1, "acc.after.2").as_deref(), Some("end_plate"));
     // Typed through setprop: spaces and case ignored, stored canonical.
-    step(&mut a.h, "setprop", json!({"component": s, "key": "acc.start", "value": " End_Stop , STRIP_LABEL "}));
+    step(&mut a.h, "setprop", json!({"device": s, "key": "acc.start", "value": " End_Stop , STRIP_LABEL "}));
     assert_eq!(prop(&mut a.h, a.x1, "acc.start").as_deref(), Some("end_stop,strip_label"));
     a.h.check();
 }
@@ -347,13 +347,13 @@ fn marker_cards_follow_per_card_strip_then_project() {
     let labels: Vec<String> = (1..=12).map(|n| n.to_string()).collect();
     a.h.run("accessory", json!({"strip": s, "at": labels, "on": true, "items": ["marker"]})).unwrap();
     assert_eq!(bom_qty(&mut a.h, "MK-1"), 2);
-    step(&mut a.h, "setprop", json!({"component": s, "key": "marker.per_card", "value": "4"}));
+    step(&mut a.h, "setprop", json!({"device": s, "key": "marker.per_card", "value": "4"}));
     assert_eq!(bom_qty(&mut a.h, "MK-1"), 3, "strip per_card 4 beats the project's 10");
-    a.h.run("setprop", json!({"component": s, "key": "marker.per_card", "value": null})).unwrap();
+    a.h.run("setprop", json!({"device": s, "key": "marker.per_card", "value": null})).unwrap();
     a.h.run("projectprops", json!({"props": {"strip_marker_per_card": null}})).unwrap();
     assert_eq!(bom_qty(&mut a.h, "MK-1"), 12, "no card size: markers counted singly");
     // A strip part number wins over the project's.
-    a.h.run("setprop", json!({"component": s, "key": "marker.part_number", "value": "MK-OWN"})).unwrap();
+    a.h.run("setprop", json!({"device": s, "key": "marker.part_number", "value": "MK-OWN"})).unwrap();
     assert_eq!(bom_qty(&mut a.h, "MK-OWN"), 12);
     assert!(bom_rows(&mut a.h, "MK-1").is_empty());
     same_as_built(&mut a.h);
@@ -422,7 +422,7 @@ fn f_orphans_and_their_fixes() {
     a.h.run("jumper", json!({"strip": s, "positions": "3-6"})).unwrap();
     assert!(checks_of(&mut a.h, "accessory-orphan").is_empty());
     // Lower the offer: 10, 5 and 6 are gone; nothing is refused.
-    a.h.run("setprop", json!({"component": s, "key": "terminal_blocks", "value": "4+1PE"})).unwrap();
+    a.h.run("setprop", json!({"device": s, "key": "terminal_blocks", "value": "4+1PE"})).unwrap();
     assert_eq!(prop(&mut a.h, a.x1, "acc.after.10").as_deref(), Some("partition"), "the key is kept");
     let rows = checks_of(&mut a.h, "accessory-orphan");
     assert_eq!(rows.len(), 1, "{rows:?}");
@@ -433,7 +433,7 @@ fn f_orphans_and_their_fixes() {
     assert!(rows[0]["which"].as_str().unwrap_or("").contains("jumper bar 3-6"), "{}", rows[0]);
     rows_have_a_way_out(&mut a.h, "jumper-bar-orphan");
     // Remove: the key cleared.
-    step(&mut a.h, "setprop", json!({"component": s, "key": "acc.after.10", "value": null}));
+    step(&mut a.h, "setprop", json!({"device": s, "key": "acc.after.10", "value": null}));
     assert!(checks_of(&mut a.h, "accessory-orphan").is_empty());
     // Drop missing positions.
     let head = a.h.head();
@@ -496,13 +496,13 @@ fn g_update_maps_recompute_only_what_changed() {
     let (x2, _) = second_strip(&mut a.h);
     a.h.run("accessory", json!({"strip": a.x1.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     a.h.run("accessory", json!({"strip": x2.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
-    a.h.run("setprop", json!({"component": x2.hex(), "key": "end_stop.part_number", "value": "ES-OWN"})).unwrap();
+    a.h.run("setprop", json!({"device": x2.hex(), "key": "end_stop.part_number", "value": "ES-OWN"})).unwrap();
     a.h.cfg(|p| {
         p.reports();
     });
     let work = |h: &mut H| h.p(|p| p.kept_reports().unwrap().strips.last_work);
     let x2_before = plan(&mut a.h, x2);
-    a.h.run("setprop", json!({"component": a.x1.hex(), "key": "acc.after.2", "value": "partition"})).unwrap();
+    a.h.run("setprop", json!({"device": a.x1.hex(), "key": "acc.after.2", "value": "partition"})).unwrap();
     assert_eq!(work(&mut a.h), 1, "acc.* on -X01 recomputes -X01 only");
     assert_eq!(plan(&mut a.h, x2), x2_before);
     same_as_built(&mut a.h);
@@ -513,12 +513,12 @@ fn g_update_maps_recompute_only_what_changed() {
     assert_eq!(bom_qty(&mut a.h, "ES-OWN"), 1);
     same_as_built(&mut a.h);
     // A strip part key recomputes that strip.
-    a.h.run("setprop", json!({"component": x2.hex(), "key": "partition.maker", "value": "Acme"})).unwrap();
+    a.h.run("setprop", json!({"device": x2.hex(), "key": "partition.maker", "value": "Acme"})).unwrap();
     assert!(work(&mut a.h) <= 1);
     // Unrelated: a coil wired to no strip (028's map recomputes the strips whose rows end on a
     // device, so the fixture's coils, wired to -X01, are not unrelated): its part number, a move.
-    let free: DeviceId = id(&place(&mut a.h, "coil", (330.0, 60.0)), "component");
-    a.h.run("setprop", json!({"component": free.hex(), "key": "part_number", "value": "K-99"})).unwrap();
+    let free: DeviceId = id(&place(&mut a.h, "coil", (330.0, 60.0)), "device");
+    a.h.run("setprop", json!({"device": free.hex(), "key": "part_number", "value": "K-99"})).unwrap();
     assert_eq!(work(&mut a.h), 0, "a coil's part number recomputes no strip");
     let item = a.h.symbol_item(free);
     let hd = a.h.handle_of(a.page, item);
@@ -682,7 +682,7 @@ fn n_extend_shorten_split_delete_each_one_transaction() {
     assert_eq!(squash(prop(&mut a.h, a.x1, "jumper_bar.1")).as_deref(), Some("3-8"), "{v}");
     step(&mut a.h, "jumper", json!({"jumper_bar": l1, "remove": ["5"]}));
     assert_eq!(squash(prop(&mut a.h, a.x1, "jumper_bar.1")).as_deref(), Some("3-4,6-8"));
-    a.h.run("setprop", json!({"component": s, "key": "jumper_bar.1.part_number", "value": "JB-RD"})).unwrap();
+    a.h.run("setprop", json!({"device": s, "key": "jumper_bar.1.part_number", "value": "JB-RD"})).unwrap();
     step(&mut a.h, "jumper", json!({"jumper_bar": l1, "split_at": "4"}));
     let jumper_bars: BTreeMap<String, String> =
         props(&mut a.h, a.x1).into_iter().filter(|(k, _)| k.starts_with("jumper_bar.") && k[11..].chars().all(|c| c.is_ascii_digit())).collect();
@@ -724,17 +724,17 @@ fn o_jumper_bars_on_the_bom() {
     a.h.run("projectprops", json!({"props": {"strip_jumper_part_number": "JB-10"}})).unwrap();
     a.h.run("jumper", json!({"strip": s, "positions": "1-12"})).unwrap();
     assert_eq!(bom_qty(&mut a.h, "JB-10"), 2, "12 positions, bar 10");
-    step(&mut a.h, "setprop", json!({"component": s, "key": "jumper.bar", "value": "4"}));
+    step(&mut a.h, "setprop", json!({"device": s, "key": "jumper.bar", "value": "4"}));
     assert_eq!(bom_qty(&mut a.h, "JB-10"), 3, "strip bar 4");
-    a.h.run("setprop", json!({"component": s, "key": "jumper.bar", "value": null})).unwrap();
+    a.h.run("setprop", json!({"device": s, "key": "jumper.bar", "value": null})).unwrap();
     step(&mut a.h, "projectprops", json!({"props": {"strip_jumper_bar": "5"}}));
     assert_eq!(bom_qty(&mut a.h, "JB-10"), 3, "project bar 5");
-    a.h.run("setprop", json!({"component": s, "key": "jumper.bar", "value": "12"})).unwrap();
+    a.h.run("setprop", json!({"device": s, "key": "jumper.bar", "value": "12"})).unwrap();
     assert_eq!(bom_qty(&mut a.h, "JB-10"), 1, "the strip's value wins over the project's");
     // A skip jumper bar's span counts every position between its ends (spares too).
     a.h.run("jumper", json!({"strip": s, "positions": "1, 3, 5", "skip": true})).unwrap();
     assert_eq!(bom_qty(&mut a.h, "JB-10"), 2);
-    step(&mut a.h, "setprop", json!({"component": s, "key": "jumper_bar.2.part_number", "value": "JB-10-BU"}));
+    step(&mut a.h, "setprop", json!({"device": s, "key": "jumper_bar.2.part_number", "value": "JB-10-BU"}));
     assert_eq!(bom_qty(&mut a.h, "JB-10-BU"), 1, "its own row");
     assert_eq!(bom_qty(&mut a.h, "JB-10"), 1);
     let p = plan(&mut a.h, a.x1);
@@ -773,12 +773,12 @@ fn j_save_reopen_keeps_everything() {
     a.h.run("accessory", json!({"strip": s, "at": "PE1", "items": ["end_plate"]})).unwrap_or_default();
     a.h.run("accessory", json!({"strip": s, "at": "2", "items": ["partition"]})).unwrap();
     a.h.run("accessory", json!({"strip": s, "at": ["1", "2", "3"], "on": true, "items": ["marker"]})).unwrap();
-    a.h.run("setprop", json!({"component": s, "key": "end_plate_pe.part_number", "value": "EP-PE"})).unwrap();
-    a.h.run("setprop", json!({"component": s, "key": "marker.per_card", "value": "4"})).unwrap();
+    a.h.run("setprop", json!({"device": s, "key": "end_plate_pe.part_number", "value": "EP-PE"})).unwrap();
+    a.h.run("setprop", json!({"device": s, "key": "marker.per_card", "value": "4"})).unwrap();
     a.h.run("jumper", json!({"strip": s, "positions": "1-2"})).unwrap();
     a.h.run("jumper", json!({"strip": s, "positions": "3, 7", "skip": true})).unwrap();
-    a.h.run("setprop", json!({"component": s, "key": "jumper_bar.2.part_number", "value": "JB-BU"})).unwrap();
-    a.h.run("setprop", json!({"component": s, "key": "jumper.bar", "value": "8"})).unwrap();
+    a.h.run("setprop", json!({"device": s, "key": "jumper_bar.2.part_number", "value": "JB-BU"})).unwrap();
+    a.h.run("setprop", json!({"device": s, "key": "jumper.bar", "value": "8"})).unwrap();
     a.h.run("projectprops", json!({"props": {"strip_jumper_part_number": "JB-10", "strip_jumper_bar": "10"}})).unwrap();
     a.h.check();
     let before_reads = reads(&mut a.h);
@@ -842,7 +842,7 @@ fn k_hostile_input_refused_without_panic() {
     let head = a.h.head();
     let many: Vec<String> = (0..5000).map(|n| n.to_string()).collect();
     let refused: Vec<(&str, Value)> = vec![
-        ("setprop", json!({"component": s, "key": "acc.start", "value": "partition,".repeat(1000)})),
+        ("setprop", json!({"device": s, "key": "acc.start", "value": "partition,".repeat(1000)})),
         ("accessory", json!({"strip": s, "at": "start", "items": vec!["end_stop"; 9]})),
         ("accessory", json!({"strip": s, "at": "start", "items": ["marker"]})),
         ("accessory", json!({"strip": s, "at": "4", "on": true, "items": ["partition"]})),
@@ -853,16 +853,16 @@ fn k_hostile_input_refused_without_panic() {
         ("accessory", json!({"strip": "nothex", "at": "start", "items": ["end_stop"]})),
         ("accessory", json!({"strip": s, "at": 4, "items": ["end_stop"]})),
         ("accessory", json!({"strip": s})),
-        ("setprop", json!({"component": s, "key": "acc.on.4", "value": "partition"})),
-        ("setprop", json!({"component": s, "key": "acc.after.4", "value": "marker"})),
-        ("setprop", json!({"component": s, "key": "marker.per_card", "value": "0"})),
-        ("setprop", json!({"component": s, "key": "marker.per_card", "value": "101"})),
-        ("setprop", json!({"component": s, "key": "marker.per_card", "value": "1e400"})),
-        ("setprop", json!({"component": s, "key": "jumper.bar", "value": "0"})),
-        ("setprop", json!({"component": s, "key": "jumper.bar", "value": "1"})),
-        ("setprop", json!({"component": s, "key": "jumper.bar", "value": "51"})),
-        ("setprop", json!({"component": s, "key": "jumper.bar", "value": "-3"})),
-        ("setprop", json!({"component": s, "key": "jumper_bar.1", "value": "1\u{2013}x"})),
+        ("setprop", json!({"device": s, "key": "acc.on.4", "value": "partition"})),
+        ("setprop", json!({"device": s, "key": "acc.after.4", "value": "marker"})),
+        ("setprop", json!({"device": s, "key": "marker.per_card", "value": "0"})),
+        ("setprop", json!({"device": s, "key": "marker.per_card", "value": "101"})),
+        ("setprop", json!({"device": s, "key": "marker.per_card", "value": "1e400"})),
+        ("setprop", json!({"device": s, "key": "jumper.bar", "value": "0"})),
+        ("setprop", json!({"device": s, "key": "jumper.bar", "value": "1"})),
+        ("setprop", json!({"device": s, "key": "jumper.bar", "value": "51"})),
+        ("setprop", json!({"device": s, "key": "jumper.bar", "value": "-3"})),
+        ("setprop", json!({"device": s, "key": "jumper_bar.1", "value": "1\u{2013}x"})),
         ("projectprops", json!({"props": {"strip_jumper_bar": "0"}})),
         ("projectprops", json!({"props": {"strip_marker_per_card": "1000"}})),
         ("jumper", json!({"positions": "1-4"})),
@@ -889,22 +889,22 @@ fn k_hostile_input_refused_without_panic() {
     assert!(e.contains("\"plate\" is not an accessory"), "{e}");
     let e = a.h.run("accessory", json!({"strip": coil, "at": "start", "items": ["end_stop"]})).unwrap_err();
     assert!(e.contains("is not a terminal strip"), "{e}");
-    let e = a.h.run("setprop", json!({"component": s, "key": "marker.per_card", "value": "0"})).unwrap_err();
+    let e = a.h.run("setprop", json!({"device": s, "key": "marker.per_card", "value": "0"})).unwrap_err();
     assert!(e.contains("is not a card size"), "{e}");
     // Refusal or a Checks row: never a panic, and kept = rebuilt either way.
     let lenient: Vec<(&str, Value)> = vec![
-        ("setprop", json!({"component": s, "key": format!("acc.after.{}", "9".repeat(10_000)), "value": "partition"})),
-        ("setprop", json!({"component": coil, "key": "acc.after.1", "value": "partition"})),
-        ("setprop", json!({"component": coil, "key": "jumper_bar.1", "value": "1-2"})),
-        ("setprop", json!({"component": s, "key": "jumper_bar.1", "value": "1-99999"})),
-        ("setprop", json!({"component": s, "key": "jumper_bar.0", "value": "1-4"})),
-        ("setprop", json!({"component": s, "key": "jumper_bar.1000", "value": "1-4"})),
-        ("setprop", json!({"component": s, "key": "jumper_bar.2", "value": "3"})),
-        ("setprop", json!({"component": s, "key": "jumper_bar.3", "value": ",".repeat(5000)})),
-        ("setprop", json!({"component": s, "key": "jumper_bar.4", "value": "1-".repeat(3000)})),
+        ("setprop", json!({"device": s, "key": format!("acc.after.{}", "9".repeat(10_000)), "value": "partition"})),
+        ("setprop", json!({"device": coil, "key": "acc.after.1", "value": "partition"})),
+        ("setprop", json!({"device": coil, "key": "jumper_bar.1", "value": "1-2"})),
+        ("setprop", json!({"device": s, "key": "jumper_bar.1", "value": "1-99999"})),
+        ("setprop", json!({"device": s, "key": "jumper_bar.0", "value": "1-4"})),
+        ("setprop", json!({"device": s, "key": "jumper_bar.1000", "value": "1-4"})),
+        ("setprop", json!({"device": s, "key": "jumper_bar.2", "value": "3"})),
+        ("setprop", json!({"device": s, "key": "jumper_bar.3", "value": ",".repeat(5000)})),
+        ("setprop", json!({"device": s, "key": "jumper_bar.4", "value": "1-".repeat(3000)})),
         ("jumper", json!({"strip": s, "positions": "1-99999"})),
         ("jumper", json!({"strip": s, "positions": "4-1"})),
-        ("setprop", json!({"component": s, "key": "acc.on.4", "value": "marker,".repeat(8)})),
+        ("setprop", json!({"device": s, "key": "acc.on.4", "value": "marker,".repeat(8)})),
     ];
     for (cmd, params) in lenient {
         let shown = {

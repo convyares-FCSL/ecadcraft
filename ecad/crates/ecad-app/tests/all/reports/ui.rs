@@ -134,7 +134,7 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     // 3. Brief 052: a stored location none of its symbols is in: Checks warns; Use it sets the
     // box's in one step.
     let x2 = doc(&mut h).components_tagged("-X02")[0];
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"location","value":"+CP9"}}"#, x2.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"location","value":"+CP9"}}"#, x2.hex()));
     h.state_mut().panel.tab = project_panel::Tab::Checks;
     h.run_steps(4);
     let rows = h.state().panel.checks.rows().to_vec();

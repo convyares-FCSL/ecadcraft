@@ -337,7 +337,7 @@ impl App {
                 self.cad.run("makesymbol", params).map_err(AppError::refused)
             }
             Source::Promote { component, at, .. } => {
-                params["component"] = json!(component);
+                params["device"] = json!(component);
                 params.as_object_mut().map(|o| o.remove("graphics"));
                 // Promotion reads slots as page points (its drawing stays where it is).
                 if let Some(slots) = params.get_mut("slots").and_then(Value::as_array_mut) {

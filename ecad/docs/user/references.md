@@ -52,11 +52,11 @@ Neither the places nor the table can be edited or erased on their own: ECAD answ
 Command window:
 
 ```
-setprop {"component": "<device id>", "key": "contacts", "value": "3P+1NO+1NC"}
-setprop {"component": "<device id>", "key": "mirror", "value": "below"}
-mirrormove {"component": "<device id>", "at": [x, y]}
-contacts {"component": "<device id>"}
-references {"component": "<device id>"}
+setprop {"device": "<device id>", "key": "contacts", "value": "3P+1NO+1NC"}
+setprop {"device": "<device id>", "key": "mirror", "value": "below"}
+mirrormove {"device": "<device id>", "at": [x, y]}
+contacts {"device": "<device id>"}
+references {"device": "<device id>"}
 projectprops {"contact_mirror": "off"}
 ```
 

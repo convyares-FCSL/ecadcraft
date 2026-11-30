@@ -94,7 +94,7 @@ fn style_model_writes_by_the_agent_then_refused_with_writes_off() {
     let path = dir.file("Projekt 050 (A).ecad");
     let before = {
         let mut c = create(&path);
-        let k = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}))["component"].as_str().unwrap().to_string();
+        let k = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}))["device"].as_str().unwrap().to_string();
 
         // Reads record nothing.
         let n = c.log().len();
@@ -117,7 +117,7 @@ fn style_model_writes_by_the_agent_then_refused_with_writes_off() {
             json!({"catalogue": "text", "new": true, "name": "Tag large", "copy_of": "tag", "fields": {"height": 5}}),
         );
         let large = own_id(&v);
-        one_by_agent_then_undo(&mut c, "setdefault", json!({"key": "text.tag.style", "level": "object", "component": k, "value": large}));
+        one_by_agent_then_undo(&mut c, "setdefault", json!({"key": "text.tag.style", "level": "object", "device": k, "value": large}));
         one_by_agent_then_undo(&mut c, "deletestyle", json!({"catalogue": "text", "id": large, "replace_with": "tag"}));
         // The style is gone after redo of the delete: make another for promote.
         let (v, _) = one_by_agent_then_undo(&mut c, "setstyle", json!({"catalogue": "text", "new": true, "name": "Promoted", "copy_of": "tag"}));
@@ -320,9 +320,9 @@ fn category_writes_by_the_agent_then_refused_with_writes_off() {
     let path = dir.file("Leitungen (B).ecad");
     let (w, before) = {
         let mut c = create(&path);
-        let w = c.wire_pp(json!({"points": [[0, 20], [60, 20]], "potential": "24V"}))["conductor"].as_str().unwrap().to_string();
+        let w = c.wire_pp(json!({"points": [[0, 20], [60, 20]], "potential": "24V"}))["wire"].as_str().unwrap().to_string();
         assert_eq!(styles(&mut c, "wire").len(), 12);
-        let (_, ops) = one_by_agent_then_undo(&mut c, "category", json!({"conductor": w, "value": "signal"}));
+        let (_, ops) = one_by_agent_then_undo(&mut c, "category", json!({"wire": w, "value": "signal"}));
         assert!(matches!(ops.as_slice(), [Op::ModifyWire { after, .. }] if after.wire_type.is_some()), "{ops:?}");
         one_by_agent_then_undo(&mut c, "wire", json!({"points": [[0, 60], [60, 60]], "category": "dc24"}));
         one_by_agent_then_undo(
@@ -332,7 +332,7 @@ fn category_writes_by_the_agent_then_refused_with_writes_off() {
         );
         one_by_agent_then_undo(&mut c, "category", json!({"net": w, "value": "analogue"}));
         let n = c.log().len();
-        for params in [json!({"conductor": w, "value": "nope"}), json!({"conductor": w, "value": "x".repeat(10_000)}), json!({"value": "dc24"})] {
+        for params in [json!({"wire": w, "value": "nope"}), json!({"wire": w, "value": "x".repeat(10_000)}), json!({"value": "dc24"})] {
             c.refused("execute", json!({"command": "category", "params": params}));
         }
         let m = c.refused(
@@ -355,7 +355,7 @@ fn category_writes_by_the_agent_then_refused_with_writes_off() {
     let mut c = Client::new(sess);
     let log = c.log();
     for (cmd, params) in [
-        ("category", json!({"conductor": w, "value": "signal"})),
+        ("category", json!({"wire": w, "value": "signal"})),
         ("wire", json!({"points": [[0, 90], [60, 90]], "category": "dc24"})),
         ("setstyle", json!({"catalogue": "wire", "id": "pe", "fields": {"line_weight": 0.5}})),
     ] {
@@ -379,10 +379,10 @@ fn category_merges() {
     let dir = TempDir::new("t050b-merge");
     let path = dir.file("cat.ecad");
     let mut c = create(&path);
-    let w = c.wire_pp(json!({"points": [[0, 20], [60, 20]], "potential": "24V"}))["conductor"].as_str().unwrap().to_string();
+    let w = c.wire_pp(json!({"points": [[0, 20], [60, 20]], "potential": "24V"}))["wire"].as_str().unwrap().to_string();
     c.ok("save", json!({}));
     c.exec("branch", json!({"name": "Option B"}));
-    c.exec("category", json!({"conductor": w, "value": "signal"}));
+    c.exec("category", json!({"wire": w, "value": "signal"}));
     c.exec("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "VT"}}));
     to_main(&mut c);
     c.exec("setstyle", json!({"catalogue": "wire", "id": "pe", "fields": {"line_weight": 0.5}}));

@@ -194,7 +194,7 @@ fn three_copies(h: &mut H) -> (Vec<RepresentationId>, Vec<DeviceId>) {
     let mut comps = Vec::new();
     for x in [100.0, 150.0, 200.0] {
         let v = run(h, "place", json!({"symbol": "float1", "at": [x, 100.0]}));
-        comps.push(DeviceId::from(u128::from_str_radix(v["component"].as_str().unwrap(), 16).unwrap()));
+        comps.push(DeviceId::from(u128::from_str_radix(v["device"].as_str().unwrap(), 16).unwrap()));
     }
     // From point 2 of the first copy to point 1 of the second (a wire runs between two points).
     run(h, "wire", json!({"points": [[100.0, 90.0], [100.0, 70.0], [150.0, 70.0], [150.0, 110.0]]}));
@@ -295,13 +295,13 @@ fn make_symbol_on_a_drawn_device_promotes_it_keeping_its_ids_and_wires() {
         hs.push(v["handles"][0].as_str().unwrap().to_string());
     }
     let v = run(&mut h, "convertcomponent", json!({"handles": hs}));
-    let c = DeviceId::from(u128::from_str_radix(v["component"].as_str().unwrap(), 16).unwrap());
+    let c = DeviceId::from(u128::from_str_radix(v["device"].as_str().unwrap(), 16).unwrap());
     for (at, label) in [([100, 100], "A1"), ([110, 110], "A2")] {
         run(&mut h, "addconnectionpoint", json!({"handle": hs[0], "at": at, "label": label}));
     }
     let w = crate::common::wire_pp(h.state_mut(), &[(100.0, 100.0), (100.0, 80.0)]);
     h.run_steps(2);
-    let mut t = ecad_engine::pointer::kind::Target::new(ObjectKind::Device, [100.0, 100.0], "component");
+    let mut t = ecad_engine::pointer::kind::Target::new(ObjectKind::Device, [100.0, 100.0], "device");
     t.component = Some(c);
     t.drawn = true;
     h.state_mut().make_symbol(Some(&t)).unwrap();
@@ -321,7 +321,7 @@ fn make_symbol_on_a_drawn_device_promotes_it_keeping_its_ids_and_wires() {
     let d = doc(&mut h);
     let (_, rep) = d.representations_of(Subject::Device(c)).next().expect("the same device");
     assert_eq!(rep.form, ecad_model::Form::Symbol);
-    let w = ecad_model::WireId::from(u128::from_str_radix(w["conductor"].as_str().unwrap(), 16).unwrap());
+    let w = ecad_model::WireId::from(u128::from_str_radix(w["wire"].as_str().unwrap(), 16).unwrap());
     assert!(d.connection_points_of(c).any(|(term, _)| d.ends_at(term).iter().any(|(x, _)| *x == w)), "the wire stays attached");
     let v = symbols::project::project_by_key(&d, "mine").unwrap();
     let slot = v.def.texts.first().expect("the tag slot");
@@ -381,9 +381,9 @@ fn make_symbol_on_a_wire_refuses_naming_it() {
     let mut hs = lines(&mut h);
     let w = crate::common::wire_pp(h.state_mut(), &[(400.0, 100.0), (450.0, 100.0)]);
     h.run_steps(2);
-    run(&mut h, "wirenumber", json!({"conductor": w["conductor"], "value": "24V-05"}));
+    run(&mut h, "wirenumber", json!({"wire": w["wire"], "value": "24V-05"}));
     let d = doc(&mut h);
-    let c = ecad_model::WireId::from(u128::from_str_radix(w["conductor"].as_str().unwrap(), 16).unwrap());
+    let c = ecad_model::WireId::from(u128::from_str_radix(w["wire"].as_str().unwrap(), 16).unwrap());
     let page = d.page_order()[0];
     let route = ecad_model::connectivity::derive::route_on_page(&d, c, page).unwrap().0;
     let handle = {

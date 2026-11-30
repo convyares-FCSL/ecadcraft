@@ -54,7 +54,7 @@ fn page(h: &mut H, number: &str) -> PageId {
 
 /// Place with proposals off (`keep`, brief 052d): these fixtures set every value themselves.
 fn place(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
-    id(&h.run("place", json!({"symbol": symbol, "at": [at.0, at.1], "location": "keep", "function": "keep"})).unwrap(), "component")
+    id(&h.run("place", json!({"symbol": symbol, "at": [at.0, at.1], "location": "keep", "function": "keep"})).unwrap(), "device")
 }
 
 fn code(d: &Document, c: DeviceId) -> Option<String> {
@@ -114,7 +114,7 @@ fn old_project(dir: &TempDir) -> (H, DeviceId, DeviceId, AidId, PageId, Document
     let p2 = page(&mut h, "105");
     h.run("place", json!({"symbol": "no", "at": [100, 150], "device": k.hex(), "location": "keep", "function": "keep"})).unwrap();
     let x: DeviceId =
-        id(&h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [200, 50]})).unwrap(), "component");
+        id(&h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [200, 50]})).unwrap(), "device");
     let bx: AidId = id(
         &h.run("locationbox", json!({"location": "+TMP", "page": p2.hex(), "corners": [[60, 110], [140, 190]], "proposal": "keep"})).unwrap(),
         "aid",
@@ -182,7 +182,7 @@ fn an_old_project_opens_unchanged_and_flags_its_old_codes() {
     assert_eq!(d.representations()[&heads[0]].role, ecad_model::Role::Part(ecad_model::PartRole::Head));
     // Setting a location through the list is the way out, and it is one transaction.
     let head = h.head();
-    h.run("setlocation", json!({"component": k.hex(), "value": "+CP1"})).unwrap();
+    h.run("setlocation", json!({"device": k.hex(), "value": "+CP1"})).unwrap();
     assert_eq!(h.head(), head + 1);
     assert_eq!(code(&h.doc(), k).as_deref(), Some("+CP1"));
     let _ = bx;
@@ -210,12 +210,12 @@ fn users(seed: u64) -> Users {
     let p2 = page(&mut h, "105");
     h.run("place", json!({"symbol": "no", "at": [100, 150], "device": k.hex(), "location": "keep", "function": "keep"})).unwrap();
     let x: DeviceId =
-        id(&h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [250, 50]})).unwrap(), "component");
+        id(&h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [250, 50]})).unwrap(), "device");
     let p3 = page(&mut h, "110");
     place(&mut h, "coil", (75.0, 180.0));
-    h.run("setlocation", json!({"component": k.hex(), "value": "+CP01"})).unwrap();
-    h.run("setlocation", json!({"component": x.hex(), "type": "plug", "value": "+CP01"})).unwrap();
-    h.run("setlocation", json!({"component": x.hex(), "value": "+CP2"})).unwrap();
+    h.run("setlocation", json!({"device": k.hex(), "value": "+CP01"})).unwrap();
+    h.run("setlocation", json!({"device": x.hex(), "type": "plug", "value": "+CP01"})).unwrap();
+    h.run("setlocation", json!({"device": x.hex(), "value": "+CP2"})).unwrap();
     let bx: AidId = id(
         &h.run("locationbox", json!({"location": "+CP01", "page": p1.hex(), "corners": [[300, 100], [380, 180]], "proposal": "keep"})).unwrap(),
         "aid",
@@ -295,7 +295,7 @@ fn the_use_index_follows_undo_redo_and_equals_a_reopen() {
     assert_eq!(designations::default_key(d.project(), Aspect::Location), Some(k1.clone()));
     // A new device on +CP1, then undo both steps (a SetProperty and a CreateDevice undone).
     let q = place(h, "coil", (150.0, 150.0));
-    h.run("setlocation", json!({"component": q.hex(), "value": "+CP1"})).unwrap();
+    h.run("setlocation", json!({"device": q.hex(), "value": "+CP1"})).unwrap();
     h.cmdline("u");
     h.cmdline("u");
     // Not the project default here: renaming that is its own test.
@@ -319,7 +319,7 @@ fn a_rename_redraws_its_users_pages_and_no_other() {
     // An unused page with a device of its own location.
     let other = page(h, "120");
     let q = place(h, "coil", (75.0, 180.0));
-    h.run("setlocation", json!({"component": q.hex(), "value": "+CP2"})).unwrap();
+    h.run("setlocation", json!({"device": q.hex(), "value": "+CP2"})).unwrap();
     let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
     h.activate(bom);
     // Not the project default: that would touch every page by design.
@@ -385,7 +385,7 @@ fn device_box_and_page_values_name_only_their_pages() {
     h.run("locationbox", json!({"location": "+X", "page": p120.hex(), "corners": [[300, 100], [380, 180]], "proposal": "keep"})).unwrap();
     h.activate(p120);
     let n = change_n(&mut h);
-    h.run("setlocation", json!({"component": k.hex(), "value": "+CP2"})).unwrap();
+    h.run("setlocation", json!({"device": k.hex(), "value": "+CP2"})).unwrap();
     assert_eq!(changed_pages(&mut h, n), BTreeSet::from([p105, p110]), "the device's pages only");
     let n = change_n(&mut h);
     h.run("locationbox", json!({"location": "+FIELD", "page": p110.hex(), "corners": [[60, 110], [140, 190]], "proposal": "keep"})).unwrap();
@@ -410,20 +410,20 @@ fn refusals_write_nothing_and_add_no_entry() {
     let mut h = H::new(0x52_7301);
     let k = place(&mut h, "coil", (75.0, 180.0));
     let strip = place(&mut h, "terminal_block", (150.0, 150.0));
-    h.run("setlocation", json!({"component": k.hex(), "value": "+CP1"})).unwrap();
-    h.run("setfunction", json!({"component": k.hex(), "value": "=F1"})).unwrap();
+    h.run("setlocation", json!({"device": k.hex(), "value": "+CP1"})).unwrap();
+    h.run("setfunction", json!({"device": k.hex(), "value": "=F1"})).unwrap();
     let long = format!("+{}", "A".repeat(ecad_electrical::devices::MAX_PROPERTY_CHARS + 1));
     let cases: Vec<(&str, Value)> = vec![
         ("setlocation", json!({"devices": [k.hex(), "fffffffffffffffffffffff"], "value": "+NEW1"})),
         ("setlocation", json!({"devices": [k.hex(), strip.hex()], "type": "terminal_block", "value": "+NEW2"})),
-        ("setlocation", json!({"component": k.hex(), "value": long})),
-        ("setlocation", json!({"component": k.hex(), "value": "+CP\u{7}9"})),
-        ("setlocation", json!({"component": k.hex(), "value": 12})),
-        ("setlocation", json!({"component": k.hex()})),
-        ("setlocation", json!({"component": k.hex(), "aspect": "colour", "value": "+X"})),
-        ("setlocation", json!({"component": k.hex(), "type": "head", "value": "+NEW3"})),
-        ("setlocation", json!({"component": k.hex(), "type": "bogus", "value": "+NEW4"})),
-        ("setfunction", json!({"component": k.hex(), "type": "terminal_block", "value": "=NEW5"})),
+        ("setlocation", json!({"device": k.hex(), "value": long})),
+        ("setlocation", json!({"device": k.hex(), "value": "+CP\u{7}9"})),
+        ("setlocation", json!({"device": k.hex(), "value": 12})),
+        ("setlocation", json!({"device": k.hex()})),
+        ("setlocation", json!({"device": k.hex(), "aspect": "colour", "value": "+X"})),
+        ("setlocation", json!({"device": k.hex(), "type": "head", "value": "+NEW3"})),
+        ("setlocation", json!({"device": k.hex(), "type": "bogus", "value": "+NEW4"})),
+        ("setfunction", json!({"device": k.hex(), "type": "terminal_block", "value": "=NEW5"})),
         ("designationadd", json!({"aspect": "location", "code": "+cp1"})),
         ("designationadd", json!({"aspect": "location", "code": long})),
         ("designationadd", json!({"aspect": "location", "code": ""})),
@@ -472,7 +472,7 @@ fn a_device_named_twice_is_set_once() {
 fn a_code_without_its_sign_names_the_entry_in_the_list_commands() {
     let mut h = H::new(0x52_7303);
     let k = place(&mut h, "coil", (75.0, 180.0));
-    h.run("setlocation", json!({"component": k.hex(), "value": "CP1"})).unwrap();
+    h.run("setlocation", json!({"device": k.hex(), "value": "CP1"})).unwrap();
     assert_eq!(code(&h.doc(), k).as_deref(), Some("+CP1"), "setlocation adds the sign");
     h.run("designationadd", json!({"aspect": "location", "code": "CP2"})).unwrap();
     assert!(designations::find(&h.doc(), Aspect::Location, "+CP2").is_some(), "designationadd adds the sign");

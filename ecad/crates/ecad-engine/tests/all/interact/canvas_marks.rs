@@ -104,8 +104,8 @@ fn marks_take_the_token_colours_and_sizes() {
 /// warning): every marker kind this page can show.
 fn colour_page(seed: u64, code: &str) -> (H, WireId) {
     let (mut h, ..) = small_project(seed);
-    let w: WireId = id(&h.wire_pp(&[(0.0, 60.0), (60.0, 60.0)]).unwrap(), "conductor");
-    h.run("setprop", json!({"conductor": w.hex(), "key": "colours", "value": code})).unwrap();
+    let w: WireId = id(&h.wire_pp(&[(0.0, 60.0), (60.0, 60.0)]).unwrap(), "wire");
+    h.run("setprop", json!({"wire": w.hex(), "key": "colours", "value": code})).unwrap();
     // An open end lying on the GNYE wire's middle, not joined: looks connected.
     h.run("wire", json!({"points": pts(&[(30.0, 90.0), (30.0, 60.0)]), "join": false})).unwrap();
     (h, w)
@@ -219,9 +219,9 @@ fn each_project_keeps_its_own_sheet() {
 fn an_unknown_code_draws_in_ink_and_raises_one_information_check() {
     // Design 072 §4.6: a wire's own colours are IEC 60757 colours; anything else is refused.
     let (mut h, w) = colour_page(0x40_0003, "BU");
-    let e = h.run("setprop", json!({"conductor": w.hex(), "key": "colours", "value": "PURPLISH"})).unwrap_err();
+    let e = h.run("setprop", json!({"wire": w.hex(), "key": "colours", "value": "PURPLISH"})).unwrap_err();
     assert!(e.contains("not a colour list"), "{e}");
-    h.run("setprop", json!({"conductor": w.hex(), "key": "colours", "value": null})).unwrap();
+    h.run("setprop", json!({"wire": w.hex(), "key": "colours", "value": null})).unwrap();
     // Design 072 §8: a wire type's colours are typed too, so an unknown one is refused there as
     // well, and no wire can hold an unknown colour.
     let e = h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "PURPLISH"}})).unwrap_err();
@@ -313,12 +313,12 @@ fn a_hostile_page_draws_a_bounded_number_of_dashes_and_says_so() {
     // 6 wires of 15 m: about 3 750 dashes each, so the page budget takes five.
     for k in 0..6 {
         let y = 1000.0 + 10.0 * f64::from(k);
-        wires.push(id(&h.wire_pp(&[(0.0, y), (15_000.0, y)]).unwrap(), "conductor"));
+        wires.push(id(&h.wire_pp(&[(0.0, y), (15_000.0, y)]).unwrap(), "wire"));
     }
     // One of 1e8 mm (100 km): 25 million dashes asked for, within the command's coordinate range.
-    wires.push(id(&h.wire_pp(&[(0.0, 2000.0), (1e8, 2000.0)]).unwrap(), "conductor"));
+    wires.push(id(&h.wire_pp(&[(0.0, 2000.0), (1e8, 2000.0)]).unwrap(), "wire"));
     for w in &wires {
-        h.run("setprop", json!({"conductor": w.hex(), "key": "colours", "value": "GNYE"})).unwrap();
+        h.run("setprop", json!({"wire": w.hex(), "key": "colours", "value": "GNYE"})).unwrap();
     }
     let doc = h.doc();
     let budget = ecad_electrical::cables::words::dash_budget(&doc, page, &ecad_electrical::styles::wire::WireDraws::new(&doc));
@@ -338,7 +338,7 @@ fn a_hostile_page_draws_a_bounded_number_of_dashes_and_says_so() {
     assert_eq!((full[0].page, full[0].which.as_str()), (Some(page), "2 wires"));
     assert_eq!(h.cfg(|p| p.checks().rows().filter(|r| r.kind == Kind::DashesLeftOut).count()), 1, "the live Checks has it");
     for w in &wires[5..] {
-        h.run("setprop", json!({"conductor": w.hex(), "key": "colours", "value": null})).unwrap();
+        h.run("setprop", json!({"wire": w.hex(), "key": "colours", "value": null})).unwrap();
     }
     let doc = h.doc();
     assert!(ecad_engine::checks::all(&doc, 0.01).iter().all(|c| c.kind != Kind::DashesLeftOut), "the row goes");

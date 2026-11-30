@@ -43,7 +43,7 @@ use ecad_electrical::symbols::builder::{Bridges, ContentFields, Points, Shapes, 
 
 // ---------------------------------------------------------------- make symbol
 
-/// A symbol from plain geometry (`handles`, default the selection), or a drawn component promoted (`component`),
+/// A symbol from plain geometry (`handles`, default the selection), or a drawn component promoted (`device`),
 /// keeping its IDs.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
@@ -53,7 +53,7 @@ pub struct MakeParams {
     pub handles: Option<Bounded<String, 0, { MAX_HANDLES }>>,
     /// A drawn component to promote instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub component: Option<DeviceId>,
+    pub device: Option<DeviceId>,
     /// The symbol's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -88,7 +88,7 @@ pub struct MakeParams {
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
 pub struct MadeDevice {
     /// The device.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// Its symbol.
     pub representation: ecad_model::RepresentationId,
     /// Its tag (only for a device placed).
@@ -119,7 +119,7 @@ impl Request for Makesymbol {
 impl Command for Makesymbol {
     fn run(p: MakeParams, s: &mut Session) -> Result<MakesymbolReply, CmdError> {
         // A promoted component's drawing is its own; the selection is not read.
-        let hs: Vec<Handle> = match (&p.component, p.handles) {
+        let hs: Vec<Handle> = match (&p.device, p.handles) {
             (Some(_), _) => Vec::new(),
             (None, None) => s.selection(),
             (None, Some(b)) => {
@@ -140,14 +140,14 @@ impl Command for Makesymbol {
         let content = fields.content()?;
         let replace = p.replace.unwrap_or(true);
         let at = p.at.map(|a| a.0);
-        let component = p.component;
+        let component = p.device;
         in_project(s, |p, pg, page| {
             if let Some(c) = component {
                 let style = plain_style(p);
                 let made = rules::plan_promote(p.ledger.document(), &mut p.ids, c, content, style)?;
                 p.apply_edit(pg, Makesymbol::ID, &made.plan.label, made.plan.ops)?;
                 let version = rules::result(p.ledger.document(), made.plan.id);
-                return Ok(MakesymbolReply { version, device: Some(MadeDevice { component: c, representation: made.representation, tag: None }) });
+                return Ok(MakesymbolReply { version, device: Some(MadeDevice { device: c, representation: made.representation, tag: None }) });
             }
             let map = &p.pages.get(&page).ok_or(CmdError::refused("page view not found"))?.map;
             let doc = p.ledger.document();
@@ -164,7 +164,7 @@ impl Command for Makesymbol {
             let made = rules::plan_make(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, &items, content, MakeAt { page, style, at, replace })?;
             p.apply_edit(pg, Makesymbol::ID, &made.plan.label, made.plan.ops)?;
             let version = rules::result(p.ledger.document(), made.plan.id);
-            let device = made.placed.map(|(component, representation, tag)| MadeDevice { component, representation, tag: Some(tag) });
+            let device = made.placed.map(|(component, representation, tag)| MadeDevice { device: component, representation, tag: Some(tag) });
             Ok(MakesymbolReply { version, device })
         })
     }
@@ -216,7 +216,7 @@ pub(crate) fn place_project_key(
         let joined = device.is_some();
         let proposed = crate::symbols::draw::finish_place(p, pg, plan.component, joined, &proposed);
         Ok(Some(ecad_electrical::devices::commands::place::PlacedProjectSymbol {
-            component: plan.component,
+            device: plan.component,
             representation: plan.representation,
             definition: id,
             tag: plan.tag,

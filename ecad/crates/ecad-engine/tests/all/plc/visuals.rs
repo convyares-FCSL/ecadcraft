@@ -105,14 +105,14 @@ fn n_the_io_sheet_is_a_ruled_table_per_card_with_its_heading_above() {
     assert!(t.iter().any(|x| x == "I9.9*"), "typed address marked");
     // A 60-channel card splits with `(continued)` on the next sheet; the DQ card follows it there
     // only if it fits (here it takes a third).
-    h.run("setprop", json!({"component": di.hex(), "key": "plc.channels", "value": "60"})).unwrap();
+    h.run("setprop", json!({"device": di.hex(), "key": "plc.channels", "value": "60"})).unwrap();
     assert_eq!(sheets_of(&mut h, page), 3);
 }
 
 #[test]
 fn n_the_io_sheet_count_is_the_drawn_count() {
     let F { mut h, di, .. } = fixture(5102);
-    h.run("setprop", json!({"component": di.hex(), "key": "plc.channels", "value": "60"})).unwrap();
+    h.run("setprop", json!({"device": di.hex(), "key": "plc.channels", "value": "60"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
     let n = sheets_of(&mut h, page);
     assert_eq!(n, 3, "60 rows split over two sheets; 4 and 16 after them");
@@ -215,7 +215,7 @@ fn l_make_its_page_draws_a_card_with_no_body_and_places_it() {
     placed(&mut h, "plccpu", 50.0, 400.0);
     // A card drawn only by a channel cell (no body), then its page draws the rest and the body.
     let v = h.run("place", json!({"symbol": "chdq", "at": [100.0, 100.0]})).unwrap();
-    let card: DeviceId = id(&v, "component");
+    let card: DeviceId = id(&v, "device");
     let r = h.run("plcpage", json!({"card": card.hex()})).unwrap();
     assert_eq!(r["body"], true);
     assert_eq!(r["channels"].as_array().map(Vec::len), Some(15));
@@ -240,7 +240,7 @@ fn r_make_its_page_refuses_in_words() {
         let e = h.run("plcpage", params.clone()).unwrap_err();
         assert!(e.contains(want), "{params}: {e}");
     }
-    h.run("devicedelete", json!({"component": ai.hex()})).unwrap();
+    h.run("devicedelete", json!({"device": ai.hex()})).unwrap();
     assert!(h.run("plcpage", json!({"card": ai.hex()})).is_err());
     assert_eq!(h.head(), head + 1, "only the delete was recorded");
 }
@@ -286,7 +286,7 @@ fn o_the_rack_sheet_without_racks_says_so() {
 fn r_a_rack_of_many_tiles_wraps_and_continues_on_sheets() {
     let mut h = H::new(5112);
     let cpu = placed(&mut h, "plccpu", 50.0, 400.0);
-    h.run("setprop", json!({"component": cpu.hex(), "key": "plc.slots", "value": "999"})).unwrap();
+    h.run("setprop", json!({"device": cpu.hex(), "key": "plc.slots", "value": "999"})).unwrap();
     let card = placed(&mut h, "plcdi", 100.0, 400.0);
     h.run("plcslot", json!({"card": card.hex(), "slot": 999})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "plcrack"})).unwrap(), "page");
@@ -399,16 +399,16 @@ fn h_i_text_styles_and_name_block_lines() {
     let ts = |k| ecad_drawing_style::text::text_style(&d, k).height;
     assert_eq!((ts(ecad_model::look::TextKind::ChannelText), ts(ecad_model::look::TextKind::Address)), (2.5, 2.0));
     let page = h.first_page();
-    h.run("setprop", json!({"component": di.hex(), "key": "maker", "value": "Maker A"})).unwrap();
-    h.run("setprop", json!({"component": di.hex(), "key": "part_number", "value": "DI-16"})).unwrap();
+    h.run("setprop", json!({"device": di.hex(), "key": "maker", "value": "Maker A"})).unwrap();
+    h.run("setprop", json!({"device": di.hex(), "key": "part_number", "value": "DI-16"})).unwrap();
     let (_, t) = frame(&mut h, page);
     for w in ["-A02", "-A01 slot 1", "Maker A", "DI-16"] {
         assert!(t.iter().any(|x| x == w), "{w}: {t:?}");
     }
-    h.run("setdefault", json!({"key": "plc.text.caption.show", "level": "object", "component": di.hex(), "value": "off"})).unwrap();
+    h.run("setdefault", json!({"key": "plc.text.caption.show", "level": "object", "device": di.hex(), "value": "off"})).unwrap();
     let (_, t) = frame(&mut h, page);
     assert!(!t.iter().any(|x| x == "-A01 slot 1"), "{t:?}");
-    h.run("setdefault", json!({"key": "plc.frame.show", "level": "object", "component": di.hex(), "value": "off"})).unwrap();
+    h.run("setdefault", json!({"key": "plc.frame.show", "level": "object", "device": di.hex(), "value": "off"})).unwrap();
     let (_, t) = frame(&mut h, page);
     assert!(!t.iter().any(|x| x == "-A02"), "no frame: {t:?}");
 }
@@ -421,7 +421,7 @@ fn review_1_a_body_with_no_frame_keeps_its_tag() {
     let mut h = H::new(5130);
     placed(&mut h, "plccpu", 50.0, 400.0);
     let v = h.run("place", json!({"symbol": "plcdi", "at": [150.0, 300.0], "rotation": 90.0})).unwrap();
-    let di: DeviceId = id(&v, "component");
+    let di: DeviceId = id(&v, "device");
     let page = h.first_page();
     let d = h.doc();
     assert!(ecad_electrical::plc::draw::runs_on_page(&d, page).iter().all(|r| r.card != di), "no run at 90°");

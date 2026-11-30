@@ -95,8 +95,8 @@ pub fn measure(path: Option<&Path>, counts: &[usize], scratch: &Path) -> Result<
         }
         // 8 wires a row, 45 mm apart, rows 50 mm apart: 40 spread over the drawing area.
         let (x, y) = ((40 + (k % 8) * 45) as f64, (40 + (k / 8) * 50) as f64);
-        let a = id_of(&run(&mut s, "place", &json!({"symbol": "coil", "at": [x, y]}))?, "component")?;
-        let b = id_of(&run(&mut s, "place", &json!({"symbol": "coil", "at": [x + 20.0, y]}))?, "component")?;
+        let a = id_of(&run(&mut s, "place", &json!({"symbol": "coil", "at": [x, y]}))?, "device")?;
+        let b = id_of(&run(&mut s, "place", &json!({"symbol": "coil", "at": [x + 20.0, y]}))?, "device")?;
         let (pa, pb) = (point(&project, &mut s, page, &a, "A1")?, point(&project, &mut s, page, &b, "A1")?);
         let fields = json!({"colours": "BU", "size": format!("{}.5", i + 1)});
         let (t, style) =
@@ -104,7 +104,7 @@ pub fn measure(path: Option<&Path>, counts: &[usize], scratch: &Path) -> Result<
         styles.push(t);
         let (t, w) = timed(&mut s, "wire", &json!({"points": [[pa.x, pa.y], [pb.x, pb.y]]}))?;
         wires.push(t);
-        let (t, set) = timed(&mut s, "category", &json!({"conductor": id_of(&w, "conductor")?, "value": id_of(&style, "id")?}))?;
+        let (t, set) = timed(&mut s, "category", &json!({"wire": id_of(&w, "wire")?, "value": id_of(&style, "id")?}))?;
         cats.push(t);
         if set.get("changed") != Some(&Value::Bool(true)) {
             return Err(format!("wire {i} did not take its type: {set}"));

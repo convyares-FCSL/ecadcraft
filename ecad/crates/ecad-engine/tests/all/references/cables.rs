@@ -49,8 +49,8 @@ struct R {
 
 fn tag(h: &mut H, key: &str, id: &str, value: &str) {
     // A wire has no tag (design 072 §4.2): it is named by its wire number.
-    if key == "conductor" {
-        h.run("wirenumber", json!({"conductor": id, "value": value})).unwrap();
+    if key == "wire" {
+        h.run("wirenumber", json!({"wire": id, "value": value})).unwrap();
     } else {
         h.run("setprop", json!({key: id, "key": "tag", "value": value})).unwrap();
     }
@@ -61,8 +61,8 @@ fn component(h: &mut H, page: PageId, outline: &str, at: [(f64, f64); 3], name: 
     h.cmdline(outline);
     let lines = h.lines_on(page);
     let r = h.run("convertcomponent", json!({"handles": lines.iter().map(|x| x.hex()).collect::<Vec<_>>()})).unwrap();
-    let c = r["component"].as_str().unwrap().to_string();
-    tag(h, "component", &c, name);
+    let c = r["device"].as_str().unwrap().to_string();
+    tag(h, "device", &c, name);
     at.map(|(x, y)| id(&h.run("addconnectionpoint", json!({"handle": lines[0].hex(), "at": [x, y]})).unwrap(), "connection_point"))
 }
 
@@ -121,7 +121,7 @@ fn connected() -> R {
     let doc = r.h.doc();
     let wires: Vec<WireId> = doc.cables()[&r.c1].cores.iter().filter_map(|c| c.wire()).collect();
     for (i, (w, y)) in wires.iter().zip(["0", "5", "10"]).enumerate() {
-        tag(&mut r.h, "conductor", &w.hex(), &format!("W{y}"));
+        tag(&mut r.h, "wire", &w.hex(), &format!("W{y}"));
         r.w[i] = *w;
     }
     r
@@ -518,8 +518,8 @@ fn refusals_say_why_and_change_nothing() {
     let third: PageId = id(&r.h.run("newpage", json!({"title": "Third"})).unwrap(), "page");
     r.h.activate(r.supply);
     // A cable with no wires on Third, and one with no reference: W-new on Supply.
-    let lone: WireId = id(&wire_pp(&mut r.h, json!([[0, 40], [60, 40]])).unwrap(), "conductor");
-    let c2: CableId = id(&r.h.run("cableadd", json!({"conductors": [lone.hex()], "tag": "C2"})).unwrap(), "cable");
+    let lone: WireId = id(&wire_pp(&mut r.h, json!([[0, 40], [60, 40]])).unwrap(), "wire");
+    let c2: CableId = id(&r.h.run("cableadd", json!({"wires": [lone.hex()], "tag": "C2"})).unwrap(), "cable");
     let cases: Vec<(PageId, &str, Value, &str)> = vec![
         (r.supply, "cablereference", json!({"cable": c1, "at": [70, 0]}), "Cable -C01 already has a reference on this page."),
         (third, "cablereference", json!({"cable": c1, "at": [0, 0]}), "Cable -C01 already has a reference on this page."),
@@ -1236,7 +1236,7 @@ fn the_cables_an_effect_names_cover_every_cable_whose_references_change() {
         (
             "a device tag rename",
             Box::new(|r, i| {
-                tag(&mut r.h, "component", &i.k1.hex(), "K9");
+                tag(&mut r.h, "device", &i.k1.hex(), "K9");
             }),
             false,
             true,
@@ -1244,7 +1244,7 @@ fn the_cables_an_effect_names_cover_every_cable_whose_references_change() {
         (
             "a terminal strip rename",
             Box::new(|r, i| {
-                tag(&mut r.h, "component", &i.strip.hex(), "X9");
+                tag(&mut r.h, "device", &i.strip.hex(), "X9");
             }),
             false,
             true,
@@ -1252,7 +1252,7 @@ fn the_cables_an_effect_names_cover_every_cable_whose_references_change() {
         (
             "a connector rename",
             Box::new(|r, i| {
-                tag(&mut r.h, "component", &i.connector.hex(), "X8");
+                tag(&mut r.h, "device", &i.connector.hex(), "X8");
             }),
             false,
             true,
@@ -1312,7 +1312,7 @@ fn the_cables_an_effect_names_cover_every_cable_whose_references_change() {
         let connector = id::<ecad_model::DeviceId>(
             &r.h.run("connector", json!({"halves": "both", "family": "plain", "pins": 2, "layout": "row", "at": [300, 100], "page": r.supply.hex()}))
                 .unwrap(),
-            "component",
+            "device",
         );
         let ids = Ids { k1, strip, connector };
         let (before, head) = (r.h.doc(), r.h.head());

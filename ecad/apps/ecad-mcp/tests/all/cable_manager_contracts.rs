@@ -122,7 +122,7 @@ fn the_cable_commands_describe_and_answer_as_their_types() {
     let assigned: CableslashReply =
         serde_json::from_value(c.exec("cableslash", json!({"from": [-5, 25], "to": [25, 25], "cable": made.cable.hex()}))).unwrap();
     assert!(
-        matches!(&assigned, CableslashReply::Assigned { conductors, lines, cores, .. } if conductors.len() + lines.len() == 3 && cores.len() == 3),
+        matches!(&assigned, CableslashReply::Assigned { wires: conductors, lines, cores, .. } if conductors.len() + lines.len() == 3 && cores.len() == 3),
         "{assigned:?}"
     );
     let all: CablecoreReply = serde_json::from_value(c.exec("cablecore", json!({"cable": made.cable.hex(), "cores": ["1", "2", "3"]}))).unwrap();
@@ -130,10 +130,10 @@ fn the_cable_commands_describe_and_answer_as_their_types() {
     let views: CableviewReply = serde_json::from_value(c.exec("cableview", json!({}))).unwrap();
     assert!(matches!(&views, CableviewReply::All { views } if views.contains_key(&made.cable)), "{views:?}");
     let new: CableslashReply = serde_json::from_value(c.exec("cableslash", json!({"from": [25, 10], "to": [35, 10]}))).unwrap();
-    let CableslashReply::New { cable, conductors, lines, .. } = new else { panic!("{new:?}") };
+    let CableslashReply::New { cable, wires: conductors, lines, .. } = new else { panic!("{new:?}") };
     assert_eq!(conductors.len() + lines.len(), 1, "one line crossed");
-    let wire = loose.conductor.expect("a wire");
-    let added: CableaddReply = serde_json::from_value(c.exec("cableadd", json!({"conductors": [wire.hex()], "cable": cable.hex()}))).unwrap();
+    let wire = loose.wire.expect("a wire");
+    let added: CableaddReply = serde_json::from_value(c.exec("cableadd", json!({"wires": [wire.hex()], "cable": cable.hex()}))).unwrap();
     assert_eq!(added.cable, cable);
     let spare: CablenewReply = serde_json::from_value(c.exec("cablenew", json!({}))).unwrap();
     let removed: CableremoveReply = serde_json::from_value(c.exec("cableremove", json!({"cable": spare.cable.hex()}))).unwrap();

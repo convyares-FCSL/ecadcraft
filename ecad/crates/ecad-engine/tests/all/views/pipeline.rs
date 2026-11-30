@@ -115,7 +115,7 @@ fn the_tree_feed_reaches_the_change_log() {
     h.run("renamepage", serde_json::json!({ "page": page, "title": "Pumps" })).unwrap();
     let v1 = h.p(|p| p.page_list_version());
     assert!(v1 > v0, "a rename moves the list version");
-    h.run("setprop", serde_json::json!({ "component": k1, "key": "note", "value": "x" })).unwrap();
+    h.run("setprop", serde_json::json!({ "device": k1, "key": "note", "value": "x" })).unwrap();
     assert_eq!(h.p(|p| p.page_list_version()), v1, "a device note leaves the list");
 }
 
@@ -188,7 +188,7 @@ fn the_devices_feed_reaches_the_change_log() {
     let k1 = b.device("K1");
     let mut h = crate::common::H::from_built(b);
     let n = h.p(|p| p.change_count());
-    h.run("setprop", serde_json::json!({ "component": k1, "key": "note", "value": "x" })).unwrap();
+    h.run("setprop", serde_json::json!({ "device": k1, "key": "note", "value": "x" })).unwrap();
     let t = h.p(|p| p.device_changes_since(n)).unwrap();
     assert!(t.devices.contains(&k1), "{t:?}");
     let n = h.p(|p| p.change_count());
@@ -263,7 +263,7 @@ fn the_props_feed_reaches_the_change_log() {
     let k1 = b.device("K1");
     let mut h = crate::common::H::from_built(b);
     let n = h.p(|p| p.change_count());
-    h.run("setprop", serde_json::json!({ "component": k1, "key": "note", "value": "x" })).unwrap();
+    h.run("setprop", serde_json::json!({ "device": k1, "key": "note", "value": "x" })).unwrap();
     let t = h.p(|p| p.props_changes_since(n)).unwrap();
     assert!(t.contains(&ObjectRef::Device(k1)), "{t:?}");
 }
@@ -281,15 +281,15 @@ fn the_connectors_view_follows_the_document() {
     let mut h = crate::common::H::new(6451);
     let row = |h: &mut crate::common::H, at: [i32; 2]| -> DeviceId {
         let v = h.run("connector", json!({"halves": "both", "family": "plain", "pins": 4, "layout": "row", "at": at})).unwrap();
-        crate::common::id(&v, "component")
+        crate::common::id(&v, "device")
     };
     let a = row(&mut h, [50, 50]);
     let b = row(&mut h, [50, 150]);
-    h.run("setprop", json!({"component": b.hex(), "key": "connector.side.socket", "value": "F"})).unwrap();
+    h.run("setprop", json!({"device": b.hex(), "key": "connector.side.socket", "value": "F"})).unwrap();
     let side = ecad_electrical::defaults::connectors::SIDE_SOCKET.key;
     h.run("setdefault", json!({"key": side, "value": "B"})).unwrap();
     h.run("setdefault", json!({"key": "connector.description", "value": "Plug"})).unwrap();
-    h.run("setprop", json!({"component": a.hex(), "key": "half.s.maker", "value": "ACME"})).unwrap();
+    h.run("setprop", json!({"device": a.hex(), "key": "half.s.maker", "value": "ACME"})).unwrap();
     h.run("wire", json!({"points": crate::common::pts(&[(300.0, 300.0), (350.0, 300.0)])})).unwrap();
     // Six undos take B away again (its deletion), two redos bring it and its side name back.
     for _ in 0..6 {
@@ -345,7 +345,7 @@ fn the_connectors_view_reaches_the_change_log() {
     use serde_json::json;
     let mut h = crate::common::H::new(6452);
     let v = h.run("connector", json!({"halves": "both", "family": "plain", "pins": 4, "layout": "row", "at": [50, 50]})).unwrap();
-    let a: DeviceId = crate::common::id(&v, "component");
+    let a: DeviceId = crate::common::id(&v, "device");
     let page = h.first_page();
     assert!(h.p(|p| p.connectors().len()) == 1);
     let n = h.p(|p| p.change_count());

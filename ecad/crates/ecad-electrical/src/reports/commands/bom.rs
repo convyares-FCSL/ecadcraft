@@ -53,14 +53,14 @@ pub(crate) struct PartlinePlan {
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct PartlineDevice {
     /// The device or strip.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// The lines written (their numbers).
     pub lines: Vec<u8>,
 }
 
 /// What `partline` answers: one device's row when it changed one, else the devices.
 ///
-/// The two shapes keep the keys agents have always read, so they are told apart by `component`, not by a
+/// The two shapes keep the keys agents have always read, so they are told apart by `device`, not by a
 /// tag: untagged, and `One` is tried first.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(untagged)]
@@ -68,7 +68,7 @@ pub enum PartlineReply {
     /// One device changed.
     One {
         /// The device or strip.
-        component: DeviceId,
+        device: DeviceId,
         /// The lines written.
         lines: Vec<u8>,
         /// Always true.
@@ -93,15 +93,15 @@ impl Reply for PartlineReply {}
 /// What `partline` answers for each device and the lines written (`rows`): with no `message` nothing
 /// changed; else one device's row, or the devices for several, with the message.
 pub(crate) fn partline_reply(rows: &[(DeviceId, Vec<u8>)], message: Option<&str>) -> PartlineReply {
-    let devices: Vec<PartlineDevice> = rows.iter().map(|(c, ns)| PartlineDevice { component: *c, lines: ns.clone() }).collect();
+    let devices: Vec<PartlineDevice> = rows.iter().map(|(c, ns)| PartlineDevice { device: *c, lines: ns.clone() }).collect();
     match (message, devices.as_slice()) {
         (None, _) => PartlineReply::Several { devices, changed: false, message: None },
-        (Some(m), [one]) => PartlineReply::One { component: one.component, lines: one.lines.clone(), changed: true, message: m.to_string() },
+        (Some(m), [one]) => PartlineReply::One { device: one.device, lines: one.lines.clone(), changed: true, message: m.to_string() },
         (Some(m), _) => PartlineReply::Several { devices, changed: true, message: Some(m.to_string()) },
     }
 }
 
-/// The devices a `partline` call names: `devices` when given, else `component`; each one a
+/// The devices a `partline` call names: `devices` when given, else `device`; each one a
 /// device or strip.
 ///
 /// # Errors
@@ -110,7 +110,7 @@ pub(crate) fn partline_targets(doc: &Document, component: Option<DeviceId>, devi
     let cs = match (devices, component) {
         (Some(cs), _) => cs,
         (None, Some(c)) => vec![c],
-        (None, None) => return Err(CmdError::input("`component` or `devices` (hex id) is required")),
+        (None, None) => return Err(CmdError::input("`device` or `devices` (hex id) is required")),
     };
     if cs.is_empty() {
         return Err(CmdError::input("`devices` is empty"));
@@ -126,7 +126,7 @@ pub(crate) fn partline_targets(doc: &Document, component: Option<DeviceId>, devi
     Ok(cs)
 }
 
-/// `partline {component | components, add | line + set | line + remove}`: the ops on every
+/// `partline {device | devices, add | line + set | line + remove}`: the ops on every
 /// device named, in one transaction.
 ///
 /// # Errors
@@ -513,7 +513,7 @@ pub enum AddParam {
 pub struct PartlineParams {
     /// The device or strip.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub component: Option<DeviceId>,
+    pub device: Option<DeviceId>,
     /// Several devices or strips.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub devices: Option<Bounded<DeviceId, 0, MAX_COMPONENTS>>,
@@ -668,7 +668,7 @@ impl Generic for Partline {
             None => PartlineChange::Edit { line: p.line, remove: p.remove == Some(true), set: p.set.map(LineParams::fields) },
         };
         let doc = cx.doc;
-        let cs = partline_targets(doc, p.component, p.devices.map(|c| c.0))?;
+        let cs = partline_targets(doc, p.device, p.devices.map(|c| c.0))?;
         let plan = plan_partline(doc, &cs, change)?;
         if plan.ops.is_empty() {
             return Ok(echoed(Outcome::answer(partline_reply(&plan.rows, None))));

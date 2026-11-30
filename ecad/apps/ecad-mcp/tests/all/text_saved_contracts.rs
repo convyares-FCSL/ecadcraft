@@ -43,7 +43,7 @@ fn text_writes_by_the_agent_then_refused_with_writes_off() {
     let (page, k1, rep, before) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let coil = c.exec("place", json!({"symbol": "coil", "at": [100, 200]}));
-        let k1 = hex(&coil, "component");
+        let k1 = hex(&coil, "device");
         let rep = rep_of(&mut c, &coil);
         let d = c.doc();
         let page = d.page_order()[0].hex();
@@ -54,7 +54,7 @@ fn text_writes_by_the_agent_then_refused_with_writes_off() {
             ("textstyle", json!({"kind": "wire_label", "height": 2})),
             ("showtext", json!({"kind": "tag", "show": "off"})),
             ("showtext", json!({"kind": "tag", "show": "on", "page": page})),
-            ("showtext", json!({"kind": "tag", "show": "off", "component": k1})),
+            ("showtext", json!({"kind": "tag", "show": "off", "device": k1})),
             ("showtext", json!({"kind": "tag", "show": "on", "representation": rep})),
             ("movetext", json!({"representation": rep, "kind": "tag", "to": [80, 215]})),
             ("movetext", json!({"representation": rep, "kind": "tag", "reset": true})),
@@ -76,8 +76,8 @@ fn text_writes_by_the_agent_then_refused_with_writes_off() {
         for (cmd, params) in [
             ("projectprops", json!({"props": {"text.font": "Y"}})),
             ("pageprops", json!({"page": page, "props": {"text.tag.show": "off"}})),
-            ("setprop", json!({"component": k1, "key": "text.tag.show", "value": "off"})),
-            ("setprop", json!({"component": k1, "key": format!("text.{rep}.tag.at"), "value": "1,1,LT"})),
+            ("setprop", json!({"device": k1, "key": "text.tag.show", "value": "off"})),
+            ("setprop", json!({"device": k1, "key": format!("text.{rep}.tag.at"), "value": "1,1,LT"})),
         ] {
             let n = c.log().len();
             let m = c.refused("execute", json!({"command": cmd, "params": params}));
@@ -97,7 +97,7 @@ fn text_writes_by_the_agent_then_refused_with_writes_off() {
         ("textstyle", json!({"kind": "wire_label", "height": 2.5})),
         ("showtext", json!({"kind": "tag", "show": "on"})),
         ("showtext", json!({"kind": "tag", "show": "off", "page": page})),
-        ("showtext", json!({"kind": "tag", "show": "on", "component": k1})),
+        ("showtext", json!({"kind": "tag", "show": "on", "device": k1})),
         ("showtext", json!({"kind": "tag", "show": "off", "representation": rep})),
         ("movetext", json!({"representation": rep, "kind": "tag", "to": [70, 215]})),
         ("movetext", json!({"representation": rep, "kind": "tag", "reset": true})),

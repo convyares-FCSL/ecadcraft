@@ -271,7 +271,7 @@ pub(crate) fn fixture_p(seed: u64) -> P {
     let cpu_page = h.first_page();
     h.run("renamepage", json!({"page": cpu_page.hex(), "title": "PLC CPU"})).unwrap();
     let r = h.run("place", json!({"symbol": "plccpu", "at": [100, 200]})).unwrap();
-    let rack: DeviceId = id(&r, "component");
+    let rack: DeviceId = id(&r, "device");
     let inputs: PageId = id(&h.run("newpage", json!({"title": "Inputs"})).unwrap(), "page");
     h.activate(inputs);
     drops(&mut h, &IN_XS);
@@ -307,7 +307,7 @@ pub(crate) fn with_cards(seed: u64) -> (P, BTreeMap<&'static str, DeviceId>) {
     let mut cards = BTreeMap::new();
     for (i, (sym, t, _)) in CARDS.iter().enumerate() {
         let v = place_card(&mut p.h, sym, 140.0 + 40.0 * i as f64, json!({}));
-        let c: DeviceId = id(&v, "component");
+        let c: DeviceId = id(&v, "device");
         assert_eq!(tag(&p.h.doc(), c), *t, "fixture P tags in order: {v}");
         cards.insert(*t, c);
     }

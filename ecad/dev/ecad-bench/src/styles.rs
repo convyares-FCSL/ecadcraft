@@ -98,7 +98,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredStyle
             style.push(exec(&mut s, "setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": h + 0.5}}))?);
             text.push(exec(&mut s, "textstyle", json!({"kind": "tag", "height": h}))?);
             if let Some(c) = device {
-                prop.push(exec(&mut s, "setprop", json!({"component": c.hex(), "key": "maker", "value": format!("M{i}")}))?);
+                prop.push(exec(&mut s, "setprop", json!({"device": c.hex(), "key": "maker", "value": format!("M{i}")}))?);
             }
         }
         out.style_tag_ms = median(&mut style);
@@ -127,7 +127,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredStyle
                     let v = if i % 2 == 0 { "signal" } else { "analogue" };
                     cat.push(exec(&mut s, "category", json!({"net": w.hex(), "value": v}))?);
                     let p = if i % 2 == 0 { "L1" } else { "L2" };
-                    pot.push(exec(&mut s, "potential", json!({"conductor": w.hex(), "value": p}))?);
+                    pot.push(exec(&mut s, "potential", json!({"wire": w.hex(), "value": p}))?);
                 }
                 out.category_net_ms = median(&mut cat);
                 out.potential_net_ms = median(&mut pot);

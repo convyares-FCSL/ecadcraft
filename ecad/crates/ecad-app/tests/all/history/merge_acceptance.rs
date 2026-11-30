@@ -74,7 +74,7 @@ fn opened(tag: &str) -> (H, PathBuf, ecad_model::DeviceId) {
 }
 
 fn setdesc(h: &mut H, k1: ecad_model::DeviceId, v: &str) {
-    ok(h, &format!(r#"setprop {{"component":"{}","key":"description","value":"{v}"}}"#, k1.hex()));
+    ok(h, &format!(r#"setprop {{"device":"{}","key":"description","value":"{v}"}}"#, k1.hex()));
 }
 
 #[test]
@@ -248,7 +248,7 @@ fn a_versions_details_name_the_devices_it_added() {
     ok(&mut h, r#"version {"name":"Before"}"#);
     h.state_mut().save().unwrap();
     let placed = run(&mut h, "place", json!({"symbol": "coil", "at": [60, 150]}));
-    let c = ecad_model::DeviceId::parse(placed["component"].as_str().unwrap()).unwrap();
+    let c = ecad_model::DeviceId::parse(placed["device"].as_str().unwrap()).unwrap();
     let tag = doc(&mut h).devices().get(&c).and_then(|x| x.tag_shown()).unwrap();
     ok(&mut h, r#"version {"name":"After"}"#);
     h.state_mut().save().unwrap();

@@ -107,7 +107,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredRatin
                 (false, true) => "20 A",
                 (false, false) => "4 A",
             };
-            d.push(exec(&mut s, "setprop", json!({"component": dev.hex(), "key": "rating", "value": value}))?);
+            d.push(exec(&mut s, "setprop", json!({"device": dev.hex(), "key": "rating", "value": value}))?);
             let (e, r) = project
                 .configure(&mut s, |p| {
                     let k = p.rating();

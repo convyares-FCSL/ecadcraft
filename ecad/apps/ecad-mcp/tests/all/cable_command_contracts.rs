@@ -184,9 +184,9 @@ fn fill(doc: &Document, v: &Value) -> Value {
 fn rows() -> Vec<(&'static str, Value, &'static str, usize)> {
     vec![
         ("renamepage", json!({"page": "<supply>", "title": "Supply"}), r#""changed":true"#, 1),
-        ("wire", json!({"points": [[0, 0], [60, 0]]}), "conductor", 1),
-        ("wire", json!({"points": [[0, 5], [60, 5]]}), "conductor", 1),
-        ("wire", json!({"points": [[0, 10], [60, 10]]}), "conductor", 1),
+        ("wire", json!({"points": [[0, 0], [60, 0]]}), "wire", 1),
+        ("wire", json!({"points": [[0, 5], [60, 5]]}), "wire", 1),
+        ("wire", json!({"points": [[0, 10], [60, 10]]}), "wire", 1),
         ("cableslash", json!({"from": [28, -3], "to": [32, 18], "tag": "C1"}), "cable", 1),
         // Brief 009: core labels, one or all; the same label again records nothing.
         ("cablecore", json!({"cable": "<c1>", "cores": ["L1", "L2", null]}), "", 1),
@@ -323,7 +323,7 @@ fn refusals_through_mcp_say_why_and_change_nothing() {
     let log = c.log();
     let rows: Vec<(&str, Value, &str)> = vec![
         ("cablecore", json!({"cable": "<c1>", "cores": ["a"]}), "`cores` must list one label (or null) per member"),
-        ("cablecore", json!({"conductor": "zz", "core": "a"}), "`conductor` must be a hex id"),
+        ("cablecore", json!({"wire": "zz", "core": "a"}), "`wire` must be a hex id"),
         ("cablefan", json!({"cable": "<c1>", "end": "A", "at": 1.5}), "`at` as a fraction must be from 0 to 1"),
         ("cablefan", json!({"cable": "<c1>", "at": [1e300, 0]}), "Point out of range."),
         ("cablereference", json!({"cable": "<c1>", "at": [70, 0]}), "Cable -C01 already has a reference on this page."),

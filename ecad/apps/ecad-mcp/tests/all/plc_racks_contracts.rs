@@ -70,7 +70,7 @@ fn writes_a(c: &mut Client) -> Ids {
     let n = c.log().len();
     let rack = c.exec("place", json!({"symbol": "plccpu", "at": [100, 200]}));
     assert_one_by_agent(c, n, "place plccpu");
-    let rack = hex(&rack, "component");
+    let rack = hex(&rack, "device");
     // Brief 051: the pack's 20 mm pitch.
     for x in [100, 120, 140, 160] {
         c.exec("wire", json!({"points": [[x, 450], [x, 350]]}));
@@ -79,9 +79,9 @@ fn writes_a(c: &mut Client) -> Ids {
     let di = c.exec("place", json!({"symbol": "plcdi", "at": [140, 200], "rack": rack, "slot": 2}));
     let ops = assert_one_by_agent(c, n, "place card body with rack and slot").ops;
     assert!(sets_key(&ops, "plc.rack") && sets_key(&ops, "plc.slot"), "{ops:?}");
-    let di = hex(&di, "component");
+    let di = hex(&di, "device");
     let n = c.log().len();
-    let ai = hex(&c.exec("place", json!({"symbol": "plcai", "at": [180, 200]})), "component");
+    let ai = hex(&c.exec("place", json!({"symbol": "plcai", "at": [180, 200]})), "device");
     assert_one_by_agent(c, n, "place card body, defaults");
     let n = c.log().len();
     let v = c.exec("plcslot", json!({"card": ai, "slot": 5}));
@@ -91,7 +91,7 @@ fn writes_a(c: &mut Client) -> Ids {
     c.exec("plcslot", json!({"card": ai, "slot": 2, "swap": true}));
     assert_one_by_agent(c, n, "plcslot swap");
     let n = c.log().len();
-    c.exec("setprop", json!({"component": di, "key": "plc.channels", "value": "8"}));
+    c.exec("setprop", json!({"device": di, "key": "plc.channels", "value": "8"}));
     assert_one_by_agent(c, n, "setprop plc.channels");
     let n = c.log().len();
     c.exec("setdefault", json!({"key": "plc.slots", "level": "project", "value": 16}));
@@ -132,7 +132,7 @@ fn writes_b(c: &mut Client, ids: &Ids) {
     }
     let n = c.log().len();
     // Design 072 §3: the station's own address style is its field.
-    c.exec("setprop", json!({"component": rack, "key": "plc.address.style", "value": "slot"}));
+    c.exec("setprop", json!({"device": rack, "key": "plc.address.style", "value": "slot"}));
     assert_one_by_agent(c, n, "setprop plc.address.style");
 }
 
@@ -161,7 +161,7 @@ fn plc_rack_writes_by_the_agent_then_refused_with_writes_off() {
         ("place", json!({"symbol": "plcdq", "at": [220, 200], "rack": ids.rack, "slot": 3})),
         ("plcslot", json!({"card": ids.di, "slot": 7})),
         ("plcslot", json!({"card": ids.ai, "rack": null})),
-        ("setprop", json!({"component": ids.di, "key": "plc.channels", "value": "16"})),
+        ("setprop", json!({"device": ids.di, "key": "plc.channels", "value": "16"})),
         ("setdefault", json!({"key": "plc.slots", "level": "project", "value": 8})),
     ] {
         let m = r.refused("execute", json!({"command": cmd, "params": p}));
@@ -193,7 +193,7 @@ fn plc_writes_by_the_agent_then_refused_with_writes_off() {
     for (cmd, p) in [
         ("place", json!({"symbol": "plcdq", "at": [220, 200], "rack": ids.rack, "slot": 3})),
         ("plcslot", json!({"card": ids.di, "slot": 7})),
-        ("setprop", json!({"component": ids.di, "key": "plc.channels", "value": "16"})),
+        ("setprop", json!({"device": ids.di, "key": "plc.channels", "value": "16"})),
         ("setdefault", json!({"key": "plc.slots", "level": "project", "value": 8})),
         ("place", json!({"symbol": "chdi", "at": [300, 300], "device": ids.di, "channel": 7})),
         ("plcchannels", json!({"card": ids.di, "rest": true})),
@@ -211,8 +211,8 @@ fn plc_writes_by_the_agent_then_refused_with_writes_off() {
 #[test]
 fn hostile_plc_params_are_refused_and_record_nothing() {
     let mut c = Client::new(EcadMcp::in_memory("mcp t045", 0x7045_0001, Options { write: true, agent: None }).unwrap());
-    let rack = hex(&c.exec("place", json!({"symbol": "plccpu", "at": [0, 0]})), "component");
-    let card = hex(&c.exec("place", json!({"symbol": "plcdi", "at": [40, 0]})), "component");
+    let rack = hex(&c.exec("place", json!({"symbol": "plccpu", "at": [0, 0]})), "device");
+    let card = hex(&c.exec("place", json!({"symbol": "plcdi", "at": [40, 0]})), "device");
     let n = c.log().len();
     for (cmd, p) in [
         ("plcslot", json!({"card": card, "slot": -1})),
@@ -224,7 +224,7 @@ fn hostile_plc_params_are_refused_and_record_nothing() {
         ("plcaddress", json!({"card": card, "start": 70000})),
         ("plcaddress", json!({"rack": rack, "style": "vendor"})),
         ("plcchannels", json!({"card": card, "from": [0, 0]})),
-        ("setprop", json!({"component": card, "key": "plc.slot", "value": "1000"})),
+        ("setprop", json!({"device": card, "key": "plc.slot", "value": "1000"})),
     ] {
         let r = c.call("execute", json!({"command": cmd, "params": p}));
         assert_eq!(r["isError"], json!(true), "{cmd} {p}: {r}");
@@ -240,11 +240,11 @@ fn merge_preview_names_racks_by_tag() {
     let dir = TempDir::new("t045 merge");
     let path = dir.file("merge plc.ecad");
     let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
-    let a01 = hex(&c.exec("place", json!({"symbol": "plccpu", "at": [0, 0]})), "component");
-    let a20 = hex(&c.exec("place", json!({"symbol": "plcim", "at": [200, 0], "tag": "-A20"})), "component");
-    let a30 = hex(&c.exec("place", json!({"symbol": "plcim", "at": [400, 0], "tag": "-A30"})), "component");
-    let card = hex(&c.exec("place", json!({"symbol": "plcdi", "at": [40, 0], "rack": a01, "slot": 1})), "component");
-    let other = hex(&c.exec("place", json!({"symbol": "plcdq", "at": [80, 0], "rack": a01, "slot": 2})), "component");
+    let a01 = hex(&c.exec("place", json!({"symbol": "plccpu", "at": [0, 0]})), "device");
+    let a20 = hex(&c.exec("place", json!({"symbol": "plcim", "at": [200, 0], "tag": "-A20"})), "device");
+    let a30 = hex(&c.exec("place", json!({"symbol": "plcim", "at": [400, 0], "tag": "-A30"})), "device");
+    let card = hex(&c.exec("place", json!({"symbol": "plcdi", "at": [40, 0], "rack": a01, "slot": 1})), "device");
+    let other = hex(&c.exec("place", json!({"symbol": "plcdq", "at": [80, 0], "rack": a01, "slot": 2})), "device");
     c.ok("save", json!({}));
     c.exec("branch", json!({"name": "Option R"}));
     c.exec("plcslot", json!({"card": card, "rack": a20, "slot": 1}));

@@ -97,7 +97,7 @@ impl ShowText {
         let mut params = ShowtextParams::new(kind, <ecad_model::look::Shown as Word>::parse(show));
         match (self.level, component) {
             (Level::Symbol, Some(_)) => params.representation = Some(rep),
-            (Level::Device, Some(c)) => params.component = Some(c),
+            (Level::Device, Some(c)) => params.device = Some(c),
             (Level::Page, _) | (Level::Symbol | Level::Device, None) => params.page = Some(page),
             (Level::Project, _) => {}
         }

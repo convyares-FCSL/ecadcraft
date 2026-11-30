@@ -431,7 +431,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let mut topo = Vec::new();
         for _ in 0..runs {
             let f = run(&mut s, "place", json!({"symbol": "fuse_terminal_block", "at": [X0 - 40.0, 150.0]}))?;
-            let f: DeviceId = hex(&f, "component")?;
+            let f: DeviceId = hex(&f, "device")?;
             let t = Instant::now();
             run(&mut s, "toposition", json!({"device": f.hex(), "strip": lv.hex()}))?;
             topo.push(ms(t));
@@ -444,8 +444,8 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             "terminalblocks",
             json!({"strip": lv.hex(), "type": "LNPE", "level": "N", "from": [X0 - 5.0, 60.0], "to": [X0 + PITCH * TERMINAL_BLOCKS as f64, 60.0]}),
         )?;
-        run(&mut s, "setprop", json!({"component": lv.hex(), "key": "jumper_bar.1", "value": "1-10"}))?;
-        run(&mut s, "setprop", json!({"component": lv.hex(), "key": "jumper_bar.2", "value": "1.2-10.2"}))?;
+        run(&mut s, "setprop", json!({"device": lv.hex(), "key": "jumper_bar.1", "value": "1-10"}))?;
+        run(&mut s, "setprop", json!({"device": lv.hex(), "key": "jumper_bar.2", "value": "1.2-10.2"}))?;
         let mut lt = Vec::new();
         for i in 0..runs {
             let t = Instant::now();
@@ -456,9 +456,9 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         out.lvltrenum_ms = median(&mut lt);
         // A far device: a lamp at the top end of the first wire, connected, in +FIELD; the strip
         // in +CP1. Its location then flips to +CP1 and back.
-        run(&mut s, "setprop", json!({"component": strip.hex(), "key": "location", "value": "+CP1"}))?;
+        run(&mut s, "setprop", json!({"device": strip.hex(), "key": "location", "value": "+CP1"}))?;
         let lamp = run(&mut s, "place", json!({"symbol": "lamp", "at": [X0, 210.0]}))?;
-        let lamp_c: DeviceId = hex(&lamp, "component")?;
+        let lamp_c: DeviceId = hex(&lamp, "device")?;
         let x2 = lamp["connection_points"].as_array().and_then(|a| a.iter().find(|t| t["key"] == "X2")).cloned().ok_or("no lamp X2")?;
         let x2: ecad_model::ConnectionPointId = hex(&x2, "connection_point")?;
         let top = project
@@ -472,12 +472,12 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             .map_err(|e| e.to_string())?
             .ok_or("no wire end at the lamp")?;
         run(&mut s, "connect", json!({"route": top.hex(), "end": "A", "connection_point": x2.hex()}))?;
-        run(&mut s, "setprop", json!({"component": lamp_c.hex(), "key": "location", "value": "+FIELD"}))?;
+        run(&mut s, "setprop", json!({"device": lamp_c.hex(), "key": "location", "value": "+FIELD"}))?;
         let mut relocate = Vec::new();
         for i in 0..runs {
             let to = if i % 2 == 0 { "+CP1" } else { "+FIELD" };
             let t = Instant::now();
-            run(&mut s, "setprop", json!({"component": lamp_c.hex(), "key": "location", "value": to}))?;
+            run(&mut s, "setprop", json!({"device": lamp_c.hex(), "key": "location", "value": to}))?;
             relocate.push(ms(t));
             out.work = out.work.max(work(&project, &mut s));
         }
@@ -538,7 +538,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             let mut v = Vec::new();
             for i in 0..runs {
                 let t = Instant::now();
-                run(&mut s, "wirenumber", json!({"conductor": w.hex(), "value": format!("SP-{i}")}))?;
+                run(&mut s, "wirenumber", json!({"wire": w.hex(), "value": format!("SP-{i}")}))?;
                 v.push(ms(t));
                 run(&mut s, "undo", json!({}))?;
             }
@@ -549,7 +549,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             for i in 0..runs {
                 let before = projections(&mut s);
                 let t = Instant::now();
-                run(&mut s, "wirenumber", json!({"conductor": w.hex(), "value": format!("SO-{i}")}))?;
+                run(&mut s, "wirenumber", json!({"wire": w.hex(), "value": format!("SO-{i}")}))?;
                 v.push(ms(t));
                 out.spageoff_projections = out.spageoff_projections.max(projections(&mut s).saturating_sub(before));
                 run(&mut s, "undo", json!({}))?;
@@ -579,7 +579,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             let mut v = Vec::new();
             for i in 0..runs {
                 let t = Instant::now();
-                run(&mut s, "wirenumber", json!({"conductor": w.hex(), "value": format!("SA-{i}")}))?;
+                run(&mut s, "wirenumber", json!({"wire": w.hex(), "value": format!("SA-{i}")}))?;
                 v.push(ms(t));
                 run(&mut s, "undo", json!({}))?;
             }

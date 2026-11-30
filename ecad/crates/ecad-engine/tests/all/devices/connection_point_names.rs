@@ -56,7 +56,7 @@ fn rect(h: &mut H, x0: f64) -> DeviceId {
             .map(|e| e.hex())
             .collect();
     let r = h.run("convertcomponent", json!({ "handles": hs })).unwrap();
-    common::id(&r, "component")
+    common::id(&r, "device")
 }
 
 fn labels(h: &mut H, c: DeviceId) -> Vec<String> {

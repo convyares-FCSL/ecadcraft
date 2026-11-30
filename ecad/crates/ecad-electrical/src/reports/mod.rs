@@ -1113,7 +1113,7 @@ pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, 
                 let words: Vec<&str> = items.iter().map(|a| a.key()).collect();
                 out.push(("Move to end".to_string(), "accessory", json!({"strip": c.hex(), "at": "end", "add": words, "clear": [key]})));
             }
-            out.push(("Remove".to_string(), "setprop", json!({"component": c.hex(), "key": key, "value": null})));
+            out.push(("Remove".to_string(), "setprop", json!({"device": c.hex(), "key": key, "value": null})));
             out
         }
         Fix::JumperBarAcrossPartition(c, n, i) => {
@@ -1127,7 +1127,7 @@ pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, 
             .jumper_bar_keys_off_strip(c)
             .into_iter()
             .take(1)
-            .map(|k| (format!("Remove {k}"), "setprop", json!({"component": c.hex(), "key": k, "value": null})))
+            .map(|k| (format!("Remove {k}"), "setprop", json!({"device": c.hex(), "key": k, "value": null})))
             .collect(),
         Fix::JumperBarOrphan(c, n) => vec![
             ("Drop missing positions".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "drop_missing": true})),
@@ -1148,7 +1148,7 @@ pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, 
             let mut out = Vec::new();
             if let Some(v) = after {
                 let v = if v.is_empty() { serde_json::Value::Null } else { json!(v) };
-                out.push(("Drop missing levels".to_string(), "setprop", json!({"component": c.hex(), "key": key, "value": v})));
+                out.push(("Drop missing levels".to_string(), "setprop", json!({"device": c.hex(), "key": key, "value": v})));
             }
             out.push(("Delete jumper bar".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})));
             out
@@ -1166,7 +1166,7 @@ pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, 
         Fix::DropMissingFor(c, n) => {
             let Some(e) = o.entry(Owner::Device(c), n) else { return Vec::new() };
             let kept = if e.subs.is_empty() { serde_json::Value::Null } else { json!(e.subs.join(", ")) };
-            vec![(format!("Remove {}", e.missing.join(", ")), "partline", json!({"component": c.hex(), "line": n, "set": {"for": kept}}))]
+            vec![(format!("Remove {}", e.missing.join(", ")), "partline", json!({"device": c.hex(), "line": n, "set": {"for": kept}}))]
         }
         Fix::FuseDevices => o
             .strips
@@ -1179,13 +1179,13 @@ pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, 
             .collect(),
         Fix::ConnectorNextPin(t) => vec![("Move to next free".to_string(), "pinlabel", json!({"connection_point": t.hex(), "to": "next"}))],
         Fix::SetPins(c, n) => {
-            vec![(format!("Set pins to {n}"), "setprop", json!({"component": c.hex(), "key": crate::connectors::PINS_KEY, "value": n.to_string()}))]
+            vec![(format!("Set pins to {n}"), "setprop", json!({"device": c.hex(), "key": crate::connectors::PINS_KEY, "value": n.to_string()}))]
         }
         Fix::IgnoreConnector(c, k) => {
             vec![(
                 "Ignore".to_string(),
                 "setprop",
-                json!({"component": c.hex(), "key": format!("{}{}", crate::connectors::IGNORE_PREFIX, k.name()), "value": "yes"}),
+                json!({"device": c.hex(), "key": format!("{}{}", crate::connectors::IGNORE_PREFIX, k.name()), "value": "yes"}),
             )]
         }
         _ => Vec::new(),

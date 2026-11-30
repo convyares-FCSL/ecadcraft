@@ -59,7 +59,7 @@ fn setlocation_on_a_box_names_it_as_a_box() {
     let b = boxed(&mut h);
     let head = h.head();
     for cmd in ["setlocation", "setfunction"] {
-        let e = h.run(cmd, json!({"component": b.hex(), "value": "+CP2"})).unwrap_err().to_string();
+        let e = h.run(cmd, json!({"device": b.hex(), "value": "+CP2"})).unwrap_err().to_string();
         assert!(e.contains(&format!("{} is a location box; edit it with setprop {{aids}}", b.hex())), "{cmd}: {e}");
     }
     assert_eq!(h.head(), head, "nothing written");

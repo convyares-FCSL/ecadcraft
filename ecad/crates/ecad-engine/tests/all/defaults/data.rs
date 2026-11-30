@@ -427,7 +427,7 @@ fn drawn_heights(h: &mut H, page: ecad_model::PageId, value: &str) -> Vec<f64> {
 fn contact_cross_references_follow_the_reference_style() {
     let mut h = H::new(0x66_d1);
     let coil = h.run("place", json!({"symbol": "coil", "at": [75, 180]})).unwrap();
-    let k1 = crate::common::hex(&coil, "component");
+    let k1 = crate::common::hex(&coil, "device");
     let p2: ecad_model::PageId = crate::common::id(&h.run("newpage", json!({"title": "Contacts"})).unwrap(), "page");
     h.run("place", json!({"symbol": "no", "at": [100, 150], "device": k1})).unwrap();
     let heights = |h: &mut H| -> Vec<f64> {
