@@ -330,7 +330,7 @@ mod tests {
     }
 
     #[test]
-    fn old_031_properties_are_ignored() {
+    fn old_text_style_project_keys_are_ignored() {
         // The old project keys are not read.
         let mut doc = Document::default();
         doc.edit_parts(|parts| {

@@ -131,6 +131,17 @@ It also refuses a brief in `ecad/docs/briefs/` whose `Status:` line says it is f
 finished or merged): a finished brief belongs in `ecad/docs/archive/briefs/`, with its banner and its row in
 the archive index.
 
+## Tests filed and named by what they check
+
+`test_paths.rs`. It keeps a test where its feature's code is and its name a sentence about the product. Over every
+workspace member's `tests/` and the `#[test]` functions in its `src/` and `tests/`, it refuses an integration test
+outside `tests/all/`, a test file or folder named for where it came from instead of its feature, an acceptance
+file beside the plain file of the same feature (merge it into that file), and a test named for where it came
+from: a step id (`ac3_`, `t12_`), a round of checks, a case letter (`b_`, `f_g_`), or a work-order number inside
+the name. Counts are domain and pass: `fence_across_300_wires`, `n_parallel_wires…`, a three-digit number that
+does not start with 0. `NOT_YET_RENAMED` lists the crates whose tests are still to be renamed, each with its
+reason; a listed crate whose tests pass the guard fails until it leaves the list.
+
 ## Engine rule functions
 
 `engine_guards.rs`. It keeps `ecad-engine` an adapter, so rules do not creep back into it. It counts the engine's
