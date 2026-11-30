@@ -32,6 +32,7 @@ pub mod undo_session;
 #[allow(unreachable_pub)]
 mod control_server;
 
+use cadcraft_ui_egui::i18n;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError};
 use std::time::{Duration, Instant};
@@ -78,12 +79,12 @@ pub(crate) const RESETTING: &str =
 pub(crate) const RESETTING_LOG: &str =
     "Agent access: the project was busy, so you are not yet the author again; ECAD keeps trying, and agent calls wait.";
 
-/// Said to a write by a session that is not the writer.
+/// Said to a write by a session that is not the writer. Agent wire text: English, never translated.
 pub fn not_writer(writer: &str) -> String {
     format!("another agent ({writer}) is changing this project; this session can read")
 }
 
-/// Said after a write was held for [`AGENT_HOLD`].
+/// Said after a write was held for [`AGENT_HOLD`]. Agent wire text: English, never translated.
 pub fn held_refusal(said: &str) -> String {
     format!("Refused: {said}; nothing was changed. Try again when they finish.")
 }
@@ -287,10 +288,10 @@ impl Agent {
     /// The status text.
     pub fn status_text(&self) -> String {
         match self.listen() {
-            Listen::Off => "Off".into(),
-            Listen::InUse(p) => format!("● Port {p} is in use by another program; agent access is off in this window"),
-            Listen::Listening(p) if self.this_run => format!("● Listening on 127.0.0.1:{p} (this run only, --control)"),
-            Listen::Listening(p) => format!("● Listening on 127.0.0.1:{p}"),
+            Listen::Off => i18n::t("Off").into(),
+            Listen::InUse(p) => i18n::format("● Port {p} is in use by another program; agent access is off in this window", &[("p", p.to_string())]),
+            Listen::Listening(p) if self.this_run => i18n::format("● Listening on 127.0.0.1:{p} (this run only, --control)", &[("p", p.to_string())]),
+            Listen::Listening(p) => i18n::format("● Listening on 127.0.0.1:{p}", &[("p", p.to_string())]),
         }
     }
 
@@ -432,7 +433,7 @@ impl Agent {
     /// something, [`Agent::take_writer`]).
     fn write_gate(&mut self, session: &str, take: bool) -> (bool, Option<String>) {
         if self.pref.mode != Mode::Write {
-            return (false, Some(READ_ONLY.into()));
+            return (false, Some(i18n::t(READ_ONLY).into()));
         }
         let Some(s) = self.sessions.get(session) else { return (false, None) };
         if !s.write {
@@ -448,7 +449,7 @@ impl Agent {
             None => {}
         }
         if self.paused {
-            return (false, Some(PAUSED.into()));
+            return (false, Some(i18n::t(PAUSED).into()));
         }
         (true, None)
     }
@@ -611,7 +612,9 @@ impl App {
         if gate::restore_user_retrying(&mut self.cad.session, &p) {
             self.agent.author_pending = false;
             if !pending {
-                self.cad.session.echo("Agent access: the author was found set to the agent between frames and was reset to you.".to_string());
+                self.cad
+                    .session
+                    .echo(i18n::t("Agent access: the author was found set to the agent between frames and was reset to you.").to_string());
             }
         } else {
             self.agent_reset_pending();
@@ -622,7 +625,7 @@ impl App {
     /// top of every frame (never turn access off for the run).
     fn agent_reset_pending(&mut self) {
         if !self.agent.author_pending {
-            self.cad.session.echo(RESETTING_LOG.to_string());
+            self.cad.session.echo(i18n::t(RESETTING_LOG).to_string());
         }
         self.agent.author_pending = true;
     }
@@ -637,13 +640,13 @@ impl App {
         if want.port != self.agent.pref.port {
             self.agent.port_text = want.port.to_string();
             if let Err(e) = self.agent.set_port_text() {
-                self.cad.session.echo(format!("Agent access: the port could not be saved: {e}"));
+                self.cad.session.echo(i18n::format("Agent access: the port could not be saved: {e}", &[("e", e.to_string())]));
             }
         }
         if want.mode != self.agent.pref.mode
             && let Err(e) = self.agent.set_mode(want.mode)
         {
-            self.cad.session.echo(format!("Agent access: {e}"));
+            self.cad.session.echo(i18n::format("Agent access: {e}", &[("e", e.to_string())]));
         }
     }
 
@@ -661,7 +664,8 @@ impl App {
         });
     }
 
-    /// The person is busy, and in what words, or `None`.
+    /// The person is busy, and in what words, or `None`. Agent wire text: English, never translated (the
+    /// banner shows it in brackets).
     pub fn agent_busy(&self, ctx: &egui::Context) -> Option<String> {
         let s = &self.cad.session;
         if let Some(r) = s.running.as_ref().or(s.suspended.as_ref()) {
@@ -685,7 +689,8 @@ impl App {
         None
     }
 
-    /// The title of an app dialog that is open, if any.
+    /// The title of an app dialog that is open, if any, for [`App::agent_busy`]. Agent wire text: English,
+    /// never translated.
     fn open_dialog_title(&self) -> Option<&'static str> {
         if let Some(d) = &self.files.dialog {
             return Some(match d.kind {
@@ -972,13 +977,20 @@ impl App {
     /// One command-history line per agent call.
     fn agent_echo(&mut self, name: &str, what: &str, last: Option<&Value>, refused: Option<&str>) {
         let line = match (last, refused) {
-            (_, Some(e)) => format!("Agent {name}: {what} refused: {}", e.lines().next().unwrap_or("")),
-            (Some(t), None) => format!(
-                "Agent {name}: {what}  #{} \"{}\"",
-                t.get("seq").and_then(Value::as_u64).unwrap_or(0),
-                t.get("label").and_then(Value::as_str).unwrap_or("")
+            (_, Some(e)) => i18n::format(
+                "Agent {name}: {what} refused: {e}",
+                &[("name", name.to_string()), ("what", what.to_string()), ("e", (e.lines().next().unwrap_or("")).to_string())],
             ),
-            (None, None) => format!("Agent {name}: {what}"),
+            (Some(t), None) => i18n::format(
+                "Agent {name}: {what}  #{seq} \"{label}\"",
+                &[
+                    ("name", name.to_string()),
+                    ("what", what.to_string()),
+                    ("seq", (t.get("seq").and_then(Value::as_u64).unwrap_or(0)).to_string()),
+                    ("label", (t.get("label").and_then(Value::as_str).unwrap_or("")).to_string()),
+                ],
+            ),
+            (None, None) => i18n::format("Agent {name}: {what}", &[("name", name.to_string()), ("what", what.to_string())]),
         };
         self.cad.session.echo(line);
     }
@@ -1111,14 +1123,14 @@ impl App {
     /// The ECAD Dev row's mode choice.
     pub fn agent_set_mode(&mut self, mode: Mode) {
         if let Err(e) = self.agent.set_mode(mode) {
-            self.cad.session.echo(format!("Agent access: {e}"));
+            self.cad.session.echo(i18n::format("Agent access: {e}", &[("e", e.to_string())]));
         }
     }
 
     /// The ECAD Dev row's port field was applied.
     pub fn agent_apply_port(&mut self) {
         if let Err(e) = self.agent.set_port_text() {
-            self.cad.session.echo(format!("Agent access: the port could not be saved: {e}"));
+            self.cad.session.echo(i18n::format("Agent access: the port could not be saved: {e}", &[("e", e.to_string())]));
         }
     }
 }

@@ -16,6 +16,7 @@
 //! handful of properties). A field being edited keeps its text until it is committed or the card's
 //! own value changes under it.
 
+use cadcraft_ui_egui::i18n;
 use std::collections::BTreeMap;
 
 use ecad_electrical::commands::input::{Said, TextOrNumber};
@@ -133,7 +134,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
                     let hint: ecad_electrical::locations::Hint = ecad_electrical::locations::stored_hint(doc, a, &symbols, &l, &mut boxes);
                     (code, hint.words())
                 }
-                None if l.missing() => ("?".to_string(), "not in the list"),
+                None if l.missing() => ("?".to_string(), i18n::t("not in the list")),
                 None => (String::new(), ""),
             }
         };
@@ -156,7 +157,7 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
         let used: Vec<u32> = card.chans.iter().filter(|(_, x)| x.used || x.mark().is_some()).map(|(i, _)| *i).collect();
         let drawn = used.iter().filter(|i| card.chans.get(i).is_some_and(|x| !x.cells.is_empty())).count();
         let start = plc.automatic(doc, c, 0, ecad_electrical::plc::address::shows_output(card.ty)).unwrap_or_default();
-        let slot_words = card.slot.map(|s| format!(", slot {s}")).unwrap_or_default();
+        let slot_words = card.slot.map(|s| i18n::format(", slot {s}", &[("s", s.to_string())])).unwrap_or_default();
         let kind = overview::kind_words(doc, card);
         let ty_name = overview::type_name(card.ty);
         let parts = part_rows(ecad_electrical::reports::bom::part_set(doc, c), own("maker"), own("part_number"), format!("{ty_name}, {kind}"));
@@ -164,7 +165,15 @@ pub fn info(t: &mut App, i: usize) -> Option<Info> {
             card: Some(c),
             tag: card.tag.clone(),
             ty: Some(card.ty),
-            subtitle: format!("{ty_name}, {kind} \u{b7} {rack_title}{slot_words}"),
+            subtitle: i18n::format(
+                "{ty_name}, {kind} \u{b7} {rack_title}{slot_words}",
+                &[
+                    ("ty_name", ty_name.to_string()),
+                    ("kind", kind.to_string()),
+                    ("rack_title", rack_title.to_string()),
+                    ("slot_words", slot_words.to_string()),
+                ],
+            ),
             description: overview::description(doc, card).unwrap_or_default(),
             function,
             location,
@@ -203,7 +212,7 @@ pub fn part_rows(
         part_number,
         description: Some(what),
         article_number: None,
-        note: Some(MAIN_PART.into()),
+        note: Some(i18n::t(MAIN_PART).into()),
     };
     std::iter::once(main)
         .chain(set.into_iter().filter(|r| r.n != 0))
@@ -221,7 +230,7 @@ pub fn field_line(c: DeviceId, key: &str, value: &str) -> Option<String> {
         format!("setprop {}", json!({"component": c.hex(), "key": k, "value": if v.is_empty() { serde_json::Value::Null } else { json!(v) }}))
     };
     Some(match key {
-        "tag" => format!("setprop {}", json!({"component": c.hex(), "key": "tag", "value": v, "conflict": "swap"})),
+        "tag" => i18n::format("setprop {c}", &[("c", (json!({"component": c.hex(), "key": "tag", "value": v, "conflict": "swap"})).to_string())]),
         "description" | "function" | "location" | "maker" | "part_number" => setprop(key),
         "slot" => line::<Plcslot>(&PlcslotParams { card: c.hex(), rack: None, slot: Some(TextOrNumber::Text(v.to_string())), swap: None }).ok()?,
         "start" => {
@@ -321,11 +330,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
             ui.label(w::rich(ui, &info.tag, ecad_widgets::tokens::ui_type::OBJECT, w::text()));
             ui.label(w::rich(ui, &info.subtitle, ecad_widgets::tokens::ui_type::SMALL, w::text_2()));
             // Identity (with the editable type, ID, rack and slot).
-            w::section(ui, &mut folded, full, "plc.identity", "Identity", "", false, |ui| {
+            w::section(ui, &mut folded, full, "plc.identity", i18n::t("Identity"), "", false, |ui| {
                 let types: Vec<&str> = IO_TYPES.iter().map(|t| t.code()).collect();
                 let at = info.ty.and_then(|ty| IO_TYPES.iter().position(|t| *t == ty));
                 let shown = st.pending_type.and_then(|p| IO_TYPES.iter().position(|t| *t == p)).or(at);
-                w::row(ui, "Type", |ui| {
+                w::row(ui, i18n::t("Type"), |ui| {
                     if at.is_some() {
                         let why = if writable { "" } else { crate::plc::list::WRITES_OFF };
                         if let Some(k) = w::segmented(ui, &types, shown, writable, &format!("{PANEL}.type"), why)
@@ -340,17 +349,20 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                 });
                 // The confirm step: what the change does to the signals.
                 if let (Some(to), Some(from)) = (st.pending_type, info.ty) {
-                    let words = format!(
-                        "Change {} to {}? {}",
-                        info.tag,
-                        ecad_electrical::plc::rack::with_article(to),
-                        ecad_electrical::plc::rack::change_words(from, to)
+                    let words = i18n::format(
+                        "Change {tag} to {to}? {to2}",
+                        &[
+                            ("tag", info.tag.to_string()),
+                            ("to", (ecad_electrical::plc::rack::with_article(to)).to_string()),
+                            ("to2", (ecad_electrical::plc::rack::change_words(from, to)).to_string()),
+                        ],
                     );
                     ui.add(egui::Label::new(w::rich(ui, words, ecad_widgets::tokens::ui_type::SMALL, w::text_2())).wrap());
                     let (yes, no) = ui
                         .horizontal(|ui| {
-                            let yes = ui.push_id(format!("{PANEL}.type.confirm"), |ui| w::button(ui, "Change type", true, None)).inner.clicked();
-                            (yes, w::button(ui, "Cancel", false, None).clicked())
+                            let yes =
+                                ui.push_id(format!("{PANEL}.type.confirm"), |ui| w::button(ui, i18n::t("Change type"), true, None)).inner.clicked();
+                            (yes, w::button(ui, i18n::t("Cancel"), false, None).clicked())
                         })
                         .inner;
                     if yes && let Ok(l) = line::<Plccardtype>(&PlccardtypeParams { card: c.hex(), ty: Said(IoType(to)) }) {
@@ -364,10 +376,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                     ui.label(w::rich(ui, m, ecad_widgets::tokens::ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
                 }
                 field(ui, &mut st, &mut lines, c, writable, "tag", "ID", "-A03", "");
-                field(ui, &mut st, &mut lines, c, writable, "description", "Description", "What the card is for", "");
-                w::row(ui, "Rack", |ui| {
-                    let options: Vec<&str> = info.racks.iter().map(String::as_str).chain([NO_RACK]).collect();
-                    let current = info.rack.as_deref().unwrap_or(NO_RACK);
+                field(ui, &mut st, &mut lines, c, writable, "description", i18n::t("Description"), i18n::t("What the card is for"), "");
+                w::row(ui, i18n::t("Rack"), |ui| {
+                    let options: Vec<&str> = info.racks.iter().map(String::as_str).chain([i18n::t(NO_RACK)]).collect();
+                    let current = info.rack.as_deref().unwrap_or(i18n::t(NO_RACK));
                     let at = options.iter().position(|o| *o == current).unwrap_or(options.len().saturating_sub(1));
                     let mut picked = at;
                     let r = ui.add_enabled_ui(writable, |ui| Select::new(&mut picked, &options, &format!("{PANEL}.rack")).show(ui)).inner;
@@ -381,33 +393,41 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                         }
                     }
                 });
-                field(ui, &mut st, &mut lines, c, writable, "slot", "Slot", "", "");
-                field(ui, &mut st, &mut lines, c, writable, "function", "Function", "", info.function.1);
-                field(ui, &mut st, &mut lines, c, writable, "location", "Location", "", info.location.1);
+                field(ui, &mut st, &mut lines, c, writable, "slot", i18n::t("Slot"), "", "");
+                field(ui, &mut st, &mut lines, c, writable, "function", i18n::t("Function"), "", info.function.1);
+                field(ui, &mut st, &mut lines, c, writable, "location", i18n::t("Location"), "", info.location.1);
             });
             // Addresses.
-            w::section(ui, &mut folded, full, "plc.addresses", "Addresses", "", false, |ui| {
-                field(ui, &mut st, &mut lines, c, writable, "start", "Start", "", if info.pinned { "pinned" } else { "automatic" });
+            w::section(ui, &mut folded, full, "plc.addresses", i18n::t("Addresses"), "", false, |ui| {
+                field(ui, &mut st, &mut lines, c, writable, "start", i18n::t("Start"), "", if info.pinned { "pinned" } else { "automatic" });
                 // The rule is the project's (Settings ▸ PLC), read here.
-                w::row(ui, "Rule", |ui| {
-                    read_text(ui, "Follow slot order", Decor { hint: &info.rule, ..Decor::default() }, &format!("{PANEL}.rule"));
+                w::row(ui, i18n::t("Rule"), |ui| {
+                    read_text(ui, i18n::t("Follow slot order"), Decor { hint: &info.rule, ..Decor::default() }, &format!("{PANEL}.rule"));
                 });
             });
             // Detailed page.
-            let summary = info.page.as_ref().map(|(_, n, _)| format!("page {n}")).unwrap_or_default();
-            w::section(ui, &mut folded, full, "plc.page", "Detailed page", &summary, false, |ui| {
+            let summary = info.page.as_ref().map(|(_, n, _)| i18n::format("page {n}", &[("n", n.to_string())])).unwrap_or_default();
+            w::section(ui, &mut folded, full, "plc.page", i18n::t("Detailed page"), &summary, false, |ui| {
                 match &info.page {
                     Some((pg, n, title)) => {
                         let (d, u) = info.drawn;
                         // A page with no title of its own shows its number once.
                         let head = if title.trim().is_empty() || title.trim() == n.as_str() { n.clone() } else { format!("{n} \u{b7} {title}") };
-                        ui.label(w::rich(ui, format!("{head} \u{b7} {d} of {u} channels drawn"), ecad_widgets::tokens::ui_type::BODY, w::text()));
+                        ui.label(w::rich(
+                            ui,
+                            i18n::format(
+                                "{head} \u{b7} {d} of {u} channels drawn",
+                                &[("head", head.to_string()), ("d", d.to_string()), ("u", u.to_string())],
+                            ),
+                            ecad_widgets::tokens::ui_type::BODY,
+                            w::text(),
+                        ));
                         ui.horizontal(|ui| {
-                            if w::button(ui, &format!("\u{2192} Go to page {n}"), false, None).clicked() {
+                            if w::button(ui, &i18n::format("\u{2192} Go to page {n}", &[("n", n.to_string())]), false, None).clicked() {
                                 go = Some(*pg);
                             }
                             if u > d {
-                                let words = if u - d == 1 { "Draw the missing channel" } else { "Draw the missing channels" };
+                                let words = if u - d == 1 { i18n::t("Draw the missing channel") } else { i18n::t("Draw the missing channels") };
                                 if w::button(ui, words, false, (!writable).then_some(crate::plc::list::WRITES_OFF)).clicked() {
                                     let p = PlcchannelsParams { card: Some(c.hex()), rest: Some(true), ..PlcchannelsParams::default() };
                                     if let Ok(l) = line::<Plcchannels>(&p) {
@@ -418,36 +438,39 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                         });
                     }
                     None => {
-                        ui.label(w::rich(ui, "Not drawn yet.", ecad_widgets::tokens::ui_type::BODY, w::text_2()));
-                        if w::button(ui, "Make its page", false, (!writable).then_some(crate::plc::list::WRITES_OFF)).clicked()
+                        ui.label(w::rich(ui, i18n::t("Not drawn yet."), ecad_widgets::tokens::ui_type::BODY, w::text_2()));
+                        if w::button(ui, i18n::t("Make its page"), false, (!writable).then_some(crate::plc::list::WRITES_OFF)).clicked()
                             && let Ok(l) = line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None })
                         {
                             lines.push(("page", l));
                         }
                     }
                 }
-                ui.add(egui::Label::new(w::rich(ui, PAGE_NOTE, ecad_widgets::tokens::ui_type::SMALL, w::text_3())).wrap());
+                ui.add(egui::Label::new(w::rich(ui, i18n::t(PAGE_NOTE), ecad_widgets::tokens::ui_type::SMALL, w::text_3())).wrap());
             });
             // Parts, with the accessories (the part lines).
             let summary = match info.parts.len() {
-                0 => "none yet".to_string(),
-                1 => "1 line \u{b7} qty".to_string(),
-                n => format!("{n} lines \u{b7} qty"),
+                0 => i18n::t("none yet").to_string(),
+                1 => i18n::t("1 line \u{b7} qty").to_string(),
+                n => i18n::format("{n} lines \u{b7} qty", &[("n", n.to_string())]),
             };
-            w::section(ui, &mut folded, full, "plc.parts", "Parts", &summary, false, |ui| {
+            w::section(ui, &mut folded, full, "plc.parts", i18n::t("Parts"), &summary, false, |ui| {
                 for p in &info.parts {
                     crate::inspector::device::part_card(ui, p);
                 }
-                field(ui, &mut st, &mut lines, c, writable, "maker", "Maker", "", "main part");
-                field(ui, &mut st, &mut lines, c, writable, "part_number", "Part number", "", "main part");
+                field(ui, &mut st, &mut lines, c, writable, "maker", i18n::t("Maker"), "", i18n::t("main part"));
+                field(ui, &mut st, &mut lines, c, writable, "part_number", i18n::t("Part number"), "", i18n::t("main part"));
                 if let Some(mut form) = st.accessory.take() {
-                    for (k, label) in ["Description", "Part number", "Maker"].iter().enumerate() {
+                    for (k, label) in [i18n::t("Description"), i18n::t("Part number"), i18n::t("Maker")].iter().enumerate() {
                         if let Some(buf) = form.get_mut(k) {
                             w::row(ui, label, |ui| TextEntry::new(buf, &format!("{PANEL}.accessory.{k}")).show(ui));
                         }
                     }
-                    let (add, cancel) =
-                        ui.horizontal(|ui| (w::button(ui, "Add", true, None).clicked(), w::button(ui, "Cancel", false, None).clicked())).inner;
+                    let (add, cancel) = ui
+                        .horizontal(|ui| {
+                            (w::button(ui, i18n::t("Add"), true, None).clicked(), w::button(ui, i18n::t("Cancel"), false, None).clicked())
+                        })
+                        .inner;
                     if add {
                         let [d, pn, m] = form.clone();
                         // A field left empty is not given.
@@ -466,10 +489,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                     }
                 } else {
                     ui.horizontal(|ui| {
-                        if w::button(ui, "+ Accessory", false, (!writable).then_some(crate::plc::list::WRITES_OFF)).clicked() {
+                        if w::button(ui, i18n::t("+ Accessory"), false, (!writable).then_some(crate::plc::list::WRITES_OFF)).clicked() {
                             st.accessory = Some(Default::default());
                         }
-                        w::button(ui, "From catalogue", false, Some(CATALOGUE_COMES));
+                        w::button(ui, i18n::t("From catalogue"), false, Some(i18n::t(CATALOGUE_COMES)));
                     });
                 }
                 if let Some(("accessory", m)) = st.error.as_ref().map(|(k, m)| (*k, m)) {

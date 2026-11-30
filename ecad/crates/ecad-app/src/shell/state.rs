@@ -6,6 +6,7 @@
 //! An unreadable stored value falls back to the default and says so in one line; it never stops
 //! start-up. Hover, selection, open flyouts and scroll positions are not kept.
 
+use cadcraft_ui_egui::i18n;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -38,10 +39,10 @@ impl Workspace {
     /// Its name in the segmented control.
     pub fn label(self) -> &'static str {
         match self {
-            Workspace::Draw => "Draw",
-            Workspace::Lists => "Project",
-            Workspace::Library => "Library",
-            Workspace::Publish => "Publish",
+            Workspace::Draw => i18n::t("Draw"),
+            Workspace::Lists => i18n::t("Project"),
+            Workspace::Library => i18n::t("Library"),
+            Workspace::Publish => i18n::t("Publish"),
         }
     }
 
@@ -82,9 +83,9 @@ impl LeftTab {
 
     pub fn label(self) -> &'static str {
         match self {
-            LeftTab::Pages => BOOK,
-            LeftTab::Devices => crate::pages::project_panel::DEVICES_TAB,
-            LeftTab::History => crate::history::panel::HISTORY_TAB,
+            LeftTab::Pages => i18n::t(BOOK),
+            LeftTab::Devices => i18n::t(crate::pages::project_panel::DEVICES_TAB),
+            LeftTab::History => i18n::t(crate::history::panel::HISTORY_TAB),
         }
     }
 }
@@ -166,9 +167,9 @@ impl RightTab {
 
     pub fn label(self) -> &'static str {
         match self {
-            RightTab::Device => "Device",
-            RightTab::Layout => "Layout",
-            RightTab::Checks => "Checks",
+            RightTab::Device => i18n::t("Device"),
+            RightTab::Layout => i18n::t("Layout"),
+            RightTab::Checks => i18n::t("Checks"),
         }
     }
 }
@@ -248,7 +249,7 @@ impl ShellState {
     /// The state stored under [`SHELL_KEY`], or the default and the line saying why when the
     /// value cannot be read. `None` (nothing stored) is the default without a line.
     pub fn from_stored(stored: Option<&str>) -> (ShellState, Option<String>) {
-        read(stored, "shell layout")
+        read(stored, i18n::t("shell layout"))
     }
 
     /// The text stored under [`SHELL_KEY`].
@@ -293,7 +294,7 @@ pub struct Views {
 impl Views {
     /// The views stored under [`VIEWS_KEY`], as [`ShellState::from_stored`].
     pub fn from_stored(stored: Option<&str>) -> (Views, Option<String>) {
-        let (mut v, line): (Views, _) = read(stored, "page views");
+        let (mut v, line): (Views, _) = read(stored, i18n::t("page views"));
         v.cap();
         (v, line)
     }

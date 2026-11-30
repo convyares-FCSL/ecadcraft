@@ -11,6 +11,7 @@
 //! nothing while it is closed.
 
 use crate::commands::actions::{self, Action, App, Choices, Context, Enabled, IdOf, Params};
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_electrical::wires::commands::nets::{Net, NetParams, Wiresettings, WiresettingsParams};
 use ecad_engine::cad::Input;
@@ -106,7 +107,7 @@ impl crate::shell::app::App {
                 let Some(a) = actions::find(id) else { return };
                 let target = self.target_from_selection();
                 if let Err(why) = self.run_action(a, target.as_ref(), None) {
-                    self.refuse(a.label, why, target.as_ref());
+                    self.refuse(i18n::t(a.label), why, target.as_ref());
                 }
             }
             crate::library::search::Pick::Project(key) => self.place_project_symbol(&key),
@@ -123,10 +124,10 @@ impl crate::shell::app::App {
         let mut values: [Vec<Value>; 8] = Default::default();
         for (i, a) in slots.iter().enumerate() {
             let Some(a) = a else { continue };
-            let mut spec = SlotSpec::new(a.label, a.icon);
+            let mut spec = SlotSpec::new(i18n::t(a.label), a.icon);
             if let Enabled::Greyed { why, next } = (a.enabled)(&cx) {
                 spec.greyed = Some(why);
-                spec.next = next.and_then(actions::find).map(|n| n.label.to_string());
+                spec.next = next.and_then(actions::find).map(|n| i18n::t(n.label).to_string());
             } else if let Params::Choose(c) = a.params {
                 let (labels, vals) = self.choices(c);
                 spec.list = Some(labels);
@@ -158,7 +159,12 @@ impl crate::shell::app::App {
 
     /// The page row's wheel (the Pages tab's right-click).
     pub fn open_page_wheel(&mut self, page: PageId, at: egui::Pos2) {
-        let name = self.panel.rows().iter().find(|r| r.id == page).map_or_else(|| "page".to_string(), |r| format!("Page {}", r.number));
+        let name = self
+            .panel
+            .rows()
+            .iter()
+            .find(|r| r.id == page)
+            .map_or_else(|| "page".to_string(), |r| i18n::format("Page {number}", &[("number", r.number.to_string())]));
         let mut t = Target::new(ObjectKind::PageRow, [0.0, 0.0], name);
         t.page = Some(page);
         self.open_wheel(at, t, false);
@@ -174,7 +180,7 @@ impl crate::shell::app::App {
                     .unwrap_or_default();
                 names.truncate(ecad_widgets::wheel::MAX_LIST - 1);
                 let mut vals: Vec<Value> = names.iter().map(|n| Value::String(n.clone())).collect();
-                names.push("None".into());
+                names.push(i18n::t("None").into());
                 vals.push(Value::Null);
                 (names, vals)
             }
@@ -190,7 +196,7 @@ impl crate::shell::app::App {
             if let Some(a) = a
                 && let Err(why) = t.run_action(a, Some(&target), choice)
             {
-                t.refuse(a.label, why, Some(&target));
+                t.refuse(i18n::t(a.label), why, Some(&target));
             }
         };
         match ev {
@@ -248,7 +254,7 @@ impl crate::shell::app::App {
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
-        let need = || format!("{} needs an object: select one or right-click it.", a.label);
+        let need = || i18n::format("{label} needs an object: select one or right-click it.", &[("label", i18n::t(a.label).to_string())]);
         let r = match a.params {
             Params::Start => self.start_command(a.command),
             Params::StartAt => {
@@ -365,7 +371,10 @@ impl crate::shell::app::App {
                     self.cad.session.set_selection(handles);
                 }
                 let number = net.number.as_deref().unwrap_or("unnumbered");
-                self.shell.tools.intent.note = Some(format!("Net {number}: {} wire{}", wires.len(), ecad_widgets::plural(wires.len())));
+                self.shell.tools.intent.note = Some(i18n::format(
+                    "Net {number}: {count}",
+                    &[("number", number.to_string()), ("count", i18n::count(wires.len() as u64, "{n} wire", "{n} wires"))],
+                ));
             }
             App::CableReference => {
                 let t = target.ok_or("no cable")?;
@@ -467,7 +476,7 @@ impl crate::shell::app::App {
             App::Template => {
                 let line = template(a, target, &self.picked());
                 self.command.text = line;
-                self.command.hint = Some("Fill in the <placeholders>, then press Enter.");
+                self.command.hint = Some(i18n::t("Fill in the <placeholders>, then press Enter."));
                 self.command.focus = true;
                 self.developer.open = true;
             }

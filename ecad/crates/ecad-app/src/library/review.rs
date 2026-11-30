@@ -6,6 +6,7 @@
 //!
 //! Compare is the same body for one copy, with no Save.
 
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::symbols::builder::ImpactReply;
 use eframe::egui::{self, Color32, RichText};
 use serde_json::{Value, json};
@@ -60,7 +61,7 @@ impl Row {
     pub fn line(&self) -> String {
         match &self.clash {
             Some(c) => c.clone(),
-            None if self.changes.is_empty() => "Nothing changes there.".into(),
+            None if self.changes.is_empty() => i18n::t("Nothing changes there.").into(),
             None => self.changes.join(" · "),
         }
     }
@@ -145,19 +146,23 @@ impl Review {
         let from = self.version.saturating_sub(1);
         let n = self.rows.len();
         let mut h = if self.builtin_edit {
-            format!("{} (built-in) → project copy v{}", self.name, self.version)
+            i18n::format("{name} (built-in) → project copy v{version}", &[("name", self.name.to_string()), ("version", self.version.to_string())])
         } else {
-            format!("{} v{from} → v{}", self.name, self.version)
+            i18n::format(
+                "{name} v{from} → v{version}",
+                &[("name", self.name.to_string()), ("from", from.to_string()), ("version", self.version.to_string())],
+            )
         };
-        h.push_str(&format!(
-            " · {n} placed {} on {} {}",
-            if n == 1 { "copy" } else { "copies" },
-            self.pages,
-            if self.pages == 1 { "page" } else { "pages" }
+        h.push_str(&i18n::format(
+            " · {copies} on {pages}",
+            &[
+                ("copies", i18n::count(n as u64, "{n} placed copy", "{n} placed copies")),
+                ("pages", i18n::count(self.pages, "{n} page", "{n} pages")),
+            ],
         ));
         let c = self.clashes();
         if c > 0 {
-            h.push_str(&format!(" · {c} would clash"));
+            h.push_str(&i18n::format(" · {c} would clash", &[("c", c.to_string())]));
         }
         h
     }
@@ -170,18 +175,18 @@ impl Review {
             Choice::New => false,
         };
         if updated {
-            ("Updated".into(), true)
+            (i18n::t("Updated").into(), true)
         } else if self.choice == Choice::New {
-            ("Unchanged".into(), false)
+            (i18n::t("Unchanged").into(), false)
         } else {
-            (format!("Keeps v{}, update available", self.version.saturating_sub(1).max(1)), false)
+            (i18n::format("Keeps v{version}, update available", &[("version", (self.version.saturating_sub(1).max(1)).to_string())]), false)
         }
     }
 
     /// Why Save cannot be pressed, if it cannot.
     pub fn save_refusal(&self) -> Option<String> {
         if self.choice == Choice::All && self.clashes() > 0 {
-            return Some("Update all is off while a copy would clash: update selected, or move or remove the wires first.".into());
+            return Some(i18n::t("Update all is off while a copy would clash: update selected, or move or remove the wires first.").into());
         }
         None
     }
@@ -222,12 +227,12 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
     // "Before saving", what the edit reaches, and the choice with Save at
     // the right of the same line.
     ui.horizontal(|ui| {
-        let title = if r.compare { "Compare" } else { "Before saving" };
+        let title = if r.compare { i18n::t("Compare") } else { i18n::t("Before saving") };
         ui.label(RichText::new(title).font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::TITLE)).color(c32(shell.text)));
         ui.label(RichText::new(r.header()).color(c32(shell.text_2))).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEADER));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if r.compare {
-                let c = ui.add(ecad_widgets::prim::Button::new("Close").kind(ecad_widgets::prim::Kind::Quiet).small());
+                let c = ui.add(ecad_widgets::prim::Button::new(i18n::t("Close")).kind(ecad_widgets::prim::Kind::Quiet).small());
                 c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CLOSE));
                 if c.clicked() {
                     acts.push(Act::Close);
@@ -242,7 +247,7 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
         ui.label(RichText::new(e).color(c32(shell.error)).small()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, REFUSAL));
     }
     if r.builtin_edit && !r.compare && r.builtin_rows() > 0 {
-        let label = format!("Also update the {} placed built-in copies", r.builtin_rows());
+        let label = i18n::format("Also update the {r} placed built-in copies", &[("r", r.builtin_rows().to_string())]);
         let resp = ui.checkbox(&mut r.builtins, label);
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, r.builtins, BUILTINS));
     }
@@ -256,7 +261,7 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
     egui::ScrollArea::vertical().id_salt("drawer.symbol-review.scroll").max_height(table_h).auto_shrink([false, true]).show(ui, |ui| {
         egui::Grid::new("drawer.symbol-review.grid").num_columns(5).striped(true).spacing([16.0, 4.0]).show(ui, |ui| {
             ui.label("");
-            for h in ["Device", "Page", "What changes there", "Outcome"] {
+            for h in [i18n::t("Device"), i18n::t("Page"), i18n::t("What changes there"), i18n::t("Outcome")] {
                 ui.label(RichText::new(h).small().color(weak));
             }
             ui.end_row();
@@ -267,7 +272,7 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
                 } else {
                     let can = row.clash.is_none() && choice == Choice::Selected;
                     let mut checked = row.checked && row.clash.is_none();
-                    let tip = row.clash.as_ref().map(|_| "Move or remove the wire first".to_string());
+                    let tip = row.clash.as_ref().map(|_| i18n::t("Move or remove the wire first").to_string());
                     let cb = ui.add_enabled(can, egui::Checkbox::without_text(&mut checked));
                     let cb = match tip {
                         Some(t) => cb.on_disabled_hover_text(t),
@@ -293,13 +298,16 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
                     ui.label(RichText::new(row.line()).small().color(if row.clash.is_some() { error } else { c32(shell.text) }));
                 });
                 let (text, updated) = if r.compare {
-                    (if row.clash.is_some() { "Would clash".to_string() } else { "Can be updated".to_string() }, row.clash.is_none())
+                    (
+                        if row.clash.is_some() { i18n::t("Would clash").to_string() } else { i18n::t("Can be updated").to_string() },
+                        row.clash.is_none(),
+                    )
                 } else {
                     r.outcome(&row)
                 };
                 ui.label(RichText::new(text).small().color(if updated { ok } else { warn }));
                 if r.compare && row.clash.is_none() && writable {
-                    let u = ui.add(ecad_widgets::prim::Button::new("Update").small());
+                    let u = ui.add(ecad_widgets::prim::Button::new(i18n::t("Update")).small());
                     u.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, UPDATE));
                     if u.clicked() {
                         acts.push(Act::Update(row.rep));
@@ -311,9 +319,9 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
     });
     if !r.compare {
         let note = if r.choice == Choice::New {
-            "A new symbol needs a key of its own: change it in Details first."
+            i18n::t("A new symbol needs a key of its own: change it in Details first.")
         } else {
-            "A placed symbol that is not updated keeps the old version and says \"update available\" until you update it or keep it."
+            i18n::t("A placed symbol that is not updated keeps the old version and says \"update available\" until you update it or keep it.")
         };
         ui.label(RichText::new(note).small().color(c32(ecad_widgets::SHELL.text_3)));
     }
@@ -322,13 +330,13 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
 
 /// The choice as one pill of three, then Back and Save, laid out right to left.
 fn choice_row(ui: &mut egui::Ui, r: &mut Review, writable: bool, acts: &mut Vec<Act>) {
-    let why = if writable { r.save_refusal() } else { Some("Writes are off for this project.".to_string()) };
+    let why = if writable { r.save_refusal() } else { Some(i18n::t("Writes are off for this project.").to_string()) };
     let n = r.rows.len();
     let picked = r.rows.iter().filter(|x| x.checked && x.clash.is_none()).count();
     let words = match r.choice {
-        Choice::All => format!("Save and update {n}"),
-        Choice::Selected => format!("Save and update {picked}"),
-        Choice::New => "Save as a new symbol".to_string(),
+        Choice::All => i18n::format("Save and update {n}", &[("n", n.to_string())]),
+        Choice::Selected => i18n::format("Save and update {picked}", &[("picked", picked.to_string())]),
+        Choice::New => i18n::t("Save as a new symbol").to_string(),
     };
     let mut save = ecad_widgets::prim::Button::new(&words).kind(ecad_widgets::prim::Kind::Primary).small();
     if let Some(w) = &why {
@@ -339,16 +347,16 @@ fn choice_row(ui: &mut egui::Ui, r: &mut Review, writable: bool, acts: &mut Vec<
     if sv.clicked() && why.is_none() {
         acts.push(Act::Save);
     }
-    let back = ui.add(ecad_widgets::prim::Button::new("Back to the drawing").kind(ecad_widgets::prim::Kind::Quiet).small());
+    let back = ui.add(ecad_widgets::prim::Button::new(i18n::t("Back to the drawing")).kind(ecad_widgets::prim::Kind::Quiet).small());
     back.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, BACK));
     if back.clicked() {
         acts.push(Act::Back);
     }
     ui.add_space(ecad_widgets::tokens::space::M);
     for (c, label) in [
-        (Choice::New, "Save as a new symbol".to_string()),
-        (Choice::Selected, format!("Update selected, {picked}")),
-        (Choice::All, format!("Update all {n}")),
+        (Choice::New, i18n::t("Save as a new symbol").to_string()),
+        (Choice::Selected, i18n::format("Update selected, {picked}", &[("picked", picked.to_string())])),
+        (Choice::All, i18n::format("Update all {n}", &[("n", n.to_string())])),
     ] {
         let off = c == Choice::All && r.clashes() > 0;
         let resp = ui.add_enabled_ui(!off, |ui| ecad_widgets::prim::Chip::new(&label).selected(r.choice == c).show(ui).response).inner;

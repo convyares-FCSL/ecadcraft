@@ -527,6 +527,8 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);
     let mut out = Vec::new();
     let mut hooks_used: BTreeSet<&str> = BTreeSet::new();
+    let mut ui_sources: Vec<(String, String)> = Vec::new();
+    let mut elsewhere: BTreeSet<String> = BTreeSet::new();
     for p in meta["packages"].as_array().ok_or("cargo metadata: no packages")? {
         let name = p["name"].as_str().unwrap_or_default();
         let class = class_of(name);
@@ -547,6 +549,11 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
                 _ => out.extend(places.into_iter().map(|p| format!("{p} (dev features are read only in the crate's `dev` module)"))),
             }
             out.extend(dev_file_reads(&root, &dir, &f, &text).into_iter().map(|p| format!("{p} (product code must not read files under dev/)")));
+            if matches!(class, Some(Class::App | Class::UiKit)) {
+                ui_sources.push((rel.clone(), text.clone()));
+            } else {
+                elsewhere.extend(crate::ui_text::english_consts(&text).into_iter().map(|(n, _)| n));
+            }
             if matches!(class, Some(Class::App | Class::Programs)) {
                 out.extend(
                     local_style_places(&rel, &text).into_iter().map(|p| format!("{p} (no local styling: take it from the ecad-widgets tokens)")),
@@ -561,6 +568,17 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
                 );
             }
         }
+    }
+    let consts: Vec<(String, bool)> = ui_sources.iter().flat_map(|(_, text)| crate::ui_text::english_consts(text)).collect();
+    // A name also given to a non-text const (here or in another crate) cannot be told apart by name.
+    let other: BTreeSet<&String> = consts.iter().filter(|(_, e)| !e).map(|(n, _)| n).chain(&elsewhere).collect();
+    let english: BTreeSet<String> = consts.iter().filter(|(n, e)| *e && !other.contains(n)).map(|(n, _)| n.clone()).collect();
+    for (rel, text) in &ui_sources {
+        out.extend(
+            crate::ui_text::screen_text_places(rel, text, &english)
+                .into_iter()
+                .map(|p| format!("{p} (on-screen English goes through i18n::t, format, count or menu)")),
+        );
     }
     for path in DEV_FEATURE_HOOKS.0 {
         if !hooks_used.contains(path) {

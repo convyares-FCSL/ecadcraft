@@ -6,6 +6,7 @@
 //! Everything it does goes through the commands' JSON forms: `revision` for a field, `release`
 //! to release; the engine's [`ecad_engine::releases::release::View`] is what it shows.
 
+use cadcraft_ui_egui::i18n;
 use std::collections::BTreeSet;
 
 use ecad_electrical::pages::commands::props::{Revision, RevisionParams};
@@ -125,8 +126,8 @@ impl ReleaseDialog {
             return Some(ecad_electrical::releases::revisions::FILL_FIRST.into());
         }
         if v.errors > 0 && !self.accept {
-            let n = if v.errors == 1 { "1 error".to_string() } else { format!("{} errors", v.errors) };
-            return Some(format!("Fix the error, or tick Release with {n}."));
+            let n = if v.errors == 1 { i18n::t("1 error").to_string() } else { i18n::format("{errors} errors", &[("errors", v.errors.to_string())]) };
+            return Some(i18n::format("Fix the error, or tick Release with {n}.", &[("n", n.to_string())]));
         }
         v.refusal.clone()
     }
@@ -148,17 +149,17 @@ impl ReleaseDialog {
             if self.error.is_some() {
                 return None;
             }
-            let window = egui::Window::new("PRE-RELEASE CHECK")
+            let window = egui::Window::new(i18n::t("PRE-RELEASE CHECK"))
                 .id(egui::Id::unique(RELEASE_ID))
                 .collapsible(false)
                 .default_width(size::DIALOG_M)
                 .open(&mut open);
-            crate::shell::hosted(window, self.host).show(ctx, |ui| prim::note(ui, crate::checks::panel::RUNNING, Tone::Neutral));
+            crate::shell::hosted(window, self.host).show(ctx, |ui| prim::note(ui, i18n::t(crate::checks::panel::RUNNING), Tone::Neutral));
             return (!open).then_some(Out::Close);
         };
         let title = match &self.rev {
-            Some(r) => format!("WRITE REV {}'S FOLDER", r.to_uppercase()),
-            None => format!("RELEASE REV {}", v.rev.to_uppercase()),
+            Some(r) => i18n::format("WRITE REV {r}'S FOLDER", &[("r", r.to_uppercase().to_string())]),
+            None => i18n::format("RELEASE REV {rev}", &[("rev", v.rev.to_uppercase().to_string())]),
         };
         let window = egui::Window::new(title)
             .id(egui::Id::unique(RELEASE_ID))
@@ -173,8 +174,10 @@ impl ReleaseDialog {
             // each on leaving it); an issued row's, read only.
             let editable = self.rev.is_none() && !self.read_only;
             prim::PropertyGrid::new().show(ui, |g| {
-                for (i, (f, label)) in
-                    ecad_electrical::releases::revisions::SIX.iter().zip(["Rev", "Date", "Description", "Drawn", "Checked", "Approved"]).enumerate()
+                for (i, (f, label)) in ecad_electrical::releases::revisions::SIX
+                    .iter()
+                    .zip([i18n::t("Rev"), i18n::t("Date"), i18n::t("Description"), i18n::t("Drawn"), i18n::t("Checked"), i18n::t("Approved")])
+                    .enumerate()
                 {
                     let Some(val) = self.fields.get_mut(i) else { continue };
                     let name = format!("ecad.release.{f}");
@@ -187,10 +190,10 @@ impl ReleaseDialog {
                         }
                     }
                 }
-                g.row("Folder", |ui| TextEntry::new(&mut self.folder, "ecad.release.folder").show(ui));
+                g.row(i18n::t("Folder"), |ui| TextEntry::new(&mut self.folder, "ecad.release.folder").show(ui));
                 let writes: Vec<String> =
                     v.writes.iter().filter(|(s, _)| s != "manifest").map(|(s, f)| if s == "book" { f.clone() } else { s.clone() }).collect();
-                g.row("Writes", |ui| prim::body(ui, &writes.join(" \u{b7} "), true))
+                g.row(i18n::t("Writes"), |ui| prim::body(ui, &writes.join(" \u{b7} "), true))
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.release.writes"));
             });
             // A list the project gives none of, and why (`No terminal strips in this project.`).
@@ -204,7 +207,7 @@ impl ReleaseDialog {
                 ui.horizontal_wrapped(|ui| {
                     prim::note(ui, w, Tone::Warning);
                     if let Some(last) = v.since.clone()
-                        && ui.add(Button::new(&format!("Write Rev {last}'s folder again")).small()).clicked()
+                        && ui.add(Button::new(&i18n::format("Write Rev {last}'s folder again", &[("last", last.to_string())])).small()).clicked()
                     {
                         out = Some(Out::WriteIssued(last));
                     }
@@ -213,7 +216,7 @@ impl ReleaseDialog {
             ui.add_space(space::S);
             prim::caption(ui, "CHECK");
             if v.groups.is_empty() {
-                prim::note(ui, NOTHING_OPEN, Tone::Ok);
+                prim::note(ui, i18n::t(NOTHING_OPEN), Tone::Ok);
             }
             egui::ScrollArea::vertical().id_salt("ecad.release.rows").max_height(ROWS_HEIGHT).show(ui, |ui| {
                 for (g, total, rows) in &v.groups {
@@ -233,12 +236,13 @@ impl ReleaseDialog {
                         continue;
                     }
                     if *g == Group::Provisional && self.rev.is_none() && v.provisional > 0 && !self.read_only {
-                        let r = ui.add(Button::new("Finalise numbering now").small()).accessible_name("ecad.release.finalise");
+                        let r = ui.add(Button::new(i18n::t("Finalise numbering now")).small()).accessible_name("ecad.release.finalise");
                         if r.clicked() {
                             out = Some(Out::Finalise);
                         }
                     }
-                    if *g == Group::Parts && ui.add(Button::new("Show in Reports").small()).accessible_name("ecad.release.reports").clicked() {
+                    if *g == Group::Parts && ui.add(Button::new(i18n::t("Show in Reports")).small()).accessible_name("ecad.release.reports").clicked()
+                    {
                         out = Some(Out::ShowReports);
                     }
                     for (i, (c, place)) in rows.iter().take(ROWS_SHOWN).enumerate() {
@@ -248,19 +252,25 @@ impl ReleaseDialog {
                             .add(egui::Label::new(RichText::new(text).monospace().color(ink)).sense(egui::Sense::click()))
                             .on_hover_cursor(egui::CursorIcon::PointingHand);
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("ecad.release.row.{}.{i}", g.id())));
-                        if r.on_hover_text("Show it: its page, centred, with a ring on it").clicked() && c.page.is_some() {
+                        if r.on_hover_text(i18n::t("Show it: its page, centred, with a ring on it")).clicked() && c.page.is_some() {
                             out = Some(Out::GoTo(Box::new(c.clone())));
                         }
                     }
-                    if *total > ROWS_SHOWN && ui.add(Button::new(&format!("Show all {total} in Checks")).kind(Kind::Quiet).small()).clicked() {
+                    if *total > ROWS_SHOWN
+                        && ui
+                            .add(Button::new(&i18n::format("Show all {total} in Checks", &[("total", total.to_string())])).kind(Kind::Quiet).small())
+                            .clicked()
+                    {
                         out = Some(Out::ShowChecks);
                     }
                 }
             });
             if self.rev.is_none() && v.errors > 0 {
-                let n = if v.errors == 1 { "1 error".to_string() } else { format!("{} errors", v.errors) };
-                let them = if v.errors == 1 { "it is" } else { "they are" };
-                let label = format!("Release with {n} ({them} listed in the folder's checks.csv)");
+                let n =
+                    if v.errors == 1 { i18n::t("1 error").to_string() } else { i18n::format("{errors} errors", &[("errors", v.errors.to_string())]) };
+                let them = if v.errors == 1 { i18n::t("it is") } else { i18n::t("they are") };
+                let label =
+                    i18n::format("Release with {n} ({them} listed in the folder's checks.csv)", &[("n", n.to_string()), ("them", them.to_string())]);
                 prim::Checkbox::new(&mut self.accept, &label)
                     .show(ui)
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::CheckBox, true, "ecad.release.accept"));
@@ -273,13 +283,16 @@ impl ReleaseDialog {
                 ui.separator();
                 prim::body(ui, &q, false).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.release.exists"));
                 ui.horizontal(|ui| {
-                    for (label, e) in [("Add missing files", Existing::AddMissing), ("Replace", Existing::Replace), ("Keep both", Existing::KeepBoth)]
-                    {
+                    for (label, e) in [
+                        (i18n::t("Add missing files"), Existing::AddMissing),
+                        (i18n::t("Replace"), Existing::Replace),
+                        (i18n::t("Keep both"), Existing::KeepBoth),
+                    ] {
                         if ui.add(Button::new(label)).accessible_name(format!("ecad.release.exists.{}", ecad_model::Word::word(e))).clicked() {
                             out = Some(Out::Release(self.params(Some(e))));
                         }
                     }
-                    if ui.add(Button::new("Cancel").kind(Kind::Quiet)).accessible_name("ecad.release.exists.cancel").clicked() {
+                    if ui.add(Button::new(i18n::t("Cancel")).kind(Kind::Quiet)).accessible_name("ecad.release.exists.cancel").clicked() {
                         self.exists = None;
                     }
                 });
@@ -292,20 +305,22 @@ impl ReleaseDialog {
             ui.add_space(space::S);
             ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), size::CONTROL), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = match (&self.rev, v.provisional) {
-                    (Some(r), _) => format!("Write Rev {r}'s folder"),
-                    (None, 0) => format!("Release Rev {}", v.rev),
-                    (None, n) => format!("Release Rev {} ({n} provisional)", v.rev),
+                    (Some(r), _) => i18n::format("Write Rev {r}'s folder", &[("r", r.to_string())]),
+                    (None, 0) => i18n::format("Release Rev {rev}", &[("rev", v.rev.to_string())]),
+                    (None, n) => i18n::format("Release Rev {rev} ({n} provisional)", &[("rev", v.rev.to_string()), ("n", n.to_string())]),
                 };
-                let why = blocked.as_deref().or(self.exists.as_ref().map(|_| "Answer the question about the folder first."));
+                let why = blocked.as_deref().or(self.exists.as_ref().map(|_| i18n::t("Answer the question about the folder first.")));
                 if action(ui, &label, Kind::Primary, "ecad.release.go", why).clicked() {
                     out = Some(Out::Release(self.params(None)));
                 }
-                if action(ui, "Cancel", Kind::Secondary, "ecad.release.cancel", None).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                if action(ui, i18n::t("Cancel"), Kind::Secondary, "ecad.release.cancel", None).clicked()
+                    || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                {
                     out = Some(Out::Close);
                 }
                 if self.rev.is_none()
                     && v.refusal.as_deref() == Some(ecad_electrical::releases::release::SAVE_FIRST)
-                    && action(ui, "Save As\u{2026}", Kind::Secondary, "ecad.release.saveas", None).clicked()
+                    && action(ui, i18n::t("Save As\u{2026}"), Kind::Secondary, "ecad.release.saveas", None).clicked()
                 {
                     out = Some(Out::SaveAs);
                 }

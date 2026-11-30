@@ -14,6 +14,7 @@
 //! Excluded: steps on other branches (said, not touched), and a single "undo to point" step
 //! (it would need a new op).
 
+use cadcraft_ui_egui::i18n;
 use ecad_engine::ProjectHandle;
 use ecad_engine::agent::gate::{self, OwnedSteps};
 use eframe::egui;
@@ -72,10 +73,17 @@ impl Confirm {
         let others = self.plan.others();
         let mut named: Vec<String> = others.iter().take(MAX_NAMED).map(|s| format!("#{} {}", s.seq, s.label)).collect();
         if others.len() > MAX_NAMED {
-            named.push(format!("and {} more", others.len() - MAX_NAMED));
+            named.push(i18n::format("and {others} more", &[("others", (others.len() - MAX_NAMED).to_string())]));
         }
-        let mine = if others.len() == 1 { "1 of your own steps comes".to_string() } else { format!("{} of your own steps come", others.len()) };
-        format!("{mine} after the agent's: {}. Undoing the agent's session also undoes them.", named.join(", "))
+        let mine = if others.len() == 1 {
+            i18n::t("1 of your own steps comes").to_string()
+        } else {
+            i18n::format("{count} of your own steps come", &[("count", others.len().to_string())])
+        };
+        i18n::format(
+            "{mine} after the agent's: {named}. Undoing the agent's session also undoes them.",
+            &[("mine", mine.to_string()), ("named", named.join(", ").to_string())],
+        )
     }
 }
 
@@ -123,12 +131,15 @@ impl App {
         let plan = match plan(&mut self.cad.session, &p, &owned) {
             Ok(pl) => pl,
             Err(e) => {
-                self.cad.session.echo(format!("Undo session: the project could not be read ({e})."));
+                self.cad.session.echo(i18n::format("Undo session: the project could not be read ({e}).", &[("e", e.to_string())]));
                 return;
             }
         };
         if plan.elsewhere > 0 {
-            self.cad.session.echo(format!("{} agent steps are on another branch; switch to it to undo them.", plan.elsewhere));
+            self.cad.session.echo(i18n::format(
+                "{elsewhere} agent steps are on another branch; switch to it to undo them.",
+                &[("elsewhere", plan.elsewhere.to_string())],
+            ));
         }
         if plan.steps.is_empty() {
             return;
@@ -150,7 +161,10 @@ impl App {
         for (done, st) in steps.iter().enumerate() {
             if let Err(e) = self.cad.session.execute(st.command, &json!({})) {
                 let after = steps.get(done).map_or(0, |s| s.seq.saturating_sub(1));
-                self.cad.session.echo(format!("Stopped after {done} of {}: {e}. The project is as after #{after}.", steps.len()));
+                self.cad.session.echo(i18n::format(
+                    "Stopped after {done} of {count}: {e}. The project is as after #{after}.",
+                    &[("done", done.to_string()), ("count", steps.len().to_string()), ("e", e.to_string()), ("after", after.to_string())],
+                ));
                 self.agent_after_undo();
                 return;
             }
@@ -159,9 +173,17 @@ impl App {
         let (lo, hi) = (steps.last().map_or(0, |s| s.seq), steps.first().map_or(0, |s| s.seq));
         let range = if lo == hi { format!("#{lo}") } else { format!("#{lo}–#{hi}") };
         let what = if agent_steps == steps.len() {
-            format!("Undid {agent_steps} agent steps ({range}).")
+            i18n::format("Undid {agent_steps} agent steps ({range}).", &[("agent_steps", agent_steps.to_string()), ("range", range.to_string())])
         } else {
-            format!("Undid {} steps ({range}): {agent_steps} by the agent, {} of your own.", steps.len(), steps.len() - agent_steps)
+            i18n::format(
+                "Undid {count} steps ({range}): {agent_steps} by the agent, {agent_steps2} of your own.",
+                &[
+                    ("count", steps.len().to_string()),
+                    ("range", range.to_string()),
+                    ("agent_steps", agent_steps.to_string()),
+                    ("agent_steps2", (steps.len() - agent_steps).to_string()),
+                ],
+            )
         };
         self.cad.session.echo(what);
         self.agent_after_undo();
@@ -186,19 +208,19 @@ impl App {
             t.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, CONFIRM));
             ui.label(c.text());
             ui.horizontal(|ui| {
-                let all = ui.button(format!("Undo all {}", c.plan.steps.len()));
+                let all = ui.button(i18n::format("Undo all {count}", &[("count", c.plan.steps.len().to_string())]));
                 all.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ALL));
                 if all.clicked() {
                     choice = Some(Some(c.plan.steps.len()));
                 }
                 if c.plan.after > 0 {
-                    let after = ui.button(format!("Undo the agent's steps after my last one ({})", c.plan.after));
+                    let after = ui.button(i18n::format("Undo the agent's steps after my last one ({after})", &[("after", c.plan.after.to_string())]));
                     after.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, AFTER));
                     if after.clicked() {
                         choice = Some(Some(c.plan.after));
                     }
                 }
-                let cancel = ui.button("Cancel");
+                let cancel = ui.button(i18n::t("Cancel"));
                 cancel.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CANCEL));
                 if cancel.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     choice = Some(None);

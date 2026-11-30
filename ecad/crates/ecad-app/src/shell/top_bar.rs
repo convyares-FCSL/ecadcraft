@@ -10,6 +10,7 @@
 //! The Checks counter and the revision moved to the bottom bar ([`crate::shell::status_bar`]); their
 //! accessible labels ([`CHECKS_PILL`], [`REVISION_PILL`]) moved with them.
 
+use cadcraft_ui_egui::i18n;
 use ecad_widgets::tokens::{Icon, size, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
@@ -71,11 +72,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let pill_rect = |x: f32, w: f32| Rect::from_min_size(pos2(x, y - PILL_H / 2.0), vec2(w, PILL_H));
 
     // The project pill and its menu.
-    let name = header.name.clone().unwrap_or_else(|| "No project".into());
+    let name = header.name.clone().unwrap_or_else(|| i18n::t("No project").into());
     let name_w = bar::text_width(ui, &name, ui_type::BODY_EMPHASIS);
     let project = pill_rect(rect.left() + space::M, name_w + 2.0 * space::L + size::ICON);
     bar::pill(ui, project);
-    let menu = bar::hit(ui, project.shrink(1.0), PROJECT_MENU, t.shell.settings_open, false, true);
+    let menu = bar::hit(ui, project.shrink(1.0), i18n::t(PROJECT_MENU), t.shell.settings_open, false, true);
     if t.shell.settings_open {
         let st = egui::Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, ecad_widgets::color(s.accent));
         ui.painter().rect_stroke(project, ecad_widgets::style::corner(ecad_widgets::tokens::radius::CHIP), st, egui::StrokeKind::Inside);
@@ -95,7 +96,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             }
         };
         item(ui, NEW, true, Action::NewProject);
-        item(ui, OPEN, true, Action::OpenProject);
+        item(ui, i18n::t(OPEN), true, Action::OpenProject);
         item(ui, SAVE, open, Action::Save);
         item(ui, SAVE_AS, open, Action::SaveAs);
         item(ui, CLOSE, open, Action::CloseProject);
@@ -104,7 +105,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             open_settings = true;
             ui.close();
         }
-        if ui.button(STANDARDS).clicked() {
+        if ui.button(i18n::t(STANDARDS)).clicked() {
             open_standards = true;
             ui.close();
         }
@@ -133,11 +134,11 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let search_was = t.search.query.clone();
     crate::shell::in_rect(ui, search, "ecad.shell.topbar.search", |ui| {
         ecad_widgets::prim::Field::new(&mut t.search.query, ecad_widgets::prim::FieldKind::Search, SEARCH)
-            .placeholder(SEARCH_HINT)
+            .placeholder(i18n::t(SEARCH_HINT))
             .width(SEARCH_W)
             .show(ui);
     });
-    keycap(ui, search, "Ctrl K");
+    keycap(ui, search, i18n::t("Ctrl K"));
 
     // Right: avatar, help, the light/dark switch, the agent icon (laid out from the right edge).
     let mut x = rect.right() - space::M;
@@ -147,8 +148,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     );
     x = avatar.left() - space::M;
     let a = ui.interact(avatar, egui::Id::unique("ecad.shell.account"), egui::Sense::hover());
-    a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, ACCOUNT));
-    a.on_hover_text("Accounts come later");
+    a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, i18n::t(ACCOUNT)));
+    a.on_hover_text(i18n::t("Accounts come later"));
     ui.painter().circle_filled(avatar.center(), 12.0, ecad_widgets::color(s.accent_soft));
     ui.painter().circle_stroke(avatar.center(), 12.0, egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.accent)));
     ui.painter().text(avatar.center(), egui::Align2::CENTER_CENTER, initials(), bar::font(ui, ui_type::CAPTION), ecad_widgets::color(s.text));
@@ -157,7 +158,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         egui::Vec2::splat(ecad_widgets::tokens::size::ICON_BUTTON),
     );
     x = help.left() - space::S;
-    bar::icon_button(ui, help, Icon::Help, HELP, size::ICON, true).on_hover_text("Help comes later");
+    bar::icon_button(ui, help, Icon::Help, HELP, size::ICON, true).on_hover_text(i18n::t("Help comes later"));
     bar::vline(ui, x, y - 10.0, y + 10.0);
     x -= space::S;
     // One light/dark switch: the chosen side is lit.
@@ -170,9 +171,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let on = if is_dark { dark } else { light };
     ui.painter().rect_filled(on, ecad_widgets::style::corner(10.0), ecad_widgets::color(if is_dark { s.active } else { s.raised }));
     let mut pick = None;
-    for (r, label, theme, icon) in
-        [(dark, THEME_DARK, crate::shell::state::Theme::Dark, Icon::Moon), (light, THEME_LIGHT, crate::shell::state::Theme::Light, Icon::Sun)]
-    {
+    for (r, label, theme, icon) in [
+        (dark, i18n::t(THEME_DARK), crate::shell::state::Theme::Dark, Icon::Moon),
+        (light, i18n::t(THEME_LIGHT), crate::shell::state::Theme::Light, Icon::Sun),
+    ] {
         let chosen = t.shell.state.theme == theme;
         let resp = ui.interact(r, egui::Id::unique(label), egui::Sense::click());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, chosen, label));
@@ -191,7 +193,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         egui::Vec2::splat(ecad_widgets::tokens::size::ICON_BUTTON),
     );
     x = share.left() - space::XS;
-    bar::icon_button(ui, share, Icon::Share, SHARE, size::ICON, true).on_hover_text("Share (coming)");
+    bar::icon_button(ui, share, Icon::Share, SHARE, size::ICON, true).on_hover_text(i18n::t("Share (coming)"));
     let agent_rect = Rect::from_center_size(
         pos2(x - ecad_widgets::tokens::size::ICON_BUTTON / 2.0, y),
         egui::Vec2::splat(ecad_widgets::tokens::size::ICON_BUTTON),
@@ -248,13 +250,13 @@ fn agent_state(ui: &egui::Ui, t: &App) -> (Option<egui::Color32>, String, String
     if let Some(b) = &t.agent.banner {
         let state = b.shown_state(std::time::Instant::now());
         let hidden = crate::agent::banner::hidden(ui.ctx(), &b.session);
-        let hover = if hidden { "Show the agent banner" } else { "Hide the agent banner" };
+        let hover = if hidden { i18n::t("Show the agent banner") } else { i18n::t("Hide the agent banner") };
         let tone = crate::agent::banner::state_tone(state);
-        (Some(ecad_widgets::color(tone.text())), format!("Agent {}", b.agent), hover.to_string())
+        (Some(ecad_widgets::color(tone.text())), i18n::format("Agent {agent}", &[("agent", b.agent.to_string())]), hover.to_string())
     } else if off {
-        (None, "Agent off".into(), t.agent.status_text())
+        (None, i18n::t("Agent off").into(), t.agent.status_text())
     } else {
-        (None, "Agent ready".into(), t.agent.status_text())
+        (None, i18n::t("Agent ready").into(), t.agent.status_text())
     }
 }
 

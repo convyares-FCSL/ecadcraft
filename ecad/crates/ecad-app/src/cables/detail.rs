@@ -1,5 +1,6 @@
 //! Project ▸ Cables: the workspace's right panel for the selected cable.
 
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::reports::kept::CableColumn;
 use ecad_widgets::prim::Tone;
 
@@ -33,18 +34,24 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
     // A cable not drawn says so (Info), with no core rows.
     let drawn = v.source.drawn(k);
     if !drawn {
-        checks.push((format!("{tag} is not in the drawing yet."), Tone::Neutral));
+        checks.push((i18n::format("{tag} is not in the drawing yet.", &[("tag", tag.to_string())]), Tone::Neutral));
     }
     let subtitle = if drawn {
-        format!("{} to {}", nonempty(&rows.text(k, CableColumn::FromLocation.header())), nonempty(&rows.text(k, CableColumn::ToLocation.header())))
+        i18n::format(
+            "{k} to {k2}",
+            &[
+                ("k", (nonempty(&rows.text(k, CableColumn::FromLocation.header()))).to_string()),
+                ("k2", (nonempty(&rows.text(k, CableColumn::ToLocation.header()))).to_string()),
+            ],
+        )
     } else {
-        "not drawn".to_string()
+        i18n::t("not drawn").to_string()
     };
     Some(Detail {
         title: tag.clone(),
         provisional: false,
         subtitle,
-        go: v.gos.get(k).copied().flatten().map(|(pg, at)| ("Page".to_string(), Go::Place(pg, at))),
+        go: v.gos.get(k).copied().flatten().map(|(pg, at)| (i18n::t("Page").to_string(), Go::Place(pg, at))),
         checks,
         editor: false,
         cable_editor: v.ids.get(k).map(|c| (*c, [from, to])),
@@ -53,7 +60,7 @@ pub(crate) fn cable(t: &App, k: usize) -> Option<Detail> {
         // and shows a note when the cable has nothing to rate yet.
         sections: vec![match v.source.rating(k) {
             Some(r) => rating_section(t, Some(r), &v.source.rating.methods),
-            None => Section { title: "Rating", hint: "not rated".into(), note: Some(RATE_NOTE), ..Section::default() },
+            None => Section { title: i18n::t("Rating"), hint: i18n::t("not rated").into(), note: Some(i18n::t(RATE_NOTE)), ..Section::default() },
         }],
     })
 }

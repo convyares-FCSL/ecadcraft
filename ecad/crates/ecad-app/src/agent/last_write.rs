@@ -16,6 +16,7 @@
 //!
 //! Excluded: CADCraft's canvas and ECAD's painter layer, marks (`overlay_marks`), plots.
 
+use cadcraft_ui_egui::i18n;
 use std::time::Instant;
 
 use ecad_electrical::checks::Object;
@@ -211,7 +212,7 @@ impl App {
                 }
                 if !boxes.is_empty() {
                     let chip = chip.map_or_else(|| ecad_file::history::author_text(&t.author), str::to_string);
-                    out.push(Outline { kind, chip: if chip == "you" { "You".into() } else { chip }, boxes });
+                    out.push(Outline { kind, chip: if chip == "you" { i18n::t("You").into() } else { chip }, boxes });
                 }
             };
             if let Some((seq, branch, name)) = agent

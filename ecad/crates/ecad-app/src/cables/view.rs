@@ -8,6 +8,7 @@
 //! **Update map.** Nothing of its own: it draws what the tab's view holds (the core table's copy
 //! and the selected cable's colours, read when the selection or the project changes).
 
+use cadcraft_ui_egui::i18n;
 use ecad_widgets::tokens::{line, radius, space, ui_type};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, pos2, vec2};
 use serde_json::json;
@@ -167,7 +168,7 @@ pub(crate) fn height(n: usize) -> f32 {
 pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
     let s = ecad_widgets::SHELL;
     let (area, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height(d.cores.len())), Sense::hover());
-    let info = format!("{} drawn end to end, {} cores", d.tag, d.cores.len());
+    let info = i18n::format("{tag} drawn end to end, {count} cores", &[("tag", d.tag.to_string()), ("count", d.cores.len().to_string())]);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &info));
     let area = area.shrink2(vec2(space::L, space::XS));
     let p = ui.painter().clone();
@@ -187,8 +188,11 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
     let end_h = 48.0 + n as f32 * PITCH + space::S;
     let left = Rect::from_min_size(pos2(area.left() + space::XL, top), vec2(end_w, end_h));
     let right = Rect::from_min_size(pos2(area.right() - space::XL - end_w, top), vec2(end_w, end_h));
-    let (l_title, r_title, l_sub, r_sub) =
-        if swapped { (&d.to, &d.from, "Field end", "Cabinet end") } else { (&d.from, &d.to, "Cabinet end", "Field end") };
+    let (l_title, r_title, l_sub, r_sub) = if swapped {
+        (&d.to, &d.from, i18n::t("Field end"), i18n::t("Cabinet end"))
+    } else {
+        (&d.from, &d.to, i18n::t("Cabinet end"), i18n::t("Field end"))
+    };
     let planned = |t: &String| if d.not_drawn && !t.is_empty() { format!("{t} (planned)") } else { t.clone() };
     let (l_title, r_title) = (&planned(l_title), &planned(r_title));
     // The two end boxes.
@@ -218,7 +222,7 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
     let (l_gland, r_gland) = if swapped { (&d.glands[1], &d.glands[0]) } else { (&d.glands[0], &d.glands[1]) };
     for (b, g) in [(l_bar, l_gland), (r_bar, r_gland)] {
         p.rect_filled(b, ecad_widgets::style::corner(3.0), ecad_widgets::color(s.line_strong));
-        let words = if g.is_empty() { "gland \u{2014}".to_string() } else { format!("gland {g}") };
+        let words = if g.is_empty() { i18n::t("gland \u{2014}").to_string() } else { i18n::format("gland {g}", &[("g", g.to_string())]) };
         p.text(pos2(b.center().x, b.bottom() + space::S), egui::Align2::CENTER_TOP, words, small.clone(), ecad_widgets::color(s.text_3));
     }
     // The cable body between the glands, with its words over it.
@@ -233,7 +237,7 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
             Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent),
             egui::StrokeKind::Inside,
         );
-        let tag = if d.not_drawn { format!("{} \u{b7} not drawn", d.tag) } else { d.tag.clone() };
+        let tag = if d.not_drawn { i18n::format("{tag} \u{b7} not drawn", &[("tag", d.tag.to_string())]) } else { d.tag.clone() };
         let words = if d.words.is_empty() { tag } else { format!("{tag} \u{b7} {}", d.words) };
         p.text(pos2(jacket.center().x, jacket.top() - space::S), egui::Align2::CENTER_BOTTOM, words, small.clone(), accent);
     }
@@ -260,7 +264,7 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
             p.text(
                 pos2(left.left() + space::L, y),
                 egui::Align2::LEFT_CENTER,
-                format!("{name} \u{b7} not assigned"),
+                i18n::format("{name} \u{b7} not assigned", &[("name", name.to_string())]),
                 body.clone(),
                 ecad_widgets::color(s.text_3),
             );
@@ -299,7 +303,7 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
         // Each end's words: the wire there and the point (the field end too).
         let (l_wire, r_wire) = if swapped { (&c.field_wire, &c.wire) } else { (&c.wire, &c.field_wire) };
         let words = |wire: &String, pt: &String| match (wire.is_empty(), pt.is_empty()) {
-            (_, true) if c.unused => "not used".to_string(),
+            (_, true) if c.unused => i18n::t("not used").to_string(),
             (_, true) => "open".to_string(),
             (true, false) => pt.clone(),
             (false, false) => format!("{wire} \u{b7} {pt}"),
@@ -331,7 +335,7 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
         for (open, at, below) in [(l_open, pts.first().copied(), l_box), (r_open, pts.last().copied(), r_box)] {
             if open && let Some(at) = at {
                 p.circle_filled(at, 4.0, red);
-                p.text(pos2(below.center().x, below.bottom() + 2.0), egui::Align2::CENTER_TOP, "open end", small.clone(), red);
+                p.text(pos2(below.center().x, below.bottom() + 2.0), egui::Align2::CENTER_TOP, i18n::t("open end"), small.clone(), red);
             }
         }
         // The colour's name where the core leaves the body.

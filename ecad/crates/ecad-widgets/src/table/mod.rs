@@ -34,6 +34,9 @@ use {crate::tokens::Icon, crate::tokens::line, crate::tokens::size, crate::token
 use crate::prim::{self, Chip, Field, FieldKind, Kind};
 use {crate::color, crate::icons};
 
+/// What an empty table says unless its owner gives its own words.
+const NOTHING: &str = "Nothing to list.";
+
 /// What a table reports to its owner.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TableEvent<K> {
@@ -103,7 +106,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             cursor_col: None,
             query: String::new(),
             toolbar: true,
-            empty: "Nothing to list.",
+            empty: NOTHING,
             scroll_to: None,
             built: false,
             now: 0.0,
@@ -271,7 +274,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// The search field (`width` px), as the toolbar draws it. The Project workspace puts
     /// it in the workspace's head instead.
     pub fn filter_field(&mut self, ui: &mut Ui, placeholder: &str, width: f32) -> Response {
-        let label = format!("Filter {}", self.name);
+        let label = crate::i18n::format(ui.ctx(), "Filter {table}", &[("table", self.name.to_string())]);
         Field::new(&mut self.query, FieldKind::Search, &label).placeholder(placeholder).width(width).show(ui)
     }
 
@@ -279,7 +282,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     pub fn chip_row<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S) {
         for (i, chip) in src.chips().iter().enumerate() {
             let on = self.view.chip_on(i);
-            if Chip::new(chip).selected(on).show(ui).response.clicked() {
+            if Chip::new(crate::i18n::t(ui.ctx(), chip)).selected(on).show(ui).response.clicked() {
                 self.view.set_chip(src, i, !on);
             }
         }
@@ -292,20 +295,24 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         if groupable.is_empty() {
             return;
         }
-        let now = self.view.group_by().and_then(|g| groupable.iter().find(|c| c.id == g)).map_or("None", |c| c.title);
+        let now = match self.view.group_by().and_then(|g| groupable.iter().find(|c| c.id == g)) {
+            Some(c) => crate::i18n::t(ui.ctx(), c.title),
+            None => crate::i18n::t(ui.ctx(), "None"),
+        };
         let mut pick = None;
-        ui.menu_button(format!("Group: {now}"), |ui| {
-            if ui.button("None").clicked() {
+        let group = crate::i18n::format(ui.ctx(), "Group {table}", &[("table", self.name.to_string())]);
+        ui.menu_button(crate::i18n::format(ui.ctx(), "Group: {now}", &[("now", now.to_string())]), |ui| {
+            if ui.button(crate::i18n::t(ui.ctx(), "None")).clicked() {
                 pick = Some(None);
             }
             for c in &groupable {
-                if ui.button(c.title).clicked() {
+                if ui.button(crate::i18n::t(ui.ctx(), c.title)).clicked() {
                     pick = Some(Some(c.id));
                 }
             }
         })
         .response
-        .widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Group {}", self.name)));
+        .widget_info(|| WidgetInfo::labeled(Role::Button, true, &group));
         if let Some(g) = pick {
             self.view.set_group(src, g);
         }
@@ -320,15 +327,22 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// The toolbar: search, chips, group, export, the row count.
     fn show_toolbar<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, out: &mut Vec<TableEvent<K>>) {
         ui.horizontal(|ui| {
-            self.filter_field(ui, "Filter", 220.0);
+            let filter = crate::i18n::t(ui.ctx(), "Filter");
+            self.filter_field(ui, filter, 220.0);
             self.chip_row(ui, src);
             self.group_menu(ui, src);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(prim::Button::new("Export CSV").kind(Kind::Quiet).small()).clicked() {
+                if ui.add(prim::Button::new(crate::i18n::t(ui.ctx(), "Export CSV")).kind(Kind::Quiet).small()).clicked() {
                     out.push(TableEvent::Export(self.csv(src)));
                 }
                 let n = self.view.item_count();
-                let g = cells::fitted(ui, &format!("{n} row{}", if n == 1 { "" } else { "s" }), ui_type::SMALL, color(crate::SHELL.text_3), 200.0);
+                let g = cells::fitted(
+                    ui,
+                    &crate::i18n::count(ui.ctx(), n as u64, "{n} row", "{n} rows"),
+                    ui_type::SMALL,
+                    color(crate::SHELL.text_3),
+                    200.0,
+                );
                 let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
                 ui.painter().galley(r.min, g, color(crate::SHELL.text_3));
             });
@@ -368,7 +382,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         }
 
         if self.view.rows().is_empty() {
-            let g = cells::fitted(ui, self.empty, ui_type::BODY, color(crate::SHELL.text_2), ui.available_width());
+            let g = cells::fitted(ui, crate::i18n::t(ui.ctx(), self.empty), ui_type::BODY, color(crate::SHELL.text_2), ui.available_width());
             let (r, _) = ui.allocate_exact_size(g.size() + vec2(0.0, space::M), Sense::hover());
             ui.painter().galley(r.min + vec2(space::M, space::XS), g, color(crate::SHELL.text_2));
             self.rows_drawn = 0;
@@ -431,19 +445,20 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                             *slot = Some(u);
                         }
                         if ci == *b {
-                            let g = cells::fitted(ui, caption, ui_type::SMALL, color(s.text_3), u.width() - space::M);
+                            let g = cells::fitted(ui, crate::i18n::t(ui.ctx(), caption), ui_type::SMALL, color(s.text_3), u.width() - space::M);
                             let p = ui.ctx().layer_painter(ui.layer_id()).with_clip_rect(u);
                             let x = u.left() + space::M;
                             p.galley(pos2(x, u.bottom() - g.size().y), g, color(s.text_3));
                         }
                     }
                     let rect = Rect::from_min_max(pos2(full.left(), full.bottom() - size::ROW_TABLE), full.max);
+                    let title = crate::i18n::t(ui.ctx(), c.title);
                     let r = ui.interact(rect, self.id.with(("head", c.id)), if c.sortable { Sense::click() } else { Sense::hover() });
-                    r.widget_info(|| WidgetInfo::labeled(Role::ColumnHeader, true, c.title));
+                    r.widget_info(|| WidgetInfo::labeled(Role::ColumnHeader, true, title));
                     let ink = if r.hovered() && c.sortable { s.text } else { s.text_2 };
                     let arrow = sort.filter(|(id, _)| *id == c.id).map(|(_, d)| d);
                     let room = rect.width() - 2.0 * space::M - if arrow.is_some() { size::ICON } else { 0.0 };
-                    let g = cells::fitted(ui, c.title, ui_type::CAPTION, color(ink), room);
+                    let g = cells::fitted(ui, title, ui_type::CAPTION, color(ink), room);
                     let x = match c.align {
                         Align::Right => rect.right() - space::M - g.size().x - if arrow.is_some() { size::ICON } else { 0.0 },
                         _ => rect.left() + space::M,
@@ -551,7 +566,11 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                 let editing = self.edit.as_ref().is_some_and(|e| e.key == k && e.col == c.id);
                                 if editing {
                                     if let Some(e) = self.edit.as_mut() {
-                                        let label = format!("Edit {}", c.title);
+                                        let label = crate::i18n::format(
+                                            ui.ctx(),
+                                            "Edit {column}",
+                                            &[("column", crate::i18n::t(ui.ctx(), c.title).to_string())],
+                                        );
                                         let mut child = ui.new_child(
                                             egui::UiBuilder::new()
                                                 .max_rect(rect.shrink2(vec2(space::XXS, 0.0)))

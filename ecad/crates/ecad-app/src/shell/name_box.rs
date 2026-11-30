@@ -1,6 +1,7 @@
 //! The page name box (New Page and Rename Page).
 
 use crate::shell::app::*;
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::pages::commands::page_edits::{Renamepage, RenamepageParams};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams};
 use ecad_model::PageId;
@@ -25,7 +26,7 @@ impl App {
             Ok(Some((page, title))) => {
                 self.dialogs.name_box = Some(NameBox { kind: NameBoxKind::Rename(page), text: title, error: None, focused: false })
             }
-            _ => self.cad.session.echo("Rename Page: show the page to rename first."),
+            _ => self.cad.session.echo(i18n::t("Rename Page: show the page to rename first.")),
         }
     }
 
@@ -73,15 +74,15 @@ impl App {
     pub(crate) fn name_box_dialog(&mut self, ctx: &egui::Context) {
         let Some(b) = &mut self.dialogs.name_box else { return };
         let heading = match b.kind {
-            NameBoxKind::New => "New page",
-            NameBoxKind::Rename(_) => "Rename page",
+            NameBoxKind::New => i18n::t("New page"),
+            NameBoxKind::Rename(_) => i18n::t("Rename page"),
         };
         let mut enter = false;
         let shown = ecad_widgets::dialog::Dialog::new(egui::Id::unique("ecad.page_name_box"), heading, "ecad.page_name_box").small().show(
             ctx,
             |ui| {
                 let id = egui::Id::unique("ecad.page_name_box.field");
-                let field = ecad_widgets::control::TextEntry::new(&mut b.text, NAME_BOX_FIELD).id(id).show(ui);
+                let field = ecad_widgets::control::TextEntry::new(&mut b.text, i18n::t(NAME_BOX_FIELD)).id(id).show(ui);
                 if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     enter = true;
                 } else if !b.focused {

@@ -45,6 +45,7 @@ pub use layout_tab::{CONTACT_TABLE, ROTATION};
 pub use placing_view::CHANGES;
 pub use widgets::section_name;
 
+use cadcraft_ui_egui::i18n;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::defaults::{self};
@@ -84,7 +85,7 @@ const HEAD_H: f32 = 64.0;
 
 /// The rail button's accessible label for `tab`.
 pub fn rail_label(tab: RightTab) -> String {
-    format!("{} tab", tab.label())
+    i18n::format("{tab} tab", &[("tab", tab.label().to_string())])
 }
 
 impl App {
@@ -133,10 +134,10 @@ fn head_words(insp: &Inspector, sh: &crate::settings::sheets::PropsShared) -> (S
         return (d.tag.clone(), sub.join(" \u{b7} "), d.component);
     }
     if let Some(p) = &insp.page_words {
-        return (format!("Page {}", p.0), p.1.clone(), None);
+        return (i18n::format("Page {p}", &[("p", p.0.to_string())]), p.1.clone(), None);
     }
     match sh.view.sections.first() {
-        Some(s) => (s.title.trim_start_matches("ECAD \u{b7} ").to_string(), String::new(), None),
+        Some(s) => (s.title.trim_start_matches(i18n::t("ECAD \u{b7} ")).to_string(), String::new(), None),
         None => (TITLE.to_string(), String::new(), None),
     }
 }
@@ -171,7 +172,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
                     egui::RichText::new(LIBRARY_TITLE).font(ecad_widgets::fonts::font(ui.ctx(), ui_type::TITLE)).color(ecad_widgets::color(s.text)),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add(ecad_widgets::prim::IconButton::new(Icon::Collapse, COLLAPSE)).on_hover_text("Collapse (])").clicked()
+                    ui.add(ecad_widgets::prim::IconButton::new(Icon::Collapse, i18n::t(COLLAPSE))).on_hover_text(i18n::t("Collapse (])")).clicked()
                 })
                 .inner
             })
@@ -216,7 +217,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     let standard = match placing {
         Some(_) => {
             let words = t.standard_words();
-            format!("{} built-in", words.trim_start_matches("Standard: ").trim_end_matches(" (built in)"))
+            i18n::format(
+                "{words} built-in",
+                &[("words", (words.trim_start_matches(i18n::t("Standard: ")).trim_end_matches(i18n::t(" (built in)"))).to_string())],
+            )
         }
         None => String::new(),
     };
@@ -267,7 +271,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         RightTab::Checks => {
             if t.project_open() && t.lists_shows_checks() {
                 // Project ▸ Check list shows the same rows: one place at a time.
-                crate::shell::in_rect(ui, body, "ecad.shell.right.checks", |ui| ecad_widgets::prim::read_value(ui, crate::shell::CHECKS_IN_LISTS));
+                crate::shell::in_rect(ui, body, "ecad.shell.right.checks", |ui| {
+                    ecad_widgets::prim::read_value(ui, i18n::t(crate::shell::CHECKS_IN_LISTS))
+                });
             } else if t.project_open() {
                 let page = t.panel.active;
                 let insp = &mut t.settings.inspector;
@@ -334,9 +340,9 @@ fn header(ui: &mut egui::Ui, title: &str, sub: &str, row: bool, accent: bool) ->
             }
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-            out.0 = ui.add(ecad_widgets::prim::IconButton::new(Icon::Collapse, COLLAPSE)).on_hover_text("Collapse (])").clicked();
+            out.0 = ui.add(ecad_widgets::prim::IconButton::new(Icon::Collapse, i18n::t(COLLAPSE))).on_hover_text(i18n::t("Collapse (])")).clicked();
             if row {
-                let b = ui.add(ecad_widgets::prim::Button::new(ROW).small()).on_hover_text("Open its row in Project \u{25b8} Devices");
+                let b = ui.add(ecad_widgets::prim::Button::new(ROW).small()).on_hover_text(i18n::t("Open its row in Project \u{25b8} Devices"));
                 out.1 = b.clicked();
             }
         });
@@ -353,27 +359,27 @@ pub fn shows_word(t: &mut App) -> &'static str {
     // else `Properties`.
     if t.shell.state.workspace == crate::shell::Workspace::Lists {
         return match t.shell.lists {
-            crate::shell::ListsView::Cables => "Cable",
-            crate::shell::ListsView::Wires => "Wire",
-            crate::shell::ListsView::Devices => "Device",
-            _ => "Properties",
+            crate::shell::ListsView::Cables => i18n::t("Cable"),
+            crate::shell::ListsView::Wires => i18n::t("Wire"),
+            crate::shell::ListsView::Devices => i18n::t("Device"),
+            _ => i18n::t("Properties"),
         };
     }
     if t.settings.inspector.device.is_some() {
-        return "Device";
+        return i18n::t("Device");
     }
     if t.settings.inspector.page_words.is_some() || page::current(t).is_some() {
-        return "Page";
+        return i18n::t("Page");
     }
     let kind = t.props.lock().ok().and_then(|sh| sh.view.sections.first().map(|s| s.kind));
     use ecad_electrical::properties::SectionKind;
     match kind {
-        None | Some(SectionKind::Page) => "Page",
-        Some(SectionKind::Wire) => "Wire",
-        Some(SectionKind::Cable | SectionKind::Reference) => "Cable",
-        Some(SectionKind::Box) => "Box",
-        Some(SectionKind::JumperBar) => "Jumper bar",
-        Some(SectionKind::Objects) => "Objects",
+        None | Some(SectionKind::Page) => i18n::t("Page"),
+        Some(SectionKind::Wire) => i18n::t("Wire"),
+        Some(SectionKind::Cable | SectionKind::Reference) => i18n::t("Cable"),
+        Some(SectionKind::Box) => i18n::t("Box"),
+        Some(SectionKind::JumperBar) => i18n::t("Jumper bar"),
+        Some(SectionKind::Objects) => i18n::t("Objects"),
         Some(_) => RightTab::Device.label(),
     }
 }
@@ -527,9 +533,9 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
     let mut out = vec![ConnectorRow {
         key: "pins".into(),
         heading: None,
-        label: "Pins",
+        label: i18n::t("Pins"),
         value: cn::pin_count(doc, c, &d).to_string(),
-        origin: if cn::pins_prop(doc, c).is_some() { "set here" } else { "from symbols" },
+        origin: if cn::pins_prop(doc, c).is_some() { i18n::t("set here") } else { i18n::t("from symbols") },
         set: Some(ConnectorSet::Property { component: c, key: cn::PINS_KEY.to_string() }),
         goto: Vec::new(),
     }];
@@ -547,26 +553,32 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
             goto: Vec::new(),
         };
         let desc_origin = if own("description") {
-            "set here"
+            i18n::t("set here")
         } else if doc
             .display()
             .keys()
             .any(|k| ecad_model::naming::keys::in_area(k, ecad_model::naming::keys::Area::Connector) && k.ends_with(".description"))
         {
-            "from project"
+            i18n::t("from project")
         } else {
-            "from standard"
+            i18n::t("from standard")
         };
         // The half's override, else the connector's stored value.
         let loc_origin = match h.location.source {
-            ecad_electrical::locations::Source::Override => "set here",
-            ecad_electrical::locations::Source::Device => "from device",
+            ecad_electrical::locations::Source::Override => i18n::t("set here"),
+            ecad_electrical::locations::Source::Device => i18n::t("from device"),
             _ => "none",
         };
-        out.push(row("description", "Description", h.description.clone(), desc_origin, Some(h.tag.clone())));
-        out.push(row("maker", "Maker", h.maker.clone(), if own("maker") { "set here" } else { "none" }, None));
-        out.push(row("part_number", "Part number", h.part_number.clone(), if own("part_number") { "set here" } else { "none" }, None));
-        out.push(row("location", "Location", h.location.value.clone(), loc_origin, None));
+        out.push(row("description", i18n::t("Description"), h.description.clone(), desc_origin, Some(h.tag.clone())));
+        out.push(row("maker", i18n::t("Maker"), h.maker.clone(), if own("maker") { i18n::t("set here") } else { "none" }, None));
+        out.push(row(
+            "part_number",
+            i18n::t("Part number"),
+            h.part_number.clone(),
+            if own("part_number") { i18n::t("set here") } else { "none" },
+            None,
+        ));
+        out.push(row("location", i18n::t("Location"), h.location.value.clone(), loc_origin, None));
     }
     // A pin symbol: its pin, and where its mate is.
     let Some(r) = doc.representations().get(&rep) else { return out };
@@ -576,9 +588,9 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
         out.push(ConnectorRow {
             key: "pin".into(),
             heading: None,
-            label: "Pin",
+            label: i18n::t("Pin"),
             value: name.clone(),
-            origin: "set here",
+            origin: i18n::t("set here"),
             set: Some(ConnectorSet::PinName { component: c, pin: name.clone() }),
             goto: Vec::new(),
         });
@@ -589,11 +601,11 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
                 Some((m, _)) => {
                     let reps: Vec<RepresentationId> = doc.representations_showing(m).map(|(id, _)| id).collect();
                     let at = reps.first().map(|id| cn::where_words(doc, *id)).unwrap_or_default();
-                    (format!("{} on {at}", cn::pin_name(doc, m).unwrap_or_default()), reps)
+                    (i18n::format("{m} on {at}", &[("m", (cn::pin_name(doc, m).unwrap_or_default()).to_string()), ("at", at.to_string())]), reps)
                 }
-                None => (format!("{} has no mate", cn::half_tag(doc, c, side)), Vec::new()),
+                None => (i18n::format("{side} has no mate", &[("side", (cn::half_tag(doc, c, side)).to_string())]), Vec::new()),
             };
-            out.push(ConnectorRow { key: "mate".into(), heading: None, label: "Mate", value, origin: "derived", set: None, goto });
+            out.push(ConnectorRow { key: "mate".into(), heading: None, label: i18n::t("Mate"), value, origin: "derived", set: None, goto });
         }
     }
     out
@@ -659,9 +671,9 @@ fn shown(e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {
     if e.key.ends_with(".show") {
         use ecad_model::look::Shown;
         return match <Shown as ecad_model::Word>::parse(r.word()).unwrap_or_default() {
-            Shown::Off => "Hidden".into(),
-            Shown::First => "Shown on the first of each run".into(),
-            Shown::On => "Shown on the page".into(),
+            Shown::Off => i18n::t("Hidden").into(),
+            Shown::First => i18n::t("Shown on the first of each run").into(),
+            Shown::On => i18n::t("Shown on the page").into(),
         };
     }
     crate::settings::standards_list::value_text(e, r)
@@ -683,14 +695,16 @@ fn style_row(
         let list = rows(doc, cat).into_iter().map(|r| (r.id.text(), r.name)).collect();
         let name = id.as_ref().map(|i| name(doc, cat, i));
         let value = match (name, from) {
-            (Some(n), styles::wire::CategoryFrom::Potential(p)) => format!("{n} (from potential {p})"),
-            (Some(n), styles::wire::CategoryFrom::Project) => format!("{n} (project default)"),
-            (Some(n), styles::wire::CategoryFrom::Standard) => format!("{n} (standard default)"),
+            (Some(n), styles::wire::CategoryFrom::Potential(p)) => {
+                i18n::format("{n} (from potential {p})", &[("n", n.to_string()), ("p", p.to_string())])
+            }
+            (Some(n), styles::wire::CategoryFrom::Project) => i18n::format("{n} (project default)", &[("n", n.to_string())]),
+            (Some(n), styles::wire::CategoryFrom::Standard) => i18n::format("{n} (standard default)", &[("n", n.to_string())]),
             (Some(n), _) => n,
-            (None, _) => "None".into(),
+            (None, _) => i18n::t("None").into(),
         };
         let own = doc.wires().get(&c).and_then(|x| x.wire_type.as_ref());
-        let dangling = own.filter(|t| !exists(doc, cat, t)).map(|_| "Not found: drawn without a category".to_string());
+        let dangling = own.filter(|t| !exists(doc, cat, t)).map(|_| i18n::t("Not found: drawn without a category").to_string());
         let _ = r;
         return (value, list, dangling);
     }
@@ -700,7 +714,8 @@ fn style_row(
         Some(c) => doc.devices().get(&c).and_then(|x| x.properties.get(e.key)),
         None => scope.page.and_then(|p| doc.pages().get(&p)).and_then(|x| x.display.get(e.key)),
     };
-    let dangling = own.filter(|v| e.parse_in(doc, v).is_none()).map(|_| format!("Not found: drawn as {}", name(doc, cat, &id)));
+    let dangling =
+        own.filter(|v| e.parse_in(doc, v).is_none()).map(|_| i18n::format("Not found: drawn as {id}", &[("id", name(doc, cat, &id).to_string())]));
     let _ = r;
     (name(doc, cat, &id), list, dangling)
 }
@@ -944,7 +959,7 @@ impl Inspector {
                         && row.overridden_here()
                         && let Some((level, target)) = row.here
                     {
-                        let r = ui.small_button("Reset");
+                        let r = ui.small_button(i18n::t("Reset"));
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("ecad.inspector.reset.{}", row.key)));
                         if r.clicked() {
                             out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, None)));
@@ -957,7 +972,7 @@ impl Inspector {
                     );
                     let b = ui.interact(badge.rect, egui::Id::unique(("ecad.origin", row.key)), egui::Sense::click());
                     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("ecad.origin.{}", row.key)));
-                    if b.on_hover_text("Where this value comes from: open Standards").clicked() {
+                    if b.on_hover_text(i18n::t("Where this value comes from: open Standards")).clicked() {
                         out.push(InspectorAction::Standards(row.key));
                     }
                 });
@@ -1008,7 +1023,7 @@ impl Inspector {
                 None => {
                     let r = ui.add(egui::Label::new(RichText::new(&row.value).color(weak)).sense(egui::Sense::click()));
                     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &name));
-                    if r.on_hover_text("Set in Settings ▸ Standards").clicked() {
+                    if r.on_hover_text(i18n::t("Set in Settings ▸ Standards")).clicked() {
                         out.push(InspectorAction::Standards(row.key));
                     }
                 }
@@ -1026,7 +1041,7 @@ impl Inspector {
     pub(super) fn show_placements(&self, ui: &mut egui::Ui, out: &mut Vec<InspectorAction>) {
         if self.placements.len() > 1 {
             let n = self.placements.len();
-            let r = widgets::button(ui, &format!("Select all {n} placements"), false, None);
+            let r = widgets::button(ui, &i18n::format("Select all {n} placements", &[("n", n.to_string())]), false, None);
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, PLACEMENTS));
             if r.clicked() {
                 out.push(InspectorAction::Placements(self.placements.clone()));
@@ -1083,17 +1098,18 @@ impl Inspector {
         let Some(u) = &self.symbol_update else { return };
         ui.add_space(space::M);
         ui.horizontal(|ui| {
-            let text = format!("Symbol: v{} · update available (v{})", u.shown, u.newest);
+            let text =
+                i18n::format("Symbol: v{shown} · update available (v{newest})", &[("shown", u.shown.to_string()), ("newest", u.newest.to_string())]);
             ui.label(RichText::new(text).small()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, SYMBOL_UPDATE));
             if writable {
-                let r = ui.small_button("Update");
+                let r = ui.small_button(i18n::t("Update"));
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{SYMBOL_UPDATE}.button")));
                 if r.clicked() {
                     out.push(InspectorAction::UpdateSymbol(u.rep));
                 }
             }
             // The drawer row of this copy alone, no save.
-            let c = ui.small_button("Compare");
+            let c = ui.small_button(i18n::t("Compare"));
             c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{SYMBOL_UPDATE}.compare")));
             if c.clicked() {
                 out.push(InspectorAction::Compare(u.rep));

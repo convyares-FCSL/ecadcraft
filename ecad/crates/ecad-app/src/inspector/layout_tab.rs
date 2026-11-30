@@ -4,6 +4,7 @@
 //! under a coil, and Line and colour (folded). For anything else it shows the defaults that apply
 //! to what is selected, folded the same way.
 
+use cadcraft_ui_egui::i18n;
 use ecad_model::look::TextKind;
 use ecad_model::registry::Source;
 use ecad_widgets::control::Select;
@@ -36,11 +37,11 @@ pub(crate) const RESET_TEXTS: &str = "Reset to standard";
 /// A slot's name on the sheet.
 fn slot_words(k: TextKind) -> &'static str {
     match k {
-        TextKind::Tag => "Tag",
-        TextKind::PointLabel => "Pin labels",
-        TextKind::Description => "Description",
-        TextKind::PartNumber => "Part number",
-        _ => "Text",
+        TextKind::Tag => i18n::t("Tag"),
+        TextKind::PointLabel => i18n::t("Pin labels"),
+        TextKind::Description => i18n::t("Description"),
+        TextKind::PartNumber => i18n::t("Part number"),
+        _ => i18n::t("Text"),
     }
 }
 
@@ -52,9 +53,9 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         let summary = if rows == 0 { "none".to_string() } else { format!("{rows}") };
         let mut folded = std::mem::take(&mut cx.insp.folded);
         let insp = &mut *cx.insp;
-        w::section(ui, &mut folded, full, "defaults", "How it is drawn", &summary, false, |ui| {
+        w::section(ui, &mut folded, full, "defaults", i18n::t("How it is drawn"), &summary, false, |ui| {
             if rows == 0 {
-                ui.label(w::rich(ui, "Nothing here is drawn from defaults.", ui_type::SMALL, w::text_3()));
+                ui.label(w::rich(ui, i18n::t("Nothing here is drawn from defaults."), ui_type::SMALL, w::text_3()));
             }
             insp.show_rows(ui, cx.writable, out, |_| true);
         });
@@ -65,27 +66,42 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
     let section = view.sections.first().filter(|s| s.kind == ecad_electrical::properties::SectionKind::Device);
     let mut folded = std::mem::take(&mut cx.insp.folded);
     // Placement.
-    w::section(ui, &mut folded, full, "placement", "Placement", &d.place, false, |ui| {
-        let why = "Read from the drawing: move, rotate or mirror it on the sheet";
+    w::section(ui, &mut folded, full, "placement", i18n::t("Placement"), &d.place, false, |ui| {
+        let why = i18n::t("Read from the drawing: move, rotate or mirror it on the sheet");
         match d.placed {
             Some(p) => {
-                w::read(ui, "Position", &format!("X {:.1}    Y {:.1}   mm", p.x, p.y), "ecad.inspector.layout.position").on_hover_text(why);
+                w::read(
+                    ui,
+                    i18n::t("Position"),
+                    &i18n::format("X {x}    Y {y}   mm", &[("x", format!("{:.1}", p.x)), ("y", format!("{:.1}", p.y))]),
+                    "ecad.inspector.layout.position",
+                )
+                .on_hover_text(why);
                 let rot = [0.0, 90.0, 180.0, 270.0].iter().position(|a| (p.rotation - a).abs() < 0.01);
-                w::row(ui, "Rotation", |ui| w::segmented(ui, &["0\u{b0}", "90\u{b0}", "180\u{b0}", "270\u{b0}"], rot, false, ROTATION, why));
-                w::row(ui, "Mirror", |ui| w::segmented(ui, &["None", "Across", "Up\u{2013}down"], Some(usize::from(p.mirror)), false, MIRROR, why));
+                w::row(ui, i18n::t("Rotation"), |ui| w::segmented(ui, &["0\u{b0}", "90\u{b0}", "180\u{b0}", "270\u{b0}"], rot, false, ROTATION, why));
+                w::row(ui, i18n::t("Mirror"), |ui| {
+                    w::segmented(
+                        ui,
+                        &[i18n::t("None"), i18n::t("Across"), i18n::t("Up\u{2013}down")],
+                        Some(usize::from(p.mirror)),
+                        false,
+                        MIRROR,
+                        why,
+                    )
+                });
             }
             None => {
-                w::read(ui, "Position", "not a placed symbol", "ecad.inspector.layout.position");
+                w::read(ui, i18n::t("Position"), i18n::t("not a placed symbol"), "ecad.inspector.layout.position");
             }
         }
-        w::read(ui, "Variant", &d.symbol_name, "ecad.inspector.layout.variant").on_hover_text("Other variants: not available yet");
-        w::row(ui, "Lock", |ui| {
+        w::read(ui, i18n::t("Variant"), &d.symbol_name, "ecad.inspector.layout.variant").on_hover_text(i18n::t("Other variants: not available yet"));
+        w::row(ui, i18n::t("Lock"), |ui| {
             let mut locked = false;
             ecad_widgets::control::Toggle::new(&mut locked, "ecad.inspector.layout.lock")
                 .read_only(true)
                 .show(ui)
-                .on_hover_text(crate::inspector::device::NOT_YET);
-            ui.label(w::rich(ui, "can be moved and joined", ui_type::SMALL, w::text_2()));
+                .on_hover_text(i18n::t(crate::inspector::device::NOT_YET));
+            ui.label(w::rich(ui, i18n::t("can be moved and joined"), ui_type::SMALL, w::text_2()));
         });
     });
     // Text on the sheet.
@@ -99,11 +115,15 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         })
         .collect();
     let here = text_rows.iter().flat_map(|(_, a, b)| [*a, *b]).flatten().filter(|i| insp.rows.get(*i).is_some_and(|r| r.overridden_here())).count();
-    let summary = if here == 0 { format!("from {}", d.standard) } else { format!("{here} set here") };
-    w::section(ui, &mut folded, full, "texts", "Text on the sheet", &summary, false, |ui| {
+    let summary = if here == 0 {
+        i18n::format("from {standard}", &[("standard", d.standard.to_string())])
+    } else {
+        i18n::format("{here} set here", &[("here", here.to_string())])
+    };
+    w::section(ui, &mut folded, full, "texts", i18n::t("Text on the sheet"), &summary, false, |ui| {
         let cols = [86.0, 30.0, 0.0, 70.0];
         ui.horizontal(|ui| {
-            for (i, h) in ["Slot", "On", "Where", "Size"].iter().enumerate() {
+            for (i, h) in [i18n::t("Slot"), i18n::t("On"), i18n::t("Where"), i18n::t("Size")].iter().enumerate() {
                 let wd = if cols[i] == 0.0 { (ui.available_width() - cols[3] - 4.0).max(40.0) } else { cols[i] };
                 let (r, _) = ui.allocate_exact_size(vec2(wd, SIZE_ROW_H), Sense::hover());
                 ui.painter().text(pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, *h, w::font(ui, ui_type::SMALL), w::text_3());
@@ -119,21 +139,30 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
             if !device_texts.is_empty() {
                 ui.add_space(space::S);
                 let set = device_texts.iter().filter(|r| !r.inherited).count();
-                let summary = if set == 0 { "default".to_string() } else { format!("{set} set") };
+                let summary = if set == 0 { "default".to_string() } else { i18n::format("{set} set", &[("set", set.to_string())]) };
                 let id = egui::Id::unique("ecad.inspector.texts-all");
                 let mut inner: std::collections::BTreeSet<String> = ui.data(|m| m.get_temp(id)).unwrap_or_default();
-                w::section(ui, &mut inner, full, "texts-all", &format!("Every symbol of {}", d.tag), &summary, true, |ui| {
-                    for row in device_texts {
-                        fields::prop(ui, cx.sh, &s.target, s.kind.word(), row, &crate::inspector::device::text_label(row), "");
-                    }
-                });
+                w::section(
+                    ui,
+                    &mut inner,
+                    full,
+                    "texts-all",
+                    &i18n::format("Every symbol of {tag}", &[("tag", d.tag.to_string())]),
+                    &summary,
+                    true,
+                    |ui| {
+                        for row in device_texts {
+                            fields::prop(ui, cx.sh, &s.target, s.kind.word(), row, &crate::inspector::device::text_label(row), "");
+                        }
+                    },
+                );
                 ui.data_mut(|m| m.insert_temp(id, inner));
             }
         }
         ui.add_space(space::S);
         ui.horizontal(|ui| {
-            let why = if here == 0 { Some("Every text already follows the standard") } else { None };
-            if w::button(ui, RESET_TEXTS, false, why).clicked() {
+            let why = if here == 0 { Some(i18n::t("Every text already follows the standard")) } else { None };
+            if w::button(ui, i18n::t(RESET_TEXTS), false, why).clicked() {
                 for i in text_rows.iter().flat_map(|(_, a, b)| [*a, *b]).flatten() {
                     if let Some(r) = insp.rows.get(i)
                         && r.overridden_here()
@@ -160,16 +189,18 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
             None
         };
         let summary = match selected {
-            Some(0) => "under the coil".to_string(),
-            Some(1) => "right of the coil".to_string(),
+            Some(0) => i18n::t("under the coil").to_string(),
+            Some(1) => i18n::t("right of the coil").to_string(),
             Some(2) => "hidden".to_string(),
             _ => row.value.to_lowercase(),
         };
         let writable = cx.sh.writable && row.editable;
-        w::section(ui, &mut folded, full, "contacts", "Contact table", &summary, false, |ui| {
-            let pick = w::row(ui, "Show", |ui| w::segmented(ui, &["Below", "Right", "Hidden"], selected, writable, CONTACT_TABLE, ""));
+        w::section(ui, &mut folded, full, "contacts", i18n::t("Contact table"), &summary, false, |ui| {
+            let pick = w::row(ui, i18n::t("Show"), |ui| {
+                w::segmented(ui, &[i18n::t("Below"), i18n::t("Right"), i18n::t("Hidden")], selected, writable, CONTACT_TABLE, "")
+            });
             if let (Some(i), Some(t)) = (pick, &s.target) {
-                let word = ["Below", "Right", "Off"].get(i).copied().unwrap_or("Below");
+                let word = [i18n::t("Below"), i18n::t("Right"), i18n::t("Off")].get(i).copied().unwrap_or(i18n::t("Below"));
                 cx.sh.edits.push((t.clone(), row.key.clone(), Some(word.to_string())));
             }
             if selected.is_none() {
@@ -177,18 +208,26 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
             } else if writable
                 && let Some(t) = &s.target
                 && w::row(ui, "", |ui| {
-                    ui.add(egui::Label::new(w::rich(ui, "Use the project default", ui_type::SMALL, w::text_2())).sense(Sense::click())).clicked()
+                    ui.add(egui::Label::new(w::rich(ui, i18n::t("Use the project default"), ui_type::SMALL, w::text_2())).sense(Sense::click()))
+                        .clicked()
                 })
             {
                 cx.sh.edits.push((t.clone(), row.key.clone(), None));
             }
-            w::row(ui, "Rows", |ui| {
-                w::segmented(ui, &["Used only", "All contacts"], Some(1), false, CONTACT_ROWS, crate::inspector::device::NOT_YET)
+            w::row(ui, i18n::t("Rows"), |ui| {
+                w::segmented(
+                    ui,
+                    &[i18n::t("Used only"), i18n::t("All contacts")],
+                    Some(1),
+                    false,
+                    CONTACT_ROWS,
+                    i18n::t(crate::inspector::device::NOT_YET),
+                )
             });
             ui.add(
                 egui::Label::new(w::rich(
                     ui,
-                    "Lists each contact with its type and where it is drawn, for example 13\u{2013}14 NO 2/B5.",
+                    i18n::t("Lists each contact with its type and where it is drawn, for example 13\u{2013}14 NO 2/B5."),
                     ui_type::SMALL,
                     w::text_3(),
                 ))
@@ -200,8 +239,11 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         });
     }
     // Line and colour: from the symbol (folded).
-    w::section(ui, &mut folded, full, "line", "Line and colour", "from the symbol", true, |ui| {
-        ui.add(egui::Label::new(w::rich(ui, "Drawn in the symbol's own line and colour. Nothing is set here.", ui_type::SMALL, w::text_3())).wrap());
+    w::section(ui, &mut folded, full, "line", i18n::t("Line and colour"), i18n::t("from the symbol"), true, |ui| {
+        ui.add(
+            egui::Label::new(w::rich(ui, i18n::t("Drawn in the symbol's own line and colour. Nothing is set here."), ui_type::SMALL, w::text_3()))
+                .wrap(),
+        );
     });
     cx.insp.folded = folded;
     cx.sh.view = view;
@@ -226,7 +268,7 @@ impl crate::inspector::Inspector {
                 let name = format!("ecad.origin.{}", s.key);
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
                 let from = crate::settings::standards_list::source_word(s.from);
-                if resp.on_hover_text(format!("Style from {from}: open Standards")).clicked() {
+                if resp.on_hover_text(i18n::format("Style from {from}: open Standards", &[("from", from.to_string())])).clicked() {
                     out.push(InspectorAction::Standards(s.key));
                 }
             }
@@ -271,11 +313,11 @@ impl crate::inspector::Inspector {
             let where_w = (ui.available_width() - 70.0 - 4.0).max(40.0);
             let (r, _) = ui.allocate_exact_size(vec2(where_w, w::FIELD_H), Sense::hover());
             let words = if !on {
-                "Hidden"
+                i18n::t("Hidden")
             } else if kind == TextKind::PointLabel {
-                "At pins"
+                i18n::t("At pins")
             } else {
-                "As drawn"
+                i18n::t("As drawn")
             };
             ui.painter().rect_filled(
                 r.shrink2(vec2(ecad_widgets::tokens::space::XXS, 0.0)),
@@ -301,13 +343,14 @@ impl crate::inspector::Inspector {
                         let mut at = usize::MAX;
                         let r = Select::new(&mut at, &names, &name).placeholder(size).width(SIZE_WIDTH).show(ui);
                         let pick = r.changed().then(|| s.styles.get(at).map(|(id, _)| id.clone())).flatten();
-                        r.on_hover_text(format!("Style: {}", s.value));
+                        r.on_hover_text(i18n::format("Style: {style}", &[("style", s.value.to_string())]));
                         if let Some(id) = pick {
                             out.push(InspectorAction::Run(s.key, crate::inspector::setdefault_line(s.key, level, target, Some(&id))));
                         }
                     }
                     None => {
-                        ui.label(w::rich(ui, size, ui_type::BODY, colour)).on_hover_text(format!("Style: {}", s.value));
+                        ui.label(w::rich(ui, size, ui_type::BODY, colour))
+                            .on_hover_text(i18n::format("Style: {style}", &[("style", s.value.to_string())]));
                     }
                 }
             } else {
@@ -322,7 +365,7 @@ impl crate::inspector::Inspector {
             {
                 ui.horizontal(|ui| {
                     ui.add_space(STYLE_WIDTH);
-                    let words = if r.key.ends_with(".show") { "Reset shown" } else { "Reset size" };
+                    let words = if r.key.ends_with(".show") { i18n::t("Reset shown") } else { i18n::t("Reset size") };
                     let b = ui.small_button(words);
                     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("ecad.inspector.reset.{}", r.key)));
                     if b.clicked() {

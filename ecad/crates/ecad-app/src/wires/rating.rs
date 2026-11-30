@@ -5,6 +5,7 @@
 //!
 //! **Update map.** Nothing of its own: it shows the result the view holds this frame.
 
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::circuits::circuit::Rating;
 use ecad_electrical::circuits::commands::{RatingParams, RatingtableParams};
 use ecad_electrical::circuits::{self, RatedSubject};
@@ -84,13 +85,13 @@ fn rows(r: &Rating) -> Vec<Row> {
                 };
             }
             if f.from.is_computed() {
-                x.note = format!("{} \u{b7} computed", f.input);
+                x.note = i18n::format("{input} \u{b7} computed", &[("input", f.input.to_string())]);
             }
             v.push(x);
         }
     };
     let group_row = |v: &mut Vec<Row>| {
-        let (name, label, key) = if cable { ("grouping", "Grouping", "grouped") } else { ("bundling", "Bundled", "bundling") };
+        let (name, label, key) = if cable { ("grouping", i18n::t("Grouping"), "grouped") } else { ("bundling", i18n::t("Bundled"), "bundling") };
         if let Some(f) = factor(r, name) {
             let mut x = row(label, format!("\u{d7} {}", circuits::circuit::fmt_factor(f.factor)), f.input.clone());
             match &f.from {
@@ -109,7 +110,7 @@ fn rows(r: &Rating) -> Vec<Row> {
             x.edit = Some(key);
             v.push(x);
         } else if cable {
-            let mut x = row(label, "\u{d7} 1.00", "1 circuit");
+            let mut x = row(label, "\u{d7} 1.00", i18n::t("1 circuit"));
             x.edit = Some(key);
             v.push(x);
         }
@@ -117,30 +118,35 @@ fn rows(r: &Rating) -> Vec<Row> {
     match r.basis {
         Basis::Datasheet => {
             if let Some((a, at)) = r.rated {
-                v.push(row("Rated", dataset::amps_text(a), format!("at {}", dataset::celsius_text(at))));
-                temp_row(&mut v, if cable { "ambient" } else { "panel" }, if cable { "Ambient" } else { "Panel" });
+                v.push(row(i18n::t("Rated"), dataset::amps_text(a), i18n::format("at {at}", &[("at", (dataset::celsius_text(at)).to_string())])));
+                temp_row(&mut v, if cable { "ambient" } else { "panel" }, if cable { i18n::t("Ambient") } else { i18n::t("Panel") });
                 group_row(&mut v);
             }
         }
         Basis::Table => {
             if let Some((a, size, method)) = r.table_value {
                 let name = r.table.as_ref().map(|(n, _)| n.clone()).unwrap_or_default();
-                let mut x = row("Table", dataset::amps_text(a), format!("{} \u{b7} {method} \u{b7} {name}", dataset::area_text(size)));
+                let mut x = row(i18n::t("Table"), dataset::amps_text(a), format!("{} \u{b7} {method} \u{b7} {name}", dataset::area_text(size)));
                 x.tip = r
                     .table
                     .as_ref()
-                    .map(|(n, src)| format!("Rating table {n}; source: {}", if src.is_empty() { "not given" } else { src }))
+                    .map(|(n, src)| {
+                        i18n::format(
+                            "Rating table {n}; source: {src}",
+                            &[("n", n.to_string()), ("src", (if src.is_empty() { i18n::t("not given") } else { src }).to_string())],
+                        )
+                    })
                     .unwrap_or_default();
                 if !cable {
-                    x.tip.push_str(". IEC B1; a panel datasheet usually allows more.");
+                    x.tip.push_str(i18n::t(". IEC B1; a panel datasheet usually allows more."));
                 }
                 v.push(x);
-                temp_row(&mut v, if cable { "ambient" } else { "panel" }, if cable { "Ambient" } else { "Panel" });
+                temp_row(&mut v, if cable { "ambient" } else { "panel" }, if cable { i18n::t("Ambient") } else { i18n::t("Panel") });
                 group_row(&mut v);
             }
         }
         Basis::Manual => {
-            let mut x = row("Carries", r.iz.map(dataset::amps_text).unwrap_or_else(|| "\u{2014}".into()), "set by hand");
+            let mut x = row(i18n::t("Carries"), r.iz.map(dataset::amps_text).unwrap_or_else(|| "\u{2014}".into()), i18n::t("set by hand"));
             x.edit = Some("manual");
             v.push(x);
         }
@@ -151,7 +157,7 @@ fn rows(r: &Rating) -> Vec<Row> {
 fn carries(r: &Rating) -> Row {
     let iz =
         r.iz.map(|x| format!("{} A", circuits::circuit::fmt_amps(x, r.device.as_ref().and_then(|d| d.amps)))).unwrap_or_else(|| "\u{2014}".into());
-    let mut x = row("Carries", iz, "no protective device");
+    let mut x = row(i18n::t("Carries"), iz, i18n::t("no protective device"));
     x.strong = true;
     if let Some(d) = &r.device {
         match (d.amps, r.iz) {
@@ -159,13 +165,12 @@ fn carries(r: &Rating) -> Row {
                 let ok = iz >= a;
                 x.note = format!("{} {} A {}", d.tag, dataset::fmt_num(a), if ok { "\u{2713}" } else { "\u{2717}" });
                 x.tone = Some(if ok { Tone::Ok } else { Tone::Error });
-                x.tip = format!(
-                    "{} ({}). Ib \u{2264} In \u{2264} Iz; for circuit-breakers and gG fuses I2 \u{2264} 1.45 Iz then holds.",
-                    d.tag,
-                    d.how.word()
+                x.tip = i18n::format(
+                    "{tag} ({how}). Ib \u{2264} In \u{2264} Iz; for circuit-breakers and gG fuses I2 \u{2264} 1.45 Iz then holds.",
+                    &[("tag", d.tag.to_string()), ("how", d.how.word().to_string())],
                 );
             }
-            (None, _) => x.note = format!("{}: rating has no current", d.tag),
+            (None, _) => x.note = i18n::format("{tag}: rating has no current", &[("tag", d.tag.to_string())]),
             (Some(a), None) => x.note = format!("{} {} A", d.tag, dataset::fmt_num(a)),
         }
     }
@@ -177,22 +182,26 @@ fn after(r: &Rating) -> Vec<Row> {
     if let Some(vd) = &r.voltdrop {
         let ok = vd.percent <= vd.limit;
         let mut x = row(
-            "Volt drop",
+            i18n::t("Volt drop"),
             format!("{} %", circuits::circuit::fmt_percent(vd.percent)),
             format!("{} {} % {}", if ok { "\u{2264}" } else { ">" }, dataset::fmt_num(vd.limit), if ok { "\u{2713}" } else { "\u{2717}" }),
         );
         x.tone = Some(if ok { Tone::Ok } else { Tone::Warning });
-        x.tip = format!("at {} A, {}; this cable only, not the drop from the origin", dataset::fmt_num(vd.amps), vd.why);
+        x.tip = i18n::format(
+            "at {amps} A, {why}; this cable only, not the drop from the origin",
+            &[("amps", (dataset::fmt_num(vd.amps)).to_string()), ("why", vd.why.to_string())],
+        );
         x.edit = Some("vd_limit");
         v.push(x);
     }
     let cable = matches!(r.subject, RatedSubject::Cable(_));
     if let Some(l) = r.load {
-        let mut x = row("Load", dataset::amps_text(l.amps), if l.from == circuits::load::LoadFrom::Typed { "typed" } else { "from Power" });
+        let mut x =
+            row(i18n::t("Load"), dataset::amps_text(l.amps), if l.from == circuits::load::LoadFrom::Typed { "typed" } else { i18n::t("from Power") });
         x.edit = Some("load");
         v.push(x);
     } else if cable {
-        let mut x = row("Load", "\u{2014}", "not set");
+        let mut x = row(i18n::t("Load"), "\u{2014}", i18n::t("not set"));
         x.edit = Some("load");
         v.push(x);
     }
@@ -218,11 +227,11 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
     let was = basis;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        label_w(ui, "Basis", BASIS_LABEL_W);
+        label_w(ui, i18n::t("Basis"), BASIS_LABEL_W);
         prim::Segmented::new(&mut basis, &BASIS_WORDS)
             .read_only(!p.writable)
             .name("ecad.project.detail.rating.basis")
-            .hover_text(if p.writable { "" } else { "This project is read-only here." })
+            .hover_text(if p.writable { "" } else { i18n::t("This project is read-only here.") })
             .show(ui);
     });
     if basis != was {
@@ -237,7 +246,7 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
         let words: Vec<String> = p.methods.iter().map(|m| format!("{m} \u{b7} {}", dataset::method_words(m))).collect();
         let options: Vec<&str> = words.iter().map(String::as_str).collect();
         let mut chosen = p.methods.iter().position(|m| *m == current).unwrap_or(usize::MAX);
-        ecad_widgets::control::row(ui, "Method", |ui| {
+        ecad_widgets::control::row(ui, i18n::t("Method"), |ui| {
             if ecad_widgets::control::Select::new(&mut chosen, &options, "ecad.project.detail.rating.method")
                 .read_only(!p.writable)
                 .show(ui)
@@ -254,10 +263,10 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel) -> Vec<RatingWrite> {
     if body.is_empty() {
         let msg = match r.basis {
             Basis::Table if r.table.is_none() => {
-                "No rating table chosen. Choose one in Settings \u{25b8} Standards \u{25b8} Defaults \u{25b8} Rating."
+                i18n::t("No rating table chosen. Choose one in Settings \u{25b8} Standards \u{25b8} Defaults \u{25b8} Rating.")
             }
-            _ if cable => "No rating data. Set Rated in the cable type, or choose Manual.",
-            _ => "No rating data. Set Rated in the category, or choose Manual.",
+            _ if cable => i18n::t("No rating data. Set Rated in the cable type, or choose Manual."),
+            _ => i18n::t("No rating data. Set Rated in the category, or choose Manual."),
         };
         ui.add(egui::Label::new(egui::RichText::new(msg).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_3))).wrap());
     }
@@ -360,7 +369,7 @@ pub(crate) fn catalogue_ui(
     if word == ecad_model::StyleCatalogue::RatingTable {
         ui.add(
             egui::Label::new(
-                egui::RichText::new("Enter only values you are licensed to use. ECAD ships no standard's tables.")
+                egui::RichText::new(i18n::t("Enter only values you are licensed to use. ECAD ships no standard's tables."))
                     .size(ui_type::SMALL.size)
                     .color(ecad_widgets::color(s.text_3)),
             )
@@ -373,15 +382,19 @@ pub(crate) fn catalogue_ui(
     let mut msg: Option<String> = ui.data(|d| d.get_temp(msg_id));
     let Some(id) = focus else {
         let mut name: String = ui.data(|d| d.get_temp(new_id)).unwrap_or_default();
-        let one = if word == ecad_model::StyleCatalogue::RatingTable { "rating table" } else { "cable type" };
-        ui.label(egui::RichText::new(format!("Choose a {one}, or make one.")).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
+        let one = if word == ecad_model::StyleCatalogue::RatingTable { i18n::t("rating table") } else { i18n::t("cable type") };
+        ui.label(
+            egui::RichText::new(i18n::format("Choose a {one}, or make one.", &[("one", one.to_string())]))
+                .size(ui_type::SMALL.size)
+                .color(ecad_widgets::color(s.text_2)),
+        );
         ui.horizontal(|ui| {
-            ecad_widgets::control::TextEntry::new(&mut name, "Name").placeholder("Name").read_only(!writable).width(180.0).show(ui);
-            let new = format!("New {one}");
+            ecad_widgets::control::TextEntry::new(&mut name, i18n::t("Name")).placeholder(i18n::t("Name")).read_only(!writable).width(180.0).show(ui);
+            let new = i18n::format("New {one}", &[("one", one.to_string())]);
             let button = if writable && !name.trim().is_empty() {
                 prim::Button::new(&new).small()
             } else {
-                prim::Button::new(&new).small().disabled("Give it a name.")
+                prim::Button::new(&new).small().disabled(i18n::t("Give it a name."))
             };
             if ui.add(button).clicked() {
                 let r = if word == ecad_model::StyleCatalogue::RatingTable {
@@ -389,7 +402,7 @@ pub(crate) fn catalogue_ui(
                         t,
                         RatingtableParams {
                             name: Some(name.trim().to_string()),
-                            csv: Some("# rows: kind,method/insulation,…\n".into()),
+                            csv: Some(i18n::t("# rows: kind,method/insulation,…\n").into()),
                             ..RatingtableParams::default()
                         },
                     )
@@ -433,11 +446,12 @@ pub(crate) fn catalogue_ui(
     };
     ui.label(egui::RichText::new(&table.name).size(ui_type::BODY_EMPHASIS.size).color(ecad_widgets::color(s.text)));
     ui.label(
-        egui::RichText::new(format!(
-            "{} row{} \u{b7} source: {}",
-            table.data.rows.len(),
-            ecad_widgets::plural(table.data.rows.len()),
-            if table.source.is_empty() { "not given" } else { table.source.as_str() }
+        egui::RichText::new(i18n::format(
+            "{count} \u{b7} source: {source}",
+            &[
+                ("count", i18n::count(table.data.rows.len() as u64, "{n} row", "{n} rows")),
+                ("source", (if table.source.is_empty() { i18n::t("not given") } else { table.source.as_str() }).to_string()),
+            ],
         ))
         .size(ui_type::SMALL.size)
         .color(ecad_widgets::color(s.text_2)),
@@ -465,9 +479,9 @@ pub(crate) fn catalogue_ui(
     let mut path: String = ui.data(|d| d.get_temp(path_id)).unwrap_or_default();
     ui.horizontal(|ui| {
         let apply = if writable {
-            prim::Button::new("Apply rows").small()
+            prim::Button::new(i18n::t("Apply rows")).small()
         } else {
-            prim::Button::new("Apply rows").small().disabled("This project is read-only here.")
+            prim::Button::new(i18n::t("Apply rows")).small().disabled(i18n::t("This project is read-only here."))
         };
         if ui.add(apply).clicked() {
             let text = buf.lock().map(|g| g.clone()).unwrap_or_default();
@@ -476,12 +490,12 @@ pub(crate) fn catalogue_ui(
         }
     });
     ui.horizontal(|ui| {
-        ecad_widgets::control::TextEntry::new(&mut path, "CSV file path").placeholder("CSV file path").width(200.0).show(ui);
+        ecad_widgets::control::TextEntry::new(&mut path, i18n::t("CSV file path")).placeholder(i18n::t("CSV file path")).width(200.0).show(ui);
         let has = !path.trim().is_empty();
         let import = if writable && has {
-            prim::Button::new("Import CSV\u{2026}").small()
+            prim::Button::new(i18n::t("Import CSV\u{2026}")).small()
         } else {
-            prim::Button::new("Import CSV\u{2026}").small().disabled("Give a CSV file path.")
+            prim::Button::new(i18n::t("Import CSV\u{2026}")).small().disabled(i18n::t("Give a CSV file path."))
         };
         if ui.add(import).clicked() {
             msg = table_write(
@@ -491,8 +505,11 @@ pub(crate) fn catalogue_ui(
             .err();
             ui.data_mut(|d| d.remove::<Buf>(rows_id));
         }
-        let export =
-            if has { prim::Button::new("Export CSV").small() } else { prim::Button::new("Export CSV").small().disabled("Give a CSV file path.") };
+        let export = if has {
+            prim::Button::new(i18n::t("Export CSV")).small()
+        } else {
+            prim::Button::new(i18n::t("Export CSV")).small().disabled(i18n::t("Give a CSV file path."))
+        };
         if ui.add(export).clicked() {
             msg = table_write(
                 t,

@@ -23,6 +23,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use cadcraft_ui_egui::i18n;
 use cadcraft_ui_egui::palettes::{ExtraTool, ExtraToolGroup, ExtraToolTab};
 use ecad_engine::cad::Handle;
 use ecad_engine::{Mapped, Project};
@@ -383,7 +384,7 @@ fn group(name: &str, snapshots: bool) -> ExtraToolGroup {
         tools: TOOLS
             .iter()
             .filter(|t| t.group == name && (snapshots || t.id != "ecad.dev.snapshot"))
-            .map(|t| ExtraTool { id: t.id.into(), label: t.label.into(), tooltip: t.tooltip.into() })
+            .map(|t| ExtraTool { id: t.id.into(), label: i18n::t(t.label).into(), tooltip: i18n::t(t.tooltip).into() })
             .collect(),
     }
 }
@@ -512,8 +513,10 @@ pub fn template(id: &str, picked: &Picked) -> Option<(String, &'static str)> {
             };
             (
                 format!(r#"setprop {{{target},"key":"tag","value":"<value>"}}"#),
-                "Set Property: select one component or wire to fill in its ID; key is the property name (tag shown); \
+                i18n::t(
+                    "Set Property: select one component or wire to fill in its ID; key is the property name (tag shown); \
 value is the text, or null to remove it. Then press Enter.",
+                ),
             )
         }
         "ecad.cableadd" => {
@@ -524,8 +527,10 @@ value is the text, or null to remove it. Then press Enter.",
             };
             (
                 format!(r#"cableadd {{"conductors":[{wires}],"tag":"<cable tag>"}}"#),
-                "Add to Cable: the selected wires are filled in; tag names a new cable (or give \"cable\":\"<id>\" \
+                i18n::t(
+                    "Add to Cable: the selected wires are filled in; tag names a new cable (or give \"cable\":\"<id>\" \
 to add to an existing one). Then press Enter.",
+                ),
             )
         }
         "ecad.delete" => {
@@ -538,9 +543,11 @@ to add to an existing one). Then press Enter.",
             };
             (
                 format!(r#"ecaddelete {{{target}}}"#),
-                "Delete Electrical Object: select one component, wire or cable slash to fill in its ID (use \
+                i18n::t(
+                    "Delete Electrical Object: select one component, wire or cable slash to fill in its ID (use \
 \"conductor\" for a wire, \"cable\" for a cable; deleting a cable keeps its wires). Undo brings it back. Then \
 press Enter.",
+                ),
             )
         }
         _ => return None,

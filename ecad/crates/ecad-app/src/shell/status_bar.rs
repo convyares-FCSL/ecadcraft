@@ -17,6 +17,7 @@
 //! ([`crate::pages::project_panel::ProjectPanel::rebuilds`]); the revision and sheet text only when the
 //! project's change count, the project or the page shown changes. Nothing else is read per frame.
 
+use cadcraft_ui_egui::i18n;
 use std::collections::BTreeSet;
 
 use ecad_model::{FolderId, PageId};
@@ -119,7 +120,7 @@ impl App {
                     Some(g) if g.folder == folder => g.pages.push((r.id, r.number.clone())),
                     _ => groups.push(WellGroup {
                         folder,
-                        name: folder.and_then(|f| names.get(&f).cloned()).unwrap_or_else(|| "Pages".into()),
+                        name: folder.and_then(|f| names.get(&f).cloned()).unwrap_or_else(|| i18n::t("Pages").into()),
                         pages: vec![(r.id, r.number.clone())],
                     }),
                 }
@@ -210,8 +211,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     // ---- Status: saved, revision, checks.
     let save = t.save_state();
     let saved_text = match (&save[..], t.shell.saved_at.as_deref()) {
-        ("Saved", Some(at)) => format!("Saved {at}"),
-        _ => save.clone(),
+        ("Saved", Some(at)) => i18n::format("Saved {at}", &[("at", at.to_string())]),
+        _ => i18n::t(&save).to_string(),
     };
     let dot = match &save[..] {
         "Saved" => Some(s.ok),
@@ -234,13 +235,16 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
 
     let mut open_history = false;
     if let Some((last, pending, dirty)) = t.shell.well.rev.clone() {
-        let first = if last.is_empty() { "Rev –".to_string() } else { format!("Rev {last}") };
+        let first = if last.is_empty() { i18n::t("Rev –").to_string() } else { i18n::format("Rev {last}", &[("last", last.to_string())]) };
         let star = if dirty { format!(" {pending}*") } else { String::new() };
         let w = size::ICON + space::S + bar::text_width(ui, &first, ui_type::SMALL) + bar::text_width(ui, &star, ui_type::SMALL) + 2.0 * space::M;
         let pill = pill_at(x, w);
         bar::pill(ui, pill);
-        let label = format!("{}: {first}{star}", crate::shell::top_bar::REVISION_PILL);
-        let r = bar::hit(ui, pill.shrink(1.0), &label, false, false, true).on_hover_text("History: revisions and changes");
+        let label = i18n::format(
+            "{pill}: {first}{star}",
+            &[("pill", i18n::t(crate::shell::top_bar::REVISION_PILL).to_string()), ("first", first.to_string()), ("star", star.to_string())],
+        );
+        let r = bar::hit(ui, pill.shrink(1.0), &label, false, false, true).on_hover_text(i18n::t("History: revisions and changes"));
         open_history = r.clicked();
         let icon = Rect::from_center_size(pos2(pill.left() + space::M + GLYPH / 2.0, y), egui::Vec2::splat(GLYPH));
         ecad_widgets::icons::paint(ui.painter(), icon, Icon::History, ecad_widgets::color(s.text_2));
@@ -251,7 +255,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
 
     let (n, errors) = t.checks_count();
     let warnings = n.saturating_sub(errors);
-    let label = if n == 0 { "No problems".to_string() } else { "Checks".to_string() };
+    let label = if n == 0 { i18n::t("No problems").to_string() } else { i18n::t("Checks").to_string() };
     let counts = [(errors, s.error), (warnings, s.warning)];
     let mut w = bar::text_width(ui, &label, ui_type::SMALL) + 2.0 * space::M;
     for (c, _) in counts.iter().filter(|(c, _)| *c > 0) {
@@ -259,8 +263,15 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
     let pill = pill_at(x, w);
     bar::pill(ui, pill);
-    let r = bar::hit(ui, pill.shrink(1.0), &format!("{}: Checks {n}", crate::shell::top_bar::CHECKS_PILL), false, false, true)
-        .on_hover_text("Open the Checks tab");
+    let r = bar::hit(
+        ui,
+        pill.shrink(1.0),
+        &i18n::format("{pill}: Checks {n}", &[("pill", i18n::t(crate::shell::top_bar::CHECKS_PILL).to_string()), ("n", n.to_string())]),
+        false,
+        false,
+        true,
+    )
+    .on_hover_text(i18n::t("Open the Checks tab"));
     let open_checks = r.clicked();
     let mut cx = pill.left() + space::M;
     for (c, tone) in counts.iter().filter(|(c, _)| *c > 0) {
@@ -284,31 +295,31 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     // ---- The view, from the right edge.
     let zoom = t.cad.canvas.xf.map(|xf| xf.scale * 25.4 / 96.0 * 100.0);
     let zoom_text = zoom.filter(|z| z.is_finite()).map_or_else(|| "–".to_string(), |z| format!("{z:.0} %"));
-    let fit_w = size::ICON + space::XS + bar::text_width(ui, "Fit", ui_type::SMALL) + 2.0 * space::S;
+    let fit_w = size::ICON + space::XS + bar::text_width(ui, i18n::t("Fit"), ui_type::SMALL) + 2.0 * space::S;
     let zoom_w = bar::text_width(ui, "100 %", ui_type::SMALL) + space::S;
     let zp = pill_at(rect.right() - space::M - (fit_w + 2.0 * BTN + zoom_w + 2.0 * space::XS), fit_w + 2.0 * BTN + zoom_w + 2.0 * space::XS);
     bar::pill(ui, zp);
     let mut x = zp.left() + space::XS;
     let fit_r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(fit_w, BTN));
-    let fit = bar::hit(ui, fit_r, FIT, false, false, true).clicked();
+    let fit = bar::hit(ui, fit_r, i18n::t(FIT), false, false, true).clicked();
     let icon = Rect::from_center_size(pos2(fit_r.left() + space::S + GLYPH / 2.0, y), egui::Vec2::splat(GLYPH));
     ecad_widgets::icons::paint(ui.painter(), icon, Icon::Fit, ecad_widgets::color(s.text_2));
-    bar::text_at(ui, icon.right() + space::XS + 2.0, y, "Fit", ui_type::SMALL, ecad_widgets::color(s.text_2));
+    bar::text_at(ui, icon.right() + space::XS + 2.0, y, i18n::t("Fit"), ui_type::SMALL, ecad_widgets::color(s.text_2));
     x = fit_r.right();
-    let out = bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), Icon::Minus, ZOOM_OUT, 12.0, true).clicked();
+    let out = bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), Icon::Minus, i18n::t(ZOOM_OUT), 12.0, true).clicked();
     x += BTN;
     let zr = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(zoom_w, BTN));
     let zl = ui.interact(zr, egui::Id::unique(ZOOM), egui::Sense::hover());
     zl.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{ZOOM}: {zoom_text}")));
     ui.painter().text(zr.center(), egui::Align2::CENTER_CENTER, &zoom_text, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
     x += zoom_w;
-    let zin = bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), Icon::Plus, ZOOM_IN, 12.0, true).clicked();
+    let zin = bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), Icon::Plus, i18n::t(ZOOM_IN), 12.0, true).clicked();
 
     let sheet = t.shell.state.sheet;
     let sheet_word = sheet_label(sheet);
     // The standard's name (IEC when built in); its label is `Standard: <name>`.
     let standard = t.standard_words();
-    let std_text = standard.trim_start_matches("Standard: ").trim_end_matches(" (built in)").to_string();
+    let std_text = standard.trim_start_matches(i18n::t("Standard: ")).trim_end_matches(i18n::t(" (built in)")).to_string();
     let std_w = bar::text_width(ui, &std_text, ui_type::SMALL) + 2.0 * space::S;
     let size_text = if t.project_open() { t.shell.well.sheet.clone() } else { "–".to_string() };
     let size_w = bar::text_width(ui, &size_text, ui_type::SMALL) + 2.0 * space::S;
@@ -318,17 +329,17 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     bar::pill(ui, vp);
     let mut x = vp.left() + space::XS;
     let std_r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(std_w, BTN));
-    let standards = bar::hit(ui, std_r, &standard, false, false, true).on_hover_text("Settings ▸ Standards").clicked();
+    let standards = bar::hit(ui, std_r, &standard, false, false, true).on_hover_text(i18n::t("Settings ▸ Standards")).clicked();
     ui.painter().text(std_r.center(), egui::Align2::CENTER_CENTER, &std_text, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
     x = std_r.right();
     let size_r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(size_w, BTN));
     let sr = ui.interact(size_r, egui::Id::unique(SHEET_SIZE), egui::Sense::hover());
     sr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{SHEET_SIZE}: {size_text}")));
-    sr.on_hover_text("The page's sheet (Page properties)");
+    sr.on_hover_text(i18n::t("The page's sheet (Page properties)"));
     ui.painter().text(size_r.center(), egui::Align2::CENTER_CENTER, &size_text, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
     x = size_r.right();
     let col_r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(col_w, BTN));
-    let col = bar::hit(ui, col_r, SHEET_COLOUR, false, false, true);
+    let col = bar::hit(ui, col_r, i18n::t(SHEET_COLOUR), false, false, true);
     let sw = Rect::from_center_size(pos2(col_r.left() + space::S + COLOUR_SWATCH.x / 2.0, y), COLOUR_SWATCH);
     sheet_swatch(ui.painter(), sw, sheet);
     let e = bar::text_at(ui, sw.right() + space::XS, y, sheet_word, ui_type::SMALL, ecad_widgets::color(s.text_2));
@@ -341,14 +352,14 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let mut pick = None;
     egui::Popup::menu(&col).show(|ui| {
         ui.set_width(SHEET_MENU_W);
-        ui.label(egui::RichText::new(SHEET_MENU_TITLE).small().color(ecad_widgets::color(s.text_3)));
+        ui.label(egui::RichText::new(i18n::t(SHEET_MENU_TITLE)).small().color(ecad_widgets::color(s.text_3)));
         for choice in crate::canvas::Sheet::ALL {
             if sheet_choice(ui, choice, choice == sheet).clicked() {
                 pick = Some(choice);
             }
         }
         ui.separator();
-        ui.add(egui::Label::new(egui::RichText::new(SHEET_MENU_NOTE).small().color(ecad_widgets::color(s.text_3))).wrap());
+        ui.add(egui::Label::new(egui::RichText::new(i18n::t(SHEET_MENU_NOTE)).small().color(ecad_widgets::color(s.text_3))).wrap());
     });
 
     // ---- The page well, centred, between the status and the view.
@@ -416,19 +427,19 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
     let text = Rect::from_center_size(well.center(), vec2(CENTRE_TEXT.min(well.width() / 3.0), BTN));
     let mut x = text.left() - space::XS - 2.0 * BTN;
     let left_div = x - space::S;
-    if bar::icon_button(ui, btn(x), Icon::ChevronsLeft, PREV_GROUP, 12.0, has_pages).clicked() {
+    if bar::icon_button(ui, btn(x), Icon::ChevronsLeft, i18n::t(PREV_GROUP), 12.0, has_pages).clicked() {
         step = Some((true, false));
     }
     x += BTN;
-    if bar::icon_button(ui, btn(x), Icon::ChevronLeft, PREV_PAGE, 12.0, has_pages).clicked() {
+    if bar::icon_button(ui, btn(x), Icon::ChevronLeft, i18n::t(PREV_PAGE), 12.0, has_pages).clicked() {
         step = Some((false, false));
     }
     let mut x = text.right() + space::XS;
-    if bar::icon_button(ui, btn(x), Icon::ChevronRight, NEXT_PAGE, 12.0, has_pages).clicked() {
+    if bar::icon_button(ui, btn(x), Icon::ChevronRight, i18n::t(NEXT_PAGE), 12.0, has_pages).clicked() {
         step = Some((false, true));
     }
     x += BTN;
-    if bar::icon_button(ui, btn(x), Icon::ChevronsRight, NEXT_GROUP, 12.0, has_pages).clicked() {
+    if bar::icon_button(ui, btn(x), Icon::ChevronsRight, i18n::t(NEXT_GROUP), 12.0, has_pages).clicked() {
         step = Some((true, true));
     }
     let right_div = x + BTN + space::S;
@@ -451,7 +462,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
             bar::text_at(ui, e + space::M, y, &title, ui_type::BODY, ecad_widgets::color(s.text_2));
         }
         None => {
-            let words = if t.project_open() { "No page shown" } else { "No project" };
+            let words = if t.project_open() { i18n::t("No page shown") } else { i18n::t("No project") };
             ui.painter().text(text.center(), egui::Align2::CENTER_CENTER, words, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_3));
         }
     }
@@ -474,7 +485,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
         draw_item(t, ui, i, x, y, &mut go, &mut wheel, &mut open_group);
         x += item_w(i);
     }
-    if plus && bar::icon_button(ui, btn(x + space::XS), Icon::Plus, ADD_PAGE, 12.0, true).clicked() {
+    if plus && bar::icon_button(ui, btn(x + space::XS), Icon::Plus, i18n::t(ADD_PAGE), 12.0, true).clicked() {
         // The + Page picker, above the +, adding after the open page.
         add = Some(btn(x + space::XS));
     }
@@ -587,7 +598,7 @@ fn draw_item(
         Item::Page(p, n) => {
             let r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(PAGE_BTN, BTN));
             let on = Some(*p) == t.panel.active;
-            let resp = bar::text_button_small(ui, r, &padded(n), &format!("Page {n}"), on);
+            let resp = bar::text_button_small(ui, r, &padded(n), &i18n::format("Page {n}", &[("n", n.to_string())]), on);
             if resp.hovered() {
                 hover_preview(t, ui, r, *p, n);
             }
@@ -606,7 +617,7 @@ fn draw_item(
                 egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
                 egui::StrokeKind::Inside,
             );
-            let resp = bar::hit(ui, r, &format!("Group {name}"), false, false, true).on_hover_text(name);
+            let resp = bar::hit(ui, r, &i18n::format("Group {name}", &[("name", name.to_string())]), false, false, true).on_hover_text(name);
             let icon = Rect::from_center_size(pos2(r.left() + ecad_widgets::tokens::space::L, y), egui::Vec2::splat(GLYPH));
             ecad_widgets::icons::paint(ui.painter(), icon, Icon::Folder, ecad_widgets::color(s.text_3));
             let e = bar::text_at(ui, icon.right() + space::XS, y, &count.to_string(), ui_type::SMALL, ecad_widgets::color(s.text_2));
@@ -655,7 +666,11 @@ fn hover_preview(t: &App, ui: &egui::Ui, button: Rect, page: PageId, number: &st
         let e = bar::text_at(ui, x, y, &padded(number), ui_type::BODY_EMPHASIS, ecad_widgets::color(s.text));
         let room = card.right() - e - space::L;
         bar::text_at(ui, e + space::S, y, &clip(ui, &title, room), ui_type::BODY, ecad_widgets::color(s.text));
-        let line = if group.is_empty() { "Click to go".to_string() } else { format!("{group} group · click to go") };
+        let line = if group.is_empty() {
+            i18n::t("Click to go").to_string()
+        } else {
+            i18n::format("{group} group · click to go", &[("group", group.to_string())])
+        };
         bar::text_at(ui, x, y + 20.0, &line, ui_type::SMALL, ecad_widgets::color(s.text_2));
         ui.allocate_rect(card, egui::Sense::hover());
     });
@@ -695,20 +710,20 @@ impl App {
             .project
             .clone()
             .and_then(|p| p.read(&mut self.cad.session, |p, _| p.ledger.document().standard().map(|s| s.header.name.to_string())).ok().flatten());
-        name.map_or_else(|| STANDARD.to_string(), |n| format!("Standard: {n}"))
+        name.map_or_else(|| i18n::t(STANDARD).to_string(), |n| i18n::format("Standard: {n}", &[("n", n.to_string())]))
     }
 
     /// "Saved", "Unsaved changes", "Read-only", or "No project".
     pub fn save_state(&mut self) -> String {
         let state = match self.status() {
-            None => "No project".to_string(),
-            Some(s) if s.file.read_only.is_some() => "Read-only".into(),
-            Some(s) if s.unsaved > 0 => format!("Unsaved changes ({})", s.unsaved),
-            Some(s) if s.file.path.is_none() => "Not saved yet".into(),
-            Some(_) => "Saved".into(),
+            None => i18n::t("No project").to_string(),
+            Some(s) if s.file.read_only.is_some() => i18n::t("Read-only").into(),
+            Some(s) if s.unsaved > 0 => i18n::format("Unsaved changes ({unsaved})", &[("unsaved", s.unsaved.to_string())]),
+            Some(s) if s.file.path.is_none() => i18n::t("Not saved yet").into(),
+            Some(_) => i18n::t("Saved").into(),
         };
         // The time it became saved (this session; local time from the host).
-        if state == "Saved" && self.shell.saved_was.as_deref() != Some("Saved") {
+        if state == "Saved" && self.shell.saved_was.as_deref() != Some(i18n::t("Saved")) {
             self.shell.saved_at = Some({
                 let h = crate::shell::host::host();
                 (h.local_time)((h.now_ms)(), false)
@@ -748,7 +763,7 @@ impl App {
 pub(crate) fn sheet_label(sheet: crate::canvas::Sheet) -> &'static str {
     match sheet {
         crate::canvas::Sheet::Paper => PAPER,
-        crate::canvas::Sheet::Follow => FOLLOW,
+        crate::canvas::Sheet::Follow => i18n::t(FOLLOW),
         crate::canvas::Sheet::Dark => DARK,
     }
 }
@@ -756,9 +771,9 @@ pub(crate) fn sheet_label(sheet: crate::canvas::Sheet) -> &'static str {
 /// What a sheet colour does, after its name in the menu.
 fn sheet_hint(sheet: crate::canvas::Sheet) -> &'static str {
     match sheet {
-        crate::canvas::Sheet::Paper => "always light",
-        crate::canvas::Sheet::Follow => "the app theme",
-        crate::canvas::Sheet::Dark => "always dark",
+        crate::canvas::Sheet::Paper => i18n::t("always light"),
+        crate::canvas::Sheet::Follow => i18n::t("the app theme"),
+        crate::canvas::Sheet::Dark => i18n::t("always dark"),
     }
 }
 

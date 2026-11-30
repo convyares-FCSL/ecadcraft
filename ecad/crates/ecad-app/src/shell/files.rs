@@ -3,6 +3,7 @@
 
 use crate::shell::app::*;
 use cadcraft_ui_egui::closing::{Choice, Closing};
+use cadcraft_ui_egui::i18n;
 use ecad_engine::history::event_log::EventKind;
 use ecad_engine::{Persistence, Project, ProjectFileError, ProjectHandle, session_seed};
 use serde_json::json;
@@ -28,7 +29,7 @@ impl App {
         if self.project_open() {
             return Err("an ECAD project is already open; close it first".into());
         }
-        let p = Project::create_with(&mut self.cad.session, PROJECT_NAME, session_seed(), Persistence::File)?;
+        let p = Project::create_with(&mut self.cad.session, i18n::t(PROJECT_NAME), session_seed(), Persistence::File)?;
         let settings = crate::shell::host::host().settings.clone();
         p.configure(&mut self.cad.session, |p| p.display.view_settings = settings)?;
         self.attach(p);
@@ -263,7 +264,7 @@ impl App {
     /// Cancel the open file dialog (a close waiting for it is cancelled too).
     pub fn cancel_dialog(&mut self) {
         if self.files.dialog.take().is_some_and(|d| d.then_close.is_some()) {
-            self.cad.session.echo("Close cancelled; the ECAD project stays open.");
+            self.cad.session.echo(i18n::t("Close cancelled; the ECAD project stays open."));
         }
         self.sync_keep_open();
     }
@@ -338,11 +339,11 @@ impl App {
         for (n, kind, message) in new {
             self.seen.events = n + 1;
             match kind {
-                EventKind::Saved => self.cad.session.echo(format!("Saved: {message}")),
+                EventKind::Saved => self.cad.session.echo(i18n::format("Saved: {message}", &[("message", message.to_string())])),
                 EventKind::SaveFailed => {
-                    self.cad.session.echo(format!("Not saved: {message}"));
+                    self.cad.session.echo(i18n::format("Not saved: {message}", &[("message", message.to_string())]));
                     if self.files.dialog.is_none() {
-                        self.dialogs.notice = Some(format!("The project was not saved.\n\n{message}"));
+                        self.dialogs.notice = Some(i18n::format("The project was not saved.\n\n{message}", &[("message", message.to_string())]));
                     }
                 }
                 _ => {}
@@ -359,7 +360,7 @@ impl App {
         let Some(held) = self.files.held.take() else { return };
         match a {
             Answer::Cancel => {
-                self.cad.session.echo("Close cancelled; the ECAD project stays open.");
+                self.cad.session.echo(i18n::t("Close cancelled; the ECAD project stays open."));
                 self.sync_keep_open();
             }
             Answer::Save => {
@@ -377,14 +378,14 @@ impl App {
                 if self.files.snapshots.is_some()
                     && let Err(e) = self.export_snapshot("discarded")
                 {
-                    self.cad.session.echo(format!("Snapshot not written: {e}"));
+                    self.cad.session.echo(i18n::format("Snapshot not written: {e}", &[("e", e.to_string())]));
                 }
                 self.cad.closing = Some(held.closing);
                 self.cad.answer_close(Choice::Discard);
                 if !self.project_open() {
                     self.cad.session.echo(match saved_before {
-                        Some(p) => format!("Unsaved changes were discarded; {p} keeps its last saved state."),
-                        None => "The ECAD project was discarded without being saved.".to_string(),
+                        Some(p) => i18n::format("Unsaved changes were discarded; {p} keeps its last saved state.", &[("p", p.to_string())]),
+                        None => i18n::t("The ECAD project was discarded without being saved.").to_string(),
                     });
                 }
             }
@@ -413,7 +414,10 @@ impl App {
             (crate::shell::host::host().now_ms)() / 1000,
         )
         .map_err(|e| format!("{}: {e}", dir.display()))?;
-        self.cad.session.echo(format!("Snapshot written: {} ({SNAPSHOT_NOTE})", path.display()));
+        self.cad.session.echo(i18n::format(
+            "Snapshot written: {path} ({note})",
+            &[("path", path.display().to_string()), ("note", i18n::t(SNAPSHOT_NOTE).to_string())],
+        ));
         Ok(path)
     }
 

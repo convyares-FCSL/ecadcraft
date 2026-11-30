@@ -66,6 +66,29 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
   height) is a named `const` in its file, which the guard does not read. Comments and test modules are skipped.
   A plain ban.
 
+## On-screen text
+
+`ui_text.rs`, run on App and UI kit sources (`ecad-app`, `ecad-widgets`). It prevents English shown on screen
+without the display-time lookup, which would stay English in every language once a catalog is added
+([`ui-components.md`](ui-components.md), "On-screen text"). It refuses:
+
+- a string literal that reads as English (a capital-led word such as `Search`, or two words with a space such as
+  `not drawn`) and is not handed straight to `i18n::t`, `i18n::format`, `i18n::count` or `i18n::menu`;
+- a use of a `const` or `static` that holds such text, outside those calls. A name also given to a non-text const
+  anywhere in ECAD is not read (it cannot be told apart by name), nor is a type's own const (`Rect::NOTHING`).
+
+It does not read: `const` and `static` items themselves (their English is the key, which tests name) and `const fn`
+bodies; ids and command text (no capital, no space); a value compared or looked up (`==`, a match pattern,
+`starts_with(`, `get(`, `Id::new(`); a const carried in a struct field (`empty: NOTHING`), which the code that draws
+the field looks up; text for agents (`json!`, `not_run(`, `failed(`, and a function whose doc comment says
+`Agent wire text`); attributes, raw and byte strings, and the trailing test module.
+
+**Error text is skipped:** a literal on a line with `Err(`, `map_err(`, `ok_or(`, `#[error(`, `write!(f`, or printing
+(`println!`, `eprintln!`, `log::`) is not read. Errors belong to their own lane, and how they are translated is
+decided with the first catalog. Words read from a static table's fields (an action's label) are translated where
+they are drawn; the guard cannot follow a field, so a review checks those. A plain ban, at zero, with no
+allowlist.
+
 ## Drawn text
 
 `drawn_text.rs`, run on `ecad-engine` and `ecad-electrical`. It prevents a drawn text from ignoring its style: no

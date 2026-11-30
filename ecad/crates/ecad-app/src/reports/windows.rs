@@ -2,6 +2,7 @@
 
 use crate::shell;
 use crate::shell::app::*;
+use cadcraft_ui_egui::i18n;
 use ecad_engine::reports::commands::{Printbook, PrintbookReply};
 use ecad_model::PageId;
 use eframe::egui::{self};
@@ -114,8 +115,15 @@ impl App {
         let text = ecad_electrical::reports::csv(&t, true);
         match path.and_then(|path| ecad_engine::export::printbook::write_file(&path, text.as_bytes()).map(|()| path)) {
             Ok(path) => {
-                let marked = if flagged == 1 { "1 cell marked ?".to_string() } else { format!("{flagged} cells marked ?") };
-                let m = format!("Wrote {} rows to {path} ({marked}).", t.rows.len());
+                let marked = if flagged == 1 {
+                    i18n::t("1 cell marked ?").to_string()
+                } else {
+                    i18n::format("{flagged} cells marked ?", &[("flagged", flagged.to_string())])
+                };
+                let m = i18n::format(
+                    "Wrote {count} rows to {path} ({marked}).",
+                    &[("count", t.rows.len().to_string()), ("path", path.to_string()), ("marked", marked.to_string())],
+                );
                 r.note = Some(m.clone());
                 r.export = None;
                 self.cad.session.echo(m);

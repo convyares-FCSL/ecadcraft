@@ -14,6 +14,7 @@
 //! - [`fonts`]: IBM Plex Sans (interface) and Barlow Semi Condensed (sheet), embedded, registered on top of the
 //!   font set the host app gives.
 //! - [`icons`]: the shell's icons, painted in code.
+//! - [`i18n`]: the widgets' own on-screen text through the translator the app installs in the egui context.
 //! - [`showcase`]: one page drawing every component in every state (for screenshots).
 //!
 //! ECAD UI code takes colours, sizes and fonts from here, never locally (`cargo xtask layers` checks it).
@@ -25,6 +26,7 @@
 pub mod control;
 pub mod dialog;
 pub mod fonts;
+pub mod i18n;
 pub mod icons;
 pub mod panel;
 pub mod prim;
@@ -113,17 +115,3 @@ impl std::ops::Deref for CurrentShell {
 
 /// The shell's colour set in use (Graphite or light, [`set_theme`]).
 pub const SHELL: CurrentShell = CurrentShell;
-
-/// The plural ending for a count: `""` for one, `"s"` otherwise (`format!("{n} page{}", plural(n))`).
-///
-/// # Semantics
-/// Only the regular English `s`; words with another plural spell it out where they are written.
-///
-/// # Example
-/// ```
-/// assert_eq!(ecad_widgets::plural(1_u64), "");
-/// assert_eq!(ecad_widgets::plural(2_usize), "s");
-/// ```
-pub fn plural<N: PartialEq + From<u8>>(n: N) -> &'static str {
-    if n == N::from(1) { "" } else { "s" }
-}

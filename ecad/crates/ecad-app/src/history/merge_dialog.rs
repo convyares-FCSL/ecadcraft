@@ -9,6 +9,7 @@
 //! Update map: built from the preview when opened; changed only by its own choices (a new
 //! preview); every other change does nothing while it is open (it is modal over the target).
 
+use cadcraft_ui_egui::i18n;
 use std::collections::BTreeMap;
 
 use ecad_engine::history::merging::{ChoiceParam, MergeParams};
@@ -112,14 +113,18 @@ impl MergeDialog {
         let update = p.update;
         let unanswered = p.unanswered.len();
         let main_word = if update { p.from.clone() } else { p.into.clone() };
-        let branch_word = if update { "this branch" } else { "branch" };
+        let branch_word = if update { i18n::t("this branch") } else { "branch" };
         // Why Merge cannot be pressed yet, if it cannot.
         let blocked = if let Some(pr) = &p.problem {
             Some(pr.clone())
         } else if unanswered > 0 {
-            Some(format!(
-                "Choose for {unanswered} conflict{} first, or use Keep {main_word} for all / Keep {branch_word} for all.",
-                ecad_widgets::plural(unanswered)
+            Some(i18n::format(
+                "Choose for {unanswered} first, or use Keep {main_word} for all / Keep {branch_word} for all.",
+                &[
+                    ("unanswered", i18n::count(unanswered as u64, "{n} conflict", "{n} conflicts")),
+                    ("main_word", main_word.to_string()),
+                    ("branch_word", branch_word.to_string()),
+                ],
             ))
         } else {
             None
@@ -130,16 +135,16 @@ impl MergeDialog {
             |ui| {
                 // Laid right to left: the primary first.
                 if p.nothing {
-                    if !update && action(ui, "Close branch", Kind::Primary, "ecad.merge.close", None).clicked() {
+                    if !update && action(ui, i18n::t("Close branch"), Kind::Primary, "ecad.merge.close", None).clicked() {
                         return Some(Footer::CloseBranch);
                     }
-                    return action(ui, "Cancel", Kind::Secondary, "ecad.merge.cancel", None).clicked().then_some(Footer::Cancel);
+                    return action(ui, i18n::t("Cancel"), Kind::Secondary, "ecad.merge.cancel", None).clicked().then_some(Footer::Cancel);
                 }
-                let label = if update { "Update" } else { "Merge" };
+                let label = if update { i18n::t("Update") } else { i18n::t("Merge") };
                 if action(ui, label, Kind::Primary, "ecad.merge.ok", blocked.as_deref()).clicked() {
                     return Some(Footer::Merge);
                 }
-                action(ui, "Cancel", Kind::Secondary, "ecad.merge.cancel", None).clicked().then_some(Footer::Cancel)
+                action(ui, i18n::t("Cancel"), Kind::Secondary, "ecad.merge.cancel", None).clicked().then_some(Footer::Cancel)
             },
         );
         match shown.footer {
@@ -158,7 +163,8 @@ impl MergeDialog {
         let mut out = None;
         let update = p.update;
         let from = p.from.clone();
-        let (main_word, branch_word) = if update { (from.clone(), "this branch".to_string()) } else { (p.into.clone(), "branch".to_string()) };
+        let (main_word, branch_word) =
+            if update { (from.clone(), i18n::t("this branch").to_string()) } else { (p.into.clone(), "branch".to_string()) };
         ui.spacing_mut().item_spacing.y = space::XXS;
         if let Some(n) = &self.switch_note {
             prim::body(ui, n, true);
@@ -167,9 +173,9 @@ impl MergeDialog {
         prim::body(ui, &p.counts, false);
         if p.nothing {
             let what = if update {
-                format!("This branch already has {from}'s changes.")
+                i18n::format("This branch already has {from}'s changes.", &[("from", from.to_string())])
             } else {
-                format!("\"{from}\" has no changes since {}.", p.ancestor)
+                i18n::format("\"{from}\" has no changes since {ancestor}.", &[("from", from.to_string()), ("ancestor", p.ancestor.to_string())])
             };
             prim::body(ui, &what, false);
             return None;
@@ -179,14 +185,14 @@ impl MergeDialog {
             if !conflicts.is_empty() {
                 ui.add_space(space::S);
                 ui.horizontal(|ui| {
-                    prim::caption(ui, &format!("CONFLICTS ({})", conflicts.len()));
+                    prim::caption(ui, &i18n::format("CONFLICTS ({count})", &[("count", conflicts.len().to_string())]));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let all_branch = format!("Keep {branch_word} for all");
+                        let all_branch = i18n::format("Keep {branch_word} for all", &[("branch_word", branch_word.to_string())]);
                         if ui.add(Button::new(&all_branch).small()).accessible_name("ecad.merge.allbranch").clicked() {
                             self.all(ChoiceWord::Branch);
                             out = Some(Out::Preview(self.params(true)));
                         }
-                        let all_main = format!("Keep {main_word} for all");
+                        let all_main = i18n::format("Keep {main_word} for all", &[("main_word", main_word.to_string())]);
                         if ui.add(Button::new(&all_main).small()).accessible_name("ecad.merge.allmain").clicked() {
                             self.all(ChoiceWord::Main);
                             out = Some(Out::Preview(self.params(true)));
@@ -217,7 +223,8 @@ impl MergeDialog {
                                 // Edit: a field prefilled with the branch's value.
                                 let mut typed = self.edits.get(&id).cloned().unwrap_or_else(|| c.branch.clone());
                                 let on = matches!(chosen, Some(ConflictChoice::Value(_)));
-                                let picked = Radio::new(on, "Edit").show(ui).accessible_name(format!("ecad.merge.conflict.{id}.edit")).clicked();
+                                let picked =
+                                    Radio::new(on, i18n::t("Edit")).show(ui).accessible_name(format!("ecad.merge.conflict.{id}.edit")).clicked();
                                 let name = format!("ecad.merge.conflict.{id}.value");
                                 let r = TextEntry::new(&mut typed, &name).width(EDIT_WIDTH).show(ui);
                                 let typed_done = r.lost_focus() && on;
@@ -230,14 +237,14 @@ impl MergeDialog {
                             }
                         };
                         let (label, name) = match word {
-                            ChoiceWord::Main => (format!("Keep {main_word}"), "main"),
-                            ChoiceWord::Branch => (format!("Keep {branch_word}"), "branch"),
-                            ChoiceWord::Bringback => ("Bring it back".to_string(), "bringback"),
+                            ChoiceWord::Main => (i18n::format("Keep {main_word}", &[("main_word", main_word.to_string())]), "main"),
+                            ChoiceWord::Branch => (i18n::format("Keep {branch_word}", &[("branch_word", branch_word.to_string())]), "branch"),
+                            ChoiceWord::Bringback => (i18n::t("Bring it back").to_string(), "bringback"),
                             ChoiceWord::Loose => (
                                 if c.kind != ConflictKind::Needed || c.main == "leave unconnected" {
-                                    "Leave unconnected".to_string()
+                                    i18n::t("Leave unconnected").to_string()
                                 } else {
-                                    "Leave it out".to_string()
+                                    i18n::t("Leave it out").to_string()
                                 },
                                 "loose",
                             ),
@@ -264,11 +271,11 @@ impl MergeDialog {
             }
             let changes = &p.changes;
             ui.add_space(space::S);
-            let whose = if update { from.to_uppercase() } else { "THE BRANCH".to_string() };
-            prim::caption(ui, &format!("CHANGES FROM {whose} ({})", changes.len()));
+            let whose = if update { from.to_uppercase() } else { i18n::t("THE BRANCH").to_string() };
+            prim::caption(ui, &i18n::format("CHANGES FROM {whose} ({count})", &[("whose", whose.to_string()), ("count", changes.len().to_string())]));
             let shown = if self.show_all { changes.len() } else { changes.len().min(CHANGES_SHOWN) };
             for ch in changes.iter().take(shown) {
-                let page = ch.page.as_ref().map(|p| format!("page {p}")).unwrap_or_default();
+                let page = ch.page.as_ref().map(|p| i18n::format("page {p}", &[("p", p.to_string())])).unwrap_or_default();
                 ui.horizontal(|ui| {
                     prim::body(ui, &format!("{} {}", ch.sign, ch.text), false);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -278,18 +285,18 @@ impl MergeDialog {
             }
             if changes.len() > shown {
                 ui.horizontal(|ui| {
-                    prim::body(ui, &format!("\u{2026} {} more", changes.len() - shown), true);
-                    if ui.add(Button::new("Show all").kind(Kind::Quiet).small()).accessible_name("ecad.merge.showall").clicked() {
+                    prim::body(ui, &i18n::format("\u{2026} {shown} more", &[("shown", (changes.len() - shown).to_string())]), true);
+                    if ui.add(Button::new(i18n::t("Show all")).kind(Kind::Quiet).small()).accessible_name("ecad.merge.showall").clicked() {
                         self.show_all = true;
                     }
                 });
             }
         });
         ui.add_space(space::S);
-        prim::caption(ui, "AFTER THE MERGE");
+        prim::caption(ui, i18n::t("AFTER THE MERGE"));
         prim::body(ui, &p.after, true);
         if !update {
-            let label = format!("Close branch \"{from}\" after merging");
+            let label = i18n::format("Close branch \"{from}\" after merging", &[("from", from.to_string())]);
             Checkbox::new(&mut self.close_branch, &label).show(ui).accessible_name("ecad.merge.close");
         }
         if let Some(e) = &self.error {
@@ -306,7 +313,7 @@ const EDIT_WIDTH: f32 = size::LABEL_COLUMN + size::CONTROL;
 
 /// Make them one's label: a cable or a device.
 fn one_label(c: &MergeConflict) -> &'static str {
-    if c.text.contains(" cable ") { "Make them one cable" } else { "Make them one device" }
+    if c.text.contains(" cable ") { i18n::t("Make them one cable") } else { i18n::t("Make them one device") }
 }
 
 fn cap(s: &str) -> String {
@@ -317,14 +324,14 @@ fn cap(s: &str) -> String {
 /// The question a plain undo of a merge stops at: `Some(true)` to undo it.
 pub(crate) fn undo_merge(ctx: &egui::Context, question: &str) -> Option<bool> {
     let update = question.contains("Undo the update?");
-    let title = if update { "Undo the update?" } else { "Undo the merge?" };
+    let title = if update { i18n::t("Undo the update?") } else { i18n::t("Undo the merge?") };
     let shown = Dialog::new(egui::Id::unique(UNDO_MERGE_ID), title, UNDO_MERGE_ID).small().show(
         ctx,
         |ui| prim::body(ui, question, false),
         |ui| {
-            if action(ui, if update { "Undo update" } else { "Undo merge" }, Kind::Danger, "ecad.undomerge.ok", None).clicked() {
+            if action(ui, if update { i18n::t("Undo update") } else { i18n::t("Undo merge") }, Kind::Danger, "ecad.undomerge.ok", None).clicked() {
                 Some(true)
-            } else if action(ui, "Cancel", Kind::Secondary, "ecad.undomerge.cancel", None).clicked() {
+            } else if action(ui, i18n::t("Cancel"), Kind::Secondary, "ecad.undomerge.cancel", None).clicked() {
                 Some(false)
             } else {
                 None

@@ -3,6 +3,7 @@
 //! the project". The rows are the Checks copy ([`crate::checks::panel::ChecksPanel`]), kept from
 //! each change; the bottom bar's counter opens this tab. The full table is Project ▸ Check list.
 
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::checks::Severity;
 use ecad_model::PageId;
 use ecad_widgets::tokens::{space, ui_type};
@@ -48,7 +49,7 @@ fn counts_of(rows: &[&Row]) -> String {
         .filter(|(s, _, _)| n(*s) > 0)
         .map(|(s, one, many)| words(n(*s), one, many))
         .collect();
-    if parts.is_empty() { "No problems".to_string() } else { parts.join(" \u{b7} ") }
+    if parts.is_empty() { i18n::t("No problems").to_string() } else { parts.join(" \u{b7} ") }
 }
 
 /// The card's sentence: what, which and where.
@@ -87,7 +88,7 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, writable: bool, out: &mut Vec<Act
         .inner;
     let label = crate::checks::panel::row_label(r);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
-    if resp.on_hover_text("Show it on the page").clicked() {
+    if resp.on_hover_text(i18n::t("Show it on the page")).clicked() {
         out.push(Action::GotoCheck(Box::new(r.check.clone())));
     }
     ui.add_space(space::S);
@@ -95,7 +96,7 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, writable: bool, out: &mut Vec<Act
         ui.add_space(MARK_COLUMN);
         if let Some(f) = r.check.fix {
             for (k, name) in crate::checks::list::fix_names(f).into_iter().enumerate() {
-                let why = (!writable).then_some("The project is read-only.");
+                let why = (!writable).then_some(i18n::t("The project is read-only."));
                 if w::button(ui, name, k == 0, why).clicked()
                     && let Some(a) = ChecksPanel::fix(r, f, k)
                 {
@@ -106,7 +107,7 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, writable: bool, out: &mut Vec<Act
         // The go-to arrow.
         let (rect, go) =
             ui.allocate_exact_size(vec2(ecad_widgets::tokens::size::ICON_BUTTON, ecad_widgets::tokens::size::CONTROL_SMALL), Sense::click());
-        go.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, GO_TO));
+        go.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, i18n::t(GO_TO)));
         if go.hovered() {
             ui.painter().rect_filled(
                 rect,
@@ -115,7 +116,7 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, writable: bool, out: &mut Vec<Act
             );
         }
         ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "\u{2192}", w::font(ui, ui_type::TITLE), w::text_2());
-        if go.on_hover_text("Go to it").clicked() {
+        if go.on_hover_text(i18n::t("Go to it")).clicked() {
             out.push(Action::GotoCheck(Box::new(r.check.clone())));
         }
     });
@@ -147,7 +148,7 @@ fn elsewhere_line(ui: &mut egui::Ui, r: &Row) -> bool {
     let room = ((rect.width() - 26.0 - loc.size().x - space::M) / 7.0).max(8.0) as usize;
     p.text(pos2(rect.left() + 18.0, rect.center().y), egui::Align2::LEFT_CENTER, w::ellipsis(&words, room), w::font(ui, ui_type::BODY), w::text());
     p.galley(pos2(rect.right() - loc.size().x, rect.center().y - loc.size().y / 2.0), loc, w::text_2());
-    resp.on_hover_text("Go to it").clicked()
+    resp.on_hover_text(i18n::t("Go to it")).clicked()
 }
 
 /// The tab: the scope switch and counts, the cards, Elsewhere, and the footer.
@@ -157,7 +158,7 @@ pub(crate) fn show(
     let mut out = Vec::new();
     if panel.building {
         ui.add_space(space::M);
-        ecad_widgets::prim::note(ui, crate::checks::panel::RUNNING, ecad_widgets::prim::Tone::Neutral);
+        ecad_widgets::prim::note(ui, i18n::t(crate::checks::panel::RUNNING), ecad_widgets::prim::Tone::Neutral);
         return out;
     }
     let full = egui::Rangef::new(body.left() - space::L, body.right() + space::M);
@@ -173,7 +174,7 @@ pub(crate) fn show(
         ui.horizontal(|ui| {
             ui.allocate_ui(vec2(FILTER_WIDTH, w::FIELD_H), |ui| {
                 let sel = Some(usize::from(*project_scope));
-                if let Some(i) = w::segmented(ui, &["This page", "Project"], sel, true, SCOPE, "") {
+                if let Some(i) = w::segmented(ui, &[i18n::t("This page"), i18n::t("Project")], sel, true, SCOPE, "") {
                     *project_scope = i == 1;
                 }
             });
@@ -186,7 +187,7 @@ pub(crate) fn show(
         egui::ScrollArea::vertical().id_salt("ecad.inspector.checks.scroll").auto_shrink([false, false]).show(ui, |ui| {
             if here.is_empty() {
                 ui.add_space(space::M);
-                let words = if *project_scope { crate::checks::panel::NO_PROBLEMS } else { "No problems on this page." };
+                let words = if *project_scope { i18n::t(crate::checks::panel::NO_PROBLEMS) } else { i18n::t("No problems on this page.") };
                 ui.label(w::rich(ui, words, ui_type::BODY, w::text_2()));
                 ui.add_space(space::M);
             }
@@ -195,13 +196,18 @@ pub(crate) fn show(
                 w::rule(ui, full);
             }
             if here.len() > MAX_CARDS {
-                ui.label(w::rich(ui, format!("{} more in Project \u{25b8} Check list.", here.len() - MAX_CARDS), ui_type::SMALL, w::text_3()));
+                ui.label(w::rich(
+                    ui,
+                    i18n::format("{here} more in Project \u{25b8} Check list.", &[("here", (here.len() - MAX_CARDS).to_string())]),
+                    ui_type::SMALL,
+                    w::text_3(),
+                ));
             }
             if !*project_scope {
                 let elsewhere: Vec<&Row> = rows.iter().filter(|r| !on_page(r)).collect();
                 if !elsewhere.is_empty() {
                     ui.add_space(space::L);
-                    ui.label(w::rich(ui, "Elsewhere in the project", ui_type::SMALL, w::text_3()))
+                    ui.label(w::rich(ui, i18n::t("Elsewhere in the project"), ui_type::SMALL, w::text_3()))
                         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, ELSEWHERE));
                     ui.add_space(space::XS);
                     for r in elsewhere.iter().take(MAX_ELSEWHERE) {
@@ -210,7 +216,12 @@ pub(crate) fn show(
                         }
                     }
                     if elsewhere.len() > MAX_ELSEWHERE {
-                        ui.label(w::rich(ui, format!("{} more", elsewhere.len() - MAX_ELSEWHERE), ui_type::SMALL, w::text_3()));
+                        ui.label(w::rich(
+                            ui,
+                            i18n::format("{elsewhere} more", &[("elsewhere", (elsewhere.len() - MAX_ELSEWHERE).to_string())]),
+                            ui_type::SMALL,
+                            w::text_3(),
+                        ));
                     }
                 }
             }
@@ -220,10 +231,10 @@ pub(crate) fn show(
     let foot = Rect::from_min_max(pos2(body.left(), body.bottom() - footer_h), body.max);
     ui.painter().hline(full, foot.top() + 0.5, egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, w::line()));
     ui.scope_builder(egui::UiBuilder::new().max_rect(foot.shrink2(vec2(0.0, space::S))), |ui| {
-        ui.add(egui::Label::new(w::rich(ui, FOOTER, ui_type::SMALL, w::text_3())).wrap());
+        ui.add(egui::Label::new(w::rich(ui, i18n::t(FOOTER), ui_type::SMALL, w::text_3())).wrap());
         ui.horizontal(|ui| {
-            let label = if panel.hidden.is_empty() { "All kinds" } else { "Some kinds" };
-            ui.label(w::rich(ui, "Show:", ui_type::SMALL, w::text_3()));
+            let label = if panel.hidden.is_empty() { i18n::t("All kinds") } else { i18n::t("Some kinds") };
+            ui.label(w::rich(ui, i18n::t("Show:"), ui_type::SMALL, w::text_3()));
             ui.menu_button(w::rich(ui, format!("{label} \u{25be}"), ui_type::SMALL, w::text_2()), |ui| {
                 for k in ecad_electrical::checks::Kind::ALL {
                     let mut on = !panel.hidden.contains(&k);
