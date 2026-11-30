@@ -1,11 +1,11 @@
 //! Core Label.
 
-use super::cable_view::WIRE_NOT_IN_CABLE;
-use super::{R, Safe, commit, not_a_point, other, paper_guard, safely};
+use super::view::WIRE_NOT_IN_CABLE;
 use crate::ProjectError;
 use crate::pointer::pick::{can_start, in_range, pick, read};
 use crate::pointer::preview::{ATTACHED_ACI, preview_entity};
 use crate::project::Mapped;
+use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard, safely};
 use cadcraft_engine::doc::{Entity, Handle};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};

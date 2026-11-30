@@ -10,7 +10,6 @@ const WAIT: Duration = Duration::from_secs(30);
 
 fn new_app() -> App {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::new(None).unwrap();
     t.warm.set_inline(false);
     t

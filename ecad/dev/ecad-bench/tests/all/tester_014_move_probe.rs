@@ -54,7 +54,6 @@ fn move_components_with_wires_on_the_kept_small_project() {
         return;
     };
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     // Work on a copy, so the kept project is left as it is.
     let dir = std::env::temp_dir().join(format!("ecad-014-probe-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

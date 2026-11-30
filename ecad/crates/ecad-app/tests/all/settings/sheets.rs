@@ -98,7 +98,7 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     assert_eq!(h.state().panel.rebuilds, tree_builds, "a line does not rebuild the tree");
 
     // Project Properties: one transaction; Cancel writes nothing.
-    crate::pages::project_panel::project_menu(&mut h, project_panel::PROJECT_INFO);
+    crate::pages::project_panel::project_info(&mut h);
     assert!(h.state().dialogs.project_props.is_some());
     {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
@@ -114,12 +114,12 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     assert_eq!(head(&mut h), before + 1, "OK is one transaction");
     assert!(h.state().dialogs.project_props.is_none());
     assert_eq!(ecad_electrical::pages::frames::project_text(&doc(&mut h), "customer").as_deref(), Some("ACME"));
-    crate::pages::project_panel::project_menu(&mut h, project_panel::PROJECT_INFO);
+    crate::pages::project_panel::project_info(&mut h);
     click(&mut h, "ecad.projectprops.cancel");
     assert_eq!(head(&mut h), before + 1, "Cancel writes nothing");
 
     // Project settings: the reference style and the tag digits in one transaction; `u` undoes both.
-    crate::pages::project_panel::project_menu(&mut h, project_panel::PROJECT_SETTINGS);
+    crate::pages::project_panel::project_settings(&mut h);
     {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
         assert_eq!(d.popout, sheets::Popout::Settings);
@@ -199,7 +199,7 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     // Revisions (the panel's Revisions popout): the pending row, Issue Rev A (asks first), the
     // title block, Reopen Rev A.
     let p = h.state().project().unwrap().clone();
-    crate::pages::project_panel::project_menu(&mut h, project_panel::REVISIONS);
+    crate::pages::project_panel::revisions(&mut h);
     {
         let r = h.state_mut().dialogs.revisions.as_mut().unwrap();
         assert_eq!(r.pending[0], "A");
@@ -258,7 +258,6 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
 fn the_demo_on_its_sheets() {
     let Some(file) = std::env::var_os("ECAD_DEMO_FILE") else { return };
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::with_file(None, &file.to_string_lossy()).unwrap();
     t.dismiss_notice();
     let deltas: Deltas = Default::default();
@@ -278,7 +277,7 @@ fn the_demo_on_its_sheets() {
 fn the_revisions_dialog_follows_undo_and_redo() {
     let mut h = build(new_app(), None);
     let _ = fixture_p(&mut h);
-    crate::pages::project_panel::project_menu(&mut h, project_panel::REVISIONS);
+    crate::pages::project_panel::revisions(&mut h);
     ok(&mut h, r#"revision {"description":"First issue","drawn":"CVA"}"#);
     ok(&mut h, "issuerevision {}");
     h.run_steps(2);
@@ -303,9 +302,10 @@ fn the_project_popouts_keep_their_size() {
     let tall = 2000.0;
     h.set_size(egui::vec2(1920.0, tall));
     h.run_steps(3);
-    for label in [project_panel::PROJECT_INFO, project_panel::PROJECT_SETTINGS] {
-        click(&mut h, ecad_app::shell::top_bar::PROJECT_MENU);
-        click(&mut h, label);
+    let routes: [(&str, fn(&mut Harness<'static, App>)); 2] =
+        [("Project info", crate::pages::project_panel::project_info), ("Project settings", crate::pages::project_panel::project_settings)];
+    for (label, open) in routes {
+        open(&mut h);
         assert!(h.state().shell.settings_open, "{label} opens Settings");
         let rect = |h: &Harness<'static, App>| h.query_by_label("ecad.projectprops.ok").map(|n| n.rect());
         h.run_steps(4);

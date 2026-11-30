@@ -14,6 +14,7 @@
 //! selected row once per change count, never per frame.
 
 use crate::AppError;
+use ecad_widgets::control::{Select, TextEntry};
 use std::collections::BTreeMap;
 
 use ecad_electrical::commands::input::Said;
@@ -28,6 +29,10 @@ use ecad_widgets::table::{Cell, Changed, Column, ColumnId, TableSource, Width};
 use eframe::egui::{self, RichText};
 
 use crate::settings::standards_list::{source_tone, source_word};
+
+/// Entry widths: a field's value, a style's name.
+const FIELD_WIDTH: f32 = 110.0;
+const NAME_WIDTH: f32 = 160.0;
 
 /// Accessible names.
 pub(crate) const DETAIL: &str = "ecad.standards.style";
@@ -370,8 +375,7 @@ pub(crate) fn show_detail(
             let name = format!("{DETAIL}.field.{}", f.key);
             let editing = st.field == Some(f.key);
             let mut text = if editing { st.edit.clone() } else { f.current.clone() };
-            let r = ui.add_enabled(writable, egui::TextEdit::singleline(&mut text).desired_width(110.0));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, writable, &name));
+            let r = ui.add_enabled_ui(writable, |ui| TextEntry::new(&mut text, &name).width(FIELD_WIDTH).show(ui)).inner;
             if r.changed() {
                 st.field = Some(f.key);
                 st.edit = text;
@@ -425,8 +429,8 @@ pub(crate) fn show_detail(
         let mut go = false;
         let mut cancel = false;
         ui.horizontal(|ui| {
-            let r = ui.add(egui::TextEdit::singleline(text).desired_width(160.0));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, format!("{DETAIL}.name")));
+            let name = format!("{DETAIL}.name");
+            let r = TextEntry::new(text, &name).width(NAME_WIDTH).show(ui);
             go =
                 ui.small_button(if is_new { "Add" } else { "Rename" }).clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             cancel = ui.small_button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
@@ -451,15 +455,13 @@ pub(crate) fn show_detail(
         let mut go = false;
         let mut cancel = false;
         ui.horizontal(|ui| {
-            let shown = others.iter().find(|o| o.0 == *pick).map_or(pick.clone(), |o| o.1.clone());
-            let combo = egui::ComboBox::from_id_salt(REPLACE_WITH).selected_text(shown).show_ui(ui, |ui| {
-                for (oid, oname) in others {
-                    if ui.selectable_label(*pick == *oid, oname).clicked() {
-                        *pick = oid.clone();
-                    }
-                }
-            });
-            combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, REPLACE_WITH));
+            let names: Vec<&str> = others.iter().map(|o| o.1.as_str()).collect();
+            let mut at = others.iter().position(|o| o.0 == *pick).unwrap_or(usize::MAX);
+            if Select::new(&mut at, &names, REPLACE_WITH).placeholder(pick.as_str()).width(NAME_WIDTH).show(ui).changed()
+                && let Some((oid, _)) = others.get(at)
+            {
+                *pick = oid.clone();
+            }
             go = ui.small_button("Delete").clicked();
             cancel = ui.small_button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
         });

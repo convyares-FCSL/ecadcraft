@@ -34,6 +34,8 @@ pub struct Field<'a> {
     invalid: Option<&'a str>,
     read_only: bool,
     width: Option<f32>,
+    id: Option<egui::Id>,
+    char_limit: Option<usize>,
     look: Look,
 }
 
@@ -43,7 +45,17 @@ pub(crate) const NOT_A_NUMBER: &str = "Not a number";
 impl<'a> Field<'a> {
     /// A field editing `text`; `label` is its accessible name.
     pub fn new(text: &'a mut String, kind: FieldKind, label: &'a str) -> Self {
-        Self { text, kind, label, placeholder: "", invalid: None, read_only: false, width: None, look: Look::Auto }
+        Self { text, kind, label, placeholder: "", invalid: None, read_only: false, width: None, id: None, char_limit: None, look: Look::Auto }
+    }
+    /// The editor's id, when another part of the app gives it the focus.
+    pub fn id(mut self, id: egui::Id) -> Self {
+        self.id = Some(id);
+        self
+    }
+    /// At most `limit` characters can be typed.
+    pub fn char_limit(mut self, limit: usize) -> Self {
+        self.char_limit = Some(limit);
+        self
     }
     /// Grey text shown while it is empty.
     pub fn placeholder(mut self, placeholder: &'a str) -> Self {
@@ -91,7 +103,7 @@ impl<'a> Field<'a> {
         let inner = Rect::from_min_max(pos2(left, rect.top()), pos2(rect.right() - space::M, rect.bottom()));
         let ink = if self.read_only { s.text_2 } else { s.text };
         let font = fonts::font(ui.ctx(), ui_type::BODY);
-        let editor = TextEdit::singleline(self.text)
+        let mut editor = TextEdit::singleline(self.text)
             .frame(Frame::NONE)
             .font(font)
             .text_color(color(ink))
@@ -99,6 +111,12 @@ impl<'a> Field<'a> {
             .interactive(!self.read_only)
             .align(if self.kind == FieldKind::Number { Align2::RIGHT_CENTER } else { Align2::LEFT_CENTER })
             .desired_width(inner.width());
+        if let Some(id) = self.id {
+            editor = editor.id(id);
+        }
+        if let Some(limit) = self.char_limit {
+            editor = editor.char_limit(limit);
+        }
         let response = ui.place(inner, editor);
         let label = self.label;
         let value = self.text.clone();

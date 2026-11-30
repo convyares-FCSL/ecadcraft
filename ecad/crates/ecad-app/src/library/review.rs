@@ -287,7 +287,7 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
                 ui.label(RichText::new(&row.page_number).small());
                 ui.horizontal(|ui| {
                     if row.clash.is_some() {
-                        let (rect, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+                        let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(ecad_widgets::tokens::space::M), egui::Sense::hover());
                         ui.painter().circle_filled(rect.center(), 4.0, error);
                     }
                     ui.label(RichText::new(row.line()).small().color(if row.clash.is_some() { error } else { c32(shell.text) }));

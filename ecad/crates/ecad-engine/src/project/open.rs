@@ -12,7 +12,9 @@ impl Project {
         Self::create_with(s, name, seed, Persistence::TestStore)
     }
 
-    /// [`Project::create`] with a chosen [`Persistence`].
+    /// [`Project::create`] with a chosen [`Persistence`]. It remembers no cable views until the
+    /// caller gives it a settings folder (`display.view_settings`, through
+    /// [`crate::ProjectHandle::configure`]).
     ///
     /// # Errors
     /// Projection failure (not expected for an empty project).
@@ -106,11 +108,6 @@ impl Project {
         p.me = Arc::downgrade(&project);
         // Read the history once, so tag numbering never reads the log during a prompt.
         p.catch_up_tags();
-        // Automated tests (the test store) never touch the user's settings unless they choose a
-        // folder; a new project has no remembered views to read.
-        if persistence != Persistence::TestStore {
-            p.display.view_settings = crate::cables::views::Settings::from_env();
-        }
         p.pages.insert(page, PageView::default());
         p.open_page(&mut Pages(s), page)?;
         drop(p);
@@ -214,19 +211,20 @@ impl Project {
     /// Open a project file from disk (`Persistence::File`): take its writer lock and replay it.
     /// A damaged file opens its verified prefix read-only; a file another session is
     /// editing opens read-only. Either can be saved as another file. Returns the handle and what
-    /// opening found, in words (also recorded as a [`EventKind::ProjectOpened`] event).
+    /// opening found, in words (also recorded as a [`EventKind::ProjectOpened`] event). Cable
+    /// views are not remembered: [`Project::open_file_in`] remembers them in a settings folder.
     ///
     /// # Errors
     /// [`crate::file::ProjectFileError`]: the path is refused, there is no file, it is not a project, it is too
     /// damaged to show anything, it is of another format version this build cannot read to its head, another
     /// session holds it so it cannot be read, or the system refuses access.
     pub fn open_file(s: &mut Session, path: &str, seed: u64) -> Result<(ProjectHandle, String), crate::file::ProjectFileError> {
-        Self::open_file_in(s, path, seed, crate::cables::views::Settings::from_env())
+        Self::open_file_in(s, path, seed, crate::cables::views::Settings::none())
     }
 
-    /// [`Project::open_file`], remembering cable views in `settings` instead of this user's
-    /// settings folder (tests, and trials that must not touch it). The views remembered for the
-    /// project are read here; an unusable settings file adds [`crate::cables::views::UNREADABLE`] to what
+    /// [`Project::open_file`], remembering cable views in `settings`: the program's settings folder
+    /// for this user, or a folder of a test's own. The views remembered for the project are read
+    /// here; an unusable settings file adds [`crate::cables::views::UNREADABLE`] to what
     /// opening reports and never fails the open.
     ///
     /// # Errors

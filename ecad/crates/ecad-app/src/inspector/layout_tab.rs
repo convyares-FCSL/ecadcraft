@@ -6,11 +6,25 @@
 
 use ecad_model::look::TextKind;
 use ecad_model::registry::Source;
+use ecad_widgets::control::Select;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Sense, pos2, vec2};
 
 use crate::inspector::widgets as w;
 use crate::inspector::{Cx, InspectorAction, fields};
+
+/// A text size row's height.
+const SIZE_ROW_H: f32 = 18.0;
+/// The style column's width, and the Shown column's (its check box).
+const STYLE_WIDTH: f32 = 86.0;
+const SHOWN_WIDTH: f32 = 30.0;
+/// The Shown check: its tick and stroke, and an empty box's stroke, px.
+const TICK: [egui::Vec2; 3] = [egui::vec2(-4.0, 0.0), egui::vec2(-1.0, 3.0), egui::vec2(4.0, -3.0)];
+const TICK_PX: f32 = 1.6;
+const BOX_PX: f32 = 1.2;
+
+/// The text size box: a size such as 3.5 and its chevron.
+const SIZE_WIDTH: f32 = 52.0;
 
 /// Accessible names.
 pub const ROTATION: &str = "ecad.inspector.layout.rotation";
@@ -91,7 +105,7 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         ui.horizontal(|ui| {
             for (i, h) in ["Slot", "On", "Where", "Size"].iter().enumerate() {
                 let wd = if cols[i] == 0.0 { (ui.available_width() - cols[3] - 4.0).max(40.0) } else { cols[i] };
-                let (r, _) = ui.allocate_exact_size(vec2(wd, 18.0), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(vec2(wd, SIZE_ROW_H), Sense::hover());
                 ui.painter().text(pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, *h, w::font(ui, ui_type::SMALL), w::text_3());
             }
         });
@@ -206,7 +220,7 @@ impl crate::inspector::Inspector {
         ui.horizontal(|ui| {
             ui.set_min_height(w::FIELD_H + 2.0);
             // Slot: its name; a click opens Standards where its style is set.
-            let (r, resp) = ui.allocate_exact_size(vec2(86.0, w::FIELD_H), Sense::click());
+            let (r, resp) = ui.allocate_exact_size(vec2(STYLE_WIDTH, w::FIELD_H), Sense::click());
             ui.painter().text(pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, words, w::font(ui, ui_type::BODY), w::text());
             if let Some(s) = &style_row {
                 let name = format!("ecad.origin.{}", s.key);
@@ -217,10 +231,10 @@ impl crate::inspector::Inspector {
                 }
             }
             // On: the shown setting at this symbol.
-            let (r, resp) = ui.allocate_exact_size(vec2(30.0, w::FIELD_H), Sense::click());
+            let (r, resp) = ui.allocate_exact_size(vec2(SHOWN_WIDTH, w::FIELD_H), Sense::click());
             let on = show_row.as_ref().is_none_or(|s| s.value != "Hidden");
             let can = writable && show_row.as_ref().is_some_and(|s| s.here.is_some());
-            let b = egui::Rect::from_center_size(pos2(r.left() + 9.0, r.center().y), vec2(16.0, 16.0));
+            let b = egui::Rect::from_center_size(pos2(r.left() + 9.0, r.center().y), egui::Vec2::splat(ecad_widgets::tokens::size::ICON));
             let shell = ecad_widgets::SHELL;
             if on {
                 ui.painter().rect_filled(
@@ -229,13 +243,13 @@ impl crate::inspector::Inspector {
                     ecad_widgets::color(if can { shell.accent } else { shell.text_3 }),
                 );
                 let c = ecad_widgets::color(shell.on_accent);
-                ui.painter().line_segment([b.center() + vec2(-4.0, 0.0), b.center() + vec2(-1.0, 3.0)], egui::Stroke::new(1.6, c));
-                ui.painter().line_segment([b.center() + vec2(-1.0, 3.0), b.center() + vec2(4.0, -3.0)], egui::Stroke::new(1.6, c));
+                ui.painter().line_segment([b.center() + TICK[0], b.center() + TICK[1]], egui::Stroke::new(TICK_PX, c));
+                ui.painter().line_segment([b.center() + TICK[1], b.center() + TICK[2]], egui::Stroke::new(TICK_PX, c));
             } else {
                 ui.painter().rect_stroke(
                     b,
                     ecad_widgets::style::corner(ecad_widgets::tokens::radius::CHECK),
-                    egui::Stroke::new(1.2, w::text_2()),
+                    egui::Stroke::new(BOX_PX, w::text_2()),
                     egui::StrokeKind::Inside,
                 );
             }
@@ -263,7 +277,11 @@ impl crate::inspector::Inspector {
             } else {
                 "As drawn"
             };
-            ui.painter().rect_filled(r.shrink2(vec2(2.0, 0.0)), ecad_widgets::style::corner(ecad_widgets::tokens::radius::SEGMENT), w::raised());
+            ui.painter().rect_filled(
+                r.shrink2(vec2(ecad_widgets::tokens::space::XXS, 0.0)),
+                ecad_widgets::style::corner(ecad_widgets::tokens::radius::SEGMENT),
+                w::raised(),
+            );
             ui.painter().text(
                 pos2(r.left() + 10.0, r.center().y),
                 egui::Align2::LEFT_CENTER,
@@ -278,19 +296,12 @@ impl crate::inspector::Inspector {
                 match s.here.filter(|_| writable && !s.styles.is_empty()) {
                     Some((level, target)) => {
                         let name = format!("ecad.inspector.style.{}", s.key);
-                        let mut pick = None;
-                        let combo = egui::ComboBox::from_id_salt(&name).selected_text(w::rich(ui, size, ui_type::BODY, colour)).width(52.0).show_ui(
-                            ui,
-                            |ui| {
-                                for (id, n) in &s.styles {
-                                    if ui.selectable_label(*n == s.value, n).clicked() {
-                                        pick = Some(id.clone());
-                                    }
-                                }
-                            },
-                        );
-                        combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &name));
-                        combo.response.on_hover_text(format!("Style: {}", s.value));
+                        // The box shows the size; the list names the catalogue's styles.
+                        let names: Vec<&str> = s.styles.iter().map(|(_, n)| n.as_str()).collect();
+                        let mut at = usize::MAX;
+                        let r = Select::new(&mut at, &names, &name).placeholder(size).width(SIZE_WIDTH).show(ui);
+                        let pick = r.changed().then(|| s.styles.get(at).map(|(id, _)| id.clone())).flatten();
+                        r.on_hover_text(format!("Style: {}", s.value));
                         if let Some(id) = pick {
                             out.push(InspectorAction::Run(s.key, crate::inspector::setdefault_line(s.key, level, target, Some(&id))));
                         }
@@ -310,7 +321,7 @@ impl crate::inspector::Inspector {
                 && let Some((level, target)) = r.here
             {
                 ui.horizontal(|ui| {
-                    ui.add_space(86.0);
+                    ui.add_space(STYLE_WIDTH);
                     let words = if r.key.ends_with(".show") { "Reset shown" } else { "Reset size" };
                     let b = ui.small_button(words);
                     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("ecad.inspector.reset.{}", r.key)));

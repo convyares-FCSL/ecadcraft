@@ -39,7 +39,6 @@ fn tester_014_r3_whole_document_work_per_commit() {
         return;
     };
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let dir = std::env::temp_dir().join(format!("ecad-r3-cost-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let copy = dir.join("cost.ecad");

@@ -1,7 +1,8 @@
 //! The crate's error type, [`CmdError`], and the refusals said in more than one place ([`msg`]).
 //!
-//! The words a person reads are each variant's `Display` text, word for word as before (brief
-//! They become a `String` only at the edge: a command's result, MCP, the UI.
+//! The words a person reads are each variant's `Display` text. They become a `String` only at
+//! the edge: a command's result, MCP, the UI. Disk failures are not here: opening, reading and
+//! saving a project file fail with the engine's `ProjectFileError`.
 
 use std::borrow::Cow;
 
@@ -43,15 +44,6 @@ pub enum CmdError {
     /// The model refused the ops.
     #[error(transparent)]
     Model(#[from] ModelError),
-    /// The project file's data did not read, or could not be written.
-    #[error(transparent)]
-    File(#[from] ecad_file::FileError),
-    /// A project file could not be opened or saved.
-    #[error(transparent)]
-    Binding(#[from] ecad_file::binding::BindingError),
-    /// A path typed for a project file cannot be used.
-    #[error(transparent)]
-    Path(#[from] ecad_file::binding::PathError),
 }
 
 impl CmdError {

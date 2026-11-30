@@ -1,6 +1,6 @@
 //! Rules of `terminal_strips` (moved from its unit tests): a document or text in, a result out.
 
-use ecad_electrical::terminal_strips::cores::*;
+use ecad_electrical::cables::cores::*;
 use ecad_electrical::terminal_strips::*;
 use ecad_model::Core;
 use ecad_model::*;

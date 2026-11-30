@@ -30,6 +30,8 @@ impl App {
             return Err(AppError::refused("an ECAD project is already open; close it first"));
         }
         let p = Project::create_with(&mut self.cad.session, PROJECT_NAME, session_seed(), Persistence::File)?;
+        let settings = crate::shell::host::host().settings.clone();
+        p.configure(&mut self.cad.session, |p| p.display.view_settings = settings)?;
         self.attach(p);
         for line in INTRO {
             self.cad.session.echo(*line);
@@ -47,7 +49,8 @@ impl App {
             return Err(OpenProjectError::AlreadyOpen);
         }
         let path = self.resolve_ecad(path).map_err(ProjectFileError::from)?;
-        let (p, summary) = ProjectHandle::open_file(&mut self.cad.session, &path, session_seed())?;
+        let settings = crate::shell::host::host().settings.clone();
+        let (p, summary) = ProjectHandle::open_file_in(&mut self.cad.session, &path, session_seed(), settings)?;
         self.attach(p);
         for line in summary.lines() {
             self.cad.session.echo(line.to_string());

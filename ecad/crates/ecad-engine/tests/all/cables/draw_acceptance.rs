@@ -374,7 +374,6 @@ fn ac3_save_and_reopen_keep_core_labels_and_replay_matches() {
     let work = Tmp::new("reopen");
     let settings = Tmp::new("reopen-settings");
     ecad_engine::install();
-    views::isolate_for_tests();
     let mut s = Session::empty();
     let handle = Project::create_with(&mut s, "Cores", SEED, Persistence::File).unwrap();
     let mut f = fixture_on(H { s, project: handle, trail: Vec::new() }, true, false);
@@ -962,7 +961,6 @@ fn ac6_twenty_core_cable_at_a_tight_pitch() {
 fn ac7_switching_stays_presentation_only_with_cores_and_references() {
     let work = Tmp::new("ac7");
     ecad_engine::install();
-    views::isolate_for_tests();
     let mut s = Session::empty();
     let handle = Project::create_with(&mut s, "Views", SEED, Persistence::File).unwrap();
     let mut f = fixture_on(H { s, project: handle, trail: Vec::new() }, true, false);
@@ -1143,7 +1141,6 @@ fn cablefan_join_survives_save_and_reopen() {
     let work = Tmp::new("fan-reopen");
     let settings = Tmp::new("fan-reopen-settings");
     ecad_engine::install();
-    views::isolate_for_tests();
     let mut s = Session::empty();
     let handle = Project::create_with(&mut s, "Join", SEED, Persistence::File).unwrap();
     let mut f = fixture_on(H { s, project: handle, trail: Vec::new() }, true, true);

@@ -25,7 +25,7 @@ is in [`../developer/commands.md`](../developer/commands.md).
    CADCraft entities). A feature is **a file until it has both draw or interact code and session
    commands, then a folder**. No rules in the engine (`cargo xtask layers` checks it).
 4. **Commands are generic by default**: one runner in the engine does params, the rules call, the file
-   I/O a command declares (the engine reads and writes; Core never touches disk), commit, the JSON answer,
+   I/O a command declares (the engine reads and writes through `ecad_store::disk`; no other crate touches disk), commit, the JSON answer,
    the MCP schema, undo and the agent gate. An engine command file exists only for a session command.
 5. **Shared plumbing stays flat** and small.
 6. **lib.rs lists the areas**, one line each.
@@ -43,7 +43,7 @@ is in [`../developer/commands.md`](../developer/commands.md).
 | Crate | Layer | Purpose |
 | --- | --- | --- |
 | ecad-model | Core | the typed document and how it changes; definitions (title blocks, text kinds, the registry mechanism), the `Look` trait and the canvas palette |
-| ecad-store | Core | the only crate that touches disk for projects (redb) |
+| ecad-store | Core | the only crate that touches disk: projects (redb), and the file steps the engine takes |
 | ecad-file | Core | the `.ecad` format: records, chunks, history, verify |
 | ecad-electrical | Core | the electrical rules, one folder per feature |
 | ecad-drawing-style | Core | the look of a page: built-in title blocks and frames, text styles, fonts, text fitting; last in Core |
@@ -99,11 +99,12 @@ ecad-electrical/src/
                    ratings/ (each device type's rating reader, the rating tables' dataset)
   symbols/         symbols (starters, catalogue, bridges, draw rules), the symbol builder, reps, proposals
   wires/           wires, nets, wire numbers, connect, joining, labels
-  cables/          cables, cores, slash, layout, cable words
+  cables/          cables, cores (offer, notation, used/spare/over; cablecores), slash, layout, cable words
   continuations/   continuation arrows (aids)
   references/      device references (parse, classify, places, index, table), cable references, the view
   connectors/      connectors, halves, pins
-  terminal_strips/ terminal strips, strip pages, terminal blocks and levels, accessories, jumper bars
+  terminal_strips/ terminal strips, strip pages, terminal blocks and levels, accessories, jumper bars, the
+                   strip checks and their fixes
   plc/             racks, cards, channels, signals, the I/O list, draw
   circuits/        wire and cable sizing and circuit maths: circuit (sizing and volt drop), trace, protection,
                    load, kept (results and update map), rows (Checks rows), commands. Results are Checks
@@ -163,13 +164,14 @@ ecad-engine/src/
   devices/         draw, interact, session commands: place, convertcomponent, addconnectionpoint
   symbols/         draw (proposals), session command: makesymbol
   wires/           draw, interact (wiring forms), session commands: wire, joinwires
-  cables/          draw, views (traditional or fan), session commands: cableslash, cableadd, cablecore,
-                   cablefan, cableview
+  cables/          draw, views (traditional or fan), interact (the cable forms: slash, view, core, fan),
+                   session commands: cableslash, cableadd, cablecore, cablefan, cableview
   continuations/   draw and interact
   references/      draw, interact, session commands (cables, devices): cablegoto, refgoto
   connectors/      interact, session commands: connector, pinlabel
   terminal_strips/ draw (strip pages), interact (terminal blocks, accessories), session command: bridge
-  plc/             draw, session commands: plcchannels, plcpage
+  plc/             draw, interact (a new card's Rack and Slot in Place Symbol), session commands:
+                   plcchannels, plcpage
   locations/       draw, interact (location form)
   pages/           draw (frame, cover, generated pages), preview, session commands: newpage, openpage,
                    ecadinspect, deletepage, openrevision, closerevision, undoissue
@@ -177,7 +179,8 @@ ecad-engine/src/
   releases/        session commands: prerelease, release (renders through export/)
   reports/         draws report pages (device list, tables); session commands: printbook, reports
   styles/          draw (text styles), interact (text tools), session commands: showtext, hiddentext
-  properties/      the Properties selection half (props.rs), forms (one file per form)
+  properties/      the Properties selection half (props.rs), forms (the forms no feature owns, one file
+                   per form, and the helpers every form uses)
 ```
 No `cmd/` folder: every generic command lives in electrical; each session command lives in its feature.
 

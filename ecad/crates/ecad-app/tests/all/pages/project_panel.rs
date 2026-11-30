@@ -167,7 +167,6 @@ pub(crate) fn new_app() -> App {
 /// The app as it starts (UI rev 3, board 1.01: both sides closed).
 pub(crate) fn rev3_app() -> App {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::new(None).unwrap();
     t.hover.delay = 0.0;
     t
@@ -252,9 +251,39 @@ pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
 }
 
 /// Brief 038: an entry of the top bar's project menu (the old panel header's buttons).
+/// The project menu's entry `label`.
 pub(crate) fn project_menu(h: &mut Harness<'static, App>, label: &str) {
     click(h, ecad_app::shell::top_bar::PROJECT_MENU);
     click(h, label);
+}
+
+/// Settings opened from the project menu, at `section`.
+pub(crate) fn settings_at(h: &mut Harness<'static, App>, section: ecad_app::settings::Section) {
+    click(h, ecad_app::shell::top_bar::PROJECT_MENU);
+    click(h, ecad_app::shell::SETTINGS);
+    click(h, section.name());
+}
+
+/// Settings ▸ Project info.
+pub(crate) fn project_info(h: &mut Harness<'static, App>) {
+    settings_at(h, ecad_app::settings::Section::Project);
+    h.run_steps(2);
+}
+
+/// Settings ▸ Pages and sheets with the project's own rows open.
+pub(crate) fn project_settings(h: &mut Harness<'static, App>) {
+    settings_at(h, ecad_app::settings::Section::Pages);
+    if !h.state().settings.pages.project_open {
+        click(h, ecad_app::settings::pages::PROJECT);
+    }
+    h.run_steps(2);
+}
+
+/// The Revisions dialog, from Settings ▸ Versions and backups.
+pub(crate) fn revisions(h: &mut Harness<'static, App>) {
+    settings_at(h, ecad_app::settings::Section::Versions);
+    click(h, ecad_app::settings::REVISIONS);
+    h.run_steps(2);
 }
 
 pub(crate) fn key(h: &mut Harness<'static, App>, key: Key, modifiers: Modifiers) {
@@ -709,7 +738,6 @@ fn a_read_only_project_lists_and_switches_but_writes_nothing() {
     let mut first = new_app();
     assert!(first.submit_command(r#"newpage {"title":"Field"}"#).is_none());
     first.save_as(&path).unwrap();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut second = App::with_file(None, &path).unwrap();
     second.dismiss_notice();
     open_panels(&mut second);
@@ -1008,4 +1036,20 @@ fn the_developer_section_hosts_the_command_the_debugger_and_inspect() {
     let text = h.state().developer.inspect.clone().unwrap_or_default();
     assert!(text.contains("Pages (1):") && text.contains("Counts:") && text.contains("1 conductors"), "{text}");
     assert_eq!(head(&mut h), before + 1, "reading records nothing");
+}
+
+/// The project menu, with a project open, has one entry for each place: screenshot `project-menu`.
+#[test]
+fn the_project_menu_screenshot() {
+    let deltas: Deltas = Arc::default();
+    let mut h = build(new_app(), Some(deltas.clone()));
+    fixture_p(&mut h);
+    click(&mut h, ecad_app::shell::top_bar::PROJECT_MENU);
+    h.run_steps(3);
+    take(&h, &deltas, "project-menu.png");
+    // One entry each: Settings holds Project info and the project's settings; History (the Rev pill) and
+    // Settings ▸ Versions and backups the revisions.
+    for gone in ["Project info", "Project settings", "Revisions"] {
+        assert!(h.query_by_label(gone).is_none(), "project menu: no {gone}");
+    }
 }

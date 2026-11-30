@@ -12,6 +12,13 @@ use crate::checks::panel::{ChecksPanel, Row};
 use crate::inspector::widgets as w;
 use crate::pages::project_panel::Action;
 
+/// The column with a check's mark, left of its text.
+const MARK_COLUMN: f32 = 26.0;
+/// A row for checks on other pages.
+const ELSEWHERE_ROW_H: f32 = 26.0;
+/// The filter box's width.
+const FILTER_WIDTH: f32 = 168.0;
+
 /// Accessible names.
 pub const SCOPE: &str = "ecad.inspector.checks.scope";
 pub const ELSEWHERE: &str = "ecad.inspector.checks.elsewhere";
@@ -67,10 +74,10 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, writable: bool, out: &mut Vec<Act
     ui.add_space(space::M);
     let top = ui.cursor().top();
     w::severity_mark(ui.painter(), pos2(ui.cursor().left() + 8.0, top + 9.0), r.check.severity());
-    let text_w = width - 26.0;
+    let text_w = width - MARK_COLUMN;
     let resp = ui
         .horizontal(|ui| {
-            ui.add_space(26.0);
+            ui.add_space(MARK_COLUMN);
             ui.vertical(|ui| {
                 ui.set_max_width(text_w);
                 ui.add(egui::Label::new(w::rich(ui, sentence(r), ui_type::BODY, w::text())).wrap().sense(Sense::click()))
@@ -85,7 +92,7 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, writable: bool, out: &mut Vec<Act
     }
     ui.add_space(space::S);
     ui.horizontal(|ui| {
-        ui.add_space(26.0);
+        ui.add_space(MARK_COLUMN);
         if let Some(f) = r.check.fix {
             for (k, name) in crate::checks::list::fix_names(f).into_iter().enumerate() {
                 let why = (!writable).then_some("The project is read-only.");
@@ -97,7 +104,8 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, writable: bool, out: &mut Vec<Act
             }
         }
         // The go-to arrow.
-        let (rect, go) = ui.allocate_exact_size(vec2(28.0, 24.0), Sense::click());
+        let (rect, go) =
+            ui.allocate_exact_size(vec2(ecad_widgets::tokens::size::ICON_BUTTON, ecad_widgets::tokens::size::CONTROL_SMALL), Sense::click());
         go.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, GO_TO));
         if go.hovered() {
             ui.painter().rect_filled(
@@ -118,7 +126,7 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, writable: bool, out: &mut Vec<Act
 fn elsewhere_line(ui: &mut egui::Ui, r: &Row) -> bool {
     let s = ecad_widgets::SHELL;
     let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, ELSEWHERE_ROW_H), Sense::click());
     let label = crate::checks::panel::row_label(r);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let p = ui.painter();
@@ -163,7 +171,7 @@ pub(crate) fn show(
     ui.scope_builder(egui::UiBuilder::new().max_rect(list), |ui| {
         ui.add_space(space::M);
         ui.horizontal(|ui| {
-            ui.allocate_ui(vec2(168.0, w::FIELD_H), |ui| {
+            ui.allocate_ui(vec2(FILTER_WIDTH, w::FIELD_H), |ui| {
                 let sel = Some(usize::from(*project_scope));
                 if let Some(i) = w::segmented(ui, &["This page", "Project"], sel, true, SCOPE, "") {
                     *project_scope = i == 1;

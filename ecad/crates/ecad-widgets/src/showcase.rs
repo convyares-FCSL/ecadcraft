@@ -18,6 +18,8 @@ pub const PAGE: &str = "ui.primitives";
 pub struct Showcase {
     pub text: String,
     pub search: String,
+    /// The in-place field's text.
+    pub in_place: String,
     pub number: String,
     pub invalid: String,
     pub read_only: String,
@@ -37,6 +39,7 @@ impl Default for Showcase {
         Self {
             text: "-K01".into(),
             search: String::new(),
+            in_place: "Cover sheet".into(),
             number: "2.5".into(),
             invalid: "2,5 mm".into(),
             read_only: "+CAB1".into(),
@@ -429,7 +432,7 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
 }
 
 /// The kit's pieces: section header, property grid, list rows, text styles,
-/// checkbox, radio, search field and a dialog's footer, each in its states.
+/// checkbox, radio, search field, in-place field, code view and a dialog's footer, each in its states.
 fn round_two(ui: &mut Ui, state: &mut Showcase) {
     use crate::prim::{Checkbox, ListRow, PropertyGrid, Radio, SearchField, SectionHeader};
     heading(ui, "Shared pieces (round 2)");
@@ -489,6 +492,22 @@ fn round_two(ui: &mut Ui, state: &mut Showcase) {
         SearchField::new(&mut state.search, "Search field").placeholder("Search pages").width(COLUMN).show(ui);
         let mut t = "K01".to_string();
         SearchField::new(&mut t, "Search field, focused").width(COLUMN).look(Look::Focus).show(ui);
+    });
+    line(ui, "In-place field", &mut |ui| {
+        let size = vec2(COLUMN, crate::tokens::size::ROW_LIST);
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        crate::control::InPlace::new(&mut state.in_place, egui::Id::unique("ecad.showcase.in_place"), "In-place field")
+            .take_focus(false)
+            .show(ui, rect);
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        let mut taken = "Cover sheet".to_string();
+        crate::control::InPlace::new(&mut taken, egui::Id::unique("ecad.showcase.in_place.refused"), "In-place field, refused")
+            .take_focus(false)
+            .refused(true)
+            .show(ui, rect);
+    });
+    line(ui, "Code view", &mut |ui| {
+        ui.allocate_ui(vec2(COLUMN * 2.0, 0.0), |ui| crate::control::code_view(ui, "wire {\"points\": [[0, 0], [40, 0]]}", "Code view", Some(1)));
     });
     line(ui, "Dialog footer", &mut |ui| {
         let size = vec2(COLUMN, crate::tokens::size::CONTROL);

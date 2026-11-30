@@ -67,8 +67,8 @@ four sides. The zones run over the whole frame, title block included. References
 [References](references.md)).
 
 Sheets: A3, A2, A1 and A0 (each with its own grid: A2 is 12 × 8) or a custom size in millimetres, each
-with columns and rows numbered or lettered. Set the project's sheet in **Project menu ▸ Project settings
-▸ Sheet**, a type's in Pages and sheets, or one page's in its page properties. Changing the grid changes
+with columns and rows numbered or lettered. Set the project's sheet in **Settings ▸ Pages and sheets ▸ Project sheet
+and numbering**, a type's in Pages and sheets, or one page's in its page properties. Changing the grid changes
 reference texts on every page.
 
 The frame and title block are derived: a click on a frame line selects nothing and says how to change it.
@@ -77,7 +77,7 @@ The frame and title block are derived: a click on a frame line selects nothing a
 
 The built-in frame's title block shows the project's and the page's facts: a revision table (newest at
 the top), a logo box, Project, Customer, Status, Title, Drawing no., Rev, Function, Location, Size, and
-the Page, Next and Of counters. The values come from **Project menu ▸ Project info** and the page's
+the Page, Next and Of counters. The values come from **Settings ▸ Project info** and the page's
 properties; nothing is drawn by hand.
 
 **Library ▸ Title blocks** is the editor:

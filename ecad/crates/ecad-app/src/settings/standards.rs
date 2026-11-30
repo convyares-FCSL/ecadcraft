@@ -17,6 +17,7 @@ use ecad_electrical::defaults::{self};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
 use ecad_electrical::styles::commands::styles::{Standard, StandardParams};
 use ecad_model::registry::{Entry, Level, Scope, Source};
+use ecad_widgets::control::TextEntry;
 use ecad_widgets::table::{Changed, Table, TableEvent};
 use eframe::egui::{self, RichText};
 
@@ -25,6 +26,15 @@ use crate::settings::style_catalogues::{self as sc, CatalogueSource, DetailState
 use crate::shell::app::App;
 use crate::shell::bar;
 use ecad_widgets::tokens::{space, ui_type};
+
+/// A standard's card, and the tag in its corner.
+const CARD_H: f32 = 84.0;
+const TAG: egui::Vec2 = egui::vec2(52.0, 20.0);
+
+/// Entry widths: a value, a standard's name, a project's path.
+const VALUE_WIDTH: f32 = 160.0;
+const NAME_WIDTH: f32 = 200.0;
+const PATH_WIDTH: f32 = 320.0;
 
 /// Accessible names.
 pub const STANDARD_LINE: &str = "ecad.standards.standard";
@@ -321,7 +331,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     let mut choose = None;
     let mut y = list.top() + space::S;
     for (i, (label, name)) in tabs.into_iter().enumerate() {
-        let r = egui::Rect::from_min_size(egui::pos2(list.left(), y), egui::vec2(list.width() - 1.0, 30.0));
+        let r = egui::Rect::from_min_size(
+            egui::pos2(list.left(), y),
+            egui::vec2(list.width() - ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::tokens::size::ROW_TABLE),
+        );
         y += 30.0;
         let on = t.settings.standards.catalogue == i;
         let resp = ui.interact(r, egui::Id::unique(("ecad.standards.catalogue", name)), egui::Sense::click());
@@ -408,7 +421,7 @@ fn standard_cards(ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.x = gap;
         for (i, (title, body)) in cards.iter().enumerate() {
             let on = i == 0;
-            let (r, resp) = ui.allocate_exact_size(egui::vec2(w, 84.0), egui::Sense::hover());
+            let (r, resp) = ui.allocate_exact_size(egui::vec2(w, CARD_H), egui::Sense::hover());
             if on {
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, true, CARD_IEC));
             } else {
@@ -420,7 +433,11 @@ fn standard_cards(ui: &mut egui::Ui) {
             let edge = egui::Stroke::new(if on { 1.5 } else { 1.0 }, ecad_widgets::color(if on { s.accent } else { s.line }));
             p.rect_stroke(r, corner, edge, egui::StrokeKind::Inside);
             let dot = egui::pos2(r.left() + 20.0, r.top() + 22.0);
-            p.circle_stroke(dot, 7.0, egui::Stroke::new(1.5, ecad_widgets::color(if on { s.accent } else { s.text_3 })));
+            p.circle_stroke(
+                dot,
+                7.0,
+                egui::Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, ecad_widgets::color(if on { s.accent } else { s.text_3 })),
+            );
             if on {
                 p.circle_filled(dot, 3.5, ecad_widgets::color(s.accent));
             }
@@ -433,8 +450,16 @@ fn standard_cards(ui: &mut egui::Ui) {
                 ink,
             );
             if on {
-                let tag = egui::Rect::from_min_size(egui::pos2(r.right() - 64.0, r.top() + 12.0), egui::vec2(52.0, 20.0));
-                p.rect_stroke(tag, ecad_widgets::style::corner(4.0), egui::Stroke::new(1.0, ecad_widgets::color(s.accent)), egui::StrokeKind::Inside);
+                let tag = egui::Rect::from_min_size(
+                    egui::pos2(r.right() - TAG.x - ecad_widgets::tokens::space::L, r.top() + ecad_widgets::tokens::space::L),
+                    TAG,
+                );
+                p.rect_stroke(
+                    tag,
+                    ecad_widgets::style::corner(4.0),
+                    egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.accent)),
+                    egui::StrokeKind::Inside,
+                );
                 p.text(tag.center(), egui::Align2::CENTER_CENTER, "in use", bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.accent_text));
             }
             let g = p.layout(body.to_string(), bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2), r.width() - 32.0);
@@ -494,8 +519,7 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     let mut reset = false;
     let v = &mut t.settings.standards;
     ui.horizontal(|ui| {
-        let r = ui.add_enabled(writable, egui::TextEdit::singleline(&mut v.edit).desired_width(160.0));
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, writable, VALUE));
+        let r = ui.add_enabled_ui(writable, |ui| TextEntry::new(&mut v.edit, VALUE).width(VALUE_WIDTH).show(ui)).inner;
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         apply = ui.add_enabled(writable, egui::Button::new("Apply")).widget_info_named(APPLY).clicked() || (enter && writable);
         if d.from == Source::Project {
@@ -601,8 +625,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             let making = matches!(t.settings.standards.header, HeaderMode::Make(_));
             let mut go = false;
             ui.horizontal(|ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(200.0).hint_text("Standard name"));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, HEADER_NAME));
+                let r = TextEntry::new(&mut text, HEADER_NAME).placeholder("Standard name").width(NAME_WIDTH).show(ui);
                 go = ui.button(if making { "Make" } else { "Rename" }).widget_info_named(HEADER_CONFIRM).clicked()
                     || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                 if ui.button("Cancel").clicked() {
@@ -624,8 +647,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             let mut look = false;
             let mut copy = false;
             ui.horizontal(|ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut path).desired_width(320.0).hint_text("Path of a .ecad project"));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, HEADER_NAME));
+                let r = TextEntry::new(&mut path, HEADER_NAME).placeholder("Path of a .ecad project").width(PATH_WIDTH).show(ui);
                 look = ui.button("Read").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                 if read.is_some() {
                     copy = ui.button("Copy").widget_info_named(HEADER_CONFIRM).clicked();

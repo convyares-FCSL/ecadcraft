@@ -16,6 +16,7 @@
 //! Thumbnails are the page drawn from the model ([`ecad_engine::pages::preview`]), at most
 //! [`THUMBS_PER_FRAME`] a frame, kept until a change touches their page.
 
+use ecad_widgets::control::TextEntry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_engine::pages::preview::{PreviewView, preview_drawing, rasterise};
@@ -26,6 +27,14 @@ use eframe::egui::{self, Align2, Rect, Sense, Stroke, pos2, vec2};
 use crate::reports::panel::ScopeKind;
 use crate::shell::app::App;
 use crate::shell::bar;
+
+/// A column's header, an output set's row, and the pill with the page count.
+const HEAD_H: f32 = 44.0;
+const SET_ROW_H: f32 = 50.0;
+const PAGES_PILL: egui::Vec2 = egui::vec2(84.0, 26.0);
+/// The tick on a chosen thumbnail: its points from the badge's centre, and its stroke, px.
+const TICK: [egui::Vec2; 3] = [egui::vec2(-4.0, 0.0), egui::vec2(-1.0, 3.0), egui::vec2(4.5, -3.5)];
+const TICK_PX: f32 = 1.8;
 
 pub const SET_FULL: &str = "publish.set.full_booklet";
 /// A page tile: `publish.page.<hex>`; its tick `publish.page.<hex>.include`.
@@ -296,21 +305,28 @@ impl App {
         let sets = Rect::from_min_max(main.min, pos2(main.left() + SETS_W, main.bottom()));
         ui.painter().rect_filled(sets, 0.0, c32(s.panel));
         ui.painter().vline(sets.right() - 0.5, sets.y_range(), line);
-        let head = Rect::from_min_size(sets.min, vec2(sets.width(), 44.0));
+        let head = Rect::from_min_size(sets.min, vec2(sets.width(), HEAD_H));
         bar::text_at(ui, head.left() + space::L, head.center().y, "Output sets", ui_type::BODY_EMPHASIS, c32(s.text));
-        let plus = Rect::from_center_size(pos2(head.right() - space::L - 8.0, head.center().y), vec2(24.0, 24.0));
+        let plus = Rect::from_center_size(
+            pos2(head.right() - space::L - ecad_widgets::tokens::space::M, head.center().y),
+            egui::Vec2::splat(ecad_widgets::tokens::size::CONTROL_SMALL),
+        );
         bar::icon_button(ui, plus, ecad_widgets::tokens::Icon::Plus, "New output set", 14.0, false).on_hover_text("Output sets come later");
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, line);
         let mut y = head.bottom() + space::S;
         for (i, (name, about)) in OUTPUT_SETS.iter().enumerate() {
-            let r = Rect::from_min_size(pos2(sets.left() + space::S, y), vec2(sets.width() - 2.0 * space::S, 50.0));
+            let r = Rect::from_min_size(pos2(sets.left() + space::S, y), vec2(sets.width() - 2.0 * space::S, SET_ROW_H));
             let on = i == 0;
             let resp = ui.interact(r, egui::Id::unique(("publish.set", i)), Sense::hover());
             let label = if on { SET_FULL.to_string() } else { format!("publish.set.{}", name.to_lowercase().replace(' ', "_")) };
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, on, on, &label));
             if on {
                 ui.painter().rect_filled(r, ecad_widgets::style::corner(6.0), c32(s.accent_soft));
-                ui.painter().vline(r.left() + 1.5, r.y_range(), Stroke::new(3.0, c32(s.accent)));
+                ui.painter().vline(
+                    r.left() + ecad_widgets::tokens::line::CURRENT_BAR_PX / 2.0,
+                    r.y_range(),
+                    Stroke::new(ecad_widgets::tokens::line::CURRENT_BAR_PX, c32(s.accent)),
+                );
             } else {
                 resp.on_hover_text("Output sets come later: each remembers its pages, order and settings.");
             }
@@ -344,7 +360,7 @@ impl App {
 
         // Centre: the pages.
         let centre = Rect::from_min_max(pos2(sets.right(), main.top()), main.max);
-        let chead = Rect::from_min_size(centre.min, vec2(centre.width(), 44.0));
+        let chead = Rect::from_min_size(centre.min, vec2(centre.width(), HEAD_H));
         ui.painter().rect_filled(chead, 0.0, c32(s.panel));
         ui.painter().hline(chead.x_range(), chead.bottom() - 0.5, line);
         let mut select_all = false;
@@ -421,11 +437,16 @@ impl App {
                             let on = !excluded.contains(id);
                             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, preview == Some(*id), &name));
                             visible.push(*id);
-                            let pic = Rect::from_min_size(r.min + vec2(4.0, 4.0), vec2(THUMB_W, THUMB_H));
+                            let pic = Rect::from_min_size(r.min + egui::Vec2::splat(ecad_widgets::tokens::space::XS), vec2(THUMB_W, THUMB_H));
                             let p = ui.painter();
                             if preview == Some(*id) {
                                 p.rect_filled(r, ecad_widgets::style::corner(6.0), c32(s.accent_soft));
-                                p.rect_stroke(r, ecad_widgets::style::corner(6.0), Stroke::new(1.5, c32(s.accent)), egui::StrokeKind::Inside);
+                                p.rect_stroke(
+                                    r,
+                                    ecad_widgets::style::corner(6.0),
+                                    Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, c32(s.accent)),
+                                    egui::StrokeKind::Inside,
+                                );
                             }
                             match thumbs.get(id) {
                                 Some(t) => {
@@ -435,12 +456,20 @@ impl App {
                                     p.rect_filled(pic, 0.0, c32(sheet.sheet));
                                 }
                             }
-                            p.rect_stroke(pic, 0.0, Stroke::new(1.0, c32(s.line_strong)), egui::StrokeKind::Inside);
+                            p.rect_stroke(
+                                pic,
+                                0.0,
+                                Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line_strong)),
+                                egui::StrokeKind::Inside,
+                            );
                             if !on {
                                 p.rect_filled(pic, 0.0, egui::Color32::from_black_alpha(150));
                             }
                             // Tick (include) at the top left, the place in the output at the top right.
-                            let tick = Rect::from_min_size(pic.min + vec2(6.0, 6.0), vec2(16.0, 16.0));
+                            let tick = Rect::from_min_size(
+                                pic.min + egui::Vec2::splat(ecad_widgets::tokens::space::S),
+                                egui::Vec2::splat(ecad_widgets::tokens::size::ICON),
+                            );
                             let tr = ui.interact(tick.expand(3.0), egui::Id::unique(("publish.tick", *id)), Sense::click());
                             tr.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, format!("{name}.include")));
                             let p = ui.painter();
@@ -448,13 +477,13 @@ impl App {
                             p.rect_stroke(
                                 tick,
                                 ecad_widgets::style::corner(3.0),
-                                Stroke::new(1.0, c32(if on { s.accent } else { s.line_strong })),
+                                Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(if on { s.accent } else { s.line_strong })),
                                 egui::StrokeKind::Inside,
                             );
                             if on {
                                 let c = tick.center();
-                                p.line_segment([c + vec2(-4.0, 0.0), c + vec2(-1.0, 3.0)], Stroke::new(1.8, c32(s.on_accent)));
-                                p.line_segment([c + vec2(-1.0, 3.0), c + vec2(4.5, -3.5)], Stroke::new(1.8, c32(s.on_accent)));
+                                p.line_segment([c + TICK[0], c + TICK[1]], Stroke::new(TICK_PX, c32(s.on_accent)));
+                                p.line_segment([c + TICK[1], c + TICK[2]], Stroke::new(TICK_PX, c32(s.on_accent)));
                             }
                             if tr.clicked() {
                                 toggles.push(*id);
@@ -469,7 +498,11 @@ impl App {
                             let x = bar::text_at(ui, pic.left() + 2.0, label_y, &format!("{number:0>2}"), ui_type::SMALL, c32(s.text_3));
                             let end = bar::text_at(ui, x + space::S, label_y, title, ui_type::BODY, ink);
                             if !on {
-                                ui.painter().hline((pic.left() + 2.0)..=end, label_y, Stroke::new(1.0, c32(s.text_3)));
+                                ui.painter().hline(
+                                    (pic.left() + 2.0)..=end,
+                                    label_y,
+                                    Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.text_3)),
+                                );
                             }
                             if resp.clicked() {
                                 chosen = Some(*id);
@@ -502,7 +535,7 @@ impl App {
         let line = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line));
         ui.painter().rect_filled(rect, 0.0, c32(s.panel));
         ui.painter().vline(rect.left() + 0.5, rect.y_range(), line);
-        let head = Rect::from_min_size(rect.min, vec2(rect.width(), 44.0));
+        let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, line);
         crate::shell::in_rect(ui, head.shrink2(vec2(space::L, space::S)), "publish.right.head", |ui| {
             ui.horizontal_centered(|ui| {
@@ -530,7 +563,7 @@ impl App {
         };
         let kv = |ui: &mut egui::Ui, k: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
             ui.horizontal(|ui| {
-                let (r, _) = ui.allocate_exact_size(vec2(84.0, 26.0), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(PAGES_PILL, Sense::hover());
                 ui.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, k, bar::font(ui, ui_type::SMALL), c32(s.text_2));
                 add(ui);
             });
@@ -556,8 +589,7 @@ impl App {
                             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::CheckBox, true, LINEWEIGHTS));
                     });
                     kv(ui, "File", &mut |ui| {
-                        let r = ui.add(egui::TextEdit::singleline(&mut d.path).desired_width(ui.available_width()));
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, PATH));
+                        TextEntry::new(&mut d.path, PATH).show(ui);
                     });
                 });
                 ui.add_space(space::S);

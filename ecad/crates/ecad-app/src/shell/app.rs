@@ -405,7 +405,7 @@ impl App {
         // the allowlisted reads; the port's requests never reach it directly.
         let (cad_tx, cad_rx) = std::sync::mpsc::sync_channel(64);
         let mut cad = CadApp::new(Session::empty(), Services::default()).with_control(cad_rx);
-        let mut agent = agent::Agent::from_settings(ecad_engine::cables::views::Settings::from_env());
+        let mut agent = agent::Agent::from_settings(shell::host::host().settings.clone());
         agent.set_cad_channel(cad_tx);
         cad.extra_tool_tabs = vec![crate::commands::tools::tab()];
         let props: crate::settings::sheets::Shared = Arc::default();

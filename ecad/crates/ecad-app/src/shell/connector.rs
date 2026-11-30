@@ -17,6 +17,12 @@ use eframe::egui::{self, vec2};
 
 use crate::shell::app::App;
 
+/// A family's label in the variants list, and a read-only row's label.
+const FAMILY_LABEL: egui::Vec2 = egui::vec2(72.0, 20.0);
+const ROW_LABEL: egui::Vec2 = egui::vec2(80.0, 22.0);
+/// Room right of the search field.
+const SEARCH_GAP: f32 = 120.0;
+
 /// Accessible label of the maker.
 pub const MAKER: &str = "Connector maker";
 /// Why a greyed option is greyed.
@@ -146,7 +152,7 @@ impl App {
                                 for (family, variants) in FAMILIES {
                                     ui.horizontal_wrapped(|ui| {
                                         ui.add_sized(
-                                            vec2(72.0, 20.0),
+                                            FAMILY_LABEL,
                                             egui::Label::new(
                                                 egui::RichText::new(family)
                                                     .font(ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL))
@@ -206,16 +212,19 @@ impl App {
                     row(ui, "Description", "Set it in the inspector after placing");
                     row(ui, "Halves", &halves_words(&t, answers.get("Halves").map(String::as_str)));
                     ui.horizontal(|ui| {
-                        ui.allocate_ui(vec2(crate::shell::placing::WIDTH - 2.0 * space::L - 120.0, 32.0), |ui| {
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new("One device with two halves; each half keeps its own location and parts.")
-                                        .font(ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL))
-                                        .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),
+                        ui.allocate_ui(
+                            vec2(crate::shell::placing::WIDTH - 2.0 * space::L - SEARCH_GAP, ecad_widgets::tokens::size::SEARCH_FIELD),
+                            |ui| {
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new("One device with two halves; each half keeps its own location and parts.")
+                                            .font(ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL))
+                                            .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),
+                                    )
+                                    .wrap(),
                                 )
-                                .wrap(),
-                            )
-                        });
+                            },
+                        );
                         ui.add(prim::Button::new("Save as a type").small().disabled(LATER));
                     });
                 });
@@ -298,7 +307,7 @@ fn chips(ui: &mut egui::Ui, options: &[(&str, Option<&str>)], keywords: &[String
 fn row(ui: &mut egui::Ui, label: &str, value: &str) {
     ui.horizontal(|ui| {
         ui.add_sized(
-            vec2(80.0, 22.0),
+            ROW_LABEL,
             egui::Label::new(
                 egui::RichText::new(label)
                     .font(ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL))

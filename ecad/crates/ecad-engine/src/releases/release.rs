@@ -36,7 +36,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use ecad_model::{Document, Op, PageId};
-use ecad_store::disk::{lexical, same_or_below, same_path};
+use ecad_store::disk::{self, lexical, same_or_below, same_path};
 use serde_json::{Map, Value, json};
 
 use crate::releases::commands::{
@@ -214,7 +214,7 @@ pub fn recorded(p: &Project, folder: &Path) -> String {
 /// Whether `folder` still holds the manifest a release wrote (the Revisions list's "open folder" is offered only then).
 #[must_use]
 pub fn has_manifest(folder: &Path) -> bool {
-    folder.join(MANIFEST).exists()
+    disk::exists(&folder.join(MANIFEST))
 }
 
 /// The recorded value read back as a folder, only when it is safe to write there again:
@@ -224,7 +224,7 @@ pub fn has_manifest(folder: &Path) -> bool {
 pub fn from_recorded(p: &Project, v: &str) -> Option<PathBuf> {
     let path = Path::new(v);
     if path.is_absolute() {
-        return (path.join(MANIFEST).is_file() && check_target(p, path).is_ok()).then(|| path.to_path_buf());
+        return (disk::is_file(&path.join(MANIFEST)) && check_target(p, path).is_ok()).then(|| path.to_path_buf());
     }
     // Recorded with `/` on every platform; joined part by part, so the path reads natively.
     let dir = project_dir(p)?;
@@ -340,7 +340,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 
 /// Write `bytes` as `name` in `dir`, recording it.
 fn put(dir: &Path, slot: &str, name: String, bytes: &[u8], out: &mut Vec<Written>) -> Result<(), ProjectError> {
-    std::fs::write(dir.join(&name), bytes).map_err(|e| format!("Can't write to {}: {e}", shown(&dir.join(&name)))).map_err(ProjectError::refused)?;
+    disk::write(&dir.join(&name), bytes).map_err(|e| ProjectError::refused(format!("Can't write to {}: {e}", shown(&dir.join(&name)))))?;
     out.push(Written { slot: slot.into(), name, bytes: bytes.len(), sha256: sha256_hex(bytes), sheets: None, rows: None, flagged: None });
     Ok(())
 }
@@ -376,14 +376,14 @@ pub struct Build<'a> {
 pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, usize) -> bool) -> Result<Staged, ProjectError> {
     // An old staging folder (a crash, or a folder left to finish) is cleared only when it is one
     // of ours; a folder of that name made by someone else is never deleted.
-    if dir.exists() {
-        if !dir.join(STAGING_MARK).exists() {
+    if disk::exists(dir) {
+        if !disk::exists(&dir.join(STAGING_MARK)) {
             return Err(ProjectError::refused(format!("{} exists and was not made by a release; move it, or choose another folder", shown(dir))));
         }
-        std::fs::remove_dir_all(dir).map_err(|e| format!("Can't clear {}: {e}", shown(dir))).map_err(ProjectError::refused)?;
+        disk::remove_dir_all(dir).map_err(|e| ProjectError::refused(format!("Can't clear {}: {e}", shown(dir))))?;
     }
-    std::fs::create_dir_all(dir).map_err(|e| format!("Can't write to {}: {e}", shown(dir))).map_err(ProjectError::refused)?;
-    std::fs::write(dir.join(STAGING_MARK), b"").map_err(|e| format!("Can't write to {}: {e}", shown(dir))).map_err(ProjectError::refused)?;
+    disk::create_dir_all(dir).map_err(|e| ProjectError::refused(format!("Can't write to {}: {e}", shown(dir))))?;
+    disk::write(&dir.join(STAGING_MARK), b"").map_err(|e| ProjectError::refused(format!("Can't write to {}: {e}", shown(dir))))?;
     let mut st = Staged::default();
     let base = format!("{} Rev {}", b.stem, b.rev);
     // The book: every page, generated ones included (Print Book).
@@ -440,8 +440,7 @@ pub struct OldFolder {
 /// Read `folder`'s manifest, if any.
 pub(crate) fn read_old(folder: &Path) -> OldFolder {
     let path = folder.join(MANIFEST);
-    let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_MANIFEST_BYTES);
-    let Some(raw) = small.then(|| std::fs::read(&path).ok()).flatten().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else {
+    let Some(raw) = disk::read_all(&path, MAX_MANIFEST_BYTES).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else {
         return OldFolder::default();
     };
     let files = raw
@@ -507,7 +506,7 @@ fn keep_both(folder: &Path) -> Result<PathBuf, ProjectError> {
     let base = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     for i in 2..=MAX_KEEP_BOTH {
         let f = folder.with_file_name(format!("{base} ({i})"));
-        if !f.exists() && !partial_of(&f).exists() {
+        if !disk::exists(&f) && !disk::exists(&partial_of(&f)) {
             return Ok(f);
         }
     }
@@ -522,10 +521,10 @@ fn replaced_place(folder: &Path, old: &OldFolder) -> PathBuf {
     let stamp = when.map(|t| t.format("%Y-%m-%d %H-%M").to_string()).unwrap_or_else(|| "earlier".into());
     let dir = folder.parent().map_or_else(|| PathBuf::from(REPLACED_DIR), |p| p.join(REPLACED_DIR));
     let first = dir.join(format!("{base} {stamp}"));
-    if !first.exists() {
+    if !disk::exists(&first) {
         return first;
     }
-    (2..=MAX_KEEP_BOTH).map(|i| dir.join(format!("{base} {stamp} ({i})"))).find(|f| !f.exists()).unwrap_or(first)
+    (2..=MAX_KEEP_BOTH).map(|i| dir.join(format!("{base} {stamp} ({i})"))).find(|f| !disk::exists(f)).unwrap_or(first)
 }
 
 /// Where the staged folder goes, worked out before anything is recorded.
@@ -545,7 +544,7 @@ struct Landing {
 /// # Errors
 /// A folder there and no `existing`, or Add missing when files differ: with the ways forward.
 fn landing(folder: &Path, staged: &Staged, existing: Option<Existing>) -> Result<Landing, ProjectError> {
-    if !folder.exists() {
+    if !disk::exists(folder) {
         return Ok(Landing { folder: folder.to_path_buf(), move_old: None, add_missing: None, compare: None });
     }
     let old = read_old(folder);
@@ -601,7 +600,7 @@ fn land(
         let changed = |copied: &[&str]| (!copied.is_empty()).then(|| copied_words(copied, missing.len(), &l.folder));
         for w in &missing {
             let to = l.folder.join(&w.name);
-            std::fs::copy(staging.join(&w.name), &to)
+            disk::copy(&staging.join(&w.name), &to)
                 .map_err(|e| Stopped { why: format!("could not copy {}: {e}", shown(&to)), changed: changed(&copied) })?;
             copied.push(&w.name);
         }
@@ -616,26 +615,26 @@ fn land(
         }
         m["completed"] = manifest.get("written").cloned().unwrap_or(Value::Null);
         let bytes = serde_json::to_vec_pretty(&m).map_err(|e| Stopped { why: e.to_string(), changed: changed(&copied) })?;
-        std::fs::write(l.folder.join(MANIFEST), bytes)
+        disk::write(&l.folder.join(MANIFEST), &bytes)
             .map_err(|e| Stopped { why: format!("{}: {e}", shown(&l.folder.join(MANIFEST))), changed: changed(&copied) })?;
         // The folder is complete; a staging folder left behind is a note, not a failure.
-        return Ok(std::fs::remove_dir_all(staging)
+        return Ok(disk::remove_dir_all(staging)
             .err()
             .map(|e| format!("The staging folder {} could not be removed ({e}); delete it by hand.", shown(staging))));
     }
     let mut moved: Option<String> = None;
     if let Some((from, to)) = &l.move_old {
         if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| Stopped::before_landing(format!("{}: {e}", shown(parent))))?;
+            disk::create_dir_all(parent).map_err(|e| Stopped::before_landing(format!("{}: {e}", shown(parent))))?;
         }
-        std::fs::rename(from, to).map_err(|e| Stopped::before_landing(format!("could not move {} aside: {e}", shown(from))))?;
+        disk::rename(from, to).map_err(|e| Stopped::before_landing(format!("could not move {} aside: {e}", shown(from))))?;
         moved = Some(format!("The old folder {} was moved to {}", shown(from), shown(to)));
     }
     fault(Step::Rename).map_err(|why| Stopped { why: why.to_string(), changed: moved.clone() })?;
-    let _ = std::fs::remove_file(staging.join(STAGING_MARK));
-    std::fs::rename(staging, &l.folder).map_err(|e| {
+    let _ = disk::remove_file(&staging.join(STAGING_MARK));
+    disk::rename(staging, &l.folder).map_err(|e| {
         // Still ours: a release of this revision again may clear it.
-        let _ = std::fs::write(staging.join(STAGING_MARK), b"");
+        let _ = disk::write(&staging.join(STAGING_MARK), b"");
         Stopped { why: format!("could not rename {}: {e}", shown(staging)), changed: moved.clone() }
     })?;
     Ok(None)
@@ -658,8 +657,8 @@ fn copied_words(copied: &[&str], missing: usize, folder: &Path) -> String {
 
 /// Remove a staging folder after a failure, only when it is ours.
 fn clear_staging(dir: &Path) {
-    if dir.join(STAGING_MARK).exists() {
-        let _ = std::fs::remove_dir_all(dir);
+    if disk::exists(&dir.join(STAGING_MARK)) {
+        let _ = disk::remove_dir_all(dir);
     }
 }
 
@@ -893,7 +892,7 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
     }
     v.writes.push(("checks".into(), format!("{base} checks.csv")));
     v.writes.push(("manifest".into(), MANIFEST.into()));
-    v.existing = v.folder.as_deref().filter(|f| f.exists()).map(read_old);
+    v.existing = v.folder.as_deref().filter(|f| disk::exists(f)).map(read_old);
     let (inputs, tolerance) = (p.derived().inputs().clone(), p.tolerance);
     Ok(move || {
         if let Some(then) = then {
@@ -1233,7 +1232,7 @@ fn left_out(st: &Staged) -> Vec<LeftOut> {
 
 fn write_manifest(dir: &Path, m: &Value) -> Result<(), ProjectError> {
     let bytes = serde_json::to_vec_pretty(m).map_err(|e| ProjectError::refused(e.to_string()))?;
-    std::fs::write(dir.join(MANIFEST), bytes).map_err(|e| ProjectError::refused(format!("{}: {e}", shown(&dir.join(MANIFEST)))))
+    disk::write(&dir.join(MANIFEST), &bytes).map_err(|e| ProjectError::refused(format!("{}: {e}", shown(&dir.join(MANIFEST)))))
 }
 
 /// `release {rev}`: write an issued revision's folder again from its issued state.

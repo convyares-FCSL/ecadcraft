@@ -129,6 +129,12 @@ impl CardType {
         }
     }
 
+    /// Whether placing starter `s` joining no device (`joins` false) makes a new card: a card body
+    /// that is not a rack.
+    pub fn new_card(s: &crate::symbols::Starter, joins: bool) -> bool {
+        CardType::of_symbol(s).is_some_and(|t| !t.is_rack()) && !joins
+    }
+
     /// Whether a device of this type is a rack (a CPU or a head module).
     pub fn is_rack(self) -> bool {
         matches!(self, CardType::Cpu | CardType::Im)

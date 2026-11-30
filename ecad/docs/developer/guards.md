@@ -31,11 +31,13 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
 - **The engine reached around `ecad-engine`.** App and Programs sources may not name `cadcraft_engine`, because
   `cadcraft-ui-egui` and `cadcraft-mcp` could hand engine types through; they use `ecad_engine::cad`.
   `ecad-electrical`'s sources may not name any `cadcraft_` path.
-- **OS access in Core and the app.** Core crates other than `ecad-store` may not reach the file system, environment,
-  processes, network, clock or OS randomness (`CORE_OS`), or depend on a crate that finds the user's folders
+- **OS access in Core, the engine and the app.** Core crates other than `ecad-store` may not reach the file system
+  (`std::fs`, and a path's own `is_file()`, `exists()`, `metadata()` and the like), environment, processes, network,
+  clock or OS randomness (`CORE_OS`), or depend on a crate that finds the user's folders
   (`CORE_OS_CRATES`). A hard zero: Core stays pure data and rules, testable and portable. `ecad-app` is held to
   the same list, except the monotonic clock for UI timing (`APP_OS_OK`, `Instant::now`): the wall clock, disk
-  and the rest come from the host program (`shell::host::Host`).
+  and the rest come from the host program (`shell::host::Host`). The engine may read the environment and the clock,
+  but reaches the disk only through `ecad_store::disk` (`ENGINE_DISK`, also a hard zero).
 - **The wrong crates.** `anyhow` outside Programs, `xtask` and `ecad-bench` (a library returns its own error
   type); `tokio` anywhere (no async runtime beside CADCraft's event loop); `rayon` outside `RAYON_OK`, or as
   anything but a plain dependency.
@@ -53,10 +55,16 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
 - **Local styling** (`LOCAL_STYLE`): colours, fonts and corner radii written in place (`Color32::from_rgb`,
   `FontId::new`, `CornerRadius`, egui's named colours, CADCraft's theme colours read directly). Colours, sizes and
   fonts come from the `ecad-widgets` tokens. A plain ban.
-- **Raw value controls** (`RAW_CONTROL`): `egui::TextEdit` and `egui::ComboBox`. Panels and dialogs use
-  `ecad_widgets::control`, so anything the person can change looks editable and a read value never looks like an
-  input ([`ui-components.md`](ui-components.md)). The files made before the components are listed in
-  `RAW_CONTROL_FILES`; any other file may not have one.
+- **Raw value controls** (`RAW_CONTROL`): `egui::TextEdit` and `egui::ComboBox`, in any file. Panels and dialogs
+  use `ecad_widgets::control` and `ecad_widgets::prim`, so anything the person can change looks editable and a read
+  value never looks like an input ([`ui-components.md`](ui-components.md)). A plain ban: a control that is missing
+  is added to `ecad-widgets` and its gallery.
+- **Literal sizes** (`LITERAL_SIZE`): a plain non-zero number given to `add_space`, `Stroke::new`, `vec2`,
+  `Vec2::new` or `Vec2::splat`, so sizes do not drift apart panel by panel. A size with a role shared across the
+  app (a gap, a row height, a control, a line weight) is a token of `ecad_widgets::tokens` (`space`, `size`,
+  `line`; [`tokens.md`](../reference/tokens.md)); a size that belongs to one drawing (a glyph's points, a card's
+  height) is a named `const` in its file, which the guard does not read. Comments and test modules are skipped.
+  A plain ban.
 
 ## Drawn text
 

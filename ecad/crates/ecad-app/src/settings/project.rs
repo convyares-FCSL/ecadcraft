@@ -11,6 +11,7 @@
 //! customer logo, revision letters and the project's language and units are placeholders: they
 //! have no data yet.
 
+use ecad_widgets::control::TextEntry;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
@@ -20,6 +21,16 @@ use crate::shell::app::App;
 use crate::shell::bar;
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
 use ecad_electrical::wires::commands::nets::{Wiresettings, WiresettingsParams};
+
+/// The title block preview, and a field's box in it (smallest width, height).
+const PREVIEW_H: f32 = 172.0;
+const TITLE_FIELD: egui::Vec2 = egui::vec2(10.0, 20.0);
+const HAIRLINE: f32 = ecad_widgets::tokens::line::HAIRLINE_PX;
+
+/// Other properties: the key entry's width, the value's least width, and the room for the remove cross.
+const OTHER_KEY_WIDTH: f32 = 110.0;
+const OTHER_VALUE_MIN: f32 = 60.0;
+const REMOVE_WIDTH: f32 = 30.0;
 
 /// Pages and sheets' two tabs.
 pub(crate) const TABS: [&str; 2] = ["Page types", "Text styles"];
@@ -76,8 +87,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     for (k, label) in [("title", "Title"), ("drawing_number", "Drawing no."), ("customer", "Customer"), ("status", "Status")] {
                         let v = d.fields.entry(k.to_string()).or_default();
                         row(ui, label, |ui| {
-                            let r = ui.add_enabled(!ro, egui::TextEdit::singleline(v).desired_width(ui.available_width()));
-                            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, !ro, format!("ecad.projectprops.{k}")));
+                            let name = format!("ecad.projectprops.{k}");
+                            ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, &name).show(ui));
                         });
                     }
                     later_row(ui, "Site", "Comes with project details");
@@ -88,8 +99,11 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                         let mut remove = None;
                         for (i, (k, v)) in d.others.iter_mut().enumerate() {
                             ui.horizontal(|ui| {
-                                ui.add_enabled(!ro, egui::TextEdit::singleline(k).desired_width(110.0));
-                                ui.add_enabled(!ro, egui::TextEdit::singleline(v).desired_width((ui.available_width() - 30.0).max(60.0)));
+                                let (key_name, value_name) =
+                                    (format!("ecad.projectprops.other.{i}.key"), format!("ecad.projectprops.other.{i}.value"));
+                                ui.add_enabled_ui(!ro, |ui| TextEntry::new(k, &key_name).width(OTHER_KEY_WIDTH).show(ui));
+                                let w = (ui.available_width() - REMOVE_WIDTH).max(OTHER_VALUE_MIN);
+                                ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, &value_name).width(w).show(ui));
                                 if !ro && ui.small_button("×").on_hover_text("Remove").clicked() {
                                     remove = Some(i);
                                 }
@@ -125,8 +139,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     for (k, label) in [("function", "Function, ="), ("location", "Location, +")] {
                         let v = d.fields.entry(k.to_string()).or_default();
                         row(ui, label, |ui| {
-                            let r = ui.add_enabled(!ro, egui::TextEdit::singleline(v).desired_width(ui.available_width()));
-                            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, !ro, format!("ecad.projectprops.{k}")));
+                            let name = format!("ecad.projectprops.{k}");
+                            ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, &name).show(ui));
                         });
                     }
                     ui.label(egui::RichText::new("The defaults for new pages.").small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
@@ -237,13 +251,13 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
 /// with no value yet shows a dashed box.
 fn title_block(ui: &mut egui::Ui, top: &[(&str, &str)], bottom: &[(&str, &str)]) {
     let sheet = crate::canvas::Sheet::Paper.tokens();
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 172.0), egui::Sense::hover());
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), PREVIEW_H), egui::Sense::hover());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, TITLE_BLOCK));
     let p = ui.painter();
     p.rect_filled(r, 0.0, ecad_widgets::color(sheet.sheet));
     let ink = ecad_widgets::color(sheet.ink);
     let dim = ecad_widgets::color(sheet.ink_2);
-    let st = egui::Stroke::new(1.0, ink);
+    let st = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
     p.rect_stroke(r, 0.0, st, egui::StrokeKind::Inside);
     let mid = r.top() + r.height() * 0.5;
     p.hline(r.x_range(), mid, st);
@@ -259,7 +273,14 @@ fn title_block(ui: &mut egui::Ui, top: &[(&str, &str)], bottom: &[(&str, &str)])
             p.text(pos2(x + space::M, y0 + space::M), egui::Align2::LEFT_TOP, *label, label_font.clone(), dim);
             let cell = Rect::from_min_max(pos2(x, y0), pos2(x + cw, y1));
             if value.is_empty() {
-                dashed_rect(p, Rect::from_min_size(pos2(x + space::M, y1 - space::M - 22.0), vec2((cw - 2.0 * space::M).max(10.0), 20.0)), dim);
+                dashed_rect(
+                    p,
+                    Rect::from_min_size(
+                        pos2(x + space::M, y1 - space::M - TITLE_FIELD.y - 2.0 * HAIRLINE),
+                        vec2((cw - 2.0 * space::M).max(TITLE_FIELD.x), TITLE_FIELD.y),
+                    ),
+                    dim,
+                );
             } else {
                 p.with_clip_rect(cell.shrink(2.0)).text(
                     pos2(x + space::M, y1 - space::M),

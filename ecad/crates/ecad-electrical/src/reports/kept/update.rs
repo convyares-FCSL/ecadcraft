@@ -689,7 +689,7 @@ impl ReportModels {
                 designation: p("designation"),
                 go,
                 // The chains' heads, then the stored cores with no wire (spare or on a loose line).
-                count: crate::terminal_strips::cores::count_cores(
+                count: crate::cables::cores::count_cores(
                     crate::styles::cable::offer(doc, k),
                     &heads.iter().cloned().chain(cab.cores.iter().filter(|m| m.wire().is_none()).cloned()).collect::<Vec<_>>(),
                 ),

@@ -1,11 +1,8 @@
-//! The interactive forms. Each one resolves values from
-//! clicks, keys and typed points, then commits the command's JSON form with them.
+//! The interactive forms no feature owns (connect, convert, wire, add connection point), and the
+//! helpers every form uses. Each form resolves values from clicks, keys and typed points, then
+//! commits the command's JSON form with them; a feature's own forms live in its `interact`.
 
 pub(crate) mod add_connection_point;
-pub(crate) mod cable_core;
-pub(crate) mod cable_fan;
-pub(crate) mod cable_slash;
-pub(crate) mod cable_view;
 pub(crate) mod connect;
 pub(crate) mod convert;
 pub(crate) mod wire;
@@ -128,7 +125,7 @@ pub(crate) fn not_a_point(t: &str) -> EngineError {
     if t.contains(',') || t.contains('<') { other(OUT_OF_RANGE) } else { other("Point or option keyword required.") }
 }
 
-pub(super) fn hex_of(v: &Value, key: &str) -> String {
+pub(crate) fn hex_of(v: &Value, key: &str) -> String {
     v.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 

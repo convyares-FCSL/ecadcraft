@@ -8,9 +8,12 @@
 
 use crate::AppError;
 use ecad_widgets::tokens::{space, ui_type};
-use eframe::egui::{self, Key, vec2};
+use eframe::egui::{self, Key};
 
 use crate::shell::bar;
+
+/// The box with a row's number.
+const NUMBER_BOX: f32 = 22.0;
 
 /// Accessible names.
 pub const EDITOR: &str = "ecad.table.editor";
@@ -106,7 +109,7 @@ impl TableEditor {
                     for (i, r) in self.rows.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
                             ui.set_min_height(28.0);
-                            let (num, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
+                            let (num, _) = ui.allocate_exact_size(egui::Vec2::splat(NUMBER_BOX), egui::Sense::hover());
                             ui.painter().text(
                                 num.center(),
                                 egui::Align2::CENTER_CENTER,

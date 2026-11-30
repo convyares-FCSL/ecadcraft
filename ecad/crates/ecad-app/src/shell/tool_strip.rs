@@ -29,6 +29,10 @@ use eframe::egui::{self, Key, Rect, pos2, vec2};
 use crate::shell::app::App;
 use crate::shell::{LeftTab, bar};
 
+/// A shortcut's key cap, and the link row at the foot of the menu.
+const KEYCAP_H: f32 = 18.0;
+const LINK_H: f32 = 26.0;
+
 /// A tool group as the strip shows it.
 #[derive(Debug, Clone, Copy)]
 pub struct Group {
@@ -231,7 +235,7 @@ fn panel_mark(ui: &egui::Ui, r: Rect, open: bool) {
     let c = ecad_widgets::color(ecad_widgets::SHELL.text_3);
     let at = pos2(r.right() - 4.0, r.top() + 6.0 + size::TOOL_ICON / 2.0);
     let icon = if open { Icon::ChevronLeft } else { Icon::ChevronRight };
-    ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(at, vec2(8.0, 8.0)), icon, c);
+    ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(at, egui::Vec2::splat(ecad_widgets::tokens::space::M)), icon, c);
 }
 
 /// A divider across the strip at `y` (two hairlines for a double one).
@@ -431,14 +435,17 @@ fn flyout_row(ui: &mut egui::Ui, r: Rect, a: &Action, current: bool, greyed: Opt
     let resp =
         ui.interact(r, egui::Id::unique(("ecad.shell.flyout.row", a.id)), if greyed.is_some() { egui::Sense::hover() } else { egui::Sense::click() });
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, greyed.is_none(), current, a.label));
-    let row = r.shrink2(vec2(space::XS, 1.0));
+    let row = r.shrink2(vec2(space::XS, ecad_widgets::tokens::line::HAIRLINE_PX));
     if current {
         ui.painter().rect_filled(row, ecad_widgets::style::corner(ecad_widgets::tokens::radius::BUTTON), ecad_widgets::color(s.accent_soft));
     } else if resp.hovered() && greyed.is_none() {
         ui.painter().rect_filled(row, ecad_widgets::style::corner(ecad_widgets::tokens::radius::BUTTON), ecad_widgets::color(s.hover));
     }
     let ink = if greyed.is_some() { s.text_3 } else { s.text };
-    let icon = Rect::from_center_size(pos2(r.left() + space::L + 8.0, r.center().y), vec2(16.0, 16.0));
+    let icon = Rect::from_center_size(
+        pos2(r.left() + space::L + ecad_widgets::tokens::size::ICON / 2.0, r.center().y),
+        egui::Vec2::splat(ecad_widgets::tokens::size::ICON),
+    );
     ecad_widgets::icons::paint(ui.painter(), icon, a.icon, ecad_widgets::color(if greyed.is_some() { s.text_3 } else { s.text_2 }));
     ui.painter().text(
         pos2(icon.right() + space::L, r.center().y),
@@ -459,7 +466,7 @@ fn flyout_row(ui: &mut egui::Ui, r: Rect, a: &Action, current: bool, greyed: Opt
 /// A key cap whose right edge is at `right`, centred on its y.
 fn keycap_at(ui: &mut egui::Ui, right: egui::Pos2, keys: &str) {
     let w = bar::text_width(ui, keys, ecad_widgets::tokens::ui_type::CAPTION) + 2.0 * space::S;
-    let r = Rect::from_min_size(pos2(right.x - w, right.y - 9.0), vec2(w, 18.0));
+    let r = Rect::from_min_size(pos2(right.x - w, right.y - KEYCAP_H / 2.0), vec2(w, KEYCAP_H));
     ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| ecad_widgets::prim::keycap(ui, keys));
 }
 
@@ -521,7 +528,7 @@ fn flyout(ui: &mut egui::Ui, g: &Group, tools: &[&'static Action], last: usize, 
             if let Some(a) = link {
                 let r = Rect::from_min_size(
                     pos2(rect.right() - space::L - link_w + space::M, text_rect.center().y - 13.0),
-                    vec2(link_w - space::M, 26.0),
+                    vec2(link_w - space::M, LINK_H),
                 );
                 let ok = ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| ui.add(ecad_widgets::prim::Button::new(a.label).small())).inner;
                 if ok.clicked() {

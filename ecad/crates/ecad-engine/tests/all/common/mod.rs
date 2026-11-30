@@ -76,8 +76,7 @@ pub(crate) fn id<T: From<u128>>(v: &Value, key: &str) -> T {
 impl H {
     pub(crate) fn new(seed: u64) -> H {
         ecad_engine::install();
-        // Never the developer's own cable-views.json (brief 005 review M4).
-        ecad_engine::cables::views::isolate_for_tests();
+        // A test project remembers no cable views: `Project::create` gives it no settings folder.
         let mut s = Session::empty();
         let project = Project::create(&mut s, "Demo", seed).unwrap();
         let mut h = H { s, project, trail: Vec::new() };
@@ -347,7 +346,6 @@ pub(crate) fn tmp_dir(tag: &str) -> PathBuf {
 pub(crate) fn reopen(path: &str, seed: u64) -> H {
     // As `H::new`: run alone (as nextest runs every test), nothing else has installed ECAD's commands.
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut s = Session::empty();
     let (project, _) = ProjectHandle::open_file(&mut s, path, seed).unwrap();
     let mut h = H { s, project, trail: Vec::new() };

@@ -14,6 +14,9 @@ use crate::shell::app::App;
 use crate::shell::state::BookView;
 use crate::shell::{LeftTab, Slots};
 
+/// A row's glyph.
+const GLYPH: f32 = 14.0;
+
 /// The colours the moved panels draw with, from the shell's tokens (not CADCraft's theme).
 /// Named as the CADCraft tokens they replace, so their code reads the same.
 #[derive(Debug, Clone, Copy)]
@@ -214,7 +217,7 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
 fn glyph_button(ui: &mut egui::Ui, rect: Rect, label: &str, on: bool, accent: bool, glyph: fn(&egui::Painter, Rect, Color32)) -> egui::Response {
     let r = crate::shell::bar::hit(ui, rect, label, on, accent, true);
     let c = if r.hovered() && !on { ecad_widgets::color(ecad_widgets::SHELL.text) } else { crate::shell::bar::ink(on, accent, true) };
-    glyph(ui.painter(), Rect::from_center_size(rect.center(), vec2(14.0, 14.0)), c);
+    glyph(ui.painter(), Rect::from_center_size(rect.center(), egui::Vec2::splat(GLYPH)), c);
     r
 }
 

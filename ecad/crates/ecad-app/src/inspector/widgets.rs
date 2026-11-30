@@ -8,6 +8,19 @@ use std::collections::BTreeSet;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Color32, Rect, Response, RichText, Sense, Stroke, vec2};
 
+/// A severity mark's stroke, px.
+const MARK_PX: f32 = 1.4;
+/// A note's i: its stem and dot, from the mark's centre.
+const INFO_STEM: [egui::Vec2; 2] = [egui::vec2(0.0, -0.5), egui::vec2(0.0, 3.5)];
+const INFO_DOT: egui::Vec2 = egui::vec2(0.0, -3.0);
+/// An error's bar and dot.
+const ERROR_BAR: [egui::Vec2; 2] = [egui::vec2(0.0, -3.5), egui::vec2(0.0, 0.8)];
+const ERROR_DOT: egui::Vec2 = egui::vec2(0.0, 3.0);
+/// A warning's triangle, bar and dot.
+const WARNING_TRIANGLE: [egui::Vec2; 3] = [egui::vec2(0.0, -6.5), egui::vec2(7.0, 5.5), egui::vec2(-7.0, 5.5)];
+const WARNING_BAR: [egui::Vec2; 2] = [egui::vec2(0.0, -2.5), egui::vec2(0.0, 1.5)];
+const WARNING_DOT: egui::Vec2 = egui::vec2(0.0, 3.6);
+
 /// The label column's width.
 pub(crate) const LABEL_W: f32 = ecad_widgets::tokens::size::LABEL_COLUMN;
 /// A row's height (a value box is `size::CONTROL_SMALL`, centred in it).
@@ -163,19 +176,19 @@ pub(crate) fn severity_mark(p: &egui::Painter, centre: egui::Pos2, severity: eca
     let s = ecad_widgets::SHELL;
     if severity == Severity::Info {
         let c = ecad_widgets::color(s.text_2);
-        p.circle_stroke(centre, 6.5, Stroke::new(1.4, c));
-        p.line_segment([centre + vec2(0.0, -0.5), centre + vec2(0.0, 3.5)], Stroke::new(1.4, c));
-        p.circle_filled(centre + vec2(0.0, -3.0), 0.9, c);
+        p.circle_stroke(centre, 6.5, Stroke::new(MARK_PX, c));
+        p.line_segment([centre + INFO_STEM[0], centre + INFO_STEM[1]], Stroke::new(MARK_PX, c));
+        p.circle_filled(centre + INFO_DOT, 0.9, c);
     } else if severity == Severity::Error {
         let c = ecad_widgets::color(s.error);
-        p.circle_stroke(centre, 6.5, Stroke::new(1.4, c));
-        p.line_segment([centre + vec2(0.0, -3.5), centre + vec2(0.0, 0.8)], Stroke::new(1.4, c));
-        p.circle_filled(centre + vec2(0.0, 3.0), 0.9, c);
+        p.circle_stroke(centre, 6.5, Stroke::new(MARK_PX, c));
+        p.line_segment([centre + ERROR_BAR[0], centre + ERROR_BAR[1]], Stroke::new(MARK_PX, c));
+        p.circle_filled(centre + ERROR_DOT, 0.9, c);
     } else {
         let c = ecad_widgets::color(s.warning);
-        let pts = vec![centre + vec2(0.0, -6.5), centre + vec2(7.0, 5.5), centre + vec2(-7.0, 5.5)];
-        p.add(egui::Shape::closed_line(pts, Stroke::new(1.4, c)));
-        p.line_segment([centre + vec2(0.0, -2.5), centre + vec2(0.0, 1.5)], Stroke::new(1.4, c));
-        p.circle_filled(centre + vec2(0.0, 3.6), 0.9, c);
+        let pts = WARNING_TRIANGLE.iter().map(|v| centre + *v).collect();
+        p.add(egui::Shape::closed_line(pts, Stroke::new(MARK_PX, c)));
+        p.line_segment([centre + WARNING_BAR[0], centre + WARNING_BAR[1]], Stroke::new(MARK_PX, c));
+        p.circle_filled(centre + WARNING_DOT, 0.9, c);
     }
 }

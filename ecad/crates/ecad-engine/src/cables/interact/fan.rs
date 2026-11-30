@@ -1,10 +1,10 @@
 //! Cable Join.
 
-use super::{R, Safe, commit, not_a_point, other, paper_guard, safely};
 use crate::ProjectError;
 use crate::pointer::pick::{can_start, in_range, pick, pixel, pt, read};
 use crate::pointer::preview::{ATTACHED_ACI, CONNECTION_POINT_RING_PX, preview_entity, ring_kind};
 use crate::project::Mapped;
+use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard, safely};
 use cadcraft_engine::doc::{Entity, Handle};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};

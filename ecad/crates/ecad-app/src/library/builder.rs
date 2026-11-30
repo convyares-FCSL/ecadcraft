@@ -9,12 +9,28 @@
 
 use ecad_model::geometry::units::Radians;
 use ecad_model::{Primitive, Pt, TextHAlign, TextVAlign};
+use ecad_widgets::control::TextEntry;
 use ecad_widgets::tokens::{Icon, size, space};
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
 use crate::library::draft::{self, Draft, GRID_MM, Picked, TEXT_MM};
 use crate::library::review::Review;
 use ecad_electrical::symbols::offers::{Offer, on_point_grid};
+
+/// A point's square handle.
+const HANDLE: f32 = 7.0;
+/// The hint card in the corner, and the card shown on an empty canvas.
+const HINT_CARD: egui::Vec2 = egui::vec2(400.0, 80.0);
+const EMPTY_CARD: egui::Vec2 = egui::vec2(420.0, 110.0);
+/// How far above its point a text typed in place starts.
+const ENTRY_RISE: f32 = 10.0;
+/// Where a point's label sits from the point.
+const LABEL_OFFSET: egui::Vec2 = egui::vec2(10.0, 8.0);
+/// The status line at the canvas foot.
+const STATUS_LINE_H: f32 = 40.0;
+
+/// The width of a text or label typed in place on the canvas.
+const ENTRY_WIDTH: f32 = 140.0;
 
 /// Element names.
 pub(crate) const BUILDER: &str = "library.builder";
@@ -829,7 +845,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
         match o {
             Offer::Point { at } => {
                 let c = b.to_screen(rect, *at);
-                dashed_ring(&p, c, RING_PX, Stroke::new(2.0, preview));
+                dashed_ring(&p, c, RING_PX, Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, preview));
                 p.text(
                     c + vec2(-RING_PX - 3.0, 0.0),
                     Align2::RIGHT_CENTER,
@@ -842,7 +858,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
                 let (w, h) = text_size(text, 3.0);
                 let c = [Pt::new(at.x, at.y - 0.6), Pt::new(at.x + w, at.y - 0.6), Pt::new(at.x + w, at.y + h), Pt::new(at.x, at.y + h)];
                 let pts: Vec<Pos2> = c.iter().map(|q| b.to_screen(rect, *q)).collect();
-                dashed_poly(&p, &pts, Stroke::new(1.5, preview));
+                dashed_poly(&p, &pts, Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, preview));
             }
         }
     }
@@ -892,7 +908,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
 
     // The shape being drawn, rubber-banded to the cursor.
     if let Some(c) = b.cursor.filter(|_| b.tool != Tool::Select) {
-        let st = Stroke::new(1.0, preview);
+        let st = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, preview);
         let cs = b.to_screen(rect, c);
         let mut chain: Vec<Pos2> = b.pending.iter().map(|q| b.to_screen(rect, *q)).collect();
         match (b.tool, b.pending.first().copied()) {
@@ -919,21 +935,26 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
             }
             (Tool::Point, _) => {
                 let ok = b.draft.point_refusal(c, None).is_none();
-                p.circle_stroke(cs, RING_PX / 2.0, Stroke::new(1.5, if ok { cp } else { c32(sheet.error) }));
+                p.circle_stroke(cs, RING_PX / 2.0, Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, if ok { cp } else { c32(sheet.error) }));
             }
             _ => {}
         }
         // The snap marker.
-        p.rect_stroke(Rect::from_center_size(cs, vec2(7.0, 7.0)), 0.0, Stroke::new(1.0, preview), egui::StrokeKind::Middle);
+        p.rect_stroke(
+            Rect::from_center_size(cs, egui::Vec2::splat(HANDLE)),
+            0.0,
+            Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, preview),
+            egui::StrokeKind::Middle,
+        );
     }
 
     // A refusal at the cursor.
     if let Some((why, at)) = &b.at_cursor {
-        let q = b.to_screen(rect, *at) + vec2(12.0, -12.0);
+        let q = b.to_screen(rect, *at) + vec2(ecad_widgets::tokens::space::L, -ecad_widgets::tokens::space::L);
         let galley = p.layout_no_wrap(why.clone(), ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::SMALL.size), c32(shell.text));
         let r = Rect::from_min_size(q, galley.size()).expand(5.0);
         p.rect_filled(r, 4.0, c32(shell.raised));
-        p.rect_stroke(r, 4.0, Stroke::new(1.0, c32(shell.error)), egui::StrokeKind::Inside);
+        p.rect_stroke(r, 4.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(shell.error)), egui::StrokeKind::Inside);
         p.galley(q, galley, c32(shell.text));
     }
 
@@ -955,11 +976,11 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     };
     let back = matches!(b.draft.source, draft::Source::Make { .. } | draft::Source::Promote { .. })
         || matches!(&b.draft.source, draft::Source::Edit { rep: Some(_), .. });
-    let card = Rect::from_min_size(rect.min + vec2(space::L, space::L), vec2(400.0_f32.min(rect.width() - 2.0 * space::L), 80.0));
+    let card = Rect::from_min_size(rect.min + vec2(space::L, space::L), vec2(HINT_CARD.x.min(rect.width() - 2.0 * space::L), HINT_CARD.y));
     let card_resp = ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| {
         egui::Frame::new()
             .fill(c32(shell.panel))
-            .stroke(Stroke::new(1.0, c32(shell.line)))
+            .stroke(Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(shell.line)))
             .corner_radius(8.0)
             .inner_margin(egui::Margin::same(space::M as i8))
             .show(ui, |ui| {
@@ -993,15 +1014,15 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     let g = p.layout_no_wrap(words, ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::SMALL.size), c32(shell.text_2));
     let pill = Rect::from_min_size(
         pos2(rect.right() - space::L - g.size().x - 2.0 * space::M, rect.top() + space::L),
-        vec2(g.size().x + 2.0 * space::M, 28.0),
+        vec2(g.size().x + 2.0 * space::M, ecad_widgets::tokens::size::CONTROL),
     );
     if pill.left() > card.right() + space::M {
         p.rect_filled(pill, 6.0, c32(shell.panel));
-        p.rect_stroke(pill, 6.0, Stroke::new(1.0, c32(shell.line)), egui::StrokeKind::Inside);
+        p.rect_stroke(pill, 6.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(shell.line)), egui::StrokeKind::Inside);
         p.galley(pos2(pill.left() + space::M, pill.center().y - g.size().y / 2.0), g, c32(shell.text_2));
     }
     if b.tool == Tool::Slot {
-        let chips = Rect::from_min_size(head.left_bottom() + vec2(0.0, space::XS), vec2(head.width(), 28.0));
+        let chips = Rect::from_min_size(head.left_bottom() + vec2(0.0, space::XS), vec2(head.width(), ecad_widgets::tokens::size::CONTROL));
         ui.scope_builder(egui::UiBuilder::new().max_rect(chips), |ui| {
             ui.horizontal(|ui| {
                 let used: Vec<String> = b.draft.used_slot_texts().into_iter().map(str::to_string).collect();
@@ -1019,7 +1040,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     let empty = b.draft.shape.graphics.is_empty() && b.draft.shape.points.is_empty() && b.draft.shape.slots.is_empty();
     if empty && b.pending.is_empty() {
         let r = p.text(
-            rect.center() + vec2(0.0, 80.0),
+            rect.center() + vec2(0.0, HINT_CARD.y),
             Align2::CENTER_CENTER,
             EMPTY_HINT,
             ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::LEAD.size),
@@ -1033,13 +1054,12 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
         Entry::Text(at) => *at,
         Entry::Label(i) => b.draft.shape.points.get(*i).map_or(Pt::new(0.0, 0.0), |p| p.at),
     });
-    let entry_q = entry_at.map(|at| b.to_screen(rect, at) + vec2(RING_PX, -10.0));
+    let entry_q = entry_at.map(|at| b.to_screen(rect, at) + vec2(RING_PX, -ENTRY_RISE));
     if let (Some((e, text)), Some(q)) = (&mut b.entry, entry_q) {
         let placeholder = if matches!(e, Entry::Label(_)) { "Label?" } else { "Text" };
         let mut done = None;
         egui::Area::new(egui::Id::unique(ENTRY)).order(egui::Order::Foreground).fixed_pos(q).show(ui.ctx(), |ui| {
-            let r = ui.add(egui::TextEdit::singleline(text).hint_text(placeholder).desired_width(140.0));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, ENTRY));
+            let r = TextEntry::new(text, ENTRY).placeholder(placeholder).width(ENTRY_WIDTH).show(ui);
             if !r.has_focus() && !r.lost_focus() {
                 r.request_focus();
             }
@@ -1062,7 +1082,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
             Offer::Point { at } | Offer::Slot { at, .. } => at,
         };
         b.selected = Some(Picked::Offer(i));
-        let q = b.to_screen(rect, at) + vec2(10.0, 8.0);
+        let q = b.to_screen(rect, at) + LABEL_OFFSET;
         egui::Area::new(egui::Id::unique(("library.builder.offer", i))).order(egui::Order::Foreground).fixed_pos(q).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -1092,7 +1112,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
 
     // The older-version question.
     if let Some(a) = b.ask_version.clone() {
-        let card = Rect::from_center_size(rect.center(), vec2(420.0, 110.0));
+        let card = Rect::from_center_size(rect.center(), EMPTY_CARD);
         ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_width(card.width() - 20.0);
@@ -1119,9 +1139,9 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
     // A pill centred near the canvas's foot.
     let g = p.layout_no_wrap(b.intent.clone(), ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::BODY.size), c32(shell.text));
     let w = (g.size().x + 2.0 * space::L).min(rect.width() - 2.0 * space::L);
-    let line = Rect::from_center_size(pos2(rect.center().x, rect.bottom() - space::L - 20.0), vec2(w, 40.0));
+    let line = Rect::from_center_size(pos2(rect.center().x, rect.bottom() - space::L - STATUS_LINE_H / 2.0), vec2(w, STATUS_LINE_H));
     p.rect_filled(line, 8.0, c32(shell.panel));
-    p.rect_stroke(line, 8.0, Stroke::new(1.0, c32(shell.line)), egui::StrokeKind::Inside);
+    p.rect_stroke(line, 8.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(shell.line)), egui::StrokeKind::Inside);
     let r = p.text(
         line.left_center() + vec2(space::L, 0.0),
         Align2::LEFT_CENTER,
@@ -1148,7 +1168,11 @@ pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
     for (i, (sb, tool)) in STRIP.iter().zip(tools).enumerate() {
         if i == 3 {
             let d = y + space::XS;
-            ui.painter().hline((rect.left() + space::M)..=(rect.right() - space::M), d.round() + 0.5, Stroke::new(1.0, c32(shell.line_strong)));
+            ui.painter().hline(
+                (rect.left() + space::M)..=(rect.right() - space::M),
+                d.round() + 0.5,
+                Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(shell.line_strong)),
+            );
             y += 2.0 * space::S;
         }
         let r = Rect::from_min_size(pos2(x, y), vec2(size::TOOL_BUTTON_W, size::TOOL_BUTTON));
@@ -1201,7 +1225,11 @@ pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
     // show as on and say so.
     let foot = [("Snap", Icon::Snap), ("Grid", Icon::Grid), ("Ortho", Icon::Ortho)];
     let mut y = rect.bottom() - space::S - foot.len() as f32 * (size::TOOL_BUTTON + space::XS) + space::XS;
-    ui.painter().hline((rect.left() + space::M)..=(rect.right() - space::M), (y - space::S).round() + 0.5, Stroke::new(1.0, c32(shell.line_strong)));
+    ui.painter().hline(
+        (rect.left() + space::M)..=(rect.right() - space::M),
+        (y - space::S).round() + 0.5,
+        Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(shell.line_strong)),
+    );
     for (label, icon) in foot {
         let r = Rect::from_min_size(pos2(x, y), vec2(size::TOOL_BUTTON_W, size::TOOL_BUTTON));
         y += size::TOOL_BUTTON + space::XS;

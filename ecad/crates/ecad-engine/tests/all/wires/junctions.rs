@@ -64,7 +64,7 @@ fn a_file_holding_a_junction_opens_read_only() {
 
     // The junction is still stored as it was: nothing converted it.
     let mut s = Session::empty();
-    let (project, _) = ProjectHandle::open_file_read_only(&mut s, &file, 0x72_d9).unwrap();
+    let (project, _) = ProjectHandle::open_file_read_only(&mut s, &file, 0x72_d9, ecad_engine::cables::views::Settings::none()).unwrap();
     let mut h = H { s, project, trail: Vec::new() };
     let kind = h.cfg(|p| p.ledger.document().devices().get(&DeviceId(0x72_d7)).and_then(|d| d.properties.get(KIND).cloned()));
     assert_eq!(kind.as_deref(), Some("junction"), "the file is kept as it is");

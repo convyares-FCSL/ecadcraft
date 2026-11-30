@@ -286,7 +286,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                         std::hint::black_box(ecad_electrical::terminal_strips::pages::StripPages::build(doc, &built));
                         sp.push(ms(t2));
                         for k in doc.cables().keys() {
-                            std::hint::black_box(ecad_electrical::terminal_strips::cores::cable_cores(doc, *k));
+                            std::hint::black_box(ecad_electrical::cables::cores::cable_cores(doc, *k));
                         }
                         std::hint::black_box(&built);
                         ms(t)

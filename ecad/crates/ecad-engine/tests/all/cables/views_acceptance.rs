@@ -378,8 +378,8 @@ fn ac2_switching_never_touches_the_ecad_file_and_saves_are_view_independent() {
     }
 }
 
-/// AC2 through the real lookup (`ECAD_SETTINGS_DIR`, read by `Project::create_with(File)` and
-/// `ProjectHandle::open_file`): run in a child process with its own environment. `APPDATA`, `HOME`
+/// AC2 through the real lookup (`ECAD_SETTINGS_DIR`, read by `Settings::for_user` from the
+/// process's environment, as the programs do): run in a child process with its own environment. `APPDATA`, `HOME`
 /// and `XDG_CONFIG_HOME` point at an empty folder that must stay empty.
 #[test]
 fn ac2_views_survive_reopen_through_ecad_settings_dir() {
@@ -417,7 +417,9 @@ fn child_reopen_through_env() {
     let settings = PathBuf::from(std::env::var_os("ECAD_SETTINGS_DIR").unwrap());
     ecad_engine::install();
     let mut s = Session::empty();
+    let user = || Settings::for_user(|k| std::env::var_os(k));
     let handle = Project::create_with(&mut s, "Env", SEED, Persistence::File).unwrap();
+    handle.configure(&mut s, |p| p.display.view_settings = user()).unwrap();
     let mut g = fixture_on(H { s, project: handle, trail: Vec::new() });
     // C2: three more wires, slashed.
     for y in [30, 35, 40] {
@@ -436,7 +438,7 @@ fn child_reopen_through_env() {
 
     // A second, read-only window of the same file reads the views too (design §7 "Read").
     let mut s2 = Session::empty();
-    let (h2, summary) = ProjectHandle::open_file(&mut s2, &path, 7).unwrap();
+    let (h2, summary) = ProjectHandle::open_file_in(&mut s2, &path, 7, user()).unwrap();
     assert!(summary.contains("read-only"), "{summary}");
     let mut h2 = H { s: s2, project: h2, trail: Vec::new() };
     let v2 = views_of(&mut h2);
@@ -460,7 +462,7 @@ fn child_reopen_through_env() {
     assert_eq!(v["projects"][project.hex()]["fan"], json!([g.c1.hex()]), "{text}");
 
     let mut s = Session::empty();
-    let (handle, summary) = ProjectHandle::open_file(&mut s, &path, 8).unwrap();
+    let (handle, summary) = ProjectHandle::open_file_in(&mut s, &path, 8, user()).unwrap();
     assert!(!summary.contains("could not be read"), "{summary}");
     let mut h = H { s, project: handle, trail: Vec::new() };
     assert_eq!(h.doc(), doc, "conductors and cables unchanged");

@@ -24,11 +24,11 @@ pub fn normalize(path: &str) -> Result<String, PathError> {
 ///
 /// # Errors
 /// A path or file that does not open as a project, or a project with no standard.
-pub fn read_standard(path: &str) -> Result<ecad_model::Standard, ecad_electrical::CmdError> {
+pub fn read_standard(path: &str) -> Result<ecad_model::Standard, ProjectFileError> {
     let path = normalize(path)?;
     let opened = Binding::open_read_only(&path, 0x050a, "ecad standard copy")?;
     let doc = opened.ledger.document();
-    doc.standard().cloned().ok_or(ecad_electrical::CmdError::refused(ecad_electrical::styles::commands::styles::NOTHING_TO_COPY))
+    doc.standard().cloned().ok_or_else(|| ProjectFileError::NoStandard(ecad_electrical::styles::commands::styles::NOTHING_TO_COPY.to_string()))
 }
 
 /// A `.ecad` path from a resolved one (no `~` left): `.ecad` added when there is no extension.
@@ -83,6 +83,9 @@ pub enum ProjectFileError {
     /// A branch action refused in its own words (a branch that does not exist, a name taken).
     #[error("{0}")]
     Refused(String),
+    /// The project opened but holds no standard to copy.
+    #[error("{0}")]
+    NoStandard(String),
     /// Any other failure to read or write the file.
     #[error("{0}")]
     Io(String),
@@ -110,6 +113,7 @@ impl ProjectFileError {
             Self::Unconfirmed(m) => Self::Unconfirmed(say(m)),
             Self::NoFileYet(m) => Self::NoFileYet(say(m)),
             Self::Refused(m) => Self::Refused(say(m)),
+            Self::NoStandard(m) => Self::NoStandard(say(m)),
             Self::Io(m) => Self::Io(say(m)),
             Self::Other(m) => Self::Other(say(m)),
         }
@@ -201,7 +205,7 @@ pub fn save_project_as(
     session: &mut cadcraft_engine::Session, target: &std::path::Path, own: Option<&std::path::Path>, replace: bool,
 ) -> Result<serde_json::Value, SaveAsError> {
     let is_own = own.is_some_and(|o| same_path(target, o));
-    if !replace && !is_own && target.exists() {
+    if !replace && !is_own && ecad_store::disk::exists(target) {
         return Err(SaveAsError::Refused(SaveAsRefused::Exists(target.to_path_buf())));
     }
     session.execute("saveas", &serde_json::json!({ "path": target.to_string_lossy() })).map_err(|e| SaveAsError::Failed(e.to_string()))
@@ -215,9 +219,9 @@ pub fn save_project_as(
 pub fn ensure_default_folder(target: &std::path::Path, default: &std::path::Path) -> std::io::Result<()> {
     if let Some(dir) = target.parent()
         && same_path(dir, default)
-        && !dir.exists()
+        && !ecad_store::disk::exists(dir)
     {
-        std::fs::create_dir_all(dir)?;
+        ecad_store::disk::create_dir_all(dir)?;
     }
     Ok(())
 }

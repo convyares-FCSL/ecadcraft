@@ -748,7 +748,7 @@ fn merge(
     }
     let v = p.storage.file.project().ok_or(CmdError::refused(NO_FILE))?;
     let source_head = prep.key.0;
-    let chain = |b, seq| v.chain_of(b, seq).map_err(CmdError::from);
+    let chain = |b, seq| v.chain_of(b, seq).map_err(|e| CmdError::refused(e.to_string()));
     let kind = TxKind::Merge {
         source: sides.source.0,
         source_head: StepPoint { seq: source_head, chain: chain(sides.source, source_head)? },

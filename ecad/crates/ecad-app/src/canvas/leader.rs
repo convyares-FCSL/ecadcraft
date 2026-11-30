@@ -27,7 +27,7 @@ pub(crate) fn paint(p: &egui::Painter, sheet: &ecad_model::palette::Sheet, leade
     }
     let fade = (1.0 - age / SECONDS).clamp(0.0, 1.0);
     let colour = sheet.selection.at_percent((fade * 100.0).round().clamp(0.0, 100.0) as u8);
-    let stroke = Stroke::new(1.5, ecad_widgets::color(colour));
+    let stroke = Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, ecad_widgets::color(colour));
     p.line_segment([l.from, l.to], stroke);
     p.circle_stroke(l.to, 6.0, stroke);
     true

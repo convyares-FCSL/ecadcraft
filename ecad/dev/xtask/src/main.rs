@@ -20,6 +20,8 @@
 //!   desktop-only, so there is no wasm build.
 //! - `bench`: the project load benchmark, release build, run on demand only. It is
 //!   deliberately not part of `ci`; arguments after `bench` are passed to `ecad-bench`.
+//! - `bench-gate`: the medium tier against this machine's recorded baseline, measured on the same
+//!   project files; fails when a step is more than its ratio slower (`bench_gate`).
 //! - `test-changed`: the fast tests of the crates changed since the last push (the upstream
 //!   branch; `--base` for another ref), and with `--with-dependents` of every crate that depends
 //!   on them. The worker's default check; CI's quick
@@ -41,6 +43,7 @@ use layers::*;
 use readme::*;
 use ui_style::*;
 
+mod bench_gate;
 mod clean;
 mod drawn_text;
 mod engine_guards;
@@ -273,7 +276,7 @@ fn ci() -> Result<(), String> {
     run(Command::new(env!("CARGO")).args(["test", "--workspace", "--all-features", "--", "--include-ignored"]).current_dir(ecad_root()))
 }
 
-const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|demo|test-changed|clean-builds>
+const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|bench-gate|demo|test-changed|clean-builds>
   test-changed [--base <ref>] [--with-dependents] [--dry-run] [-- <test arguments>]
         fast tests of the crates changed since <ref> (default: the branch's upstream, so what
         was not pushed yet; for a branch never pushed, since its merge base with origin/dev;
@@ -294,7 +297,10 @@ const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|demo|t
         write the demo project (default C:\\dev\\ecad-projects\\demo.ecad, ~/ecad-projects/demo.ecad
         elsewhere) from ecad/examples/demo/commands.jsonl; an existing file needs --force
   bench [--tier small|medium|large|all] [--keep <folder>] [--projects <folder>] [--compare <earlier.json>]
-        project load benchmark (release build), run on demand only; not part of ci";
+        project load benchmark (release build), run on demand only; not part of ci
+  bench-gate [record]
+        the medium tier on the projects recorded with `record`, failing when a step is more than
+        1.5x and 1 ms slower than that baseline (kept in ecad/target/bench, one per machine)";
 
 /// The demo project (`ecad-demo`, built from `ecad/examples/demo/commands.jsonl` through the MCP
 /// `execute` tool), with `args` passed through: `[<path.ecad>] [--force]`.
@@ -500,6 +506,7 @@ fn main() -> ExitCode {
         "doc" => doc(),
         "ci" => ci(),
         "bench" => bench(rest),
+        "bench-gate" => bench_gate::bench_gate(rest),
         "demo" => demo(rest),
         "test-changed" => test_changed(rest),
         "clean-builds" => clean::clean_builds(rest, &ecad_root()),
@@ -873,8 +880,8 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         assert_eq!(string_error_counts(text), (2, 1));
     }
 
-    /// Direct OS access in Core and the app is found where a name starts, outside comments and the
-    /// test module; the app may read the monotonic clock.
+    /// Direct OS access in Core and the app, and disk access in the engine, is found where a name
+    /// starts, outside comments and the test module; the app may read the monotonic clock.
     #[test]
     fn os_access_is_found_outside_comments_and_tests() {
         let rows: &[(&str, usize)] = &[
@@ -887,6 +894,10 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
             ("let t = Instant::now();", 1),
             ("let t = chrono::Utc::now();", 1),
             ("let r = prefs::get();", 0),
+            ("if path.is_file() {", 1),
+            ("if !dir.exists() {", 1),
+            ("let m = path.metadata()?;", 1),
+            ("if ecad_store::disk::exists(dir) {", 0),
             ("// std::fs::read in a comment", 0),
             ("let a = 1;\n#[cfg(test)]\nmod tests {\n    fn t() { std::fs::read(\"x\"); }\n}", 0),
         ];
@@ -902,6 +913,16 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         ];
         for (text, n) in app {
             assert_eq!(os_places(Class::App, "crates/ecad-app/src/x.rs", text).len(), *n, "{text}");
+        }
+        let engine: &[(&str, usize)] = &[
+            ("let b = std::fs::read(p)?;", 1),
+            ("if folder.exists() {", 1),
+            ("let v = std::env::var_os(\"HOME\");", 0),
+            ("let t = std::time::SystemTime::now();", 0),
+            ("let b = ecad_store::disk::read(p)?;", 0),
+        ];
+        for (text, n) in engine {
+            assert_eq!(os_places(Class::Engine, "crates/ecad-engine/src/x.rs", text).len(), *n, "{text}");
         }
     }
 
@@ -1130,8 +1151,78 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         );
     }
 
-    /// A UI file not in [`RAW_CONTROL_FILES`] that uses `egui::TextEdit` or a `ComboBox` fails
-    /// `layers`; a listed one does not.
+    /// A plain number in a sizing call is found; tokens, named consts, zero, comments and tests are not.
+    #[test]
+    fn literal_sizes_are_found_and_tokens_are_not() {
+        let rows: &[(&str, usize)] = &[
+            ("ui.add_space(4.0);", 1),
+            ("let s = Stroke::new(1.0, c);", 1),
+            ("let r = Rect::from_min_size(p, vec2(12.0, h));", 1),
+            ("let r = egui::vec2(w, -3.5);", 1),
+            ("let v = egui::Vec2::splat(8.0);", 1),
+            ("let v = Vec2::new(2.0_f32, 0.0);", 1),
+            ("ui.add_space(space::M);", 0),
+            ("let s = Stroke::new(line::HAIRLINE_PX, c);", 0),
+            ("let v = vec2(0.0, 0.0);", 0),
+            ("let v = vec2(2.0 * space::S, w - 1.0);", 0),
+            ("let v = my_vec2(4.0);", 0),
+            ("// ui.add_space(4.0);", 0),
+            ("const CARD: egui::Vec2 = egui::vec2(400.0, 80.0);", 0),
+            (
+                "pub(crate) const TICK: [egui::Vec2; 2] = [
+    egui::vec2(1.0, 0.0),
+    egui::vec2(-1.0, 2.0),
+];
+ui.add_space(6.0);",
+                1,
+            ),
+            (
+                "fn f() {}
+#[cfg(test)]
+mod tests {
+    fn t() { ui.add_space(4.0); }
+}",
+                0,
+            ),
+        ];
+        for (text, n) in rows {
+            assert_eq!(literal_size_places("x.rs", text).len(), *n, "{text}");
+        }
+        assert_eq!(
+            literal_size_places(
+                "x.rs",
+                "const A: f32 = 1.0;
+ui.add_space(4.0);"
+            )[0],
+            "x.rs:2: ui.add_space(4.0);"
+        );
+    }
+
+    /// The bench gate fails a step over the ratio and the floor, passes noise, and refuses another project.
+    #[test]
+    fn the_bench_gate_fails_a_slower_step_on_the_same_project_only() {
+        let row = |sha: &str, nets: f64, open: f64, bom: f64| serde_json::json!({"tier": "medium", "variant": "lean", "workload": {"sha256": sha, "bytes": 1}, "nets_ms": nets, "open_ms": open, "pages": 99, "bom": {"bomline_ms": bom}});
+        let file = |r: Value| serde_json::json!({"rows": [r]});
+        let was = file(row("a", 6.0, 0.4, 2.0));
+        let rows: &[(Value, &[&str])] = &[
+            (file(row("a", 6.5, 0.4, 2.0)), &[]),
+            (file(row("a", 14.5, 0.4, 2.0)), &["medium lean nets_ms: 6.0 → 14.5 ms"]),
+            // Under a millisecond slower: timer noise, whatever the ratio.
+            (file(row("a", 6.0, 1.2, 2.0)), &[]),
+            (file(row("a", 6.0, 0.4, 3.5)), &["medium lean bom.bomline_ms: 2.0 → 3.5 ms"]),
+        ];
+        for (now, want) in rows {
+            assert_eq!(bench_gate::slower_steps(&was, now).unwrap(), *want, "{now}");
+        }
+        // Over in one run only is noise; over in both fails, with the second run's figures.
+        let first = ["medium lean nets_ms: 6.0 → 14.5 ms".to_string(), "medium churned draw_move_ms: 2.1 → 3.3 ms".to_string()];
+        let second = ["medium lean nets_ms: 6.0 → 14.1 ms".to_string(), "medium lean v2_save_ms: 3.0 → 4.6 ms".to_string()];
+        assert_eq!(bench_gate::confirmed(&first, &second), ["medium lean nets_ms: 6.0 → 14.1 ms"]);
+        let other = bench_gate::slower_steps(&was, &file(row("b", 6.0, 0.4, 2.0))).unwrap_err();
+        assert!(other.contains("different project file"), "{other}");
+    }
+
+    /// Any UI file that uses `egui::TextEdit` or a `ComboBox` fails `layers`: no file is exempt.
     #[test]
     fn a_new_ui_file_with_a_raw_text_edit_fails_layers() {
         let root = std::env::temp_dir().join(format!("ecad-xtask-raw-{}", std::process::id()));
@@ -1154,7 +1245,7 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         let v = source_violations(&meta).unwrap();
         let _ = std::fs::remove_dir_all(&root);
         assert!(v.iter().any(|m| m.starts_with("crates/ecad-app/src/new_panel.rs:1:") && m.contains("no raw egui value controls")), "{v:?}");
-        assert!(!v.iter().any(|m| m.contains("search.rs") && m.contains("raw egui value controls")), "allowlisted: {v:?}");
+        assert!(v.iter().any(|m| m.contains("library/search.rs:1:") && m.contains("raw egui value controls")), "no file is exempt: {v:?}");
         assert_eq!(
             raw_control_places("x.rs", "// egui::ComboBox::from_id_salt(1)\nlet c = ecad_widgets::control::Select::new(&mut i, &o, \"n\");").len(),
             0

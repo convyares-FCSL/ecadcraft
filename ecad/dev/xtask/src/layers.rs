@@ -141,6 +141,32 @@ pub(crate) const CORE_OS: &[&str] = &[
     "canonicalize",
     "File::",
     "OpenOptions",
+    "is_file()",
+    "is_dir()",
+    "exists()",
+    "try_exists()",
+    "metadata()",
+    "symlink_metadata()",
+    "read_dir()",
+    "read_link()",
+];
+
+/// The disk names of [`CORE_OS`]: the engine reaches the disk only through `ecad-store`, as Core does. It may
+/// read the environment and the clock (the engine is the link to the host platform).
+pub(crate) const ENGINE_DISK: &[&str] = &[
+    "std::fs",
+    "fs::",
+    "canonicalize",
+    "File::",
+    "OpenOptions",
+    "is_file()",
+    "is_dir()",
+    "exists()",
+    "try_exists()",
+    "metadata()",
+    "symlink_metadata()",
+    "read_dir()",
+    "read_link()",
 ];
 
 /// What the app may use of [`CORE_OS`]: the monotonic clock, for UI timing (animations, flashes,
@@ -288,7 +314,7 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
 }
 
 /// The places in one source file (`rel`, `/` separated) of a crate of `class` that reach the OS
-/// directly ([`CORE_OS`], less [`APP_OS_OK`] in the app), as `rel:line: text`. `//` comments are
+/// directly ([`CORE_OS`], less [`APP_OS_OK`] in the app; [`ENGINE_DISK`] in the engine), as `rel:line: text`. `//` comments are
 /// skipped, and so is everything from a `#[cfg(test)]` line followed by a `mod` line (the file's
 /// test module) on.
 pub(crate) fn os_places(class: Class, rel: &str, text: &str) -> Vec<String> {
@@ -300,7 +326,10 @@ pub(crate) fn os_places(class: Class, rel: &str, text: &str) -> Vec<String> {
                 && lines.get(i + 1).is_some_and(|n| n.trim_start().starts_with("mod ") || n.trim_start().starts_with("pub mod "))
         })
         .unwrap_or(lines.len());
-    let names: Vec<&str> = CORE_OS.iter().copied().filter(|n| class != Class::App || !APP_OS_OK.contains(n)).collect();
+    let names: Vec<&str> = match class {
+        Class::Engine => ENGINE_DISK.to_vec(),
+        _ => CORE_OS.iter().copied().filter(|n| class != Class::App || !APP_OS_OK.contains(n)).collect(),
+    };
     name_places(rel, text, lines.get(..end).unwrap_or_default(), &names)
 }
 
@@ -336,21 +365,23 @@ pub(crate) fn path_violations(meta: &Value) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// Direct OS access in Core crates other than [`CORE_OS_OK`] and in the app: every source
-/// line that reaches the OS outside the test module (the app may read the monotonic clock,
-/// [`APP_OS_OK`]), and every dependency on a crate that finds the user's folders
-/// ([`CORE_OS_CRATES`]). A hard zero.
+/// Direct OS access in Core crates other than [`CORE_OS_OK`] and in the app, and disk access in
+/// the engine ([`ENGINE_DISK`]): every source line that reaches them outside the test module
+/// (the app may read the monotonic clock, [`APP_OS_OK`]), and every dependency
+/// on a crate that finds the user's folders ([`CORE_OS_CRATES`]). A hard zero.
 pub(crate) fn os_violations(meta: &Value) -> Result<Vec<String>, String> {
     const CORE_WHY: &str =
         "Core stays pure data and rules, so it is testable and portable: disk access belongs to ecad-store, and the time is passed in";
     const APP_WHY: &str = "the app has no disk, OS or wall clock of its own: the host program supplies them (shell::host::Host)";
+    const ENGINE_WHY: &str = "the engine reaches the disk through ecad-store (ecad_store::disk), as Core does";
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);
     let mut out = Vec::new();
     for (name, class, dir, p) in classed_packages(meta)? {
         let why = match class {
             Class::Core if name != CORE_OS_OK => CORE_WHY,
             Class::App => APP_WHY,
-            Class::Core | Class::Engine | Class::UiKit | Class::Programs | Class::Dev | Class::Exempt => continue,
+            Class::Engine => ENGINE_WHY,
+            Class::Core | Class::UiKit | Class::Programs | Class::Dev | Class::Exempt => continue,
         };
         for d in p["dependencies"].as_array().into_iter().flatten() {
             let dep = d["name"].as_str().unwrap_or_default();
@@ -496,7 +527,6 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);
     let mut out = Vec::new();
     let mut hooks_used: BTreeSet<&str> = BTreeSet::new();
-    let mut raw_seen: BTreeSet<&str> = BTreeSet::new();
     for p in meta["packages"].as_array().ok_or("cargo metadata: no packages")? {
         let name = p["name"].as_str().unwrap_or_default();
         let class = class_of(name);
@@ -521,19 +551,15 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
                 out.extend(
                     local_style_places(&rel, &text).into_iter().map(|p| format!("{p} (no local styling: take it from the ecad-widgets tokens)")),
                 );
-                let places = raw_control_places(&rel, &text);
-                match RAW_CONTROL_FILES.iter().find(|path| **path == rel) {
-                    Some(path) if !places.is_empty() => {
-                        raw_seen.insert(path);
-                    }
-                    _ => out.extend(places.into_iter().map(|p| format!("{p} (no raw egui value controls: use ecad_widgets::control)"))),
-                }
+                out.extend(
+                    raw_control_places(&rel, &text).into_iter().map(|p| format!("{p} (no raw egui value controls: use ecad_widgets::control)")),
+                );
+                out.extend(
+                    literal_size_places(&rel, &text)
+                        .into_iter()
+                        .map(|p| format!("{p} (no literal sizes: an ecad-widgets token, or a named const for one drawing)")),
+                );
             }
-        }
-    }
-    for path in RAW_CONTROL_FILES {
-        if !raw_seen.contains(path) {
-            out.push(format!("{path}: in RAW_CONTROL_FILES but has no raw egui value control left; remove the entry"));
         }
     }
     for path in DEV_FEATURE_HOOKS.0 {

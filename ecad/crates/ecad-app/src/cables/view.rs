@@ -12,6 +12,10 @@ use ecad_widgets::tokens::{line, radius, space, ui_type};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, pos2, vec2};
 use serde_json::json;
 
+/// The bar at each end of the cable, and the box with an end's name.
+const END_BAR_W: f32 = 10.0;
+const END_BOX: egui::Vec2 = egui::vec2(36.0, 22.0);
+
 /// One core as drawn.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Core {
@@ -209,8 +213,8 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
     }
     // The glands: a bar outside each end, the size under it (2.7 gives it; a dash until then).
     let bar_h = n as f32 * PITCH + space::S;
-    let l_bar = Rect::from_min_size(pos2(left.right() + space::L, rows_top - space::XS), vec2(10.0, bar_h));
-    let r_bar = Rect::from_min_size(pos2(right.left() - space::L - 10.0, rows_top - space::XS), vec2(10.0, bar_h));
+    let l_bar = Rect::from_min_size(pos2(left.right() + space::L, rows_top - space::XS), vec2(END_BAR_W, bar_h));
+    let r_bar = Rect::from_min_size(pos2(right.left() - space::L - END_BAR_W, rows_top - space::XS), vec2(END_BAR_W, bar_h));
     let (l_gland, r_gland) = if swapped { (&d.glands[1], &d.glands[0]) } else { (&d.glands[0], &d.glands[1]) };
     for (b, g) in [(l_bar, l_gland), (r_bar, r_gland)] {
         p.rect_filled(b, ecad_widgets::style::corner(3.0), ecad_widgets::color(s.line_strong));
@@ -223,7 +227,12 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
     let accent = ecad_widgets::color(s.cable);
     if jacket.width() > 40.0 {
         p.rect_filled(jacket, ecad_widgets::style::corner(jacket.height() / 2.0), accent.gamma_multiply(0.22));
-        p.rect_stroke(jacket, ecad_widgets::style::corner(jacket.height() / 2.0), Stroke::new(1.5, accent), egui::StrokeKind::Inside);
+        p.rect_stroke(
+            jacket,
+            ecad_widgets::style::corner(jacket.height() / 2.0),
+            Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent),
+            egui::StrokeKind::Inside,
+        );
         let tag = if d.not_drawn { format!("{} \u{b7} not drawn", d.tag) } else { d.tag.clone() };
         let words = if d.words.is_empty() { tag } else { format!("{tag} \u{b7} {}", d.words) };
         p.text(pos2(jacket.center().x, jacket.top() - space::S), egui::Align2::CENTER_BOTTOM, words, small.clone(), accent);
@@ -243,7 +252,7 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
                 pos2(jacket.right() + 40.0, y),
                 pos2(r_bar.left(), y),
             ];
-            p.add(egui::Shape::line(pts.to_vec(), Stroke::new(1.5, ecad_widgets::color(s.text_3))));
+            p.add(egui::Shape::line(pts.to_vec(), Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, ecad_widgets::color(s.text_3))));
             let name = match &c.colour {
                 Some(code) if !code.eq_ignore_ascii_case(&c.label) => format!("{} \u{b7} {code}", c.label),
                 _ => c.label.clone(),
@@ -263,14 +272,14 @@ pub(crate) fn show(ui: &mut egui::Ui, d: &Drawing, swapped: bool) {
         let (l_pt, r_pt) = if swapped { (&c.to, &c.from) } else { (&c.from, &c.to) };
         let (l_open, r_open) = if swapped { (c.open(false), c.open(true)) } else { (c.open(true), c.open(false)) };
         // The points at each end: a small box with the point's label.
-        let l_box = Rect::from_center_size(pos2(left.right() - space::L - 18.0, y), vec2(36.0, 22.0));
-        let r_box = Rect::from_center_size(pos2(right.left() + space::L + 18.0, y), vec2(36.0, 22.0));
+        let l_box = Rect::from_center_size(pos2(left.right() - space::L - END_BOX.x / 2.0, y), END_BOX);
+        let r_box = Rect::from_center_size(pos2(right.left() + space::L + END_BOX.x / 2.0, y), END_BOX);
         for (b, pt, open, label) in [(l_box, l_pt, l_open, &c.label), (r_box, r_pt, r_open, &c.label)] {
             let words = if pt.is_empty() { label.as_str() } else { pin(pt) };
             if open {
                 p.add(egui::Shape::dashed_line(
                     &[b.left_top(), b.right_top(), b.right_bottom(), b.left_bottom(), b.left_top()],
-                    Stroke::new(1.0, red),
+                    Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, red),
                     3.0,
                     2.0,
                 ));

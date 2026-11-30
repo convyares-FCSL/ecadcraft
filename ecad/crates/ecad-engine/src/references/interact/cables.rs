@@ -15,10 +15,10 @@ use ecad_electrical::references::commands::cables::{CableReferenceParams, Cablec
 use ecad_model::connectivity::derive::CableReference;
 use ecad_model::{CableId, Document, Op, PageId, Pt, RepresentationId};
 
+use crate::cables::interact::view::{NOTHING_THERE, cable_named};
 use crate::pointer::pick::{can_start, in_range, pick, pick_radius, pixel, pt, read, v2};
 use crate::pointer::preview::{line_kind, preview_entity, preview_text, ring_kind};
 use crate::project::{Mapped, Project};
-use crate::properties::forms::cable_view::{NOTHING_THERE, cable_named};
 use crate::properties::forms::{R, Safe, not_a_point, other, paper_guard, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use {ecad_electrical::references::cables::ORPHAN_ACI, ecad_electrical::references::cables::REFERENCE_ACI};
@@ -119,7 +119,7 @@ impl CableRef {
                         .pages
                         .get(&page)
                         .and_then(|v| v.map.get(h))
-                        .ok_or(crate::properties::forms::cable_view::NOT_A_CABLE)
+                        .ok_or(crate::cables::interact::view::NOT_A_CABLE)
                         .map_err(ProjectError::refused)?;
                     cable_named(proj.ledger.document(), m).map_err(ProjectError::refused)
                 })

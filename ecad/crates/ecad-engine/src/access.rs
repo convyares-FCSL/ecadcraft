@@ -199,8 +199,10 @@ impl ProjectHandle {
     ///
     /// # Errors
     /// As [`ProjectHandle::open_file`].
-    pub fn open_file_read_only(s: &mut Session, path: &str, seed: u64) -> Result<(Self, String), crate::file::ProjectFileError> {
-        Project::open_file_with(s, path, seed, crate::cables::views::Settings::from_env(), true)
+    pub fn open_file_read_only(
+        s: &mut Session, path: &str, seed: u64, settings: crate::cables::views::Settings,
+    ) -> Result<(Self, String), crate::file::ProjectFileError> {
+        Project::open_file_with(s, path, seed, settings, true)
     }
 }
 

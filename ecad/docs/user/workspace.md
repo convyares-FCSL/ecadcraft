@@ -7,8 +7,8 @@ what it is for. Tools and keys are in [Drawing](drawing.md).
 
 From the left:
 
-- **The project name.** Its menu: New project, Open project…, Save, Save As…, Close project;
-  Project info, Project settings, Revisions; Settings, Standards ([Projects](projects.md)).
+- **The project name.** Its menu: New project, Open project…, Save, Save As…, Close project; Settings,
+  Standards ([Projects](projects.md)).
 - **The workspaces**, **Draw**, **Project**, **Library** and **Publish** (Ctrl+1 to Ctrl+4).
 - **Search** (Ctrl+K), centred: pages, tags, symbols and actions. Enter or a click on an action
   runs it on the selection or starts its tool.

@@ -1,5 +1,5 @@
-//! Terminal strips and cable cores: the terminal plan per strip
-//! and the core count per cable, derived from the drawing and never stored.
+//! Terminal strips: the terminal plan per strip, derived from the drawing and never stored. A
+//! cable's core count is `crate::cables::cores`.
 //!
 //! # Semantics
 //! - A **strip** is a device whose definition is a terminal starter (`connection_point`, `terminal_block_pe`);
@@ -13,9 +13,6 @@
 //!   conductor on a terminal is **inside** or **outside** by this rule: a cable core is outside;
 //!   else the far device's location against the strip's; else the route's direction at the
 //!   terminal (up or left is inside).
-//! - A cable's **core offer** is its `cores` property, else read from its `type` (`7G1.5` → `7G`).
-//!   Members are matched to it by label first, then in member order: **used**,
-//!   **spare** and **over**.
 //! - Nothing here is refused because of a check; it is flagged.
 //! - A strip's rows are its **levels**, grouped by position in plan order
 //!   ([`crate::terminal_strips::terminal_blocks::positions`]); a position whose type has more levels than are drawn
@@ -42,8 +39,8 @@
 //! A full build happens only with the report models: open, reload, first show.
 
 pub mod accessories;
+pub mod checks;
 pub mod commands;
-pub mod cores;
 pub(crate) mod hover;
 pub mod jumper_bars;
 pub mod pages;
@@ -55,22 +52,16 @@ use std::collections::BTreeSet;
 use ecad_model::{ConnectionPointId, DeviceId, Document, End, PageId, Pt, RepresentationId, Subject, WireId};
 
 use crate::CmdError;
-use cores::*;
+use crate::cables::cores::*;
 use strip_model::{BlockRow, StripData};
 
 /// The strip property that offers positions.
 pub(crate) const OFFER_KEY: &str = "terminal_blocks";
-/// The cable property that offers cores.
-pub(crate) const CORES_KEY: &str = "cores";
 /// The strip properties of its PE terminals' BOM row.
 pub(crate) const PE_PART_KEY: &str = "part_number.terminal_block_pe";
 pub(crate) const PE_MAKER_KEY: &str = "maker.terminal_block_pe";
 /// Most positions a strip offers.
 pub(crate) const MAX_POSITIONS: u32 = 999;
-/// Most cores a cable offers.
-pub const MAX_CORES: usize = 100;
-/// The green-yellow core of an IEC `G` cable.
-pub const GNYE: &str = "GNYE";
 /// The PE starter's key.
 pub(crate) const PE_KEY: crate::symbols::StarterKey = crate::symbols::StarterKey::TerminalBlockPe;
 
