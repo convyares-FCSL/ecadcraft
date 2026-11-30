@@ -66,19 +66,46 @@ pub struct RatingField {
     pub label: &'static str,
     pub source: FieldSource,
     pub ty: fields::FieldType,
+    /// The words its value is written after in a rating text.
+    pub marker: Marker,
     pub get: fn(&DeviceType) -> Option<String>,
     pub set: fn(&mut DeviceType, Option<&str>) -> Result<(), fields::FieldError>,
+    /// Whether `text` is a value of its type, on any kind of device in the group.
+    pub reads: fn(&str) -> bool,
+}
+
+/// The words a rating field's value is written after (`cos φ 0.85`, `curve C`), from [`marks`].
+/// Edited on its own, the field takes its value with or without them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Marker {
+    /// None: the value alone (`16 A`).
+    None,
+    /// In a rating text the value is read only after one of these words (`eff 91 %`): the value
+    /// alone is another field's, or asked about.
+    Needed(&'static [&'static str]),
+    /// One of these words may come before the value (`curve C` or `C`).
+    Allowed(&'static [&'static str]),
+}
+
+impl Marker {
+    /// Its words; empty for [`Marker::None`].
+    pub fn words(self) -> &'static [&'static str] {
+        match self {
+            Marker::None => &[],
+            Marker::Needed(w) | Marker::Allowed(w) => w,
+        }
+    }
+
+    /// Whether lower-case `text` starts with one of its words, as a word of its own.
+    pub fn starts(self, text: &str) -> bool {
+        self.words().iter().any(|w| text == *w || text.strip_prefix(w).is_some_and(|r| r.starts_with(' ')))
+    }
 }
 
 impl PartialEq for RatingField {
     fn eq(&self, other: &Self) -> bool {
         self.word == other.word && self.label == other.label && self.source == other.source && self.ty == other.ty
     }
-}
-
-/// The `set` of a field written only through the whole rating.
-pub(crate) fn combined(_: &mut DeviceType, _: Option<&str>) -> Result<(), fields::FieldError> {
-    Err(fields::FieldError::Combined)
 }
 
 /// `parts`' texts joined by `, `.
@@ -371,12 +398,13 @@ impl DeviceType {
 /// with as shown (`after`, a list of [`marks`]), then, per kind of device that has it, the pattern
 /// and the field.
 macro_rules! rating_field {
-    ($word:literal, $label:literal, $source:ident, $ty:ty, show $show:expr, after $after:expr, $($pat:pat => $place:expr),+ $(,)?) => {
+    (@field $word:literal, $label:literal, $source:ident, $ty:ty, $show:expr, $marker:expr, $($pat:pat => $place:expr),+) => {
         $crate::objects::devices::RatingField {
             word: $word,
             label: $label,
             source: $crate::objects::devices::FieldSource::$source,
             ty: <$ty as $crate::objects::devices::fields::FieldValue>::TYPE,
+            marker: $marker,
             get: |t| {
                 $(if let $pat = t {
                     return $place.map($show);
@@ -384,16 +412,29 @@ macro_rules! rating_field {
                 None
             },
             set: |t, v| {
-                const AFTER: &[&str] = $after;
+                const MARKER: $crate::objects::devices::Marker = $marker;
                 $(if let $pat = t {
-                    return $crate::objects::devices::fields::put_after::<$ty>(AFTER, &mut $place, v);
+                    return $crate::objects::devices::fields::put_after::<$ty>(MARKER.words(), &mut $place, v);
                 })+
                 Err($crate::objects::devices::fields::FieldError::NotHere)
             },
+            reads: |v| {
+                const MARKER: $crate::objects::devices::Marker = $marker;
+                $crate::objects::devices::fields::put_after::<$ty>(MARKER.words(), &mut None, Some(v)).is_ok()
+            },
         }
     };
+    ($word:literal, $label:literal, $source:ident, $ty:ty, show $show:expr, after $after:expr, $($pat:pat => $place:expr),+ $(,)?) => {
+        rating_field!(@field $word, $label, $source, $ty, $show, $crate::objects::devices::Marker::Needed($after), $($pat => $place),+)
+    };
+    ($word:literal, $label:literal, $source:ident, $ty:ty, show $show:expr, allow $allow:expr, $($pat:pat => $place:expr),+ $(,)?) => {
+        rating_field!(@field $word, $label, $source, $ty, $show, $crate::objects::devices::Marker::Allowed($allow), $($pat => $place),+)
+    };
+    ($word:literal, $label:literal, $source:ident, $ty:ty, show $show:expr, $($pat:pat => $place:expr),+ $(,)?) => {
+        rating_field!(@field $word, $label, $source, $ty, $show, $crate::objects::devices::Marker::None, $($pat => $place),+)
+    };
     ($word:literal, $label:literal, $source:ident, $ty:ty, $($pat:pat => $place:expr),+ $(,)?) => {
-        rating_field!($word, $label, $source, $ty, show <$ty as $crate::objects::devices::fields::FieldValue>::show, after &[], $($pat => $place),+)
+        rating_field!(@field $word, $label, $source, $ty, <$ty as $crate::objects::devices::fields::FieldValue>::show, $crate::objects::devices::Marker::None, $($pat => $place),+)
     };
 }
 
@@ -406,6 +447,7 @@ pub mod marks;
 pub mod motor;
 pub mod power_supply;
 pub mod protection;
+pub mod reading;
 pub mod sensor;
 pub mod switching;
 pub(crate) mod terminal_strip;

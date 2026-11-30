@@ -453,7 +453,7 @@ pub fn device_section(
 /// written only through the whole rating is read only and shown when set. A motor's empty Rated voltage offers its
 /// supply's voltage as **Use 400 V**, which the person takes (never written by itself).
 fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
-    use ecad_model::objects::devices::fields::{FieldError, FieldType};
+    use ecad_model::objects::devices::fields::FieldError;
     use ecad_model::objects::devices::{DeviceGroup, FieldSource, RATING_OF_PREFIX};
     let Some(d) = doc.devices().get(&c) else { return };
     let group = d.device_type.group();
@@ -466,12 +466,7 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
         }
         let key = format!("{RATING_OF_PREFIX}{}", f.word);
         let value = (f.get)(&d.device_type).unwrap_or_default();
-        let mut r = match f.ty {
-            // Shown when set; written with the whole rating.
-            FieldType::Combined if value.is_empty() => continue,
-            FieldType::Combined => Row::ro(&key, f.label, value),
-            _ => Row::rw(&key, f.label, value),
-        };
+        let mut r = Row::rw(&key, f.label, value);
         if group == DeviceGroup::Motor && f.word == "voltage" {
             use crate::devices::supply;
             r.proposal = supply::motor_of(doc, c)

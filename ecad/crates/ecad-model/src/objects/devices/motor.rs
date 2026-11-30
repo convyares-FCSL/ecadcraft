@@ -18,7 +18,7 @@
 //! - The rated voltage is never taken from the circuit: a supply on the motor's potentials only
 //!   suggests it (`ecad-electrical`), and a check compares the two.
 //!
-//! This module excludes reading a typed rating text (`ecad-electrical`'s rating reader) and the
+//! This module excludes reading a typed rating text ([`super::reading`]) and the
 //! calculations from the rating (full-load and starting current, protection and cable sizing).
 #![deny(clippy::wildcard_enum_match_arm)]
 
@@ -314,7 +314,7 @@ impl fmt::Display for Motor {
 
 /// A motor's rating fields, in the rating line's order.
 pub(super) static FIELDS: &[RatingField] = &[
-    rating_field!("power", "Rated power", Plate, Watts, show motor_power, after &[], DeviceType::Motor(m) => m.rated_power),
+    rating_field!("power", "Rated power", Plate, Watts, show motor_power, DeviceType::Motor(m) => m.rated_power),
     rating_field!("voltage", "Rated voltage", Plate, Volts, DeviceType::Motor(m) => m.rated_voltage),
     rating_field!("current", "Rated current", Plate, Amps, DeviceType::Motor(m) => m.rated_current),
     rating_field!("frequency", "Rated frequency", Plate, Hertz, DeviceType::Motor(m) => m.rated_frequency),

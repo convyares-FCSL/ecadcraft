@@ -16,7 +16,7 @@
 //!   [`fmt::Display`] writes the set fields in a fixed order, the signal when it is not steady
 //!   (`red, flashing, 24 V DC, 2 W`).
 //!
-//! This module excludes reading a typed rating text (`ecad-electrical`'s rating reader) and the
+//! This module excludes reading a typed rating text ([`super::reading`]) and the
 //! demand calculation.
 #![deny(clippy::wildcard_enum_match_arm)]
 
@@ -179,6 +179,8 @@ pub(super) static FIELDS: &[RatingField] = &[
         label: "Signal",
         source: FieldSource::Design,
         ty: <SignalType as crate::objects::devices::fields::FieldValue>::TYPE,
+        marker: crate::objects::devices::Marker::None,
+        reads: |v| put::<SignalType>(&mut None, Some(v)).is_ok(),
         get: |t| if let DeviceType::Indicator(i) = t { shown(Some(i.signal).filter(|s| *s != SignalType::Steady)) } else { None },
         set: |t, v| {
             let DeviceType::Indicator(i) = t else { return Err(FieldError::NotHere) };

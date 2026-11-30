@@ -247,11 +247,14 @@ fn a_rating_is_read_into_typed_fields() {
     let DeviceType::Protection(Protection::Mcb(b)) = &doc.devices()[&q].device_type else { panic!() };
     assert_eq!((b.curve, b.rated_current.map(|a| a.0)), (Some(TripCurve::B), Some(16.0)));
     assert!(h.doc().devices()[&q].properties.is_empty());
-    // A bare number on a breaker asks for the curve; a residual current is refused.
+    // A bare number on a breaker asks for its unit, a missing curve is asked for, and a residual
+    // current is refused.
     let e = h.run("setprop", json!({"component": q.hex(), "key": "rating", "value": "16"})).unwrap_err();
+    assert!(e.contains("a unit for 16: A (rated current) or kA"), "{e}");
+    let e = h.run("setprop", json!({"component": q.hex(), "key": "rating", "value": "16 A"})).unwrap_err();
     assert!(e.contains("curve"), "{e}");
     let e = h.run("setprop", json!({"component": q.hex(), "key": "rating", "value": "C16 30mA"})).unwrap_err();
-    assert!(e.contains("RCBO"), "{e}");
+    assert!(e.contains("residual current is not a rating of a MCB"), "{e}");
     // No rating: a note, and a warning.
     let no_rating = |h: &mut H| h.run("checks", json!({})).unwrap().to_string().contains("no-rating");
     assert!(!no_rating(&mut h));
@@ -300,13 +303,13 @@ fn a_switching_rating_is_read_into_typed_fields() {
     let e = h.run("setprop", json!({"component": k.hex(), "key": "rating", "value": "24 V"})).unwrap_err();
     assert!(e.contains("AC or DC"), "{e}");
     let e = h.run("setprop", json!({"component": k.hex(), "key": "rating", "value": "9 A"})).unwrap_err();
-    assert!(e.contains("AC-3"), "{e}");
+    assert!(e.contains("AC-3 9 A (AC-3 current) or Ith 9 A"), "{e}");
     // A push button is manual: no coil, and unrated is no warning.
     let s: DeviceId = id(&crate::common::place(&mut h, "pbno", (200.0, 100.0)), "component");
     assert_eq!(kind(&mut h, s), Some(OperatorKind::Manual));
     assert!(!no_rating(&mut h));
     let e = h.run("setprop", json!({"component": s.hex(), "key": "rating", "value": "24 V DC"})).unwrap_err();
-    assert!(e.contains("manual switch has no coil"), "{e}");
+    assert!(e.contains("control is not a rating of a manual switch"), "{e}");
     let r = h.run("setprop", json!({"component": s.hex(), "key": "rating", "value": "AC-3 25 A"})).unwrap();
     assert_eq!(r["value"], json!("AC-3 25 A"), "{r}");
     // An SSR's input.
@@ -449,9 +452,9 @@ fn a_motor_rating_is_read_into_typed_fields() {
     assert!(!no_rating(&mut h));
     // Ambiguous text is asked, never guessed; a DC voltage is refused; other text is the note.
     let e = h.run("setprop", json!({"component": m.hex(), "key": "rating", "value": "7.5"})).unwrap_err();
-    assert!(e.contains("kW (rated power) or A"), "{e}");
+    assert!(e.contains("a unit for 7.5: W (rated power), V (rated voltage), A (rated current)"), "{e}");
     let e = h.run("setprop", json!({"component": m.hex(), "key": "rating", "value": "7.5 kW 400 VDC"})).unwrap_err();
-    assert!(e.contains("runs on AC"), "{e}");
+    assert!(e.contains("the rated voltage as a voltage"), "{e}");
     let r = h.run("setprop", json!({"component": m.hex(), "key": "rating", "value": "see datasheet"})).unwrap();
     assert_eq!(r["value"], json!("see datasheet"), "{r}");
     assert!(h.doc().devices()[&m].rating_note.is_some());
@@ -484,7 +487,7 @@ fn a_load_rating_is_read_into_typed_fields() {
     assert!(!no_rating(&mut h));
     // Ambiguous text is asked, never guessed; a voltage needs AC or DC; other text is the note.
     let err = h.run("setprop", json!({"component": v.hex(), "key": "rating", "value": "5"})).unwrap_err();
-    assert!(err.contains("W or kW"), "{err}");
+    assert!(err.contains("a unit for 5: W (rated power) or A (rated current)"), "{err}");
     let err = h.run("setprop", json!({"component": v.hex(), "key": "rating", "value": "24 V"})).unwrap_err();
     assert!(err.contains("AC or DC"), "{err}");
     let r = h.run("setprop", json!({"component": v.hex(), "key": "rating", "value": "see datasheet"})).unwrap();
@@ -521,13 +524,14 @@ fn an_indicator_rating_is_read_into_typed_fields() {
     assert_eq!(h.doc().devices()[&p].device_type, DeviceType::Indicator(want));
     assert!(h.doc().devices()[&p].properties.is_empty());
     assert!(!no_rating(&mut h));
-    // Ambiguous text is asked, never guessed; a current is refused; other text is the note.
+    // Ambiguous text is asked, never guessed; a current is refused (it is set by itself, from the
+    // datasheet); other text, another conductor colour too, is the note.
     let err = h.run("setprop", json!({"component": p.hex(), "key": "rating", "value": "24 V"})).unwrap_err();
     assert!(err.contains("AC or DC"), "{err}");
-    let err = h.run("setprop", json!({"component": p.hex(), "key": "rating", "value": "black"})).unwrap_err();
-    assert!(err.contains("red, yellow, green, blue or white"), "{err}");
     let err = h.run("setprop", json!({"component": p.hex(), "key": "rating", "value": "0.1 A"})).unwrap_err();
-    assert!(err.contains("no current"), "{err}");
+    assert!(err.contains("the rated current comes from the datasheet"), "{err}");
+    let r = h.run("setprop", json!({"component": p.hex(), "key": "rating", "value": "black"})).unwrap();
+    assert_eq!(r["value"], json!("black"), "{r}");
     let r = h.run("setprop", json!({"component": p.hex(), "key": "rating", "value": "LED"})).unwrap();
     assert_eq!(r["value"], json!("LED"), "{r}");
     assert!(h.doc().devices()[&p].rating_note.is_some());
@@ -570,7 +574,7 @@ fn a_power_supply_rating_is_read_into_typed_fields() {
         Transformer { input: v(400.0, Current::Ac), output: v(24.0, Current::Ac), rated_power: Some(VoltAmps(250.0)), ..Transformer::default() };
     assert_eq!(h.doc().devices()[&t].device_type, DeviceType::PowerSupply(PowerSupply::Transformer(want)));
     let err = h.run("setprop", json!({"component": t.hex(), "key": "rating", "value": "250 W"})).unwrap_err();
-    assert!(err.contains("VA, not W"), "{err}");
+    assert!(err.contains("rated power is not a rating of a transformer"), "{err}");
     let err = h.run("setprop", json!({"component": t.hex(), "key": "rating", "value": "400/24 V DC"})).unwrap_err();
     assert!(err.contains("AC on both sides"), "{err}");
 }

@@ -5,7 +5,6 @@
 use std::collections::BTreeSet;
 
 use ecad_model::DeviceId;
-use ecad_model::objects::devices::fields::FieldType;
 use serde_json::json;
 
 use crate::common::{H, id};
@@ -35,18 +34,11 @@ fn every_rating_field_is_a_row_set_through_its_type() {
             let key = format!("rating.{}", f.word);
             let Some((_, _, editable)) = shown.iter().find(|(k, _, _)| *k == key) else {
                 // Not on this kind: setprop says so in the field's words.
-                if f.ty != FieldType::Combined {
-                    let e = h.run("setprop", json!({"component": c.hex(), "key": key, "value": f.ty.example()})).unwrap_err();
-                    assert!(e.contains(&f.label.to_lowercase()), "{symbol} {key}: {e}");
-                }
+                let e = h.run("setprop", json!({"component": c.hex(), "key": key, "value": f.ty.example()})).unwrap_err();
+                assert!(e.contains(&f.label.to_lowercase()), "{symbol} {key}: {e}");
                 continue;
             };
-            assert_eq!(*editable, f.ty != FieldType::Combined, "{symbol} {key}");
-            if f.ty == FieldType::Combined {
-                let e = h.run("setprop", json!({"component": c.hex(), "key": key, "value": "x"})).unwrap_err();
-                assert!(e.contains(f.label) && e.contains("whole rating"), "{symbol} {key}: {e}");
-                continue;
-            }
+            assert!(*editable, "{symbol} {key}");
             seen.insert((group, f.word));
             h.run("setprop", json!({"component": c.hex(), "key": key, "value": f.ty.example()})).unwrap_or_else(|e| panic!("{symbol} {key}: {e}"));
             let value = rows(&mut h, c).into_iter().find(|(k, _, _)| *k == key).map(|(_, v, _)| v).unwrap_or_default();
@@ -64,9 +56,9 @@ fn every_rating_field_is_a_row_set_through_its_type() {
             assert_eq!((f.get)(&h.doc().devices()[&c].device_type), None, "{symbol} {key} clears");
         }
     }
-    // Every plain field of every group was reached by some built-in symbol.
+    // Every field of every group, lists included, was reached by some built-in symbol.
     for g in <ecad_model::objects::devices::DeviceGroup as ecad_model::Word>::ALL {
-        for f in g.rating_fields().iter().filter(|f| f.ty != FieldType::Combined) {
+        for f in g.rating_fields() {
             assert!(seen.contains(&(*g, f.word)), "{} {} set by no symbol here", g.label(), f.word);
         }
     }
@@ -112,9 +104,10 @@ fn a_field_out_of_range_is_refused_and_a_set_field_draws_on_the_line() {
     assert_eq!(fields[1]["value"], json!(null));
 }
 
-/// Every nameplate field of a group's list is read by that group's rating reader: a device with
-/// each of them set, its rating typed back as the drawing shows it, has the same fields. A field
-/// added to a list without its reader words fails here.
+/// Every nameplate field of a group's list is read by the rating reader: a device with each of them
+/// set, its rating typed back as the drawing shows it, has the same fields. The reader takes a value
+/// to a field by the field's type, so a new field is read with no reader code; one whose shown
+/// value its type does not read back fails here.
 #[test]
 fn the_rating_reader_fills_every_nameplate_field() {
     use ecad_model::objects::devices::FieldSource;
@@ -123,7 +116,7 @@ fn the_rating_reader_fills_every_nameplate_field() {
     for (n, symbol) in ["motor3", "lamp", "heater", "fuse", "mcb1", "rcd2", "rcbo2", "psu", "trafo", "coil", "prox3"].into_iter().enumerate() {
         let c: DeviceId = id(&crate::common::place(&mut h, symbol, (40.0 + 40.0 * n as f64, 160.0)), "component");
         let group = h.doc().devices()[&c].device_type.group();
-        let plate: Vec<_> = group.rating_fields().iter().filter(|f| f.source == FieldSource::Plate && f.ty != FieldType::Combined).collect();
+        let plate: Vec<_> = group.rating_fields().iter().filter(|f| f.source == FieldSource::Plate).collect();
         for f in &plate {
             // A field this kind does not have is refused; the others take their example.
             let _ = h.run("setprop", json!({"component": c.hex(), "key": format!("rating.{}", f.word), "value": f.ty.example()}));
@@ -141,8 +134,9 @@ fn the_rating_reader_fills_every_nameplate_field() {
             }
         }
     }
+    // A fuse bank's whole rating is per fuse (`rating.<n>`): its outputs are set on their own only.
     for g in <ecad_model::objects::devices::DeviceGroup as ecad_model::Word>::ALL {
-        for f in g.rating_fields().iter().filter(|f| f.source == FieldSource::Plate && f.ty != FieldType::Combined) {
+        for f in g.rating_fields().iter().filter(|f| f.source == FieldSource::Plate && f.word != "outputs") {
             assert!(read.contains(&(*g, f.word)), "{} {}: no symbol here has it", g.label(), f.word);
         }
     }
