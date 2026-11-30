@@ -44,6 +44,7 @@ pub static LISTS: &[&[&Entry]] = &[
     plc::ENTRIES,
     pages::ENTRIES,
     rating::ENTRIES,
+    rating::TEMPLATE_ENTRIES,
     settings::ENTRIES,
 ];
 

@@ -1,13 +1,13 @@
 //! The words a rating value is written after (`cos φ 0.85`, `eff 91 %`, `curve C`): one list per
-//! marker, read by both sides of a rating. A field edited on its own strips any of its marker's
-//! words from the front of the text (`fields::put_after`), and the rating readers in
-//! ecad-electrical read the same words as that marker. A word added here is read everywhere.
+//! marker, each a field's [`super::Marker`]. A field edited on its own strips any of its marker's
+//! words from the front of the text (`fields::put_after`), and the rating reader
+//! ([`super::reading`]) reads the value after them. A word added here is read everywhere.
 //!
 //! A list is in the order a field strips it: a longer word before a word it starts with (`cosφ`
 //! before `cos`). A marker of two words (`cos φ`) is read as its two pieces; [`second_word`] says
 //! which pieces finish one.
 //!
-//! This module holds words only; it excludes the readers (ecad-electrical) and the field types.
+//! This module holds words only; it excludes the reader and the field types.
 
 /// A motor's power factor: `cos φ 0.85`, `pf 0.85`.
 pub const POWER_FACTOR: &[&str] = &["cos φ", "cos phi", "cosφ", "cosphi", "cos", "φ", "phi", "pf"];
@@ -31,6 +31,8 @@ pub const OPERATIONAL_VOLTAGE: &[&str] = &["ue"];
 pub const THERMAL_CURRENT: &[&str] = &["ith"];
 /// A contactor's rated insulation voltage: `Ui 690 V`.
 pub const INSULATION_VOLTAGE: &[&str] = &["ui"];
+/// A sensor's supply voltage: `supply 24 V DC` (the word may be left out).
+pub const SUPPLY: &[&str] = &["supply"];
 
 /// Whether `piece` (lower case) is one of `marker`'s words on its own.
 pub fn is(marker: &[&str], piece: &str) -> bool {

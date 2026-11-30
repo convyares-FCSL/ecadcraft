@@ -1,6 +1,7 @@
-//! The benchmark generator's shape. These are the only parts of the
-//! benchmark that run in CI; they use a cut-down tier and the small tier's lean history so they
-//! stay fast. The timings themselves never run here.
+//! The benchmark generator's shape. The fast tests are the only parts of the benchmark that run in
+//! CI; they use a cut-down tier and the small tier's lean history so they stay fast. The slow ones
+//! check the small tier itself from the outside: it is deterministic and its two histories replay
+//! to the same document. The timings themselves never run here.
 
 use std::collections::BTreeSet;
 
@@ -108,7 +109,7 @@ fn lean_and_churned_replay_to_the_same_intended_document() {
 }
 
 #[test]
-fn the_small_tier_has_the_shape_the_brief_names() {
+fn the_small_tier_has_its_documented_shape() {
     let t = tier("small").unwrap();
     assert_eq!((t.pages, t.devices, t.wires, t.cables), (10, 100, 500, 50));
     let g = generate(t, Variant::Lean).unwrap();
@@ -142,4 +143,33 @@ fn a_generated_project_opens_in_a_session_and_shows_every_page() {
     drop(project);
     drop(s);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+#[ignore = "slow: generates the small tier twice, about 2 s"]
+fn the_small_tier_is_byte_identical_in_both_histories() {
+    let t = tier("small").unwrap();
+    for variant in Variant::BOTH {
+        let a = generate(t, variant).unwrap().file_bytes().unwrap();
+        let b = generate(t, variant).unwrap().file_bytes().unwrap();
+        assert_eq!(a, b, "{variant:?}");
+    }
+}
+
+#[test]
+#[ignore = "slow: generates and replays the small tier, about 11 s"]
+fn the_small_tier_lean_and_churned_files_replay_to_the_same_document() {
+    let t = tier("small").unwrap();
+    let mut docs = Vec::new();
+    let mut heads = Vec::new();
+    for variant in Variant::BOTH {
+        let bytes = generate(t, variant).unwrap().file_bytes().unwrap();
+        let o = ecad_file::Project::open(ecad_file::Store::from_bytes(bytes).unwrap(), 7, "test").unwrap();
+        assert!(o.report.damage.is_none(), "{variant:?}: {}", o.report.describe());
+        heads.push(o.ledger.head());
+        docs.push(o.ledger.document().clone());
+    }
+    assert_eq!(docs[0], docs[1], "history alone differs");
+    let (lean, churned) = (heads[0], heads[1]);
+    assert!(churned >= 4 * lean && churned <= 6 * lean, "roughly 5×: {lean} lean, {churned} churned");
 }

@@ -80,8 +80,10 @@ tag or a property word.
 
 **Ratings are typed fields.** Each group with a rating holds it as typed fields (a breaker's rated
 current and curve, a fuse bank's rating per output, a motor's rated power). Text typed as a rating
-is read once, at the edge, by one reader per group in `ecad-electrical/src/devices/ratings/`, used
-alike by the app, MCP and the symbol defaults. Ambiguous input is refused naming what is missing;
+is read once, at the edge, by the model's one reader (`ecad-model/src/objects/devices/reading.rs`),
+which takes each value to a field by the field's type, the same words a field set on its own takes;
+`ecad-electrical/src/devices/ratings/` stores what was read for the app, MCP and the symbol
+defaults alike, and draws the rating line. Ambiguous input is refused naming what is missing;
 text that is no rating at all goes to the device's rating note with the fields left empty. Checks
 read only the typed fields.
 

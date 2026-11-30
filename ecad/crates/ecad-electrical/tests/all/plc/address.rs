@@ -4,7 +4,7 @@ use ecad_electrical::plc::address::*;
 use ecad_electrical::plc::rack::CardType;
 
 #[test]
-fn formats_follow_design_045_table_5_2() {
+fn automatic_addresses_follow_each_address_style() {
     let b = Block { input: Some((2, 2)), output: None, pinned: false, overflow: false };
     assert_eq!(automatic(Style::ByteBit, CardType::Di, &b, 3, 11, 11, 2, false).as_deref(), Some("I3.3"));
     assert_eq!(automatic(Style::Iec, CardType::Di, &b, 3, 11, 11, 2, false).as_deref(), Some("%IX3.3"));

@@ -80,7 +80,7 @@ impl ReportModels {
                 description: Some(t.description.clone()),
                 maker: t.maker.clone(),
                 part_number: t.part_number.clone(),
-                article_number: t.article_number.clone(),
+                article: t.article_number.clone().map(Agreed::All),
                 ..BomRow::default()
             });
         }
@@ -94,7 +94,7 @@ impl ReportModels {
                 description: Some(a.description.clone()),
                 maker: a.maker.clone(),
                 part_number: a.part_number.clone(),
-                article_number: a.article_number.clone(),
+                article: a.article_number.clone().map(Agreed::All),
                 accessory: Some(a.accessory),
                 ..BomRow::default()
             });
@@ -124,23 +124,7 @@ impl ReportModels {
                 devices.push(c);
             }
         }
-        // The most common article number (ties: the first in tag order); flagged when two differ.
-        let mut counts: Vec<(&str, usize, &Entry)> = Vec::new();
-        for e in &es {
-            let Some(a) = e.article_number.as_deref() else { continue };
-            match counts.iter_mut().find(|(x, _, _)| *x == a) {
-                Some(c) => c.1 += 1,
-                None => counts.push((a, 1, e)),
-            }
-        }
-        let best = counts.iter().enumerate().max_by(|(i, a), (j, b)| a.1.cmp(&b.1).then(j.cmp(i))).map(|(_, x)| *x);
-        let article_flag = match (best, counts.iter().find(|x| Some(x.0) != best.map(|b| b.0))) {
-            (Some((a, _, ea)), Some((b, _, eb))) => {
-                let who = |e: &Entry| if e.is_item() { e.description.clone().unwrap_or_else(|| "An item".into()) } else { e.tag.clone() };
-                Some(format!("{} and {} have different article numbers ({a}, {b}).", who(ea), who(eb)))
-            }
-            _ => None,
-        };
+        let article = agreed(&es, |e| e.article_number.as_deref(), "Article numbers differ");
         let ratings = rating_cells(&es);
         BomRow {
             location,
@@ -151,8 +135,7 @@ impl ReportModels {
             description: first.description.clone(),
             maker: first.maker.clone(),
             part_number: first.part_number.clone(),
-            article_number: best.map(|b| b.0.to_string()),
-            article_flag,
+            article,
             ratings,
             entries: es.iter().map(|e| (e.owner, e.line)).collect(),
             item: es.iter().all(|e| e.is_item()),
@@ -184,7 +167,7 @@ impl ReportModels {
                     description: e.description.clone(),
                     maker: e.maker.clone(),
                     part_number: e.part_number.clone(),
-                    article_number: e.article_number.clone(),
+                    article: e.article_number.clone().map(Agreed::All),
                     entries: vec![(Owner::Device(c), e.line)],
                     line: Some(e.line),
                     kit: e.kit.clone(),
@@ -236,8 +219,7 @@ impl ReportModels {
                     description: Some(format!("{what} ({note})")),
                     maker,
                     part_number: Some(pn),
-                    article_number: None,
-                    article_flag: None,
+                    article: None,
                     ratings: Vec::new(),
                     entries: Vec::new(),
                     item: true,
@@ -377,9 +359,8 @@ impl ReportModels {
     }
 }
 
-/// Per rating field word the entries `es` have: the most common value (ties: the first in tag
-/// order), flagged when two differ, as the article number is.
-fn rating_cells(es: &[&Entry]) -> Vec<(&'static str, String, Option<String>)> {
+/// Per rating field word any of the entries `es` has: the value all of them share, or which differ.
+fn rating_cells<'e>(es: &[&'e Entry]) -> Vec<(&'static str, Agreed)> {
     let mut words: Vec<&'static str> = Vec::new();
     for (w, _) in es.iter().flat_map(|e| e.ratings.iter()) {
         if !words.contains(w) {
@@ -389,20 +370,48 @@ fn rating_cells(es: &[&Entry]) -> Vec<(&'static str, String, Option<String>)> {
     words
         .into_iter()
         .filter_map(|w| {
-            let mut counts: Vec<(&str, usize, &Entry)> = Vec::new();
-            for e in es {
-                let Some((_, v)) = e.ratings.iter().find(|(x, _)| *x == w) else { continue };
-                match counts.iter_mut().find(|(x, _, _)| *x == v.as_str()) {
-                    Some(c) => c.1 += 1,
-                    None => counts.push((v.as_str(), 1, e)),
-                }
-            }
-            let (best, _, eb) = *counts.iter().enumerate().max_by(|(i, a), (j, b)| a.1.cmp(&b.1).then(j.cmp(i))).map(|(_, x)| x)?;
-            let flag = counts.iter().find(|x| x.0 != best).map(|(other, _, eo)| {
-                let label = crate::reports::bom::rating_column_label(w).to_lowercase();
-                format!("{} and {} have a different {label} ({best}, {other}).", eb.tag, eo.tag)
-            });
-            Some((w, best.to_string(), flag))
+            let label = crate::reports::bom::rating_column_label(w);
+            let value = |e: &'e Entry| e.ratings.iter().find(|(x, _)| *x == w).map(|(_, v)| v.as_str());
+            Some((w, agreed(es, value, &format!("{label} differs"))?))
         })
         .collect()
+}
+
+/// The most entries [`agreed`] names under one value before `…`.
+const NAMED: usize = 4;
+
+/// The value `of` gives every entry of `es`, or, when two differ (an entry with none counts),
+/// `what` and each value with the entries that have it, in first-seen order. `None` when no
+/// entry has a value.
+fn agreed<'e>(es: &[&'e Entry], of: impl Fn(&'e Entry) -> Option<&'e str>, what: &str) -> Option<Agreed> {
+    let mut groups: Vec<(Option<&str>, Vec<String>)> = Vec::new();
+    for e in es {
+        let v = of(e);
+        let who = if e.is_item() { e.description.clone().unwrap_or_else(|| "an item".into()) } else { e.tag.clone() };
+        match groups.iter_mut().find(|(x, _)| *x == v) {
+            Some((_, w)) => {
+                if !w.contains(&who) {
+                    w.push(who);
+                }
+            }
+            None => groups.push((v, vec![who])),
+        }
+    }
+    match groups.as_slice() {
+        [] | [(None, _)] => None,
+        [(Some(v), _)] => Some(Agreed::All((*v).to_string())),
+        _ => {
+            let parts: Vec<String> = groups
+                .iter()
+                .map(|(v, who)| {
+                    let mut names: Vec<&str> = who.iter().take(NAMED).map(String::as_str).collect();
+                    if who.len() > NAMED {
+                        names.push("…");
+                    }
+                    format!("{} ({})", v.unwrap_or("none"), names.join(", "))
+                })
+                .collect();
+            Some(Agreed::Differ(format!("{what}: {}.", parts.join(", "))))
+        }
+    }
 }
