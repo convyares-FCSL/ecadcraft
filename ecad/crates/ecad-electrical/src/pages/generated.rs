@@ -461,7 +461,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                 }
                 let mut cells = vec![r.tags.join(", "), q(&r.description_text()), r.qty_text(), q(&r.maker), q(&r.part_number)];
                 if article {
-                    cells.push(r.article_number.clone().unwrap_or_default());
+                    cells.push(r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string());
                 }
                 rows.push(row(cells));
             }

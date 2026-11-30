@@ -66,7 +66,11 @@ As in [`layout.md`](layout.md), and:
 
 - `terminal_strips/` (not `strips/`) holds jumper bars too.
 - `reports/` (not `outputs/`) holds report models and the BOM.
-- A device type reads its own rating: rating readers and the rating tables' dataset live in `devices/ratings/`.
+- Ratings are read by the model (`ecad-model`'s `objects/devices/reading.rs`): one reader for every group over one
+  grammar, a value to a field by the field's type, the marker words in `objects/devices/marks.rs`. A field set on
+  its own and a whole rating text accept the same words. It is in the model because a list field's set (a fuse
+  bank's outputs) is model code and has to read each value. `ecad-electrical`'s `devices/ratings/` stores what was
+  read, keeps text that is no rating as the note, draws the rating line, and holds the rating tables' dataset.
   Wire and cable sizing lives in `circuits/` (`circuit` for sizing and volt drop, `trace`, `protection`, `load`);
   results are Checks rows. Future circuit maths (power budget, short circuit, selectivity) goes in `circuits/` and
   nowhere else.

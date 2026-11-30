@@ -350,7 +350,8 @@ fn strip_parts_take_article_numbers_from_their_own_level() {
 }
 
 /// §12 6 and 7, §4.3: the article column off by default, on by the registry; `article` sets
-/// every entry of a part; two article numbers are flagged and fixed in one transaction.
+/// every entry of a part; two article numbers leave the cell `?`, flagged with who has which, and
+/// are fixed in one transaction.
 #[test]
 fn article_numbers_column_command_and_conflict() {
     let mut f = fixture(0x47_06);
@@ -378,8 +379,8 @@ fn article_numbers_column_command_and_conflict() {
     assert!(r["flags"].as_array().unwrap().contains(&json!("article_number")));
     let t = f.h.cfg(|p| p.reports().bom_table(Group::Location));
     let cell = t.rows.iter().find(|c| c[5].text == "AB-1NO").unwrap()[6].clone();
-    assert_eq!(cell.text, "A-0110");
-    assert_eq!(cell.flag.as_deref(), Some("-K03 and -K05 have different article numbers (A-0110, A-0111)."));
+    assert_eq!(cell.text, "?", "a value only when all agree");
+    assert_eq!(cell.flag.as_deref(), Some("Article numbers differ: A-0110 (-K03, -K04, -K06), A-0111 (-K05)."));
     let c = checks(&mut f.h, "article-conflict");
     assert_eq!(c.len(), 1);
     assert_eq!(c[0]["which"], "AB-1NO has two article numbers: A-0110 (3), A-0111 (1)");
@@ -668,8 +669,8 @@ fn an_item_value_that_does_not_parse_is_checked() {
 }
 
 /// Rating columns: off by default, `columns: ["rating.<word>"]` for one call, `bom.column.rating`
-/// for the project; a row shows its devices' most common value and flags two that differ, as the
-/// article number does; a word that is no rating field is refused.
+/// for the project; a row shows a value only when all its devices have it, else `?` flagged with
+/// who has which, as the article number does; a word that is no rating field is refused.
 #[test]
 fn rating_columns_follow_the_article_column() {
     let mut h = H::new(0x00d4_0410);
@@ -683,8 +684,12 @@ fn rating_columns_follow_the_article_column() {
     assert!(row(&rows, "M-7K5").get("rating.current").is_none(), "off by default");
     let head = h.head();
     let rows = bom(&mut h, json!({"columns": ["rating.current", "rating.power"]}));
-    assert_eq!((row(&rows, "M-7K5")["rating.current"].clone(), row(&rows, "M-7K5")["rating.power"].clone()), (json!("15.2 A"), json!("7.5 kW")));
+    assert_eq!((row(&rows, "M-7K5")["rating.current"].clone(), row(&rows, "M-7K5")["rating.power"].clone()), (json!("15.2 A"), Value::Null));
     assert_eq!(h.head(), head, "a call's columns write nothing");
+    // A device without the value disagrees too; the flag names who has which.
+    let t = h.cfg(|p| p.reports().bom_table_with(Group::Location, BomView { article: false, ratings: vec!["power"], nested: false }, false));
+    let cell = t.rows.iter().find(|c| c.iter().any(|x| x.text == "M-7K5")).and_then(|c| c.last()).unwrap().clone();
+    assert_eq!((cell.text.as_str(), cell.flag.as_deref()), ("?", Some("Rated power differs: 7.5 kW (-M01), none (-M02).")));
     // Two values: flagged.
     h.run("setprop", json!({"device": ms[1].hex(), "key": "rating.current", "value": "16 A"})).unwrap();
     let r = row(&bom(&mut h, json!({"columns": ["rating.current"]})), "M-7K5").clone();

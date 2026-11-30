@@ -14,7 +14,7 @@
 //! - [`Sensor::is_unrated`] says when the supply is empty; [`fmt::Display`] writes the set fields
 //!   (`24 V DC`), which is what the drawing and every command's answer show.
 //!
-//! This module excludes reading a typed rating text (`ecad-electrical`'s rating reader) and the
+//! This module excludes reading a typed rating text ([`super::reading`]) and the
 //! check that a sensor's output suits its PLC channel.
 #![deny(clippy::wildcard_enum_match_arm)]
 
@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::DeviceType;
 use crate::objects::devices::RatingField;
+use crate::objects::devices::fields::{FieldError, FieldValue, put_after};
 
 use crate::geometry::units::{Amps, MilliAmps, RatedVoltage};
 use crate::naming::words::Word;
@@ -178,7 +179,31 @@ impl fmt::Display for Sensor {
 
 /// A sensor's rating fields: its supply from the nameplate, the rest from its datasheet.
 pub(super) static FIELDS: &[RatingField] = &[
-    rating_field!("supply", "Supply voltage", Plate, RatedVoltage, DeviceType::Sensor(s) => s.supply),
+    // Only a powered sensor has a supply: on a contact or a thermocouple the field is not there.
+    RatingField {
+        word: "supply",
+        label: "Supply voltage",
+        source: crate::objects::devices::FieldSource::Plate,
+        ty: <RatedVoltage as FieldValue>::TYPE,
+        marker: crate::objects::devices::Marker::Allowed(super::marks::SUPPLY),
+        get: |t| if let DeviceType::Sensor(s) = t { s.supply.map(RatedVoltage::show) } else { None },
+        set: |t, v| match t {
+            DeviceType::Sensor(s) if s.output.is_powered() => put_after(super::marks::SUPPLY, &mut s.supply, v),
+            DeviceType::Sensor(_)
+            | DeviceType::PowerSupply(_)
+            | DeviceType::Protection(_)
+            | DeviceType::Switching(_)
+            | DeviceType::Motor(_)
+            | DeviceType::Load(_)
+            | DeviceType::Indicator(_)
+            | DeviceType::TerminalStrip(_)
+            | DeviceType::Connector(_)
+            | DeviceType::PlcRack(_)
+            | DeviceType::PlcModule(_)
+            | DeviceType::General => Err(FieldError::NotHere),
+        },
+        reads: |v| put_after::<RatedVoltage>(super::marks::SUPPLY, &mut None, Some(v)).is_ok(),
+    },
     rating_field!("output_current", "Output current", Datasheet, Amps, DeviceType::Sensor(s) => s.output_current),
     rating_field!("no_load_current", "No-load current", Datasheet, MilliAmps, DeviceType::Sensor(s) => s.no_load_current),
     rating_field!("ip_rating", "IP rating", Datasheet, IpCode, DeviceType::Sensor(s) => s.ip_rating),
