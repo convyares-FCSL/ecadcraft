@@ -56,6 +56,7 @@ impl Project {
             default_layer: layer,
             me: Weak::new(),
             conflicts: Vec::new(),
+            last_refusal: None,
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
@@ -149,6 +150,7 @@ impl Project {
             default_layer,
             me: Weak::new(),
             conflicts: Vec::new(),
+            last_refusal: None,
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
@@ -294,6 +296,7 @@ impl Project {
             default_layer,
             me: Weak::new(),
             conflicts: Vec::new(),
+            last_refusal: None,
             merge_cache: None,
             derived,
             storage: super::parts::Storage {

@@ -119,8 +119,8 @@ fn every_op_ledger() -> Ledger {
         connection_points: Default::default(),
     };
     // The wire the route below runs, and a second wire, with no route, on two points of its own
-    // (design 072 §4.2–§4.4: routes are drawn, wires are not; the rewrite keeps a route-less wire
-    // whose net no route edit touches).
+    // (routes are drawn, wires are not; the rewrite keeps a route-less wire whose net no route
+    // edit touches).
     let wire: ecad_model::WireId = ids.fresh();
     let wire_v = Wire::new(ids.fresh(), ids.fresh(), term, terminal_block2);
     let wire2: ecad_model::WireId = ids.fresh();
@@ -172,7 +172,7 @@ fn every_op_ledger() -> Ledger {
     ledger
         .commit(Author::User, "bookmark", vec![Op::NameVersion { name: ecad_model::PointName::version("v").unwrap(), at: 1, description: None }])
         .unwrap();
-    // Lane 072 B step 5 (A15): two devices and a link between them.
+    // Two devices and a link between them.
     let pair: [ecad_model::DeviceId; 2] = [ids.fresh(), ids.fresh()];
     let link = ids.fresh();
     let aid: ecad_model::AidId = ids.fresh();
@@ -204,7 +204,7 @@ fn every_op_ledger() -> Ledger {
     let ops = vec![
         Op::AddPage { id: ids.fresh(), page: Page::titled("2").unwrap(), index: 1 },
         Op::RemovePage { id: page, page: page_v.clone(), index: 0 },
-        // Lane 072 E (A15): a page changed in place.
+        // A page changed in place.
         Op::ModifyPage {
             id: page,
             before: page_v.clone(),
@@ -272,7 +272,7 @@ fn every_op_ledger() -> Ledger {
             after: Some(StyleRecord::new("Thin", ecad_model::objects::styles::StyleBody::empty(ecad_model::StyleCatalogue::Wire))),
         },
         Op::SetStandard { before: None, after: Some(header) },
-        // Lane 072 E (A15): the project's lists changed.
+        // The project's lists changed.
         Op::ModifyProject {
             before: ecad_model::Project::default(),
             after: ecad_model::Project {
@@ -280,10 +280,10 @@ fn every_op_ledger() -> Ledger {
                 ..ecad_model::Project::default()
             },
         },
-        // Lane 072 B step 5 (A15): a link made and one removed.
+        // A link made and one removed.
         Op::AddDeviceLink { id: ids.fresh(), link: ecad_model::DeviceLink { kind: ecad_model::LinkKind::AuxiliaryBlock, ..link_v } },
         Op::RemoveDeviceLink { id: link, link: link_v },
-        // Lane 072 F (A15): a drawing aid made, changed and removed.
+        // A drawing aid made, changed and removed.
         Op::CreateAid { id: ids.fresh(), aid: ecad_model::Aid::Continuation { name: None, caption: None } },
         Op::ModifyAid {
             id: aid,
@@ -294,7 +294,7 @@ fn every_op_ledger() -> Ledger {
             }),
         },
         Op::DeleteAid { id: aid, aid: ecad_model::Aid::Box(ecad_model::LocationBox::default()) },
-        // Lane 072 F2a (A15): a loose part made, changed and removed.
+        // A loose part made, changed and removed.
         Op::CreateLoosePart { id: ids.fresh(), part: rail(1) },
         Op::ModifyLoosePart { id: loose, before: rail(2), after: rail(3) },
         Op::DeleteLoosePart { id: loose, part: rail(2) },
@@ -350,7 +350,7 @@ fn every_op_kind_renders_raw_and_readable() {
     }
     let readable_ops: BTreeSet<&str> = readable_ops.iter().map(String::as_str).collect();
     assert_eq!(readable_ops, all, "every op kind renders in Readable");
-    // 0.2.3 structure move: the op names follow the code (no "Terminal" op is left).
+    // The op names follow the code (no "Terminal" op is left).
     assert!(readable_ops.contains("AddConnectionPoint") && readable_ops.contains("RemoveConnectionPoint"), "{readable_ops:?}");
     assert!(!readable_ops.iter().any(|o| o.contains("Terminal")), "{readable_ops:?}");
 

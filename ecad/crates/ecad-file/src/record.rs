@@ -22,7 +22,7 @@ use crate::records;
 /// - 1: the first format.
 /// - 2: typed revisions, point names.
 /// - 3: a strip level's own label is the property `block_label.<p>.<n>` (was `term_label.`).
-/// - 4: device data (D4): a potential's supply, a motor's rated voltage and the new rating fields.
+/// - 4: device data: a potential's supply, a motor's rated voltage and the new rating fields.
 /// - 5: a version row has no `tag_rule`: a snapshot's `model:meta` tag marks are always counted as this build
 ///   counts them. Free text is bounded and strict: a folder, layer, linetype or definition name, a
 ///   connection point's label, a potential's name and a transaction's label are trimmed, non-empty

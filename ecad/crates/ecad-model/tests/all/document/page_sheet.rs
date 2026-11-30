@@ -43,7 +43,7 @@ fn a_page_takes_its_types_sheet_between_its_own_and_the_projects() {
     assert_eq!(sheet_of(doc, pages[1]).text(), "A1", "its own sheet wins");
     assert_eq!(sheet_of(doc, pages[2]), a3, "a cover is a Cover sheet page");
     assert_eq!(sheet_of(doc, pages[3]), a3, "a network page is not a schematic one");
-    // `project` falls through; anything unreadable does not read (design 072 §8).
+    // `project` falls through; anything unreadable does not read.
     for bad in ["A0 999x999", "x"] {
         assert!(serde_json::from_value::<ecad_model::objects::styles::PageType>(serde_json::json!({ "sheet": bad })).is_err(), "{bad}");
     }
@@ -92,7 +92,7 @@ fn b(w: &str) -> StyleRef {
     StyleRef::Builtin(w.into())
 }
 
-/// `page` with the field the old page key `key` named set to `value` (design 072 §5.1).
+/// `page` with the field the old page key `key` named set to `value`.
 fn with(mut page: Page, key: &str, value: &str) -> Page {
     match key {
         "sheet" => page.sheet = SheetSpec::parse(value).ok(),
@@ -128,7 +128,7 @@ fn sheets(l: &Ledger, pages: &[PageId]) -> Vec<String> {
     pages.iter().map(|p| sheet_of(l.document(), *p).text()).collect()
 }
 
-/// FP3: with no record, every page resolves as before (own sheet, else settings, else A3).
+/// With no record, every page resolves as before (own sheet, else settings, else A3).
 #[test]
 fn a_page_with_no_type_record_takes_its_own_sheet_else_a3() {
     let (l, p) = fixture();
@@ -137,7 +137,7 @@ fn a_page_with_no_type_record_takes_its_own_sheet_else_a3() {
     assert!(s[6].starts_with("A1"));
 }
 
-/// FP3: the derived type table: a Front record's sheet reaches cover, revisions and contents; a
+/// The derived type table: a Front record's sheet reaches cover, revisions and contents; a
 /// Report record's reaches BOM and terminals; a Schematic record's reaches the plain page; the
 /// page's own sheet wins over all.
 #[test]
@@ -163,7 +163,7 @@ fn a_type_record_reaches_its_derived_types_and_the_own_sheet_wins() {
     assert!(sheet_of(l.document(), p[0]).text().starts_with("A3"));
 }
 
-/// FP3: `page.type` on the page wins over the derived type; an own type's record is read; a
+/// `page.type` on the page wins over the derived type; an own type's record is read; a
 /// `page.type` naming no type falls back to the derived type.
 #[test]
 fn a_pages_type_property_names_an_own_or_built_in_type() {
@@ -191,7 +191,7 @@ fn a_pages_type_property_names_an_own_or_built_in_type() {
     assert!(sheet_of(l.document(), p[0]).text().starts_with("A2"), "a built-in named by page.type");
 }
 
-/// FP3: the project record over the standard record; a malformed or out-of-limits stored sheet
+/// The project record over the standard record; a malformed or out-of-limits stored sheet
 /// (`A0 999x999`, `A9`, 10 000 characters, `project`) is skipped as if absent; then settings.sheet().
 #[test]
 fn the_project_record_wins_over_the_standard_and_a_malformed_sheet_falls_through() {
@@ -214,19 +214,19 @@ fn the_project_record_wins_over_the_standard_and_a_malformed_sheet_falls_through
     assert!(sheet_of(l.document(), p[0]).text().starts_with("A1"), "the standard's record");
     l.commit(Author::User, "proj", vec![set_type(StyleLayer::Project, b("schematic"), None, Some(rec(&[("sheet", "A2")])))]).unwrap();
     assert!(sheet_of(l.document(), p[0]).text().starts_with("A2"), "the project's record over the standard's");
-    // Design 072 §8: a sheet past the limits, or not a sheet, does not read (the file opens
+    // A sheet past the limits, or not a sheet, does not read (the file opens
     // read-only), so it can never reach a page.
     let long = "x".repeat(10_000);
     for bad in ["A0 999x999", "A9", long.as_str(), "", "1e308x1e308"] {
         let v = serde_json::json!({ "sheet": bad });
         assert!(serde_json::from_value::<ecad_model::objects::styles::PageType>(v).is_err(), "{bad:.20}");
     }
-    // A valid sheet in the record, never above the limits of 019.
+    // A valid sheet in the record, never above the sheet limits.
     let s = sheet_of(l.document(), p[0]);
     assert!(s.check().is_ok() && SheetSpec::parse(&s.text()).is_ok());
 }
 
-/// FP3: undo, redo and replay give the same sheets; a record's inverse restores the old sheet.
+/// Undo, redo and replay give the same sheets; a record's inverse restores the old sheet.
 #[test]
 fn undo_redo_and_replay_give_the_same_sheets() {
     let (mut l, p) = fixture();

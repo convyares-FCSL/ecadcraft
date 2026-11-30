@@ -1035,7 +1035,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("symbolnew", "the builder's Save"),
     ("symboledit", "the builder's Save"),
     ("symbolimpact", "the builder's review drawer"),
-    ("makesymbol", "the builder's Save (048c's Make symbol)"),
+    ("makesymbol", "the builder's Save (Make symbol)"),
     // No wheel slot.
     ("contcaption", "the command line and the inspector's Caption row"),
     // The Rating section of Project ▸ Wires and Cables, and

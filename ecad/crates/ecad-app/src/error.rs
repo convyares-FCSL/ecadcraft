@@ -46,6 +46,22 @@ impl AppError {
     pub fn refused(why: impl Into<Cow<'static, str>>) -> Self {
         AppError::Cmd(CmdError::refused(why))
     }
+
+    /// The command's own refusal, when it is one (directly or through the engine), to act on its kind.
+    pub fn cmd(&self) -> Option<&CmdError> {
+        match self {
+            AppError::Cmd(e) | AppError::Project(ProjectError::Cmd(e)) => Some(e),
+            _ => None,
+        }
+    }
+
+    /// The taken tag this refuses, when it is one.
+    pub fn tag_taken(&self) -> Option<&ecad_electrical::TagTaken> {
+        match self.cmd() {
+            Some(CmdError::TagTaken(t)) => Some(t),
+            _ => None,
+        }
+    }
 }
 
 impl From<ProjectFileError> for AppError {

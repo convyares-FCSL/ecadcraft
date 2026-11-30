@@ -48,7 +48,7 @@ fn aids_and_their_ops_are_shown_raw_and_readable() {
     assert!(summary.get("ok").is_some(), "{summary}");
 }
 
-/// Lane F F1b: a connection point says what owns it, a device or a drawing aid, in both views.
+/// A connection point says what owns it, a device or a drawing aid, in both views.
 #[test]
 fn a_points_owner_is_shown_raw_and_readable() {
     use ecad_model::{ConnectionPoint, ConnectionPointId, Device, DeviceId};
@@ -95,7 +95,7 @@ fn a_points_owner_is_shown_raw_and_readable() {
     assert!(summary.get("ok").is_some(), "{summary}");
 }
 
-/// F1b part 2: a continuation is drawn as an aid's symbol (`Subject::Aid`) and renamed with
+/// A continuation is drawn as an aid's symbol (`Subject::Aid`) and renamed with
 /// `ModifyAid`; both read in the Raw and Readable views.
 #[test]
 fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
@@ -158,7 +158,7 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
     }
 }
 
-/// F1c: a location box is drawn as an aid's outline (`Subject::Aid`, role `box`) and edited with
+/// A location box is drawn as an aid's outline (`Subject::Aid`, role `box`) and edited with
 /// `ModifyAid`; both read in the Raw and Readable views.
 #[test]
 fn a_location_box_aid_and_its_edit_are_shown_raw_and_readable() {
@@ -192,7 +192,7 @@ fn a_location_box_aid_and_its_edit_are_shown_raw_and_readable() {
         ],
     )
     .unwrap();
-    // F1c-2: a box keeps its own location style.
+    // A box keeps its own location style.
     let own = ecad_model::StyleRef::Own(0x5e);
     let warmer = Aid::Box(LocationBox {
         location: Some(LocationId(0xc2)),
@@ -238,7 +238,7 @@ fn a_location_box_aid_and_its_edit_are_shown_raw_and_readable() {
     assert!(summary.get("ok").is_some(), "{summary}");
 }
 
-/// F2a: a loose part (design 072 §6.4) and its edit read in the Raw and Readable views, and the
+/// A loose part and its edit read in the Raw and Readable views, and the
 /// snapshot (with the part in its own `model:loose_part:` chunk) reads back.
 #[test]
 fn a_loose_part_and_its_edit_are_shown_raw_and_readable() {
@@ -293,8 +293,8 @@ fn a_loose_part_and_its_edit_are_shown_raw_and_readable() {
     assert!(summary.get("ok").is_some(), "{summary}");
 }
 
-/// F2b: a file holding a BOM item in its old device form (`kind: bom_item`) is not read by the
-/// program (design 072 §6.4), but the inspector still shows it: the Raw view is the stored bytes
+/// A file holding a BOM item in its old device form (`kind: bom_item`) is not read by the
+/// program, but the inspector still shows it: the Raw view is the stored bytes
 /// and the Readable view names the old kind.
 #[test]
 fn an_old_bom_item_device_is_still_shown_raw_and_readable() {

@@ -143,7 +143,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-store` | Core | The only crate that touches the disk: the redb handle, the writer lock, atomic replacement, the small file and folder steps the engine needs, clock and randomness |
 | `ecad-file` | Core | The `.ecad` format: records, canonical JSON, the history chain, snapshots, branches, Verify, Save and Save As |
 | `ecad-electrical` | Core | The electrical rules, one folder per feature, and the generic command declarations |
-| `ecad-drawing-style` | Core | The look of a page: built-in title blocks and frames, text styles, fonts, text fitting, `REGISTRY` |
+| `ecad-drawing-style` | Core | The look of a page: built-in title blocks and frames, text styles, fonts and text widths (`FontLook`), `REGISTRY` |
 | `ecad-engine` | Engine | The session over CADCraft: drawing, interaction, the generic command runner, session commands, undo, save, export |
 | `ecad-widgets` | UI kit | Generic controls and screen tokens (the `tokens` module); no ECAD knowledge |
 | `ecad-app` | App | Screens, panels, lists, editors and UI state; turns user actions into commands and shows their results |

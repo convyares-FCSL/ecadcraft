@@ -202,6 +202,44 @@ fn renaming_the_tag_updates_every_symbol_in_one_undoable_transaction() {
     f.h.check();
 }
 
+/// A taken tag comes back from the typed call as its kind, with what is taken, by what, and the
+/// next free tag: a caller acts on the variant, never on the words.
+#[test]
+fn a_taken_tag_is_a_typed_refusal_with_its_ways_forward() {
+    use ecad_electrical::CmdError;
+    use ecad_electrical::properties::commands::{Setprop, SetpropParams};
+    let mut f = k1();
+    f.h.activate(f.p1);
+    let k2: DeviceId = id(&place(&mut f.h, "coil", [60.0, 0.0]), "device");
+    let head = f.h.head();
+    let e = ecad_engine::commands::call::<Setprop>(&mut f.h.s, SetpropParams::device(k2, "tag", Some("-K01".into()))).unwrap_err();
+    let CmdError::TagTaken(t) = &e else { panic!("not a taken tag: {e:?}") };
+    assert_eq!((t.tag.as_str(), t.noun, t.holder_noun, t.next.as_deref()), ("-K01", "device", "device", Some("-K03")));
+    assert!(t.same_kind() && t.holder.starts_with("-K01 (Contactor / relay coil, page 1"), "{t:?}");
+    assert_eq!(e.to_string(), format!("{t}"), "the words are the variant's");
+    assert_eq!(f.h.head(), head, "nothing written");
+    assert_eq!(ecad_engine::commands::take_refusal(&mut f.h.s), None, "the call took it");
+}
+
+/// A refusal never outlives the next command: a refused command followed by one that succeeds
+/// (a generic command, then a session command) leaves nothing for a caller to read.
+#[test]
+fn a_refusal_is_cleared_by_the_next_command() {
+    use ecad_engine::commands::take_refusal;
+    let mut f = k1();
+    f.h.activate(f.p1);
+    let k2: DeviceId = id(&place(&mut f.h, "coil", [60.0, 0.0]), "device");
+    let refuse = |f: &mut K1| f.h.run("setprop", json!({"device": k2.hex(), "key": "tag", "value": "-K01"})).unwrap_err();
+    refuse(&mut f);
+    assert!(matches!(take_refusal(&mut f.h.s), Some(ecad_electrical::CmdError::TagTaken(_))), "kept as its type");
+    refuse(&mut f);
+    f.h.run("setprop", json!({"device": k2.hex(), "key": "description", "value": "Pump"})).unwrap();
+    assert_eq!(take_refusal(&mut f.h.s), None, "a generic command that succeeds clears it");
+    refuse(&mut f);
+    f.h.run("openpage", json!({"page": f.p1.hex()})).unwrap();
+    assert_eq!(take_refusal(&mut f.h.s), None, "a session command that succeeds clears it");
+}
+
 // ---------------------------------------------------------------- D (duplicates: never a dead end)
 
 #[test]

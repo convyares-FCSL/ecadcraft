@@ -117,7 +117,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 let used = i_n.map(|x| format!("; {} A ({a}) used", crate::devices::ratings::dataset::fmt_num(x))).unwrap_or_default();
                 row(CheckKind::RatingTwoDevices, format!("{who} is fed by {a} and {b}{used}"), None);
             }
-            // F6: the bound, said in words.
+            // The bound, said in words.
             Issue::NoDevice(true) => {
                 row(CheckKind::RatingNoDevice, format!("{who}: trace stopped after {} nets; set Protected by", trace::MAX_TRACE_NETS), show)
             }

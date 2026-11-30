@@ -57,7 +57,7 @@ const PINPAIR: &[&str] = &["pin pair", "mated pin", "plug and socket", "connecto
 const PIN_S: &[&str] = &["socket pin", "female pin", "connector pin", "connector"];
 const PIN_P: &[&str] = &["plug pin", "male pin", "connector pin", "connector"];
 
-/// A connector body (stage 3a): a head, every pin quiet (prefix `X`, `defaults::symbols`).
+/// A connector body: a head, every pin quiet (prefix `X`, `defaults::symbols`).
 const fn conn(key: StarterKey, name: &'static str, aliases: &'static [&'static str], id: DefinitionId) -> Starter {
     st(key, name, aliases, HEAD, id).of(Family::Connectors).quiet_at(Quiet::All)
 }
@@ -75,22 +75,22 @@ const fn cp(n: u128) -> DefinitionId {
     def_id(0x100 + n)
 }
 
-/// Sensors and actuators (stage 2): `0x200 + n`.
+/// Sensors and actuators: `0x200 + n`.
 const fn sa(n: u128) -> DefinitionId {
     def_id(0x200 + n)
 }
 
-/// Connectors (stage 3a): `0x300 + n`.
+/// Connectors: `0x300 + n`.
 const fn cn(n: u128) -> DefinitionId {
     def_id(0x300 + n)
 }
 
-/// PLC card bodies (stage 3b): `0x400 + n`.
+/// PLC card bodies: `0x400 + n`.
 const fn pc(n: u128) -> DefinitionId {
     def_id(0x400 + n)
 }
 
-/// A PLC card body (stage 3b): a head (prefix `A`, `defaults::symbols`).
+/// A PLC card body: a head (prefix `A`, `defaults::symbols`).
 const fn card(key: StarterKey, name: &'static str, aliases: &'static [&'static str], id: DefinitionId) -> Starter {
     st(key, name, aliases, HEAD, id).of(Family::Plc)
 }

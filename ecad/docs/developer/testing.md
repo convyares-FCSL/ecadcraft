@@ -136,8 +136,9 @@ test-changed` are enough; nextest is optional.
 --include-ignored`. The fault-injection tests run only with all features, never in normal builds.
 
 `cargo xtask doc` builds the API docs (`cargo doc --workspace --no-deps --document-private-items`) with every
-rustdoc warning an error, so a broken link fails it. Private items are included because most items are
-`pub(crate)`; a public doc may link to one. It is run by hand and is not part of `lint`, `ci` or CI.
+rustdoc warning an error, so a broken link or a doc naming an item that is gone fails it. Private items are
+included because most items are `pub(crate)`; a public doc may link to one. It is not part of `lint`, `ci` or CI: run it by hand before a change
+to docs or doc comments lands, and at the end gate, where it must report no warning.
 
 ## The load benchmark
 

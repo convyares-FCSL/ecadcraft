@@ -396,7 +396,7 @@ fn core_of(l: &Ledger, k: ecad_model::CableId) -> Vec<ecad_model::CorePosition> 
 
 #[test]
 fn a_core_on_a_loose_line_moves_onto_the_wire_when_the_second_end_lands() {
-    // Owner ruling, 2026-11-18: a loose line carries no wire; a core on it sits on the route with
+    // A loose line carries no wire; a core on it sits on the route with
     // its landed end; the command landing the second end moves it onto the wire, in the same
     // transaction, and one undo takes both back.
     use ecad_model::{Cable, CableId, Core, CorePosition, RouteEnd, RouteId};
@@ -597,7 +597,7 @@ fn page_with_bar(l: &mut Ledger, ids: &mut IdAllocator, n: u64) -> (ecad_model::
 
 #[test]
 fn a_point_accepting_more_than_two_fans_out_and_one_accepting_two_chains() {
-    // Design 072 §4.4 (F38, A17): Ts onto A–B near A join from A while A has room (a star at a
+    // Ts onto A–B near A join from A while A has room (a star at a
     // point accepting four); at a point accepting two the second T goes to the far end.
     use ecad_model::{Pt, RouteEnd, RouteId};
     for (n, want_far) in [(4u64, false), (2, true)] {
@@ -627,7 +627,7 @@ fn a_point_accepting_more_than_two_fans_out_and_one_accepting_two_chains() {
 
 #[test]
 fn a_cores_purpose_is_kept_apart_from_its_position() {
-    // Design 072 §4.5 (c1): moving a core from its line to the wire keeps its purpose and colours;
+    // Moving a core from its line to the wire keeps its purpose and colours;
     // erasing a line keeps a labelled or spare core unplaced and drops an unlabelled in-use one.
     use ecad_model::{Cable, CableId, Core, CoreLabel, CorePosition, Purpose, RouteEnd, RouteId};
     let mut ids = IdAllocator::seeded(46);

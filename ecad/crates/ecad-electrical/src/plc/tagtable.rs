@@ -3,7 +3,7 @@
 //!
 //! # Semantics
 //! - Every format reads into and writes from [`TagRow`]; import and export see only rows. A format
-//!   is one [`TagFormat`] and one line in [`FORMATS`] (0.5.0 adds the vendor formats that way).
+//!   is one [`TagFormat`] and one line in [`FORMATS`] (a vendor format is added that way).
 //! - Readers are bounded the same way by [`Caps`]: the file's size, the I/O tags kept, the name
 //!   and comment lengths. Only tags with an I/O address are kept ([`normalise`]); memory,
 //!   data-block and timer tags, rows with a bad address, too long a name and an address given twice

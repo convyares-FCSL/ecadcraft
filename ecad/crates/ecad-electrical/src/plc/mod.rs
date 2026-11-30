@@ -6,8 +6,8 @@
 //!   whose type is a module ([`ecad_model::objects::plc::PlcModule`]); a module's station, slot, channel
 //!   groups and channels are its fields. Every change is a `ModifyDevice` ([`edit`]).
 //! - The model is kept with the report models: built on first show (`Plc::build`) and built again
-//!   from scratch after every commit (3.9 ms on the large project, under the ~5 ms bar; no update
-//!   map since 0.2.3). What changed is found by comparing with the model before.
+//!   from scratch after every commit (3.9 ms on the large project, under the ~5 ms bar, so it keeps no
+//!   update map). What changed is found by comparing with the model before.
 //!
 //! Excludes: the PLC manager and the rack overview, any PLC-vendor knowledge.
 
@@ -552,9 +552,9 @@ pub(crate) fn channel_texts(
     out
 }
 
-/// The value rule of the registry's object-level `plc.*` entries written with `setprop` (design
+/// The value rule of the registry's object-level `plc.*` entries written with `setprop`,
 /// called where the symbol one is. A module's and station's own fields are the `setprop` rows of
-/// `crate::properties::commands::plc`. `None`: not a registry entry of this brief.
+/// `crate::properties::commands::plc`. `None`: not a PLC registry entry.
 pub(crate) fn setprop_rule(_doc: &Document, _c: DeviceId, key: &str, value: Option<&str>) -> Option<Result<Option<String>, CmdError>> {
     let entry = crate::defaults::find(key).filter(|e| ecad_model::naming::keys::in_area(e.key, ecad_model::naming::keys::Area::Plc))?;
     let v = value.map(str::trim).filter(|v| !v.is_empty());

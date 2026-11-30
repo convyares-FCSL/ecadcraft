@@ -25,12 +25,15 @@ generic runner, a session command's run), MCP and the agent bridge pass that JSO
 it back as the type with `call`:
 
 ```rust
-let net = ecad_engine::commands::call::<Net>(&mut session, NetParams { conductor: Some(w), ..NetParams::default() })?;
+let net = ecad_engine::commands::call::<Net>(&mut session, NetParams { wire: Some(w), ..NetParams::default() })?;
 // net: NetReply; a refusal is a CmdError
 ```
 
 The app has its own `App::call::<C>(params)`, which runs the command through the command path (its message
-echoed) and refreshes the app after. MCP's `describe_command` shows a command's params schema and its reply
+echoed) and refreshes the app after. The refusal keeps its kind across the session, which says it as text: the engine keeps
+the last `CmdError` on the project, and `commands::take_refusal` hands it back, so `call`, `App::call` and
+`App::run_line_refusal` answer the variant (`TagTaken`, `FolderExists`, `Provisional`, `NotFound`…). Code that
+acts on a refusal matches the variant, never its words. MCP's `describe_command` shows a command's params schema and its reply
 schema.
 
 Every command has this shape: there is no untyped form. `ecadinspect`'s reply, `InspectSnapshot`, wraps the

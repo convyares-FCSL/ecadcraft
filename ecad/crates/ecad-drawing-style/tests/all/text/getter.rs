@@ -21,7 +21,7 @@ const KINDS: &[(TextKind, f64, Weight)] = &[
     (TextKind::TableHeader, 2.5, Weight::Bold),
 ];
 
-/// A project with these values. Brief 050a: a kind's `text.<kind>.<field>` (height, weight, font)
+/// A project with these values. A kind's `text.<kind>.<field>` (height, weight, font)
 /// is a field of the kind's built-in text style, written as the project's record of it.
 fn doc_with(props: &[(&str, &str)]) -> Document {
     let mut doc = Document::default();
@@ -32,7 +32,7 @@ fn doc_with(props: &[(&str, &str)]) -> Document {
         match style {
             Some((kind, field)) => {
                 records.entry(kind.to_string()).or_insert_with(|| ecad_model::StyleRecord::empty(ecad_model::StyleCatalogue::Text));
-                // Design 072 §8: a value the field does not take cannot be stored; it stays absent.
+                // A value the field does not take cannot be stored; it stays absent.
                 if let Some(ecad_model::objects::styles::StyleBody::Text(t)) = records.get_mut(kind).map(|r| &mut r.body) {
                     let _ = ecad_drawing_style::catalogues::text::set(t, field, Some(v));
                 }
@@ -55,7 +55,7 @@ fn doc_with(props: &[(&str, &str)]) -> Document {
     doc
 }
 
-/// T2: every kind's §3.2 default on an empty project, with the style name its weight gives.
+/// Every kind's built-in default on an empty project, with the style name its weight gives.
 #[test]
 fn getter_returns_the_design_defaults_for_every_kind() {
     let d = doc_with(&[]);
@@ -69,7 +69,7 @@ fn getter_returns_the_design_defaults_for_every_kind() {
     assert_eq!(ecad_drawing_style::text::text_style(&d, TextKind::Free).style_name, "Standard");
 }
 
-/// T2: hostile stored heights and weights give the default; a value in range is used.
+/// Hostile stored heights and weights give the default; a value in range is used.
 #[test]
 fn getter_ignores_hostile_stored_values() {
     for bad in ["NaN", "abc", "0.1", "11", "1e308", "-1", "inf", "", " 3 x"] {

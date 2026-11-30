@@ -42,7 +42,7 @@ fn a_modify_cable_is_shown_raw_and_readable_and_the_shield_on_the_cable_row() {
     assert_eq!(cables["ok"]["rows"][0]["shield"], "overall+pairs", "{cables}");
 }
 
-/// Lane 072 D step d: a cable's `protected_by` (a device and its position) is in the Readable view
+/// A cable's `protected_by` (a device and its position) is in the Readable view
 /// of the `ModifyCable` that sets it, and on the cable row; one naming no device says so.
 #[test]
 fn a_protected_by_is_shown_readable_and_on_the_cable_row() {
@@ -73,7 +73,7 @@ fn a_protected_by_is_shown_readable_and_on_the_cable_row() {
     assert!(shown.contains("not in the project") && shown.ends_with(":3"), "{cables}");
 }
 
-/// Lane 072 D e4/e5: a cable's `cable_type` (a style reference) is in the Readable view of the
+/// A cable's `cable_type` (a style reference) is in the Readable view of the
 /// `ModifyCable` that sets it, the Raw view is the stored bytes, and the cable row shows it (a
 /// wire's `wire_type`: `views::wires`' ModifyWire test).
 #[test]

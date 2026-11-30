@@ -365,7 +365,7 @@ fn fills_pending_row(ops: &[Op], pending: u32) -> bool {
     })
 }
 
-/// Whether the project holds a change still in effect after its newest issued revision (design
+/// Whether the project holds a change still in effect after its newest issued revision:
 /// the undo stack is walked from the top; an issue ends it (not
 /// pending); any other edit or merge ends it (pending), except one that only fills in the
 /// pending row. With no issued revision there is no marker. A transaction the ledger cannot

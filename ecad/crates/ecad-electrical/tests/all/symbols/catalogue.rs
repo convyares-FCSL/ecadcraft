@@ -172,12 +172,11 @@ fn every_starter_is_valid_and_on_the_grid() {
         bare.origin = None;
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
-    // 18 symbols (brief 018), the continuation (brief 022), the PE terminal (028),
-    // brief 034's stage 1 (14), stage 2 (11), stage 3a (27) and stage 3b (8), brief 036's
-    // multi-level terminals (20), brief 044's connector pins (3), brief 045's modules (3) and
-    // channel cells (6).
+    // The 20 basic symbols (with the continuation and the PE terminal block), the families'
+    // 14 + 11 + 27 + 8, the multi-level terminal blocks (20), connector pins (3), PLC modules (3)
+    // and channel cells (6).
     assert_eq!(STARTERS.len(), 20 + 14 + 11 + 27 + 8 + 20 + 3 + 3 + 6);
-    // Brief 034's definition IDs sit in their family's block.
+    // A family's definition IDs sit in its block.
     for s in STARTERS.iter().filter(|s| s.family != Family::Basic) {
         let n = s.id.0 - DEF_BASE;
         let block = match s.family {
@@ -191,7 +190,7 @@ fn every_starter_is_valid_and_on_the_grid() {
     }
 }
 
-/// Design 034 §3–§6: each new symbol's box (width, height) and labels in definition order.
+/// Each new symbol's box (width, height) and labels in definition order.
 const NEW: &[(&str, f64, f64, &str)] = &[
     ("co", 5.0, 20.0, "11/12/14"),
     ("swco", 13.0, 20.0, "11/12/14"),
@@ -245,7 +244,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("rj45", 50.0, 10.0, "1/2/3/4/5/6/7/8/SH"),
     ("usba", 30.0, 10.0, "1/2/3/4/SH"),
     ("usbb", 30.0, 10.0, "1/2/3/4/SH"),
-    // Brief 051 (design 051 §2.2, §2.4, FP3): cells at the pack's pitch, bodies as power ends.
+    // Cells at the pack's pitch, bodies as power ends.
     ("plccpu", 20.0, 10.0, "L+/M"),
     ("plcps", 25.0, 50.0, "L/N/PE/L+/M"),
     ("plcdi", 20.0, 10.0, "L+/M"),
@@ -254,7 +253,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("plcao", 20.0, 10.0, "L+/M"),
     ("plcrtd", 20.0, 10.0, "L+/M"),
     ("plciol", 20.0, 10.0, "L+/M"),
-    // Brief 045 (design 045 §3.1).
+    // PLC modules.
     ("plcim", 20.0, 10.0, "L+/M"),
     ("plcpm", 20.0, 10.0, "L+/M"),
     ("plccm", 20.0, 10.0, "P1/P2"),
@@ -264,7 +263,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("chao", 20.0, 20.5, ".+/.-"),
     ("chrtd", 40.0, 19.0, ".I+/.S+/.S-/.I-"),
     ("chiol", 30.0, 19.0, ".L+/.C/Q/.L-"),
-    // Brief 044 (design 044 §3.2): the definition keys are the side keys.
+    // The definition keys are the side keys.
     ("pinpair", 3.0, 10.0, ".s/.p"),
     ("pins", 3.0, 5.0, ".s"),
     ("pinp", 1.0, 6.0, ".p"),
@@ -287,7 +286,7 @@ fn new_symbols_have_the_designed_box_and_labels() {
     assert_eq!(STARTERS.iter().filter(|s| s.family != Family::Basic).count(), NEW.len());
 }
 
-/// Overseer ruling 4: the 21 starters of briefs 018, 022 and 028 keep their content hashes
+/// The 21 basic starters keep their content hashes
 /// (a changed hash would make every old project's embedded copy a different symbol).
 #[test]
 fn the_basic_starters_keep_their_content_hashes() {
@@ -313,7 +312,7 @@ fn the_basic_starters_keep_their_content_hashes() {
         ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
         ("continuation", "934a7f03dce20dd5bbc8697f0440c92b2b7e0e2da486b70df0327408407b25f4"),
     ];
-    // Brief 036's starters are new; the hashes pinned here are the earlier basic ones.
+    // The hashes pinned here are the basic starters'.
     let basic: Vec<_> = STARTERS
         .iter()
         .filter(|s| s.family == Family::Basic && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key))
@@ -341,7 +340,7 @@ fn changeover_labels_follow_the_sequence_digit() {
     assert_eq!(changeover_labels(&set(&["A1", "A2"]), "-K01").unwrap(), ["11", "12", "14"]);
     assert_eq!(changeover_labels(&set(&["A1", "11", "12", "14", "23", "24"]), "-K01").unwrap(), ["31", "32", "34"]);
     assert_eq!(changeover_labels(&set(&["91", "92"]), "-K01").unwrap_err().to_string(), "-K01 already has 9 contacts.");
-    // Interplay with 018's NO/NC digits, both ways: a change-over after NO and NC takes the
+    // Interplay with the NO/NC digits, both ways: a change-over after NO and NC takes the
     // next digit, and its `s1`/`s2`/`s4` count as that digit for later contacts.
     assert_eq!(changeover_labels(&set(&["13", "14", "21", "22"]), "-K01").unwrap(), ["31", "32", "34"]);
     assert_eq!(changeover_labels(&set(&["11", "12", "14", "23", "24"]), "-K01").unwrap(), ["31", "32", "34"]);

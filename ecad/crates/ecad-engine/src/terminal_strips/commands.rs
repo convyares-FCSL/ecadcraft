@@ -1,7 +1,7 @@
-//! The commands: a terminal placed on a wire splits it
-//! (through `place`), `connection_points` (Place Terminals: one per wire a fence line crosses), `bridge`
-//! (Draw Bridge). The reads `stripplan` and `cablecores` are generic
-//! ([`ecad_electrical::terminal_strips::commands::reads`]).
+//! The commands: a terminal block placed on a wire splits it (through `place`), and `bridge` (Draw
+//! Bridge). Place Terminals (`terminalblocks`, one terminal block on each wire a fence line crosses)
+//! and the reads `stripplan` and `cablecores` are generic commands
+//! ([`ecad_electrical::terminal_strips::commands`]).
 //!
 //! Every write is one transaction, committed through [`crate::Project::apply_edit`]; the reads record
 //! nothing.

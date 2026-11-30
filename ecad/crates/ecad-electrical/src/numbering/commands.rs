@@ -605,10 +605,7 @@ pub fn way_before_issue(doc: &Document, way: Option<&str>) -> Result<Option<Opti
         return Ok(Some(None));
     }
     match way.as_deref() {
-        None => Err(CmdError::refused(format!(
-            "{}. Give provisional: \"finalise\" (number them first, in one transaction before the issue) or \"issue\" (issue as they are).",
-            items.words()
-        ))),
+        None => Err(CmdError::Provisional(items.words())),
         Some("issue") => Ok(Some(Some(if items.tags.is_empty() {
             format!("({} issued)", plural(items.nets, "provisional wire number", "provisional wire numbers"))
         } else {

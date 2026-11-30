@@ -11,7 +11,7 @@
 //!   items (the user turns one into a field with Make field), and curves and solids one drawing
 //!   item (a logo) over their extents. The drawing's extents must fit the frame's block area.
 //!
-//! Only DXF in 0.2.2: raster logos need CADCraft to write images to PDF.
+//! Only DXF: a raster logo would need CADCraft to write images to PDF.
 
 use crate::ProjectError;
 use cadcraft_engine::Session;

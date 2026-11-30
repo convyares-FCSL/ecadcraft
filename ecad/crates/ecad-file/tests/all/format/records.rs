@@ -113,7 +113,7 @@ fn embedded_definitions_follow_the_owner_requirements() {
     assert_eq!(opened.ledger.document().definitions()[&f.d2], doc.definitions()[&f.d2]);
 }
 
-/// Brief 018 (owner decision 2026-11-08): the tag settings are left out of a record while they
+/// The tag settings are left out of a record while they
 /// hold their defaults, so files that never set them are unchanged; set, they round-trip.
 #[test]
 fn tag_settings_are_written_only_when_set_and_round_trip() {
@@ -138,7 +138,7 @@ fn tag_settings_are_written_only_when_set_and_round_trip() {
     assert_eq!(opened.ledger.full_log().unwrap(), f.ledger.full_log().unwrap());
 }
 
-/// Brief 022 (FP1, FP5): the wiring settings and a definition's bridges are left out while they
+/// The wiring settings and a definition's bridges are left out while they
 /// hold their defaults, so files and content hashes are unchanged; set, they round-trip.
 #[test]
 fn wiring_settings_and_bridges_are_written_only_when_set_and_round_trip() {
@@ -153,7 +153,7 @@ fn wiring_settings_and_bridges_are_written_only_when_set_and_round_trip() {
     after.wiring.digits = Some(3);
     after.wiring.colour_style = Some(ecad_model::geometry::colour::ColourWords::Code3);
     after.wiring.label_height = Some(2.5);
-    // Brief 032 (FP-W1): the label rule and the shortest labelled wire.
+    // The label rule and the shortest labelled wire.
     after.wiring.label_rule = Some(ecad_model::connectivity::wiring::LabelRule::Each);
     after.wiring.label_min_length = Some(10.0);
     after.wiring.potentials.retain(|p| p.name != "PE");
@@ -170,7 +170,7 @@ fn wiring_settings_and_bridges_are_written_only_when_set_and_round_trip() {
         bridges: vec![],
         ..ecad_model::Definition::new("d".parse().unwrap())
     };
-    // Brief 044 (FP2, invariant I7): a bridge names keys the definition has terminals for.
+    // A bridge names keys the definition has terminals for.
     let points = ["1", "2"]
         .iter()
         .map(|k| ecad_model::ConnectionPointDef {
@@ -195,7 +195,7 @@ fn wiring_settings_and_bridges_are_written_only_when_set_and_round_trip() {
     assert_eq!(opened.ledger.full_log().unwrap(), f.ledger.full_log().unwrap());
 }
 
-/// Brief 019 (FP1–FP3): page and project properties, folders and sheet settings are written and
+/// Page and project properties, folders and sheet settings are written and
 /// read back exactly; a page without properties and default settings are written as before.
 #[test]
 fn sheet_records_round_trip_and_defaults_are_left_out() {
@@ -240,17 +240,17 @@ fn sheet_records_round_trip_and_defaults_are_left_out() {
     assert_eq!(opened.ledger.document().folders()[&folder], renamed);
 }
 
-/// Brief 032 (FP-W1): wiring settings written before the label rule existed read with its
+/// Wiring settings written before the label rule existed read with its
 /// defaults.
 #[test]
 fn wiring_settings_without_the_label_rule_read_with_its_defaults() {
-    // Not chosen, the fields are left out (brief 066, F2); such a record reads back not chosen.
+    // Not chosen, the fields are left out; such a record reads back not chosen.
     let v = serde_json::to_value(ecad_file::records::WiringSettings::from(&ecad_model::connectivity::wiring::WiringSettings::default())).unwrap();
     let o = v.as_object().unwrap();
     assert!(!o.contains_key("label_rule") && !o.contains_key("label_min_length"), "{v}");
     let read: ecad_file::records::WiringSettings = serde_json::from_value(v).unwrap();
     let w = ecad_model::connectivity::wiring::WiringSettings::from(read);
-    // Brief 066 (F2): absent is "not chosen", which follows the built-in.
+    // Absent is "not chosen", which follows the built-in.
     assert_eq!((w.label_rule, w.label_min_length, w.label_height), (None, None, None));
 }
 

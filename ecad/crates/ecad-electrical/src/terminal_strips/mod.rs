@@ -2,17 +2,17 @@
 //! cable's core count is `crate::cables::cores`.
 //!
 //! # Semantics
-//! - A **strip** is a device whose definition is a terminal starter (`connection_point`, `terminal_block_pe`);
-//!   each terminal is one symbol with one connection point. A terminal is PE when its connection
-//!   point is a protective earth point (stored on the point, set from `terminal_block_pe` when it
-//!   is placed); anything else is feed-through.
-//! - The strip's **offer** is its `connection_points` property, `12` or `12+2PE`: feed-through positions,
-//!   then PE positions (`12+2PE` is 14 positions; a
-//!   BOM of 12 feed-through and 2 PE). Positions with no drawn terminal are **spare**.
-//! - A conductor whose two ends are on two terminals of one strip is a **bridge**. Every other
-//!   conductor on a terminal is **inside** or **outside** by this rule: a cable core is outside;
+//! - A **terminal strip** is a device whose definition is a terminal block starter (`terminal_block`,
+//!   `terminal_block_pe`); each terminal block is one symbol with one connection point. A terminal
+//!   block is PE when its connection point is a protective earth point (stored on the point, set
+//!   from `terminal_block_pe` when it is placed); anything else is feed-through.
+//! - The strip's **offer** is its `terminal_blocks` property, `12` or `12+2PE`: feed-through
+//!   positions, then PE positions (`12+2PE` is 14 positions; a BOM of 12 feed-through and 2 PE).
+//!   Positions with no drawn terminal block are **spare**.
+//! - A conductor whose two ends are on two terminal blocks of one strip is a **bridge**. Every other
+//!   conductor on a terminal block is **inside** or **outside** by this rule: a cable core is outside;
 //!   else the far device's location against the strip's; else the route's direction at the
-//!   terminal (up or left is inside).
+//!   terminal block (up or left is inside).
 //! - Nothing here is refused because of a check; it is flagged.
 //! - A strip's rows are its **levels**, grouped by position in plan order
 //!   ([`crate::terminal_strips::terminal_blocks::positions`]); a position whose type has more levels than are drawn

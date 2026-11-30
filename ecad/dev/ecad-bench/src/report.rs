@@ -242,7 +242,7 @@ pub fn table(rows: &[Row], runs: usize, print: Option<&crate::release::MeasuredP
          page 1 made through the engine in a headless CADCraft session. switch: `openpage` \
          making another page the one active page, and back to page 1; preview: project, build and \
          rasterise a page at 480 x 320; panel: rebuild the Project panel's rows after one renamepage; \
-         each a median over up to 10 pages spread over the project. Targets (design 016): switch <= 5 ms \
+         each a median over up to 10 pages spread over the project. Targets: switch <= 5 ms \
          and preview <= 15 ms on large. devices: rebuild the Devices tab's list; goto: show a device symbol's page and select it; devupd: bring the list up to date after one device property edit. place, join and tag: a starter coil placed as a \
          new device, a NO contact added to it, and its tag renamed. nets: build the nets from scratch, \
          as on open (target <= 100 ms on large); netupd: one wire attached at both ends committed with the \

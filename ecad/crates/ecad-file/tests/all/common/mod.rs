@@ -194,7 +194,7 @@ pub(crate) fn fixture() -> Fixture {
     f.c2 = c2;
     f.c3 = c3;
     f.t = vec![t1[0], t1[1], t2[0], t2[1], t3[0], t3[1]];
-    // A route between the two points (design 072 F31): the rewrite keeps the wire made with it.
+    // A route between the two points: the rewrite keeps the wire made with it.
     let (w, net, conductor, route, item, rep): (WireId, NetId, ConductorId, RouteId, ItemId, RepresentationId) =
         (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
     let points = vec![Pt::new(90.0, 0.0), Pt::new(120.0, 0.0), Pt::new(150.0, 10.0)];

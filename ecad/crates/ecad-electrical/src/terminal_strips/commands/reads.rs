@@ -1,5 +1,5 @@
 //! The reads of the terminal strips: `stripplan` and `cablecores`. Both are generic ([`crate::commands::run`]),
-//! one definition each ([`Stripplan`], [`Cablecores`]): they read the report models, answer with the plan types
+//! one definition each ([`Stripplan`], [`crate::cables::commands::cores::Cablecores`]): they read the report models, answer with the plan types
 //! ([`super::plan`]) and record nothing.
 
 use ecad_model::{DeviceId, Noun};

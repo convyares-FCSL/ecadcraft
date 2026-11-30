@@ -1091,7 +1091,7 @@ pub fn default_number(doc: &Document, book: &Book, before: Option<PageId>, posit
     default_number_from(doc, book, before, position, reports, None)
 }
 
-/// [`default_number`], or for the first page of a folder with a start number (design
+/// [`default_number`], or for the first page of a folder with a start number,
 /// that start when it is free, else the next free after it. Leading zeros keep their
 /// width (`01` gives `01`, `02`), from the start or from the page before.
 pub(crate) fn default_number_from(

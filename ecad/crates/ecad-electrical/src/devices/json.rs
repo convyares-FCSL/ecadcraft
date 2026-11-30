@@ -309,7 +309,7 @@ pub(crate) fn rating_fields(t: &ecad_model::DeviceType) -> Vec<RatingFieldRow> {
 /// The device a starter symbol `key` names.
 ///
 /// # Errors
-/// T4: no such symbol.
+/// Refused when no starter has that key.
 pub fn starter(key: &str) -> Result<&'static Starter, CmdError> {
     symbols::catalogue::by_key(key).ok_or_else(|| CmdError::refused(format!("No symbol \"{}\". Type List to see them.", key.trim())))
 }
@@ -318,7 +318,7 @@ pub fn starter(key: &str) -> Result<&'static Starter, CmdError> {
 /// `function` with a leading `=`; empty clears it. Tags go through [`ecad_model::naming::tag::normalise`].
 ///
 /// # Errors
-/// T6: too long or a control character.
+/// Refused when the value is too long or holds a control character.
 pub(crate) fn property_value(doc: &Document, key: &str, value: Option<&str>) -> Result<Option<String>, CmdError> {
     let Some(v) = value.map(str::trim).filter(|v| !v.is_empty()) else { return Ok(None) };
     if key == TAG_KEY {

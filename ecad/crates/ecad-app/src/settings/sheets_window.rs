@@ -143,7 +143,7 @@ impl App {
         }
         for (target, key, value) in edits {
             let line = ecad_electrical::properties::edit_line(&target, &key, value.as_deref());
-            let r = self.run_line(&line);
+            let r = self.run_line_refusal(&line);
             // A clash box's choice (`tag#swap`) answers the Tag field's refusal.
             let key = key.split('#').next().unwrap_or_default().to_string();
             if let Ok(mut sh) = self.props.lock() {
@@ -191,9 +191,11 @@ impl App {
             match d.show(ctx) {
                 Some(crate::settings::sheets::Out::Run(line)) => {
                     let issuing = line.starts_with("issuerevision");
-                    let r = self.run_line(&line);
+                    let r = self.run_line_refusal(&line);
                     // Provisional items ask first.
-                    let provisional = issuing && r.as_deref().is_some_and(|e| e.contains("provisional: \"finalise\""));
+                    let provisional =
+                        issuing && r.as_ref().and_then(crate::AppError::cmd).is_some_and(|e| matches!(e, ecad_electrical::CmdError::Provisional(_)));
+                    let r = r.map(|e| e.to_string());
                     if provisional {
                         self.ask_issue_provisional(line);
                     } else {

@@ -1,8 +1,7 @@
-//! The **Project** panel: the project's pages in page order on
-//! the far left, one click to make a page the active page, and the page actions (new, rename,
-//! reorder, preview) through the existing page commands. Since the app's top banner was removed
-//! its header also holds the project's status, file actions and the
-//! folder note.
+//! The **Project** panel, on the far left, in four tabs: Pages (the project's pages in page order,
+//! in their folders; one click makes a page the active page, and the page and folder actions go
+//! through the page commands; only generated pages can be deleted), Devices, Checks and History.
+//! Its header also holds the project's status, file actions and the folder note.
 //!
 //! The panel only reads: it keeps a copy of the rows ([`ecad_engine::PageRow`]) and rebuilds it
 //! when the project's change count moves (one integer compared per frame; a rebuild reads
@@ -10,7 +9,7 @@
 //! rows whatever the page count. Everything it does is returned as [`Action`]s for the app to
 //! run through the command path.
 //!
-//! Excluded: deleting pages (no command exists), lists of cables, components or references.
+//! Excluded: lists of cables or references (their own panels).
 
 use cadcraft_ui_egui::i18n;
 use ecad_widgets::control::InPlace as InPlaceField;
@@ -107,7 +106,7 @@ pub enum Action {
     Move(PageId, usize),
     /// Open (or close, when it is shown) the preview of this page.
     Preview(PageId),
-    /// Header file actions, moved from the app's banner.
+    /// Header file actions.
     NewProject,
     OpenProject,
     Save,

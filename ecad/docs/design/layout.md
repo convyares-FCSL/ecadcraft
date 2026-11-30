@@ -46,7 +46,7 @@ is in [`../developer/commands.md`](../developer/commands.md).
 | ecad-store | Core | the only crate that touches disk: projects (redb), and the file steps the engine takes |
 | ecad-file | Core | the `.ecad` format: records, chunks, history, verify |
 | ecad-electrical | Core | the electrical rules, one folder per feature |
-| ecad-drawing-style | Core | the look of a page: built-in title blocks and frames, text styles, fonts, text fitting; last in Core |
+| ecad-drawing-style | Core | the look of a page: built-in title blocks and frames, text styles, fonts and text widths; last in Core |
 | ecad-engine | Engine | the adapter over CADCraft: session, drawing, interaction, the generic command runner, export |
 | ecad-widgets | UI kit | generic controls and screen tokens (tokens are a module), no ECAD knowledge |
 | ecad-app | App | the ECAD user interface: screens, panels, lists, editors, UI state; turns user actions into commands and shows results. **No rules, no disk, no OS, no parsing of domain values** |

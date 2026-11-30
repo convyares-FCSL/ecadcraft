@@ -94,8 +94,8 @@ fn tag_prefixes_name_built_in_symbols() {
 fn registry_and_key_list_are_disjoint() {
     for e in ecad_electrical::defaults::data::DATA.entries() {
         assert!(keys::spec(e.key).is_none(), "{} is both a registry entry and in keys::KEYS", e.key);
-        // A page's type is a page-level-only entry whose value is the page's field (design 072
-        // §5.1): `setdefault` writes it with `ModifyPage`, so a bag holding it is an error.
+        // A page's type is a page-level-only entry whose value is the page's field:
+        // `setdefault` writes it with `ModifyPage`, so a bag holding it is an error.
         let field = e.key == ecad_model::document::sheet::PAGE_TYPE_KEY;
         assert!(field || !keys::is_reserved(e.key), "{} is both a registry entry and reserved", e.key);
         let area = keys::area_of(e.key);

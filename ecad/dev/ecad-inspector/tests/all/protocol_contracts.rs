@@ -196,7 +196,7 @@ fn row_is_readable_or_raw_and_raw_is_the_stored_bytes() {
     assert_eq!(what(&ask(s, json!({"op": "rows", "table": "nope"}))), "bad-request");
 }
 
-/// S1 (#2): a cable's tag, fixed flag and description are record fields, seen in both views of the
+/// A cable's tag, fixed flag and description are record fields, seen in both views of the
 /// transaction that created it (the Readable text and the stored bytes), never in its bag.
 #[test]
 fn a_cables_tag_fields_show_in_the_readable_and_raw_views() {
@@ -274,7 +274,7 @@ fn envelope_errors_have_a_stable_what() {
     assert!(ask(None, json!({"op": "hello"}))["ok"]["source"].is_null());
 }
 
-// ------------------------------------------------------------------ mismatches (design 029 §6)
+// ------------------------------------------------------------------ mismatches
 
 /// Rewrite one `meta` row of the file at `path`.
 fn set_meta(path: &std::path::Path, name: &str, value: Value) {
@@ -524,8 +524,8 @@ fn serving_never_writes_the_file() {
 
 #[test]
 fn markup_in_values_is_sent_as_plain_text() {
-    // Design 029 §5.3: the protocol never sends HTML; the page escapes every value (the tester
-    // checks the page in a browser).
+    // The protocol never sends HTML; the page escapes every value (checked in a
+    // browser).
     let dir = TempDir::new("escape");
     let evil = "<img src=x onerror=alert(1)>";
     let f = FileSource::from_path(&rich(&dir, evil));

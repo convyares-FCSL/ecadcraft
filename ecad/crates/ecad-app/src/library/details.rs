@@ -4,6 +4,7 @@
 //! with a button for each; Save, Save as new, Cancel.
 
 use cadcraft_ui_egui::i18n;
+use ecad_electrical::symbols::commands::ProblemItem;
 use ecad_model::geometry::units::Degrees;
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::tokens::space;
@@ -161,7 +162,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     section(ui, i18n::t("Symbol"));
     field(ui, b, i18n::t("Name"), NAME, 0, i18n::t(draft::NEW_NAME), false);
     field(ui, b, i18n::t("Key (what Place and agents call it)"), KEY, 1, i18n::t("for example float1"), false);
-    if let Some(m) = info.missing.iter().find(|m| m.item == "key" && !b.draft.key.trim().is_empty()) {
+    if let Some(m) = info.missing.iter().find(|m| m.item == ProblemItem::Key && !b.draft.key.trim().is_empty()) {
         ui.label(RichText::new(&m.text).small().color(c32(s.error)));
     }
 
@@ -304,29 +305,29 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
 
     // Before it can be placed: the rules' Missing list as a checklist.
     section(ui, i18n::t("Before it can be placed"));
-    let has = |item: &str| info.missing.iter().any(|m| m.item == item);
+    let has = |item: ProblemItem| info.missing.iter().any(|m| m.item == item);
     let points = b.draft.shape.points.len();
     let mut go: Option<&'static str> = None;
     if need(
         ui,
-        !has("name") && !has("key"),
+        !has(ProblemItem::Name) && !has(ProblemItem::Key),
         i18n::t("A name and a key"),
-        if has("name") || has("key") { i18n::t("To do") } else { i18n::t("Done") },
+        if has(ProblemItem::Name) || has(ProblemItem::Key) { i18n::t("To do") } else { i18n::t("Done") },
         "name",
         Some(i18n::t("Name")),
     ) {
-        go = Some(if has("name") { "name" } else { "key" });
+        go = Some(if has(ProblemItem::Name) { "name" } else { "key" });
     }
     let pts = if points == 0 { i18n::t("To do").to_string() } else { i18n::format("Done, {points} so far", &[("points", points.to_string())]) };
-    if need(ui, !has("point"), i18n::t("At least one connection point"), &pts, "point", Some(i18n::t("Add a point"))) {
+    if need(ui, !has(ProblemItem::Point), i18n::t("At least one connection point"), &pts, "point", Some(i18n::t("Add a point"))) {
         go = Some("point");
     }
     if !b.draft.part
         && need(
             ui,
-            !has("prefix"),
+            !has(ProblemItem::Prefix),
             i18n::t("A tag prefix"),
-            if has("prefix") { i18n::t("To do") } else { i18n::t("Done") },
+            if has(ProblemItem::Prefix) { i18n::t("To do") } else { i18n::t("Done") },
             "prefix",
             Some(i18n::t("Add a prefix")),
         )
@@ -336,16 +337,16 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     if !b.draft.part
         && need(
             ui,
-            !has("slot"),
+            !has(ProblemItem::Slot),
             i18n::t("A tag slot, so the tag has a place"),
-            if has("slot") { i18n::t("To do") } else { i18n::t("Done") },
+            if has(ProblemItem::Slot) { i18n::t("To do") } else { i18n::t("Done") },
             "slot",
             Some(i18n::t("Add a tag slot")),
         )
     {
         go = Some("slot");
     }
-    for m in info.missing.iter().filter(|m| m.item == "other") {
+    for m in info.missing.iter().filter(|m| m.item == ProblemItem::Other) {
         ui.label(RichText::new(&m.text).small().color(c32(s.warning)))
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "library.details.missing.other"));
     }

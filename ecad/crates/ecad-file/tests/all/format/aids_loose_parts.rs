@@ -28,7 +28,7 @@ fn aids_come_back_from_the_snapshot_and_the_log() {
     }
 }
 
-/// F2a: loose parts come back the same from the snapshot and from the log.
+/// Loose parts come back the same from the snapshot and from the log.
 #[test]
 fn loose_parts_come_back_from_the_snapshot_and_the_log() {
     use ecad_model::objects::devices::PartText;

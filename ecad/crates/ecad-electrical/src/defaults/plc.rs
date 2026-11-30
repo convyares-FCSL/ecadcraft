@@ -188,7 +188,7 @@ macro_rules! prefixes {
             };
         )*
 
-        /// The prefix entry of this brief's starter `key`.
+        /// The prefix entry of PLC starter `key`.
         pub fn prefix_entry(key: crate::symbols::StarterKey) -> Option<&'static Entry> {
             match key {
                 $(crate::symbols::StarterKey::$var => Some(&$name),)*
@@ -196,7 +196,7 @@ macro_rules! prefixes {
             }
         }
 
-        /// The prefix entries of this brief's starters.
+        /// The prefix entries of the PLC starters.
         pub static PREFIXES: &[&Entry] = &[$(&$name),*];
     };
 }

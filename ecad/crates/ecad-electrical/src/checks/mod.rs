@@ -416,7 +416,7 @@ pub enum Fix {
     ShowDesignations,
     /// Open Reports on the BOM tab with Only ? on.
     ShowReports,
-    /// Offer the drawn count (`setprop terminals`, PE kept): Offer 14.
+    /// Offer the drawn count (`setprop terminal_blocks`, PE kept): Offer 14.
     OfferDrawn(DeviceId),
     /// Renumber the strip's terminal blocks (`renumber {kind: "terminal_blocks"}`).
     RenumberStrip(DeviceId),
@@ -441,9 +441,9 @@ pub enum Fix {
     /// **Renumber…** opens this page's number field.
     RenumberPage(PageId),
     /// **Move to next free** (the level drawn twice, to the next position of its type
-    /// with that level free; `terminalblocklabel {terminal, move_to: "next"}`).
+    /// with that level free; `terminalblocklabel {connection_point, move_to: "next"}`).
     MoveToNextFree(ConnectionPointId),
-    /// **Move to new position** (the other type's levels; `terminalblocklabel {terminal,
+    /// **Move to new position** (the other type's levels; `terminalblocklabel {connection_point,
     /// move_to: "new"}`).
     MoveToNewPosition(ConnectionPointId),
     /// Jumper bar `n` names missing levels: **Drop missing levels** or **Delete jumper bar**.
@@ -713,7 +713,7 @@ pub enum Key {
     TitleBlocks,
 }
 
-/// An area that keeps whole-project rows under one [`Key`] (R7): it emits them from its
+/// An area that keeps whole-project rows under one [`Key`]: it emits them from its
 /// own module, and `Checks` asks it on open and whenever a commit's [`Scope`] reaches it, so a new
 /// area of this kind is one implementation plus a line in [`PROJECT_SOURCES`].
 pub trait CheckSource: Sync {
@@ -962,7 +962,7 @@ impl Scope {
                 self.relocate = true;
                 self.devices.extend(doc.devices().iter().filter(|(_, d)| matches!(d.device_type, ecad_model::DeviceType::Motor(_))).map(|(c, _)| *c));
             }
-            // Page numbers, folders and the page order change where rows say they are (brief
+            // Page numbers, folders and the page order change where rows say they are,
             // not what they find: the rows are copied again.
             Effect::Page { before: None, .. }
             | Effect::Folder { .. }

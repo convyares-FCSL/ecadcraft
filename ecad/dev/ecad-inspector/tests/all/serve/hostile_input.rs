@@ -413,7 +413,7 @@ fn hostile_http_never_stops_the_server() {
 
 /// The escaping fixture (criterion 11): the payload in a page title, a device tag, a property, a
 /// wire number, a cable tag, a project property, a branch name and a version name. The protocol
-/// sends it back as plain JSON text; the page check is done in a browser (tester report). With
+/// sends it back as plain JSON text; the page check is done in a browser. With
 /// `ECAD_TESTER029_EXPORT=<folder>` the file is kept there as `escape.v2.ecad`.
 #[test]
 fn hostile_text_comes_back_as_plain_json_strings() {

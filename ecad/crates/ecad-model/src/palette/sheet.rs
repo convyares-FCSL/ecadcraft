@@ -32,7 +32,7 @@ pub enum Meaning {
     MissingData,
     /// Provisional tag or wire number, pending revision.
     Provisional,
-    /// ConnectionPoint link (jumper).
+    /// A jumper bar.
     JumperBar,
     /// Selection.
     Selection,

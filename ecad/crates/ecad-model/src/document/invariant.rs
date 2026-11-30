@@ -20,23 +20,23 @@
 //! | I4 | A primitive item's geometry is finite | item | touched items |
 //! | I5 | A symbol item's definition exists | item → definition | touched items; items placing a touched definition |
 //! | I6 | A symbol item's placement is valid | item | touched items |
-//! | I7 | A definition's geometry is finite, its terminal keys are unique, and each bridge key is one of them or a placement key (`.s`, `.p`, a level key); its text slots are finite, for known device texts, one per text; its defaults use the known keys; it is not derived from its own origin | definition | touched definitions |
-//! | I8 | A terminal's component exists | terminal → component | touched terminals; terminals of a touched component |
-//! | I9 | A component's definition exists | component → definition | touched components; components using a touched definition |
-//! | I10 | A representation's subject exists | representation → component, conductor or cable | touched representations; representations of a touched subject |
+//! | I7 | A definition's geometry is finite, its connection point keys are unique, and each bridge key is one of them or a placement key (`.s`, `.p`, a level key); its text slots are finite, for known device texts, one per text; its defaults use the known keys; it is not derived from its own origin | definition | touched definitions |
+//! | I8 | A connection point's device exists | connection point → device | touched connection points; connection points of a touched device |
+//! | I9 | A device's definition exists | device → definition | touched devices; devices using a touched definition |
+//! | I10 | A representation's subject exists | representation → device, conductor or cable | touched representations; representations of a touched subject |
 //! | I11 | A representation's page exists | representation → page | touched representations; representations on a touched page |
 //! | I12 | A representation's items exist and lie on its page | representation → items | touched representations; representations listing a touched item |
 //! | I13 | An item is listed once, by at most one representation | representation ↔ representation, through an item | touched representations (all listings of each of their items are counted); representations listing a touched item |
-//! | I14 | A symbol representation holds exactly one symbol instance and depicts a component; without connection points it shows that component's own definition (with them, any embedded definition) | representation → item, representation → component → definition | touched representations; representations listing a touched item; representations of a touched component |
+//! | I14 | A symbol representation holds exactly one symbol instance and depicts a device; without connection points it shows that device's own definition (with them, any embedded definition) | representation → item, representation → device → definition | touched representations; representations listing a touched item; representations of a touched device |
 //! | I15 | A drawn representation holds no symbol instance | representation → items | touched representations; representations listing a touched item |
-//! | I16 | Connection points belong to a component representation, name that component's terminals and are finite | representation → terminals → component | touched representations; representations placing a touched terminal; representations of a touched component |
-//! | I17 | Wire ends attach to existing terminals | conductor → terminal | touched conductors; conductors attached to a touched terminal |
+//! | I16 | Connection points belong to a device representation, name that device's connection points and are finite | representation → connection points → device | touched representations; representations placing a touched connection point; representations of a touched device |
+//! | I17 | Wire ends attach to existing connection points | conductor → connection point | touched conductors; conductors attached to a touched connection point |
 //! | I18 | Cable members exist and are listed once | cable → conductors | touched cables; cables listing a touched conductor |
 //! | I19 | The folder order lists each folder exactly once | folders, folder order | any folder added or removed (whole order, which is short) |
 //! | I20 | A folder's parent exists, the parents form no cycle and it nests at most 8 deep | folder → parent folders | touched folders, their sub-folders (all levels) and the sub-folders of a removed one |
 //! | I21 | A page's `folder` property names an existing folder | page → folder | touched pages and pages whose properties changed; pages in a touched folder |
 //! | I22 | The location and function lists hold each id and code once, codes with their sign | project | any change to the project's own data |
-//! | I23 | A route has 2 to 4096 finite points, lies on an existing page, and its ends land on existing connection points and on other routes of its page | route → page, terminals, routes | touched routes; routes on a touched page, landing on a touched terminal (a cable's or a cable reference's named points count as touched with it) or on a touched route |
+//! | I23 | A route has 2 to 4096 finite points, lies on an existing page, and its ends land on existing connection points and on other routes of its page | route → page, connection points, routes | touched routes; routes on a touched page, landing on a touched connection point (a cable's or a cable reference's named points count as touched with it) or on a touched route |
 //! | I25 | A drawing aid is well formed: a box's panel temperature is a number | aid | touched aids |
 //! | I26 | A loose part is well formed: a description, a quantity more than 0 and at most 9 999, whole for pieces | loose part | touched loose parts |
 //!
@@ -224,7 +224,7 @@ impl Document {
         for (id, r) in &self.representations {
             let id = *id;
             self.check_representation(id, r, |item| match owner.insert(item, id) {
-                Some(other) => bad(format!("item {item} belongs to representations {other} and {id} (DOC-05)")),
+                Some(other) => bad(format!("item {item} belongs to representations {other} and {id}")),
                 None => Ok(()),
             })?;
         }
@@ -409,11 +409,7 @@ impl Document {
             if let Some(r) = self.representations.get(id) {
                 let id = *id;
                 self.check_representation(id, r, |item| {
-                    if ix.item_listings(item) > 1 {
-                        bad(format!("item {item} is listed more than once, by {id} and others (DOC-05)"))
-                    } else {
-                        Ok(())
-                    }
+                    if ix.item_listings(item) > 1 { bad(format!("item {item} is listed more than once, by {id} and others")) } else { Ok(()) }
                 })?;
             }
         }

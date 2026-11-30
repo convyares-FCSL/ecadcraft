@@ -15,8 +15,8 @@ and runs `ecad_app::App` in an `eframe` window. What a person sees and clicks in
 - `startup`: start-up timing.
 
 ## Must not depend on
-Programs rules: no `cadcraft-engine` directly and no Dev crate. It uses `ecad-app`, `ecad-engine`,
-`ecad-model`, `cadcraft-ui-egui` and `eframe`. It holds nothing a person sees inside the window.
+Programs rules: no `cadcraft-engine` directly and no Dev crate. It uses `ecad-app`, `ecad-engine`, `ecad-file`,
+`ecad-model`, `cadcraft-ui-egui`, `eframe`, `ron` and `chrono`. It holds nothing a person sees inside the window.
 
 ## Key types
 `args::parse_args`, `args::Invocation`, `window`, `startup`, and `ecad_app::App`.

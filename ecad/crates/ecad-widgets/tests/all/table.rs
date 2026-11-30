@@ -182,7 +182,7 @@ fn patching_a_key_moves_it_without_a_rebuild() {
     assert_eq!(v.builds, builds);
 }
 
-/// Review of PR #73: with no sort column, a patch follows the source's new order, also for rows
+/// With no sort column, a patch follows the source's new order, also for rows
 /// that moved without being touched (a renamed device re-sorted in its list).
 #[test]
 fn patching_under_the_source_order_follows_a_reordered_source() {
@@ -413,7 +413,7 @@ fn ten_thousand_rows_lay_out_only_the_visible_ones() {
 
 /// The `ui` measure (criterion 6): 10 000 rows, scrolled frame by frame; prints the table body's
 /// time per frame, sort, group and filter. Run in release:
-/// `cargo test -p ecad-ui --release table::measure -- --ignored --nocapture`.
+/// `cargo test -p ecad-widgets --release table::measure -- --ignored --nocapture`.
 #[test]
 #[ignore = "measure: run by hand in release (criterion 6)"]
 fn measure_10k_rows() {

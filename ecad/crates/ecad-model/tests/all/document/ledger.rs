@@ -166,7 +166,7 @@ fn deleting_a_referenced_object_needs_explicit_detachment() {
     // A wire a cable holds: deleting it alone leaves the cable naming a missing wire.
     let delete = vec![Op::DeleteWire { id: cond, wire }];
     assert!(f.ledger.commit(Author::User, "delete without detaching", delete.clone()).is_err());
-    // Removing a connection point takes the wires ending there with it (design 072 §4.4): the
+    // Removing a connection point takes the wires ending there with it: the
     // rewrite removes the wire's place in its cable too, in the same transaction.
     let remove_point = vec![Op::RemoveConnectionPoint { id: term, connection_point: t.clone() }];
     f.ledger.commit(Author::User, "remove a point of a cabled wire", remove_point).unwrap();
@@ -236,7 +236,7 @@ fn unsaved_state_follows_head_and_persisted_position() {
     f.ledger.commit(Author::User, "component", vec![Op::CreateDevice { id: comp, device: Device::default() }]).unwrap();
     assert!(f.ledger.is_unsaved());
     f.ledger.mark_persisted(f.ledger.head()).unwrap();
-    // Undo back to saved content is still unsaved (SAVE-02).
+    // Undo back to saved content is still unsaved.
     f.ledger.undo(Author::User).unwrap();
     assert!(f.ledger.is_unsaved());
     assert!(f.ledger.mark_persisted(f.ledger.head() + 1).is_err());

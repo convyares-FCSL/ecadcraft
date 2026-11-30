@@ -173,7 +173,7 @@ impl App {
             let mut accepted = draft.clone();
             let missing_after_offers = match accepted.accept_all() {
                 Ok(()) => accepted.missing(doc, lineage),
-                Err(e) => vec![crate::library::draft::Missing { item: "other", text: e.to_string() }],
+                Err(e) => vec![crate::library::draft::Missing { item: ecad_electrical::symbols::commands::ProblemItem::Other, text: e.to_string() }],
             };
             let key = draft.key.trim().to_string();
             let mut overrides = Vec::new();

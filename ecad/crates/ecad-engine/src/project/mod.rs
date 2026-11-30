@@ -70,6 +70,12 @@ pub struct Project {
     /// placement, move or box proposed, waiting for Move or Leave (Leave by default; any other
     /// edit leaves them).
     pub conflicts: Vec<ecad_electrical::symbols::proposals::Conflict>,
+    /// The refusal of the last ECAD command, as its type. A command's error crosses CADCraft's
+    /// session as text (`EngineError`), so the typed refusal travels beside it here, for
+    /// [`crate::commands::take_refusal`] to read back. Every ECAD command clears it when it starts
+    /// ([`crate::commands::clear_refusal`]), so it only ever holds the refusal of the command that
+    /// ran last.
+    pub(crate) last_refusal: Option<ecad_electrical::CmdError>,
     /// What OOPS may bring back on each page document ([`crate::translate::oops`]).
     oops: crate::translate::oops::Records,
     /// The merge last prepared (its states and scope), kept while nothing it read changes
@@ -742,7 +748,6 @@ impl Project {
         self.pages.iter().find(|(_, v)| v.uid == Some(uid)).map(|(p, _)| *p)
     }
 
-    /// How many pages are open.
     /// The functions and locations list with its counts, as `designations` answers (Settings ▸
     /// Project info). Catches the use index up first.
     pub fn designation_rows(&mut self) -> ecad_electrical::locations::commands::designations::DesignationsReply {
@@ -750,6 +755,7 @@ impl Project {
         ecad_electrical::locations::commands::designations::rows(self.ledger.document(), &self.indexes.designation_uses, None)
     }
 
+    /// How many pages are open.
     pub fn open_pages(&self) -> usize {
         self.pages.values().filter(|v| v.uid.is_some()).count()
     }

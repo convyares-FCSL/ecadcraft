@@ -127,7 +127,7 @@ fn main() -> eframe::Result {
     ecad_app::shell::host::install(ecad_desktop::host::host());
     // Before the engine's command list is first built.
     ecad_engine::install();
-    // The sheet font for the page (US3), before any text is drawn.
+    // The sheet font for the page, before any text is drawn.
     ecad_app::canvas::register_sheet_faces();
     // Print Book plots through CADCraft's PDF plotter.
     ecad_engine::export::printbook::install_io();

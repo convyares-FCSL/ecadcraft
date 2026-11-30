@@ -106,7 +106,7 @@ pub fn with_ecad_faces(mut base: FontDefinitions) -> FontDefinitions {
 
 /// Where [`install`] records the pass it ran in.
 fn installed_id() -> egui::Id {
-    egui::Id::unique("ecad_ui::fonts::installed_at_pass")
+    egui::Id::unique("ecad_widgets::fonts::installed_at_pass")
 }
 
 /// Install `base` (the host's font set) with ECAD's faces ([`with_ecad_faces`]).

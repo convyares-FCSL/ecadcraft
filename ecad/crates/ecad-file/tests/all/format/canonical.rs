@@ -98,10 +98,9 @@ fn the_crc_has_its_known_values() {
     assert_eq!(ecad_file::crc32c(b"123456789"), 0xE306_9283);
 }
 
-/// The record format, the canonical form and the chain, pinned (brief 069: the golden version 1
-/// file used to pin them; these values were checked against it, record for record, when it was
-/// removed). Existing content hashes and chain values must never change: a changed
-/// record needs a schema version and an upcast, not an edit to these values.
+/// The record format, the canonical form and the chain, pinned. Existing content hashes and chain
+/// values must never change: a changed record needs a schema version and an upcast, not an edit to
+/// these values.
 #[test]
 fn record_and_definition_hashes_are_pinned() {
     use crate::common::*;
@@ -124,19 +123,14 @@ fn record_and_definition_hashes_are_pinned() {
         ("coil", "bb4d1a684aaf0e60e45df389ce4feab0a053c14e64bc5d223c386444b3603027"),
         ("d1", "bb4d1a684aaf0e60e45df389ce4feab0a053c14e64bc5d223c386444b3603027"),
         ("d2", "07a2ac5ece005a559bd3731a052dfe1adec94820e426a43fc0f411dbb27711b4"),
-        // Design 072 F14, F20 (lanes B, C, D, E, G) and lane D F2c: device, wire, page and project records, wires drawn as routes,
-        // cable cores with their position; F3′ (lane B): the representation roles; lane F F1b: a
-        // connection point's owner.
-        // 0.2.3 structure move: ConnectionPoint ops, `connection_points` fields, `jumper_bar` keys.
-        // 0.2.3 S1 (#2): a cable's `tag`, `tag_fixed` and `description` are record fields.
-        // 0.2.3 S4 (#37): `NameVersion` names a `PointName` (typed rev or version), revision records are typed.
-        // 0.2.3 S6 (#3): a tag, location and function each carry their state in one field (`tag`, `location`, `function`).
-        // 0.2.3 #108: the fixture holds one device of each device type, every field set.
-        // 0.2.3 D4: a potential's supply (L1 and 24V in the fixture); a motor's rated voltage and frequency;
-        // a fuse bank's ways (always stored).
-        // 0.2.3 S3: a connection point's protective earth.
-        // The fixture holds every switching kind (solid-state and manual too): a fixture change, the same format.
-        // Version 5: bounded free text; an empty number prefix is left out.
+        // The head covers device, wire, page and project records; wires drawn as routes; cable cores
+        // with their position; the representation roles; a connection point's owner and protective
+        // earth; ConnectionPoint ops, `connection_points` fields and `jumper_bar` keys; a cable's
+        // `tag`, `tag_fixed` and `description` as record fields; `NameVersion` naming a `PointName`
+        // and typed revision records; a tag, location and function each with its state in one field;
+        // one device of each device type with every field set and every switching kind (solid-state
+        // and manual too); a potential's supply (L1 and 24V), a motor's rated voltage and frequency,
+        // a fuse bank's ways (always stored); bounded free text with an empty number prefix left out.
         ("head", "cf2edf78ef65819f01c1ba6ed55d99921ff474e04861a39ad2f3f6fd37dee3a9"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
@@ -151,12 +145,11 @@ fn record_and_definition_hashes_are_pinned() {
 /// model type's shape as a snapshot stores it): one of the two hashes then changes, and this table
 /// gets a new row with the new number. A changed hash under an unchanged number is the forgotten
 /// bump. Versions before 4 pinned the records only.
-// Version 2 covers S4 and S6 (nothing was released between them); version 3 also covers the
-// fixture's device types (#108), added before it was released; version 4 covers all of D4's device
-// data (one bump for the whole step). Its hashes moved when the fixture grew to every switching kind: a fixture
-// change, the same format. Version 5 drops the version row's `tag_rule`, which neither hash covers, and bounds
-// the free text (an empty number prefix is left out), which moves both; the rest of 0.2.4's format changes join
-// version 5 and move its hashes.
+// Version 2: typed revision names, and a tag, location and function each with its state in one
+// field. Version 3: the fixture's device types. Version 4: each device type's data, with the
+// fixture holding every switching kind. Version 5: no `tag_rule` in the version row (neither hash
+// covers it) and bounded free text with an empty number prefix left out (which moves both);
+// format changes not yet released join version 5 and move its hashes.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },

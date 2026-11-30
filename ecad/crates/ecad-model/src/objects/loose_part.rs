@@ -15,8 +15,7 @@
 //!   [`BomLine`], a device its main part.
 //!
 //! This module excludes the BOM itself (ecad-electrical's outputs: grouping, locations, part lines
-//! of a device, which are still properties), the commands that add and edit loose parts, and layout
-//! (a loose part becomes a layout item in 0.2.4).
+//! of a device, which are still properties), the commands that add and edit loose parts, and layout.
 
 use std::fmt;
 

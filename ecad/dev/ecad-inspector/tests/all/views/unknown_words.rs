@@ -21,7 +21,7 @@ fn a_project_with_an_unknown_word_is_still_shown() {
     assert!(!verify.is_empty());
 }
 
-/// Lane 072 A2 (design 072 F5): a project's tag prefixes, keyed by symbol identity, and its
+/// A project's tag prefixes, keyed by symbol identity, and its
 /// cable prefix are shown in the Readable view of their transaction and are the stored bytes in
 /// the Raw view.
 #[test]

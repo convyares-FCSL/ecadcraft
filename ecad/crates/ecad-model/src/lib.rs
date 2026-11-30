@@ -13,7 +13,10 @@
 //! - [`geometry`]: points, units, colours and connection point names.
 //! - [`look`]: the kinds of text and the [`look::Look`] trait the rules ask how a text or a frame looks through.
 //! - [`merge`]: the three-way merge of two branches' states.
-//! - [`error`]: the crate's error type.
+//! - [`registry`]: the defaults registry's mechanism (entries, levels, resolution, the built-in data sets) and the
+//!   style catalogues' fields and hooks.
+//! - [`palette`]: the canvas palette: sheet colours, markers, wire colours and dashes, line weights, the sheet font.
+//! - `error`: the crate's error type ([`ModelError`], [`ParseError`]).
 //!
 //! This crate contains **no** drawing engine, UI, file encoding or I/O, and depends on no CADCraft crate, so an
 //! upstream CADCraft change cannot alter the document, its history or replay.

@@ -1,7 +1,7 @@
-//! Load current: the interface the Power brief (0.2.3) fills.
+//! Load current: where a subject's load comes from ([`LoadSource`]).
 //!
-//! [`TypedLoads`] reads a subject's own `load` property. Power adds its own source behind
-//! [`LoadSource`] and composes typed → Power: a typed load wins.
+//! [`TypedLoads`] reads a subject's own `load` property. A calculated load is another source
+//! behind [`LoadSource`], composed so that a typed load wins.
 
 use ecad_model::{Document, Op};
 

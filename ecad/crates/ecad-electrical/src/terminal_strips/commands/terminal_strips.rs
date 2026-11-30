@@ -1,8 +1,9 @@
-//! The rules of the commands: Place
-//! Terminals (`connection_points`, one terminal or level on each wire a line crosses), Draw Bridge
-//! (`bridge`), and the paging of the terminal plan (`stripplan`). Each function reads the document
-//! and returns the ops to commit and what to report; the engine crate's shims read the parameters,
-//! build the reports, commit and answer in JSON.
+//! The rules of the commands: Place Terminals (`terminalblocks`, one terminal block or level on each
+//! wire a line crosses), Draw Bridge (`bridge`), and the paging of the terminal plan (`stripplan`).
+//! Each function reads the document and returns the ops to commit and what to report. `bridge`
+//! needs the session (the engine's `terminal_strips::commands` reads the parameters, builds the
+//! reports, commits and answers in JSON); `terminalblocks` and `stripplan` are generic commands
+//! ([`super::place_blocks::TerminalBlocks`], [`super::reads::Stripplan`]).
 
 use super::plan::FieldGroup;
 use ecad_model::geometry::units::Radians;

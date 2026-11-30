@@ -16,6 +16,8 @@
 //!   `*_guards` modules; this file holds the shared source helpers and the commands.
 //! - `patches`: every file changed outside `ecad/` since the incorporated CADCraft commit
 //!   (`ecad/UPSTREAM.md`) must be listed in `ecad/UPSTREAM-PATCHES.md`.
+//! - `lint`: every check of `ci` except the tests. `doc`: the API docs with every rustdoc warning an error, run by
+//!   hand (before a docs change lands, and at the end gate), not part of `lint` or `ci`.
 //! - `ci`: fmt, clippy `-D warnings`, tests (the slow set included), layers, patches. ECAD is
 //!   desktop-only, so there is no wasm build.
 //! - `bench`: the project load benchmark, release build, run on demand only. It is
@@ -260,11 +262,10 @@ fn lint() -> Result<(), String> {
 }
 
 /// The workspace's API docs with every rustdoc warning an error: private items included, as most
-/// items are `pub(crate)`, so a link to one resolves and is not a warning. Not part of [`lint`] or
-/// [`ci`].
+/// items are `pub(crate)`, so a link to one resolves and is not a warning. Run by hand, not part of [`lint`].
 fn doc() -> Result<(), String> {
     run(Command::new(env!("CARGO"))
-        .args(["doc", "--workspace", "--no-deps", "--document-private-items"])
+        .args(["doc", "--workspace", "--no-deps", "--document-private-items", "--keep-going"])
         .env("RUSTDOCFLAGS", DOC_FLAGS)
         .current_dir(ecad_root()))
 }
@@ -290,8 +291,8 @@ const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|bench-
         every check of ci except the tests: fmt, clippy (all features and default), layers,
         patches
   doc
-        the API docs (private items included) with every rustdoc warning an error; not part
-        of lint or ci
+        the API docs (private items included) with every rustdoc warning an error; run by
+        hand before a docs change lands and at the end gate, not part of lint
   clean-builds --root <folder> [--dry-run]
         delete ecad/target and target in each folder under <folder> and under <folder>/_tmp,
         skipping folders a cargo or rustc is using; remove git worktrees whose branch is merged
@@ -789,7 +790,7 @@ mod tests {
         );
         assert_eq!(pick("crates/engine/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-desktop", "ecad-engine", "ecad-mcp"]);
         assert!(pick("ecad/docs/user/quick-start.md").is_empty());
-        // The demo's command list is embedded by ecad-mcp (#53: the app's tests no longer open it).
+        // The demo's command list is embedded by ecad-mcp.
         assert_eq!(pick("ecad/examples/demo/commands.jsonl"), ["ecad-mcp"]);
         assert_eq!(pick("Cargo.toml").len(), meta["workspace_members"].as_array().map_or(0, Vec::len));
     }

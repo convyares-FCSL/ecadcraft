@@ -33,7 +33,7 @@ use ecad_electrical::symbols::Starter;
 /// The commands of this module with a typed input.
 pub(crate) const TYPED: &[Typed] = &[Typed::of::<Connector>(), Typed::of::<Pinlabel>()];
 
-/// The commands this module adds (registered in `lanes.rs`).
+/// The commands this module adds (registered in [`crate::commands::specs`]).
 pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new(Connector::ID, "Connector", crate::commands::input::typed::<Connector>)
