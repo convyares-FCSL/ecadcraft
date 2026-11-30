@@ -70,10 +70,6 @@ pub const READ_ONLY: &str = "The project is read-only.";
 pub(crate) const ALREADY_SHOWN: &str = "This page is already shown.";
 /// Accessible labels of the header's folder buttons.
 pub const NEW_FOLDER: &str = "New folder";
-/// The project popouts of the header.
-pub const PROJECT_INFO: &str = "Project info";
-pub const PROJECT_SETTINGS: &str = "Project settings";
-pub const REVISIONS: &str = "Revisions";
 /// The folder menu's entry for a folder inside a folder.
 pub(crate) const NEW_SUB_FOLDER: &str = "New sub-folder";
 /// Accessible label of the page-number field.
@@ -177,10 +173,8 @@ pub enum Action {
     NewPageIn(Option<FolderId>),
     /// `pageprops {page, number}`.
     SetNumber(PageId, String),
-    /// Open the Project info, Project settings or Revisions popout.
-    ProjectInfo,
+    /// Open Settings ▸ Pages and sheets at the project's own rows (the action wheel's wire settings).
     ProjectSettings,
-    Revisions,
     /// Leave the revision view.
     BackToCurrent,
     /// Preview this page of the revision opened read-only.

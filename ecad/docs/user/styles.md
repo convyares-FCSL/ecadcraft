@@ -168,7 +168,7 @@ Typed: `styles {"catalogue":"wire"}`, `setstyle {"catalogue":"wire","id":"dc24",
 
 ## Project defaults in Pages and sheets
 
-**Settings ▸ Pages and sheets** (project menu ▸ **Project settings**) holds the project's own rows:
+**Settings ▸ Pages and sheets ▸ Project sheet and numbering** holds the project's own rows:
 the sheet and its grid, the reference style, contact tables, tags (digits, case, **Leading - on
 tags**, prefixes), revisions (pending changes marker and the revision table's columns, see
 [releases.md](releases.md)), numbering (**Provisional tags until Finalise**) and wires (colour code

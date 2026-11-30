@@ -100,10 +100,6 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         item(ui, SAVE_AS, open, Action::SaveAs);
         item(ui, CLOSE, open, Action::CloseProject);
         ui.separator();
-        item(ui, crate::pages::project_panel::PROJECT_INFO, open, Action::ProjectInfo);
-        item(ui, crate::pages::project_panel::PROJECT_SETTINGS, open, Action::ProjectSettings);
-        item(ui, crate::pages::project_panel::REVISIONS, open, Action::Revisions);
-        ui.separator();
         if ui.button(crate::shell::SETTINGS).clicked() {
             open_settings = true;
             ui.close();

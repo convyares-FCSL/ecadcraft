@@ -178,6 +178,25 @@ cargo xtask bench --tier medium --projects <folder> --compare target/bench/<earl
 - It sets no pass or fail limits; it fails only if a project does not open cleanly. Results depend on the
   machine, so compare runs from the same machine.
 
+### The ratio gate
+
+`cargo xtask bench-gate` fails when a step of the medium tier is more than 1.5 times and 1 ms slower than this
+machine's baseline (`RATIO` and `FLOOR_MS` in `dev/xtask/src/bench_gate.rs`, with the reason). A step over that
+in one run is measured again, and fails only if it is over in both: one run puts a few short steps over on
+unchanged code. It is run on its own, never inside
+another check: at the end gate, and by hand after a change made for speed. It needs a quiet machine, with
+nothing else building or testing: a busy machine looks like a slower step (another lane's builds put the
+report steps at about 2× in both runs). Both sides measure
+the same project files: `cargo xtask bench-gate record` runs the medium tier, keeping its projects beside the
+baseline in `ecad/target/bench/baseline-medium/`, and the gate measures copies of those files rather than
+generating new ones. If the recorded files are not the project the gate measured (a missing row, another file),
+it refuses and asks for a new baseline; record one again after a format change.
+
+```sh
+cargo xtask bench-gate record   # once, on the commit to compare with
+cargo xtask bench-gate          # after the change
+```
+
 **When to bench.** While building, bench on the **medium** project. Run the large tier once, at the end, and only
 for the operations the change sets targets for. Print Book and release use the **print** project (25 pages),
 never the 100- or 500-page tiers. A view that keeps an update map needs large-tier evidence that a full rebuild
