@@ -485,7 +485,7 @@ fn the_drawing_shows_the_cable_and_hover_lists_its_wires() {
     assert_eq!(dots(&mut f.h).len(), 2);
     let lines = f.h.p(|p| hover_lines(p, uid, slash_handle)).unwrap();
     assert_eq!(lines.len(), before.len(), "hover still lists three cores: {lines:?}");
-    assert!(lines.contains(&"  W0".to_string()) && lines.contains(&"  W10".to_string()), "{lines:?}");
+    assert!(lines.iter().any(|l| *l == "  W0") && lines.iter().any(|l| *l == "  W10"), "{lines:?}");
 }
 
 /// Design §9 (check O): the debugger trail of a cable lists its members first, in member order.

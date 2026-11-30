@@ -20,6 +20,8 @@ colours, markers, line weights, the sheet font) is `ecad_model::palette`.
 - `table`: the one table every manager uses (sort, filter, group, inline edit, CSV).
 - `dialog`, `splitter`, `wheel`, `icons`, `fonts`: dialogs, panes, the wheel, icons painted in code, embedded fonts.
 - `showcase`: a gallery page of every component in every state, used for screenshots.
+- `i18n`: on-screen text through the translator the app installs in the egui context (`install`, `t`,
+  `format`, `count`); the English is shown as written when none is installed. No catalog lives here.
 
 ## Must not depend on
 UI kit rule: only `egui`, `egui_extras` and `ecad-model` (for the canvas palette and its `Color`). No

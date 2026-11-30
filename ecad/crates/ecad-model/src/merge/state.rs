@@ -195,6 +195,9 @@ pub struct Conflict {
     pub choices: Vec<Choice>,
     /// The choice made, if any.
     pub chosen: Option<Choice>,
+    /// [`Choice::Drop`] only leaves wire ends unconnected (everything that uses the removed object
+    /// is a wire end), rather than removing what uses it.
+    pub drop_unconnects: bool,
 }
 
 impl Conflict {

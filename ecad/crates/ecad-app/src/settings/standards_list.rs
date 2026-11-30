@@ -9,6 +9,7 @@
 //! patched and tinted. Any other commit: nothing. A full rebuild only on first show or a new
 //! project.
 
+use cadcraft_ui_egui::i18n;
 use ecad_model::Document;
 use ecad_model::registry::{Entry, Source};
 use ecad_widgets::prim::Tone;
@@ -23,14 +24,14 @@ pub(crate) const KEY: ColumnId = ColumnId(4);
 /// The words of a source on a badge.
 pub(crate) fn source_word(s: Source) -> &'static str {
     match s {
-        Source::Builtin => "Built-in",
-        Source::Standard => "Standard",
-        Source::Project => "Project",
-        Source::Page => "Page",
-        Source::Object => "Object",
-        Source::Symbol => "Symbol",
+        Source::Builtin => i18n::t("Built-in"),
+        Source::Standard => i18n::t("Standard"),
+        Source::Project => i18n::t("Project"),
+        Source::Page => i18n::t("Page"),
+        Source::Object => i18n::t("Object"),
+        Source::Symbol => i18n::t("Symbol"),
         // A project symbol's own value, from its definition.
-        Source::Definition => "Definition",
+        Source::Definition => i18n::t("Definition"),
     }
 }
 
@@ -84,11 +85,11 @@ impl Default for DefaultsSource {
     fn default() -> Self {
         Self {
             cols: vec![
-                Column::read(SETTING.0, "Setting", Width::Initial(220.0)),
-                Column::read(GROUP.0, "Group", Width::Initial(130.0)).groupable(),
-                Column::read(VALUE.0, "Value", Width::Remainder),
-                Column::read(FROM.0, "From", Width::Initial(90.0)).groupable(),
-                Column::read(KEY.0, "Key", Width::Initial(210.0)),
+                Column::read(SETTING.0, i18n::t("Setting"), Width::Initial(220.0)),
+                Column::read(GROUP.0, i18n::t("Group"), Width::Initial(130.0)).groupable(),
+                Column::read(VALUE.0, i18n::t("Value"), Width::Remainder),
+                Column::read(FROM.0, i18n::t("From"), Width::Initial(90.0)).groupable(),
+                Column::read(KEY.0, i18n::t("Key"), Width::Initial(210.0)),
             ],
             keys: Vec::new(),
             rows: Vec::new(),
@@ -170,7 +171,9 @@ impl TableSource for DefaultsSource {
     }
 
     fn chips(&self) -> &[&'static str] {
-        &["Overridden"]
+        // Names the table translates where it draws them.
+        const CHIPS: &[&str] = &["Overridden"];
+        CHIPS
     }
 
     fn chip(&self, key: u16, _chip: usize) -> bool {

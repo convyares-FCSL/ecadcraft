@@ -102,8 +102,8 @@ pub fn slot_center(center: Pos2, i: usize) -> Pos2 {
 }
 
 /// The wheel's accessible label.
-pub fn label(chip: &str) -> String {
-    format!("Wheel: {chip}")
+pub fn label(ctx: &Context, chip: &str) -> String {
+    crate::i18n::format(ctx, "Wheel: {chip}", &[("chip", chip.to_string())])
 }
 
 /// Draw the wheel over everything and read this frame's input.
@@ -133,7 +133,8 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
     let cover = bounds.union(if reason_rect.is_positive() { reason_rect } else { bounds }).union(list_rect.unwrap_or(bounds));
     egui::Area::new(Id::unique(("ecad.wheel", chip))).order(Order::Foreground).fixed_pos(cover.min).interactable(true).show(ctx, |ui| {
         let bg = ui.allocate_rect(cover, Sense::click_and_drag());
-        bg.widget_info(|| WidgetInfo::labeled(egui::Role::Group, true, label(chip)));
+        let name = label(ctx, chip);
+        bg.widget_info(|| WidgetInfo::labeled(egui::Role::Group, true, &name));
         let painter = ui.painter().clone();
         let s = crate::SHELL;
         // The ring: one dark disc whose slots light in the accent under the cursor.

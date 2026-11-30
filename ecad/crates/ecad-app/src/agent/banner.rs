@@ -17,6 +17,7 @@
 //!
 //! Excluded: ask-first mode, a chat, Agent access settings, several writing agents.
 
+use cadcraft_ui_egui::i18n;
 use std::time::Instant;
 
 use ecad_model::palette::Color;
@@ -87,7 +88,7 @@ pub struct AgentBanner {
     /// Other connected sessions (read only).
     pub others: usize,
     /// What a held write waits for (`the designer is in the middle of WIRE`).
-    pub held: Option<String>,
+    pub held: Option<crate::agent::Busy>,
     /// The write flash runs until then.
     pub flash_until: Option<Instant>,
     /// Why access stopped (Error).
@@ -139,35 +140,42 @@ impl AgentBanner {
     /// The middle text for `state`.
     pub fn state_text(&self, state: BannerState) -> String {
         match state {
-            BannerState::Connected | BannerState::Writing => "changing".into(),
-            BannerState::Held => format!("waiting for you to finish{}", self.held.as_deref().map_or(String::new(), held_what)),
-            BannerState::Paused => "paused — agent changes are refused".into(),
-            BannerState::ReadOnly => format!("reading only: {}", self.writes_off.as_deref().unwrap_or("")),
-            BannerState::Finished => format!("finished · {} steps", self.steps),
-            BannerState::Error => format!("agent access stopped: {}", self.error.as_deref().unwrap_or("")),
+            BannerState::Connected | BannerState::Writing => i18n::t("changing").into(),
+            BannerState::Held => i18n::format(
+                "waiting for you to finish{held_what}",
+                &[("held_what", self.held.as_ref().map_or(String::new(), crate::agent::Busy::shown))],
+            ),
+            BannerState::Paused => i18n::t("paused — agent changes are refused").into(),
+            BannerState::ReadOnly => {
+                i18n::format("reading only: {writes_off}", &[("writes_off", (self.writes_off.as_deref().unwrap_or("")).to_string())])
+            }
+            BannerState::Finished => i18n::format("finished · {steps} steps", &[("steps", self.steps.to_string())]),
+            BannerState::Error => i18n::format("agent access stopped: {error}", &[("error", (self.error.as_deref().unwrap_or("")).to_string())]),
         }
     }
 
     /// The last change's text: `last: #57 Wire W12 · 14:02:11`.
     pub fn last_text(&self) -> Option<String> {
-        self.last_change.as_ref().map(|c| format!("last: #{} {} · {}", c.seq, c.label, clock(c.time_ms)))
+        self.last_change.as_ref().map(|c| {
+            i18n::format("last: #{seq} {label} · {time}", &[("seq", c.seq.to_string()), ("label", c.label.clone()), ("time", clock(c.time_ms))])
+        })
     }
 
     /// The whole strip as one line (the minimal rendering; tests read it).
     pub fn text(&self, now: Instant) -> String {
         let state = self.shown_state(now);
-        let mut parts = vec![format!("Agent {}", self.agent), self.state_text(state)];
+        let mut parts = vec![i18n::format("Agent {agent}", &[("agent", self.agent.to_string())]), self.state_text(state)];
         if !matches!(state, BannerState::Finished | BannerState::Error) {
             if let Some(l) = self.last_text() {
                 parts.push(l);
             }
-            parts.push(format!("{} steps", self.steps));
+            parts.push(i18n::format("{steps} steps", &[("steps", self.steps.to_string())]));
         }
         if let Some(r) = &self.last_refusal {
-            parts.push(format!("refused: {r}"));
+            parts.push(i18n::format("refused: {why}", &[("why", r.clone())]));
         }
         if self.others > 0 {
-            parts.push(format!("+{} reading", self.others));
+            parts.push(i18n::format("+{others} reading", &[("others", self.others.to_string())]));
         }
         parts.join(" · ")
     }
@@ -179,14 +187,6 @@ impl AgentBanner {
             BannerState::Error => (false, false, false, true),
             _ => (true, true, true, false),
         }
-    }
-}
-
-/// ` WIRE` from `the designer is in the middle of WIRE`; other reasons in brackets.
-fn held_what(said: &str) -> String {
-    match said.strip_prefix("the designer is in the middle of ") {
-        Some(id) => format!(" {id}"),
-        None => format!(" ({said})"),
     }
 }
 
@@ -225,12 +225,12 @@ pub fn state_tone(state: BannerState) -> Tone {
 /// `connected since 14:02` from the wall clock of the hello (ms since the epoch).
 pub(crate) fn since_text(since_ms: u64) -> String {
     let t = clock(since_ms);
-    format!("connected since {}", t.get(..5).unwrap_or(&t))
+    i18n::format("connected since {t}", &[("t", (t.get(..5).unwrap_or(&t)).to_string())])
 }
 
 /// The Undo session button's text: `Undo session (12)`.
 pub(crate) fn undo_text(steps: usize) -> String {
-    format!("Undo session ({steps})")
+    i18n::format("Undo session ({steps})", &[("steps", steps.to_string())])
 }
 
 fn hidden_id() -> egui::Id {
@@ -285,14 +285,14 @@ pub fn show(ui: &mut egui::Ui, banner: &AgentBanner, busy: bool, since_ms: Optio
     ui.spacing_mut().item_spacing.x = space::S;
     let (undo, pause, disconnect, dismiss) = banner.controls(now);
     if dismiss {
-        let b = ui.add(prim::Button::new("Dismiss").kind(Kind::Quiet).small());
+        let b = ui.add(prim::Button::new(i18n::t("Dismiss")).kind(Kind::Quiet).small());
         named(&b, egui::Role::Button, DISMISS);
         if b.clicked() {
             out = Some(BannerAction::Dismiss);
         }
     }
     if disconnect {
-        let b = ui.add(prim::Button::new("Disconnect").kind(Kind::Quiet).small());
+        let b = ui.add(prim::Button::new(i18n::t("Disconnect")).kind(Kind::Quiet).small());
         named(&b, egui::Role::Button, DISCONNECT);
         if b.clicked() {
             out = Some(BannerAction::Disconnect);
@@ -300,7 +300,7 @@ pub fn show(ui: &mut egui::Ui, banner: &AgentBanner, busy: bool, since_ms: Optio
     }
     if pause {
         let paused = state == BannerState::Paused;
-        let b = ui.add(prim::Button::new(if paused { "Resume" } else { "Pause writes" }).small());
+        let b = ui.add(prim::Button::new(if paused { i18n::t("Resume") } else { i18n::t("Pause writes") }).small());
         named(&b, egui::Role::Button, PAUSE);
         if b.clicked() {
             out = Some(if paused { BannerAction::Resume } else { BannerAction::Pause });
@@ -310,9 +310,9 @@ pub fn show(ui: &mut egui::Ui, banner: &AgentBanner, busy: bool, since_ms: Optio
         let label = undo_text(banner.steps);
         let mut button = prim::Button::new(&label).kind(Kind::Danger).small();
         if banner.steps == 0 {
-            button = button.disabled(NOTHING_TO_UNDO);
+            button = button.disabled(i18n::t(NOTHING_TO_UNDO));
         } else if busy {
-            button = button.disabled(FINISH_FIRST);
+            button = button.disabled(i18n::t(FINISH_FIRST));
         }
         let b = ui.add(button);
         named(&b, egui::Role::Button, UNDO);
@@ -331,7 +331,7 @@ pub fn show(ui: &mut egui::Ui, banner: &AgentBanner, busy: bool, since_ms: Optio
         let st = text(ui, &banner.state_text(state), ui_type::BODY_EMPHASIS, if live { s.text } else { ink });
         named(&st, egui::Role::Label, STATE);
         if let Some(l) = banner.last_text().filter(|_| live) {
-            let last = prim::read_value(ui, &l).on_hover_text("Open History at this change");
+            let last = prim::read_value(ui, &l).on_hover_text(i18n::t("Open History at this change"));
             named(&last, egui::Role::Link, LAST);
             if last.clicked() {
                 out = Some(BannerAction::OpenLast);
@@ -341,7 +341,7 @@ pub fn show(ui: &mut egui::Ui, banner: &AgentBanner, busy: bool, since_ms: Optio
             text(ui, &format!("refused: {r}"), ui_type::SMALL, s.error);
         }
         if banner.others > 0 {
-            prim::badge(ui, format!("+{} reading", banner.others), Tone::Neutral);
+            prim::badge(ui, i18n::format("+{others} reading", &[("others", banner.others.to_string())]), Tone::Neutral);
         }
     });
     out
@@ -358,36 +358,36 @@ pub(crate) fn show_line(ui: &mut egui::Ui, banner: &AgentBanner, busy: bool) -> 
     ui.horizontal_wrapped(|ui| {
         let (undo, pause, disconnect, dismiss) = banner.controls(now);
         if undo {
-            let b = ui.add_enabled(banner.steps > 0 && !busy, egui::Button::new("Undo session").small());
+            let b = ui.add_enabled(banner.steps > 0 && !busy, egui::Button::new(i18n::t("Undo session")).small());
             named(&b, egui::Role::Button, UNDO);
-            let b = if banner.steps == 0 { b.on_disabled_hover_text(NOTHING_TO_UNDO) } else { b };
+            let b = if banner.steps == 0 { b.on_disabled_hover_text(i18n::t(NOTHING_TO_UNDO)) } else { b };
             if b.clicked() {
                 out = Some(BannerAction::UndoSession);
             }
         }
         if pause {
             let paused = state == BannerState::Paused;
-            let b = ui.small_button(if paused { "Resume" } else { "Pause" });
+            let b = ui.small_button(if paused { i18n::t("Resume") } else { i18n::t("Pause") });
             named(&b, egui::Role::Button, PAUSE);
             if b.clicked() {
                 out = Some(if paused { BannerAction::Resume } else { BannerAction::Pause });
             }
         }
         if disconnect {
-            let b = ui.small_button("Disconnect");
+            let b = ui.small_button(i18n::t("Disconnect"));
             named(&b, egui::Role::Button, DISCONNECT);
             if b.clicked() {
                 out = Some(BannerAction::Disconnect);
             }
         }
         if dismiss {
-            let b = ui.small_button("Dismiss");
+            let b = ui.small_button(i18n::t("Dismiss"));
             named(&b, egui::Role::Button, DISMISS);
             if b.clicked() {
                 out = Some(BannerAction::Dismiss);
             }
         }
-        let who = ui.label(egui::RichText::new(format!("Agent {}", banner.agent)).small());
+        let who = ui.label(egui::RichText::new(i18n::format("Agent {agent}", &[("agent", banner.agent.to_string())])).small());
         named(&who, egui::Role::Label, ELEMENT);
         let st = ui.label(egui::RichText::new(banner.state_text(state)).small());
         named(&st, egui::Role::Label, STATE);
@@ -424,7 +424,7 @@ mod tests {
         assert_eq!(b.shown_state(now), BannerState::Writing);
         assert!(b.text(now).contains("last: #57 Wire W12"));
         assert!(b.text(now).contains("12 steps"));
-        b.held = Some("the designer is in the middle of WIRE".into());
+        b.held = Some(crate::agent::Busy::Running("WIRE".into()));
         assert_eq!(b.state_text(b.shown_state(now)), "waiting for you to finish WIRE");
         b.held = None;
         b.last_refusal = Some("one call may record at most 1 transaction".into());

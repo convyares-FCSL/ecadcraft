@@ -1,6 +1,7 @@
 //! Hover lines.
 
 use super::*;
+use crate::hover::HoverLine;
 
 /// A symbol's short name in the lens: `coil`, `NO contact`…
 fn short_name(s: &Starter) -> &'static str {
@@ -23,7 +24,7 @@ pub(crate) const MAX_ALSO: usize = 4;
 /// The lens of device `c` hovered through its representation `here`.
 ///
 /// `m` measures the page's texts (the C wrapper `hover_lines` passes CADCraft's fonts).
-pub fn hover_lines_measured(doc: &Document, c: DeviceId, here: RepresentationId, m: &dyn Look) -> Vec<String> {
+pub fn hover_lines_measured(doc: &Document, c: DeviceId, here: RepresentationId, m: &dyn Look) -> Vec<HoverLine> {
     let device = doc.devices().get(&c).cloned().unwrap_or_default();
     let get = |k: &str| device.value(k).unwrap_or_else(|| "?".into());
     let head = match device.tag_shown() {
@@ -95,22 +96,27 @@ pub fn hover_lines_measured(doc: &Document, c: DeviceId, here: RepresentationId,
         }
         lines.push(format!("Also: {}", words.join("; ")));
     }
+    let mut lines: Vec<HoverLine> = lines.into_iter().map(HoverLine::from).collect();
     if let Some(r) = doc.representations().get(&here) {
+        let mut open = false;
         let ends: Vec<String> = shown_connection_points(doc, c, r)
             .iter()
             .map(|(t, _)| {
                 let label = label_of(doc, *t);
                 match doc.ends_at(*t).first() {
                     Some((w, _)) => format!("{label} -> {}", crate::cables::slash::wire_name(doc, *w)),
-                    None => format!("{label} (not connected)"),
+                    None => {
+                        open = true;
+                        format!("{label} (not connected)")
+                    }
                 }
             })
             .collect();
         if !ends.is_empty() {
-            lines.push(format!("  {}", ends.join("        ")));
+            lines.push(HoverLine { text: format!("  {}", ends.join("        ")), quiet: open });
         }
     }
-    lines.push(format!("id {}", c.hex()));
+    lines.push(HoverLine::quiet(format!("id {}", c.hex())));
     lines
 }
 
@@ -120,21 +126,24 @@ pub fn derived_text_kind(of: TextOf, symbol: bool) -> ecad_model::look::TextKind
 }
 
 /// A device without a tag: its tag line, ID, and each connection point with its wire end count.
-pub fn component_lines(doc: &Document, c: DeviceId) -> Vec<String> {
+pub fn component_lines(doc: &Document, c: DeviceId) -> Vec<HoverLine> {
     let component = doc.devices().get(&c);
-    let mut lines = vec![format!("Device {}", component.and_then(|x| x.tag_shown()).unwrap_or_else(|| "(no tag)".into())), format!("id {}", c.hex())];
+    let mut lines = vec![
+        HoverLine::from(format!("Device {}", component.and_then(|x| x.tag_shown()).unwrap_or_else(|| "(no tag)".into()))),
+        HoverLine::quiet(format!("id {}", c.hex())),
+    ];
     let connection_points: Vec<(ConnectionPointId, String)> =
         doc.connection_points_of(c).map(|(t, x)| (t, x.label.as_ref().map(ToString::to_string).unwrap_or_else(|| "(no label)".into()))).collect();
-    lines.push(format!("Connection points: {}", connection_points.len()));
+    lines.push(format!("Connection points: {}", connection_points.len()).into());
     for (t, label) in connection_points {
         let k = doc.ends_at(t).len();
-        lines.push(format!("  {label} \u{2014} {k} wire end{}", if k == 1 { "" } else { "s" }));
+        lines.push(format!("  {label} \u{2014} {k} wire end{}", if k == 1 { "" } else { "s" }).into());
     }
     lines
 }
 
 /// A connection point's lens: its name, its component, its ID and the wire ends on it.
-pub fn connection_point_lines(doc: &Document, t: ConnectionPointId) -> Vec<String> {
+pub fn connection_point_lines(doc: &Document, t: ConnectionPointId) -> Vec<HoverLine> {
     let term = doc.connection_points().get(&t);
     let of = term
         .map(|x| {
@@ -142,16 +151,17 @@ pub fn connection_point_lines(doc: &Document, t: ConnectionPointId) -> Vec<Strin
             c.and_then(|c| c.tag_shown()).unwrap_or_else(|| x.owner.subject_hex())
         })
         .unwrap_or_default();
-    let mut lines = vec![
+    let mut lines: Vec<HoverLine> = vec![
         // A connector pin by its half (`-X10.S:3`).
         format!(
             "Connection point {}",
             crate::connectors::pin_name(doc, t)
                 .or_else(|| term.and_then(|x| x.label.as_ref().map(ToString::to_string)))
                 .unwrap_or_else(|| "(no label)".into())
-        ),
-        format!("of component {of}"),
-        format!("id {}", t.hex()),
+        )
+        .into(),
+        format!("of component {of}").into(),
+        HoverLine::quiet(format!("id {}", t.hex())),
     ];
     let ends = doc.ends_at(t);
     if ends.is_empty() {
@@ -159,7 +169,8 @@ pub fn connection_point_lines(doc: &Document, t: ConnectionPointId) -> Vec<Strin
     } else {
         lines.push("Wires:".into());
         lines.extend(
-            ends.into_iter().map(|(w, end)| format!("  wire {}\u{2026} end {end:?}", crate::terminal_strips::terminal_blocks::short(&w.hex()))),
+            ends.into_iter()
+                .map(|(w, end)| format!("  wire {}\u{2026} end {end:?}", crate::terminal_strips::terminal_blocks::short(&w.hex())).into()),
         );
     }
     lines
@@ -167,7 +178,7 @@ pub fn connection_point_lines(doc: &Document, t: ConnectionPointId) -> Vec<Strin
 
 /// A device's lens with its cross-reference lines: the coil's place on a contact, the table's
 /// contacts on a coil, before the lens's last (`id`) line.
-pub fn with_device_references(doc: &Document, c: DeviceId, rep: RepresentationId, mut lines: Vec<String>) -> Vec<String> {
+pub fn with_device_references(doc: &Document, c: DeviceId, rep: RepresentationId, mut lines: Vec<HoverLine>) -> Vec<HoverLine> {
     let mut extra = crate::references::devices::read::contact_lines(doc, c, rep);
     extra.extend(crate::references::devices::read::head_lines(doc, c, rep));
     let at = lines.len().saturating_sub(1);

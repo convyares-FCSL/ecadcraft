@@ -7,6 +7,7 @@
 //! **Update map:** see [`crate::reports::report`]: the copy is taken again only when the report models'
 //! revision changed, and only while the tab is shown.
 
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::reports::kept::{ReportModels, WireColumn};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
@@ -98,7 +99,7 @@ impl Shows {
         match self {
             Shows::Report(c) | Shows::Marked(c) => c.header(),
             Shows::Placeholder(t) => t,
-            Shows::Status => "Status",
+            Shows::Status => i18n::t("Status"),
         }
     }
 
@@ -231,7 +232,7 @@ impl Default for WiresView {
     fn default() -> Self {
         let mut table = Table::new("ecad.lists.wires", "wires");
         table.toolbar = false;
-        table.empty = "No wires yet.";
+        table.empty = i18n::t("No wires yet.");
         Self { source: WiresSource::default(), table, group: 1, gos: Vec::new(), own: Vec::new(), seen: None, copies: 0 }
     }
 }

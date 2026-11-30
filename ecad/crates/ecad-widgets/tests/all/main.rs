@@ -3,6 +3,7 @@
 // Lanes in flight add their modules in `lanes/`, not to the list below (see `lanes/mod.rs`).
 mod common;
 mod fonts_embedded;
+mod i18n;
 mod icons;
 mod primitives;
 mod style;

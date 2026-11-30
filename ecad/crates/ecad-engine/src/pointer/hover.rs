@@ -9,13 +9,15 @@ use ecad_electrical::devices::hover::with_device_references;
 use ecad_electrical::references::cables::MAX_HOVER_LINES;
 use ecad_model::{ConnectionPointId, Subject};
 
+pub use ecad_electrical::hover::HoverLine;
+
 use super::pick::{capture, in_range, pt};
 use crate::cables::views::{FanOnPage, View, fan_on_page};
 use crate::project::{Mapped, Project};
 
 /// What hovering drawing object `h` on page drawing `uid` shows: its name or ID and
 /// its connections, or `None` for plain geometry and objects ECAD does not know. Read only.
-pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<String>> {
+pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
     let page = p.page_of(uid)?;
     let view = p.pages.get(&page)?;
     let doc = p.ledger.document();
@@ -25,7 +27,7 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<String>> {
         Mapped::Fan(_) if view.map.reference_of(h).is_some() => ecad_electrical::references::cables::hover_lines(doc, view.map.reference_of(h)?)?,
         // The sheet frame and title block: where to change it.
         Mapped::Frame(_) => {
-            vec![format!("Page {}: change it in the Properties panel", ecad_electrical::references::cables::page_number(doc, page))]
+            vec![format!("Page {}: change it in the Properties panel", ecad_electrical::references::cables::page_number(doc, page)).into()]
         }
         // A device's tag text or terminal label: the device's lens.
         Mapped::Tag(r) => match doc.representations().get(&r)?.subject {
@@ -63,7 +65,7 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<String>> {
         Mapped::Tee(r) => ecad_electrical::wires::hover::wire_lines(doc, ecad_electrical::wires::routes::wire_of_route(doc, r), Some(r), page),
         // A jumper bar's line.
         Mapped::JumperBar(c, n) => {
-            vec![ecad_electrical::terminal_strips::jumper_bars::hover(doc, p.kept_reports().and_then(|o| o.strips.get(c)), c, n)]
+            vec![ecad_electrical::terminal_strips::jumper_bars::hover(doc, p.kept_reports().and_then(|o| o.strips.get(c)), c, n).into()]
         }
         Mapped::Item(i) => match doc.representation_of_item(i)? {
             (rid, r) if ecad_electrical::references::cables::is_reference(r) => ecad_electrical::references::cables::hover_lines(doc, rid)?,
@@ -118,13 +120,13 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<String>> {
                 lines.extend(
                     d.at_reference
                         .iter()
-                        .map(|w| format!("{} is attached at the reference end.", ecad_electrical::cables::slash::wire_name(doc, *w))),
+                        .map(|w| format!("{} is attached at the reference end.", ecad_electrical::cables::slash::wire_name(doc, *w)).into()),
                 );
             }
             // A tail, bend or label names its core second.
             if let Some(w) = view.map.core_of(h) {
                 let core = cable_hover::core_of(doc, k, w).unwrap_or_else(|| "none".into());
-                lines.insert(1.min(lines.len()), format!("Core: {core} ({})", ecad_electrical::cables::slash::wire_name(doc, w)));
+                lines.insert(1.min(lines.len()), format!("Core: {core} ({})", ecad_electrical::cables::slash::wire_name(doc, w)).into());
             }
             cable_hover::with_drawings(doc, k, lines)
         }
@@ -137,7 +139,7 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<String>> {
 /// nearest, as a capture picks it), with what hovering it shows: drawn and symbol terminals
 /// alike, connected or free; never a cable reference's named point. A terminal under the pointer wins over the objects around it (the
 /// wire ending on it, the symbol it belongs to). Read only.
-pub fn hover_connection_point(p: &Project, uid: u64, cursor: Vec2, aperture: f64) -> Option<(ConnectionPointId, Vec<String>)> {
+pub fn hover_connection_point(p: &Project, uid: u64, cursor: Vec2, aperture: f64) -> Option<(ConnectionPointId, Vec<HoverLine>)> {
     let page = p.page_of(uid)?;
     if p.pages.get(&page).is_none_or(|v| v.unavailable) {
         return None;
@@ -155,7 +157,7 @@ pub fn hover_connection_point(p: &Project, uid: u64, cursor: Vec2, aperture: f64
 /// The cable reference end on page drawing `uid` under `cursor` (its point within `radius`
 /// drawing units, or its text), with what hovering it shows. It wins over the
 /// objects around it: a continued end's middle wire starts exactly on its point. Read only.
-pub fn hover_reference(p: &Project, uid: u64, cursor: Vec2, radius: f64) -> Option<(ecad_model::RepresentationId, Vec<String>)> {
+pub fn hover_reference(p: &Project, uid: u64, cursor: Vec2, radius: f64) -> Option<(ecad_model::RepresentationId, Vec<HoverLine>)> {
     let page = p.page_of(uid)?;
     if p.pages.get(&page).is_none_or(|v| v.unavailable) || !in_range(cursor) {
         return None;
@@ -167,10 +169,10 @@ pub fn hover_reference(p: &Project, uid: u64, cursor: Vec2, radius: f64) -> Opti
     Some((r, lines))
 }
 
-fn capped(lines: &mut Vec<String>) {
+fn capped(lines: &mut Vec<HoverLine>) {
     if lines.len() > MAX_HOVER_LINES {
         let more = lines.len() - (MAX_HOVER_LINES - 1);
         lines.truncate(MAX_HOVER_LINES - 1);
-        lines.push(format!("… and {more} more"));
+        lines.push(format!("… and {more} more").into());
     }
 }

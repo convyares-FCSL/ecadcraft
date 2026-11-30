@@ -27,6 +27,7 @@ pub(crate) mod markers;
 pub(crate) mod selection;
 pub(crate) mod sheet;
 
+use cadcraft_ui_egui::i18n;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ecad_engine::cad::Handle;
@@ -286,11 +287,11 @@ impl App {
             None if self.shell.state.sheet.is_dark() => Sheet::Paper,
             None => Sheet::Dark,
             Some(other) => {
-                self.developer.reply = vec![format!("ui.sheet takes paper, follow or dark, not {other:?}.")];
+                self.developer.reply = vec![i18n::format("ui.sheet takes paper, follow or dark, not {other}.", &[("other", format!("{:?}", other))])];
                 return;
             }
         };
         self.shell.state.sheet = sheet;
-        self.developer.reply = vec![format!("The page is drawn on the {} sheet.", sheet.word())];
+        self.developer.reply = vec![i18n::format("The page is drawn on the {sheet} sheet.", &[("sheet", sheet.word().to_string())])];
     }
 }

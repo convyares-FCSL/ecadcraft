@@ -8,6 +8,7 @@
 //! or the project's change count changed ([`crate::cables::list::CablesView::sync_colours`]); never per
 //! frame.
 
+use cadcraft_ui_egui::i18n;
 use std::collections::BTreeMap;
 
 use ecad_electrical::cables::commands::cables::{Cableedit, CableeditParams, Cablenew, CablenewParams, Cableremove, CableremoveParams};
@@ -110,14 +111,14 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
     };
     let members = doc.cables().get(&k).map_or(0, |x| x.cores.len());
     c.cores_line = match ecad_electrical::cables::cores::cable_cores(doc, k).and_then(|n| n.offer) {
-        Some(o) => format!("{} \u{b7} {members} assigned", o.len()),
-        None => format!("{members} assigned"),
+        Some(o) => i18n::format("{count} \u{b7} {members} assigned", &[("count", o.len().to_string()), ("members", members.to_string())]),
+        None => i18n::format("{members} assigned", &[("members", members.to_string())]),
     };
     c.next_offer = ecad_electrical::cables::commands::cables::next_offer(doc, k);
     c.pages = cables::drawn_pages(doc, k);
     for o in cables::off_plan(doc, k) {
         if let Some(slot) = c.off_plan.get_mut(usize::from(o.side == Side::To)) {
-            *slot = cables::plan_words(doc, k, o.side).map(|p| format!("planned {p}"));
+            *slot = cables::plan_words(doc, k, o.side).map(|p| i18n::format("planned {p}", &[("p", p.to_string())]));
         }
     }
     let plan = |s: Side| cables::plan_words(doc, k, s).unwrap_or_else(|| crate::reports::report::DASH.to_string());
@@ -244,27 +245,27 @@ pub fn show(
     let mut out = Vec::new();
     let s = ecad_widgets::SHELL;
     // Identity.
-    panel::section_header(ui, true, "Identity", "set here");
-    entry(ui, ed, CableField::Tag, "Tag", "ecad.project.detail.cable.tag", writable, &mut out);
+    panel::section_header(ui, true, i18n::t("Identity"), i18n::t("set here"));
+    entry(ui, ed, CableField::Tag, i18n::t("Tag"), "ecad.project.detail.cable.tag", writable, &mut out);
     let runs = if ed.copy.drawn { format!("{} \u{2192} {}", nonempty(&ends[0]), nonempty(&ends[1])) } else { ed.copy.runs.clone() };
-    control::row(ui, "Runs", |ui| control::read_text(ui, &runs, control::Decor::default(), "ecad.project.detail.cable.runs"));
+    control::row(ui, i18n::t("Runs"), |ui| control::read_text(ui, &runs, control::Decor::default(), "ecad.project.detail.cable.runs"));
     rule(ui);
     // Part.
-    panel::section_header(ui, true, "Part", "sets the cores");
-    let names: Vec<String> = std::iter::once("None".to_string()).chain(ed.copy.types.iter().map(|(_, n)| n.clone())).collect();
+    panel::section_header(ui, true, i18n::t("Part"), i18n::t("sets the cores"));
+    let names: Vec<String> = std::iter::once(i18n::t("None").to_string()).chain(ed.copy.types.iter().map(|(_, n)| n.clone())).collect();
     let opts: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut ti = ed.copy.type_index;
-    control::row(ui, "Cable type", |ui| Select::new(&mut ti, &opts, "ecad.project.detail.cable.cable_type").read_only(!writable).show(ui));
+    control::row(ui, i18n::t("Cable type"), |ui| Select::new(&mut ti, &opts, "ecad.project.detail.cable.cable_type").read_only(!writable).show(ui));
     if ti != ed.copy.type_index {
         out.push(Ask::edit(CableField::CableType, type_value(&ed.copy, ti)));
     }
-    entry(ui, ed, CableField::Type, "Type", "ecad.project.detail.cable.type", writable, &mut out);
-    entry(ui, ed, CableField::Cores, "Cores", "ecad.project.detail.cable.cores", writable, &mut out);
+    entry(ui, ed, CableField::Type, i18n::t("Type"), "ecad.project.detail.cable.type", writable, &mut out);
+    entry(ui, ed, CableField::Cores, i18n::t("Cores"), "ecad.project.detail.cable.cores", writable, &mut out);
     let line = ed.copy.cores_line.clone();
     control::row(ui, "", |ui| control::read_text(ui, &line, control::Decor::default(), "ecad.project.detail.cable.cores_used"));
     let mut sh = ed.copy.shield;
     let hint = ed.copy.shield_hint;
-    control::row(ui, "Shield", |ui| {
+    control::row(ui, i18n::t("Shield"), |ui| {
         prim::Segmented::new(&mut sh, &SHIELDS).read_only(!writable).name("ecad.project.detail.cable.shield").show(ui);
         if !hint.is_empty() {
             ui.label(egui::RichText::new(hint).size(ecad_widgets::tokens::ui_type::SMALL.size).color(ecad_widgets::color(s.text_3)));
@@ -275,25 +276,25 @@ pub fn show(
     {
         out.push(Ask::edit(CableField::Shield, CablenewParams { shield: Some(Some(*w)), ..CablenewParams::default() }));
     }
-    entry(ui, ed, CableField::Maker, "Maker", "ecad.project.detail.cable.maker", writable, &mut out);
-    entry(ui, ed, CableField::PartNumber, "Part number", "ecad.project.detail.cable.part_number", writable, &mut out);
-    entry(ui, ed, CableField::Description, "Description", "ecad.project.detail.cable.description", writable, &mut out);
-    entry(ui, ed, CableField::Length, "Length", "ecad.project.detail.cable.length", writable, &mut out);
+    entry(ui, ed, CableField::Maker, i18n::t("Maker"), "ecad.project.detail.cable.maker", writable, &mut out);
+    entry(ui, ed, CableField::PartNumber, i18n::t("Part number"), "ecad.project.detail.cable.part_number", writable, &mut out);
+    entry(ui, ed, CableField::Description, i18n::t("Description"), "ecad.project.detail.cable.description", writable, &mut out);
+    entry(ui, ed, CableField::Length, i18n::t("Length"), "ecad.project.detail.cable.length", writable, &mut out);
     rule(ui);
     // The Rating section (after Part).
     middle(ui);
     // Ends: each end's drawn end, then its planned function and location.
-    panel::section_header(ui, true, "Ends", "planned and drawn");
+    panel::section_header(ui, true, i18n::t("Ends"), i18n::t("planned and drawn"));
     for (i, side) in Side::BOTH.into_iter().enumerate() {
         let (label, name, f, l) = match side {
             Side::From => (
-                "Cabinet end",
+                i18n::t("Cabinet end"),
                 "ecad.project.detail.cable.end.from",
                 "ecad.project.detail.cable.end.from.function",
                 "ecad.project.detail.cable.end.from.location",
             ),
             Side::To => (
-                "Field end",
+                i18n::t("Field end"),
                 "ecad.project.detail.cable.end.to",
                 "ecad.project.detail.cable.end.to.function",
                 "ecad.project.detail.cable.end.to.location",
@@ -302,21 +303,21 @@ pub fn show(
         let drawn = if ed.copy.drawn { nonempty(ends.get(i).map_or("", String::as_str)) } else { crate::reports::report::DASH.to_string() };
         let warn = ed.copy.off_plan.get(i).cloned().flatten().unwrap_or_default();
         control::row(ui, label, |ui| control::read_text(ui, &drawn, control::Decor { hint: &warn, ..control::Decor::default() }, name));
-        plan(ui, ed, CableField::EndFunction(side), "Function", f, writable, &mut out);
-        plan(ui, ed, CableField::EndLocation(side), "Location", l, writable, &mut out);
+        plan(ui, ed, CableField::EndFunction(side), i18n::t("Function"), f, writable, &mut out);
+        plan(ui, ed, CableField::EndLocation(side), i18n::t("Location"), l, writable, &mut out);
         let g = match side {
             Side::From => "ecad.project.detail.cable.gland.from",
             Side::To => "ecad.project.detail.cable.gland.to",
         };
-        entry(ui, ed, CableField::Gland(side), "Gland", g, writable, &mut out);
+        entry(ui, ed, CableField::Gland(side), i18n::t("Gland"), g, writable, &mut out);
     }
     rule(ui);
     // Where it is drawn.
-    panel::section_header(ui, true, "Where it is drawn", "");
+    panel::section_header(ui, true, i18n::t("Where it is drawn"), "");
     if ed.copy.pages.is_empty() {
         control::row(ui, "", |ui| {
-            control::read_text(ui, NOT_DRAWN_YET, control::Decor::default(), "ecad.project.detail.cable.drawn");
-            if writable && control::link(ui, ASSIGN_IN_DRAWING).clicked() {
+            control::read_text(ui, i18n::t(NOT_DRAWN_YET), control::Decor::default(), "ecad.project.detail.cable.drawn");
+            if writable && control::link(ui, i18n::t(ASSIGN_IN_DRAWING)).clicked() {
                 out.push(Ask::Assign);
             }
         });
@@ -345,9 +346,9 @@ pub fn show(
     ui.horizontal(|ui| {
         let button = |label| match writable {
             true => prim::Button::new(label).small(),
-            false => prim::Button::new(label).small().disabled(READ_ONLY),
+            false => prim::Button::new(label).small().disabled(i18n::t(READ_ONLY)),
         };
-        let r = ui.add(button(CHANGE_TYPE));
+        let r = ui.add(button(i18n::t(CHANGE_TYPE)));
         egui::Popup::menu(&r).show(|ui| {
             for (i, n) in opts.iter().enumerate() {
                 if ui.selectable_label(i == ed.copy.type_index, *n).clicked() && i != ed.copy.type_index {
@@ -355,13 +356,13 @@ pub fn show(
                 }
             }
         });
-        if ui.add(button(ADD_CORE)).clicked() {
+        if ui.add(button(i18n::t(ADD_CORE))).clicked() {
             out.push(Ask::edit(
                 CableField::Cores,
                 CablenewParams { cores: Some(Some(TextOrNumber::Text(ed.copy.next_offer.clone()))), ..CablenewParams::default() },
             ));
         }
-        if ui.add(button(REMOVE).kind(prim::Kind::Danger)).clicked() {
+        if ui.add(button(i18n::t(REMOVE)).kind(prim::Kind::Danger)).clicked() {
             out.push(Ask::Remove);
         }
     });

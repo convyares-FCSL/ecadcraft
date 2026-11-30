@@ -418,7 +418,7 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     let r = screen(&h, 65.0, 5.0);
     pointer_to(&mut h, r);
     h.run_steps(6);
-    let lines = h.state().hover_lines().map(<[String]>::to_vec).unwrap_or_default();
+    let lines = h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>()).unwrap_or_default();
     assert!(lines.first().is_some_and(|l| l == "Cable reference  2/F1"), "hover: {lines:?}");
     assert!(lines.iter().any(|l| l == r#"Other end: page 2 "Field", column 1, row F, 3 wires"#), "hover: {lines:?}");
     assert_eq!(lines.iter().filter(|l| l.contains(" -> -K02:")).count(), 3, "hover: {lines:?}");
@@ -438,7 +438,7 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     let fpoint = screen(&h, 20.0, 5.0); // the view was centred on it by the jump;
     pointer_to(&mut h, fpoint);
     h.run_steps(6);
-    let lines = h.state().hover_lines().map(<[String]>::to_vec).unwrap_or_default();
+    let lines = h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>()).unwrap_or_default();
     if !lines.first().is_some_and(|l| l.starts_with("Cable reference")) {
         soft.push(format!("hover on Field's reference point shows {lines:?}, not the reference lens"));
     }

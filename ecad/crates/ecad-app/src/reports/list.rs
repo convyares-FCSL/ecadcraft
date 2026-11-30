@@ -7,6 +7,7 @@
 //! **Update map.** The list is fixed (it reads nothing); the preview is the Reports window, which
 //! keeps its own.
 
+use cadcraft_ui_egui::i18n;
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
 use eframe::egui;
@@ -58,13 +59,13 @@ impl Default for ListSource {
     fn default() -> Self {
         Self {
             cols: vec![
-                Column::read(REPORT.0, "Report", Width::Initial(230.0)),
-                Column::read(READS.0, "Reads", Width::Initial(180.0)),
-                Column::read(GROUPED.0, "Grouped and sorted by", Width::Initial(220.0)),
-                Column::read(LAYOUT.0, "Layout", Width::Initial(160.0)).unsorted(),
-                Column::read(IN_BOOK.0, "In the book", Width::Initial(180.0)).unsorted(),
-                Column::read(GENERATED.0, "Last generated", Width::Initial(500.0)).unsorted(),
-                Column::read(EXPORTS.0, "Also exports", Width::Remainder),
+                Column::read(REPORT.0, i18n::t("Report"), Width::Initial(230.0)),
+                Column::read(READS.0, i18n::t("Reads"), Width::Initial(180.0)),
+                Column::read(GROUPED.0, i18n::t("Grouped and sorted by"), Width::Initial(220.0)),
+                Column::read(LAYOUT.0, i18n::t("Layout"), Width::Initial(160.0)).unsorted(),
+                Column::read(IN_BOOK.0, i18n::t("In the book"), Width::Initial(180.0)).unsorted(),
+                Column::read(GENERATED.0, i18n::t("Last generated"), Width::Initial(500.0)).unsorted(),
+                Column::read(EXPORTS.0, i18n::t("Also exports"), Width::Remainder),
             ],
             keys: (0..REPORTS.len()).collect(),
         }
@@ -86,7 +87,7 @@ impl TableSource for ListSource {
             READS => Cell::read(r.reads),
             GROUPED => Cell::read(r.grouped),
             EXPORTS => Cell::read(r.exports),
-            GENERATED => Cell::Badge("on demand".into(), Tone::Neutral),
+            GENERATED => Cell::Badge(i18n::t("on demand").into(), Tone::Neutral),
             _ => Cell::read(crate::reports::report::DASH),
         }
     }
@@ -165,15 +166,17 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
         ui.horizontal_centered(|ui| {
             let name = picked.map_or("", |p| p.name);
             ui.label(egui::RichText::new(name).font(ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS)).color(ecad_widgets::color(s.text)));
-            let words = if picked.is_some_and(|p| p.tab.is_none()) { PLC_PREVIEW } else { "\u{b7} preview" };
+            let words = if picked.is_some_and(|p| p.tab.is_none()) { i18n::t(PLC_PREVIEW) } else { "\u{b7} preview" };
             ui.label(egui::RichText::new(words).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(ecad_widgets::prim::Button::new("Open its page").small().disabled(crate::workspace::frame::REPORTS_COME));
+                ui.add(ecad_widgets::prim::Button::new(i18n::t("Open its page")).small().disabled(i18n::t(crate::workspace::frame::REPORTS_COME)));
                 let mut i = 0;
-                ui.add_enabled_ui(false, |ui| ecad_widgets::prim::segmented(ui, &mut i, &["As a table", "On the sheet"]))
+                ui.add_enabled_ui(false, |ui| ecad_widgets::prim::segmented(ui, &mut i, &[i18n::t("As a table"), i18n::t("On the sheet")]))
                     .response
-                    .on_disabled_hover_text(crate::workspace::frame::REPORTS_COME);
-                if picked.is_some_and(|p| p.tab.is_none()) && ui.add(ecad_widgets::prim::Button::new("Open Project \u{25b8} PLC").small()).clicked() {
+                    .on_disabled_hover_text(i18n::t(crate::workspace::frame::REPORTS_COME));
+                if picked.is_some_and(|p| p.tab.is_none())
+                    && ui.add(ecad_widgets::prim::Button::new(i18n::t("Open Project \u{25b8} PLC")).small()).clicked()
+                {
                     open_plc = true;
                 }
             });

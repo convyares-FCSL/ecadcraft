@@ -118,7 +118,8 @@ fn the_device_tab_has_the_boards_header_status_and_folding_sections() {
 fn the_layout_tab_reads_the_placement_and_sets_the_texts_and_contact_table() {
     let (mut h, dir, _one) = harness(None);
     select_coil(&mut h, RightTab::Layout);
-    for id in ["placement", "texts", "contacts", "line"] {
+    // "texts-all" is the device-wide shown setting of each text, under the symbol's own.
+    for id in ["placement", "texts", "texts-all", "contacts", "line"] {
         assert!(h.query_by_label(&inspector::section_name(id)).is_some(), "{id}");
     }
     // Rotation is read from the drawing (not set here).

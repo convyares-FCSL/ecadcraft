@@ -4,6 +4,7 @@
 use crate::commands::run::with_param;
 use crate::shell;
 use crate::shell::app::*;
+use cadcraft_ui_egui::i18n;
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Kind, Tone};
 use eframe::egui::{self};
@@ -49,16 +50,16 @@ impl App {
     pub(crate) fn issue_prompt_window(&mut self, ctx: &egui::Context) {
         let Some((line, text)) = self.dialogs.issue_prompt.clone() else { return };
         let rev = self.dialogs.revisions.as_ref().and_then(|d| d.pending.first().cloned()).unwrap_or_default();
-        let title = format!("Issue Rev {rev}");
+        let title = i18n::format("Issue Rev {rev}", &[("rev", rev.to_string())]);
         let shown = Dialog::new(egui::Id::unique("ecad.issue"), &title, "ecad.issue").small().show(
             ctx,
             |ui| prim::body(ui, &text, false),
             |ui| {
-                if action(ui, "Finalise numbering now", Kind::Primary, "ecad.issue.finalise", None).clicked() {
+                if action(ui, i18n::t("Finalise numbering now"), Kind::Primary, "ecad.issue.finalise", None).clicked() {
                     Some(1)
-                } else if action(ui, "Issue anyway", Kind::Secondary, "ecad.issue.anyway", None).clicked() {
+                } else if action(ui, i18n::t("Issue anyway"), Kind::Secondary, "ecad.issue.anyway", None).clicked() {
                     Some(2)
-                } else if action(ui, "Cancel", Kind::Secondary, "ecad.issue.cancel", None).clicked() {
+                } else if action(ui, i18n::t("Cancel"), Kind::Secondary, "ecad.issue.cancel", None).clicked() {
                     Some(0)
                 } else {
                     None
@@ -154,7 +155,7 @@ impl App {
                     }
                     Ok(_) => {
                         if let Some(d) = &mut self.dialogs.merge {
-                            d.error = Some("The merge did not answer with its preview.".to_string());
+                            d.error = Some(i18n::t("The merge did not answer with its preview.").to_string());
                         }
                     }
                     Err(e) => {
@@ -225,35 +226,41 @@ impl App {
 
     fn close_dialog(&mut self, ctx: &egui::Context, title: String, changes: u64) {
         let file = self.status().map(|s| s.file).unwrap_or_default();
-        let name = self.status().map_or_else(|| PROJECT_NAME.to_string(), |s| s.name);
+        let name = self.status().map_or_else(|| i18n::t(PROJECT_NAME).to_string(), |s| s.name);
         let _ = title;
-        let heading = format!("Save changes to project \"{name}\"?");
+        let heading = i18n::format("Save changes to project \"{name}\"?", &[("name", name.to_string())]);
         let snapshots = self.files.snapshots.is_some();
         let shown = Dialog::new(egui::Id::unique("ecad_app_close"), &heading, "ecad.close").small().show(
             ctx,
             |ui| {
-                prim::body(ui, &format!("Closing the project. It has {changes} unsaved change{}.", ecad_widgets::plural(changes)), false);
+                prim::body(
+                    ui,
+                    &i18n::count(changes, "Closing the project. It has {n} unsaved change.", "Closing the project. It has {n} unsaved changes."),
+                    false,
+                );
                 prim::body(
                     ui,
                     &match (&file.path, &file.read_only) {
-                        (Some(_), Some(r)) => format!("The project is read-only ({r}); Save asks for another file name."),
-                        (Some(p), None) => format!("Save writes them to {p}."),
-                        (None, _) => "The project has no file yet; Save asks for a file name.".to_string(),
+                        (Some(_), Some(r)) => {
+                            i18n::format("The project is read-only ({r}); Save asks for another file name.", &[("r", r.to_string())])
+                        }
+                        (Some(p), None) => i18n::format("Save writes them to {p}.", &[("p", p.to_string())]),
+                        (None, _) => i18n::t("The project has no file yet; Save asks for a file name.").to_string(),
                     },
                     true,
                 );
-                prim::note(ui, "Discard closes it and loses the unsaved changes.", Tone::Warning);
+                prim::note(ui, i18n::t("Discard closes it and loses the unsaved changes."), Tone::Warning);
                 if snapshots {
-                    prim::body(ui, &format!("Discard exports a snapshot first. {SNAPSHOT_NOTE}"), true);
+                    prim::body(ui, &i18n::format("Discard exports a snapshot first. {note}", &[("note", i18n::t(SNAPSHOT_NOTE).to_string())]), true);
                 }
             },
             |ui| {
-                if action(ui, "Save", Kind::Primary, "Save", None).clicked() {
+                if action(ui, i18n::t("Save"), Kind::Primary, i18n::t("Save"), None).clicked() {
                     Some(Answer::Save)
-                } else if action(ui, "Cancel", Kind::Secondary, "Cancel", None).clicked() {
+                } else if action(ui, i18n::t("Cancel"), Kind::Secondary, i18n::t("Cancel"), None).clicked() {
                     Some(Answer::Cancel)
                 } else {
-                    action(ui, "Discard", Kind::Danger, "Discard", None).clicked().then_some(Answer::Discard)
+                    action(ui, i18n::t("Discard"), Kind::Danger, i18n::t("Discard"), None).clicked().then_some(Answer::Discard)
                 }
             },
         );
@@ -270,14 +277,14 @@ impl App {
         let mut picked: Option<String> = None;
         let Some(d) = &mut self.files.dialog else { return };
         let (heading, verb) = match d.kind {
-            DialogKind::Open => ("Open project", "Open"),
-            DialogKind::SaveAs => ("Save project as", "Save"),
+            DialogKind::Open => (i18n::t("Open project"), i18n::t("Open")),
+            DialogKind::SaveAs => (i18n::t("Save project as"), i18n::t("Save")),
         };
         let mut enter = false;
-        let hint = format!(
-            "A .ecad project file (the extension is added if missing). Keep projects in a local folder, for example {}; other \
+        let hint = i18n::format(
+            "A .ecad project file (the extension is added if missing). Keep projects in a local folder, for example {example}; other \
              locations are unverified.",
-            example
+            &[("example", example.to_string())],
         );
         let shown = Dialog::new(egui::Id::unique("ecad_app_file"), heading, "ecad.file").medium().show(
             ctx,
@@ -298,7 +305,7 @@ impl App {
                 // Open: the project files in the typed folder, one click to open.
                 if let Some((folder, names)) = &projects {
                     if names.is_empty() {
-                        prim::note(ui, &format!("No .ecad files in {}.", folder.display()), Tone::Neutral);
+                        prim::note(ui, &i18n::format("No .ecad files in {folder}.", &[("folder", folder.display().to_string())]), Tone::Neutral);
                     } else {
                         egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
                             for name in names {
@@ -312,7 +319,7 @@ impl App {
             },
             |ui| {
                 let ok = action(ui, verb, Kind::Primary, verb, None).clicked();
-                let cancel = action(ui, "Cancel", Kind::Secondary, "Cancel", None).clicked();
+                let cancel = action(ui, i18n::t("Cancel"), Kind::Secondary, i18n::t("Cancel"), None).clicked();
                 (ok, cancel)
             },
         );

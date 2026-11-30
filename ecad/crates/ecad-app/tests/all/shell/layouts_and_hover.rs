@@ -82,7 +82,7 @@ mod hover_and_marks {
     }
 
     fn first_hover_line(h: &Harness<'static, App>) -> Option<String> {
-        h.state().hover_lines().and_then(|l| l.first().cloned())
+        h.state().hover_lines().and_then(|l| l.first().map(|x| x.text.clone()))
     }
 
     fn cyan_rings(h: &Harness<'static, App>) -> Vec<Pos2> {
@@ -620,7 +620,7 @@ mod layout_refusals {
         for (x, y) in [(40.0, 10.0), (90.0, 0.0), (110.0, 0.0)] {
             let p = screen(&h, x, y);
             pointer_to(&mut h, p);
-            let first = h.state().hover_lines().and_then(|l| l.first().cloned()).unwrap_or_default();
+            let first = h.state().hover_lines().and_then(|l| l.first().map(|x| x.text.clone())).unwrap_or_default();
             assert!(!first.starts_with("Connection point"), "a terminal tooltip inside the viewport at {x},{y}: {first}");
         }
         assert!((head(&mut h), doc(&mut h)) == before, "something was recorded in the viewport");

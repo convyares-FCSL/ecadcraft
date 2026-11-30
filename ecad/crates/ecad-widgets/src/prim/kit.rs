@@ -78,7 +78,7 @@ impl<'a> SectionHeader<'a> {
             // Over the header's right end, registered after it so it takes its own clicks.
             let mut b = crate::prim::Button::new(label).kind(crate::prim::Kind::Quiet).small();
             if !enabled {
-                b = b.disabled("Not available here");
+                b = b.disabled(crate::i18n::t(ui.ctx(), "Not available here"));
             }
             let w = galley(ui, label, ui_type::BODY_EMPHASIS).size().x + 2.0 * space::L;
             let at = Rect::from_min_max(pos2(r.rect.right() - w, r.rect.top()), r.rect.max);
@@ -347,6 +347,9 @@ impl<'a> Radio<'a> {
     }
 }
 
+/// The search field's placeholder unless one is given.
+const SEARCH: &str = "Search";
+
 /// The search box: a lens, the typed text, the placeholder while empty ([`size::SEARCH_FIELD`]
 /// high). The response is the editor's.
 #[derive(Debug)]
@@ -362,7 +365,7 @@ pub struct SearchField<'a> {
 
 impl<'a> SearchField<'a> {
     pub fn new(text: &'a mut String, name: &'a str) -> Self {
-        Self { text, name, placeholder: "Search", width: None, id: None, char_limit: None, look: Look::Auto }
+        Self { text, name, placeholder: SEARCH, width: None, id: None, char_limit: None, look: Look::Auto }
     }
     /// The editor's id, when another part of the app gives it the focus.
     pub fn id(mut self, id: egui::Id) -> Self {
@@ -387,7 +390,7 @@ impl<'a> SearchField<'a> {
         self
     }
     pub fn show(self, ui: &mut Ui) -> Response {
-        let mut f = Field::new(self.text, FieldKind::Search, self.name).placeholder(self.placeholder).look(self.look);
+        let mut f = Field::new(self.text, FieldKind::Search, self.name).placeholder(crate::i18n::t(ui.ctx(), self.placeholder)).look(self.look);
         if let Some(w) = self.width {
             f = f.width(w);
         }

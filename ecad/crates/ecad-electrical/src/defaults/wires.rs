@@ -27,6 +27,13 @@ pub static WIRE_JOIN: Entry = Entry {
 /// The label rule words, as registered.
 const LABEL_RULES: &[&str] = <ecad_model::connectivity::wiring::LabelRule as ecad_model::Word>::WORDS;
 
+/// The keys of the wire-label settings (the Standards screen's Wire labels group): how labels
+/// write colours, which wires get one and the shortest labelled wire. A wire's Properties lists
+/// them with its own values.
+pub fn wire_label_keys() -> [&'static str; 3] {
+    [crate::defaults::settings::COLOUR_STYLE.key, WIRING_LABEL_RULE.key, WIRING_LABEL_MIN_LENGTH.key]
+}
+
 /// The label rule the project chose in `settings.wiring`, as a registered word; `None` when it
 /// chose none, so it resolves as the built-in.
 fn label_rule_setting(s: &ecad_model::ProjectSettings) -> Option<Value<'_>> {

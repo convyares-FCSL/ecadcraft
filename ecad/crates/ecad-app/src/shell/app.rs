@@ -2,6 +2,7 @@
 //! title, with the small types that belong to it (status, branch info, name box, file dialog, held close).
 
 use crate::AppError;
+use cadcraft_ui_egui::i18n;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,10 +44,17 @@ pub(crate) const PROJECT_NAME: &str = "Untitled";
 /// The project's status line at the top of the Project panel, for example
 /// `Project "demo": 2 pages, file C:\dev\ecad-projects\demo.ecad, no unsaved changes.`
 pub fn status_line(s: &Status) -> String {
-    let plural = |n: u64, w: &str| format!("{n} {w}{}", ecad_widgets::plural(n));
-    let file = s.file.path.as_deref().map_or("not saved to a file yet".to_string(), |p| format!("file {p}"));
-    let changes = if s.unsaved == 0 { "no unsaved changes".to_string() } else { format!("{} not saved", plural(s.unsaved, "change")) };
-    format!("Project \"{}\": {}, {file}, {changes}.", s.name, plural(s.pages as u64, "page"))
+    let file = s.file.path.as_deref().map_or(i18n::t("not saved to a file yet").to_string(), |p| i18n::format("file {p}", &[("p", p.to_string())]));
+    let changes = if s.unsaved == 0 {
+        i18n::t("no unsaved changes").to_string()
+    } else {
+        i18n::count(s.unsaved, "{n} change not saved", "{n} changes not saved")
+    };
+    let pages = i18n::count(s.pages as u64, "{n} page", "{n} pages");
+    i18n::format(
+        "Project \"{name}\": {pages}, {file}, {changes}.",
+        &[("name", s.name.to_string()), ("pages", pages), ("file", file), ("changes", changes)],
+    )
 }
 
 /// Lines echoed at the command line when a project is created.
@@ -258,7 +266,7 @@ pub struct Hover {
     /// The ECAD object under the pointer and since when (egui time, seconds).
     pub(crate) under: Option<(Hovered, f64)>,
     /// The hover description shown now.
-    pub(crate) lines: Option<Vec<String>>,
+    pub(crate) lines: Option<Vec<ecad_engine::pointer::hover::HoverLine>>,
     /// How long the pointer rests on an object before its description shows, in seconds.
     pub delay: f64,
 }
@@ -388,7 +396,7 @@ impl App {
             Some(path) => {
                 if let Err(e) = t.open_project(path) {
                     t.new_project()?;
-                    t.dialogs.notice = Some(format!("The project file could not be opened: {e}"));
+                    t.dialogs.notice = Some(i18n::format("The project file could not be opened: {e}", &[("e", e.to_string())]));
                 }
             }
             None => t.new_project()?,
@@ -535,7 +543,7 @@ impl App {
                     self.request_save_as();
                 }
             } else {
-                self.cad.session.echo("Plain CADCraft drawings cannot be saved in ECADCraft.");
+                self.cad.session.echo(i18n::t("Plain CADCraft drawings cannot be saved in ECADCraft."));
             }
         }
         self.report_saves();
@@ -628,7 +636,7 @@ impl App {
     }
 
     /// ECAD's fonts (IBM Plex Sans for the interface, Barlow Semi Condensed for the
-    /// sheet) on top of CADCraft's font set for the language, and ECAD's style
+    /// sheet) on top of CADCraft's font set for the language, the widgets' translator, and ECAD's style
     /// from the tokens. Runs after CADCraft's frame start, which installs its own fonts and style
     /// when the language or theme changes; ECAD's then replace them, in the same pass. The style
     /// is applied again in the next pass, once ECAD's font families exist.
@@ -640,6 +648,8 @@ impl App {
         let key = (self.cad.language(), self.cad.ui.theme, ctx.system_theme(), theme);
         if self.seen.ecad_style != Some(key) {
             ecad_widgets::fonts::install(ctx, cadcraft_ui_egui::theme::font_definitions(key.0));
+            // The widgets' own words through CADCraft's display-time lookup, held in this context.
+            ecad_widgets::i18n::install(ctx, cadcraft_ui_egui::i18n::t, cadcraft_ui_egui::i18n::count);
             ecad_widgets::style::apply(ctx);
             self.seen.ecad_style = Some(key);
             self.seen.ecad_style_again = true;
@@ -769,16 +779,16 @@ impl App {
             Some(s) => {
                 let mut warnings = Vec::new();
                 if let Some(r) = &s.file.read_only {
-                    warnings.push(format!("Read-only: {r}. Use Save As."));
+                    warnings.push(i18n::format("Read-only: {r}. Use Save As.", &[("r", r.to_string())]));
                 }
                 if s.file.unconfirmed {
-                    warnings.push("Last save not confirmed durable: Save again.".to_string());
+                    warnings.push(i18n::t("Last save not confirmed durable: Save again.").to_string());
                 }
                 let info = self.branch_info();
                 let mut status = status_line(&s);
                 let branch = info.as_ref().filter(|b| b.count > 1).map(|b| b.name.clone());
                 if let Some(b) = &branch {
-                    status = format!("Branch {b} · {status}");
+                    status = i18n::format("Branch {b} · {status}", &[("b", b.to_string()), ("status", status.to_string())]);
                 }
                 Header {
                     snapshots: self.files.snapshots.is_some(),
@@ -819,11 +829,16 @@ impl App {
                 let parent_name = parent.and_then(|id| rows.iter().find(|(i, _)| *i == id)).map(|(_, b)| b.name.clone());
                 let bar = parent.zip(rec.fork_point.as_ref()).map(|(pid, f)| {
                     let named = history::named_points(p, pid).unwrap_or_default();
-                    let from = named
-                        .iter()
-                        .find(|n| n.branch == pid && n.seq == f.seq)
-                        .map_or_else(|| format!("{}, step {}", parent_name.clone().unwrap_or_default(), f.seq), |n| n.name.clone());
-                    format!("Branch \"{}\" · from {from}", rec.name)
+                    let from = named.iter().find(|n| n.branch == pid && n.seq == f.seq).map_or_else(
+                        || {
+                            i18n::format(
+                                "{parent_name}, step {seq}",
+                                &[("parent_name", (parent_name.clone().unwrap_or_default()).to_string()), ("seq", f.seq.to_string())],
+                            )
+                        },
+                        |n| n.name.clone(),
+                    );
+                    i18n::format("Branch \"{name}\" · from {from}", &[("name", rec.name.to_string()), ("from", from.to_string())])
                 });
                 BranchInfo { name: rec.name.clone(), count: rows.len(), bar, parent: parent_name, release_line: rec.release_line, file }
             })

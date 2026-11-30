@@ -406,7 +406,7 @@ pub(crate) fn goto_target(doc: &Document, idx: &RefIndex, source: Representation
 }
 
 /// Hover lines for contact `rep`: `Coil: 100-B-3  (page 100 "Supply")`.
-pub(crate) fn contact_lines(doc: &Document, c: DeviceId, rep: RepresentationId) -> Vec<String> {
+pub(crate) fn contact_lines(doc: &Document, c: DeviceId, rep: RepresentationId) -> Vec<crate::hover::HoverLine> {
     let dev = device(doc, c);
     if !dev.children.contains(&rep) {
         return Vec::new();
@@ -415,7 +415,7 @@ pub(crate) fn contact_lines(doc: &Document, c: DeviceId, rep: RepresentationId) 
         Some(r) => {
             let mut places = Places::new(doc);
             let noun = doc.devices().get(&c).map_or("Head", |d| head_noun(&d.device_type));
-            vec![format!("{noun}: {}  ({})", places.text(r.page, anchor(doc, r)), crate::references::cables::page_words(doc, r.page))]
+            vec![format!("{noun}: {}  ({})", places.text(r.page, anchor(doc, r)), crate::references::cables::page_words(doc, r.page)).into()]
         }
         None => vec!["Coil: not drawn".into()],
     }
@@ -451,7 +451,7 @@ fn head_noun(t: &ecad_model::DeviceType) -> &'static str {
 
 /// Hover lines for head `rep` of device `c`: `Contacts: 5 drawn, 1 spare (3P+1NO+1NC)` and up to
 /// six rows.
-pub fn head_lines(doc: &Document, c: DeviceId, rep: RepresentationId) -> Vec<String> {
+pub fn head_lines(doc: &Document, c: DeviceId, rep: RepresentationId) -> Vec<crate::hover::HoverLine> {
     let dev = device(doc, c);
     if dev.head != Some(rep) {
         return Vec::new();
@@ -477,24 +477,27 @@ pub fn head_lines(doc: &Document, c: DeviceId, rep: RepresentationId) -> Vec<Str
     if rows.len() > 6 {
         lines.push(format!("  +{} more", rows.len() - 6));
     }
-    lines
+    lines.into_iter().map(crate::hover::HoverLine::from).collect()
 }
 
 /// Hover lines for row `i` of head `head`'s table.
-pub fn row_lines(doc: &Document, c: DeviceId, i: usize, m: &dyn Look) -> Option<Vec<String>> {
+pub fn row_lines(doc: &Document, c: DeviceId, i: usize, m: &dyn Look) -> Option<Vec<crate::hover::HoverLine>> {
     let dev = device(doc, c);
     let mut places = Places::new(doc);
     let t = table_measured(doc, &mut places, &dev, m)?;
     let r = t.rows.get(i)?;
     let tag = crate::devices::tags::tag_words(doc, c);
     let what = if r.power { "power" } else { "auxiliary" };
-    Some(vec![match (r.state, r.page) {
-        (State::Spare, _) | (_, None) => format!("{tag} {} {}, {what}, offered, not drawn", r.label_pair(), r.kind.upper()),
-        (s, Some(p)) => {
-            let over = if s == State::Over { " (beyond the part's offer)" } else { "" };
-            format!("{tag} {} {}, {what}, {} {}{over}", r.label_pair(), r.kind.upper(), crate::references::cables::page_words(doc, p), r.place)
+    Some(vec![
+        match (r.state, r.page) {
+            (State::Spare, _) | (_, None) => format!("{tag} {} {}, {what}, offered, not drawn", r.label_pair(), r.kind.upper()),
+            (s, Some(p)) => {
+                let over = if s == State::Over { " (beyond the part's offer)" } else { "" };
+                format!("{tag} {} {}, {what}, {} {}{over}", r.label_pair(), r.kind.upper(), crate::references::cables::page_words(doc, p), r.place)
+            }
         }
-    }])
+        .into(),
+    ])
 }
 
 /// The Checks rows of device `c`: one `too-many-contacts` warning per kind drawn

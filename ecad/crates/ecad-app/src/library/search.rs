@@ -13,6 +13,7 @@
 //! action table, by label and search words). Picking one of those runs it at once: a page is
 //! shown, an action runs on the selection or starts its tool ([`SymbolSearch::ran`]).
 
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::symbols;
 use ecad_model::{DeviceId, Document, Subject};
 use ecad_widgets::prim::SearchField;
@@ -78,7 +79,10 @@ pub fn rows(doc: Option<&Document>, query: &str) -> (Vec<Row>, usize, Option<Str
     }
     for a in crate::commands::actions::search(&q, MAX_ACTIONS) {
         let key = a.key.map(|k| format!(" {}", k.words())).unwrap_or_default();
-        out.push(Row { text: format!("{:<33}{key}  (action)", a.label), pick: Pick::Action(a.id) });
+        out.push(Row {
+            text: i18n::format("{label}{key}  (action)", &[("label", format!("{:<33}", a.label)), ("key", key.to_string())]),
+            pick: Pick::Action(a.id),
+        });
     }
     if let Some(doc) = doc
         && !q.is_empty()
@@ -88,10 +92,14 @@ pub fn rows(doc: Option<&Document>, query: &str) -> (Vec<Row>, usize, Option<Str
             let n = doc.representations_of(Subject::Device(c)).count();
             let pages = ecad_electrical::devices::tags::pages_words(doc, c);
             out.push(Row {
-                text: format!(
-                    "{tag:<6} {:<26} {n} symbol{}, {pages}  (device)",
-                    clip(&ecad_electrical::devices::tags::description(doc, c), 26),
-                    ecad_widgets::plural(n)
+                text: i18n::format(
+                    "{tag} {c} {n}, {pages}  (device)",
+                    &[
+                        ("tag", format!("{:<6}", tag)),
+                        ("c", format!("{:<26}", clip(&ecad_electrical::devices::tags::description(doc, c), 26))),
+                        ("n", i18n::count(n as u64, "{n} symbol", "{n} symbols")),
+                        ("pages", pages.to_string()),
+                    ],
                 ),
                 pick: Pick::Device(tag),
             });
@@ -106,7 +114,10 @@ pub fn rows(doc: Option<&Document>, query: &str) -> (Vec<Row>, usize, Option<Str
                 continue;
             }
             out.push(Row {
-                text: format!("{key:<6} {:<26} Project · v{}  (symbol)", clip(&v.def.name, 26), v.seq),
+                text: i18n::format(
+                    "{key} {name} Project · v{seq}  (symbol)",
+                    &[("key", format!("{:<6}", key)), ("name", format!("{:<26}", clip(&v.def.name, 26))), ("seq", v.seq.to_string())],
+                ),
                 pick: Pick::Project(key.to_string()),
             });
         }
@@ -117,7 +128,7 @@ pub fn rows(doc: Option<&Document>, query: &str) -> (Vec<Row>, usize, Option<Str
     }
     let more = out.len().saturating_sub(MAX_ROWS);
     out.truncate(MAX_ROWS);
-    let nothing = out.is_empty().then(|| format!("Nothing matches \"{q}\"."));
+    let nothing = out.is_empty().then(|| i18n::format("Nothing matches \"{q}\".", &[("q", q.to_string())]));
     (out, more, nothing)
 }
 
@@ -147,8 +158,8 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
     match pick {
         Pick::Symbol(key) => {
             let s = symbols::catalogue::starter(*key);
-            let next = ecad_engine::devices::draw::next_tag_preview(p, s).unwrap_or_else(|| "new tag".into());
-            let mut out = vec![Choice { text: format!("New device ({next})"), symbol: s.key, device: None }];
+            let next = ecad_engine::devices::draw::next_tag_preview(p, s).unwrap_or_else(|| i18n::t("new tag").into());
+            let mut out = vec![Choice { text: i18n::format("New device ({next})", &[("next", next.to_string())]), symbol: s.key, device: None }];
             let prefix = ecad_electrical::devices::prefix_for(doc, s);
             let mut found: Vec<(u8, u8, DeviceId, String)> = ecad_electrical::devices::json::devices(doc, None)
                 .into_iter()
@@ -304,8 +315,8 @@ impl SymbolSearch {
         crate::shell::hosted(window, self.host).show(ctx, |ui| {
             if let Some(p) = &self.picked {
                 let what = match p {
-                    Pick::Symbol(k) => format!("Place {} as:", symbols::catalogue::starter(*k).name),
-                    Pick::Device(t) => format!("Add to {t}:"),
+                    Pick::Symbol(k) => i18n::format("Place {name} as:", &[("name", (symbols::catalogue::starter(*k).name).to_string())]),
+                    Pick::Device(t) => i18n::format("Add to {t}:", &[("t", t.to_string())]),
                     Pick::Page(_) | Pick::Action(_) | Pick::Project(_) => String::new(),
                 };
                 ui.label(what);
@@ -316,18 +327,18 @@ impl SymbolSearch {
                         }
                     }
                     if choices.is_empty() {
-                        ui.weak("Nothing can be added to that device.");
+                        ui.weak(i18n::t("Nothing can be added to that device."));
                     }
                 });
-                if ui.button("Back").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                if ui.button(i18n::t("Back")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     back = true;
                 }
                 return;
             }
             // The field is named for the reader; its placeholder says the same.
-            let r = SearchField::new(&mut self.query, FIELD_LABEL)
+            let r = SearchField::new(&mut self.query, i18n::t(FIELD_LABEL))
                 .id(egui::Id::unique(FIELD_ID))
-                .placeholder("Find symbol or device…")
+                .placeholder(i18n::t("Find symbol or device…"))
                 .char_limit(symbols::project::MAX_QUERY)
                 .width(FIELD_WIDTH)
                 .show(ui);
@@ -361,7 +372,7 @@ impl SymbolSearch {
                     }
                 }
                 if *more > 0 {
-                    ui.weak(format!("and {more} more"));
+                    ui.weak(i18n::format("and {more} more", &[("more", more.to_string())]));
                 }
                 if let Some(n) = nothing {
                     ui.weak(n);

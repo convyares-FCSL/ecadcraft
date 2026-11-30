@@ -1,5 +1,6 @@
 //! Project ▸ Reports: the workspace's right panel for the selected report row.
 
+use cadcraft_ui_egui::i18n;
 use ecad_widgets::prim::Tone;
 
 use crate::shell::app::App;
@@ -12,11 +13,15 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
         if rep.tab == Some(r.tab) { r.table().headers.iter().map(|h| ((*h).to_string(), "shown".to_string())).collect() } else { Vec::new() };
     // Counted when the copy is taken, not each frame.
     let flagged = if rep.tab == Some(r.tab) { r.flagged } else { 0 };
-    let checks = if flagged > 0 { vec![(format!("{flagged} cell{} marked ?", ecad_widgets::plural(flagged)), Tone::Warning)] } else { Vec::new() };
+    let checks = if flagged > 0 {
+        vec![(i18n::format("{flagged} marked ?", &[("flagged", i18n::count(flagged as u64, "{n} cell", "{n} cells"))]), Tone::Warning)]
+    } else {
+        Vec::new()
+    };
     Some(Detail {
         title: rep.name.to_string(),
         provisional: false,
-        subtitle: "Report \u{b7} generated on demand".into(),
+        subtitle: i18n::t("Report \u{b7} generated on demand").into(),
         go: None,
         checks,
         editor: false,
@@ -24,25 +29,29 @@ pub(crate) fn report(t: &App, k: usize) -> Option<Detail> {
         core_fixes: Vec::new(),
         sections: vec![
             Section {
-                title: "Contents",
-                props: vec![read("Reads", rep.reads), read("Group by", rep.grouped), later("Merge", crate::workspace::frame::REPORTS_COME)],
-                ..Section::default()
-            },
-            Section {
-                title: "Columns",
-                hint: "as the preview shows them".into(),
-                lines: columns,
-                later: vec![("Choose columns", crate::workspace::frame::REPORTS_COME)],
-                ..Section::default()
-            },
-            Section {
-                title: "Output",
+                title: i18n::t("Contents"),
                 props: vec![
-                    later("In the book", crate::workspace::frame::REPORTS_COME),
-                    later("Layout", crate::workspace::frame::REPORTS_COME),
-                    later("Updates", crate::workspace::frame::REPORTS_COME),
+                    read(i18n::t("Reads"), rep.reads),
+                    read(i18n::t("Group by"), rep.grouped),
+                    later(i18n::t("Merge"), i18n::t(crate::workspace::frame::REPORTS_COME)),
                 ],
-                note: Some("Export CSV from the preview."),
+                ..Section::default()
+            },
+            Section {
+                title: i18n::t("Columns"),
+                hint: i18n::t("as the preview shows them").into(),
+                lines: columns,
+                later: vec![(i18n::t("Choose columns"), i18n::t(crate::workspace::frame::REPORTS_COME))],
+                ..Section::default()
+            },
+            Section {
+                title: i18n::t("Output"),
+                props: vec![
+                    later(i18n::t("In the book"), i18n::t(crate::workspace::frame::REPORTS_COME)),
+                    later(i18n::t("Layout"), i18n::t(crate::workspace::frame::REPORTS_COME)),
+                    later(i18n::t("Updates"), i18n::t(crate::workspace::frame::REPORTS_COME)),
+                ],
+                note: Some(i18n::t("Export CSV from the preview.")),
                 ..Section::default()
             },
         ],

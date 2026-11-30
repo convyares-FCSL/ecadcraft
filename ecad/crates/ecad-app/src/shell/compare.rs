@@ -6,6 +6,7 @@
 //!
 //! It opens from History ([`App::open_compare`]) and shows in Draw only.
 
+use cadcraft_ui_egui::i18n;
 use ecad_widgets::prim::Button;
 use ecad_widgets::tokens::{line, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
@@ -16,7 +17,21 @@ use crate::shell::{Slots, bar};
 /// The header's Close compare button.
 pub const CLOSE: &str = "Close compare";
 /// The list's columns and their widths, px; the change takes the rest.
-pub const COLUMNS: [(&str, f32); 4] = [("Cloud", 56.0), ("Zone", 70.0), ("Change since", 0.0), ("By", 96.0)];
+pub const COLUMNS: [Column; 4] = [
+    Column { head: "Cloud", width: 56.0, since: false },
+    Column { head: "Zone", width: 70.0, since: false },
+    Column { head: "Change since", width: 0.0, since: true },
+    Column { head: "By", width: 96.0, since: false },
+];
+
+/// One column of the Compare list: its head, its width (`0.0` takes what is left) and whether the
+/// head names the revision compared from after its words.
+#[derive(Debug, Clone, Copy)]
+pub struct Column {
+    pub head: &'static str,
+    pub width: f32,
+    pub since: bool,
+}
 /// What the list says until Compare is built.
 pub const NOT_YET: &str = "The changes since the last revision, with their clouds on the page, will list here when Compare comes.";
 
@@ -37,11 +52,11 @@ impl App {
 fn title(t: &App) -> (String, String) {
     match &t.shell.well.rev {
         Some((last, pending, dirty)) => {
-            let from = if last.is_empty() { "the start".to_string() } else { format!("Rev {last}") };
+            let from = if last.is_empty() { i18n::t("the start").to_string() } else { i18n::format("Rev {last}", &[("last", last.to_string())]) };
             let star = if *dirty { "*" } else { "" };
-            (from, format!("Now, {pending}{star}"))
+            (from, i18n::format("Now, {pending}{star}", &[("pending", pending.to_string()), ("star", star.to_string())]))
         }
-        None => ("Rev –".to_string(), "Now".to_string()),
+        None => (i18n::t("Rev –").to_string(), i18n::t("Now").to_string()),
     }
 }
 
@@ -58,7 +73,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     let mut x = bar::text_at(ui, head.left() + space::M, y, &from, ui_type::BODY, ecad_widgets::color(s.text));
     x = bar::text_at(ui, x, y, "  →  ", ui_type::BODY, ecad_widgets::color(s.text_3));
     x = bar::text_at(ui, x, y, &to, ui_type::BODY, ecad_widgets::color(s.text));
-    bar::text_at(ui, x, y, "  ·  the changes are listed once Compare comes", ui_type::SMALL, ecad_widgets::color(s.text_3));
+    bar::text_at(ui, x, y, i18n::t("  ·  the changes are listed once Compare comes"), ui_type::SMALL, ecad_widgets::color(s.text_3));
     let close_w = bar::text_width(ui, CLOSE, ui_type::BODY) + 2.0 * space::M;
     let close_r = Rect::from_center_size(pos2(head.right() - space::M - close_w / 2.0, y), vec2(close_w, ecad_widgets::tokens::size::CONTROL));
     let close = crate::shell::in_rect(ui, close_r, "ecad.compare.close", |ui| ui.add(Button::new(CLOSE))).clicked();
@@ -68,18 +83,19 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     ui.painter().hline(list.x_range(), list.top() + 0.5, hair);
     let row_h = 28.0;
     let heads = Rect::from_min_size(list.min, vec2(list.width(), row_h));
-    let fixed: f32 = COLUMNS.iter().map(|c| c.1).sum();
+    let fixed: f32 = COLUMNS.iter().map(|c| c.width).sum();
     let mut cx = heads.left() + space::M;
-    for (name, w) in COLUMNS {
-        let w = if w == 0.0 { (heads.width() - 2.0 * space::M - fixed).max(0.0) } else { w };
-        let text = if name == "Change since" { format!("{name} {from}") } else { name.to_string() };
+    for c in COLUMNS {
+        let w = if c.width == 0.0 { (heads.width() - 2.0 * space::M - fixed).max(0.0) } else { c.width };
+        let head = i18n::t(c.head);
+        let text = if c.since { format!("{head} {from}") } else { head.to_string() };
         bar::text_at(ui, cx, heads.center().y, &text, ui_type::SMALL, ecad_widgets::color(s.text_3));
         cx += w;
     }
     ui.painter().hline(heads.x_range(), heads.bottom() - 0.5, hair);
     let r = ui.interact(heads, egui::Id::unique("ecad.compare.list"), egui::Sense::hover());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, NOT_YET));
-    bar::text_at(ui, list.left() + space::M, heads.bottom() + row_h / 2.0, NOT_YET, ui_type::BODY, ecad_widgets::color(s.text_2));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, i18n::t(NOT_YET)));
+    bar::text_at(ui, list.left() + space::M, heads.bottom() + row_h / 2.0, i18n::t(NOT_YET), ui_type::BODY, ecad_widgets::color(s.text_2));
 
     if close {
         t.close_compare();

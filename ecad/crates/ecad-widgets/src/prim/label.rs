@@ -138,7 +138,7 @@ impl<'a> Chip<'a> {
             let side = size::ICON - space::XS;
             let close = Rect::from_center_size(egui::pos2(rect.right() - space::S - side / 2.0, rect.center().y), vec2(side, side));
             let close_response = ui.interact(close, response.id.with("close"), Sense::click());
-            let name = format!("Remove {text}");
+            let name = crate::i18n::format(ui.ctx(), "Remove {text}", &[("text", text.to_string())]);
             accessible(&close_response, || WidgetInfo::labeled(Role::Button, true, &name), None);
             closed = close_response.clicked();
             if ui.is_rect_visible(close) {

@@ -321,7 +321,7 @@ fn ac9_cable_slash(out: Option<std::path::PathBuf>) {
     let on_slash = screen(&h, x, y);
     pointer_to(&mut h, on_slash);
     h.run_steps(5);
-    let lines = h.state().hover_lines().map(<[String]>::to_vec).unwrap_or_default();
+    let lines = h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>()).unwrap_or_default();
     // Brief 026: a new cable has an automatic tag.
     assert!(lines.iter().any(|l| l.starts_with("Cable -W")), "hover on the slash: {lines:?}");
     assert!(lines.iter().any(|l| l == "Wires: 3"), "hover on the slash: {lines:?}");

@@ -454,6 +454,10 @@ pub struct MergeConflict {
     pub unavailable: Option<Unavailable>,
     /// The object, by name.
     pub object: String,
+    /// The object is a cable: Make them one joins two cables, not two devices.
+    pub cable: bool,
+    /// Leaving it out only leaves wire ends unconnected.
+    pub drop_unconnects: bool,
 }
 
 /// One change a merge brings.
