@@ -22,7 +22,7 @@ fn rack_and_contact(seed: u64) -> (H, DeviceId, Vec<DeviceId>, DeviceId) {
 }
 
 #[test]
-fn fp1_merging_a_rack_by_tag_re_points_its_cards_in_the_same_transaction() {
+fn merging_a_rack_by_tag_re_points_its_cards_in_the_same_transaction() {
     let (mut h, cpu, cards, k) = rack_and_contact(4581);
     let ktag = crate::plc::contracts::tag(&mut h, k);
     let before = h.head();
@@ -44,7 +44,7 @@ fn fp1_merging_a_rack_by_tag_re_points_its_cards_in_the_same_transaction() {
 }
 
 #[test]
-fn fp1_make_them_one_re_points_the_cards_too() {
+fn make_them_one_re_points_the_cards_too() {
     // Make them one (026, a branch merge's tag clash) runs 018's `plan_merge`: the same ops.
     let (mut h, cpu, cards, k) = rack_and_contact(4582);
     let d = h.doc();
@@ -187,7 +187,7 @@ fn review_3_the_io_sheet_count_comes_from_kept_row_counts() {
 }
 
 #[test]
-fn tester_045a_plcslot_without_a_slot_moves_to_the_next_free_slot() {
+fn plcslot_without_a_slot_moves_to_the_next_free_slot() {
     let mut h = H::new(4587);
     placed(&mut h, "plccpu", 50.0, 400.0);
     let a = placed(&mut h, "plcdi", 100.0, 400.0);

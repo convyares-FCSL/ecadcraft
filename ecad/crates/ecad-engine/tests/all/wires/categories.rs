@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use {ecad_engine::cables::draw, ecad_engine::export::printbook};
 
 use crate::common::{H, id, pts, tmp_dir};
-use crate::styles::acceptance::{
+use crate::styles::contracts::{
     checks_all, checks_of, code_colour, decoded_ops, field, field_num, field_text, find_obj_mut, inject, inverses_restore, last_tx_json, num, one_tx,
     op_names, own_id, records_round_trip, redo, refused, rows_of, s, save_and_reopen, style_row, styles, undo,
 };
@@ -58,7 +58,7 @@ fn route_colour(h: &mut H, page: PageId, c: WireId) -> Option<Color> {
     let doc = h.doc();
     let routes =
         h.p(|p| draw::coloured_routes(&doc, page, p.pages.get(&page).map(|v| &v.map), &PAPER, &ecad_electrical::styles::wire::WireDraws::new(&doc)));
-    routes.iter().find(|r| r.conductor == c).map(|r| Color::True(crate::styles::acceptance::rgb(r.colours.solid)))
+    routes.iter().find(|r| r.conductor == c).map(|r| Color::True(crate::styles::contracts::rgb(r.colours.solid)))
 }
 
 fn route_entity(h: &mut H, page: PageId, c: WireId) -> std::sync::Arc<cadcraft_engine::doc::Entity> {
@@ -94,7 +94,7 @@ fn draw_category(h: &mut H, c: WireId) -> Option<String> {
 /// §12.11, §5.2 (and design 072 F37's two 230 V types): the twelve wire types; a 24V wire is labelled `24V-01 0.5 BU`, drawn blue, and its
 /// wire-report row shows Category "24 V DC".
 #[test]
-fn b11_twelve_built_in_wire_types_and_a_24v_wire_is_dc24() {
+fn twelve_built_in_wire_types_and_a_24v_wire_is_dc24() {
     let mut h = H::new(0x50b_1101);
     let rows = styles(&mut h, "wire");
     assert_eq!(rows.len(), 12, "{rows:?}");
@@ -146,7 +146,7 @@ fn thin(w: Lineweight) -> bool {
 
 /// §5.2, AC 2: power categories draw in ink at 0.6 mm; PE keeps its GNYE look.
 #[test]
-fn b11_power_is_ink_at_0_6_and_pe_is_green_yellow() {
+fn power_is_ink_at_0_6_and_pe_is_green_yellow() {
     let mut h = H::new(0x50b_1102);
     let page = h.first_page();
     let l1 = wire_at(&mut h, 20.0, Some("L1"));
@@ -163,7 +163,7 @@ fn b11_power_is_ink_at_0_6_and_pe_is_green_yellow() {
 /// §12.12, AC 3: changing `dc24`'s colour turns every 24V wire's label and line red, except a
 /// conductor with its own `colour`; Reset (clearing it) makes it follow the category again.
 #[test]
-fn b12_a_category_colour_reaches_every_user_but_an_overridden_one() {
+fn a_category_colour_reaches_every_user_but_an_overridden_one() {
     let mut h = H::new(0x50b_1201);
     let page = h.first_page();
     let a = wire_at(&mut h, 20.0, Some("24V"));
@@ -191,7 +191,7 @@ fn b12_a_category_colour_reaches_every_user_but_an_overridden_one() {
 /// §5.6: the wire report shows the resolved colour and cross-section, the category name, and a
 /// marker on an overridden cell; 024's "No colour…" wording now names the category.
 #[test]
-fn b12_the_wire_report_shows_category_and_resolved_values() {
+fn the_wire_report_shows_category_and_resolved_values() {
     let mut h = H::new(0x50b_1202);
     let w = wire_at(&mut h, 20.0, Some("24V"));
     let r = wire_row(&mut h, w);
@@ -210,7 +210,7 @@ fn b12_the_wire_report_shows_category_and_resolved_values() {
 /// net keeps 24V; on a wire with no potential, `dc24` also sets potential 24V in one transaction;
 /// on a net with another potential, the potential is never changed and the result says so.
 #[test]
-fn b13_category_on_a_conductor_and_the_potential_rule() {
+fn category_on_a_conductor_and_the_potential_rule() {
     let mut h = H::new(0x50b_1301);
     let a = wire_at(&mut h, 20.0, Some("24V"));
     h.points_at(&[(30.0, 60.0)]);
@@ -249,7 +249,7 @@ fn b13_category_on_a_conductor_and_the_potential_rule() {
 /// AC 4, §5.4: a potential change on a net moves its unassigned conductors to the new potential's
 /// category, and leaves conductors with their own category alone.
 #[test]
-fn b13_a_potential_change_moves_only_unassigned_conductors() {
+fn a_potential_change_moves_only_unassigned_conductors() {
     let mut h = H::new(0x50b_1302);
     let page = h.first_page();
     let a = wire_at(&mut h, 20.0, Some("24V"));
@@ -266,7 +266,7 @@ fn b13_a_potential_change_moves_only_unassigned_conductors() {
 /// §6.9: `wire {category}` gives the new conductor its category in the same transaction; the
 /// prompt offers `[Potential/Category]`; a typed `C` asks for the category.
 #[test]
-fn b13_wire_with_a_category_and_the_prompt_keyword() {
+fn wire_with_a_category_and_the_prompt_keyword() {
     let mut h = H::new(0x50b_1303);
     h.points_at(&[(0.0, 20.0), (60.0, 20.0)]);
     let (v, _) = one_tx(&mut h, "wire", json!({"points": pts(&[(0.0, 20.0), (60.0, 20.0)]), "category": "dc24"}));
@@ -296,7 +296,7 @@ fn b13_wire_with_a_category_and_the_prompt_keyword() {
 /// §12.14: a second category for a potential is refused when written; a file with two warns
 /// `category-potential-twice` and the first by ID wins.
 #[test]
-fn b14_two_defaults_for_one_potential() {
+fn two_defaults_for_one_potential() {
     let mut h = H::new(0x50b_1401);
     let m = refused(&mut h, "setstyle", json!({"catalogue": "wire", "id": "pe", "fields": {"potential": "24V"}}));
     assert!(m.contains("already the default for 24V"), "{m}");
@@ -337,8 +337,8 @@ fn b14_two_defaults_for_one_potential() {
 }
 
 fn reproject_twice(h: &mut H) {
-    crate::styles::acceptance::reproject(h);
-    crate::styles::acceptance::reproject(h);
+    crate::styles::contracts::reproject(h);
+    crate::styles::contracts::reproject(h);
 }
 
 // ------------------------------------------------------------------------ b15: the BOM
@@ -347,7 +347,7 @@ fn reproject_twice(h: &mut H) {
 /// Qty = conductors × allowance rounded up to 0.5, noted "estimate"; with allowance 0 the row has
 /// no Qty and the BOM check fires. A conductor with its own colour joins its effective row.
 #[test]
-fn b15_bom_wire_rows_and_the_allowance() {
+fn bom_wire_rows_and_the_allowance() {
     let mut h = H::new(0x50b_1501);
     for y in [20.0, 40.0, 60.0] {
         wire_at(&mut h, y, Some("24V"));
@@ -385,7 +385,7 @@ fn b15_bom_wire_rows_and_the_allowance() {
 /// §12.16, FP6: `wiresettings` potentials no longer take a colour or cross-section; the read
 /// shows none.
 #[test]
-fn b16_wiresettings_refuses_potential_colours() {
+fn wiresettings_refuses_potential_colours() {
     let mut h = H::new(0x50b_1601);
     for k in ["colour", "cross_section"] {
         let mut row = json!({"name": "24V", "prefix": "24V-", "numbered": true});
@@ -404,7 +404,7 @@ fn b16_wiresettings_refuses_potential_colours() {
 /// §12.17, §5.5: mono print draws every wire in ink with no dashes but keeps line type and weight;
 /// colour print draws line colours, with `line_colour ink` categories in ink.
 #[test]
-fn b17_mono_prints_ink_and_colour_prints_line_colours() {
+fn mono_prints_ink_and_colour_prints_line_colours() {
     let mut h = H::new(0x50b_1701);
     let page = h.first_page();
     let dc = wire_at(&mut h, 20.0, Some("24V"));
@@ -448,7 +448,7 @@ fn b17_mono_prints_ink_and_colour_prints_line_colours() {
 
 /// §12.18: save, reopen, replay, records and undo across `wire.category` and category records.
 #[test]
-fn b18_category_records_and_choices_round_trip() {
+fn category_records_and_choices_round_trip() {
     let mut h = H::new(0x50b_1803);
     // The wire's two connection points (design 072), before the trail starts.
     h.points_at(&[(0.0, 20.0), (60.0, 20.0)]);
@@ -487,7 +487,7 @@ fn b18_category_records_and_choices_round_trip() {
 
 /// §5.5: `label_rule none` draws no label; number, cross-section and colour stay in reports.
 #[test]
-fn b_label_rule_none_draws_no_label() {
+fn label_rule_none_draws_no_label() {
     let mut h = H::new(0x50b_1901);
     let page = h.first_page();
     let w = wire_at(&mut h, 20.0, Some("24V"));
@@ -508,7 +508,7 @@ fn typed(h: &mut H, w: WireId, v: &str) -> Op {
 
 /// `category-unknown` (Info) with a go-to the conductor.
 #[test]
-fn b_an_unknown_category_draws_without_one_and_is_reported() {
+fn an_unknown_category_draws_without_one_and_is_reported() {
     let mut h = H::new(0x50b_1902);
     let page = h.first_page();
     let w = wire_at(&mut h, 20.0, None);
@@ -524,7 +524,7 @@ fn b_an_unknown_category_draws_without_one_and_is_reported() {
 /// Hostile input never panics: category values, field values and a potential of 10,000
 /// characters, control characters, NaN and huge numbers; all refused or ignored.
 #[test]
-fn b_hostile_category_input_never_panics() {
+fn hostile_category_input_never_panics() {
     let mut h = H::new(0x50b_1903);
     let w = wire_at(&mut h, 20.0, Some("24V"));
     let long = "x".repeat(10_000);
@@ -557,7 +557,7 @@ fn b_hostile_category_input_never_panics() {
 /// §2.5, §7.2: `styles {users}` for a category counts explicit users (own `wire.category`) and
 /// implicit ones (by potential).
 #[test]
-fn b_users_of_a_category() {
+fn users_of_a_category() {
     let mut h = H::new(0x50b_1904);
     wire_at(&mut h, 20.0, Some("24V"));
     wire_at(&mut h, 40.0, Some("24V"));

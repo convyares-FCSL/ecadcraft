@@ -35,7 +35,7 @@ fn wire(h: &mut H, pts: &[(f64, f64)]) -> Value {
 /// P1. Drawing order: B–C, then A→B, then C→D give 1 = B–C, 2 = B–A, 3 = C–D on one net; every
 /// wire has its own conductor id and runs between two connection points.
 #[test]
-fn p1_wires_follow_drawing_order_point_to_point() {
+fn wires_follow_drawing_order_point_to_point() {
     let mut h = H::new(SEED);
     let p = h.points_at(&[(0.0, 0.0), (50.0, 0.0), (100.0, 0.0), (150.0, 0.0)]);
     let (a, b, c, d) = (p[0], p[1], p[2], p[3]);
@@ -59,7 +59,7 @@ fn p1_wires_follow_drawing_order_point_to_point() {
 /// P2. T-join (overseer ruling 2026-11-17): onto A–B near A → A–C; near A again with A full → the
 /// far end, B–D; with both full → the nearer end anyway, A–E. No junction device is made.
 #[test]
-fn p2_tee_joins_nearer_end_then_far_end_then_nearer_anyway() {
+fn tee_joins_nearer_end_then_far_end_then_nearer_anyway() {
     let mut h = H::new(SEED + 1);
     let p = h.points_at(&[(0.0, 0.0), (100.0, 0.0), (20.0, 40.0), (30.0, -40.0), (40.0, 40.0)]);
     let (a, b, c, d, e) = (p[0], p[1], p[2], p[3], p[4]);
@@ -82,7 +82,7 @@ fn p2_tee_joins_nearer_end_then_far_end_then_nearer_anyway() {
 /// P3. A point that leaves is cut out: routes A–X, X–B and B–A (a loop is allowed); erasing both of
 /// X's lines in CADCraft leaves one wire A–B, net_order 1, same net id. One undo puts both back.
 #[test]
-fn p3_erasing_a_points_lines_cuts_it_out_and_undo_restores() {
+fn erasing_a_points_lines_cuts_it_out_and_undo_restores() {
     let mut h = H::new(SEED + 2);
     let page = h.first_page();
     let p = h.points_at(&[(0.0, 0.0), (50.0, 0.0), (100.0, 0.0)]);
@@ -110,7 +110,7 @@ fn p3_erasing_a_points_lines_cuts_it_out_and_undo_restores() {
 /// P4. Two nets joined by a line keep the id of the one with more wires; erasing the line splits
 /// them again and the bigger keeps it.
 #[test]
-fn p4_net_ids_follow_join_and_split() {
+fn net_ids_follow_join_and_split() {
     let mut h = H::new(SEED + 3);
     let page = h.first_page();
     let p = h.points_at(&[(0.0, 0.0), (50.0, 0.0), (0.0, 50.0), (50.0, 50.0), (100.0, 50.0)]);
@@ -137,7 +137,7 @@ fn p4_net_ids_follow_join_and_split() {
 
 /// P5. A T onto a line of another potential is refused, nothing written.
 #[test]
-fn p5_a_tee_onto_another_potential_is_refused() {
+fn a_tee_onto_another_potential_is_refused() {
     let mut h = H::new(SEED + 4);
     h.points_at(&[(0.0, 0.0), (100.0, 0.0), (40.0, 40.0)]);
     h.run("wire", json!({"points": [[0, 0], [100, 0]], "potential": "0V"})).unwrap();
@@ -149,7 +149,7 @@ fn p5_a_tee_onto_another_potential_is_refused() {
 
 /// P6. Save, reopen: the wires (net, conductor, order, ends) and routes come back the same.
 #[test]
-fn p6_save_and_reopen_keep_wires_and_routes() {
+fn save_and_reopen_keep_wires_and_routes() {
     ecad_engine::install();
     let mut s = cadcraft_engine::Session::empty();
     let project = ecad_engine::Project::create_with(&mut s, "P6", SEED + 5, ecad_engine::Persistence::File).unwrap();

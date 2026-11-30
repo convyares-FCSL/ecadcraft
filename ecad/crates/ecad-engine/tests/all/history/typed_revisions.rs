@@ -2,7 +2,7 @@
 //! that survive save, reopen, Restore and a branch merge; the revision scheme is the project's and
 //! cannot change once something is issued; a rev outside the scheme is refused by name.
 
-use super::acceptance::{TempDir, raw, saved, verify, wire};
+use super::branches_and_versions::{TempDir, raw, saved, verify, wire};
 use crate::common::reopen;
 
 use ecad_model::{PointName, Rev};

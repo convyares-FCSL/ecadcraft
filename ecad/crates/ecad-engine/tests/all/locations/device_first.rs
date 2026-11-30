@@ -230,7 +230,5 @@ fn go_to_and_numbering_share_one_drawing_order() {
     assert_eq!(ecad_electrical::references::devices::classify::device(&d, q).head, Some(rep(&c2)));
 }
 
-mod acceptance;
-mod proposals_acceptance;
 mod proposed;
 mod stored;

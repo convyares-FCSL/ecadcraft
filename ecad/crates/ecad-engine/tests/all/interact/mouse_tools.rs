@@ -103,7 +103,7 @@ type Step = fn(&mut H);
 /// AC1, one case per behaviour: the interactive steps and the JSON form with the values they
 /// resolve, each on a fresh base scene from the same seed.
 #[test]
-fn ac1_each_interactive_case_records_the_json_forms_transaction() {
+fn each_interactive_case_records_the_json_forms_transaction() {
     let cases: Vec<(&str, Step, Step)> = vec![
         (
             "addconnectionpoint: a click 3 px off a polyline outline lands on it",
@@ -296,7 +296,7 @@ fn ac1_each_interactive_case_records_the_json_forms_transaction() {
 /// AC2: Esc at the first prompt of every tool changes nothing, with no selection and with a
 /// selection that the tool does not consume (Convert with a selection runs at once, as designed).
 #[test]
-fn ac2_esc_at_every_first_prompt_changes_nothing_with_or_without_a_selection() {
+fn esc_at_every_first_prompt_changes_nothing_with_or_without_a_selection() {
     let mut h = new_h();
     base(&mut h);
     let some: Vec<Handle> = h.s.doc().unwrap().model.iter().take(2).map(|e| e.handle).collect();
@@ -325,7 +325,7 @@ fn ac2_esc_at_every_first_prompt_changes_nothing_with_or_without_a_selection() {
 /// AC2: one undo after a finished interactive command takes back what it committed (the last
 /// object), and redo brings exactly that back.
 #[test]
-fn ac2_undo_after_each_finished_form_is_one_step_and_redo_restores_it() {
+fn undo_after_each_finished_form_is_one_step_and_redo_restores_it() {
     let cases: Vec<(&str, Step)> = vec![
         ("addconnectionpoint", |h| {
             start(h, "addconnectionpoint");
@@ -391,7 +391,7 @@ fn ac2_undo_after_each_finished_form_is_one_step_and_redo_restores_it() {
 /// AC4 through the session API, as the canvas calls it: the attach preview and the click agree,
 /// on both sides of the aperture, for each prompt that takes a terminal.
 #[test]
-fn ac4_preview_and_click_agree_inside_and_outside_the_aperture() {
+fn preview_and_click_agree_inside_and_outside_the_aperture() {
     for (pixels, inside) in [(9.0, true), (11.0, false), (0.0, true), (30.0, false)] {
         for tool in ["wire", "connect"] {
             let mut h = new_h();
@@ -429,7 +429,7 @@ fn ac4_preview_and_click_agree_inside_and_outside_the_aperture() {
 /// AC7: hostile text at every prompt of every tool: no panic, no commit from a hostile value,
 /// the project stays consistent.
 #[test]
-fn ac7_hostile_text_at_every_prompt_never_panics_or_commits() {
+fn hostile_text_at_every_prompt_never_panics_or_commits() {
     let long = "9".repeat(100_000);
     let long_name = "\u{1F600}".repeat(10_000);
     let hostile: Vec<String> = vec![
