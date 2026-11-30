@@ -26,6 +26,7 @@
 //!   confirmation); after it ended its steps undo one by one as any others. The
 //!   groups are made when the Steps list is read (its update map above), never per frame.
 
+use crate::AppError;
 use ecad_engine::history;
 use ecad_engine::history::branches::{ArchivebranchParams, BranchParams, RenamebranchParams, ReopenbranchParams, SwitchbranchParams};
 use ecad_engine::history::points::{PointQuery, RestoreParams};
@@ -233,7 +234,7 @@ pub struct HistoryPanel {
     /// Read the graph again on the next sync (after a branch action).
     dirty: bool,
     pub selected: Option<Sel>,
-    details: Option<(Sel, Result<PointinfoReply, String>)>,
+    details: Option<(Sel, Result<PointinfoReply, AppError>)>,
     pub steps_open: bool,
     steps: Vec<StepRow>,
     /// The Steps list's rows grouped by session, made with the rows and again when the
@@ -371,12 +372,12 @@ impl HistoryPanel {
         if self.details.as_ref().is_some_and(|(s, _)| *s == sel) {
             return;
         }
-        let v = history::points::point(p, &sel.params()).map_err(|e| e.to_string()).and_then(|mut pt| {
+        let v = history::points::point(p, &sel.params()).map_err(AppError::from).and_then(|mut pt| {
             pt.kind = sel.kind;
             if let Some(n) = &sel.name {
                 pt.title = if sel.kind == NodeKind::Version { format!("Version \"{n}\"") } else { n.clone() };
             }
-            history::points::point_info(p, &pt)
+            history::points::point_info(p, &pt).map_err(AppError::from)
         });
         self.details = Some((sel, v));
     }
@@ -942,7 +943,7 @@ impl HistoryPanel {
         let info = match v {
             Ok(info) => info,
             Err(e) => {
-                ui.label(RichText::new(e).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_2)));
+                ui.label(RichText::new(e.to_string()).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_2)));
                 return;
             }
         };

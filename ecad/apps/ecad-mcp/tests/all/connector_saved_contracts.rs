@@ -14,7 +14,7 @@ use crate::common::assert_one_by_agent;
 use crate::mcp_contracts::{Client, TempDir};
 
 fn conn(v: &Value) -> String {
-    ["component", "connector", "device"].iter().find_map(|k| v[*k].as_str().map(str::to_string)).unwrap_or_else(|| panic!("no connector ID in {v}"))
+    ["connector", "device"].iter().find_map(|k| v[*k].as_str().map(str::to_string)).unwrap_or_else(|| panic!("no connector ID in {v}"))
 }
 
 fn sides(ops: &[Op]) -> Vec<(String, String)> {
@@ -46,7 +46,7 @@ fn reads(c: &mut Client, x: &str) -> Value {
         "bom": c.exec("bom", json!({"limit": 5000})),
         "bom_part": c.exec("bom", json!({"group": "part"})),
         "wirelist": c.exec("wirelist", json!({"limit": 5000})),
-        "references": c.exec("references", json!({"component": x})),
+        "references": c.exec("references", json!({"device": x})),
         "devices": c.exec("devices", json!({"tag": "-X"})),
         "checks": c.exec("checks", json!({"kinds": ["connector-pin-twice", "connector-family", "connector-size", "connector-lone-pin", "connector-over"]})),
         "defaults": c.exec("defaults", json!({})),
@@ -108,11 +108,11 @@ fn connector_writes_by_the_agent_then_refused_with_writes_off() {
         let writes: Vec<(&str, Value)> = vec![
             ("pinlabel", json!({"device": x1, "pin": "3", "to": "PE"})),
             ("pinlabel", json!({"connection_point": s3, "to": "GND"})),
-            ("setprop", json!({"component": x1, "key": "half.s.part_number", "value": "SKT-4"})),
-            ("setprop", json!({"component": x1, "key": "half.p.location", "value": "+CP1"})),
-            ("setprop", json!({"component": x2, "key": "pins", "value": "5"})),
+            ("setprop", json!({"device": x1, "key": "half.s.part_number", "value": "SKT-4"})),
+            ("setprop", json!({"device": x1, "key": "half.p.location", "value": "+CP1"})),
+            ("setprop", json!({"device": x2, "key": "pins", "value": "5"})),
             ("setdefault", json!({"key": "connector.side.socket", "level": "project", "value": "F"})),
-            ("setdefault", json!({"key": "connector.side.plug", "level": "object", "component": x2, "value": "M"})),
+            ("setdefault", json!({"key": "connector.side.plug", "level": "object", "device": x2, "value": "M"})),
             ("connector", json!({"halves": "socket", "family": "dsub", "pins": 9, "layout": "row", "at": [250, 50]})),
         ];
         for (cmd, params) in writes {
@@ -138,7 +138,7 @@ fn connector_writes_by_the_agent_then_refused_with_writes_off() {
             ("connector", json!({"pins": 2, "names": ["A\u{7}", "B"], "layout": "row", "at": [250, 150]}), ""),
             ("pinlabel", json!({"device": x1, "pin": "4", "to": "GND"}), "already has a pin GND"),
             ("pinlabel", json!({"device": x1, "pin": "4", "to": "x".repeat(10_000)}), ""),
-            ("setprop", json!({"component": x1, "key": "half.x.maker", "value": "Acme"}), "has no half \"x\""),
+            ("setprop", json!({"device": x1, "key": "half.x.maker", "value": "Acme"}), "has no half \"x\""),
         ] {
             let m = c.refused("execute", json!({"command": cmd, "params": params}));
             assert!(!m.is_empty() && m.contains(words), "{cmd} {params}: {m}");
@@ -172,7 +172,7 @@ fn connector_writes_by_the_agent_then_refused_with_writes_off() {
         ("place", json!({"symbol": "pinpair", "device": x2, "at": [300, 150]})),
         ("pinlabel", json!({"device": x1, "pin": "1", "to": "Z"})),
         ("pinlabel", json!({"connection_point": p1, "to": "Z"})),
-        ("setprop", json!({"component": x1, "key": "half.p.maker", "value": "Acme"})),
+        ("setprop", json!({"device": x1, "key": "half.p.maker", "value": "Acme"})),
         ("setdefault", json!({"key": "connector.half.separator", "level": "project", "value": "-"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));

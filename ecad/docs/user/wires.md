@@ -60,7 +60,7 @@ prefix and the default colour and cross-section. Set it on a wire with the wheel
 potential** (a short list of the project's potentials), or before drawing: type `P` at the Wire
 tool's first prompt and give a potential; it stays for new wires in this session (`auto` clears
 it). `C` at the same prompt picks a wire type for new wires ([Styles](styles.md)). Typed:
-`potential {"conductor":"<id>","value":"24V"}` sets the whole net.
+`potential {"wire":"<id>","value":"24V"}` sets the whole net.
 
 ## Wire numbers
 
@@ -81,7 +81,7 @@ renumbers another net.
 
 Typed: `wirenumber {"number":"24V-04","value":"24V-10"}`, `renumberwires {"scope":"all"}`,
 `nets {"number":"24V-04"}` (read only),
-`setprop {"conductor":"<id>","key":"colour","value":"Violet stripe"}`. `setprop` refuses
+`setprop {"wire":"<id>","key":"colour","value":"Violet stripe"}`. `setprop` refuses
 `wire_number` and `potential` on a wire: use `wirenumber` and `potential`, which change the net.
 
 **Wire colours on the page.** A wire with a colour is drawn in it; a two-colour code (`GNYE`,

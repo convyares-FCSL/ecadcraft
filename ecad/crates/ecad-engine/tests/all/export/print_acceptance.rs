@@ -206,10 +206,10 @@ fn ac4_a_missing_value_is_boxed_and_prints_black() {
     printbook::install_io();
     let mut h = H::new(0x33_04);
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
-    let k: DeviceId = id(&place(&mut h, "coil", (100.0, 150.0)), "component"); // no maker, no part number: missing cells
+    let k: DeviceId = id(&place(&mut h, "coil", (100.0, 150.0)), "device"); // no maker, no part number: missing cells
     // Brief 052: the project's location only proposes; the coil stores it, so the only `?` are
     // the missing maker and part number.
-    h.run("setlocation", json!({"component": k.hex(), "value": "+CP1"})).unwrap();
+    h.run("setlocation", json!({"device": k.hex(), "value": "+CP1"})).unwrap();
     let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
     let doc = h.doc();
     let parts = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK)));
@@ -251,7 +251,7 @@ fn ac4_a_missing_value_is_boxed_and_prints_black() {
 fn coil_low(seed: u64, at: (f64, f64)) -> (H, PageId, DeviceId) {
     let mut h = H::new(seed);
     let p1 = h.first_page();
-    let k1: DeviceId = id(&place(&mut h, "coil", at), "component");
+    let k1: DeviceId = id(&place(&mut h, "coil", at), "device");
     let _p2: PageId = id(&h.run("newpage", json!({"title": "Contacts"})).unwrap(), "page");
     for i in 0..4 {
         place_on(&mut h, "no", (60.0 + 40.0 * f64::from(i), 150.0), k1);
@@ -284,7 +284,7 @@ fn table_box(h: &mut H, page: PageId, coil: DeviceId) -> (f64, f64, f64, f64) {
 fn ac5_an_automatic_table_clears_the_title_block() {
     // Room on the right: moved right.
     let (mut h, p1, k1) = coil_low(0x33_05, (100.0, 70.0));
-    let v = h.run("contacts", json!({"component": k1.hex()})).unwrap();
+    let v = h.run("contacts", json!({"device": k1.hex()})).unwrap();
     assert_eq!(v["table"]["shown"], json!("right"), "{v}");
     assert_eq!(v["table"]["placement"], json!("auto"), "{v}");
     assert!(v["table"]["bottom"].as_f64().unwrap() >= 52.0 - 1e-9, "{v}");
@@ -293,7 +293,7 @@ fn ac5_an_automatic_table_clears_the_title_block() {
     assert!(b.0 > 100.0, "right of the coil: {b:?}");
     // No room on the right: lifted, inside the frame.
     let (mut h, p1, k1) = coil_low(0x33_15, (402.0, 70.0));
-    let v = h.run("contacts", json!({"component": k1.hex()})).unwrap();
+    let v = h.run("contacts", json!({"device": k1.hex()})).unwrap();
     assert_eq!(v["table"]["shown"], json!("lifted"), "{v}");
     let bottom = v["table"]["bottom"].as_f64().unwrap();
     assert!(bottom >= 52.0 - 1e-6, "{v}");
@@ -301,7 +301,7 @@ fn ac5_an_automatic_table_clears_the_title_block() {
     assert!(b.1 >= 50.0 && b.2 <= 410.0 + 1e-6, "lifted and pulled left inside the frame: {b:?}");
     // A coil high on the page: the table stays where 025 put it.
     let (mut h, p1, k1) = coil_low(0x33_25, (100.0, 180.0));
-    let v = h.run("contacts", json!({"component": k1.hex()})).unwrap();
+    let v = h.run("contacts", json!({"device": k1.hex()})).unwrap();
     let shown = v["table"]["shown"].as_str().unwrap_or_default().to_string();
     assert!(shown != "right" && shown != "lifted", "{v}");
     let top = h.p(|p| {
@@ -324,9 +324,9 @@ fn ac5_an_automatic_table_clears_the_title_block() {
 fn ac6_a_user_placed_table_stays_and_checks_warn() {
     let (mut h, p1, k1) = coil_low(0x33_06, (100.0, 120.0));
     let head = h.head();
-    h.run("mirrormove", json!({"component": k1.hex(), "at": [100, 30]})).unwrap();
+    h.run("mirrormove", json!({"device": k1.hex(), "at": [100, 30]})).unwrap();
     assert_eq!(h.head(), head + 1);
-    let v = h.run("contacts", json!({"component": k1.hex()})).unwrap();
+    let v = h.run("contacts", json!({"device": k1.hex()})).unwrap();
     assert_eq!(v["table"]["shown"], json!("as placed"), "{v}");
     let b = table_box(&mut h, p1, k1);
     assert!(b.1 < 50.0, "not moved: {b:?}");
@@ -335,7 +335,7 @@ fn ac6_a_user_placed_table_stays_and_checks_warn() {
     let want = format!("The contact table of {tag} overlaps the title block on page");
     assert!(checks.contains(&want), "{want}: {checks}");
     // Moving it out clears the warning.
-    h.run("mirrormove", json!({"component": k1.hex(), "at": [100, 200]})).unwrap();
+    h.run("mirrormove", json!({"device": k1.hex(), "at": [100, 200]})).unwrap();
     let checks = h.run("checks", json!({})).unwrap().to_string();
     assert!(!checks.contains("overlaps the title block"), "{checks}");
 }
@@ -350,7 +350,7 @@ fn long_plan(h: &mut H, number: &str) -> (PageId, usize) {
     }
     let v = h.run("terminalblocks", json!({"from": [90, 150], "to": [120, 150]})).unwrap();
     let strip: DeviceId = id(&v, "strip");
-    h.run("setprop", json!({"component": strip.hex(), "key": "terminal_blocks", "value": "120"})).unwrap();
+    h.run("setprop", json!({"device": strip.hex(), "key": "terminal_blocks", "value": "120"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "terminal_blocks", "number": number})).unwrap(), "page");
     let doc = h.doc();
     let n = ecad_electrical::pages::generated::sheets_of(&doc, page, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK)));
@@ -425,7 +425,7 @@ fn ac8_continuation_numbers_are_taken_and_a_clash_is_a_warning() {
     let next = (400 + n).to_string();
     h.run("pageprops", json!({"page": other.hex(), "number": next})).unwrap();
     let strip = h.doc().devices().iter().find(|(_, c)| c.properties.contains_key("terminal_blocks")).map(|(k, _)| *k).unwrap();
-    h.run("setprop", json!({"component": strip.hex(), "key": "terminal_blocks", "value": "200"})).unwrap();
+    h.run("setprop", json!({"device": strip.hex(), "key": "terminal_blocks", "value": "200"})).unwrap();
     let checks = h.run("checks", json!({})).unwrap().to_string();
     let doc = h.doc();
     let last =
@@ -566,9 +566,9 @@ fn ac10_revision_columns_and_custom_fields() {
 #[test]
 fn ac11_tag_style_rewrites_in_one_undoable_step() {
     let mut h = H::new(0x0003_3111);
-    let k1: DeviceId = id(&place(&mut h, "coil", (60.0, 150.0)), "component");
-    let k2: DeviceId = id(&place(&mut h, "coil", (100.0, 150.0)), "component");
-    let q1: DeviceId = id(&place(&mut h, "mcb1", (200.0, 150.0)), "component");
+    let k1: DeviceId = id(&place(&mut h, "coil", (60.0, 150.0)), "device");
+    let k2: DeviceId = id(&place(&mut h, "coil", (100.0, 150.0)), "device");
+    let q1: DeviceId = id(&place(&mut h, "mcb1", (200.0, 150.0)), "device");
     assert_eq!([tag(&mut h, k1), tag(&mut h, k2), tag(&mut h, q1)], ["-K01", "-K02", "-Q01"]);
     let before = h.doc();
     let head = h.head();
@@ -589,10 +589,10 @@ fn ac11_tag_style_rewrites_in_one_undoable_step() {
     let v = h.run("projectprops", json!({"tag_case": "typed"})).unwrap();
     assert!(v.to_string().contains("existing tags are unchanged"), "{v}");
     assert_eq!(tag(&mut h, k1), "K01");
-    h.run("setprop", json!({"component": k2.hex(), "key": "tag", "value": "M02a"})).unwrap();
+    h.run("setprop", json!({"device": k2.hex(), "key": "tag", "value": "M02a"})).unwrap();
     assert_eq!(tag(&mut h, k2), "M02a");
     // Identity unchanged: -k1 is K01's tag.
-    let e = h.run("setprop", json!({"component": q1.hex(), "key": "tag", "value": "-k1"}));
+    let e = h.run("setprop", json!({"device": q1.hex(), "key": "tag", "value": "-k1"}));
     assert!(
         e.is_err()
             || tag(&mut h, k1) != "K01"
@@ -616,10 +616,10 @@ fn ac11_tag_style_rewrites_in_one_undoable_step() {
 fn ac12_renumber_keeps_typed_letters() {
     let mut h = H::new(0x33_12);
     h.run("projectprops", json!({"tag_dash": false, "tag_case": "typed"})).unwrap();
-    let a: DeviceId = id(&place(&mut h, "coil", (60.0, 150.0)), "component");
-    let b: DeviceId = id(&place(&mut h, "coil", (100.0, 150.0)), "component");
+    let a: DeviceId = id(&place(&mut h, "coil", (60.0, 150.0)), "device");
+    let b: DeviceId = id(&place(&mut h, "coil", (100.0, 150.0)), "device");
     for (c, t) in [(a, "k05"), (b, "k07")] {
-        h.run("setprop", json!({"component": c.hex(), "key": "tag", "value": t})).unwrap();
+        h.run("setprop", json!({"device": c.hex(), "key": "tag", "value": t})).unwrap();
         // Typed tags are fixed (026); free them for renumber.
         let _ = crate::common::set_tag_state(&mut h, &c.hex(), "automatic");
     }
@@ -654,7 +654,7 @@ fn ac13_table_and_hatch_are_refused_in_clean_words() {
 fn ac14_a_project_without_033_settings_looks_as_before() {
     let mut h = H::new(0x33_14);
     let page = h.first_page();
-    let k: DeviceId = id(&place(&mut h, "coil", (60.0, 150.0)), "component");
+    let k: DeviceId = id(&place(&mut h, "coil", (60.0, 150.0)), "device");
     assert_eq!(tag(&mut h, k), "-K01");
     issue(&mut h, "First issue", "2026-11-10");
     let texts = frame_texts(&mut h, page);

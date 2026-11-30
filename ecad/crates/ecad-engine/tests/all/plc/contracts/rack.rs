@@ -64,7 +64,7 @@ fn a1_cards_take_the_next_free_slot_of_the_only_rack_one_transaction_each() {
         assert_eq!(h.head(), before + 1, "one transaction for {key}");
         assert_eq!(v["rack"], json!(cpu.hex()), "{v}");
         assert_eq!(v["slot"], json!(i + 1), "{v}");
-        let c: DeviceId = id(&v, "component");
+        let c: DeviceId = id(&v, "device");
         assert!(v["message"].as_str().unwrap().contains(&format!("in -A01 slot {}", i + 1)), "{v}");
         cards.push(c);
     }
@@ -89,7 +89,7 @@ fn a1_cards_take_the_next_free_slot_of_the_only_rack_one_transaction_each() {
     assert_eq!(v["slot"], 9);
     let v = place(&mut h, "plcdi", 440.0, 200.0, json!({"rack": null})).unwrap();
     assert!(v.get("rack").is_none());
-    let c: DeviceId = id(&v, "component");
+    let c: DeviceId = id(&v, "device");
     assert_eq!(rack_of(&mut h, c), None);
     // A taken slot is refused with the way out.
     let e = place(&mut h, "plcdi", 480.0, 200.0, json!({"slot": 2})).unwrap_err();
@@ -136,7 +136,7 @@ fn a2_plcslot_refuses_a_taken_slot_swaps_takes_out_and_undoes() {
 fn a3_slot_rows_appear_and_every_fix_works() {
     let Rack { mut h, cards, cpu } = rack(4503);
     // slot-range: a card in slot 40 of a 32-slot rack.
-    h.run("setprop", json!({"component": cards[1].hex(), "key": "plc.slot", "value": "40"})).unwrap();
+    h.run("setprop", json!({"device": cards[1].hex(), "key": "plc.slot", "value": "40"})).unwrap();
     let rows = checks_of(&mut h, "slot-range");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0]["which"].as_str().unwrap().contains("-A03 is in slot 40; -A01 has slots 1–32"), "{rows:?}");
@@ -149,12 +149,12 @@ fn a3_slot_rows_appear_and_every_fix_works() {
     assert_eq!(slot(&mut h, cards[1]), Some("2".into()), "Move to slot 2 (its old slot is the lowest free one)");
     assert!(checks_of(&mut h, "slot-range").is_empty());
     // slot-twice: two cards in slot 2.
-    h.run("setprop", json!({"component": cards[2].hex(), "key": "plc.slot", "value": "4"})).unwrap();
+    h.run("setprop", json!({"device": cards[2].hex(), "key": "plc.slot", "value": "4"})).unwrap();
     let rows = checks_of(&mut h, "slot-twice");
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0]["severity"], "error");
     assert!(rows[0]["which"].as_str().unwrap().contains("-A01 slot 4 holds -A04 and -A05"), "{rows:?}");
-    let c: DeviceId = DeviceId::parse(rows[0]["object"]["component"].as_str().unwrap()).unwrap();
+    let c: DeviceId = DeviceId::parse(rows[0]["object"]["device"].as_str().unwrap()).unwrap();
     run_fix(&mut h, Fix::Plc(c, ecad_electrical::plc::PlcFix::NextFreeSlot), 0);
     assert!(checks_of(&mut h, "slot-twice").is_empty());
     same_as_built(&mut h);
@@ -202,7 +202,7 @@ fn tmp(tag: &str) -> std::path::PathBuf {
 #[test]
 fn a4_save_and_reopen_keep_racks_slots_and_the_rack_reference() {
     let Rack { mut h, cpu, cards } = rack(4505);
-    h.run("setprop", json!({"component": cards[1].hex(), "key": "plc.channels", "value": "32"})).unwrap();
+    h.run("setprop", json!({"device": cards[1].hex(), "key": "plc.channels", "value": "32"})).unwrap();
     let path = tmp("roundtrip").join("plc.ecad").display().to_string();
     h.cfg(|p| p.storage.persistence = Persistence::File);
     h.run("saveas", json!({"path": path})).unwrap();
@@ -224,7 +224,7 @@ fn a4_save_and_reopen_keep_racks_slots_and_the_rack_reference() {
     assert_eq!(r["racks"][0]["cards"][1]["channels"], 32);
     // Retag the rack: no card property changes; captions follow.
     let props: Vec<_> = cards.iter().map(|c| d.devices().get(c).map(|x| x.properties.clone())).collect();
-    h.run("setprop", json!({"component": cpu.hex(), "key": "tag", "value": "-A10"})).unwrap();
+    h.run("setprop", json!({"device": cpu.hex(), "key": "tag", "value": "-A10"})).unwrap();
     let d = h.doc();
     for (c, p) in cards.iter().zip(props) {
         let now = d.devices().get(c).map(|x| x.properties.clone());
@@ -269,7 +269,7 @@ fn a4_the_caption_pattern_and_show_rule_come_from_the_registry() {
     assert!(!e.is_empty());
     let e = h.run("setdefault", json!({"key": "plc.card.caption", "level": "project", "value": "x".repeat(10_000)})).unwrap_err();
     assert!(!e.is_empty());
-    h.run("setdefault", json!({"key": "plc.text.caption.show", "level": "object", "component": cards[1].hex(), "value": "off"})).unwrap();
+    h.run("setdefault", json!({"key": "plc.text.caption.show", "level": "object", "device": cards[1].hex(), "value": "off"})).unwrap();
     // Brief 051: a hidden caption is not in the name block.
     assert_eq!(caption(&mut h, cards[1]), None);
     // A card in no rack has no caption.
@@ -296,7 +296,7 @@ fn a5_card_bodies_placed_before_a_rack_are_cards_in_no_rack() {
 fn a6_deleting_a_rack_takes_its_cards_out_in_the_same_transaction() {
     let Rack { mut h, cpu, cards } = rack(4508);
     let before = h.head();
-    let v = h.run("ecaddelete", json!({"component": cpu.hex()})).unwrap();
+    let v = h.run("ecaddelete", json!({"device": cpu.hex()})).unwrap();
     assert_eq!(h.head(), before + 1, "one transaction");
     assert_eq!(v["message"], "Deleted -A01; 6 cards are now in no rack.");
     for c in &cards {
@@ -343,12 +343,12 @@ fn a9_hostile_slots_channels_and_racks_are_refused_in_words() {
     let Rack { mut h, cards, .. } = rack(4510);
     let c = cards[1].hex();
     for bad in ["-1", "1000", "99999999999999999999", "2.5", "x"] {
-        let e = h.run("setprop", json!({"component": c, "key": "plc.slot", "value": bad})).unwrap_err();
+        let e = h.run("setprop", json!({"device": c, "key": "plc.slot", "value": bad})).unwrap_err();
         assert!(e.contains("A slot is a whole number from 0 to 999"), "{bad}: {e}");
     }
-    let e = h.run("setprop", json!({"component": c, "key": "plc.channels", "value": "257"})).unwrap_err();
+    let e = h.run("setprop", json!({"device": c, "key": "plc.channels", "value": "257"})).unwrap_err();
     assert!(e.contains("0 to 256"), "{e}");
-    let e = h.run("setprop", json!({"component": c, "key": "plc.rack", "value": cards[2].hex()})).unwrap_err();
+    let e = h.run("setprop", json!({"device": c, "key": "plc.rack", "value": cards[2].hex()})).unwrap_err();
     assert!(e.contains("is not a rack"), "{e}");
     let e = h.run("plcslot", json!({"card": c, "slot": 99_999_999_999u64})).unwrap_err();
     assert!(e.contains("whole number"), "{e}");

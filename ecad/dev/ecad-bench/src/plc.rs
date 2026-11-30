@@ -81,64 +81,66 @@ fn run(s: &mut Session, cmd: &str, params: serde_json::Value) -> Result<serde_js
 
 /// Add the racks and cards (one transaction per rack, straight on the ledger).
 pub(crate) fn populate(project: &ProjectHandle, s: &mut Session) -> Result<(), String> {
-    project.configure(s, |p| -> Result<(), String> {
-        let pages: Vec<PageId> = p.ledger.document().page_order().iter().take(PAGES).copied().collect();
-        if pages.is_empty() {
-            return Err("the project has no pages".into());
-        }
-        let style = ecad_model::Style {
-            layer: p.default_layer,
-            color: ecad_model::Color::ByLayer,
-            linetype: ecad_model::text!(ecad_model::LinetypeName, "ByLayer"),
-            lineweight: -1,
-        };
-        let cpu = ecad_electrical::symbols::catalogue::by_key("plccpu").ok_or("no plccpu")?;
-        // Tags from the project's history (the project's own counter is private to it).
-        let mut high = ecad_electrical::devices::tags::TagHigh::default();
-        for r in 0..RACKS {
-            let page = pages[(r * 3) % pages.len()];
-            let mut ops = Vec::new();
-            let at = |i: usize| Placement {
-                origin: Pt::new(600.0 + 40.0 * i as f64, 600.0 + 60.0 * r as f64),
-                rotation: ecad_model::geometry::units::Radians(0.0),
-                mirror: false,
-                scale: 1.0,
+    project
+        .configure(s, |p| -> Result<(), String> {
+            let pages: Vec<PageId> = p.ledger.document().page_order().iter().take(PAGES).copied().collect();
+            if pages.is_empty() {
+                return Err("the project has no pages".into());
+            }
+            let style = ecad_model::Style {
+                layer: p.default_layer,
+                color: ecad_model::Color::ByLayer,
+                linetype: ecad_model::text!(ecad_model::LinetypeName, "ByLayer"),
+                lineweight: -1,
             };
-            let plan = ecad_electrical::devices::placing::plan_place(
-                &p.ledger,
-                &mut p.ids,
-                &mut high,
-                page,
-                style.clone(),
-                cpu,
-                at(0),
-                ecad_electrical::devices::placing::Target::New(None),
-            )?;
-            let rack: DeviceId = plan.component;
-            ops.extend(plan.ops);
-            p.ledger.commit(Author::User, "bench rack", std::mem::take(&mut ops)).map_err(|e| e.to_string())?;
-            for i in 0..CARDS {
-                let page = pages[(r * 3 + i / 4) % pages.len()];
-                let body = ecad_electrical::symbols::catalogue::by_key(BODIES[i % BODIES.len()]).ok_or("no card body")?;
+            let cpu = ecad_electrical::symbols::catalogue::by_key("plccpu").ok_or("no plccpu")?;
+            // Tags from the project's history (the project's own counter is private to it).
+            let mut high = ecad_electrical::devices::tags::TagHigh::default();
+            for r in 0..RACKS {
+                let page = pages[(r * 3) % pages.len()];
+                let mut ops = Vec::new();
+                let at = |i: usize| Placement {
+                    origin: Pt::new(600.0 + 40.0 * i as f64, 600.0 + 60.0 * r as f64),
+                    rotation: ecad_model::geometry::units::Radians(0.0),
+                    mirror: false,
+                    scale: 1.0,
+                };
                 let plan = ecad_electrical::devices::placing::plan_place(
                     &p.ledger,
                     &mut p.ids,
                     &mut high,
                     page,
                     style.clone(),
-                    body,
-                    at(i + 1),
+                    cpu,
+                    at(0),
                     ecad_electrical::devices::placing::Target::New(None),
                 )?;
-                let card = plan.component;
+                let rack: DeviceId = plan.component;
                 ops.extend(plan.ops);
-                let slot = u32::try_from(i + 1).map_err(|e| e.to_string())?;
-                ecad_electrical::plc::rack::put_new_card(p.ledger.document(), &mut ops, card, rack, slot);
-                p.ledger.commit(Author::User, "bench card", std::mem::take(&mut ops)).map_err(|e| e.to_string())?;
+                p.ledger.commit(Author::User, "bench rack", std::mem::take(&mut ops)).map_err(|e| e.to_string())?;
+                for i in 0..CARDS {
+                    let page = pages[(r * 3 + i / 4) % pages.len()];
+                    let body = ecad_electrical::symbols::catalogue::by_key(BODIES[i % BODIES.len()]).ok_or("no card body")?;
+                    let plan = ecad_electrical::devices::placing::plan_place(
+                        &p.ledger,
+                        &mut p.ids,
+                        &mut high,
+                        page,
+                        style.clone(),
+                        body,
+                        at(i + 1),
+                        ecad_electrical::devices::placing::Target::New(None),
+                    )?;
+                    let card = plan.component;
+                    ops.extend(plan.ops);
+                    let slot = u32::try_from(i + 1).map_err(|e| e.to_string())?;
+                    ecad_electrical::plc::rack::put_new_card(p.ledger.document(), &mut ops, card, rack, slot);
+                    p.ledger.commit(Author::User, "bench card", std::mem::take(&mut ops)).map_err(|e| e.to_string())?;
+                }
             }
-        }
-        Ok(())
-    })??;
+            Ok(())
+        })
+        .map_err(|e| e.to_string())??;
     run(s, "qsave", json!({}))?;
     Ok(())
 }
@@ -167,25 +169,31 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let mut out = MeasuredPlc::default();
         let mut build = Vec::new();
         for _ in 0..runs {
-            build.push(project.configure(&mut s, |p| {
-                p.reports();
-                let doc = p.ledger.document();
-                let t = Instant::now();
-                let built = ecad_engine::plc::draw::Plc::build(doc);
-                let took = ms(t);
-                std::hint::black_box(&built);
-                took
-            })?);
+            build.push(
+                project
+                    .configure(&mut s, |p| {
+                        p.reports();
+                        let doc = p.ledger.document();
+                        let t = Instant::now();
+                        let built = ecad_engine::plc::draw::Plc::build(doc);
+                        let took = ms(t);
+                        std::hint::black_box(&built);
+                        took
+                    })
+                    .map_err(|e| e.to_string())?,
+            );
         }
         out.plcbuild_ms = median(&mut build);
-        let (racks, cards, first) = project.read(&mut s, |p, _| {
-            let o = p.kept_reports();
-            let racks = o.map_or(0, |o| o.plc.racks.len());
-            let cards = o.map_or(0, |o| o.plc.cards.len());
-            let first =
-                o.and_then(|o| o.plc.racks_by_tag().first().map(|r| r.id)).and_then(|r| o.and_then(|o| o.plc.cards_of(r).get(1).map(|c| c.id)));
-            (racks, cards, first)
-        })?;
+        let (racks, cards, first) = project
+            .read(&mut s, |p, _| {
+                let o = p.kept_reports();
+                let racks = o.map_or(0, |o| o.plc.racks.len());
+                let cards = o.map_or(0, |o| o.plc.cards.len());
+                let first =
+                    o.and_then(|o| o.plc.racks_by_tag().first().map(|r| r.id)).and_then(|r| o.and_then(|o| o.plc.cards_of(r).get(1).map(|c| c.id)));
+                (racks, cards, first)
+            })
+            .map_err(|e| e.to_string())?;
         (out.racks, out.cards) = (racks, cards);
         let card = first.ok_or("no card was added")?;
         // slotmove: a card from slot 2 to the free slot 20, committed and updated, then undone.
@@ -194,7 +202,8 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             let t = Instant::now();
             run(&mut s, "plcslot", json!({"card": card.hex(), "slot": 20}))?;
             moves.push(ms(t));
-            out.work = out.work.max(project.read(&mut s, |p, _| p.kept_reports().map_or(0, |o| o.plc.last_changed.len()))?);
+            out.work =
+                out.work.max(project.read(&mut s, |p, _| p.kept_reports().map_or(0, |o| o.plc.last_changed.len())).map_err(|e| e.to_string())?);
             run(&mut s, "undo", json!({}))?;
         }
         out.slotmove_ms = median(&mut moves);
@@ -212,7 +221,10 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             run(&mut s, "undo", json!({}))?;
         }
         out.chfence_ms = median(&mut fences);
-        let rack = project.read(&mut s, |p, _| p.kept_reports().and_then(|o| o.plc.racks_by_tag().first().map(|r| r.id)))?.ok_or("no rack")?;
+        let rack = project
+            .read(&mut s, |p, _| p.kept_reports().and_then(|o| o.plc.racks_by_tag().first().map(|r| r.id)))
+            .map_err(|e| e.to_string())?
+            .ok_or("no rack")?;
         let mut styles = Vec::new();
         for _ in 0..runs {
             let t = Instant::now();
@@ -223,17 +235,21 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         out.plcstyle_ms = median(&mut styles);
         let mut lists = Vec::new();
         for _ in 0..runs {
-            lists.push(project.configure(&mut s, |p| {
-                p.reports();
-                let doc = p.ledger.document();
-                let Some(o) = p.kept_reports() else { return (0.0, 0) };
-                let t = Instant::now();
-                let n: usize = ecad_electrical::plc::iolist::cards_in_order(&o.plc)
-                    .into_iter()
-                    .map(|c| ecad_electrical::plc::iolist::rows_of(doc, &o.plc, c).len())
-                    .sum();
-                (ms(t), n)
-            })?);
+            lists.push(
+                project
+                    .configure(&mut s, |p| {
+                        p.reports();
+                        let doc = p.ledger.document();
+                        let Some(o) = p.kept_reports() else { return (0.0, 0) };
+                        let t = Instant::now();
+                        let n: usize = ecad_electrical::plc::iolist::cards_in_order(&o.plc)
+                            .into_iter()
+                            .map(|c| ecad_electrical::plc::iolist::rows_of(doc, &o.plc, c).len())
+                            .sum();
+                        (ms(t), n)
+                    })
+                    .map_err(|e| e.to_string())?,
+            );
         }
         out.rows = lists.first().map_or(0, |x| x.1);
         let mut times: Vec<f64> = lists.into_iter().map(|x| x.0).collect();
@@ -242,17 +258,19 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         for k in 0..runs {
             let t = Instant::now();
             run(&mut s, "plcchannel", json!({"card": card.hex(), "channel": 0, "text": format!("Bench {k}")}))?;
-            project.configure(&mut s, |p| {
-                p.reports();
-                let doc = p.ledger.document();
-                if let Some(o) = p.kept_reports() {
-                    for c in &o.plc.rows_changed {
-                        if let Some(cd) = o.plc.cards.get(c) {
-                            std::hint::black_box(ecad_electrical::plc::iolist::rows_of(doc, &o.plc, cd));
+            project
+                .configure(&mut s, |p| {
+                    p.reports();
+                    let doc = p.ledger.document();
+                    if let Some(o) = p.kept_reports() {
+                        for c in &o.plc.rows_changed {
+                            if let Some(cd) = o.plc.cards.get(c) {
+                                std::hint::black_box(ecad_electrical::plc::iolist::rows_of(doc, &o.plc, cd));
+                            }
                         }
                     }
-                }
-            })?;
+                })
+                .map_err(|e| e.to_string())?;
             upd.push(ms(t));
             run(&mut s, "undo", json!({}))?;
         }
@@ -295,18 +313,22 @@ fn measure_tag_table_rows(project: &ProjectHandle, s: &mut Session, runs: usize,
     out.plcexport_ms = median(&mut exports);
     let mut drives = Vec::new();
     for _ in 0..runs {
-        drives.push(project.configure(s, |p| {
-            p.reports();
-            let doc = p.ledger.document();
-            let Some(o) = p.kept_reports() else { return 0.0 };
-            let t = Instant::now();
-            for c in ecad_electrical::plc::iolist::cards_in_order(&o.plc) {
-                for r in ecad_electrical::plc::iolist::rows_of(doc, &o.plc, c) {
-                    std::hint::black_box(ecad_electrical::plc::signals::drives_words(&r.targets));
-                }
-            }
-            ms(t)
-        })?);
+        drives.push(
+            project
+                .configure(s, |p| {
+                    p.reports();
+                    let doc = p.ledger.document();
+                    let Some(o) = p.kept_reports() else { return 0.0 };
+                    let t = Instant::now();
+                    for c in ecad_electrical::plc::iolist::cards_in_order(&o.plc) {
+                        for r in ecad_electrical::plc::iolist::rows_of(doc, &o.plc, c) {
+                            std::hint::black_box(ecad_electrical::plc::signals::drives_words(&r.targets));
+                        }
+                    }
+                    ms(t)
+                })
+                .map_err(|e| e.to_string())?,
+        );
     }
     out.drives_ms = median(&mut drives);
     Ok(())
@@ -319,14 +341,18 @@ fn measure_fenced_card_rows(
     // A fenced card kept on the page shown (setup, not timed).
     let v = run(s, "plcchannels", json!({"type": "DI", "from": [895.0, 200.0], "to": [1215.0, 200.0]}))?;
     let card = v.get("card").and_then(|c| c.as_str()).and_then(ecad_model::DeviceId::parse).ok_or("no fenced card")?;
-    let page = project.read(s, |p, _| p.ledger.document().representations_of(ecad_model::Subject::Device(card)).next().map(|(_, r)| r.page))?;
+    let page = project
+        .read(s, |p, _| p.ledger.document().representations_of(ecad_model::Subject::Device(card)).next().map(|(_, r)| r.page))
+        .map_err(|e| e.to_string())?;
     let page = page.ok_or("the fenced card is on no page")?;
     let frames = |project: &ProjectHandle, s: &mut Session| -> Result<f64, String> {
-        project.read(s, |p, _| {
-            let t = Instant::now();
-            std::hint::black_box(ecad_engine::plc::draw::card::parts_on_page(p.ledger.document(), page));
-            ms(t)
-        })
+        project
+            .read(s, |p, _| {
+                let t = Instant::now();
+                std::hint::black_box(ecad_engine::plc::draw::card::parts_on_page(p.ledger.document(), page));
+                ms(t)
+            })
+            .map_err(|e| e.to_string())
     };
     let mut first = Vec::new();
     for _ in 0..runs {
@@ -337,35 +363,45 @@ fn measure_fenced_card_rows(
     for k in 0..runs {
         let t = Instant::now();
         run(s, "plcchannel", json!({"card": card.hex(), "channel": 1, "text": format!("Frame {k}")}))?;
-        project.read(s, |p, _| std::hint::black_box(ecad_engine::plc::draw::card::parts_on_page(p.ledger.document(), page)))?;
+        project
+            .read(s, |p, _| std::hint::black_box(ecad_engine::plc::draw::card::parts_on_page(p.ledger.document(), page)))
+            .map_err(|e| e.to_string())?;
         upd.push(ms(t));
         run(s, "undo", json!({}))?;
     }
     out.plcframeupd_ms = median(&mut upd);
     let mut strip = Vec::new();
     for _ in 0..runs {
-        strip.push(project.configure(s, |p| {
-            p.reports();
-            let doc = p.ledger.document();
-            let Some(o) = p.kept_reports() else { return 0.0 };
-            let Some(r) = o.plc.racks.get(&rack) else { return 0.0 };
-            let t = Instant::now();
-            std::hint::black_box(ecad_electrical::plc::overview::rack_tiles(doc, &o.plc, r));
-            ms(t)
-        })?);
+        strip.push(
+            project
+                .configure(s, |p| {
+                    p.reports();
+                    let doc = p.ledger.document();
+                    let Some(o) = p.kept_reports() else { return 0.0 };
+                    let Some(r) = o.plc.racks.get(&rack) else { return 0.0 };
+                    let t = Instant::now();
+                    std::hint::black_box(ecad_electrical::plc::overview::rack_tiles(doc, &o.plc, r));
+                    ms(t)
+                })
+                .map_err(|e| e.to_string())?,
+        );
     }
     out.plcstrip_ms = median(&mut strip);
     let sheet = run(s, "newpage", json!({"generated": "plcrack"}))?;
     let sheet = sheet.get("page").and_then(|c| c.as_str()).and_then(ecad_model::PageId::parse).ok_or("no plcrack page")?;
     let mut rack_sheet = Vec::new();
     for _ in 0..runs {
-        rack_sheet.push(project.configure(s, |p| {
-            p.reports();
-            let doc = p.ledger.document();
-            let t = Instant::now();
-            std::hint::black_box(ecad_engine::pages::generated::parts_of(doc, sheet, p.kept_reports()));
-            ms(t)
-        })?);
+        rack_sheet.push(
+            project
+                .configure(s, |p| {
+                    p.reports();
+                    let doc = p.ledger.document();
+                    let t = Instant::now();
+                    std::hint::black_box(ecad_engine::pages::generated::parts_of(doc, sheet, p.kept_reports()));
+                    ms(t)
+                })
+                .map_err(|e| e.to_string())?,
+        );
     }
     out.plcrack_ms = median(&mut rack_sheet);
     Ok(())

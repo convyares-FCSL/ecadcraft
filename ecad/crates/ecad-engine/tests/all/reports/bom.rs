@@ -23,7 +23,7 @@ struct F {
 }
 
 fn place(h: &mut H, params: Value) -> DeviceId {
-    id(&h.run("place", params).unwrap(), "component")
+    id(&h.run("place", params).unwrap(), "device")
 }
 
 fn fixture(seed: u64) -> F {
@@ -32,9 +32,9 @@ fn fixture(seed: u64) -> F {
     let mut k = Vec::new();
     for (i, tag) in ["K03", "K04", "K05", "K06"].iter().enumerate() {
         let c = place(&mut h, json!({"symbol": "coil", "at": [40.0 + 30.0 * i as f64, 150], "tag": tag}));
-        h.run("setprop", json!({"component": c.hex(), "key": "part_number", "value": "CT-9A"})).unwrap();
-        h.run("setprop", json!({"component": c.hex(), "key": "maker", "value": "Generic"})).unwrap();
-        h.run("setprop", json!({"component": c.hex(), "key": "description", "value": "Contactor"})).unwrap();
+        h.run("setprop", json!({"device": c.hex(), "key": "part_number", "value": "CT-9A"})).unwrap();
+        h.run("setprop", json!({"device": c.hex(), "key": "maker", "value": "Generic"})).unwrap();
+        h.run("setprop", json!({"device": c.hex(), "key": "description", "value": "Contactor"})).unwrap();
         k.push(c);
     }
     let f01 = place(&mut h, json!({"symbol": "fusebank8", "at": [100, 60], "tag": "F01"}));
@@ -147,11 +147,11 @@ fn items_refuse_tags_and_lines_and_edit_and_delete() {
     let item: ecad_model::LoosePartId = id(&f.h.run("bomitem", json!({"description": "DIN rail 35x7.5", "qty": 2, "unit": "m"})).unwrap(), "item");
     let head = f.h.head();
     for (key, value) in [("tag", json!("X9")), ("part.1.maker", json!("Generic"))] {
-        assert!(f.h.run("setprop", json!({"component": item.hex(), "key": key, "value": value})).is_err(), "{key}: no such device");
+        assert!(f.h.run("setprop", json!({"device": item.hex(), "key": key, "value": value})).is_err(), "{key}: no such device");
     }
     let e = f.h.run("bomitem", json!({"item": item.hex(), "set": {"description": null}})).unwrap_err();
     assert!(e.contains("An item needs a description"), "{e}");
-    assert!(f.h.run("partline", json!({"component": item.hex(), "add": {"part_number": "X"}})).is_err());
+    assert!(f.h.run("partline", json!({"device": item.hex(), "add": {"part_number": "X"}})).is_err());
     assert_eq!(f.h.head(), head, "nothing written");
     // The quantity follows the item's unit: 0.5 m is fine, 0.5 pieces is not.
     f.h.run("bomitem", json!({"item": item.hex(), "set": {"qty": "0.5"}})).unwrap();
@@ -194,18 +194,18 @@ fn one_line_on_four_devices_is_one_row() {
     assert_eq!(row(&rows, "AB-1NO")["locations"], "+CP1 \u{d7}4");
     same_as_built(&mut f.h);
     // `setprop part.1.qty` is the same as `partline set`.
-    f.h.run("setprop", json!({"component": f.k[0].hex(), "key": "part.1.qty", "value": "2"})).unwrap();
+    f.h.run("setprop", json!({"device": f.k[0].hex(), "key": "part.1.qty", "value": "2"})).unwrap();
     assert_eq!(row(&bom(&mut f.h, json!({})), "AB-1NO")["qty"], 5);
-    f.h.run("partline", json!({"component": f.k[0].hex(), "line": 1, "set": {"qty": null}})).unwrap();
+    f.h.run("partline", json!({"device": f.k[0].hex(), "line": 1, "set": {"qty": null}})).unwrap();
     assert_eq!(row(&bom(&mut f.h, json!({})), "AB-1NO")["qty"], 4);
     // Remove takes every key of the line.
-    f.h.run("partline", json!({"component": f.k[3].hex(), "line": 1, "remove": true})).unwrap();
+    f.h.run("partline", json!({"device": f.k[3].hex(), "line": 1, "remove": true})).unwrap();
     assert!(f.h.doc().devices()[&f.k[3]].properties.keys().all(|k| !k.starts_with("part.")));
     assert_eq!(row(&bom(&mut f.h, json!({})), "AB-1NO")["tags"], "-K03, -K04, -K05");
     same_as_built(&mut f.h);
     // A device's own part merges with another device's line of that part (Q6).
-    f.h.run("setprop", json!({"component": f.k[3].hex(), "key": "part_number", "value": "AB-1NO"})).unwrap();
-    f.h.run("setprop", json!({"component": f.k[3].hex(), "key": "description", "value": "Aux block 1NO"})).unwrap();
+    f.h.run("setprop", json!({"device": f.k[3].hex(), "key": "part_number", "value": "AB-1NO"})).unwrap();
+    f.h.run("setprop", json!({"device": f.k[3].hex(), "key": "description", "value": "Aux block 1NO"})).unwrap();
     let rows = bom(&mut f.h, json!({}));
     assert_eq!(row(&rows, "AB-1NO")["qty"], 4);
     same_as_built(&mut f.h);
@@ -218,12 +218,12 @@ fn fuse_inserts_count_per_fuse_and_uncovered_fuses_are_checked() {
     let mut f = fixture(0x47_05);
     assert!(checks(&mut f.h, "fuse-no-insert").is_empty(), "not nagged before any insert is listed");
     let head = f.h.head();
-    let e = f.h.run("partline", json!({"component": f.f01.hex(), "add": {"part_number": "FU-5T", "for": "13"}})).unwrap_err();
+    let e = f.h.run("partline", json!({"device": f.f01.hex(), "add": {"part_number": "FU-5T", "for": "13"}})).unwrap_err();
     assert!(e.contains("-F01 has no fuse 13. Its fuses are 1-8."), "{e}");
-    let e = f.h.run("partline", json!({"component": f.k[0].hex(), "add": {"part_number": "FU-5T", "for": "1"}})).unwrap_err();
+    let e = f.h.run("partline", json!({"device": f.k[0].hex(), "add": {"part_number": "FU-5T", "for": "1"}})).unwrap_err();
     assert!(e.contains("-K03 has nothing to name with for"), "{e}");
     assert_eq!(f.h.head(), head, "nothing written");
-    f.h.run("partline", json!({"component": f.f01.hex(), "add": {"part_number": "FU-5T", "description": "Fuse 5A T 5x20", "for": "1,2,4"}})).unwrap();
+    f.h.run("partline", json!({"device": f.f01.hex(), "add": {"part_number": "FU-5T", "description": "Fuse 5A T 5x20", "for": "1,2,4"}})).unwrap();
     let rows = bom(&mut f.h, json!({}));
     let r = row(&rows, "FU-5T");
     assert_eq!(r["qty"], 3);
@@ -244,21 +244,20 @@ fn fuse_inserts_count_per_fuse_and_uncovered_fuses_are_checked() {
     same_as_built(&mut f.h);
     // A strip's line names its positions (FP5 landed); a position the strip lacks is refused.
     let head = f.h.head();
-    let e = f.h.run("partline", json!({"component": f.x05.hex(), "add": {"part_number": "FU-6T", "for": "9"}})).unwrap_err();
+    let e = f.h.run("partline", json!({"device": f.x05.hex(), "add": {"part_number": "FU-6T", "for": "9"}})).unwrap_err();
     assert!(e.contains("-X05 has no position 9."), "{e}");
     assert_eq!(f.h.head(), head);
-    f.h.run("partline", json!({"component": f.x05.hex(), "add": {"part_number": "FU-6T", "description": "Fuse 6A T 5x20", "for": "1, 5-6"}}))
-        .unwrap();
+    f.h.run("partline", json!({"device": f.x05.hex(), "add": {"part_number": "FU-6T", "description": "Fuse 6A T 5x20", "for": "1, 5-6"}})).unwrap();
     let r = row(&bom(&mut f.h, json!({})), "FU-6T").clone();
     assert_eq!((r["qty"].clone(), r["tags"].clone()), (json!(3), json!("-X05:1, -X05:5, -X05:6")));
     assert_eq!(checks(&mut f.h, "fuse-no-insert")[0]["which"], "5 fuses have no insert", "-X05's fuse positions are covered");
     // Without `for` a line is of the strip as a whole.
-    f.h.run("partline", json!({"component": f.x05.hex(), "add": {"part_number": "MK-1", "description": "Marker set"}})).unwrap();
+    f.h.run("partline", json!({"device": f.x05.hex(), "add": {"part_number": "MK-1", "description": "Marker set"}})).unwrap();
     let r = row(&bom(&mut f.h, json!({})), "MK-1").clone();
     assert_eq!((r["qty"].clone(), r["tags"].clone()), (json!(1), json!("-X05")));
     same_as_built(&mut f.h);
     // `article` reaches a strip's terminal part as well as the fuse bank's line.
-    f.h.run("setprop", json!({"component": f.x05.hex(), "key": "part_number", "value": "FU-5T"})).unwrap();
+    f.h.run("setprop", json!({"device": f.x05.hex(), "key": "part_number", "value": "FU-5T"})).unwrap();
     assert!(bom(&mut f.h, json!({})).iter().any(|r| r["part_number"] == "FU-5T" && r["tags"] == "-X05"), "the strip's terminals use it");
     let v = f.h.run("article", json!({"part_number": "FU-5T", "article_number": "A-0400"})).unwrap();
     assert_eq!(v["message"], "Set A-0400 on 2 parts (1 line, 1 strip part).", "{v}");
@@ -271,8 +270,7 @@ fn fuse_inserts_count_per_fuse_and_uncovered_fuses_are_checked() {
 #[test]
 fn renumbering_a_strip_keeps_its_part_lines_for() {
     let mut f = fixture(0x47_0a);
-    f.h.run("partline", json!({"component": f.x05.hex(), "add": {"part_number": "FU-6T", "description": "Fuse 6A T 5x20", "for": "1, 5-6"}}))
-        .unwrap();
+    f.h.run("partline", json!({"device": f.x05.hex(), "add": {"part_number": "FU-6T", "description": "Fuse 6A T 5x20", "for": "1, 5-6"}})).unwrap();
     let for_of = |h: &mut H| h.doc().devices()[&f.x05].properties.get("part.1.for").cloned();
     let pv = f.h.run("renumber", json!({"kind": "terminal_blocks", "scope": "all", "start": 3, "preview": true})).unwrap();
     assert!(pv["accessories"].to_string().contains("-X05: part line 1 for 1, 5-6 \u{2192} 3, 7-8"), "{pv}");
@@ -295,7 +293,7 @@ fn strip_parts_take_article_numbers_from_their_own_level() {
     let mut f = fixture(0x47_0e);
     f.h.run("setdefault", json!({"key": "bom.column.article", "level": "project", "value": "on"})).unwrap();
     let set = |h: &mut H, c: DeviceId, key: &str, value: &str| {
-        h.run("setprop", json!({"component": c.hex(), "key": key, "value": value})).unwrap();
+        h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap();
     };
     set(&mut f.h, f.x05, "part_number", "TB-4");
     set(&mut f.h, f.x05, "article_number", "A-0200");
@@ -324,11 +322,11 @@ fn strip_parts_take_article_numbers_from_their_own_level() {
     let rows = bom(&mut f.h, json!({}));
     assert_eq!(row(&rows, "EP-2")["article_number"], "A-0202");
     assert_eq!(row(&rows, "JB-1")["article_number"], "A-0300");
-    let e = f.h.run("setprop", json!({"component": f.x05.hex(), "key": "jumper_bar.1.article_number", "value": "x".repeat(65)})).unwrap_err();
+    let e = f.h.run("setprop", json!({"device": f.x05.hex(), "key": "jumper_bar.1.article_number", "value": "x".repeat(65)})).unwrap_err();
     assert!(e.contains("at most 64 characters"), "{e}");
     // A terminal type's article number is checked as every other, at both levels (review of PR #87).
     let head = f.h.head();
-    let e = f.h.run("setprop", json!({"component": f.x05.hex(), "key": "article_number.terminal_block_fuse", "value": "x".repeat(65)})).unwrap_err();
+    let e = f.h.run("setprop", json!({"device": f.x05.hex(), "key": "article_number.terminal_block_fuse", "value": "x".repeat(65)})).unwrap_err();
     assert!(e.contains("at most 64 characters"), "{e}");
     let e = f.h.run("projectprops", json!({"props": {"strip_terminal_block_fuse_article_number": "x".repeat(65)}})).unwrap_err();
     assert!(e.contains("at most 64 characters"), "{e}");
@@ -375,7 +373,7 @@ fn article_numbers_column_command_and_conflict() {
     assert_eq!(t.headers.last(), Some(&"Article number"));
     same_as_built(&mut f.h);
     // A second value on one entry: flagged, checked, fixed.
-    f.h.run("setprop", json!({"component": f.k[2].hex(), "key": "part.1.article_number", "value": "A-0111"})).unwrap();
+    f.h.run("setprop", json!({"device": f.k[2].hex(), "key": "part.1.article_number", "value": "A-0111"})).unwrap();
     let r = row(&bom(&mut f.h, json!({})), "AB-1NO").clone();
     assert_eq!(r["article_number"], Value::Null, "flagged cells read null: {r}");
     assert!(r["flags"].as_array().unwrap().contains(&json!("article_number")));
@@ -430,7 +428,7 @@ fn kits_and_the_nested_layout() {
     let v =
         f.h.run(
             "partline",
-            json!({"component": f.k[0].hex(), "kit": "Starter set", "add": [
+            json!({"device": f.k[0].hex(), "kit": "Starter set", "add": [
                 {"part_number": "SUP-1", "maker": "Generic", "description": "Suppressor"},
                 {"part_number": "LBL-1", "maker": "Generic", "description": "Label", "qty": 2},
             ]}),
@@ -469,7 +467,7 @@ fn kits_and_the_nested_layout() {
 #[test]
 fn missing_for_names_and_bad_keys_are_checked() {
     let mut f = fixture(0x47_09);
-    f.h.run("partline", json!({"component": f.f01.hex(), "add": {"part_number": "FU-5T", "for": "1,7,8"}})).unwrap();
+    f.h.run("partline", json!({"device": f.f01.hex(), "add": {"part_number": "FU-5T", "for": "1,7,8"}})).unwrap();
     // A file made elsewhere: a name the bank lacks, and keys ECAD does not read.
     f.h.cfg(|p| {
         let c = f.f01;
@@ -514,7 +512,7 @@ fn a_part_line_edit_recomputes_one_device() {
     let mut f = fixture(0x47_0b);
     f.h.run("partline", json!({"devices": hexes(&f.k), "add": {"part_number": "AB-1NO"}})).unwrap();
     let _ = f.h.cfg(|p| p.reports().bom_count(Group::Location));
-    f.h.run("partline", json!({"component": f.k[1].hex(), "line": 1, "set": {"part_number": "AB-1NC"}})).unwrap();
+    f.h.run("partline", json!({"device": f.k[1].hex(), "line": 1, "set": {"part_number": "AB-1NC"}})).unwrap();
     let work = f.h.cfg(|p| p.reports().last_work);
     assert_eq!(work, 1, "only -K04");
     same_as_built(&mut f.h);
@@ -538,33 +536,33 @@ fn hostile_values_are_refused_in_words() {
     let head = f.h.head();
     let long = "x".repeat(10_000);
     for q in [json!("NaN"), json!(-1), json!(1e308), json!("0.0001"), json!(long), json!("1.5")] {
-        let e = f.h.run("partline", json!({"component": k, "add": {"part_number": "P", "qty": q}})).unwrap_err();
+        let e = f.h.run("partline", json!({"device": k, "add": {"part_number": "P", "qty": q}})).unwrap_err();
         assert!(!e.is_empty());
         let e = f.h.run("bomitem", json!({"description": "D", "qty": q})).unwrap_err();
         assert!(!e.is_empty());
     }
-    let e = f.h.run("partline", json!({"component": f.f01.hex(), "add": {"part_number": "P", "for": "1-99999"}})).unwrap_err();
+    let e = f.h.run("partline", json!({"device": f.f01.hex(), "add": {"part_number": "P", "for": "1-99999"}})).unwrap_err();
     assert!(e.contains("at most 999"), "{e}");
     for key in ["part.0.maker", "part.007.maker", "part.100.maker", "part.1.colour"] {
-        let e = f.h.run("setprop", json!({"component": k, "key": key, "value": "X"})).unwrap_err();
+        let e = f.h.run("setprop", json!({"device": k, "key": key, "value": "X"})).unwrap_err();
         assert!(e.contains("is not a part line key"), "{key}: {e}");
     }
-    for bad in [json!({"devices": [k], "add": []}), json!({"component": k, "add": {"nope": 1}}), json!({"component": k, "line": 0, "remove": true})] {
+    for bad in [json!({"devices": [k], "add": []}), json!({"device": k, "add": {"nope": 1}}), json!({"device": k, "line": 0, "remove": true})] {
         assert!(f.h.run("partline", bad).is_err());
     }
     let many: Vec<Value> = (0..21).map(|i| json!({"part_number": format!("P{i}")})).collect();
-    assert!(f.h.run("partline", json!({"component": k, "add": many})).unwrap_err().contains("At most 20"));
+    assert!(f.h.run("partline", json!({"device": k, "add": many})).unwrap_err().contains("At most 20"));
     assert!(f.h.run("bomitem", json!({"description": long})).is_err());
     assert!(f.h.run("article", json!({"part_number": "CT-9A", "article_number": "x".repeat(65)})).is_err());
     assert_eq!(f.h.head(), head, "nothing written");
     // 99 lines, then the 100th is refused with the way on.
     for _ in 0..4 {
         let add: Vec<Value> = (0..20).map(|i| json!({"part_number": format!("P{i}")})).collect();
-        f.h.run("partline", json!({"component": k, "add": add})).unwrap();
+        f.h.run("partline", json!({"device": k, "add": add})).unwrap();
     }
     let add: Vec<Value> = (0..19).map(|i| json!({"part_number": format!("Q{i}")})).collect();
-    f.h.run("partline", json!({"component": k, "add": add})).unwrap();
-    let e = f.h.run("partline", json!({"component": k, "add": {"part_number": "R"}})).unwrap_err();
+    f.h.run("partline", json!({"device": k, "add": add})).unwrap();
+    let e = f.h.run("partline", json!({"device": k, "add": {"part_number": "R"}})).unwrap_err();
     assert!(e.contains("-K03 has 99 part lines; remove one first."), "{e}");
     same_as_built(&mut f.h);
 }
@@ -583,12 +581,9 @@ impl Drop for TempDir {
 fn everything_survives_save_and_reopen() {
     let mut f = fixture(0x47_0d);
     f.h.cfg(|p| p.storage.persistence = Persistence::File);
-    f.h.run(
-        "partline",
-        json!({"component": f.k[0].hex(), "kit": "Starter set", "add": [{"part_number": "SUP-1"}, {"part_number": "LBL-1", "qty": 2}]}),
-    )
-    .unwrap();
-    f.h.run("partline", json!({"component": f.f01.hex(), "add": {"part_number": "FU-5T", "for": "1,2,4", "article_number": "A-0400"}})).unwrap();
+    f.h.run("partline", json!({"device": f.k[0].hex(), "kit": "Starter set", "add": [{"part_number": "SUP-1"}, {"part_number": "LBL-1", "qty": 2}]}))
+        .unwrap();
+    f.h.run("partline", json!({"device": f.f01.hex(), "add": {"part_number": "FU-5T", "for": "1,2,4", "article_number": "A-0400"}})).unwrap();
     f.h.run("bomitem", json!({"description": "DIN rail", "qty": 2.5, "unit": "m", "article_number": "A-0301"})).unwrap();
     f.h.run("setdefault", json!({"key": "bom.column.article", "level": "project", "value": "on"})).unwrap();
     f.h.run("setdefault", json!({"key": "bom.lines", "level": "project", "value": "nested"})).unwrap();
@@ -625,8 +620,7 @@ fn the_bom_page_shows_units_articles_and_nested_lines() {
     let mut f = fixture(0x47_0e);
     let page: ecad_model::PageId = id(&f.h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
     f.h.run("bomitem", json!({"description": "DIN rail", "qty": 2.5, "unit": "m", "article_number": "A-0301"})).unwrap();
-    f.h.run("partline", json!({"component": f.k[0].hex(), "kit": "Starter set", "add": {"part_number": "SUP-1", "description": "Suppressor"}}))
-        .unwrap();
+    f.h.run("partline", json!({"device": f.k[0].hex(), "kit": "Starter set", "add": {"part_number": "SUP-1", "description": "Suppressor"}})).unwrap();
     let texts = |h: &mut H| -> Vec<String> {
         h.cfg(|p| {
             let o = p.reports().clone();
@@ -680,12 +674,12 @@ fn an_item_value_that_does_not_parse_is_checked() {
 #[test]
 fn rating_columns_follow_the_article_column() {
     let mut h = H::new(0x00d4_0410);
-    let ms: Vec<DeviceId> = [(60.0, 100.0), (160.0, 100.0)].iter().map(|at| id(&crate::common::place(&mut h, "motor3", *at), "component")).collect();
+    let ms: Vec<DeviceId> = [(60.0, 100.0), (160.0, 100.0)].iter().map(|at| id(&crate::common::place(&mut h, "motor3", *at), "device")).collect();
     for m in &ms {
-        h.run("setprop", json!({"component": m.hex(), "key": "part_number", "value": "M-7K5"})).unwrap();
-        h.run("setprop", json!({"component": m.hex(), "key": "rating.current", "value": "15.2 A"})).unwrap();
+        h.run("setprop", json!({"device": m.hex(), "key": "part_number", "value": "M-7K5"})).unwrap();
+        h.run("setprop", json!({"device": m.hex(), "key": "rating.current", "value": "15.2 A"})).unwrap();
     }
-    h.run("setprop", json!({"component": ms[0].hex(), "key": "rating.power", "value": "7.5 kW"})).unwrap();
+    h.run("setprop", json!({"device": ms[0].hex(), "key": "rating.power", "value": "7.5 kW"})).unwrap();
     let rows = bom(&mut h, json!({}));
     assert!(row(&rows, "M-7K5").get("rating.current").is_none(), "off by default");
     let head = h.head();
@@ -697,7 +691,7 @@ fn rating_columns_follow_the_article_column() {
     let cell = t.rows.iter().find(|c| c.iter().any(|x| x.text == "M-7K5")).and_then(|c| c.last()).unwrap().clone();
     assert_eq!((cell.text.as_str(), cell.flag.as_deref()), ("?", Some("Rated power differs: 7.5 kW (-M01), none (-M02).")));
     // Two values: flagged.
-    h.run("setprop", json!({"component": ms[1].hex(), "key": "rating.current", "value": "16 A"})).unwrap();
+    h.run("setprop", json!({"device": ms[1].hex(), "key": "rating.current", "value": "16 A"})).unwrap();
     let r = row(&bom(&mut h, json!({"columns": ["rating.current"]})), "M-7K5").clone();
     assert_eq!(r["rating.current"], Value::Null, "flagged cells read null: {r}");
     assert!(r["flags"].as_array().unwrap().contains(&json!("rating.current")), "{r}");

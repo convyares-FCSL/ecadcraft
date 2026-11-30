@@ -33,7 +33,7 @@ fn core_position(h: &mut H, k: CableId) -> CorePosition {
 fn loose_line(h: &mut H) -> (ConnectionPointId, RouteId) {
     let a = point(h, (0.0, 0.0));
     let v = h.run("wire", json!({"points": [[0, 0], [60, 0]]})).unwrap();
-    assert!(v["conductor"].is_null(), "a line with a free end carries no wire: {v}");
+    assert!(v["wire"].is_null(), "a line with a free end carries no wire: {v}");
     (a, id(&v, "route"))
 }
 
@@ -66,7 +66,7 @@ fn a_slashed_loose_line_gets_its_wire_when_extended_to_a_point() {
     let (a, route) = loose_line(&mut h);
     let r = h.run("cableslash", json!({"from": [30, -3], "to": [30, 3]})).unwrap();
     let k: CableId = id(&r, "cable");
-    assert_eq!(r["conductors"], json!([]), "no wires: {r}");
+    assert_eq!(r["wires"], json!([]), "no wires: {r}");
     assert_eq!(r["lines"], json!([route.hex()]), "the loose line: {r}");
     assert_eq!(core_position(&mut h, k), CorePosition::Route { route, landed: Some(a) });
     h.check();
@@ -208,7 +208,7 @@ fn a_fixed_device_in_a_box_of_another_location_is_tied_to_multiple_locations() {
     use ecad_electrical::checks::Kind;
     let mut h = H::new(SEED + 30);
     let p105 = h.first_page();
-    let k = id::<ecad_model::DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [75, 180], "tag": "-K01"})).unwrap(), "component");
+    let k = id::<ecad_model::DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [75, 180], "tag": "-K01"})).unwrap(), "device");
     let p110: PageId = id(&h.run("newpage", json!({"title": "110"})).unwrap(), "page");
     h.run("place", json!({"symbol": "no", "at": [100, 150], "device": k.hex()})).unwrap();
     let tied = |h: &mut H| {
@@ -226,7 +226,7 @@ fn a_fixed_device_in_a_box_of_another_location_is_tied_to_multiple_locations() {
     h.run("locationbox", json!({"location": "+FIELD", "page": p110.hex(), "corners": [[60, 110], [140, 190]]})).unwrap();
     assert!(tied(&mut h).is_empty());
     // Typed: +CP1, fixed. The contact is in +FIELD: one row per placed symbol, one message.
-    h.run("setlocation", json!({"component": k.hex(), "aspect": "location", "value": "+CP1"})).unwrap();
+    h.run("setlocation", json!({"device": k.hex(), "aspect": "location", "value": "+CP1"})).unwrap();
     assert!(matches!(h.doc().devices()[&k].location, ecad_model::document::book::Place::Manual(_)), "typing sets by hand");
     let rows = tied(&mut h);
     let pages: std::collections::BTreeSet<PageId> = rows.iter().filter_map(|r| r.page).collect();
@@ -235,7 +235,7 @@ fn a_fixed_device_in_a_box_of_another_location_is_tied_to_multiple_locations() {
     assert!(rows.iter().all(|r| r.which == "-K01: Symbol tied to multiple locations" && r.at.is_some()), "{rows:?}");
     assert_eq!(rows[0].kind.severity(), ecad_electrical::checks::Severity::Error);
     // The device typed as +FIELD: the box agrees, no row.
-    h.run("setlocation", json!({"component": k.hex(), "aspect": "location", "value": "+FIELD"})).unwrap();
+    h.run("setlocation", json!({"device": k.hex(), "aspect": "location", "value": "+FIELD"})).unwrap();
     assert!(tied(&mut h).is_empty());
 }
 

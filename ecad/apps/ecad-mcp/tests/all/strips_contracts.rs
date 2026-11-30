@@ -29,7 +29,7 @@ fn terminal_strip_commands_through_execute() {
     let mut wires = Vec::new();
     for x in [100, 120, 140] {
         let w = c.wire_pp(json!({"points": [[x, 200], [x, 100]]}));
-        wires.push(hex(&w, "conductor"));
+        wires.push(hex(&w, "wire"));
     }
     let slash = c.exec("cableslash", json!({"from": [90, 120], "to": [150, 120], "tag": "-W01"}));
     let cable = hex(&slash, "cable");
@@ -39,7 +39,7 @@ fn terminal_strip_commands_through_execute() {
     let (label, ops) = last_by_agent(&mut c);
     assert_eq!(label, "Place terminal block");
     assert!(ops.iter().any(|o| matches!(o, Op::CreateWire { .. })));
-    let strip = hex(&t, "component");
+    let strip = hex(&t, "device");
     // Place Terminals on the other two.
     let f = c.exec("terminalblocks", json!({"strip": strip, "from": [110, 170], "to": [150, 170]}));
     assert_eq!(f["message"], "Placed -X01:2\u{2026}3 on 2 wires.", "{f}");
@@ -59,7 +59,7 @@ fn terminal_strip_commands_through_execute() {
     assert_eq!(label, "Renumber terminal blocks");
     assert!(ops.iter().any(|o| matches!(o, Op::AddConnectionPoint { connection_point, .. } if connection_point.label.as_deref() == Some("5"))));
     // The offers.
-    c.exec("setprop", json!({"component": strip, "key": "terminal_blocks", "value": "8+1PE"}));
+    c.exec("setprop", json!({"device": strip, "key": "terminal_blocks", "value": "8+1PE"}));
     assert!(
         matches!(&last_by_agent(&mut c).1[..], [Op::SetProperty { object: ObjectRef::Device(_), key, after: Some(v), .. }] if key == "terminal_blocks" && v == "8+1PE")
     );
@@ -95,7 +95,7 @@ fn with_writes_off_the_strip_writes_are_refused_and_the_reads_work() {
         ("place", json!({"symbol": "terminal_block", "at": [0, 0]})),
         ("terminalblocks", json!({"from": [0, 0], "to": [10, 0]})),
         ("bridge", json!({"from": "00000000000000000000000000000001", "to": "00000000000000000000000000000002"})),
-        ("setprop", json!({"component": "00000000000000000000000000000001", "key": "terminal_blocks", "value": "12"})),
+        ("setprop", json!({"device": "00000000000000000000000000000001", "key": "terminal_blocks", "value": "12"})),
         ("setprop", json!({"cable": "00000000000000000000000000000001", "key": "cores", "value": "7G"})),
         ("newpage", json!({"generated": "terminal_blocks"})),
         ("renumber", json!({"kind": "terminal_blocks"})),

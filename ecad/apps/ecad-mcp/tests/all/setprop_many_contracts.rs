@@ -14,7 +14,7 @@ fn setprop_on_several_connectors_through_mcp_refuses_what_one_refuses() {
         .iter()
         .map(|y| {
             let v = c.exec("connector", json!({"halves": "both", "family": "plain", "pins": 4, "layout": "row", "at": [50, y]}));
-            v["component"].as_str().unwrap().to_string()
+            v["device"].as_str().unwrap().to_string()
         })
         .collect();
     let before = c.log().len();
@@ -45,21 +45,21 @@ fn the_setprop_replies_read_as_their_types() {
     use crate::common::{as_reply, writer};
     use ecad_electrical::properties::commands::SetpropReply;
     let mut c = writer(61);
-    let place = |c: &mut Client, y: i64| c.exec("place", json!({"symbol": "coil", "at": [50, y]}))["component"].as_str().unwrap().to_string();
+    let place = |c: &mut Client, y: i64| c.exec("place", json!({"symbol": "coil", "at": [50, y]}))["device"].as_str().unwrap().to_string();
     let a = place(&mut c, 50);
     let b = place(&mut c, 120);
-    let r: SetpropReply = as_reply(c.exec("setprop", json!({"component": a, "key": "tag", "value": "-K7"})));
+    let r: SetpropReply = as_reply(c.exec("setprop", json!({"device": a, "key": "tag", "value": "-K7"})));
     assert!(matches!(&r, SetpropReply::Tag(t) if t.value.as_deref() == Some("-K07")), "{r:?}");
-    let r: SetpropReply = as_reply(c.exec("setprop", json!({"component": a, "key": "description", "value": "Pump"})));
+    let r: SetpropReply = as_reply(c.exec("setprop", json!({"device": a, "key": "description", "value": "Pump"})));
     assert!(matches!(&r, SetpropReply::Value(v) if v.value.as_deref() == Some("Pump")), "{r:?}");
     assert_eq!(r.value(), Some("Pump"));
-    let r: SetpropReply = as_reply(c.exec("setprop", json!({"component": b, "key": "tag", "value": "-K7", "conflict": "swap"})));
+    let r: SetpropReply = as_reply(c.exec("setprop", json!({"device": b, "key": "tag", "value": "-K7", "conflict": "swap"})));
     assert!(matches!(&r, SetpropReply::Swapped(s) if s.value == "-K07"), "{r:?}");
-    let contact = c.exec("place", json!({"symbol": "no", "at": [150, 50]}))["component"].as_str().unwrap().to_string();
-    let r: SetpropReply = as_reply(c.exec("setprop", json!({"component": contact, "key": "tag", "value": "-K7", "merge": true})));
+    let contact = c.exec("place", json!({"symbol": "no", "at": [150, 50]}))["device"].as_str().unwrap().to_string();
+    let r: SetpropReply = as_reply(c.exec("setprop", json!({"device": contact, "key": "tag", "value": "-K7", "merge": true})));
     assert!(matches!(&r, SetpropReply::MergedDevice(_)), "{r:?}");
     assert!(r.component().is_some() && r.message().is_some());
-    let r: SetpropReply = as_reply(c.exec("setprop", json!({"component": b, "key": "location", "value": "+CP1"})));
+    let r: SetpropReply = as_reply(c.exec("setprop", json!({"device": b, "key": "location", "value": "+CP1"})));
     assert!(matches!(&r, SetpropReply::Aspect(_)), "{r:?}");
     let d = place(&mut c, 200);
     let r: SetpropReply = as_reply(c.exec("setprop", json!({"devices": [b, d], "key": "description", "value": "Fan"})));

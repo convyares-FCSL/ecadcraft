@@ -22,10 +22,10 @@ fn s(v: &Value, key: &str) -> String {
 
 /// -Q01 (4 A) feeding a lamp; cable -W01 across the wire; returns the wire's conductor ID.
 fn build(c: &mut Client) -> String {
-    let q = s(&c.exec("place", json!({"symbol": "mcb1", "at": [100, 300]})), "component");
-    c.exec("setprop", json!({"component": q, "key": "rating", "value": "C4"}));
+    let q = s(&c.exec("place", json!({"symbol": "mcb1", "at": [100, 300]})), "device");
+    c.exec("setprop", json!({"device": q, "key": "rating", "value": "C4"}));
     c.exec("place", json!({"symbol": "lamp", "at": [100, 200]}));
-    let w = s(&c.wire_pp(json!({"points": [[100, 290], [100, 210]]})), "conductor");
+    let w = s(&c.wire_pp(json!({"points": [[100, 290], [100, 210]]})), "wire");
     let cab = s(&c.exec("cableslash", json!({"from": [95, 250], "to": [105, 250], "tag": "-W01"})), "cable");
     c.exec("setprop", json!({"cable": cab, "key": "type", "value": "H07RN-F 4G1.5"}));
     c.exec("setprop", json!({"cable": cab, "key": "length", "value": "12 m"}));

@@ -114,7 +114,7 @@ fn g_ai_pins_role_layout() {
 fn g_ai_pins_channel_layout_and_never_rewritten() {
     let (mut p, c) = with_cards(0x7045_1e002);
     let a05 = c["-A05"];
-    p.h.run("setdefault", json!({"key": "plc.pins", "level": "object", "component": a05.hex(), "value": "channel"})).unwrap();
+    p.h.run("setdefault", json!({"key": "plc.pins", "level": "object", "device": a05.hex(), "value": "channel"})).unwrap();
     p.h.activate(p.analogue);
     p.h.run("place", json!({"symbol": "chai", "at": [100, 200], "device": a05.hex()})).unwrap();
     p.h.run("place", json!({"symbol": "chai", "at": [120, 200], "device": a05.hex()})).unwrap();
@@ -124,8 +124,8 @@ fn g_ai_pins_channel_layout_and_never_rewritten() {
         [Some("1".to_string()), Some("2".to_string()), Some("3".to_string()), Some("4".to_string())]
     );
     let before = channel_points(&d, a05);
-    p.h.run("setdefault", json!({"key": "plc.pins", "level": "object", "component": a05.hex(), "value": "role"})).unwrap();
-    p.h.run("setprop", json!({"component": a05.hex(), "key": "plc.channels", "value": "8"})).unwrap();
+    p.h.run("setdefault", json!({"key": "plc.pins", "level": "object", "device": a05.hex(), "value": "role"})).unwrap();
+    p.h.run("setprop", json!({"device": a05.hex(), "key": "plc.channels", "value": "8"})).unwrap();
     assert_eq!(channel_points(&p.h.doc(), a05), before, "drawn pins stay");
 }
 
@@ -147,7 +147,7 @@ fn g_rtd_and_iolink_roles() {
     );
     // An RTD card in no rack, placed by its first cell.
     let v = p.h.run("place", json!({"symbol": "chrtd", "at": [200, 200]})).unwrap();
-    let rtd: DeviceId = id(&v, "component");
+    let rtd: DeviceId = id(&v, "device");
     let keys: Vec<String> = channel_points(&p.h.doc(), rtd).keys().cloned().collect();
     assert_eq!(keys.len(), 4, "{keys:?}");
     for k in [".0.I+", ".0.S+", ".0.S-", ".0.I-"] {
@@ -205,7 +205,7 @@ fn h_compact_symbols_follow_fp7() {
     p.h.run("place", json!({"symbol": "do", "at": [100, 200], "device": c["-A07"].hex()})).unwrap();
     assert_eq!(pin(&p.h.doc(), c["-A07"], 0, "out").as_deref(), Some("1"));
     let v = p.h.run("place", json!({"symbol": "di", "at": [300, 100]})).unwrap();
-    let card: DeviceId = id(&v, "component");
+    let card: DeviceId = id(&v, "device");
     let d = p.h.doc();
     assert!(tag(&d, card).starts_with("-A"));
     assert_eq!(channel_points(&d, card).keys().cloned().collect::<Vec<_>>(), [".0.in"]);
@@ -272,8 +272,8 @@ fn k_plcchannel_text_and_typed_address() {
     assert_eq!(prop(&p.h.doc(), a03, "plc.ch.3.address"), None);
     assert!(text_values(&mut p.h, p.inputs).iter().any(|t| t == "I0.3"), "automatic again");
     // `setprop` goes through the same rule.
-    step(&mut p.h, "setprop", json!({"component": a03.hex(), "key": "plc.ch.4.text", "value": "Pump 1 running"}));
-    refused(&mut p.h, "setprop", json!({"component": a03.hex(), "key": "plc.ch.4.text", "value": "x".repeat(81)}), &[]);
+    step(&mut p.h, "setprop", json!({"device": a03.hex(), "key": "plc.ch.4.text", "value": "Pump 1 running"}));
+    refused(&mut p.h, "setprop", json!({"device": a03.hex(), "key": "plc.ch.4.text", "value": "x".repeat(81)}), &[]);
     refused(&mut p.h, "plcchannel", json!({"card": a03.hex(), "channel": 4, "address": "x".repeat(33)}), &[]);
     p.h.check();
 }
@@ -344,12 +344,12 @@ fn m_channel_over_and_raise() {
     let (mut p, c) = with_cards(0x7045_7e201);
     let a03 = c["-A03"];
     fence_inputs(&mut p, a03);
-    p.h.run("setprop", json!({"component": a03.hex(), "key": "plc.channels", "value": "6"})).unwrap();
+    p.h.run("setprop", json!({"device": a03.hex(), "key": "plc.channels", "value": "6"})).unwrap();
     let rows = checks_of(&mut p.h, "channel-over");
     assert!(!rows.is_empty(), "drawing beyond the count is a row, never silent");
     assert!(rows.iter().any(|r| r.to_string().contains("-A03 has channel 7 drawn; it has 6 channels")), "{rows:?}");
     rows_have_a_way_out(&mut p.h, "channel-over");
-    step(&mut p.h, "setprop", json!({"component": a03.hex(), "key": "plc.channels", "value": "8"}));
+    step(&mut p.h, "setprop", json!({"device": a03.hex(), "key": "plc.channels", "value": "8"}));
     assert!(checks_of(&mut p.h, "channel-over").is_empty());
 }
 
@@ -394,7 +394,7 @@ fn l_registry_switches_change_only_inheriting_cards() {
     p.h.run("plcchannel", json!({"card": c["-A03"].hex(), "channel": 0, "text": "Door closed"})).unwrap();
     let t = text_values(&mut p.h, p.inputs);
     assert!(t.iter().any(|x| x == "I0.0") && t.iter().any(|x| x == "I2.0"), "{t:?}");
-    p.h.run("setdefault", json!({"key": "plc.text.address.show", "level": "object", "component": c["-A04"].hex(), "value": "on"})).unwrap();
+    p.h.run("setdefault", json!({"key": "plc.text.address.show", "level": "object", "device": c["-A04"].hex(), "value": "on"})).unwrap();
     step(&mut p.h, "setdefault", json!({"key": "plc.text.address.show", "level": "project", "value": "off"}));
     let t = text_values(&mut p.h, p.inputs);
     assert!(!t.iter().any(|x| x == "I0.0"), "inheriting -A03 hides: {t:?}");
@@ -405,7 +405,7 @@ fn l_registry_switches_change_only_inheriting_cards() {
     step(&mut p.h, "setdefault", json!({"key": "plc.card.caption", "level": "project", "value": "{rack} Slot{slot:02}"}));
     let cap = text_values(&mut p.h, p.cpu_page);
     assert!(cap.iter().any(|x| x == "-A01 Slot02"), "{cap:?}");
-    step(&mut p.h, "setdefault", json!({"key": "plc.text.caption.show", "level": "object", "component": c["-A03"].hex(), "value": "off"}));
+    step(&mut p.h, "setdefault", json!({"key": "plc.text.caption.show", "level": "object", "device": c["-A03"].hex(), "value": "off"}));
     let cap = text_values(&mut p.h, p.cpu_page);
     assert!(!cap.iter().any(|x| x == "-A01 Slot02") && cap.iter().any(|x| x == "-A01 Slot03"), "{cap:?}");
     p.h.check();
@@ -417,7 +417,7 @@ fn l_channel_first_changes_no_connection_point() {
     let (mut p, c) = with_cards(0x7045_6e002);
     fence_inputs(&mut p, c["-A03"]);
     let before = channel_points(&p.h.doc(), c["-A03"]);
-    p.h.run("setdefault", json!({"key": "plc.channel.first", "level": "object", "component": c["-A03"].hex(), "value": "1"})).unwrap();
+    p.h.run("setdefault", json!({"key": "plc.channel.first", "level": "object", "device": c["-A03"].hex(), "value": "1"})).unwrap();
     assert_eq!(channel_points(&p.h.doc(), c["-A03"]), before, "keys are 0-based for good");
     // The shown number at the named-channel prompt follows: `channel: 1` is index 0 (taken).
     refused(

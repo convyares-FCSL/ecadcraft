@@ -240,7 +240,7 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
         };
         // The context here proposes a function and a location; an
         // unset device takes it in this transaction, a device with another value is asked about.
-        let proposed = crate::symbols::draw::plan_place(p, &plan.ops, modes, plan.component, page, origin, None).map_err(CmdError::refused)?;
+        let proposed = crate::symbols::draw::plan_place(p, &plan.ops, modes, plan.component, page, origin, None).map_err(CmdError::from)?;
         plan.ops.extend(proposed.ops.iter().cloned());
         let label = if land.is_some() { "Place terminal block".to_string() } else { plan.label.clone() };
         p.apply_edit(pg, "place", &label, plan.ops.clone())?;
@@ -261,7 +261,7 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
         let proposed = crate::symbols::draw::finish_place(p, pg, plan.component, plan.joined, &proposed);
         let doc = p.ledger.document();
         let mut placed = PlacedSymbol {
-            component: plan.component,
+            device: plan.component,
             representation: plan.representation,
             item: plan.item,
             definition: plan.definition,
@@ -351,7 +351,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
             },
         });
         p.apply_edit(pg, "place", "Place symbol", ops)?;
-        Ok(PlaceReply::Definition(Box::new(PlacedDefinition { component: c, item, definition: def_id, connection_points })))
+        Ok(PlaceReply::Definition(Box::new(PlacedDefinition { device: c, item, definition: def_id, connection_points })))
     })
 }
 
@@ -370,7 +370,7 @@ pub struct ConvertcomponentParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ConvertcomponentReply {
     /// The new device.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// Its symbol.
     pub representation: RepresentationId,
 }
@@ -418,7 +418,7 @@ impl Command for Convertcomponent {
             }
             let done = device_rules::plan_convert(&mut p.ids, page, items);
             p.apply_edit(pg, "convertcomponent", "Convert to component", done.ops)?;
-            Ok(ConvertcomponentReply { component: done.component, representation: done.representation })
+            Ok(ConvertcomponentReply { device: done.component, representation: done.representation })
         })
     }
 }

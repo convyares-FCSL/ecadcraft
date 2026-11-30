@@ -27,32 +27,32 @@ fn every_rating_field_is_a_row_set_through_its_type() {
             .into_iter()
             .enumerate()
     {
-        let c: DeviceId = id(&crate::common::place(&mut h, symbol, (40.0 + 40.0 * n as f64, 100.0)), "component");
+        let c: DeviceId = id(&crate::common::place(&mut h, symbol, (40.0 + 40.0 * n as f64, 100.0)), "device");
         let group = h.doc().devices()[&c].device_type.group();
         let shown = rows(&mut h, c);
         for f in group.rating_fields() {
             let key = format!("rating.{}", f.word);
             let Some((_, _, editable)) = shown.iter().find(|(k, _, _)| *k == key) else {
                 // Not on this kind: setprop says so in the field's words.
-                let e = h.run("setprop", json!({"component": c.hex(), "key": key, "value": f.ty.example()})).unwrap_err();
+                let e = h.run("setprop", json!({"device": c.hex(), "key": key, "value": f.ty.example()})).unwrap_err();
                 assert!(e.contains(&f.label.to_lowercase()), "{symbol} {key}: {e}");
                 continue;
             };
             assert!(*editable, "{symbol} {key}");
             seen.insert((group, f.word));
-            h.run("setprop", json!({"component": c.hex(), "key": key, "value": f.ty.example()})).unwrap_or_else(|e| panic!("{symbol} {key}: {e}"));
+            h.run("setprop", json!({"device": c.hex(), "key": key, "value": f.ty.example()})).unwrap_or_else(|e| panic!("{symbol} {key}: {e}"));
             let value = rows(&mut h, c).into_iter().find(|(k, _, _)| *k == key).map(|(_, v, _)| v).unwrap_or_default();
             let doc = h.doc();
             assert_eq!(value, (f.get)(&doc.devices()[&c].device_type).unwrap_or_default(), "{symbol} {key}");
             // What the row shows reads back to the same value.
             let before = h.doc().devices()[&c].device_type.clone();
             if !value.is_empty() {
-                h.run("setprop", json!({"component": c.hex(), "key": key, "value": value})).unwrap_or_else(|e| panic!("{symbol} {key} {value}: {e}"));
+                h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap_or_else(|e| panic!("{symbol} {key} {value}: {e}"));
                 assert_eq!(h.doc().devices()[&c].device_type, before, "{symbol} {key} {value}");
             }
-            let e = h.run("setprop", json!({"component": c.hex(), "key": key, "value": "zz"})).unwrap_err();
+            let e = h.run("setprop", json!({"device": c.hex(), "key": key, "value": "zz"})).unwrap_err();
             assert!(e.starts_with(&format!("{} takes ", f.label)), "{symbol} {key}: {e}");
-            h.run("setprop", json!({"component": c.hex(), "key": key, "value": ""})).unwrap();
+            h.run("setprop", json!({"device": c.hex(), "key": key, "value": ""})).unwrap();
             assert_eq!((f.get)(&h.doc().devices()[&c].device_type), None, "{symbol} {key} clears");
         }
     }
@@ -69,14 +69,14 @@ fn every_rating_field_is_a_row_set_through_its_type() {
 #[test]
 fn a_field_out_of_range_is_refused_and_a_set_field_draws_on_the_line() {
     let mut h = H::new(0x00d4_0402);
-    let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "component");
-    let e = h.run("setprop", json!({"component": m.hex(), "key": "rating.frequency", "value": "5000 Hz"})).unwrap_err();
+    let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "device");
+    let e = h.run("setprop", json!({"device": m.hex(), "key": "rating.frequency", "value": "5000 Hz"})).unwrap_err();
     assert!(e.starts_with("Rated frequency: ") && e.contains("out of range"), "{e}");
-    h.run("setprop", json!({"component": m.hex(), "key": "rating.power", "value": "7500"})).unwrap();
-    h.run("setprop", json!({"component": m.hex(), "key": "rating.starting", "value": "star-delta"})).unwrap();
+    h.run("setprop", json!({"device": m.hex(), "key": "rating.power", "value": "7500"})).unwrap();
+    h.run("setprop", json!({"device": m.hex(), "key": "rating.starting", "value": "star-delta"})).unwrap();
     let doc = h.doc();
     assert_eq!(ecad_electrical::devices::ratings::line(&doc, &doc.devices()[&m]).as_deref(), Some("7.5 kW, star-delta"));
-    let v = h.run("deviceprops", json!({"component": m.hex()})).unwrap();
+    let v = h.run("deviceprops", json!({"device": m.hex()})).unwrap();
     let fields = v["rating_fields"].as_array().cloned().unwrap_or_default();
     let words: Vec<&str> = fields.iter().filter_map(|f| f["key"].as_str()).collect();
     assert_eq!(
@@ -114,17 +114,17 @@ fn the_rating_reader_fills_every_nameplate_field() {
     let mut h = H::new(0x00d4_0403);
     let mut read = BTreeSet::new();
     for (n, symbol) in ["motor3", "lamp", "heater", "fuse", "mcb1", "rcd2", "rcbo2", "psu", "trafo", "coil", "prox3"].into_iter().enumerate() {
-        let c: DeviceId = id(&crate::common::place(&mut h, symbol, (40.0 + 40.0 * n as f64, 160.0)), "component");
+        let c: DeviceId = id(&crate::common::place(&mut h, symbol, (40.0 + 40.0 * n as f64, 160.0)), "device");
         let group = h.doc().devices()[&c].device_type.group();
         let plate: Vec<_> = group.rating_fields().iter().filter(|f| f.source == FieldSource::Plate).collect();
         for f in &plate {
             // A field this kind does not have is refused; the others take their example.
-            let _ = h.run("setprop", json!({"component": c.hex(), "key": format!("rating.{}", f.word), "value": f.ty.example()}));
+            let _ = h.run("setprop", json!({"device": c.hex(), "key": format!("rating.{}", f.word), "value": f.ty.example()}));
         }
         let before = h.doc().devices()[&c].device_type.clone();
         let text = before.rating().unwrap_or_else(|| panic!("{symbol}: rated"));
-        h.run("setprop", json!({"component": c.hex(), "key": "rating", "value": ""})).unwrap();
-        h.run("setprop", json!({"component": c.hex(), "key": "rating", "value": text})).unwrap_or_else(|e| panic!("{symbol} {text}: {e}"));
+        h.run("setprop", json!({"device": c.hex(), "key": "rating", "value": ""})).unwrap();
+        h.run("setprop", json!({"device": c.hex(), "key": "rating", "value": text})).unwrap_or_else(|e| panic!("{symbol} {text}: {e}"));
         let after = h.doc().devices()[&c].device_type.clone();
         for f in &plate {
             let want = (f.get)(&before);
@@ -147,10 +147,10 @@ fn the_rating_reader_fills_every_nameplate_field() {
 #[test]
 fn a_datasheet_field_is_kept_through_the_rating_and_drawn_when_the_template_adds_it() {
     let mut h = H::new(0x00d4_0404);
-    let lamp: DeviceId = id(&crate::common::place(&mut h, "lamp", (100.0, 100.0)), "component");
-    h.run("setprop", json!({"component": lamp.hex(), "key": "rating.current", "value": "0.02 A"})).unwrap();
-    h.run("setprop", json!({"component": lamp.hex(), "key": "rating.ip_rating", "value": "ip 65"})).unwrap();
-    h.run("setprop", json!({"component": lamp.hex(), "key": "rating", "value": "RD 24VDC 2W"})).unwrap();
+    let lamp: DeviceId = id(&crate::common::place(&mut h, "lamp", (100.0, 100.0)), "device");
+    h.run("setprop", json!({"device": lamp.hex(), "key": "rating.current", "value": "0.02 A"})).unwrap();
+    h.run("setprop", json!({"device": lamp.hex(), "key": "rating.ip_rating", "value": "ip 65"})).unwrap();
+    h.run("setprop", json!({"device": lamp.hex(), "key": "rating", "value": "RD 24VDC 2W"})).unwrap();
     let line = |h: &mut H| {
         let doc = h.doc();
         ecad_electrical::devices::ratings::line(&doc, &doc.devices()[&lamp])
@@ -163,10 +163,10 @@ fn a_datasheet_field_is_kept_through_the_rating_and_drawn_when_the_template_adds
     assert_eq!(rows.iter().map(|(k, _, _)| k.as_str()).collect::<Vec<_>>()[4..], ["rating.current", "rating.ip_rating"]);
     h.run("setdefault", json!({"key": "rating.template.indicator", "level": "project", "value": "colour, voltage, current, ip_rating"})).unwrap();
     assert_eq!(line(&mut h).as_deref(), Some("red, 24 V DC, 20 mA, IP65"));
-    h.run("setprop", json!({"component": lamp.hex(), "key": "rating", "value": ""})).unwrap();
+    h.run("setprop", json!({"device": lamp.hex(), "key": "rating", "value": ""})).unwrap();
     assert_eq!(line(&mut h).as_deref(), Some("20 mA, IP65"), "clearing the rating keeps the datasheet fields");
-    let e = h.run("setprop", json!({"component": lamp.hex(), "key": "rating.current", "value": "20 A"})).unwrap_err();
+    let e = h.run("setprop", json!({"device": lamp.hex(), "key": "rating.current", "value": "20 A"})).unwrap_err();
     assert!(e.starts_with("Rated current: ") && e.contains("out of range"), "{e}");
-    let e = h.run("setprop", json!({"component": lamp.hex(), "key": "rating.ip_rating", "value": "IP75"})).unwrap_err();
+    let e = h.run("setprop", json!({"device": lamp.hex(), "key": "rating.ip_rating", "value": "IP75"})).unwrap_err();
     assert_eq!(e, "IP rating takes an IP code, such as IP65 or IPX4.");
 }

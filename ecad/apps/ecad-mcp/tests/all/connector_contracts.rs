@@ -11,7 +11,7 @@ use crate::common::{assert_one_by_agent, writer};
 const WRITER_SEED: u64 = 44;
 
 fn component(v: &Value) -> DeviceId {
-    DeviceId::from(u128::from_str_radix(v["component"].as_str().unwrap(), 16).unwrap())
+    DeviceId::from(u128::from_str_radix(v["device"].as_str().unwrap(), 16).unwrap())
 }
 
 #[test]
@@ -92,10 +92,10 @@ fn the_connector_replies_read_as_their_types() {
     assert!(made.new && made.split.is_empty(), "{made:?}");
     assert_eq!(made.connection_points.iter().map(|p| p.pin.as_str()).collect::<Vec<_>>(), ["1", "2", "3"]);
     assert_eq!(made.echo, made.message);
-    let renamed: PinlabelReply = crate::common::as_reply(c.exec("pinlabel", json!({"device": made.component.hex(), "pin": "3", "to": "PE"})));
+    let renamed: PinlabelReply = crate::common::as_reply(c.exec("pinlabel", json!({"device": made.device.hex(), "pin": "3", "to": "PE"})));
     assert!(renamed.changed && renamed.message.is_some(), "{renamed:?}");
     assert_eq!((renamed.from.as_deref(), renamed.to.as_str()), (Some("3"), "PE"));
-    let same: PinlabelReply = crate::common::as_reply(c.exec("pinlabel", json!({"device": made.component.hex(), "pin": "PE", "to": "PE"})));
+    let same: PinlabelReply = crate::common::as_reply(c.exec("pinlabel", json!({"device": made.device.hex(), "pin": "PE", "to": "PE"})));
     assert!(!same.changed && same.from.is_none() && same.message.is_none(), "{same:?}");
 }
 

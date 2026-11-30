@@ -59,8 +59,8 @@ struct R {
 
 fn set_tag(h: &mut H, key: &str, id: &str, value: &str) {
     // A wire has no tag (design 072 §4.2): it is named by its wire number.
-    if key == "conductor" {
-        h.run("wirenumber", json!({"conductor": id, "value": value})).unwrap();
+    if key == "wire" {
+        h.run("wirenumber", json!({"wire": id, "value": value})).unwrap();
     } else {
         h.run("setprop", json!({key: id, "key": "tag", "value": value})).unwrap();
     }
@@ -71,8 +71,8 @@ fn component(h: &mut H, page: PageId, outline: &str, at: [(f64, f64); 3], name: 
     h.cmdline(outline);
     let lines: Vec<_> = h.lines_on(page).into_iter().filter(|l| !before.contains(l)).collect();
     let v = h.run("convertcomponent", json!({"handles": lines.iter().map(|x| x.hex()).collect::<Vec<_>>()})).unwrap();
-    let c = v["component"].as_str().unwrap().to_string();
-    set_tag(h, "component", &c, name);
+    let c = v["device"].as_str().unwrap().to_string();
+    set_tag(h, "device", &c, name);
     at.map(|(x, y)| id(&h.run("addconnectionpoint", json!({"handle": lines[0].hex(), "at": [x, y]})).unwrap(), "connection_point"))
 }
 
@@ -139,7 +139,7 @@ fn connected(seed: u64) -> R {
     let doc = r.h.doc();
     let wires: Vec<WireId> = doc.cables()[&r.c1].cores.iter().filter_map(|c| c.wire()).collect();
     for (i, (w, y)) in wires.iter().zip(["0", "5", "10"]).enumerate() {
-        set_tag(&mut r.h, "conductor", &w.hex(), &format!("W{y}"));
+        set_tag(&mut r.h, "wire", &w.hex(), &format!("W{y}"));
         r.w[i] = *w;
     }
     r
@@ -519,7 +519,7 @@ fn ac3_erase_and_delete_of_cable_drawings_follow_the_section_9_table() {
     // refuses it as any wire drawn as more than one line; erasing its line on each page removes
     // it, and the references stay linked.
     let head = r.h.head();
-    let e = r.h.run("ecaddelete", json!({"conductor": r.w[1].hex()}));
+    let e = r.h.run("ecaddelete", json!({"wire": r.w[1].hex()}));
     assert_eq!(e, Err("This wire is not drawn as one line between its two points; erase the lines it runs along instead.".to_string()));
     assert_eq!(r.h.head(), head);
     for (page, line) in [(r.supply, supply_lines[1]), (r.field, stubs[1])] {

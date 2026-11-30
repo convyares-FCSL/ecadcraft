@@ -66,7 +66,7 @@ fn terminal_strips_in_the_app() {
     terms.sort();
     assert_eq!(terms.len(), 4);
     ok(&mut h, &format!(r#"bridge {{"from":"{}","to":"{}"}}"#, terms[2].1.hex(), terms[3].1.hex()));
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"terminal_blocks","value":"8+1PE"}}"#, x1.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"terminal_blocks","value":"8+1PE"}}"#, x1.hex()));
     view(&mut h, 60.0, 30.0, 300.0, 250.0);
     save(&h, &deltas, "028-strip.png");
     // Properties of a terminal: the offer, the counts, Show plan.
@@ -93,11 +93,11 @@ fn terminal_strips_in_the_app() {
         h.state_mut().show_plan(strip);
         h.run_steps(3);
         let copies = h.state().dialogs.reports.as_ref().unwrap().copies;
-        ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"part_number","value":"K-{}"}}"#, k2.hex(), copies));
+        ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"part_number","value":"K-{}"}}"#, k2.hex(), copies));
         h.run_steps(3);
         assert_eq!(h.state().dialogs.reports.as_ref().unwrap().copies, copies, "an unrelated edit copies nothing");
         let offer = if strip.is_some() { "9" } else { "8+1PE" };
-        ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"terminal_blocks","value":"{offer}"}}"#, x1.hex()));
+        ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"terminal_blocks","value":"{offer}"}}"#, x1.hex()));
         h.run_steps(3);
         assert_eq!(h.state().dialogs.reports.as_ref().unwrap().copies, copies + 1, "the strip's own edit copies once");
     }
@@ -114,7 +114,7 @@ fn terminal_strips_in_the_app() {
         })
         .collect();
     for (c, v) in proposals {
-        ok(&mut h, &format!(r#"setlocation {{"component":"{}","value":"{v}"}}"#, c.hex()));
+        ok(&mut h, &format!(r#"setlocation {{"device":"{}","value":"{v}"}}"#, c.hex()));
     }
     h.state_mut().dialogs.reports.as_mut().unwrap().tab = panel::Tab::Cables;
     h.run_steps(4);
@@ -137,7 +137,7 @@ fn terminal_strips_in_the_app() {
     let page1 = doc(&mut h).page_order()[0];
     h.state_mut().show_page(page1).unwrap();
     h.run_steps(2);
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"terminal_blocks","value":"2"}}"#, x1.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"terminal_blocks","value":"2"}}"#, x1.hex()));
     h.state_mut().panel.tab = project_panel::Tab::Checks;
     h.run_steps(4);
     let rows = h.state().panel.checks.rows().to_vec();

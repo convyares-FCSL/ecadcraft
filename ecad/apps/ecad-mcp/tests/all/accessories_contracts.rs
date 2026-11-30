@@ -45,9 +45,9 @@ fn accessory_and_jumper_commands_through_execute() {
     one(&mut c, "accessory", json!({"strip": strip, "at": "2", "remove": ["partition"]}), "acc.after.2");
     one(&mut c, "accessory", json!({"strip": strip, "at": ["1", "2", "3"], "on": true, "items": ["marker"]}), "acc.on.3");
     one(&mut c, "accessory", json!({"strip": strip, "at": "3", "on": true, "items": null}), "acc.on.3");
-    one(&mut c, "setprop", json!({"component": strip, "key": "acc.after.4", "value": "partition"}), "acc.after.4");
-    one(&mut c, "setprop", json!({"component": strip, "key": "acc.on.4", "value": "marker"}), "acc.on.4");
-    one(&mut c, "setprop", json!({"component": strip, "key": "partition.part_number", "value": "TP-1"}), "partition.part_number");
+    one(&mut c, "setprop", json!({"device": strip, "key": "acc.after.4", "value": "partition"}), "acc.after.4");
+    one(&mut c, "setprop", json!({"device": strip, "key": "acc.on.4", "value": "marker"}), "acc.on.4");
+    one(&mut c, "setprop", json!({"device": strip, "key": "partition.part_number", "value": "TP-1"}), "partition.part_number");
     let n = c.log().len();
     c.exec("projectprops", json!({"props": {"strip_end_stop_part_number": "ES-1", "strip_jumper_bar": "4"}}));
     assert_eq!(c.log().len(), n + 1);
@@ -67,8 +67,8 @@ fn accessory_and_jumper_commands_through_execute() {
     one(&mut c, "jumper", json!({"jumper_bar": l1, "add": "4"}), "jumper_bar.1");
     one(&mut c, "jumper", json!({"jumper_bar": l1, "split_at": "2"}), "jumper_bar.3");
     one(&mut c, "jumper", json!({"jumper_bar": {"strip": strip, "n": 3}, "delete": true}), "jumper_bar.3");
-    one(&mut c, "setprop", json!({"component": strip, "key": "jumper_bar.1", "value": "1-4"}), "jumper_bar.1");
-    one(&mut c, "setprop", json!({"component": strip, "key": "jumper.bar", "value": "2"}), "jumper.bar");
+    one(&mut c, "setprop", json!({"device": strip, "key": "jumper_bar.1", "value": "1-4"}), "jumper_bar.1");
+    one(&mut c, "setprop", json!({"device": strip, "key": "jumper.bar", "value": "2"}), "jumper.bar");
     // Renumber moves the keys and rewrites the jumper bars, in its one transaction.
     let n = c.log().len();
     let pv = c.exec("renumber", json!({"kind": "terminal_blocks", "start": 3, "preview": true}));
@@ -99,9 +99,9 @@ fn with_writes_off_the_accessory_writes_are_refused_and_the_reads_work() {
         ("accessory", json!({"strip": "1", "at": "start", "items": ["end_stop"]})),
         ("jumper", json!({"strip": "1", "positions": "1-4"})),
         ("jumper", json!({"jumper_bar": {"strip": "1", "n": 1}, "delete": true})),
-        ("setprop", json!({"component": "1", "key": "acc.after.4", "value": "partition"})),
-        ("setprop", json!({"component": "1", "key": "jumper_bar.1", "value": "1-4"})),
-        ("setprop", json!({"component": "1", "key": "jumper.bar", "value": "4"})),
+        ("setprop", json!({"device": "1", "key": "acc.after.4", "value": "partition"})),
+        ("setprop", json!({"device": "1", "key": "jumper_bar.1", "value": "1-4"})),
+        ("setprop", json!({"device": "1", "key": "jumper.bar", "value": "4"})),
         ("projectprops", json!({"props": {"strip_jumper_bar": "4"}})),
         ("renumber", json!({"kind": "terminal_blocks"})),
     ] {

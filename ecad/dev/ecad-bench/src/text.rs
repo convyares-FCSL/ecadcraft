@@ -46,29 +46,33 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredText,
         let mut s = Session::empty();
         let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
             .map_err(|e| e.to_string())?;
-        let (page, symbols, device) = project.read(&mut s, |p, _| {
-            let doc = p.ledger.document();
-            let page: Option<PageId> = doc.page_order().iter().copied().max_by_key(|pg| doc.representations_on(*pg).count());
-            let page = page.unwrap_or(PageId(0));
-            let device = doc.representations_on(page).find_map(|(_, r)| match r.subject {
-                Subject::Device(c) => Some(c),
-                _ => None,
-            });
-            let symbols = doc.representations_on(page).filter(|(_, r)| r.form == ecad_model::Form::Symbol).count();
-            (page, symbols, device)
-        })?;
+        let (page, symbols, device) = project
+            .read(&mut s, |p, _| {
+                let doc = p.ledger.document();
+                let page: Option<PageId> = doc.page_order().iter().copied().max_by_key(|pg| doc.representations_on(*pg).count());
+                let page = page.unwrap_or(PageId(0));
+                let device = doc.representations_on(page).find_map(|(_, r)| match r.subject {
+                    Subject::Device(c) => Some(c),
+                    _ => None,
+                });
+                let symbols = doc.representations_on(page).filter(|(_, r)| r.form == ecad_model::Form::Symbol).count();
+                (page, symbols, device)
+            })
+            .map_err(|e| e.to_string())?;
         let mut place = Vec::new();
         let mut texts = 0;
         for _ in 0..runs.max(1) {
-            let ms = project.read(&mut s, |p, _| {
-                let t = Instant::now();
-                let n = ecad_engine::devices::draw::all_texts_on_page(p.ledger.document(), page).len();
-                (t.elapsed().as_secs_f64() * 1e3, n)
-            })?;
+            let ms = project
+                .read(&mut s, |p, _| {
+                    let t = Instant::now();
+                    let n = ecad_engine::devices::draw::all_texts_on_page(p.ledger.document(), page).len();
+                    (t.elapsed().as_secs_f64() * 1e3, n)
+                })
+                .map_err(|e| e.to_string())?;
             texts = ms.1;
             place.push(ms.0);
         }
-        project.open_page(&mut s, page)?;
+        project.open_page(&mut s, page).map_err(|e| e.to_string())?;
         let mut style = Vec::new();
         let mut prop = Vec::new();
         for i in 0..runs.max(1) {
@@ -78,7 +82,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredText,
             style.push(t.elapsed().as_secs_f64() * 1e3);
             if let Some(c) = device {
                 let t = Instant::now();
-                s.execute("setprop", &json!({"component": c.hex(), "key": "maker", "value": format!("M{i}")})).map_err(|e| e.to_string())?;
+                s.execute("setprop", &json!({"device": c.hex(), "key": "maker", "value": format!("M{i}")})).map_err(|e| e.to_string())?;
                 prop.push(t.elapsed().as_secs_f64() * 1e3);
             }
         }

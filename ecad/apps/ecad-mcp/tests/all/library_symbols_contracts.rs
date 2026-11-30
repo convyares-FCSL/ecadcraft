@@ -78,7 +78,7 @@ fn labels(v: &Value) -> Vec<String> {
 }
 
 fn cid(v: &Value) -> DeviceId {
-    DeviceId::from(u128::from_str_radix(v["component"].as_str().unwrap(), 16).unwrap())
+    DeviceId::from(u128::from_str_radix(v["device"].as_str().unwrap(), 16).unwrap())
 }
 
 fn embeds(ops: &[Op]) -> Vec<&Op> {
@@ -146,7 +146,7 @@ fn every_family_places_by_the_agent_then_refused_with_writes_off() {
 
         // §12 item 3: ratings.
         let n = c.log().len();
-        c.exec("setprop", json!({"component": fb.hex(), "key": "rating.3", "value": "2A"}));
+        c.exec("setprop", json!({"device": fb.hex(), "key": "rating.3", "value": "2A"}));
         assert!(
             assert_one_by_agent(&mut c, n, "rating.3")
                 .ops
@@ -154,11 +154,11 @@ fn every_family_places_by_the_agent_then_refused_with_writes_off() {
                 .any(|o| matches!(o, Op::ModifyDevice { after, .. } if after.value("rating.3").as_deref() == Some("2 A")))
         );
         let n = c.log().len();
-        let m = c.refused("execute", json!({"command": "setprop", "params": {"component": fb.hex(), "key": "rating.13", "value": "2A"}}));
+        let m = c.refused("execute", json!({"command": "setprop", "params": {"device": fb.hex(), "key": "rating.13", "value": "2A"}}));
         assert!(m.contains(&format!("{fb_tag} has no fuse 13.")), "{m}");
         assert_eq!(c.log().len(), n, "refused: head unchanged");
         let n = c.log().len();
-        c.exec("setprop", json!({"component": rcbo.hex(), "key": "rating", "value": "13A C 30mA"}));
+        c.exec("setprop", json!({"device": rcbo.hex(), "key": "rating", "value": "13A C 30mA"}));
         assert!(
             assert_one_by_agent(&mut c, n, "rating")
                 .ops
@@ -171,11 +171,11 @@ fn every_family_places_by_the_agent_then_refused_with_writes_off() {
         for params in [
             json!({"command": "place", "params": {"symbol": "nosuchsymbol", "at": [0, 0]}}),
             json!({"command": "place", "params": {"symbol": "fusebank7", "at": [0, 0]}}),
-            json!({"command": "setprop", "params": {"component": rcbo.hex(), "key": "rating", "value": "A".repeat(10_000)}}),
-            json!({"command": "setprop", "params": {"component": rcbo.hex(), "key": "rating", "value": "13A\u{7}"}}),
-            json!({"command": "setprop", "params": {"component": fb.hex(), "key": format!("rating.{}", "9".repeat(10_000)), "value": "2A"}}),
-            json!({"command": "setprop", "params": {"component": fb.hex(), "key": "rating.abc", "value": "2A"}}),
-            json!({"command": "setprop", "params": {"component": rcbo.hex(), "key": "rating.1", "value": "2A"}}),
+            json!({"command": "setprop", "params": {"device": rcbo.hex(), "key": "rating", "value": "A".repeat(10_000)}}),
+            json!({"command": "setprop", "params": {"device": rcbo.hex(), "key": "rating", "value": "13A\u{7}"}}),
+            json!({"command": "setprop", "params": {"device": fb.hex(), "key": format!("rating.{}", "9".repeat(10_000)), "value": "2A"}}),
+            json!({"command": "setprop", "params": {"device": fb.hex(), "key": "rating.abc", "value": "2A"}}),
+            json!({"command": "setprop", "params": {"device": rcbo.hex(), "key": "rating.1", "value": "2A"}}),
         ] {
             c.refused("execute", params);
         }
@@ -194,8 +194,8 @@ fn every_family_places_by_the_agent_then_refused_with_writes_off() {
         ("place", json!({"symbol": "fusebank8", "at": [0, 3000]})),
         ("place", json!({"symbol": "dsub25s", "at": [0, 3000]})),
         ("place", json!({"symbol": "co", "at": [120, 2000], "device": k1.hex()})),
-        ("setprop", json!({"component": fb.hex(), "key": "rating.4", "value": "4A"})),
-        ("setprop", json!({"component": rcbo.hex(), "key": "rating", "value": "16A B 30mA"})),
+        ("setprop", json!({"device": fb.hex(), "key": "rating.4", "value": "4A"})),
+        ("setprop", json!({"device": rcbo.hex(), "key": "rating", "value": "16A B 30mA"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));
         assert_eq!(m, policy::WRITES_OFF, "{cmd} {params}");

@@ -200,19 +200,19 @@ impl Key {
 /// Which id of the object an [`Params::Id`] action passes, and under which JSON key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IdOf {
-    /// `{"component": id}`.
+    /// `{"device": id}`.
     Device,
-    /// `{"conductor": id}`.
+    /// `{"wire": id}`.
     Wire,
     /// `{"cable": id}`.
     Cable,
     /// `{"source": representation id}` (a reference's go-to).
     Source,
-    /// `{"conductors": [id]}`.
+    /// `{"wires": [id]}`.
     Conductors,
     /// Whichever of component, conductor or cable the object is (`ecaddelete`).
     Electrical,
-    /// `{"conductor": id, "end": "A"|"B"}`.
+    /// `{"wire": id, "end": "A"|"B"}`.
     End,
 }
 
@@ -305,7 +305,7 @@ pub enum Params {
 /// A slot's short list (one list of up to eight choices, never a second wheel).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choices {
-    /// The project's potentials (`potential {conductor, value}`), and "None".
+    /// The project's potentials (`potential {wire, value}`), and "None".
     Potentials,
 }
 
@@ -968,7 +968,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("agentaccess", "Settings ▸ Agent access"),
     ("cablereferences", "a read for agents and tests; the cable wheel's go-to uses the references"),
     ("devices", "a read; the Devices tab and Lists show it"),
-    ("tagsettings", "Project settings"),
+    ("tagsettings", "Settings ▸ Pages and sheets"),
     ("nets", "a read for agents"),
     ("checks", "a read; the Checks drawer shows it"),
     ("movepage", "the Pages tab (drag)"),
@@ -988,7 +988,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("reopenbranch", "the History tab"),
     ("merge", "the History tab's merge view"),
     ("undomerge", "the History tab"),
-    ("numbering", "Project settings"),
+    ("numbering", "Settings ▸ Pages and sheets"),
     ("bom", "Publish and Lists ▸ Reports"),
     ("wirelist", "Publish and Lists ▸ Reports"),
     ("cablelist", "Publish and Lists ▸ Reports"),
@@ -996,15 +996,15 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("reports", "Lists ▸ Reports"),
     ("prerelease", "Publish ▸ Release"),
     ("release", "Publish ▸ Release"),
-    ("projectprops", "Project menu ▸ Project info"),
+    ("projectprops", "Settings ▸ Project info"),
     ("renamefolder", "the Pages tab"),
     ("movefolder", "the Pages tab"),
     ("deletefolder", "the Pages tab"),
-    ("revision", "Project menu ▸ Revisions"),
-    ("issuerevision", "Project menu ▸ Revisions"),
-    ("openrevision", "Project menu ▸ Revisions"),
-    ("closerevision", "Project menu ▸ Revisions"),
-    ("undoissue", "Project menu ▸ Revisions"),
+    ("revision", "Settings ▸ Versions and backups ▸ Revisions…"),
+    ("issuerevision", "Settings ▸ Versions and backups ▸ Revisions…"),
+    ("openrevision", "Settings ▸ Versions and backups ▸ Revisions…"),
+    ("closerevision", "Settings ▸ Versions and backups ▸ Revisions…"),
+    ("undoissue", "Settings ▸ Versions and backups ▸ Revisions…"),
     ("cablecores", "Lists ▸ Reports"),
     ("textstyle", "Settings ▸ Standards"),
     ("pagetexts", "a read for agents"),

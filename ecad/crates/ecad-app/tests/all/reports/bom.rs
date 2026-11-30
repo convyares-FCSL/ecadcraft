@@ -115,11 +115,11 @@ fn the_inspector_lists_a_devices_part_set() {
     h.state_mut().dialogs.reports = None;
     let d = doc(&mut h);
     let k03 = d.components_tagged("-K03")[0];
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"part_number","value":"CT-9A"}}"#, k03.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"part_number","value":"CT-9A"}}"#, k03.hex()));
     ok(
         &mut h,
         &format!(
-            r#"partline {{"component":"{}","kit":"Starter set","add":[{{"part_number":"SUP-1","description":"Suppressor"}},{{"description":"Label"}}]}}"#,
+            r#"partline {{"device":"{}","kit":"Starter set","add":[{{"part_number":"SUP-1","description":"Suppressor"}},{{"description":"Label"}}]}}"#,
             k03.hex()
         ),
     );
@@ -139,7 +139,7 @@ fn the_inspector_lists_a_devices_part_set() {
     save(&h, &deltas, "047-inspector-parts.png");
     // A device with no part lines has no Parts section.
     let k05 = doc(&mut h).components_tagged("-K05")[0];
-    ok(&mut h, &format!(r#"partline {{"component":"{}","line":1,"remove":true}}"#, k05.hex()));
+    ok(&mut h, &format!(r#"partline {{"device":"{}","line":1,"remove":true}}"#, k05.hex()));
     let rep = doc(&mut h).representations().iter().find(|(_, r)| r.subject == ecad_model::Subject::Device(k05)).map(|(id, _)| *id).unwrap();
     h.state_mut().goto_symbols(&[rep]).unwrap();
     h.run_steps(4);

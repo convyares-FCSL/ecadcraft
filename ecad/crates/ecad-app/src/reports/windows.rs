@@ -1,5 +1,6 @@
 //! Reports, Print Book and Release.
 
+use crate::AppError;
 use crate::shell;
 use crate::shell::app::*;
 use ecad_engine::reports::commands::{Printbook, PrintbookReply};
@@ -112,7 +113,7 @@ impl App {
         let t = r.shown_table();
         let flagged = t.flagged();
         let text = ecad_electrical::reports::csv(&t, true);
-        match path.and_then(|path| ecad_engine::export::printbook::write_file(&path, text.as_bytes()).map(|()| path)) {
+        match path.and_then(|path| ecad_engine::export::printbook::write_file(&path, text.as_bytes()).map(|()| path).map_err(AppError::from)) {
             Ok(path) => {
                 let marked = if flagged == 1 { "1 cell marked ?".to_string() } else { format!("{flagged} cells marked ?") };
                 let m = format!("Wrote {} rows to {path} ({marked}).", t.rows.len());
@@ -120,7 +121,7 @@ impl App {
                 r.export = None;
                 self.cad.session.echo(m);
             }
-            Err(e) => r.note = Some(e),
+            Err(e) => r.note = Some(e.to_string()),
         }
     }
 
@@ -252,7 +253,7 @@ impl App {
             }
             let v = ecad_engine::releases::release::prepare(p, rev.as_deref(), accept, crate::history::release_dialog::ROWS_SHOWN)?();
             // The kept lists exist now: the key is read after the view built them.
-            Ok::<_, String>(Some((v.finish(p.ledger.document()), key_now(p))))
+            Ok::<_, ecad_engine::ProjectError>(Some((v.finish(p.ledger.document()), key_now(p))))
         });
         match r {
             Ok(Ok(Some((v, k)))) => {
@@ -263,7 +264,7 @@ impl App {
             Ok(Ok(None)) => {}
             Ok(Err(e)) | Err(e) => {
                 if let Some(d) = &mut self.dialogs.release {
-                    d.error = Some(e);
+                    d.error = Some(e.to_string());
                 }
             }
         }
@@ -273,7 +274,7 @@ impl App {
     /// exists asks the folder-exists question; anything else refused stays in the dialog with its way out.
     pub fn release_from_dialog(
         &mut self, params: ecad_engine::releases::commands::ReleaseParams,
-    ) -> Result<ecad_engine::releases::commands::ReleaseReply, String> {
+    ) -> Result<ecad_engine::releases::commands::ReleaseReply, AppError> {
         let r = self.call::<ecad_engine::releases::commands::Release>(params).map_err(|e| e.to_string());
         match &r {
             Ok(_) => {
@@ -295,7 +296,7 @@ impl App {
                 }
             }
         }
-        r
+        r.map_err(AppError::refused)
     }
 
     /// The Release dialog, live while open.
@@ -343,8 +344,8 @@ impl App {
     }
 
     /// Print with the dialog's choices (Print): `printbook` through the command path.
-    pub fn print_from_dialog(&mut self) -> Result<PrintbookReply, String> {
-        let Some(d) = self.dialogs.print_book.clone() else { return Err("Print Book is not open".into()) };
+    pub fn print_from_dialog(&mut self) -> Result<PrintbookReply, AppError> {
+        let Some(d) = self.dialogs.print_book.clone() else { return Err(AppError::refused("Print Book is not open")) };
         let mut params = d.params();
         params.path = Some(self.report_path(&d.path)?);
         let r = self.call::<Printbook>(params).map_err(|e| e.to_string());
@@ -356,7 +357,7 @@ impl App {
                 }
             }
         }
-        r
+        r.map_err(AppError::refused)
     }
 
     /// The Print Book dialog: live counts, then `printbook` on Print.

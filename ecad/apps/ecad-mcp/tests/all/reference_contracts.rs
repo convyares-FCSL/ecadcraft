@@ -26,10 +26,10 @@ fn last_by_agent(c: &mut Client) -> Vec<Op> {
 fn cross_reference_commands_through_execute() {
     let mut c = writer(WRITER_SEED);
     let coil = c.exec("place", json!({"symbol": "coil", "at": [75, 180]}));
-    let k1 = hex(&coil, "component");
+    let k1 = hex(&coil, "device");
     c.exec("place", json!({"symbol": "power3", "at": [125, 180], "device": k1}));
     // The offer: one `setprop`, by the agent.
-    c.exec("setprop", json!({"component": k1, "key": "contacts", "value": "3P+1NO+1NC"}));
+    c.exec("setprop", json!({"device": k1, "key": "contacts", "value": "3P+1NO+1NC"}));
     assert!(matches!(&last_by_agent(&mut c)[..], [Op::ModifyDevice { after, .. }] if offered(after).as_deref() == Some("3P+1NO+1NC")));
     // A join takes the offered labels.
     let no = c.exec("place", json!({"symbol": "no", "at": [100, 100], "device": k1}));
@@ -40,20 +40,20 @@ fn cross_reference_commands_through_execute() {
             .any(|o| matches!(o, Op::AddConnectionPoint { connection_point, .. } if connection_point.label.as_deref() == Some("13")))
     );
     // The table's placement, by `setprop` and by Move Mirror Table.
-    c.exec("setprop", json!({"component": k1, "key": "mirror", "value": "below"}));
+    c.exec("setprop", json!({"device": k1, "key": "mirror", "value": "below"}));
     assert!(
         matches!(&last_by_agent(&mut c)[..], [Op::ModifyDevice { after, .. }] if table(after) == Some(ecad_model::objects::devices::ContactTable::Below))
     );
-    let m = c.exec("mirrormove", json!({"component": k1, "at": [90, 150]}));
+    let m = c.exec("mirrormove", json!({"device": k1, "at": [90, 150]}));
     assert_eq!(m["mirror"], json!("at 15,-30"), "{m}");
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.label, "Move contact table");
     assert_eq!(last.author, Author::Agent(AGENT.into()));
     // The reads record nothing.
     let n = c.log().len();
-    let x = c.exec("references", json!({"component": k1}));
+    let x = c.exec("references", json!({"device": k1}));
     assert_eq!(x["references"].as_array().unwrap().len(), 8, "{x}");
-    let t = c.exec("contacts", json!({"component": k1}));
+    let t = c.exec("contacts", json!({"device": k1}));
     assert_eq!(t["offer"], json!("3P+1NO+1NC"));
     assert_eq!(t["rows"].as_array().unwrap().len(), 5);
     let g = c.exec("refgoto", json!({"source": hex(&no, "representation")}));
@@ -66,9 +66,9 @@ fn with_writes_off_the_writes_are_refused_and_the_reads_work() {
     let mut c = reader();
     let before = c.log();
     for (cmd, params) in [
-        ("setprop", json!({"component": "00000000000000000000000000000001", "key": "contacts", "value": "3P"})),
-        ("setprop", json!({"component": "00000000000000000000000000000001", "key": "mirror", "value": "off"})),
-        ("mirrormove", json!({"component": "00000000000000000000000000000001", "placement": "off"})),
+        ("setprop", json!({"device": "00000000000000000000000000000001", "key": "contacts", "value": "3P"})),
+        ("setprop", json!({"device": "00000000000000000000000000000001", "key": "mirror", "value": "off"})),
+        ("mirrormove", json!({"device": "00000000000000000000000000000001", "placement": "off"})),
         ("place", json!({"symbol": "no", "at": [0, 0], "device": "00000000000000000000000000000001"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));
@@ -76,10 +76,10 @@ fn with_writes_off_the_writes_are_refused_and_the_reads_work() {
     }
     let x = c.exec("references", json!({}));
     assert_eq!(x["references"], json!([]));
-    let m = c.refused("execute", json!({"command": "contacts", "params": {"component": "00000000000000000000000000000001"}}));
+    let m = c.refused("execute", json!({"command": "contacts", "params": {"device": "00000000000000000000000000000001"}}));
     assert!(m.contains("No such device."), "{m}");
     let m = c.refused("execute", json!({"command": "refgoto", "params": {"source": "00000000000000000000000000000001"}}));
-    assert!(m.contains("no such reference"), "{m}");
+    assert!(m.contains("No such reference."), "{m}");
     assert_eq!(c.log(), before, "nothing recorded");
 }
 
@@ -116,14 +116,14 @@ fn the_reference_commands_describe_and_answer_as_their_types() {
         assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");
     }
     let coil = c.exec("place", json!({"symbol": "coil", "at": [75, 180]}));
-    let k1 = hex(&coil, "component");
-    c.exec("setprop", json!({"component": k1, "key": "contacts", "value": "1NO+1NC"}));
+    let k1 = hex(&coil, "device");
+    c.exec("setprop", json!({"device": k1, "key": "contacts", "value": "1NO+1NC"}));
     let no = c.exec("place", json!({"symbol": "no", "at": [100, 100], "device": k1}));
-    let moved: MirrormoveReply = read(c.exec("mirrormove", json!({"component": k1, "placement": "right"})));
+    let moved: MirrormoveReply = read(c.exec("mirrormove", json!({"device": k1, "placement": "right"})));
     assert!(moved.changed && moved.mirror.as_deref() == Some("right") && moved.message.is_some(), "{moved:?}");
-    let refs: ReferencesReply = read(c.exec("references", json!({"component": k1})));
+    let refs: ReferencesReply = read(c.exec("references", json!({"device": k1})));
     assert!(refs.references.iter().any(|r| r.kind == RefKind::Contact) && refs.next.is_none(), "{refs:?}");
-    let table: ContactsReply = read(c.exec("contacts", json!({"component": k1})));
+    let table: ContactsReply = read(c.exec("contacts", json!({"device": k1})));
     assert!(table.placement_from == PlacementFrom::Device && table.rows.len() == 2 && table.head.is_some(), "{table:?}");
     let gone: RefgotoReply = read(c.exec("refgoto", json!({"source": hex(&no, "representation")})));
     assert_eq!(gone.target.hex(), hex(&coil, "representation"));

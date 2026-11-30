@@ -1,6 +1,7 @@
 //! The engine half of [`ecad_electrical::references::devices`]: reference texts aligned as CADCraft aligns text, the
 //! tables laid out with CADCraft's fonts, and the refusal of an edit of a drawn mapping.
 
+use crate::ProjectError;
 use ecad_model::{DeviceId, Document, PageId};
 
 use crate::styles::draw::LOOK;
@@ -41,13 +42,13 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<Part> {
     ecad_electrical::references::devices::table::parts_on_page_measured(doc, page, &LOOK)
 }
 
-/// `contacts {component}`'s result, its table laid out with CADCraft's fonts
+/// `contacts {device}`'s result, its table laid out with CADCraft's fonts
 /// ([`ecad_electrical::references::devices::read::contacts_measured`]).
 ///
 /// # Errors
 /// Unknown component.
-pub fn contacts(doc: &Document, c: DeviceId) -> Result<ecad_electrical::references::devices::read::ContactsReply, String> {
-    ecad_electrical::references::devices::read::contacts_measured(doc, c, &LOOK).map_err(String::from)
+pub fn contacts(doc: &Document, c: DeviceId) -> Result<ecad_electrical::references::devices::read::ContactsReply, ProjectError> {
+    ecad_electrical::references::devices::read::contacts_measured(doc, c, &LOOK).map_err(ProjectError::from)
 }
 
 /// The refusal of an edit of a drawn cross-reference: the contact text's or the table's.

@@ -39,7 +39,7 @@ fn the_settings_card_lists_entries_and_acts_at_once() {
     let mut h = window();
     ok(&mut h, r#"place {"symbol": "coil", "at": [60, 150]}"#);
     let c = doc(&mut h).devices().iter().find(|(_, x)| !x.tag.is_none()).map(|(id, _)| *id).unwrap();
-    ok(&mut h, &format!(r#"setlocation {{"component": "{}", "value": "+CP1"}}"#, c.hex()));
+    ok(&mut h, &format!(r#"setlocation {{"device": "{}", "value": "+CP1"}}"#, c.hex()));
     ok(&mut h, r#"designationadd {"aspect": "location", "code": "+SPARE"}"#);
     ok(&mut h, r#"projectprops {"location": "+CP1"}"#);
     h.state_mut().open_settings(Section::Project);

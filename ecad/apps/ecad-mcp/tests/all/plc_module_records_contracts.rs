@@ -13,9 +13,9 @@ fn setprop_on_a_module_records_modify_device() {
     let mut c = Client::new(EcadMcp::in_memory("lane072c", 72, Options { write: true, agent: None }).unwrap());
     c.exec("place", json!({"symbol": "plccpu", "at": [40, 40]}));
     let card = c.exec("place", json!({"symbol": "plcdi", "at": [140, 40]}));
-    let id = card["component"].as_str().unwrap().to_string();
+    let id = card["device"].as_str().unwrap().to_string();
     let before = c.log().len();
-    c.exec("setprop", json!({"component": id, "key": "plc.ch.2.text", "value": "Door closed"}));
+    c.exec("setprop", json!({"device": id, "key": "plc.ch.2.text", "value": "Door closed"}));
     let log = c.log();
     assert_eq!(log.len(), before + 1);
     let last = log.last().unwrap();

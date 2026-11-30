@@ -508,8 +508,8 @@ fn the_quick_start_runs_headless() {
     assert_eq!(reopened.read(&mut t.cad.session, |p, _| p.ledger.full_log().unwrap()).unwrap(), history);
     assert!(ecad_model::connectivity::derive::mismatches(&doc(&mut t), 1e-9).is_empty(), "still connected");
     // The component ID noted before saving still names the component.
-    ok(&mut t, &format!("setprop {{\"component\":\"{}\",\"key\":\"tag\",\"value\":\"-K1\"}}", component.hex()));
-    assert!(t.submit_command(r#"setprop {"component":"0123456789abcdef0123456789abcdef","key":"tag","value":"x"}"#).is_some());
+    ok(&mut t, &format!("setprop {{\"device\":\"{}\",\"key\":\"tag\",\"value\":\"-K1\"}}", component.hex()));
+    assert!(t.submit_command(r#"setprop {"device":"0123456789abcdef0123456789abcdef","key":"tag","value":"x"}"#).is_some());
     ok(&mut t, "u");
     assert_eq!(doc(&mut t), saved, "undo of the property change");
     ok(&mut t, "u");

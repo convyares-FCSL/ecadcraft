@@ -50,10 +50,10 @@ pub(crate) fn run_slash_continue(
         cable,
         item,
         representation: rep,
-        conductors: plan.iter().filter_map(|w| w.position.wire()).collect(),
+        wires: plan.iter().filter_map(|w| w.position.wire()).collect(),
         cores: plan
             .iter()
-            .map(|w| crate::cables::commands::CrossedCore { conductor: w.position.wire(), route: w.position.route(), core: w.core.clone() })
+            .map(|w| crate::cables::commands::CrossedCore { wire: w.position.wire(), route: w.position.route(), core: w.core.clone() })
             .collect(),
         ignored: found.ignored.iter().map(|(i, _)| *i).collect(),
         touched: found.touched.clone(),

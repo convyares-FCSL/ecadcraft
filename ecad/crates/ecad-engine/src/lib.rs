@@ -42,6 +42,7 @@ pub mod continuations;
 pub mod convert;
 pub mod dev;
 pub mod devices;
+mod error;
 pub mod export;
 pub mod file;
 pub(crate) mod generic;
@@ -62,7 +63,8 @@ pub mod title_blocks;
 mod translate;
 pub mod warm;
 pub mod wires;
-pub use crate::access::{BUSY, NOT_ATTACHED, PagesRef, ProjectHandle};
+pub use crate::access::{PagesRef, ProjectHandle};
+pub use crate::error::ProjectError;
 pub use crate::file::{
     ProjectFileError, SaveAsError, SaveAsRefused, ensure_default_folder, home, normalize, normalize_resolved, save_project_as, without_extension,
 };

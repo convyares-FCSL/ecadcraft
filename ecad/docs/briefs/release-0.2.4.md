@@ -111,9 +111,8 @@ On-screen text is keyed in one table; languages for it come in 0.2.5.
 
 Each ends with its guard at zero, with no counts kept.
 
-- **Typed errors in the engine and the app** (with B13): the engine still has about 145 `Result<_, String>`
-  lines and 35 `Err(format!(..))`, the app about 57 and 6. Move them to the crate's error type, open, save
-  and branch first; then the text-error ban covers both crates like the others.
+- **Typed errors in the engine and the app** (with B13): done. The engine returns `ProjectError`, the app
+  `AppError`; the text-error ban covers both crates with no exemption list.
 - **Stored text fields:** 11 fields in ecad-model's stored structs are still `String` (potential `name` and
   `prefix`, `unclassified_prefix`, `label_rule`; a definition's and two drawing names, `linetype`; two
   device labels; the ledger's `label`). Type them as `Text<N>` or a typed value (a format change: bump the
@@ -147,9 +146,9 @@ Before any 0.2.5 feature builds on them:
   rename them, with a schema bump.
 - **#139** Disk errors out of electrical's `CmdError` (`File`, `Binding`, `Path` wrap ecad-file errors that
   nothing in electrical builds): an engine-side error, or a map at the runner edge.
-- **#140** Typed "not found": seven "no such …" refusals are still free text, and agent-visible JSON keys
-  and model error strings use old words (component, conductor, terminal). `NotFound(Noun::…)`; `wire` and
-  `device` keys.
+- **#140** Typed "not found": the "no such …" refusals are now `NotFound(Noun::…)` (done). Still open:
+  agent-visible JSON keys and model error strings use old words (component, conductor, terminal); `wire`
+  and `device` keys.
 - **#137** The OS boundary: the app reads settings folders from the environment through the engine,
   ecad-file checks `is_file` outside ecad-store, and the core OS guard misses `is_file`, `exists` and
   `metadata`. The host supplies the settings folder; extend the guard. With **#168**: the guard covers the

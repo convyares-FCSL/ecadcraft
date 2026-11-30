@@ -19,7 +19,7 @@ fn fixture() -> (H, PageId, DeviceId) {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let r = h.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap();
-    (h, page, id(&r, "component"))
+    (h, page, id(&r, "device"))
 }
 
 /// The page's tag texts of `c` (their heights and colours).
@@ -70,7 +70,7 @@ fn a_standard_value_reaches_new_devices_and_undoes_back_to_iec() {
     assert!(chain.iter().any(|(s, v)| *s == Source::Standard && v.is_some()), "{chain:?}");
     assert_eq!(ecad_model::registry::resolve(&doc, e, Scope::project()).from, Source::Standard);
     let r = h.run("place", json!({"symbol": "coil", "at": [150, 100]})).unwrap();
-    let c: DeviceId = id(&r, "component");
+    let c: DeviceId = id(&r, "device");
     let tag = h.p(|p| p.ledger.document().devices()[&c].tag_shown()).unwrap();
     assert!(tag.starts_with("-Q"), "{tag}");
     // Undo the place, the value and the standard: IEC (built in) again.
@@ -111,11 +111,11 @@ fn a_text_style_change_restyles_every_tag_in_one_transaction() {
 fn an_own_style_for_one_device_then_deleted_with_a_replacement() {
     let (mut h, page, k1) = fixture();
     let r = h.run("place", json!({"symbol": "coil", "at": [200, 100]})).unwrap();
-    let k2: DeviceId = id(&r, "component");
+    let k2: DeviceId = id(&r, "device");
     let v = h.run("setstyle", json!({"catalogue": "text", "new": true, "name": "Tag large", "copy_of": "tag", "fields": {"height": 5}})).unwrap();
     let large = v["id"].as_str().unwrap().to_string();
     assert!(large.starts_with('#'));
-    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "component": k1.hex(), "value": "Tag large"})).unwrap();
+    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "device": k1.hex(), "value": "Tag large"})).unwrap();
     let tag_of = |h: &mut H, c: DeviceId| h.p(|p| p.ledger.document().devices()[&c].tag_shown().unwrap());
     let (t1, t2) = (tag_of(&mut h, k1), tag_of(&mut h, k2));
     let tags = tag_texts(&mut h, page, "-K");
@@ -141,7 +141,7 @@ fn promote_moves_a_project_style_to_the_standard_with_the_same_id() {
     let (mut h, page, k1) = fixture();
     let v = h.run("setstyle", json!({"catalogue": "text", "new": true, "name": "Tag large", "fields": {"height": 5}})).unwrap();
     let large = v["id"].as_str().unwrap().to_string();
-    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "component": k1.hex(), "value": large})).unwrap();
+    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "device": k1.hex(), "value": large})).unwrap();
     assert!(h.run("promote", json!({"catalogue": "text", "id": large})).unwrap_err().contains("Make a standard first"));
     h.run("standard", json!({"new": "House"})).unwrap();
     h.run("promote", json!({"catalogue": "text", "id": large})).unwrap();
@@ -168,7 +168,7 @@ fn back_to_iec_needs_a_replacement_for_a_standard_only_style_in_use() {
     h.run("standard", json!({"new": "House"})).unwrap();
     let v = h.run("setstyle", json!({"catalogue": "text", "new": true, "name": "Std tag", "layer": "standard"})).unwrap();
     let sid = v["id"].as_str().unwrap().to_string();
-    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "component": k1.hex(), "value": sid})).unwrap();
+    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "device": k1.hex(), "value": sid})).unwrap();
     h.run("setdefault", json!({"key": "symbol.coil.prefix", "level": "standard", "value": "Q"})).unwrap();
     let e = h.run("standard", json!({"remove": true})).unwrap_err();
     assert!(e.contains("1 device uses Std tag"), "{e}");
@@ -268,7 +268,7 @@ fn a_style_change_marks_only_the_pages_of_its_users() {
     // The project's tag style: every page.
     assert_eq!(styles::pages_touched(&doc, &ecad_drawing_style::REGISTRY, &set(StyleRef::Builtin("tag".into()))), None);
     // One device uses it: that device's page.
-    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "component": k1.hex(), "value": large.text()})).unwrap();
+    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "device": k1.hex(), "value": large.text()})).unwrap();
     let doc = h.doc();
     assert_eq!(styles::pages_touched(&doc, &ecad_drawing_style::REGISTRY, &set(large)), Some([page].into()));
     // The standard's header changes no page.
@@ -332,7 +332,7 @@ fn wire(h: &mut H, y: f64, potential: Option<&str>) -> ecad_model::WireId {
     if let Some(pot) = potential {
         p["potential"] = json!(pot);
     }
-    id(&h.run("wire", p).unwrap(), "conductor")
+    id(&h.run("wire", p).unwrap(), "wire")
 }
 
 fn label_of(h: &mut H, page: PageId, c: ecad_model::WireId) -> Option<String> {
@@ -369,7 +369,7 @@ fn a_category_change_reaches_its_wires_but_not_an_own_colour() {
     let (mut h, page, _) = fixture();
     let a = wire(&mut h, 150.0, Some("24V"));
     let b = wire(&mut h, 170.0, Some("24V"));
-    h.run("setprop", json!({"conductor": b.hex(), "key": "colours", "value": "WH"})).unwrap();
+    h.run("setprop", json!({"wire": b.hex(), "key": "colours", "value": "WH"})).unwrap();
     h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD"}})).unwrap();
     let doc = h.doc();
     assert_eq!(ecad_electrical::cables::words::conductor_colour(&doc, a).map(|c| c.to_string()).as_deref(), Some("RD"));
@@ -378,7 +378,7 @@ fn a_category_change_reaches_its_wires_but_not_an_own_colour() {
     let draw = styles::wire::wire_draw(&doc, b);
     assert_eq!(draw.colour.map(|c| c.1), Some(Source::Object), "overridden");
     // Reset: it follows the category again.
-    h.run("setprop", json!({"conductor": b.hex(), "key": "colours", "value": null})).unwrap();
+    h.run("setprop", json!({"wire": b.hex(), "key": "colours", "value": null})).unwrap();
     assert_eq!(ecad_electrical::cables::words::conductor_colour(&h.doc(), b).map(|c| c.to_string()).as_deref(), Some("RD"));
 }
 
@@ -387,7 +387,7 @@ fn choosing_a_category_sets_a_missing_potential_and_keeps_another() {
     let (mut h, _, _) = fixture();
     let a = wire(&mut h, 150.0, Some("24V"));
     let before = h.head();
-    let v = h.run("category", json!({"conductor": a.hex(), "value": "signal"})).unwrap();
+    let v = h.run("category", json!({"wire": a.hex(), "value": "signal"})).unwrap();
     assert_eq!(h.head(), before + 1);
     let doc = h.doc();
     assert_eq!(styles::wire::wire_draw(&doc, a).category, Some(StyleRef::Builtin("signal".into())));
@@ -397,20 +397,20 @@ fn choosing_a_category_sets_a_missing_potential_and_keeps_another() {
     // A wire with no potential: the category's potential comes with it, in one transaction.
     let b = wire(&mut h, 170.0, None);
     let before = h.head();
-    h.run("category", json!({"conductor": b.hex(), "value": "24 V DC"})).unwrap();
+    h.run("category", json!({"wire": b.hex(), "value": "24 V DC"})).unwrap();
     assert_eq!(h.head(), before + 1);
     let doc = h.doc();
     let net = doc.connectivity().net_of_conductor(b).and_then(|n| doc.connectivity().net(n)).unwrap();
     assert_eq!(ecad_model::connectivity::wiring::net_potential(&doc, net).name.as_deref(), Some("24V"));
     // A net with another potential keeps it, and says so.
-    let v = h.run("category", json!({"conductor": a.hex(), "value": "Power L1"})).unwrap();
+    let v = h.run("category", json!({"wire": a.hex(), "value": "Power L1"})).unwrap();
     assert_eq!(v["message"], json!("Category set; the net keeps potential 24V."));
     // `wire {category}` gives the new wire its category in the same transaction.
     h.points_at(&[(10.0, 190.0), (60.0, 190.0)]);
     let before = h.head();
     let r = h.run("wire", json!({"points": [[10, 190], [60, 190]], "category": "analogue"})).unwrap();
     assert_eq!(h.head(), before + 1);
-    let c: ecad_model::WireId = id(&r, "conductor");
+    let c: ecad_model::WireId = id(&r, "wire");
     assert_eq!(styles::wire::wire_draw(&h.doc(), c).category, Some(StyleRef::Builtin("analogue".into())));
 }
 

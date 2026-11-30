@@ -950,7 +950,7 @@ fn showtext_line(target: &Target, key: &str, value: Option<&str>) -> Option<Stri
     let mut j = serde_json::json!({"kind": kind, "show": show});
     match (rep, target) {
         (Some(r), _) => j["representation"] = r.hex().into(),
-        (None, Target::Devices(cs)) => j["component"] = cs.first().map(|c| c.hex()).into(),
+        (None, Target::Devices(cs)) => j["device"] = cs.first().map(|c| c.hex()).into(),
         (None, Target::Page(p)) => j["page"] = p.hex().into(),
         (None, _) => {}
     }
@@ -975,7 +975,7 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
     // A clash box's choice (`tag#swap`…), and Fixed `no` releasing the flag.
     if let Some(way) = key.strip_prefix("tag#") {
         let mut j = match target {
-            Target::Devices(cs) => serde_json::json!({"component": cs.first().map(|c| c.hex())}),
+            Target::Devices(cs) => serde_json::json!({"device": cs.first().map(|c| c.hex())}),
             Target::Cable(k) => serde_json::json!({"cable": k.hex()}),
             _ => serde_json::json!({}),
         };
@@ -1003,25 +1003,25 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
             m.insert(key.into(), v);
             ("projectprops", serde_json::Value::Object(m))
         }
-        Target::Devices(cs) if cs.len() == 1 => ("setprop", serde_json::json!({"component": cs.first().map(|c| c.hex()), "key": key, "value": v})),
+        Target::Devices(cs) if cs.len() == 1 => ("setprop", serde_json::json!({"device": cs.first().map(|c| c.hex()), "key": key, "value": v})),
         Target::Devices(cs) => ("setprop", serde_json::json!({"devices": cs.iter().map(|c| c.hex()).collect::<Vec<_>>(), "key": key, "value": v})),
         Target::Aids(cs) => ("setprop", serde_json::json!({"aids": cs.iter().map(|c| c.hex()).collect::<Vec<_>>(), "key": key, "value": v})),
         // The number and the potential belong to the whole net.
         Target::Wire(w) if key == ecad_model::connectivity::wiring::WIRE_NUMBER_KEY => {
-            ("wirenumber", serde_json::json!({"conductor": w.hex(), "value": v}))
+            ("wirenumber", serde_json::json!({"wire": w.hex(), "value": v}))
         }
         Target::Wire(w) if key == ecad_model::connectivity::WIRE_NUMBER_FIXED => {
             let fixed = value.and_then(ecad_model::naming::words::flag) == Some(true);
-            ("wirenumber", serde_json::json!({"conductor": w.hex(), "fixed": fixed}))
+            ("wirenumber", serde_json::json!({"wire": w.hex(), "fixed": fixed}))
         }
         Target::Wire(w) if key == ecad_model::connectivity::wiring::POTENTIAL_KEY => {
             let v = value
                 .map(|s| s.trim().trim_end_matches("(continuation)").trim().to_string())
                 .filter(|s| !s.is_empty())
                 .map_or(serde_json::Value::Null, serde_json::Value::String);
-            ("potential", serde_json::json!({"conductor": w.hex(), "value": v}))
+            ("potential", serde_json::json!({"wire": w.hex(), "value": v}))
         }
-        Target::Wire(w) => ("setprop", serde_json::json!({"conductor": w.hex(), "key": key, "value": v})),
+        Target::Wire(w) => ("setprop", serde_json::json!({"wire": w.hex(), "key": key, "value": v})),
         Target::Cable(k) => ("setprop", serde_json::json!({"cable": k.hex(), "key": key, "value": v})),
     };
     format!("{} {}", j.0, j.1)

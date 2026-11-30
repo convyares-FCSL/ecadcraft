@@ -50,7 +50,7 @@ fn a_slash_places_the_stored_core_of_its_label() {
     let mut h = H::new(0x72_d3);
     let k: CableId = id(&h.run("cablenew", json!({"cores": "2"})).unwrap(), "cable");
     h.points_at(&[(0.0, 0.0), (0.0, 50.0)]);
-    let w: WireId = id(&h.run("wire", json!({"points": [[0, 0], [0, 50]]})).unwrap(), "conductor");
+    let w: WireId = id(&h.run("wire", json!({"points": [[0, 0], [0, 50]]})).unwrap(), "wire");
     h.run("cableslash", json!({"from": [-5, 25], "to": [5, 25], "cable": k.hex()})).unwrap();
     let got = labels(&mut h, k);
     assert_eq!(got.len(), 2, "no second core 1: {got:?}");

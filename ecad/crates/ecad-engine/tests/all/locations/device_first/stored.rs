@@ -19,7 +19,7 @@ fn texts(d: &Document, p: PageId) -> Vec<String> {
 }
 
 fn set(h: &mut H, c: DeviceId, aspect: &str, value: Value) -> Value {
-    h.run("setlocation", json!({"component": c.hex(), "aspect": aspect, "value": value})).unwrap()
+    h.run("setlocation", json!({"device": c.hex(), "aspect": aspect, "value": value})).unwrap()
 }
 
 fn code(d: &Document, c: DeviceId) -> Option<String> {
@@ -30,7 +30,7 @@ fn code(d: &Document, c: DeviceId) -> Option<String> {
 fn k01(h: &mut H) -> (DeviceId, PageId, PageId) {
     let p105 = h.first_page();
     h.run("pageprops", json!({"page": p105.hex(), "number": "105"})).unwrap();
-    let k = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [75, 180], "tag": "-K01"})).unwrap(), "component");
+    let k = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [75, 180], "tag": "-K01"})).unwrap(), "device");
     let p110 = page(h, "110");
     h.run("place", json!({"symbol": "no", "at": [100, 150], "device": k.hex()})).unwrap();
     (k, p105, p110)
@@ -63,7 +63,7 @@ fn a_box_never_changes_a_stored_location() {
 fn function_is_stored_and_prefixed_like_location() {
     let mut h = H::new(SEED);
     let (k, p105, p110) = k01(&mut h);
-    h.run("setfunction", json!({"component": k.hex(), "value": "=F1"})).unwrap();
+    h.run("setfunction", json!({"device": k.hex(), "value": "=F1"})).unwrap();
     h.run("pageprops", json!({"page": p105.hex(), "function": "=F1", "location": "+CP1"})).unwrap();
     set(&mut h, k, "location", json!("+CP1"));
     let d = h.doc();
@@ -82,7 +82,7 @@ fn function_is_stored_and_prefixed_like_location() {
     let f2 = rows.iter().find(|r| r["code"] == "=F2").unwrap();
     assert_eq!(f2["devices"], 0, "{v}");
     // A function has no overrides.
-    let e = h.run("setfunction", json!({"component": k.hex(), "value": "=F1", "type": "terminal_block"})).unwrap_err();
+    let e = h.run("setfunction", json!({"device": k.hex(), "value": "=F1", "type": "terminal_block"})).unwrap_err();
     assert!(e.contains("no overrides"), "{e}");
 }
 
@@ -92,21 +92,21 @@ fn function_is_stored_and_prefixed_like_location() {
 fn connector_halves_have_their_own_locations() {
     let mut h = H::new(SEED);
     let v = h.run("connector", json!({"halves": "both", "family": "plain", "pins": 4, "layout": "row", "at": [50, 50]})).unwrap();
-    let x: DeviceId = id(&v, "component");
+    let x: DeviceId = id(&v, "device");
     set(&mut h, x, "location", json!("+CP1"));
-    h.run("setlocation", json!({"component": x.hex(), "type": "plug", "value": "+FIELD"})).unwrap();
+    h.run("setlocation", json!({"device": x.hex(), "type": "plug", "value": "+FIELD"})).unwrap();
     let d = h.doc();
     let rows = ecad_electrical::connectors::half_rows(&d, x, &mut ecad_electrical::locations::BoxCache::default());
     let by_side: Vec<(String, Option<String>)> = rows.iter().map(|r| (r.tag.clone(), r.location.value.clone())).collect();
     assert!(by_side.iter().any(|(t, l)| t.ends_with(".S") && l.as_deref() == Some("+CP1")), "{by_side:?}");
     assert!(by_side.iter().any(|(t, l)| t.ends_with(".P") && l.as_deref() == Some("+FIELD")), "{by_side:?}");
     // The old key routes to the override.
-    h.run("setprop", json!({"component": x.hex(), "key": "half.s.location", "value": "+CP2"})).unwrap();
+    h.run("setprop", json!({"device": x.hex(), "key": "half.s.location", "value": "+CP2"})).unwrap();
     let d = h.doc();
     assert!(d.devices()[&x].properties.contains_key("location.socket"));
     assert!(!d.devices()[&x].properties.contains_key("half.s.location"));
     // The head is the device.
-    let e = h.run("setlocation", json!({"component": x.hex(), "type": "head", "value": "+CP3"})).unwrap_err();
+    let e = h.run("setlocation", json!({"device": x.hex(), "type": "head", "value": "+CP3"})).unwrap_err();
     assert!(e.contains("The head is the device"), "{e}");
 }
 
@@ -115,14 +115,14 @@ fn connector_halves_have_their_own_locations() {
 fn a_strip_terminal_block_keeps_the_strip_location() {
     let mut h = H::new(SEED);
     let v = h.run("place", json!({"symbol": "terminal_block", "at": [50, 150]})).unwrap();
-    let x: DeviceId = id(&v, "component");
+    let x: DeviceId = id(&v, "device");
     set(&mut h, x, "location", json!("+CP1"));
     h.run("locationbox", json!({"location": "+JB1", "corners": [[150, 100], [250, 200]]})).unwrap();
     let t5 = h.run("place", json!({"symbol": "terminal_block", "at": [200, 150], "device": x.hex()})).unwrap();
     let d = h.doc();
     let r = &d.representations()[&id(&t5, "representation")];
     assert_eq!(ecad_electrical::locations::rep_location(&d, x, r).value.as_deref(), Some("+CP1"));
-    let e = h.run("setlocation", json!({"component": x.hex(), "type": "terminal_block", "value": "+JB1"})).unwrap_err();
+    let e = h.run("setlocation", json!({"device": x.hex(), "type": "terminal_block", "value": "+JB1"})).unwrap_err();
     assert!(e.contains("split strip is two strips"), "{e}");
 }
 

@@ -70,7 +70,7 @@ pub enum BomEntry {
     /// A device's main part (line 0) or one of its part lines.
     Device {
         /// The device.
-        component: DeviceId,
+        device: DeviceId,
         /// The part line (0: its main part).
         line: u8,
         /// Its kit's sub-parts, when it has any (or misses some).
@@ -122,7 +122,7 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
                 .map(|e| {
                     let sub = (!e.subs.is_empty() || !e.missing.is_empty()).then(|| e.subs.clone());
                     match e.owner {
-                        reports::Owner::Device(component) => BomEntry::Device { component, line: e.line, sub },
+                        reports::Owner::Device(component) => BomEntry::Device { device: component, line: e.line, sub },
                         reports::Owner::Loose(item) => BomEntry::Item { item, sub },
                     }
                 })
@@ -136,12 +136,12 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct WireRowIds {
     /// The wire.
-    pub conductor: WireId,
+    pub wire: WireId,
 }
 
 /// The ids of each `wirelist` row.
 pub(crate) fn wire_ids(o: &ReportModels) -> Vec<WireRowIds> {
-    o.wires().iter().map(|r| WireRowIds { conductor: r.conductor }).collect()
+    o.wires().iter().map(|r| WireRowIds { wire: r.conductor }).collect()
 }
 
 /// The ids of a `cablelist` row, beside its cells (`used_text`, `spare_text`).

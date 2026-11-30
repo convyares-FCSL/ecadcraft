@@ -92,7 +92,7 @@ pub(crate) fn place_channel(
             ops.extend(land.ops);
         }
         // The place proposes for the card.
-        let proposed = crate::symbols::draw::plan_place(p, &ops, modes, card, page, pl.origin, None).map_err(CmdError::refused)?;
+        let proposed = crate::symbols::draw::plan_place(p, &ops, modes, card, page, pl.origin, None).map_err(CmdError::from)?;
         ops.extend(proposed.ops.iter().cloned());
         p.apply_edit(pg, "place", "Place channel", ops)?;
         p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(starter.key), device: card });
@@ -116,7 +116,7 @@ pub(crate) fn place_channel(
             .collect();
         let proposed = crate::symbols::draw::finish_place(p, pg, card, !new, &proposed);
         Ok(ecad_electrical::devices::commands::place::PlacedChannel {
-            component: card,
+            device: card,
             tag: card_tag,
             joined: !new,
             channel: j.index + first,

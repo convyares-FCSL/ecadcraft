@@ -6,6 +6,7 @@
 //! a busy project gives a plain prompt and no preview, never a deadlock. Typed points are taken
 //! literally (the JSON form's own end resolution still applies to them).
 
+use crate::ProjectError;
 use cadcraft_engine::doc::Handle;
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{EngineError, Session};
@@ -44,24 +45,24 @@ pub(crate) fn in_range(p: Vec2) -> bool {
 
 /// Read the project owning the active drawing, with the page shown there. Refuses (with the
 /// the usual wording) off an ECAD page, on an unavailable page and when the project is busy.
-pub(crate) fn read<R>(s: &Session, f: impl FnOnce(&Project, PageId) -> Result<R, String>) -> Result<R, String> {
-    let owner = owner_of_active(s).map_err(|_| NOT_OWNED.to_string())?;
+pub(crate) fn read<R>(s: &Session, f: impl FnOnce(&Project, PageId) -> Result<R, ProjectError>) -> Result<R, ProjectError> {
+    let owner = owner_of_active(s).map_err(|_| NOT_OWNED.to_string()).map_err(ProjectError::refused)?;
     if !model_space(s) {
-        return Err(PAPER_SPACE.into());
+        return Err(ProjectError::refused(PAPER_SPACE));
     }
-    let uid = s.state().map_err(|e| e.to_string())?.uid;
+    let uid = s.state().map_err(|e| ProjectError::refused(e.to_string()))?.uid;
     let mut guard = try_lock(&owner)?;
-    let p = guard.as_any_mut().downcast_mut::<Project>().ok_or(NOT_OWNED)?;
-    let page = p.page_of(uid).ok_or(NOT_OWNED)?;
+    let p = guard.as_any_mut().downcast_mut::<Project>().ok_or(ProjectError::refused(NOT_OWNED))?;
+    let page = p.page_of(uid).ok_or(ProjectError::refused(NOT_OWNED))?;
     if p.pages.get(&page).is_some_and(|v| v.unavailable) {
-        return Err(crate::commands::UNAVAILABLE.into());
+        return Err(ProjectError::refused(crate::commands::UNAVAILABLE));
     }
     f(p, page)
 }
 
 /// The check every interactive form makes before its first prompt.
 pub(crate) fn can_start(s: &Session) -> cadcraft_engine::Result<()> {
-    read(s, |_, _| Ok(())).map_err(EngineError::Other)
+    read(s, |_, _| Ok(())).map_err(|e| EngineError::Other(e.to_string()))
 }
 
 /// Drawing units per screen pixel, when usable.
@@ -151,26 +152,26 @@ pub(crate) fn connection_point_for(s: &Session, p: Vec2) -> Option<(ConnectionPo
 
 /// The drawn component `h` is an outline item of, with the item's primitive, or the reason it is
 /// not one.
-pub(crate) fn drawn_component(p: &Project, page: PageId, h: Handle) -> Result<(DeviceId, Primitive), String> {
-    let map = &p.pages.get(&page).ok_or("page view not found")?.map;
+pub(crate) fn drawn_component(p: &Project, page: PageId, h: Handle) -> Result<(DeviceId, Primitive), ProjectError> {
+    let map = &p.pages.get(&page).ok_or(ProjectError::refused("page view not found"))?.map;
     let doc = p.ledger.document();
     let item = match map.get(h) {
         Some(Mapped::Item(i)) => i,
-        Some(Mapped::Marker(..) | Mapped::Tag(_) | Mapped::Label(_) | Mapped::DeviceReference(_)) => return Err(NOT_OUTLINE.into()),
-        Some(Mapped::Fan(k)) => return Err(crate::cables::views::refusal(map, k).into()),
-        Some(Mapped::Frame(_)) => return Err(ecad_electrical::pages::frames::DERIVED.into()),
-        Some(Mapped::JumperBar(..)) => return Err(ecad_electrical::terminal_strips::jumper_bars::JUMPER_BAR_DERIVED.into()),
-        Some(Mapped::Tee(_)) => return Err(ecad_electrical::wires::TEE_DERIVED.into()),
-        Some(Mapped::RefText(_)) | None => return Err(NOT_COMPONENT.into()),
+        Some(Mapped::Marker(..) | Mapped::Tag(_) | Mapped::Label(_) | Mapped::DeviceReference(_)) => return Err(ProjectError::refused(NOT_OUTLINE)),
+        Some(Mapped::Fan(k)) => return Err(ProjectError::refused(crate::cables::views::refusal(map, k))),
+        Some(Mapped::Frame(_)) => return Err(ProjectError::refused(ecad_electrical::pages::frames::DERIVED)),
+        Some(Mapped::JumperBar(..)) => return Err(ProjectError::refused(ecad_electrical::terminal_strips::jumper_bars::JUMPER_BAR_DERIVED)),
+        Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
+        Some(Mapped::RefText(_)) | None => return Err(ProjectError::refused(NOT_COMPONENT)),
     };
-    let Some((_, rep)) = doc.representation_of_item(item) else { return Err(NOT_COMPONENT.into()) };
-    let Subject::Device(c) = rep.subject else { return Err(NOT_OUTLINE.into()) };
+    let Some((_, rep)) = doc.representation_of_item(item) else { return Err(ProjectError::refused(NOT_COMPONENT)) };
+    let Subject::Device(c) = rep.subject else { return Err(ProjectError::refused(NOT_OUTLINE)) };
     if rep.form != Form::Drawn {
-        return Err("connection points of placed symbols come from their definition".into());
+        return Err(ProjectError::refused("connection points of placed symbols come from their definition"));
     }
     match doc.items().get(&item).map(|i| &i.kind) {
         Some(ItemKind::Primitive(prim)) => Ok((c, prim.clone())),
-        _ => Err(NOT_OUTLINE.into()),
+        _ => Err(ProjectError::refused(NOT_OUTLINE)),
     }
 }
 

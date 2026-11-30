@@ -14,7 +14,7 @@ use common::{H, small_project};
 use ecad_engine::dev::checks::{read_branches, read_row, read_storage, state_at, verify_projection, verify_replay, verify_store};
 use ecad_engine::dev::debug::{DebugSnapshot, ObjectId, RecordState, StateCounts, TxCursor};
 use ecad_engine::dev::objects::{self, op_view, resolve, touches};
-use ecad_engine::{BUSY, Mapped, Persistence};
+use ecad_engine::{Mapped, Persistence, ProjectError};
 use ecad_model::{Subject, Transaction};
 use serde_json::{Value, json};
 
@@ -49,7 +49,7 @@ impl Panel {
         TxCursor { len: self.log.len() as u64, last: self.log.last().map(|t| t.id) }
     }
     /// Refresh like the panel does: `Ok(true)` when a new snapshot was taken.
-    fn refresh(&mut self, h: &mut H) -> Result<bool, String> {
+    fn refresh(&mut self, h: &mut H) -> Result<bool, ProjectError> {
         let key = self.snap.as_ref().map(|s| s.key.clone());
         let Some(s) = h.project.debug_snapshot(&mut h.s, key.as_ref(), self.cursor())? else { return Ok(false) };
         self.log.truncate(s.log_from as usize);
@@ -188,7 +188,7 @@ fn a_busy_project_is_not_waited_for() {
         let mut elsewhere = Session::empty();
         (other.debug_snapshot(&mut elsewhere, None, TxCursor::default()).err(), other.debug_projection_inputs(&mut elsewhere).err())
     });
-    assert_eq!(r, (Some(BUSY.to_string()), Some(BUSY.to_string())));
+    assert_eq!(r, (Some(ProjectError::Busy), Some(ProjectError::Busy)));
 }
 
 #[test]

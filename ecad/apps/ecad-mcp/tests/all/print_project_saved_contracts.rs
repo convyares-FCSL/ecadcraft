@@ -47,7 +47,7 @@ fn refused(c: &mut Client, cmd: &str, params: Value) -> String {
 /// A coil low on page 1 (its automatic table would cross the title block) with four NO contacts
 /// on page 2; a BOM page numbered 400 that runs to three sheets.
 fn build(c: &mut Client) -> (String, String) {
-    let k1 = hex(&c.exec("place", json!({"symbol": "coil", "at": [100, 70]})), "component");
+    let k1 = hex(&c.exec("place", json!({"symbol": "coil", "at": [100, 70]})), "device");
     c.exec("newpage", json!({"title": "Contacts"}));
     for i in 0..4 {
         c.exec("place", json!({"symbol": "no", "at": [60 + 40 * i, 150], "device": k1}));
@@ -69,7 +69,7 @@ fn print_and_project_writes_by_the_agent_then_refused_with_writes_off() {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let (k1, bom) = build(&mut c);
         // AC5: the contacts reply's table.
-        let v = c.exec("contacts", json!({"component": k1}));
+        let v = c.exec("contacts", json!({"device": k1}));
         assert_eq!(v["table"]["shown"], json!("right"), "{v}");
         assert!(v["table"]["bottom"].as_f64().unwrap() >= 52.0 - 1e-9, "{v}");
         assert!(v["table"]["top"].as_array().is_some_and(|a| a.len() == 2), "{v}");
@@ -124,7 +124,7 @@ fn print_and_project_writes_by_the_agent_then_refused_with_writes_off() {
         // Reads record nothing.
         let n = c.log().len();
         let before = json!({
-            "contacts": c.exec("contacts", json!({"component": k1})),
+            "contacts": c.exec("contacts", json!({"device": k1})),
             "bom_page": c.exec("pageprops", json!({"page": bom})),
             "project": c.exec("projectprops", json!({})),
         });
@@ -146,13 +146,13 @@ fn print_and_project_writes_by_the_agent_then_refused_with_writes_off() {
         ("revision", json!({"fields": {"ecr": "ECR-2"}})),
         ("newpage", json!({"title": "X", "number": "401"})),
         ("pageprops", json!({"page": bom, "number": "500"})),
-        ("mirrormove", json!({"component": k1, "at": [100, 30]})),
+        ("mirrormove", json!({"device": k1, "at": [100, 30]})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));
         assert_eq!(m, policy::WRITES_OFF, "{cmd} {params}");
     }
     let after = json!({
-        "contacts": c.exec("contacts", json!({"component": k1})),
+        "contacts": c.exec("contacts", json!({"device": k1})),
         "bom_page": c.exec("pageprops", json!({"page": bom})),
         "project": c.exec("projectprops", json!({})),
     });

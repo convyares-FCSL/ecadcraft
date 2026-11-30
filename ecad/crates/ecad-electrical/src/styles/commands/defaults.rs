@@ -35,7 +35,7 @@ use ecad_model::registry::Scope;
 /// Refusals, in words.
 pub const STANDARD_READ_ONLY: &str = "This project uses IEC (built in). Make a standard first (`standard {new}`).";
 pub const NEEDS_VALUE: &str = "Give a `value`, or `reset: true` to remove this level's value.";
-pub const NEEDS_OBJECT: &str = "The object level needs a `component`, `conductor` or `representation`.";
+pub const NEEDS_OBJECT: &str = "The object level needs a `device`, `wire` or `representation`.";
 /// A call with both a value and a reset.
 pub(crate) const NOT_BOTH: &str = "Give either `value` or `reset: true`, not both.";
 
@@ -413,8 +413,8 @@ pub fn call(key: &str, level: Level, target: Target, value: Option<&str>) -> Set
     match target {
         Target::Project => {}
         Target::Page(pg) => p.page = Some(pg),
-        Target::Device(c) => p.component = Some(c),
-        Target::Wire(c) => p.conductor = Some(c),
+        Target::Device(c) => p.device = Some(c),
+        Target::Wire(c) => p.wire = Some(c),
         Target::Symbol(r) => p.representation = Some(r),
     }
     match value {
@@ -442,10 +442,10 @@ pub struct SetdefaultParams {
     pub page: Option<PageId>,
     /// The object level: a device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub component: Option<DeviceId>,
+    pub device: Option<DeviceId>,
     /// The object level: a wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conductor: Option<WireId>,
+    pub wire: Option<WireId>,
     /// The object level: a symbol.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub representation: Option<RepresentationId>,
@@ -497,7 +497,7 @@ impl Generic for Setdefault {
         };
         let level = p.level.map_or(Level::Project, |l| l.0);
         let chosen = chosen(entry, given, reset)?;
-        let objects = Objects { representation: p.representation, component: p.component, conductor: p.conductor };
+        let objects = Objects { representation: p.representation, component: p.device, conductor: p.wire };
         let shown = cx.page.ok_or(CmdError::refused("page view not found"))?;
         let target = target(level, p.page, shown, objects)?;
         let ops = ops_for(cx.doc, entry, level, target, chosen)?;
@@ -540,8 +540,8 @@ pub struct DefaultsParams {
     pub page: Option<PageId>,
     /// Resolve for this device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub component: Option<DeviceId>,
-    /// Resolve for this symbol (wins over `component` and `page`).
+    pub device: Option<DeviceId>,
+    /// Resolve for this symbol (wins over `device` and `page`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub representation: Option<RepresentationId>,
 }
@@ -572,7 +572,7 @@ impl Generic for Defaults {
         let group = p.group.map(|g| g.trim().to_string());
         let key = p.key.map(|k| k.trim().to_string());
         let doc = cx.doc;
-        let at = super::text::scope(doc, p.representation, p.component, p.page)?;
+        let at = super::text::scope(doc, p.representation, p.device, p.page)?;
         if let Some(k) = &key {
             super::text::default_key(doc, cx.registry, k)?;
         }

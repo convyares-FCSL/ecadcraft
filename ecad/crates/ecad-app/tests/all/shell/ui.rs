@@ -215,18 +215,12 @@ fn nothing_from_the_old_panels_is_lost() {
     let mut h = shell_harness();
     // The Project panel header: file actions and popouts in the project menu.
     click(&mut h, top_bar::PROJECT_MENU);
-    for label in [
-        top_bar::NEW,
-        top_bar::OPEN,
-        top_bar::SAVE,
-        top_bar::SAVE_AS,
-        top_bar::CLOSE,
-        project_panel::PROJECT_INFO,
-        project_panel::PROJECT_SETTINGS,
-        project_panel::REVISIONS,
-        ecad_app::shell::SETTINGS,
-    ] {
+    for label in [top_bar::NEW, top_bar::OPEN, top_bar::SAVE, top_bar::SAVE_AS, top_bar::CLOSE, ecad_app::shell::SETTINGS, "Standards"] {
         assert!(h.query_by_label(label).is_some(), "project menu: {label}");
+    }
+    // One entry each: Settings holds Project info and the project's settings, History the revisions.
+    for gone in ["Project info", "Project settings", "Revisions"] {
+        assert!(h.query_by_label(gone).is_none(), "project menu: no {gone}");
     }
     h.key_press(Key::Escape);
     h.run_steps(2);
@@ -282,7 +276,7 @@ fn a_page_changed_elsewhere_gets_a_dot_without_a_rebuild_and_views_are_kept_per_
     h.state_mut().panel.changed.clear();
     let (rebuilds, dots) = (h.state().panel.rebuilds, h.state().shell.counters.dots);
     // Its description changed by command while page 1 is shown: page 3's tag text changes.
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"description","value":"Pump"}}"#, coil.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"description","value":"Pump"}}"#, coil.hex()));
     h.run_steps(2);
     assert_eq!(active(&mut h), Some(p1), "page 1 stays shown");
     assert_eq!(h.state().panel.changed, BTreeSet::from([p3]), "a dot on page 3");

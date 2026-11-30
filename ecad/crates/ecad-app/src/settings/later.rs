@@ -10,7 +10,7 @@ use crate::settings::{card, later_box, row};
 use crate::shell::app::App;
 
 /// Accessible names.
-pub(crate) const REVISIONS: &str = "settings.versions.revisions";
+pub const REVISIONS: &str = "settings.versions.revisions";
 pub(crate) const LIBRARIES: &str = "settings.libraries.sources";
 
 /// The keys, read only (the shell's keys and the action table's; [`crate::shell::keys`]).
@@ -92,7 +92,9 @@ pub(crate) fn versions(t: &mut App, ui: &mut egui::Ui) {
             later_box(ui, "Named versions and automatic backups come later", 32.0);
         },
     );
+    // The Revisions dialog is a window over the drawing: Settings, which covers the window, closes first.
     if revisions {
+        t.close_settings();
         t.open_revisions();
     }
 }

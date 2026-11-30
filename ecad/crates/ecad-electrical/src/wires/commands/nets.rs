@@ -33,7 +33,7 @@ pub struct NetsParams {
     pub number: Option<String>,
     /// The net of this wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conductor: Option<WireId>,
+    pub wire: Option<WireId>,
     /// The net of this connection point.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connection_point: Option<ConnectionPointId>,
@@ -73,7 +73,7 @@ impl Request for Nets {
 pub struct NetParams {
     /// The net of this wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conductor: Option<WireId>,
+    pub wire: Option<WireId>,
     /// The net of this connection point.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connection_point: Option<ConnectionPointId>,
@@ -124,7 +124,7 @@ pub struct NetReply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub categories: Option<Vec<CategoryName>>,
     /// Its wires.
-    pub conductors: Vec<WireId>,
+    pub wires: Vec<WireId>,
     /// Its device connection points (not continuations).
     pub points: Vec<NetPoint>,
     /// The names of its continuations.
@@ -163,7 +163,7 @@ pub enum ConflictParam {
 pub struct WirenumberParams {
     /// A wire of the net.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conductor: Option<WireId>,
+    pub wire: Option<WireId>,
     /// A connection point of the net.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connection_point: Option<ConnectionPointId>,
@@ -190,7 +190,7 @@ pub struct WirenumberReply {
     pub fixed: bool,
     /// How many wires the net has (absent when nets were merged).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conductors: Option<usize>,
+    pub wires: Option<usize>,
     /// False when nothing changed (the number was not fixed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed: Option<bool>,
@@ -208,7 +208,7 @@ impl Reply for WirenumberReply {}
 
 impl WirenumberReply {
     fn of(number: String, fixed: bool, conductors: usize) -> WirenumberReply {
-        WirenumberReply { number, fixed, conductors: Some(conductors), changed: None, swapped: None, merged: None, continuations: None }
+        WirenumberReply { number, fixed, wires: Some(conductors), changed: None, swapped: None, merged: None, continuations: None }
     }
 }
 
@@ -227,7 +227,7 @@ impl Request for Wirenumber {
 #[serde(deny_unknown_fields)]
 pub struct PotentialParams {
     /// A wire of the net.
-    pub conductor: WireId,
+    pub wire: WireId,
     /// The potential (24V, L1…), or null to clear it.
     #[serde(deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     #[schemars(required, with = "crate::commands::input::OrNull<String>")]
@@ -240,7 +240,7 @@ pub struct PotentialReply {
     /// The net's potential now (none: cleared).
     pub potential: Option<String>,
     /// How many wires the net has.
-    pub conductors: usize,
+    pub wires: usize,
     /// The wire's number now.
     pub number: Option<String>,
 }
@@ -263,13 +263,13 @@ impl Request for Potential {
 pub struct CategoryParams {
     /// One wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conductor: Option<WireId>,
+    pub wire: Option<WireId>,
     /// A wire whose whole net takes the category.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub net: Option<WireId>,
     /// These wires.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conductors: Option<Bounded<WireId, 0, { MAX_HANDLES }>>,
+    pub wires: Option<Bounded<WireId, 0, { MAX_HANDLES }>>,
     /// The wire category (its ID or name), or null to clear the wires' own.
     #[serde(deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     #[schemars(required, with = "crate::commands::input::OrNull<String>")]
@@ -282,7 +282,7 @@ pub struct CategoryReply {
     /// Whether any wire changed.
     pub changed: bool,
     /// How many wires it acted on.
-    pub conductors: usize,
+    pub wires: usize,
     /// The category set, its ID (none: cleared).
     pub category: Option<String>,
     /// What to tell the person, when a net keeps its own potential.
@@ -539,7 +539,7 @@ impl Generic for Nets {
     fn run(p: NetsParams, cx: &mut Cx<'_>) -> Result<Outcome<NetsReply>, CmdError> {
         let q = rules::NetsQuery {
             page: p.page,
-            choice: NetChoice { conductor: p.conductor, connection_point: p.connection_point, number: p.number },
+            choice: NetChoice { conductor: p.wire, connection_point: p.connection_point, number: p.number },
             all: p.all.unwrap_or(false),
             limit: p.limit.unwrap_or(rules::DEFAULT_LIMIT).clamp(1, rules::MAX_LIMIT),
             after: p.after,
@@ -555,7 +555,7 @@ impl Generic for Net {
     const ACCESS: Access = Access::Reads;
 
     fn run(p: NetParams, cx: &mut Cx<'_>) -> Result<Outcome<NetReply>, CmdError> {
-        let choice = NetChoice { conductor: p.conductor, connection_point: p.connection_point, number: p.number };
+        let choice = NetChoice { conductor: p.wire, connection_point: p.connection_point, number: p.number };
         Ok(Outcome::answer(rules::net(cx.doc, &choice)?))
     }
 }
@@ -575,7 +575,7 @@ impl Generic for Wirenumber {
 
     fn run(p: WirenumberParams, cx: &mut Cx<'_>) -> Result<Outcome<WirenumberReply>, CmdError> {
         Self::check(&p, cx.registry)?;
-        let choice = NetChoice { conductor: p.conductor, connection_point: p.connection_point, number: p.number };
+        let choice = NetChoice { conductor: p.wire, connection_point: p.connection_point, number: p.number };
         // `fixed` alone (the Properties panel's Fixed box): fix the net's current number, or
         // release it.
         let value = match (p.value, p.fixed) {
@@ -614,7 +614,7 @@ impl Generic for Wirenumber {
             Numbered::Merged { number, continuations, .. } => WirenumberReply {
                 number,
                 fixed: true,
-                conductors: None,
+                wires: None,
                 changed: None,
                 swapped: None,
                 merged: Some(true),
@@ -633,10 +633,10 @@ impl Generic for Potential {
             Some(v) => wiring::valid_text("potential", Some(&v)).map_err(|e| CmdError::refused(e.to_string()))?,
             None => None,
         };
-        let c = p.conductor;
+        let c = p.wire;
         let (ops, conductors) = rules::potential(cx.doc, c, value.as_deref())?;
         let number = rules::number_of(cx.doc, c);
-        Ok(Outcome::edit_if_any("Set potential", ops, PotentialReply { potential: value, conductors, number }))
+        Ok(Outcome::edit_if_any("Set potential", ops, PotentialReply { potential: value, wires: conductors, number }))
     }
 }
 
@@ -645,15 +645,15 @@ impl Generic for Category {
 
     fn run(p: CategoryParams, cx: &mut Cx<'_>) -> Result<Outcome<CategoryReply>, CmdError> {
         let value = p.value.flatten();
-        let which = match (p.conductor, p.net, p.conductors.map(|b| b.0)) {
+        let which = match (p.wire, p.net, p.wires.map(|b| b.0)) {
             (Some(c), None, None) => Wires::One(c),
             (None, Some(c), None) => Wires::Net(c),
             (None, None, Some(v)) => Wires::Many(v),
-            _ => return Err(CmdError::input("Give one of `conductor`, `net` or `conductors`.")),
+            _ => return Err(CmdError::input("Give one of `wire`, `net` or `wires`.")),
         };
         let done = rules::category(cx.doc, which, value.as_deref())?;
         let reply =
-            CategoryReply { changed: !done.ops.is_empty(), conductors: done.wires, category: done.category.map(|i| i.text()), message: done.message };
+            CategoryReply { changed: !done.ops.is_empty(), wires: done.wires, category: done.category.map(|i| i.text()), message: done.message };
         Ok(Outcome::edit_if_any(done.label, done.ops, reply))
     }
 }

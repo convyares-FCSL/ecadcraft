@@ -100,7 +100,7 @@ impl App {
                             d.preview = r.preview().unwrap_or_default();
                             d.error = None;
                         }
-                        Err(e) => d.error = Some(e),
+                        Err(e) => d.error = Some(e.to_string()),
                     }
                 }
             }
@@ -118,7 +118,7 @@ impl App {
                     let again = self.dialogs.renumber.as_ref().and_then(|d| d.params(true).ok());
                     let fresh = again.map(|a| self.renumber_call(a));
                     if let Some(d) = &mut self.dialogs.renumber {
-                        d.error = Some(e);
+                        d.error = Some(e.to_string());
                         if let Some(Ok(r)) = fresh {
                             d.preview = r.preview().unwrap_or_default();
                         }
@@ -159,7 +159,7 @@ impl App {
                     }
                     Err(e) => {
                         if let Some(d) = &mut self.dialogs.merge {
-                            d.error = Some(e);
+                            d.error = Some(e.to_string());
                         }
                     }
                 },
@@ -171,7 +171,7 @@ impl App {
                     }
                     Err(e) => {
                         if let Some(d) = &mut self.dialogs.merge {
-                            d.error = Some(e);
+                            d.error = Some(e.to_string());
                         }
                         self.sync_branch();
                     }

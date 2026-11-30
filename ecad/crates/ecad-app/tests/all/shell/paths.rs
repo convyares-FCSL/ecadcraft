@@ -320,5 +320,5 @@ fn a_tilde_snapshots_folder_is_under_the_home_folder() {
     // With no home folder known, the export is refused and nothing is made.
     let mut t = App::new(Some(PathBuf::from("~/snaps"))).unwrap();
     t.files.home = None;
-    assert_eq!(t.export_snapshot("paths").unwrap_err(), HOME_UNKNOWN);
+    assert_eq!(t.export_snapshot("paths").unwrap_err().to_string(), HOME_UNKNOWN);
 }

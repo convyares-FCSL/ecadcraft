@@ -30,16 +30,16 @@ fn last_modified(c: &mut Client) -> (Author, Wire) {
 fn a_wires_values_set_through_mcp_record_one_modify_wire() {
     let mut c = Client::new(EcadMcp::in_memory("lane072d", 72, Options { write: true, agent: None }).unwrap());
     let v = c.wire_pp(json!({"points": [[0, 0], [50, 0]]}));
-    let w = v["conductor"].as_str().unwrap().to_string();
+    let w = v["wire"].as_str().unwrap().to_string();
 
     let before = c.log().len();
-    c.exec("setprop", json!({"conductor": w, "key": "size", "value": "2.5 mm²"}));
+    c.exec("setprop", json!({"wire": w, "key": "size", "value": "2.5 mm²"}));
     assert_eq!(c.log().len(), before + 1);
     let (author, after) = last_modified(&mut c);
     assert_eq!(author, Author::Agent(AGENT.into()));
     assert_eq!(after.size.map(|s| s.to_string()).as_deref(), Some("2.5"));
 
-    c.exec("setprop", json!({"conductor": w, "key": "colours", "value": "GNYE"}));
+    c.exec("setprop", json!({"wire": w, "key": "colours", "value": "GNYE"}));
     let (_, after) = last_modified(&mut c);
     assert_eq!(after.colours.map(|c| c.to_string()).as_deref(), Some("GN/YE"));
 
@@ -50,7 +50,7 @@ fn a_wires_values_set_through_mcp_record_one_modify_wire() {
 
     let before = c.log().len();
     for (key, value, words) in [("size", "thick", "wire size"), ("colours", "tartan", "colour list"), ("tag", "W1", "no property")] {
-        let m = c.refused("execute", json!({"command": "setprop", "params": {"conductor": w, "key": key, "value": value}}));
+        let m = c.refused("execute", json!({"command": "setprop", "params": {"wire": w, "key": key, "value": value}}));
         assert!(m.contains(words), "{key}: {m}");
     }
     assert_eq!(c.log().len(), before, "a refusal records nothing");
@@ -89,7 +89,7 @@ fn wire_point_to_point_through_mcp_records_the_route_and_its_wire_as_the_agent()
         })
         .unwrap_or_else(|| panic!("a CreateWire: {:?}", t.ops));
     assert_eq!(wire.ends, [a, b], "the wire runs between the two points");
-    assert_eq!(v["conductor"], json!(w.hex()), "{v}");
+    assert_eq!(v["wire"], json!(w.hex()), "{v}");
     assert!(c.doc().wires().contains_key(&w));
 
     let mut r = reader();
@@ -107,7 +107,7 @@ fn cableslash_across_a_loose_line_puts_the_core_on_the_line() {
     let mut c = Client::new(EcadMcp::in_memory("lane072d-slash", 722, Options { write: true, agent: None }).unwrap());
     let [a] = c.points_at(&[(0.0, 0.0)])[..] else { panic!("one point") };
     let line = c.exec("wire", json!({"points": [[0, 0], [60, 0]]}));
-    assert_eq!(line["conductor"], Value::Null, "a line with a free end carries no wire: {line}");
+    assert_eq!(line["wire"], Value::Null, "a line with a free end carries no wire: {line}");
     let route = RouteId::parse(line["route"].as_str().unwrap()).unwrap();
 
     let before = c.log().len();
@@ -127,7 +127,7 @@ fn cableslash_across_a_loose_line_puts_the_core_on_the_line() {
         .unwrap_or_else(|| panic!("a CreateCable with a core: {:?}", t.ops));
     assert_eq!(member.position, CorePosition::Route { route, landed: Some(a) }, "the core sits on the line, landed at its point");
     assert_eq!(v["lines"], json!([route.hex()]), "{v}");
-    assert_eq!(v["conductors"], json!([]), "{v}");
+    assert_eq!(v["wires"], json!([]), "{v}");
     let cable = c.doc().cables_tagged("-W72")[0];
     assert_eq!(c.doc().cables()[&cable].cores.len(), 1);
 
@@ -255,9 +255,9 @@ fn a_cables_values_set_through_mcp_record_one_modify_cable() {
 fn protected_by_through_mcp_is_the_device_and_deleting_it_clears_it() {
     let mut c = Client::new(EcadMcp::in_memory("lane072d-protect", 723, Options { write: true, agent: None }).unwrap());
     let v = c.wire_pp(json!({"points": [[0, 0], [50, 0]]}));
-    let w = v["conductor"].as_str().unwrap().to_string();
-    let q = c.exec("place", json!({"symbol": "mcb1", "at": [200, 100]}))["component"].as_str().unwrap().to_string();
-    c.exec("setprop", json!({"component": q, "key": "rating", "value": "C16"}));
+    let w = v["wire"].as_str().unwrap().to_string();
+    let q = c.exec("place", json!({"symbol": "mcb1", "at": [200, 100]}))["device"].as_str().unwrap().to_string();
+    c.exec("setprop", json!({"device": q, "key": "rating", "value": "C16"}));
     let q_id = c.doc().devices().keys().copied().find(|d| d.hex() == q).unwrap();
     let tag = c.doc().devices()[&q_id].tag_shown().unwrap_or_default();
 
@@ -272,7 +272,7 @@ fn protected_by_through_mcp_is_the_device_and_deleting_it_clears_it() {
     assert!(m.contains("-Q99"), "{m}");
     assert_eq!(c.log().len(), before, "a refusal records nothing");
 
-    let r = c.exec("ecaddelete", json!({"component": q}));
+    let r = c.exec("ecaddelete", json!({"device": q}));
     assert!(r["message"].as_str().is_some_and(|m| m.contains("protected_by cleared on 1 wire")), "{r}");
     let last = c.log().last().cloned().unwrap();
     assert!(last.ops.iter().any(|o| matches!(o, Op::DeleteDevice { .. })), "{:?}", last.ops);
@@ -289,9 +289,9 @@ fn protected_by_through_mcp_is_the_device_and_deleting_it_clears_it() {
 fn wire_and_cable_types_set_through_mcp_record_typed_fields_as_the_agent() {
     let mut c = Client::new(EcadMcp::in_memory("lane072d-types", 724, Options { write: true, agent: None }).unwrap());
     let v = c.wire_pp(json!({"points": [[0, 0], [50, 0]]}));
-    let w = v["conductor"].as_str().unwrap().to_string();
+    let w = v["wire"].as_str().unwrap().to_string();
     let before = c.log().len();
-    c.exec("setprop", json!({"conductor": w, "key": "wire.category", "value": "dc24"}));
+    c.exec("setprop", json!({"wire": w, "key": "wire.category", "value": "dc24"}));
     assert_eq!(c.log().len(), before + 1);
     let (author, after) = last_modified(&mut c);
     assert_eq!(author, Author::Agent(AGENT.into()));

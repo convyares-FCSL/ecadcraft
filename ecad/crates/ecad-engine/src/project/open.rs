@@ -1,5 +1,6 @@
 //! Creating and opening a project.
 
+use crate::ProjectError;
 use crate::project::*;
 
 impl Project {
@@ -7,7 +8,7 @@ impl Project {
     ///
     /// # Errors
     /// Projection failure (not expected for an empty project).
-    pub fn create(s: &mut Session, name: &str, seed: u64) -> Result<ProjectHandle, String> {
+    pub fn create(s: &mut Session, name: &str, seed: u64) -> Result<ProjectHandle, ProjectError> {
         Self::create_with(s, name, seed, Persistence::TestStore)
     }
 
@@ -17,28 +18,26 @@ impl Project {
     ///
     /// # Errors
     /// Projection failure (not expected for an empty project).
-    pub fn create_with(s: &mut Session, name: &str, seed: u64, persistence: Persistence) -> Result<ProjectHandle, String> {
+    pub fn create_with(s: &mut Session, name: &str, seed: u64, persistence: Persistence) -> Result<ProjectHandle, ProjectError> {
         let mut ids = IdAllocator::seeded(seed);
         let mut ledger = Ledger::new(seed.rotate_left(32));
         let (page, layer): (PageId, LayerId) = (ids.fresh(), ids.fresh());
-        ledger
-            .commit_at(
-                Author::User,
-                "New project",
-                vec![
-                    // The first page is numbered 1: stored, so moving pages never
-                    // renumbers it.
-                    Op::AddPage { id: page, page: first_page().map_err(|e| e.to_string())?, index: 0 },
-                    Op::AddLayer { id: layer, layer: Layer { name: ecad_model::text!(ecad_model::LayerName, "0") } },
-                    // The length unit is recorded at creation.
-                    Op::SetProjectSettings {
-                        before: ProjectSettings::default(),
-                        after: ProjectSettings { length_unit: LengthUnit::Millimetre, ..ProjectSettings::default() },
-                    },
-                ],
-                now_ms(),
-            )
-            .map_err(|e| e.to_string())?;
+        ledger.commit_at(
+            Author::User,
+            "New project",
+            vec![
+                // The first page is numbered 1: stored, so moving pages never
+                // renumbers it.
+                Op::AddPage { id: page, page: first_page()?, index: 0 },
+                Op::AddLayer { id: layer, layer: Layer { name: ecad_model::text!(ecad_model::LayerName, "0") } },
+                // The length unit is recorded at creation.
+                Op::SetProjectSettings {
+                    before: ProjectSettings::default(),
+                    after: ProjectSettings { length_unit: LengthUnit::Millimetre, ..ProjectSettings::default() },
+                },
+            ],
+            now_ms(),
+        )?;
         let baseline = ledger.head();
         let id: ProjectId = ids.fresh();
         let derived = views_for(ledger.document());
@@ -121,14 +120,15 @@ impl Project {
     ///
     /// # Errors
     /// The bytes are not a project file this build supports, or the project cannot be shown.
-    pub(crate) fn open_from(s: &mut Session, name: &str, bytes: Vec<u8>, seed: u64) -> Result<ProjectHandle, String> {
+    pub(crate) fn open_from(s: &mut Session, name: &str, bytes: Vec<u8>, seed: u64) -> Result<ProjectHandle, ProjectError> {
         let backend = MemoryBackend::from_bytes(bytes);
-        let store = ecad_file::Store::with_backend(backend.clone()).map_err(|e| e.to_string())?;
-        let opened = ecad_file::Project::open(store, seed, &writer()).map_err(|e| e.to_string())?;
+        let store = ecad_file::Store::with_backend(backend.clone())?;
+        let opened = ecad_file::Project::open(store, seed, &writer())?;
         let (file, ledger, report) = (opened.project, opened.ledger, opened.report);
         let id = file.project_id();
         let tag_high = file.base_tag_high().clone();
-        let default_layer = ledger.document().layers().iter().find(|(_, l)| l.name == "0").map(|(id, _)| *id).ok_or("no layer 0")?;
+        let default_layer =
+            ledger.document().layers().iter().find(|(_, l)| l.name == "0").map(|(id, _)| *id).ok_or(ProjectError::refused("no layer 0"))?;
         let pages: Vec<PageId> = ledger.document().page_order().to_vec();
         // A fresh ID stream even when the caller reuses the creation seed.
         let ids = IdAllocator::seeded_after(seed, ledger.log().last().map_or(0, |t| t.id.0) ^ u128::from(ledger.head()));
@@ -342,7 +342,7 @@ impl Project {
             },
             caller: super::parts::Caller { author: Author::User, tx_budget: None },
         }));
-        let mut p = crate::access::try_lock(&project).map_err(E::Other)?;
+        let mut p = crate::access::try_lock(&project).map_err(|e| E::Other(e.to_string()))?;
         p.me = Arc::downgrade(&project);
         // Read the history once, so tag numbering never reads the log during a prompt.
         p.catch_up_tags();
@@ -351,7 +351,7 @@ impl Project {
         let head = p.ledger.head();
         p.events.record(EventKind::ProjectOpened, None, head, None, summary.clone());
         if let Some(first) = pages.first() {
-            p.open_page(&mut Pages(s), *first).map_err(E::Other)?;
+            p.open_page(&mut Pages(s), *first).map_err(|e| E::Other(e.to_string()))?;
         }
         drop(p);
         Ok((ProjectHandle::new(project), summary))

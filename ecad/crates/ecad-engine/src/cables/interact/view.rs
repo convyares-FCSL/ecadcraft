@@ -1,5 +1,6 @@
 //! Cable View.
 
+use crate::ProjectError;
 use crate::cables::views::View;
 use crate::commands::MAX_HANDLES;
 use crate::pointer::pick::{can_start, in_range, pick, read};
@@ -137,9 +138,9 @@ impl CableView {
                 }
                 let h = pick(s, p).ok_or_else(|| other(NOTHING_THERE))?;
                 let (k, current, one_wire, title) = read(s, |proj, page| {
-                    let m = proj.pages.get(&page).and_then(|v| v.map.get(h)).ok_or(NOT_A_CABLE)?;
+                    let m = proj.pages.get(&page).and_then(|v| v.map.get(h)).ok_or(ProjectError::refused(NOT_A_CABLE))?;
                     let doc = proj.ledger.document();
-                    let k = cable_named(doc, m)?;
+                    let k = cable_named(doc, m).map_err(ProjectError::refused)?;
                     Ok((k, proj.view_of(k), !ecad_electrical::cables::layout::offers_fan(doc, k), ecad_electrical::cables::cable_title(doc, k)))
                 })
                 .map_err(other)?;

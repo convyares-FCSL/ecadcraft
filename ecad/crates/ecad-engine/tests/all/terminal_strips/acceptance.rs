@@ -26,8 +26,8 @@ fn fixture(seed: u64) -> T {
     let page = h.first_page();
     h.run("locationbox", json!({"location": "+CP1", "corners": [[20, 150], [400, 280]]})).unwrap();
     h.run("locationbox", json!({"location": "+FIELD", "corners": [[20, 20], [400, 140]]})).unwrap();
-    let k1: DeviceId = id(&place(&mut h, "coil", (100.0, 220.0)), "component");
-    let k2: DeviceId = id(&place(&mut h, "coil", (150.0, 220.0)), "component");
+    let k1: DeviceId = id(&place(&mut h, "coil", (100.0, 220.0)), "device");
+    let k2: DeviceId = id(&place(&mut h, "coil", (150.0, 220.0)), "device");
     h.run("place", json!({"symbol": "no", "at": [200, 220], "device": k1.hex()})).unwrap();
     h.run("place", json!({"symbol": "no", "at": [250, 220], "device": k2.hex()})).unwrap();
     place(&mut h, "motor3", (110.0, 50.0));
@@ -41,7 +41,7 @@ fn fixture(seed: u64) -> T {
     let mut wires = Vec::new();
     for r in &routes {
         let v = h.wire_pp(r).unwrap();
-        wires.push(id::<WireId>(&v, "conductor"));
+        wires.push(id::<WireId>(&v, "wire"));
     }
     let v = h.run("cableslash", json!({"from": [90, 120], "to": [260, 120], "tag": "-W01"})).unwrap();
     let cable: CableId = id(&v, "cable");
@@ -96,11 +96,11 @@ fn k_save_reopen_and_replay_keep_every_new_property() {
     let mut t = fixture(0x7028_0001);
     let (x1, terms) = fence(&mut t.h, 170.0);
     t.h.run("bridge", json!({"from": terms[2].hex(), "to": terms[3].hex()})).unwrap();
-    t.h.run("setprop", json!({"component": x1.hex(), "key": "terminal_blocks", "value": "12+2PE"})).unwrap();
+    t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "12+2PE"})).unwrap();
     t.h.run("place", json!({"symbol": "terminal_block_pe", "at": [360, 250], "device": x1.hex()})).unwrap();
     for (k, v) in [("part_number", "FT-2.5"), ("maker", "Acme"), ("part_number.terminal_block_pe", "PE-2.5"), ("maker.terminal_block_pe", "Acme PE")]
     {
-        t.h.run("setprop", json!({"component": x1.hex(), "key": k, "value": v})).unwrap();
+        t.h.run("setprop", json!({"device": x1.hex(), "key": k, "value": v})).unwrap();
     }
     t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "BN,BK,GY,BU,GNYE"})).unwrap();
     t.h.run("renumber", json!({"kind": "terminal_blocks", "start": 3})).unwrap();
@@ -156,19 +156,19 @@ fn undo_and_redo_of_every_strip_write_are_exact() {
     t.h.cfg(|p| {
         p.reports();
     });
-    let x1: DeviceId = id(&place(&mut t.h, "terminal_block", (100.0, 170.0)), "component");
+    let x1: DeviceId = id(&place(&mut t.h, "terminal_block", (100.0, 170.0)), "device");
     let steps: Vec<(&str, Value)> = vec![
         ("terminalblocks", json!({"strip": x1.hex(), "from": [140, 170], "to": [260, 170]})),
         ("terminalblocks", json!({"strip": x1.hex(), "pe": true, "from": [90, 190], "to": [160, 190]})),
-        ("setprop", json!({"component": x1.hex(), "key": "terminal_blocks", "value": "8+2PE"})),
-        ("setprop", json!({"component": x1.hex(), "key": "part_number.terminal_block_pe", "value": "PE-1"})),
-        ("setprop", json!({"component": x1.hex(), "key": "maker.terminal_block_pe", "value": "Acme"})),
+        ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "8+2PE"})),
+        ("setprop", json!({"device": x1.hex(), "key": "part_number.terminal_block_pe", "value": "PE-1"})),
+        ("setprop", json!({"device": x1.hex(), "key": "maker.terminal_block_pe", "value": "Acme"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "5X"})),
         ("renumber", json!({"kind": "terminal_blocks", "start": 7})),
         ("newpage", json!({"generated": "terminal_blocks"})),
         ("newpage", json!({"generated": "cables"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": null})),
-        ("setprop", json!({"component": x1.hex(), "key": "terminal_blocks", "value": null})),
+        ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": null})),
     ];
     for (cmd, params) in steps {
         let before = t.h.doc();
@@ -322,7 +322,7 @@ fn generated_pages_and_strips_follow_only_related_edits() {
     }
     let v = t.h.run("terminalblocks", json!({"from": [310, 200], "to": [340, 200]})).unwrap();
     let x2: DeviceId = id(&v, "strip");
-    let far: DeviceId = id(&place(&mut t.h, "coil", (370.0, 260.0)), "component");
+    let far: DeviceId = id(&place(&mut t.h, "coil", (370.0, 260.0)), "device");
     t.h.cfg(|p| {
         p.reports();
     });
@@ -335,7 +335,7 @@ fn generated_pages_and_strips_follow_only_related_edits() {
     let x2_before = x2_plan(&mut t.h);
 
     // Unrelated: a part number of a coil that no strip touches.
-    t.h.run("setprop", json!({"component": far.hex(), "key": "part_number", "value": "K-99"})).unwrap();
+    t.h.run("setprop", json!({"device": far.hex(), "key": "part_number", "value": "K-99"})).unwrap();
     let strips_work = t.h.p(|p| p.kept_reports().unwrap().strips.last_work);
     assert_eq!(strips_work, 0, "an unrelated edit recomputes no strip");
     t.h.activate(plan_page);
@@ -343,7 +343,7 @@ fn generated_pages_and_strips_follow_only_related_edits() {
 
     // Related: the strip's offer adds spare rows on the page.
     let builds = t.h.p(|p| p.counts.frame_builds);
-    t.h.run("setprop", json!({"component": x1.hex(), "key": "terminal_blocks", "value": "10"})).unwrap();
+    t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "10"})).unwrap();
     assert_eq!(t.h.p(|p| p.kept_reports().unwrap().strips.last_work), 1, "only -X01");
     t.h.activate(plan_page);
     assert_eq!(t.h.p(|p| p.counts.frame_builds) - builds, 1, "the plan page rebuilds once for its strip");
@@ -362,7 +362,7 @@ fn generated_pages_and_strips_follow_only_related_edits() {
 #[test]
 fn the_cable_schedule_page_follows_only_cable_edits() {
     let mut t = fixture(0x7028_0007);
-    let far: DeviceId = id(&place(&mut t.h, "coil", (370.0, 260.0)), "component");
+    let far: DeviceId = id(&place(&mut t.h, "coil", (370.0, 260.0)), "device");
     t.h.cfg(|p| {
         p.reports();
     });
@@ -371,7 +371,7 @@ fn the_cable_schedule_page_follows_only_cable_edits() {
     let builds = t.h.p(|p| p.counts.frame_builds);
     t.h.activate(page);
     assert_eq!(t.h.p(|p| p.counts.frame_builds), builds, "control: no edit, no rebuild");
-    t.h.run("setprop", json!({"component": far.hex(), "key": "part_number", "value": "K-99"})).unwrap();
+    t.h.run("setprop", json!({"device": far.hex(), "key": "part_number", "value": "K-99"})).unwrap();
     t.h.activate(page);
     let unrelated = t.h.p(|p| p.counts.frame_builds) - builds;
     let builds = t.h.p(|p| p.counts.frame_builds);
@@ -389,9 +389,9 @@ fn the_cable_schedule_page_follows_only_cable_edits() {
 fn an_old_project_opens_unchanged_and_shows_its_strips() {
     let dir = tmp_dir("old");
     let mut h = H::new(0x7028_0008);
-    let x1: DeviceId = id(&place(&mut h, "terminal_block", (300.0, 250.0)), "component");
+    let x1: DeviceId = id(&place(&mut h, "terminal_block", (300.0, 250.0)), "device");
     h.run("place", json!({"symbol": "terminal_block", "at": [310, 250], "device": x1.hex()})).unwrap();
-    let k: DeviceId = id(&place(&mut h, "coil", (300.0, 200.0)), "component");
+    let k: DeviceId = id(&place(&mut h, "coil", (300.0, 200.0)), "device");
     let _ = k;
     h.cfg(|p| p.storage.persistence = Persistence::File);
     let path = dir.join("old 018.ecad").display().to_string();
@@ -431,11 +431,11 @@ fn hostile_strip_input_is_refused_or_checked_without_panic() {
     let (x1, terms) = fence(&mut t.h, 170.0);
     let head = t.h.head();
     let refused: Vec<(&str, Value)> = vec![
-        ("setprop", json!({"component": x1.hex(), "key": "terminal_blocks", "value": "1000"})),
-        ("setprop", json!({"component": x1.hex(), "key": "terminal_blocks", "value": "-1"})),
-        ("setprop", json!({"component": x1.hex(), "key": "terminal_blocks", "value": "18446744073709551616"})),
+        ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "1000"})),
+        ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "-1"})),
+        ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "18446744073709551616"})),
         // Brief 036 (FP1): `2PE+3` is an offer now (items in any order); an unknown code is not.
-        ("setprop", json!({"component": x1.hex(), "key": "terminal_blocks", "value": "2PE+3Q"})),
+        ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "2PE+3Q"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "101"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "0"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "99999999999999999999G"})),
@@ -456,7 +456,7 @@ fn hostile_strip_input_is_refused_or_checked_without_panic() {
         assert_eq!(t.h.head(), head, "{cmd} {params}: nothing written");
     }
     // Accepted at the edge: 999 positions, 100 cores; reads with odd limits.
-    t.h.run("setprop", json!({"component": x1.hex(), "key": "terminal_blocks", "value": "999"})).unwrap();
+    t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "999"})).unwrap();
     let p = t.h.run("stripplan", json!({"limit": 5000})).unwrap();
     assert_eq!(p["strips"][0]["rows"].as_array().map(Vec::len), Some(999), "{}", p["strips"][0]["spare"]);
     let p = t.h.run("stripplan", json!({"limit": 0})).unwrap_or_else(|e| json!({"err": e}));

@@ -14,8 +14,8 @@ use crate::mcp_contracts::{AGENT, Client, TempDir};
 fn project(dir: &TempDir, name: &str) -> (Client, String, String) {
     let path = dir.file(name);
     let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
-    let coil = c.exec("place", json!({"symbol": "coil", "at": [0, 0]}))["component"].as_str().unwrap().to_string();
-    c.exec("setprop", json!({"component": coil, "key": "description", "value": "Pump"}));
+    let coil = c.exec("place", json!({"symbol": "coil", "at": [0, 0]}))["device"].as_str().unwrap().to_string();
+    c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump"}));
     c.exec("wire", json!({"points": [[0, 40], [60, 40]]}));
     c.ok("save", json!({}));
     (c, coil, path)
@@ -46,7 +46,7 @@ fn merge_into_main_and_undo_merge_through_execute_record_the_agents_merge() {
     let (mut c, coil, _) = project(&dir, "merge.ecad");
     c.exec("version", json!({"name": "Before change"}));
     c.exec("branch", json!({"name": "Option B"}));
-    c.exec("setprop", json!({"component": coil, "key": "description", "value": "Pump 1"}));
+    c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump 1"}));
     c.exec("wire", json!({"points": [[0, 80], [60, 80]]}));
     let wires = c.doc().routes().len();
     // The preview reads: nothing recorded, still on the branch.
@@ -98,9 +98,9 @@ fn a_conflict_is_listed_refused_without_a_choice_and_merged_with_one() {
     let dir = TempDir::new("merge-conflict");
     let (mut c, coil, _) = project(&dir, "conflict.ecad");
     c.exec("branch", json!({"name": "Option C"}));
-    c.exec("setprop", json!({"component": coil, "key": "description", "value": "Branch pump"}));
+    c.exec("setprop", json!({"device": coil, "key": "description", "value": "Branch pump"}));
     c.exec("switchbranch", json!({"branch": "main", "save": true}));
-    c.exec("setprop", json!({"component": coil, "key": "description", "value": "Main pump"}));
+    c.exec("setprop", json!({"device": coil, "key": "description", "value": "Main pump"}));
     let pv = c.exec("merge", json!({"from": "Option C", "preview": true}));
     let conflicts = pv["conflicts"].as_array().unwrap();
     assert_eq!(conflicts.len(), 1, "{pv}");
@@ -131,7 +131,7 @@ fn update_from_main_is_a_merge_on_the_branch_and_the_next_merge_back_starts_from
     c.exec("branch", json!({"name": "Option D"}));
     c.exec("wire", json!({"points": [[0, 120], [60, 120]]}));
     c.exec("switchbranch", json!({"branch": "main", "save": true}));
-    c.exec("setprop", json!({"component": coil, "key": "description", "value": "Main pump"}));
+    c.exec("setprop", json!({"device": coil, "key": "description", "value": "Main pump"}));
     c.ok("save", json!({}));
     c.exec("switchbranch", json!({"branch": "Option D"}));
     // From the branch, `from: "main"` updates the branch shown.
@@ -149,7 +149,7 @@ fn update_from_main_is_a_merge_on_the_branch_and_the_next_merge_back_starts_from
     assert_eq!(status(&mut c, "Option D"), "open", "an update never closes the branch");
     // The same description changed on main again, and on the branch: the merge back compares
     // against the update, so main's earlier change is not a conflict.
-    c.exec("setprop", json!({"component": coil, "key": "description", "value": "Branch pump"}));
+    c.exec("setprop", json!({"device": coil, "key": "description", "value": "Branch pump"}));
     c.ok("save", json!({}));
     let pv = c.exec("merge", json!({"from": "Option D", "preview": true}));
     assert_eq!(pv["conflicts"], json!([]), "the update is the ancestor: {pv}");
@@ -169,7 +169,7 @@ fn with_writes_off_the_merge_preview_reads_and_merge_is_refused() {
     let dir = TempDir::new("merge-readonly");
     let (mut c, coil, path) = project(&dir, "ro.ecad");
     c.exec("branch", json!({"name": "Option B"}));
-    c.exec("setprop", json!({"component": coil, "key": "description", "value": "Pump 1"}));
+    c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump 1"}));
     c.ok("save", json!({}));
     drop(c);
     let (s, _) = EcadMcp::open(&path, Options { write: false, agent: None }).unwrap();
@@ -197,7 +197,7 @@ fn a_merge_over_the_cap_is_taken_back_close_false_undo_and_edit_rules() {
     let (mut c, coil, path) = project(&dir, "review.ecad");
     let _ = &path;
     c.exec("branch", json!({"name": "Option R"}));
-    c.exec("setprop", json!({"component": coil, "key": "description", "value": "Pump R"}));
+    c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump R"}));
     c.exec("switchbranch", json!({"branch": "main", "save": true}));
     let before = c.doc();
     let reply = c.s.handle_line(
@@ -216,7 +216,7 @@ fn a_merge_over_the_cap_is_taken_back_close_false_undo_and_edit_rules() {
     let u = c.exec("undomerge", json!({}));
     assert!(!u["message"].as_str().unwrap().contains("open again"), "{u}");
     // An Edit value is checked as the property's own edit: a tag Edit is normalised.
-    c.exec("setprop", json!({"component": coil, "key": "description", "value": "Main pump"}));
+    c.exec("setprop", json!({"device": coil, "key": "description", "value": "Main pump"}));
     let pv = c.exec("merge", json!({"from": "Option R", "preview": true}));
     let id = pv["conflicts"][0]["id"].as_str().unwrap().to_string();
     let pv = c.exec("merge", json!({"from": "Option R", "preview": true, "choices": {id.clone(): {"value": ""}}}));

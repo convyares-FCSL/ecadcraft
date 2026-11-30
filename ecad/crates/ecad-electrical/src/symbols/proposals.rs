@@ -427,7 +427,7 @@ pub enum StoredCode {
 #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
 pub struct ProposalSet {
     /// The device.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// The code it now has.
     pub value: String,
 }
@@ -436,7 +436,7 @@ pub struct ProposalSet {
 #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
 pub struct ProposalConflict {
     /// The device.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// Its tag, in words.
     pub tag: String,
     /// Function or location.
@@ -481,13 +481,13 @@ impl ProposalReply {
 /// What a planned proposal did, per aspect: the devices set and the conflicts.
 pub fn reply(doc: &Document, p: &Planned) -> ProposalReply {
     let one = |a: Aspect| AspectProposal {
-        set: p.set.iter().filter(|(_, x, _)| *x == a).map(|(c, _, code)| ProposalSet { component: *c, value: code.clone() }).collect(),
+        set: p.set.iter().filter(|(_, x, _)| *x == a).map(|(c, _, code)| ProposalSet { device: *c, value: code.clone() }).collect(),
         conflicts: p
             .conflicts
             .iter()
             .filter(|x| x.aspect == a)
             .map(|x| ProposalConflict {
-                component: x.component,
+                device: x.component,
                 tag: crate::devices::tags::tag_words(doc, x.component),
                 aspect: a,
                 stored: match a {

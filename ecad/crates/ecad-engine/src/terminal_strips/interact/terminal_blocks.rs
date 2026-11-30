@@ -3,6 +3,7 @@
 //! Like every ECAD form they only collect and resolve values; each commit runs the command's JSON
 //! form (`connection_points`, `bridge`).
 
+use crate::ProjectError;
 use cadcraft_engine::doc::{Entity, EntityKind};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
@@ -133,7 +134,7 @@ impl PlaceTerminalBlocks {
     fn choose_level(&mut self, s: &Session, text: &str) -> R<Step> {
         let level = read(s, |p, _| {
             ecad_electrical::terminal_strips::commands::terminal_strips::level_word(p.ledger.document(), self.strip, self.ty, text)
-                .map_err(String::from)
+                .map_err(ProjectError::from)
         })
         .map_err(other)?;
         self.level = level;

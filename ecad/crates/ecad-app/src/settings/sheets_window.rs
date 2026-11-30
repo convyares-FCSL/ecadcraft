@@ -229,7 +229,7 @@ impl App {
                     if let Err(e) = crate::history::release_dialog::open_folder(&f)
                         && let Some(d) = &mut self.dialogs.revisions
                     {
-                        d.error = Some(e);
+                        d.error = Some(e.to_string());
                     }
                 }
                 Some(crate::settings::sheets::Out::OpenRevisions) | None => {}

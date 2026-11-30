@@ -27,6 +27,7 @@ pub mod merging;
 pub mod points;
 pub mod replies;
 pub mod versions;
+use crate::ProjectError;
 use branches::{Archivebranch, Branch, Branches, Renamebranch, Reopenbranch, Switchbranch};
 use points::{Closepoint, PointQuery, Pointinfo, Restore, Showpoint};
 use replies::{GraphBranch, GraphNode, HistoryReply, StepRow, StepsReply};
@@ -78,9 +79,9 @@ pub fn current_name(p: &Project) -> String {
 ///
 /// # Errors
 /// The file could not be read.
-pub fn branch_rows(p: &Project) -> Result<Vec<(BranchId, BranchRecord)>, String> {
+pub fn branch_rows(p: &Project) -> Result<Vec<(BranchId, BranchRecord)>, ProjectError> {
     match p.storage.file.project() {
-        Some(v) => v.branches().map_err(|e| e.to_string()),
+        Some(v) => v.branches().map_err(ProjectError::from),
         None => {
             let head = ecad_file::schema::Point { seq: p.ledger.head(), chain: String::new() };
             Ok(vec![(main_of(p), BranchRecord::main(head))])
@@ -90,26 +91,26 @@ pub fn branch_rows(p: &Project) -> Result<Vec<(BranchId, BranchRecord)>, String>
 
 /// The lineage of `branch`: itself, then its parents up to `main`, each with the parent's step it
 /// forks after.
-fn lineage_of(p: &Project, branch: BranchId) -> Result<Vec<(BranchId, Option<u64>)>, String> {
+fn lineage_of(p: &Project, branch: BranchId) -> Result<Vec<(BranchId, Option<u64>)>, ProjectError> {
     let Some(v) = p.storage.file.project() else {
         return Ok(vec![(main_of(p), None)]);
     };
     let line = if branch == v.branch() {
         v.lineage().clone()
     } else {
-        let r = v.store().reader().map_err(|e| e.to_string())?;
-        ecad_file::project::lineage(&r, p.id, branch).map_err(|e| e.to_string())?
+        let r = v.store().reader()?;
+        ecad_file::project::lineage(&r, p.id, branch)?
     };
     Ok(line.iter().map(|l| (l.branch, l.fork.map(|f| f.1))).collect())
 }
 
 /// The version rows (user and revision) of `branch` in the file.
-fn rows(p: &Project, branch: BranchId, kinds: &[RowKind]) -> Result<Vec<ecad_file::schema::VersionRecord>, String> {
+fn rows(p: &Project, branch: BranchId, kinds: &[RowKind]) -> Result<Vec<ecad_file::schema::VersionRecord>, ProjectError> {
     let Some(v) = p.storage.file.project() else { return Ok(Vec::new()) };
-    let r = v.store().reader().map_err(|e| e.to_string())?;
+    let r = v.store().reader()?;
     let mut out = Vec::new();
     for k in kinds {
-        out.extend(r.versions(branch, *k).map_err(|e| e.to_string())?);
+        out.extend(r.versions(branch, *k)?);
     }
     Ok(out)
 }
@@ -118,7 +119,7 @@ fn rows(p: &Project, branch: BranchId, kinds: &[RowKind]) -> Result<Vec<ecad_fil
 ///
 /// # Errors
 /// The file could not be read.
-pub fn named_points(p: &Project, branch: BranchId) -> Result<Vec<Named>, String> {
+pub fn named_points(p: &Project, branch: BranchId) -> Result<Vec<Named>, ProjectError> {
     let line = lineage_of(p, branch)?;
     let scheme = &p.ledger.document().project().rev_scheme;
     let mut inherited: Vec<Named> = Vec::new();
@@ -184,7 +185,7 @@ fn tx_at(p: &Project, branch: BranchId, seq: u64) -> Option<Transaction> {
 }
 
 /// Steps `from..=to` of `branch`, oldest first.
-pub(crate) fn txs(p: &Project, branch: BranchId, from: u64, to: u64) -> Result<Vec<Transaction>, String> {
+pub(crate) fn txs(p: &Project, branch: BranchId, from: u64, to: u64) -> Result<Vec<Transaction>, ProjectError> {
     if from > to {
         return Ok(Vec::new());
     }
@@ -194,8 +195,8 @@ pub(crate) fn txs(p: &Project, branch: BranchId, from: u64, to: u64) -> Result<V
         if from <= base {
             let hi = to.min(base);
             match (p.storage.file.project(), p.ledger.history()) {
-                (Some(v), _) => out.extend(v.tx_display(branch, from, hi).map_err(|e| e.to_string())?),
-                (None, Some(h)) => out.extend(h.transactions(from, hi).map_err(|e| e.to_string())?),
+                (Some(v), _) => out.extend(v.tx_display(branch, from, hi)?),
+                (None, Some(h)) => out.extend(h.transactions(from, hi)?),
                 (None, None) => {}
             }
         }
@@ -206,7 +207,7 @@ pub(crate) fn txs(p: &Project, branch: BranchId, from: u64, to: u64) -> Result<V
         }
         return Ok(out);
     }
-    p.storage.file.project().ok_or("this branch is not in a file")?.tx_display(branch, from, to).map_err(|e| e.to_string())
+    p.storage.file.project().ok_or(ProjectError::refused("this branch is not in a file"))?.tx_display(branch, from, to).map_err(ProjectError::from)
 }
 
 /// The local zone's offset from UTC at `ms`, in seconds (the graph and the
@@ -238,7 +239,7 @@ pub fn group_text(g: &SessionGroup) -> String {
 ///
 /// # Errors
 /// The file could not be read.
-pub fn graph(p: &Project, show: Show) -> Result<Graph, String> {
+pub fn graph(p: &Project, show: Show) -> Result<Graph, ProjectError> {
     let cur = current(p);
     let main = main_of(p);
     let all = branch_rows(p)?;
@@ -325,7 +326,7 @@ pub fn graph(p: &Project, show: Show) -> Result<Graph, String> {
         }
         // Merges into this branch (the merge index), its unsaved ones included.
         if let Some(v) = p.storage.file.project() {
-            let merges = if is_cur { v.merge_index(&p.ledger) } else { v.merge_rows(*id) }.map_err(|e| e.to_string())?;
+            let merges = if is_cur { v.merge_index(&p.ledger) } else { v.merge_rows(*id) }?;
             for m in merges {
                 let src = names.get(&m.source).cloned().unwrap_or_else(|| "a branch".into());
                 let update = b.parent == Some(m.source);
@@ -420,7 +421,7 @@ pub fn graph(p: &Project, show: Show) -> Result<Graph, String> {
 ///
 /// # Errors
 /// No such branch.
-pub(crate) fn find_branch(p: &Project, text: &str) -> Result<(BranchId, BranchRecord), String> {
+pub(crate) fn find_branch(p: &Project, text: &str) -> Result<(BranchId, BranchRecord), ProjectError> {
     let all = branch_rows(p)?;
     let t = text.trim();
     if let Some(id) = BranchId::parse(t)
@@ -431,7 +432,7 @@ pub(crate) fn find_branch(p: &Project, text: &str) -> Result<(BranchId, BranchRe
     let lower = t.to_lowercase();
     let mut by_name: Vec<&(BranchId, BranchRecord)> = all.iter().filter(|(_, b)| b.name.to_lowercase() == lower).collect();
     by_name.sort_by_key(|(_, b)| b.status != BranchStatus::Open);
-    by_name.first().map(|f| (*f).clone()).ok_or_else(|| format!("There is no branch \"{t}\"."))
+    by_name.first().map(|f| (*f).clone()).ok_or_else(|| ProjectError::refused(format!("There is no branch \"{t}\".")))
 }
 // ---------------------------------------------------------------- the commands
 
@@ -502,7 +503,7 @@ impl Command for History {
             limit: params.limit.map_or(0, |l| usize::try_from(l).unwrap_or(usize::MAX).max(1)),
         };
         in_any_page(s, |p, _| {
-            let g = graph(p, show).map_err(CmdError::refused)?;
+            let g = graph(p, show).map_err(CmdError::from)?;
             Ok(HistoryReply {
                 current: g.current,
                 branches: g.branches.iter().map(GraphBranch::from).collect(),
@@ -518,7 +519,7 @@ impl Command for History {
 ///
 /// # Errors
 /// The history could not be read.
-pub fn steps(p: &Project, branch: BranchId, before: Option<u64>, limit: u64) -> Result<Vec<Transaction>, String> {
+pub fn steps(p: &Project, branch: BranchId, before: Option<u64>, limit: u64) -> Result<Vec<Transaction>, ProjectError> {
     let head = if branch == current(p) { p.ledger.head() } else { find_branch(p, &branch.hex())?.1.head.seq };
     let to = before.map_or(head, |b| b.saturating_sub(1).min(head));
     if to == 0 {
@@ -558,10 +559,10 @@ impl Command for Steps {
         let limit = params.limit.unwrap_or(STEPS_PAGE).clamp(1, 1_000);
         in_any_page(s, |p, _| {
             let b = match &params.branch {
-                Some(t) => find_branch(p, t).map_err(CmdError::refused)?.0,
+                Some(t) => find_branch(p, t).map_err(CmdError::from)?.0,
                 None => current(p),
             };
-            let v = steps(p, b, params.before, limit).map_err(CmdError::refused)?;
+            let v = steps(p, b, params.before, limit).map_err(CmdError::from)?;
             let steps = v
                 .iter()
                 .map(|t| StepRow {

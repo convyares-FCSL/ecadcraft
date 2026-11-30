@@ -45,6 +45,7 @@ pub use layout_tab::{CONTACT_TABLE, ROTATION};
 pub use placing_view::CHANGES;
 pub use widgets::section_name;
 
+use crate::AppError;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::defaults::{self};
@@ -52,8 +53,8 @@ use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
 
 /// The `setdefault` line for a change of `key` at `level` on `target` (`None`: reset), or why it could
 /// not be written.
-pub fn setdefault_line(key: &str, level: ecad_model::registry::Level, target: Target, value: Option<&str>) -> Result<String, String> {
-    ecad_engine::commands::line::<default_cmds::Setdefault>(&default_cmds::call(key, level, target, value)).map_err(|e| e.to_string())
+pub fn setdefault_line(key: &str, level: ecad_model::registry::Level, target: Target, value: Option<&str>) -> Result<String, AppError> {
+    ecad_engine::commands::line::<default_cmds::Setdefault>(&default_cmds::call(key, level, target, value)).map_err(AppError::from)
 }
 use ecad_engine::project::Mapped;
 use ecad_model::look::TextKind;
@@ -606,11 +607,11 @@ pub enum InspectorAction {
     Standards(&'static str),
     /// Run this `setdefault` (or a wire's `category`) line, or say why it could not be written (the row's
     /// key, for its refusal).
-    Run(&'static str, Result<String, String>),
+    Run(&'static str, Result<String, AppError>),
     /// Select every placement of the device.
     Placements(Vec<RepresentationId>),
     /// Run this command line (a connector row's edit), or say why it could not be written.
-    RunLine(Result<String, String>),
+    RunLine(Result<String, AppError>),
     /// Bring this copy to its symbol's newest version (the review shows when it clashes).
     UpdateSymbol(RepresentationId),
     /// The drawer row of this copy against the newest version, no save.
@@ -979,11 +980,11 @@ impl Inspector {
                         let line = match target {
                             Target::Wire(c) if row.key == ecad_model::connectivity::wiring::WIRE_CATEGORY => {
                                 let p = ecad_electrical::wires::commands::nets::CategoryParams {
-                                    conductor: Some(c),
+                                    wire: Some(c),
                                     value: Some(Some(id.clone())),
                                     ..Default::default()
                                 };
-                                ecad_engine::commands::line::<ecad_electrical::wires::commands::nets::Category>(&p).map_err(|e| e.to_string())
+                                ecad_engine::commands::line::<ecad_electrical::wires::commands::nets::Category>(&p).map_err(AppError::from)
                             }
                             _ => setdefault_line(row.key, level, target, Some(&id)),
                         };
@@ -1063,7 +1064,7 @@ impl Inspector {
                     let buf = self.connector_edits.entry(row.key.clone()).or_insert(start);
                     let r = TextEntry::new(buf, &name).width(width).show(ui);
                     if r.lost_focus() && buf.trim() != row.value.trim() {
-                        out.push(InspectorAction::RunLine(set.line(buf).map_err(|e| e.to_string())));
+                        out.push(InspectorAction::RunLine(set.line(buf).map_err(AppError::from)));
                     }
                 }
                 _ => {
@@ -1110,7 +1111,7 @@ impl App {
             InspectorAction::Run(key, line) => {
                 let r = match line {
                     Ok(line) => self.run_line(&line),
-                    Err(e) => Some(e),
+                    Err(e) => Some(e.to_string()),
                 };
                 let i = &mut self.settings.inspector;
                 i.edits.remove(key);
@@ -1124,19 +1125,19 @@ impl App {
                 }
             }
             InspectorAction::RunLine(line) => {
-                if let Some(e) = line.map_or_else(Some, |line| self.run_line(&line)) {
-                    self.cad.session.echo(e);
+                if let Some(e) = line.map_or_else(|e| Some(e.to_string()), |line| self.run_line(&line)) {
+                    self.cad.session.echo(e.to_string());
                 }
             }
             InspectorAction::UpdateSymbol(rep) => {
                 if let Err(e) = self.update_symbol(rep) {
-                    self.cad.session.echo(e);
+                    self.cad.session.echo(e.to_string());
                 }
             }
             InspectorAction::Compare(rep) => self.compare_symbol(rep),
             InspectorAction::Placements(reps) => {
                 if let Err(e) = self.goto_symbols(&reps) {
-                    self.cad.session.echo(e);
+                    self.cad.session.echo(e.to_string());
                 }
             }
         }

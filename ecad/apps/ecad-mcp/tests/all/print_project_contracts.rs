@@ -17,7 +17,7 @@ fn hex(v: &Value, key: &str) -> String {
 /// A coil at `at` with four contacts drawn away from it; its component.
 fn coil_with_contacts(c: &mut Client, at: [f64; 2]) -> String {
     let coil = c.exec("place", json!({"symbol": "coil", "at": at}));
-    let k = hex(&coil, "component");
+    let k = hex(&coil, "device");
     for (i, x) in [200.0, 230.0, 260.0, 290.0].into_iter().enumerate() {
         let symbol = if i % 2 == 0 { "no" } else { "nc" };
         c.exec("place", json!({"symbol": symbol, "at": [x, 200.0], "device": k}));
@@ -30,18 +30,18 @@ fn an_automatic_table_clears_the_title_block() {
     let mut c = writer(WRITER_SEED);
     // Low on the page: the table below the coil would cross the title block (top line 50 mm).
     let k = coil_with_contacts(&mut c, [75.0, 70.0]);
-    let t = c.exec("contacts", json!({"component": k}));
+    let t = c.exec("contacts", json!({"device": k}));
     assert_eq!(t["table"]["shown"], json!("right"), "{t}");
     assert_eq!(t["table"]["placement"], json!("auto"), "{t}");
     assert!(t["table"]["bottom"].as_f64().unwrap() >= 52.0 - 1e-6, "{t}");
     // At the right edge there is no room to its right either: lifted.
     let k2 = coil_with_contacts(&mut c, [400.0, 62.0]);
-    let t = c.exec("contacts", json!({"component": k2}));
+    let t = c.exec("contacts", json!({"device": k2}));
     assert_eq!(t["table"]["shown"], json!("lifted"), "{t}");
     assert!(t["table"]["bottom"].as_f64().unwrap() >= 52.0 - 1e-6, "{t}");
     // High on the page nothing moves.
     let k3 = coil_with_contacts(&mut c, [75.0, 220.0]);
-    let t = c.exec("contacts", json!({"component": k3}));
+    let t = c.exec("contacts", json!({"device": k3}));
     assert_eq!(t["table"]["shown"], json!("as placed"), "{t}");
     // No checks row for an automatic table.
     let checks = c.exec("checks", json!({"kinds": ["table-over-title"]}));
@@ -53,11 +53,11 @@ fn a_table_the_user_placed_stays_and_is_a_check() {
     let mut c = writer(WRITER_SEED);
     let k = coil_with_contacts(&mut c, [75.0, 120.0]);
     // Into the title block, by Move Mirror Table: one transaction by the agent.
-    c.exec("mirrormove", json!({"component": k, "at": [75.0, 45.0]}));
+    c.exec("mirrormove", json!({"device": k, "at": [75.0, 45.0]}));
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.author, Author::Agent(AGENT.into()));
     assert!(matches!(&last.ops[..], [Op::ModifyDevice { .. }]), "{:?}", last.ops);
-    let t = c.exec("contacts", json!({"component": k}));
+    let t = c.exec("contacts", json!({"device": k}));
     assert_eq!(t["table"]["shown"], json!("as placed"), "{t}");
     assert_eq!(t["table"]["top"], json!([75.0, 45.0]), "{t}");
     let checks = c.exec("checks", json!({"kinds": ["table-over-title"]}));
@@ -141,7 +141,7 @@ fn the_title_block_row_follows_a_sheet_change() {
     let page = c.doc().page_order()[0].hex();
     c.exec("pageprops", json!({"page": page, "sheet": "A2"}));
     let k = coil_with_contacts(&mut c, [440.0, 100.0]);
-    c.exec("mirrormove", json!({"component": k, "at": [450.0, 40.0]}));
+    c.exec("mirrormove", json!({"device": k, "at": [450.0, 40.0]}));
     let over = ecad_electrical::checks::Kind::TableOverTitle;
     assert_eq!(kept(&mut c, over), 1, "inside the A2 frame, over its title block");
     // The page becomes A3: the frame ends at 410 mm, the table is outside it.

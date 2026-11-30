@@ -51,10 +51,10 @@ pub struct ShowtextParams {
     pub representation: Option<RepresentationId>,
     /// A device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub component: Option<DeviceId>,
+    pub device: Option<DeviceId>,
     /// A wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conductor: Option<WireId>,
+    pub wire: Option<WireId>,
     /// A page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<PageId>,
@@ -63,7 +63,7 @@ pub struct ShowtextParams {
 impl ShowtextParams {
     /// A `showtext` call for `kind` with `show` (null inherits), at the project level until a target is set.
     pub fn new(kind: TextKind, show: Option<Shown>) -> ShowtextParams {
-        ShowtextParams { kind, show: Some(show.map(Said)), representation: None, component: None, conductor: None, page: None }
+        ShowtextParams { kind, show: Some(show.map(Said)), representation: None, device: None, wire: None, page: None }
     }
 }
 
@@ -112,8 +112,7 @@ impl Command for Showtext {
     fn run(params: ShowtextParams, s: &mut Session) -> Result<ShowtextReply, CmdError> {
         let kind = params.kind;
         let show = params.show.flatten().map(|s| s.0.word().to_string());
-        let target =
-            ShowTarget { representation: params.representation, component: params.component, conductor: params.conductor, page: params.page };
+        let target = ShowTarget { representation: params.representation, component: params.device, conductor: params.wire, page: params.page };
         in_project(s, |p, pg, _| {
             let doc = p.ledger.document();
             let level = rules::show_level(doc, &target)?;

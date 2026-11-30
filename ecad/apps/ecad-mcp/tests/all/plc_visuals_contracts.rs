@@ -31,9 +31,9 @@ fn q_plcpage_and_a_fence_by_the_agent_and_refused_with_writes_off() {
     let mut c = writer(5151);
     by_agent(&mut c, "place", json!({"symbol": "plccpu", "at": [50, 300]}));
     let di = by_agent(&mut c, "place", json!({"symbol": "plcdi", "at": [100, 300]}));
-    let di = di["component"].as_str().unwrap().to_string();
+    let di = di["device"].as_str().unwrap().to_string();
     let ai = by_agent(&mut c, "place", json!({"symbol": "plcai", "at": [140, 300]}));
-    let ai = ai["component"].as_str().unwrap().to_string();
+    let ai = ai["device"].as_str().unwrap().to_string();
     for i in 0..4 {
         let x = 100 + 20 * i;
         by_agent(&mut c, "wire", json!({"points": [[x, 250], [x, 150]]}));

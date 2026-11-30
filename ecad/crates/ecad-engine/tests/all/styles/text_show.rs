@@ -23,7 +23,7 @@ fn strip_row(h: &mut H, x0: f64, y: f64, n: usize, step: f64, strip: Option<Devi
     let mut c = strip;
     for i in 0..n {
         let v = place(h, "terminal_block", [x0 + step * i as f64, y], c);
-        c = Some(id(&v, "component"));
+        c = Some(id(&v, "device"));
     }
     let c = c.unwrap();
     let doc = h.doc();
@@ -98,7 +98,7 @@ fn two_groups_on_a_line_and_another_device_between_split_runs() {
     // A -X02 terminal between two -X01 terminals of another line splits that line's run.
     let (_, c) = strip_row(&mut h, 60.0, 70.0, 1, 10.0, Some(x1));
     let other = place(&mut h, "terminal_block", [70.0, 70.0], None);
-    assert_ne!(id::<DeviceId>(&other, "component"), x1);
+    assert_ne!(id::<DeviceId>(&other, "device"), x1);
     let (_, d) = strip_row(&mut h, 80.0, 70.0, 1, 10.0, Some(x1));
     let shown = shown_tags(&mut h, page, x1);
     let _ = (c, d);
@@ -110,9 +110,9 @@ fn the_narrowest_level_wins() {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let k = place(&mut h, "coil", [100.0, 150.0], None);
-    let c: DeviceId = id(&k, "component");
+    let c: DeviceId = id(&k, "device");
     let n = place(&mut h, "no", [140.0, 150.0], Some(c));
-    let c2: DeviceId = id(&n, "component");
+    let c2: DeviceId = id(&n, "device");
     assert_eq!(c, c2);
     let reps: Vec<RepresentationId> = h.doc().representations_of(Subject::Device(c)).map(|(r, _)| r).collect();
     assert_eq!(shown_tags(&mut h, page, c).len(), 2);
@@ -122,15 +122,15 @@ fn the_narrowest_level_wins() {
     assert!(shown_tags(&mut h, page, c).is_empty(), "hidden in the project");
     h.run("showtext", json!({"kind": "tag", "show": "on", "page": page.hex()})).unwrap();
     assert_eq!(shown_tags(&mut h, page, c).len(), 2, "shown on the page");
-    h.run("showtext", json!({"kind": "tag", "show": "off", "component": c.hex()})).unwrap();
+    h.run("showtext", json!({"kind": "tag", "show": "off", "device": c.hex()})).unwrap();
     assert!(shown_tags(&mut h, page, c).is_empty(), "hidden on the device");
     h.run("showtext", json!({"kind": "tag", "show": "on", "representation": reps[0].hex()})).unwrap();
     assert_eq!(shown_tags(&mut h, page, c), vec![reps[0]], "shown on one symbol");
     // Refusals.
     for (p, words) in [
-        (json!({"kind": "reference", "show": "off", "component": c.hex()}), "At device level the kinds are"),
+        (json!({"kind": "reference", "show": "off", "device": c.hex()}), "At device level the kinds are"),
         (json!({"kind": "description", "show": "first"}), "Shown is yes, no or first"),
-        (json!({"kind": "tag", "show": "off", "page": page.hex(), "component": c.hex()}), "at most one"),
+        (json!({"kind": "tag", "show": "off", "page": page.hex(), "device": c.hex()}), "at most one"),
         (json!({"kind": "tag", "show": "off", "representation": "00000000000000000000000000000001"}), "No representation"),
     ] {
         let e = h.run("showtext", p.clone()).unwrap_err();
@@ -144,7 +144,7 @@ fn hidden_texts_are_still_data_and_show_hidden_text_draws_them_dimmed() {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let k = place(&mut h, "coil", [100.0, 150.0], None);
-    let c: DeviceId = id(&k, "component");
+    let c: DeviceId = id(&k, "device");
     let tag = h.p(|p| ecad_electrical::devices::tags::tag_words(p.ledger.document(), c));
     h.run("showtext", json!({"kind": "tag", "show": "off"})).unwrap();
     // Still found by `devices`.
@@ -181,9 +181,9 @@ fn description_and_part_number_lines_are_hidden_until_asked_for() {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let k = place(&mut h, "coil", [100.0, 150.0], None);
-    let c: DeviceId = id(&k, "component");
-    h.run("setprop", json!({"component": c.hex(), "key": "description", "value": "Pump contactor"})).unwrap();
-    h.run("setprop", json!({"component": c.hex(), "key": "part_number", "value": "LC1D09"})).unwrap();
+    let c: DeviceId = id(&k, "device");
+    h.run("setprop", json!({"device": c.hex(), "key": "description", "value": "Pump contactor"})).unwrap();
+    h.run("setprop", json!({"device": c.hex(), "key": "part_number", "value": "LC1D09"})).unwrap();
     let lines = |h: &mut H| -> Vec<(TextOf, bool)> {
         let doc = h.doc();
         ecad_engine::devices::draw::all_texts_on_page(&doc, page)
@@ -193,7 +193,7 @@ fn description_and_part_number_lines_are_hidden_until_asked_for() {
             .collect()
     };
     assert_eq!(lines(&mut h), vec![(TextOf::Description, false), (TextOf::PartNumber, false)]);
-    h.run("showtext", json!({"kind": "description", "show": "on", "component": c.hex()})).unwrap();
+    h.run("showtext", json!({"kind": "description", "show": "on", "device": c.hex()})).unwrap();
     assert_eq!(lines(&mut h), vec![(TextOf::Description, true), (TextOf::PartNumber, false)]);
     h.check();
 }
@@ -202,7 +202,7 @@ fn description_and_part_number_lines_are_hidden_until_asked_for() {
 fn a_symbols_keys_go_when_it_is_erased_and_move_when_its_device_merges() {
     let mut h = H::new(SEED);
     let k = place(&mut h, "coil", [100.0, 150.0], None);
-    let c: DeviceId = id(&k, "component");
+    let c: DeviceId = id(&k, "device");
     let n = place(&mut h, "no", [140.0, 150.0], Some(c));
     let no_rep: RepresentationId = h
         .doc()
@@ -227,11 +227,11 @@ fn a_symbols_keys_go_when_it_is_erased_and_move_when_its_device_merges() {
 
     // Merge another coil device's contact into this one: its keys move to the new representation.
     let k2 = place(&mut h, "no", [180.0, 150.0], None);
-    let c2: DeviceId = id(&k2, "component");
+    let c2: DeviceId = id(&k2, "device");
     let r2: RepresentationId = h.doc().representations_of(Subject::Device(c2)).map(|(r, _)| r).next().unwrap();
     h.run("showtext", json!({"kind": "tag", "show": "on", "representation": r2.hex()})).unwrap();
     let tag = h.p(|p| ecad_electrical::devices::tags::tag_of(p.ledger.document(), c).map(str::to_string)).unwrap();
-    h.run("setprop", json!({"component": c2.hex(), "key": "tag", "value": tag, "merge": true})).unwrap();
+    h.run("setprop", json!({"device": c2.hex(), "key": "tag", "value": tag, "merge": true})).unwrap();
     let doc = h.doc();
     assert!(!doc.devices().contains_key(&c2));
     let moved: Vec<&String> = doc.devices()[&c].properties.keys().filter(|k| k.starts_with("text.") && k.ends_with(".tag.show")).collect();
@@ -244,7 +244,7 @@ fn a_copied_symbol_carries_its_own_keys_under_the_new_representation() {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let k = place(&mut h, "coil", [100.0, 150.0], None);
-    let c: DeviceId = id(&k, "component");
+    let c: DeviceId = id(&k, "device");
     place(&mut h, "no", [140.0, 150.0], Some(c));
     let reps: Vec<RepresentationId> = h.doc().representations_of(Subject::Device(c)).map(|(r, _)| r).collect();
     let coil = reps
@@ -295,11 +295,11 @@ fn text_views_are_worked_out_again_only_where_a_change_shows() {
     let mut h = H::new(SEED);
     let p1 = h.first_page();
     let k = place(&mut h, "coil", [100.0, 200.0], None);
-    let k1: DeviceId = id(&k, "component");
+    let k1: DeviceId = id(&k, "device");
     let p2: PageId = id(&h.run("newpage", json!({"title": "P2"})).unwrap(), "page");
     place(&mut h, "no", [100.0, 200.0], Some(k1));
     let p3: PageId = id(&h.run("newpage", json!({"title": "P3"})).unwrap(), "page");
-    let k2: DeviceId = id(&place(&mut h, "coil", [100.0, 200.0], None), "component");
+    let k2: DeviceId = id(&place(&mut h, "coil", [100.0, 200.0], None), "device");
     h.project.open_page(&mut h.s, p1).unwrap();
     // Run `cmd`; the passes it caused per page, and the pages it names.
     let counted = |h: &mut H, cmd: &str, params: Value| -> ([u64; 3], Option<std::collections::BTreeSet<PageId>>) {
@@ -310,7 +310,7 @@ fn text_views_are_worked_out_again_only_where_a_change_shows() {
         ([after[0] - before[0], after[1] - before[1], after[2] - before[2]], h.p(|p| p.changes_since(n)))
     };
     // -K01's tag (on pages 1 and 2), page 1 on screen: page 1 now, page 2 named, page 3 neither.
-    let (d, named) = counted(&mut h, "showtext", json!({"kind": "tag", "show": "off", "component": k1.hex()}));
+    let (d, named) = counted(&mut h, "showtext", json!({"kind": "tag", "show": "off", "device": k1.hex()}));
     assert!(d[0] >= 1 && d[1] == 0 && d[2] == 0, "{d:?}");
     let named = named.expect("pages known");
     assert!(named.contains(&p1) && named.contains(&p2) && !named.contains(&p3), "{named:?}");
@@ -324,7 +324,7 @@ fn text_views_are_worked_out_again_only_where_a_change_shows() {
     assert!(named.is_none_or(|s| [p1, p2, p3].iter().all(|p| s.contains(p))));
     // An unrelated edit (-K02, on page 3), page 1 on screen: no other page's texts worked out;
     // page 1 not named.
-    let (d, named) = counted(&mut h, "setprop", json!({"component": k2.hex(), "key": "maker", "value": "Acme"}));
+    let (d, named) = counted(&mut h, "setprop", json!({"device": k2.hex(), "key": "maker", "value": "Acme"}));
     assert_eq!([d[1], d[2]], [0, 0], "unrelated edit: {d:?}");
     assert!(!named.expect("pages known").contains(&p1));
     h.check();

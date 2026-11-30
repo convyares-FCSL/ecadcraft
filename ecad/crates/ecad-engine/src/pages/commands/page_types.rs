@@ -65,7 +65,7 @@ impl Command for Deletepage {
         in_project(s, |p, pg, active| {
             let plan = rules::plan_deletepage(p.ledger.document(), &ids, active)?;
             if let Some(to) = plan.show {
-                p.open_page(pg, to).map_err(CmdError::refused)?;
+                p.open_page(pg, to).map_err(CmdError::from)?;
             }
             p.apply_edit(pg, Deletepage::ID, "Delete page", plan.ops)?;
             pg.echo(plan.message.clone());

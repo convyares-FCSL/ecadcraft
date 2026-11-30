@@ -361,7 +361,7 @@ mod tests {
 
     /// The ids each report's rows carry (`WireRowIds`, `CableRowIds`, `BomRowIds`), which no cell
     /// key may hide; `flags` is in every row.
-    const WIRE_IDS: &[&str] = &["conductor", "flags"];
+    const WIRE_IDS: &[&str] = &["wire", "flags"];
     const CABLE_IDS: &[&str] = &["cable", "used", "spare", "over", "from_devices", "to_devices", "flags"];
     const BOM_IDS: &[&str] = &["devices", "entries", "accessory", "strip", "kit", "flags"];
 

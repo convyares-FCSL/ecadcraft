@@ -19,7 +19,8 @@ deriving, the first page and saving one change. It is a developer tool and is ne
 ## Must not depend on
 Dev may use any crate, but this one has no file format, op or document code of its own: it uses the
 product crates. Nothing in the product may depend on it. It sets no budgets; it fails only if a
-project does not open cleanly.
+project does not open cleanly. The ratio gate against a recorded baseline is `cargo xtask bench-gate`
+([testing guide](../../docs/developer/testing.md#the-ratio-gate)).
 
 ## Key types
 `Tier`, `TIERS`, `Generated`, `generate`.

@@ -1,5 +1,6 @@
 //! Cable Slash.
 
+use crate::ProjectError;
 use crate::pointer::pick::{can_start, in_range, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
 use crate::properties::forms::{R, Safe, commit, hex_of, not_a_point, other, paper_guard, safely};
@@ -114,7 +115,7 @@ impl CableSlash {
         let ids = |key: &str| -> Vec<u128> {
             r.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(|v| v.as_str().and_then(ecad_model::hex_id)).collect()
         };
-        let (members, loose) = (ids("conductors"), ids("lines"));
+        let (members, loose) = (ids("wires"), ids("lines"));
         let (ignored, touched) = (ids("ignored").len(), ids("touched").len());
         let cable = ecad_model::hex_id(&hex_of(&r, "cable")).unwrap_or_default();
         let lines = read(s, |p, _| {
@@ -138,9 +139,9 @@ impl CableSlash {
     fn pick(s: &Session, text: &str) -> R<CableId> {
         read(s, |p, page| {
             let doc = p.ledger.document();
-            let k = ecad_electrical::cables::commands::cables::cable_named(doc, text).map_err(|e| e.to_string())?;
+            let k = ecad_electrical::cables::commands::cables::cable_named(doc, text)?;
             if doc.representations_of(Subject::Cable(k)).any(|(_, r)| r.page == page && r.role == ecad_model::Role::Slash) {
-                return Err(format!("{} already has a slash on this page.", ecad_electrical::cables::cable_title(doc, k)));
+                return Err(ProjectError::refused(format!("{} already has a slash on this page.", ecad_electrical::cables::cable_title(doc, k))));
             }
             Ok(k)
         })

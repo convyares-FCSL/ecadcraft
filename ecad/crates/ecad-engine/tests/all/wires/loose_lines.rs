@@ -34,7 +34,7 @@ fn place_terminal_blocks_on_a_loose_line_then_draw_on_to_a_second_device() {
 
     // 1. A line from -A's point into free space: a route, no wire, one no-wire-yet row.
     let v = h.run("wire", json!({"points": [[0, 0], [60, 0]]})).unwrap();
-    assert!(v["conductor"].is_null(), "a line with a free end carries no wire: {v}");
+    assert!(v["wire"].is_null(), "a line with a free end carries no wire: {v}");
     let line: RouteId = id(&v, "route");
     assert!(h.doc().wires().is_empty());
     assert_eq!(no_wire_yet(&mut h).len(), 1);

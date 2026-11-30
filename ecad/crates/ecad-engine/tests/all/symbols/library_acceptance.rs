@@ -293,7 +293,7 @@ fn refused(h: &mut H, cmd: &str, params: Value, want: &str) -> String {
 }
 
 fn setprop(h: &mut H, c: DeviceId, key: &str, value: Value) -> Result<Value, String> {
-    h.run("setprop", json!({"component": c.hex(), "key": key, "value": value}))
+    h.run("setprop", json!({"device": c.hex(), "key": key, "value": value}))
 }
 
 fn model_parts(d: &Document) -> impl PartialEq + std::fmt::Debug + '_ {
@@ -452,7 +452,7 @@ fn b_each_new_symbol_places_as_a_numbered_device_and_embeds_once() {
             assert_eq!(v["joined"], json!(false), "{}", e.key);
             let want: Vec<&str> = e.points.iter().map(|p| p.0.as_str()).collect();
             assert_eq!(labels(&v), want, "{}: labels in definition order", e.key);
-            let c: DeviceId = id(&v, "component");
+            let c: DeviceId = id(&v, "device");
             // A connector half or pin makes a connector device, whose own description is the
             // registry's `Connector` (design 044 §4.6); the half's BOM description is the half's
             // own (§2.4), not the component's.
@@ -495,7 +495,7 @@ fn b2_undo_takes_the_embed_back_and_redo_restores_it() {
 #[test]
 fn c_change_over_takes_the_next_sequence_digit() {
     let mut h = H::new(0x7034_0005);
-    let k1: DeviceId = id(&place(&mut h, "coil", (50.0, 150.0)), "component");
+    let k1: DeviceId = id(&place(&mut h, "coil", (50.0, 150.0)), "device");
     let mut docs = vec![h.doc()];
     for (key, x, want) in [("co", 80.0, vec!["11", "12", "14"]), ("no", 110.0, vec!["23", "24"]), ("co", 140.0, vec!["31", "32", "34"])] {
         let head = h.head();
@@ -526,12 +526,12 @@ fn c_change_over_takes_the_next_sequence_digit() {
 #[test]
 fn c2_change_over_after_a_make_contact_and_on_a_switch() {
     let mut h = H::new(0x7034_0006);
-    let k1: DeviceId = id(&place(&mut h, "coil", (50.0, 150.0)), "component");
+    let k1: DeviceId = id(&place(&mut h, "coil", (50.0, 150.0)), "device");
     join(&mut h, "no", (80.0, 150.0), k1).unwrap();
     assert_eq!(labels(&join(&mut h, "co", (110.0, 150.0), k1).unwrap()), ["21", "22", "24"]);
     let s1v = place(&mut h, "pbno", (200.0, 150.0));
     assert_eq!(s1v["tag"], json!("-S01"));
-    let s1: DeviceId = id(&s1v, "component");
+    let s1: DeviceId = id(&s1v, "device");
     assert_eq!(labels(&join(&mut h, "swco", (230.0, 150.0), s1).unwrap()), ["21", "22", "24"]);
     let lone = place(&mut h, "co", (300.0, 150.0));
     assert_eq!(lone["tag"], json!("-K02"));
@@ -546,7 +546,7 @@ fn c2_change_over_after_a_make_contact_and_on_a_switch() {
 #[test]
 fn d_after_the_ninth_contact_a_change_over_is_refused() {
     let mut h = H::new(0x7034_0007);
-    let k1: DeviceId = id(&place(&mut h, "coil", (20.0, 150.0)), "component");
+    let k1: DeviceId = id(&place(&mut h, "coil", (20.0, 150.0)), "device");
     for i in 0..8 {
         join(&mut h, "no", (50.0 + 30.0 * i as f64, 150.0), k1).unwrap();
     }
@@ -554,7 +554,7 @@ fn d_after_the_ninth_contact_a_change_over_is_refused() {
     refused(&mut h, "place", json!({"symbol": "co", "at": [330, 150], "device": k1.hex()}), "-K01 already has 9 contacts.");
     refused(&mut h, "place", json!({"symbol": "swco", "at": [330, 150], "device": k1.hex()}), "-K01 already has 9 contacts.");
     // Nine `no` first, then a `co`: the same refusal.
-    let k2: DeviceId = id(&place(&mut h, "coil", (20.0, 50.0)), "component");
+    let k2: DeviceId = id(&place(&mut h, "coil", (20.0, 50.0)), "device");
     for i in 0..9 {
         join(&mut h, "no", (50.0 + 30.0 * i as f64, 50.0), k2).unwrap();
     }
@@ -573,22 +573,22 @@ fn e_fixed_symbols_join_by_the_018_rules() {
     let ssr = place(&mut h, "ssrin", (50.0, 150.0));
     assert_eq!(ssr["tag"], json!("-K01"));
     assert_eq!(labels(&ssr), ["A1", "A2"]);
-    let k1: DeviceId = id(&ssr, "component");
+    let k1: DeviceId = id(&ssr, "device");
     let out = join(&mut h, "ssrout", (80.0, 150.0), k1).unwrap();
     assert_eq!(labels(&out), ["1", "2"]);
     assert_eq!(device_labels(&h.doc(), k1), set(&["A1", "A2", "1", "2"]));
     refused(&mut h, "place", json!({"symbol": "ssrout", "at": [110, 150], "device": k1.hex()}), "already has connection point 1");
 
-    let k2: DeviceId = id(&place(&mut h, "coil", (150.0, 150.0)), "component");
+    let k2: DeviceId = id(&place(&mut h, "coil", (150.0, 150.0)), "device");
     assert_eq!(labels(&join(&mut h, "power4", (200.0, 150.0), k2).unwrap()), ["1", "2", "3", "4", "5", "6", "7", "8"]);
     refused(&mut h, "place", json!({"symbol": "power4", "at": [260, 150], "device": k2.hex()}), "already has connection point");
     refused(&mut h, "place", json!({"symbol": "power3", "at": [260, 150], "device": k2.hex()}), "already has connection point");
 
     // Exclusive heads: a second head on the same device is refused with 018's words.
-    let q1: DeviceId = id(&place(&mut h, "rcbo2", (50.0, 50.0)), "component");
+    let q1: DeviceId = id(&place(&mut h, "rcbo2", (50.0, 50.0)), "device");
     refused(&mut h, "place", json!({"symbol": "rcbo2", "at": [100, 50], "device": q1.hex()}), "-Q01 already has a");
     refused(&mut h, "place", json!({"symbol": "rcd2", "at": [100, 50], "device": q1.hex()}), "-Q01 already has");
-    let f1: DeviceId = id(&place(&mut h, "fusebank4", (200.0, 50.0)), "component");
+    let f1: DeviceId = id(&place(&mut h, "fusebank4", (200.0, 50.0)), "device");
     refused(&mut h, "place", json!({"symbol": "fuse_terminal_block", "at": [300, 50], "device": f1.hex()}), "-F01 already has");
     // A fault-signal contact on the bank is 13/14 (§3 notes).
     assert_eq!(labels(&join(&mut h, "no", (300.0, 50.0), f1).unwrap()), ["13", "14"]);
@@ -597,14 +597,14 @@ fn e_fixed_symbols_join_by_the_018_rules() {
     let b = place(&mut h, "rollerno", (50.0, 250.0));
     assert_eq!(b["tag"], json!("-B01"));
     assert_eq!(labels(&b), ["13", "14"]);
-    let b1: DeviceId = id(&b, "component");
+    let b1: DeviceId = id(&b, "device");
     assert_eq!(labels(&join(&mut h, "rollernc", (80.0, 250.0), b1).unwrap()), ["21", "22"]);
     assert_eq!(labels(&join(&mut h, "interlocknc", (110.0, 250.0), b1).unwrap()), ["31", "32"]);
 
     // §13 check 8: a DI card takes two channels.
     let a = place(&mut h, "plcdi", (250.0, 250.0));
     assert_eq!(a["tag"], json!("-A01"));
-    let a1: DeviceId = id(&a, "component");
+    let a1: DeviceId = id(&a, "device");
     // Brief 045 (FP7): channels are labelled with pins.
     assert_eq!(labels(&join(&mut h, "di", (240.0, 200.0), a1).unwrap()), ["1"]);
     assert_eq!(labels(&join(&mut h, "di", (260.0, 200.0), a1).unwrap()), ["2"]);
@@ -677,12 +677,12 @@ fn h_bulkhead_pin_joins_both_sides() {
 #[test]
 fn i_ratings_set_and_refused_as_designed() {
     let mut h = H::new(0x7034_000c);
-    let q1: DeviceId = id(&place(&mut h, "rcbo2", (50.0, 150.0)), "component");
-    let f1: DeviceId = id(&place(&mut h, "fusebank8", (150.0, 150.0)), "component");
-    let f2: DeviceId = id(&place(&mut h, "fuse_terminal_block", (300.0, 150.0)), "component");
-    let e1: DeviceId = id(&place(&mut h, "heater", (50.0, 50.0)), "component");
-    let b1: DeviceId = id(&place(&mut h, "tc", (100.0, 50.0)), "component");
-    let k1: DeviceId = id(&place(&mut h, "coil", (150.0, 50.0)), "component");
+    let q1: DeviceId = id(&place(&mut h, "rcbo2", (50.0, 150.0)), "device");
+    let f1: DeviceId = id(&place(&mut h, "fusebank8", (150.0, 150.0)), "device");
+    let f2: DeviceId = id(&place(&mut h, "fuse_terminal_block", (300.0, 150.0)), "device");
+    let e1: DeviceId = id(&place(&mut h, "heater", (50.0, 50.0)), "device");
+    let b1: DeviceId = id(&place(&mut h, "tc", (100.0, 50.0)), "device");
+    let k1: DeviceId = id(&place(&mut h, "coil", (150.0, 50.0)), "device");
 
     // `rating` on any device, one transaction each; trimmed; `null` and empty clear.
     for (c, value, shown) in [
@@ -698,7 +698,7 @@ fn i_ratings_set_and_refused_as_designed() {
         assert_eq!(prop(&mut h, c, "rating").as_deref(), Some(shown));
     }
     // A fuse bank's ratings are per fuse.
-    refused(&mut h, "setprop", json!({"component": f1.hex(), "key": "rating", "value": "16A"}), "per fuse");
+    refused(&mut h, "setprop", json!({"device": f1.hex(), "key": "rating", "value": "16A"}), "per fuse");
     setprop(&mut h, e1, "rating", json!("  300W  ")).unwrap();
     assert_eq!(prop(&mut h, e1, "rating").as_deref(), Some("300 W"), "trimmed");
     setprop(&mut h, e1, "rating", Value::Null).unwrap();
@@ -721,19 +721,19 @@ fn i_ratings_set_and_refused_as_designed() {
 
     // Refusals, each with the head unchanged.
     let f = f1.hex();
-    refused(&mut h, "setprop", json!({"component": f, "key": "rating.13", "value": "2A"}), "-F01 has no fuse 13.");
-    refused(&mut h, "setprop", json!({"component": f, "key": "rating.9", "value": "2A"}), "-F01 has no fuse 9.");
+    refused(&mut h, "setprop", json!({"device": f, "key": "rating.13", "value": "2A"}), "-F01 has no fuse 13.");
+    refused(&mut h, "setprop", json!({"device": f, "key": "rating.9", "value": "2A"}), "-F01 has no fuse 9.");
     for n in ["0", "L+", "M", "01", "abc", "-1", "1.5"] {
-        let e = refused(&mut h, "setprop", json!({"component": f, "key": format!("rating.{n}"), "value": "2A"}), "-F01");
+        let e = refused(&mut h, "setprop", json!({"device": f, "key": format!("rating.{n}"), "value": "2A"}), "-F01");
         assert!(!e.is_empty());
     }
-    refused(&mut h, "setprop", json!({"component": q1.hex(), "key": "rating.3", "value": "2A"}), "is not a fuse bank");
-    refused(&mut h, "setprop", json!({"component": q1.hex(), "key": "rating.1", "value": "2A"}), "-Q01 is not a fuse bank");
-    refused(&mut h, "setprop", json!({"component": f2.hex(), "key": "rating.1", "value": "2A"}), "is not a fuse bank");
-    refused(&mut h, "setprop", json!({"component": k1.hex(), "key": "rating", "value": "A".repeat(65)}), "");
-    refused(&mut h, "setprop", json!({"component": k1.hex(), "key": "rating", "value": "13A\u{7}"}), "");
-    refused(&mut h, "setprop", json!({"component": k1.hex(), "key": "rating", "value": "13A\nC"}), "");
-    refused(&mut h, "setprop", json!({"component": f, "key": "rating.2", "value": "2A\u{0}"}), "");
+    refused(&mut h, "setprop", json!({"device": q1.hex(), "key": "rating.3", "value": "2A"}), "is not a fuse bank");
+    refused(&mut h, "setprop", json!({"device": q1.hex(), "key": "rating.1", "value": "2A"}), "-Q01 is not a fuse bank");
+    refused(&mut h, "setprop", json!({"device": f2.hex(), "key": "rating.1", "value": "2A"}), "is not a fuse bank");
+    refused(&mut h, "setprop", json!({"device": k1.hex(), "key": "rating", "value": "A".repeat(65)}), "");
+    refused(&mut h, "setprop", json!({"device": k1.hex(), "key": "rating", "value": "13A\u{7}"}), "");
+    refused(&mut h, "setprop", json!({"device": k1.hex(), "key": "rating", "value": "13A\nC"}), "");
+    refused(&mut h, "setprop", json!({"device": f, "key": "rating.2", "value": "2A\u{0}"}), "");
     // A fuse bank joined to another symbol is still a fuse bank (its head).
     join(&mut h, "no", (250.0, 150.0), f1).unwrap();
     setprop(&mut h, f1, "rating.8", json!("1A")).unwrap();
@@ -812,28 +812,28 @@ fn k_bom_one_row_per_device() {
 /// thermocouple, heater, connector halves, bulkheads, a DI card with two channels, a CPU.
 fn fixture_all(seed: u64) -> H {
     let mut h = H::new(seed);
-    let k1: DeviceId = id(&place(&mut h, "coil", (20.0, 250.0)), "component");
+    let k1: DeviceId = id(&place(&mut h, "coil", (20.0, 250.0)), "device");
     join(&mut h, "co", (50.0, 250.0), k1).unwrap();
     join(&mut h, "no", (80.0, 250.0), k1).unwrap();
     join(&mut h, "co", (110.0, 250.0), k1).unwrap();
     join(&mut h, "power4", (160.0, 250.0), k1).unwrap();
-    let k2: DeviceId = id(&place(&mut h, "ssrin", (220.0, 250.0)), "component");
+    let k2: DeviceId = id(&place(&mut h, "ssrin", (220.0, 250.0)), "device");
     join(&mut h, "ssrout", (250.0, 250.0), k2).unwrap();
-    let q: DeviceId = id(&place(&mut h, "rcbo2", (300.0, 250.0)), "component");
+    let q: DeviceId = id(&place(&mut h, "rcbo2", (300.0, 250.0)), "device");
     setprop(&mut h, q, "rating", json!("13A C 30mA")).unwrap();
     place(&mut h, "rcd2", (350.0, 250.0));
     place(&mut h, "rcd4", (400.0, 250.0));
     place(&mut h, "fuse_terminal_block", (20.0, 180.0));
-    let f: DeviceId = id(&place(&mut h, "fusebank6", (70.0, 180.0)), "component");
+    let f: DeviceId = id(&place(&mut h, "fusebank6", (70.0, 180.0)), "device");
     setprop(&mut h, f, "rating.2", json!("2A")).unwrap();
     place(&mut h, "prox3", (200.0, 180.0));
-    let b: DeviceId = id(&place(&mut h, "rollerno", (250.0, 180.0)), "component");
+    let b: DeviceId = id(&place(&mut h, "rollerno", (250.0, 180.0)), "device");
     join(&mut h, "rollernc", (280.0, 180.0), b).unwrap();
     place(&mut h, "floatno", (320.0, 180.0));
     place(&mut h, "interlocknc", (360.0, 180.0));
     place(&mut h, "valve", (20.0, 110.0));
     place(&mut h, "valve2", (80.0, 110.0));
-    let tc: DeviceId = id(&place(&mut h, "tc", (140.0, 110.0)), "component");
+    let tc: DeviceId = id(&place(&mut h, "tc", (140.0, 110.0)), "device");
     setprop(&mut h, tc, "rating", json!("K")).unwrap();
     place(&mut h, "heater", (180.0, 110.0));
     place(&mut h, "socket4", (220.0, 110.0));
@@ -842,7 +842,7 @@ fn fixture_all(seed: u64) -> H {
     place(&mut h, "m12p5", (370.0, 110.0));
     place(&mut h, "rj45", (20.0, 40.0));
     place(&mut h, "usba", (100.0, 40.0));
-    let a: DeviceId = id(&place(&mut h, "plcdi", (180.0, 40.0)), "component");
+    let a: DeviceId = id(&place(&mut h, "plcdi", (180.0, 40.0)), "device");
     join(&mut h, "di", (170.0, 0.0), a).unwrap();
     join(&mut h, "di", (190.0, 0.0), a).unwrap();
     place(&mut h, "plccpu", (250.0, 40.0));
@@ -908,8 +908,8 @@ fn n_default_prefixes_and_a_project_override() {
 #[test]
 fn o_hostile_input_never_panics() {
     let mut h = H::new(0x7034_0012);
-    let f1: DeviceId = id(&place(&mut h, "fusebank4", (100.0, 150.0)), "component");
-    let k1: DeviceId = id(&place(&mut h, "coil", (200.0, 150.0)), "component");
+    let f1: DeviceId = id(&place(&mut h, "fusebank4", (100.0, 150.0)), "device");
+    let k1: DeviceId = id(&place(&mut h, "coil", (200.0, 150.0)), "device");
     let f = f1.hex();
     let huge = format!("rating.{}", "9".repeat(10_000));
     for (cmd, params) in [
@@ -923,19 +923,19 @@ fn o_hostile_input_never_panics() {
         ("place", json!({"symbol": "co", "at": [10, 10], "device": "ffffffffffffffffffffffffffffffff"})),
         ("place", json!({"symbol": "co", "at": [1e300, 10]})),
         ("place", json!({"symbol": "fusebank12", "at": [10, 10], "rotation": "x"})),
-        ("setprop", json!({"component": f, "key": huge, "value": "2A"})),
-        ("setprop", json!({"component": f, "key": "rating.", "value": "2A"})),
-        ("setprop", json!({"component": f, "key": "rating.abc", "value": "2A"})),
-        ("setprop", json!({"component": f, "key": "rating.1e3", "value": "2A"})),
-        ("setprop", json!({"component": f, "key": "rating.18446744073709551616", "value": "2A"})),
-        ("setprop", json!({"component": f, "key": "rating.\u{1F642}", "value": "2A"})),
-        ("setprop", json!({"component": f, "key": "rating.\u{0}", "value": "2A"})),
-        ("setprop", json!({"component": f, "key": "rating.1", "value": "A".repeat(10_000)})),
-        ("setprop", json!({"component": f, "key": "rating.1", "value": "2A\u{1b}[31m"})),
-        ("setprop", json!({"component": f, "key": "rating.1", "value": 5})),
-        ("setprop", json!({"component": k1.hex(), "key": "rating", "value": "A".repeat(10_000)})),
-        ("setprop", json!({"component": k1.hex(), "key": "rating", "value": "\u{7f}"})),
-        ("setprop", json!({"component": k1.hex(), "key": huge, "value": "2A"})),
+        ("setprop", json!({"device": f, "key": huge, "value": "2A"})),
+        ("setprop", json!({"device": f, "key": "rating.", "value": "2A"})),
+        ("setprop", json!({"device": f, "key": "rating.abc", "value": "2A"})),
+        ("setprop", json!({"device": f, "key": "rating.1e3", "value": "2A"})),
+        ("setprop", json!({"device": f, "key": "rating.18446744073709551616", "value": "2A"})),
+        ("setprop", json!({"device": f, "key": "rating.\u{1F642}", "value": "2A"})),
+        ("setprop", json!({"device": f, "key": "rating.\u{0}", "value": "2A"})),
+        ("setprop", json!({"device": f, "key": "rating.1", "value": "A".repeat(10_000)})),
+        ("setprop", json!({"device": f, "key": "rating.1", "value": "2A\u{1b}[31m"})),
+        ("setprop", json!({"device": f, "key": "rating.1", "value": 5})),
+        ("setprop", json!({"device": k1.hex(), "key": "rating", "value": "A".repeat(10_000)})),
+        ("setprop", json!({"device": k1.hex(), "key": "rating", "value": "\u{7f}"})),
+        ("setprop", json!({"device": k1.hex(), "key": huge, "value": "2A"})),
     ] {
         let head = h.head();
         let r = h.run(cmd, params.clone());

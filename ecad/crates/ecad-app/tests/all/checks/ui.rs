@@ -6,11 +6,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ecad_app::checks::panel;
 use ecad_electrical::checks::Kind;
 use ecad_model::PageId;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use {ecad_app::checks::panel, ecad_app::pages::project_panel};
 
 use crate::canvas::mouse_acceptance::{Deltas, doc, harness_with, ok, screen, shot};
 use crate::common::pointer_to;
@@ -304,7 +304,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
 
     // Project settings popout, Wires (owner, 2026-11-09): colours code3, label height 2.5;
     // one transaction, labels follow, `u` takes both back.
-    crate::pages::project_panel::project_menu(&mut h, project_panel::PROJECT_SETTINGS);
+    crate::pages::project_panel::project_settings(&mut h);
     {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
         assert_eq!((d.colour_style, d.label_height.as_str()), (ecad_model::geometry::colour::ColourWords::Code2, "2.5"));
@@ -330,7 +330,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
 
     // Brief 032 §12 item 20: the label rule rows by element name; Every wire and 10 mm run one
     // `wiresettings` line.
-    crate::pages::project_panel::project_menu(&mut h, project_panel::PROJECT_SETTINGS);
+    crate::pages::project_panel::project_settings(&mut h);
     h.get_by_label("ecad.projectsettings.label_rule.each").scroll_to_me();
     h.run_steps(3);
     assert!(h.query_by_label("ecad.projectsettings.label_rule.net").is_some());
