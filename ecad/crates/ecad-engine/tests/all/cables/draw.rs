@@ -513,7 +513,7 @@ fn h_one_sided_fan_stops_at_the_reference_end() {
     let h_point = f.h.handle_of(f.page, point);
     let lines = f.h.p(|p| hover_lines(p, uid, h_point)).unwrap();
     // Combined trial with 010: a reference end hovers with 010's lens (one source of hover text).
-    assert_eq!(lines.first().map(String::as_str), Some("Cable reference  ?"), "{lines:?}");
+    assert_eq!(lines.first().map(|l| l.text.as_str()), Some("Cable reference  ?"), "{lines:?}");
     // ERASE the reference point: both ends fan again; `u` brings it back.
     f.h.run("erase", json!({"handles": [h_point.hex()]})).unwrap();
     assert!(!f.h.doc().representations().contains_key(&rep));
@@ -591,7 +591,7 @@ fn k_hover_and_trail_show_cores() {
         map.fan_handles().find(|h| map.core_of(*h) == Some(f.wires[2])).unwrap()
     });
     let lines = f.h.p(|p| hover_lines(p, uid, tail)).unwrap();
-    assert_eq!(lines.get(1).map(String::as_str), Some("Core: 3 (W3)"), "{lines:?}");
+    assert_eq!(lines.get(1).map(|l| l.text.as_str()), Some("Core: 3 (W3)"), "{lines:?}");
     let doc = f.h.doc();
     assert_eq!(ecad_engine::dev::objects::object_label(&doc, ecad_engine::dev::debug::ObjectId::Wire(f.wires[2])), "W3 · core 3");
     let snap = f.h.run("ecadinspect", json!({})).unwrap();

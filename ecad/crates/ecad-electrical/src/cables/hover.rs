@@ -4,16 +4,20 @@ use std::collections::BTreeSet;
 
 use ecad_model::{CableId, Document, PageId, Subject, WireId};
 
+use crate::hover::HoverLine;
 use crate::references::cables as refs;
 
 /// A cable slash: its tag, ID, designation, type and reference ends on `page`, and its members in
 /// stored order with their cores.
-pub fn cable_lines(doc: &Document, page: PageId, k: CableId) -> Vec<String> {
+pub fn cable_lines(doc: &Document, page: PageId, k: CableId) -> Vec<HoverLine> {
     let cable = doc.cables().get(&k);
-    let mut lines = vec![format!("Cable {}", cable.and_then(|x| x.tag_shown()).unwrap_or_else(|| "(no tag)".into())), format!("id {}", k.hex())];
+    let mut lines = vec![
+        HoverLine::from(format!("Cable {}", cable.and_then(|x| x.tag_shown()).unwrap_or_else(|| "(no tag)".into()))),
+        HoverLine::quiet(format!("id {}", k.hex())),
+    ];
     for (key, label) in [("designation", "Designation"), ("type", "Type")] {
         if let Some(v) = cable.and_then(|x| x.properties.get(key)) {
-            lines.push(format!("{label}: {}", super::words::shorten(v, 64)));
+            lines.push(format!("{label}: {}", super::words::shorten(v, 64)).into());
         }
     }
     let references: Vec<String> = doc
@@ -23,21 +27,21 @@ pub fn cable_lines(doc: &Document, page: PageId, k: CableId) -> Vec<String> {
         .map(|(id, _)| format!("\"{}\"", super::layout::reference_text(doc, *id)))
         .collect();
     if !references.is_empty() {
-        lines.push(format!("References here: {}", references.join(", ")));
+        lines.push(format!("References here: {}", references.join(", ")).into());
     }
     // The core count.
     if let Some(line) = crate::terminal_strips::hover::cable_hover(doc, k) {
-        lines.insert(1, line);
+        lines.insert(1, line.into());
     }
     let members = cable.map(|x| x.cores.as_slice()).unwrap_or_default();
     if members.is_empty() {
         lines.push("Wires: none".into());
     } else {
         // The stored member order, nothing more.
-        lines.push(format!("Wires: {}", members.len()));
+        lines.push(format!("Wires: {}", members.len()).into());
         lines.extend(members.iter().map(|m| match super::member_core(m) {
-            Some(c) => format!("  {}  core {c}", super::slash::position_name(doc, m.position)),
-            None => format!("  {}", super::slash::position_name(doc, m.position)),
+            Some(c) => format!("  {}  core {c}", super::slash::position_name(doc, m.position)).into(),
+            None => format!("  {}", super::slash::position_name(doc, m.position)).into(),
         }));
     }
     lines
@@ -45,7 +49,7 @@ pub fn cable_lines(doc: &Document, page: PageId, k: CableId) -> Vec<String> {
 
 /// A cable's hover with the pages it is drawn on and its references, after the view line, when
 /// it has a reference.
-pub fn with_drawings(doc: &Document, k: CableId, mut lines: Vec<String>) -> Vec<String> {
+pub fn with_drawings(doc: &Document, k: CableId, mut lines: Vec<HoverLine>) -> Vec<HoverLine> {
     let references: Vec<_> = refs::all(doc).into_iter().filter(|r| r.cable == k).collect();
     if references.is_empty() {
         return lines;
@@ -64,14 +68,14 @@ pub fn with_drawings(doc: &Document, k: CableId, mut lines: Vec<String>) -> Vec<
         [one] => format!("References: {} (orphan)", one.text),
         many => format!("References: {}", many.iter().map(|r| r.locator()).collect::<Vec<_>>().join(" <-> ")),
     };
-    lines.insert(at, shown);
-    lines.insert(at, format!("Drawn on: {}", words.join(", ")));
+    lines.insert(at, shown.into());
+    lines.insert(at, format!("Drawn on: {}", words.join(", ")).into());
     lines
 }
 
 /// A cable's hover with its view line (`View: fan`…) after the `id …` line.
-pub fn with_view(mut lines: Vec<String>, view: &str) -> Vec<String> {
-    lines.insert(lines.len().min(2), view.to_string());
+pub fn with_view(mut lines: Vec<HoverLine>, view: &str) -> Vec<HoverLine> {
+    lines.insert(lines.len().min(2), view.into());
     lines
 }
 

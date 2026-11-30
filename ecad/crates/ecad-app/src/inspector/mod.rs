@@ -779,7 +779,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
                 .entries()
                 .filter(|e| {
                     e.key == ecad_drawing_style::defaults::text::WIRE_LABEL_HEIGHT.key
-                        || e.group == "Wire labels"
+                        || ecad_electrical::defaults::wires::wire_label_keys().contains(&e.key)
                         || ecad_model::naming::keys::in_area(e.key, ecad_model::naming::keys::Area::Wire)
                 })
                 .collect();

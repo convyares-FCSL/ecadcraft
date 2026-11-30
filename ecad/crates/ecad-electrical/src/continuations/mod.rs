@@ -661,7 +661,7 @@ pub(crate) fn end_words(doc: &Document, e: &End) -> String {
 }
 
 /// Hover lines for arrow `rep` of continuation `c`.
-pub fn hover_lines(doc: &Document, c: AidId, rep: RepresentationId) -> Vec<String> {
+pub fn hover_lines(doc: &Document, c: AidId, rep: RepresentationId) -> Vec<crate::hover::HoverLine> {
     let mut lines = Vec::new();
     if let Some(cap) = caption_of(doc, c) {
         lines.push(format!("Caption: {cap}"));
@@ -677,7 +677,7 @@ pub fn hover_lines(doc: &Document, c: AidId, rep: RepresentationId) -> Vec<Strin
     if ends.len() > HOVER_ENDS {
         lines.push(format!("  +{} more", ends.len() - HOVER_ENDS));
     }
-    lines
+    lines.into_iter().map(crate::hover::HoverLine::from).collect()
 }
 
 #[cfg(test)]

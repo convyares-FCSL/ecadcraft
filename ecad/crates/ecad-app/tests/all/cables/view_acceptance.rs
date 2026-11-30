@@ -322,7 +322,7 @@ fn ac5_cable_view_by_label_and_reference_screenshots() {
     let trunk = screen(&h, 24.0, 5.0);
     pointer_to(&mut h, trunk);
     h.run_steps(5);
-    let lines = h.state().hover_lines().map(<[String]>::to_vec).unwrap_or_default();
+    let lines = h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>()).unwrap_or_default();
     assert!(lines.iter().any(|l| l == "View: fan"), "hover: {lines:?}");
     assert!(lines.iter().any(|l| l == "Cable -C01"), "hover: {lines:?}");
     // Nothing recorded, the banner's change count and unsaved state unchanged.

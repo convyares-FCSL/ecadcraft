@@ -33,7 +33,7 @@ pub(crate) fn on_layout_tab(row: &Row) -> bool {
 
 /// A row that is the visibility of one kind of text.
 pub(crate) fn is_text(row: &Row) -> bool {
-    matches!(row.kind, ecad_electrical::properties::RowKind::Text(_))
+    matches!(row.kind, ecad_electrical::properties::RowKind::Text(..))
 }
 
 /// The device's own checks: about it or one of its connection points.
@@ -91,7 +91,7 @@ fn kind_title(kind: SectionKind) -> &'static str {
 /// A text row's name (`Pin labels`, `Tag`…).
 pub(crate) fn text_label(row: &Row) -> String {
     match row.kind {
-        ecad_electrical::properties::RowKind::Text(k) => k.shown_name(),
+        ecad_electrical::properties::RowKind::Text(k, _) => k.shown_name(),
         ecad_electrical::properties::RowKind::Value => row.label.clone(),
     }
 }

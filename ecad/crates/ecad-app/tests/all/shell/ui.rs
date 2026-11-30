@@ -442,7 +442,7 @@ fn hover_tooltips_stay_off_hosted_views() {
         let at = crate::canvas::mouse_acceptance::screen(h, 65.0, 5.0);
         crate::common::pointer_to(h, at);
         h.run_steps(3);
-        h.state().hover_lines().map(<[String]>::to_vec)
+        h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>())
     };
     assert!(reference_end(&mut h).is_some(), "Draw: the reference end is described");
     keys(&mut h, Modifiers::COMMAND, Key::Num2);

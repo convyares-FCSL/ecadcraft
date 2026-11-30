@@ -26,6 +26,7 @@ pub(super) fn merge_props(
                 let c = Conflict {
                     id: format!("{}/prop.{k}", obj.hex()),
                     kind: ConflictKind::Value,
+                    drop_unconnects: false,
                     object: obj,
                     what: format!("{what} · {}", key_words(k)),
                     // A value naming a component shows its tag.
@@ -80,6 +81,7 @@ pub(super) fn field<T: PartialEq + Clone>(
             let c = Conflict {
                 id: format!("{}/{name}", obj.hex()),
                 kind: ConflictKind::Value,
+                drop_unconnects: false,
                 object: obj,
                 what,
                 target: show(t),
@@ -186,6 +188,7 @@ pub(super) fn object<T: PartialEq + Clone>(
             let c = Conflict {
                 id: format!("{}/removed", obj.hex()),
                 kind: ConflictKind::Removed,
+                drop_unconnects: false,
                 object: obj,
                 what: format!("{what} · removed on {}; changed on {}", ctx.t(), ctx.s()),
                 target: "removed".into(),
@@ -202,6 +205,7 @@ pub(super) fn object<T: PartialEq + Clone>(
             let c = Conflict {
                 id: format!("{}/removed", obj.hex()),
                 kind: ConflictKind::Removed,
+                drop_unconnects: false,
                 object: obj,
                 what: format!("{what} · changed on {}; removed on {}", ctx.t(), ctx.s()),
                 target: "changed".into(),
@@ -535,6 +539,7 @@ pub(super) fn revision_clash(ctx: &mut Ctx<'_, '_>, obj: Obj) -> Option<bool> {
     let c = Conflict {
         id: format!("{}/revision.issued", obj.hex()),
         kind: ConflictKind::Value,
+        drop_unconnects: false,
         object: obj,
         what: format!("Revision {names} · issued on both branches"),
         target: of(t),
@@ -627,6 +632,7 @@ pub(super) fn merge_standard(ctx: &mut Ctx<'_, '_>, m: &mut Document, obj: Obj) 
         let c = Conflict {
             id: format!("{}/standard", obj.hex()),
             kind: ConflictKind::Removed,
+            drop_unconnects: false,
             object: obj,
             what: format!("Standard \"{name}\" · removed on {on_removed}; changed on {on_changed}"),
             target: word(target_keeps).into(),
@@ -704,6 +710,7 @@ pub(super) fn merge_style_layer(
                     let c = Conflict {
                         id: format!("project/style.{}.{cat}.{id}", layer.word()),
                         kind: ConflictKind::Value,
+                        drop_unconnects: false,
                         object: Obj::Project,
                         what: format!("{what} · changed on both"),
                         target: show(y),
@@ -881,6 +888,7 @@ pub(super) fn merge_order<T: Copy + Ord>(ctx: &mut Ctx<'_, '_>, id: &str, what: 
         let c = Conflict {
             id: id.into(),
             kind: ConflictKind::Order,
+            drop_unconnects: false,
             object: Obj::Project,
             what: what.into(),
             target: format!("as on {}", ctx.t()),

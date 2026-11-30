@@ -800,7 +800,7 @@ impl Snapshot {
 }
 
 /// Hover lines for a reference end.
-pub fn hover_lines(doc: &Document, reference: RepresentationId) -> Option<Vec<String>> {
+pub fn hover_lines(doc: &Document, reference: RepresentationId) -> Option<Vec<crate::hover::HoverLine>> {
     let references = cable_references(doc);
     let r = references.iter().find(|r| r.reference == reference)?;
     let title = crate::cables::cable_title(doc, r.cable);
@@ -810,12 +810,15 @@ pub fn hover_lines(doc: &Document, reference: RepresentationId) -> Option<Vec<St
         }
         _ => format!("{}, cannot be located, {}", page_words(doc, x.page), crate::cables::slash::wires(x.wires_here)),
     };
-    let mut lines =
-        vec![format!("Cable reference  {}", r.text), format!("Cable {title}   id {}", reference.hex()), format!("This end: {}", place(r))];
+    let mut lines: Vec<crate::hover::HoverLine> = vec![
+        format!("Cable reference  {}", r.text).into(),
+        format!("Cable {title}   id {}", reference.hex()).into(),
+        format!("This end: {}", place(r)).into(),
+    ];
     match r.partner().and_then(|p| references.iter().find(|x| x.reference == p)) {
-        None => lines.push("Other end: none (orphan): continue the cable on another page with Continue Cable".to_string()),
+        None => lines.push("Other end: none (orphan): continue the cable on another page with Continue Cable".into()),
         Some(o) => {
-            lines.push(format!("Other end: {}", place(o)));
+            lines.push(format!("Other end: {}", place(o)).into());
             // Built once per hover; the lines stop one past the hover's cap, so the caller still
             // says `… and N more`.
             let shown: BTreeSet<ecad_model::ConnectionPointId> =
@@ -826,8 +829,12 @@ pub fn hover_lines(doc: &Document, reference: RepresentationId) -> Option<Vec<St
                     break;
                 }
                 let connection_point = m.wire().and_then(|w| doc.wires().get(&w)).and_then(|c| connection_point_on(doc, &shown, c));
+                let open = connection_point.is_none();
                 let to = connection_point.unwrap_or_else(|| "(not connected)".into());
-                lines.push(format!("  {} -> {to}", crate::cables::slash::position_name(doc, m.position)));
+                lines.push(crate::hover::HoverLine {
+                    text: format!("  {} -> {to}", crate::cables::slash::position_name(doc, m.position)),
+                    quiet: open,
+                });
             }
         }
     }

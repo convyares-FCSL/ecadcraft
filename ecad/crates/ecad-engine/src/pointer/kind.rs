@@ -309,6 +309,7 @@ fn reference(doc: &Document, map: &crate::project::HandleMap, page: PageId, mut 
             t.handles = rep.items.iter().filter_map(|i| map.item(*i)).collect();
         }
     }
-    t.name = ecad_electrical::references::cables::hover_lines(doc, r).and_then(|l| l.into_iter().next()).unwrap_or_else(|| "reference".into());
+    t.name =
+        ecad_electrical::references::cables::hover_lines(doc, r).and_then(|l| l.into_iter().next()).map_or_else(|| "reference".into(), |l| l.text);
     t
 }

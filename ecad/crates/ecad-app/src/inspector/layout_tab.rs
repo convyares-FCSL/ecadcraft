@@ -135,7 +135,11 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         }
         // The device-wide shown setting of each text, for all its symbols.
         if let Some(s) = section {
-            let device_texts: Vec<_> = s.rows.iter().filter(|r| r.label.starts_with("Texts:")).collect();
+            let device_texts: Vec<_> = s
+                .rows
+                .iter()
+                .filter(|r| matches!(r.kind, ecad_electrical::properties::RowKind::Text(_, ecad_electrical::properties::TextLevel::Device)))
+                .collect();
             if !device_texts.is_empty() {
                 ui.add_space(space::S);
                 let set = device_texts.iter().filter(|r| !r.inherited).count();

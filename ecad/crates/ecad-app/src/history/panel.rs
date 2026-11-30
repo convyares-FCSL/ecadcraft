@@ -290,7 +290,7 @@ impl HistoryPanel {
                 || (seen.3 < key.3
                     && (seen.3 + 1..=key.3).any(|s| {
                         p.ledger.transaction(s).is_some_and(|t| {
-                            t.ops.iter().any(|o| matches!(o, Op::NameVersion { .. } | Op::UnnameVersion { .. })) || changes_merges(t)
+                            t.ops.iter().any(|o| matches!(o, Op::NameVersion { .. } | Op::UnnameVersion { .. })) || changes_merges(&p.ledger, t)
                         })
                     }));
             if versions_moved {
@@ -1246,13 +1246,19 @@ impl HistoryPanel {
     }
 }
 
-/// Whether `t` adds or removes a merge row: a merge, or the undo or redo of one (their
-/// labels are the merge's own).
-fn changes_merges(t: &ecad_model::Transaction) -> bool {
-    match t.kind {
-        ecad_model::TxKind::Merge { .. } => true,
-        ecad_model::TxKind::Undo { .. } | ecad_model::TxKind::Redo { .. } => t.label.starts_with("Merge \"") || t.label.starts_with("Update from "),
-        ecad_model::TxKind::Edit => false,
+/// Whether `t` adds or removes a merge row: a merge, or the undo or redo of one, followed back
+/// through the transactions it inverts.
+fn changes_merges(ledger: &ecad_model::Ledger, t: &ecad_model::Transaction) -> bool {
+    let mut t = t;
+    loop {
+        match t.kind {
+            ecad_model::TxKind::Merge { .. } => return true,
+            ecad_model::TxKind::Edit => return false,
+            ecad_model::TxKind::Undo { of } | ecad_model::TxKind::Redo { of } => {
+                let Some(inverted) = (1..t.seq).rev().filter_map(|s| ledger.transaction(s)).find(|x| x.id == of) else { return false };
+                t = inverted;
+            }
+        }
     }
 }
 

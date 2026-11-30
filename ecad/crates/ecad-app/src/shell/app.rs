@@ -265,7 +265,7 @@ pub struct Hover {
     /// The ECAD object under the pointer and since when (egui time, seconds).
     pub(crate) under: Option<(Hovered, f64)>,
     /// The hover description shown now.
-    pub(crate) lines: Option<Vec<String>>,
+    pub(crate) lines: Option<Vec<ecad_engine::pointer::hover::HoverLine>>,
     /// How long the pointer rests on an object before its description shows, in seconds.
     pub delay: f64,
 }

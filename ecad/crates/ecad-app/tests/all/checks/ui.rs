@@ -152,7 +152,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     let at = screen(&h, 57.5, 52.5);
     pointer_to(&mut h, at);
     h.run_steps(3);
-    let lines = h.state().hover_lines().map(<[String]>::to_vec).unwrap_or_default();
+    let lines = h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>()).unwrap_or_default();
     assert!(lines.iter().any(|l| l.starts_with("Net 0V-01")), "{lines:?}");
     assert!(lines.iter().any(|l| l == "Wire number 0V-01"), "{lines:?}");
     // Quick start 5I step 2, word for word.

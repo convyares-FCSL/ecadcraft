@@ -75,12 +75,12 @@ pub(crate) fn net_line(doc: &Document, net: &ecad_model::NetData) -> String {
 
 /// The lines added to a wire's hover lens: number (fixed or not), potential, label
 /// values (stored, or the potential's default), and the net.
-pub fn hover_lines(doc: &Document, w: WireId) -> Vec<String> {
+pub fn hover_lines(doc: &Document, w: WireId) -> Vec<crate::hover::HoverLine> {
     let mut lines = Vec::new();
     let conn = doc.connectivity();
-    let Some(net) = conn.net_of_conductor(w).and_then(|id| conn.net(id)) else { return lines };
+    let Some(net) = conn.net_of_conductor(w).and_then(|id| conn.net(id)) else { return Vec::new() };
     if !doc.wires().contains_key(&w) {
-        return lines;
+        return Vec::new();
     }
     let number = ecad_model::connectivity::wiring::net_number(doc, net).unwrap_or_else(|| "? (no number yet)".into());
     let fixed = if ecad_model::connectivity::wiring::net_fixed(net) { " (fixed)" } else { "" };
@@ -114,5 +114,5 @@ pub fn hover_lines(doc: &Document, w: WireId) -> Vec<String> {
         lines.push(values.join(" \u{b7} "));
     }
     lines.push(net_line(doc, net));
-    lines
+    lines.into_iter().map(crate::hover::HoverLine::from).collect()
 }

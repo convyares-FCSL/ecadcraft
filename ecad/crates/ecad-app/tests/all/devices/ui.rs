@@ -124,7 +124,7 @@ fn search_place_hover_and_duplicate_by_the_ui() {
     let lead = screen(&h, 0.0, 7.0);
     pointer_to(&mut h, lead);
     h.run_steps(3);
-    let lines = h.state().hover_lines().map(<[String]>::to_vec).unwrap_or_default();
+    let lines = h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>()).unwrap_or_default();
     assert_eq!(lines.first().map(String::as_str), Some("Device -K01   Contactor / relay coil"), "{lines:?}");
     assert!(lines.iter().any(|l| l.starts_with("This symbol: NO contact 13/14")), "{lines:?}");
     save(&h, &deltas, "018-hover.png");

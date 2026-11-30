@@ -241,11 +241,7 @@ impl MergeDialog {
                             ChoiceWord::Branch => (i18n::format("Keep {branch_word}", &[("branch_word", branch_word.to_string())]), "branch"),
                             ChoiceWord::Bringback => (i18n::t("Bring it back").to_string(), "bringback"),
                             ChoiceWord::Loose => (
-                                if c.kind != ConflictKind::Needed || c.main == "leave unconnected" {
-                                    i18n::t("Leave unconnected").to_string()
-                                } else {
-                                    i18n::t("Leave it out").to_string()
-                                },
+                                if c.drop_unconnects { i18n::t("Leave unconnected").to_string() } else { i18n::t("Leave it out").to_string() },
                                 "loose",
                             ),
                             ChoiceWord::RenumberMain => (cap(&c.main), "renumber"),
@@ -313,7 +309,7 @@ const EDIT_WIDTH: f32 = size::LABEL_COLUMN + size::CONTROL;
 
 /// Make them one's label: a cable or a device.
 fn one_label(c: &MergeConflict) -> &'static str {
-    if c.text.contains(" cable ") { i18n::t("Make them one cable") } else { i18n::t("Make them one device") }
+    if c.cable { i18n::t("Make them one cable") } else { i18n::t("Make them one device") }
 }
 
 fn cap(s: &str) -> String {
