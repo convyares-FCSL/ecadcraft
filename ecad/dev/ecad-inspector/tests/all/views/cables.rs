@@ -75,7 +75,7 @@ fn a_protected_by_is_shown_readable_and_on_the_cable_row() {
 
 /// Lane 072 D e4/e5: a cable's `cable_type` (a style reference) is in the Readable view of the
 /// `ModifyCable` that sets it, the Raw view is the stored bytes, and the cable row shows it (a
-/// wire's `wire_type`: `lane_072d`'s ModifyWire test).
+/// wire's `wire_type`: `views::wires`' ModifyWire test).
 #[test]
 fn a_cable_type_is_shown_raw_and_readable_and_on_the_cable_row() {
     let dir = TempDir::new("072d-types");

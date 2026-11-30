@@ -1,7 +1,7 @@
 //! Continuation bench rows, timed on a project of its own: pages with continuation
 //! arrows of 20 per name (a fifth captioned), and one name with many arrows. The shared generator
 //! is not changed. Debug runs (the fast tests) use smaller counts and check only that the work is
-//! scoped; `cargo test --release -p ecad-bench --test all continuation_bench -- --nocapture` prints the rows.
+//! scoped; `cargo test --release -p ecad-bench --test all timings::continuations -- --nocapture` prints the rows.
 //!
 //! The per-commit rows time the continuation work a commit does (`ecad_electrical::continuations::names_named`,
 //! `shown` before and after, and refreshing the name group), not a whole commit: this crate's
@@ -113,7 +113,7 @@ fn applied(doc: &Document, ops: &[Op]) -> Document {
 }
 
 #[test]
-fn bench_049_continuation_rows() {
+fn continuation_work_per_commit_is_scoped() {
     let (n_pages, n_names, big) = counts();
     let mut doc = pages(n_pages);
     let order = doc.page_order().to_vec();
