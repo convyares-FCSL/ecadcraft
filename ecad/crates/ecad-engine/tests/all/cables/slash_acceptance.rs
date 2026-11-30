@@ -31,7 +31,7 @@ struct F {
 fn wire(h: &mut H, pts: &[(f64, f64)]) -> WireId {
     // Brief 032: these fixtures stack wires on one another on purpose; they stay separate wires
     // (design 072: lines are not joined; each wire runs point to point).
-    id(&h.wire_pp(pts).unwrap(), "conductor")
+    id(&h.wire_pp(pts).unwrap(), "wire")
 }
 
 fn fixture(seed: u64) -> F {
@@ -137,7 +137,7 @@ fn ac1_one_transaction_with_members_in_crossing_order_and_conductors_unchanged()
         // Brief 026: an automatic tag when none is given.
         assert!(d.cables()[&k].tag().is_some_and(|t| t.starts_with("-W")), "an automatic tag");
         let want_hex: Vec<String> = want.iter().map(|c| c.hex()).collect();
-        assert_eq!(hexes(&r, "conductors"), want_hex);
+        assert_eq!(hexes(&r, "wires"), want_hex);
         // AC4: the plain line is reported, not taken.
         assert_eq!(hexes(&r, "ignored"), vec![f.plain.hex()]);
         assert!(hexes(&r, "touched").is_empty());
@@ -228,7 +228,7 @@ fn ac4_the_echo_reports_ignored_lines() {
 fn ac4_wire_names_use_tags_and_are_capped_at_five() {
     let mut h = H::new(SEED);
     let ws: Vec<WireId> = (0..7).map(|i| wire(&mut h, &[(0.0, i as f64), (10.0, i as f64)])).collect();
-    h.run("wirenumber", json!({"conductor": ws[0].hex(), "value": "W1"})).unwrap();
+    h.run("wirenumber", json!({"wire": ws[0].hex(), "value": "W1"})).unwrap();
     h.s.start("cableslash").unwrap();
     click(&mut h, 5.0, -1.0);
     click(&mut h, 5.0, 7.0);
@@ -420,7 +420,7 @@ fn ac5_refusals_leave_the_head_unchanged_with_a_clear_message() {
     assert_eq!(f.h.head(), head);
     assert!(f.h.doc().cables().values().all(|c| !c.cores.iter().any(|m| m.wire() == Some(free))));
     // With tags, the names are the tags (design §5.4).
-    f.h.run("wirenumber", json!({"conductor": w5, "value": "W5"})).unwrap();
+    f.h.run("wirenumber", json!({"wire": w5, "value": "W5"})).unwrap();
     f.h.run("setprop", json!({"cable": k.hex(), "key": "tag", "value": "C1"})).unwrap();
     let e = slash(&mut f.h, (40.0, 3.0), (40.0, 7.0)).unwrap_err();
     assert!(e.contains("Wire W5 is already in cable -C01; a wire can be in only one cable. Nothing was created."), "{e}");
@@ -460,7 +460,7 @@ fn ac5_cableadd_refuses_a_wire_already_in_a_cable() {
     slash(&mut f.h, (28.0, -3.0), (32.0, 18.0)).unwrap();
     let head = f.h.head();
     let before = f.h.doc();
-    let e = f.h.run("cableadd", json!({"conductors": [f.w5.hex()], "tag": "X"})).unwrap_err();
+    let e = f.h.run("cableadd", json!({"wires": [f.w5.hex()], "tag": "X"})).unwrap_err();
     assert!(e.contains("already in cable") && e.contains("only one cable"), "{e}");
     assert_eq!(f.h.head(), head);
     assert_eq!(f.h.doc(), before);
@@ -600,7 +600,7 @@ fn scope4_moving_wires_or_the_slash_keeps_membership_and_an_emptied_cable_stays(
     f.h.run("move", json!({"handles": [slash_h.hex()], "delta": [500, 0]})).unwrap();
     assert_eq!(members(&f.h.doc(), k), vec![f.w0, f.w5, f.w10]);
     for w in [f.w0, f.w5, f.w10] {
-        f.h.run("ecaddelete", json!({"conductor": w.hex()})).unwrap();
+        f.h.run("ecaddelete", json!({"wire": w.hex()})).unwrap();
     }
     let d = f.h.doc();
     assert!(d.cables().contains_key(&k), "an emptied cable stays");
@@ -751,7 +751,7 @@ fn crossing_rules_table() {
         match (slash(&mut f.h, from, to), want) {
             (Ok(r), Ok(names)) => {
                 let want: Vec<String> = names.iter().map(|n| name(n).hex()).collect();
-                assert_eq!(hexes(&r, "conductors"), want, "{case}");
+                assert_eq!(hexes(&r, "wires"), want, "{case}");
                 let t: Vec<String> = touched.iter().map(|n| name(n).hex()).collect();
                 assert_eq!(hexes(&r, "touched"), t, "{case}: touched");
             }
@@ -781,7 +781,7 @@ fn crossing_ignores_other_pages() {
     assert!(e.contains("crosses no wires"), "{e}");
     let w = wire(&mut f.h, &[(0.0, 5.0), (60.0, 5.0)]);
     let r = slash(&mut f.h, (28.0, -3.0), (32.0, 18.0)).unwrap();
-    assert_eq!(hexes(&r, "conductors"), vec![w.hex()]);
+    assert_eq!(hexes(&r, "wires"), vec![w.hex()]);
     let d = f.h.doc();
     assert_eq!(d.items()[&id::<ItemId>(&r, "item")].page, p2, "slash on the active page");
 }
@@ -796,7 +796,7 @@ fn equal_distances_are_ordered_by_id() {
     let r = slash(&mut h, (10.0, 5.0), (10.0, 15.0)).unwrap();
     let mut want = vec![a.hex(), b.hex()];
     want.sort();
-    assert_eq!(hexes(&r, "conductors"), want);
+    assert_eq!(hexes(&r, "wires"), want);
 }
 
 // ------------------------------------------------------------------ AC8 hostile input
@@ -881,7 +881,7 @@ fn ac8_hostile_typed_points_and_huge_valid_coordinates() {
     // Huge but valid: across the whole range.
     let r = slash(&mut f.h, (-1e12, -1e12), (1e12, 1e12));
     if let Ok(v) = &r {
-        let got = hexes(v, "conductors");
+        let got = hexes(v, "wires");
         assert!(got.len() <= 3, "{v}");
     }
     f.h.check();
@@ -891,7 +891,7 @@ fn ac8_hostile_typed_points_and_huge_valid_coordinates() {
     let _ = wire(&mut h, &[(-1e12, -1e12), (1e12, 1e12)]);
     let r = slash(&mut h, (1e12 - 50.0, 1e12 - 2.0), (1e12 - 50.0, 1e12 - 0.5));
     if let Ok(v) = r {
-        assert!(hexes(&v, "conductors").contains(&a.hex()), "{v}");
+        assert!(hexes(&v, "wires").contains(&a.hex()), "{v}");
     }
     h.check();
     // Tag stored.
@@ -939,7 +939,7 @@ fn ac8_max_cable_members_is_the_cap() {
     // Exactly 10 000 (y = 0 ..= 9 999): accepted.
     let head = h.head();
     let r = h.run("cableslash", json!({"from": [0.5, -0.5], "to": [0.5, max as f64 - 0.5]})).unwrap();
-    assert_eq!(r["conductors"].as_array().unwrap().len(), max);
+    assert_eq!(r["wires"].as_array().unwrap().len(), max);
     assert_eq!(h.head(), head + 1);
     h.run("u", Value::Null).unwrap();
     // 10 001: refused, head unchanged.
@@ -995,7 +995,7 @@ fn scope5_debugger_trail_slash_cable_conductors() {
 
 /// The members a JSON slash gives, or the error.
 fn slash_members(h: &mut H, from: (f64, f64), to: (f64, f64)) -> Result<Vec<String>, String> {
-    slash(h, from, to).map(|r| hexes(&r, "conductors"))
+    slash(h, from, to).map(|r| hexes(&r, "wires"))
 }
 
 fn sorted(mut v: Vec<String>) -> Vec<String> {
@@ -1132,7 +1132,7 @@ fn r2_preview_text_is_red_when_refused() {
 fn r2_cableadd_refuses_a_wire_listed_twice() {
     let mut f = fixture(SEED);
     let (w0, w5) = (f.w0.hex(), f.w5.hex());
-    for params in [json!({"conductors": [w0, w0]}), json!({"conductors": [w0, w5, w0], "tag": "X"}), json!({"conductors": [w5, w5.to_uppercase()]})] {
+    for params in [json!({"wires": [w0, w0]}), json!({"wires": [w0, w5, w0], "tag": "X"}), json!({"wires": [w5, w5.to_uppercase()]})] {
         let (head, before) = (f.h.head(), f.h.doc());
         let r = f.h.run("cableadd", params.clone());
         assert_eq!(f.h.head(), head, "{params}");
@@ -1140,14 +1140,14 @@ fn r2_cableadd_refuses_a_wire_listed_twice() {
         let e = r.expect_err(&params.to_string());
         assert!(e.contains("twice") && e.contains("nothing was changed"), "{params}: {e}");
     }
-    let r = f.h.run("cableadd", json!({"conductors": [w0], "tag": "K"})).unwrap();
+    let r = f.h.run("cableadd", json!({"wires": [w0], "tag": "K"})).unwrap();
     let k = r["cable"].as_str().unwrap().to_string();
     let (head, before) = (f.h.head(), f.h.doc());
-    let e = f.h.run("cableadd", json!({"cable": k, "conductors": [w5, w5]})).unwrap_err();
-    assert!(e.contains(&format!("`conductors` lists wire {w5} twice; nothing was changed")), "{e}");
+    let e = f.h.run("cableadd", json!({"cable": k, "wires": [w5, w5]})).unwrap_err();
+    assert!(e.contains(&format!("`wires` lists wire {w5} twice; nothing was changed")), "{e}");
     assert_eq!((f.h.head(), f.h.doc()), (head, before));
     // Adding a member again (already in this cable) is refused too.
-    assert!(f.h.run("cableadd", json!({"cable": k, "conductors": [w0]})).is_err());
+    assert!(f.h.run("cableadd", json!({"cable": k, "wires": [w0]})).is_err());
     assert_eq!(f.h.head(), head);
 }
 
@@ -1169,20 +1169,20 @@ fn r2_cableadd_cap_holds_for_the_whole_cable() {
         r.unwrap_err()
     };
     // New cable: exactly max, then max + 1.
-    let r = h.run("cableadd", json!({"conductors": hx(0..max)})).unwrap();
+    let r = h.run("cableadd", json!({"wires": hx(0..max)})).unwrap();
     let k: CableId = id(&r, "cable");
     assert_eq!(h.doc().cables()[&k].cores.len(), max);
     h.run("u", Value::Null).unwrap();
-    let e = refused(&mut h, json!({"conductors": hx(0..max + 1)}), "new cable of max + 1");
+    let e = refused(&mut h, json!({"wires": hx(0..max + 1)}), "new cable of max + 1");
     assert!(!e.to_lowercase().contains("panic"), "{e}");
     // Existing cable of max - 1.
-    let r = h.run("cableadd", json!({"conductors": hx(0..max - 1)})).unwrap();
+    let r = h.run("cableadd", json!({"wires": hx(0..max - 1)})).unwrap();
     let kid: CableId = id(&r, "cable");
     let k = kid.hex();
-    let e = refused(&mut h, json!({"cable": k, "conductors": hx(max - 1..max + 1)}), "max - 1 + 2");
+    let e = refused(&mut h, json!({"cable": k, "wires": hx(max - 1..max + 1)}), "max - 1 + 2");
     assert_eq!(e, format!("a cable holds at most {max} wires; nothing was changed"));
-    h.run("cableadd", json!({"cable": k, "conductors": hx(max - 1..max)})).unwrap();
+    h.run("cableadd", json!({"cable": k, "wires": hx(max - 1..max)})).unwrap();
     assert_eq!(h.doc().cables()[&kid].cores.len(), max, "exactly max via an existing cable");
-    let e = refused(&mut h, json!({"cable": k, "conductors": hx(max..max + 1)}), "full + 1");
+    let e = refused(&mut h, json!({"cable": k, "wires": hx(max..max + 1)}), "full + 1");
     assert_eq!(e, format!("a cable holds at most {max} wires; nothing was changed"));
 }

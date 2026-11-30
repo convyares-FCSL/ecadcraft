@@ -1,6 +1,7 @@
 //! The `App` struct: the app's state around CADCraft's [`CadApp`], its start-up, per-frame logic and window
 //! title, with the small types that belong to it (status, branch info, name box, file dialog, held close).
 
+use crate::AppError;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -353,7 +354,7 @@ impl App {
     ///
     /// # Errors
     /// The project could not be created.
-    pub fn new(snapshots: Option<PathBuf>) -> Result<Self, String> {
+    pub fn new(snapshots: Option<PathBuf>) -> Result<Self, AppError> {
         // Headless: the kept views' first builds run on the calling thread, as the tests that read
         // them at once need (the desktop builds them on the background pool: `App::start`).
         let mut t = Self::start::<dyn StartMarks>(snapshots, None, None)?;
@@ -366,7 +367,7 @@ impl App {
     ///
     /// # Errors
     /// Neither the file nor a new project could be opened.
-    pub fn with_file(snapshots: Option<PathBuf>, path: &str) -> Result<Self, String> {
+    pub fn with_file(snapshots: Option<PathBuf>, path: &str) -> Result<Self, AppError> {
         let mut t = Self::start::<dyn StartMarks>(snapshots, Some(path), None)?;
         t.warm.set_inline(true);
         Ok(t)
@@ -378,7 +379,7 @@ impl App {
     ///
     /// # Errors
     /// Neither the file (if any) nor a new project could be opened.
-    pub fn start<M: StartMarks + ?Sized>(snapshots: Option<PathBuf>, project: Option<&str>, mut timing: Option<&mut M>) -> Result<Self, String> {
+    pub fn start<M: StartMarks + ?Sized>(snapshots: Option<PathBuf>, project: Option<&str>, mut timing: Option<&mut M>) -> Result<Self, AppError> {
         let mut t = Self::empty(snapshots);
         if let Some(timing) = timing.as_deref_mut() {
             timing.shell_built();

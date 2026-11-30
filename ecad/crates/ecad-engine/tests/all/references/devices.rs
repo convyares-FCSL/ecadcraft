@@ -42,7 +42,7 @@ fn fixture() -> X {
     let p100 = h.first_page();
     h.run("pageprops", json!({"page": p100.hex(), "number": "100", "title": "Supply"})).unwrap();
     let coil = h.run("place", json!({"symbol": "coil", "at": [75, 180]})).unwrap();
-    let k1: DeviceId = id(&coil, "component");
+    let k1: DeviceId = id(&coil, "device");
     // A2 straight down to the 0V rail.
     h.run("wire", json!({"points": pts(&[(75.0, 170.0), (75.0, 150.0)])})).unwrap();
     h.run("wire", json!({"points": pts(&[(40.0, 150.0), (200.0, 150.0)])})).unwrap();
@@ -51,7 +51,7 @@ fn fixture() -> X {
     let no = h.run("place", json!({"symbol": "no", "at": [100, 150], "device": k1.hex()})).unwrap();
     let nc = h.run("place", json!({"symbol": "nc", "at": [100, 100], "device": k1.hex()})).unwrap();
     let mcb = h.run("place", json!({"symbol": "mcb1", "at": [250, 150]})).unwrap();
-    let q1: DeviceId = id(&mcb, "component");
+    let q1: DeviceId = id(&mcb, "device");
     let q_nc = h.run("place", json!({"symbol": "nc", "at": [300, 150], "device": q1.hex()})).unwrap();
     X { p100, p105, k1, coil: rep(&coil), power: rep(&power), no: rep(&no), nc: rep(&nc), q1, mcb: rep(&mcb), q_nc: rep(&q_nc), h }
 }
@@ -74,7 +74,7 @@ fn contact_text(h: &mut H, page: PageId, r: RepresentationId) -> Option<String> 
 }
 
 fn rows(h: &mut H, c: DeviceId) -> Vec<(String, String, String, String)> {
-    let v = h.run("contacts", json!({"component": c.hex()})).unwrap();
+    let v = h.run("contacts", json!({"device": c.hex()})).unwrap();
     v["rows"]
         .as_array()
         .unwrap()
@@ -114,7 +114,7 @@ fn a_contacts_show_the_coil_and_the_coil_shows_its_contacts() {
             .unwrap()
     });
     assert!((top.x - 75.0).abs() < 1e-9 && (top.y - 146.0).abs() < 1e-9, "{top:?}");
-    let v = x.h.run("references", json!({"component": x.k1.hex()})).unwrap();
+    let v = x.h.run("references", json!({"device": x.k1.hex()})).unwrap();
     let references = v["references"].as_array().unwrap();
     assert_eq!(references.len(), 10, "five poles to the coil and back: {v}");
     assert!(references.iter().any(|r| r["kind"] == "contact" && r["text"] == "100/C2"));
@@ -157,9 +157,9 @@ fn b_renumbering_a_page_changes_the_rows_that_name_it() {
 #[test]
 fn c_the_offer_spares_join_labels_and_too_many() {
     let mut x = fixture();
-    x.h.run("setprop", json!({"component": x.k1.hex(), "key": "contacts", "value": "3P+1NO+1NC"})).unwrap();
+    x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3P+1NO+1NC"})).unwrap();
     assert_eq!(rows(&mut x.h, x.k1).len(), 5, "no rows for poles already drawn");
-    x.h.run("setprop", json!({"component": x.k1.hex(), "key": "contacts", "value": "3P+2NO+1NC"})).unwrap();
+    x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3P+2NO+1NC"})).unwrap();
     let r = rows(&mut x.h, x.k1);
     assert!(r.contains(&("23/24".into(), "NO".into(), "spare".into(), "—".into())), "{r:?}");
     assert_eq!(r.len(), 6);
@@ -181,7 +181,7 @@ fn c_the_offer_spares_join_labels_and_too_many() {
     let list = checks["checks"].as_array().unwrap();
     assert_eq!(list.len(), 1, "{checks}");
     assert_eq!(list[0]["severity"], "warning");
-    assert_eq!(list[0]["object"]["component"], json!(x.k1.hex()));
+    assert_eq!(list[0]["object"]["device"], json!(x.k1.hex()));
     assert!(list[0]["which"].as_str().unwrap().contains("3 auxiliary NO drawn, part offers 2 (3P+2NO+1NC)"), "{}", list[0]);
     assert!(list[0]["at"].is_array(), "go-to rings the over pole");
     // The kept list (the Checks tab) agrees.
@@ -192,7 +192,7 @@ fn c_the_offer_spares_join_labels_and_too_many() {
     assert_eq!(kept, 0, "the kept list follows the undo");
     // An unreadable offer is refused; nothing changes.
     let head = x.h.head();
-    let e = x.h.run("setprop", json!({"component": x.k1.hex(), "key": "contacts", "value": "3X"})).unwrap_err();
+    let e = x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3X"})).unwrap_err();
     assert_eq!(e, "\"3X\" is not a contact list. Write it like 3P+1NO+1NC, or 13/14 NO, 21/22 NC.");
     assert_eq!(x.h.head(), head);
     index_matches(&mut x.h);
@@ -205,7 +205,7 @@ fn d_moving_hiding_and_following_the_table() {
     let mut x = fixture();
     x.h.activate(x.p100);
     let head = x.h.head();
-    let v = x.h.run("mirrormove", json!({"component": x.k1.hex(), "at": [60, 120]})).unwrap();
+    let v = x.h.run("mirrormove", json!({"device": x.k1.hex(), "at": [60, 120]})).unwrap();
     assert_eq!(v["mirror"], json!("at -15,-60"), "{v}");
     assert_eq!(x.h.head(), head + 1);
     assert!(matches!(x.h.p(|p| p.ledger.log().last().unwrap().ops.clone()).as_slice(), [Op::ModifyDevice { id, .. }] if *id == x.k1));
@@ -229,17 +229,17 @@ fn d_moving_hiding_and_following_the_table() {
     assert_eq!(top(&mut x.h), Some(ecad_model::Pt::new(70.0, 120.0)), "the table follows the coil");
     index_matches(&mut x.h);
     // Off hides the table; the contact texts remain.
-    x.h.run("setprop", json!({"component": x.k1.hex(), "key": "mirror", "value": "Off"})).unwrap();
+    x.h.run("setprop", json!({"device": x.k1.hex(), "key": "mirror", "value": "Off"})).unwrap();
     assert_eq!(top(&mut x.h), None);
     assert!(contact_text(&mut x.h, x.p105, x.no).is_some());
     // Project default: cleared.
-    x.h.run("setprop", json!({"component": x.k1.hex(), "key": "mirror", "value": "Project default (auto)"})).unwrap();
+    x.h.run("setprop", json!({"device": x.k1.hex(), "key": "mirror", "value": "Project default (auto)"})).unwrap();
     assert!(!ecad_electrical::references::devices::parse::placement_of(&x.h.doc(), x.k1).1);
     assert!(top(&mut x.h).is_some());
     // A bad value is refused with a way forward.
-    let e = x.h.run("setprop", json!({"component": x.k1.hex(), "key": "mirror", "value": "at NaN,1"})).unwrap_err();
+    let e = x.h.run("setprop", json!({"device": x.k1.hex(), "key": "mirror", "value": "at NaN,1"})).unwrap_err();
     assert!(e.contains("is not a table placement"), "{e}");
-    let e = x.h.run("mirrormove", json!({"component": x.q1.hex()})).unwrap_err();
+    let e = x.h.run("mirrormove", json!({"device": x.q1.hex()})).unwrap_err();
     assert!(e.contains("`at`"), "{e}");
 }
 
@@ -310,7 +310,7 @@ fn g_hover_properties_and_go_to() {
         s.buttons
     );
     assert!(view.deps.contains(&ObjectRef::Page(x.p105)), "renumbering 105 refreshes the rows");
-    let e = x.h.run("references", json!({"component": "00000000000000000000000000000001"})).unwrap_err();
+    let e = x.h.run("references", json!({"device": "00000000000000000000000000000001"})).unwrap_err();
     assert_eq!(e, "No such device.");
 }
 
@@ -335,8 +335,8 @@ fn drawn_references_cannot_be_edited_alone() {
 #[test]
 fn j_save_and_reopen_keep_contacts_and_mirror() {
     let mut x = fixture();
-    x.h.run("setprop", json!({"component": x.k1.hex(), "key": "contacts", "value": "3P+1NO+1NC"})).unwrap();
-    x.h.run("setprop", json!({"component": x.k1.hex(), "key": "mirror", "value": "right"})).unwrap();
+    x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3P+1NO+1NC"})).unwrap();
+    x.h.run("setprop", json!({"device": x.k1.hex(), "key": "mirror", "value": "right"})).unwrap();
     let v = x.h.run("projectprops", json!({})).unwrap();
     assert_eq!(v["contact_mirror"], "auto");
     x.h.run("projectprops", json!({"contact_mirror": "off"})).unwrap();
@@ -373,7 +373,7 @@ fn k_hostile_values() {
     let mut x = fixture();
     for v in ["1NO+".repeat(2_500), "33NO".into(), "at NaN,1".into()] {
         let key = if v.starts_with("at") { "mirror" } else { "contacts" };
-        assert!(x.h.run("setprop", json!({"component": x.k1.hex(), "key": key, "value": v})).is_err(), "{key} {v:.20}");
+        assert!(x.h.run("setprop", json!({"device": x.k1.hex(), "key": key, "value": v})).is_err(), "{key} {v:.20}");
     }
     // A hostile file cannot store them: they are typed fields, never in a bag, and a bad typed
     // value is refused by the model (design 072 §9.4).
@@ -437,13 +437,13 @@ fn a_stale_index_is_reported_and_rebuilt() {
     let mut x = fixture();
     x.h.cfg(|p| *p.views_mut().references_view_mut() = ecad_electrical::views::ReferencesView::default());
     let head = x.h.head();
-    x.h.run("setprop", json!({"component": x.k1.hex(), "key": "contacts", "value": "3P+2NO+2NC"})).unwrap();
+    x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3P+2NO+2NC"})).unwrap();
     assert_eq!(x.h.head(), head + 1);
     let events: Vec<_> = x.h.p(|p| p.events.events().filter(|e| e.kind == EventKind::IndexRebuilt).cloned().collect());
     assert_eq!(events.len(), 1, "{events:?}");
     assert!(events[0].message.contains("reference index was out of step"), "{events:?}");
     index_matches(&mut x.h);
-    x.h.run("setprop", json!({"component": x.k1.hex(), "key": "contacts", "value": "3P+1NO+1NC"})).unwrap();
+    x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3P+1NO+1NC"})).unwrap();
     assert_eq!(x.h.p(|p| p.events.count(EventKind::IndexRebuilt)), 1, "nothing more to repair");
     index_matches(&mut x.h);
 }

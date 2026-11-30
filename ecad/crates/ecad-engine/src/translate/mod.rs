@@ -13,6 +13,7 @@
 //! per-page drawing comparison, a translation costs in proportion to what the edit touched.
 
 pub(crate) mod oops;
+use crate::ProjectError;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -102,8 +103,8 @@ fn entities(d: &Drawing) -> (Vec<Handle>, HashMap<Handle, &Arc<Entity>>) {
 /// The check is scoped to what `ops` touch (plus the full check in verify mode). On an already
 /// invalid document the earlier full-check preview could refuse where this one accepts; a
 /// committed document is always valid, so that cannot happen here.
-fn preview<R>(ledger: &mut Ledger, ops: &[Op], read: impl FnOnce(&Document) -> R) -> Result<R, String> {
-    ledger.with_applied(ops, read).map_err(|e| e.to_string())
+fn preview<R>(ledger: &mut Ledger, ops: &[Op], read: impl FnOnce(&Document) -> R) -> Result<R, ProjectError> {
+    ledger.with_applied(ops, read).map_err(ProjectError::from)
 }
 
 /// The terminal shown at `at` on `page`, if any.
@@ -280,18 +281,18 @@ pub(crate) fn merge_route_edits(ops: &mut Vec<Op>) {
     *ops = out;
 }
 
-pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, String> {
+pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     let changed_tables = table_changes(cx.last, cx.now);
     if !changed_tables.is_empty() {
-        return Err(format!("changes to {} are not recorded on ECAD pages yet", changed_tables.join(", ")));
+        return Err(ProjectError::refused(format!("changes to {} are not recorded on ECAD pages yet", changed_tables.join(", "))));
     }
     let (_, before) = entities(cx.last);
     let (now_order, after) = entities(cx.now);
     let mut t = Translation::default();
     let mut reps: BTreeMap<RepresentationId, Representation> = BTreeMap::new();
-    let rep = |reps: &mut BTreeMap<RepresentationId, Representation>, id: RepresentationId, doc: &Document| -> Result<(), String> {
+    let rep = |reps: &mut BTreeMap<RepresentationId, Representation>, id: RepresentationId, doc: &Document| -> Result<(), ProjectError> {
         if let std::collections::btree_map::Entry::Vacant(e) = reps.entry(id) {
-            e.insert(doc.representations().get(&id).cloned().ok_or("representation missing")?);
+            e.insert(doc.representations().get(&id).cloned().ok_or(ProjectError::refused("representation missing"))?);
         }
         Ok(())
     };
@@ -352,7 +353,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, String> {
         .collect();
     let touched = removed.len() + changed_handles.len() + added_handles.len();
     if !framed.is_empty() && framed.len() + skipped.len() >= touched {
-        return Err(ecad_electrical::pages::frames::DERIVED.into());
+        return Err(ProjectError::refused(ecad_electrical::pages::frames::DERIVED));
     }
     let skipped: BTreeSet<Handle> = skipped.into_iter().chain(framed).collect();
     if !skipped.is_empty() && skipped.len() == touched {
@@ -363,14 +364,14 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, String> {
         let references_only = skipped.iter().all(|h| reference(cx.map, *h) || copied_source(h, &reference));
         let jumper_bar = |m: &HandleMap, x: Handle| matches!(m.get(x), Some(Mapped::JumperBar(..)));
         if skipped.iter().all(|h| jumper_bar(cx.map, *h) || copied_source(h, &jumper_bar)) {
-            return Err(ecad_electrical::terminal_strips::jumper_bars::JUMPER_BAR_DERIVED.into());
+            return Err(ProjectError::refused(ecad_electrical::terminal_strips::jumper_bars::JUMPER_BAR_DERIVED));
         }
         // A T's dot alone.
         let tee = |m: &HandleMap, x: Handle| matches!(m.get(x), Some(Mapped::Tee(_)));
         if skipped.iter().all(|h| tee(cx.map, *h) || copied_source(h, &tee)) {
-            return Err(ecad_electrical::wires::TEE_DERIVED.into());
+            return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED));
         }
-        return Err(if tags_only {
+        return Err(ProjectError::refused(if tags_only {
             ecad_electrical::devices::TAG_DERIVED
         } else if labels_only {
             ecad_electrical::wires::LABEL_DERIVED
@@ -386,8 +387,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, String> {
             }
         } else {
             crate::cables::views::DRAWN_REFUSED
-        }
-        .into());
+        }));
     }
     // Reference texts erased: each erases its reference, after the loop.
     let mut erased_references: Vec<RepresentationId> = Vec::new();
@@ -395,7 +395,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, String> {
     for (h, _) in &removed {
         match cx.map.get(*h) {
             Some(Mapped::Item(id)) => {
-                let item = cx.ledger.document().items().get(&id).cloned().ok_or("mapped item missing")?;
+                let item = cx.ledger.document().items().get(&id).cloned().ok_or(ProjectError::refused("mapped item missing"))?;
                 if let Some((rid, _)) = cx.ledger.document().representation_of_item(id) {
                     linked_removed = true;
                     rep(&mut reps, rid, cx.ledger.document())?;
@@ -408,11 +408,13 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, String> {
             }
             // Left out (above); drawn again from the document.
             Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_)) if skipped.contains(h) => {}
-            Some(Mapped::Label(_)) => return Err(ecad_electrical::wires::LABEL_DERIVED.into()),
-            Some(Mapped::Tee(_)) => return Err(ecad_electrical::wires::TEE_DERIVED.into()),
-            Some(m @ Mapped::DeviceReference(_)) => return Err(crate::references::draw::devices::refusal(cx.ledger.document(), Some(m)).into()),
+            Some(Mapped::Label(_)) => return Err(ProjectError::refused(ecad_electrical::wires::LABEL_DERIVED)),
+            Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
+            Some(m @ Mapped::DeviceReference(_)) => {
+                return Err(ProjectError::refused(crate::references::draw::devices::refusal(cx.ledger.document(), Some(m))));
+            }
             // A fan is a view, not an object; it cannot be erased.
-            Some(Mapped::Fan(k)) => return Err(crate::cables::views::refusal(cx.map, k).into()),
+            Some(Mapped::Fan(k)) => return Err(ProjectError::refused(crate::cables::views::refusal(cx.map, k))),
             Some(Mapped::RefText(rid)) => erased_references.push(rid),
             // Erasing a jumper bar's line deletes the jumper bar (and its own part keys).
             Some(Mapped::JumperBar(c, n)) => {
@@ -450,7 +452,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, String> {
         rep(&mut reps, rid, cx.ledger.document())?;
         let items: Vec<ItemId> = reps.get(&rid).map(|r| r.items.clone()).unwrap_or_default();
         for id in items {
-            let item = cx.ledger.document().items().get(&id).cloned().ok_or("mapped item missing")?;
+            let item = cx.ledger.document().items().get(&id).cloned().ok_or(ProjectError::refused("mapped item missing"))?;
             t.ops.push(Op::RemoveItem { id, item });
             counts[2] += 1;
             if let Some(h) = cx.map.item(id) {
@@ -468,14 +470,14 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, String> {
         match cx.map.get(*h) {
             Some(Mapped::Item(id)) => {
                 let item = item_from(cx.ledger.document(), cx.page, new)?;
-                let old = cx.ledger.document().items().get(&id).cloned().ok_or("mapped item missing")?;
+                let old = cx.ledger.document().items().get(&id).cloned().ok_or(ProjectError::refused("mapped item missing"))?;
                 if std::mem::discriminant(&item.kind) != std::mem::discriminant(&old.kind) {
-                    return Err("an object changed kind; this is not supported on ECAD pages yet".into());
+                    return Err(ProjectError::refused("an object changed kind; this is not supported on ECAD pages yet"));
                 }
                 if item != old {
                     // A location box stays a closed outline of three points or more.
                     if let Some(m) = ecad_electrical::locations::reshape_refusal(cx.ledger.document(), id, &item) {
-                        return Err(m);
+                        return Err(ProjectError::refused(m));
                     }
                     linked_changed |= cx.ledger.document().representation_of_item(id).is_some();
                     if let Some((rid, points)) = reference_points_follow(cx.ledger.document(), id, &old, &item) {
@@ -485,34 +487,36 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, String> {
                         }
                     }
                     // A route's points follow its line.
-                    let route = route_edit(cx.ledger.document(), id, &item)?;
+                    let route = route_edit(cx.ledger.document(), id, &item).map_err(ProjectError::refused)?;
                     t.ops.push(Op::ModifyItem { id, before: old, after: item });
                     t.ops.extend(route);
                     counts[1] += 1;
                 }
             }
             Some(Mapped::Fan(_) | Mapped::Label(_) | Mapped::DeviceReference(_) | Mapped::Tee(_)) if skipped.contains(h) => {}
-            Some(Mapped::Label(_)) => return Err(ecad_electrical::wires::LABEL_DERIVED.into()),
-            Some(Mapped::Tee(_)) => return Err(ecad_electrical::wires::TEE_DERIVED.into()),
-            Some(m @ Mapped::DeviceReference(_)) => return Err(crate::references::draw::devices::refusal(cx.ledger.document(), Some(m)).into()),
-            Some(Mapped::Fan(k)) => return Err(crate::cables::views::refusal(cx.map, k).into()),
-            Some(Mapped::RefText(_)) => return Err(ecad_electrical::references::cables::TEXT_DERIVED.into()),
+            Some(Mapped::Label(_)) => return Err(ProjectError::refused(ecad_electrical::wires::LABEL_DERIVED)),
+            Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
+            Some(m @ Mapped::DeviceReference(_)) => {
+                return Err(ProjectError::refused(crate::references::draw::devices::refusal(cx.ledger.document(), Some(m))));
+            }
+            Some(Mapped::Fan(k)) => return Err(ProjectError::refused(crate::cables::views::refusal(cx.map, k))),
+            Some(Mapped::RefText(_)) => return Err(ProjectError::refused(ecad_electrical::references::cables::TEXT_DERIVED)),
             Some(Mapped::Frame(_)) => {}
             Some(Mapped::JumperBar(..)) if skipped.contains(h) => {}
-            Some(Mapped::JumperBar(..)) => return Err(ecad_electrical::terminal_strips::jumper_bars::JUMPER_BAR_DERIVED.into()),
+            Some(Mapped::JumperBar(..)) => return Err(ProjectError::refused(ecad_electrical::terminal_strips::jumper_bars::JUMPER_BAR_DERIVED)),
             Some(Mapped::Tag(_)) if skipped.contains(h) => {}
-            Some(Mapped::Tag(_)) => return Err(ecad_electrical::devices::TAG_DERIVED.into()),
+            Some(Mapped::Tag(_)) => return Err(ProjectError::refused(ecad_electrical::devices::TAG_DERIVED)),
             Some(Mapped::Marker(rid, term)) => {
-                let at = marker_position(new).ok_or("connection point markers can only be moved")?;
+                let at = marker_position(new).ok_or(ProjectError::refused("connection point markers can only be moved"))?;
                 if marker_entity(at, *h) != ***new {
-                    return Err("connection point markers can only be moved".into());
+                    return Err(ProjectError::refused("connection point markers can only be moved"));
                 }
                 rep(&mut reps, rid, cx.ledger.document())?;
                 if let Some(r) = reps.get_mut(&rid) {
                     r.connection_points.insert(term, at);
                 }
             }
-            None => return Err("an object this page does not know about changed".into()),
+            None => return Err(ProjectError::refused("an object this page does not know about changed")),
         }
     }
 
@@ -526,19 +530,19 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, String> {
     // Changing one in place while creating new ones is the same split (BREAK and TRIM keep the
     // object's handle for one of the pieces since CADCraft 0.18.0).
     if (linked_removed || linked_changed) && added.iter().any(|h| !prov.contains_key(h)) {
-        return Err("this command replaces objects that have an electrical meaning; that is not supported on ECAD pages yet".into());
+        return Err(ProjectError::refused("this command replaces objects that have an electrical meaning; that is not supported on ECAD pages yet"));
     }
     for h in &added {
         match prov.get(h) {
             Some((src, batch)) => batches.entry(*batch).or_default().push((*h, *src)),
             None => {
-                let e = after.get(h).ok_or("added entity missing")?;
+                let e = after.get(h).ok_or(ProjectError::refused("added entity missing"))?;
                 if e.common.layer == MARKER_LAYER {
-                    return Err(format!("the {MARKER_LAYER} layer is reserved for connection point markers"));
+                    return Err(ProjectError::refused(format!("the {MARKER_LAYER} layer is reserved for connection point markers")));
                 }
                 let item = item_from(cx.ledger.document(), cx.page, e)?;
                 if matches!(item.kind, ItemKind::Symbol(_)) {
-                    return Err("symbols are placed with PLACE, not inserted as blocks".into());
+                    return Err(ProjectError::refused("symbols are placed with PLACE, not inserted as blocks"));
                 }
                 let id: ItemId = cx.ids.fresh();
                 t.ops.push(Op::AddItem { id, item });
@@ -557,7 +561,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, String> {
     // its point: with the point erased, the reference goes with them.
     let mut unlinked: Vec<(RepresentationId, Representation)> = Vec::new();
     for (id, r) in reps {
-        let old = cx.ledger.document().representations().get(&id).cloned().ok_or("representation missing")?;
+        let old = cx.ledger.document().representations().get(&id).cloned().ok_or(ProjectError::refused("representation missing"))?;
         if r.items.is_empty() && (r.connection_points.is_empty() || r.form == Form::Symbol || matches!(r.subject, Subject::Cable(_))) {
             unlinked.push((id, old.clone()));
             t.ops.push(Op::UnlinkRepresentation { id, rep: old });
@@ -579,7 +583,7 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, String> {
 
     // Left-out parts beside objects that recorded nothing: nothing else was edited after all.
     if !skipped.is_empty() && t.ops.is_empty() {
-        return Err(crate::cables::views::DRAWN_REFUSED.into());
+        return Err(ProjectError::refused(crate::cables::views::DRAWN_REFUSED));
     }
 
     movement(cx, &mut t, &fresh_route_ends)?;
@@ -748,7 +752,7 @@ impl<'a> CopyFrom<'a> {
 fn copy_batch(
     cx: &mut Ctx<'_>, after: &HashMap<Handle, &Arc<Entity>>, batch: &[(Handle, Source)], t: &mut Translation, fresh_ends: &mut Vec<(RouteId, End)>,
     counts: &mut [usize; 4],
-) -> Result<(), String> {
+) -> Result<(), ProjectError> {
     // Resolve sources against the live document or the clipboard snapshot.
     let mut src_doc: Option<CopyFrom<'_>> = None;
     let mut src_map: Option<&HandleMap> = None;
@@ -757,18 +761,19 @@ fn copy_batch(
         let (doc, map, h) = match src {
             Source::Entity(h) => (CopyFrom::Live(cx.ledger.document()), cx.map, *h),
             Source::Clipboard { serial, handle } => {
-                let snap = cx.clips.get(serial).ok_or("the clipboard was filled before this project recorded it; copy again")?;
+                let snap =
+                    cx.clips.get(serial).ok_or(ProjectError::refused("the clipboard was filled before this project recorded it; copy again"))?;
                 if snap.page != cx.page {
-                    return Err("pasting onto another page is not supported yet; paste on the page you copied from".into());
+                    return Err(ProjectError::refused("pasting onto another page is not supported yet; paste on the page you copied from"));
                 }
                 (CopyFrom::Clip(&snap.source), &snap.map, *handle)
             }
         };
         match map.get(h) {
-            Some(Mapped::Fan(k)) => return Err(crate::cables::views::refusal(map, k).into()),
-            Some(Mapped::RefText(_)) => return Err(ecad_electrical::references::cables::TEXT_DERIVED.into()),
-            Some(Mapped::Frame(_)) => return Err(ecad_electrical::pages::frames::DERIVED.into()),
-            Some(Mapped::Tee(_)) => return Err(ecad_electrical::wires::TEE_DERIVED.into()),
+            Some(Mapped::Fan(k)) => return Err(ProjectError::refused(crate::cables::views::refusal(map, k))),
+            Some(Mapped::RefText(_)) => return Err(ProjectError::refused(ecad_electrical::references::cables::TEXT_DERIVED)),
+            Some(Mapped::Frame(_)) => return Err(ProjectError::refused(ecad_electrical::pages::frames::DERIVED)),
+            Some(Mapped::Tee(_)) => return Err(ProjectError::refused(ecad_electrical::wires::TEE_DERIVED)),
             _ => {}
         }
         src_doc = Some(doc);
@@ -792,11 +797,11 @@ fn copy_batch(
         if !all_copied || item_handles.is_empty() {
             continue;
         }
-        let comp = sdoc.device(src_comp).cloned().ok_or("source component missing")?;
+        let comp = sdoc.device(src_comp).cloned().ok_or(ProjectError::refused("source component missing"))?;
         if let Some(def) = comp.definition
             && !cx.ledger.document().definitions().contains_key(&def)
         {
-            let d = sdoc.definition(def).cloned().ok_or("source definition missing")?;
+            let d = sdoc.definition(def).cloned().ok_or(ProjectError::refused("source definition missing"))?;
             t.ops.push(Op::EmbedDefinition { id: def, definition: d });
         }
         let new_comp: DeviceId = cx.ids.fresh();
@@ -819,8 +824,8 @@ fn copy_batch(
         let mut items = Vec::new();
         for (src_item, sh) in r.items.iter().zip(&item_handles) {
             let _ = src_item;
-            let nh = by_source.get(sh).copied().ok_or("copy missing")?;
-            let e = after.get(&nh).ok_or("copied entity missing")?;
+            let nh = by_source.get(sh).copied().ok_or(ProjectError::refused("copy missing"))?;
+            let e = after.get(&nh).ok_or(ProjectError::refused("copied entity missing"))?;
             let item = item_from(cx.ledger.document(), cx.page, e)?;
             let id: ItemId = cx.ids.fresh();
             t.ops.push(Op::AddItem { id, item });
@@ -831,14 +836,14 @@ fn copy_batch(
         let mut cps = BTreeMap::new();
         if r.form == Form::Symbol {
             for (src_t, at) in &r.connection_points {
-                cps.insert(point_map.get(src_t).copied().ok_or("connection point not copied")?, *at);
+                cps.insert(point_map.get(src_t).copied().ok_or(ProjectError::refused("connection point not copied"))?, *at);
             }
         }
         for (src_t, sh) in &marker_handles {
-            let nh = by_source.get(sh).copied().ok_or("copy missing")?;
-            let e = after.get(&nh).ok_or("copied marker missing")?;
-            let at = marker_position(e).ok_or("copied marker is not a marker")?;
-            let nt = point_map.get(src_t).copied().ok_or("connection point not copied")?;
+            let nh = by_source.get(sh).copied().ok_or(ProjectError::refused("copy missing"))?;
+            let e = after.get(&nh).ok_or(ProjectError::refused("copied marker missing"))?;
+            let at = marker_position(e).ok_or(ProjectError::refused("copied marker is not a marker"))?;
+            let nt = point_map.get(src_t).copied().ok_or(ProjectError::refused("connection point not copied"))?;
             cps.insert(nt, at);
             t.new_markers.push(((new_rep, nt), nh));
             consumed.insert(nh);
@@ -866,20 +871,20 @@ fn copy_batch(
         if handles.is_empty() || handles.len() != r.items.len() || !handles.iter().all(|h| by_source.contains_key(h)) {
             continue;
         }
-        let src = sdoc.route(src_r).cloned().ok_or("source route missing")?;
+        let src = sdoc.route(src_r).cloned().ok_or(ProjectError::refused("source route missing"))?;
         let new_r: RouteId = cx.ids.fresh();
         let new_rep: RepresentationId = cx.ids.fresh();
         let mut items = Vec::new();
         let mut added = Vec::new();
         let mut points: Option<Vec<Pt>> = None;
         for sh in &handles {
-            let nh = by_source.get(sh).copied().ok_or("copy missing")?;
-            let e = after.get(&nh).ok_or("copied entity missing")?;
+            let nh = by_source.get(sh).copied().ok_or(ProjectError::refused("copy missing"))?;
+            let e = after.get(&nh).ok_or(ProjectError::refused("copied entity missing"))?;
             let item = item_from(cx.ledger.document(), cx.page, e)?;
             if points.is_none() {
                 points = Some(match &item.kind {
-                    ItemKind::Primitive(p) => path_vertices(p).ok_or(ROUTE_SHAPE)?,
-                    ItemKind::Symbol(_) => return Err(ROUTE_SHAPE.into()),
+                    ItemKind::Primitive(p) => path_vertices(p).ok_or(ProjectError::refused(ROUTE_SHAPE))?,
+                    ItemKind::Symbol(_) => return Err(ProjectError::refused(ROUTE_SHAPE)),
                 });
             }
             let id: ItemId = cx.ids.fresh();
@@ -888,7 +893,7 @@ fn copy_batch(
             items.push(id);
             consumed.insert(nh);
         }
-        let points = points.ok_or(ROUTE_SHAPE)?;
+        let points = points.ok_or(ProjectError::refused(ROUTE_SHAPE))?;
         let mut ends = [RouteEnd::Free; 2];
         for ((end, slot), src_end) in End::BOTH.into_iter().zip(ends.iter_mut()).zip(src.ends) {
             match src_end.point().and_then(|src_t| point_map.get(&src_t)) {
@@ -920,12 +925,12 @@ fn copy_batch(
             Source::Entity(h) | Source::Clipboard { handle: h, .. } => *h,
         };
         if matches!(smap.get(sh), Some(Mapped::Marker(..))) {
-            return Err("copying connection point markers without their whole component is not supported yet".into());
+            return Err(ProjectError::refused("copying connection point markers without their whole component is not supported yet"));
         }
-        let e = after.get(new).ok_or("copied entity missing")?;
+        let e = after.get(new).ok_or(ProjectError::refused("copied entity missing"))?;
         let item = item_from(cx.ledger.document(), cx.page, e)?;
         if matches!(item.kind, ItemKind::Symbol(_)) {
-            return Err("a symbol copied without its component; this is not supported yet".into());
+            return Err(ProjectError::refused("a symbol copied without its component; this is not supported yet"));
         }
         let id: ItemId = cx.ids.fresh();
         t.ops.push(Op::AddItem { id, item });
@@ -944,7 +949,7 @@ fn copy_batch(
 /// policy gives it nothing to do. Positions are worked out per point, only for the scope's
 /// points; the page's point positions, which a moved route end is matched against (M3), are
 /// listed at most once per edit.
-fn movement(cx: &mut Ctx<'_>, t: &mut Translation, fresh_ends: &[(RouteId, End)]) -> Result<(), String> {
+fn movement(cx: &mut Ctx<'_>, t: &mut Translation, fresh_ends: &[(RouteId, End)]) -> Result<(), ProjectError> {
     let (page, tol) = (cx.page, cx.tol);
     // Before the ops: what they could move, and where it is now.
     let doc = cx.ledger.document();

@@ -54,7 +54,7 @@ pub struct CableslashParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CrossedCore {
     /// The wire, when the core has one.
-    pub conductor: Option<WireId>,
+    pub wire: Option<WireId>,
     /// The loose line, when the core has no wire yet.
     pub route: Option<RouteId>,
     /// The core's label.
@@ -74,7 +74,7 @@ pub enum CableslashReply {
         /// The slash's representation.
         representation: RepresentationId,
         /// The wires crossed, in crossing order.
-        conductors: Vec<WireId>,
+        wires: Vec<WireId>,
         /// The loose lines (no wire yet) crossed, in crossing order.
         lines: Vec<RouteId>,
         /// Lines crossed that cannot join a cable.
@@ -91,7 +91,7 @@ pub enum CableslashReply {
         /// The slash's representation.
         representation: RepresentationId,
         /// The wires crossed, in crossing order.
-        conductors: Vec<WireId>,
+        wires: Vec<WireId>,
         /// The loose lines (no wire yet) crossed, in crossing order.
         lines: Vec<RouteId>,
         /// The core label each crossed line took, in crossing order.
@@ -110,7 +110,7 @@ pub enum CableslashReply {
         /// The slash's representation.
         representation: RepresentationId,
         /// The wires crossed, in crossing order.
-        conductors: Vec<WireId>,
+        wires: Vec<WireId>,
         /// The cores crossed and their labels, in crossing order.
         cores: Vec<CrossedCore>,
         /// Lines crossed that cannot join a cable.
@@ -149,7 +149,7 @@ impl Command for Cableslash {
                         cable: plan.cable,
                         item: plan.item,
                         representation: plan.rep,
-                        conductors: rules::crossing_wires(&found.members),
+                        wires: rules::crossing_wires(&found.members),
                         lines: rules::crossing_lines(&found.members),
                         ignored: found.ignored.iter().map(|(i, _)| *i).collect(),
                         touched: found.touched.clone(),
@@ -170,7 +170,7 @@ pub struct CableaddParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable: Option<CableId>,
     /// The wires, in order.
-    pub conductors: Bounded<WireId, 1, MAX_CABLE_MEMBERS>,
+    pub wires: Bounded<WireId, 1, MAX_CABLE_MEMBERS>,
     /// The new cable's tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<String>,
@@ -196,7 +196,7 @@ impl Command for Cableadd {
     fn run(params: CableaddParams, s: &mut Session) -> Result<CableaddReply, CmdError> {
         in_project(s, |p, pg, _| {
             let (cable, ops) =
-                rules::add_to_cable(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, params.cable, &params.conductors.0, params.tag.as_deref())?;
+                rules::add_to_cable(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, params.cable, &params.wires.0, params.tag.as_deref())?;
             p.apply_edit(pg, "cableadd", "Add to cable", ops)?;
             Ok(CableaddReply { cable })
         })
@@ -212,7 +212,7 @@ impl Command for Cableadd {
 pub struct CablecoreParams {
     /// The wire whose core label is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conductor: Option<WireId>,
+    pub wire: Option<WireId>,
     /// Its label, or null to clear it.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub core: Option<Option<String>>,
@@ -242,7 +242,7 @@ pub enum CablecoreReply {
         /// The member's cable.
         cable: CableId,
         /// The member's wire.
-        conductor: WireId,
+        wire: WireId,
         /// Its place among the cable's members, from 0.
         index: usize,
         /// Its label now.
@@ -277,7 +277,7 @@ impl Command for Cablecore {
                 Ok(CablecoreReply::All { cable, cores, changed })
             });
         }
-        let conductor = params.conductor.ok_or(CmdError::input("`conductor` (hex id) is required"))?;
+        let conductor = params.wire.ok_or(CmdError::input("`wire` (hex id) is required"))?;
         let core = params.core.ok_or(CmdError::input("`core` must be a string, or null to clear it"))?;
         in_project(s, |p, pg, _| {
             let set = rules::core(p.ledger.document(), conductor, core.as_deref())?;
@@ -285,14 +285,7 @@ impl Command for Cablecore {
             if changed {
                 p.apply_edit(pg, "cablecore", "Core label", set.ops)?;
             }
-            Ok(CablecoreReply::One {
-                cable: set.cable,
-                conductor: set.conductor,
-                index: set.index,
-                core: set.core,
-                changed,
-                duplicates: set.duplicates,
-            })
+            Ok(CablecoreReply::One { cable: set.cable, wire: set.conductor, index: set.index, core: set.core, changed, duplicates: set.duplicates })
         })
     }
 }
@@ -579,7 +572,7 @@ impl Command for Cableview {
             let remembered = match (stored, p.display.view_settings.dir()) {
                 (Ok(()), Some(_)) => true,
                 (Err(e), Some(_)) => {
-                    reason = Some(e);
+                    reason = Some(e.to_string());
                     false
                 }
                 (_, None) => {
@@ -614,7 +607,7 @@ pub(crate) fn run_slash_assign(
         cable: k,
         item: plan.item,
         representation: plan.rep,
-        conductors: rules::crossing_wires(&found.members),
+        wires: rules::crossing_wires(&found.members),
         lines: rules::crossing_lines(&found.members),
         cores: plan.cores,
         ignored: found.ignored.iter().map(|(i, _)| *i).collect(),

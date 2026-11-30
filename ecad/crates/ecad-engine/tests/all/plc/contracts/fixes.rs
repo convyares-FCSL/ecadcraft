@@ -26,7 +26,7 @@ fn fp1_merging_a_rack_by_tag_re_points_its_cards_in_the_same_transaction() {
     let (mut h, cpu, cards, k) = rack_and_contact(4581);
     let ktag = crate::plc::contracts::tag(&mut h, k);
     let before = h.head();
-    h.run("setprop", json!({"component": cpu.hex(), "key": "tag", "value": ktag, "merge": true})).unwrap();
+    h.run("setprop", json!({"device": cpu.hex(), "key": "tag", "value": ktag, "merge": true})).unwrap();
     assert_eq!(h.head(), before + 1, "one transaction");
     let d = h.doc();
     assert!(!d.devices().contains_key(&cpu), "the rack device merged away");
@@ -143,7 +143,7 @@ fn review_3_kept_model_paths_walk_no_project() {
     // A channel's text (its page with cells redrawn) and a card's channel count (its rack's pages).
     // Run straight on the session: the harness's own check projects pages without the kept model.
     h.s.execute("plcchannel", &json!({"card": di.hex(), "channel": 0, "text": "Pump"})).unwrap();
-    h.s.execute("setprop", &json!({"component": di.hex(), "key": "plc.channels", "value": "8"})).unwrap();
+    h.s.execute("setprop", &json!({"device": di.hex(), "key": "plc.channels", "value": "8"})).unwrap();
     // The inspector on a cell.
     let page = h.first_page();
     let d = h.doc();
@@ -169,7 +169,7 @@ fn review_3_the_io_sheet_count_comes_from_kept_row_counts() {
     }
     let di = h.doc().devices().iter().find(|(_, c)| c.tag() == Some("-A02")).map(|(c, _)| *c).unwrap();
     for n in ["16", "64", "120"] {
-        h.run("setprop", json!({"component": di.hex(), "key": "plc.channels", "value": n})).unwrap();
+        h.run("setprop", json!({"device": di.hex(), "key": "plc.channels", "value": n})).unwrap();
         let (kept, laid) = h.cfg(|p| {
             p.reports();
             let o = p.kept_reports().unwrap();

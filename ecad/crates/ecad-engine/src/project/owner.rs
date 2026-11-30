@@ -1,5 +1,6 @@
 //! The project as the engine's document owner: drawing commits, undo and redo.
 
+use crate::ProjectError;
 use crate::project::*;
 
 /// Commands refused on ECAD pages before they start: the
@@ -87,6 +88,7 @@ impl DocumentOwner for Project {
                 if stash {
                     self.oops.note_refused(c.uid);
                 }
+                let m = m.to_string();
                 self.events.record(EventKind::Refused, Some(c.command), head, Some(page), m.clone());
                 return Verdict::Refuse(m);
             }
@@ -296,8 +298,8 @@ impl DocumentOwner for Project {
 
 impl Project {
     /// One undo, as `u` does (used by `undoissue` after its confirmation).
-    pub(crate) fn undo_step(&mut self, pg: &mut Pages<'_>) -> Result<(), String> {
-        self.history(pg, true).map(|_| ()).map_err(|e| e.to_string())
+    pub(crate) fn undo_step(&mut self, pg: &mut Pages<'_>) -> Result<(), ProjectError> {
+        self.history(pg, true).map(|_| ()).map_err(|e| ProjectError::refused(e.to_string()))
     }
 
     fn history(&mut self, pg: &mut Pages<'_>, undo: bool) -> cadcraft_engine::Result<Option<String>> {

@@ -27,7 +27,7 @@ fn coil(c: &mut Client, at: [f64; 2], tag: Option<&str>) -> String {
     if let Some(t) = tag {
         p["tag"] = json!(t);
     }
-    c.exec("place", p)["component"].as_str().unwrap().to_string()
+    c.exec("place", p)["device"].as_str().unwrap().to_string()
 }
 
 fn coil_at(c: &mut Client, col: u32, row: u32, tag: Option<&str>) -> String {
@@ -85,7 +85,7 @@ fn apply_on_a_stale_preview_is_refused_and_records_nothing() {
     let mut c = writer(SEED);
     let k = coil_at(&mut c, 0, 1, Some("-K05"));
     let pv = c.exec("renumber", json!({"preview": true}));
-    c.exec("setprop", json!({"component": k, "key": "description", "value": "Pump"}));
+    c.exec("setprop", json!({"device": k, "key": "description", "value": "Pump"}));
     let before = c.log().len();
     let m = c.refused("execute", json!({"command": "renumber", "params": {"based_on": pv["change_count"]}}));
     assert!(m.contains("changed since the preview"), "{m}");
@@ -98,14 +98,14 @@ fn setprop_tag_conflicts_and_tag_fixed_record_their_transactions() {
     let k4 = coil_at(&mut c, 0, 1, Some("-K04"));
     // A contact, so that it can later join the coil (018: one coil per device).
     let at = cell(&mut c, 1, 1);
-    let k2 = c.exec("place", json!({"symbol": "no", "at": at, "tag": "-K02"}))["component"].as_str().unwrap().to_string();
+    let k2 = c.exec("place", json!({"symbol": "no", "at": at, "tag": "-K02"}))["device"].as_str().unwrap().to_string();
     // Without `conflict`: refused with all three ways, nothing recorded.
     let before = c.log().len();
-    let m = c.refused("execute", json!({"command": "setprop", "params": {"component": k4, "key": "tag", "value": "-K02"}}));
+    let m = c.refused("execute", json!({"command": "setprop", "params": {"device": k4, "key": "tag", "value": "-K02"}}));
     assert!(m.contains("\"swap\"") && m.contains("\"merge\"") && m.contains("\"next\""), "{m}");
     assert_eq!(c.log().len(), before);
     // Swap: one transaction, both exchanged, the typed one fixed.
-    let r = c.exec("setprop", json!({"component": k4, "key": "tag", "value": "-K02", "conflict": "swap"}));
+    let r = c.exec("setprop", json!({"device": k4, "key": "tag", "value": "-K02", "conflict": "swap"}));
     assert_eq!(r["swapped"], json!(true), "{r}");
     assert_eq!(c.log().len(), before + 1);
     last_is_agents(&mut c);
@@ -114,11 +114,11 @@ fn setprop_tag_conflicts_and_tag_fixed_record_their_transactions() {
     let fixed = |c: &mut Client, k: &str| c.doc().devices()[&DeviceId::parse(k).unwrap()].is_fixed().then(|| "yes".to_string());
     assert_eq!(fixed(&mut c, &k4).as_deref(), Some("yes"));
     // Next: the next free tag, fixed.
-    let r = c.exec("setprop", json!({"component": k2, "key": "tag", "value": "-K02", "conflict": "next"}));
+    let r = c.exec("setprop", json!({"device": k2, "key": "tag", "value": "-K02", "conflict": "next"}));
     assert_eq!(r["value"], json!("-K05"), "{r}");
     last_is_agents(&mut c);
     // Merge: the same device (018's path).
-    let r = c.exec("setprop", json!({"component": k2, "key": "tag", "value": "-K02", "conflict": "merge"}));
+    let r = c.exec("setprop", json!({"device": k2, "key": "tag", "value": "-K02", "conflict": "merge"}));
     assert_eq!(r["merged"], json!(true), "{r}");
     last_is_agents(&mut c);
     assert!(!c.doc().devices().contains_key(&DeviceId::parse(&k2).unwrap()));
@@ -143,7 +143,7 @@ fn cable_tags_share_the_namespace_and_swap() {
     assert_eq!((cable_tag(&mut c, &w1).as_deref(), cable_tag(&mut c, &w2).as_deref()), (Some("-W01"), Some("-W02")));
     // A device may not take a cable's tag, except by the next free one.
     let k = coil_at(&mut c, 3, 3, None);
-    let m = c.refused("execute", json!({"command": "setprop", "params": {"component": k, "key": "tag", "value": "-W01", "conflict": "swap"}}));
+    let m = c.refused("execute", json!({"command": "setprop", "params": {"device": k, "key": "tag", "value": "-W01", "conflict": "swap"}}));
     assert!(m.contains("cable"), "{m}");
     c.exec("setprop", json!({"cable": w2, "key": "tag", "value": "-W01", "conflict": "swap"}));
     last_is_agents(&mut c);
@@ -236,7 +236,7 @@ fn writes_are_refused_with_writes_off_and_the_previews_read() {
         ("renumber", json!({})),
         ("finalise", json!({})),
         ("numbering", json!({"provisional": true})),
-        ("setprop", json!({"component": "00000000000000000000000000000001", "key": "tag", "value": "{\"state\":\"fixed\",\"tag\":\"-K1\"}"})),
+        ("setprop", json!({"device": "00000000000000000000000000000001", "key": "tag", "value": "{\"state\":\"fixed\",\"tag\":\"-K1\"}"})),
         ("issuerevision", json!({"provisional": "issue"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));
@@ -255,7 +255,7 @@ fn merge_choice_one_makes_two_devices_one_in_the_merge_transaction() {
     c.exec("branch", json!({"name": "Option E"}));
     let branch_k = coil(&mut c, [100.0, 100.0], Some("-K05"));
     c.exec("switchbranch", json!({"branch": "main", "save": true}));
-    let main_k = c.exec("place", json!({"symbol": "no", "at": [200, 100], "tag": "-K05"}))["component"].as_str().unwrap().to_string();
+    let main_k = c.exec("place", json!({"symbol": "no", "at": [200, 100], "tag": "-K05"}))["device"].as_str().unwrap().to_string();
     let pv = c.exec("merge", json!({"from": "Option E", "preview": true}));
     let k = pv["conflicts"].as_array().unwrap().iter().find(|k| k["kind"] == json!("tag")).cloned().unwrap_or_else(|| panic!("{pv}"));
     assert!(k["choices"].as_array().unwrap().contains(&json!("one")), "{k}");

@@ -42,12 +42,12 @@ fn view(h: &mut H, x0: f64, y0: f64, x1: f64, y1: f64) {
 fn fixture_g(h: &mut H) -> DeviceId {
     exec(h, "locationbox", json!({"location": "+CP1", "corners": [[20, 150], [400, 280]]}));
     exec(h, "locationbox", json!({"location": "+FIELD", "corners": [[20, 20], [400, 140]]}));
-    let k1: DeviceId = hex_id(&exec(h, "place", json!({"symbol": "coil", "at": [100, 220]})), "component");
-    let k2: DeviceId = hex_id(&exec(h, "place", json!({"symbol": "coil", "at": [150, 220]})), "component");
+    let k1: DeviceId = hex_id(&exec(h, "place", json!({"symbol": "coil", "at": [100, 220]})), "device");
+    let k2: DeviceId = hex_id(&exec(h, "place", json!({"symbol": "coil", "at": [150, 220]})), "device");
     exec(h, "place", json!({"symbol": "no", "at": [200, 220], "device": k1.hex()}));
     exec(h, "place", json!({"symbol": "no", "at": [250, 220], "device": k2.hex()}));
-    let m1: DeviceId = hex_id(&exec(h, "place", json!({"symbol": "motor3", "at": [110, 50]})), "component");
-    exec(h, "setprop", json!({"component": m1.hex(), "key": "description", "value": "Pump"}));
+    let m1: DeviceId = hex_id(&exec(h, "place", json!({"symbol": "motor3", "at": [110, 50]})), "device");
+    exec(h, "setprop", json!({"device": m1.hex(), "key": "description", "value": "Pump"}));
     exec(h, "place", json!({"symbol": "pbno", "at": [250, 60]}));
     for r in [
         json!([[100, 210], [100, 65]]),
@@ -70,9 +70,9 @@ fn fixture_g(h: &mut H) -> DeviceId {
     exec(h, "terminalblocks", json!({"strip": s, "type": "PE", "level": "All", "from": [290, 200], "to": [310, 200]}));
     let f = exec(h, "terminalblocks", json!({"strip": s, "type": "FUSE", "level": "All", "from": [330, 200], "to": [350, 200]}));
     let fuse = f["connection_points"][0]["label"].as_str().unwrap_or("6").to_string();
-    exec(h, "setprop", json!({"component": s, "key": "terminal_blocks", "value": "12+2PE+3LNPE+2FUSE"}));
-    exec(h, "setprop", json!({"component": s, "key": "jumper_bar.1", "value": "1-4"}));
-    exec(h, "setprop", json!({"component": s, "key": format!("rating.{fuse}"), "value": "2A"}));
+    exec(h, "setprop", json!({"device": s, "key": "terminal_blocks", "value": "12+2PE+3LNPE+2FUSE"}));
+    exec(h, "setprop", json!({"device": s, "key": "jumper_bar.1", "value": "1-4"}));
+    exec(h, "setprop", json!({"device": s, "key": format!("rating.{fuse}"), "value": "2A"}));
     exec(h, "bridge", json!({"from": terms[2], "to": terms[3]}));
     exec(h, "accessory", json!({"strip": s, "at": "start", "items": ["end_stop"]}));
     exec(h, "accessory", json!({"strip": s, "at": "end", "items": ["end_stop"]}));
@@ -114,8 +114,8 @@ fn new_page_terminal_strips_makes_and_opens_a_graphic_page() {
     view(&mut h, 20.0, 60.0, 150.0, 200.0);
     let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("046-strip-detail.png"));
     // A 45-position strip's second sheet, with a link over the break.
-    exec(&mut h, "setprop", json!({"component": x1.hex(), "key": "terminal_blocks", "value": "45"}));
-    exec(&mut h, "setprop", json!({"component": x1.hex(), "key": "jumper_bar.2", "value": "30-45"}));
+    exec(&mut h, "setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "45"}));
+    exec(&mut h, "setprop", json!({"device": x1.hex(), "key": "jumper_bar.2", "value": "30-45"}));
     view(&mut h, 470.0, 0.0, 890.0, 297.0);
     let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("046-strip-sheet2.png"));
     view(&mut h, 0.0, 0.0, 420.0, 297.0);

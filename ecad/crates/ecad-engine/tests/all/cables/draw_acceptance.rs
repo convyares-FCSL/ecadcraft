@@ -96,8 +96,8 @@ fn fixture_on(mut h: H, left: bool, right: bool) -> Fx {
     }
     let mut wires = Vec::new();
     for (i, y) in [0.0, 5.0, 10.0, 15.0].into_iter().enumerate() {
-        let w: WireId = id(&wire_pp(&mut h, json!([[0.0, y], [120.0, y]])).unwrap(), "conductor");
-        h.run("wirenumber", json!({"conductor": w.hex(), "value": format!("W{}", i + 1)})).unwrap();
+        let w: WireId = id(&wire_pp(&mut h, json!([[0.0, y], [120.0, y]])).unwrap(), "wire");
+        h.run("wirenumber", json!({"wire": w.hex(), "value": format!("W{}", i + 1)})).unwrap();
         wires.push(w);
     }
     let c1: CableId = id(&h.run("cableslash", json!({"from": [58, -3], "to": [62, 18], "tag": "C1"})).unwrap(), "cable");
@@ -262,58 +262,54 @@ fn cablecore_json_contract_table() {
         want: Result<Option<&'static str>, &'static str>,
     }
     let rows = [
-        Row { name: "string", params: |f| json!({"conductor": f.wires[0].hex(), "core": "1"}), want: Ok(Some("1")) },
+        Row { name: "string", params: |f| json!({"wire": f.wires[0].hex(), "core": "1"}), want: Ok(Some("1")) },
         Row {
             name: "colour with spaces inside, trimmed outside",
-            params: |f| json!({"conductor": f.wires[0].hex(), "core": "  gn/ye 1 "}),
+            params: |f| json!({"wire": f.wires[0].hex(), "core": "  gn/ye 1 "}),
             want: Ok(Some("gn/ye 1")),
         },
         Row {
             name: "32 scalar values",
-            params: |f| json!({"conductor": f.wires[0].hex(), "core": "ü".repeat(32)}),
+            params: |f| json!({"wire": f.wires[0].hex(), "core": "ü".repeat(32)}),
             want: Ok(Some("üüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüü")),
         },
-        Row { name: "upper-case hex id", params: |f| json!({"conductor": f.wires[0].hex().to_uppercase(), "core": "1"}), want: Ok(Some("1")) },
+        Row { name: "upper-case hex id", params: |f| json!({"wire": f.wires[0].hex().to_uppercase(), "core": "1"}), want: Ok(Some("1")) },
         Row {
             name: "33 characters",
-            params: |f| json!({"conductor": f.wires[0].hex(), "core": "x".repeat(33)}),
+            params: |f| json!({"wire": f.wires[0].hex(), "core": "x".repeat(33)}),
             want: Err("A core label can be at most 32 characters."),
         },
         Row {
             name: "1000 characters",
-            params: |f| json!({"conductor": f.wires[0].hex(), "core": "x".repeat(1000)}),
+            params: |f| json!({"wire": f.wires[0].hex(), "core": "x".repeat(1000)}),
             want: Err("A core label can be at most 32 characters."),
         },
-        Row { name: "carriage return", params: |f| json!({"conductor": f.wires[0].hex(), "core": "1\r"}), want: Ok(Some("1")) },
+        Row { name: "carriage return", params: |f| json!({"wire": f.wires[0].hex(), "core": "1\r"}), want: Ok(Some("1")) },
         Row {
             name: "tab inside",
-            params: |f| json!({"conductor": f.wires[0].hex(), "core": "1\t2"}),
+            params: |f| json!({"wire": f.wires[0].hex(), "core": "1\t2"}),
             want: Err("A core label cannot contain control characters."),
         },
         Row {
             name: "NUL inside",
-            params: |f| json!({"conductor": f.wires[0].hex(), "core": "1\u{0}2"}),
+            params: |f| json!({"wire": f.wires[0].hex(), "core": "1\u{0}2"}),
             want: Err("A core label cannot contain control characters."),
         },
-        Row { name: "core a number", params: |f| json!({"conductor": f.wires[0].hex(), "core": 7}), want: Err("`core` must be text, or null") },
-        Row { name: "core a bool", params: |f| json!({"conductor": f.wires[0].hex(), "core": true}), want: Err("`core` must be text, or null") },
-        Row { name: "core an array", params: |f| json!({"conductor": f.wires[0].hex(), "core": ["1"]}), want: Err("`core` must be text, or null") },
-        Row {
-            name: "core an object",
-            params: |f| json!({"conductor": f.wires[0].hex(), "core": {"v": "1"}}),
-            want: Err("`core` must be text, or null"),
-        },
-        Row { name: "core missing", params: |f| json!({"conductor": f.wires[0].hex()}), want: Err("`core` must be a string, or null to clear it") },
-        Row { name: "empty object", params: |_| json!({}), want: Err("`conductor` (hex id) is required") },
-        Row { name: "null params", params: |_| Value::Null, want: Err("`conductor` (hex id) is required") },
-        Row { name: "conductor a number", params: |_| json!({"conductor": 12, "core": "1"}), want: Err("`conductor` must be a hex id, or null") },
-        Row { name: "conductor not hex", params: |_| json!({"conductor": "W1", "core": "1"}), want: Err("`conductor` must be a hex id, or null") },
+        Row { name: "core a number", params: |f| json!({"wire": f.wires[0].hex(), "core": 7}), want: Err("`core` must be text, or null") },
+        Row { name: "core a bool", params: |f| json!({"wire": f.wires[0].hex(), "core": true}), want: Err("`core` must be text, or null") },
+        Row { name: "core an array", params: |f| json!({"wire": f.wires[0].hex(), "core": ["1"]}), want: Err("`core` must be text, or null") },
+        Row { name: "core an object", params: |f| json!({"wire": f.wires[0].hex(), "core": {"v": "1"}}), want: Err("`core` must be text, or null") },
+        Row { name: "core missing", params: |f| json!({"wire": f.wires[0].hex()}), want: Err("`core` must be a string, or null to clear it") },
+        Row { name: "empty object", params: |_| json!({}), want: Err("`wire` (hex id) is required") },
+        Row { name: "null params", params: |_| Value::Null, want: Err("`wire` (hex id) is required") },
+        Row { name: "conductor a number", params: |_| json!({"wire": 12, "core": "1"}), want: Err("`wire` must be a hex id, or null") },
+        Row { name: "conductor not hex", params: |_| json!({"wire": "W1", "core": "1"}), want: Err("`wire` must be a hex id, or null") },
         Row {
             name: "conductor overflows 128 bits",
-            params: |_| json!({"conductor": "f".repeat(40), "core": "1"}),
-            want: Err("`conductor` must be a hex id, or null"),
+            params: |_| json!({"wire": "f".repeat(40), "core": "1"}),
+            want: Err("`wire` must be a hex id, or null"),
         },
-        Row { name: "a cable id as conductor", params: |f| json!({"conductor": f.c1.hex(), "core": "1"}), want: Err("no such conductor") },
+        Row { name: "a cable id as conductor", params: |f| json!({"wire": f.c1.hex(), "core": "1"}), want: Err("No such wire.") },
         Row {
             name: "batch, cores too short",
             params: |f| json!({"cable": f.c1.hex(), "cores": []}),
@@ -329,7 +325,7 @@ fn cablecore_json_contract_table() {
             params: |f| json!({"cable": f.c1.hex(), "cores": {"0": "1"}}),
             want: Err("`cores` must be a list of texts, or null"),
         },
-        Row { name: "batch, cores null", params: |f| json!({"cable": f.c1.hex(), "cores": null}), want: Err("`conductor` (hex id) is required") },
+        Row { name: "batch, cores null", params: |f| json!({"cable": f.c1.hex(), "cores": null}), want: Err("`wire` (hex id) is required") },
         Row {
             name: "batch, an entry a number",
             params: |f| json!({"cable": f.c1.hex(), "cores": ["1", 2, "3", "4"]}),
@@ -382,7 +378,7 @@ fn ac3_save_and_reopen_keep_core_labels_and_replay_matches() {
     let handle = Project::create_with(&mut s, "Cores", SEED, Persistence::File).unwrap();
     let mut f = fixture_on(H { s, project: handle, trail: Vec::new() }, true, false);
     f.h.run("cablecore", json!({"cable": f.c1.hex(), "cores": ["1", "BK", "grün/gelb", null]})).unwrap();
-    f.h.run("cablecore", json!({"conductor": f.wires[3].hex(), "core": "PE"})).unwrap();
+    f.h.run("cablecore", json!({"wire": f.wires[3].hex(), "core": "PE"})).unwrap();
     let (_, rep) = reference_end(&mut f.h, f.page, f.c1, Pt::new(125.0, 21.25), 1);
     let path = work.path("cores.ecad");
     f.h.run("saveas", json!({"path": path})).unwrap();
@@ -432,7 +428,7 @@ fn ac3_undo_redo_in_fan_view_redraws_the_label() {
         v
     };
     assert!(labels(&mut f.h).is_empty());
-    f.h.run("cablecore", json!({"conductor": f.wires[2].hex(), "core": "7"})).unwrap();
+    f.h.run("cablecore", json!({"wire": f.wires[2].hex(), "core": "7"})).unwrap();
     assert_eq!(labels(&mut f.h).len(), 2, "one label at each fanned end");
     let head = f.h.head();
     f.h.run("u", Value::Null).unwrap();
@@ -470,7 +466,7 @@ fn ac5_interactive_equals_json_for_a_table_of_inputs() {
             }
             let setup = |f: &mut Fx| {
                 if let Some(b) = before {
-                    f.h.run("cablecore", json!({"conductor": f.wires[2].hex(), "core": b})).unwrap();
+                    f.h.run("cablecore", json!({"wire": f.wires[2].hex(), "core": b})).unwrap();
                 }
                 if fan_view {
                     view(&mut f.h, f.c1, "fan");
@@ -478,7 +474,7 @@ fn ac5_interactive_equals_json_for_a_table_of_inputs() {
             };
             let mut a = fixture(true, true);
             setup(&mut a);
-            a.h.run("cablecore", json!({"conductor": a.wires[2].hex(), "core": value})).unwrap();
+            a.h.run("cablecore", json!({"wire": a.wires[2].hex(), "core": value})).unwrap();
             let json_tx = last_tx(&mut a.h);
             let mut b = fixture(true, true);
             setup(&mut b);
@@ -576,12 +572,12 @@ fn ac4_traditional_labels_on_vertical_and_reversed_wires() {
     let mut wires = Vec::new();
     // Two vertical wires drawn top to bottom, two horizontal wires drawn right to left.
     for pts in [[[0.0, 40.0], [0.0, 0.0]], [[5.0, 40.0], [5.0, 0.0]]] {
-        wires.push(id::<WireId>(&wire_pp(&mut h, json!(pts)).unwrap(), "conductor"));
+        wires.push(id::<WireId>(&wire_pp(&mut h, json!(pts)).unwrap(), "wire"));
     }
     let v: CableId = id(&h.run("cableslash", json!({"from": [-3, 20], "to": [8, 20]})).unwrap(), "cable");
     h.run("cablecore", json!({"cable": v.hex(), "cores": ["A", "B"]})).unwrap();
     for pts in [[[100.0, 0.0], [50.0, 0.0]], [[100.0, 5.0], [50.0, 5.0]]] {
-        wires.push(id::<WireId>(&wire_pp(&mut h, json!(pts)).unwrap(), "conductor"));
+        wires.push(id::<WireId>(&wire_pp(&mut h, json!(pts)).unwrap(), "wire"));
     }
     let r: CableId = id(&h.run("cableslash", json!({"from": [75, -3], "to": [75, 8]})).unwrap(), "cable");
     h.run("cablecore", json!({"cable": r.hex(), "cores": ["C", "D"]})).unwrap();
@@ -720,8 +716,8 @@ fn ac6_long_and_empty_labels_draw_safely_in_both_views() {
     store_core_raw(&mut f.h, f.c1, 3, Some(""));
     f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "tag", "value": ""})).ok();
     f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "designation", "value": "D".repeat(1000)})).unwrap();
-    f.h.run("wirenumber", json!({"conductor": f.wires[1].hex(), "value": ""})).ok();
-    f.h.run("wirenumber", json!({"conductor": f.wires[2].hex(), "value": "T".repeat(24)})).unwrap();
+    f.h.run("wirenumber", json!({"wire": f.wires[1].hex(), "value": ""})).ok();
+    f.h.run("wirenumber", json!({"wire": f.wires[2].hex(), "value": "T".repeat(24)})).unwrap();
     f.h.check();
     let shown32 = "L".repeat(32);
     let shown24 = |c: &str| format!("{}…", c.repeat(23));
@@ -865,7 +861,7 @@ fn ac6_nan_infinite_and_overflowing_geometry_never_panics() {
         let mut ws = Vec::new();
         for y in [0.0, 5.0, 10.0] {
             match wire_pp(&mut h, json!([[-big, y], [big, y]])) {
-                Ok(v) => ws.push(id::<WireId>(&v, "conductor")),
+                Ok(v) => ws.push(id::<WireId>(&v, "wire")),
                 Err(e) => eprintln!("wire at {big} refused: {e}"),
             }
         }
@@ -898,8 +894,8 @@ fn ac6_twenty_core_cable_at_a_tight_pitch() {
         let mut ws = Vec::new();
         for i in 0..20 {
             let t = f64::from(i);
-            let w: WireId = id(&wire_pp(&mut h, json!([p(0.0, t), p(80.0, t)])).unwrap(), "conductor");
-            h.run("wirenumber", json!({"conductor": w.hex(), "value": format!("X{i:02}")})).unwrap();
+            let w: WireId = id(&wire_pp(&mut h, json!([p(0.0, t), p(80.0, t)])).unwrap(), "wire");
+            h.run("wirenumber", json!({"wire": w.hex(), "value": format!("X{i:02}")})).unwrap();
             ws.push(w);
         }
         let k: CableId = id(&h.run("cableslash", json!({"from": p(40.0, -2.0), "to": p(40.0, 21.0)})).unwrap(), "cable");
@@ -970,7 +966,7 @@ fn ac7_switching_stays_presentation_only_with_cores_and_references() {
     let mut f = fixture_on(H { s, project: handle, trail: Vec::new() }, true, false);
     f.h.run("cablecore", json!({"cable": f.c1.hex(), "cores": ["1", "2", "3", "4"]})).unwrap();
     reference_end(&mut f.h, f.page, f.c1, Pt::new(125.0, 21.25), 1);
-    f.h.run("cablecore", json!({"conductor": f.wires[0].hex(), "core": "PE"})).unwrap();
+    f.h.run("cablecore", json!({"wire": f.wires[0].hex(), "core": "PE"})).unwrap();
     f.h.run("saveas", json!({"path": work.path("v.ecad")})).unwrap();
     let doc = f.h.doc();
     let log = f.h.p(|p| p.ledger.full_log().unwrap());
@@ -1047,7 +1043,7 @@ fn ac6_interactive_spaces_clear_like_a_dot() {
     let mut txs = Vec::new();
     for typed in ["   ", "."] {
         let mut g = fixture(true, true);
-        g.h.run("cablecore", json!({"conductor": g.wires[2].hex(), "core": "3"})).unwrap();
+        g.h.run("cablecore", json!({"wire": g.wires[2].hex(), "core": "3"})).unwrap();
         g.h.s.start("cablecore").unwrap();
         click(&mut g.h, 30.0, 10.0).unwrap();
         g.h.s.input(Input::Text(typed.into())).unwrap();
@@ -1189,7 +1185,7 @@ fn cablefan_join_follows_wires_and_cable_lifecycle() {
     f.h.run("cablefan", json!({"cable": f.c1.hex(), "end": "A", "at": [22.5, 15]})).unwrap();
     assert!(near(junction(&fan(&mut f.h, f.page, f.c1), 22.5), Pt::new(22.5, 15.0)));
     // Delete the top wire (W4, y = 15): the join is clamped to the new top core (y = 10).
-    f.h.run("ecaddelete", json!({"conductor": f.wires[3].hex()})).unwrap();
+    f.h.run("ecaddelete", json!({"wire": f.wires[3].hex()})).unwrap();
     f.h.check();
     let d = fan(&mut f.h, f.page, f.c1);
     let j = junction(&d, 22.5);

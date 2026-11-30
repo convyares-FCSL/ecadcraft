@@ -171,7 +171,7 @@ fn three_copies(h: &mut H) -> Vec<ecad_model::RepresentationId> {
     let mut comps = Vec::new();
     for x in [100.0, 150.0, 200.0] {
         let v = run(h, "place", json!({"symbol": "float1", "at": [x, 100.0]}));
-        comps.push(ecad_model::DeviceId::from(u128::from_str_radix(v["component"].as_str().unwrap(), 16).unwrap()));
+        comps.push(ecad_model::DeviceId::from(u128::from_str_radix(v["device"].as_str().unwrap(), 16).unwrap()));
     }
     run(h, "wire", json!({"points": [[100.0, 90.0], [100.0, 60.0]]}));
     let d = doc(h);

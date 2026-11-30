@@ -35,7 +35,7 @@ fn wire(h: &mut H, points: &[(f64, f64)], extra: Value) -> WireId {
             o.insert(k.clone(), v.clone());
         }
     }
-    id(&h.run("wire", params).unwrap(), "conductor")
+    id(&h.run("wire", params).unwrap(), "wire")
 }
 
 /// A drawn line (its route, design 072 §4.3), wire or not.
@@ -127,8 +127,8 @@ fn every_wire_shows_its_number_cross_section_and_colour_never_upside_down() {
     let up = labels.iter().find(|l| l.conductor == ws[1]).unwrap();
     assert!((up.rotation.to_degrees() - 90.0).abs() < 1e-9 && up.at.x < 100.0);
     // A stored colour and cross-section win over the potential's defaults.
-    h.run("setprop", json!({"conductor": ws[0].hex(), "key": "colours", "value": "Red"})).unwrap();
-    h.run("setprop", json!({"conductor": ws[0].hex(), "key": "size", "value": "18 AWG"})).unwrap();
+    h.run("setprop", json!({"wire": ws[0].hex(), "key": "colours", "value": "Red"})).unwrap();
+    h.run("setprop", json!({"wire": ws[0].hex(), "key": "size", "value": "18 AWG"})).unwrap();
     let doc = h.doc();
     let l = ecad_engine::wires::draw::labels_on_page(&doc, page).into_iter().find(|l| l.conductor == ws[0]).unwrap();
     assert!(l.text.ends_with(" 18 AWG RD"), "{}", l.text);
@@ -136,9 +136,9 @@ fn every_wire_shows_its_number_cross_section_and_colour_never_upside_down() {
     let n = h.pv(|p, pg| pg.entities_of(p, page)).iter().filter(|e| e.common.layer == LABEL_LAYER).count();
     assert_eq!(n, ws.len());
     // `setprop` refuses the numbering keys.
-    let m = h.run("setprop", json!({"conductor": ws[0].hex(), "key": "wire_number", "value": "X"})).unwrap_err();
+    let m = h.run("setprop", json!({"wire": ws[0].hex(), "key": "wire_number", "value": "X"})).unwrap_err();
     assert!(m.contains("use wirenumber"), "{m}");
-    let m = h.run("setprop", json!({"conductor": ws[0].hex(), "key": "potential", "value": "0V"})).unwrap_err();
+    let m = h.run("setprop", json!({"wire": ws[0].hex(), "key": "potential", "value": "0V"})).unwrap_err();
     assert!(m.contains("use potential"), "{m}");
 }
 
@@ -165,7 +165,7 @@ fn adding_a_wire_never_renumbers_and_a_fixed_number_survives() {
     let into = wire(&mut h, &[(20.0, 0.0), (20.0, 30.0)], json!({}));
     assert_eq!(number(&h.doc(), into), number(&h.doc(), a));
     // Fix 24V-99 on b's net; add, merge, delete and undo around it.
-    h.run("wirenumber", json!({"conductor": b.hex(), "value": "24V-99"})).unwrap();
+    h.run("wirenumber", json!({"wire": b.hex(), "value": "24V-99"})).unwrap();
     let joined = wire(&mut h, &[(60.0, 0.0), (60.0, 30.0)], json!({}));
     assert_eq!(number(&h.doc(), joined).as_deref(), Some("24V-99"));
     let merge = wire(&mut h, &[(20.0, 0.0), (40.0, 0.0)], json!({}));
@@ -173,19 +173,19 @@ fn adding_a_wire_never_renumbers_and_a_fixed_number_survives() {
     for w in [a, b, into, joined, merge] {
         assert_eq!(number(&doc, w).as_deref(), Some("24V-99"), "{w}");
     }
-    h.run("ecaddelete", json!({"conductor": merge.hex()})).unwrap();
+    h.run("ecaddelete", json!({"wire": merge.hex()})).unwrap();
     assert_eq!(number(&h.doc(), b).as_deref(), Some("24V-99"));
     h.cmdline("u");
     h.cmdline("u");
     assert_eq!(number(&h.doc(), b).as_deref(), Some("24V-99"));
     // A used number is offered choices, never written silently.
-    let m = h.run("wirenumber", json!({"conductor": c.hex(), "value": "24V-99"})).unwrap_err();
+    let m = h.run("wirenumber", json!({"wire": c.hex(), "value": "24V-99"})).unwrap_err();
     assert!(m.contains("24V-99 is used by another net"), "{m}");
     // Delete a middle conductor: the bigger part keeps the number (§5.2, split rules).
     let mid = wire(&mut h, &[(80.0, 0.0), (100.0, 0.0)], json!({}));
     let tail = wire(&mut h, &[(100.0, 0.0), (100.0, -30.0)], json!({}));
     let n = number(&h.doc(), c);
-    h.run("ecaddelete", json!({"conductor": mid.hex()})).unwrap();
+    h.run("ecaddelete", json!({"wire": mid.hex()})).unwrap();
     let doc = h.doc();
     assert_eq!(number(&doc, c), n, "the part with the lower conductor ID keeps it on a tie");
     assert_ne!(number(&doc, tail), n);
@@ -223,8 +223,8 @@ fn each_seeded_fault_appears_once_where_it_is() {
     let s1 = wire(&mut h, &[(500.0, 0.0), (500.0, 20.0)], json!({}));
     let mid = wire(&mut h, &[(500.0, 20.0), (500.0, 40.0)], json!({}));
     wire(&mut h, &[(500.0, 40.0), (500.0, 60.0)], json!({}));
-    h.run("wirenumber", json!({"conductor": s1.hex(), "value": "S-1"})).unwrap();
-    h.run("ecaddelete", json!({"conductor": mid.hex()})).unwrap();
+    h.run("wirenumber", json!({"wire": s1.hex(), "value": "S-1"})).unwrap();
+    h.run("ecaddelete", json!({"wire": mid.hex()})).unwrap();
     // A net joining 24V and 0V through continuations; the 0V one has no partner.
     h.run("place", json!({"symbol": "continuation", "at": [700, 0], "name": "24V"})).unwrap();
     h.run("place", json!({"symbol": "continuation", "at": [700, 40], "rotation": 180, "name": "0V"})).unwrap();
@@ -242,8 +242,8 @@ fn each_seeded_fault_appears_once_where_it_is() {
     }
     let fa = wire(&mut h, &[(800.0, 0.0), (800.0, 30.0)], json!({}));
     let fb = wire(&mut h, &[(840.0, 0.0), (840.0, 30.0)], json!({}));
-    h.run("wirenumber", json!({"conductor": fa.hex(), "value": "A-1"})).unwrap();
-    h.run("wirenumber", json!({"conductor": fb.hex(), "value": "A-2"})).unwrap();
+    h.run("wirenumber", json!({"wire": fa.hex(), "value": "A-1"})).unwrap();
+    h.run("wirenumber", json!({"wire": fb.hex(), "value": "A-2"})).unwrap();
     wire(&mut h, &[(800.0, 0.0), (840.0, 0.0)], json!({}));
     // Unnumbered: a conductor committed without the pass (a project older than 022); and an end
     // drawn away from its connection point. Both are written past the commands.
@@ -354,7 +354,7 @@ fn an_unknown_continuation_name_is_a_warning_never_a_refusal() {
     connection_point(&mut h, (300.0, 0.0), "X4");
     h.run("place", json!({"symbol": "continuation", "at": [300, 30], "name": "W-7"})).unwrap();
     let w3 = wire(&mut h, &[(300.0, 0.0), (300.0, 30.0)], json!({}));
-    h.run("wirenumber", json!({"conductor": w3.hex(), "value": "W-7"})).unwrap();
+    h.run("wirenumber", json!({"wire": w3.hex(), "value": "W-7"})).unwrap();
     assert_eq!(kept(&mut h).len(), 1, "named for its own number");
     // Add MOTOR-RUN to the table: the row goes; `u` brings it back.
     let mut table: Vec<Value> = h.run("wiresettings", json!({})).unwrap()["potentials"].as_array().unwrap().clone();
@@ -421,13 +421,13 @@ fn the_kept_checks_list_follows_every_edit_and_equals_a_fresh_build() {
     h.activate(page);
     let doc = h.doc();
     let w = *doc.wires().keys().next().unwrap();
-    h.run("ecaddelete", json!({"conductor": w.hex()})).unwrap();
+    h.run("ecaddelete", json!({"wire": w.hex()})).unwrap();
     compare(&mut h, "delete");
     // An unrelated edit (a device property) changes no row and re-checks no net.
     let before = h.cfg(|p| p.checks().clone());
     let lamp = h.doc().devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t == "-H02")).map(|(k, _)| *k);
     if let Some(lamp) = lamp {
-        h.run("setprop", json!({"component": lamp.hex(), "key": "description", "value": "Spare"})).unwrap();
+        h.run("setprop", json!({"device": lamp.hex(), "key": "description", "value": "Spare"})).unwrap();
     }
     let after = h.cfg(|p| p.checks().clone());
     let doc = h.doc();
@@ -514,7 +514,7 @@ fn colours_are_iec_codes_or_three_letter_and_free_text_stays() {
     let a = wire(&mut h, &[(0.0, 0.0), (40.0, 0.0)], json!({"potential": "24V"}));
     let b = wire(&mut h, &[(0.0, 20.0), (40.0, 20.0)], json!({"potential": "PE"}));
     let c = wire(&mut h, &[(0.0, 40.0), (40.0, 40.0)], json!({"potential": "L"}));
-    h.run("setprop", json!({"conductor": c.hex(), "key": "colours", "value": "bn"})).unwrap();
+    h.run("setprop", json!({"wire": c.hex(), "key": "colours", "value": "bn"})).unwrap();
     let texts = |h: &mut H| {
         let doc = h.doc();
         let all = ecad_engine::wires::draw::labels_on_page(&doc, page);
@@ -525,7 +525,7 @@ fn colours_are_iec_codes_or_three_letter_and_free_text_stays() {
     assert_eq!(r["colour_style"], json!("code3"));
     assert_eq!(texts(&mut h), ["24V-01 0.5 BLU", "PE 2.5 GRN/YEL", "L-01 2.5 BRN"]);
     // Design 072 §4.6: a wire's own colours are IEC 60757 colours; free text is refused.
-    let e = h.run("setprop", json!({"conductor": a.hex(), "key": "colours", "value": "Violet stripe"})).unwrap_err();
+    let e = h.run("setprop", json!({"wire": a.hex(), "key": "colours", "value": "Violet stripe"})).unwrap_err();
     assert!(e.contains("not a colour list"), "{e}");
     assert!(h.run("wiresettings", json!({"colour_style": "words"})).is_err());
 }

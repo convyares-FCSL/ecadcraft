@@ -25,8 +25,9 @@ whose type is `DeviceType::TerminalStrip`; its blocks are its positions, and its
 `jumper_bar.<n>` and the parameter `jumper_bar`. Cross-references are `references` (commands `references`,
 `cablereferences`). A device is `Device` / `DeviceId`, with the ops `CreateDevice`, `DeleteDevice`,
 `SetDeviceDefinition` and `ModifyDevice`; what it is lives in its `DeviceType`. A conductor is a `Wire` /
-`WireId` in code, its ops `CreateWire`, `DeleteWire` and `ModifyWire`, its file chunk `wire`; some command
-parameters say `conductor`.
+`WireId` in code, its ops `CreateWire`, `DeleteWire` and `ModifyWire`, its file chunk `wire`; JSON parameters and
+answers say `wire(s)`, and a device is `device(s)`. A `ConductorId` is the conductor's lasting
+identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy::Conductor` numbers by it.
 
 ## Devices and what draws them
 

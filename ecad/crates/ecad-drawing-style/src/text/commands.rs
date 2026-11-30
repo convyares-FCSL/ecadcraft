@@ -246,7 +246,7 @@ impl ShowLevel {
         match self {
             ShowLevel::Symbol(..) => "symbol",
             ShowLevel::Device(_) => "device",
-            ShowLevel::Wire(_) => "conductor",
+            ShowLevel::Wire(_) => "wire",
             ShowLevel::Page(_) => "page",
             ShowLevel::Project => "project",
         }

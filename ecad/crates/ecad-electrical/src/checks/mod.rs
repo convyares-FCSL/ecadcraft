@@ -586,10 +586,10 @@ impl Check {
     /// The row as `checks` answers it.
     pub fn row(&self, doc: &Document) -> CheckRow {
         let object = match self.object {
-            Object::Wire(c) => Some(RowObject::Conductor(c)),
+            Object::Wire(c) => Some(RowObject::Wire(c)),
             Object::Route(r) => Some(RowObject::Route(r)),
             Object::ConnectionPoint(t) => Some(RowObject::ConnectionPoint(t)),
-            Object::Device(c) => Some(RowObject::Component(c)),
+            Object::Device(c) => Some(RowObject::Device(c)),
             Object::Aid(a) => Some(RowObject::Aid(a)),
             Object::Reference(r) => Some(RowObject::Reference(r)),
             Object::Cable(k) => Some(RowObject::Cable(k)),
@@ -656,13 +656,13 @@ pub struct CheckRow {
 #[serde(rename_all = "snake_case")]
 pub enum RowObject {
     /// A wire.
-    Conductor(WireId),
+    Wire(WireId),
     /// A drawn route.
     Route(RouteId),
     /// A connection point.
     ConnectionPoint(ConnectionPointId),
     /// A device.
-    Component(DeviceId),
+    Device(DeviceId),
     /// A drawing aid.
     Aid(ecad_model::AidId),
     /// A cable reference end.

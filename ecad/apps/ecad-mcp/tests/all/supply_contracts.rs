@@ -43,7 +43,7 @@ fn a_supply_and_a_rated_voltage_by_the_agent_then_refused_with_writes_off() {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let table = supplied_table(&mut c);
         one_by_agent(&mut c, "wiresettings", json!({"potentials": table.clone()}));
-        let m = c.exec("place", json!({"symbol": "motor3", "at": [100, 100]}))["component"].clone();
+        let m = c.exec("place", json!({"symbol": "motor3", "at": [100, 100]}))["device"].clone();
         let doc = c.doc();
         let id = ecad_model::DeviceId::parse(m.as_str().unwrap()).unwrap();
         let at = ecad_model::connectivity::derive::connection_point_positions(&doc, doc.page_order()[0])
@@ -61,7 +61,7 @@ fn a_supply_and_a_rated_voltage_by_the_agent_then_refused_with_writes_off() {
             _ => None,
         };
         assert_eq!(rated(&mut c), None);
-        one_by_agent(&mut c, "setprop", json!({"component": m, "key": "rating.voltage", "value": "230 V"}));
+        one_by_agent(&mut c, "setprop", json!({"device": m, "key": "rating.voltage", "value": "230 V"}));
         let rows = mismatches(&mut c);
         assert!(rows.len() == 1 && rows[0].contains("its supply gives 400 V line-to-line"), "{rows:?}");
         assert_eq!(c.ok("save", json!({}))["saved"], json!(true));
@@ -73,7 +73,7 @@ fn a_supply_and_a_rated_voltage_by_the_agent_then_refused_with_writes_off() {
     assert!(!c.s.writes());
     let log = c.log();
     for (cmd, params) in
-        [("setprop", json!({"component": motor, "key": "rating.voltage", "value": "400 V"})), ("wiresettings", json!({"potentials": table}))]
+        [("setprop", json!({"device": motor, "key": "rating.voltage", "value": "400 V"})), ("wiresettings", json!({"potentials": table}))]
     {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));
         assert_eq!(m, policy::WRITES_OFF, "{cmd} {params}");

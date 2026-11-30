@@ -147,7 +147,7 @@ plcimport {"path": "C:/tmp/tags.csv", "dry_run": true}
 plcpage {"card": "<id>"}
 iolist {"state": "spare"}
 newpage {"generated": "iolist"}
-setprop {"component": "<id>", "key": "plc.protocol", "value": "modbus_tcp"}
+setprop {"device": "<id>", "key": "plc.protocol", "value": "modbus_tcp"}
 ```
 
 `plcracks`, `iolist`, `plcexport` and `plcimport` with `dry_run` only read. `plcimport` also takes

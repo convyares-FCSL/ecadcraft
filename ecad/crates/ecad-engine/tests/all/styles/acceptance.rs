@@ -167,7 +167,7 @@ pub(crate) fn tag(h: &mut H, c: DeviceId) -> String {
 }
 
 pub(crate) fn coil(h: &mut H, x: f64) -> DeviceId {
-    id(&h.run("place", json!({"symbol": "coil", "at": [x, 100]})).unwrap(), "component")
+    id(&h.run("place", json!({"symbol": "coil", "at": [x, 100]})).unwrap(), "device")
 }
 
 /// Save `h` at `dir/name` and give the path.
@@ -518,7 +518,7 @@ fn res_field_and_choice_resolution_order() {
     assert_eq!((height(&mut h, k1), ecad_model::registry::resolve(&h.doc(), e, at(k1)).from), (6.0, Source::Standard));
     h.run("setdefault", json!({"key": e.key, "level": "project", "value": "Mid"})).unwrap();
     assert_eq!((height(&mut h, k1), ecad_model::registry::resolve(&h.doc(), e, at(k1)).from), (4.5, Source::Project), "a name is accepted ({mid})");
-    h.run("setdefault", json!({"key": e.key, "level": "object", "component": k1.hex(), "value": small})).unwrap();
+    h.run("setdefault", json!({"key": e.key, "level": "object", "device": k1.hex(), "value": small})).unwrap();
     assert_eq!((height(&mut h, k1), ecad_model::registry::resolve(&h.doc(), e, at(k1)).from), (1.5, Source::Object));
     assert!(near(height(&mut h, k2), 4.5), "only K1 chose its own");
     let m = refused(&mut h, "setdefault", json!({"key": e.key, "level": "page", "page": page.hex(), "value": "tag"}));
@@ -702,7 +702,7 @@ fn a04_own_style_object_choice_and_delete_with_a_replacement() {
     let r = style_row(&mut h, "text", &large);
     assert_eq!((s(&r["name"]), s(&r["layer"])), ("Tag large".into(), "project".into()));
     assert_eq!(field_text(&r, "weight"), "bold", "copy_of copies every field of tag");
-    let (_, tx) = one_tx(&mut h, "setdefault", json!({"key": "text.tag.style", "level": "object", "component": k1.hex(), "value": "Tag large"}));
+    let (_, tx) = one_tx(&mut h, "setdefault", json!({"key": "text.tag.style", "level": "object", "device": k1.hex(), "value": "Tag large"}));
     assert!(
         matches!(tx.ops.as_slice(), [Op::SetProperty { object: ObjectRef::Device(c), key, after: Some(a), .. }] if *c == k1 && key == "text.tag.style" && *a == large),
         "{:?}",
@@ -747,7 +747,7 @@ fn ids_rename_keeps_the_id_and_the_users() {
     let large = own_id(
         &h.run("setstyle", json!({"catalogue": "text", "new": true, "name": "Tag large", "copy_of": "tag", "fields": {"height": 5}})).unwrap(),
     );
-    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "component": k.hex(), "value": large})).unwrap();
+    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "device": k.hex(), "value": large})).unwrap();
     let (_, tx) = one_tx(&mut h, "setstyle", json!({"catalogue": "text", "id": large, "rename": "Tag huge"}));
     assert_eq!(op_names(&tx), ["SetStyle"], "a rename touches no user");
     let r = style_row(&mut h, "text", &large);
@@ -771,7 +771,7 @@ fn a05_promote_a_style_and_a_value() {
     let large = own_id(
         &h.run("setstyle", json!({"catalogue": "text", "new": true, "name": "Tag large", "copy_of": "tag", "fields": {"height": 5}})).unwrap(),
     );
-    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "component": k.hex(), "value": large})).unwrap();
+    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "device": k.hex(), "value": large})).unwrap();
     refused(&mut h, "promote", json!({"catalogue": "text", "id": large}));
     h.run("standard", json!({"new": "House"})).unwrap();
     let props = h.doc().devices()[&k].properties.clone();
@@ -860,7 +860,7 @@ fn a06_back_to_iec_is_one_transaction_and_undo_restores_it() {
     let own =
         own_id(&h.run("setstyle", json!({"catalogue": "text", "new": true, "name": "Std big", "copy_of": "tag", "layer": "standard"})).unwrap());
     let k = coil(&mut h, 100.0);
-    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "component": k.hex(), "value": own})).unwrap();
+    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "device": k.hex(), "value": own})).unwrap();
     let m = refused(&mut h, "standard", json!({"remove": true}));
     assert!(m.contains("replace_with"), "{m}");
     let before = h.doc();
@@ -960,7 +960,7 @@ fn exercised(seed: u64) -> (H, DeviceId) {
     h.run("setstyle", json!({"catalogue": "text", "id": "tag", "layer": "standard", "fields": {"height": 4}})).unwrap();
     let a = own_id(&h.run("setstyle", json!({"catalogue": "text", "new": true, "name": "A", "copy_of": "tag"})).unwrap());
     let b = own_id(&h.run("setstyle", json!({"catalogue": "text", "new": true, "name": "B", "copy_of": "tag"})).unwrap());
-    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "component": k.hex(), "value": a})).unwrap();
+    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "device": k.hex(), "value": a})).unwrap();
     h.run("deletestyle", json!({"catalogue": "text", "id": a, "replace_with": b})).unwrap();
     h.run("promote", json!({"catalogue": "text", "id": b})).unwrap();
     let f = own_id(
@@ -1128,7 +1128,7 @@ fn map_users_counts_explicit_and_implicit() {
     let mut h = H::new(0x50a_0901);
     let (k1, _k2, _k3) = (coil(&mut h, 100.0), coil(&mut h, 150.0), coil(&mut h, 200.0));
     let big = own_id(&h.run("setstyle", json!({"catalogue": "text", "new": true, "name": "Big", "copy_of": "tag"})).unwrap());
-    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "component": k1.hex(), "value": big})).unwrap();
+    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "device": k1.hex(), "value": big})).unwrap();
     let rows = rows_of(h.run("styles", json!({"catalogue": "text", "users": true})).unwrap());
     let u = |id: &str| rows.iter().find(|r| s(&r["id"]) == id).map(|r| (r["users"]["explicit"].as_u64(), r["users"]["implicit"].as_u64())).unwrap();
     assert_eq!(u(&big), (Some(1), Some(0)));
@@ -1168,7 +1168,7 @@ fn a04_an_objects_own_text_style_sets_its_font_too() {
     let mono = own_id(
         &h.run("setstyle", json!({"catalogue": "text", "new": true, "name": "Tag mono", "copy_of": "tag", "fields": {"font": "Plex Mono"}})).unwrap(),
     );
-    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "component": k1.hex(), "value": mono})).unwrap();
+    h.run("setdefault", json!({"key": "text.tag.style", "level": "object", "device": k1.hex(), "value": mono})).unwrap();
     let style_of = |h: &mut H, c: DeviceId| {
         let t = tag(h, c);
         texts_on(h, page, &t).first().map(|e| if let EntityKind::Text(x) = &e.kind { x.style.clone() } else { String::new() }).unwrap_or_default()
@@ -1190,11 +1190,11 @@ fn a04_a_conductors_own_wire_label_style_draws() {
     let mut h = H::new(0x50a_0413);
     let page = h.first_page();
     h.points_at(&[(0.0, 50.0), (60.0, 50.0)]);
-    let w: ecad_model::WireId = id(&h.run("wire", json!({"points": pts(&[(0.0, 50.0), (60.0, 50.0)]), "potential": "24V"})).unwrap(), "conductor");
+    let w: ecad_model::WireId = id(&h.run("wire", json!({"points": pts(&[(0.0, 50.0), (60.0, 50.0)]), "potential": "24V"})).unwrap(), "wire");
     let big = own_id(
         &h.run("setstyle", json!({"catalogue": "text", "new": true, "name": "Label big", "copy_of": "wire_label", "fields": {"height": 3}})).unwrap(),
     );
-    h.run("setdefault", json!({"key": "text.wire_label.style", "level": "object", "conductor": w.hex(), "value": big})).unwrap();
+    h.run("setdefault", json!({"key": "text.wire_label.style", "level": "object", "wire": w.hex(), "value": big})).unwrap();
     let l = ecad_engine::wires::draw::labels_on_page(&h.doc(), page).into_iter().find(|l| l.conductor == w).expect("labelled");
     assert!(near(l.height, 3.0), "the conductor's own label style draws: {}", l.height);
 }

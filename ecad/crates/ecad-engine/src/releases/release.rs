@@ -31,6 +31,7 @@
 //! Excluded: approval and signatures, transmittals, zip or upload, DWG/DXF and XLSX outputs, a
 //! folder per branch, page-by-page diffs.
 
+use crate::ProjectError;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -93,6 +94,7 @@ pub fn check_rows(p: &mut Project) -> Vec<Check> {
 /// refusal without a choice, and [`numbering_seam::plan`] (Finalise numbering as its own
 /// transaction before the issue, or issue them as they are).
 pub(crate) mod numbering_seam {
+    use crate::ProjectError;
     use ecad_electrical::CmdError;
     use ecad_electrical::numbering::commands::{BeforeIssue, finalise_request, plan_for, way_before_issue};
     use ecad_electrical::releases::release::Provisional;
@@ -118,8 +120,8 @@ pub(crate) mod numbering_seam {
     ///
     /// # Errors
     /// The numbering refusal or a bad `provisional`.
-    pub(crate) fn plan(p: &mut Project, provisional: Option<Provisional>) -> Result<ecad_electrical::numbering::commands::BeforeIssue, String> {
-        plan_before(p, provisional.map(Word::word)).map_err(String::from)
+    pub(crate) fn plan(p: &mut Project, provisional: Option<Provisional>) -> Result<ecad_electrical::numbering::commands::BeforeIssue, ProjectError> {
+        plan_before(p, provisional.map(Word::word)).map_err(ProjectError::from)
     }
 
     /// The provisional step for `issuerevision`: Finalise's ops (none when there is nothing to
@@ -160,13 +162,13 @@ pub(crate) fn slot_ids() -> Vec<&'static str> {
 ///
 /// # Errors
 /// An unknown slot id.
-fn chosen(reports: Option<&[String]>) -> Result<Option<BTreeSet<String>>, String> {
+fn chosen(reports: Option<&[String]>) -> Result<Option<BTreeSet<String>>, ProjectError> {
     let Some(a) = reports else { return Ok(None) };
     let ids = slot_ids();
     let mut out = BTreeSet::new();
     for t in a.iter().take(64).map(|t| t.trim()) {
         if !ids.contains(&t) {
-            return Err(format!("`reports` names {t:?}; the slots are {}.", ids.join(", ")));
+            return Err(ProjectError::refused(format!("`reports` names {t:?}; the slots are {}.", ids.join(", "))));
         }
         out.insert(t.to_string());
     }
@@ -237,17 +239,17 @@ pub fn from_recorded(p: &Project, v: &str) -> Option<PathBuf> {
 ///
 /// # Errors
 /// In words, with the way out.
-pub(crate) fn check_target(p: &Project, folder: &Path) -> Result<(), String> {
+pub(crate) fn check_target(p: &Project, folder: &Path) -> Result<(), ProjectError> {
     let f = lexical(folder);
     let bad = match project_dir(p) {
         Some(dir) => same_or_below(&dir, &f) || same_path(&f, &dir.join(RELEASE_DIR)) || same_path(&f, &dir.join(RELEASE_DIR).join(REPLACED_DIR)),
         None => false,
     };
     if bad || f.parent().is_none() {
-        return Err(format!(
+        return Err(ProjectError::refused(format!(
             "{} cannot be a release folder: it holds the project or other releases. Choose a folder inside release, or another folder.",
             shown(folder)
-        ));
+        )));
     }
     Ok(())
 }
@@ -281,10 +283,10 @@ pub enum Step {
     Rename,
 }
 
-fn injected(p: &mut Project, step: Step) -> Result<(), String> {
+fn injected(p: &mut Project, step: Step) -> Result<(), ProjectError> {
     if p.faults.fail_release_at == Some(step) {
         p.faults.fail_release_at = None;
-        return Err(format!("injected failure at {step:?}"));
+        return Err(ProjectError::refused(format!("injected failure at {step:?}")));
     }
     Ok(())
 }
@@ -337,8 +339,8 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// Write `bytes` as `name` in `dir`, recording it.
-fn put(dir: &Path, slot: &str, name: String, bytes: &[u8], out: &mut Vec<Written>) -> Result<(), String> {
-    disk::write(&dir.join(&name), bytes).map_err(|e| format!("Can't write to {}: {e}", shown(&dir.join(&name))))?;
+fn put(dir: &Path, slot: &str, name: String, bytes: &[u8], out: &mut Vec<Written>) -> Result<(), ProjectError> {
+    disk::write(&dir.join(&name), bytes).map_err(|e| ProjectError::refused(format!("Can't write to {}: {e}", shown(&dir.join(&name)))))?;
     out.push(Written { slot: slot.into(), name, bytes: bytes.len(), sha256: sha256_hex(bytes), sheets: None, rows: None, flagged: None });
     Ok(())
 }
@@ -371,17 +373,17 @@ pub struct Build<'a> {
 ///
 /// # Errors
 /// A projection, plot or write failure, in words.
-pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, usize) -> bool) -> Result<Staged, String> {
+pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, usize) -> bool) -> Result<Staged, ProjectError> {
     // An old staging folder (a crash, or a folder left to finish) is cleared only when it is one
     // of ours; a folder of that name made by someone else is never deleted.
     if disk::exists(dir) {
         if !disk::exists(&dir.join(STAGING_MARK)) {
-            return Err(format!("{} exists and was not made by a release; move it, or choose another folder", shown(dir)));
+            return Err(ProjectError::refused(format!("{} exists and was not made by a release; move it, or choose another folder", shown(dir))));
         }
-        disk::remove_dir_all(dir).map_err(|e| format!("Can't clear {}: {e}", shown(dir)))?;
+        disk::remove_dir_all(dir).map_err(|e| ProjectError::refused(format!("Can't clear {}: {e}", shown(dir))))?;
     }
-    disk::create_dir_all(dir).map_err(|e| format!("Can't write to {}: {e}", shown(dir)))?;
-    disk::write(&dir.join(STAGING_MARK), b"").map_err(|e| format!("Can't write to {}: {e}", shown(dir)))?;
+    disk::create_dir_all(dir).map_err(|e| ProjectError::refused(format!("Can't write to {}: {e}", shown(dir))))?;
+    disk::write(&dir.join(STAGING_MARK), b"").map_err(|e| ProjectError::refused(format!("Can't write to {}: {e}", shown(dir))))?;
     let mut st = Staged::default();
     let base = format!("{} Rev {}", b.stem, b.rev);
     // The book: every page, generated ones included (Print Book).
@@ -500,7 +502,7 @@ impl Compare {
 }
 
 /// `Rev B (2)`, `(3)`… : the first that does not exist.
-fn keep_both(folder: &Path) -> Result<PathBuf, String> {
+fn keep_both(folder: &Path) -> Result<PathBuf, ProjectError> {
     let base = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     for i in 2..=MAX_KEEP_BOTH {
         let f = folder.with_file_name(format!("{base} ({i})"));
@@ -508,7 +510,7 @@ fn keep_both(folder: &Path) -> Result<PathBuf, String> {
             return Ok(f);
         }
     }
-    Err(format!("Too many folders named {base}; choose another folder."))
+    Err(ProjectError::refused(format!("Too many folders named {base}; choose another folder.")))
 }
 
 /// `release/replaced/Rev B <date> <time>` (its written time, else now), made unique.
@@ -541,22 +543,24 @@ struct Landing {
 ///
 /// # Errors
 /// A folder there and no `existing`, or Add missing when files differ: with the ways forward.
-fn landing(folder: &Path, staged: &Staged, existing: Option<Existing>) -> Result<Landing, String> {
+fn landing(folder: &Path, staged: &Staged, existing: Option<Existing>) -> Result<Landing, ProjectError> {
     if !disk::exists(folder) {
         return Ok(Landing { folder: folder.to_path_buf(), move_old: None, add_missing: None, compare: None });
     }
     let old = read_old(folder);
     let cmp = Compare::of(&old, &staged.files);
     match existing {
-        None => Err(format!(
+        None => Err(ProjectError::refused(format!(
             "{} exists ({}). Give existing: \"add-missing\", \"replace\" (the old folder is moved to {}) or \"keep-both\".",
             shown(folder),
             cmp.words(&old),
             shown(&folder.parent().map_or_else(|| PathBuf::from(REPLACED_DIR), |p| p.join(REPLACED_DIR)))
-        )),
-        Some(Existing::AddMissing) if !old.manifest || !cmp.different.is_empty() => {
-            Err(format!("{} cannot only be completed ({}). Give existing: \"replace\" or \"keep-both\".", shown(folder), cmp.words(&old)))
-        }
+        ))),
+        Some(Existing::AddMissing) if !old.manifest || !cmp.different.is_empty() => Err(ProjectError::refused(format!(
+            "{} cannot only be completed ({}). Give existing: \"replace\" or \"keep-both\".",
+            shown(folder),
+            cmp.words(&old)
+        ))),
         Some(Existing::AddMissing) => Ok(Landing { folder: folder.to_path_buf(), move_old: None, add_missing: Some(old), compare: Some(cmp) }),
         Some(Existing::Replace) => {
             let to = replaced_place(folder, &old);
@@ -575,8 +579,8 @@ struct Stopped {
 }
 
 impl Stopped {
-    fn before_landing(why: String) -> Stopped {
-        Stopped { why, changed: None }
+    fn before_landing(why: impl std::fmt::Display) -> Stopped {
+        Stopped { why: why.to_string(), changed: None }
     }
 }
 
@@ -587,7 +591,7 @@ impl Stopped {
 /// # Errors
 /// The step that failed, with what was already copied or moved, and where.
 fn land(
-    staging: &Path, l: &Landing, staged: &Staged, manifest: &Value, fault: &mut dyn FnMut(Step) -> Result<(), String>,
+    staging: &Path, l: &Landing, staged: &Staged, manifest: &Value, fault: &mut dyn FnMut(Step) -> Result<(), ProjectError>,
 ) -> Result<Option<String>, Stopped> {
     if let Some(old) = &l.add_missing {
         let missing: Vec<&Written> = staged.files.iter().filter(|w| !old.files.contains_key(&w.name)).collect();
@@ -600,7 +604,7 @@ fn land(
                 .map_err(|e| Stopped { why: format!("could not copy {}: {e}", shown(&to)), changed: changed(&copied) })?;
             copied.push(&w.name);
         }
-        fault(Step::Copy).map_err(|why| Stopped { why, changed: changed(&copied) })?;
+        fault(Step::Copy).map_err(|why| Stopped { why: why.to_string(), changed: changed(&copied) })?;
         let mut m = old.raw.clone();
         if let Some(files) = m.get_mut("files").and_then(Value::as_array_mut) {
             files.extend(missing.iter().map(|w| w.manifest()));
@@ -626,7 +630,7 @@ fn land(
         disk::rename(from, to).map_err(|e| Stopped::before_landing(format!("could not move {} aside: {e}", shown(from))))?;
         moved = Some(format!("The old folder {} was moved to {}", shown(from), shown(to)));
     }
-    fault(Step::Rename).map_err(|why| Stopped { why, changed: moved.clone() })?;
+    fault(Step::Rename).map_err(|why| Stopped { why: why.to_string(), changed: moved.clone() })?;
     let _ = disk::remove_file(&staging.join(STAGING_MARK));
     disk::rename(staging, &l.folder).map_err(|e| {
         // Still ours: a release of this revision again may clear it.
@@ -844,14 +848,14 @@ fn fill_rows(rows: &[Check], limit: usize, v: &mut View) {
 ///
 /// # Errors
 /// An issued `rev` that is not on this line, or its state could not be read.
-pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -> Result<impl FnOnce() -> View + Send + 'static, String> {
+pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -> Result<impl FnOnce() -> View + Send + 'static, ProjectError> {
     let issued_rev = rev.map(|r| issued_row(p, r)).transpose()?;
     let mut v = View::default();
     let mut then = None;
     let mut pending = None;
     match &issued_rev {
         Some(row) => {
-            then = Some(crate::history::points::issued_state(p, row.rev_value.ok_or("an issued revision has no rev")?)?.2);
+            then = Some(crate::history::points::issued_state(p, row.rev_value.ok_or(ProjectError::refused("an issued revision has no rev"))?)?.2);
             v.rev = row.rev().to_string();
             v.issued = Some(v.rev.clone());
             v.fields = row.six();
@@ -976,7 +980,7 @@ impl View {
 ///
 /// # Errors
 /// An issued `rev` that is not on this line, or its state could not be read.
-pub fn prerelease(p: &mut Project, params: &PrereleaseParams) -> Result<PrereleaseReply, String> {
+pub fn prerelease(p: &mut Project, params: &PrereleaseParams) -> Result<PrereleaseReply, ProjectError> {
     let limit = params.limit.map_or(DEFAULT_ROWS, |n| usize::try_from(n).unwrap_or(MAX_ROWS)).clamp(1, MAX_ROWS);
     let v = prepare(p, params.rev.as_deref(), params.accept.is_some(), limit)?();
     Ok(v.finish(p.ledger.document()).reply())
@@ -1004,17 +1008,17 @@ pub fn dialog_key(p: &Project, accept: bool) -> Option<u64> {
 ///
 /// # Errors
 /// It is the pending revision, or was never issued: with the way on.
-fn issued_row(p: &Project, rev: &str) -> Result<revisions::Revision, String> {
-    let want = crate::history::points::read_rev(p, rev).map_err(|e| e.to_string())?;
+fn issued_row(p: &Project, rev: &str) -> Result<revisions::Revision, ProjectError> {
+    let want = crate::history::points::read_rev(p, rev)?;
     let doc = p.ledger.document();
     let shown = doc.project().rev_scheme.show(want);
     if let Some(r) = revisions::issued(doc).into_iter().find(|r| r.rev_value == Some(want)) {
         return Ok(r);
     }
     if revisions::pending(doc).is_some_and(|r| r.rev_value == Some(want)) {
-        return Err(format!("Rev {shown} is not issued yet; release without `rev` to issue it and write its folder."));
+        return Err(ProjectError::refused(format!("Rev {shown} is not issued yet; release without `rev` to issue it and write its folder.")));
     }
-    Err(format!("Rev {shown} has not been issued."))
+    Err(ProjectError::refused(format!("Rev {shown} has not been issued.")))
 }
 
 // ---------------------------------------------------------------- release
@@ -1040,13 +1044,13 @@ fn done_words(rev: &str, folder: &Path, st: &Staged, rows: &[Check]) -> String {
 }
 
 /// The folder `release` names (`folder`), else `default`.
-fn folder_param(p: &Project, folder: Option<&str>, default: Option<PathBuf>) -> Result<PathBuf, String> {
+fn folder_param(p: &Project, folder: Option<&str>, default: Option<PathBuf>) -> Result<PathBuf, ProjectError> {
     match folder {
         Some(f) if !f.trim().is_empty() => {
             let path = PathBuf::from(f.trim());
             Ok(if path.is_absolute() { path } else { project_dir(p).map_or(path.clone(), |d| d.join(&path)) })
         }
-        _ => default.ok_or_else(|| SAVE_FIRST.to_string()),
+        _ => default.ok_or(ProjectError::refused(SAVE_FIRST)),
     }
     .and_then(|f| check_target(p, &f).map(|()| f))
 }
@@ -1058,7 +1062,7 @@ fn folder_param(p: &Project, folder: Option<&str>, default: Option<PathBuf>) -> 
 /// the issue, a finished result carries the problem in its message instead.
 pub(crate) fn release_pending(
     p: &mut Project, pg: &mut Pages<'_>, params: &ReleaseParams, progress: &mut dyn FnMut(usize, usize) -> bool,
-) -> Result<ReleaseReply, String> {
+) -> Result<ReleaseReply, ProjectError> {
     // 1. Refusals.
     let chosen = chosen(params.reports.as_deref())?;
     let existing = params.existing;
@@ -1066,7 +1070,7 @@ pub(crate) fn release_pending(
     let rows = check_rows(p);
     let accepted = params.accept.is_some();
     if let Some(r) = pending_refusal(p, &rows, accepted, params.provisional) {
-        return Err(r);
+        return Err(ProjectError::refused(r));
     }
     let rev0 = revisions::pending_rev(p.ledger.document());
     let target = folder_param(p, params.folder.as_deref(), default_folder(p, &rev0))?;
@@ -1083,7 +1087,7 @@ pub(crate) fn release_pending(
     if let Some(budget) = p.caller.tx_budget
         && budget < 1
     {
-        return Err(over_budget(1, budget));
+        return Err(ProjectError::refused(over_budget(1, budget)));
     }
     // 3. Build into staging, from the state as it will be issued: Finalise's ops (if any), then
     // the issue's, on the current document.
@@ -1094,7 +1098,7 @@ pub(crate) fn release_pending(
     let staging = partial_of(&target);
     revisions::set_released(&mut plan.ops, plan.n, &recorded(p, &target));
     let all_ops: Vec<Op> = before.iter().chain(plan.ops.iter()).cloned().collect();
-    let issued_doc = p.ledger.preview(&all_ops).map_err(|e| e.to_string())?;
+    let issued_doc = p.ledger.preview(&all_ops)?;
     // With Finalise, the lists and the check are those of the finalised state (built on this
     // copy, as for a re-release); otherwise the kept ones (the issue changes no list or check).
     let finalised = finalise.as_ref().map(|_| {
@@ -1108,13 +1112,13 @@ pub(crate) fn release_pending(
         && !accepted
         && let Some(r) = errors_refusal(&issued_doc, &rows)
     {
-        return Err(r);
+        return Err(ProjectError::refused(r));
     }
     let stem = stem(p);
     let staged = {
         let fail = injected(p, Step::Partial);
         p.reports();
-        let kept = p.kept_reports().ok_or("the report models could not be built")?;
+        let kept = p.kept_reports().ok_or(ProjectError::refused("the report models could not be built"))?;
         let reports = finalised.as_ref().map_or(kept, |(o, _)| o.reports());
         let b = Build {
             doc: &issued_doc,
@@ -1133,7 +1137,7 @@ pub(crate) fn release_pending(
             Ok(x) => (x, b.stem.clone(), b.options),
             Err(e) => {
                 clear_staging(&staging);
-                return Err(stopped(&e));
+                return Err(ProjectError::refused(stopped(&e.to_string())));
             }
         }
     };
@@ -1145,7 +1149,7 @@ pub(crate) fn release_pending(
     // 4. Finalise (when asked) and the issue: ONE transaction, one history entry, one undo. A
     // refused issue writes nothing, so there is nothing to take back.
     let issued =
-        injected(p, Step::Issue).and_then(|()| p.apply_edit(pg, "release", &format!("Issue Rev {rev}"), all_ops.clone()).map_err(String::from));
+        injected(p, Step::Issue).and_then(|()| p.apply_edit(pg, "release", &format!("Issue Rev {rev}"), all_ops.clone()).map_err(ProjectError::from));
     if let Err(e) = issued {
         clear_staging(&staging);
         return Err(e);
@@ -1226,9 +1230,9 @@ fn left_out(st: &Staged) -> Vec<LeftOut> {
     st.not_included.iter().map(|(k, why)| LeftOut { slot: k.to_string(), why: why.to_string() }).collect()
 }
 
-fn write_manifest(dir: &Path, m: &Value) -> Result<(), String> {
-    let bytes = serde_json::to_vec_pretty(m).map_err(|e| e.to_string())?;
-    disk::write(&dir.join(MANIFEST), &bytes).map_err(|e| format!("{}: {e}", shown(&dir.join(MANIFEST))))
+fn write_manifest(dir: &Path, m: &Value) -> Result<(), ProjectError> {
+    let bytes = serde_json::to_vec_pretty(m).map_err(|e| ProjectError::refused(e.to_string()))?;
+    disk::write(&dir.join(MANIFEST), &bytes).map_err(|e| ProjectError::refused(format!("{}: {e}", shown(&dir.join(MANIFEST)))))
 }
 
 /// `release {rev}`: write an issued revision's folder again from its issued state.
@@ -1239,7 +1243,7 @@ fn write_manifest(dir: &Path, m: &Value) -> Result<(), String> {
 /// folder without `existing`.
 pub(crate) fn release_issued(
     p: &mut Project, params: &ReleaseParams, rev: &str, progress: &mut dyn FnMut(usize, usize) -> bool,
-) -> Result<ReleaseReply, String> {
+) -> Result<ReleaseReply, ProjectError> {
     let chosen = chosen(params.reports.as_deref())?;
     let existing = params.existing;
     let o = options(p.ledger.document(), params);
@@ -1247,7 +1251,7 @@ pub(crate) fn release_issued(
     let rev = row.rev().to_string();
     let default = row.released.as_deref().and_then(|v| from_recorded(p, v)).or_else(|| default_folder(p, &rev));
     let target = folder_param(p, params.folder.as_deref(), default)?;
-    let (named, seq, then) = crate::history::points::issued_state(p, row.rev_value.ok_or("an issued revision has no rev")?)?;
+    let (named, seq, then) = crate::history::points::issued_state(p, row.rev_value.ok_or(ProjectError::refused("an issued revision has no rev"))?)?;
     let detached = p.derived().detached(&then);
     let reports = detached.reports();
     let rows = crate::checks::all_with(&then, p.tolerance, reports);
@@ -1261,10 +1265,10 @@ pub(crate) fn release_issued(
         Ok(x) => x,
         Err(e) => {
             clear_staging(&staging);
-            return Err(format!(
+            return Err(ProjectError::refused(format!(
                 "Rev {rev}'s folder was not written: {}. Nothing was written. Choose another folder, or try again.",
-                e.trim_end_matches('.')
-            ));
+                e.to_string().trim_end_matches('.')
+            )));
         }
     };
     let branch = crate::history::find_branch(p, &named.branch.hex()).map(|b| b.1.name).unwrap_or_else(|_| "main".into());
@@ -1283,10 +1287,10 @@ pub(crate) fn release_issued(
                 Some(c) => ("finished", c),
                 None => ("written", "Nothing was written".into()),
             };
-            return Err(format!(
+            return Err(ProjectError::refused(format!(
                 "Rev {rev}'s folder was not {what}: {}. {changed}. Choose another folder, or try again.",
                 e.why.trim_end_matches('.')
-            ));
+            )));
         }
     };
     let mut message = format!("{} (written again; nothing recorded).", done_words(&rev, &l.folder, &st, &rows).trim_end_matches('.'));

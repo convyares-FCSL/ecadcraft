@@ -106,7 +106,7 @@ fn sheet_text(h: &mut H, page: PageId) -> String {
 }
 
 fn coil(h: &mut H, x: f64) -> DeviceId {
-    id(&h.run("place", json!({"symbol": "coil", "at": [x, 100]})).unwrap(), "component")
+    id(&h.run("place", json!({"symbol": "coil", "at": [x, 100]})).unwrap(), "device")
 }
 
 /// A cover page (number 1 by default when first) and the schematic page it was added before.
@@ -923,7 +923,7 @@ fn ac15_hundreds_of_categories_in_use_are_bounded() {
         let style = h.s.execute("setstyle", &json!({"catalogue": "wire", "new": true, "name": format!("C{i}"), "copy_of": "dc24", "fields": {"colours": "BU", "size": format!("{}.5", i)}})).unwrap();
         let (x, y) = at(i);
         let w = h.s.execute("wire", &json!({"points": [[x, y], [x + 10.0, y]]})).unwrap();
-        let set = h.s.execute("category", &json!({"conductor": s(&w["conductor"]), "value": s(&style["id"])})).unwrap();
+        let set = h.s.execute("category", &json!({"wire": s(&w["wire"]), "value": s(&style["id"])})).unwrap();
         assert_eq!(set["changed"], true, "wire {i} takes its category: {set}");
         if i % 50 == 49 {
             h.check();

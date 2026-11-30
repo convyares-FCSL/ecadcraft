@@ -1,6 +1,7 @@
 //! Connect and Disconnect.
 
 use super::{R, Safe, commit, end_name, not_a_point, other, paper_guard, safely};
+use crate::ProjectError;
 use crate::pointer::pick::{can_start, capture_at, connection_point_for, in_range, pick, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, LOOSE_ACI, RING_PX, capture_preview, line_kind, preview_entity, ring_kind};
 use crate::project::Mapped;
@@ -34,22 +35,22 @@ struct ConnectForm {
 
 /// A picked route's end nearer to `p` (A on a tie), its position and whether it is on a
 /// connection point.
-fn wire_end(s: &Session, p: Vec2) -> Result<(RouteId, End, Pt, bool), String> {
-    let h = pick(s, p).ok_or(NOT_WIRE)?;
+fn wire_end(s: &Session, p: Vec2) -> Result<(RouteId, End, Pt, bool), ProjectError> {
+    let h = pick(s, p).ok_or(ProjectError::refused(NOT_WIRE))?;
     read(s, |proj, page| {
         let doc = proj.ledger.document();
         let map = proj.pages.get(&page).map(|v| &v.map);
         let i = match map.and_then(|m| m.get(h)) {
             Some(Mapped::Item(i)) => i,
             Some(Mapped::Fan(k)) => {
-                return Err(map.map_or(crate::cables::views::FAN_REFUSED, |m| crate::cables::views::refusal(m, k)).into());
+                return Err(ProjectError::refused(map.map_or(crate::cables::views::FAN_REFUSED, |m| crate::cables::views::refusal(m, k))));
             }
-            _ => return Err(NOT_WIRE.into()),
+            _ => return Err(ProjectError::refused(NOT_WIRE)),
         };
-        let Some((_, rep)) = doc.representation_of_item(i) else { return Err(NOT_WIRE.into()) };
-        let Subject::Route(r) = rep.subject else { return Err(NOT_WIRE.into()) };
-        let route = doc.routes().get(&r).ok_or(NOT_WIRE)?;
-        let [a, b] = route.end_points().ok_or(NOT_WIRE)?;
+        let Some((_, rep)) = doc.representation_of_item(i) else { return Err(ProjectError::refused(NOT_WIRE)) };
+        let Subject::Route(r) = rep.subject else { return Err(ProjectError::refused(NOT_WIRE)) };
+        let route = doc.routes().get(&r).ok_or(ProjectError::refused(NOT_WIRE))?;
+        let [a, b] = route.end_points().ok_or(ProjectError::refused(NOT_WIRE))?;
         let q = pt(p);
         let (end, at, landed) = if q.dist(a) <= q.dist(b) { (End::A, a, route.ends[0]) } else { (End::B, b, route.ends[1]) };
         Ok((r, end, at, landed.point().is_some()))

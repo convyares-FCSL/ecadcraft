@@ -48,7 +48,7 @@ fn wires(h: &mut H, n: usize) -> Vec<WireId> {
     (0..n)
         .map(|i| {
             let x = 10.0 * i as f64;
-            id(&h.run("wire", json!({"points": pts(&[(x, 0.0), (x, 50.0)])})).unwrap(), "conductor")
+            id(&h.run("wire", json!({"points": pts(&[(x, 0.0), (x, 50.0)])})).unwrap(), "wire")
         })
         .collect()
 }
@@ -102,10 +102,10 @@ fn unbounded(e: &str, what: &str) -> Option<String> {
 /// Two placed devices at (0, 100) and (0, -100), in `+CAB1` and `+JB1`, joined by one wire; returns
 /// (a, b, the slash's y and x).
 fn two_devices(h: &mut H, loc_a: &str, loc_b: &str) -> (DeviceId, DeviceId, f64, f64) {
-    let a = id::<DeviceId>(&h.run("place", json!({"at": [0, 100], "rotation": 90})).unwrap(), "component");
-    let b = id::<DeviceId>(&h.run("place", json!({"at": [0, -100], "rotation": 90})).unwrap(), "component");
-    h.run("setlocation", json!({"component": a.hex(), "value": loc_a})).unwrap();
-    h.run("setlocation", json!({"component": b.hex(), "value": loc_b})).unwrap();
+    let a = id::<DeviceId>(&h.run("place", json!({"at": [0, 100], "rotation": 90})).unwrap(), "device");
+    let b = id::<DeviceId>(&h.run("place", json!({"at": [0, -100], "rotation": 90})).unwrap(), "device");
+    h.run("setlocation", json!({"device": a.hex(), "value": loc_a})).unwrap();
+    h.run("setlocation", json!({"device": b.hex(), "value": loc_b})).unwrap();
     let doc = h.doc();
     let page = h.first_page();
     let tp = ecad_model::connectivity::derive::connection_point_positions(&doc, page);
@@ -368,8 +368,8 @@ fn r4_an_end_drawn_off_its_own_plan_warns_even_when_the_other_end_matches_that_p
 fn r4_an_end_drawn_off_its_planned_function_warns() {
     let mut h = H::new(59_404);
     let (a, b, y, x) = two_devices(&mut h, "+CAB1", "+JB1");
-    h.run("setfunction", json!({"component": a.hex(), "value": "=PUMP"})).unwrap();
-    h.run("setfunction", json!({"component": b.hex(), "value": "=FAN"})).unwrap();
+    h.run("setfunction", json!({"device": a.hex(), "value": "=PUMP"})).unwrap();
+    h.run("setfunction", json!({"device": b.hex(), "value": "=FAN"})).unwrap();
     let k = new_cable(&mut h, json!({"from": {"location": "+CAB1", "function": "=PUMP"}, "to": {"location": "+JB1", "function": "=PUMP"}}));
     slash_across(&mut h, (x - 5.0, y), (x + 5.0, y), Some(k)).unwrap();
     let rows = checks_of(&mut h, "cable-end-off-plan");
@@ -440,7 +440,7 @@ fn r6_cableadd_onto_a_cable_not_drawn_takes_its_free_cores_in_order() {
     let mut h = H::new(59_603);
     let ws = wires(&mut h, 2);
     let k = new_cable(&mut h, json!({"cores": "3G"}));
-    h.run("cableadd", json!({"conductors": [ws[0].hex(), ws[1].hex()], "cable": k.hex()})).unwrap();
+    h.run("cableadd", json!({"wires": [ws[0].hex(), ws[1].hex()], "cable": k.hex()})).unwrap();
     let doc = h.doc();
     let labels: Vec<Option<String>> = doc.cables()[&k].cores.iter().map(|m| m.label_str().map(str::to_string)).collect();
     // Design 072 §4.5: the stored cores 1 and 2 are placed; GNYE stays stored, on no line.

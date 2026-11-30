@@ -626,9 +626,9 @@ mod tests {
         use ecad_electrical::locations::designations::{Aspect, Uses};
         let (mut s, h, _) = fresh();
         let placed = s.execute("place", &serde_json::json!({"symbol": "coil", "at": [40.0, 40.0]})).unwrap();
-        let device = placed["component"].as_str().unwrap().to_string();
+        let device = placed["device"].as_str().unwrap().to_string();
         for code in ["+CP1", "+CP2"] {
-            s.execute("setlocation", &serde_json::json!({"component": device, "aspect": "location", "value": code})).unwrap();
+            s.execute("setlocation", &serde_json::json!({"device": device, "aspect": "location", "value": code})).unwrap();
         }
         let state = session_state(&h, &mut s);
         let r = run::<Def<TakeThenEdit>>(&mut s, &serde_json::json!({"how": "stale"}));

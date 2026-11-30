@@ -2,6 +2,7 @@
 //! `textstyle {}` taken when the popout opens; OK writes every changed field as one `textstyle`
 //! call (one transaction, "Text styles"); Cancel or Esc writes nothing.
 
+use crate::AppError;
 use ecad_drawing_style::text::commands::{KindRowParams, Textstyle, TextstyleParams, TextstyleReply};
 use ecad_electrical::commands::input::{Bounded, Said};
 use ecad_model::Word;
@@ -163,9 +164,9 @@ impl TextSection {
 
     /// The `textstyle` call writing what changed; `None` when nothing did. A field set back to its
     /// default is written as `null` (the project keeps no key for it).
-    pub fn params(&self) -> Result<Option<TextstyleParams>, String> {
+    pub fn params(&self) -> Result<Option<TextstyleParams>, AppError> {
         if let Some(e) = self.error() {
-            return Err(e.to_string());
+            return Err(AppError::refused(e.to_string()));
         }
         let mut p = TextstyleParams::default();
         if self.font.trim() != self.font_orig {
@@ -178,7 +179,7 @@ impl TextSection {
                 k.font = Some((!r.font.trim().is_empty()).then(|| r.font.trim().to_string()));
             }
             if r.height.trim() != r.height_orig {
-                let h = ecad_electrical::fields::text_height(&r.height).map_err(|_| BAD_HEIGHT)?;
+                let h = ecad_electrical::fields::text_height(&r.height).map_err(|_| BAD_HEIGHT).map_err(AppError::refused)?;
                 k.height = Some((r.height.trim() != r.builtin_height).then_some(h));
             }
             if r.bold != r.bold_orig {
@@ -200,9 +201,9 @@ impl TextSection {
     }
 
     /// The `textstyle` line writing what changed; `None` when nothing did.
-    pub fn line(&self) -> Result<Option<String>, String> {
+    pub fn line(&self) -> Result<Option<String>, AppError> {
         match self.params()? {
-            Some(p) => ecad_engine::commands::line::<Textstyle>(&p).map(Some).map_err(|e| e.to_string()),
+            Some(p) => ecad_engine::commands::line::<Textstyle>(&p).map(Some).map_err(AppError::from),
             None => Ok(None),
         }
     }

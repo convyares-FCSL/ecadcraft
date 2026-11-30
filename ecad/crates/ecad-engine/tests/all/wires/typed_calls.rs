@@ -48,15 +48,15 @@ fn the_wire_commands_answer_as_their_types() {
         WireParams { points: points(&[(0.0, -40.0), (40.0, -40.0)]), potential: Some("24V".into()), join: None, category: None },
     )
     .unwrap();
-    let conductor = w.conductor.expect("a wire between two points");
+    let conductor = w.wire.expect("a wire between two points");
     assert_eq!(w.attached.len(), 2, "{w:?}");
-    let set = call::<Potential>(&mut h.s, PotentialParams { conductor, value: Some(Some("L1".into())) }).unwrap();
+    let set = call::<Potential>(&mut h.s, PotentialParams { wire: conductor, value: Some(Some("L1".into())) }).unwrap();
     assert_eq!(set.potential.as_deref(), Some("L1"));
-    let net = call::<Net>(&mut h.s, NetParams { conductor: Some(conductor), ..NetParams::default() }).unwrap();
-    assert_eq!((net.potential.as_deref(), net.conductors.clone()), (Some("L1"), vec![conductor]));
+    let net = call::<Net>(&mut h.s, NetParams { wire: Some(conductor), ..NetParams::default() }).unwrap();
+    assert_eq!((net.potential.as_deref(), net.wires.clone()), (Some("L1"), vec![conductor]));
 
     // The same command through its JSON form: the typed reply is exactly that JSON.
-    let v = h.run("net", json!({"conductor": conductor.hex()})).unwrap();
+    let v = h.run("net", json!({"wire": conductor.hex()})).unwrap();
     assert_eq!(serde_json::to_value(reply_of::<Net>(v.clone()).unwrap()).unwrap(), v);
 }
 

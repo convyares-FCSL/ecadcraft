@@ -53,8 +53,8 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredRatin
     let mut s = Session::empty();
     let (project, _) =
         ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none()).map_err(|e| e.to_string())?;
-    if let Some(p) = project.read(&mut s, |p, _| p.ledger.document().page_order().first().copied())? {
-        project.open_page(&mut s, p)?;
+    if let Some(p) = project.read(&mut s, |p, _| p.ledger.document().page_order().first().copied()).map_err(|e| e.to_string())? {
+        project.open_page(&mut s, p).map_err(|e| e.to_string())?;
     }
     // Every power category rated (synthetic), a bundling factor, the Checks list kept.
     for cat in ["l", "l1", "l2", "l3", "n"] {
@@ -62,23 +62,25 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredRatin
     }
     exec(&mut s, "setdefault", json!({"key": "rating.bundling", "level": "project", "value": "0.8"}))?;
     // A protective device and its load-side pin.
-    let found = project.configure(&mut s, |p| {
-        let t = Instant::now();
-        let _ = ecad_engine::project::engine_views().checks(p.ledger.document(), p.tolerance).len();
-        let build = t.elapsed().as_secs_f64() * 1e3;
-        let rated = p.rating().results.len();
-        let doc = p.ledger.document();
-        let dev = doc.devices().keys().copied().find(|c| ecad_electrical::circuits::trace::is_protective_component(doc, *c));
-        let pin = dev.and_then(|c| {
-            doc.connection_points_of(c).find_map(|(t, x)| {
-                let label = x.label.as_ref().map(ToString::to_string).unwrap_or_default();
-                let on = doc.representations_of(ecad_model::Subject::Device(c)).next().map(|(_, r)| r.page)?;
-                let at = ecad_model::connectivity::derive::connection_point_position(doc, on, t)?;
-                (label.parse::<u32>().is_ok_and(|n| n % 2 == 0)).then_some((on, at))
-            })
-        });
-        (build, rated, dev, pin)
-    })?;
+    let found = project
+        .configure(&mut s, |p| {
+            let t = Instant::now();
+            let _ = ecad_engine::project::engine_views().checks(p.ledger.document(), p.tolerance).len();
+            let build = t.elapsed().as_secs_f64() * 1e3;
+            let rated = p.rating().results.len();
+            let doc = p.ledger.document();
+            let dev = doc.devices().keys().copied().find(|c| ecad_electrical::circuits::trace::is_protective_component(doc, *c));
+            let pin = dev.and_then(|c| {
+                doc.connection_points_of(c).find_map(|(t, x)| {
+                    let label = x.label.as_ref().map(ToString::to_string).unwrap_or_default();
+                    let on = doc.representations_of(ecad_model::Subject::Device(c)).next().map(|(_, r)| r.page)?;
+                    let at = ecad_model::connectivity::derive::connection_point_position(doc, on, t)?;
+                    (label.parse::<u32>().is_ok_and(|n| n % 2 == 0)).then_some((on, at))
+                })
+            });
+            (build, rated, dev, pin)
+        })
+        .map_err(|e| e.to_string())?;
     let (build, rated, dev, pin) = found;
     out.checks_build_ms = build;
     out.rated = rated;
@@ -87,27 +89,31 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredRatin
         // A project with no protective device measures only the default change.
         if let Some(dev) = dev {
             // A breaker's rating needs its curve; a fuse's does not.
-            let breaker = project.configure(&mut s, |p| {
-                p.ledger.document().devices().get(&dev).is_some_and(|x| {
-                    matches!(
-                        x.device_type,
-                        ecad_model::DeviceType::Protection(
-                            ecad_model::objects::devices::Protection::Mcb(_) | ecad_model::objects::devices::Protection::Rcbo(_)
+            let breaker = project
+                .configure(&mut s, |p| {
+                    p.ledger.document().devices().get(&dev).is_some_and(|x| {
+                        matches!(
+                            x.device_type,
+                            ecad_model::DeviceType::Protection(
+                                ecad_model::objects::devices::Protection::Mcb(_) | ecad_model::objects::devices::Protection::Rcbo(_)
+                            )
                         )
-                    )
+                    })
                 })
-            })?;
+                .map_err(|e| e.to_string())?;
             let value = match (breaker, i % 2 == 0) {
                 (true, true) => "C20",
                 (true, false) => "C4",
                 (false, true) => "20 A",
                 (false, false) => "4 A",
             };
-            d.push(exec(&mut s, "setprop", json!({"component": dev.hex(), "key": "rating", "value": value}))?);
-            let (e, r) = project.configure(&mut s, |p| {
-                let k = p.rating();
-                (k.evaluated, k.retraced)
-            })?;
+            d.push(exec(&mut s, "setprop", json!({"device": dev.hex(), "key": "rating", "value": value}))?);
+            let (e, r) = project
+                .configure(&mut s, |p| {
+                    let k = p.rating();
+                    (k.evaluated, k.retraced)
+                })
+                .map_err(|e| e.to_string())?;
             out.device_evaluated = e;
             out.device_retraced = r;
         }
@@ -115,7 +121,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredRatin
         pd.push(exec(&mut s, "setdefault", json!({"key": "rating.panel_temperature", "level": "project", "value": temp}))?);
     }
     if let Some((page, at)) = pin {
-        project.open_page(&mut s, page)?;
+        project.open_page(&mut s, page).map_err(|e| e.to_string())?;
         for i in 0..runs.max(1) {
             let y = at.y - 5.0 - i as f64;
             w.push(exec(&mut s, "wire", json!({"points": [[at.x, at.y], [at.x, y]]}))?);

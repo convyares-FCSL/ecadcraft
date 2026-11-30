@@ -590,7 +590,7 @@ impl Plc {
                         out.push((
                             format!("Raise {} to {n} slots", rack.tag),
                             "setprop",
-                            json!({"component": r.hex(), "key": crate::defaults::plc::SLOTS.key, "value": n.to_string()}),
+                            json!({"device": r.hex(), "key": crate::defaults::plc::SLOTS.key, "value": n.to_string()}),
                         ));
                     }
                 }
@@ -614,7 +614,7 @@ impl Plc {
                 if n > rack::MAX_CHANNELS {
                     return Vec::new();
                 }
-                vec![(format!("Raise to {n} channels"), "setprop", json!({"component": c.hex(), "key": rack::CHANNELS_KEY, "value": n.to_string()}))]
+                vec![(format!("Raise to {n} channels"), "setprop", json!({"device": c.hex(), "key": rack::CHANNELS_KEY, "value": n.to_string()}))]
             }
             PlcFix::Overlap(free) => vec![
                 (format!("Move {tag} after the others (pin at byte {free})"), "plcaddress", json!({"card": c.hex(), "start": free})),

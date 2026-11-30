@@ -24,11 +24,11 @@ fn mismatches(h: &mut H) -> Vec<String> {
 #[test]
 fn a_pe_point_is_stored_from_its_symbol_and_a_symbol_that_disagrees_is_a_check() {
     let mut h = H::new(0x00d4_0502);
-    let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "component");
+    let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "device");
     assert_eq!(earth(&mut h, m), [("PE".into(), true), ("U1".into(), false), ("V1".into(), false), ("W1".into(), false)]);
-    let x: DeviceId = id(&crate::common::place(&mut h, "terminal_block_pe", (200.0, 100.0)), "component");
+    let x: DeviceId = id(&crate::common::place(&mut h, "terminal_block_pe", (200.0, 100.0)), "device");
     assert!(earth(&mut h, x).iter().all(|(_, pe)| *pe), "{:?}", earth(&mut h, x));
-    let k: DeviceId = id(&crate::common::place(&mut h, "terminal_block", (300.0, 100.0)), "component");
+    let k: DeviceId = id(&crate::common::place(&mut h, "terminal_block", (300.0, 100.0)), "device");
     assert!(earth(&mut h, k).iter().all(|(_, pe)| !*pe), "{:?}", earth(&mut h, k));
     assert!(mismatches(&mut h).is_empty(), "{:?}", mismatches(&mut h));
     // Stored data that differs from the symbol (as a file or a merge may hold it) is flagged.

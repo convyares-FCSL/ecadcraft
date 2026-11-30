@@ -9,6 +9,7 @@
 //!
 //! Excluded: terminal and wire-end marks (the desktop app's overlay), grips, selection and any editing.
 
+use crate::ProjectError;
 use std::collections::BTreeSet;
 
 use cadcraft_engine::doc::{Drawing, Space};
@@ -71,20 +72,20 @@ pub struct PreviewImage {
 /// # Errors
 /// In words, as Preview Reference says them: not a reference, an orphan, or an end that cannot
 /// be located.
-pub fn other_end(p: &Project, reference: RepresentationId) -> Result<(PageId, Pt), String> {
+pub fn other_end(p: &Project, reference: RepresentationId) -> Result<(PageId, Pt), ProjectError> {
     let doc = p.ledger.document();
     let cable = match doc.representations().get(&reference) {
         Some(r) if ecad_electrical::references::cables::is_reference(r) => match r.subject {
             Subject::Cable(k) => k,
-            _ => return Err(NOT_A_REFERENCE.into()),
+            _ => return Err(ProjectError::refused(NOT_A_REFERENCE)),
         },
-        _ => return Err(NOT_A_REFERENCE.into()),
+        _ => return Err(ProjectError::refused(NOT_A_REFERENCE)),
     };
     let references = ecad_model::connectivity::derive::cable_references_of(doc, &BTreeSet::from([cable]));
-    let here = references.iter().find(|r| r.reference == reference).ok_or(NOT_A_REFERENCE)?;
-    let other = here.partners.first().copied().ok_or(ORPHAN)?;
-    let there = references.iter().find(|r| r.reference == other).ok_or(ORPHAN)?;
-    let at = there.at.filter(|a| a.is_finite()).ok_or("The other end of this reference cannot be located.")?;
+    let here = references.iter().find(|r| r.reference == reference).ok_or(ProjectError::refused(NOT_A_REFERENCE))?;
+    let other = here.partners.first().copied().ok_or(ProjectError::refused(ORPHAN))?;
+    let there = references.iter().find(|r| r.reference == other).ok_or(ProjectError::refused(ORPHAN))?;
+    let at = there.at.filter(|a| a.is_finite()).ok_or(ProjectError::refused("The other end of this reference cannot be located."))?;
     Ok((there.page, at))
 }
 
@@ -98,10 +99,10 @@ pub(crate) const ORPHAN: &str = "This reference has no other end (orphan).";
 ///
 /// # Errors
 /// Unknown page, or an item that cannot be drawn.
-pub fn preview_drawing(p: &Project, page: PageId) -> Result<Drawing, String> {
+pub fn preview_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectError> {
     let doc = p.ledger.document();
     if !doc.pages().contains_key(&page) {
-        return Err("The previewed page no longer exists.".into());
+        return Err(ProjectError::refused("The previewed page no longer exists."));
     }
     project_page_with(
         doc,
@@ -123,9 +124,9 @@ pub fn preview_drawing(p: &Project, page: PageId) -> Result<Drawing, String> {
 /// Unknown page, or an item that cannot be drawn.
 pub fn preview_drawing_of(
     doc: &ecad_model::Document, page: PageId, tol: f64, colours: &'static ecad_model::palette::Sheet,
-) -> Result<Drawing, String> {
+) -> Result<Drawing, ProjectError> {
     if !doc.pages().contains_key(&page) {
-        return Err("That page is not in this revision.".into());
+        return Err(ProjectError::refused("That page is not in this revision."));
     }
     let reports = crate::project::engine_views().report_models(doc);
     project_page_with(doc, page, &base_drawing(), &HandleMap::default(), &std::collections::BTreeSet::new(), tol, reports.as_ref(), colours)
@@ -137,9 +138,11 @@ pub fn preview_drawing_of(
 ///
 /// # Errors
 /// An unusable view or image size (0, or above 4096 pixels a side).
-pub fn rasterise(drawing: &Drawing, view: PreviewView, width: u32, height: u32, background: [u8; 3], px_per_mm: f32) -> Result<PreviewImage, String> {
+pub fn rasterise(
+    drawing: &Drawing, view: PreviewView, width: u32, height: u32, background: [u8; 3], px_per_mm: f32,
+) -> Result<PreviewImage, ProjectError> {
     if !(1..=4096).contains(&width) || !(1..=4096).contains(&height) || !view.usable() {
-        return Err("the preview cannot be drawn at this size or view".into());
+        return Err(ProjectError::refused("the preview cannot be drawn at this size or view"));
     }
     let scale = view.scale(height);
     let rv = raster::View { center: Vec2::new(view.center.x, view.center.y), scale, width, height };
@@ -158,7 +161,7 @@ pub fn rasterise(drawing: &Drawing, view: PreviewView, width: u32, height: u32, 
         px_per_mm,
         antialias: true,
     };
-    let pm = raster::render(&list, &rv, &ro).ok_or("the preview could not be rasterised")?;
+    let pm = raster::render(&list, &rv, &ro).ok_or(ProjectError::refused("the preview could not be rasterised"))?;
     Ok(PreviewImage { width, height, rgba: pm.data().to_vec() })
 }
 

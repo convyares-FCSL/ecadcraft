@@ -47,7 +47,7 @@ number, quantity, unit, kit and, for a fuse bank or a strip, `for` (the fuses or
 serves, such as `1-2`: its quantity is per fuse). The Properties panel's **Parts** section shows
 them read only. Renumbering terminal blocks rewrites a part line's `for` as it rewrites jumper bars.
 
-Typed: `partline {"component":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
+Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
 `"set"` or `"remove"` with the line's number edits or removes one.
 
 ### Items

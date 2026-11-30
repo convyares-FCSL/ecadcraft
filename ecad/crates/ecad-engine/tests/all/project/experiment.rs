@@ -26,7 +26,7 @@ fn scenario_s1_to_s16() {
 
     // S2: convert to a component, add three terminals.
     let r = h.run("convertcomponent", json!({"handles": lines.iter().map(|x| x.hex()).collect::<Vec<_>>()})).unwrap();
-    let c1: DeviceId = id(&r, "component");
+    let c1: DeviceId = id(&r, "device");
     let mut t = Vec::new();
     for y in [15.0, 10.0, 5.0] {
         let r = h.run("addconnectionpoint", json!({"handle": lines[1].hex(), "at": [40, y]})).unwrap();
@@ -37,7 +37,7 @@ fn scenario_s1_to_s16() {
 
     // S3: place a symbol rotated 90°.
     let r = h.run("place", json!({"at": [100, 10], "rotation": 90})).unwrap();
-    let c2: DeviceId = id(&r, "component");
+    let c2: DeviceId = id(&r, "device");
     let keys: Vec<(String, ConnectionPointId)> =
         r["connection_points"].as_array().unwrap().iter().map(|x| (x["key"].as_str().unwrap().to_string(), id(x, "connection_point"))).collect();
     let (s1, s2) = (keys[0].1, keys[1].1);
@@ -47,7 +47,7 @@ fn scenario_s1_to_s16() {
     // S4: three lines: one from t1 to s1 (a wire), two from t2 and t3 into free space (routes
     // with one connection point carry no wire, design 072 §4.2).
     let r = h.run("wire", json!({"points": pts(&[(40.0, 15.0), (65.0, 15.0), (65.0, 10.0), (90.0, 10.0)])})).unwrap();
-    let w1: WireId = id(&r, "conductor");
+    let w1: WireId = id(&r, "wire");
     let r2: RouteId = id(&h.run("wire", json!({"points": pts(&[(40.0, 10.0), (55.0, -10.0)])})).unwrap(), "route");
     let r3: RouteId = id(&h.run("wire", json!({"points": pts(&[(40.0, 5.0), (50.0, -20.0)])})).unwrap(), "route");
     let doc = h.doc();
@@ -160,9 +160,9 @@ fn scenario_s1_to_s16() {
     let ends4: Vec<ConnectionPointId> = r["connection_points"].as_array().unwrap().iter().map(|x| id(x, "connection_point")).collect();
     let (a4, b4) = (h.connection_point_pos(p2, ends4[0]), h.connection_point_pos(p2, ends4[1]));
     let w4: WireId =
-        id(&h.run("wire", json!({"points": pts(&[(a4.x, a4.y), (a4.x, a4.y + 20.0), (b4.x, b4.y + 20.0), (b4.x, b4.y)])})).unwrap(), "conductor");
-    let cable = h.run("cableadd", json!({"conductors": [w2_hex(w3), w2_hex(w4)], "tag": "-W1"})).unwrap();
-    h.run("setprop", json!({"component": c1b.hex(), "key": "tag", "value": "-K2"})).unwrap();
+        id(&h.run("wire", json!({"points": pts(&[(a4.x, a4.y), (a4.x, a4.y + 20.0), (b4.x, b4.y + 20.0), (b4.x, b4.y)])})).unwrap(), "wire");
+    let cable = h.run("cableadd", json!({"wires": [w2_hex(w3), w2_hex(w4)], "tag": "-W1"})).unwrap();
+    h.run("setprop", json!({"device": c1b.hex(), "key": "tag", "value": "-K2"})).unwrap();
     let i2 = h.page_index(p2).unwrap();
     assert!(h.s.doc_unsaved(i2), "the page window shows unsaved");
     assert_eq!(h.page_index(p1), None, "one page window: page 1 is not shown");
@@ -208,7 +208,7 @@ fn scenario_s1_to_s16() {
     assert!(!h.p(|p| p.ledger.is_unsaved()));
     let saved_log = h.p(|p| p.ledger.full_log().unwrap());
     let saved_head = h.head();
-    h.run("setprop", json!({"component": c1.hex(), "key": "tag", "value": "-K1"})).unwrap();
+    h.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-K1"})).unwrap();
     let i1 = h.page_index(p1).unwrap();
     assert!(h.s.doc_unsaved(i1));
     h.cfg(|p| p.storage.store.fail_next_write());

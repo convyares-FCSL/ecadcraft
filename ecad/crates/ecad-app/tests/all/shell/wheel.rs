@@ -88,7 +88,7 @@ fn fixture_with(deltas: Option<crate::canvas::mouse_acceptance::Deltas>) -> F {
     let mut h = shell_with(deltas);
     let t = h.state_mut();
     t.cad.session.viewport_px = (1280.0, 800.0);
-    let k1 = t.cad.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap()["component"].as_str().unwrap().to_string();
+    let k1 = t.cad.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap()["device"].as_str().unwrap().to_string();
     let k1 = DeviceId(u128::from_str_radix(&k1, 16).unwrap());
     let d = doc(&mut h);
     let page1 = d.page_order()[0];
@@ -101,7 +101,7 @@ fn fixture_with(deltas: Option<crate::canvas::mouse_acceptance::Deltas>) -> F {
     // A wire runs between two connection points (design 072): a terminal at its far end.
     h.state_mut().cad.run("place", json!({"symbol": "terminal_block", "at": [a1.x + 60.0, a1.y]})).unwrap();
     let w = h.state_mut().cad.run("wire", json!({"points": [[a1.x, a1.y], [a1.x + 60.0, a1.y]]})).unwrap();
-    let wire = WireId(u128::from_str_radix(w["conductor"].as_str().unwrap(), 16).unwrap());
+    let wire = WireId(u128::from_str_radix(w["wire"].as_str().unwrap(), 16).unwrap());
     let p2 = h.state_mut().cad.run("newpage", json!({"title": "Field"})).unwrap();
     let page2 = PageId(u128::from_str_radix(p2["page"].as_str().unwrap(), 16).unwrap());
     h.state_mut().show_page(page1).unwrap();
@@ -446,7 +446,7 @@ fn ctrl_z_undoes_and_ctrl_shift_z_and_ctrl_y_redo() {
     h.event(Event::PointerMoved(main));
     h.run_steps(2);
     let delete = |h: &mut H| {
-        h.state_mut().cad.run("devicedelete", json!({"component": k1.hex()})).unwrap();
+        h.state_mut().cad.run("devicedelete", json!({"device": k1.hex()})).unwrap();
         h.run_steps(2);
     };
     delete(&mut h);

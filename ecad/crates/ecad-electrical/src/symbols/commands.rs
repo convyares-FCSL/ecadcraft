@@ -1287,7 +1287,7 @@ pub struct ImpactRow {
     /// Its place (page and zone), `?` when it cannot be located.
     pub place: String,
     /// Its device.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// The device's tag.
     pub tag: String,
     /// The version it shows now.
@@ -1314,7 +1314,7 @@ pub fn impact_row(
         page: r.page,
         page_number: book.number(doc, r.page),
         place: places.text(r.page, at),
-        component: r.component,
+        device: r.component,
         tag: r.tag.clone(),
         from: r.from,
         changes: r.changes.clone(),

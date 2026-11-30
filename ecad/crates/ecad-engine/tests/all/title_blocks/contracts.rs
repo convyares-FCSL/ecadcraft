@@ -290,9 +290,9 @@ fn logos_fit_their_box_and_bad_files_are_refused() {
     let prims = dxf::logo(dxf(&lines, &[]).as_bytes()).unwrap();
     assert_eq!(prims.len(), 120);
     let many: Vec<(f64, f64, f64, f64)> = (0..3400).map(|i| (f64::from(i), 0.0, f64::from(i), 1.0)).collect();
-    assert_eq!(dxf::logo(dxf(&many, &[]).as_bytes()).unwrap_err(), "The logo has 3 400 shapes; 2 000 at most. Simplify it first.");
-    assert!(dxf::logo(b"\x89PNG\r\n\x1a\nnot a dxf").unwrap_err().starts_with("This file is not a DXF we can read"));
-    assert_eq!(dxf::logo(dxf(&[], &[]).as_bytes()).unwrap_err(), dxf::EMPTY);
+    assert_eq!(dxf::logo(dxf(&many, &[]).as_bytes()).unwrap_err().to_string(), "The logo has 3 400 shapes; 2 000 at most. Simplify it first.");
+    assert!(dxf::logo(b"\x89PNG\r\n\x1a\nnot a dxf").unwrap_err().to_string().starts_with("This file is not a DXF we can read"));
+    assert_eq!(dxf::logo(dxf(&[], &[]).as_bytes()).unwrap_err().to_string(), dxf::EMPTY);
     // Into a frame's logo item: fitted, centred, proportions kept (119 × 50 into 76 × 10).
     let mut h = H::new(0x0558);
     let page = h.first_page();
@@ -438,8 +438,7 @@ fn the_update_maps_follow_frame_choices_and_frame_geometry() {
     }
     let c1: ecad_model::CableId = crate::common::id(&h.run("cableslash", json!({"from": [88, -3], "to": [92, 12], "tag": "C1"})).unwrap(), "cable");
     h.run("cablereference", json!({"cable": c1.hex(), "at": [380, 5]})).unwrap();
-    let coil: ecad_model::DeviceId =
-        crate::common::id(&h.run("place", json!({"symbol": "coil", "at": [200, 150], "tag": "K1"})).unwrap(), "component");
+    let coil: ecad_model::DeviceId = crate::common::id(&h.run("place", json!({"symbol": "coil", "at": [200, 150], "tag": "K1"})).unwrap(), "device");
     let id = new_frame(&mut h, "A2");
     let doc = h.doc();
     let choice = |object| Op::SetProperty { object, key: "print.frame.style".into(), before: None, after: Some(id.clone()) };

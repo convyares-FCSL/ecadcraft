@@ -245,13 +245,13 @@ impl PlaceReply {
     /// The device placed or joined (none for a continuation).
     pub fn component(&self) -> Option<DeviceId> {
         match self {
-            PlaceReply::Symbol(x) => Some(x.component),
+            PlaceReply::Symbol(x) => Some(x.device),
             PlaceReply::Continuation(_) => None,
-            PlaceReply::Level(x) => Some(x.component),
-            PlaceReply::Channel(x) => Some(x.component),
-            PlaceReply::Half(x) => Some(x.component),
-            PlaceReply::ProjectSymbol(x) => Some(x.component),
-            PlaceReply::Definition(x) => Some(x.component),
+            PlaceReply::Level(x) => Some(x.device),
+            PlaceReply::Channel(x) => Some(x.device),
+            PlaceReply::Half(x) => Some(x.device),
+            PlaceReply::ProjectSymbol(x) => Some(x.device),
+            PlaceReply::Definition(x) => Some(x.device),
         }
     }
 
@@ -291,7 +291,7 @@ pub struct Split {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlacedSymbol {
     /// The device.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// The new symbol.
     pub representation: RepresentationId,
     /// Its drawn item.
@@ -363,7 +363,7 @@ pub struct PlacedContinuation {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlacedLevel {
     /// The strip.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// The starter symbol's key.
     pub symbol: String,
     /// The strip's tag.
@@ -401,7 +401,7 @@ pub struct ChannelPoint {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlacedChannel {
     /// The card.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// The card's tag.
     pub tag: String,
     /// Whether it joined a card that was there.
@@ -446,7 +446,7 @@ pub struct HalfPoint {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlacedHalf {
     /// The connector.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// Its tag.
     pub tag: String,
     /// Whether it joined a connector that was there.
@@ -472,7 +472,7 @@ pub struct PlacedHalf {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlacedProjectSymbol {
     /// The device.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// The new symbol.
     pub representation: RepresentationId,
     /// The project symbol's version placed.
@@ -492,7 +492,7 @@ pub struct PlacedProjectSymbol {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PlacedDefinition {
     /// The new device.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// Its drawn item.
     pub item: ItemId,
     /// The definition placed.

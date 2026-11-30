@@ -78,7 +78,7 @@ fn k1() -> K1 {
     let mut h = new_h();
     let p1 = h.first_page();
     let coil = place(&mut h, "coil", [0.0, 0.0]);
-    let k1: DeviceId = id(&coil, "component");
+    let k1: DeviceId = id(&coil, "device");
     let p2 = new_page(&mut h, "Control");
     let no = join(&mut h, "no", k1, [0.0, 0.0]);
     let nc = join(&mut h, "nc", k1, [50.0, 0.0]);
@@ -185,7 +185,7 @@ fn b_a_coil_and_two_contacts_on_two_pages_are_one_device() {
 #[test]
 fn c_renaming_the_tag_updates_every_symbol_in_one_undoable_transaction() {
     let mut f = k1();
-    let r = f.h.run("setprop", json!({"component": f.k1.hex(), "key": "tag", "value": "k5"})).unwrap();
+    let r = f.h.run("setprop", json!({"device": f.k1.hex(), "key": "tag", "value": "k5"})).unwrap();
     assert_eq!(r["value"], json!("-K05"));
     let ops = last_ops(&mut f.h);
     // Brief 026: typing a tag fixes it, in the same transaction (one ModifyDevice, design 072).
@@ -208,11 +208,11 @@ fn c_renaming_the_tag_updates_every_symbol_in_one_undoable_transaction() {
 fn d_a_duplicate_tag_names_the_device_and_offers_the_ways_forward() {
     let mut f = k1();
     f.h.activate(f.p1);
-    let k2: DeviceId = id(&place(&mut f.h, "coil", [60.0, 0.0]), "component");
+    let k2: DeviceId = id(&place(&mut f.h, "coil", [60.0, 0.0]), "device");
     assert_eq!(tag(&mut f.h, k2), "-K02");
     let head = f.h.head();
     for typed in ["-K1", "K01", "k001"] {
-        let e = f.h.run("setprop", json!({"component": k2.hex(), "key": "tag", "value": typed})).unwrap_err();
+        let e = f.h.run("setprop", json!({"device": k2.hex(), "key": "tag", "value": typed})).unwrap_err();
         // Brief 026 (design §7.1): all three ways, Swap first.
         assert!(e.contains("-K01 is used by -K01 (Contactor / relay coil, page 1"), "{e}");
         assert!(e.contains("\"swap\"") && e.contains("\"merge\"") && e.contains("\"next\" (use -K03)"), "{e}");
@@ -220,7 +220,7 @@ fn d_a_duplicate_tag_names_the_device_and_offers_the_ways_forward() {
     assert_eq!(f.h.head(), head, "nothing written");
     // Any letters are accepted (IEC is the default, never the law).
     for (typed, stored) in [("sr1", "-SR01"), ("TB01", "-TB01"), ("N01", "-N01"), ("-K1A", "-K1A")] {
-        f.h.run("setprop", json!({"component": k2.hex(), "key": "tag", "value": typed})).unwrap();
+        f.h.run("setprop", json!({"device": k2.hex(), "key": "tag", "value": typed})).unwrap();
         assert_eq!(tag(&mut f.h, k2), stored);
     }
     // The search lists devices by tag.
@@ -236,7 +236,7 @@ fn d_a_duplicate_tag_names_the_device_and_offers_the_ways_forward() {
 fn d_placing_with_an_existing_tag_adds_the_symbol_to_that_device() {
     let mut f = k1();
     let r = f.h.run("place", json!({"symbol": "no", "at": [100, 0], "tag": "K1"})).unwrap();
-    assert_eq!((r["joined"].clone(), r["component"].clone()), (json!(true), json!(f.k1.hex())));
+    assert_eq!((r["joined"].clone(), r["device"].clone()), (json!(true), json!(f.k1.hex())));
     assert_eq!(labels(&r), ["33", "34"]);
     f.h.check();
 }
@@ -246,11 +246,11 @@ fn d_merging_a_renamed_device_moves_its_symbols_connection_points_and_wires() {
     let mut f = k1();
     // A NO contact placed as its own device (-K02) on page 2, wired at its 13.
     let k2v = place(&mut f.h, "no", [100.0, 0.0]);
-    let k2: DeviceId = id(&k2v, "component");
+    let k2: DeviceId = id(&k2v, "device");
     assert_eq!(labels(&k2v), ["13", "14"]);
     let w: ecad_model::RouteId = id(&f.h.run("wire", json!({"points": [[100, 10], [140, 10]]})).unwrap(), "route");
     assert!(f.h.doc().routes()[&w].ends[0].point().is_some());
-    let r = f.h.run("setprop", json!({"component": k2.hex(), "key": "tag", "value": "-K01", "merge": true})).unwrap();
+    let r = f.h.run("setprop", json!({"device": k2.hex(), "key": "tag", "value": "-K01", "merge": true})).unwrap();
     assert_eq!(r["merged"], json!(true));
     let doc = f.h.doc();
     assert!(!doc.devices().contains_key(&k2), "the merged device is gone");
@@ -270,11 +270,11 @@ fn d_merging_a_renamed_device_moves_its_symbols_connection_points_and_wires() {
 #[test]
 fn d_next_number_is_the_highest_plus_one_and_deleted_tags_are_not_reused() {
     let mut h = new_h();
-    let k1: DeviceId = id(&place(&mut h, "coil", [0.0, 0.0]), "component");
-    let k2: DeviceId = id(&place(&mut h, "coil", [50.0, 0.0]), "component");
-    h.run("ecaddelete", json!({"component": k2.hex()})).unwrap();
+    let k1: DeviceId = id(&place(&mut h, "coil", [0.0, 0.0]), "device");
+    let k2: DeviceId = id(&place(&mut h, "coil", [50.0, 0.0]), "device");
+    h.run("ecaddelete", json!({"device": k2.hex()})).unwrap();
     assert_eq!(place(&mut h, "coil", [100.0, 0.0])["tag"], json!("-K03"));
-    h.run("ecaddelete", json!({"component": k1.hex()})).unwrap();
+    h.run("ecaddelete", json!({"device": k1.hex()})).unwrap();
     assert_eq!(place(&mut h, "coil", [150.0, 0.0])["tag"], json!("-K04"));
 }
 
@@ -283,7 +283,7 @@ fn d_next_number_is_the_highest_plus_one_and_deleted_tags_are_not_reused() {
 #[test]
 fn e_save_and_reopen_keep_tags_devices_and_embedded_definitions() {
     let mut f = k1();
-    f.h.run("setprop", json!({"component": f.k1.hex(), "key": "maker", "value": "Acme"})).unwrap();
+    f.h.run("setprop", json!({"device": f.k1.hex(), "key": "maker", "value": "Acme"})).unwrap();
     f.h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
     let dir = std::env::temp_dir().join(format!("ecad-018-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -313,8 +313,8 @@ fn e_save_and_reopen_keep_tags_devices_and_embedded_definitions() {
 fn e_a_reopened_project_previews_the_next_tag_from_its_history() {
     let mut h = new_h();
     place(&mut h, "coil", [0.0, 0.0]);
-    let k2: DeviceId = id(&place(&mut h, "coil", [50.0, 0.0]), "component");
-    h.run("ecaddelete", json!({"component": k2.hex()})).unwrap();
+    let k2: DeviceId = id(&place(&mut h, "coil", [50.0, 0.0]), "device");
+    h.run("ecaddelete", json!({"device": k2.hex()})).unwrap();
     let coil = symbols::catalogue::by_key("coil").unwrap();
     assert_eq!(h.p(|p| ecad_engine::devices::draw::next_tag_preview(p, coil)).as_deref(), Some("-K03"));
     h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
@@ -341,7 +341,7 @@ fn e_a_reopened_project_previews_the_next_tag_from_its_history() {
 #[test]
 fn d_merging_a_device_whose_symbol_shows_no_connection_points_is_refused_clearly() {
     let mut f = k1();
-    let k2: DeviceId = id(&place(&mut f.h, "no", [100.0, 0.0]), "component");
+    let k2: DeviceId = id(&place(&mut f.h, "no", [100.0, 0.0]), "device");
     let mut doc = f.h.doc();
     let (rid, _) = doc.representations_of(Subject::Device(k2)).next().unwrap();
     doc.edit_parts(|parts| {
@@ -364,7 +364,7 @@ fn d_merging_a_device_whose_symbol_shows_no_connection_points_is_refused_clearly
 #[test]
 fn g_typed_search_then_device_then_click_records_the_json_join() {
     let mut h = new_h();
-    let k1: DeviceId = id(&place(&mut h, "coil", [0.0, 0.0]), "component");
+    let k1: DeviceId = id(&place(&mut h, "coil", [0.0, 0.0]), "device");
     h.s.start("place").unwrap();
     assert_eq!(prompt(&h), "Enter symbol or [List/Rotate/Mirror] <coil>:");
     typed(&mut h, "cont");
@@ -397,7 +397,7 @@ fn g_typed_search_then_device_then_click_records_the_json_join() {
 #[test]
 fn g_a_typed_tag_that_exists_offers_to_add_the_symbol_to_that_device() {
     let mut h = new_h();
-    let k1: DeviceId = id(&place(&mut h, "coil", [0.0, 0.0]), "component");
+    let k1: DeviceId = id(&place(&mut h, "coil", [0.0, 0.0]), "device");
     h.s.start("place").unwrap();
     typed(&mut h, "nc");
     typed(&mut h, "T");
@@ -427,7 +427,7 @@ fn g_a_typed_tag_that_exists_offers_to_add_the_symbol_to_that_device() {
 fn g_device_properties_renames_and_asks_before_merging() {
     let mut f = k1();
     f.h.activate(f.p1);
-    let k2: DeviceId = id(&place(&mut f.h, "no", [100.0, 0.0]), "component");
+    let k2: DeviceId = id(&place(&mut f.h, "no", [100.0, 0.0]), "device");
     let item: ItemId = id(&f.h.run("devices", json!({"tag": "-K02"})).unwrap()["devices"][0]["representations"][0], "representation");
     let _ = item;
     f.h.s.set_selection(vec![]);
@@ -485,7 +485,7 @@ fn h_refusals_say_why_and_write_nothing() {
         let e = f.h.run("place", params.clone()).unwrap_err();
         assert!(e.contains(want), "{params}: {e}");
     }
-    let e = f.h.run("setprop", json!({"component": f.k1.hex(), "key": "maker", "value": "m".repeat(65)})).unwrap_err();
+    let e = f.h.run("setprop", json!({"device": f.k1.hex(), "key": "maker", "value": "m".repeat(65)})).unwrap_err();
     assert!(e.contains("at most 64 characters"), "{e}");
     assert_eq!(f.h.head(), head);
     // Nine contacts at most.
@@ -576,7 +576,7 @@ fn i_moving_a_contact_moves_its_connection_points_and_copying_a_device_gives_the
 fn hover_lens_names_the_device_its_symbols_and_wires() {
     let mut f = k1();
     let rep = id::<ecad_model::RepresentationId>(&f.no, "representation");
-    f.h.run("setprop", json!({"component": f.k1.hex(), "key": "maker", "value": "Acme"})).unwrap();
+    f.h.run("setprop", json!({"device": f.k1.hex(), "key": "maker", "value": "Acme"})).unwrap();
     let lines = f.h.p(|p| ecad_engine::devices::draw::hover_lines(p.ledger.document(), f.k1, rep));
     assert_eq!(lines[0], "Device -K01   Contactor / relay coil");
     assert_eq!(lines[1], "Maker: Acme   Part number: ?");
@@ -602,8 +602,8 @@ fn tag_settings_change_padding_and_prefixes_and_survive_reopening() {
     assert_eq!(place(&mut h, "mcb1", [40.0, 0.0])["tag"], json!("-F001"));
     assert_eq!(place(&mut h, "no", [80.0, 0.0])["tag"], json!("-K001"), "other symbols keep the built-in prefix");
     // Typed tags are padded the same way.
-    let c: DeviceId = id(&place(&mut h, "lamp", [120.0, 0.0]), "component");
-    h.run("setprop", json!({"component": c.hex(), "key": "tag", "value": "h7"})).unwrap();
+    let c: DeviceId = id(&place(&mut h, "lamp", [120.0, 0.0]), "device");
+    h.run("setprop", json!({"device": c.hex(), "key": "tag", "value": "h7"})).unwrap();
     assert_eq!(tag(&mut h, c), "-H007");
     // null goes back to the built-in prefix; refusals.
     h.run("tagsettings", json!({"prefixes": {"coil": null}})).unwrap();
@@ -632,10 +632,10 @@ fn a_tag_deleted_before_the_snapshot_is_not_given_again_after_reopening() {
     let mut h = new_h();
     let mut k5 = None;
     for i in 0..5 {
-        k5 = Some(id(&place(&mut h, "coil", [50.0 * f64::from(i), 0.0]), "component"));
+        k5 = Some(id(&place(&mut h, "coil", [50.0 * f64::from(i), 0.0]), "device"));
     }
     let k5: DeviceId = k5.unwrap();
-    h.run("ecaddelete", json!({"component": k5.hex()})).unwrap();
+    h.run("ecaddelete", json!({"device": k5.hex()})).unwrap();
     h.cfg(|p| p.storage.persistence = ecad_engine::Persistence::File);
     let dir = std::env::temp_dir().join(format!("ecad-021-c-{}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -652,7 +652,7 @@ fn a_tag_deleted_before_the_snapshot_is_not_given_again_after_reopening() {
     let coil = symbols::catalogue::by_key("coil").unwrap();
     assert_eq!(h2.p(|p| ecad_engine::devices::draw::next_tag_preview(p, coil)).as_deref(), Some("-K06"));
     let placed = place(&mut h2, "coil", [400.0, 0.0]);
-    let c: DeviceId = id(&placed, "component");
+    let c: DeviceId = id(&placed, "device");
     let tag = h2.p(|p| p.ledger.document().devices()[&c].tag_shown());
     assert_eq!(tag.as_deref(), Some("-K06"));
     drop(h2);
@@ -670,7 +670,7 @@ fn place_without_a_symbol_embeds_and_reuses_the_two_point_coil() {
     let coils: Vec<_> = doc.definitions().iter().filter(|(_, d)| d.name == "Two-point coil").map(|(id, _)| *id).collect();
     assert_eq!(coils.len(), 1, "embedded once, then reused");
     for v in [&a, &b] {
-        let c = id::<DeviceId>(v, "component");
+        let c = id::<DeviceId>(v, "device");
         assert_eq!(doc.devices().get(&c).and_then(|d| d.definition), coils.first().copied(), "{v}");
         assert!(!v.to_string().to_lowercase().contains("experiment"), "{v}");
     }
@@ -691,7 +691,7 @@ fn place_without_a_symbol_never_takes_a_users_definition_named_two_point_coil() 
     });
     let placed = h.run("place", json!({"at": [100, 0]})).unwrap();
     let doc = h.doc();
-    let used = doc.devices().get(&id::<DeviceId>(&placed, "component")).and_then(|d| d.definition).unwrap();
+    let used = doc.devices().get(&id::<DeviceId>(&placed, "device")).and_then(|d| d.definition).unwrap();
     assert_ne!(used, mine, "the person's own definition is not the coil");
     let coil = &doc.definitions()[&used];
     assert_eq!(coil.connection_points.len(), 2, "the built-in coil, A1 and A2");

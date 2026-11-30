@@ -33,8 +33,8 @@ fn the_built_in_templates_are_the_plate_and_design_fields() {
 #[test]
 fn a_template_picks_and_orders_the_fields_the_drawing_shows() {
     let mut h = H::new(0x00d4_0301);
-    let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "component");
-    h.run("setprop", json!({"component": m.hex(), "key": "rating", "value": "7.5 kW 400 V 15.2 A 50 Hz DOL"})).unwrap();
+    let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "device");
+    h.run("setprop", json!({"device": m.hex(), "key": "rating", "value": "7.5 kW 400 V 15.2 A 50 Hz DOL"})).unwrap();
     assert_eq!(line(&mut h, m).as_deref(), Some("7.5 kW, 400 V, 15.2 A, 50 Hz, DOL"));
     h.run("setdefault", json!({"key": "rating.template.motor", "level": "project", "value": "current, power"})).unwrap();
     assert_eq!(line(&mut h, m).as_deref(), Some("15.2 A, 7.5 kW"));
@@ -47,8 +47,8 @@ fn a_template_picks_and_orders_the_fields_the_drawing_shows() {
         assert!(e.is_err(), "{bad:?} is refused");
     }
     // No typed rating: the note shows, whatever the template.
-    let n: DeviceId = id(&crate::common::place(&mut h, "motor3", (200.0, 100.0)), "component");
-    h.run("setprop", json!({"component": n.hex(), "key": "rating", "value": "see datasheet"})).unwrap();
+    let n: DeviceId = id(&crate::common::place(&mut h, "motor3", (200.0, 100.0)), "device");
+    h.run("setprop", json!({"device": n.hex(), "key": "rating", "value": "see datasheet"})).unwrap();
     assert_eq!(line(&mut h, n).as_deref(), Some("see datasheet"));
 }
 
@@ -65,10 +65,10 @@ fn a_template_change_redraws_the_rating_line_in_place() {
     let mut h = H::new(0x00d4_0302);
     let page = h.first_page();
     h.project.open_page(&mut h.s, page).unwrap();
-    let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "component");
-    h.run("setprop", json!({"component": m.hex(), "key": "rating", "value": "7.5 kW 400 V 15.2 A 50 Hz DOL"})).unwrap();
-    let l: DeviceId = id(&crate::common::place(&mut h, "lamp", (200.0, 100.0)), "component");
-    h.run("setprop", json!({"component": l.hex(), "key": "rating", "value": "green flashing 24 V DC"})).unwrap();
+    let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "device");
+    h.run("setprop", json!({"device": m.hex(), "key": "rating", "value": "7.5 kW 400 V 15.2 A 50 Hz DOL"})).unwrap();
+    let l: DeviceId = id(&crate::common::place(&mut h, "lamp", (200.0, 100.0)), "device");
+    h.run("setprop", json!({"device": l.hex(), "key": "rating", "value": "green flashing 24 V DC"})).unwrap();
     let lamp_line = line(&mut h, l).unwrap();
     assert_eq!(drawn(&mut h, page, &lamp_line).len(), 1, "the lamp's line {lamp_line:?} is drawn");
     let before = drawn(&mut h, page, "7.5 kW, 400 V, 15.2 A, 50 Hz, DOL");

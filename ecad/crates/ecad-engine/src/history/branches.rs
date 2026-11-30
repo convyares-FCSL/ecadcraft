@@ -3,6 +3,7 @@
 use super::points::point_at;
 use super::replies::{BranchChanged, BranchListRow, BranchReply, BranchesReply, StepAt, SwitchbranchReply};
 use super::*;
+use crate::ProjectError;
 use crate::file::ProjectFileError;
 
 /// The branch list. Read only.
@@ -23,7 +24,7 @@ impl Command for Branches {
     fn run(_: BranchesParams, s: &mut Session) -> Result<BranchesReply, CmdError> {
         in_any_page(s, |p, _| {
             let cur = current(p);
-            let rows = branch_rows(p).map_err(CmdError::refused)?;
+            let rows = branch_rows(p).map_err(CmdError::from)?;
             let branches = rows
                 .iter()
                 .map(|(id, b)| BranchListRow {
@@ -47,11 +48,11 @@ const SAVE_FIRST: &str = "Branches live in the project file. Save it first.";
 const NO_FILE: &str = "no file";
 
 /// Why branch actions cannot run: no version 2 file yet, or read-only.
-pub(crate) fn branch_file(p: &Project) -> Result<(), String> {
+pub(crate) fn branch_file(p: &Project) -> Result<(), ProjectError> {
     match p.storage.file.project() {
-        None => Err("Branches live in the project file. Save it first.".into()),
+        None => Err(ProjectError::refused("Branches live in the project file. Save it first.")),
         Some(v) => match v.read_only() {
-            Some(r) => Err(format!("The project is read-only ({r}); branches cannot be changed.")),
+            Some(r) => Err(ProjectError::refused(format!("The project is read-only ({r}); branches cannot be changed."))),
             None => Ok(()),
         },
     }
@@ -65,7 +66,7 @@ fn fork_of(p: &Project, from: Option<&PointQuery>) -> Result<Point, CmdError> {
             let mut pt = point_at(p, q)?;
             if q.version.is_none() && q.revision.is_none() && q.seq.is_none() {
                 let head =
-                    if pt.branch == current(p) { p.ledger.head() } else { find_branch(p, &pt.branch.hex()).map_err(CmdError::refused)?.1.head.seq };
+                    if pt.branch == current(p) { p.ledger.head() } else { find_branch(p, &pt.branch.hex()).map_err(CmdError::from)?.1.head.seq };
                 pt.seq = head;
             }
             Ok(pt)
@@ -111,7 +112,7 @@ impl Command for Branch {
         let from = params.from;
         let name = params.name;
         in_any_page(s, |p, pg| {
-            branch_file(p).map_err(CmdError::refused)?;
+            branch_file(p).map_err(CmdError::from)?;
             let from = fork_of(p, from.as_ref())?;
             ecad_file::project::check_branch_name(&name).map_err(|e| CmdError::refused(e.to_string()))?;
             // Saved first: the fork point and the branch row are in the file.
@@ -143,7 +144,7 @@ pub(crate) fn switch_to(p: &mut Project, pg: &mut Pages<'_>, id: BranchId) -> Re
     let v = p.storage.file.project_mut().ok_or_else(|| ProjectFileError::NoFileYet("Branches live in the project file. Save it first.".into()))?;
     let (l, report) = v.switch_to(&ledger, id, seed)?;
     let high = v.base_tag_high().clone();
-    p.adopt_branch(pg, l, high).map_err(ProjectFileError::Other)?;
+    p.adopt_branch(pg, l, high).map_err(|e| ProjectFileError::Other(e.to_string()))?;
     if let Some(d) = report.damage {
         pg.echo(format!("This branch is damaged ({}); it is shown read-only.", d.detail));
     }
@@ -171,8 +172,8 @@ impl Request for Renamebranch {
 impl Command for Renamebranch {
     fn run(params: RenamebranchParams, s: &mut Session) -> Result<BranchChanged, CmdError> {
         in_any_page(s, |p, pg| {
-            branch_file(p).map_err(CmdError::refused)?;
-            let (id, old) = find_branch(p, &params.branch).map_err(CmdError::refused)?;
+            branch_file(p).map_err(CmdError::from)?;
+            let (id, old) = find_branch(p, &params.branch).map_err(CmdError::from)?;
             let v = p.storage.file.project_mut().ok_or(CmdError::refused(NO_FILE))?;
             let rec = v.rename_branch(id, &params.name).map_err(|e| CmdError::refused(e.to_string()))?;
             p.note_branch_change();
@@ -231,7 +232,7 @@ fn switch_branch(p: &mut Project, pg: &mut Pages<'_>, which: &str, save: bool) -
     if p.storage.file.project().is_none() {
         return Err(CmdError::refused(SAVE_FIRST));
     }
-    let (id, rec) = find_branch(p, which).map_err(CmdError::refused)?;
+    let (id, rec) = find_branch(p, which).map_err(CmdError::from)?;
     if id == current(p) {
         let message = format!("Already on branch \"{}\".", rec.name);
         return Ok(SwitchbranchReply { branch: id, name: rec.name, switched: false, message });
@@ -288,8 +289,8 @@ impl Command for Archivebranch {
 
 /// `archivebranch`'s work.
 fn archive_branch(p: &mut Project, pg: &mut Pages<'_>, which: &str) -> Result<BranchChanged, CmdError> {
-    branch_file(p).map_err(CmdError::refused)?;
-    let (id, rec) = find_branch(p, which).map_err(CmdError::refused)?;
+    branch_file(p).map_err(CmdError::from)?;
+    let (id, rec) = find_branch(p, which).map_err(CmdError::from)?;
     if id == main_of(p) {
         return Err(CmdError::refused("main is the release line and cannot be archived."));
     }
@@ -298,7 +299,7 @@ fn archive_branch(p: &mut Project, pg: &mut Pages<'_>, which: &str) -> Result<Br
         // Archiving the branch shown first switches to its parent, saving first; a parent that
         // is not open itself gives main instead, saying so (never a refusal after the save).
         let parent = rec.parent.unwrap_or_else(|| main_of(p));
-        let rows = branch_rows(p).map_err(CmdError::refused)?;
+        let rows = branch_rows(p).map_err(CmdError::from)?;
         let parent_row = rows.iter().find(|(i, _)| *i == parent).map(|(_, b)| b.clone());
         let (to, why) = match parent_row {
             Some(b) if b.status == BranchStatus::Open => (parent, String::new()),
@@ -360,8 +361,8 @@ impl Command for Reopenbranch {
 
 /// `reopenbranch`'s work.
 fn reopen_branch(p: &mut Project, pg: &mut Pages<'_>, which: &str, name: Option<&str>) -> Result<BranchChanged, CmdError> {
-    branch_file(p).map_err(CmdError::refused)?;
-    let (id, rec) = find_branch(p, which).map_err(CmdError::refused)?;
+    branch_file(p).map_err(CmdError::from)?;
+    let (id, rec) = find_branch(p, which).map_err(CmdError::from)?;
     if rec.status == BranchStatus::Open {
         let line = format!("Branch \"{}\" is already open.", rec.name);
         return Ok(BranchChanged { branch: id, name: rec.name, message: line });

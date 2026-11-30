@@ -680,7 +680,7 @@ pub fn renamed_message(doc: &Document, c: DeviceId, tag: &str, from: &str, to: &
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct ConnectorReply {
     /// The connector.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// Its tag, in words.
     pub tag: String,
     /// Whether the connector is new (not joined).
@@ -700,7 +700,7 @@ impl ConnectorReply {
     /// The reply for connector `m`, saying `message`.
     pub fn of(doc: &Document, m: &Made, message: &str) -> ConnectorReply {
         ConnectorReply {
-            component: m.component,
+            device: m.component,
             tag: m.tag.clone(),
             new: m.new,
             connection_points: m
@@ -728,7 +728,7 @@ pub struct PinlabelReply {
     /// Whether anything changed (false: the pin already had the name).
     pub changed: bool,
     /// The connector.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// The pin's name before (only when it changed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,

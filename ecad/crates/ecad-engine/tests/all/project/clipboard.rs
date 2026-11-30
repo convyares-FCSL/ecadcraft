@@ -12,7 +12,7 @@ fn a_symbol_erased_after_it_was_copied_still_pastes_whole() {
     let p1 = h.first_page();
     // A second one keeps the symbol's drawing block on the page once the first is erased.
     h.run("place", json!({"at": [200, 10]})).unwrap();
-    let placed: DeviceId = id(&h.run("place", json!({"at": [100, 10]})).unwrap(), "component");
+    let placed: DeviceId = id(&h.run("place", json!({"at": [100, 10]})).unwrap(), "device");
     let definition = h.doc().devices()[&placed].definition;
     let item = h.symbol_item(placed);
     let sym = h.handle_of(p1, item);

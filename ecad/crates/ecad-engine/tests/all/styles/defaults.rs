@@ -69,7 +69,7 @@ fn fixture() -> (H, PageId, DeviceId, RepresentationId) {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let r = h.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap();
-    let c: DeviceId = id(&r, "component");
+    let c: DeviceId = id(&r, "device");
     let item: ecad_model::ItemId = id(&r, "item");
     let rep = h.p(|p| p.ledger.document().representation_of_item(item).map(|(r, _)| r)).unwrap();
     (h, page, c, rep)
@@ -91,8 +91,8 @@ fn target_json(t: Target) -> Value {
     match t {
         Target::Project => json!({}),
         Target::Page(p) => json!({"page": p.hex()}),
-        Target::Device(c) => json!({"component": c.hex()}),
-        Target::Wire(c) => json!({"conductor": c.hex()}),
+        Target::Device(c) => json!({"device": c.hex()}),
+        Target::Wire(c) => json!({"wire": c.hex()}),
         Target::Symbol(r) => json!({"representation": r.hex()}),
     }
 }
@@ -206,11 +206,11 @@ fn refusals_say_why_and_name_the_allowed_levels() {
         (json!({"key": "text.run.gap", "value": 3, "reset": true}), "not both"),
         (json!({"key": "text.nope", "value": 3}), "No default"),
         (json!({"key": "text.run.gap", "level": "sideways", "value": 3}), "`level` must be one of"),
-        (json!({"key": "text.tag.show", "level": "object", "value": "off"}), "needs a `component`"),
+        (json!({"key": "text.tag.show", "level": "object", "value": "off"}), "needs a `device`"),
         (json!({"key": "symbol.coil.prefix", "value": "K1"}), "A prefix is 1 to"),
         (json!({"key": "symbol.coil.prefix", "value": &"x".repeat(10_000)}), "letters"),
         (json!({"key": "text.font", "value": "a\u{7}b"}), "control characters"),
-        (json!({"key": "text.tag.show", "level": "object", "component": "zz", "value": "off"}), "hex id"),
+        (json!({"key": "text.tag.show", "level": "object", "device": "zz", "value": "off"}), "hex id"),
     ] {
         let m = h.run("setdefault", params.clone()).unwrap_err();
         assert!(m.contains(words), "{params}: {m}");

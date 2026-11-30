@@ -8,7 +8,7 @@
 //! from absent. Input is strict: a value of the wrong kind is refused, never ignored.
 //!
 //! A parameter that does not read is refused in one uniform wording, built from its name and the
-//! kind its schema gives ([`parse`]): "`conductor` (hex id) is required", "`at` must be a point
+//! kind its schema gives ([`parse`]): "`wire` (hex id) is required", "`at` must be a point
 //! [x, y]", "`colour` is not a parameter of this command; it takes …". A field of an object
 //! parameter is named by its path: "`set.shield` must be one of …". The JSON Schema comes from
 //! the same struct ([`schema`]), so what an agent reads cannot drift from what the command takes.
@@ -531,7 +531,7 @@ mod tests {
     #[serde(deny_unknown_fields)]
     #[allow(dead_code)]
     struct P {
-        conductor: WireId,
+        wire: WireId,
         #[serde(default)]
         at: Option<Point>,
         #[serde(default)]
@@ -560,30 +560,30 @@ mod tests {
     #[test]
     fn input_refusals_are_uniform() {
         let rows = [
-            (json!({}), "`conductor` (hex id) is required"),
-            (Value::Null, "`conductor` (hex id) is required"),
+            (json!({}), "`wire` (hex id) is required"),
+            (Value::Null, "`wire` (hex id) is required"),
             (json!([1, 2, 3]), NOT_AN_OBJECT),
             (json!("x"), NOT_AN_OBJECT),
             (json!(5), NOT_AN_OBJECT),
-            (json!({"conductor": 5}), "`conductor` must be a hex id"),
-            (json!({"conductor": "zz"}), "`conductor` must be a hex id"),
-            (json!({"conductor": "00000000000000000000000000000001", "at": "here"}), "`at` must be a point [x, y], or null"),
-            (json!({"conductor": "00000000000000000000000000000001", "on": 1}), "`on` must be true or false, or null"),
-            (json!({"conductor": "00000000000000000000000000000001", "value": 1}), "`value` must be text, or null"),
+            (json!({"wire": 5}), "`wire` must be a hex id"),
+            (json!({"wire": "zz"}), "`wire` must be a hex id"),
+            (json!({"wire": "00000000000000000000000000000001", "at": "here"}), "`at` must be a point [x, y], or null"),
+            (json!({"wire": "00000000000000000000000000000001", "on": 1}), "`on` must be true or false, or null"),
+            (json!({"wire": "00000000000000000000000000000001", "value": 1}), "`value` must be text, or null"),
             (
-                json!({"conductor": "00000000000000000000000000000001", "many": ["00000000000000000000000000000001", "00000000000000000000000000000002", "00000000000000000000000000000003"]}),
+                json!({"wire": "00000000000000000000000000000001", "many": ["00000000000000000000000000000001", "00000000000000000000000000000002", "00000000000000000000000000000003"]}),
                 "`many` takes at most 2 entries",
             ),
-            (json!({"conductor": "00000000000000000000000000000001", "many": ["x"]}), "`many` must be a list of hex ids, or null"),
+            (json!({"wire": "00000000000000000000000000000001", "many": ["x"]}), "`many` must be a list of hex ids, or null"),
             (
-                json!({"conductor": "00000000000000000000000000000001", "colour": 1}),
-                "`colour` is not a parameter of this command; it takes `at`, `conductor`, `many`, `on`, `set`, `value`",
+                json!({"wire": "00000000000000000000000000000001", "colour": 1}),
+                "`colour` is not a parameter of this command; it takes `at`, `many`, `on`, `set`, `value`, `wire`",
             ),
-            (json!({"conductor": "00000000000000000000000000000001", "set": 1}), "`set` must be an object, or null"),
-            (json!({"conductor": "00000000000000000000000000000001", "set": {}}), "`set.name` (text) is required"),
-            (json!({"conductor": "00000000000000000000000000000001", "set": {"name": "a", "on": "yes"}}), "`set.on` must be true or false, or null"),
+            (json!({"wire": "00000000000000000000000000000001", "set": 1}), "`set` must be an object, or null"),
+            (json!({"wire": "00000000000000000000000000000001", "set": {}}), "`set.name` (text) is required"),
+            (json!({"wire": "00000000000000000000000000000001", "set": {"name": "a", "on": "yes"}}), "`set.on` must be true or false, or null"),
             (
-                json!({"conductor": "00000000000000000000000000000001", "set": {"name": "a", "colour": 1}}),
+                json!({"wire": "00000000000000000000000000000001", "set": {"name": "a", "colour": 1}}),
                 "`set.colour` is not a field of `set`; it takes `name`, `on`",
             ),
         ];
@@ -595,7 +595,7 @@ mod tests {
     #[test]
     fn a_long_unknown_name_is_cut() {
         let mut o = Map::new();
-        o.insert("conductor".into(), json!("00000000000000000000000000000001"));
+        o.insert("wire".into(), json!("00000000000000000000000000000001"));
         o.insert("y".repeat(10_000), json!(1));
         let e = says(Value::Object(o)).unwrap_or_default();
         assert!(e.starts_with(&format!("`{}\u{2026}` is not a parameter", "y".repeat(MAX_NAME_SHOWN))), "{e}");
@@ -620,9 +620,9 @@ mod tests {
 
     #[test]
     fn null_and_absent_differ() {
-        let p = parse::<P>(&json!({"conductor": "00000000000000000000000000000001", "value": null})).ok().map(|p| p.value);
+        let p = parse::<P>(&json!({"wire": "00000000000000000000000000000001", "value": null})).ok().map(|p| p.value);
         assert_eq!(p, Some(Some(None)));
-        let p = parse::<P>(&json!({"conductor": "00000000000000000000000000000001"})).ok().map(|p| p.value);
+        let p = parse::<P>(&json!({"wire": "00000000000000000000000000000001"})).ok().map(|p| p.value);
         assert_eq!(p, Some(None));
     }
 }

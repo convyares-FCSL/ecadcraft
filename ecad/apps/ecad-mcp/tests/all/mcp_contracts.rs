@@ -77,9 +77,9 @@ impl Client {
     /// Give device `component` (hex id) the tag state `state`, keeping its bare tag: the `tag` key takes the
     /// state and the tag as one value (S6, #3).
     pub(crate) fn set_tag_state(&mut self, component: &Value, state: &str) -> Value {
-        let props = self.exec("deviceprops", json!({"component": component}));
+        let props = self.exec("deviceprops", json!({"device": component}));
         let value = json!({"state": state, "tag": props["tag"]["tag"]}).to_string();
-        self.exec("setprop", json!({"component": component, "key": "tag", "value": value}))
+        self.exec("setprop", json!({"device": component, "key": "tag", "value": value}))
     }
 
     pub(crate) fn exec(&mut self, command: &str, params: Value) -> Value {
@@ -380,13 +380,13 @@ fn with_writes_off_every_write_is_refused_and_the_head_is_unchanged() {
         ("circle", json!({"center": [0, 0], "radius": 5})),
         ("cableslash", json!({"from": [28, -3], "to": [32, 18]})),
         ("cableview", json!({})),
-        ("cableadd", json!({"conductors": []})),
+        ("cableadd", json!({"wires": []})),
         ("place", json!({"at": [100, 0]})),
         ("convertcomponent", json!({"handles": []})),
         ("addconnectionpoint", json!({"handle": "1", "at": [0, 0]})),
-        ("connect", json!({"conductor": "1", "end": "A", "connection_point": "2"})),
-        ("disconnect", json!({"conductor": "1", "end": "A"})),
-        ("setprop", json!({"component": "1", "key": "tag", "value": "K1"})),
+        ("connect", json!({"wire": "1", "end": "A", "connection_point": "2"})),
+        ("disconnect", json!({"wire": "1", "end": "A"})),
+        ("setprop", json!({"device": "1", "key": "tag", "value": "K1"})),
         ("ecaddelete", json!({"cable": "1"})),
         ("newpage", json!({"title": "2"})),
         ("u", json!({})),
@@ -508,7 +508,7 @@ fn save_works_only_with_the_write_flag_and_reopening_shows_the_agents_edits() {
         let last = h["transactions"].as_array().unwrap().last().unwrap().clone();
         assert_eq!(last["label"], json!("Wire"), "{h}");
         assert_eq!(last["author"], json!(format!("agent {AGENT}")));
-        assert_eq!(c.ok("ecad_project", json!({}))["conductors"]["count"], json!(1));
+        assert_eq!(c.ok("ecad_project", json!({}))["wires"]["count"], json!(1));
         c.exec("ecadinspect", json!({}));
         assert_eq!(c.refused("save", json!({})), policy::WRITES_OFF);
     }
@@ -579,7 +579,7 @@ fn hostile_input_never_panics_and_gets_json_rpc_errors() {
         ("wire", json!({"points": "x"})),
         ("cableslash", json!({"from": [0, 0]})),
         ("cableview", json!({"cable": "not hex", "view": "fan"})),
-        ("connect", json!({"conductor": "ffffffffffffffffffffffffffffffffff", "end": "C"})),
+        ("connect", json!({"wire": "ffffffffffffffffffffffffffffffffff", "end": "C"})),
         ("nosuchcommand", json!({})),
     ] {
         let r = c.call("execute", json!({"command": cmd, "params": params}));
@@ -806,7 +806,7 @@ fn openpage_switches_the_one_active_page_and_undo_brings_back_the_page_it_change
     c.exec("openpage", json!({"page": first.hex()}));
     assert_eq!((active(&mut c), windows(&mut c)), (Some(first), 1), "one page window");
     let w = c.wire_pp(json!({"points": [[0, 0], [60, 0]]}));
-    let conductor = w["conductor"].as_str().unwrap().to_string();
+    let conductor = w["wire"].as_str().unwrap().to_string();
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.author, Author::Agent(AGENT.into()));
     let doc = c.doc();
@@ -868,12 +868,12 @@ fn devices_through_mcp_record_the_json_forms_transactions_as_the_agent() {
         vec![
             ("place", json!({"symbol": "coil", "at": [0, 0]})),
             ("place", json!({"symbol": "no", "at": [40, 0], "device": coil})),
-            ("setprop", json!({"component": coil, "key": "tag", "value": "k5"})),
+            ("setprop", json!({"device": coil, "key": "tag", "value": "k5"})),
         ]
     };
     // Directly, as a person's JSON forms.
     let mut d = Direct::new();
-    let coil = d.s.execute("place", &json!({"symbol": "coil", "at": [0, 0]})).unwrap()["component"].clone();
+    let coil = d.s.execute("place", &json!({"symbol": "coil", "at": [0, 0]})).unwrap()["device"].clone();
     let coil = coil.as_str().unwrap().to_string();
     for (cmd, params) in steps(&coil).into_iter().skip(1) {
         d.s.execute(cmd, &params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
@@ -900,7 +900,7 @@ fn devices_through_mcp_record_the_json_forms_transactions_as_the_agent() {
     // A duplicate tag is refused, naming the device and the ways forward; nothing is written.
     let other = c.exec("place", json!({"symbol": "coil", "at": [0, 60]}));
     let before = c.log();
-    let m = c.refused("execute", json!({"command": "setprop", "params": {"component": other["component"], "key": "tag", "value": "-K05"}}));
+    let m = c.refused("execute", json!({"command": "setprop", "params": {"device": other["device"], "key": "tag", "value": "-K05"}}));
     // Brief 026 (design 026 §7.1): the three ways, Swap first.
     assert!(m.contains("-K05 is used by -K05") && m.contains(r#""swap""#) && m.contains(r#""merge""#), "{m}");
     assert_eq!(c.log(), before);
@@ -925,8 +925,8 @@ fn devices_through_mcp_record_the_json_forms_transactions_as_the_agent() {
     let before = r.log();
     for (cmd, params) in [
         ("place", json!({"symbol": "coil", "at": [0, 0]})),
-        ("setprop", json!({"component": "1", "key": "tag", "value": "-K01"})),
-        ("devicedelete", json!({"component": "1"})),
+        ("setprop", json!({"device": "1", "key": "tag", "value": "-K01"})),
+        ("devicedelete", json!({"device": "1"})),
         ("tagsettings", json!({"padding": 3})),
     ] {
         let m = r.refused("execute", json!({"command": cmd, "params": params}));
@@ -1000,8 +1000,8 @@ fn sheets_through_mcp_record_as_the_agent_and_read_with_writes_off() {
             && c.doc().versions().contains_key(&ecad_model::PointName::Revision(ecad_model::Rev::Letter(1)))
     );
     // `setprop {components}`: two devices in one transaction, as the agent.
-    let a = c.exec("place", json!({"symbol": "coil", "at": [200, 200]}))["component"].clone();
-    let b = c.exec("place", json!({"symbol": "coil", "at": [250, 200]}))["component"].clone();
+    let a = c.exec("place", json!({"symbol": "coil", "at": [200, 200]}))["device"].clone();
+    let b = c.exec("place", json!({"symbol": "coil", "at": [250, 200]}))["device"].clone();
     let before = c.log().len();
     let v = c.exec("setprop", json!({"devices": [a, b], "key": "maker", "value": "Generic"}));
     assert_eq!(v["devices"], json!(2));
@@ -1080,7 +1080,7 @@ fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
     assert_eq!(r["potential"], json!("24V"));
     assert!(t.ops.iter().any(|op| matches!(op, Op::AddRoute { .. })), "{:?}", t.ops);
     assert!(t.ops.iter().any(|op| matches!(op, Op::CreateWire { .. })), "{:?}", t.ops);
-    let first = r["conductor"].as_str().unwrap().to_string();
+    let first = r["wire"].as_str().unwrap().to_string();
     let wire_potential =
         |c: &mut Client, w: &str| c.doc().wires().get(&ecad_model::WireId::parse(w).unwrap()).and_then(|x| x.potential_name().map(str::to_string));
     assert_eq!(wire_potential(&mut c, &first).as_deref(), Some("24V"));
@@ -1095,9 +1095,9 @@ fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
     );
     assert!(t.ops.iter().all(|op| !matches!(op, Op::CreateDevice { .. })), "no junction device");
     assert_eq!(r["number"], json!("24V-01"), "{r}");
-    let net = c.exec("net", json!({"conductor": first}));
+    let net = c.exec("net", json!({"wire": first}));
     assert_eq!(net["number"], json!("24V-01"));
-    assert_eq!(net["conductors"].as_array().unwrap().len(), 2, "three points, two wires: {net}");
+    assert_eq!(net["wires"].as_array().unwrap().len(), 2, "three points, two wires: {net}");
 
     // `place` a continuation.
     let (r, t) = one(&mut c, "place", json!({"symbol": "continuation", "at": [100, 0], "name": "0V"}));
@@ -1107,29 +1107,29 @@ fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
     // terminal to the other; its partner's line is drawn first and carries no wire yet.
     one(&mut c, "place", json!({"symbol": "continuation", "at": [200, 0], "name": "0V"}));
     let (r, _) = one(&mut c, "wire", json!({"points": [[200, 0], [200, 40]]}));
-    assert!(r["conductor"].is_null(), "no wire to a lonely continuation: {r}");
+    assert!(r["wire"].is_null(), "no wire to a lonely continuation: {r}");
     let (r, _) = one(&mut c, "wire", json!({"points": [[100, 0], [100, 40]]}));
     assert_eq!(r["number"], json!("0V-01"), "a net named by a continuation takes its potential");
-    let zero = r["conductor"].as_str().unwrap().to_string();
+    let zero = r["wire"].as_str().unwrap().to_string();
 
     // `wirenumber`: fixes the number on the whole net; a number another net uses offers choices.
-    let (r, t) = one(&mut c, "wirenumber", json!({"conductor": first, "value": "24V-50"}));
+    let (r, t) = one(&mut c, "wirenumber", json!({"wire": first, "value": "24V-50"}));
     assert_eq!(r["fixed"], json!(true));
     assert_eq!(sets(&t, "wire_number"), 2, "the net's two wires");
     assert_eq!(sets(&t, "wire_number_fixed"), 2);
     let before = c.log();
-    let m = c.refused("execute", json!({"command": "wirenumber", "params": {"conductor": zero, "value": "24V-50"}}));
+    let m = c.refused("execute", json!({"command": "wirenumber", "params": {"wire": zero, "value": "24V-50"}}));
     assert!(m.contains("24V-50 is used by another net") && m.contains("\"swap\"") && m.contains("\"another\""), "{m}");
     assert!(m.contains("not \"merge\": they carry different potentials"), "{m}");
     assert_eq!(c.log(), before, "the refusal writes nothing");
-    let (r, _) = one(&mut c, "wirenumber", json!({"conductor": zero, "value": "24V-50", "conflict": "another"}));
+    let (r, _) = one(&mut c, "wirenumber", json!({"wire": zero, "value": "24V-50", "conflict": "another"}));
     assert_eq!(r["number"], json!("24V-51"));
-    let (r, _) = one(&mut c, "wirenumber", json!({"conductor": zero, "value": "24V-50", "conflict": "swap"}));
+    let (r, _) = one(&mut c, "wirenumber", json!({"wire": zero, "value": "24V-50", "conflict": "swap"}));
     assert_eq!(r["swapped"], json!("24V-51"));
-    assert_eq!(c.exec("net", json!({"conductor": first}))["number"], json!("24V-51"));
+    assert_eq!(c.exec("net", json!({"wire": first}))["number"], json!("24V-51"));
 
     // `potential` sets the whole net's potential.
-    let (r, t) = one(&mut c, "potential", json!({"conductor": zero, "value": "0V"}));
+    let (r, t) = one(&mut c, "potential", json!({"wire": zero, "value": "0V"}));
     assert_eq!(r["potential"], json!("0V"));
     assert_eq!(sets(&t, "potential"), 1);
 
@@ -1137,11 +1137,11 @@ fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
     let (r, t) = one(&mut c, "wiresettings", json!({"scheme": "page", "digits": 3}));
     assert_eq!(r["scheme"], json!("page"));
     assert!(matches!(t.ops.as_slice(), [Op::SetProjectSettings { .. }]));
-    c.exec("wirenumber", json!({"conductor": first, "value": null}));
-    c.exec("wirenumber", json!({"conductor": zero, "value": null}));
+    c.exec("wirenumber", json!({"wire": first, "value": null}));
+    c.exec("wirenumber", json!({"wire": zero, "value": null}));
     let (r, _) = one(&mut c, "renumberwires", json!({"scope": "all"}));
     assert_eq!(r["renumbered"], json!(2), "{r}");
-    assert_eq!(c.exec("net", json!({"conductor": zero}))["number"], json!("0V-1.001"));
+    assert_eq!(c.exec("net", json!({"wire": zero}))["number"], json!("0V-1.001"));
 
     // Reads.
     let nets = c.exec("nets", json!({}));
@@ -1162,7 +1162,7 @@ fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
     for (cmd, params) in [
         ("wire", json!({"points": [[0, 0], [10, 0]], "potential": "24V"})),
         ("wirenumber", json!({"number": "01", "value": "X"})),
-        ("potential", json!({"conductor": "1", "value": "24V"})),
+        ("potential", json!({"wire": "1", "value": "24V"})),
         ("wiresettings", json!({"scheme": "page"})),
         ("renumberwires", json!({})),
         ("place", json!({"symbol": "continuation", "at": [0, 0], "name": "24V"})),

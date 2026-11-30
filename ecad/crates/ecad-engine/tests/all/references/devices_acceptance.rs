@@ -63,16 +63,16 @@ fn fixture(seed: u64) -> X {
     let p100 = h.first_page();
     h.run("pageprops", json!({"page": p100.hex(), "number": "100", "title": "Supply"})).unwrap();
     let coil = h.run("place", json!({"symbol": "coil", "at": [75, 180]})).unwrap();
-    let k1: DeviceId = id(&coil, "component");
+    let k1: DeviceId = id(&coil, "device");
     // Design 072: the bus first, point to point; A2's wire tees onto it.
     h.wire_pp(&[(40.0, 150.0), (200.0, 150.0)]).unwrap();
-    let a2: WireId = id(&h.run("wire", json!({"points": pts(&[(75.0, 170.0), (75.0, 150.0)])})).unwrap(), "conductor");
+    let a2: WireId = id(&h.run("wire", json!({"points": pts(&[(75.0, 170.0), (75.0, 150.0)])})).unwrap(), "wire");
     h.run("place", json!({"symbol": "power3", "at": [125, 180], "device": k1.hex()})).unwrap();
     let p105: PageId = id(&h.run("newpage", json!({"title": "Motor control", "number": "105"})).unwrap(), "page");
     h.run("place", json!({"symbol": "no", "at": [100, 150], "device": k1.hex()})).unwrap();
     h.run("place", json!({"symbol": "nc", "at": [100, 100], "device": k1.hex()})).unwrap();
     let mcb = h.run("place", json!({"symbol": "mcb1", "at": [250, 150]})).unwrap();
-    let q1: DeviceId = id(&mcb, "component");
+    let q1: DeviceId = id(&mcb, "device");
     h.run("place", json!({"symbol": "nc", "at": [300, 150], "device": q1.hex()})).unwrap();
     let p110: PageId = id(&h.run("newpage", json!({"title": "Field", "number": "110"})).unwrap(), "page");
     h.run("place", json!({"symbol": "no", "at": [150, 120], "device": k1.hex()})).unwrap();
@@ -207,12 +207,12 @@ fn step(x: &mut X, rng: &mut Rng, n: usize) -> Option<&'static str> {
         }
         10 => {
             let o = *rng.pick(OFFERS)?;
-            r(&mut x.h, "setprop", json!({"component": dev.hex(), "key": "contacts", "value": o}));
+            r(&mut x.h, "setprop", json!({"device": dev.hex(), "key": "contacts", "value": o}));
             "set contacts"
         }
         11 => {
             let m = *rng.pick(MIRRORS)?;
-            r(&mut x.h, "setprop", json!({"component": dev.hex(), "key": "mirror", "value": m}));
+            r(&mut x.h, "setprop", json!({"device": dev.hex(), "key": "mirror", "value": m}));
             "set mirror"
         }
         12 => {
@@ -360,8 +360,8 @@ fn tester_025_branch_switch_merge_and_update_keep_the_index() {
     x.h.run("saveas", json!({"path": dir.path("b.ecad")})).unwrap();
     raw(&mut x.h, "branch", json!({"name": "B"})).unwrap();
     // On B: an offer, a moved table, a new contact on 110, page 105 renumbered.
-    x.h.run("setprop", json!({"component": x.k1.hex(), "key": "contacts", "value": "3P+2NO+1NC"})).unwrap();
-    x.h.run("setprop", json!({"component": x.k1.hex(), "key": "mirror", "value": "right"})).unwrap();
+    x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3P+2NO+1NC"})).unwrap();
+    x.h.run("setprop", json!({"device": x.k1.hex(), "key": "mirror", "value": "right"})).unwrap();
     x.h.activate(x.pages[2]);
     x.h.run("place", json!({"symbol": "nc", "at": [200, 60], "device": x.k1.hex()})).unwrap();
     x.h.run("pageprops", json!({"page": x.pages[1].hex(), "number": "106"})).unwrap();
@@ -386,7 +386,7 @@ fn tester_025_branch_switch_merge_and_update_keep_the_index() {
     // Update a second branch from main.
     x.h.run("qsave", Value::Null).ok();
     raw(&mut x.h, "branch", json!({"name": "C"})).unwrap();
-    x.h.run("setprop", json!({"component": x.k1.hex(), "key": "contacts", "value": "1NO"})).unwrap();
+    x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "1NO"})).unwrap();
     raw(&mut x.h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
     x.h.run("pageprops", json!({"page": x.pages[2].hex(), "number": "120"})).unwrap();
     x.h.run("qsave", Value::Null).unwrap();
@@ -434,8 +434,8 @@ fn tester_025_save_reopen_keeps_index_and_texts() {
     assert!(settings.get("contact_mirror").is_none(), "{settings}");
     // With an offer, a moved table and a project default, a second round trip keeps them all.
     h2.cfg(|p| p.storage.persistence = Persistence::File);
-    h2.run("setprop", json!({"component": x.k1.hex(), "key": "contacts", "value": "3P+3NO+1NC"})).unwrap();
-    h2.run("mirrormove", json!({"component": x.k1.hex(), "at": [60, 120]})).unwrap();
+    h2.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "3P+3NO+1NC"})).unwrap();
+    h2.run("mirrormove", json!({"device": x.k1.hex(), "at": [60, 120]})).unwrap();
     h2.run("projectprops", json!({"contact_mirror": "below"})).unwrap();
     h2.run("qsave", Value::Null).unwrap();
     let parts2 = parts(&mut h2);
@@ -480,7 +480,7 @@ fn tester_025_old_v1_golden_opens_with_an_index_and_no_transaction() {
 // ------------------------------------------------------------------ contact labelling
 
 fn rows(h: &mut H, c: DeviceId) -> Vec<(String, String, String)> {
-    let v = h.run("contacts", json!({"component": c.hex()})).unwrap();
+    let v = h.run("contacts", json!({"device": c.hex()})).unwrap();
     v["rows"]
         .as_array()
         .unwrap()
@@ -522,7 +522,7 @@ fn tester_025_bug_explicit_then_counted_offer_duplicates_labels() {
 fn tester_025_counts_orphans_and_duplicate_tags() {
     let mut x = fixture(2503);
     // An offer of 1 power pole while three are drawn: two over rows and one warning row.
-    x.h.run("setprop", json!({"component": x.k1.hex(), "key": "contacts", "value": "1P+1NO+1NC"})).unwrap();
+    x.h.run("setprop", json!({"device": x.k1.hex(), "key": "contacts", "value": "1P+1NO+1NC"})).unwrap();
     let r = rows(&mut x.h, x.k1);
     assert_eq!(r.iter().filter(|r| r.2 == "over").count(), 3, "two power poles and the 110 NO are over: {r:?}");
     let checks = x.h.run("checks", json!({"kinds": ["too-many-contacts"]})).unwrap();
@@ -536,23 +536,23 @@ fn tester_025_counts_orphans_and_duplicate_tags() {
     let p105 = x.pages[1];
     x.h.activate(p105);
     let lone = x.h.run("place", json!({"symbol": "no", "at": [30, 30]})).unwrap();
-    let lone_c: DeviceId = id(&lone, "component");
+    let lone_c: DeviceId = id(&lone, "device");
     assert!(device_reference_handles(&mut x.h, p105, rep(&lone)).is_empty());
-    let v = x.h.run("references", json!({"component": lone_c.hex()})).unwrap();
+    let v = x.h.run("references", json!({"device": lone_c.hex()})).unwrap();
     assert!(v["references"].as_array().unwrap().is_empty(), "{v}");
-    let v = x.h.run("contacts", json!({"component": lone_c.hex()})).unwrap();
+    let v = x.h.run("contacts", json!({"device": lone_c.hex()})).unwrap();
     assert!(v["head"].is_null(), "{v}");
     // A coil with no contacts and no offer: no table; with an offer: spare rows only.
     let k2 = x.h.run("place", json!({"symbol": "coil", "at": [200, 220]})).unwrap();
-    let k2c: DeviceId = id(&k2, "component");
+    let k2c: DeviceId = id(&k2, "device");
     assert!(device_reference_handles(&mut x.h, p105, rep(&k2)).is_empty(), "no table for a bare coil");
-    x.h.run("setprop", json!({"component": k2c.hex(), "key": "contacts", "value": "2NO"})).unwrap();
+    x.h.run("setprop", json!({"device": k2c.hex(), "key": "contacts", "value": "2NO"})).unwrap();
     assert!(rows(&mut x.h, k2c).iter().all(|r| r.2 == "spare"));
     assert!(!device_reference_handles(&mut x.h, p105, rep(&k2)).is_empty(), "a table of spares");
     // Duplicate tags: give -K2 the tag of -K1 (merge refused or asked): the two devices stay
     // apart in the index.
     let tag = x.h.doc().devices()[&x.k1].tag_shown().unwrap_or_default();
-    let _ = x.h.run("setprop", json!({"component": k2c.hex(), "key": "tag", "value": tag}));
+    let _ = x.h.run("setprop", json!({"device": k2c.hex(), "key": "tag", "value": tag}));
     index_is_a_rebuild(&mut x.h, "duplicate tag");
     let groups: Vec<_> = x.h.p(|p| p.reference().groups().collect());
     assert!(
@@ -675,9 +675,9 @@ fn tester_025_bug_headless_device_with_an_offer_is_checked() {
     let mut x = fixture(2507);
     x.h.activate(x.pages[1]);
     let lone = x.h.run("place", json!({"symbol": "no", "at": [30, 30]})).unwrap();
-    let c: DeviceId = id(&lone, "component");
-    x.h.run("setprop", json!({"component": c.hex(), "key": "contacts", "value": "1NC"})).unwrap();
+    let c: DeviceId = id(&lone, "device");
+    x.h.run("setprop", json!({"device": c.hex(), "key": "contacts", "value": "1NC"})).unwrap();
     let v = x.h.run("checks", json!({"kinds": ["too-many-contacts"]})).unwrap();
-    let mine: Vec<&Value> = v["checks"].as_array().unwrap().iter().filter(|r| r["object"]["component"] == json!(c.hex())).collect();
+    let mine: Vec<&Value> = v["checks"].as_array().unwrap().iter().filter(|r| r["object"]["device"] == json!(c.hex())).collect();
     assert!(mine.is_empty(), "{mine:?}");
 }

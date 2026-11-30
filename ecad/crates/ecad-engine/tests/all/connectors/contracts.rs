@@ -37,7 +37,7 @@ fn row(h: &mut H, extra: Value) -> Value {
 
 /// Three vertical wires at x 100, 120, 140 from y 250 to y 150.
 fn three_wires(h: &mut H) -> Vec<WireId> {
-    [100.0, 120.0, 140.0].iter().map(|x| id(&h.wire_pp(&[(*x, 250.0), (*x, 150.0)]).unwrap(), "conductor")).collect()
+    [100.0, 120.0, 140.0].iter().map(|x| id(&h.wire_pp(&[(*x, 250.0), (*x, 150.0)]).unwrap(), "wire")).collect()
 }
 
 #[test]
@@ -46,7 +46,7 @@ fn row_both_makes_one_connector_with_two_halves_in_one_transaction() {
     let before = h.head();
     let v = row(&mut h, json!({}));
     assert_eq!(h.head(), before + 1, "one transaction");
-    let c: DeviceId = id(&v, "component");
+    let c: DeviceId = id(&v, "device");
     let d = h.doc();
     let keys: Vec<(String, String)> = pins(&d, c).into_iter().map(|(k, n, _)| (k, n)).collect();
     let want: Vec<(String, String)> = [".p", ".s"].iter().flat_map(|k| (1..=4).map(move |n| (k.to_string(), n.to_string()))).collect();
@@ -74,7 +74,7 @@ fn row_both_makes_one_connector_with_two_halves_in_one_transaction() {
 #[test]
 fn mated_pins_are_one_net_and_nothing_else_joins() {
     let mut h = H::new(4402);
-    let c: DeviceId = id(&row(&mut h, json!({})), "component");
+    let c: DeviceId = id(&row(&mut h, json!({})), "device");
     let d = h.doc();
     let (s3, p3, s4) = (pin(&d, c, ".s", "3"), pin(&d, c, ".p", "3"), pin(&d, c, ".s", "4"));
     assert!(net(&d, s3).is_some());
@@ -86,11 +86,11 @@ fn mated_pins_are_one_net_and_nothing_else_joins() {
 #[test]
 fn halves_on_two_pages_still_mate() {
     let mut h = H::new(4403);
-    let c: DeviceId = id(&row(&mut h, json!({"halves": "socket"})), "component");
+    let c: DeviceId = id(&row(&mut h, json!({"halves": "socket"})), "device");
     let p2: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.activate(p2);
     let v = row(&mut h, json!({"halves": "plug", "device": c.hex(), "family": null, "pins": null}));
-    assert_eq!(id::<DeviceId>(&v, "component"), c);
+    assert_eq!(id::<DeviceId>(&v, "device"), c);
     let d = h.doc();
     assert_eq!(net(&d, pin(&d, c, ".s", "2")), net(&d, pin(&d, c, ".p", "2")));
     // A second socket half is refused, with a way forward.
@@ -110,7 +110,7 @@ fn pin_pairs_across_wires_split_them_and_keep_one_net() {
         )
         .unwrap();
     assert_eq!(h.head(), before + 1);
-    let c: DeviceId = id(&v, "component");
+    let c: DeviceId = id(&v, "device");
     let d = h.doc();
     assert_eq!(d.devices()[&c].value("pins").as_deref(), Some("4"));
     assert_eq!(v["split"].as_array().map(Vec::len), Some(3));
@@ -140,8 +140,8 @@ fn pin_pairs_across_wires_split_them_and_keep_one_net() {
 fn pins_fill_mates_first() {
     let mut h = H::new(4405);
     let v = h.run("place", json!({"symbol": "pins", "at": [10, 10]})).unwrap();
-    let c: DeviceId = id(&v, "component");
-    h.run("setprop", json!({"component": c.hex(), "key": "pins", "value": "3"})).unwrap();
+    let c: DeviceId = id(&v, "device");
+    h.run("setprop", json!({"device": c.hex(), "key": "pins", "value": "3"})).unwrap();
     for x in [20, 30] {
         h.run("place", json!({"symbol": "pins", "device": c.hex(), "at": [x, 10]})).unwrap();
     }
@@ -166,7 +166,7 @@ fn pins_fill_mates_first() {
 #[test]
 fn mismatched_halves_and_refusals() {
     let mut h = H::new(4406);
-    let c: DeviceId = id(&row(&mut h, json!({"halves": "socket", "family": "dsub", "pins": 9})), "component");
+    let c: DeviceId = id(&row(&mut h, json!({"halves": "socket", "family": "dsub", "pins": 9})), "device");
     // A plug half of another family and size is placed, with two warnings.
     h.run("place", json!({"symbol": "m12p5", "device": c.hex(), "at": [50, 150]})).unwrap();
     let rows = ecad_engine::checks::all(&h.doc(), 1e-6);
@@ -174,7 +174,7 @@ fn mismatched_halves_and_refusals() {
     assert!(family.which.contains("D-sub socket") && family.which.contains("M12 plug"), "{}", family.which);
     assert!(rows.iter().any(|r| r.kind.name() == "connector-size"));
     // A half joined to a device that is not a connector.
-    let k: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [200, 200]})).unwrap(), "component");
+    let k: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [200, 200]})).unwrap(), "device");
     let e = h.run("place", json!({"symbol": "plug4", "device": k.hex(), "at": [0, 0]})).unwrap_err();
     assert!(e.contains("is not a connector") && e.contains("Enter for a new one"), "{e}");
     // A size that is not one of the type's.
@@ -191,7 +191,7 @@ fn mismatched_halves_and_refusals() {
 fn half_tags_follow_the_registry_at_project_and_connector_level() {
     let mut h = H::new(4407);
     let v = row(&mut h, json!({}));
-    let c: DeviceId = id(&v, "component");
+    let c: DeviceId = id(&v, "device");
     let tag = v["tag"].as_str().unwrap().to_string();
     h.run("setdefault", json!({"key": "connector.side.socket", "value": "F"})).unwrap();
     h.run("setdefault", json!({"key": "connector.side.plug", "value": "M"})).unwrap();
@@ -202,7 +202,7 @@ fn half_tags_follow_the_registry_at_project_and_connector_level() {
     let tags: Vec<String> = bom["rows"].as_array().unwrap().iter().filter_map(|r| r["tags"].as_str().map(str::to_string)).collect();
     assert!(tags.iter().any(|t| t.contains(&format!("{tag}.F"))) && tags.iter().any(|t| t.contains(&format!("{tag}.M"))), "{tags:?}");
     // A connector's own separator wins over the project's.
-    h.run("setprop", json!({"component": c.hex(), "key": "connector.half.separator", "value": "-"})).unwrap();
+    h.run("setprop", json!({"device": c.hex(), "key": "connector.half.separator", "value": "-"})).unwrap();
     assert_eq!(connectors::half_tag(&h.doc(), c, Side::Socket), format!("{tag}-F"));
     // Two equal side names fall back to the built-ins.
     h.run("setdefault", json!({"key": "connector.side.plug", "value": "F"})).unwrap();
@@ -213,7 +213,7 @@ fn half_tags_follow_the_registry_at_project_and_connector_level() {
 fn typed_names_resolve_and_ambiguous_ones_are_refused() {
     let mut h = H::new(4408);
     let v = row(&mut h, json!({}));
-    let c: DeviceId = id(&v, "component");
+    let c: DeviceId = id(&v, "device");
     let tag = v["tag"].as_str().unwrap().to_string();
     let d = h.doc();
     let p3 = pin(&d, c, ".p", "3");
@@ -223,17 +223,17 @@ fn typed_names_resolve_and_ambiguous_ones_are_refused() {
     assert_eq!(e.to_string(), format!("{tag} has pin 3 on both halves. Type {tag}.S:3 or {tag}.P:3."));
     assert_eq!(connectors::resolve(&d, "-K99"), None);
     // Another device cannot take a half's tag (design 044 §5.1).
-    let k: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [200, 200]})).unwrap(), "component");
-    let e = h.run("setprop", json!({"component": k.hex(), "key": "tag", "value": format!("{tag}.S")})).unwrap_err();
+    let k: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [200, 200]})).unwrap(), "device");
+    let e = h.run("setprop", json!({"device": k.hex(), "key": "tag", "value": format!("{tag}.S")})).unwrap_err();
     assert!(e.contains(&format!("is the socket half of {tag}")), "{e}");
 }
 
 #[test]
 fn bom_has_one_row_per_drawn_half() {
     let mut h = H::new(4409);
-    let c: DeviceId = id(&row(&mut h, json!({})), "component");
-    h.run("setprop", json!({"component": c.hex(), "key": "half.s.part_number", "value": "SKT-4"})).unwrap();
-    h.run("setprop", json!({"component": c.hex(), "key": "half.s.location", "value": "+FIELD"})).unwrap();
+    let c: DeviceId = id(&row(&mut h, json!({})), "device");
+    h.run("setprop", json!({"device": c.hex(), "key": "half.s.part_number", "value": "SKT-4"})).unwrap();
+    h.run("setprop", json!({"device": c.hex(), "key": "half.s.location", "value": "+FIELD"})).unwrap();
     let rows = h.run("bom", json!({"limit": 500})).unwrap()["rows"].as_array().cloned().unwrap();
     let mine: Vec<&Value> = rows.iter().filter(|r| r["devices"].as_array().is_some_and(|a| a.contains(&json!(c.hex())))).collect();
     assert_eq!(mine.len(), 2, "{mine:?}");
@@ -241,9 +241,9 @@ fn bom_has_one_row_per_drawn_half() {
     assert_eq!(s["location"], "+FIELD");
     assert_eq!(s["description"], "Socket, 4-pin");
     // An unknown side letter is refused; a lone half gives one row.
-    let e = h.run("setprop", json!({"component": c.hex(), "key": "half.x.maker", "value": "ACME"})).unwrap_err();
+    let e = h.run("setprop", json!({"device": c.hex(), "key": "half.x.maker", "value": "ACME"})).unwrap_err();
     assert!(e.contains("has no half \"x\""), "{e}");
-    let lone: DeviceId = id(&h.run("place", json!({"symbol": "dsub9p", "at": [200, 50]})).unwrap(), "component");
+    let lone: DeviceId = id(&h.run("place", json!({"symbol": "dsub9p", "at": [200, 50]})).unwrap(), "device");
     let rows = h.run("bom", json!({"limit": 500})).unwrap()["rows"].as_array().cloned().unwrap();
     let n = rows.iter().filter(|r| r["devices"].as_array().is_some_and(|a| a.contains(&json!(lone.hex())))).count();
     assert_eq!(n, 1);
@@ -252,7 +252,7 @@ fn bom_has_one_row_per_drawn_half() {
 #[test]
 fn halves_reference_each_other_across_pages() {
     let mut h = H::new(4410);
-    let c: DeviceId = id(&row(&mut h, json!({"halves": "socket"})), "component");
+    let c: DeviceId = id(&row(&mut h, json!({"halves": "socket"})), "device");
     let p2: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.activate(p2);
     row(&mut h, json!({"halves": "plug", "device": c.hex()}));
@@ -270,7 +270,7 @@ fn halves_reference_each_other_across_pages() {
 #[test]
 fn pinlabel_renames_a_pin_on_both_halves() {
     let mut h = H::new(4411);
-    let c: DeviceId = id(&row(&mut h, json!({})), "component");
+    let c: DeviceId = id(&row(&mut h, json!({})), "device");
     let d0 = h.doc();
     let (s3, p3) = (pin(&d0, c, ".s", "3"), pin(&d0, c, ".p", "3"));
     let before = h.head();
@@ -304,9 +304,9 @@ fn hostile_input_is_refused_without_a_panic() {
         assert!(h.run("connector", p.clone()).is_err(), "{p}");
     }
     assert!(h.run("pinlabel", json!({"device": "nothing", "pin": "1", "to": "2"})).is_err());
-    let c: DeviceId = id(&row(&mut h, json!({})), "component");
+    let c: DeviceId = id(&row(&mut h, json!({})), "device");
     for v in ["0", "65", "-1", "1e9", "x"] {
-        assert!(h.run("setprop", json!({"component": c.hex(), "key": "pins", "value": v})).is_err(), "{v}");
+        assert!(h.run("setprop", json!({"device": c.hex(), "key": "pins", "value": v})).is_err(), "{v}");
     }
     assert!(h.run("pinlabel", json!({"device": c.hex(), "pin": "1", "to": "a b"})).is_err());
     assert!(h.run("pinlabel", json!({"device": c.hex(), "pin": "1", "to": "x".repeat(10_000)})).is_err());
@@ -315,7 +315,7 @@ fn hostile_input_is_refused_without_a_panic() {
 #[test]
 fn a_connector_pin_is_never_read_as_a_strip_level() {
     let mut h = H::new(4413);
-    let c: DeviceId = id(&row(&mut h, json!({})), "component");
+    let c: DeviceId = id(&row(&mut h, json!({})), "device");
     let d = h.doc();
     let t = pin(&d, c, ".s", "2");
     let tag = ecad_electrical::devices::tags::tag_words(&d, c);
@@ -342,7 +342,7 @@ fn version_one_halves_stay_separate_and_new_ones_embed_version_two() {
         let id: ecad_model::DefinitionId = p.ids.fresh();
         p.ledger.commit(ecad_model::Author::User, "old", vec![ecad_model::Op::EmbedDefinition { id, definition: old.clone() }]).unwrap();
     });
-    let c: DeviceId = id(&h.run("place", json!({"symbol": "socket4", "at": [0, 0]})).unwrap(), "component");
+    let c: DeviceId = id(&h.run("place", json!({"symbol": "socket4", "at": [0, 0]})).unwrap(), "device");
     let d = h.doc();
     assert!(connectors::connector_of(&d, c).is_some_and(|x| x.mating));
     assert_eq!(
@@ -375,7 +375,7 @@ fn every_starter_bridges_only_keys_a_placement_writes() {
 #[test]
 fn a_half_location_is_its_override_else_the_connector_not_its_page() {
     let mut h = H::new(4420);
-    let c: DeviceId = id(&row(&mut h, json!({"halves": "socket"})), "component");
+    let c: DeviceId = id(&row(&mut h, json!({"halves": "socket"})), "device");
     let p2: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.activate(p2);
     row(&mut h, json!({"halves": "plug", "device": c.hex()}));
@@ -396,10 +396,10 @@ fn a_half_location_is_its_override_else_the_connector_not_its_page() {
     assert_eq!(half_location(&mut h, ".P"), Value::Null, "nor is a box around the plug");
     assert_eq!(plug_context(&mut h).as_deref(), Some("+JB1"), "the box proposes");
     // The connector's own location reaches both halves; the plug's override beats it.
-    h.run("setlocation", json!({"component": c.hex(), "value": "+CP1"})).unwrap();
+    h.run("setlocation", json!({"device": c.hex(), "value": "+CP1"})).unwrap();
     assert_eq!(half_location(&mut h, ".P"), "+CP1");
     assert_eq!(half_location(&mut h, ".S"), "+CP1");
-    h.run("setlocation", json!({"component": c.hex(), "type": "plug", "value": "+JB1"})).unwrap();
+    h.run("setlocation", json!({"device": c.hex(), "type": "plug", "value": "+JB1"})).unwrap();
     assert_eq!(half_location(&mut h, ".P"), "+JB1", "the plug's override");
     assert_eq!(half_location(&mut h, ".S"), "+CP1", "the socket keeps the connector's");
 }
@@ -429,14 +429,14 @@ fn half_row_groups_are_kept_not_regrouped() {
 #[test]
 fn the_connector_index_equals_a_rebuild_after_each_commit() {
     let mut h = H::new(4422);
-    let a: DeviceId = id(&row(&mut h, json!({})), "component");
-    let b: DeviceId = id(&row(&mut h, json!({"at": [50, 150]})), "component");
-    h.run("setprop", json!({"component": b.hex(), "key": "connector.side.socket", "value": "F"})).unwrap();
+    let a: DeviceId = id(&row(&mut h, json!({})), "device");
+    let b: DeviceId = id(&row(&mut h, json!({"at": [50, 150]})), "device");
+    h.run("setprop", json!({"device": b.hex(), "key": "connector.side.socket", "value": "F"})).unwrap();
     let key = ecad_electrical::defaults::connectors::SIDE_SOCKET.key;
     let inh = h.p(|p| p.connectors().inheriting(key));
     assert!(inh.contains(&a) && !inh.contains(&b), "{inh:?}");
     h.wire_pp(&[(300.0, 300.0), (350.0, 300.0)]).unwrap();
-    h.run("setprop", json!({"component": a.hex(), "key": "half.s.maker", "value": "ACME"})).unwrap();
+    h.run("setprop", json!({"device": a.hex(), "key": "half.s.maker", "value": "ACME"})).unwrap();
     // The project's side name: only the inheriting connector's half tag changes.
     h.run("setdefault", json!({"key": key, "value": "B"})).unwrap();
     let d = h.doc();
@@ -458,7 +458,7 @@ fn a_typed_pin_list_is_kept_in_order() {
     let v = h
         .run("connector", json!({"halves": "socket", "pins": 4, "names": ["L", "N", "PE", "SH"], "layout": "pins", "line": [[90, 200], [125, 200]]}))
         .unwrap();
-    let c: DeviceId = id(&v, "component");
+    let c: DeviceId = id(&v, "device");
     assert_eq!(h.doc().devices()[&c].value("pin_names").as_deref(), Some("L,N,PE,SH"));
     let v = h.run("place", json!({"symbol": "pins", "device": c.hex(), "at": [200, 50]})).unwrap();
     assert_eq!(v["connection_points"][0]["pin"], "PE", "the next listed name, never lost");
@@ -474,12 +474,12 @@ fn a_typed_pin_list_is_kept_in_order() {
 #[test]
 fn checks_fixes_and_typed_search() {
     let mut h = H::new(4424);
-    let c: DeviceId = id(&row(&mut h, json!({"halves": "socket", "family": "dsub", "pins": 9})), "component");
+    let c: DeviceId = id(&row(&mut h, json!({"halves": "socket", "family": "dsub", "pins": 9})), "device");
     h.run("place", json!({"symbol": "m12p5", "device": c.hex(), "at": [50, 150]})).unwrap();
     let rows = ecad_engine::checks::all(&h.doc(), 1e-6);
     let fam = rows.iter().find(|r| r.kind.name() == "connector-family").expect("family row");
     assert!(matches!(fam.fix, Some(ecad_electrical::checks::Fix::IgnoreConnector(..))));
-    h.run("setprop", json!({"component": c.hex(), "key": "ignore.connector-family", "value": "yes"})).unwrap();
+    h.run("setprop", json!({"device": c.hex(), "key": "ignore.connector-family", "value": "yes"})).unwrap();
     assert!(ecad_engine::checks::all(&h.doc(), 1e-6).iter().all(|r| r.kind.name() != "connector-family"));
     let lone = ecad_engine::checks::all(&h.doc(), 1e-6).into_iter().find(|r| r.kind.name() == "connector-lone-pin").expect("lone row");
     assert_eq!(lone.fix, Some(ecad_electrical::checks::Fix::PlaceMates(c, Side::Plug)));
@@ -494,9 +494,9 @@ fn checks_fixes_and_typed_search() {
 #[test]
 fn pin_names_and_ignore_keys_round_trip() {
     let mut h = H::new(4425);
-    let c: DeviceId = id(&row(&mut h, json!({"halves": "socket", "family": "dsub", "pins": 9})), "component");
-    h.run("setprop", json!({"component": c.hex(), "key": "pin_names", "value": "A,B,C,D,E,F,G,H,J"})).unwrap();
-    h.run("setprop", json!({"component": c.hex(), "key": "ignore.connector-family", "value": "yes"})).unwrap();
+    let c: DeviceId = id(&row(&mut h, json!({"halves": "socket", "family": "dsub", "pins": 9})), "device");
+    h.run("setprop", json!({"device": c.hex(), "key": "pin_names", "value": "A,B,C,D,E,F,G,H,J"})).unwrap();
+    h.run("setprop", json!({"device": c.hex(), "key": "ignore.connector-family", "value": "yes"})).unwrap();
     let dir = std::env::temp_dir().join(format!("ecad-044-roundtrip-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("roundtrip.ecad").display().to_string();
@@ -525,16 +525,16 @@ fn pin_names_and_ignore_keys_round_trip() {
 #[test]
 fn part_lines_go_under_their_half() {
     let mut h = H::new(4427);
-    let c: DeviceId = id(&row(&mut h, json!({})), "component");
-    h.run("setprop", json!({"component": c.hex(), "key": "half.p.location", "value": "+FIELD"})).unwrap();
-    h.run("partline", json!({"component": c.hex(), "add": {"part_number": "CRIMP-1", "description": "Crimp contact", "qty": "4"}})).unwrap();
-    h.run("setprop", json!({"component": c.hex(), "key": "part.1.half", "value": "p"})).unwrap();
+    let c: DeviceId = id(&row(&mut h, json!({})), "device");
+    h.run("setprop", json!({"device": c.hex(), "key": "half.p.location", "value": "+FIELD"})).unwrap();
+    h.run("partline", json!({"device": c.hex(), "add": {"part_number": "CRIMP-1", "description": "Crimp contact", "qty": "4"}})).unwrap();
+    h.run("setprop", json!({"device": c.hex(), "key": "part.1.half", "value": "p"})).unwrap();
     let tag = ecad_electrical::devices::tags::tag_words(&h.doc(), c);
     let rows = |h: &mut H| h.run("bom", json!({"limit": 500})).unwrap()["rows"].as_array().cloned().unwrap();
     let flat = rows(&mut h);
     let line = flat.iter().find(|r| r["part_number"] == "CRIMP-1").unwrap_or_else(|| panic!("{flat:?}"));
     assert_eq!(line["location"], "+FIELD", "the plug half's location: {line}");
-    let e = h.run("setprop", json!({"component": c.hex(), "key": "part.1.half", "value": "x"})).unwrap_err();
+    let e = h.run("setprop", json!({"device": c.hex(), "key": "part.1.half", "value": "x"})).unwrap_err();
     assert!(e.contains("s (the socket half) or p"), "{e}");
     h.run("setdefault", json!({"key": "bom.lines", "value": "nested"})).unwrap();
     let nested = rows(&mut h);

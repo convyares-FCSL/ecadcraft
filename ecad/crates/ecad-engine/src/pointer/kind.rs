@@ -10,6 +10,7 @@
 //! tag or label, a cross-reference). Plain geometry is **mixed** (move, copy, turn, delete), free
 //! text is **text**, and no object is the **empty page**.
 
+use crate::ProjectError;
 use cadcraft_engine::Session;
 use cadcraft_engine::doc::{EntityKind, Handle};
 use cadcraft_engine::geom::Vec2;
@@ -76,15 +77,15 @@ impl Target {
 }
 
 /// The target under `cursor` on the active page, or why there is none (off an ECAD page, busy).
-pub fn under_cursor(s: &Session, cursor: Vec2) -> Result<Target, String> {
-    let px = pixel(s).ok_or("the page is not shown")?;
+pub fn under_cursor(s: &Session, cursor: Vec2) -> Result<Target, ProjectError> {
+    let px = pixel(s).ok_or(ProjectError::refused("the page is not shown"))?;
     let aperture = px * s.settings.aperture.max(1.0);
     let picked = pick(s, cursor);
     let free_text = picked.is_some_and(|h| {
         s.doc().ok().and_then(|d| d.entity(h).map(|e| matches!(e.kind, EntityKind::Text(_) | EntityKind::MText(_)))).unwrap_or(false)
     });
     let selection = s.selection();
-    let uid = s.state().map_err(|e| e.to_string())?.uid;
+    let uid = s.state().map_err(|e| ProjectError::refused(e.to_string()))?.uid;
     let mut t = read(s, |p, _| Ok(classify(p, uid, cursor, aperture, picked, &selection, free_text)))?;
     t.pointed = true;
     Ok(t)

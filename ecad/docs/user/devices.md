@@ -54,7 +54,7 @@ back.
 **A tag another device has** is never a dead end. Under the field ECAD says who holds it and
 offers **Swap** (both tags change in one step), **Make it the same device** (merge; refused with
 the reason when the result would have two heads) and **Use -K0n** (the next free one). Typed:
-`setprop {"component":"<id>","key":"tag","value":"-K02","conflict":"swap"}` (or `"merge"`,
+`setprop {"device":"<id>","key":"tag","value":"-K02","conflict":"swap"}` (or `"merge"`,
 `"next"`); `setprop` without `conflict` refuses and lists the ways forward.
 
 ## Properties
@@ -65,7 +65,7 @@ function, location…), **Parts**, **Where it is drawn** (a click goes to that s
 **Show row** opens its row in Project ▸ Devices. Fields are in [Properties](properties.md);
 function and location, and how boxes propose them, are in [Locations](locations.md).
 
-Typed: `setprop {"component":"<id>","key":"description","value":"Main contactor"}`.
+Typed: `setprop {"device":"<id>","key":"description","value":"Main contactor"}`.
 
 ## Find and list devices
 
@@ -86,8 +86,8 @@ Typed: `setprop {"component":"<id>","key":"description","value":"Main contactor"
 - Deleting a device's last symbol deletes the device: `Deleted -K01 with its last symbol; U brings
   it back.`
 
-Typed: `devicedelete {"component":"<id>"}` answers its message (`Deleted -K01.`).
-`ecaddelete` deletes a wire, device or cable (`conductor`, `component` or `cable`); its answer
+Typed: `devicedelete {"device":"<id>"}` answers its message (`Deleted -K01.`).
+`ecaddelete` deletes a wire, device or cable (`wire`, `device` or `cable`); its answer
 says in `how` what else happened: `deleted`, `kept_wires` (a cable's wires stay, with how many)
 or `released_cards` (a rack's cards left it, with how many). What each device command takes and
 answers is in `describe_command`.
@@ -154,7 +154,7 @@ Enter or **Run**.
 9. **Save, close and reopen.** Save as `~/ecad-projects/demo` (on Windows
    `C:\dev\ecad-projects\demo`), close the project and open the file again. The drawing, the
    connections and the undo history are as they were.
-10. **The ID survived.** `setprop {"component":"<the ID you noted>","key":"tag","value":"-K1"}` is
+10. **The ID survived.** `setprop {"device":"<the ID you noted>","key":"tag","value":"-K1"}` is
     accepted (an ID that does not exist is refused). `u` undoes it; `u` again steps back into the
     history from before the save; `redo` brings it forward.
 

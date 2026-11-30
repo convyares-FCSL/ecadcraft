@@ -354,7 +354,7 @@ pub fn new_page_type(
         return Err(CmdError::refused("That device is not a terminal strip; leave `strip` out to show every strip."));
     }
     if after.is_some_and(|a| !doc.pages().contains_key(&a)) {
-        return Err(CmdError::refused("No such page to add after."));
+        return Err(CmdError::NotFound(ecad_model::Noun::Page));
     }
     let page_type = crate::pages::page_types::newpage_type(doc, ty, kind.generated)?;
     // A page with no kind is titled after its type.
@@ -1151,7 +1151,7 @@ pub fn new_page_at(
 ) -> Result<(Option<FolderId>, usize, (Option<PageId>, usize)), CmdError> {
     Ok(match after {
         Some(a) => {
-            let i = doc.page_order().iter().position(|x| *x == a).ok_or(CmdError::refused("No such page to add after."))?;
+            let i = doc.page_order().iter().position(|x| *x == a).ok_or(CmdError::NotFound(ecad_model::Noun::Page))?;
             let f = book::folder_of(doc, a).filter(|f| doc.folders().contains_key(f));
             (f, i + 1, (Some(a), book.position(a).unwrap_or(0) + 1))
         }

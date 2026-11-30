@@ -2,6 +2,7 @@
 //! five questions run as prompts with keywords (the intent line shows them as chips); like every
 //! ECAD form it only collects answers, and each commit runs the JSON form.
 
+use crate::ProjectError;
 use cadcraft_engine::doc::{Entity, EntityKind};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
@@ -140,9 +141,10 @@ impl PlaceConnector {
             let doc = p.ledger.document();
             let tag = ecad_model::naming::tag::enter_given(t, ecad_electrical::defaults::print::tag_style(doc))?;
             let c = ecad_electrical::devices::tags::holder_of(doc, &tag.key(), None)
-                .ok_or_else(|| format!("No device {}. Type a connector's tag, or Enter for a new one.", tag.shown()))?;
+                .ok_or_else(|| format!("No device {}. Type a connector's tag, or Enter for a new one.", tag.shown()))
+                .map_err(ProjectError::refused)?;
             if !cn::connector_of(doc, c).is_some_and(|x| x.mating) {
-                return Err(cn::not_a_connector(doc, c));
+                return Err(ProjectError::refused(cn::not_a_connector(doc, c)));
             }
             let d = cn::drawn(doc, c);
             Ok((c, ecad_electrical::devices::tags::tag_words(doc, c), cn::half_family(doc, c, Side::Socket), cn::pin_count(doc, c, &d), d))
@@ -263,7 +265,7 @@ impl PlaceConnector {
         let made = commit_of::<Connector>(s, &params)?;
         // The tool repeats on the connector it made (one transaction per line).
         if self.device.is_none() {
-            self.device = Some((made.component, made.tag));
+            self.device = Some((made.device, made.tag));
         }
         self.drawn += 1;
         self.first = None;

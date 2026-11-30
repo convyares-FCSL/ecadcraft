@@ -261,7 +261,7 @@ pub fn edit_line(c: DeviceId, row: &BlockRow, col: ColumnId, value: &str) -> Opt
         }),
         RATING => {
             let value = if v.is_empty() { serde_json::Value::Null } else { json!(v) };
-            Some(format!("setprop {}", json!({"component": strip, "key": format!("rating.{}", row.label), "value": value})))
+            Some(format!("setprop {}", json!({"device": strip, "key": format!("rating.{}", row.label), "value": value})))
         }
         _ => None,
     }

@@ -23,7 +23,7 @@ fn conflicts(h: &mut H) -> Value {
 
 fn place(h: &mut H, symbol: &str, at: [i32; 2]) -> (DeviceId, Value) {
     let v = h.run("place", json!({"symbol": symbol, "at": at})).unwrap();
-    (id(&v, "component"), v)
+    (id(&v, "device"), v)
 }
 
 /// §10.17: a new device placed in a box takes its location in the same transaction; one undo
@@ -44,9 +44,9 @@ fn a_new_device_in_a_box_takes_its_location_in_one_step() {
     assert_eq!(loc(&h.doc(), k2), None);
     // JSON `keep` proposes nothing; a code sets it.
     let v = h.run("place", json!({"symbol": "coil", "at": [75, 160], "location": "keep"})).unwrap();
-    assert_eq!(loc(&h.doc(), id(&v, "component")), None);
+    assert_eq!(loc(&h.doc(), id(&v, "device")), None);
     let v = h.run("place", json!({"symbol": "coil", "at": [75, 140], "location": "+CP7"})).unwrap();
-    assert_eq!(loc(&h.doc(), id(&v, "component")).as_deref(), Some("+CP7"));
+    assert_eq!(loc(&h.doc(), id(&v, "device")).as_deref(), Some("+CP7"));
 }
 
 /// §10.18, §10.19: moving an unset device's symbol into a box sets it in a follow-up transaction
@@ -76,7 +76,7 @@ fn a_move_into_a_box_proposes_its_location() {
     assert!((x(&mut h) - 75.0).abs() < 1e-9, "u again moves it back");
     // -K05 at +CP2 with all its symbols moved into +CP1: asked, Leave by default.
     let (k5, _) = place(&mut h, "coil", [75, 120]);
-    h.run("setlocation", json!({"component": k5.hex(), "value": "+CP2"})).unwrap();
+    h.run("setlocation", json!({"device": k5.hex(), "value": "+CP2"})).unwrap();
     let item = h.symbol_item(k5);
     let hd = h.handle_of(page, item);
     let head = h.head();
@@ -111,8 +111,8 @@ fn a_box_proposes_when_drawn_and_when_given_another_entry() {
     let (a, _) = place(&mut h, "coil", [50, 150]);
     let (b, _) = place(&mut h, "coil", [100, 150]);
     let (c, _) = place(&mut h, "coil", [150, 150]);
-    h.run("setlocation", json!({"component": b.hex(), "value": "+CP1"})).unwrap();
-    h.run("setlocation", json!({"component": c.hex(), "value": "+CP2"})).unwrap();
+    h.run("setlocation", json!({"device": b.hex(), "value": "+CP1"})).unwrap();
+    h.run("setlocation", json!({"device": c.hex(), "value": "+CP2"})).unwrap();
     let v = h.run("locationbox", json!({"location": "+CP1", "corners": [[20, 100], [200, 220]]})).unwrap();
     assert_eq!(v["message"], "Location box +CP1: 3 devices inside; 1 set to +CP1, 1 already +CP1, 1 kept.", "{v}");
     assert_eq!(v["conflicts"][0]["from"], "+CP2", "{v}");
@@ -150,8 +150,8 @@ fn a_function_box_around_a_location_box_proposes_both() {
     assert_eq!((func(&d, k).as_deref(), loc(&d, k).as_deref()), (Some("=F1"), Some("+CP1")));
     // A device at =F2 +CP1 joins a symbol inside: one row, the function.
     let (m, _) = place(&mut h, "coil", [400, 50]);
-    h.run("setfunction", json!({"component": m.hex(), "value": "=F2"})).unwrap();
-    h.run("setlocation", json!({"component": m.hex(), "value": "+CP1"})).unwrap();
+    h.run("setfunction", json!({"device": m.hex(), "value": "=F2"})).unwrap();
+    h.run("setlocation", json!({"device": m.hex(), "value": "+CP1"})).unwrap();
     let v = h.run("place", json!({"symbol": "no", "at": [120, 160], "device": m.hex()})).unwrap();
     assert_eq!(v["function"]["conflicts"].as_array().map(Vec::len), Some(1), "{v}");
     assert_eq!(v["location"]["conflicts"], json!([]), "{v}");
@@ -167,8 +167,8 @@ fn a_function_box_around_a_location_box_proposes_both() {
 fn a_connector_half_answers_half() {
     let mut h = H::new(SEED);
     let v = h.run("place", json!({"symbol": "pins", "at": [300, 40]})).unwrap();
-    let x: DeviceId = id(&v, "component");
-    h.run("setlocation", json!({"component": x.hex(), "value": "+CP1"})).unwrap();
+    let x: DeviceId = id(&v, "device");
+    h.run("setlocation", json!({"device": x.hex(), "value": "+CP1"})).unwrap();
     h.run("locationbox", json!({"location": "+FIELD", "corners": [[20, 100], [200, 220]]})).unwrap();
     let v = h.run("place", json!({"symbol": "pinp", "device": x.hex(), "at": [75, 180]})).unwrap();
     assert_eq!(v["location"]["conflicts"][0]["proposed"], "+FIELD", "{v}");
@@ -180,8 +180,8 @@ fn a_connector_half_answers_half() {
     assert_eq!(ecad_electrical::locations::half_location(&d, x, ecad_electrical::symbols::Side::Plug).value.as_deref(), Some("+FIELD"));
     // JSON: the half answered in the place's own transaction.
     let v = h.run("place", json!({"symbol": "pins", "at": [320, 40]})).unwrap();
-    let y: DeviceId = id(&v, "component");
-    h.run("setlocation", json!({"component": y.hex(), "value": "+CP1"})).unwrap();
+    let y: DeviceId = id(&v, "device");
+    h.run("setlocation", json!({"device": y.hex(), "value": "+CP1"})).unwrap();
     h.run("place", json!({"symbol": "pinp", "device": y.hex(), "at": [75, 140], "location": "half"})).unwrap();
     let d = h.doc();
     assert_eq!(ecad_electrical::locations::half_location(&d, y, ecad_electrical::symbols::Side::Plug).value.as_deref(), Some("+FIELD"));
@@ -195,9 +195,9 @@ fn levels_channels_and_connectors_propose_too() {
     let mut h = H::new(SEED);
     h.run("locationbox", json!({"location": "+CP1", "corners": [[20, 20], [400, 280]]})).unwrap();
     let v = h.run("place", json!({"symbol": "terminal_block_lnpe.1", "at": [60, 200]})).unwrap();
-    assert_eq!(loc(&h.doc(), id(&v, "component")).as_deref(), Some("+CP1"), "{v}");
+    assert_eq!(loc(&h.doc(), id(&v, "device")).as_deref(), Some("+CP1"), "{v}");
     let v = h.run("place", json!({"symbol": "di", "at": [150, 200]})).unwrap();
-    assert_eq!(loc(&h.doc(), id(&v, "component")).as_deref(), Some("+CP1"), "{v}");
+    assert_eq!(loc(&h.doc(), id(&v, "device")).as_deref(), Some("+CP1"), "{v}");
     let v = h.run("place", json!({"symbol": "pins", "at": [250, 200]})).unwrap();
-    assert_eq!(loc(&h.doc(), id(&v, "component")).as_deref(), Some("+CP1"), "{v}");
+    assert_eq!(loc(&h.doc(), id(&v, "device")).as_deref(), Some("+CP1"), "{v}");
 }

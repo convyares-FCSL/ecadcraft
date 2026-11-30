@@ -32,10 +32,10 @@ fn rack_and_slot_writes_by_the_agent_and_refused_with_writes_off() {
     let mut c = writer(4571);
     let cpu = by_agent(&mut c, "place", json!({"symbol": "plccpu", "at": [50, 200]}));
     let v = by_agent(&mut c, "place", json!({"symbol": "plcdi", "at": [100, 200], "rack": "-A01", "slot": 3}));
-    assert_eq!((v["rack"].clone(), v["slot"].clone()), (cpu["component"].clone(), json!(3)), "{v}");
-    let card = v["component"].as_str().unwrap().to_string();
+    assert_eq!((v["rack"].clone(), v["slot"].clone()), (cpu["device"].clone(), json!(3)), "{v}");
+    let card = v["device"].as_str().unwrap().to_string();
     by_agent(&mut c, "plcslot", json!({"card": card, "slot": 5}));
-    by_agent(&mut c, "setprop", json!({"component": card, "key": "plc.channels", "value": "32"}));
+    by_agent(&mut c, "setprop", json!({"device": card, "key": "plc.channels", "value": "32"}));
     by_agent(&mut c, "setdefault", json!({"key": "plc.slots", "level": "project", "value": "12"}));
     // Reads: no transaction.
     let n = c.log().len();
@@ -45,7 +45,7 @@ fn rack_and_slot_writes_by_the_agent_and_refused_with_writes_off() {
 
     refused_with_writes_off("plcslot", json!({"card": "-A02", "slot": 2}));
     refused_with_writes_off("place", json!({"symbol": "plcdi", "at": [0, 0], "rack": "-A01", "slot": 1}));
-    refused_with_writes_off("setprop", json!({"component": card, "key": "plc.slot", "value": "2"}));
+    refused_with_writes_off("setprop", json!({"device": card, "key": "plc.slot", "value": "2"}));
     refused_with_writes_off("setdefault", json!({"key": "plc.slots", "level": "project", "value": "8"}));
 }
 
@@ -67,7 +67,7 @@ fn channel_and_address_writes_by_the_agent_and_refused_with_writes_off() {
     let mut c = writer(4572);
     by_agent(&mut c, "place", json!({"symbol": "plccpu", "at": [50, 300]}));
     let card = by_agent(&mut c, "place", json!({"symbol": "plcdi", "at": [100, 300]}));
-    let card = card["component"].as_str().unwrap().to_string();
+    let card = card["device"].as_str().unwrap().to_string();
     // Brief 051: the pack's 20 mm pitch.
     for i in 0..4 {
         let x = 100 + 20 * i;

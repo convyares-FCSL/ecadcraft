@@ -270,7 +270,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
         match act {
             Some((i, true)) => {
                 if let Err(e) = b.draft.accept(i) {
-                    b.refusal = Some(e);
+                    b.refusal = Some(e.to_string());
                 }
             }
             Some((i, false)) => b.draft.delete(Picked::Offer(i)),
@@ -281,7 +281,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
         if r.clicked()
             && let Err(e) = b.draft.accept_all()
         {
-            b.refusal = Some(e);
+            b.refusal = Some(e.to_string());
         }
     }
 
@@ -374,7 +374,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, why.is_none(), SAVE));
         if r.clicked() && why.is_none() {
             if offers && let Err(e) = b.draft.accept_all() {
-                b.refusal = Some(e);
+                b.refusal = Some(e.to_string());
                 return;
             }
             acts.push(Act::Save);

@@ -13,7 +13,7 @@ use crate::common::{H, id};
 #[test]
 fn identity_and_parts_rows_come_in_the_tab_order() {
     let mut h = H::new(0x00d4_0135);
-    let c: DeviceId = id(&crate::common::place(&mut h, "coil", (100.0, 100.0)), "component");
+    let c: DeviceId = id(&crate::common::place(&mut h, "coil", (100.0, 100.0)), "device");
     let doc = h.doc();
     let rep = ecad_electrical::symbols::reps::head(&doc, c);
     let s = device_section(&doc, &ecad_drawing_style::REGISTRY, None, &BTreeSet::from([c]), rep);

@@ -1,7 +1,9 @@
 //! The read-only preview of another page and of a revision's page.
 
+use crate::AppError;
 use crate::pages::preview::Preview;
 use crate::shell::app::*;
+use ecad_engine::ProjectError;
 use ecad_model::PageId;
 use eframe::egui::{self};
 
@@ -43,13 +45,15 @@ impl App {
     ///
     /// # Errors
     /// No reference selected, or an orphan (also echoed).
-    pub fn preview_reference(&mut self) -> Result<(), String> {
+    pub fn preview_reference(&mut self) -> Result<(), AppError> {
         let r = (|| {
-            let st = self.cad.session.state().map_err(|_| ecad_engine::pages::preview::NOT_A_REFERENCE.to_string())?;
+            let st = self.cad.session.state().map_err(|_| ecad_engine::pages::preview::NOT_A_REFERENCE.to_string()).map_err(ProjectError::refused)?;
             let (uid, handles) = (st.uid, st.selection.clone());
-            let p = self.project.clone().ok_or(ecad_engine::pages::preview::NOT_A_REFERENCE)?;
+            let p = self.project.clone().ok_or(ecad_engine::pages::preview::NOT_A_REFERENCE).map_err(ProjectError::refused)?;
             p.read(&mut self.cad.session, |p, _| {
-                let r = ecad_engine::pages::preview::selected_reference(p, uid, &handles).ok_or(ecad_engine::pages::preview::NOT_A_REFERENCE)?;
+                let r = ecad_engine::pages::preview::selected_reference(p, uid, &handles)
+                    .ok_or(ecad_engine::pages::preview::NOT_A_REFERENCE)
+                    .map_err(ProjectError::refused)?;
                 ecad_engine::pages::preview::other_end(p, r)
             })?
         })();
@@ -63,8 +67,8 @@ impl App {
                 Ok(())
             }
             Err(e) => {
-                self.cad.session.echo(e.clone());
-                Err(e)
+                self.cad.session.echo(e.to_string());
+                Err(AppError::from(e))
             }
         }
     }

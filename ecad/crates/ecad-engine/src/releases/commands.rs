@@ -141,7 +141,7 @@ impl Request for Prerelease {
 
 impl Command for Prerelease {
     fn run(params: PrereleaseParams, s: &mut Session) -> Result<PrereleaseReply, CmdError> {
-        in_any_page(s, |p, _| prerelease(p, &params).map_err(CmdError::refused))
+        in_any_page(s, |p, _| prerelease(p, &params).map_err(CmdError::from))
     }
 }
 
@@ -240,11 +240,11 @@ impl Command for Release {
     fn run(params: ReleaseParams, s: &mut Session) -> Result<ReleaseReply, CmdError> {
         match params.rev.clone() {
             Some(r) => {
-                let reply = in_any_page(s, |p, _| release_issued(p, &params, &r, &mut |_, _| true).map_err(CmdError::refused))?;
+                let reply = in_any_page(s, |p, _| release_issued(p, &params, &r, &mut |_, _| true).map_err(CmdError::from))?;
                 s.echo(reply.message.clone());
                 Ok(reply)
             }
-            None => in_project(s, |p, pg, _| release_pending(p, pg, &params, &mut |_, _| true).map_err(CmdError::refused)),
+            None => in_project(s, |p, pg, _| release_pending(p, pg, &params, &mut |_, _| true).map_err(CmdError::from)),
         }
     }
 }

@@ -22,7 +22,7 @@ fn earth(h: &mut H) {
 }
 
 fn placed(h: &mut H, params: Value) -> DeviceId {
-    id(&h.run("place", params).unwrap(), "component")
+    id(&h.run("place", params).unwrap(), "device")
 }
 
 fn tag(d: &Document, c: DeviceId) -> String {
@@ -49,7 +49,7 @@ fn bug_1_an_unlabelled_point_never_prints_its_id_after_a_merge() {
     let a = placed(&mut h, json!({"symbol": "e1", "at": [50, 50]}));
     let b = placed(&mut h, json!({"symbol": "e1", "at": [80, 50]}));
     let ta = tag(&h.doc(), a);
-    h.run("setprop", json!({"component": b.hex(), "key": "tag", "value": ta, "merge": true})).unwrap();
+    h.run("setprop", json!({"device": b.hex(), "key": "tag", "value": ta, "merge": true})).unwrap();
     let d = h.doc();
     assert!(!d.devices().contains_key(&b), "the second earth merged into the first");
     for t in page_texts(&mut h, page) {
@@ -76,7 +76,7 @@ fn bug_1_an_unlabelled_point_never_prints_its_id_after_a_merge() {
     let a = placed(&mut h, json!({"symbol": "e2", "at": [50, 50]}));
     let b = placed(&mut h, json!({"symbol": "e2", "at": [80, 50]}));
     let ta = tag(&h.doc(), a);
-    let e = h.run("setprop", json!({"component": b.hex(), "key": "tag", "value": ta, "merge": true})).unwrap_err();
+    let e = h.run("setprop", json!({"device": b.hex(), "key": "tag", "value": ta, "merge": true})).unwrap_err();
     assert!(e.contains("already has connection point PE"), "{e}");
 }
 
@@ -118,7 +118,7 @@ fn bug_3_a_located_tag_keeps_a_separator_with_the_tag_dash_off() {
         let page = h.first_page();
         h.run("projectprops", json!({"tag_dash": dash})).unwrap();
         let k = placed(&mut h, json!({"symbol": "coil", "at": [100, 100]}));
-        h.run("setprop", json!({"component": k.hex(), "key": "location", "value": "X1"})).unwrap();
+        h.run("setprop", json!({"device": k.hex(), "key": "location", "value": "X1"})).unwrap();
         let bare = tag(&h.doc(), k);
         let bare = bare.trim_start_matches('-');
         let texts = page_texts(&mut h, page);
@@ -279,7 +279,7 @@ fn bug_7_raising_a_cards_channel_count_addresses_the_new_channels() {
         h.run("place", json!({"symbol": "chrtd", "at": [x, 300.0], "device": card.hex()})).unwrap();
     }
     assert_eq!(addresses(&mut h, page).len(), 4);
-    h.run("setprop", json!({"component": card.hex(), "key": "channels", "value": "8"})).unwrap();
+    h.run("setprop", json!({"device": card.hex(), "key": "channels", "value": "8"})).unwrap();
     assert_eq!(crate::plc::contracts::prop(&mut h, card, "plc.channels").as_deref(), Some("8"), "`channels` is the card's count");
     assert_eq!(crate::plc::contracts::prop(&mut h, card, "channels"), None, "no free property beside it");
     for i in 4..8 {
@@ -290,7 +290,7 @@ fn bug_7_raising_a_cards_channel_count_addresses_the_new_channels() {
     assert_eq!(all.len(), 8, "every channel has its address: {all:?}");
     // On a device that is not a card, `channels` stays free text.
     let k = placed(&mut h, json!({"symbol": "coil", "at": [100, 100]}));
-    h.run("setprop", json!({"component": k.hex(), "key": "channels", "value": "x"})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "channels", "value": "x"})).unwrap();
     assert_eq!(crate::plc::contracts::prop(&mut h, k, "channels").as_deref(), Some("x"));
     crate::plc::contracts::same_as_built(&mut h);
 }

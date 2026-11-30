@@ -175,7 +175,7 @@ fn g_analogue_pins_follow_the_role_or_channel_layout() {
     }
     assert_eq!(points(&mut h, ai), [(".0.+", "1"), (".0.-", "5"), (".1.+", "2"), (".1.-", "6")].map(|(k, l)| (k.to_string(), l.to_string())));
     let ai2 = placed(&mut h, "plcai", 400.0, 400.0);
-    h.run("setdefault", json!({"key": "plc.pins", "level": "object", "component": ai2.hex(), "value": "channel"})).unwrap();
+    h.run("setdefault", json!({"key": "plc.pins", "level": "object", "device": ai2.hex(), "value": "channel"})).unwrap();
     for x in [300.0, 330.0] {
         place(&mut h, "chai", x, 250.0, json!({"device": ai2.hex()})).unwrap();
     }
@@ -206,7 +206,7 @@ fn h_a_wrong_type_is_refused_and_a_compact_di_joins_as_the_next_channel() {
     );
     // A cell on its own makes a new card of its type, in no rack.
     let v = place(&mut h, "chrtd", 300.0, 100.0, json!({})).unwrap();
-    let c: DeviceId = id(&v, "component");
+    let c: DeviceId = id(&v, "device");
     assert_eq!(ecad_electrical::plc::card_type_of(&h.doc(), c), Some(ecad_electrical::plc::rack::CardType::Rtd));
     assert_eq!(v["connection_points"].as_array().map(Vec::len), Some(4));
 }
@@ -299,7 +299,7 @@ fn l_registry_switches_change_the_texts() {
     h.run("setdefault", json!({"key": "plc.text.channel.rotation", "level": "project", "value": "0"})).unwrap();
     assert!(texts(&mut h, di, |o| o == TextOf::ChannelText { rotated: false }).contains(&("Pump 1 running".into(), true)));
     // An object value changes its card only.
-    h.run("setdefault", json!({"key": "plc.channel.first", "level": "object", "component": di.hex(), "value": "1"})).unwrap();
+    h.run("setdefault", json!({"key": "plc.channel.first", "level": "object", "device": di.hex(), "value": "1"})).unwrap();
     let changed = h.cfg(|p| p.reports().plc.last_changed.clone());
     assert!(changed.contains(&di) && changed.len() <= 2, "an object value changes its card only ({changed:?})");
     let nums = texts(&mut h, di, |o| o == TextOf::ChannelNo);
@@ -312,7 +312,7 @@ fn m_channel_and_address_rows_have_working_fixes() {
     let P { mut h, di, ai, .. } = fixture(4528);
     fence(&mut h, di);
     // channel-over: 8 drawn on a card of 4.
-    h.run("setprop", json!({"component": di.hex(), "key": "plc.channels", "value": "4"})).unwrap();
+    h.run("setprop", json!({"device": di.hex(), "key": "plc.channels", "value": "4"})).unwrap();
     let rows = checks_of(&mut h, "channel-over");
     assert_eq!(rows[0]["which"], "-A02 has channel 7 drawn; it has 4 channels");
     run_fix(&mut h, Fix::Plc(di, PlcFix::ChannelOver(7)), 0);
@@ -365,7 +365,7 @@ fn t_hostile_keys_counts_and_values_never_panic() {
     assert!(!e.is_empty());
     let e = h.run("plcchannel", json!({"card": "-A02", "channel": 99_999})).unwrap_err();
     assert!(e.contains("whole number"), "{e}");
-    let e = h.run("setprop", json!({"component": di.hex(), "key": "plc.addr.start", "value": "70000"})).unwrap_err();
+    let e = h.run("setprop", json!({"device": di.hex(), "key": "plc.addr.start", "value": "70000"})).unwrap_err();
     assert!(e.contains("0 to 65535"), "{e}");
     let d = h.doc();
     let ts: Vec<(ConnectionPointId, ConnectionPoint)> = d

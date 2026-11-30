@@ -4,6 +4,7 @@
 //! reproduces it exactly (projection fidelity). Anything else is reported as unsupported
 //! rather than silently simplified.
 
+use crate::ProjectError;
 use cadcraft_engine::doc::{
     Arc as CArc, Circle, Common, Entity, EntityKind, HAlign, Handle, Insert, Line, Lineweight, LwPolyline, Point as CPoint, Text, VAlign,
 };
@@ -239,35 +240,37 @@ pub(crate) fn not_placeable(kind: &EntityKind) -> String {
 ///
 /// # Errors
 /// A message naming what ECAD pages do not support yet.
-pub fn item_from(doc: &Document, page: PageId, e: &Entity) -> Result<Item, String> {
+pub fn item_from(doc: &Document, page: PageId, e: &Entity) -> Result<Item, ProjectError> {
     // A table is refused first, whatever its layer, so its words
     // are the ones the user sees; the commit is refused, so nothing is written.
     if matches!(e.kind, EntityKind::Table(_)) {
-        return Err(TABLE_REFUSED.into());
+        return Err(ProjectError::refused(TABLE_REFUSED));
     }
     if e.common.layer == MARKER_LAYER {
-        return Err(format!("the {MARKER_LAYER} layer is reserved for connection point markers"));
+        return Err(ProjectError::refused(format!("the {MARKER_LAYER} layer is reserved for connection point markers")));
     }
     if e.common.layer == crate::cables::views::LAYER {
-        return Err(crate::cables::views::LAYER_RESERVED.into());
+        return Err(ProjectError::refused(crate::cables::views::LAYER_RESERVED));
     }
     let layer: LayerId = doc
         .layers()
         .iter()
         .find(|(_, l)| l.name.as_str() == e.common.layer)
         .map(|(id, _)| *id)
-        .ok_or_else(|| format!("layer {} is not part of the project (layer edits are not supported yet)", e.common.layer))?;
+        .ok_or_else(|| format!("layer {} is not part of the project (layer edits are not supported yet)", e.common.layer))
+        .map_err(ProjectError::refused)?;
     let linetype = ecad_model::LinetypeName::new(&e.common.linetype)
-        .map_err(|err| format!("linetype `{}`: {err}", ecad_model::naming::text::clip(&e.common.linetype, 32)))?;
+        .map_err(|err| format!("linetype `{}`: {err}", ecad_model::naming::text::clip(&e.common.linetype, 32)))
+        .map_err(ProjectError::refused)?;
     let style = Style { layer, color: color_from(e.common.color), linetype, lineweight: e.common.lineweight.to_dxf() };
     let kind = match (primitive_from(&e.kind), symbol_from(&e.kind)) {
         (Some(p), _) => ItemKind::Primitive(p),
         (_, Some(s)) => ItemKind::Symbol(s),
-        _ => return Err(not_placeable(&e.kind)),
+        _ => return Err(ProjectError::refused(not_placeable(&e.kind))),
     };
     let item = Item { page, style, kind };
     match entity_for(doc, &item, e.handle) {
         Some(back) if back == *e => Ok(item),
-        _ => Err(format!("this {} has properties ECAD pages do not record yet", kind_name(&e.kind))),
+        _ => Err(ProjectError::refused(format!("this {} has properties ECAD pages do not record yet", kind_name(&e.kind)))),
     }
 }

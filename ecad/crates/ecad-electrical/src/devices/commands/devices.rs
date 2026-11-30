@@ -138,7 +138,7 @@ fn remove_routes(doc: &Document, routes: &[RouteId]) -> Vec<Op> {
     ops
 }
 
-/// `ecaddelete {conductor} | {route} | {component} | {cable}`: the object with its drawings, in
+/// `ecaddelete {wire} | {route} | {device} | {cable}`: the object with its drawings, in
 /// one transaction. A wire goes with the routes drawn straight between its two connection points
 /// (the commit's rewrite takes it away) and leaves its cables; a route goes with its drawing, and
 /// routes landing on it end free; a device's connection points let go of their routes and a
@@ -152,7 +152,7 @@ pub(crate) fn plan_delete(doc: &Document, doomed: Doomed) -> Result<Deleted, Cmd
     let mut ops = Vec::new();
     match doomed {
         Doomed::Wire(c) => {
-            let wire = doc.wires().get(&c).ok_or(CmdError::refused("no such conductor"))?;
+            let wire = doc.wires().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Wire))?;
             let [a, b] = wire.ends;
             let direct: Vec<RouteId> = doc
                 .routes_at(a)
@@ -172,7 +172,7 @@ pub(crate) fn plan_delete(doc: &Document, doomed: Doomed) -> Result<Deleted, Cmd
         }
         Doomed::Route(r) => {
             if !doc.routes().contains_key(&r) {
-                return Err(CmdError::refused("no such wire"));
+                return Err(CmdError::NotFound(ecad_model::Noun::Wire));
             }
             Ok(Deleted { ops: remove_routes(doc, &[r]), released: 0, kept: None, message: None })
         }
@@ -342,7 +342,7 @@ impl Generic for Devices {
 #[serde(deny_unknown_fields)]
 pub struct DevicepropsParams {
     /// The device.
-    pub component: DeviceId,
+    pub device: DeviceId,
 }
 
 /// `deviceprops`: a device's properties.
@@ -359,24 +359,24 @@ impl Generic for Deviceprops {
     const ACCESS: Access = Access::Reads;
 
     fn run(p: DevicepropsParams, cx: &mut Cx<'_>) -> Result<Outcome<devices::json::DeviceProps>, CmdError> {
-        if !cx.doc.devices().contains_key(&p.component) {
+        if !cx.doc.devices().contains_key(&p.device) {
             return Err(CmdError::NotFound(Noun::Device));
         }
-        Ok(Outcome::answer(devices::json::device_props(cx.doc, p.component)))
+        Ok(Outcome::answer(devices::json::device_props(cx.doc, p.device)))
     }
 }
 
-/// Deletes one wire, device or cable with its drawings, in one transaction; give exactly one of `conductor`,
-/// `component` and `cable`. A cable's wires stay.
+/// Deletes one wire, device or cable with its drawings, in one transaction; give exactly one of `wire`,
+/// `device` and `cable`. A cable's wires stay.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EcaddeleteParams {
     /// A wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conductor: Option<WireId>,
+    pub wire: Option<WireId>,
     /// A device (or any component).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub component: Option<DeviceId>,
+    pub device: Option<DeviceId>,
     /// A cable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable: Option<CableId>,
@@ -417,11 +417,11 @@ impl Generic for Ecaddelete {
     const TITLE: &'static str = "Delete Electrical Object";
 
     fn run(p: EcaddeleteParams, cx: &mut Cx<'_>) -> Result<Outcome<EcaddeleteReply>, CmdError> {
-        let doomed = match (p.conductor, p.component, p.cable) {
+        let doomed = match (p.wire, p.device, p.cable) {
             (Some(c), _, _) => Doomed::Wire(c),
             (None, Some(c), _) => Doomed::Device(c),
             (None, None, Some(k)) => Doomed::Cable(k),
-            (None, None, None) => return Err(CmdError::refused("`conductor`, `component` or `cable` (hex id) is required")),
+            (None, None, None) => return Err(CmdError::refused("`wire`, `device` or `cable` (hex id) is required")),
         };
         let done = plan_delete(cx.doc, doomed)?;
         // A rack's release is also echoed.
@@ -439,7 +439,7 @@ impl Generic for Ecaddelete {
 #[serde(deny_unknown_fields)]
 pub struct DevicedeleteParams {
     /// The device.
-    pub component: DeviceId,
+    pub device: DeviceId,
 }
 
 /// `devicedelete`'s answer.
@@ -462,8 +462,8 @@ impl Generic for Devicedelete {
     const TITLE: &'static str = "Delete Device";
 
     fn run(p: DevicedeleteParams, cx: &mut Cx<'_>) -> Result<Outcome<DevicedeleteReply>, CmdError> {
-        let tag = devices::tags::tag_words(cx.doc, p.component);
-        let done = plan_delete(cx.doc, Doomed::Device(p.component))?;
+        let tag = devices::tags::tag_words(cx.doc, p.device);
+        let done = plan_delete(cx.doc, Doomed::Device(p.device))?;
         // A rack's release is also echoed.
         let echo = done.message.filter(|_| done.kept.is_none());
         Ok(Outcome::edit("Delete", done.ops, DevicedeleteReply { message: format!("Deleted {tag}.") }).echo(echo))

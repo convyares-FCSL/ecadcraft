@@ -60,7 +60,7 @@ fn b_a_category_change_patches_and_rebuilds_none() {
     h.run_steps(2);
     assert_eq!(counters(&h), (rebuilds, patches + 1));
     let c = crate::canvas::mouse_acceptance::doc(&mut h).wires().keys().next().copied().unwrap();
-    ok(&mut h, &format!(r#"category {{"conductor":"{}","value":"signal"}}"#, c.hex()));
+    ok(&mut h, &format!(r#"category {{"wire":"{}","value":"signal"}}"#, c.hex()));
     h.run_steps(2);
     assert_eq!(counters(&h).0, rebuilds);
 }

@@ -2,6 +2,7 @@
 //! insertion point, and the words the insertion prompt shows for them. Place Symbol owns the
 //! command; this holds the card's answers and reads them.
 
+use crate::ProjectError;
 use cadcraft_engine::{Accept, Input, Prompt, Session};
 use ecad_electrical::commands::input::TextOrNumber;
 use ecad_electrical::plc::rack;
@@ -74,7 +75,7 @@ impl CardPlace {
             Input::Enter => Some(default_rack(s, last)),
             Input::Keyword(k) | Input::Text(k) if k.trim().eq_ignore_ascii_case("none") => Some(None),
             Input::Keyword(k) | Input::Text(k) => {
-                let r = read(s, |p, _| rack::rack_named(p.ledger.document(), &k).map_err(String::from)).map_err(other)?;
+                let r = read(s, |p, _| rack::rack_named(p.ledger.document(), &k).map_err(ProjectError::from)).map_err(other)?;
                 Some(Some(r))
             }
             _ => None,
@@ -100,7 +101,7 @@ impl CardPlace {
         let Some(Some(r)) = self.rack else { return Ok(true) };
         let rack = r.hex();
         let slot = typed.as_deref().map(str::trim);
-        let at = read(s, |p, _| rack::place_target(p.ledger.document(), Some(Some(&rack)), slot, None).map_err(String::from)).map_err(other)?;
+        let at = read(s, |p, _| rack::place_target(p.ledger.document(), Some(Some(&rack)), slot, None).map_err(ProjectError::from)).map_err(other)?;
         self.slot = at.map(|(_, n)| n);
         Ok(true)
     }
