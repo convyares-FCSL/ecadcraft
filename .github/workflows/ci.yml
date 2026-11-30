@@ -13,8 +13,8 @@
 #   workspace on Linux and natively on Windows. The ECAD workspace runs what
 #   `cargo xtask ci` runs, split into parallel jobs (2026-11-14; as one job per platform it took
 #   52 min on Linux and 104 min on Windows on PR #99):
-#   - `cargo xtask lint`: fmt, clippy with all features and with the default ones, the API docs
-#     (`cargo xtask doc`), layers and the patch guard (ECAD is desktop-only, so there is no wasm step; owner, 2026-11-15);
+#   - `cargo xtask lint`: fmt, clippy with all features and with the default ones, layers and the
+#     patch guard (ECAD is desktop-only, so there is no wasm step; owner, 2026-11-15);
 #   - every test with all features, the slow set included, through cargo-nextest in three shards:
 #     ecad-bench's tests except the slow translation test (its tier equivalence tests are the
 #     longest), and the rest, with the translation test, split in two;
