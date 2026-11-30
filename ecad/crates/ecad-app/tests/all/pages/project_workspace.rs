@@ -13,7 +13,7 @@ use eframe::egui::{self, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-use crate::canvas::mouse_acceptance::{Collect, Deltas};
+use crate::canvas::mouse::{Collect, Deltas};
 use crate::pages::project_panel::{doc, ok, rev3_app as new_app};
 
 type H = Harness<'static, App>;
@@ -181,7 +181,7 @@ fn screenshots_of_boards_2_01_to_2_06() {
     std::fs::create_dir_all(&dir).unwrap();
     project(&mut h, &dir);
     let shot = |h: &H, name: &str| {
-        let _ = crate::canvas::mouse_acceptance::shot(h, &deltas, &out.join(name));
+        let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
     };
     // 2.01: a device with a part.
     show(&mut h, ListsView::Devices);

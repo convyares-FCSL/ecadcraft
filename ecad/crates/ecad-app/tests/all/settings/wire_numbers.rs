@@ -4,7 +4,7 @@
 
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse_acceptance::{doc, harness_with, head, ok};
+use crate::canvas::mouse::{doc, harness_with, head, ok};
 
 #[test]
 fn wire_numbers_one_per_wire_from_project_settings_in_one_transaction() {

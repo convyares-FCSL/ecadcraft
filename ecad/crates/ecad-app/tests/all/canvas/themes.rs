@@ -110,8 +110,8 @@ fn screenshots_of_boards_1_15_to_1_18() {
     let dir = std::env::temp_dir().join(format!("ecad-uiv3d-shots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
-    let deltas: crate::canvas::mouse_acceptance::Deltas = std::sync::Arc::default();
-    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse_acceptance::Collect(deltas.clone())).build_ui_state(
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
+    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse::Collect(deltas.clone())).build_ui_state(
         |ui, t: &mut App| {
             let r = ui.ctx().content_rect();
             ui.scope_builder(eframe::egui::UiBuilder::new().max_rect(r), |ui| {
@@ -145,7 +145,7 @@ fn screenshots_of_boards_1_15_to_1_18() {
     h.state_mut().shell.state.left.collapsed = false;
     h.state_mut().open_inspector(RightTab::Device);
     fit(&mut h);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("uiv3-D-1.17-ours.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-D-1.17-ours.png"));
     // 1.18: full dark, the sheet following the theme, the sheet colour menu open.
     h.state_mut().shell.state.theme = Theme::Dark;
     h.state_mut().shell.state.sheet = Sheet::Follow;
@@ -153,7 +153,7 @@ fn screenshots_of_boards_1_15_to_1_18() {
     fit(&mut h);
     h.get_by_label(status_bar::SHEET_COLOUR).click();
     h.run_steps(4);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("uiv3-D-1.18-ours.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-D-1.18-ours.png"));
     h.key_press(eframe::egui::Key::Escape);
     h.run_steps(2);
     // 1.15: the parts list page, its lines listed under each device, Book open.
@@ -168,14 +168,14 @@ fn screenshots_of_boards_1_15_to_1_18() {
         }
     }
     fit(&mut h);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("uiv3-D-1.15-ours.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-D-1.15-ours.png"));
     // 1.16: the Compare layout, opened from History.
     if let Some(p) = page {
         h.state_mut().show_page(p).unwrap();
     }
     h.state_mut().open_compare();
     fit(&mut h);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("uiv3-D-1.16-ours.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-D-1.16-ours.png"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

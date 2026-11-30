@@ -13,7 +13,7 @@ use ecad_model::objects::title_block::BlockItem;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse_acceptance::{Deltas, harness_with, head, ok, shot};
+use crate::canvas::mouse::{Deltas, harness_with, head, ok, shot};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
@@ -36,7 +36,7 @@ fn fixture(deltas: Option<Deltas>) -> H {
         &mut h,
         r#"projectprops {"title":"Pump station PS-04","drawing_number":"PS04-E-002","customer":"Northfield Water","status":"WIP","function":"PUMP","location":"CAB1"}"#,
     );
-    let page = crate::canvas::mouse_acceptance::doc(&mut h).page_order()[0].hex();
+    let page = crate::canvas::mouse::doc(&mut h).page_order()[0].hex();
     ok(&mut h, &format!(r#"renamepage {{"page":"{page}","title":"Motor control"}}"#));
     h
 }

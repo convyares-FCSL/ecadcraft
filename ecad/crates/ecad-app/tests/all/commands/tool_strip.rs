@@ -23,7 +23,7 @@ fn hover(h: &mut H, at: Pos2) {
 }
 
 /// The whole window at 1920 × 1080 as the app's root `Ui`, with a renderer for screenshots.
-fn window(deltas: Option<crate::canvas::mouse_acceptance::Deltas>) -> H {
+fn window(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
     let b = Harness::builder().with_size(vec2(1920.0, 1080.0));
     let app = |ui: &mut egui::Ui, t: &mut App| {
         let r = ui.ctx().content_rect();
@@ -34,7 +34,7 @@ fn window(deltas: Option<crate::canvas::mouse_acceptance::Deltas>) -> H {
         });
     };
     let mut h = match deltas {
-        Some(d) => b.renderer(crate::canvas::mouse_acceptance::Collect(d)).build_ui_state(app, new_app()),
+        Some(d) => b.renderer(crate::canvas::mouse::Collect(d)).build_ui_state(app, new_app()),
         None => b.build_ui_state(app, new_app()),
     };
     h.run_steps(5);
@@ -239,11 +239,11 @@ fn screenshots_of_boards_1_09_to_1_14() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let dir = temp("shots");
-    let deltas: crate::canvas::mouse_acceptance::Deltas = std::sync::Arc::default();
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = window(Some(deltas.clone()));
     demo(&mut h, &dir);
     let shot = |h: &H, name: &str| {
-        let _ = crate::canvas::mouse_acceptance::shot(h, &deltas, &out.join(name));
+        let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
     };
 
     // 1.09 and 1.10: the Location and Terminal flyouts.

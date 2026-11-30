@@ -319,8 +319,8 @@ fn screenshots_of_the_four_workspaces() {
     let dir = std::env::temp_dir().join(format!("ecad-038-shots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
-    let deltas: crate::canvas::mouse_acceptance::Deltas = std::sync::Arc::default();
-    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse_acceptance::Collect(deltas.clone())).build_ui_state(
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
+    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse::Collect(deltas.clone())).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);
@@ -340,24 +340,24 @@ fn screenshots_of_the_four_workspaces() {
     for (w, name) in [(Workspace::Draw, "draw"), (Workspace::Lists, "lists"), (Workspace::Library, "library"), (Workspace::Publish, "publish")] {
         h.state_mut().set_workspace(w);
         h.run_steps(6);
-        let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join(format!("038-{name}.png")));
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("038-{name}.png")));
     }
     // The flyout, the Text panel and the developer switch.
     h.state_mut().set_workspace(Workspace::Draw);
     h.run_steps(3);
     h.get_by_label(tool_strip::GROUPS[1].label).hover();
     h.run_steps(3);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("038-flyout.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-flyout.png"));
     let centre = h.state().shell.slots.map(|s| s.main.center()).unwrap_or_default();
     h.event(Event::PointerMoved(centre));
     h.run_steps(3);
     h.state_mut().toggle_text_panel();
     h.run_steps(3);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("038-text-panel.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-text-panel.png"));
     h.state_mut().toggle_text_panel();
     h.state_mut().set_cad_chrome(true);
     h.run_steps(6);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("038-developer.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-developer.png"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -439,7 +439,7 @@ fn hover_tooltips_stay_off_hosted_views() {
     h.state_mut().show_page(supply).unwrap();
     h.run_steps(3);
     let reference_end = |h: &mut Harness<'static, App>| {
-        let at = crate::canvas::mouse_acceptance::screen(h, 65.0, 5.0);
+        let at = crate::canvas::mouse::screen(h, 65.0, 5.0);
         crate::common::pointer_to(h, at);
         h.run_steps(3);
         h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>())

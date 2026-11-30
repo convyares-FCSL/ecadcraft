@@ -11,7 +11,7 @@ use ecad_model::Subject;
 use egui_kittest::Harness;
 use {ecad_app::pages::project_panel, ecad_app::reports::panel};
 
-use crate::canvas::mouse_acceptance::{Deltas, doc, harness_with, ok, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok, shot};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 

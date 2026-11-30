@@ -27,7 +27,7 @@ use ecad_engine::cables::views::Settings;
 use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
 
-use crate::canvas::mouse_acceptance::{Collect, Deltas};
+use crate::canvas::mouse::{Collect, Deltas};
 
 /// Where a harness's app keeps remembered cable views.
 pub(crate) enum Views {

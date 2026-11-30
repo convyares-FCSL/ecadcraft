@@ -12,7 +12,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::canvas::mouse_acceptance::Deltas;
+use crate::canvas::mouse::Deltas;
 use crate::common::{self, Opts, Tmp, click, pointer_to};
 use cadcraft_engine::geom::Vec2;
 use ecad_engine::cables::views::{self};

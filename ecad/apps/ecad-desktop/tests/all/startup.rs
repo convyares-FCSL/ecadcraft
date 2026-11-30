@@ -1,12 +1,13 @@
 //! Contracts for the app's start-up timing: the switch, the marks that need no
 //! window (1 to 3, 5a and 5b), their sums, the JSON file and the process-age parsing.
-
-use std::time::{Duration, Instant, SystemTime};
+//!
+//! Start-up timing marks 5a and 5b around opening an existing project file, and
+//! `App::start` without timing behaving as before.
 
 use ecad_app::shell::app::App;
-use std::path::{Path, PathBuf};
-
 use ecad_desktop::startup::{Adapter, Origin, StartupTiming, Step, auxv_clock_ticks, enabled, preferred_folder, process_age, process_age_from};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
 
 /// A fresh temp folder, removed when dropped (also when an assertion fails).
 struct TempDir(PathBuf);
@@ -250,4 +251,36 @@ fn the_clock_rate_is_read_from_the_auxiliary_vector() {
     for (bytes, want) in rows {
         assert_eq!(auxv_clock_ticks(&bytes), want, "{bytes:?}");
     }
+}
+
+#[test]
+fn opening_a_saved_project_marks_the_shell_then_the_project() {
+    let dir = std::env::temp_dir().join(format!("ecad-startup-tester-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("timed.ecad").to_string_lossy().into_owned();
+    {
+        let mut first = App::new(None).unwrap();
+        first.save_as(&path).unwrap();
+    }
+    assert!(std::path::Path::new(&path).exists());
+
+    // (project, timing on)
+    let rows: &[(Option<&str>, bool)] = &[(Some(path.as_str()), true), (Some(path.as_str()), false), (None, false)];
+    for (project, timed) in rows {
+        let mut t = quiet(None);
+        t.mark(Step::Main);
+        let app = App::start(None, *project, timed.then_some(&mut t)).unwrap();
+        assert!(app.project_open(), "{project:?}");
+        assert_eq!(app.notice(), None, "{project:?} opened without a notice");
+        let steps: Vec<Step> = t.marks().iter().map(|m| m.step).collect();
+        let want: &[Step] = if *timed { &[Step::Main, Step::Shell, Step::Project] } else { &[Step::Main] };
+        assert_eq!(steps, want, "{project:?} timed {timed}");
+        let mut previous = 0.0;
+        for m in t.marks() {
+            assert!(m.since_start_ms >= previous && m.step_ms >= 0.0, "{m:?}");
+            previous = m.since_start_ms;
+        }
+        drop(app);
+    }
+    std::fs::remove_dir_all(&dir).ok();
 }

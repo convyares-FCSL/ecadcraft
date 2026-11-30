@@ -173,8 +173,8 @@ fn screenshots_of_the_canvas() {
     let dir = std::env::temp_dir().join(format!("ecad-040-shots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
-    let deltas: crate::canvas::mouse_acceptance::Deltas = std::sync::Arc::default();
-    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse_acceptance::Collect(deltas.clone())).build_ui_state(
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
+    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse::Collect(deltas.clone())).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);
@@ -199,10 +199,10 @@ fn screenshots_of_the_canvas() {
     exec(&mut h, "wire", json!({"points": [[160.0, 145.0], [160.0, 130.0]], "join": false}));
     h.state_mut().zoom_to_drawing();
     h.run_steps(5);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("040-paper.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("040-paper.png"));
     h.state_mut().sheet_command("ui.sheet dark");
     h.run_steps(5);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("040-dark.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("040-dark.png"));
     h.state_mut().sheet_command("ui.sheet paper");
     h.run_steps(3);
     // A device's coil selected: its contacts on the page get dashed outlines.
@@ -220,10 +220,10 @@ fn screenshots_of_the_canvas() {
         .unwrap_or_default();
     h.state_mut().cad.session.set_selection(pick);
     h.run_steps(5);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("040-related.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("040-related.png"));
     // The page at its first-open zoom.
     exec(&mut h, "newpage", json!({"title": "Fresh"}));
     exec(&mut h, "place", json!({"symbol": "coil", "at": [60, 200]}));
     h.run_steps(5);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("040-first-open.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("040-first-open.png"));
 }

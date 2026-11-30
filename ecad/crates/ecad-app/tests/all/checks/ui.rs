@@ -12,7 +12,7 @@ use ecad_model::PageId;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse_acceptance::{Deltas, doc, harness_with, ok, screen, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok, screen, shot};
 use crate::common::pointer_to;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
@@ -316,9 +316,9 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.run_steps(3);
     click(&mut h, "ecad.projectsettings.colours.code3");
     save(&h, &deltas, "022-wire-settings.png");
-    let before = crate::canvas::mouse_acceptance::head(&mut h);
+    let before = crate::canvas::mouse::head(&mut h);
     click(&mut h, "ecad.projectprops.ok");
-    assert_eq!(crate::canvas::mouse_acceptance::head(&mut h), before + 1, "one transaction");
+    assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one transaction");
     let d = doc(&mut h);
     assert_eq!(d.settings().wiring.colour_style(), ecad_model::geometry::colour::ColourWords::Code3);
     assert!(d.settings().wiring.label_height.is_some_and(|x| (x - 3.0).abs() < 1e-9));
@@ -340,9 +340,9 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert!(h.query_by_label("ecad.projectsettings.label_min_length").is_some());
     let line = h.state().dialogs.project_props.as_ref().unwrap().line().unwrap().unwrap();
     assert_eq!(line, r#"wiresettings {"label_min_length":10.0,"label_rule":"each"}"#);
-    let before = crate::canvas::mouse_acceptance::head(&mut h);
+    let before = crate::canvas::mouse::head(&mut h);
     click(&mut h, "ecad.projectprops.ok");
-    assert_eq!(crate::canvas::mouse_acceptance::head(&mut h), before + 1, "one transaction");
+    assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one transaction");
     let d = doc(&mut h);
     assert_eq!(d.settings().wiring.label_rule, Some(ecad_model::connectivity::wiring::LabelRule::Each));
     assert!(d.settings().wiring.label_min_length.is_some_and(|x| (x - 10.0).abs() < 1e-9));

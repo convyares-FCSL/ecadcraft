@@ -18,7 +18,7 @@ type H = Harness<'static, App>;
 /// One demo project open at a time: the demo's copies are one project to the store's lock.
 static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn harness(deltas: Option<crate::canvas::mouse_acceptance::Deltas>) -> (H, std::path::PathBuf, std::sync::MutexGuard<'static, ()>) {
+fn harness(deltas: Option<crate::canvas::mouse::Deltas>) -> (H, std::path::PathBuf, std::sync::MutexGuard<'static, ()>) {
     let guard = ONE_AT_A_TIME.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     ecad_app::canvas::register_sheet_faces();
     let dir = std::env::temp_dir().join(format!("ecad-uiv3-b-{}-{}", std::process::id(), rand_suffix()));
@@ -26,7 +26,7 @@ fn harness(deltas: Option<crate::canvas::mouse_acceptance::Deltas>) -> (H, std::
     let path = crate::checks::ui::demo_file(&dir);
     let mut b = Harness::builder().with_size(vec2(1920.0, 1080.0));
     if let Some(d) = deltas {
-        b = b.renderer(crate::canvas::mouse_acceptance::Collect(d));
+        b = b.renderer(crate::canvas::mouse::Collect(d));
     }
     // The whole window, as the app's root `Ui` (the harness keeps an 8 px margin round its own).
     let mut h = b.build_ui_state(
@@ -192,7 +192,7 @@ fn the_checks_tab_switches_between_this_page_and_the_project() {
 #[test]
 fn screenshots_of_boards_1_05_to_1_07() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
-    let deltas: crate::canvas::mouse_acceptance::Deltas = std::sync::Arc::default();
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let (mut h, dir, _one) = harness(Some(deltas.clone()));
     select_coil(&mut h, RightTab::Device);
     h.state_mut().fit_sheet();
@@ -202,7 +202,7 @@ fn screenshots_of_boards_1_05_to_1_07() {
     {
         h.state_mut().open_inspector(tab);
         h.run_steps(6);
-        let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join(name));
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(name));
     }
     // 1.11: placing a contactor coil, the picker folded.
     h.state_mut().cad.session.set_selection(Vec::new());
@@ -211,7 +211,7 @@ fn screenshots_of_boards_1_05_to_1_07() {
     h.run_steps(4);
     h.event(egui::Event::PointerMoved(egui::pos2(1100.0, 420.0)));
     h.run_steps(4);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("uiv3-B-1.11-ours.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-B-1.11-ours.png"));
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
     h.key_press(egui::Key::Escape);
@@ -220,7 +220,7 @@ fn screenshots_of_boards_1_05_to_1_07() {
     h.state_mut().cad.session.set_selection(Vec::new());
     h.state_mut().open_inspector(RightTab::Device);
     h.run_steps(6);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("uiv3-B-nothing-selected-ours.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-B-nothing-selected-ours.png"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

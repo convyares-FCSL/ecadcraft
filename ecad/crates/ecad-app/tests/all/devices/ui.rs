@@ -13,7 +13,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use {ecad_app::commands::tools, ecad_app::library::search};
 
-use crate::canvas::mouse_acceptance::{Deltas, button, doc, harness_with, ok, prompt, screen, shot, type_enter};
+use crate::canvas::mouse::{Deltas, button, doc, harness_with, ok, prompt, screen, shot, type_enter};
 use crate::common::pointer_to;
 
 type H = Harness<'static, ecad_app::shell::app::App>;

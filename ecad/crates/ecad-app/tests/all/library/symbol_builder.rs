@@ -23,10 +23,10 @@ use crate::pages::project_panel::{doc, head, new_app};
 
 type H = Harness<'static, App>;
 
-fn shell(deltas: Option<crate::canvas::mouse_acceptance::Deltas>) -> H {
+fn shell(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
     let mut b = Harness::builder().with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
     if let Some(d) = deltas {
-        b = b.renderer(crate::canvas::mouse_acceptance::Collect(d));
+        b = b.renderer(crate::canvas::mouse::Collect(d));
     }
     let mut h = b.build_ui_state(
         |ui, t: &mut App| {
@@ -434,10 +434,10 @@ fn update_from_properties_and_compare_show_the_copy_in_the_drawer() {
 #[test]
 fn screenshots_for_the_owner() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
-    let deltas: crate::canvas::mouse_acceptance::Deltas = std::sync::Arc::default();
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = shell(Some(deltas.clone()));
     let shot = |h: &H, name: &str| {
-        let _ = crate::canvas::mouse_acceptance::shot(h, &deltas, &out.join(name));
+        let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
     };
     h.state_mut().new_symbol();
     h.run_steps(4);

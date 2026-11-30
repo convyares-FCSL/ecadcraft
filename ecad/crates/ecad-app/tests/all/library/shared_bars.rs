@@ -17,10 +17,10 @@ use crate::pages::project_panel::{doc, rev3_app};
 type H = Harness<'static, App>;
 
 /// The whole window as the app's root `Ui` (the harness keeps an 8 px margin round its own).
-fn window(deltas: Option<crate::canvas::mouse_acceptance::Deltas>) -> H {
+fn window(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
     let mut b = Harness::builder().with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
     if let Some(d) = deltas {
-        b = b.renderer(crate::canvas::mouse_acceptance::Collect(d));
+        b = b.renderer(crate::canvas::mouse::Collect(d));
     }
     let mut h = b.build_ui_state(
         |ui, t: &mut App| {
@@ -185,10 +185,10 @@ fn screenshots_of_section_f() {
     ecad_app::canvas::register_sheet_faces();
     let dir = std::env::temp_dir().join(format!("ecad-uiv3f-shots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let deltas: crate::canvas::mouse_acceptance::Deltas = std::sync::Arc::default();
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = window(Some(deltas.clone()));
     let shot = |h: &H, board: &str| {
-        let _ = crate::canvas::mouse_acceptance::shot(h, &deltas, &out.join(format!("uiv3-F-{board}-ours.png")));
+        let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(format!("uiv3-F-{board}-ours.png")));
     };
     demo(&mut h, &dir);
 
