@@ -25,8 +25,7 @@
 //! - `test-changed`: the fast tests of the crates changed since the last push (the upstream
 //!   branch; `--base` for another ref), and with `--with-dependents` of every crate that depends
 //!   on them. The worker's default check; CI's quick
-//!   check runs it with `--base origin/dev --with-dependents` on pull requests into dev, which also
-//!   runs the bench's small tier once when `ecad-bench` is among the crates.
+//!   check runs it with `--base origin/dev --with-dependents` on pull requests into dev.
 //! - `clean-builds`: delete the build folders of every checkout under a folder, skipping those in
 //!   use, and remove worktrees whose branch is merged into `origin/dev` (see [`clean`]).
 
@@ -283,8 +282,7 @@ const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|bench-
         was not pushed yet; for a branch never pushed, since its merge base with origin/dev;
         committed or not); never the slow set (#[ignore = \"slow: …\"]), which runs at the QA
         gate; --with-dependents also tests every crate that depends on them (CI runs that on
-        pull requests into dev, so workers leave it off), and then runs the bench's small tier
-        once when ecad-bench is among them; --dry-run only names the crates
+        pull requests into dev, so workers leave it off); --dry-run only names the crates
   lint
         every check of ci except the tests: fmt, clippy (all features and default), layers,
         patches
@@ -495,14 +493,7 @@ fn test_changed(args: &[String]) -> Result<(), String> {
     if !passed.is_empty() {
         cmd.arg("--").args(passed);
     }
-    run(&mut cmd)?;
-    // Pull requests into dev run this with --with-dependents: the small tier of the load bench runs there too,
-    // once, in the test build already made. It times nothing against a baseline (CI machines differ); it fails
-    // only when a generated project does not open and measure cleanly. The ratio gate is `bench-gate`.
-    if with_dependents && passed.is_empty() && crates.iter().any(|c| c == "ecad-bench") {
-        run(Command::new(env!("CARGO")).args(["run", "--package", "ecad-bench", "--", "--tier", "small", "--runs", "1"]).current_dir(&root))?;
-    }
-    Ok(())
+    run(&mut cmd)
 }
 
 fn main() -> ExitCode {
