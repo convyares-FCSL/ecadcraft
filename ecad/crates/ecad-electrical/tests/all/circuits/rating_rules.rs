@@ -16,7 +16,7 @@ resistance,5,1.0,15.0\n\
 resistance,5,1.5,10.0\n";
 
 #[test]
-fn c10_device_ratings_read_as_the_design_says() {
+fn device_ratings_read_into_their_typed_fields() {
     for (t, want) in [("4A C", Some(4.0)), ("C16", Some(16.0)), ("13A C 30mA", Some(13.0)), ("6.3 A T", Some(6.3))] {
         assert_eq!(parse::amps(t), want, "{t}");
     }
@@ -47,7 +47,7 @@ fn hostile_values_are_refused() {
 }
 
 #[test]
-fn c15_a_table_reads_round_trips_and_refuses_bad_rows() {
+fn a_table_reads_round_trips_and_refuses_bad_rows() {
     let d = dataset::parse_strict(SYNTHETIC).unwrap();
     assert_eq!(d.capacity("E", Insulation::Pvc, 3, 1.5), Some(20.0));
     assert_eq!(d.grouping("E", 3), Some((0.9, 3)));

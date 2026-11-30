@@ -112,7 +112,7 @@ fn contact_ops(fx: &mut Fx, definition: DefinitionId, at: Pt, labels: [&str; 2],
 }
 
 #[test]
-fn i14_as_relaxed_table() {
+fn a_contact_needs_its_own_definition_or_connection_points() {
     // (definition shown, connection points, accepted)
     let rows = [
         ("own definition, keys", true, false, true),

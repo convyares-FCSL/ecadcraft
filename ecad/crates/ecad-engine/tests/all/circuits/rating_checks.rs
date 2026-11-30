@@ -108,7 +108,7 @@ fn rate_category(h: &mut H) {
 // ------------------------------------------------------------------------------- checks
 
 #[test]
-fn c2_datasheet_pass_then_under_then_undo() {
+fn datasheet_pass_then_under_then_undo() {
     let mut f = fixture();
     rate_category(&mut f.h);
     f.h.run("setdefault", json!({"key": "rating.panel_temperature", "level": "project", "value": "40"})).unwrap();
@@ -131,7 +131,7 @@ fn c2_datasheet_pass_then_under_then_undo() {
 }
 
 #[test]
-fn c4_c7_table_basis_and_volt_drop_with_the_synthetic_table() {
+fn table_basis_and_volt_drop_with_the_synthetic_table() {
     let mut f = fixture();
     let t = f.h.run("ratingtable", json!({"name": "Test (synthetic)", "source": "made up for tests", "csv": SYNTHETIC})).unwrap();
     f.h.run("setdefault", json!({"key": "rating.table", "level": "project", "value": t["id"]})).unwrap();
@@ -178,7 +178,7 @@ fn volt_drop_over_names_the_larger_size() {
 }
 
 #[test]
-fn c8_manual_and_refusals() {
+fn manual_basis_and_refusals() {
     let mut f = fixture();
     let before = f.h.head();
     for bad in ["0", "-3", "NaN", "1e400"] {
@@ -1207,7 +1207,7 @@ fn protected_by_a_fuse_of_a_bank_and_by_hand() {
 
 /// Line side, RCD crossed, two devices at one depth.
 #[test]
-fn tr01_trace_line_side_rcd_and_two_devices() {
+fn trace_line_side_rcd_and_two_devices() {
     let R { mut h, category, .. } = fixture_json(5718);
     // Line side of -Q01: -Q00 above feeds it; a wire -Q00:2 → -Q01:1 is protected by -Q00.
     let q00 = placed(&mut h, "mcb1", 100.0, 370.0);
@@ -1244,7 +1244,7 @@ fn tr01_trace_line_side_rcd_and_two_devices() {
 /// A chain of 70 terminals: the trace stops after 64 nets, says so, never hangs.
 #[test]
 #[ignore = "slow: places 75 contacts and 80 wires (about 25 s in a debug build)"]
-fn tr02_a_long_chain_stops_after_64_nets() {
+fn a_long_chain_stops_after_64_nets() {
     // Five columns of 15 NO contacts (13 above, 14 below; each a pass-through between two nets),
     // joined in a snake: 75 contacts, 76 nets from -Q01 to the lamp. (Terminals and mated
     // connector pins keep one net, so they do not make a long trace.)
@@ -1307,7 +1307,7 @@ fn no_rating_data_no_rows_then_rows_only_for_rated_wires() {
 // ---------------------------------------------------------------- rating tables (§5, check 15, 18)
 
 #[test]
-fn rt01_import_refuses_the_whole_file_listing_bad_lines() {
+fn import_refuses_the_whole_file_listing_bad_lines() {
     let mut h = H::new(5721);
     let mut many = String::from("kind,a,b,c,d,e\n");
     for i in 0..4001 {
@@ -1349,7 +1349,7 @@ fn rt01_import_refuses_the_whole_file_listing_bad_lines() {
 }
 
 #[test]
-fn rt02_odd_tables_and_bad_rows_in_a_file_are_info_rows() {
+fn odd_tables_and_bad_rows_in_a_file_are_info_rows() {
     let mut h = H::new(5722);
     let v =
         h.run("ratingtable", json!({"name": "Odd", "source": "made up", "csv": "capacity,E,pvc,3,1.5,21.0\ncapacity,E,pvc,3,2.5,18.0\n"})).unwrap();
@@ -1369,7 +1369,7 @@ fn rt02_odd_tables_and_bad_rows_in_a_file_are_info_rows() {
 }
 
 #[test]
-fn rt03_export_then_import_gives_the_same_rows_and_import_writes_one_style() {
+fn export_then_import_gives_the_same_rows_and_import_writes_one_style() {
     let mut h = H::new(5723);
     let dir = std::env::temp_dir().join(format!("t057 Tabellen ä {}", ecad_store::disk::unique()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -1394,7 +1394,7 @@ fn rt03_export_then_import_gives_the_same_rows_and_import_writes_one_style() {
 /// Check 18 and AC 3: no built-in tables, `rating.table` none, and no source file outside `tests/`
 /// carries a rating row.
 #[test]
-fn rt04_no_table_values_are_shipped() {
+fn no_table_values_are_shipped() {
     let mut h = H::new(5724);
     let v = h.run("styles", json!({"catalogue": "ratingtable"})).unwrap();
     let list = v.as_array().cloned().or_else(|| v["styles"].as_array().cloned()).unwrap_or_default();
@@ -1596,7 +1596,7 @@ fn a_location_temperature_can_be_set() {
 
 /// The trace crosses connector pin pairs (§4.2): three pairs between -Q01 and the lamp.
 #[test]
-fn tr03_the_trace_crosses_connector_pin_pairs() {
+fn the_trace_crosses_connector_pin_pairs() {
     let mut h = H::new(5730);
     let q = placed(&mut h, "mcb1", 10.0, 150.0);
     h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "C4"})).unwrap();

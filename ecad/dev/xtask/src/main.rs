@@ -52,6 +52,7 @@ mod history_guards;
 mod layers;
 mod readme;
 mod starter_guards;
+mod test_paths;
 mod types_guards;
 mod ui_style;
 mod views_guards;
@@ -197,6 +198,7 @@ fn layers() -> Result<(), String> {
     v.extend(engine_guards::violations(&meta)?);
     v.extend(starter_guards::violations(&meta)?);
     v.extend(history_guards::violations(&meta)?);
+    v.extend(test_paths::violations(&meta)?);
     if v.is_empty() {
         println!("layers: OK");
         Ok(())
