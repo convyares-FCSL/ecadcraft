@@ -10,7 +10,9 @@ and the load benchmark.
 **One integration test executable per crate.** Each crate has `tests/all/main.rs`, and every test file is a
 module of it, under `tests/all/<feature>/` (the feature folder of the code it covers), one module per file.
 Shared helpers are in `tests/all/common/`. Tests are named `<module path>::<test>`, so
-`cargo test -p <crate> <name>` runs one module's tests. Never add a new `tests/*.rs` file: each one is its own
+`cargo test -p <crate> <name>` runs one module's tests. A test is named for what it checks, never for where it came from (a step, a round of checks,
+a case letter); `cargo xtask layers` refuses those names and test files outside `tests/all/` (see
+[guards](guards.md#tests-filed-and-named-by-what-they-check)). Never add a new `tests/*.rs` file: each one is its own
 executable and links egui and wgpu again, which is where most of the build time goes.
 
 Which crate a test belongs to:
