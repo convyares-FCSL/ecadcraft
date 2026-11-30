@@ -30,7 +30,7 @@
 //!   again whole (the scope's `is_all`, after the commit only).
 //! - Every other effect changes nothing.
 //!
-//! What the last commit derived for its devices is kept and is the next commit's "before" (brief
+//! What the last commit derived for its devices is kept and is the next commit's "before":
 //! every change of the document goes through the pipeline or a rebuild, so it is never
 //! stale; verify mode checks each reuse against a fresh derivation, and the index against a
 //! build ([`ReferencesView::check`]). Open, reload and branch switch build it whole

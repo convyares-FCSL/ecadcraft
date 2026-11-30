@@ -22,7 +22,7 @@ impl ReportModels {
         // What this update changes, for the generated pages that depend on it.
         self.last_cables_changed = false;
         self.strips.last_changed.clear();
-        // The PLC model is built again after every commit (no update map since 0.2.3).
+        // The PLC model is built again after every commit (it keeps no update map).
         if self.plc.update_touched(doc, plc, m) {
             self.checks_changed += 1;
             self.revision += 1;

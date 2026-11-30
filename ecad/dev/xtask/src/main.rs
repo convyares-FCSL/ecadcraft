@@ -16,7 +16,8 @@
 //!   `*_guards` modules; this file holds the shared source helpers and the commands.
 //! - `patches`: every file changed outside `ecad/` since the incorporated CADCraft commit
 //!   (`ecad/UPSTREAM.md`) must be listed in `ecad/UPSTREAM-PATCHES.md`.
-//! - `ci`: fmt, clippy `-D warnings`, tests (the slow set included), layers, patches. ECAD is
+//! - `lint`: every check of `ci` except the tests. `doc`: the API docs with every rustdoc warning an error.
+//! - `ci`: fmt, clippy `-D warnings`, the API docs, tests (the slow set included), layers, patches. ECAD is
 //!   desktop-only, so there is no wasm build.
 //! - `bench`: the project load benchmark, release build, run on demand only. It is
 //!   deliberately not part of `ci`; arguments after `bench` are passed to `ecad-bench`.
@@ -243,7 +244,8 @@ fn patches() -> Result<(), String> {
 }
 
 /// Every check of [`ci`] except the tests: formatting, clippy with all targets and features and
-/// with the default ones, layers and the patch guard. The QA gate's CI runs this in one job
+/// with the default ones, the API docs ([`doc`]: a broken link or a doc that names an item that
+/// is gone fails here, not in a reader's hands), layers and the patch guard. The QA gate's CI runs this in one job
 /// and the tests in sharded nextest jobs (`.github/workflows/ci.yml`), so a check added here
 /// reaches CI without a workflow change.
 fn lint() -> Result<(), String> {
@@ -252,16 +254,16 @@ fn lint() -> Result<(), String> {
     run(Command::new(cargo).args(["fmt", "--all", "--check"]).current_dir(&root))?;
     run(Command::new(cargo).args(["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"]).current_dir(&root))?;
     run(Command::new(cargo).args(["clippy", "--workspace", "--", "-D", "warnings"]).current_dir(&root))?;
+    doc()?;
     layers()?;
     patches()
 }
 
 /// The workspace's API docs with every rustdoc warning an error: private items included, as most
-/// items are `pub(crate)`, so a link to one resolves and is not a warning. Not part of [`lint`] or
-/// [`ci`].
+/// items are `pub(crate)`, so a link to one resolves and is not a warning. Part of [`lint`].
 fn doc() -> Result<(), String> {
     run(Command::new(env!("CARGO"))
-        .args(["doc", "--workspace", "--no-deps", "--document-private-items"])
+        .args(["doc", "--workspace", "--no-deps", "--document-private-items", "--keep-going"])
         .env("RUSTDOCFLAGS", DOC_FLAGS)
         .current_dir(ecad_root()))
 }
@@ -284,11 +286,11 @@ const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|bench-
         gate; --with-dependents also tests every crate that depends on them (CI runs that on
         pull requests into dev, so workers leave it off); --dry-run only names the crates
   lint
-        every check of ci except the tests: fmt, clippy (all features and default), layers,
-        patches
+        every check of ci except the tests: fmt, clippy (all features and default), doc,
+        layers, patches
   doc
-        the API docs (private items included) with every rustdoc warning an error; not part
-        of lint or ci
+        the API docs (private items included) with every rustdoc warning an error; part of
+        lint
   clean-builds --root <folder> [--dry-run]
         delete ecad/target and target in each folder under <folder> and under <folder>/_tmp,
         skipping folders a cargo or rustc is using; remove git worktrees whose branch is merged
@@ -786,7 +788,7 @@ mod tests {
         );
         assert_eq!(pick("crates/engine/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-desktop", "ecad-engine", "ecad-mcp"]);
         assert!(pick("ecad/docs/user/quick-start.md").is_empty());
-        // The demo's command list is embedded by ecad-mcp (#53: the app's tests no longer open it).
+        // The demo's command list is embedded by ecad-mcp.
         assert_eq!(pick("ecad/examples/demo/commands.jsonl"), ["ecad-mcp"]);
         assert_eq!(pick("Cargo.toml").len(), meta["workspace_members"].as_array().map_or(0, Vec::len));
     }

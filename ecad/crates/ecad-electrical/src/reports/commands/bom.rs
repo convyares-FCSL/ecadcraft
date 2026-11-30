@@ -1,7 +1,8 @@
 //! The rules of the BOM commands: which devices `partline` writes to and
 //! the lines it adds, sets or removes; the item `bomitem` adds, edits or deletes; the article
 //! numbers `article` writes. The part line, item and article rules themselves are [`crate::reports::bom`];
-//! the engine crate's shims commit the ops and answer in JSON.
+//! they are generic commands ([`crate::commands::run::Generic`]), so the engine's runner commits the
+//! ops and answers in JSON.
 
 use std::collections::BTreeMap;
 

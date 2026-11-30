@@ -62,7 +62,7 @@ impl Ledger {
     ///
     /// # Errors
     /// [`ModelError::Empty`] for no ops; [`ModelError::Label`] for a label that is empty, longer
-    /// than [`MAX_TX_LABEL`](super::MAX_TX_LABEL) or holds a hidden character; precondition or
+    /// than [`MAX_TX_LABEL`] or holds a hidden character; precondition or
     /// invariant failures. On error nothing changes.
     pub fn commit(&mut self, author: Author, label: &str, ops: Vec<Op>) -> Result<TxId> {
         self.commit_at(author, label, ops, None)

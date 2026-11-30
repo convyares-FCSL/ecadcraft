@@ -1032,8 +1032,7 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
     format!("{} {}", j.0, j.1)
 }
 
-/// Properties ▸ Jumper bar: positions, part, bars.
-/// A jumper bar's section: its positions, part and the bars it needs (`bars`, from the
+/// Properties ▸ Jumper bar: a jumper bar's section: its positions, part and the bars it needs (`bars`, from the
 /// strips' report model, when kept).
 pub fn jumper_bar_section(doc: &Document, c: DeviceId, n: u32, bars: Option<usize>) -> Section {
     let key = ecad_model::connectivity::jumper_bars::key(n);

@@ -239,7 +239,7 @@ pub fn drives_words(targets: &[Target]) -> String {
     }
 }
 
-/// The Test column's state of a channel, filled by the Tests brief (0.2.3).
+/// The Test column's state of a channel.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum TestState {
     /// No test yet: `—`.

@@ -116,7 +116,7 @@ pub(crate) fn connection_point_at(doc: &Document, page: PageId, at: Pt, tol: f64
 ///
 /// # Semantics
 /// A route can get a movement change only if one of its ends lands on a connection point
-/// whose shown position changed (M2), one of its ends moved (M3) or is fresh, or it lands on a
+/// whose shown position changed, one of its ends moved or is fresh, or it lands on a
 /// route the ops changed (a T whose route moved away). So:
 /// - `connection_points`: every connection point whose position on the page the ops could change: those
 ///   of every component whose representation on the page the ops link, unlink or change (as
@@ -526,9 +526,9 @@ pub(crate) fn translate(cx: &mut Ctx<'_>) -> Result<Translation, ProjectError> {
     let mut batches: BTreeMap<u32, Vec<(Handle, Source)>> = BTreeMap::new();
     let mut fresh_route_ends: Vec<(RouteId, End)> = Vec::new();
     // Removing a meaningful object while creating new ones without provenance is a replacement
-    // (BREAK, JOIN, EXPLODE, TRIM that re-creates…): what the new objects mean is undecided (L1).
+    // (BREAK, JOIN, EXPLODE, TRIM that re-creates…): what the new objects mean is undecided.
     // Changing one in place while creating new ones is the same split (BREAK and TRIM keep the
-    // object's handle for one of the pieces since CADCraft 0.18.0).
+    // object's handle for one of the pieces).
     if (linked_removed || linked_changed) && added.iter().any(|h| !prov.contains_key(h)) {
         return Err(ProjectError::refused("this command replaces objects that have an electrical meaning; that is not supported on ECAD pages yet"));
     }
@@ -947,7 +947,7 @@ fn copy_batch(
 /// routes the ops change, routes landing on those, and routes with a fresh end. Any other route
 /// has the same points, ends, landings and point positions before and after the ops, so the
 /// policy gives it nothing to do. Positions are worked out per point, only for the scope's
-/// points; the page's point positions, which a moved route end is matched against (M3), are
+/// points; the page's point positions, which a moved route end is matched against, are
 /// listed at most once per edit.
 fn movement(cx: &mut Ctx<'_>, t: &mut Translation, fresh_ends: &[(RouteId, End)]) -> Result<(), ProjectError> {
     let (page, tol) = (cx.page, cx.tol);

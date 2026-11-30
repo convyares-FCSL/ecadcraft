@@ -471,12 +471,12 @@ impl App {
         }
     }
 
-    /// The current project (open or already closed).
     /// The flag CADCraft's Save As request sets; ecad-desktop's services hook raises it.
     pub fn save_as_flag(&self) -> Arc<AtomicBool> {
         Arc::clone(&self.files.save_as_requested)
     }
 
+    /// The current project (open or already closed).
     pub fn project(&self) -> Option<&ProjectHandle> {
         self.project.as_ref()
     }
@@ -516,13 +516,12 @@ impl App {
         .ok()
     }
 
-    /// Per-frame work after CADCraft's own logic: hold a close of an edited ECAD project for the
-    /// app's dialog, open the Save As dialog when CADCraft asked for a file name, and report
-    /// saves.
+    /// The app's own work after CADCraft's logic, each frame and after every command the app runs
+    /// (so it may run more than once in a frame; each step does nothing when nothing waits): act on
+    /// Tool Sets clicks, drop a selection that is only the sheet frame, hold a close of an edited
+    /// ECAD project for the app's dialog and follow it, keep the keep-open flag in step, open the
+    /// Save As dialog when CADCraft asked for a file name, and report saves.
     pub fn after_logic(&mut self) {
-        // Only the page being shown is redrawn on a commit: a page a commit
-        // elsewhere left stale is redrawn here once its tab is in front. A busy project is tried
-        // again next frame (a failed projection is reported by the redraw itself).
         self.handle_tools();
         self.drop_frame_selection();
         self.hold_close();

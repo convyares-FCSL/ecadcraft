@@ -21,5 +21,5 @@ redb = { workspace = true }
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 thiserror = { workspace = true }
 # File identity (device and inode on Unix, volume serial and file index on Windows) without
-# `unsafe` (BurntSushi, Unlicense OR MIT; owner approved 2026-10-31, brief 002).
+# `unsafe` (BurntSushi, Unlicense OR MIT).
 same-file = "1.0.6"

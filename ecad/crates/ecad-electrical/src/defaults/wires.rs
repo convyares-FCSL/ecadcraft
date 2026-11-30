@@ -33,8 +33,8 @@ fn label_rule_setting(s: &ecad_model::ProjectSettings) -> Option<Value<'_>> {
     s.wiring.label_rule.map(|r| Value::Choice(ecad_model::Word::word(r)))
 }
 
-/// `wiring.label_rule`: which wires get a label, `net` (one per net per page) or `each` (design
-/// `net` for every project).
+/// `wiring.label_rule`: which wires get a label, `net` (one per net per page) or `each`;
+/// `net` for every project.
 pub static WIRING_LABEL_RULE: Entry = Entry {
     key: "wiring.label_rule",
     label: "Wire labels",

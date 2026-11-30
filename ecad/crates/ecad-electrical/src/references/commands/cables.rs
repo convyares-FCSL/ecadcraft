@@ -52,7 +52,7 @@ fn reference_ops(ids: &mut IdAllocator, page: PageId, style: Style, cable: Cable
 ///
 /// # Errors
 /// No such cable; the cable already has a reference here, already has two, or has no wire drawn
-/// here (R1 to R3).
+/// here.
 pub fn reference(doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, cable: CableId, at: Pt) -> Result<Referenced, CmdError> {
     cables::check_reference(doc, page, cable)?;
     Ok(reference_ops(ids, page, style, cable, at))

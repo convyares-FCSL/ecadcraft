@@ -21,7 +21,6 @@ pub(crate) const RUNNING: &str = "Running…";
 pub const CHECKS_TAB: &str = "Checks";
 /// What an empty list says.
 pub(crate) const NO_PROBLEMS: &str = "No problems found.";
-/// The fix buttons.
 /// The Looks connected row's fix (`joinwires {at}`).
 pub const JOIN: &str = "Join";
 pub(crate) const NUMBER_THEM: &str = "Number them";

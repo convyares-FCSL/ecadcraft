@@ -263,7 +263,7 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
             let cadcraft = dep.starts_with("cadcraft-");
             let dep_class = class_of(dep);
             let above_engine = matches!(dep_class, Some(Class::App | Class::Programs));
-            // A dev-dependency is held to the layer order only (#53, design `layout.md`): no crate
+            // A dev-dependency is held to the layer order only: no crate
             // depends on a layer above it, not even in tests. Dev crates are checked below,
             // dev-dependencies included.
             let rank = |c: Class| match c {

@@ -37,7 +37,7 @@ pub mod wheel;
 
 pub use crate::tokens::Icon;
 
-/// An `ecad-tokens` colour as egui's.
+/// A [`tokens`] colour as egui's.
 ///
 /// # Example
 /// ```

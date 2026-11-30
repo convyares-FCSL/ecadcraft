@@ -161,9 +161,9 @@ pub struct Views {
     pages: PagesView,
     frame: FrameView,
     generated: GeneratedView,
-    // Stage 3b: the rating results, built on first show (the Wires and Cables tabs, or the
-    // Checks list), then the Checks list, built on first show (its rating rows follow the rating
-    // results, its cover rows stage 3's cover).
+    // The rating results, built on first show (the Wires and Cables tabs, or the Checks list),
+    // then the Checks list, built on first show (its rating rows follow the rating results, its
+    // cover rows the cover).
     rating: Lazy<RatingView>,
     checks: Lazy<ChecksView>,
     // Stage 4: feeds for the change log.

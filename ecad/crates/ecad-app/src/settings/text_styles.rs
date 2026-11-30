@@ -37,7 +37,7 @@ pub struct Row {
     pub bold: bool,
     bold_orig: bool,
     builtin_bold: bool,
-    /// `on`, `off` or `first`; `None` for kinds whose visibility this brief does not set.
+    /// `on`, `off` or `first`; `None` for kinds whose visibility is not set here.
     pub show: Option<String>,
     show_orig: Option<String>,
     builtin_show: Option<String>,

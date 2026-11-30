@@ -16,7 +16,6 @@ use crate::cables::slash::{self, Crossings, MAX_CABLE_MEMBERS};
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
 
-/// No conductor with the ID given.
 /// What the slash `from → to` crosses on `page`.
 ///
 /// # Errors
@@ -40,7 +39,7 @@ pub fn crossed(doc: &Document, page: PageId, from: Pt, to: Pt, tol: f64) -> Resu
 pub enum SlashTarget {
     /// A new cable.
     New,
-    /// A cable not drawn yet: the crossed wires are assigned to it (FD5).
+    /// A cable not drawn yet: the crossed wires are assigned to it.
     Assign(CableId),
     /// A drawn cable continued on this page.
     Continue(CableId),
@@ -121,7 +120,7 @@ pub fn crossing_lines(members: &[slash::Crossing]) -> Vec<RouteId> {
     members.iter().filter_map(|m| m.position.route()).collect()
 }
 
-/// The slash onto a cable not drawn yet (FD5): the ops, the slash's line and representation, and
+/// The slash onto a cable not drawn yet: the ops, the slash's line and representation, and
 /// the core label each crossed line took.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlashAssign {
@@ -134,7 +133,7 @@ pub struct SlashAssign {
     pub ops: Vec<Op>,
 }
 
-/// `cableslash` onto cable `k` that is not drawn (FD5): the crossed wires become its members in
+/// `cableslash` onto cable `k` that is not drawn: the crossed wires become its members in
 /// crossing order with its free cores' labels, plus the slash `from → to` on `page`.
 ///
 /// # Errors

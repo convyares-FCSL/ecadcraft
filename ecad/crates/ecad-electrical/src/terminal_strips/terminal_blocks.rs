@@ -5,8 +5,8 @@
 //! # Semantics
 //! - A **position** is the strip terminals that share one position label (`ConnectionPoint.label`); each
 //!   is one **level**, read from its key: `.n` (one point), `.ni`/`.no` (two-point levels: in and
-//!   out). A key that does not start with `.` is level 1 of a one-level position, exactly as before
-//!   this brief ([`ecad_model::connectivity::jumper_bars::level_of_key`]).
+//!   out). A key that does not start with `.` is level 1 of a one-level position
+//!   ([`ecad_model::connectivity::jumper_bars::level_of_key`]).
 //! - A position's **type** is read from the starter of the symbols that draw it; the first drawn
 //!   level (lowest terminal ID) decides when they differ (`position-mixed`).
 //! - The **shown label** of level n of position p is the strip property `block_label.<p>.<n>`, else
@@ -303,7 +303,7 @@ pub fn of_starter(key: StarterKey) -> Option<(&'static BlockType, Option<u32>)> 
     })
 }
 
-/// Whether `key` is one of this brief's new starters (a level, a whole terminal, disconnect, fuse).
+/// Whether `key` is a level starter (a level, a whole terminal block, disconnect, fuse).
 pub fn is_level_starter(key: crate::symbols::StarterKey) -> bool {
     of_starter(key).is_some_and(|(t, _)| !t.legacy())
 }

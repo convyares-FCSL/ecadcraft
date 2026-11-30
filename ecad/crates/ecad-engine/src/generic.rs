@@ -135,6 +135,7 @@ enum Held {
 /// Parameters that do not read, a project that cannot be taken, the command's refusal, or a file
 /// it returned that could not be written.
 pub(crate) fn run<P: Declared>(s: &mut Session, params: &Value) -> cadcraft_engine::Result<Value> {
+    crate::commands::clear_refusal(s);
     let p = parse::<P::Params>(params).map_err(|e| err(e.to_string()))?;
     P::check(&p).map_err(|e| err(e.to_string()))?;
     let read: Read = P::IO.reads.iter().filter_map(|(k, what)| Some((*k, read_file(given(params, k)?, *what)))).collect();

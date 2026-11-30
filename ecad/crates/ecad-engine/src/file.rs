@@ -95,7 +95,7 @@ pub enum ProjectFileError {
 }
 
 impl ProjectFileError {
-    /// The same failure in the words of a save of project `name`: "<name> was not saved: …". A refused path
+    /// The same failure in the words of a save of project `name`: "`<name>` was not saved: …". A refused path
     /// keeps its own words.
     #[must_use]
     pub fn not_saved(self, name: &str) -> Self {

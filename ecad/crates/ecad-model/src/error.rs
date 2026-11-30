@@ -26,7 +26,7 @@ pub enum ModelError {
     /// The log itself is inconsistent (replay of a corrupt log).
     #[error("corrupt log: {0}")]
     CorruptLog(String),
-    /// A transaction's label breaks the text rule ([`crate::document::ledger::TxLabel`]).
+    /// A transaction's label breaks the text rule ([`crate::TxLabel`]).
     #[error("the change's label: {0}")]
     Label(crate::naming::text::TextError),
 }

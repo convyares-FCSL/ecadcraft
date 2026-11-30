@@ -22,7 +22,7 @@ pub struct Touch {
     pub nets: BTreeSet<NetKey>,
     pub devices: BTreeSet<DeviceId>,
     pub styles: BTreeSet<(ecad_model::StyleCatalogue, StyleRef)>,
-    /// Locations whose temperature changed: `at[location]` (D1).
+    /// Locations whose temperature changed: `at[location]`.
     pub locations: BTreeSet<String>,
     /// Location boxes to read again.
     pub boxes: BTreeSet<ecad_model::AidId>,
@@ -424,7 +424,7 @@ impl Kept {
         self.retraced = 0;
         // The rating table is parsed again only when an op reaches it.
         let fresh = touch.table || touch.all_results;
-        // Location boxes reached are read again (D1); the rest are kept.
+        // Location boxes reached are read again; the rest are kept.
         for c in &touch.boxes {
             match box_temp(doc, *c) {
                 Some(b) => self.boxes.insert(*c, b),

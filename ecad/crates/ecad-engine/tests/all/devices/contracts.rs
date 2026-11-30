@@ -221,6 +221,25 @@ fn a_taken_tag_is_a_typed_refusal_with_its_ways_forward() {
     assert_eq!(ecad_engine::commands::take_refusal(&mut f.h.s), None, "the call took it");
 }
 
+/// A refusal never outlives the next command: a refused command followed by one that succeeds
+/// (a generic command, then a session command) leaves nothing for a caller to read.
+#[test]
+fn a_refusal_is_cleared_by_the_next_command() {
+    use ecad_engine::commands::take_refusal;
+    let mut f = k1();
+    f.h.activate(f.p1);
+    let k2: DeviceId = id(&place(&mut f.h, "coil", [60.0, 0.0]), "device");
+    let refuse = |f: &mut K1| f.h.run("setprop", json!({"device": k2.hex(), "key": "tag", "value": "-K01"})).unwrap_err();
+    refuse(&mut f);
+    assert!(matches!(take_refusal(&mut f.h.s), Some(ecad_electrical::CmdError::TagTaken(_))), "kept as its type");
+    refuse(&mut f);
+    f.h.run("setprop", json!({"device": k2.hex(), "key": "description", "value": "Pump"})).unwrap();
+    assert_eq!(take_refusal(&mut f.h.s), None, "a generic command that succeeds clears it");
+    refuse(&mut f);
+    f.h.run("openpage", json!({"page": f.p1.hex()})).unwrap();
+    assert_eq!(take_refusal(&mut f.h.s), None, "a session command that succeeds clears it");
+}
+
 // ---------------------------------------------------------------- D (duplicates: never a dead end)
 
 #[test]

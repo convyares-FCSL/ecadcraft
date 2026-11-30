@@ -1,4 +1,4 @@
-//! Read-only debugger snapshots (persistence stage 2b).
+//! Read-only debugger snapshots.
 //!
 //! The developer debugger follows one trail: **selected drawing objects → ECAD IDs → model objects
 //! → the transactions that touched them, with before/after values → whether each transaction is

@@ -9,12 +9,15 @@ read-only by default; with `--write`, an agent's edits go through `execute`, so 
 checked transactions a person gets, recorded as `Author::Agent(<client name>)`.
 
 ## Contents
-- `policy`: the write gate (what is read-only, what is never offered, one step per call).
-- `gate`, `bridge`: the gate on the person's own session, and the bridged mode that sends calls to a running ECAD window (`--connect PORT`).
-- `tools`: the ECAD tools (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`).
+- `src/lib.rs`: `EcadMcp` (the server: CADCraft's MCP server with the ECAD gate and tools on top), `Options`, and
+  the caps (`MAX_REQUEST_BYTES`, `MAX_BATCH`).
+- `bridge`: the bridged mode that sends calls to a running ECAD window (`--connect PORT`).
 - `args`, `launch`: command-line options, and starting the window (`--launch`).
 - `demo`, `src/bin/ecad-demo.rs`: a demo session.
-- `src/lib.rs`: `EcadMcp`, `Options`, and the caps (`MAX_REQUEST_BYTES`, `MAX_BATCH`, `MAX_TRANSACTIONS_PER_CALL`).
+
+The gate itself is `ecad_engine::agent`, shared with the desktop app's live bridge: `policy` (what is read-only,
+what is never offered), `gate` (one `execute` call, its transaction cap `MAX_TRANSACTIONS_PER_CALL` and the agent
+as author), `tools` (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`) and `agent_name`.
 
 ## Must not depend on
 Programs rule: no `cadcraft-engine` directly (it uses `ecad-engine` and `cadcraft-mcp`), and no
@@ -22,7 +25,7 @@ Dev crate. Left out on purpose: several agents writing at once, proposals held o
 library tools, and anything beyond loopback on this machine.
 
 ## Key types
-`EcadMcp`, `Options`, `policy::check`, `agent_name`.
+`EcadMcp`, `Options`; from `ecad_engine::agent`: `policy::check`, `agent_name`.
 
 ## How to test
 ```bash

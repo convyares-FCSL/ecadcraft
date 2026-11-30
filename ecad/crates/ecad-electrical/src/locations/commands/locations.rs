@@ -2,8 +2,9 @@
 //! (and `setprop` of an aspect property) write, the proposals a box's new value makes for the
 //! devices inside, and what `conflicts` moves. A typed code is stored as its entry's key in the
 //! project's list ([`crate::locations::designations`]); an unknown code adds its entry in the same
-//! transaction. The engine crate's shims commit the ops, keep the waiting conflicts and answer in
-//! JSON.
+//! transaction. They are generic commands ([`crate::commands::run::Generic`]): the engine's runner
+//! commits the ops, keeps the conflicts a box's new value leaves
+//! ([`crate::commands::run::State::Conflicts`]) until `conflicts` moves them, and answers in JSON.
 
 use std::collections::BTreeSet;
 

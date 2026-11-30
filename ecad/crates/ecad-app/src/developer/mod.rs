@@ -28,7 +28,6 @@ pub const FIELD: &str = "ECAD command";
 pub const DEBUGGER: &str = "Debugger";
 pub const INSPECT: &str = "Inspect Project";
 pub(crate) const SNAPSHOT: &str = "Export Inspector Snapshot";
-/// Element names of the Agent access row.
 /// The last reply, as text to read and copy.
 pub const REPLY: &str = "ecad.dev.reply";
 /// The project snapshot, as text to read and copy.

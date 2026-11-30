@@ -12,7 +12,7 @@
 //!   its point, its derived text (`/<page>.<column>` of the other end, `/?` for an orphan), its
 //!   colour state and where the text sits. The projection draws its minimal marker from it, the
 //!   overlay rings it, the hover and `cablereferences` read the same derivation; the styled
-//!   marker calls it too, so both briefs always show the same text.
+//!   marker calls it too, so both always show the same text.
 //! - [`plan_continue`] decides what `cablecontinue` draws: its JSON form and its
 //!   interactive preview both use it, so what is previewed is what is committed.
 //!
@@ -194,7 +194,7 @@ pub(crate) fn marker_text_dir(doc: &Document, reference: RepresentationId) -> Op
 
 // The marker of a reference end (flag and text) is drawn by `draw.rs` only, with the
 // text from [`marker_text`]; its text is mapped `Mapped::RefText`, so hover, Go to Reference and
-// erasing it act on the reference. The ends of member routes that leave for another page (design
+// erasing it act on the reference. The ends of member routes that leave for another page
 // show no loose-end square: `draw.rs` folds that rule into its `quiet` ends.
 
 /// The reference end on `page` under `p`: the nearest reference point within `radius`, else a
@@ -292,7 +292,7 @@ pub(crate) fn too_many_members() -> String {
 /// `toward` too close to `at`.
 pub(crate) const TOWARD_EQUAL: &str = "`toward` must differ from `at`";
 
-/// The checks `cablereference` makes before placing a reference for `cable` on `page` (R1 to R3).
+/// The checks `cablereference` makes before placing a reference for `cable` on `page`.
 ///
 /// # Errors
 /// `no such cable`, or the refusal's words.

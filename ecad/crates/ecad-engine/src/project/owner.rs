@@ -256,7 +256,7 @@ impl DocumentOwner for Project {
         self.following_routes(page, &|t| moved.get(&t).copied())
     }
 
-    /// Terminal rings and wire-end marks over an open page.
+    /// Connection point rings and wire-end marks over an open page.
     /// Only while the Model tab is shown: the marks are at model positions, and a paper-space
     /// layout (also while working in one of its viewports) shows the page at another place and
     /// scale, or not at all.

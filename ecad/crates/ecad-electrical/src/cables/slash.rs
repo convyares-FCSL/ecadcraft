@@ -15,7 +15,7 @@
 //! - C5: the slash runs along a route segment (collinear overlap): **touched**, not counted.
 //! - C6: a conductor crossed more than once counts once, at its first crossing.
 //! - C7: a Line or Polyline item that is not a conductor route and meets the slash is
-//!   **ignored** and reported. Arcs, circles, text, points and symbols are not tested (C8).
+//!   **ignored** and reported. Arcs, circles, text, points and symbols are not tested.
 //!
 //! A conductor with any C1 to C3 crossing counts, whatever else it touches. Counted conductors
 //! are ordered by the distance from the slash's first point to their first crossing; equal
@@ -55,9 +55,9 @@ impl Crossing {
 /// What a slash crosses on one page.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Crossings {
-    /// Counted conductors (C1 to C3), in crossing order.
+    /// Counted conductors, in crossing order.
     pub members: Vec<Crossing>,
-    /// Lines and polylines that are not conductor routes (C7), in crossing order, with where.
+    /// Lines and polylines that are not conductor routes, in crossing order, with where.
     pub ignored: Vec<(ItemId, Pt)>,
     /// Conductors met only at a route end or along a segment (C4, C5), in ID order.
     pub touched: Vec<WireId>,
@@ -165,7 +165,7 @@ fn routes(doc: &Document, page: PageId) -> BTreeMap<ItemId, (RouteId, CorePositi
 /// How one slash meets one conductor's routes.
 #[derive(Default)]
 struct Meets {
-    /// The first counted crossing (C1 to C3).
+    /// The first counted crossing.
     first: Option<(f64, Pt)>,
     /// Met only at an end or along a segment (C4, C5).
     touched: bool,

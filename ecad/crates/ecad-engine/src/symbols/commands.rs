@@ -32,7 +32,7 @@ use ecad_electrical::symbols;
 /// The commands of this module with a typed input.
 pub(crate) const TYPED: &[Typed] = &[Typed::of::<Makesymbol>()];
 
-/// The commands this module adds (registered in `lanes.rs`).
+/// The commands this module adds (registered in [`crate::commands::specs`]).
 pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![CommandSpec::new(Makesymbol::ID, "Make Symbol", crate::commands::input::typed::<Makesymbol>).noundo()]
 }

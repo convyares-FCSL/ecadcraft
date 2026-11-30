@@ -17,8 +17,8 @@ const CROSSING_PX: f32 = 5.0;
 /// every cable reference point, magenta when linked and red for an orphan, with no end mark on a
 /// wire end that leaves toward a reference. Display only.
 pub fn overlay_marks(p: &Project, uid: u64) -> Vec<Mark> {
-    // Colours and sizes from `ecad-tokens` by meaning, on the sheet the project is shown on. An orphan
-    // reference (error) and an end that looks connected (warning) are painted by the app in
+    // Colours and sizes from the canvas palette (`ecad_model::palette`) by meaning, on the sheet the
+    // project is shown on. An orphan reference (error) and an end that looks connected (warning) are painted by the app in
     // shapes these marks lack (`draw::painted_marks`); none of them is an entity, so none prints.
     use ecad_model::palette::marker::{CONNECTION_POINT_PX, LOOSE_END_PX, WIRE_END_ATTACHED_PX};
     let Some(page) = p.page_of(uid) else { return Vec::new() };

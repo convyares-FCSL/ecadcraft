@@ -16,10 +16,10 @@ use crate::objects::title_block::TitleBlockLayout;
 use crate::registry::Scope;
 use crate::{DeviceId, Document, PageId, RepresentationId, StyleRef, WireId, Word};
 
-/// The registry key of the project font.
 /// The registry key of the wire label cap height (stored in the project settings).
 pub const WIRE_LABEL_HEIGHT_KEY: &str = "text.wire_label.height";
 
+/// The registry key of the project font.
 pub const FONT_KEY: &str = "text.font";
 
 crate::word_enum! {

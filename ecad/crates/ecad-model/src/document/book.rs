@@ -201,7 +201,7 @@ impl Outline {
 }
 
 /// The pages whose book position a commit changes, found by comparing the book before with the
-/// book after (a full build each side, O(pages + folders); no update map since 0.2.3): the
+/// book after (a full build each side, O(pages + folders); no update map): the
 /// positions of the state before are kept at the first effect that can move a page
 /// ([`moves_pages_by_one`]), so a commit that moves no page reads no book.
 #[derive(Debug, Clone, Default, PartialEq)]

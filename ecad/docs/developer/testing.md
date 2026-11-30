@@ -119,7 +119,7 @@ nothing.
 workspace on Linux and natively on Windows. For ECAD, CI runs what `cargo xtask ci` runs, split into parallel
 jobs:
 
-- `cargo xtask lint`: fmt, clippy with all features and with the default ones, `layers` and `patches`;
+- `cargo xtask lint`: fmt, clippy with all features and with the default ones, `doc`, `layers` and `patches`;
 - every test with all features, the slow set included, through cargo-nextest in three shards: `ecad-bench`'s
   tests except its slow translation test, and the rest (with that test) split in two;
 - the fast tests with default features, and the doctests (nextest does not run doctests);
@@ -136,8 +136,9 @@ test-changed` are enough; nextest is optional.
 --include-ignored`. The fault-injection tests run only with all features, never in normal builds.
 
 `cargo xtask doc` builds the API docs (`cargo doc --workspace --no-deps --document-private-items`) with every
-rustdoc warning an error, so a broken link fails it. Private items are included because most items are
-`pub(crate)`; a public doc may link to one. It is run by hand and is not part of `lint`, `ci` or CI.
+rustdoc warning an error, so a broken link or a doc naming an item that is gone fails it. Private items are
+included because most items are `pub(crate)`; a public doc may link to one. It is part of `lint`, so of `ci` and
+the QA gate's CI.
 
 ## The load benchmark
 

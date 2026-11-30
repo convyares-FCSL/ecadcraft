@@ -248,7 +248,7 @@ pub(crate) fn bad_values(doc: &Document, k: CableId) -> Vec<(CableField, String)
         .collect()
 }
 
-/// Whether cable `k` is drawn: a core on a line, or a representation (FD1). Its stored unplaced
+/// Whether cable `k` is drawn: a core on a line, or a representation. Its stored unplaced
 /// cores do not draw it.
 pub fn is_drawn(doc: &Document, k: CableId) -> bool {
     doc.cables().get(&k).is_some_and(|c| c.cores.iter().any(|m| m.position != ecad_model::CorePosition::Unplaced))

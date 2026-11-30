@@ -37,7 +37,7 @@ pub(crate) fn shown_connection_points(doc: &Document, c: DeviceId, r: &Represent
 /// tag and properties.
 ///
 /// # Errors
-/// A label or exclusive symbol `into` already has (T3).
+/// A label or exclusive symbol `into` already has.
 pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: DeviceId) -> Result<Vec<Op>, CmdError> {
     if from == into {
         return Err(CmdError::refused("A device cannot be merged with itself."));

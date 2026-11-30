@@ -1,6 +1,7 @@
 //! The rules of the rating commands: which wires or cable `rating` and
 //! `ratings` name, the values `rating` sets, a location's panel temperature, and the record
-//! `ratingtable` writes. The engine crate's shims read the files, commit the ops and answer in
+//! `ratingtable` writes. All three are generic commands ([`crate::commands::run::Generic`]): the
+//! engine's runner reads and writes the CSV files `ratingtable` names, commits the ops and answers in
 //! JSON.
 
 use ecad_model::geometry::units::{Amps, Celsius, Percent, Volts};

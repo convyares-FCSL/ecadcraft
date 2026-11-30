@@ -1,4 +1,4 @@
-//! The rules of the commands of the project's list of functions and locations (design
+//! The rules of the commands of the project's list of functions and locations.
 //! Adding, renaming and describing, merging and removing entries. Each function reads
 //! the document (and the use index, [`Uses`], caught up by the caller) and returns the ops to
 //! commit and what to report. The commands are generic ([`crate::commands::run`]).

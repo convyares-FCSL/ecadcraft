@@ -111,7 +111,7 @@ fn every_token_row_equals_its_constant() {
             problems.push(format!("{name}: a constant with no row"));
         }
     }
-    assert!(problems.is_empty(), "tokens.md and ecad-tokens differ:\n  {}", problems.join("\n  "));
+    assert!(problems.is_empty(), "tokens.md and ecad_widgets::tokens differ:\n  {}", problems.join("\n  "));
 }
 
 /// The legacy `ecad.*` rows are outside the checked part, and stay in the file (design §12 O6).

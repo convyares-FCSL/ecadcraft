@@ -15,7 +15,7 @@ ecad-store = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-# Chunks and history ranges are read in parallel (design 061, lane R11).
+# Chunks and history ranges are read in parallel.
 rayon = { workspace = true }
 # SHA-256 for the history hash chain and content hashes (RustCrypto, MIT OR Apache-2.0).
 sha2 = { version = "0.10", default-features = false }
@@ -29,7 +29,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 [dev-dependencies]
 # The crash tests simulate power loss with the store's simulator.
 ecad-store = { workspace = true, features = ["fault-injection"] }
-# Every test run checks invariants in full as well (verify mode, brief 013).
+# Every test run checks invariants in full as well (verify mode).
 ecad-model = { workspace = true, features = ["verify-invariants"] }
 redb = { workspace = true }
 proptest = { workspace = true }

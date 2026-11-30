@@ -205,6 +205,12 @@ fn base_specs() -> Vec<CommandSpec> {
     ]
 }
 
+/// Forget the active project's last refusal: every ECAD command does this when it starts, so a
+/// refusal never outlives the next command.
+pub(crate) fn clear_refusal(s: &mut Session) {
+    let _ = take_refusal(s);
+}
+
 /// `e` as the session's error, kept on the active project as its type for [`take_refusal`].
 pub(crate) fn refusal(s: &mut Session, e: CmdError) -> EngineError {
     let m = err(e.to_string());

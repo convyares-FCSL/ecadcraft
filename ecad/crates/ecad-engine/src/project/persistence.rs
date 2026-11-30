@@ -35,7 +35,7 @@ pub enum Persistence {
     /// No persistence: Save and Save As report that saving is unavailable, change nothing and
     /// never mark the project clean.
     Unavailable,
-    /// Project files on disk (`.ecad`, persistence stage 2a): Save writes to the bound file,
+    /// Project files on disk (`.ecad`): Save writes to the bound file,
     /// Save As (and the first save) writes a new one; see [`crate::file`].
     File,
 }
@@ -145,7 +145,7 @@ impl Project {
     /// need before they write: "Save and switch").
     ///
     /// # Errors
-    /// As [`Project::save_to_file`], with the project's name: "<name> was not saved: …".
+    /// As [`Project::save_to_file`], with the project's name: "`<name>` was not saved: …".
     pub(crate) fn save_pending(&mut self, pg: &mut Pages<'_>) -> Result<(), ProjectFileError> {
         if !self.unsaved() {
             return Ok(());

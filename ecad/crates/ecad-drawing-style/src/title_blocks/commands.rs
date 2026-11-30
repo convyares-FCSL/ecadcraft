@@ -2,7 +2,8 @@
 //! write or a new frame makes, and the checks a body passes. A title block is a `frame` style
 //! record with its block as the record's body. The block's layout and drawing are
 //! [`crate::title_blocks`]'s. The JSON answers (`titleblocks_json`, `block_json`) take the frame
-//! text styles, so the engine crate's shims pass this machine's fonts, commit the ops and answer.
+//! text styles; `titleblocks` and `titleblock` are generic commands, whose runner gives them with
+//! this machine's fonts (`Cx::look`), commits the ops and answers.
 
 use std::collections::{BTreeMap, BTreeSet};
 
