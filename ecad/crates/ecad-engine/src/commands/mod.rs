@@ -205,6 +205,27 @@ fn base_specs() -> Vec<CommandSpec> {
     ]
 }
 
+/// `e` as the session's error, kept on the active project as its type for [`take_refusal`].
+pub(crate) fn refusal(s: &mut Session, e: CmdError) -> EngineError {
+    let m = err(e.to_string());
+    if let Ok(owner) = owner_of_active(s)
+        && let Ok(mut guard) = try_lock(&owner)
+        && let Some(p) = guard.as_any_mut().downcast_mut::<Project>()
+    {
+        p.last_refusal = Some(e);
+    }
+    m
+}
+
+/// The last refusal a command said as text on the active project, as its type, taken (so a second
+/// call answers `None`). A caller clears it before running a command and reads it when the command
+/// failed, to act on the kind instead of the words.
+pub fn take_refusal(s: &mut Session) -> Option<CmdError> {
+    let owner = owner_of_active(s).ok()?;
+    let mut guard = try_lock(&owner).ok()?;
+    guard.as_any_mut().downcast_mut::<Project>()?.last_refusal.take()
+}
+
 pub(crate) fn err(m: impl std::fmt::Display) -> EngineError {
     EngineError::Other(m.to_string())
 }
@@ -216,7 +237,7 @@ pub(crate) fn err(m: impl std::fmt::Display) -> EngineError {
 pub(crate) fn on_project<R>(
     s: &mut Session, f: impl FnOnce(&mut Project, &mut Pages<'_>, PageId) -> Result<R, CmdError>,
 ) -> cadcraft_engine::Result<R> {
-    in_project(s, f).map_err(|e| err(e.to_string()))
+    in_project(s, f).map_err(|e| refusal(s, e))
 }
 
 /// [`on_project`] for a typed session command ([`input::Command`]): the refusal stays a
@@ -250,7 +271,8 @@ pub(crate) fn in_project<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut P
 /// # Ok(()) }
 /// ```
 pub fn call<C: Request>(s: &mut Session, params: C::Params) -> Result<C::Reply, CmdError> {
-    let reply = s.execute(C::ID, &params_json::<C>(&params)?).map_err(|e| CmdError::refused(e.to_string()))?;
+    let _ = take_refusal(s);
+    let reply = s.execute(C::ID, &params_json::<C>(&params)?).map_err(|e| take_refusal(s).unwrap_or_else(|| CmdError::refused(e.to_string())))?;
     reply_of::<C>(reply)
 }
 
@@ -283,7 +305,7 @@ pub fn reply_of<C: Request>(reply: Value) -> Result<C::Reply, CmdError> {
 
 /// Like [`on_project`] for commands that also work on an unavailable page (open, inspect).
 pub(crate) fn on_any_page<R>(s: &mut Session, f: impl FnOnce(&mut Project, &mut Pages<'_>) -> Result<R, CmdError>) -> cadcraft_engine::Result<R> {
-    in_any_page(s, f).map_err(|e| err(e.to_string()))
+    in_any_page(s, f).map_err(|e| refusal(s, e))
 }
 
 /// [`on_any_page`] for a typed session command ([`input::Command`]): the refusal stays a [`CmdError`].

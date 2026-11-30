@@ -207,31 +207,64 @@ pub struct Rules<'a> {
     pub grid: bool,
 }
 
-/// The rules of a symbol's content, in the builder's order; every rule the content breaks, in words.
-/// Empty when it may be saved.
-pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<String> {
+/// What a broken symbol rule is about: the part of the symbol that fixes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProblemItem {
+    /// The symbol's name.
+    Name,
+    /// The symbol's own key.
+    Key,
+    /// The tag prefix.
+    Prefix,
+    /// It has no connection point.
+    Point,
+    /// It has no tag slot.
+    Slot,
+    /// Anything else (a point's or slot's own problem, a default, a shape).
+    Other,
+}
+
+/// A rule a symbol's content breaks: what it is about, and its words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    pub item: ProblemItem,
+    pub text: String,
+}
+
+impl std::fmt::Display for Problem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+/// The rules of a symbol's content, in the builder's order; every rule the content breaks, with
+/// what it is about. Empty when it may be saved.
+pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
     let mut out = Vec::new();
+    let mut push = |item: ProblemItem, text: String| out.push(Problem { item, text });
     if c.name.is_empty() || c.name.chars().any(char::is_control) {
-        out.push("A symbol needs a name.".to_string());
+        push(ProblemItem::Name, "A symbol needs a name.".to_string());
     } else if c.name.chars().count() > MAX_NAME {
-        out.push(format!("The name is too long ({MAX_NAME} characters at most)."));
+        push(ProblemItem::Name, format!("The name is too long ({MAX_NAME} characters at most)."));
     }
     match c.key() {
-        None => out.push("A symbol needs a key.".to_string()),
+        None => push(ProblemItem::Key, "A symbol needs a key.".to_string()),
         Some(k) if !symbols::project::valid_key(k) => {
-            out.push(format!("The key {k} is not a key: up to {} letters, digits, - and _.", symbols::project::MAX_KEY));
+            push(ProblemItem::Key, format!("The key {k} is not a key: up to {} letters, digits, - and _.", symbols::project::MAX_KEY));
         }
-        Some(k) if symbols::catalogue::by_key(k).is_some() => out.push(format!("The key {k} is a built-in symbol's; choose another.")),
+        Some(k) if symbols::catalogue::by_key(k).is_some() => push(ProblemItem::Key, format!("The key {k} is a built-in symbol's; choose another.")),
         Some(k) => {
             if let Some(v) = symbols::project::project_by_key(rules.doc, k).filter(|v| Some(v.lineage) != rules.lineage) {
-                out.push(format!("The key {k} is used by {}; choose another.", v.def.name));
+                push(ProblemItem::Key, format!("The key {k} is used by {}; choose another.", v.def.name));
             }
         }
     }
     let part = c.defaults.join == Some(ecad_model::Join::Part);
     match c.defaults.prefix.as_ref().map(|p| p.as_str()) {
-        Some(px) if crate::devices::valid_prefix(px).is_none() => out.push(format!("{px} is not a tag prefix (letters only, for example B).")),
-        None if !part => out.push("A symbol of its own device needs a tag prefix (for example B).".to_string()),
+        Some(px) if crate::devices::valid_prefix(px).is_none() => {
+            push(ProblemItem::Prefix, format!("{px} is not a tag prefix (letters only, for example B)."))
+        }
+        None if !part => push(ProblemItem::Prefix, "A symbol of its own device needs a tag prefix (for example B).".to_string()),
         _ => {}
     }
     for (f, k, v) in [
@@ -241,62 +274,62 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<String> {
         if let Some(v) = v
             && !f.accepts(v)
         {
-            out.push(format!("The {k} is too long ({} characters at most).", f.max_chars()));
+            push(ProblemItem::Other, format!("The {k} is too long ({} characters at most).", f.max_chars()));
         }
     }
     // A default rating reads as the declared group's (ambiguous text is asked).
     if let Some(r) = c.defaults.rating.as_ref().map(|t| t.as_str())
         && let Err(m) = crate::devices::ratings::rated(&c.device_type, "The symbol", Some(r))
     {
-        out.push(m.to_string());
+        push(ProblemItem::Other, m.to_string());
     }
     let aliases = &c.defaults.aliases;
     if aliases.len() > 8 || aliases.iter().map(|a| a.as_str().chars().count()).sum::<usize>() > 200 {
-        out.push("At most 8 aliases.".to_string());
+        push(ProblemItem::Other, "At most 8 aliases.".to_string());
     }
     if c.points.is_empty() {
-        out.push("A symbol needs at least one connection point.".to_string());
+        push(ProblemItem::Point, "A symbol needs at least one connection point.".to_string());
     }
     if !part && !c.slots.iter().any(|s| s.text == ecad_model::SlotText::Tag) {
-        out.push("A symbol needs a tag slot.".to_string());
+        push(ProblemItem::Slot, "A symbol needs a tag slot.".to_string());
     }
     if !c.graphics.iter().all(prim_ok) {
-        out.push(format!("A shape lies outside ±{MAX_EXTENT} mm or is not a number."));
+        push(ProblemItem::Other, format!("A shape lies outside ±{MAX_EXTENT} mm or is not a number."));
     }
     let grid = crate::defaults::symbols::point_grid(rules.doc);
     let mut keys = BTreeSet::new();
     let mut spots: Vec<(Pt, &PointKey)> = Vec::new();
     for p in &c.points {
         if !text_ok(&p.key.to_string(), MAX_POINT_TEXT) || p.label.as_deref().is_some_and(|l| !text_ok(l, MAX_POINT_TEXT)) {
-            out.push(format!("Point {} needs a short key and label ({MAX_POINT_TEXT} characters at most).", p.key));
+            push(ProblemItem::Other, format!("Point {} needs a short key and label ({MAX_POINT_TEXT} characters at most).", p.key));
             continue;
         }
         if !keys.insert(&p.key) {
-            out.push(format!("Two points have the key {}.", p.key));
+            push(ProblemItem::Other, format!("Two points have the key {}.", p.key));
         }
         if !finite_in(p.at) {
-            out.push(format!("Point {} lies outside ±{MAX_EXTENT} mm.", p.key));
+            push(ProblemItem::Other, format!("Point {} lies outside ±{MAX_EXTENT} mm.", p.key));
             continue;
         }
         if rules.grid && !on_grid(p.at, grid) {
-            out.push(format!("A point goes on the {} mm grid (point {}).", mm(grid), p.key));
+            push(ProblemItem::Other, format!("A point goes on the {} mm grid (point {}).", mm(grid), p.key));
         }
         if let Some((_, k)) = spots.iter().find(|(q, _)| q.near(p.at, TOL)) {
-            out.push(format!("Point {k} is already here (point {}).", p.key));
+            push(ProblemItem::Other, format!("Point {k} is already here (point {}).", p.key));
         }
         spots.push((p.at, &p.key));
     }
     let mut texts = BTreeSet::new();
     for s in &c.slots {
         if !texts.insert(&s.text) {
-            out.push(format!("Two slots place the {}.", s.text));
+            push(ProblemItem::Other, format!("Two slots place the {}.", s.text));
         }
         if !finite_in(s.at) || !s.rotation.is_finite() {
-            out.push(format!("The {} slot lies outside ±{MAX_EXTENT} mm.", s.text));
+            push(ProblemItem::Other, format!("The {} slot lies outside ±{MAX_EXTENT} mm.", s.text));
         }
     }
     if let Some(k) = c.bridges.iter().flatten().find(|k| !keys.contains(k)) {
-        out.push(format!("A bridge names point {k}, which the symbol does not have."));
+        push(ProblemItem::Other, format!("A bridge names point {k}, which the symbol does not have."));
     }
     out.dedup();
     out
@@ -332,7 +365,7 @@ fn prim_ok(p: &Primitive) -> bool {
 /// The first problem as the refusal.
 fn refuse_problems(c: &Content, rules: &Rules<'_>) -> Result<(), CmdError> {
     match problems(c, rules).into_iter().next() {
-        Some(p) => Err(CmdError::refused(p)),
+        Some(p) => Err(CmdError::refused(p.text)),
         None => Ok(()),
     }
 }
@@ -721,7 +754,7 @@ pub(crate) struct Impact {
     /// The copies shown, with what the update does to each.
     pub rows: Vec<Row>,
     /// Every rule the content breaks.
-    pub problems: Vec<String>,
+    pub problems: Vec<Problem>,
 }
 
 /// `symbolimpact` (read only): every placed copy of the symbol edited from

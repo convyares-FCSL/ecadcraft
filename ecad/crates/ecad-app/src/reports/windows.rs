@@ -8,7 +8,6 @@ use ecad_model::PageId;
 use eframe::egui::{self};
 
 impl App {
-    /// Open the Reports window.
     /// Open Reports and show it: in Lists, or beside the page when Draw's companion is open.
     pub fn reports_view(&mut self) {
         self.open_reports();
@@ -275,7 +274,7 @@ impl App {
     pub fn release_from_dialog(
         &mut self, params: ecad_engine::releases::commands::ReleaseParams,
     ) -> Result<ecad_engine::releases::commands::ReleaseReply, AppError> {
-        let r = self.call::<ecad_engine::releases::commands::Release>(params).map_err(|e| e.to_string());
+        let r = self.call::<ecad_engine::releases::commands::Release>(params);
         match &r {
             Ok(_) => {
                 // The command echoed what it wrote.
@@ -286,17 +285,17 @@ impl App {
             }
             Err(e) => {
                 if let Some(d) = &mut self.dialogs.release {
-                    if e.contains(" exists (") && e.contains("Give existing:") {
-                        d.exists = Some(e.clone());
+                    if matches!(e, ecad_electrical::CmdError::FolderExists(_)) {
+                        d.exists = Some(e.to_string());
                         d.error = None;
                     } else {
                         d.exists = None;
-                        d.error = Some(e.clone());
+                        d.error = Some(e.to_string());
                     }
                 }
             }
         }
-        r.map_err(AppError::refused)
+        r.map_err(AppError::from)
     }
 
     /// The Release dialog, live while open.

@@ -3,6 +3,7 @@
 //! its connection points and text slots as rows; what it still needs before it can be placed,
 //! with a button for each; Save, Save as new, Cancel.
 
+use ecad_electrical::symbols::commands::ProblemItem;
 use ecad_model::geometry::units::Degrees;
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::tokens::space;
@@ -160,7 +161,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     section(ui, "Symbol");
     field(ui, b, "Name", NAME, 0, draft::NEW_NAME, false);
     field(ui, b, "Key (what Place and agents call it)", KEY, 1, "for example float1", false);
-    if let Some(m) = info.missing.iter().find(|m| m.item == "key" && !b.draft.key.trim().is_empty()) {
+    if let Some(m) = info.missing.iter().find(|m| m.item == ProblemItem::Key && !b.draft.key.trim().is_empty()) {
         ui.label(RichText::new(&m.text).small().color(c32(s.error)));
     }
 
@@ -287,25 +288,48 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
 
     // Before it can be placed: the rules' Missing list as a checklist.
     section(ui, "Before it can be placed");
-    let has = |item: &str| info.missing.iter().any(|m| m.item == item);
+    let has = |item: ProblemItem| info.missing.iter().any(|m| m.item == item);
     let points = b.draft.shape.points.len();
     let mut go: Option<&'static str> = None;
-    if need(ui, !has("name") && !has("key"), "A name and a key", if has("name") || has("key") { "To do" } else { "Done" }, "name", Some("Name")) {
-        go = Some(if has("name") { "name" } else { "key" });
+    if need(
+        ui,
+        !has(ProblemItem::Name) && !has(ProblemItem::Key),
+        "A name and a key",
+        if has(ProblemItem::Name) || has(ProblemItem::Key) { "To do" } else { "Done" },
+        "name",
+        Some("Name"),
+    ) {
+        go = Some(if has(ProblemItem::Name) { "name" } else { "key" });
     }
     let pts = if points == 0 { "To do".to_string() } else { format!("Done, {points} so far") };
-    if need(ui, !has("point"), "At least one connection point", &pts, "point", Some("Add a point")) {
+    if need(ui, !has(ProblemItem::Point), "At least one connection point", &pts, "point", Some("Add a point")) {
         go = Some("point");
     }
-    if !b.draft.part && need(ui, !has("prefix"), "A tag prefix", if has("prefix") { "To do" } else { "Done" }, "prefix", Some("Add a prefix")) {
+    if !b.draft.part
+        && need(
+            ui,
+            !has(ProblemItem::Prefix),
+            "A tag prefix",
+            if has(ProblemItem::Prefix) { "To do" } else { "Done" },
+            "prefix",
+            Some("Add a prefix"),
+        )
+    {
         go = Some("prefix");
     }
     if !b.draft.part
-        && need(ui, !has("slot"), "A tag slot, so the tag has a place", if has("slot") { "To do" } else { "Done" }, "slot", Some("Add a tag slot"))
+        && need(
+            ui,
+            !has(ProblemItem::Slot),
+            "A tag slot, so the tag has a place",
+            if has(ProblemItem::Slot) { "To do" } else { "Done" },
+            "slot",
+            Some("Add a tag slot"),
+        )
     {
         go = Some("slot");
     }
-    for m in info.missing.iter().filter(|m| m.item == "other") {
+    for m in info.missing.iter().filter(|m| m.item == ProblemItem::Other) {
         ui.label(RichText::new(&m.text).small().color(c32(s.warning)))
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "library.details.missing.other"));
     }

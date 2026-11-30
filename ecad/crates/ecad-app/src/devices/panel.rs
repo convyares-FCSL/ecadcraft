@@ -707,19 +707,13 @@ impl DevicesPanel {
     }
 
     /// The app reports a refused property edit; a tag held by another device offers the merge.
-    pub fn refused(&mut self, c: DeviceId, key: &str, value: &str, message: String) {
-        let offer = (key == "tag" && message.contains(" is used by ")).then(|| (c, value.to_string()));
-        // The ways are read from the refusal before it is shortened.
-        self.clash = offer.as_ref().map(|_| Clash {
-            same_kind: message.contains(r#""swap""#),
-            next: message.split("(use ").nth(1).and_then(|r| r.split(')').next()).map(str::to_string),
-        });
+    pub fn refused(&mut self, c: DeviceId, key: &str, value: &str, refusal: crate::AppError) {
+        let taken = refusal.tag_taken().filter(|_| key == "tag");
+        let offer = taken.map(|_| (c, value.to_string()));
+        self.clash = taken.map(|t| Clash { same_kind: t.same_kind(), next: t.next.clone() });
         // The command's ways forward name its JSON parameter; here the buttons are the ways, so
         // only the first sentence is shown.
-        let message = match message.find(" Give conflict:").or_else(|| message.find(" It is a ")) {
-            Some(i) if offer.is_some() => message.get(..i).unwrap_or(&message).to_string(),
-            _ => message,
-        };
+        let message = taken.map_or_else(|| refusal.to_string(), ecad_electrical::TagTaken::first_sentence);
         // The refusal shows under the table's cell too, and the cell reverts.
         if let Some(col) = dl::column_of(key) {
             self.table.refuse(c, col, message.clone());

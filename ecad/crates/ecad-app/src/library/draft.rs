@@ -108,8 +108,8 @@ pub struct Draft {
 /// A row of the Missing list: which item, in the rules' words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Missing {
-    /// `name`, `key`, `prefix`, `point`, `slot` or `other`: what its button does.
-    pub item: &'static str,
+    /// What the rule is about: what its button does.
+    pub item: symbol_rules::ProblemItem,
     pub text: String,
 }
 
@@ -550,7 +550,7 @@ impl Draft {
         let grid = !self.fixed_drawing();
         symbol_rules::problems(&self.content(), &symbol_rules::Rules { doc, lineage, grid })
             .into_iter()
-            .map(|text| Missing { item: item_of(&text), text })
+            .map(|p| Missing { item: p.item, text: p.text })
             .collect()
     }
 
@@ -578,24 +578,6 @@ pub enum Picked {
     Point(usize),
     Slot(usize),
     Offer(usize),
-}
-
-/// The Missing item a rule's words are about.
-fn item_of(text: &str) -> &'static str {
-    let t = text.to_ascii_lowercase();
-    if t.contains("needs a name") || t.contains("the name") {
-        "name"
-    } else if t.contains("tag prefix") {
-        "prefix"
-    } else if t.contains("key") {
-        "key"
-    } else if t.contains("connection point") {
-        "point"
-    } else if t.contains("tag slot") {
-        "slot"
-    } else {
-        "other"
-    }
 }
 
 /// `5` for 5.0, `2.5` for 2.5.

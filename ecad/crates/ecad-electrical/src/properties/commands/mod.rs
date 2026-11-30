@@ -541,18 +541,16 @@ fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
-/// The refusal of a taken tag with all three ways.
-fn taken_words(doc: &Document, tag_high: &TagHigh, o: ObjectRef, given: &tag::Given, holder: Holder) -> String {
-    let t = given.shown();
+/// The refusal of a taken tag, with its ways forward.
+fn taken(doc: &Document, tag_high: &TagHigh, o: ObjectRef, given: &tag::Given, holder: Holder) -> crate::TagTaken {
     let next = tag::prefix_of(&given.text).and_then(|px| tag_high.peek(doc, &px).ok());
-    let next = next.map_or_else(|| "another tag".to_string(), |n| n.to_string());
-    let same_kind = matches!((o, holder), (ObjectRef::Device(_), Holder::Device(_)) | (ObjectRef::Cable(_), Holder::Cable(_)));
-    let ways = if same_kind {
-        format!("Give conflict: \"swap\" (exchange the two tags), \"merge\" (make this the same {}) or \"next\" (use {next}).", noun(o))
-    } else {
-        format!("It is a {}, so only conflict: \"next\" (use {next}) works.", noun(holder.object()))
-    };
-    format!("{t} is used by {}. {ways}", crate::devices::tags::holder_words_of(doc, holder))
+    crate::TagTaken {
+        tag: given.shown().to_string(),
+        holder: crate::devices::tags::holder_words_of(doc, holder),
+        noun: noun(o),
+        holder_noun: noun(holder.object()),
+        next: next.map(|n| n.to_string()),
+    }
 }
 
 /// A tag's change ([`plan_tag`]). Tags in the echoes are as drawn (`-K?3`); states are
@@ -624,7 +622,7 @@ pub(crate) fn plan_tag(
     };
     let same_kind = matches!((o, holder), (ObjectRef::Device(_), Holder::Device(_)) | (ObjectRef::Cable(_), Holder::Cable(_)));
     match conflict {
-        None => Err(CmdError::refused(taken_words(doc, tag_high, o, &given, holder))),
+        None => Err(CmdError::TagTaken(Box::new(taken(doc, tag_high, o, &given, holder)))),
         Some(Conflict::Swap) => {
             if !same_kind {
                 return Err(CmdError::refused(format!("{t} is a {}; swap needs two of a kind. Give conflict: \"next\".", noun(holder.object()))));
@@ -1110,8 +1108,7 @@ fn set_device(cx: &mut Cx<'_>, c: DeviceId, key: &str, typed: Option<&str>, merg
     })
 }
 
-/// The tag of a device or cable.
-/// A value of the `tag` key (S6, #3): typed text ([`tag::enter`]), or the stored form
+/// A value of the `tag` key of a device or cable: typed text ([`tag::enter`]), or the stored form
 /// `{"state": "automatic"|"fixed"|"provisional", "tag": "-K1"}` ([`TagSlot`]), which names its own state.
 ///
 /// # Errors

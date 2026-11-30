@@ -108,12 +108,7 @@ pub(crate) mod numbering_seam {
             return None;
         }
         let items = ecad_electrical::numbering::commands::provisional_items(p.ledger.document());
-        (!items.is_empty()).then(|| {
-            format!(
-                "{}. Give provisional: \"finalise\" (number them first, in one transaction before the issue) or \"issue\" (issue as they are).",
-                items.words()
-            )
-        })
+        (!items.is_empty()).then(|| ecad_electrical::CmdError::Provisional(items.words()).to_string())
     }
 
     /// The provisional step, planned without writing (release records it with the issue).
@@ -539,6 +534,15 @@ struct Landing {
     compare: Option<Compare>,
 }
 
+/// Why nothing was written, in `words`; a folder that is there stays its own refusal
+/// ([`ecad_electrical::CmdError::FolderExists`]), so the caller can ask which way to go.
+fn not_landed(e: ProjectError, words: impl FnOnce(String) -> String) -> ProjectError {
+    match e {
+        e @ ProjectError::Cmd(ecad_electrical::CmdError::FolderExists(_)) => e,
+        e => ProjectError::refused(words(e.to_string())),
+    }
+}
+
 /// Decide what an existing `folder` means.
 ///
 /// # Errors
@@ -550,12 +554,11 @@ fn landing(folder: &Path, staged: &Staged, existing: Option<Existing>) -> Result
     let old = read_old(folder);
     let cmp = Compare::of(&old, &staged.files);
     match existing {
-        None => Err(ProjectError::refused(format!(
-            "{} exists ({}). Give existing: \"add-missing\", \"replace\" (the old folder is moved to {}) or \"keep-both\".",
-            shown(folder),
-            cmp.words(&old),
-            shown(&folder.parent().map_or_else(|| PathBuf::from(REPLACED_DIR), |p| p.join(REPLACED_DIR)))
-        ))),
+        None => Err(ProjectError::Cmd(ecad_electrical::CmdError::FolderExists(Box::new(ecad_electrical::FolderExists {
+            folder: shown(folder),
+            compare: cmp.words(&old),
+            replaced_to: shown(&folder.parent().map_or_else(|| PathBuf::from(REPLACED_DIR), |p| p.join(REPLACED_DIR))),
+        })))),
         Some(Existing::AddMissing) if !old.manifest || !cmp.different.is_empty() => Err(ProjectError::refused(format!(
             "{} cannot only be completed ({}). Give existing: \"replace\" or \"keep-both\".",
             shown(folder),
@@ -1137,7 +1140,7 @@ pub(crate) fn release_pending(
             Ok(x) => (x, b.stem.clone(), b.options),
             Err(e) => {
                 clear_staging(&staging);
-                return Err(ProjectError::refused(stopped(&e.to_string())));
+                return Err(not_landed(e, |w| stopped(&w)));
             }
         }
     };
@@ -1265,10 +1268,9 @@ pub(crate) fn release_issued(
         Ok(x) => x,
         Err(e) => {
             clear_staging(&staging);
-            return Err(ProjectError::refused(format!(
-                "Rev {rev}'s folder was not written: {}. Nothing was written. Choose another folder, or try again.",
-                e.to_string().trim_end_matches('.')
-            )));
+            return Err(not_landed(e, |w| {
+                format!("Rev {rev}'s folder was not written: {}. Nothing was written. Choose another folder, or try again.", w.trim_end_matches('.'))
+            }));
         }
     };
     let branch = crate::history::find_branch(p, &named.branch.hex()).map(|b| b.1.name).unwrap_or_else(|_| "main".into());

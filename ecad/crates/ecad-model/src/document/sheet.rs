@@ -103,9 +103,9 @@ impl Default for SheetSpec {
     }
 }
 
-/// The refusal for a spec that cannot be read.
+/// The refusal for a spec that cannot be read, in words.
 pub fn unknown_sheet(text: &str) -> String {
-    format!("Sheet \"{text}\" is not known. Use A3, A2, A1, A0 or WxH, then columns x rows.")
+    crate::ParseError::UnknownSheet(text.to_string()).to_string()
 }
 
 impl SheetSpec {
@@ -147,9 +147,10 @@ impl SheetSpec {
     /// separated by spaces; `×` may stand for `x`; case does not matter.
     ///
     /// # Errors
-    /// [`unknown_sheet`] for text that does not read so, or a size or grid out of range.
+    /// [`ParseError::UnknownSheet`](crate::ParseError::UnknownSheet) for text that does not read so;
+    /// [`ParseError::Invalid`](crate::ParseError::Invalid) for a size or grid out of range.
     pub fn parse(text: &str) -> Result<SheetSpec, crate::ParseError> {
-        let bad = || crate::ParseError::invalid(crate::Parsed::Sheet, unknown_sheet(text.trim()));
+        let bad = || crate::ParseError::UnknownSheet(text.trim().to_string());
         let lower = text.trim().to_ascii_lowercase().replace('×', "x");
         let mut words = lower.split_whitespace();
         let first = words.next().ok_or_else(bad)?;

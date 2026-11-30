@@ -45,8 +45,8 @@ pub const FIELDS: [(&str, &str); 6] = [
 /// The sizes the Size combo offers.
 pub const SIZES: [&str; 5] = ["A3", "A2", "A1", "A0", "Custom…"];
 
-/// Which project popout a [`ProjectProps`] is (project-level
-/// things are popouts of the Project panel, not part of Properties).
+/// Which project settings a [`ProjectProps`] holds: shown in Settings (Project, or Pages and
+/// sheets at the project's own rows), not in Properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Popout {
     /// Title, drawing number, customer, status, `=`/`+` defaults, free properties.
@@ -66,13 +66,13 @@ pub enum Part {
     Text,
 }
 
-/// Element names of the two popouts (now the id salts of their Settings sections).
+/// The id salts of the two Settings sections a [`ProjectProps`] fills.
 pub(crate) const PROJECT_INFO_ID: &str = "ecad.projectinfo";
 pub(crate) const PROJECT_SETTINGS_ID: &str = "ecad.projectsettings";
 
-/// The Project info or Project settings popout: a copy of
-/// the project's properties and settings taken when it opens; OK writes the changed fields as one
-/// `projectprops` (one transaction), Cancel or Esc writes nothing.
+/// The project's info or settings as Settings shows them: a copy of the project's properties and
+/// settings taken when it opens; Save writes the changed fields as one `projectprops` (one
+/// transaction), Cancel writes nothing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectProps {
     pub popout: Popout,
@@ -224,10 +224,14 @@ impl ProjectProps {
     pub fn sheet(&self) -> Result<SheetSpec, AppError> {
         let words = |b: bool| if b { "letters" } else { "numbers" };
         let size = if self.size.starts_with("Custom") { format!("{}x{}", self.width.trim(), self.height.trim()) } else { self.size.clone() };
-        (SheetSpec::parse(&format!("{size} {}x{} {} {}", self.columns.trim(), self.rows.trim(), words(self.column_letters), words(self.row_letters)))
-            .map_err(|e| e.to_string())
-            .map_err(|e| if e.starts_with("Sheet") { "Width 420 to 2400 mm, height 250 to 2400 mm, 1 to 26 columns and rows.".into() } else { e }))
-        .map_err(AppError::refused)
+        SheetSpec::parse(&format!("{size} {}x{} {} {}", self.columns.trim(), self.rows.trim(), words(self.column_letters), words(self.row_letters)))
+            .map_err(|e| match e {
+                // The fields are a size and grid; text that does not read is a value out of range.
+                ecad_model::ParseError::UnknownSheet(_) => {
+                    AppError::refused("Width 420 to 2400 mm, height 250 to 2400 mm, 1 to 26 columns and rows.")
+                }
+                e => e.into(),
+            })
     }
 
     /// The command lines writing what changed in this popout, one per line (`projectprops`, then
@@ -917,7 +921,7 @@ pub struct PropsShared {
     /// Buttons pressed.
     pub buttons: Vec<ecad_electrical::properties::Button>,
     /// A refusal per row key, shown under the field.
-    pub errors: BTreeMap<String, String>,
+    pub errors: BTreeMap<String, crate::AppError>,
     /// How many frames drew the section (tests).
     pub frames: u64,
 }
@@ -1012,16 +1016,16 @@ fn prop_row(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, ki
         }
     });
     if let Some(e) = error {
-        prim::note(ui, &e, Tone::Error);
+        prim::note(ui, &e.to_string(), Tone::Error);
         // A taken tag offers Swap first, then the same device, then the
         // next free tag. Nothing is written until a button is clicked.
         if row.key == "tag"
             && let Some(tg) = target
-            && let Some((typed, _)) = e.split_once(" is used by ")
+            && let Some(t) = e.tag_taken()
         {
-            let typed = typed.trim().to_string();
-            let next = e.split("\"next\" (use ").nth(1).and_then(|r| r.split(')').next()).map(str::to_string);
-            let same_kind = e.contains("\"swap\"");
+            let typed = t.tag.clone();
+            let next = t.next.clone();
+            let same_kind = t.same_kind();
             let noun = if matches!(tg, ecad_electrical::properties::Target::Cable(_)) { "cable" } else { "device" };
             ui.horizontal(|ui| {
                 if same_kind {

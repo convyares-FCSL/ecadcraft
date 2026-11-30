@@ -83,7 +83,7 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     let before = head(&mut h);
     type_into(&mut h, "ecad.props.page.number", "2");
     assert_eq!(head(&mut h), before);
-    let err = h.state().props.lock().unwrap().errors.get("number").cloned();
+    let err = h.state().props.lock().unwrap().errors.get("number").map(ToString::to_string);
     assert_eq!(err.as_deref(), Some("Page 2 already exists (\"Field\")."));
     take(&h, &deltas, "019-props-page.png");
     // The section is rebuilt only when what it shows changed: a wire elsewhere leaves it.

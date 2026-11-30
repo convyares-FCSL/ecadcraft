@@ -31,7 +31,7 @@ pub(crate) trait Command: Request {
 /// Parameters that do not read ([`parse`]), or the command's own refusal, in words.
 pub(crate) fn typed<C: Command>(s: &mut Session, params: &Value) -> cadcraft_engine::Result<Value> {
     let p = parse::<C::Params>(params).map_err(|e| err(e.to_string()))?;
-    let reply = C::run(p, s).map_err(|e| err(e.to_string()))?;
+    let reply = C::run(p, s).map_err(|e| super::refusal(s, e))?;
     serde_json::to_value(reply).map_err(|e| err(format!("{}: the reply could not be written: {e}", C::ID)))
 }
 

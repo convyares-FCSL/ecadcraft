@@ -81,7 +81,7 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
     if let Some(e) = error {
         ui.horizontal_wrapped(|ui| {
             ui.add_space(w::LABEL_W);
-            ui.label(w::rich(ui, &e, ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
+            ui.label(w::rich(ui, e.to_string(), ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
         });
         tag_clash(ui, sh, target, row, &e);
     }
@@ -89,14 +89,14 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
 
 /// A taken tag offers Swap first, then the same device, then the next
 /// free tag. Nothing is written until a button is clicked.
-fn tag_clash(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, row: &Row, e: &str) {
+fn tag_clash(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, row: &Row, e: &crate::AppError) {
     if row.key != "tag" {
         return;
     }
-    let (Some(tg), Some((typed, _))) = (target, e.split_once(" is used by ")) else { return };
-    let typed = typed.trim().to_string();
-    let next = e.split("\"next\" (use ").nth(1).and_then(|r| r.split(')').next()).map(str::to_string);
-    let same_kind = e.contains("\"swap\"");
+    let (Some(tg), Some(t)) = (target, e.tag_taken()) else { return };
+    let typed = t.tag.clone();
+    let next = t.next.clone();
+    let same_kind = t.same_kind();
     let noun = if matches!(tg, Target::Cable(_)) { "cable" } else { "device" };
     ui.horizontal_wrapped(|ui| {
         ui.add_space(w::LABEL_W);

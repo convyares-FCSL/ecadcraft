@@ -51,6 +51,22 @@ impl App {
         r
     }
 
+    /// [`App::run_line`] with its refusal as its type: the command's own (a taken tag, a release
+    /// folder that is there, provisional items) when it said one, else the session's words.
+    pub(crate) fn run_line_refusal(&mut self, text: &str) -> Option<AppError> {
+        let _ = ecad_engine::commands::take_refusal(&mut self.cad.session);
+        let words = self.run_line(text)?;
+        Some(ecad_engine::commands::take_refusal(&mut self.cad.session).map_or_else(|| AppError::refused(words), AppError::from))
+    }
+
+    /// [`App::run_typed`] with its refusal as its type ([`App::run_line_refusal`]).
+    pub(crate) fn run_typed_refusal<C: ecad_electrical::commands::request::Request>(&mut self, params: &C::Params) -> Option<AppError> {
+        match ecad_engine::commands::line::<C>(params) {
+            Ok(line) => self.run_line_refusal(&line),
+            Err(e) => Some(e.into()),
+        }
+    }
+
     /// Run command `C` with `params` as one command line (`name {json}`), as [`App::run_line`] does
     /// (echoed, the app refreshed after): its refusal, or none.
     pub(crate) fn run_typed<C: ecad_electrical::commands::request::Request>(&mut self, params: &C::Params) -> Option<String> {
@@ -640,7 +656,7 @@ impl App {
                     conflict,
                     ..ecad_electrical::properties::commands::SetpropParams::device(component, key, Some(value.clone()))
                 };
-                if let Some(e) = self.run_typed::<ecad_electrical::properties::commands::Setprop>(&p) {
+                if let Some(e) = self.run_typed_refusal::<ecad_electrical::properties::commands::Setprop>(&p) {
                     self.panel.devices.refused(component, key, &value, e);
                 } else {
                     self.panel.devices.error = None;
@@ -972,7 +988,11 @@ impl App {
     /// The command's refusal, in the session's words, or a reply that does not read as `C::Reply`.
     pub(crate) fn call<C: ecad_electrical::commands::request::Request>(&mut self, params: C::Params) -> Result<C::Reply, ecad_electrical::CmdError> {
         let params = ecad_engine::commands::params_json::<C>(&params)?;
-        let r = self.cad.run(C::ID, params).map_err(ecad_electrical::CmdError::refused);
+        let _ = ecad_engine::commands::take_refusal(&mut self.cad.session);
+        let r = self
+            .cad
+            .run(C::ID, params)
+            .map_err(|e| ecad_engine::commands::take_refusal(&mut self.cad.session).unwrap_or_else(|| ecad_electrical::CmdError::refused(e)));
         self.after_logic();
         ecad_engine::commands::reply_of::<C>(r?)
     }
