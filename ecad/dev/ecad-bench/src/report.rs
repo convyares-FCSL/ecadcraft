@@ -237,26 +237,26 @@ pub fn table(rows: &[Row], runs: usize, print: Option<&crate::release::MeasuredP
         ));
     }
     out.push_str(&format!(
-        "Median of {runs} runs each; generation not timed. xref is brief 010's cable reference derivation \
+        "Median of {runs} runs each; generation not timed. xref is the cable reference derivation \
          on the opened document. draw move, move+wires and draw wire (the draw edit columns): one edit on \
-         page 1 made through the engine in a headless CADCraft session. switch (brief 016): `openpage` \
+         page 1 made through the engine in a headless CADCraft session. switch: `openpage` \
          making another page the one active page, and back to page 1; preview: project, build and \
          rasterise a page at 480 x 320; panel: rebuild the Project panel's rows after one renamepage; \
          each a median over up to 10 pages spread over the project. Targets (design 016): switch <= 5 ms \
-         and preview <= 15 ms on large. devices: rebuild the Devices tab's list; goto: show a device symbol's page and select it; devupd: bring the list up to date after one device property edit. place, join and tag (brief 018): a starter coil placed as a \
-         new device, a NO contact added to it, and its tag renamed. nets (brief 022): build the nets from scratch, \
+         and preview <= 15 ms on large. devices: rebuild the Devices tab's list; goto: show a device symbol's page and select it; devupd: bring the list up to date after one device property edit. place, join and tag: a starter coil placed as a \
+         new device, a NO contact added to it, and its tag renamed. nets: build the nets from scratch, \
          as on open (target <= 100 ms on large); netupd: one wire attached at both ends committed with the \
          numbering pass, Checks and page 1's labels updated, then undone (target about 1 ms, <= 2 ms); netcut: \
          delete one conductor of the largest net (target <= 5 ms); rail: the same on a synthetic net of 25,000 \
          conductors round one point (a 0V rail), which the generated tiers do not have. \
          pnum, frame, tbupd, gridchange and \
-         revopen (brief 019): renumber page 2 with its references refreshed; work out one page's frame \
+         revopen: renumber page 2 with its references refreshed; work out one page's frame \
          and title block; change the project title; change the grid (A3 and A2 in turn); open Rev A \
          read-only. Peak memory is not measured. The projects are written as version 2 files, the \
          format the app opens, and every column is measured on them.\n"
     ));
     out.push_str(&format!(
-        "\nCross-references (brief 025):\n{:<8} {:<8} {:>10} {:>10} {:>10} {:>11}\n",
+        "\nCross-references:\n{:<8} {:<8} {:>10} {:>10} {:>10} {:>11}\n",
         "tier", "history", "xbuild ms", "xmove ms", "xrenum ms", "xmirror ms"
     ));
     for r in rows {
@@ -273,7 +273,7 @@ pub fn table(rows: &[Row], runs: usize, print: Option<&crate::release::MeasuredP
          targets renumbered; xmirror: a page with 10 tables brought to the front (compare with switch).\n",
     );
     out.push_str(&format!(
-        "\nContainer version 2 (brief 021):\n{:<8} {:<8} {:>9} {:>11} {:>14} {:>15} {:>11}\n",
+        "\nContainer version 2:\n{:<8} {:<8} {:>9} {:>11} {:>14} {:>15} {:>11}\n",
         "tier", "history", "v2 MB", "v2 open ms", "v2 save ms", "crash open ms", "open x10 ms"
     ));
     for r in rows {
@@ -299,10 +299,7 @@ pub fn table(rows: &[Row], runs: usize, print: Option<&crate::release::MeasuredP
          saved, durable. crash open: after a child saved and exited without closing the file (redb quick \
          repair). open x10: after the history grew tenfold.\n",
     );
-    out.push_str(&format!(
-        "\nVerify (brief 029):\n{:<8} {:<8} {:>16} {:>11} {:>12}\n",
-        "tier", "history", "verify_chain ms", "verify ms", "full checks"
-    ));
+    out.push_str(&format!("\nVerify:\n{:<8} {:<8} {:>16} {:>11} {:>12}\n", "tier", "history", "verify_chain ms", "verify ms", "full checks"));
     for r in rows {
         let Some(v) = &r.v2 else { continue };
         out.push_str(&format!("{:<8} {:<8} {:>16.0} {:>11.0} {:>12}\n", r.tier, r.variant, v.verify_chain_ms, v.verify_ms, v.verify_full_checks));
@@ -555,7 +552,7 @@ pub fn json(rows: &[Row], runs: usize, commit: &str, when: &str, print: Option<&
         })
     });
     let mut out = json!({
-        "benchmark": "ecad project load (brief 012)",
+        "benchmark": "ecad project load",
         "when": when,
         "commit": commit,
         "profile": if cfg!(debug_assertions) { "debug" } else { "release" },

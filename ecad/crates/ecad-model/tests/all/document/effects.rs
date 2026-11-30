@@ -29,7 +29,7 @@ fn expected(op: &Op) -> EffectKind {
         "SetStandard" => EffectKind::Standard,
         "ModifyProject" => EffectKind::Project,
         "AddDeviceLink" | "RemoveDeviceLink" => EffectKind::DeviceLink,
-        other => panic!("op {other} has no expected effect kind: add it here and to design 064 §3.2"),
+        other => panic!("op {other} has no expected effect kind: add it here and to `Effects::of`"),
     }
 }
 

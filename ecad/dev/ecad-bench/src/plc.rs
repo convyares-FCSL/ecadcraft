@@ -257,8 +257,8 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
             run(&mut s, "undo", json!({}))?;
         }
         out.iolistupd_ms = median(&mut upd);
-        measure_051(&project, &mut s, runs, rack, &mut out)?;
-        measure_056(&project, &mut s, runs, &mut out)?;
+        measure_fenced_card_rows(&project, &mut s, runs, rack, &mut out)?;
+        measure_tag_table_rows(&project, &mut s, runs, &mut out)?;
         Ok(out)
     })();
     crate::measure::release_lock_file(&copy);
@@ -277,7 +277,7 @@ fn tag_table(n: u32) -> String {
 }
 
 /// The tag import, export and drives rows, on the project as [`measure`] left it.
-fn measure_056(project: &ProjectHandle, s: &mut Session, runs: usize, out: &mut MeasuredPlc) -> Result<(), String> {
+fn measure_tag_table_rows(project: &ProjectHandle, s: &mut Session, runs: usize, out: &mut MeasuredPlc) -> Result<(), String> {
     let five = tag_table(5_000);
     let mut imports = Vec::new();
     for _ in 0..runs {
@@ -313,7 +313,9 @@ fn measure_056(project: &ProjectHandle, s: &mut Session, runs: usize, out: &mut 
 }
 
 /// The fenced card rows, on the project as [`measure`] left it.
-fn measure_051(project: &ProjectHandle, s: &mut Session, runs: usize, rack: ecad_model::DeviceId, out: &mut MeasuredPlc) -> Result<(), String> {
+fn measure_fenced_card_rows(
+    project: &ProjectHandle, s: &mut Session, runs: usize, rack: ecad_model::DeviceId, out: &mut MeasuredPlc,
+) -> Result<(), String> {
     // A fenced card kept on the page shown (setup, not timed).
     let v = run(s, "plcchannels", json!({"type": "DI", "from": [895.0, 200.0], "to": [1215.0, 200.0]}))?;
     let card = v.get("card").and_then(|c| c.as_str()).and_then(ecad_model::DeviceId::parse).ok_or("no fenced card")?;
