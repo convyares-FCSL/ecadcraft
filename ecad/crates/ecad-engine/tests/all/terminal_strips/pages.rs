@@ -31,13 +31,13 @@ fn fixture(seed: u64) -> G {
     let schematic = h.first_page();
     h.run("locationbox", json!({"location": "+CP1", "corners": [[20, 150], [400, 280]]})).unwrap();
     h.run("locationbox", json!({"location": "+FIELD", "corners": [[20, 20], [400, 140]]})).unwrap();
-    let k1: DeviceId = id(&place(&mut h, "coil", (100.0, 220.0)), "component");
-    let k2: DeviceId = id(&place(&mut h, "coil", (150.0, 220.0)), "component");
+    let k1: DeviceId = id(&place(&mut h, "coil", (100.0, 220.0)), "device");
+    let k2: DeviceId = id(&place(&mut h, "coil", (150.0, 220.0)), "device");
     h.run("place", json!({"symbol": "no", "at": [200, 220], "device": k1.hex()})).unwrap();
     h.run("place", json!({"symbol": "no", "at": [250, 220], "device": k2.hex()})).unwrap();
-    let m1: DeviceId = id(&place(&mut h, "motor3", (110.0, 50.0)), "component");
-    h.run("setprop", json!({"component": m1.hex(), "key": "description", "value": "Pump"})).unwrap();
-    let s1: DeviceId = id(&place(&mut h, "pbno", (250.0, 60.0)), "component");
+    let m1: DeviceId = id(&place(&mut h, "motor3", (110.0, 50.0)), "device");
+    h.run("setprop", json!({"device": m1.hex(), "key": "description", "value": "Pump"})).unwrap();
+    let s1: DeviceId = id(&place(&mut h, "pbno", (250.0, 60.0)), "device");
     // Brief 052: the boxes only propose; the devices store the location of the box they are in.
     h.run("setlocation", json!({"devices": [k1.hex(), k2.hex()], "value": "+CP1"})).unwrap();
     h.run("setlocation", json!({"devices": [m1.hex(), s1.hex()], "value": "+FIELD"})).unwrap();
@@ -54,7 +54,7 @@ fn fixture(seed: u64) -> G {
     h.run("setprop", json!({"cable": cable.hex(), "key": "type", "value": "YSLY-JZ 7G1.5"})).unwrap();
     let v = h.run("terminalblocks", json!({"from": [90, 170], "to": [260, 170]})).unwrap();
     let x1: DeviceId = id(&v, "strip");
-    h.run("setlocation", json!({"component": x1.hex(), "value": "+CP1"})).unwrap();
+    h.run("setlocation", json!({"device": x1.hex(), "value": "+CP1"})).unwrap();
     let terms: Vec<ConnectionPointId> = v["connection_points"].as_array().unwrap().iter().map(|x| id(x, "connection_point")).collect();
     // A PE and a fuse position on wires of their own.
     for x in [300.0, 340.0] {
@@ -65,9 +65,9 @@ fn fixture(seed: u64) -> G {
     let fuse_label = f["connection_points"][0]["label"].as_str().unwrap_or("6").to_string();
     let s = x1.hex();
     for (k, v) in [("terminal_blocks", "12+2PE+3LNPE+2FUSE"), ("jumper_bar.1", "1-4")] {
-        h.run("setprop", json!({"component": s, "key": k, "value": v})).unwrap();
+        h.run("setprop", json!({"device": s, "key": k, "value": v})).unwrap();
     }
-    h.run("setprop", json!({"component": s, "key": format!("rating.{fuse_label}"), "value": "2A"})).unwrap();
+    h.run("setprop", json!({"device": s, "key": format!("rating.{fuse_label}"), "value": "2A"})).unwrap();
     h.run("bridge", json!({"from": terms[2].hex(), "to": terms[3].hex()})).unwrap();
     h.run("accessory", json!({"strip": s, "at": "start", "items": ["end_stop"]})).unwrap();
     h.run("accessory", json!({"strip": s, "at": "end", "items": ["end_stop"]})).unwrap();
@@ -185,8 +185,8 @@ fn one_cable_bar_and_one_box_per_cable() {
 fn a_long_strip_runs_onto_a_second_sheet() {
     let mut g = fixture(0x46_03);
     let s = g.x1.hex();
-    g.h.run("setprop", json!({"component": s, "key": "terminal_blocks", "value": "45"})).unwrap();
-    g.h.run("setprop", json!({"component": s, "key": "jumper_bar.2", "value": "30-45"})).unwrap();
+    g.h.run("setprop", json!({"device": s, "key": "terminal_blocks", "value": "45"})).unwrap();
+    g.h.run("setprop", json!({"device": s, "key": "jumper_bar.2", "value": "30-45"})).unwrap();
     let page = strip_page(&mut g);
     let o = reports(&mut g.h);
     let doc = g.h.doc();
@@ -242,16 +242,16 @@ fn the_shown_strip_page_redraws_only_for_its_strip() {
     // An edit no strip shows.
     let other: DeviceId = id(&g.h.run("newpage", json!({"title": "P2"})).unwrap(), "page");
     let _ = other;
-    let m2: DeviceId = id(&place(&mut g.h, "coil", (100.0, 200.0)), "component");
+    let m2: DeviceId = id(&place(&mut g.h, "coil", (100.0, 200.0)), "device");
     g.h.activate(page);
-    let (n, named) = counted(&mut g.h, "setprop", json!({"component": m2.hex(), "key": "maker", "value": "Acme"}));
+    let (n, named) = counted(&mut g.h, "setprop", json!({"device": m2.hex(), "key": "maker", "value": "Acme"}));
     assert_eq!(n, 0, "an edit no strip shows projected the strip page {n} time(s)");
     assert!(!named.expect("pages known").contains(&page));
     assert!(reports(&mut g.h).strip_pages.last_changed.is_empty());
     // A strip change: -X01:3's wire gets a number.
     let doc = g.h.doc();
     let w3 = doc.ends_at(g.terms[2]).into_iter().next().map(|(w, _)| w).unwrap();
-    let (n, named) = counted(&mut g.h, "wirenumber", json!({"conductor": w3.hex(), "value": "W-77"}));
+    let (n, named) = counted(&mut g.h, "wirenumber", json!({"wire": w3.hex(), "value": "W-77"}));
     assert_eq!(n, 1, "the strip page redraws once");
     assert!(named.expect("pages known").contains(&page));
     same_as_built(&mut g.h);
@@ -262,7 +262,7 @@ fn the_shown_strip_page_redraws_only_for_its_strip() {
     assert_eq!(o.strip_pages.last_changed, BTreeSet::from([g.x1]));
     assert!(has(&parts(&mut g.h, page), "5G1.5"));
     // The far device's description.
-    let (n, _) = counted(&mut g.h, "setprop", json!({"component": g.m1.hex(), "key": "description", "value": "Fan"}));
+    let (n, _) = counted(&mut g.h, "setprop", json!({"device": g.m1.hex(), "key": "description", "value": "Fan"}));
     assert_eq!(n, 1, "the strip page redraws for its far device's description");
     assert!(has(&parts(&mut g.h, page), "-M01 Fan"));
     same_as_built(&mut g.h);
@@ -333,7 +333,7 @@ fn empty_and_hostile_states_draw_without_crashing() {
     let page: PageId = id(&h.run("newpage", json!({"generated": "terminal_blocks", "style": "graphic"})).unwrap(), "page");
     assert!(has(&parts(&mut h, page), ecad_electrical::terminal_strips::pages::NO_STRIPS));
     let mut g = fixture(0x46_0b);
-    g.h.run("setprop", json!({"component": g.x1.hex(), "key": "terminal_blocks", "value": "999"})).unwrap();
+    g.h.run("setprop", json!({"device": g.x1.hex(), "key": "terminal_blocks", "value": "999"})).unwrap();
     let page = strip_page(&mut g);
     let o = reports(&mut g.h);
     let n = ecad_electrical::pages::generated::sheets_of(&g.h.doc(), page, Some(&o));
@@ -362,7 +362,7 @@ fn paginate_keeps_blocks_whole() {
 #[test]
 fn a_style_switch_moves_the_total_on_the_shown_page() {
     let mut g = fixture(0x46_0c);
-    g.h.run("setprop", json!({"component": g.x1.hex(), "key": "terminal_blocks", "value": "45"})).unwrap();
+    g.h.run("setprop", json!({"device": g.x1.hex(), "key": "terminal_blocks", "value": "45"})).unwrap();
     // 20 mm columns: 18 a sheet, so the graphic page has more sheets than the table's two.
     g.h.run("setdefault", json!({"key": "strippage.pitch", "level": "project", "value": "20"})).unwrap();
     let plain: PageId = id(&g.h.run("newpage", json!({"generated": "terminal_blocks"})).unwrap(), "page");

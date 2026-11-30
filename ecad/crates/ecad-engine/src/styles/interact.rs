@@ -1,6 +1,7 @@
 //! The text tools: Show/Hide Text and Move Text. Like every ECAD form it only collects
 //! and resolves values; each click commits the command's JSON form (`showtext`).
 
+use crate::ProjectError;
 use cadcraft_engine::doc::Handle;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_model::Word;
@@ -49,13 +50,13 @@ enum Picked {
 }
 
 impl ShowText {
-    fn picked(s: &Session, h: Handle) -> Result<Picked, String> {
+    fn picked(s: &Session, h: Handle) -> Result<Picked, ProjectError> {
         read(s, |p, page| {
             let doc = p.ledger.document();
-            let map = &p.pages.get(&page).ok_or(PICK_A_TEXT)?.map;
+            let map = &p.pages.get(&page).ok_or(ProjectError::refused(PICK_A_TEXT))?.map;
             let texts = || crate::devices::draw::all_texts_on_page(doc, page);
             if let Some((rep, of)) = map.tag_text_of(h) {
-                let r = doc.representations().get(&rep).ok_or(PICK_A_TEXT)?;
+                let r = doc.representations().get(&rep).ok_or(ProjectError::refused(PICK_A_TEXT))?;
                 let component = match r.subject {
                     Subject::Device(c) => Some(c),
                     _ => None,
@@ -70,17 +71,17 @@ impl ShowText {
                             let tag_hidden = texts().iter().any(|t| t.text.rep == rep && t.text.of == TextOf::Tag && !t.shown);
                             Ok(Picked::Symbol { rep, component: c, page, tag_hidden })
                         }
-                        _ => Err(PICK_A_TEXT.into()),
+                        _ => Err(ProjectError::refused(PICK_A_TEXT)),
                     },
                     None => {
                         let free = doc
                             .items()
                             .get(&i)
                             .is_some_and(|x| matches!(x.kind, ecad_model::ItemKind::Primitive(ecad_model::Primitive::Text { .. })));
-                        Err(if free { FREE_TEXT } else { PICK_A_TEXT }.into())
+                        Err(ProjectError::refused(if free { FREE_TEXT } else { PICK_A_TEXT }))
                     }
                 },
-                _ => Err(PICK_A_TEXT.into()),
+                _ => Err(ProjectError::refused(PICK_A_TEXT)),
             }
         })
     }
@@ -96,7 +97,7 @@ impl ShowText {
         let mut params = ShowtextParams::new(kind, <ecad_model::look::Shown as Word>::parse(show));
         match (self.level, component) {
             (Level::Symbol, Some(_)) => params.representation = Some(rep),
-            (Level::Device, Some(c)) => params.component = Some(c),
+            (Level::Device, Some(c)) => params.device = Some(c),
             (Level::Page, _) | (Level::Symbol | Level::Device, None) => params.page = Some(page),
             (Level::Project, _) => {}
         }
@@ -182,19 +183,19 @@ struct MoveText {
 }
 
 impl MoveText {
-    fn pick_text(s: &Session, h: Handle) -> Result<(RepresentationId, TextOf, String), String> {
+    fn pick_text(s: &Session, h: Handle) -> Result<(RepresentationId, TextOf, String), ProjectError> {
         read(s, |p, page| {
             let doc = p.ledger.document();
-            let map = &p.pages.get(&page).ok_or(PICK_TO_MOVE)?.map;
+            let map = &p.pages.get(&page).ok_or(ProjectError::refused(PICK_TO_MOVE))?.map;
             match map.tag_text_of(h) {
                 Some((rep, of)) => {
-                    let r = doc.representations().get(&rep).ok_or(PICK_TO_MOVE)?;
+                    let r = doc.representations().get(&rep).ok_or(ProjectError::refused(PICK_TO_MOVE))?;
                     if r.form != Form::Symbol {
-                        return Err(PICK_TO_MOVE.into());
+                        return Err(ProjectError::refused(PICK_TO_MOVE));
                     }
                     let t = crate::devices::draw::all_texts_on_page(doc, page).into_iter().find(|t| t.text.rep == rep && t.text.of == of);
                     if t.as_ref().is_some_and(|t| !t.shown) {
-                        return Err(SHOW_FIRST.into());
+                        return Err(ProjectError::refused(SHOW_FIRST));
                     }
                     let what = match of {
                         TextOf::ConnectionPoint(_) => "Label".to_string(),
@@ -206,8 +207,8 @@ impl MoveText {
                     Ok((rep, of, what))
                 }
                 None => match map.get(h) {
-                    Some(Mapped::Item(i)) if doc.representation_of_item(i).is_none() => Err(FREE_TEXT_MOVE.into()),
-                    _ => Err(PICK_TO_MOVE.into()),
+                    Some(Mapped::Item(i)) if doc.representation_of_item(i).is_none() => Err(ProjectError::refused(FREE_TEXT_MOVE)),
+                    _ => Err(ProjectError::refused(PICK_TO_MOVE)),
                 },
             }
         })

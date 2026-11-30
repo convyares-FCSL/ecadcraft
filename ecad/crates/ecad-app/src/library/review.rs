@@ -375,7 +375,7 @@ mod tests {
             page: ecad_model::PageId::from(1),
             page_number: page_number.into(),
             place: String::new(),
-            component: ecad_model::DeviceId::from(n),
+            device: ecad_model::DeviceId::from(n),
             tag: tag.into(),
             from: ecad_model::DefinitionId::from(9),
             changes: changes.iter().map(|c| c.to_string()).collect(),

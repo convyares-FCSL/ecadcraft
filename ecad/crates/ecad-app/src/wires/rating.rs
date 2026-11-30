@@ -5,6 +5,7 @@
 //!
 //! **Update map.** Nothing of its own: it shows the result the view holds this frame.
 
+use crate::AppError;
 use cadcraft_ui_egui::i18n;
 use ecad_electrical::circuits::circuit::Rating;
 use ecad_electrical::circuits::commands::{RatingParams, RatingtableParams};
@@ -417,9 +418,9 @@ pub(crate) fn catalogue_ui(
                         fields: None,
                         layer: None,
                     };
-                    t.call::<ecad_electrical::styles::commands::styles::Setstyle>(p).map(|_| ()).map_err(|e| e.to_string())
+                    t.call::<ecad_electrical::styles::commands::styles::Setstyle>(p).map(|_| ()).map_err(AppError::from)
                 };
-                msg = r.err();
+                msg = r.err().map(|e| e.to_string());
                 name.clear();
             }
         });
@@ -485,7 +486,8 @@ pub(crate) fn catalogue_ui(
         };
         if ui.add(apply).clicked() {
             let text = buf.lock().map(|g| g.clone()).unwrap_or_default();
-            msg = table_write(t, RatingtableParams { name: Some(table.name.clone()), csv: Some(text), ..RatingtableParams::default() }).err();
+            msg = (table_write(t, RatingtableParams { name: Some(table.name.clone()), csv: Some(text), ..RatingtableParams::default() }).err())
+                .map(|e| e.to_string());
             ui.data_mut(|d| d.remove::<Buf>(rows_id));
         }
     });
@@ -498,11 +500,12 @@ pub(crate) fn catalogue_ui(
             prim::Button::new(i18n::t("Import CSV\u{2026}")).small().disabled(i18n::t("Give a CSV file path."))
         };
         if ui.add(import).clicked() {
-            msg = table_write(
+            msg = (table_write(
                 t,
                 RatingtableParams { import: Some(path.trim().to_string()), name: Some(table.name.clone()), ..RatingtableParams::default() },
             )
-            .err();
+            .err())
+            .map(|e| e.to_string());
             ui.data_mut(|d| d.remove::<Buf>(rows_id));
         }
         let export = if has {
@@ -511,11 +514,12 @@ pub(crate) fn catalogue_ui(
             prim::Button::new(i18n::t("Export CSV")).small().disabled(i18n::t("Give a CSV file path."))
         };
         if ui.add(export).clicked() {
-            msg = table_write(
+            msg = (table_write(
                 t,
                 RatingtableParams { export: Some(path.trim().to_string()), name: Some(table.name.clone()), ..RatingtableParams::default() },
             )
-            .err();
+            .err())
+            .map(|e| e.to_string());
         }
     });
     ui.data_mut(|d| d.insert_temp(path_id, path));
@@ -524,8 +528,8 @@ pub(crate) fn catalogue_ui(
 }
 
 /// Run `ratingtable`; a refusal comes back in words.
-fn table_write(t: &mut crate::shell::app::App, p: RatingtableParams) -> Result<(), String> {
-    t.call::<ecad_electrical::circuits::commands::Ratingtable>(p).map(|_| ()).map_err(|e| e.to_string())
+fn table_write(t: &mut crate::shell::app::App, p: RatingtableParams) -> Result<(), AppError> {
+    t.call::<ecad_electrical::circuits::commands::Ratingtable>(p).map(|_| ()).map_err(AppError::from)
 }
 
 fn show_msg(ui: &mut egui::Ui, id: egui::Id, msg: Option<String>) {

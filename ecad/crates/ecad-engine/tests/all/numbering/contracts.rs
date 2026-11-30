@@ -28,7 +28,7 @@ fn coil(h: &mut H, at: [f64; 2], tag: Option<&str>) -> DeviceId {
     if let Some(t) = tag {
         p["tag"] = json!(t);
     }
-    id(&h.run("place", p).unwrap(), "component")
+    id(&h.run("place", p).unwrap(), "device")
 }
 
 fn tag(h: &mut H, c: DeviceId) -> String {
@@ -61,7 +61,7 @@ fn fixture() -> N {
     let k03 = coil(&mut h, b, Some("-K03"));
     crate::common::set_tag_state(&mut h, &k03.hex(), "fixed").unwrap();
     let k02 = coil(&mut h, d, Some("-K02"));
-    let q01: DeviceId = id(&h.run("place", json!({"symbol": "mcb1", "at": e, "tag": "-Q01"})).unwrap(), "component");
+    let q01: DeviceId = id(&h.run("place", json!({"symbol": "mcb1", "at": e, "tag": "-Q01"})).unwrap(), "device");
     h.activate(p1);
     N { h, p1, k07, k01, k03, k02, q01, folder }
 }
@@ -115,7 +115,7 @@ fn e_provisional_tags_are_drawn_orange_listed_in_checks_and_finalised() {
     // A new net with a potential reads 24V-?, provisional.
     f.h.points_at(&[(400.0, 20.0), (440.0, 20.0)]);
     let w = f.h.run("wire", json!({"points": [[400, 20], [440, 20]], "potential": "24V"})).unwrap();
-    let w: ecad_model::WireId = id(&w, "conductor");
+    let w: ecad_model::WireId = id(&w, "wire");
     let label = f.h.p(|p| ecad_model::connectivity::wiring::label(p.ledger.document(), w)).unwrap();
     assert!(label.text.starts_with("24V-?") && label.provisional, "{label:?}");
     // Checks: the provisional row, kept from the ops (equal to a fresh build).
@@ -198,7 +198,7 @@ fn l_hostile_requests_are_refused_without_writing() {
         let k = coil(&mut f.h, at, Some("-K?"));
         assert_eq!(tag(&mut f.h, k), format!("-K?{i}"));
     }
-    assert!(f.h.run("setprop", json!({"component": f.k07.hex(), "key": "tag", "value": "-K?"})).is_ok());
+    assert!(f.h.run("setprop", json!({"device": f.k07.hex(), "key": "tag", "value": "-K?"})).is_ok());
     let e = crate::common::set_tag_state(&mut f.h, &f.k07.hex(), "fixed").unwrap_err();
     assert!(e.contains("provisional"), "{e}");
     f.h.check();

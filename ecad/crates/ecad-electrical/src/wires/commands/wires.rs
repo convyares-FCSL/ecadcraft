@@ -83,7 +83,7 @@ pub(crate) fn net_view(doc: &Document, net: &NetData) -> NetReply {
         potential: pot.name,
         category,
         categories,
-        conductors: net.wires.iter().copied().collect(),
+        wires: net.wires.iter().copied().collect(),
         points,
         continuations,
         pages: pages.into_values().collect(),
@@ -116,7 +116,7 @@ pub(crate) fn chosen_net(doc: &Document, choice: &NetChoice) -> Result<NetKey, C
         nets.sort_by_key(|id| conn.net(*id).map(sort_key));
         return nets.first().copied().ok_or_else(|| CmdError::refused(format!("no net has number {n}")));
     }
-    Err(CmdError::input("one of `conductor`, `connection_point` or `number` is required"))
+    Err(CmdError::input("one of `wire`, `connection_point` or `number` is required"))
 }
 
 /// The net `choice` names, as shown (`net`).

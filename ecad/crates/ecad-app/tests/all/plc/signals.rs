@@ -63,16 +63,16 @@ fn p56(h: &mut H) {
         ok(h, &format!(r#"plcchannel {{"card":"-A03","channel":{ch},"tag":"{tag}","text":"{text}"}}"#));
     }
     let (a02, a03) = (tagged(h, "-A02").hex(), tagged(h, "-A03").hex());
-    ok(h, &format!(r#"setprop {{"component":"{a03}","key":"description","value":"Outputs, pumps and valves"}}"#));
-    ok(h, &format!(r#"setprop {{"component":"{a03}","key":"plc.signal","value":"relay"}}"#));
-    ok(h, &format!(r#"setprop {{"component":"{a02}","key":"plc.signal","value":"dc24v"}}"#));
+    ok(h, &format!(r#"setprop {{"device":"{a03}","key":"description","value":"Outputs, pumps and valves"}}"#));
+    ok(h, &format!(r#"setprop {{"device":"{a03}","key":"plc.signal","value":"relay"}}"#));
+    ok(h, &format!(r#"setprop {{"device":"{a02}","key":"plc.signal","value":"dc24v"}}"#));
     // Board 2.03's card: its main part and a front connector; the control function from the page
     // and the cabinet from a location box drawn round the rack.
-    ok(h, &format!(r#"setprop {{"component":"{a03}","key":"maker","value":"Generic"}}"#));
-    ok(h, &format!(r#"setprop {{"component":"{a03}","key":"part_number","value":"DQ16-R-2A"}}"#));
-    ok(h, &format!(r#"partline {{"component":"{a03}","add":{{"description":"Front connector","part_number":"FC-20-S","maker":"Generic"}}}}"#));
+    ok(h, &format!(r#"setprop {{"device":"{a03}","key":"maker","value":"Generic"}}"#));
+    ok(h, &format!(r#"setprop {{"device":"{a03}","key":"part_number","value":"DQ16-R-2A"}}"#));
+    ok(h, &format!(r#"partline {{"device":"{a03}","add":{{"description":"Front connector","part_number":"FC-20-S","maker":"Generic"}}}}"#));
     ok(h, r#"pageprops {"function":"=CTRL"}"#);
-    ok(h, &format!(r#"setfunction {{"component":"{a03}","value":"=CTRL"}}"#));
+    ok(h, &format!(r#"setfunction {{"device":"{a03}","value":"=CTRL"}}"#));
     ok(h, r#"locationbox {"location":"+CAB1","corners":[[10,200],[300,320]]}"#);
 }
 
@@ -247,7 +247,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     // An accessory (the front connector) as a part line.
     ok(
         &mut h,
-        &format!("partline {}", json!({"component": a03.hex(), "add": {"description": "Front connector, 20-pin, screw", "part_number": "FC-20-S"}})),
+        &format!("partline {}", json!({"device": a03.hex(), "add": {"description": "Front connector, 20-pin, screw", "part_number": "FC-20-S"}})),
     );
     let parts = ecad_electrical::reports::bom::part_set(&doc(&mut h), a03);
     assert_eq!(parts.len(), 3, "the main part and the two accessories: {parts:?}");

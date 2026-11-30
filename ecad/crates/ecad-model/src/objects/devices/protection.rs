@@ -11,7 +11,7 @@
 //! [`fmt::Display`] writes the set fields in a fixed order (`curve B, 16 A, 6 kA, 2P, 230 V AC`),
 //! which is what the drawing and every command's answer show.
 //!
-//! This module excludes reading a typed rating text (`ecad-electrical`'s rating reader) and the
+//! This module excludes reading a typed rating text ([`super::reading`]) and the
 //! protection calculations.
 #![deny(clippy::wildcard_enum_match_arm)]
 
@@ -21,7 +21,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::DeviceType;
-use crate::objects::devices::fields::FieldType;
+use crate::objects::devices::fields::{FieldError, FieldType};
 use crate::objects::devices::{FieldSource, RatingField};
 
 use crate::geometry::units::{Amps, KiloAmps, MilliAmps, RatedVoltage};
@@ -565,7 +565,8 @@ impl Poles {
 }
 
 /// A protective device's rating fields, in the rating line's order; each kind shows the ones it
-/// has. A fuse bank's `outputs` (`1: 4 A; 2: 6.3 A, T`) is written per output (`rating.<n>`).
+/// has. A fuse bank's `outputs` (`1: 4 A; 2: 6.3 A, T`; [`FieldType::FuseOutputs`]) are all its fuses;
+/// one fuse is also written by its output (`rating.<n>`).
 pub(super) static FIELDS: &[RatingField] = &[
     rating_field!(
         "curve",
@@ -573,7 +574,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         Plate,
         TripCurve,
         show |c: TripCurve| format!("curve {}", c.letter()),
-        after super::marks::CURVE,
+        allow super::marks::CURVE,
         DeviceType::Protection(Protection::Mcb(x)) => x.curve,
         DeviceType::Protection(Protection::Rcbo(x)) => x.curve
     ),
@@ -660,8 +661,40 @@ pub(super) static FIELDS: &[RatingField] = &[
         word: "outputs",
         label: "Outputs",
         source: FieldSource::Plate,
-        ty: FieldType::Combined,
+        ty: FieldType::FuseOutputs,
+        marker: crate::objects::devices::Marker::None,
         get: |t| if let DeviceType::Protection(Protection::FuseBank(x)) = t { Some(x.to_string()).filter(|s| !s.is_empty()) } else { None },
-        set: crate::objects::devices::combined,
+        set: |t, v| {
+            let DeviceType::Protection(Protection::FuseBank(b)) = t else { return Err(FieldError::NotHere) };
+            b.outputs = match v.map(str::trim).filter(|s| !s.is_empty()) {
+                Some(text) => read_outputs(text, b.ways)?,
+                None => BTreeMap::new(),
+            };
+            Ok(())
+        },
+        reads: |v| read_outputs(v, MAX_OUTPUT).is_ok(),
     },
 ];
+
+/// The fuses `text` gives by output, `n: fuse` separated by `;` (`1: 4 A; 2: 6.3 A, T`), on a bank of
+/// `ways` outputs.
+///
+/// # Errors
+/// [`FieldError::Bad`]: a part with no output number, an output not on the bank or given twice, or
+/// a fuse that does not read.
+fn read_outputs(text: &str, ways: u8) -> Result<BTreeMap<u8, Fuse>, FieldError> {
+    let bad = |why: String| FieldError::Bad(format!("fuses by output, such as 1: 4 A; 2: 6.3 A, T ({why})"));
+    let mut out = BTreeMap::new();
+    for part in text.split(';').map(str::trim).filter(|p| !p.is_empty()) {
+        let (n, fuse) = part.split_once(':').ok_or_else(|| bad(format!("'{part}' has no output number")))?;
+        let n = crate::naming::words::uint_canonical(n.trim(), u32::from(ways))
+            .and_then(|n| u8::try_from(n).ok())
+            .filter(|n| *n >= 1)
+            .ok_or_else(|| bad(format!("the outputs are 1 to {ways}")))?;
+        let fuse = crate::objects::devices::reading::read_fuse(fuse).map_err(|e| bad(format!("{n}: {e}")))?;
+        if out.insert(n, fuse).is_some() {
+            return Err(bad(format!("{n} is given twice")));
+        }
+    }
+    Ok(out)
+}

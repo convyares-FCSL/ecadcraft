@@ -1,0 +1,11 @@
+//! What the inspector's Readable and Raw views show of each op and record, one module per file.
+mod aids;
+mod cables;
+mod devices;
+mod every_op;
+mod plc;
+mod project_lists;
+mod unknown_meta;
+mod unknown_words;
+mod wire_types;
+mod wires;

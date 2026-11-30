@@ -187,7 +187,7 @@ fn devices_group_by_their_stored_location_not_their_page() {
     assert!(h.query_by_label_contains("Group No location").is_some(), "unset: the page only proposes");
     let d = crate::pages::project_panel::doc(&mut h);
     let k = d.components_tagged("-K1")[0];
-    crate::pages::project_panel::ok(&mut h, &format!(r#"setlocation {{"component":"{}","value":"+CAB1"}}"#, k.hex()));
+    crate::pages::project_panel::ok(&mut h, &format!(r#"setlocation {{"device":"{}","value":"+CAB1"}}"#, k.hex()));
     h.run_steps(4);
     assert!(h.query_by_label_contains("Group +CAB1").is_some(), "grouped under its stored location");
     assert!(h.query_by_label_contains("Group No location").is_none());

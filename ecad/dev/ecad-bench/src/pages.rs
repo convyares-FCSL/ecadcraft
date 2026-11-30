@@ -58,19 +58,21 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPages
         let mut s = Session::empty();
         let (project, _) =
             ProjectHandle::open_file_in(&mut s, path_text(&copy)?, SEED, ecad_engine::cables::views::Settings::none()).map_err(|e| e.to_string())?;
-        let (pages, densest) = project.read(&mut s, |p, _| {
-            let doc = p.ledger.document();
-            let d = doc.page_order().iter().copied().max_by_key(|pg| doc.representations_on(*pg).count()).unwrap_or(PageId(0));
-            (doc.page_order().to_vec(), d)
-        })?;
+        let (pages, densest) = project
+            .read(&mut s, |p, _| {
+                let doc = p.ledger.document();
+                let d = doc.page_order().iter().copied().max_by_key(|pg| doc.representations_on(*pg).count()).unwrap_or(PageId(0));
+                (doc.page_order().to_vec(), d)
+            })
+            .map_err(|e| e.to_string())?;
         out.pages = pages.len();
-        project.open_page(&mut s, densest)?;
+        project.open_page(&mut s, densest).map_err(|e| e.to_string())?;
         // newpage after the densest page, undone each time.
         let mut v = Vec::new();
         for _ in 0..runs.max(1) {
             v.push(exec(&mut s, "newpage", json!({"type": "network", "after": densest.hex()}))?.0);
             s.execute("u", &json!({})).map_err(|e| e.to_string())?;
-            project.open_page(&mut s, densest)?;
+            project.open_page(&mut s, densest).map_err(|e| e.to_string())?;
         }
         out.newpage_ms = median(&mut v);
         // typesheet with the densest page on screen.
@@ -98,13 +100,13 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPages
         let _ = c;
         let (mut first, mut second, mut wire) = (Vec::new(), Vec::new(), Vec::new());
         for i in 0..runs.max(1) {
-            project.open_page(&mut s, densest)?;
+            project.open_page(&mut s, densest).map_err(|e| e.to_string())?;
             let x = 30.0 + 20.0 * i as f64;
             first.push(exec(&mut s, "place", json!({"symbol": "sel", "at": [x, 260.0]}))?.0);
             second.push(exec(&mut s, "place", json!({"symbol": "sel", "at": [x + 10.0, 260.0]}))?.0);
             let (_, w) = exec(&mut s, "wire", json!({"points": [[x, 250.0], [x + 15.0, 250.0]]}))?;
-            let c = w.get("conductor").and_then(|x| x.as_str()).unwrap_or_default().to_string();
-            wire.push(exec(&mut s, "category", json!({"conductor": c, "value": "dc24"}))?.0);
+            let c = w.get("wire").and_then(|x| x.as_str()).unwrap_or_default().to_string();
+            wire.push(exec(&mut s, "category", json!({"wire": c, "value": "dc24"}))?.0);
             for _ in 0..4 {
                 s.execute("u", &json!({})).map_err(|e| e.to_string())?;
             }

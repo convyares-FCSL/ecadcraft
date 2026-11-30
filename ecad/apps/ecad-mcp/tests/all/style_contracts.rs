@@ -35,7 +35,7 @@ fn one_undoable(c: &mut Client, command: &str, params: serde_json::Value, label:
 #[test]
 fn the_style_commands_record_one_transaction_by_the_agent() {
     let mut c = writer(WRITER_SEED);
-    let k = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}))["component"].as_str().unwrap().to_string();
+    let k = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}))["device"].as_str().unwrap().to_string();
     one_undoable(&mut c, "standard", json!({"new": "House"}), "Make standard House");
     one_undoable(&mut c, "standard", json!({"name": "House 2026"}), "Rename standard House 2026");
     one_undoable(
@@ -52,7 +52,7 @@ fn the_style_commands_record_one_transaction_by_the_agent() {
         "New text style Tag large",
     );
     let large = v["id"].as_str().unwrap().to_string();
-    c.exec("setdefault", json!({"key": "text.tag.style", "level": "object", "component": k, "value": large}));
+    c.exec("setdefault", json!({"key": "text.tag.style", "level": "object", "device": k, "value": large}));
     one_undoable(&mut c, "promote", json!({"catalogue": "text", "id": large}), "Promote Tag large");
     one_undoable(&mut c, "deletestyle", json!({"catalogue": "text", "id": large, "replace_with": "tag"}), "Delete text style Tag large");
     one_undoable(&mut c, "standard", json!({"remove": true, "replace_with": {"text": "tag"}}), "Back to IEC from House 2026");
@@ -81,14 +81,14 @@ fn the_reads_answer_with_writes_off() {
 #[test]
 fn category_and_wire_with_a_category_by_the_agent() {
     let mut c = writer(WRITER_SEED);
-    let w = c.wire_pp(json!({"points": [[10, 150], [60, 150]], "potential": "24V"}))["conductor"].as_str().unwrap().to_string();
-    one_undoable(&mut c, "category", json!({"conductor": w, "value": "signal"}), "Category Signal");
+    let w = c.wire_pp(json!({"points": [[10, 150], [60, 150]], "potential": "24V"}))["wire"].as_str().unwrap().to_string();
+    one_undoable(&mut c, "category", json!({"wire": w, "value": "signal"}), "Category Signal");
     c.points_at(&[(10.0, 170.0), (60.0, 170.0)]);
     let n = c.log().len();
     let v = c.exec("wire", json!({"points": [[10, 170], [60, 170]], "category": "24 V DC"}));
     assert_eq!(c.log().len(), n + 1, "one transaction");
     assert_eq!(c.log().last().unwrap().author, Author::Agent(AGENT.into()));
-    let id = v["conductor"].as_str().unwrap();
+    let id = v["wire"].as_str().unwrap();
     let d = c.doc();
     let cond = d.wires().iter().find(|(k, _)| k.hex() == id).unwrap().1;
     assert_eq!(cond.wire_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("dc24"));
@@ -123,7 +123,7 @@ fn the_style_commands_replies_read_as_their_types() {
 
     let mut c = writer(WRITER_SEED + 1);
     let placed = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}));
-    let (k, rep) = (placed["component"].as_str().unwrap().to_string(), placed["representation"].as_str().unwrap().to_string());
+    let (k, rep) = (placed["device"].as_str().unwrap().to_string(), placed["representation"].as_str().unwrap().to_string());
 
     let iec: StandardReply = as_reply(c.exec("standard", json!({})));
     assert!(matches!(iec, StandardReply::Read(StandardInfo::Iec { .. })), "{iec:?}");
@@ -161,7 +161,7 @@ fn the_style_commands_replies_read_as_their_types() {
     let back: MovetextReply = as_reply(c.exec("movetext", json!({"representation": rep, "reset": true})));
     assert!(back.at.is_none(), "{back:?}");
 
-    let shown: ShowtextReply = as_reply(c.exec("showtext", json!({"kind": "tag", "show": "no", "component": k})));
+    let shown: ShowtextReply = as_reply(c.exec("showtext", json!({"kind": "tag", "show": "no", "device": k})));
     assert_eq!((shown.level, shown.changed), (ShowLevelWord::Device, true));
     let project: ShowtextReply = as_reply(c.exec("showtext", json!({"kind": "tag", "show": null})));
     assert_eq!((project.level, project.target), (ShowLevelWord::Project, None));

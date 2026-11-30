@@ -2,6 +2,7 @@
 
 use super::replies::VersionReply;
 use super::*;
+use crate::ProjectError;
 
 // ---------------------------------------------------------------- versions
 
@@ -9,21 +10,21 @@ use super::*;
 ///
 /// # Errors
 /// In words.
-pub(crate) fn check_version_name(p: &Project, name: &str) -> Result<VersionName, String> {
+pub(crate) fn check_version_name(p: &Project, name: &str) -> Result<VersionName, ProjectError> {
     let n = name.trim();
     let len = n.chars().count();
     if len == 0 || len > MAX_VERSION_NAME {
-        return Err(format!("A version name is 1 to {MAX_VERSION_NAME} characters."));
+        return Err(ProjectError::refused(format!("A version name is 1 to {MAX_VERSION_NAME} characters.")));
     }
     if n.chars().any(char::is_control) {
-        return Err("A version name cannot hold control characters.".into());
+        return Err(ProjectError::refused("A version name cannot hold control characters."));
     }
     // Versions and revisions are told apart by kind: a version may be named `B` or `Rev B`.
     let lower = n.to_lowercase();
     if p.ledger.document().versions().keys().any(|k| matches!(k, PointName::Version(v) if v.as_str().to_lowercase() == lower)) {
-        return Err(format!("There is already a version \"{n}\" on {}.", current_name(p)));
+        return Err(ProjectError::refused(format!("There is already a version \"{n}\" on {}.", current_name(p))));
     }
-    VersionName::new(n).map_err(|e| e.to_string())
+    VersionName::new(n).map_err(ProjectError::from)
 }
 
 /// The New version dialog's default name: `Version <n>`, n = this branch's version count + 1.
@@ -73,7 +74,7 @@ impl Command for Version {
             if head == 0 {
                 return Err(CmdError::refused("Nothing to keep yet: draw or change something first."));
             }
-            let name = check_version_name(p, &params.name).map_err(CmdError::refused)?;
+            let name = check_version_name(p, &params.name).map_err(CmdError::from)?;
             if description.as_ref().is_some_and(|d| d.chars().count() > 1_000 || d.chars().any(|c| c.is_control() && c != '\n')) {
                 return Err(CmdError::refused("A description is at most 1 000 characters."));
             }

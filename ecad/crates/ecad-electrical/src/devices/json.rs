@@ -80,7 +80,7 @@ pub struct SymbolRow {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct DeviceRow {
     /// The device.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// Its tag, in words.
     pub tag: String,
     /// Its description.
@@ -115,7 +115,7 @@ pub(crate) fn symbols(doc: &Document, query: Option<&str>) -> SymbolsReply {
         .into_iter()
         .take(MAX_LISTED)
         .map(|c| DeviceRow {
-            component: c,
+            device: c,
             tag: tag_words(doc, c),
             description: description(doc, c),
             representations: doc.representations_of(Subject::Device(c)).count(),
@@ -148,7 +148,7 @@ pub(crate) fn devices_listed(doc: &Document, query: Option<&str>) -> DevicesRepl
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct DeviceProps {
     /// The device.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// Its tag with its state.
     pub tag: ecad_model::naming::tag::TagSlot,
     /// Its tag as drawn (a provisional one with its `?`).
@@ -265,7 +265,7 @@ pub(crate) fn device_props(doc: &Document, c: DeviceId) -> DeviceProps {
     let shown = |key: &str| comp.value(key).map(|x| crate::locations::designations::display(doc, key, &x));
     let loc = crate::locations::resolve_with(doc, c, &mut boxes);
     DeviceProps {
-        component: c,
+        device: c,
         tag_shown: comp.tag_shown(),
         description: shown("description"),
         maker: shown("maker"),

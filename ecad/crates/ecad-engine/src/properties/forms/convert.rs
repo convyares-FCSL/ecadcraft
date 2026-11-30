@@ -39,7 +39,7 @@ impl Convert {
         let handles = Some(ecad_electrical::commands::input::Bounded(hs.iter().map(|h| h.hex()).collect()));
         let params = crate::devices::commands::ConvertcomponentParams { handles };
         match crate::commands::call::<crate::devices::commands::Convertcomponent>(s, params) {
-            Ok(r) => s.echo(format!("Device {} created from {} objects.", r.component.hex(), hs.len())),
+            Ok(r) => s.echo(format!("Device {} created from {} objects.", r.device.hex(), hs.len())),
             // Refused: the selection itself is wrong, so the command ends (no retry loop).
             Err(e) => s.echo(e.to_string()),
         }

@@ -24,7 +24,7 @@ pub(crate) const TYPED: &[Typed] = &[Typed::of::<Newpage>(), Typed::of::<Openpag
 
 /// Open `page` (or bring it to the front): its document.
 fn open(s: &mut Session, page: PageId) -> Result<u64, CmdError> {
-    in_any_page(s, |p, pg| p.open_page(pg, page).map_err(CmdError::refused))
+    in_any_page(s, |p, pg| p.open_page(pg, page).map_err(CmdError::from))
 }
 
 /// A new page, opened: right after page `after` in its folder, else last in `folder`; numbered `number`, else the
@@ -147,7 +147,7 @@ impl Command for Openpage {
             // Show sheet `n` (1-based) of the page.
             Some(n) => in_any_page(s, |p, pg| {
                 p.set_sheet(pg, page, n.get().saturating_sub(1));
-                let document = p.open_page(pg, page).map_err(CmdError::refused)?;
+                let document = p.open_page(pg, page).map_err(CmdError::from)?;
                 let (shown, sheets) = p.shown_sheet(page);
                 Ok(OpenpageReply { page, document, sheet: Some(shown + 1), sheets: Some(sheets) })
             }),
@@ -183,6 +183,6 @@ impl Request for Ecadinspect {
 
 impl Command for Ecadinspect {
     fn run(params: EcadinspectParams, s: &mut Session) -> Result<InspectSnapshot, CmdError> {
-        in_any_page(s, |p, pg| p.snapshot(&pg.as_ref(), params.seq).map(InspectSnapshot).map_err(CmdError::refused))
+        in_any_page(s, |p, pg| p.snapshot(&pg.as_ref(), params.seq).map(InspectSnapshot).map_err(CmdError::from))
     }
 }

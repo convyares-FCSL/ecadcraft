@@ -27,7 +27,7 @@ fn fixture(seed: u64) -> F {
     let strip: DeviceId = id(&v, "strip");
     let terms: Vec<ConnectionPointId> = v["connection_points"].as_array().unwrap().iter().map(|x| id(x, "connection_point")).collect();
     assert_eq!(terms.len(), 6, "{v}");
-    h.run("setprop", json!({"component": strip.hex(), "key": "terminal_blocks", "value": "12+2PE"})).unwrap();
+    h.run("setprop", json!({"device": strip.hex(), "key": "terminal_blocks", "value": "12+2PE"})).unwrap();
     h.run(
         "projectprops",
         json!({"props": {
@@ -190,7 +190,7 @@ fn renumbering_moves_accessory_keys_and_jumper_bars() {
 fn checks_rows_have_working_fixes() {
     let mut f = fixture(0x30_03);
     f.acc(json!({"at": "11", "add": ["partition"]}));
-    f.h.run("setprop", json!({"component": f.strip.hex(), "key": "terminal_blocks", "value": "8"})).unwrap();
+    f.h.run("setprop", json!({"device": f.strip.hex(), "key": "terminal_blocks", "value": "8"})).unwrap();
     let v = f.h.run("checks", json!({"kinds": ["accessory-orphan"]})).unwrap();
     assert!(v.to_string().contains("-X01: partition after 11, but -X01 has no position 11"), "{v}");
     let fixes = f.h.cfg(|p| {
@@ -223,7 +223,7 @@ fn checks_rows_have_working_fixes() {
     assert_eq!(f.prop("jumper_bar.1").as_deref(), Some("3-4"));
     assert_eq!(f.prop("jumper_bar.2").as_deref(), Some("5-6"));
     // A jumper bar naming missing positions: drop them.
-    f.h.run("setprop", json!({"component": f.strip.hex(), "key": "jumper_bar.3", "value": "7-15"})).unwrap();
+    f.h.run("setprop", json!({"device": f.strip.hex(), "key": "jumper_bar.3", "value": "7-15"})).unwrap();
     let v = f.h.run("checks", json!({"kinds": ["jumper-bar-orphan"]})).unwrap();
     assert!(v.to_string().contains("names 15, which -X01 does not have"), "{v}");
     f.jumper(json!({"jumper_bar": {"strip": f.strip.hex(), "n": 3}, "drop_missing": true}));
@@ -267,12 +267,12 @@ fn jumper_bars_make_one_net_and_count_bars() {
     assert_eq!(f.prop("jumper_bar.1").as_deref(), Some("1-4, 6-8"));
     assert_eq!(f.prop("jumper_bar.3"), None);
     // O: bars. Jumper bar 1-12 is 12 positions: 2 bars of 10; jumper.bar 4 → 3.
-    f.h.run("setprop", json!({"component": f.strip.hex(), "key": "jumper_bar.1", "value": "1-12"})).unwrap();
+    f.h.run("setprop", json!({"device": f.strip.hex(), "key": "jumper_bar.1", "value": "1-12"})).unwrap();
     let bars = |f: &mut F| f.plan()["jumper_bars"].as_array().unwrap().iter().find(|l| l["jumper_bar"] == 1).unwrap()["bars"].clone();
     assert_eq!(bars(&mut f), 2);
-    f.h.run("setprop", json!({"component": f.strip.hex(), "key": "jumper.bar", "value": "4"})).unwrap();
+    f.h.run("setprop", json!({"device": f.strip.hex(), "key": "jumper.bar", "value": "4"})).unwrap();
     assert_eq!(bars(&mut f), 3);
-    f.h.run("setprop", json!({"component": f.strip.hex(), "key": "jumper_bar.2.part_number", "value": "JB-10-BU"})).unwrap();
+    f.h.run("setprop", json!({"device": f.strip.hex(), "key": "jumper_bar.2.part_number", "value": "JB-10-BU"})).unwrap();
     let rows: Vec<Value> = f.bom().into_iter().filter(|r| r["accessory"] == "jumper").collect();
     assert_eq!(rows.len(), 2, "a jumper bar's own part gives its own row: {rows:?}");
     let delete = f.jumper(json!({"jumper_bar": n1, "delete": true}));
@@ -295,14 +295,14 @@ fn accessory_edits_recompute_only_what_they_touch() {
     }
     let v = f.h.run("terminalblocks", json!({"from": [330, 160], "to": [420, 160]})).unwrap();
     let x2: DeviceId = id(&v, "strip");
-    f.h.run("setprop", json!({"component": x2.hex(), "key": "end_stop.part_number", "value": "OWN"})).unwrap();
+    f.h.run("setprop", json!({"device": x2.hex(), "key": "end_stop.part_number", "value": "OWN"})).unwrap();
     f.h.run("accessory", json!({"strip": x2.hex(), "at": "start", "items": ["end_stop"]})).unwrap();
     f.acc(json!({"at": "start", "items": ["end_stop"]}));
     f.h.cfg(|p| {
         p.reports();
     });
     let work = |f: &mut F| f.h.cfg(|p| p.reports().strips.last_work);
-    f.h.run("setprop", json!({"component": f.strip.hex(), "key": "acc.after.2", "value": "partition"})).unwrap();
+    f.h.run("setprop", json!({"device": f.strip.hex(), "key": "acc.after.2", "value": "partition"})).unwrap();
     assert_eq!(work(&mut f), 1, "one strip");
     f.h.run("projectprops", json!({"props": {"strip_end_stop_part_number": "ES-2"}})).unwrap();
     assert_eq!(work(&mut f), 1, "only the strip inheriting it");
@@ -323,21 +323,21 @@ fn hostile_accessory_and_jumper_bar_values_are_refused_in_words() {
         let e = f.h.run(cmd, p.clone()).expect_err(&format!("{cmd} {p} should be refused"));
         assert!(!e.is_empty() && e.chars().next().is_some_and(|c| c.is_uppercase() || c == '"' || c == '`' || c == '-'), "{e}");
     };
-    refused(&mut f, "setprop", json!({"component": s, "key": format!("acc.after.{}", "9".repeat(10_000)), "value": "partition"}));
-    refused(&mut f, "setprop", json!({"component": s, "key": "acc.start", "value": "end_stop,".repeat(1000)}));
-    refused(&mut f, "setprop", json!({"component": s, "key": "acc.start", "value": "marker"}));
-    refused(&mut f, "setprop", json!({"component": s, "key": "acc.on.4", "value": "partition"}));
-    refused(&mut f, "setprop", json!({"component": s, "key": "marker.per_card", "value": "0"}));
-    refused(&mut f, "setprop", json!({"component": s, "key": "jumper.bar", "value": "0"}));
+    refused(&mut f, "setprop", json!({"device": s, "key": format!("acc.after.{}", "9".repeat(10_000)), "value": "partition"}));
+    refused(&mut f, "setprop", json!({"device": s, "key": "acc.start", "value": "end_stop,".repeat(1000)}));
+    refused(&mut f, "setprop", json!({"device": s, "key": "acc.start", "value": "marker"}));
+    refused(&mut f, "setprop", json!({"device": s, "key": "acc.on.4", "value": "partition"}));
+    refused(&mut f, "setprop", json!({"device": s, "key": "marker.per_card", "value": "0"}));
+    refused(&mut f, "setprop", json!({"device": s, "key": "jumper.bar", "value": "0"}));
     let at: Vec<String> = (0..5000).map(|n| n.to_string()).collect();
     refused(&mut f, "accessory", json!({"strip": s, "at": at, "on": true, "items": ["marker"]}));
     refused(&mut f, "accessory", json!({"strip": s, "at": "15", "add": ["partition"]}));
-    refused(&mut f, "setprop", json!({"component": s, "key": "jumper_bar.0", "value": "1-4"}));
-    refused(&mut f, "setprop", json!({"component": s, "key": "jumper_bar.1000", "value": "1-4"}));
-    refused(&mut f, "setprop", json!({"component": s, "key": "jumper_bar.1", "value": "4"}));
+    refused(&mut f, "setprop", json!({"device": s, "key": "jumper_bar.0", "value": "1-4"}));
+    refused(&mut f, "setprop", json!({"device": s, "key": "jumper_bar.1000", "value": "1-4"}));
+    refused(&mut f, "setprop", json!({"device": s, "key": "jumper_bar.1", "value": "4"}));
     refused(&mut f, "jumper", json!({"strip": s, "positions": "4"}));
     // A jumper bar past the strip is kept and listed by Checks.
-    f.h.run("setprop", json!({"component": s, "key": "jumper_bar.1", "value": "1-99999"})).unwrap();
+    f.h.run("setprop", json!({"device": s, "key": "jumper_bar.1", "value": "1-99999"})).unwrap();
     let v = f.h.run("checks", json!({"kinds": ["jumper-bar-orphan"]})).unwrap();
     assert!(v.to_string().contains("99999"), "{v}");
     // Keys on a device that is not a strip.
@@ -352,12 +352,12 @@ fn hostile_accessory_and_jumper_bar_values_are_refused_in_words() {
     assert!(far.is_some(), "a wire from terminal 1 to another device");
     if let Some(c) = far {
         // The fixture's far end is a point of a plain device (design 072): name it, as a drawn one is.
-        f.h.run("setprop", json!({"component": c.hex(), "key": "tag", "value": "-A9"})).unwrap();
-        refused(&mut f, "setprop", json!({"component": c.hex(), "key": "acc.start", "value": "end_stop"}));
+        f.h.run("setprop", json!({"device": c.hex(), "key": "tag", "value": "-A9"})).unwrap();
+        refused(&mut f, "setprop", json!({"device": c.hex(), "key": "acc.start", "value": "end_stop"}));
     }
     let coil = f.h.run("place", json!({"symbol": "coil", "at": [500, 200]})).unwrap();
-    let k1: DeviceId = id(&coil, "component");
-    refused(&mut f, "setprop", json!({"component": k1.hex(), "key": "jumper_bar.1", "value": "1-2"}));
+    let k1: DeviceId = id(&coil, "device");
+    refused(&mut f, "setprop", json!({"device": k1.hex(), "key": "jumper_bar.1", "value": "1-2"}));
     refused(&mut f, "accessory", json!({"strip": k1.hex(), "at": "start", "items": ["end_stop"]}));
     f.same_as_built();
 }
@@ -418,8 +418,8 @@ fn renumbering_onto_a_spare_position_in_a_jumper_bar() {
     })
     .unwrap();
     let mut f = F { h, strip, terms };
-    f.h.run("setprop", json!({"component": strip.hex(), "key": "terminal_blocks", "value": "6"})).unwrap();
-    f.h.run("setprop", json!({"component": strip.hex(), "key": "jumper_bar.1", "value": "2-3"})).unwrap();
+    f.h.run("setprop", json!({"device": strip.hex(), "key": "terminal_blocks", "value": "6"})).unwrap();
+    f.h.run("setprop", json!({"device": strip.hex(), "key": "jumper_bar.1", "value": "2-3"})).unwrap();
     f.acc(json!({"at": "3", "items": ["end_plate"]}));
     f.acc(json!({"at": "5", "items": ["partition"]}));
     let pv = f.h.run("renumber", json!({"kind": "terminal_blocks", "scope": "all", "preview": true})).unwrap();
@@ -443,7 +443,7 @@ fn split_keeps_the_part_and_never_drops_a_side() {
     let mut f = fixture(0x30_09);
     let s = f.strip.hex();
     f.jumper(json!({"strip": s, "positions": "1-4"}));
-    f.h.run("setprop", json!({"component": s, "key": "jumper_bar.1.part_number", "value": "JB-RD"})).unwrap();
+    f.h.run("setprop", json!({"device": s, "key": "jumper_bar.1.part_number", "value": "JB-RD"})).unwrap();
     let head = f.h.head();
     let e = f.h.run("jumper", json!({"jumper_bar": {"strip": s, "n": 1}, "split_at": "3"})).unwrap_err();
     assert!(e.contains("would leave 4 alone") && e.contains("Shorten"), "{e}");

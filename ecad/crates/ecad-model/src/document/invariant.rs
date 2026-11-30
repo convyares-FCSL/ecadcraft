@@ -565,13 +565,13 @@ impl Document {
             crate::ConnectionPointOwner::Aid(a) => {
                 return match self.aids.get(&a) {
                     Some(crate::objects::aid::Aid::Continuation { .. }) => Ok(()),
-                    Some(_) => bad(format!("terminal {id} belongs to drawing aid {a}, which is not a continuation")),
-                    None => bad(format!("terminal {id} belongs to a missing drawing aid")),
+                    Some(_) => bad(format!("connection point {id} belongs to drawing aid {a}, which is not a continuation")),
+                    None => bad(format!("connection point {id} belongs to a missing drawing aid")),
                 };
             }
         };
         let Some(c) = self.devices.get(&device) else {
-            return bad(format!("terminal {id} belongs to a missing component"));
+            return bad(format!("connection point {id} belongs to a missing device"));
         };
         // A PLC module's point is a channel's (`.3.in`) or one of its own symbol's
         // (`L+`). Any other definition key (an old `I1.3`) is unknown: nothing reads a channel
@@ -580,7 +580,7 @@ impl Document {
             && let Some(crate::PointKey::Def(k)) = &t.key
             && !c.definition.and_then(|d| self.definitions.get(&d)).is_some_and(|d| d.connection_points.iter().any(|td| td.key.as_def() == Some(k)))
         {
-            return bad(format!("terminal {id} of PLC module {} is keyed {k}: neither a channel point nor a point of its symbol", device));
+            return bad(format!("connection point {id} of PLC module {} is keyed {k}: neither a channel point nor a point of its symbol", device));
         }
         Ok(())
     }
@@ -676,12 +676,12 @@ impl Document {
                     // (I5).
                     Subject::Device(c) => {
                         if r.connection_points.is_empty() && self.devices.get(&c).and_then(|c| c.definition) != Some(inst.definition) {
-                            return bad(format!("symbol representation {id} shows a definition its component does not use"));
+                            return bad(format!("symbol representation {id} shows a definition its device does not use"));
                         }
                     }
                     // A continuation's arrow: an aid has no definition of its own.
                     Subject::Aid(a) if matches!(self.aids.get(&a), Some(crate::objects::aid::Aid::Continuation { .. })) => {}
-                    _ => return bad(format!("symbol representation {id} must depict a component or a continuation")),
+                    _ => return bad(format!("symbol representation {id} must depict a device or a continuation")),
                 }
             }
             Form::Drawn => {
@@ -702,10 +702,10 @@ impl Document {
                 continue;
             }
             if !matches!(r.subject, Subject::Device(_) | Subject::Aid(_)) {
-                return bad(format!("representation {id} of a non-component has connection points"));
+                return bad(format!("representation {id} of a non-device has connection points"));
             }
             if self.connection_points.get(t).map(|t| t.owner.subject()) != Some(r.subject) {
-                return bad(format!("representation {id} places terminal {t} of another component"));
+                return bad(format!("representation {id} places connection point {t} of another device"));
             }
             if !p.is_finite() {
                 return bad(format!("representation {id} has a non-finite connection point"));
@@ -718,11 +718,11 @@ impl Document {
     fn check_conductor(&self, id: WireId, c: &Wire) -> Result<()> {
         for t in &c.ends {
             if !self.connection_points.contains_key(t) {
-                return bad(format!("wire {id} is attached to missing terminal {t}"));
+                return bad(format!("wire {id} is attached to missing connection point {t}"));
             }
         }
         if c.ends[0] == c.ends[1] {
-            return bad(format!("wire {id} ends twice at terminal {}", c.ends[0]));
+            return bad(format!("wire {id} ends twice at connection point {}", c.ends[0]));
         }
         if c.net_order == 0 {
             return bad(format!("wire {id} has no place in its net's order"));
@@ -742,7 +742,7 @@ impl Document {
             // Each named point is one core's, placed by one reference of the cable.
             for t in &m.through {
                 if !points.insert(*t) || self.connection_points.contains_key(t) {
-                    return bad(format!("cable {id} lists point {t} twice, or a component's terminal as a named point"));
+                    return bad(format!("cable {id} lists point {t} twice, or a device's connection point as a named point"));
                 }
                 let placed =
                     self.representations_showing(*t).filter(|(_, r)| r.subject == Subject::Cable(id) && r.role == crate::Role::Reference).count();
@@ -753,7 +753,7 @@ impl Document {
             match m.position {
                 crate::CorePosition::Unplaced => continue,
                 crate::CorePosition::Wire(w) if !self.wires.contains_key(&w) => {
-                    return bad(format!("cable {id} lists missing conductor {w}"));
+                    return bad(format!("cable {id} lists missing wire {w}"));
                 }
                 crate::CorePosition::Route { route, .. } if !self.routes.contains_key(&route) => {
                     return bad(format!("cable {id} has a core on missing route {route}"));
@@ -778,11 +778,11 @@ fn check_definition(id: DefinitionId, d: &Definition) -> Result<()> {
     }
     let keys: BTreeSet<&PointKey> = d.connection_points.iter().map(|t| &t.key).collect();
     if keys.len() != d.connection_points.len() {
-        return bad(format!("definition {id} repeats a terminal key"));
+        return bad(format!("definition {id} repeats a connection point key"));
     }
     // A bridge names keys a placement can write.
     if let Some(k) = d.bridges.iter().flatten().find(|k| !keys.contains(k) && !is_placement_key(k)) {
-        return bad(format!("definition {id} bridges key {k}, which it has no terminal for and no placement writes"));
+        return bad(format!("definition {id} bridges key {k}, which it has no connection point for and no placement writes"));
     }
     let mut texts = BTreeSet::new();
     for slot in &d.texts {

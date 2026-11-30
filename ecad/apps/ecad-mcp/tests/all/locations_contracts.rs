@@ -25,8 +25,8 @@ fn hex(v: &Value, key: &str) -> String {
 #[test]
 fn location_and_list_commands_through_execute() {
     let mut c = writer(WRITER_SEED);
-    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 50]})), "component");
-    let v = c.exec("setlocation", json!({"component": k, "value": "+CP1"}));
+    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 50]})), "device");
+    let v = c.exec("setlocation", json!({"device": k, "value": "+CP1"}));
     assert_eq!(v["location"], "+CP1");
     let (label, ops) = last_by_agent(&mut c);
     assert_eq!(label, "Set location +CP1");
@@ -37,7 +37,7 @@ fn location_and_list_commands_through_execute() {
     assert!(
         ops.iter().any(|o| matches!(o, Op::ModifyDevice { after, .. } if matches!(after.location, ecad_model::document::book::Place::Manual(_))))
     );
-    c.exec("setfunction", json!({"component": k, "value": "=F1"}));
+    c.exec("setfunction", json!({"device": k, "value": "=F1"}));
     assert_eq!(last_by_agent(&mut c).0, "Set function =F1");
     c.exec("designationadd", json!({"aspect": "location", "code": "+CP2", "description": "Field"}));
     assert_eq!(last_by_agent(&mut c).0, "Add location +CP2");
@@ -59,13 +59,13 @@ fn location_and_list_commands_through_execute() {
 #[test]
 fn proposals_through_execute() {
     let mut c = writer(WRITER_SEED);
-    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [300, 40]})), "component");
-    c.exec("setlocation", json!({"component": k, "value": "+CP2"}));
+    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [300, 40]})), "device");
+    c.exec("setlocation", json!({"device": k, "value": "+CP2"}));
     let v = c.exec("locationbox", json!({"location": "+CP1", "corners": [[20, 100], [200, 220]]}));
     assert_eq!(last_by_agent(&mut c).0, "Location box +CP1");
     assert_eq!(v["conflicts"], json!([]), "{v}");
     // A new device inside: set in the place's own transaction.
-    let n = hex(&c.exec("place", json!({"symbol": "coil", "at": [75, 180]})), "component");
+    let n = hex(&c.exec("place", json!({"symbol": "coil", "at": [75, 180]})), "device");
     let (label, ops) = last_by_agent(&mut c);
     assert_eq!(label, "Place symbol");
     assert!(
@@ -85,7 +85,7 @@ fn proposals_through_execute() {
     assert_eq!(last_by_agent(&mut c).0, "Function box =F1");
     assert_eq!(v["function"]["set"].as_array().map(Vec::len), Some(2), "{v}");
     // A device with =F2 inside a new =F3 box is a conflict with its aspect; Move sets it.
-    c.exec("setfunction", json!({"component": n, "value": "=F2"}));
+    c.exec("setfunction", json!({"device": n, "value": "=F2"}));
     let v = c.exec("functionbox", json!({"function": "=F3", "corners": [[60, 170], [90, 190]]}));
     assert_eq!(v["conflicts"][0]["aspect"], "function", "{v}");
     c.exec("conflicts", json!({"answer": "move"}));
@@ -97,8 +97,8 @@ fn with_writes_off_the_location_writes_are_refused_and_the_list_reads() {
     let mut c = reader();
     let before = c.log();
     for (cmd, params) in [
-        ("setlocation", json!({"component": "1", "value": "+CP1"})),
-        ("setfunction", json!({"component": "1", "value": "=F1"})),
+        ("setlocation", json!({"device": "1", "value": "+CP1"})),
+        ("setfunction", json!({"device": "1", "value": "=F1"})),
         ("designationadd", json!({"aspect": "location", "code": "+CP1"})),
         ("designationedit", json!({"aspect": "location", "code": "+CP1", "to": "+CP2"})),
         ("designationmerge", json!({"aspect": "location", "from": "+CP1", "into": "+CP2"})),
@@ -149,13 +149,13 @@ fn the_set_and_conflicts_replies_read_as_their_types() {
     use crate::common::as_reply;
     use ecad_electrical::locations::commands::locations::{ConflictsReply, SetAspectReply, SetCode, SetCount};
     let mut c = writer(WRITER_SEED);
-    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 50]})), "component");
-    let r: SetAspectReply = as_reply(c.exec("setlocation", json!({"component": k, "value": "+CP1"})));
+    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 50]})), "device");
+    let r: SetAspectReply = as_reply(c.exec("setlocation", json!({"device": k, "value": "+CP1"})));
     assert!(r.changed && r.count == SetCount::Devices { devices: 1 }, "{r:?}");
     assert!(matches!(&r.code, SetCode::Location { location: Some(l), location_key: Some(_) } if l == "+CP1"), "{r:?}");
-    let r: SetAspectReply = as_reply(c.exec("setfunction", json!({"component": k, "value": "=F1"})));
+    let r: SetAspectReply = as_reply(c.exec("setfunction", json!({"device": k, "value": "=F1"})));
     assert!(matches!(&r.code, SetCode::Function { function: Some(f), .. } if f == "=F1"), "{r:?}");
-    let r: SetAspectReply = as_reply(c.exec("setfunction", json!({"component": k, "value": null})));
+    let r: SetAspectReply = as_reply(c.exec("setfunction", json!({"device": k, "value": null})));
     assert!(matches!(r.code, SetCode::Function { function: None, function_key: None }), "{r:?}");
     let l: ConflictsReply = as_reply(c.exec("conflicts", json!({})));
     assert!(matches!(&l, ConflictsReply::List { conflicts } if conflicts.location.conflicts.is_empty()), "{l:?}");

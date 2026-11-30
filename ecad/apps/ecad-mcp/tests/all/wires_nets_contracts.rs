@@ -32,7 +32,7 @@ fn wire_merging_through_execute() {
     let r = c.exec("wire", json!({"points": [[50, 0], [50, -20]]}));
     assert_eq!(r["created"], json!(false), "{r}");
     assert_eq!(r["route"], first["route"]);
-    assert_eq!(r["conductor"], Value::Null, "its ends are free: no wire yet");
+    assert_eq!(r["wire"], Value::Null, "its ends are free: no wire yet");
     let t = last(&mut c);
     assert_eq!(t.label, "Wire");
     assert!(!t.ops.iter().any(|o| matches!(o, Op::AddRoute { .. })), "{:?}", t.ops);

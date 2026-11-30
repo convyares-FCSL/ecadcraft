@@ -103,13 +103,13 @@ fn textstyle_refusals_write_nothing() {
 fn the_property_commands_refuse_text_keys() {
     let mut c = writer(SEED);
     let page = c.doc().page_order()[0].hex();
-    let comp = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}))["component"].as_str().unwrap().to_string();
+    let comp = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}))["device"].as_str().unwrap().to_string();
     let n = c.log().len();
     for (cmd, p) in [
         ("projectprops", json!({"props": {"text.font": "Arial"}})),
         ("pageprops", json!({"page": page, "props": {"text.tag.show": "off"}})),
-        ("setprop", json!({"component": comp, "key": "text.tag.show", "value": "off"})),
-        ("setprop", json!({"component": comp, "key": "TEXT.tag.show", "value": "off"})),
+        ("setprop", json!({"device": comp, "key": "text.tag.show", "value": "off"})),
+        ("setprop", json!({"device": comp, "key": "TEXT.tag.show", "value": "off"})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": p}));
         assert!(m.contains("is set with Text styles (textstyle, showtext, movetext)."), "{cmd}: {m}");
@@ -155,7 +155,7 @@ fn showtext_at_each_level_is_one_transaction_by_the_agent_and_refused_with_write
     let mut c = writer(SEED);
     let page = c.doc().page_order()[0].hex();
     let v = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}));
-    let comp = v["component"].as_str().unwrap().to_string();
+    let comp = v["device"].as_str().unwrap().to_string();
     let rep = c
         .doc()
         .representations()
@@ -166,7 +166,7 @@ fn showtext_at_each_level_is_one_transaction_by_the_agent_and_refused_with_write
     for (p, level) in [
         (json!({"kind": "tag", "show": "off"}), "project"),
         (json!({"kind": "tag", "show": "on", "page": page}), "page"),
-        (json!({"kind": "tag", "show": "off", "component": comp}), "device"),
+        (json!({"kind": "tag", "show": "off", "device": comp}), "device"),
         (json!({"kind": "tag", "show": "on", "representation": rep}), "symbol"),
     ] {
         let r = one_by_agent(&mut c, "showtext", p.clone());
@@ -212,7 +212,7 @@ fn text_with_justify_is_one_transaction_by_the_agent_and_refused_with_writes_off
 fn movetext_and_its_reset_are_one_transaction_each_and_refused_with_writes_off() {
     let mut c = writer(SEED);
     let v = c.exec("place", json!({"symbol": "no", "at": [100, 150]}));
-    let comp = v["component"].as_str().unwrap().to_string();
+    let comp = v["device"].as_str().unwrap().to_string();
     let rep = c
         .doc()
         .representations()

@@ -13,22 +13,22 @@ use crate::mcp_contracts::AGENT;
 #[test]
 fn hostile_location_and_list_input_is_refused_and_writes_nothing() {
     let mut c = writer(WRITER_SEED);
-    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 50]})), "component");
-    c.exec("setlocation", json!({"component": k, "value": "+CP1"}));
+    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 50]})), "device");
+    c.exec("setlocation", json!({"device": k, "value": "+CP1"}));
     let before = c.log().len();
     let long = format!("+{}", "Z".repeat(10_000));
     let many: Vec<Value> = (0..20_000).map(|_| json!(k)).collect();
     let cases: Vec<(&str, Value)> = vec![
-        ("setlocation", json!({"component": k, "value": long})),
-        ("setlocation", json!({"component": k, "value": "+A\u{0}B"})),
-        ("setlocation", json!({"component": k, "value": ["+CP1"]})),
-        ("setlocation", json!({"component": k, "value": {"code": "+CP1"}})),
-        ("setlocation", json!({"component": 7, "value": "+CP1"})),
-        ("setlocation", json!({"component": "not hex", "value": "+CP1"})),
+        ("setlocation", json!({"device": k, "value": long})),
+        ("setlocation", json!({"device": k, "value": "+A\u{0}B"})),
+        ("setlocation", json!({"device": k, "value": ["+CP1"]})),
+        ("setlocation", json!({"device": k, "value": {"code": "+CP1"}})),
+        ("setlocation", json!({"device": 7, "value": "+CP1"})),
+        ("setlocation", json!({"device": "not hex", "value": "+CP1"})),
         ("setlocation", json!({"devices": many, "value": "+CP2"})),
         ("setlocation", json!({"devices": "abc", "value": "+CP2"})),
-        ("setlocation", json!({"component": k, "type": "head", "value": "+CP2"})),
-        ("setfunction", json!({"component": k, "type": "plug", "value": "=F2"})),
+        ("setlocation", json!({"device": k, "type": "head", "value": "+CP2"})),
+        ("setfunction", json!({"device": k, "type": "plug", "value": "=F2"})),
         ("designationadd", json!({"aspect": "location", "code": long})),
         ("designationadd", json!({"aspect": 1, "code": "+CP3"})),
         ("designationadd", json!({"aspect": "location", "code": null})),
@@ -53,8 +53,8 @@ fn hostile_location_and_list_input_is_refused_and_writes_nothing() {
 #[test]
 fn an_agent_merge_undoes_exactly() {
     let mut c = writer(WRITER_SEED);
-    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 50]})), "component");
-    c.exec("setlocation", json!({"component": k, "value": "+CP01"}));
+    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 50]})), "device");
+    c.exec("setlocation", json!({"device": k, "value": "+CP01"}));
     c.exec("designationadd", json!({"aspect": "location", "code": "+CP1"}));
     let before = c.doc();
     let n = c.log().len();
@@ -74,10 +74,10 @@ fn an_agent_merge_undoes_exactly() {
 #[test]
 fn a_type_that_is_not_text_is_refused_not_ignored() {
     let mut c = writer(WRITER_SEED);
-    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 50]})), "component");
+    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 50]})), "device");
     let before = c.log().len();
     for t in [json!(["plug"]), json!(5), json!({"side": "plug"}), json!(true)] {
-        let r = c.call("execute", json!({"command": "setlocation", "params": {"component": k, "type": t.clone(), "value": "+CP2"}}));
+        let r = c.call("execute", json!({"command": "setlocation", "params": {"device": k, "type": t.clone(), "value": "+CP2"}}));
         assert_eq!(r["isError"], json!(true), "type {t} must be refused: {r}");
         assert_eq!(c.log().len(), before, "type {t}: nothing written");
     }
@@ -88,8 +88,8 @@ fn a_type_that_is_not_text_is_refused_not_ignored() {
 #[test]
 fn hostile_proposals_and_answers_over_mcp() {
     let mut c = writer(WRITER_SEED);
-    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 150], "location": "keep", "function": "keep"})), "component");
-    c.exec("setlocation", json!({"component": k, "value": "+CP2"}));
+    let k = hex(&c.exec("place", json!({"symbol": "coil", "at": [50, 150], "location": "keep", "function": "keep"})), "device");
+    c.exec("setlocation", json!({"device": k, "value": "+CP2"}));
     c.exec("locationbox", json!({"location": "+CP1", "corners": [[20, 100], [200, 220]]}));
     let before = c.log().len();
     let long = format!("+{}", "Z".repeat(10_000));

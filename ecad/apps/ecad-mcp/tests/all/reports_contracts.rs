@@ -17,9 +17,9 @@ fn locations_boxes_and_generated_pages_record_as_the_agent_and_reports_read_with
     let mut c = writer(WRITER_SEED);
     let k = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}));
     let q = c.exec("place", json!({"symbol": "coil", "at": [150, 100]}));
-    let (k, q) = (k["component"].as_str().unwrap().to_string(), q["component"].as_str().unwrap().to_string());
+    let (k, q) = (k["device"].as_str().unwrap().to_string(), q["device"].as_str().unwrap().to_string());
     let steps = vec![
-        ("setprop", json!({"component": k, "key": "location", "value": "+CP2"})),
+        ("setprop", json!({"device": k, "key": "location", "value": "+CP2"})),
         ("setprop", json!({"devices": [k, q], "key": "location", "value": "+CP3"})),
         ("locationbox", json!({"location": "+JB1", "corners": [[80, 80], [200, 130]]})),
         ("locationbox", json!({"location": "+JB2", "points": [[0, 200], [60, 200], [60, 260], [0, 260]]})),
@@ -55,7 +55,7 @@ fn with_writes_off_location_writes_are_refused_and_reports_read() {
     let mut r = reader();
     let before = r.log();
     for (cmd, params) in [
-        ("setprop", json!({"component": "00", "key": "location", "value": "+CP1"})),
+        ("setprop", json!({"device": "00", "key": "location", "value": "+CP1"})),
         ("locationbox", json!({"location": "+JB1", "corners": [[0, 0], [50, 50]]})),
         ("newpage", json!({"generated": "cover"})),
     ] {
@@ -93,12 +93,12 @@ fn the_report_commands_replies_read_as_their_types() {
     use ecad_engine::reports::commands::{PrintbookReply, ReportsReply, Window};
 
     let mut c = writer(WRITER_SEED + 1);
-    let k = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}))["component"].as_str().unwrap().to_string();
-    let q = c.exec("place", json!({"symbol": "coil", "at": [150, 100]}))["component"].as_str().unwrap().to_string();
+    let k = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}))["device"].as_str().unwrap().to_string();
+    let q = c.exec("place", json!({"symbol": "coil", "at": [150, 100]}))["device"].as_str().unwrap().to_string();
     c.wire_pp(json!({"points": [[0, 0], [30, 0]]}));
 
     // One device changed: its row; several: the devices; nothing changed: changed false.
-    let one: PartlineReply = as_reply(c.exec("partline", json!({"component": k, "add": {"part_number": "AB-1NO", "maker": "Generic"}})));
+    let one: PartlineReply = as_reply(c.exec("partline", json!({"device": k, "add": {"part_number": "AB-1NO", "maker": "Generic"}})));
     assert!(matches!(&one, PartlineReply::One { lines, changed: true, .. } if lines == &vec![1]), "{one:?}");
     let several: PartlineReply = as_reply(c.exec("partline", json!({"devices": [k, q], "add": {"part_number": "LBL-1"}})));
     assert!(matches!(&several, PartlineReply::Several { devices, changed: true, message: Some(_) } if devices.len() == 2), "{several:?}");

@@ -15,6 +15,7 @@ pub mod review;
 pub mod search;
 pub(crate) mod view;
 
+use crate::AppError;
 use cadcraft_ui_egui::i18n;
 use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::commands::run::Request;
@@ -114,8 +115,8 @@ impl App {
     ///
     /// # Errors
     /// No project, or no such symbol.
-    pub fn edit_symbol(&mut self, def: DefinitionId, rep: Option<ecad_model::RepresentationId>) -> Result<(), String> {
-        let p = self.project.clone().ok_or("No project is open.")?;
+    pub fn edit_symbol(&mut self, def: DefinitionId, rep: Option<ecad_model::RepresentationId>) -> Result<(), AppError> {
+        let p = self.project.clone().ok_or(AppError::refused("No project is open."))?;
         let found = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
             let d = doc.definitions().get(&def)?;
@@ -123,7 +124,7 @@ impl App {
                 .and_then(|v| symbols::project::newest(doc, v.lineage).filter(|n| n.seq > v.seq).map(|n| (n.id, v.seq, n.seq)));
             Some((Content::of(d), d.origin.as_ref().map_or(0, |o| o.library_seq), symbols::project::is_project_symbol(d), newer))
         })?;
-        let (content, seq, project, newer) = found.ok_or("No such symbol.")?;
+        let (content, seq, project, newer) = found.ok_or(AppError::refused("No such symbol."))?;
         let source = Source::Edit { definition: def, version: seq, builtin: !project, rep };
         let mut draft = Draft::of_content(&content, source);
         if !project {
@@ -140,9 +141,9 @@ impl App {
 
     /// Edit symbol on a built-in starter from the browser: its embedded definition when the
     /// project uses it, else a new symbol drawn from it.
-    pub fn edit_starter(&mut self, key: symbols::StarterKey) -> Result<(), String> {
+    pub fn edit_starter(&mut self, key: symbols::StarterKey) -> Result<(), AppError> {
         let s = symbols::catalogue::starter(key);
-        let p = self.project.clone().ok_or("No project is open.")?;
+        let p = self.project.clone().ok_or(AppError::refused("No project is open."))?;
         let embedded = p.read(&mut self.cad.session, |p, _| symbols::catalogue::embedded(p.ledger.document(), s))?;
         if let Some(id) = embedded {
             return self.edit_symbol(id, None);
@@ -160,8 +161,8 @@ impl App {
     }
 
     /// Edit symbol on the wheel of a placed copy.
-    pub fn edit_placed(&mut self, rep: ecad_model::RepresentationId) -> Result<(), String> {
-        let p = self.project.clone().ok_or("No project is open.")?;
+    pub fn edit_placed(&mut self, rep: ecad_model::RepresentationId) -> Result<(), AppError> {
+        let p = self.project.clone().ok_or(AppError::refused("No project is open."))?;
         let def = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
             let r = doc.representations().get(&rep)?;
@@ -170,7 +171,7 @@ impl App {
                 _ => None,
             })
         })?;
-        let def = def.ok_or("That symbol has no definition to edit.")?;
+        let def = def.ok_or(AppError::refused("That symbol has no definition to edit."))?;
         self.library.back_to_page = true;
         self.edit_symbol(def, Some(rep))
     }
@@ -180,8 +181,8 @@ impl App {
     ///
     /// # Errors
     /// Nothing to make a symbol of, or part of the selection has a meaning.
-    pub fn make_symbol(&mut self, target: Option<&ecad_engine::pointer::kind::Target>) -> Result<(), String> {
-        let p = self.project.clone().ok_or("No project is open.")?;
+    pub fn make_symbol(&mut self, target: Option<&ecad_engine::pointer::kind::Target>) -> Result<(), AppError> {
+        let p = self.project.clone().ok_or(AppError::refused("No project is open."))?;
         if let Some(t) = target.filter(|t| t.drawn)
             && let Some(c) = t.component
         {
@@ -217,7 +218,7 @@ impl App {
                 let tag = ecad_electrical::devices::tags::tag_words(doc, c);
                 Some((graphics, points, tag, [o.x, o.y]))
             })?;
-            let (graphics, points, tag, at) = found.ok_or("That device has no drawing to make a symbol of.")?;
+            let (graphics, points, tag, at) = found.ok_or(AppError::refused("That device has no drawing to make a symbol of."))?;
             let content = Content { graphics, points, ..Content::default() };
             let mut draft = Draft::of_content(&content, Source::Promote { component: c.hex(), tag: tag.clone(), at });
             draft.shape.offers = ecad_electrical::symbols::offers::offers_for(&draft.shape.graphics)
@@ -235,11 +236,11 @@ impl App {
             None => self.cad.session.selection(),
         };
         if handles.is_empty() {
-            return Err("Select the lines, arcs and texts to make a symbol of.".into());
+            return Err(AppError::refused("Select the lines, arcs and texts to make a symbol of."));
         }
-        let page = self.panel.active.ok_or("No page is shown.")?;
-        let found = p.read(&mut self.cad.session, |p, _| -> Result<(Vec<ecad_model::Primitive>, String), String> {
-            let view = p.pages.get(&page).ok_or("The page is not shown.")?;
+        let page = self.panel.active.ok_or(AppError::refused("No page is shown."))?;
+        let found = p.read(&mut self.cad.session, |p, _| -> Result<(Vec<ecad_model::Primitive>, String), AppError> {
+            let view = p.pages.get(&page).ok_or(AppError::refused("The page is not shown."))?;
             let doc = p.ledger.document();
             let mut prims = Vec::new();
             for h in &handles {
@@ -247,20 +248,22 @@ impl App {
                     Some(ecad_engine::project::Mapped::Item(i)) if doc.representation_of_item(i).is_none() => {
                         match doc.items().get(&i).map(|x| &x.kind) {
                             Some(ItemKind::Primitive(pr)) => prims.push(pr.clone()),
-                            _ => return Err("Make symbol takes lines, arcs and text.".into()),
+                            _ => return Err(AppError::refused("Make symbol takes lines, arcs and text.")),
                         }
                     }
                     // The same words as `makesymbol`'s refusal, naming the object.
-                    Some(ecad_engine::project::Mapped::Item(i)) => return Err(ecad_electrical::symbols::commands::not_plain(doc, i)),
-                    Some(_) => return Err("Make symbol takes lines, arcs and text; part of the selection already has a meaning.".into()),
-                    None => return Err("The selection holds an object this page does not know.".into()),
+                    Some(ecad_engine::project::Mapped::Item(i)) => {
+                        return Err(AppError::refused(ecad_electrical::symbols::commands::not_plain(doc, i)));
+                    }
+                    Some(_) => return Err(AppError::refused("Make symbol takes lines, arcs and text; part of the selection already has a meaning.")),
+                    None => return Err(AppError::refused("The selection holds an object this page does not know.")),
                 }
             }
             Ok((prims, ecad_electrical::references::cables::page_number(doc, page)))
         })??;
         let (prims, number) = found;
         if prims.is_empty() {
-            return Err("Select the lines, arcs and texts to make a symbol of.".into());
+            return Err(AppError::refused("Select the lines, arcs and texts to make a symbol of."));
         }
         let draft = Draft::of_geometry(&prims, page.hex(), number, handles.iter().map(|h| h.0).collect());
         self.library.back_to_page = true;
@@ -305,15 +308,15 @@ impl App {
                 if let Some(f) = &d.from {
                     params["from"] = json!(f);
                 }
-                self.cad.run("symbolnew", params)
+                self.cad.run("symbolnew", params).map_err(AppError::refused)
             }
             Source::Edit { definition, builtin, .. } => {
                 params["definition"] = json!(definition.hex());
                 if as_new {
                     params["update"] = json!("new");
-                    self.cad.run("symboledit", params)
+                    self.cad.run("symboledit", params).map_err(AppError::refused)
                 } else {
-                    match impact(self.cad.run(Symbolimpact::ID, params.clone())) {
+                    match impact((self.cad.run(Symbolimpact::ID, params.clone())).map_err(AppError::refused)) {
                         Ok(v) => {
                             let mut review = Review::of(&v, params, *builtin, d.shown_name());
                             if let Some(p) = self.project.clone() {
@@ -332,10 +335,10 @@ impl App {
                 params["handles"] = json!(handles.iter().map(|h| format!("{h:x}")).collect::<Vec<_>>());
                 params["at"] = json!(at);
                 params["replace"] = json!(replace);
-                self.cad.run("makesymbol", params)
+                self.cad.run("makesymbol", params).map_err(AppError::refused)
             }
             Source::Promote { component, at, .. } => {
-                params["component"] = json!(component);
+                params["device"] = json!(component);
                 params.as_object_mut().map(|o| o.remove("graphics"));
                 // Promotion reads slots as page points (its drawing stays where it is).
                 if let Some(slots) = params.get_mut("slots").and_then(Value::as_array_mut) {
@@ -345,7 +348,7 @@ impl App {
                         }
                     }
                 }
-                self.cad.run("makesymbol", params)
+                self.cad.run("makesymbol", params).map_err(AppError::refused)
             }
         };
         self.after_logic();
@@ -354,7 +357,7 @@ impl App {
 
     /// After a write from the builder or the review: done (back to the browser with the new tile
     /// selected), or the refusal shown at Save.
-    fn saved(&mut self, r: Result<Value, String>) {
+    fn saved(&mut self, r: Result<Value, AppError>) {
         match r {
             Ok(v) => {
                 // Every save answers with the version written (and more, as each command has it).
@@ -366,12 +369,12 @@ impl App {
             }
             Err(e) => {
                 if let Some(b) = self.library.builder.as_mut() {
-                    b.refusal = Some(e.clone());
+                    b.refusal = Some(e.clone().to_string());
                     if let Some(r) = b.review.as_mut() {
-                        r.refusal = Some(e.clone());
+                        r.refusal = Some(e.clone().to_string());
                     }
                 }
-                self.cad.session.echo(e);
+                self.cad.session.echo(e.to_string());
             }
         }
     }
@@ -391,7 +394,7 @@ impl App {
         }
         let res = self.cad.run("symboledit", params);
         self.after_logic();
-        self.saved(res);
+        self.saved(res.map_err(AppError::refused));
     }
 
     /// Compare: the review row of copy `rep` against its newest version, in
@@ -411,7 +414,7 @@ impl App {
         };
         let mut params = Draft::of_content(&content, Source::New).params();
         params["definition"] = json!(shown.hex());
-        match impact(self.cad.run(Symbolimpact::ID, params.clone())) {
+        match impact((self.cad.run(Symbolimpact::ID, params.clone())).map_err(AppError::refused)) {
             Ok(v) => {
                 let mut review = Review::of(&v, params, false, &name);
                 review.only(rep);
@@ -421,13 +424,13 @@ impl App {
                 review.compare = true;
                 self.library.compare = Some(review);
             }
-            Err(e) => self.cad.session.echo(e),
+            Err(e) => self.cad.session.echo(e.to_string()),
         }
     }
 
     /// Update symbol on copy `rep`: `symbolupdate`; when it would clash, the
     /// Compare row says why in the drawer.
-    pub fn update_symbol(&mut self, rep: ecad_model::RepresentationId) -> Result<(), String> {
+    pub fn update_symbol(&mut self, rep: ecad_model::RepresentationId) -> Result<(), AppError> {
         let r = self.call::<Symbolupdate>(UpdateParams { copies: Some(Bounded(vec![rep])), lineage: None, to: None }).map_err(|e| e.to_string());
         self.after_logic();
         match r {
@@ -437,7 +440,7 @@ impl App {
                 if let Some(c) = self.library.compare.as_mut() {
                     c.refusal = Some(e.clone());
                 }
-                Err(e)
+                Err(AppError::refused(e))
             }
         }
     }
@@ -460,6 +463,6 @@ impl App {
 }
 
 /// A `symbolimpact` reply read as its type; a refusal, or a reply that does not read, in words.
-fn impact(r: Result<Value, String>) -> Result<ImpactReply, String> {
-    ecad_engine::commands::reply_of::<Symbolimpact>(r?).map_err(|e| e.to_string())
+fn impact(r: Result<Value, AppError>) -> Result<ImpactReply, AppError> {
+    ecad_engine::commands::reply_of::<Symbolimpact>(r?).map_err(AppError::from)
 }

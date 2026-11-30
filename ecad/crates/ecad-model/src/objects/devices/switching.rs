@@ -17,7 +17,7 @@
 //! - `contacts` is what the part offers ([`ContactSet`]) and `contact_table` where its contact
 //!   table goes (none: the project's default); neither is part of the rating.
 //!
-//! This module excludes reading a typed rating text (`ecad-electrical`'s rating reader) and
+//! This module excludes reading a typed rating text ([`super::reading`]) and
 //! numbering the contacts a device offers (`ecad-electrical`'s `reference`).
 #![deny(clippy::wildcard_enum_match_arm)]
 
@@ -26,7 +26,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::DeviceType;
-use crate::objects::devices::fields::FieldType;
+use crate::objects::devices::fields::{FieldError, FieldType};
 use crate::objects::devices::{FieldSource, RatingField};
 
 use crate::objects::devices::contacts::{ContactSet, ContactTable};
@@ -216,15 +216,25 @@ impl fmt::Display for Switching {
 }
 
 /// A switching device's rating fields, in the rating line's order. `control` is the coil's or
-/// input's voltage and power in one part (`coil 24 V DC, 3 W`), written through the whole rating.
+/// input's voltage and power in one part (`coil 24 V DC, 3 W`; [`FieldType::Control`]).
 pub(super) static FIELDS: &[RatingField] = &[
     RatingField {
         word: "control",
         label: "Control",
         source: FieldSource::Plate,
-        ty: FieldType::Combined,
+        ty: FieldType::Control,
+        marker: crate::objects::devices::Marker::None,
         get: |t| if let DeviceType::Switching(s) = t { control_text(s) } else { None },
-        set: crate::objects::devices::combined,
+        set: |t, v| {
+            let DeviceType::Switching(s) = t else { return Err(FieldError::NotHere) };
+            let (Operator::Coil(c) | Operator::SolidState(c)) = &mut s.operator else { return Err(FieldError::NotHere) };
+            *c = match v.map(str::trim).filter(|s| !s.is_empty()) {
+                Some(text) => read_control(text)?,
+                None => Control::default(),
+            };
+            Ok(())
+        },
+        reads: |v| read_control(v).is_ok(),
     },
     rating_field!(
         "ac3_current",
@@ -235,7 +245,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         after super::marks::AC3,
         DeviceType::Switching(s) => s.ac3_current
     ),
-    rating_field!("ac3_power", "AC-3 power", Plate, Watts, show motor_power, after &[], DeviceType::Switching(s) => s.ac3_power),
+    rating_field!("ac3_power", "AC-3 power", Plate, Watts, show motor_power, DeviceType::Switching(s) => s.ac3_power),
     rating_field!(
         "operational_voltage",
         "Operational voltage",
@@ -264,6 +274,28 @@ pub(super) static FIELDS: &[RatingField] = &[
         DeviceType::Switching(s) => s.insulation_voltage
     ),
 ];
+
+/// The control `text` gives: a voltage with AC or DC, then its power if given, after `coil` or
+/// `input` if written (`coil 24 V DC, 3 W`, `24VDC`).
+///
+/// # Errors
+/// [`FieldError::Bad`]: no voltage with AC or DC, or more than a voltage and a power.
+fn read_control(text: &str) -> Result<Control, FieldError> {
+    use crate::objects::devices::fields::FieldValue;
+    let bad = || FieldError::Bad("a voltage with AC or DC and its power, such as coil 24 V DC, 3 W".into());
+    let ps = crate::objects::devices::reading::pieces(text);
+    let ps = match ps.split_first() {
+        Some((w, rest)) if w == "coil" || w == "input" => rest,
+        _ => ps.as_slice(),
+    };
+    for k in 1..=ps.len() {
+        let (v, w) = ps.split_at(k);
+        let Ok(voltage) = RatedVoltage::parse(&v.join(" ")) else { continue };
+        let power = if w.is_empty() { None } else { Some(Watts::parse(&w.join(" ")).map_err(|_| bad())?) };
+        return Ok(Control { voltage: Some(voltage), power });
+    }
+    Err(bad())
+}
 
 /// The coil's or input's voltage and power as one part: `coil 24 V DC, 3 W`.
 fn control_text(s: &Switching) -> Option<String> {

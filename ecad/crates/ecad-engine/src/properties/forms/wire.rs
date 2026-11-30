@@ -1,6 +1,7 @@
 //! Wire.
 
 use super::{R, Safe, commit, hex_of, not_a_point, other, paper_guard, safely};
+use crate::ProjectError;
 use crate::commands::{MAX_WIRE_POINTS, on_project};
 use crate::pointer::pick::{can_start, capture_at, connection_point_for, in_range, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, capture_preview, line_kind, preview_entity, preview_text, ring_kind};
@@ -129,7 +130,7 @@ impl Wire {
                 return Ok(Step::Continue);
             }
             let id = read(s, |p, _| {
-                ecad_electrical::styles::find(p.ledger.document(), &ecad_electrical::styles::wire::CATALOGUE, &choice).map_err(String::from)
+                ecad_electrical::styles::find(p.ledger.document(), &ecad_electrical::styles::wire::CATALOGUE, &choice).map_err(ProjectError::from)
             })
             .map_err(other)?;
             let name = read(s, |p, _| Ok(ecad_model::registry::styles::name(p.ledger.document(), &ecad_electrical::styles::wire::CATALOGUE, &id)))

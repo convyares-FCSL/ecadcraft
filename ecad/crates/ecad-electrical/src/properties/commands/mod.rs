@@ -395,7 +395,7 @@ pub(crate) enum DeviceSet {
     Merged { ops: Vec<Op>, holder: DeviceId, into: String, before: Option<String> },
 }
 
-/// `setprop {component, key, value, merge?}` of a device property
+/// `setprop {device, key, value, merge?}` of a device property
 /// the value rules; a tag another device holds is refused with the ways
 /// forward, unless `merge`, which makes this device part of that one.
 ///
@@ -571,7 +571,7 @@ pub(crate) enum TagSet {
     Next { ops: Vec<Op>, value: String, slot: TagSlot, line: String },
 }
 
-/// `setprop {component|cable, key: "tag", value, conflict?}`: the typed text is
+/// `setprop {device|cable, key: "tag", value, conflict?}`: the typed text is
 /// read once ([`tag::enter`]); a typed tag is fixed with it; `-K?` takes the next provisional
 /// number; a tag another device or cable holds needs `conflict`. Merging two devices is
 /// [`plan_device`]'s (labels, contacts, connection points), so `Conflict::Merge` on a device does not
@@ -681,7 +681,7 @@ pub enum TagHolder {
     /// A device.
     Device {
         /// The device.
-        component: DeviceId,
+        device: DeviceId,
     },
     /// A cable.
     Cable {
@@ -694,7 +694,7 @@ impl TagHolder {
     /// The device or cable `o` is (none for anything else).
     pub fn of(o: ObjectRef) -> Option<TagHolder> {
         match o {
-            ObjectRef::Device(component) => Some(TagHolder::Device { component }),
+            ObjectRef::Device(component) => Some(TagHolder::Device { device: component }),
             ObjectRef::Cable(cable) => Some(TagHolder::Cable { cable }),
             _ => None,
         }
@@ -704,7 +704,7 @@ impl TagHolder {
 // ---------------------------------------------------------------------------------------------
 // The command (generic: crate::commands::run)
 
-/// Sets a property of one object (`component`, `conductor` or `cable`), or of several devices or drawing aids in
+/// Sets a property of one object (`device`, `wire` or `cable`), or of several devices or drawing aids in
 /// one transaction (not `tag`). A device's or cable's tag: typed text fixes it, -K? is the next provisional, and
 /// a tag another device or cable holds needs `conflict`; `tag` also takes {"state":
 /// "automatic"|"fixed"|"provisional", "tag": "-K1"}. Null clears the property.
@@ -713,7 +713,7 @@ impl TagHolder {
 pub struct SetpropParams {
     /// A device (or any component).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub component: Option<DeviceId>,
+    pub device: Option<DeviceId>,
     /// Several devices, in one transaction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub devices: Option<Bounded<DeviceId, 0, MAX_HANDLES>>,
@@ -723,7 +723,7 @@ pub struct SetpropParams {
     pub aids: Option<Bounded<AidId, 0, MAX_HANDLES>>,
     /// A wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conductor: Option<WireId>,
+    pub wire: Option<WireId>,
     /// A cable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable: Option<CableId>,
@@ -745,7 +745,7 @@ pub struct SetpropParams {
 impl SetpropParams {
     /// Property `key` of device `c` set to `value` (none clears it).
     pub fn device(c: DeviceId, key: impl Into<String>, value: Option<String>) -> SetpropParams {
-        SetpropParams { component: Some(c), key: key.into(), value: Some(value), ..SetpropParams::default() }
+        SetpropParams { device: Some(c), key: key.into(), value: Some(value), ..SetpropParams::default() }
     }
 
     /// Property `key` of cable `k` set to `value` (none clears it).
@@ -755,7 +755,7 @@ impl SetpropParams {
 
     /// Property `key` of wire `w` set to `value` (none clears it).
     pub fn wire(w: WireId, key: impl Into<String>, value: Option<String>) -> SetpropParams {
-        SetpropParams { conductor: Some(w), key: key.into(), value: Some(value), ..SetpropParams::default() }
+        SetpropParams { wire: Some(w), key: key.into(), value: Some(value), ..SetpropParams::default() }
     }
 }
 
@@ -778,7 +778,7 @@ pub struct MergedDevice {
     /// Always true.
     pub merged: bool,
     /// The device kept.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// Its tag.
     pub tag: String,
     /// What happened, in words.
@@ -851,7 +851,7 @@ pub struct ValueChanged {
     pub value: Option<String>,
     /// The device, when it changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub component: Option<DeviceId>,
+    pub device: Option<DeviceId>,
     /// What a rating read as, in words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -871,7 +871,7 @@ pub struct PropChanged {
 /// What `setprop` answers: one shape per kind of property.
 ///
 /// Untagged, so each shape keeps its keys; tried in order, each by the keys only it has
-/// (`location`/`function`, `devices`/`aids`, `merged` with `component` or `cable`, `swapped`,
+/// (`location`/`function`, `devices`/`aids`, `merged` with `device` or `cable`, `swapped`,
 /// `tag`, `value`), `Changed` last.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(untagged)]
@@ -922,8 +922,8 @@ impl SetpropReply {
 
     pub fn component(&self) -> Option<DeviceId> {
         match self {
-            SetpropReply::MergedDevice(r) => Some(r.component),
-            SetpropReply::Value(r) => r.component,
+            SetpropReply::MergedDevice(r) => Some(r.device),
+            SetpropReply::Value(r) => r.device,
             _ => None,
         }
     }
@@ -945,21 +945,21 @@ fn location_objects(component: Option<DeviceId>, devices: Option<&[DeviceId]>) -
 
 /// The one object a `setprop` names.
 fn one_object(p: &SetpropParams) -> Result<ObjectRef, CmdError> {
-    if let Some(c) = p.component {
+    if let Some(c) = p.device {
         Ok(ObjectRef::Device(c))
-    } else if let Some(c) = p.conductor {
+    } else if let Some(c) = p.wire {
         Ok(ObjectRef::Wire(c))
     } else if let Some(c) = p.cable {
         Ok(ObjectRef::Cable(c))
     } else {
-        Err(CmdError::refused("`component`, `conductor` or `cable` (hex id) is required"))
+        Err(CmdError::refused("`device`, `wire` or `cable` (hex id) is required"))
     }
 }
 
 impl SetpropParams {
     /// Whether this sets a function or location on devices.
     fn sets_location(&self) -> bool {
-        (self.component.is_some() || self.devices.is_some()) && locations::aspect_property(&self.key).is_some()
+        (self.device.is_some() || self.devices.is_some()) && locations::aspect_property(&self.key).is_some()
     }
 }
 
@@ -978,7 +978,7 @@ impl Generic for Setprop {
     fn check(p: &SetpropParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
         reserved(&p.key)?;
         if p.sets_location() {
-            return location_objects(p.component, p.devices.as_ref().map(|c| c.0.as_slice())).map(|_| ());
+            return location_objects(p.device, p.devices.as_ref().map(|c| c.0.as_slice())).map(|_| ());
         }
         if p.aids.is_some() || p.devices.is_some() {
             return Ok(());
@@ -993,10 +993,10 @@ impl Generic for Setprop {
         let typed = p.value.flatten();
         // A function or location (PROP_RULES' first row, which claims by
         // key alone) is stored as an entry key of the project's list, for all the devices at once.
-        if (p.component.is_some() || p.devices.is_some())
+        if (p.device.is_some() || p.devices.is_some())
             && let Some(prop) = locations::aspect_property(&key)
         {
-            let objects = location_objects(p.component, p.devices.as_ref().map(|c| c.0.as_slice()))?;
+            let objects = location_objects(p.device, p.devices.as_ref().map(|c| c.0.as_slice()))?;
             let a = locations::aspect_of(&prop)?;
             let plan = locations::plan_set(cx.doc, cx.ids, &objects, &prop, typed.as_deref())?;
             return Ok(locations::set_outcome(cx.doc, a, plan, locations::SetObjects::Devices, &mut cx.state).map(SetpropReply::Aspect));
@@ -1078,7 +1078,7 @@ fn record_answer(doc: &Document, object: ObjectRef, key: &str, changed: bool) ->
             SetpropReply::Value(ValueChanged {
                 changed,
                 value: d.and_then(|d| d.value(key)),
-                component: changed.then_some(c),
+                device: changed.then_some(c),
                 message: d.and_then(|d| crate::devices::ratings::echo(d, key)),
             })
         }
@@ -1099,13 +1099,13 @@ fn set_value(
 /// A device property, merging with `merge`.
 fn set_device(cx: &mut Cx<'_>, c: DeviceId, key: &str, typed: Option<&str>, merge: bool) -> Result<Outcome<SetpropReply>, CmdError> {
     let value =
-        |changed: bool, value: Option<String>| SetpropReply::Value(ValueChanged { changed, value, component: changed.then_some(c), message: None });
+        |changed: bool, value: Option<String>| SetpropReply::Value(ValueChanged { changed, value, device: changed.then_some(c), message: None });
     Ok(match plan_device(cx.doc, cx.registry, cx.ids, cx.tag_high, c, key, typed, merge)? {
         DeviceSet::Unchanged(v) => Outcome::answer(value(false, v)),
         DeviceSet::Set { op, label, value: v } => Outcome::edit(label, vec![*op], value(true, v)),
         DeviceSet::Merged { ops, holder, into, before } => Outcome::edit_then(format!("Merge into {into}"), ops, move |doc| {
             let message = merged_device_words(doc, before.as_deref(), holder, &into);
-            SetpropReply::MergedDevice(MergedDevice { changed: true, merged: true, component: holder, tag: into, message })
+            SetpropReply::MergedDevice(MergedDevice { changed: true, merged: true, device: holder, tag: into, message })
         }),
     })
 }
@@ -1129,7 +1129,7 @@ pub(crate) fn enter_tag_value(text: &str, style: tag::Style) -> Result<tag::Entr
 fn set_tag(cx: &mut Cx<'_>, o: ObjectRef, typed: Option<&str>, conflict: Option<Conflict>) -> Result<Outcome<SetpropReply>, CmdError> {
     cx.tag_high.catch_up(cx.ledger);
     Ok(match plan_tag(cx.doc, cx.tag_high, o, typed, conflict)? {
-        TagSet::Unchanged(value) => Outcome::answer(SetpropReply::Value(ValueChanged { changed: false, value, component: None, message: None })),
+        TagSet::Unchanged(value) => Outcome::answer(SetpropReply::Value(ValueChanged { changed: false, value, device: None, message: None })),
         TagSet::Set { ops, value, slot } => {
             Outcome::edit("Set tag", ops, SetpropReply::Tag(TagChanged { changed: true, value, tag: slot, message: None }))
         }

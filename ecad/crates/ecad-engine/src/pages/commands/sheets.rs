@@ -278,7 +278,7 @@ impl Command for Openrevision {
             // The project as issued: the state after the issue transaction, so the
             // title block, the revision table and the generated Revision list read this revision.
             let rev = row.rev_value.ok_or_else(|| CmdError::refused("That row has no rev."))?;
-            let (named, _, then) = crate::history::points::issued_state(p, rev).map_err(CmdError::refused)?;
+            let (named, _, then) = crate::history::points::issued_state(p, rev).map_err(CmdError::from)?;
             let at = named.seq;
             let book = Book::of(&then);
             let pages = book
@@ -353,7 +353,7 @@ impl Command for Undoissue {
             p.asks.confirm_issue_undo = true;
             let r = p.undo_step(pg);
             p.asks.confirm_issue_undo = false;
-            r.map_err(CmdError::refused)?;
+            r.map_err(CmdError::from)?;
             let rev = p.ledger.document().project().rev_scheme.show(rev);
             if p.display.revision_view.as_ref().is_some_and(|v| v.rev == rev) {
                 p.display.revision_view = None;

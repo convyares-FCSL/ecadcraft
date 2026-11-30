@@ -326,18 +326,8 @@ impl BomColumn {
             }
             BomColumn::Field(BomField::Maker) => Cell::opt(&r.maker, || format!("{who} has no maker.")),
             BomColumn::Field(BomField::PartNumber) => Cell::opt(&r.part_number, || format!("{who} has no part number.")),
-            BomColumn::Field(BomField::ArticleNumber) => {
-                let a = r.article_number.clone().unwrap_or_default();
-                match &r.article_flag {
-                    Some(why) => Cell { text: if a.is_empty() { "?".into() } else { a }, flag: Some(why.clone()) },
-                    None => Cell::ok(a),
-                }
-            }
-            BomColumn::Rating(w) => match r.ratings.iter().find(|(x, _, _)| *x == w) {
-                Some((_, v, Some(why))) => Cell { text: v.clone(), flag: Some(why.clone()) },
-                Some((_, v, None)) => Cell::ok(v.clone()),
-                None => Cell::ok(String::new()),
-            },
+            BomColumn::Field(BomField::ArticleNumber) => Cell::agreed(r.article.as_ref()),
+            BomColumn::Rating(w) => Cell::agreed(r.ratings.iter().find(|(x, _)| *x == w).map(|(_, v)| v)),
         }
     }
 }
@@ -371,7 +361,7 @@ mod tests {
 
     /// The ids each report's rows carry (`WireRowIds`, `CableRowIds`, `BomRowIds`), which no cell
     /// key may hide; `flags` is in every row.
-    const WIRE_IDS: &[&str] = &["conductor", "flags"];
+    const WIRE_IDS: &[&str] = &["wire", "flags"];
     const CABLE_IDS: &[&str] = &["cable", "used", "spare", "over", "from_devices", "to_devices", "flags"];
     const BOM_IDS: &[&str] = &["devices", "entries", "accessory", "strip", "kit", "flags"];
 

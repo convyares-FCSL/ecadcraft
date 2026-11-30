@@ -1,6 +1,7 @@
 //! Add Connection Point.
 
 use super::{R, Safe, not_a_point, other, paper_guard, safely};
+use crate::ProjectError;
 use crate::pointer::pick::{NO_OUTLINE, can_start, drawn_component, from_cursor, in_range, pick, pixel, pt, read, v2};
 use crate::pointer::preview::{CONNECTION_POINT_ACI, CONNECTION_POINT_RING_PX, preview_entity, ring_kind};
 use cadcraft_engine::doc::{Entity, Handle};
@@ -59,11 +60,11 @@ impl AddConnectionPoint {
     /// Where a point puts a connection point: the picked outline object, its component and the point. A
     /// click lands on the outline (the nearest point of the picked object); a typed or snapped
     /// point on it is kept exactly.
-    fn resolve(s: &Session, p: Vec2, clicked: bool) -> Result<(Handle, DeviceId, Pt), String> {
+    fn resolve(s: &Session, p: Vec2, clicked: bool) -> Result<(Handle, DeviceId, Pt), ProjectError> {
         if !in_range(p) {
-            return Err(OUT_OF_RANGE.into());
+            return Err(ProjectError::refused(OUT_OF_RANGE));
         }
-        let h = pick(s, p).ok_or(NO_OUTLINE)?;
+        let h = pick(s, p).ok_or(ProjectError::refused(NO_OUTLINE))?;
         let px = pixel(s).unwrap_or(0.0);
         read(s, |proj, page| {
             let (c, prim) = drawn_component(proj, page, h)?;

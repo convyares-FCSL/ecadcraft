@@ -70,9 +70,9 @@ connector {"halves": "both", "family": "m12", "pins": 4, "names": "numbers", "la
 connector {"device": "-X10", "halves": "plug", "layout": "row", "at": [x, y]}
 place {"symbol": "pinpair", "device": "<connector id>", "pin": "3", "at": [x, y]}
 pinlabel {"device": "<connector id>", "pin": "3", "to": "PE"}
-setprop {"component": "<connector id>", "key": "pins", "value": "9"}
-setprop {"component": "<connector id>", "key": "half.s.maker", "value": "Example Ltd"}
-setprop {"component": "<connector id>", "key": "rating.current", "value": "16 A"}
+setprop {"device": "<connector id>", "key": "pins", "value": "9"}
+setprop {"device": "<connector id>", "key": "half.s.maker", "value": "Example Ltd"}
+setprop {"device": "<connector id>", "key": "rating.current", "value": "16 A"}
 ```
 
 `connector` also takes `rotation`, `swap` (a row's halves swapped), `wire` (the one wire a pin lands on)

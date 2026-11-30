@@ -127,7 +127,7 @@ impl App {
     /// Start a tool (an action with a group): its command, with nothing picked yet.
     pub fn start_tool(&mut self, a: &'static Action) {
         if let Err(e) = self.run_action(a, None, None) {
-            self.cad.session.echo(e);
+            self.cad.session.echo(e.to_string());
         }
     }
 

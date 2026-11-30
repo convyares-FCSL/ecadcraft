@@ -346,6 +346,26 @@ ecad_model::word_enum! {
     }
 }
 
+/// A value of a BOM row whose entries each give their own: shown only when they all agree.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Agreed {
+    /// Every entry of the row has this value.
+    All(String),
+    /// The entries differ (another value, or none): which entry has which, in words, such as
+    /// `Article numbers differ: A-0110 (-K03, -K04), A-0111 (-K05).`
+    Differ(String),
+}
+
+impl Agreed {
+    /// The cell's text: the shared value, or `?` when the entries differ.
+    pub fn text(&self) -> &str {
+        match self {
+            Agreed::All(v) => v,
+            Agreed::Differ(_) => "?",
+        }
+    }
+}
+
 /// One BOM row.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct BomRow {
@@ -361,13 +381,11 @@ pub struct BomRow {
     pub description: Option<String>,
     pub maker: Option<String>,
     pub part_number: Option<String>,
-    /// The article number its entries share (the most common one when they differ,
-    /// with `article_flag` saying which differ).
-    pub article_number: Option<String>,
-    pub article_flag: Option<String>,
-    /// Per rating field word its entries have: the most common value (ties: the first in tag
-    /// order), and a flag when two differ.
-    pub ratings: Vec<(&'static str, String, Option<String>)>,
+    /// The article number: the one all its entries share, or which entries differ; `None` when
+    /// no entry has one.
+    pub article: Option<Agreed>,
+    /// Per rating field word any of its entries has: the value all of them share, or which differ.
+    pub ratings: Vec<(&'static str, Agreed)>,
     /// The entries counted, `(component, line)`; empty for strip terminal and
     /// accessory rows.
     pub entries: Vec<(Owner, u8)>,
@@ -443,6 +461,15 @@ pub struct Cell {
 impl Cell {
     fn ok(t: impl Into<String>) -> Cell {
         Cell { text: t.into(), flag: None }
+    }
+    /// A value the row's entries must agree on: blank when none has one, `?` and flagged when
+    /// they differ.
+    fn agreed(v: Option<&Agreed>) -> Cell {
+        match v {
+            Some(Agreed::All(t)) => Cell::ok(t.clone()),
+            Some(Agreed::Differ(why)) => Cell { text: "?".into(), flag: Some(why.clone()) },
+            None => Cell::ok(String::new()),
+        }
     }
     fn opt(v: &Option<String>, why: impl FnOnce() -> String) -> Cell {
         match v {
@@ -1066,17 +1093,17 @@ pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, 
         Fix::DropMissingFor(c, n) => {
             let Some(e) = o.entry(Owner::Device(c), n) else { return Vec::new() };
             let kept = if e.subs.is_empty() { serde_json::Value::Null } else { json!(e.subs.join(", ")) };
-            vec![(format!("Remove {}", e.missing.join(", ")), "partline", json!({"component": c.hex(), "line": n, "set": {"for": kept}}))]
+            vec![(format!("Remove {}", e.missing.join(", ")), "partline", json!({"device": c.hex(), "line": n, "set": {"for": kept}}))]
         }
         Fix::ConnectorNextPin(t) => vec![("Move to next free".to_string(), "pinlabel", json!({"connection_point": t.hex(), "to": "next"}))],
         Fix::SetPins(c, n) => {
-            vec![(format!("Set pins to {n}"), "setprop", json!({"component": c.hex(), "key": crate::connectors::PINS_KEY, "value": n.to_string()}))]
+            vec![(format!("Set pins to {n}"), "setprop", json!({"device": c.hex(), "key": crate::connectors::PINS_KEY, "value": n.to_string()}))]
         }
         Fix::IgnoreConnector(c, k) => {
             vec![(
                 "Ignore".to_string(),
                 "setprop",
-                json!({"component": c.hex(), "key": format!("{}{}", crate::connectors::IGNORE_PREFIX, k.name()), "value": "yes"}),
+                json!({"device": c.hex(), "key": format!("{}{}", crate::connectors::IGNORE_PREFIX, k.name()), "value": "yes"}),
             )]
         }
         _ => Vec::new(),

@@ -1,6 +1,7 @@
 //! What the app runs: command lines, Tool Sets buttons, the Project panel's, history's and
 //! debugger's actions, branch and merge questions, Renumber, and going to places in the drawing.
 
+use crate::AppError;
 use crate::shell::app::*;
 use crate::{developer, settings, shell};
 use cadcraft_ui_egui::i18n;
@@ -74,11 +75,11 @@ impl App {
     ///
     /// # Errors
     /// An unknown tool, or the command's own refusal (also echoed at the command line).
-    pub fn tool(&mut self, id: &str) -> Result<(), String> {
+    pub fn tool(&mut self, id: &str) -> Result<(), AppError> {
         let Some(tool) = crate::commands::tools::find(id) else {
             let e = i18n::format("unknown ECAD tool {id}", &[("id", id.to_string())]);
             self.cad.session.echo(e.clone());
-            return Err(e);
+            return Err(AppError::refused(e));
         };
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
@@ -93,12 +94,12 @@ impl App {
                     self.cad.session.echo(e.clone());
                 }
                 self.after_logic();
-                r
+                r.map_err(AppError::refused)
             }
             // A template waiting in the command field keeps its note and its placeholder check.
             crate::commands::tools::Kind::Run(line) => match self.run_line(line) {
                 None => Ok(()),
-                Some(e) => Err(e),
+                Some(e) => Err(AppError::refused(e)),
             },
             crate::commands::tools::Kind::Search => {
                 self.search.toggle();
@@ -106,7 +107,7 @@ impl App {
             }
             crate::commands::tools::Kind::Template => {
                 let picked = self.picked();
-                let (line, hint) = crate::commands::tools::template(id, &picked).ok_or_else(|| format!("no template for {id}"))?;
+                let (line, hint) = crate::commands::tools::template(id, &picked).ok_or_else(|| AppError::refused(format!("no template for {id}")))?;
                 self.command.text = line;
                 self.command.hint = Some(hint);
                 self.command.focus = true;
@@ -118,7 +119,7 @@ impl App {
     }
 
     /// The tools the app handles itself: Preview Reference and the ECAD Dev tab.
-    fn app_tool(&mut self, id: &str) -> Result<(), String> {
+    fn app_tool(&mut self, id: &str) -> Result<(), AppError> {
         match id {
             // The Renumber dialog (Renumber Wires opens it with Wires chosen).
             "ecad.renumber" => {
@@ -154,7 +155,7 @@ impl App {
                 self.command.focus = true;
                 Ok(())
             }
-            _ => Err(format!("unknown ECAD tool {id}")),
+            _ => Err(AppError::refused(format!("unknown ECAD tool {id}"))),
         }
     }
 
@@ -180,7 +181,7 @@ impl App {
     ///
     /// # Errors
     /// The command's refusal.
-    pub fn start_choice(&mut self, choice: &crate::library::search::Choice) -> Result<(), String> {
+    pub fn start_choice(&mut self, choice: &crate::library::search::Choice) -> Result<(), AppError> {
         self.start_pick(crate::library::search::Pick::Symbol(choice.symbol))?;
         let r = match &choice.device {
             Some(tag) => self
@@ -195,7 +196,7 @@ impl App {
             self.cad.session.echo(e.clone());
         }
         self.after_logic();
-        r
+        r.map_err(AppError::refused)
     }
 
     /// Start Place Symbol for a search row: a symbol goes to the insertion point, a device asks
@@ -203,7 +204,7 @@ impl App {
     ///
     /// # Errors
     /// The command's refusal.
-    pub fn start_pick(&mut self, pick: crate::library::search::Pick) -> Result<(), String> {
+    pub fn start_pick(&mut self, pick: crate::library::search::Pick) -> Result<(), AppError> {
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
@@ -225,7 +226,7 @@ impl App {
         }
         self.command.focus_drawing = true;
         self.after_logic();
-        r
+        r.map_err(AppError::refused)
     }
 
     /// Show or hide the debugger, inline in the Project panel's Developer section (which unfolds).
@@ -404,7 +405,7 @@ impl App {
                 });
                 if let Some(code) = code {
                     use ecad_electrical::locations::commands::locations::{Setlocation, SetlocationParams};
-                    let p = SetlocationParams { component: Some(c), devices: None, value: Some(Some(code)), aspect: Some(a), r#type: None };
+                    let p = SetlocationParams { device: Some(c), devices: None, value: Some(Some(code)), aspect: Some(a), r#type: None };
                     let _ = self.run_typed::<Setlocation>(&p);
                 }
             }
@@ -460,7 +461,7 @@ impl App {
                     .flatten()
                 });
                 if let Some(l) = label {
-                    let _ = self.run_line(&format!("cablecore {}", json!({"conductor": w.hex(), "core": l})));
+                    let _ = self.run_line(&format!("cablecore {}", json!({"wire": w.hex(), "core": l})));
                 }
             }
             // The page row's wheel.
@@ -686,7 +687,7 @@ impl App {
                         // The same refresh as for a typed command.
                         self.sync_branch();
                     }
-                    Err(e) => self.panel.history.refused(e),
+                    Err(e) => self.panel.history.refused(e.to_string()),
                 }
             }
             Do::AskRestore(params) => match self.click::<points::Restore>(&points::RestoreParams::of(params.clone(), true)) {
@@ -696,12 +697,12 @@ impl App {
                 Ok(ecad_engine::history::replies::RestoreReply::Restored { .. }) => {
                     self.panel.history.refused(i18n::t("The restore was made instead of asked.").to_string());
                 }
-                Err(e) => self.panel.history.refused(e),
+                Err(e) => self.panel.history.refused(e.to_string()),
             },
             Do::SaveAs => self.request_save_as(),
             Do::ShowPoint(params) => match self.click::<points::Showpoint>(&params) {
                 Ok(_) => self.dialogs.preview = None,
-                Err(e) => self.panel.history.refused(e),
+                Err(e) => self.panel.history.refused(e.to_string()),
             },
             Do::AskMerge(target) => self.ask_merge(target),
         }
@@ -725,7 +726,7 @@ impl App {
                 self.dialogs.merge = Some(crate::history::merge_dialog::MergeDialog::new(target, *v, note));
             }
             Ok(_) => self.panel.history.refused(i18n::t("The merge did not answer with its preview.").to_string()),
-            Err(e) => self.panel.history.refused(e),
+            Err(e) => self.panel.history.refused(e.to_string()),
         }
     }
 
@@ -760,7 +761,7 @@ impl App {
         if let Ok(a) = d.params(true) {
             match self.renumber_call(a) {
                 Ok(r) => d.preview = r.preview().unwrap_or_default(),
-                Err(e) => d.error = Some(e),
+                Err(e) => d.error = Some(e.to_string()),
             }
         }
         self.dialogs.renumber = Some(d);
@@ -772,18 +773,19 @@ impl App {
     /// The command's refusal, in words.
     pub fn renumber_call(
         &mut self, ask: crate::devices::renumber_dialog::Ask,
-    ) -> Result<ecad_electrical::numbering::commands::RenumberReply, String> {
+    ) -> Result<ecad_electrical::numbering::commands::RenumberReply, AppError> {
         use crate::devices::renumber_dialog::Ask;
         use ecad_electrical::numbering::commands::{Finalise, Renumber};
         let r = match ask {
             Ask::Renumber(p) => self.call::<Renumber>(p),
             Ask::Finalise(p) => self.call::<Finalise>(p),
         };
-        r.map_err(|e| {
+        (r.map_err(|e| {
             let e = e.to_string();
             self.cad.session.echo(e.clone());
             e
-        })
+        }))
+        .map_err(AppError::refused)
     }
 
     /// The provisional question before an issue, for the refused `line`.
@@ -801,18 +803,18 @@ impl App {
     ///
     /// # Errors
     /// No project, or the page cannot be shown (echoed at the command line).
-    pub fn show_page(&mut self, page: PageId) -> Result<(), String> {
-        let p = self.project.clone().ok_or("no ECAD project is open")?;
+    pub fn show_page(&mut self, page: PageId) -> Result<(), AppError> {
+        let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
         let r = p.open_page(&mut self.cad.session, page).map(|_| ());
         if let Err(e) = &r {
-            self.cad.session.echo(e.clone());
+            self.cad.session.echo(e.clone().to_string());
         }
         self.panel.reveal(page);
         self.after_logic();
-        r
+        r.map_err(AppError::from)
     }
 
     /// Show sheet `sheet` (0-based) of `page`, as a click on its row under the page does:
@@ -848,7 +850,7 @@ impl App {
     ///
     /// # Errors
     /// No project, an unknown symbol, or a page that cannot be shown (echoed).
-    pub fn goto_symbol(&mut self, symbol: ecad_model::RepresentationId) -> Result<(), String> {
+    pub fn goto_symbol(&mut self, symbol: ecad_model::RepresentationId) -> Result<(), AppError> {
         self.goto_symbols(&[symbol])
     }
 
@@ -858,12 +860,12 @@ impl App {
     ///
     /// # Errors
     /// No symbols, no project, an unknown first symbol, or a page that cannot be shown (echoed).
-    pub fn goto_symbols(&mut self, symbols: &[ecad_model::RepresentationId]) -> Result<(), String> {
-        let symbol = *symbols.first().ok_or("that device has no symbols")?;
-        let p = self.project.clone().ok_or("no ECAD project is open")?;
+    pub fn goto_symbols(&mut self, symbols: &[ecad_model::RepresentationId]) -> Result<(), AppError> {
+        let symbol = *symbols.first().ok_or(AppError::refused("that device has no symbols"))?;
+        let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
         let page = p
             .read(&mut self.cad.session, |p, _| ecad_engine::reports::device_list::symbol_target(p, symbol).map(|t| t.0))?
-            .ok_or("that symbol no longer exists")?;
+            .ok_or(AppError::refused("that symbol no longer exists"))?;
         self.show_page(page)?;
         let (_, at, handles) = p
             .read(&mut self.cad.session, |p, _| {
@@ -877,7 +879,7 @@ impl App {
                 }
                 Some((pg, at, handles))
             })?
-            .ok_or("that symbol no longer exists")?;
+            .ok_or(AppError::refused("that symbol no longer exists"))?;
         if let (Some(at), Ok(st)) = (at, self.cad.session.state_mut()) {
             // The current zoom, as Go to Reference keeps it, within a readable range (a page shown
             // only while empty may have a tiny or a huge view).
@@ -895,11 +897,11 @@ impl App {
     ///
     /// # Errors
     /// No project, a row with no page, or a page that cannot be shown (echoed).
-    pub fn goto_check(&mut self, check: &ecad_electrical::checks::Check) -> Result<(), String> {
-        let p = self.project.clone().ok_or("no ECAD project is open")?;
-        let page = check.page.ok_or("that row is not on a page")?;
+    pub fn goto_check(&mut self, check: &ecad_electrical::checks::Check) -> Result<(), AppError> {
+        let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
+        let page = check.page.ok_or(AppError::refused("that row is not on a page"))?;
         let at = match check.at {
-            Some(at) => Some(self.show_page_at(page, at).ok_or("that page cannot be shown")?),
+            Some(at) => Some(self.show_page_at(page, at).ok_or(AppError::refused("that page cannot be shown"))?),
             None => {
                 self.show_page(page)?;
                 None
@@ -943,13 +945,13 @@ impl App {
     /// A History or merge click's command: the command echoes its own
     /// line, so only a refusal is echoed here (`CadApp::run` would echo the reply's `message` a
     /// second time).
-    pub(crate) fn run_click(&mut self, cmd: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
+    pub(crate) fn run_click(&mut self, cmd: &str, params: serde_json::Value) -> Result<serde_json::Value, AppError> {
         let r = self.cad.session.execute(cmd, &params).map_err(|e| e.to_string());
         if let Err(e) = &r {
             self.cad.session.echo(e.clone());
         }
         self.after_logic();
-        r
+        r.map_err(AppError::refused)
     }
 
     /// Run command `C` with `params` as a History or merge click, as [`App::run_click`] does, and
@@ -957,10 +959,10 @@ impl App {
     ///
     /// # Errors
     /// The command's refusal (echoed), or a reply that does not read as `C::Reply`, in words.
-    pub(crate) fn click<C: ecad_electrical::commands::request::Request>(&mut self, params: &C::Params) -> Result<C::Reply, String> {
-        let params = ecad_engine::commands::params_json::<C>(params).map_err(|e| e.to_string())?;
+    pub(crate) fn click<C: ecad_electrical::commands::request::Request>(&mut self, params: &C::Params) -> Result<C::Reply, AppError> {
+        let params = ecad_engine::commands::params_json::<C>(params).map_err(AppError::from)?;
         let r = self.run_click(C::ID, params)?;
-        ecad_engine::commands::reply_of::<C>(r).map_err(|e| e.to_string())
+        ecad_engine::commands::reply_of::<C>(r).map_err(AppError::from)
     }
 
     /// Run command `C` with `params` through the command path, as [`App::run_value`] does (its
@@ -975,10 +977,10 @@ impl App {
         ecad_engine::commands::reply_of::<C>(r?)
     }
 
-    pub(crate) fn run_value(&mut self, cmd: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
+    pub(crate) fn run_value(&mut self, cmd: &str, params: serde_json::Value) -> Result<serde_json::Value, AppError> {
         let r = self.cad.run(cmd, params).map_err(|e| e.to_string());
         self.after_logic();
-        r
+        r.map_err(AppError::refused)
     }
 
     /// Checks' **Set cores…**: the cable's slash is shown and selected, so Properties

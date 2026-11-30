@@ -61,8 +61,8 @@ fn fixture(right: bool) -> Fx {
     }
     let mut wires = Vec::new();
     for (i, y) in [0.0, 5.0, 10.0, 15.0].into_iter().enumerate() {
-        let w: WireId = id(&wire_pp(&mut h, json!([[0.0, y], [120.0, y]])).unwrap(), "conductor");
-        h.run("wirenumber", json!({"conductor": w.hex(), "value": format!("W{}", i + 1)})).unwrap();
+        let w: WireId = id(&wire_pp(&mut h, json!([[0.0, y], [120.0, y]])).unwrap(), "wire");
+        h.run("wirenumber", json!({"wire": w.hex(), "value": format!("W{}", i + 1)})).unwrap();
         wires.push(w);
     }
     let c1: CableId = id(&h.run("cableslash", json!({"from": [58, -3], "to": [62, 18], "tag": "C1"})).unwrap(), "cable");
@@ -74,7 +74,7 @@ fn fixture(right: bool) -> Fx {
 }
 
 fn core(h: &mut H, w: WireId, core: Value) -> Result<Value, String> {
-    h.run("cablecore", json!({"conductor": w.hex(), "core": core}))
+    h.run("cablecore", json!({"wire": w.hex(), "core": core}))
 }
 
 fn cores(h: &mut H, k: CableId) -> Vec<Option<String>> {
@@ -183,7 +183,7 @@ fn b_json_core_label_is_one_transaction_of_one_modify_cable() {
     let mut f = fixture(true);
     let (before, head) = (f.h.doc(), f.h.head());
     let r = core(&mut f.h, f.wires[0], json!("1")).unwrap();
-    assert_eq!(r, json!({"cable": f.c1.hex(), "conductor": f.wires[0].hex(), "index": 0, "core": "1", "changed": true, "form": "one"}));
+    assert_eq!(r, json!({"cable": f.c1.hex(), "wire": f.wires[0].hex(), "index": 0, "core": "1", "changed": true, "form": "one"}));
     assert_eq!(f.h.head(), head + 1);
     let t = last_tx(&mut f.h);
     assert_eq!(t.label, "Core label");
@@ -313,13 +313,13 @@ fn m_hostile_core_input_is_refused() {
         assert!(e.contains(words), "{params}: {e}");
     };
     let w = f.wires[0].hex();
-    refused(&mut f.h, json!({"conductor": w, "core": "x".repeat(33)}), "A core label can be at most 32 characters.");
-    refused(&mut f.h, json!({"conductor": w, "core": "a\nb"}), "A core label cannot contain control characters.");
-    refused(&mut f.h, json!({"conductor": w, "core": 7}), "`core` must be text, or null");
-    refused(&mut f.h, json!({"conductor": w}), "`core` must be a string, or null to clear it");
-    refused(&mut f.h, json!({"core": "1"}), "`conductor` (hex id) is required");
-    refused(&mut f.h, json!({"conductor": "zz", "core": "1"}), "`conductor` must be a hex id");
-    refused(&mut f.h, json!({"conductor": "000000000000000000000000000000ab", "core": "1"}), "no such conductor");
+    refused(&mut f.h, json!({"wire": w, "core": "x".repeat(33)}), "A core label can be at most 32 characters.");
+    refused(&mut f.h, json!({"wire": w, "core": "a\nb"}), "A core label cannot contain control characters.");
+    refused(&mut f.h, json!({"wire": w, "core": 7}), "`core` must be text, or null");
+    refused(&mut f.h, json!({"wire": w}), "`core` must be a string, or null to clear it");
+    refused(&mut f.h, json!({"core": "1"}), "`wire` (hex id) is required");
+    refused(&mut f.h, json!({"wire": "zz", "core": "1"}), "`wire` must be a hex id");
+    refused(&mut f.h, json!({"wire": "000000000000000000000000000000ab", "core": "1"}), "No such wire.");
     refused(&mut f.h, json!({"cable": f.c1.hex(), "cores": ["1"]}), "`cores` must list one label (or null) per member: cable -C01 has 4 members");
     refused(&mut f.h, json!({"cable": f.c1.hex(), "cores": "1"}), "`cores` must be a list of texts");
     refused(&mut f.h, json!({"cable": f.c1.hex(), "cores": ["1", "2", "a\tb", "4"]}), "Core 3: A core label cannot");
@@ -328,9 +328,9 @@ fn m_hostile_core_input_is_refused() {
     let long = "é".repeat(32);
     assert_eq!(core(&mut f.h, f.wires[0], json!(long)).unwrap()["core"], json!(long));
     // A wire in no cable.
-    let loose: WireId = id(&wire_pp(&mut f.h, json!([[0, 60], [50, 60]])).unwrap(), "conductor");
-    f.h.run("wirenumber", json!({"conductor": loose.hex(), "value": "W9"})).unwrap();
-    refused(&mut f.h, json!({"conductor": loose.hex(), "core": "1"}), "Wire W9 is not in a cable.");
+    let loose: WireId = id(&wire_pp(&mut f.h, json!([[0, 60], [50, 60]])).unwrap(), "wire");
+    f.h.run("wirenumber", json!({"wire": loose.hex(), "value": "W9"})).unwrap();
+    refused(&mut f.h, json!({"wire": loose.hex(), "core": "1"}), "Wire W9 is not in a cable.");
     f.h.check();
 }
 
@@ -631,9 +631,9 @@ fn m_hostile_geometry_never_panics() {
     let mut wires = Vec::new();
     for i in 0..20 {
         let y = f64::from(i) * 5.0;
-        wires.push(id::<WireId>(&wire_pp(&mut h, json!([[0.0, y], [120.0, y]])).unwrap(), "conductor"));
+        wires.push(id::<WireId>(&wire_pp(&mut h, json!([[0.0, y], [120.0, y]])).unwrap(), "wire"));
     }
-    h.run("wirenumber", json!({"conductor": wires[0].hex(), "value": "x".repeat(24)})).unwrap();
+    h.run("wirenumber", json!({"wire": wires[0].hex(), "value": "x".repeat(24)})).unwrap();
     let k: CableId = id(&h.run("cableslash", json!({"from": [60, -3], "to": [60, 100]})).unwrap(), "cable");
     let cores: Vec<String> = (1..=20).map(|i| i.to_string()).collect();
     h.run("cablecore", json!({"cable": k.hex(), "cores": cores})).unwrap();

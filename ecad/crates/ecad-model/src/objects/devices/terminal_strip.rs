@@ -6,7 +6,7 @@
 //! fields (`6.3 A, T`). A stored fuse with no field set, or a value out of range, is not well formed
 //! ([`TerminalStrip::problem`]).
 //!
-//! This module excludes reading a typed rating text (`ecad-electrical`'s rating reader), which
+//! This module excludes reading a typed rating text ([`super::reading`]), which
 //! positions are fuse positions (the strip's drawn symbols say that), and what a terminal accepts.
 #![deny(clippy::wildcard_enum_match_arm)]
 

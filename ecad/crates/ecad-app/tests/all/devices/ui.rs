@@ -132,7 +132,7 @@ fn search_place_hover_and_duplicate_by_the_ui() {
     // A duplicate: a second coil tagged -K01 is refused, naming -K01.
     ok(&mut h, r#"place {"symbol":"coil","at":[0,-40]}"#);
     let k2 = device(&mut h, "-K02");
-    let e = h.state_mut().submit_command(&format!(r#"setprop {{"component":"{}","key":"tag","value":"K01"}}"#, k2.hex()));
+    let e = h.state_mut().submit_command(&format!(r#"setprop {{"device":"{}","key":"tag","value":"K01"}}"#, k2.hex()));
     let e = e.unwrap_or_default();
     // Brief 026 (design §7.1): the three ways, Swap first.
     assert!(e.contains("-K01 is used by -K01"), "{e}");

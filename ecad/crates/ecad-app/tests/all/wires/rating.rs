@@ -64,7 +64,7 @@ fn rated(h: &mut H, dir: &std::path::Path) -> (ecad_model::WireId, ecad_model::C
         .map(|(id, _)| *id)
         .unwrap();
     let w01 = d.cables_tagged("-W01")[0];
-    ok(h, &format!(r#"setprop {{"component":"{}","key":"rating","value":"4A C"}}"#, q01.hex()));
+    ok(h, &format!(r#"setprop {{"device":"{}","key":"rating","value":"4A C"}}"#, q01.hex()));
     ok(h, r#"setstyle {"catalogue":"wire","id":"l","fields":{"rated_current":"27","rated_at":"30","max_temperature":"70"}}"#);
     ok(h, r#"setdefault {"key":"rating.panel_temperature","level":"project","value":"40"}"#);
     ok(h, &format!(r#"rating {{"wire":"{}","bundling":"0.80"}}"#, wire.hex()));

@@ -229,9 +229,9 @@ fn fixture(h: &mut Harness<'static, App>, right: bool) -> (String, Vec<String>) 
     for (i, y) in [0, 5, 10, 15].into_iter().enumerate() {
         // Without the right-hand component its ends land on bare connection points (design 072).
         let r = crate::common::wire_pp(h.state_mut(), &[(0.0, f64::from(y)), (120.0, f64::from(y))]);
-        let w = r["conductor"].as_str().unwrap().to_string();
+        let w = r["wire"].as_str().unwrap().to_string();
         let tag = format!("W{}", i + 1);
-        h.state_mut().cad.run("wirenumber", json!({"conductor": w, "value": tag})).unwrap();
+        h.state_mut().cad.run("wirenumber", json!({"wire": w, "value": tag})).unwrap();
         wires.push(w);
     }
     let r = h.state_mut().cad.run("cableslash", json!({"from": [58, -3], "to": [62, 18], "tag": "C1"})).unwrap();
@@ -358,7 +358,7 @@ fn check_a_core_label_by_label_and_reference_screenshots() {
     // The other three by the JSON form.
     for (i, w) in wires.iter().enumerate() {
         if i != 2 {
-            h.state_mut().cad.run("cablecore", json!({"conductor": w, "core": format!("{}", i + 1)})).unwrap();
+            h.state_mut().cad.run("cablecore", json!({"wire": w, "core": format!("{}", i + 1)})).unwrap();
         }
     }
     h.run_steps(2);

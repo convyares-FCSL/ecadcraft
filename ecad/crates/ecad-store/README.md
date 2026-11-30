@@ -26,5 +26,5 @@ and does not decide the order of write steps.
 ```bash
 cargo test -p ecad-store --features fault-injection
 ```
-Tests are in `tests/disk_contracts.rs`; `dev::power`'s own tests need `fault-injection`. Failure paths are tested
+Tests are in `tests/all/disk_contracts.rs`; `dev::power`'s own tests need `fault-injection`. Failure paths are tested
 with `MemoryBackend` and `dev::power` (`ecad-file`'s crash tests enable the feature).

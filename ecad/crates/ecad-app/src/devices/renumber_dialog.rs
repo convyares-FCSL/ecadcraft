@@ -8,6 +8,7 @@
 //! commits; a refused Apply asks for it again. Words are short: `Dev`,
 //! `Cbl`, `Wire`, `Sel`, `Prov`, `At`, row marks `→ F = –`.
 
+use crate::AppError;
 use cadcraft_ui_egui::i18n;
 use ecad_electrical::commands::input::Said;
 use ecad_electrical::numbering::commands::{FinaliseParams, Preview, RenumberKind, RenumberParams, RowChange, ScopeParam, ScopePick};
@@ -151,7 +152,7 @@ impl RenumberDialog {
     ///
     /// # Errors
     /// Start or digits are not whole numbers in range.
-    pub fn params(&self, preview: bool) -> Result<Ask, String> {
+    pub fn params(&self, preview: bool) -> Result<Ask, AppError> {
         let based_on = (!preview && self.preview != Preview::default()).then_some(self.preview.change_count);
         let preview = preview.then_some(true);
         if self.finalise {
@@ -171,11 +172,15 @@ impl RenumberDialog {
             Which::Folder => pick(ScopePick { folder: Some(self.folders.get(self.folder).map(|f| f.0)), ..ScopePick::default() }),
         };
         let start = if self.which != Which::Provisional || self.start.trim() != "next" {
-            Some(ecad_electrical::fields::renumber_start(&self.start).map_err(|e: ecad_electrical::fields::InputError| e.to_string())?)
+            Some(
+                ecad_electrical::fields::renumber_start(&self.start)
+                    .map_err(|e: ecad_electrical::fields::InputError| e.to_string())
+                    .map_err(AppError::refused)?,
+            )
         } else {
             None
         };
-        let digits = ecad_electrical::fields::renumber_digits(&self.digits).map_err(|e| e.to_string())?;
+        let digits = ecad_electrical::fields::renumber_digits(&self.digits).map_err(AppError::from)?;
         Ok(Ask::Renumber(RenumberParams {
             kind: Some(Said(self.what.kind())),
             scope,
@@ -323,7 +328,7 @@ impl RenumberDialog {
             }
         });
         if let Err(e) = self.params(true) {
-            prim::note(ui, &e, Tone::Error);
+            prim::note(ui, &e.to_string(), Tone::Error);
         }
         ui.separator();
         let p = self.preview.clone();

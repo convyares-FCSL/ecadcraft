@@ -10,6 +10,7 @@
 //! Excluded: free-text validation beyond the commands' own (their refusals are shown), custom
 //! title blocks, the revision-list page.
 
+use crate::AppError;
 use cadcraft_ui_egui::i18n;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -233,7 +234,7 @@ impl ProjectProps {
     }
 
     /// The sheet the fields describe, or why it cannot be.
-    pub fn sheet(&self) -> Result<SheetSpec, String> {
+    pub fn sheet(&self) -> Result<SheetSpec, AppError> {
         let words = |b: bool| if b { "letters" } else { "numbers" };
         let size = match self.size {
             SheetSize::Preset(name) => name.to_string(),
@@ -241,14 +242,15 @@ impl ProjectProps {
         };
         let grid = format!("{}x{}", self.columns.trim(), self.rows.trim());
         // The spec is command text, read by `SheetSpec::parse`: never looked up.
-        SheetSpec::parse(&[size.as_str(), grid.as_str(), words(self.column_letters), words(self.row_letters)].join(" "))
+        (SheetSpec::parse(&[size.as_str(), grid.as_str(), words(self.column_letters), words(self.row_letters)].join(" "))
             .map_err(|e| e.to_string())
-            .map_err(|e| if e.starts_with("Sheet") { "Width 420 to 2400 mm, height 250 to 2400 mm, 1 to 26 columns and rows.".into() } else { e })
+            .map_err(|e| if e.starts_with("Sheet") { "Width 420 to 2400 mm, height 250 to 2400 mm, 1 to 26 columns and rows.".into() } else { e }))
+        .map_err(AppError::refused)
     }
 
     /// The command lines writing what changed in this popout, one per line (`projectprops`, then
     /// `textstyle` for the Text section); `None` when nothing did.
-    pub fn line(&self) -> Result<Option<String>, String> {
+    pub fn line(&self) -> Result<Option<String>, AppError> {
         let mut p = ProjectpropsParams::default();
         if self.popout == Popout::Info {
             self.info_fields(&mut p);
@@ -257,7 +259,7 @@ impl ProjectProps {
         }
         let mut lines: Vec<String> = Vec::new();
         if !p.is_empty() {
-            lines.push(ecad_engine::commands::line::<Projectprops>(&p).map_err(|e| e.to_string())?);
+            lines.push(ecad_engine::commands::line::<Projectprops>(&p).map_err(AppError::from)?);
         }
         if self.popout == Popout::Settings
             && let Some(t) = &self.text
@@ -274,7 +276,7 @@ impl ProjectProps {
         Ok((!lines.is_empty()).then(|| lines.join("\n")))
     }
 
-    fn settings_fields(&self, p: &mut ProjectpropsParams) -> Result<(), String> {
+    fn settings_fields(&self, p: &mut ProjectpropsParams) -> Result<(), AppError> {
         if self.style != self.style_orig {
             p.reference_style = Some(Some(self.style));
         }
@@ -282,7 +284,7 @@ impl ProjectProps {
             p.contact_mirror = Some(Some(self.mirror));
         }
         if self.padding.trim() != self.padding_orig {
-            p.tag_padding = Some(Some(ecad_electrical::fields::tag_digits(&self.padding).map_err(|e| e.to_string())?));
+            p.tag_padding = Some(Some(ecad_electrical::fields::tag_digits(&self.padding).map_err(AppError::from)?));
         }
         let px: BTreeMap<String, Option<String>> = self
             .prefixes
@@ -318,13 +320,13 @@ impl ProjectProps {
             p.revision_columns = Some((!t.is_empty()).then(|| t.to_string()));
         }
         if self.label_height.trim() != self.label_height_orig {
-            p.label_height = Some(Some(ecad_electrical::fields::label_height(&self.label_height).map_err(|e| e.to_string())?));
+            p.label_height = Some(Some(ecad_electrical::fields::label_height(&self.label_height).map_err(AppError::from)?));
         }
         let sheet = self.sheet()?;
         if sheet != self.sheet_orig {
             p.sheet = Some(Some(sheet.text()));
         }
-        let step = ecad_electrical::fields::page_number_step(&self.step).map_err(|e| e.to_string())?;
+        let step = ecad_electrical::fields::page_number_step(&self.step).map_err(AppError::from)?;
         if step != self.step_orig {
             p.page_number_step = Some(Some(u64::from(step)));
         }
@@ -394,7 +396,8 @@ impl ProjectProps {
             ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), size::CONTROL), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let line = self.line();
                 if !ro {
-                    let why = line.as_ref().err().map(String::as_str);
+                    let why = line.as_ref().err().map(ToString::to_string);
+                    let why = why.as_deref();
                     if action(ui, "OK", Kind::Primary, "ecad.projectprops.ok", why).clicked() {
                         out = Some(match line {
                             Ok(Some(l)) => Out::Run(l),
@@ -500,7 +503,7 @@ impl ProjectProps {
         });
         let sheet = self.sheet();
         if let Err(e) = &sheet {
-            prim::note(ui, e, Tone::Error);
+            prim::note(ui, &e.to_string(), Tone::Error);
         } else if sheet.as_ref().ok() != Some(&self.sheet_orig) {
             prim::note(ui, i18n::t("Changing the grid changes reference texts on every page."), Tone::Warning);
         }
@@ -1156,13 +1159,13 @@ impl WireLabels {
     ///
     /// # Errors
     /// `Shortest labelled wire is 0 to 100 mm.`
-    pub fn line(&self) -> Result<Option<String>, String> {
+    pub fn line(&self) -> Result<Option<String>, AppError> {
         let mut p = WiresettingsParams::default();
         if self.rule != self.rule_orig {
             p.label_rule = Some(self.rule);
         }
         if self.min_length.trim() != self.min_orig {
-            p.label_min_length = Some(ecad_electrical::fields::label_min_length(&self.min_length).map_err(|e| e.to_string())?);
+            p.label_min_length = Some(ecad_electrical::fields::label_min_length(&self.min_length).map_err(AppError::from)?);
         }
         if self.number_by != self.number_by_orig {
             p.number_by = Some(self.number_by);
@@ -1170,7 +1173,7 @@ impl WireLabels {
         if p.label_rule.is_none() && p.label_min_length.is_none() && p.number_by.is_none() {
             return Ok(None);
         }
-        ecad_engine::commands::line::<Wiresettings>(&p).map(Some).map_err(|e| e.to_string())
+        ecad_engine::commands::line::<Wiresettings>(&p).map(Some).map_err(AppError::from)
     }
 
     fn show(&mut self, ui: &mut egui::Ui) {

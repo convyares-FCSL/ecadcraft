@@ -136,10 +136,10 @@ pub struct ReferenceRow {
     pub text: String,
 }
 
-/// `references {component?, cable?, page?, limit?, after?}`'s result.
+/// `references {device?, cable?, page?, limit?, after?}`'s result.
 ///
 /// Continuation rows come after the others, one per (arrow, other end), made only for
-/// the window asked for: with `component`, that arrow's; with `page`, those of the arrows on the
+/// the window asked for: with `device`, that arrow's; with `page`, those of the arrows on the
 /// page (a row whose source is elsewhere is listed from its source). O(arrows listed + rows
 /// returned), never O(m²) for a name of m arrows.
 ///
@@ -246,7 +246,7 @@ pub fn device_references(
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ContactsReply {
     /// The device.
-    pub component: DeviceId,
+    pub device: DeviceId,
     /// Its tag, as shown.
     pub tag: Option<String>,
     /// Its tag's state, when it has one.
@@ -329,7 +329,7 @@ pub struct DrawnTable {
     pub shown: crate::references::devices::table::TableShown,
 }
 
-/// `contacts {component}`'s result.
+/// `contacts {device}`'s result.
 ///
 /// # Errors
 /// Unknown component.
@@ -362,7 +362,7 @@ pub fn contacts_measured(doc: &Document, c: DeviceId, m: &dyn Look) -> Result<Co
         })
         .collect();
     Ok(ContactsReply {
-        component: c,
+        device: c,
         tag: crate::devices::tags::tag_shown_of(doc, c),
         tag_state: doc.devices().get(&c).and_then(|d| d.tag.state()).map(|s| ecad_model::naming::words::Word::word(s).to_string()),
         offer: stored,

@@ -15,10 +15,10 @@ fn fixture() -> (H, DeviceId, DeviceId, WireId) {
     h.cmdline("line 0,0 40,0 40,20 0,20 c");
     let first = h.first_page();
     let lines = h.lines_on(first);
-    let c1: DeviceId = id(&h.run("convertcomponent", json!({"handles": lines.iter().map(|x| x.hex()).collect::<Vec<_>>()})).unwrap(), "component");
+    let c1: DeviceId = id(&h.run("convertcomponent", json!({"handles": lines.iter().map(|x| x.hex()).collect::<Vec<_>>()})).unwrap(), "device");
     h.run("addconnectionpoint", json!({"handle": lines[1].hex(), "at": [40, 10]})).unwrap();
-    let c2: DeviceId = id(&h.run("place", json!({"at": [100, 0]})).unwrap(), "component");
-    let w: WireId = id(&h.run("wire", json!({"points": pts(&[(40.0, 10.0), (100.0, 10.0)])})).unwrap(), "conductor");
+    let c2: DeviceId = id(&h.run("place", json!({"at": [100, 0]})).unwrap(), "device");
+    let w: WireId = id(&h.run("wire", json!({"points": pts(&[(40.0, 10.0), (100.0, 10.0)])})).unwrap(), "wire");
     (h, c1, c2, w)
 }
 
@@ -118,7 +118,7 @@ fn connecting_to_a_deleted_connection_point_fails_cleanly() {
     let t = h.doc().connection_points_of(c1).next().map(|(t, _)| t).unwrap();
     let page = h.first_page();
     let route = h.route_of(page, w);
-    h.run("ecaddelete", json!({"component": c1.hex()})).unwrap();
+    h.run("ecaddelete", json!({"device": c1.hex()})).unwrap();
     let b = before(&mut h);
     let r = h.run("connect", json!({"route": route.hex(), "end": "A", "connection_point": t.hex()}));
     assert!(r.is_err());
@@ -134,9 +134,9 @@ fn injected_panics_are_contained() {
     // In an ECAD command, before it commits.
     let b = before(&mut h);
     h.cfg(|p| p.faults.panic_in_command = true);
-    assert!(h.run("setprop", json!({"component": c1.hex(), "key": "tag", "value": "-K1"})).is_err());
+    assert!(h.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-K1"})).is_err());
     unchanged(&mut h, &b, "panic in an ECAD command");
-    h.run("setprop", json!({"component": c1.hex(), "key": "tag", "value": "-K1"})).unwrap();
+    h.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-K1"})).unwrap();
     // In the owner's commit callback.
     let b = before(&mut h);
     h.cfg(|p| p.faults.panic_in_commit = true);
@@ -155,7 +155,7 @@ fn ecad_edits_wait_for_a_running_command() {
     let (mut h, c1, ..) = fixture();
     h.cmdline("move all  0,0");
     let b = before(&mut h);
-    let r = h.run("setprop", json!({"component": c1.hex(), "key": "tag", "value": "-K1"}));
+    let r = h.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-K1"}));
     assert_eq!(r.err().as_deref(), Some("finish or cancel the current command first"));
     h.s.cancel();
     unchanged(&mut h, &b, "SETPROP during MOVE");
@@ -200,7 +200,7 @@ fn closing_flow_prompts_for_the_project_not_for_page_tabs() {
     // A project that was never saved has no file name: Save asks for one (Save As).
     app.session.active = 0;
     app.run("saveas", json!({"path": "demo.ecad"})).unwrap();
-    app.run("setprop", json!({"component": c1.hex(), "key": "tag", "value": "-K9"})).unwrap();
+    app.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-K9"})).unwrap();
     assert_eq!(app.session.docs.len(), 1, "one page window (brief 016)");
     assert_eq!(app.session.docs[0].path.as_deref(), Some("demo.ecad"), "the page window carries the project path");
     // The desktop app's `keep_open` (design 016 section 4.1): closing the page window asks nothing and
@@ -249,7 +249,7 @@ fn oversized_inputs_are_refused_before_collecting() {
     let (mut h, ..) = fixture();
     let many: Vec<String> = (0..10_001).map(|i| format!("{i:032x}")).collect();
     let b = before(&mut h);
-    assert!(h.run("cableadd", json!({"conductors": many})).unwrap_err().contains("at most"));
+    assert!(h.run("cableadd", json!({"wires": many})).unwrap_err().contains("at most"));
     unchanged(&mut h, &b, "oversized cableadd");
 }
 
@@ -292,13 +292,13 @@ fn malformed_parameters_are_refused_not_coerced() {
         ("wire", "a malformed point", json!({"points": [[0, 0], "x", [10, 0]]})),
         ("wire", "a point with a text coordinate", json!({"points": [[0, 0], [10, "y"]]})),
         ("wire", "too many points", json!({"points": many})),
-        ("setprop", "a missing value", json!({"component": c1, "key": "tag"})),
-        ("setprop", "a numeric value", json!({"component": c1, "key": "tag", "value": 5})),
-        ("setprop", "a malformed id", json!({"component": "zz", "key": "tag", "value": "-K1"})),
-        ("cableadd", "a malformed member", json!({"conductors": [w, "nope"]})),
-        ("cableadd", "a non-string member", json!({"conductors": [w, 7]})),
-        ("cableadd", "a malformed cable", json!({"conductors": [w], "cable": "nope"})),
-        ("cableadd", "a non-string tag", json!({"conductors": [w], "tag": 3})),
+        ("setprop", "a missing value", json!({"device": c1, "key": "tag"})),
+        ("setprop", "a numeric value", json!({"device": c1, "key": "tag", "value": 5})),
+        ("setprop", "a malformed id", json!({"device": "zz", "key": "tag", "value": "-K1"})),
+        ("cableadd", "a malformed member", json!({"wires": [w, "nope"]})),
+        ("cableadd", "a non-string member", json!({"wires": [w, 7]})),
+        ("cableadd", "a malformed cable", json!({"wires": [w], "cable": "nope"})),
+        ("cableadd", "a non-string tag", json!({"wires": [w], "tag": 3})),
         ("place", "a malformed definition", json!({"at": [0, 50], "definition": "nope"})),
         ("place", "a text rotation", json!({"at": [0, 50], "rotation": "ninety"})),
         ("place", "a numeric mirror", json!({"at": [0, 50], "mirror": 1})),
@@ -310,8 +310,8 @@ fn malformed_parameters_are_refused_not_coerced() {
         unchanged(&mut h, &b, &format!("{cmd} with {what}"));
     }
     // `null` still clears a property on purpose.
-    h.run("setprop", json!({"component": c1, "key": "tag", "value": "-K1"})).unwrap();
-    assert_eq!(h.run("setprop", json!({"component": c1, "key": "tag", "value": null})).unwrap()["changed"], true);
+    h.run("setprop", json!({"device": c1, "key": "tag", "value": "-K1"})).unwrap();
+    assert_eq!(h.run("setprop", json!({"device": c1, "key": "tag", "value": null})).unwrap()["changed"], true);
 }
 
 #[test]

@@ -18,7 +18,7 @@ fn place(c: &mut Client, symbol: &str, at: [f64; 2], tag: Option<&str>) -> Strin
     if let Some(t) = tag {
         p["tag"] = json!(t);
     }
-    c.exec("place", p)["component"].as_str().unwrap().to_string()
+    c.exec("place", p)["device"].as_str().unwrap().to_string()
 }
 
 /// A saved file project with X = `-K01` and a wire.
@@ -44,7 +44,7 @@ fn a_rename_into_the_other_sides_new_tag_renumbers_and_joins_the_right_device() 
         let dir = TempDir::new(&format!("r026-into-{pick}"));
         let (mut c, x) = project(&dir, "into.ecad");
         c.exec("branch", json!({"name": "Option S"}));
-        c.exec("setprop", json!({"component": x, "key": "tag", "value": "-K05"}));
+        c.exec("setprop", json!({"device": x, "key": "tag", "value": "-K05"}));
         c.exec("switchbranch", json!({"branch": "main", "save": true}));
         let y = place(&mut c, "no", [200.0, 100.0], Some("-K05"));
         let pv = c.exec("merge", json!({"from": "Option S", "preview": true}));

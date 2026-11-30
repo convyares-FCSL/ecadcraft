@@ -1,6 +1,7 @@
 //! The Library workspace in the shell's slots: the main view (browser or builder), the right
 //! panel (the selected symbol's details, or the builder's Details) and the drawer's review.
 
+use crate::AppError;
 use cadcraft_ui_egui::i18n;
 use ecad_electrical::defaults::symbols::{Field, project_value};
 use ecad_electrical::symbols;
@@ -34,7 +35,7 @@ impl App {
                         self.close_builder(true);
                         self.library.back_to_page = back;
                         if let Err(e) = self.edit_symbol(id, rep) {
-                            self.cad.session.echo(e);
+                            self.cad.session.echo(e.to_string());
                         }
                     }
                 }
@@ -81,7 +82,9 @@ impl App {
                         p.read(&mut self.cad.session, |p, _| symbols::project::newest(p.ledger.document(), l).map(|v| v.id)).ok().flatten()
                     });
                     self.library.back_to_page = false;
-                    newest.ok_or_else(|| "No such symbol.".to_string()).and_then(|id: DefinitionId| self.edit_symbol(id, None))
+                    newest
+                        .ok_or_else(|| AppError::from(ecad_electrical::CmdError::NotFound(ecad_model::Noun::Symbol)))
+                        .and_then(|id: DefinitionId| self.edit_symbol(id, None))
                 }
                 browser::Act::Edit(Tile::Builtin(k)) => self.edit_starter(k),
                 browser::Act::Resume(n) | browser::Act::Place(Tile::Draft(n)) | browser::Act::Edit(Tile::Draft(n)) => {
@@ -98,7 +101,7 @@ impl App {
                 }
             };
             if let Err(e) = r {
-                self.cad.session.echo(e);
+                self.cad.session.echo(e.to_string());
             }
         }
     }
@@ -170,7 +173,7 @@ impl App {
             let mut accepted = draft.clone();
             let missing_after_offers = match accepted.accept_all() {
                 Ok(()) => accepted.missing(doc, lineage),
-                Err(e) => vec![crate::library::draft::Missing { item: "other", text: e }],
+                Err(e) => vec![crate::library::draft::Missing { item: "other", text: e.to_string() }],
             };
             let key = draft.key.trim().to_string();
             let mut overrides = Vec::new();
@@ -239,12 +242,12 @@ impl App {
                 review::Act::GoTo(r) => {
                     self.set_workspace(Workspace::Draw);
                     if let Err(e) = self.goto_symbols(&[r]) {
-                        self.cad.session.echo(e);
+                        self.cad.session.echo(e.to_string());
                     }
                 }
                 review::Act::Update(r) => match self.update_symbol(r) {
                     Ok(()) => self.library.compare = None,
-                    Err(e) => self.cad.session.echo(e),
+                    Err(e) => self.cad.session.echo(e.to_string()),
                 },
             }
         }

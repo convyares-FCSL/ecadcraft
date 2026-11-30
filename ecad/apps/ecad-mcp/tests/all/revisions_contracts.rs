@@ -209,7 +209,7 @@ fn the_tag_style_rewrites_in_one_undoable_step() {
     let v = c.exec("projectprops", json!({"tag_case": "typed"}));
     assert_eq!(v["message"], json!("Tags typed from now on keep their case; existing tags are unchanged."));
     let k1 = *c.doc().devices().keys().next().unwrap();
-    c.exec("setprop", json!({"component": k1.hex(), "key": "tag", "value": "M02a"}));
+    c.exec("setprop", json!({"device": k1.hex(), "key": "tag", "value": "M02a"}));
     assert!(tags(&mut c).contains(&"-M02a".to_string()), "{:?}", tags(&mut c));
     // Back to upper case: every tag upper-cased in the same transaction.
     let v = c.exec("projectprops", json!({"tag_case": "upper"}));
@@ -223,11 +223,11 @@ fn renumber_keeps_typed_letters() {
     c.exec("projectprops", json!({"tag_case": "typed"}));
     let a = c.exec("place", json!({"symbol": "coil", "at": [40, 150]}));
     let b = c.exec("place", json!({"symbol": "coil", "at": [80, 150]}));
-    c.exec("setprop", json!({"component": a["component"], "key": "tag", "value": "k5"}));
-    c.exec("setprop", json!({"component": b["component"], "key": "tag", "value": "k7"}));
+    c.exec("setprop", json!({"device": a["device"], "key": "tag", "value": "k5"}));
+    c.exec("setprop", json!({"device": b["device"], "key": "tag", "value": "k7"}));
     // Typing fixed them; release them so renumber may change them.
     for x in [&a, &b] {
-        c.set_tag_state(&x["component"], "automatic");
+        c.set_tag_state(&x["device"], "automatic");
     }
     assert_eq!(tags(&mut c), ["-k05", "-k07"]);
     c.exec("renumber", json!({"kind": "devices"}));

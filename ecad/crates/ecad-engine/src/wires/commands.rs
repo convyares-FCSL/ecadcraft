@@ -151,7 +151,7 @@ pub struct WireReply {
     /// The line the drawn points now belong to: a new one, or the one it extends.
     pub route: RouteId,
     /// The wire it carries (none: it connects nothing yet).
-    pub conductor: Option<WireId>,
+    pub wire: Option<WireId>,
     /// The line's drawing item.
     pub item: ItemId,
     /// False when the drawn points were merged into an existing line.
@@ -212,7 +212,7 @@ impl Command for Wire {
             let number = wire.and_then(|w| rules::number_of(doc, w));
             Ok(WireReply {
                 route: plan.route,
-                conductor: wire,
+                wire,
                 item: plan.item,
                 created: plan.created,
                 attached: plan.attached.iter().map(|(e, t)| Attached { end: (*e).into(), connection_point: *t }).collect(),

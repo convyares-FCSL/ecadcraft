@@ -250,7 +250,7 @@ fn pack() -> Pack {
         connection_point(&mut h, (0.0, y), "X01");
         h.run("place", json!({"symbol": "continuation", "at": [100, y], "name": format!("A{}", i + 1)})).unwrap();
         let r = wire(&mut h, &[(0.0, y), (100.0, y)], json!({}));
-        assert!(r["conductor"].is_null(), "no partner yet: no wire, {r}");
+        assert!(r["wire"].is_null(), "no partner yet: no wire, {r}");
     }
     let r = h.run("cableslash", json!({"from": [50, -5], "to": [50, 25], "tag": "-W04"})).unwrap();
     let cable: ecad_model::CableId = id(&r, "cable");
@@ -260,10 +260,10 @@ fn pack() -> Pack {
     for (i, y) in [0.0, 10.0, 20.0].into_iter().enumerate() {
         h.run("place", json!({"symbol": "continuation", "at": [0, y], "name": format!("A{}", i + 1)})).unwrap();
         connection_point(&mut h, (100.0, y), "X05");
-        wires.push(id(&wire(&mut h, &[(0.0, y), (100.0, y)], json!({})), "conductor"));
+        wires.push(id(&wire(&mut h, &[(0.0, y), (100.0, y)], json!({})), "wire"));
     }
     for (i, w) in wires.iter().enumerate() {
-        h.run("cablecore", json!({"conductor": w.hex(), "core": format!("{}", i + 1)})).unwrap();
+        h.run("cablecore", json!({"wire": w.hex(), "core": format!("{}", i + 1)})).unwrap();
     }
     let doc = h.doc();
     let members: Vec<WireId> = doc.cables()[&cable].cores.iter().filter_map(|m| m.wire()).collect();
@@ -291,7 +291,7 @@ fn a_cable_is_shown_on_another_page_by_its_tag() {
     let cores = r["cores"].as_array().unwrap();
     assert_eq!(cores.len(), 3);
     for (i, (c, w)) in cores.iter().zip(&f.wires).enumerate() {
-        assert_eq!(c["conductor"], json!(w.hex()));
+        assert_eq!(c["wire"], json!(w.hex()));
         assert_eq!(c["core"], json!(format!("{}", i + 1)));
     }
     let slashes = doc.representations_of(ecad_model::Subject::Cable(f.cable)).filter(|(_, r)| r.role == ecad_model::Role::Slash).count();
@@ -406,7 +406,7 @@ fn the_label_rule_labels_a_net_once_or_every_wire() {
         })
         .and_then(|r| ecad_electrical::wires::routes::wire_of_route(&d, r));
     let drop = drop.expect("the first drop");
-    h.run("setprop", json!({"conductor": drop.hex(), "key": "size", "value": "2.5"})).unwrap();
+    h.run("setprop", json!({"wire": drop.hex(), "key": "size", "value": "2.5"})).unwrap();
     let l = labels(&mut h, page);
     assert_eq!(l.len(), 2, "{l:?}");
     for (i, a) in l.iter().enumerate() {

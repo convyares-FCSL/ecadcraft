@@ -86,8 +86,8 @@ only devices that took it from a proposal are offered the new one.
 ## Command window
 
 ```
-setlocation {"component": "<device id>", "value": "+CP1"}
-setfunction {"component": "<device id>", "value": "=F1"}
+setlocation {"device": "<device id>", "value": "+CP1"}
+setfunction {"device": "<device id>", "value": "=F1"}
 locationbox {"location": "+JB2", "corners": [[110, 60], [150, 90]]}
 functionbox {"function": "=F1", "points": [[x, y], ...]}
 setprop {"aids": ["<aid>"], "key": "location", "value": "+CP2"}

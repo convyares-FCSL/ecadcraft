@@ -14,6 +14,7 @@
 //! Excluded: steps on other branches (said, not touched), and a single "undo to point" step
 //! (it would need a new op).
 
+use crate::AppError;
 use cadcraft_ui_egui::i18n;
 use ecad_engine::ProjectHandle;
 use ecad_engine::agent::gate::{self, OwnedSteps};
@@ -88,7 +89,7 @@ impl Confirm {
 }
 
 /// The plan for `owned` on the branch shown.
-pub fn plan(s: &mut ecad_engine::cad::Session, p: &ProjectHandle, owned: &OwnedSteps) -> Result<Plan, String> {
+pub fn plan(s: &mut ecad_engine::cad::Session, p: &ProjectHandle, owned: &OwnedSteps) -> Result<Plan, AppError> {
     p.read(s, |p, _| {
         let stack = p.ledger.undo_stack();
         let log = p.ledger.log();
@@ -117,6 +118,7 @@ pub fn plan(s: &mut ecad_engine::cad::Session, p: &ProjectHandle, owned: &OwnedS
         let on_log: usize = log.iter().filter(|t| owned.contains(&t.id)).count();
         Plan { steps, after, elsewhere: owned.len().saturating_sub(on_log) }
     })
+    .map_err(AppError::from)
 }
 
 impl App {

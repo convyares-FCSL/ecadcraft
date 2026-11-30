@@ -41,12 +41,12 @@ fn every_symbol_stores_its_part() {
     let p1 = h.first_page();
     h.run("pageprops", json!({"page": p1.hex(), "number": "100"})).unwrap();
     let coil = h.run("place", json!({"symbol": "coil", "at": [75, 180]})).unwrap();
-    let k1: DeviceId = id(&coil, "component");
+    let k1: DeviceId = id(&coil, "device");
     page(&mut h, "105");
     let no = h.run("place", json!({"symbol": "no", "at": [100, 150], "device": k1.hex()})).unwrap();
     // A connector, a pin of it, a power pole set, an MCB.
     let pins = h.run("place", json!({"symbol": "pins", "at": [10, 10]})).unwrap();
-    let x = id::<DeviceId>(&pins, "component");
+    let x = id::<DeviceId>(&pins, "device");
     h.run("place", json!({"symbol": "pinp", "device": x.hex(), "at": [30, 10]})).unwrap();
     h.run("place", json!({"symbol": "power3", "at": [125, 180], "device": k1.hex()})).unwrap();
     h.run("place", json!({"symbol": "mcb1", "at": [250, 150]})).unwrap();
@@ -95,7 +95,7 @@ fn a_coil_placed_after_its_contacts_is_the_head() {
     let p1 = h.first_page();
     h.run("pageprops", json!({"page": p1.hex(), "number": "100"})).unwrap();
     let first = h.run("place", json!({"symbol": "no", "at": [100, 150]})).unwrap();
-    let k: DeviceId = id(&first, "component");
+    let k: DeviceId = id(&first, "device");
     let c2 = h.run("place", json!({"symbol": "nc", "at": [150, 150], "device": k.hex()})).unwrap();
     let c3 = h.run("place", json!({"symbol": "no", "at": [200, 150], "device": k.hex()})).unwrap();
     let p3 = page(&mut h, "103");
@@ -129,8 +129,8 @@ fn a_coil_placed_after_its_contacts_is_the_head() {
 fn renumber_orders_a_device_by_its_head() {
     let mut h = H::new(SEED);
     // Page 1: X's contact at the left, Y's coil to its right. Page 2: X's coil.
-    let x = id::<DeviceId>(&h.run("place", json!({"symbol": "no", "at": [50, 150], "tag": "-K09"})).unwrap(), "component");
-    let y = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [250, 150], "tag": "-K08"})).unwrap(), "component");
+    let x = id::<DeviceId>(&h.run("place", json!({"symbol": "no", "at": [50, 150], "tag": "-K09"})).unwrap(), "device");
+    let y = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [250, 150], "tag": "-K08"})).unwrap(), "device");
     page(&mut h, "2");
     h.run("place", json!({"symbol": "coil", "at": [50, 150], "device": x.hex()})).unwrap();
     h.run("renumber", json!({"kind": "devices", "scope": "all", "start": 1})).unwrap();
@@ -147,7 +147,7 @@ fn of_two_heads_the_first_in_book_order_is_the_head() {
     let mut h = H::new(SEED);
     let p1 = h.first_page();
     let a = h.run("place", json!({"symbol": "coil", "at": [75, 180]})).unwrap();
-    let k: DeviceId = id(&a, "component");
+    let k: DeviceId = id(&a, "device");
     let no = rep(&h.run("place", json!({"symbol": "no", "at": [150, 150], "device": k.hex()})).unwrap());
     let p2 = page(&mut h, "2");
     let b = h.run("place", json!({"symbol": "coil", "at": [75, 180]})).unwrap();
@@ -183,7 +183,7 @@ fn a_pin_only_half_has_no_half_member() {
     let mut h = H::new(SEED);
     let p1 = h.first_page();
     let s = h.run("place", json!({"symbol": "pins", "at": [10, 10]})).unwrap();
-    let x: DeviceId = id(&s, "component");
+    let x: DeviceId = id(&s, "device");
     let p2 = page(&mut h, "2");
     let p = h.run("place", json!({"symbol": "pinp", "device": x.hex(), "at": [30, 10]})).unwrap();
     let (s, p) = (rep(&s), rep(&p));
@@ -206,7 +206,7 @@ fn a_pin_only_half_has_no_half_member() {
 fn go_to_and_numbering_share_one_drawing_order() {
     let mut h = H::new(SEED);
     let a = h.run("place", json!({"symbol": "no", "at": [300, 200]})).unwrap();
-    let k: DeviceId = id(&a, "component");
+    let k: DeviceId = id(&a, "device");
     let b = rep(&h.run("place", json!({"symbol": "no", "at": [50, 100], "device": k.hex()})).unwrap());
     let d = h.doc();
     assert_eq!(reps::head(&d, k), None, "two contacts, no head");
@@ -218,7 +218,7 @@ fn go_to_and_numbering_share_one_drawing_order() {
     assert_eq!(reps::goto(&d, k, None), Some(b));
     // Two heads on one page: the head is the one numbering would anchor at.
     let c1 = h.run("place", json!({"symbol": "coil", "at": [300, 200]})).unwrap();
-    let q: DeviceId = id(&c1, "component");
+    let q: DeviceId = id(&c1, "device");
     let c2 = h.run("place", json!({"symbol": "coil", "at": [50, 100]})).unwrap();
     let mut d = h.doc();
     d.edit_parts(|parts| {

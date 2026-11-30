@@ -256,14 +256,14 @@ fn fixture_c(seed: u64) -> C {
     let mut h = H::new(seed);
     let page = h.first_page();
     let c = place(&mut h, "coil", (100.0, 200.0));
-    let k1: DeviceId = id(&c, "component");
+    let k1: DeviceId = id(&c, "device");
     let rc = rep_of(&mut h, &c);
     let n1 = place_on(&mut h, "no", (150.0, 200.0), k1);
     let rn1 = rep_of(&mut h, &n1);
     let n2 = place_on(&mut h, "no", (200.0, 200.0), k1);
     let rn2 = rep_of(&mut h, &n2);
     let c2 = place(&mut h, "coil", (250.0, 200.0));
-    let k2: DeviceId = id(&c2, "component");
+    let k2: DeviceId = id(&c2, "device");
     let r2 = rep_of(&mut h, &c2);
     let other = second_page(&mut h);
     C { h, page, other, k1, k2, r1: [rc, rn1, rn2], r2 }
@@ -619,7 +619,7 @@ fn t5_levels_symbol_device_page_project_narrowest_wins() {
     assert_eq!(shown_reps(&mut f.h, f.page, "-K01"), all_k1);
     assert_eq!(shown_reps(&mut f.h, f.page, "-K02").len(), 1);
 
-    let v = one_tx(&mut f.h, "showtext", json!({"kind": "tag", "show": "off", "component": f.k1.hex()}));
+    let v = one_tx(&mut f.h, "showtext", json!({"kind": "tag", "show": "off", "device": f.k1.hex()}));
     assert_eq!(v["level"], "device", "{v}");
     assert!(shown_reps(&mut f.h, f.page, "-K01").is_empty());
     assert_eq!(shown_reps(&mut f.h, f.page, "-K02").len(), 1, "another device keeps the page's value");
@@ -640,7 +640,7 @@ fn t5_levels_symbol_device_page_project_narrowest_wins() {
     assert!(shown_reps(&mut f.h, f.page, "-K01").is_empty());
     // The same value again writes nothing.
     let head = f.h.head();
-    let v = f.h.run("showtext", json!({"kind": "tag", "show": "off", "component": f.k1.hex()})).unwrap();
+    let v = f.h.run("showtext", json!({"kind": "tag", "show": "off", "device": f.k1.hex()})).unwrap();
     assert_eq!((f.h.head(), v["changed"].clone()), (head, json!(false)));
     f.h.check();
 }
@@ -650,13 +650,13 @@ fn t5_levels_symbol_device_page_project_narrowest_wins() {
 #[test]
 fn t5_description_and_part_number_hidden_by_default_and_stack_under_the_tag() {
     let mut f = fixture_c(0x7031_0502);
-    f.h.run("setprop", json!({"component": f.k1.hex(), "key": "description", "value": "Pump contactor"})).unwrap();
-    f.h.run("setprop", json!({"component": f.k1.hex(), "key": "part_number", "value": "LC1D09"})).unwrap();
+    f.h.run("setprop", json!({"device": f.k1.hex(), "key": "description", "value": "Pump contactor"})).unwrap();
+    f.h.run("setprop", json!({"device": f.k1.hex(), "key": "part_number", "value": "LC1D09"})).unwrap();
     let rows = texts(&mut f.h, f.page);
     assert!(rows.iter().filter(|r| r["kind"] == "description" || r["kind"] == "part_number").all(|r| !shown(r)), "{rows:?}");
     assert!(drawn_value(&mut f.h, f.page, "Pump contactor").is_empty());
-    one_tx(&mut f.h, "showtext", json!({"kind": "description", "show": "on", "component": f.k1.hex()}));
-    one_tx(&mut f.h, "showtext", json!({"kind": "part_number", "show": "on", "component": f.k1.hex()}));
+    one_tx(&mut f.h, "showtext", json!({"kind": "description", "show": "on", "device": f.k1.hex()}));
+    one_tx(&mut f.h, "showtext", json!({"kind": "part_number", "show": "on", "device": f.k1.hex()}));
     let rows = texts(&mut f.h, f.page);
     let tag = row_of(&rows, f.r1[0], "tag");
     let desc = row_of(&rows, f.r1[0], "description");
@@ -684,11 +684,11 @@ fn t5_showtext_refusals() {
     refused(&mut f.h, "showtext", json!({"kind": "point_label", "show": "first"}), "first");
     refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "maybe"}), "`show` must be one of \"yes\", \"no\", \"first\", or null");
     // `reference` and `location` are page and project kinds only (§5.1).
-    refused(&mut f.h, "showtext", json!({"kind": "reference", "show": "off", "component": f.k1.hex()}), "tag");
+    refused(&mut f.h, "showtext", json!({"kind": "reference", "show": "off", "device": f.k1.hex()}), "tag");
     refused(&mut f.h, "showtext", json!({"kind": "location", "show": "off", "representation": f.r1[0].hex()}), "tag");
     let ghost = "0123456789abcdef0123456789abcdef";
     refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "off", "representation": ghost}), &format!("No representation {ghost}."));
-    refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "off", "component": ghost}), "No component");
+    refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "off", "device": ghost}), "No component");
     refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "off", "page": ghost}), "No page");
     refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "off", "page": "zz"}), "");
     // A wire's representation is not a symbol.
@@ -696,7 +696,7 @@ fn t5_showtext_refusals() {
     let wr = f.h.doc().representations_of(Subject::Route(w)).map(|(id, _)| id).next().unwrap();
     refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "off", "representation": wr.hex()}), "That representation is not a symbol.");
     // Two targets at once.
-    refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "off", "page": f.page.hex(), "component": f.k1.hex()}), "");
+    refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "off", "page": f.page.hex(), "device": f.k1.hex()}), "");
     // A wire label key on a conductor is stored for lane W.
     let v = f.h.run("showtext", json!({"kind": "wire_label", "show": "off", "page": f.page.hex()})).unwrap();
     assert_eq!(v["level"], "page", "{v}");
@@ -726,7 +726,7 @@ fn t6_runs_once_per_run_symbol_override_and_another_device_splits() {
     one_tx(&mut h, "showtext", json!({"kind": "tag", "show": "off", "representation": b0.hex()}));
     assert_eq!(shown_tags(&texts(&mut h, page), "-X01").len(), 2);
     // Device on: every terminal of -X01 shows its tag except b0 (symbol off wins).
-    one_tx(&mut h, "showtext", json!({"kind": "tag", "show": "on", "component": x1.hex()}));
+    one_tx(&mut h, "showtext", json!({"kind": "tag", "show": "on", "device": x1.hex()}));
     assert_eq!(shown_tags(&texts(&mut h, page), "-X01").len(), 9);
     h.check();
 
@@ -767,7 +767,7 @@ fn t6_plc_channels_in_a_row_show_the_tag_once() {
     let mut h = H::new(0x7031_0603);
     let page = h.first_page();
     let first = place(&mut h, "di", (100.0, 150.0));
-    let a: DeviceId = id(&first, "component");
+    let a: DeviceId = id(&first, "device");
     place_on(&mut h, "di", (120.0, 150.0), a);
     place_on(&mut h, "di", (140.0, 150.0), a);
     let tag = h.doc().devices()[&a].tag_shown().unwrap();
@@ -777,7 +777,7 @@ fn t6_plc_channels_in_a_row_show_the_tag_once() {
     assert_eq!(s[0]["representation"], rep_of(&mut h, &first).hex(), "the leftmost");
     // A coil keeps its tag on every symbol (tag `on`).
     let k = place(&mut h, "coil", (100.0, 60.0));
-    let k1: DeviceId = id(&k, "component");
+    let k1: DeviceId = id(&k, "device");
     place_on(&mut h, "no", (115.0, 60.0), k1);
     let kt = h.doc().devices()[&k1].tag_shown().unwrap();
     assert_eq!(shown_tags(&texts(&mut h, page), &kt).len(), 2);
@@ -790,8 +790,8 @@ fn t6_plc_channels_in_a_row_show_the_tag_once() {
 fn t7_hidden_text_is_still_data() {
     let mut f = fixture_c(0x7031_0701);
     let (x1, _) = strip_at(&mut f.h, &[100.0, 110.0, 120.0], 100.0, None);
-    f.h.run("setprop", json!({"component": f.k1.hex(), "key": "part_number", "value": "LC1D09"})).unwrap();
-    f.h.run("setprop", json!({"component": x1.hex(), "key": "part_number", "value": "UK5N"})).unwrap();
+    f.h.run("setprop", json!({"device": f.k1.hex(), "key": "part_number", "value": "LC1D09"})).unwrap();
+    f.h.run("setprop", json!({"device": x1.hex(), "key": "part_number", "value": "UK5N"})).unwrap();
     let reads = |h: &mut H| {
         json!({
             "devices": h.run("devices", json!({})).unwrap(),
@@ -823,8 +823,8 @@ fn t8_print_has_no_hidden_text() {
     let xs: Vec<f64> = (0..10).map(|i| 100.0 + 10.0 * f64::from(i)).collect();
     strip_at(&mut h, &xs, 150.0, None);
     let k = place(&mut h, "coil", (60.0, 200.0));
-    let k1: DeviceId = id(&k, "component");
-    one_tx(&mut h, "showtext", json!({"kind": "tag", "show": "off", "component": k1.hex()}));
+    let k1: DeviceId = id(&k, "device");
+    one_tx(&mut h, "showtext", json!({"kind": "tag", "show": "off", "device": k1.hex()}));
     let doc = h.doc();
     let (d, _) = ecad_engine::export::printbook::build(&doc, &[page], &BTreeSet::new(), 1e-6, None).unwrap();
     let values: Vec<String> = d
@@ -1006,7 +1006,7 @@ fn t10_a_moved_tag_keeps_its_place_through_move_rotate_renumber_save() {
     assert!(near(bx(&r).0, (155.0, 215.0)), "{r}");
     assert!(drawn_value(&mut f.h, f.page, "-K01").iter().all(|(t, _)| t.rotation == 0.0), "always upright");
     // Renumber the devices: the key names the representation, not the tag.
-    f.h.run("devicedelete", json!({"component": f.k2.hex()})).unwrap();
+    f.h.run("devicedelete", json!({"device": f.k2.hex()})).unwrap();
     place(&mut f.h, "coil", (20.0, 200.0));
     f.h.run("renumber", json!({"kind": "devices", "scope": "all"})).unwrap();
     let r2 = row_of(&texts(&mut f.h, f.page), rep, "tag").clone();
@@ -1103,13 +1103,13 @@ fn t10_symbol_keys_follow_delete_erase_and_merge() {
     // Merge a lone contact device into -K01 (rename its tag): its symbol keys move to the
     // survivor. (-K02 has a coil, as -K01 does, so it cannot merge.)
     let k3 = place(&mut f.h, "no", (200.0, 150.0));
-    let k3_id: DeviceId = id(&k3, "component");
+    let k3_id: DeviceId = id(&k3, "device");
     let r3 = rep_of(&mut f.h, &k3);
     f.h.run("movetext", json!({"representation": r3.hex(), "kind": "tag", "to": [30, 30]})).unwrap();
     let k3_at = comp_props(&mut f.h, k3_id, &format!("text.{}.tag.at", r3.hex()));
     assert_eq!(k3_at.len(), 1, "{k3_at:?}");
     let moved_before = comp_props(&mut f.h, f.k1, "text.").keys().filter(|k| k.ends_with(".tag.at")).count();
-    f.h.run("setprop", json!({"component": k3_id.hex(), "key": "tag", "value": "-K01", "conflict": "merge"})).unwrap();
+    f.h.run("setprop", json!({"device": k3_id.hex(), "key": "tag", "value": "-K01", "conflict": "merge"})).unwrap();
     let doc = f.h.doc();
     assert!(!doc.devices().contains_key(&k3_id), "merged away");
     // The symbol may get a new representation ID on merge; every `text.<rep>.` key lives on the
@@ -1126,7 +1126,7 @@ fn t10_symbol_keys_follow_delete_erase_and_merge() {
     let owner = Subject::Device(f.k1);
     // Delete the device: every text.<rep>.* key goes.
     let Subject::Device(c) = owner else { panic!("a symbol of a component") };
-    one_tx(&mut f.h, "devicedelete", json!({"component": c.hex()}));
+    one_tx(&mut f.h, "devicedelete", json!({"device": c.hex()}));
     let doc = f.h.doc();
     assert!(!doc.devices().contains_key(&f.k1));
     // No orphan: every `text.<rep>.` key left names a symbol its component owns (-K02's stays).
@@ -1284,29 +1284,29 @@ fn t14_update_maps_name_only_the_pages_that_change() {
     let mut h = H::new(0x7031_1401);
     let p1 = h.first_page();
     let c = place(&mut h, "coil", (100.0, 200.0));
-    let k1: DeviceId = id(&c, "component");
+    let k1: DeviceId = id(&c, "device");
     let p2: PageId = id(&h.run("newpage", json!({"title": "P2"})).unwrap(), "page");
     place_on(&mut h, "no", (100.0, 200.0), k1);
     let p3: PageId = id(&h.run("newpage", json!({"title": "P3"})).unwrap(), "page");
     let c2 = place(&mut h, "coil", (100.0, 200.0));
-    let k2: DeviceId = id(&c2, "component");
+    let k2: DeviceId = id(&c2, "device");
     h.activate(p1);
     let changed = |h: &mut H, cmd: &str, params: Value| {
         let n = h.p(|p| p.change_count());
         one_tx(h, cmd, params);
         h.p(|p| p.changes_since(n))
     };
-    let s = changed(&mut h, "showtext", json!({"kind": "tag", "show": "off", "component": k1.hex()})).expect("pages known");
+    let s = changed(&mut h, "showtext", json!({"kind": "tag", "show": "off", "device": k1.hex()})).expect("pages known");
     assert!(s.contains(&p1) && s.contains(&p2) && !s.contains(&p3), "{s:?}");
     let s = changed(&mut h, "showtext", json!({"kind": "tag", "show": "off", "page": p3.hex()})).expect("pages known");
     assert!(s.contains(&p3) && !s.contains(&p1) && !s.contains(&p2), "{s:?}");
-    let s = changed(&mut h, "setprop", json!({"component": k1.hex(), "key": "description", "value": "Pump"})).expect("pages known");
+    let s = changed(&mut h, "setprop", json!({"device": k1.hex(), "key": "description", "value": "Pump"})).expect("pages known");
     assert!(s.contains(&p1) && s.contains(&p2) && !s.contains(&p3), "{s:?}");
     let all = changed(&mut h, "textstyle", json!({"kind": "tag", "height": 3}));
     assert!(all.as_ref().is_none_or(|s| [p1, p2, p3].iter().all(|p| s.contains(p))), "{all:?}");
     // An unrelated edit (a device on page 3) leaves page 1's texts where they were.
     let before = texts(&mut h, p1);
-    let s = changed(&mut h, "setprop", json!({"component": k2.hex(), "key": "part_number", "value": "X1"})).expect("pages known");
+    let s = changed(&mut h, "setprop", json!({"device": k2.hex(), "key": "part_number", "value": "X1"})).expect("pages known");
     assert!(!s.contains(&p1), "{s:?}");
     assert_eq!(texts(&mut h, p1), before);
     h.check();
@@ -1451,7 +1451,7 @@ fn t16_defaults_registry_lists_every_entry_and_where_it_comes_from() {
     assert_eq!((r["value"].clone(), r["from"].clone()), (json!("no"), json!("page")), "{r}");
     let ghost = "0123456789abcdef0123456789abcdef";
     assert!(h.run("defaults", json!({"page": ghost})).is_err());
-    assert!(h.run("defaults", json!({"component": ghost})).is_err());
+    assert!(h.run("defaults", json!({"device": ghost})).is_err());
 }
 
 /// T16: `text.run.gap` 50 on the project joins two groups 40 mm apart into one run.
@@ -1479,9 +1479,9 @@ fn text_keys_are_refused_by_the_property_commands() {
     refused(&mut f.h, "projectprops", json!({"props": {"text.font": "Arial"}}), s);
     refused(&mut f.h, "projectprops", json!({"props": {"text.run.gap": "50"}}), s);
     refused(&mut f.h, "pageprops", json!({"page": f.page.hex(), "props": {"text.tag.show": "off"}}), s);
-    refused(&mut f.h, "setprop", json!({"component": f.k1.hex(), "key": "text.tag.show", "value": "off"}), s);
-    refused(&mut f.h, "setprop", json!({"component": f.k1.hex(), "key": format!("text.{}.tag.at", f.r1[0].hex()), "value": "1,1,LT"}), s);
+    refused(&mut f.h, "setprop", json!({"device": f.k1.hex(), "key": "text.tag.show", "value": "off"}), s);
+    refused(&mut f.h, "setprop", json!({"device": f.k1.hex(), "key": format!("text.{}.tag.at", f.r1[0].hex()), "value": "1,1,LT"}), s);
     refused(&mut f.h, "setprop", json!({"devices": [f.k1.hex(), f.k2.hex()], "key": "text.tag.show", "value": "off"}), s);
     // Keys that only start alike are not reserved by this rule.
-    f.h.run("setprop", json!({"component": f.k1.hex(), "key": "textile", "value": "cotton"})).unwrap();
+    f.h.run("setprop", json!({"device": f.k1.hex(), "key": "textile", "value": "cotton"})).unwrap();
 }

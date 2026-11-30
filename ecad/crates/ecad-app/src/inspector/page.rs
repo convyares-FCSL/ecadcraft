@@ -12,6 +12,7 @@
 //! The tab's copy ([`PageView`]) is read again only when the project's change count moves or
 //! another page is shown.
 
+use crate::AppError;
 use cadcraft_ui_egui::i18n;
 use std::collections::BTreeMap;
 
@@ -338,11 +339,11 @@ fn editor_of(v: &PageView, b: Block, writable: bool) -> Option<crate::shell::tab
 }
 
 /// Whether the editor's rows may be saved.
-fn check_rows(what: &str, rows: &[crate::shell::table_editor::Row]) -> Result<(), String> {
+fn check_rows(what: &str, rows: &[crate::shell::table_editor::Row]) -> Result<(), AppError> {
     match what {
-        "notes" => ecad_electrical::pages::front::check_notes(&notes_text(rows)).map_err(String::from),
+        "notes" => ecad_electrical::pages::front::check_notes(&notes_text(rows)).map_err(AppError::from),
         "revisions" => Ok(()),
-        _ => ecad_electrical::pages::front::check_overrides(&rows_text(rows)).map_err(String::from),
+        _ => ecad_electrical::pages::front::check_overrides(&rows_text(rows)).map_err(AppError::from),
     }
 }
 

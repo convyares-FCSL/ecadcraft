@@ -150,7 +150,7 @@ fn action_keys(t: &mut App, ctx: &egui::Context, over_main: bool, prompting: boo
         }
         let target = t.target_from_selection();
         if let Err(why) = t.run_action(a, target.as_ref(), None) {
-            t.refuse(i18n::t(a.label), why, target.as_ref());
+            t.refuse(i18n::t(a.label), why.to_string(), target.as_ref());
         }
     }
 }

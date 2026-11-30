@@ -507,9 +507,9 @@ pub fn template(id: &str, picked: &Picked) -> Option<(String, &'static str)> {
     Some(match id {
         "ecad.setprop" => {
             let target = match (component, conductor) {
-                (Some(c), None) => format!(r#""component":"{c}""#),
-                (None, Some(c)) => format!(r#""conductor":"{c}""#),
-                _ => r#""component":"<component id>""#.to_string(),
+                (Some(c), None) => format!(r#""device":"{c}""#),
+                (None, Some(c)) => format!(r#""wire":"{c}""#),
+                _ => r#""device":"<device id>""#.to_string(),
             };
             (
                 format!(r#"setprop {{{target},"key":"tag","value":"<value>"}}"#),
@@ -526,7 +526,7 @@ value is the text, or null to remove it. Then press Enter.",
                 picked.wires.iter().map(|c| format!(r#""{}""#, c.hex())).collect::<Vec<_>>().join(",")
             };
             (
-                format!(r#"cableadd {{"conductors":[{wires}],"tag":"<cable tag>"}}"#),
+                format!(r#"cableadd {{"wires":[{wires}],"tag":"<cable tag>"}}"#),
                 i18n::t(
                     "Add to Cable: the selected wires are filled in; tag names a new cable (or give \"cable\":\"<id>\" \
 to add to an existing one). Then press Enter.",
@@ -536,16 +536,16 @@ to add to an existing one). Then press Enter.",
         "ecad.delete" => {
             let cable = one(&picked.cables).map(CableId::hex);
             let target = match (component, conductor, cable) {
-                (Some(c), None, None) => format!(r#""component":"{c}""#),
-                (None, Some(c), None) => format!(r#""conductor":"{c}""#),
+                (Some(c), None, None) => format!(r#""device":"{c}""#),
+                (None, Some(c), None) => format!(r#""wire":"{c}""#),
                 (None, None, Some(c)) => format!(r#""cable":"{c}""#),
-                _ => r#""component":"<component id>""#.to_string(),
+                _ => r#""device":"<device id>""#.to_string(),
             };
             (
                 format!(r#"ecaddelete {{{target}}}"#),
                 i18n::t(
-                    "Delete Electrical Object: select one component, wire or cable slash to fill in its ID (use \
-\"conductor\" for a wire, \"cable\" for a cable; deleting a cable keeps its wires). Undo brings it back. Then \
+                    "Delete Electrical Object: select one device, wire or cable slash to fill in its ID (use \
+\"wire\" for a wire, \"cable\" for a cable; deleting a cable keeps its wires). Undo brings it back. Then \
 press Enter.",
                 ),
             )

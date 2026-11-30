@@ -113,7 +113,7 @@ fn i_each_address_style() {
     has_all(&t, &a07, "slot -A07");
     assert!(t.contains("I:5/00"), "slot -A06");
     // `n` is the channel number shown: plc.channel.first 1 on -A03.
-    p.h.run("setdefault", json!({"key": "plc.channel.first", "level": "object", "component": c["-A03"].hex(), "value": "1"})).unwrap();
+    p.h.run("setdefault", json!({"key": "plc.channel.first", "level": "object", "device": c["-A03"].hex(), "value": "1"})).unwrap();
     let t = all_texts(&mut p);
     assert!(t.contains("I:2/16") && !t.contains("I:2/00"), "slot numbers follow the shown channel number");
     step(&mut p.h, "plcaddress", json!({"rack": rack, "style": "none"}));
@@ -223,8 +223,8 @@ fn k_address_twice_within_a_rack_only() {
     // A second station: its own I0.0 does not clash with -A01's.
     p.h.activate(p.cpu_page);
     let im = p.h.run("place", json!({"symbol": "plcim", "at": [600, 200]})).unwrap();
-    let card = place_card(&mut p.h, "plcdi", 640.0, json!({"rack": im["component"].clone(), "slot": 1}));
-    p.h.run("plcchannels", json!({"card": card["component"].clone(), "rest": true, "at": [600, 50]})).unwrap();
+    let card = place_card(&mut p.h, "plcdi", 640.0, json!({"rack": im["device"].clone(), "slot": 1}));
+    p.h.run("plcchannels", json!({"card": card["device"].clone(), "rest": true, "at": [600, 50]})).unwrap();
     assert!(checks_of(&mut p.h, "address-twice").is_empty(), "racks are separate stations");
 }
 
@@ -292,8 +292,8 @@ fn t_hostile_addresses() {
     survives(&mut p.h, "plcaddress", json!({"card": rack, "start": 1}));
     survives(&mut p.h, "plcaddress", json!({}));
     for v in ["0", "4097", "99999999999999999999", "-3"] {
-        survives(&mut p.h, "setprop", json!({"component": a03, "key": "plc.addr.size", "value": v}));
-        survives(&mut p.h, "setprop", json!({"component": a03, "key": "plc.addr.start", "value": v}));
+        survives(&mut p.h, "setprop", json!({"device": a03, "key": "plc.addr.size", "value": v}));
+        survives(&mut p.h, "setprop", json!({"device": a03, "key": "plc.addr.start", "value": v}));
     }
     raw_setprop(&mut p.h, p.rack, "plc.address.start.input", Some("65535"));
     let mut h = reload(p.h, "hostile addresses", 0x7045_ae402);

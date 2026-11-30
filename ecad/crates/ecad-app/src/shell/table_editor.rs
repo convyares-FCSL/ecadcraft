@@ -6,6 +6,7 @@
 //! The editor writes nothing itself: [`TableEditor::show`] returns [`Outcome::Save`] and the caller
 //! turns the rows into one command (one transaction, one `u`). Esc and Cancel write nothing.
 
+use crate::AppError;
 use cadcraft_ui_egui::i18n;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Key};
@@ -91,12 +92,12 @@ impl TableEditor {
     }
 
     /// Draw it and answer the person's clicks and keys.
-    pub fn show(&mut self, ctx: &egui::Context, check: impl Fn(&[Row]) -> Result<(), String>) -> Outcome {
+    pub fn show(&mut self, ctx: &egui::Context, check: impl Fn(&[Row]) -> Result<(), AppError>) -> Outcome {
         let s = ecad_widgets::SHELL;
         let checked = check(&self.rows);
         let edit = self.caps.edit && self.writable;
         let (caps, writable) = (self.caps, self.writable);
-        let why = checked.as_ref().err().cloned().or_else(|| self.error.clone());
+        let why = checked.as_ref().err().map(ToString::to_string).or_else(|| self.error.clone());
         let title = self.title.clone();
         let shown = ecad_widgets::dialog::Dialog::new(egui::Id::unique(EDITOR), &title, EDITOR).width(560.0).show(
             ctx,

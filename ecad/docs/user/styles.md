@@ -163,7 +163,7 @@ same way and can name a core colour scheme (`harmonised`, `numbered`, `din47100`
 [cables.md](cables.md).
 
 Typed: `styles {"catalogue":"wire"}`, `setstyle {"catalogue":"wire","id":"dc24","fields":{"colours":"RD"}}`,
-`category {"conductor":"<id>","value":"Signal"}`, `category {"net":"<id of a wire on the net>","value":null}`,
+`category {"wire":"<id>","value":"Signal"}`, `category {"net":"<id of a wire on the net>","value":null}`,
 `wire {"points":[[10,150],[60,150]],"category":"24 V DC"}`.
 
 ## Project defaults in Pages and sheets

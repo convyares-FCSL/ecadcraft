@@ -27,7 +27,7 @@ fn coil(h: &mut H, at: [f64; 2], tag: Option<&str>) -> Result<DeviceId, String> 
     if let Some(t) = tag {
         p["tag"] = json!(t);
     }
-    h.run("place", p).map(|v| id(&v, "component"))
+    h.run("place", p).map(|v| id(&v, "device"))
 }
 
 fn tag_of(h: &mut H, c: DeviceId) -> Option<String> {
@@ -184,7 +184,7 @@ fn oracle_run(seed: u64, steps: usize, strict: bool) {
                     let conflict = ["swap", "next", "merge", "none"][rng.below(4) as usize];
                     what = format!("setprop {:?} -> {t} {conflict}", tag_of(&mut h, c));
                     fixed_must_hold = conflict == "next";
-                    let mut p = json!({"component": c.hex(), "key": "tag", "value": t});
+                    let mut p = json!({"device": c.hex(), "key": "tag", "value": t});
                     if conflict != "none" {
                         p["conflict"] = json!(conflict);
                     }
@@ -289,7 +289,7 @@ fn three_and_a_deleted_fourth(seed: u64) -> (H, PageId, DeviceId, DeviceId, Devi
 /// has something to change.
 fn scramble(h: &mut H, a: DeviceId, b: DeviceId) {
     let tb = tag_of(h, b).unwrap();
-    h.run("setprop", json!({"component": a.hex(), "key": "tag", "value": tb, "conflict": "swap"})).unwrap();
+    h.run("setprop", json!({"device": a.hex(), "key": "tag", "value": tb, "conflict": "swap"})).unwrap();
     crate::common::set_tag_state(h, &a.hex(), "automatic").unwrap();
 }
 
@@ -391,8 +391,8 @@ fn renumber_with_a_start_around_fixed_tags_makes_no_duplicate() {
         cs.push(coil(&mut h, at, None).unwrap());
     }
     crate::common::set_tag_state(&mut h, &cs[5].hex(), "fixed").unwrap();
-    h.run("setprop", json!({"component": cs[0].hex(), "key": "tag", "value": "-K05", "conflict": "swap"})).unwrap();
-    h.run("setprop", json!({"component": cs[2].hex(), "key": "tag", "value": "-K1A"})).unwrap();
+    h.run("setprop", json!({"device": cs[0].hex(), "key": "tag", "value": "-K05", "conflict": "swap"})).unwrap();
+    h.run("setprop", json!({"device": cs[2].hex(), "key": "tag", "value": "-K1A"})).unwrap();
     let fixed_tags = fixed_tags(&mut h, &cs);
     for start in [1u64, 4, 5, 6, 999_999_998] {
         let r = h.run("renumber", json!({"kind": "devices", "scope": "all", "start": start}));
@@ -466,12 +466,12 @@ fn a_taken_provisional_tag_offers_the_three_ways_and_never_fixes() {
     let a = coil(&mut h, at, None).unwrap();
     let at = cell(&mut h, page, 2, 1);
     let b = coil(&mut h, at, None).unwrap();
-    let e = h.run("setprop", json!({"component": b.hex(), "key": "tag", "value": "-K?1"})).unwrap_err();
+    let e = h.run("setprop", json!({"device": b.hex(), "key": "tag", "value": "-K?1"})).unwrap_err();
     assert!(e.contains("\"swap\""), "{e}");
-    h.run("setprop", json!({"component": b.hex(), "key": "tag", "value": "-K?1", "conflict": "swap"})).unwrap();
+    h.run("setprop", json!({"device": b.hex(), "key": "tag", "value": "-K?1", "conflict": "swap"})).unwrap();
     assert_eq!((tag_of(&mut h, a).as_deref(), tag_of(&mut h, b).as_deref()), (Some("-K?2"), Some("-K?1")));
     assert!(!fixed(&mut h, a) && !fixed(&mut h, b));
-    h.run("setprop", json!({"component": b.hex(), "key": "tag", "value": "-K?2", "conflict": "next"})).unwrap();
+    h.run("setprop", json!({"device": b.hex(), "key": "tag", "value": "-K?2", "conflict": "next"})).unwrap();
     assert_eq!(tag_of(&mut h, b).as_deref(), Some("-K?3"));
     assert!(!fixed(&mut h, b));
     assert_unique(&mut h, "provisional conflicts");
@@ -630,7 +630,7 @@ fn old_cable_tags_are_kept_at_reopen_and_still_count() {
     let page = h2.first_page();
     let at = cell(&mut h2, page, 5, 3);
     let k = coil(&mut h2, at, None).unwrap();
-    assert!(h2.run("setprop", json!({"component": k.hex(), "key": "tag", "value": "C1"})).is_err());
+    assert!(h2.run("setprop", json!({"device": k.hex(), "key": "tag", "value": "C1"})).is_err());
     // A new cable continues after every W tag the history held.
     h2.run("wire", json!({"points": [[0, 100], [60, 100]]})).unwrap();
     let k4: CableId = id(&h2.run("cableslash", json!({"from": [20, 97], "to": [20, 103]})).unwrap(), "cable");

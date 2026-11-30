@@ -86,8 +86,8 @@ fn rating_field(doc: &Document, c: DeviceId, key: &str) -> Option<&'static ecad_
 /// one `ModifyDevice`.
 ///
 /// # Errors
-/// Refused with the field's label: not a value of its type, out of the group's range, a kind of
-/// device in the group without the field, or a field written only through the whole rating.
+/// Refused with the field's label: not a value of its type, out of the group's range, or a kind of
+/// device in the group without the field.
 pub(crate) fn rating_field_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
     use ecad_model::objects::devices::fields::FieldError;
     let (c, d) = device_of(doc, o)?;
@@ -97,7 +97,6 @@ pub(crate) fn rating_field_value(doc: &Document, o: ObjectRef, key: &str, value:
         CmdError::refused(match e {
             FieldError::Bad(reason) => format!("{} takes {reason}.", f.label),
             FieldError::NotHere => format!("{} has no {}.", crate::devices::tags::tag_words(doc, c), f.label.to_lowercase()),
-            FieldError::Combined => format!("{} is written with the whole rating (`rating`).", f.label),
         })
     })?;
     if d.device_type.problem().is_none()

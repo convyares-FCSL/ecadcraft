@@ -33,7 +33,7 @@ fn rating_and_ratingtable_are_one_agent_transaction_and_refused_with_writes_off(
     {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let w = c.wire_pp(json!({"points": [[0, 0], [60, 0]]}));
-        let conductor = w["conductor"].as_str().unwrap().to_string();
+        let conductor = w["wire"].as_str().unwrap().to_string();
         one_by_agent_then_undo(&mut c, "rating", json!({"wire": conductor, "basis": "manual", "manual": "10 A", "bundling": "0.8"}));
         let t = one_by_agent_then_undo(&mut c, "ratingtable", json!({"name": "Test (synthetic)", "source": "made up", "csv": SYNTHETIC}));
         assert_eq!(t["rows"], json!(2), "{t}");
@@ -63,7 +63,7 @@ fn the_rating_replies_read_as_their_types() {
     use ecad_electrical::circuits::commands::{RatingReply, RatingSubject, RatingsReply, RatingtableReply};
     let mut c = writer(57);
     let w = c.wire_pp(json!({"points": [[0, 0], [60, 0]]}));
-    let conductor = w["conductor"].as_str().unwrap().to_string();
+    let conductor = w["wire"].as_str().unwrap().to_string();
     let r: RatingReply = as_reply(c.exec("rating", json!({"wire": conductor, "basis": "manual", "manual": "10 A", "bundling": "0.8"})));
     let RatingReply::Rated { changed: true, ratings } = &r else { panic!("{r:?}") };
     assert!(matches!(ratings[0].subject, RatingSubject::Wire { .. }) && ratings[0].iz == Some(10.0), "{r:?}");

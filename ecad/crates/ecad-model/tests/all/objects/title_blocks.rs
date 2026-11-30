@@ -215,7 +215,7 @@ fn a_frame_record_is_one_merge_unit() {
 /// page-type steps are filled by brief 054: a plain page with no type record borrows nothing, and
 /// its Schematic type shows zones.
 #[test]
-fn a_page_borrows_a_title_block_and_the_page_type_steps_wait_for_054() {
+fn a_page_borrows_a_title_block_from_its_page_then_its_type_then_its_frame() {
     let (mut doc, page) = doc_with_page();
     assert_eq!(sheet::page_type_sheet(&doc, page), None);
     assert_eq!(sheet::page_type_frame(&doc, page), None);

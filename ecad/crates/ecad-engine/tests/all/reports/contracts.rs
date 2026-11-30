@@ -11,7 +11,7 @@ use crate::common::{H, id, pts};
 
 fn place(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
     let r = h.run("place", json!({"symbol": symbol, "at": [at.0, at.1]})).unwrap();
-    id(&r, "component")
+    id(&r, "device")
 }
 
 fn loc(doc: &Document, c: DeviceId) -> (Option<String>, &'static str) {
@@ -74,7 +74,7 @@ fn a_device_stores_its_location_and_unset_devices_take_a_new_project_location() 
     assert_eq!(h.head(), head + 1, "several devices: one transaction");
     assert_eq!(loc(&h.doc(), k), (s("+CP3"), "device"));
     assert_eq!(loc(&h.doc(), q), (s("+CP3"), "device"));
-    h.run("setprop", json!({"component": k.hex(), "key": "location", "value": null})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "location", "value": null})).unwrap();
     assert_eq!(loc(&h.doc(), k), (None, "none"));
     h.cmdline("u");
     assert_eq!(loc(&h.doc(), k), (s("+CP3"), "device"));
@@ -100,8 +100,8 @@ fn location_boxes_propose_to_unset_devices_and_the_innermost_wins() {
         p.reports();
     });
     // Placed keeping no location (the page would propose +FIELD), so the box has unset devices.
-    let m: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [100, 100], "location": "keep"})).unwrap(), "component");
-    let x: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [140, 100], "location": "keep"})).unwrap(), "component");
+    let m: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [100, 100], "location": "keep"})).unwrap(), "device");
+    let x: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [140, 100], "location": "keep"})).unwrap(), "device");
     assert_eq!((loc(&h.doc(), m).0, loc(&h.doc(), x).0), (None, None));
     let head = h.head();
     let r = h.run("locationbox", json!({"location": "JB1", "corners": [[80, 80], [160, 130]]})).unwrap();
@@ -138,7 +138,7 @@ fn location_boxes_propose_to_unset_devices_and_the_innermost_wins() {
     assert_eq!((loc(&doc, m).0, loc(&doc, x).0), (s("+JB1"), s("+JB1")), "a device with a value keeps it");
     same_as_built(&mut h);
     // Brief 052: a stored value none of its symbols' contexts has: flagged, one-click fix.
-    h.run("setprop", json!({"component": x.hex(), "key": "location", "value": "+CP9"})).unwrap();
+    h.run("setprop", json!({"device": x.hex(), "key": "location", "value": "+CP9"})).unwrap();
     assert_eq!(loc(&h.doc(), x), (s("+CP9"), "device"));
     let checks = ecad_engine::checks::all(&h.doc(), 1e-6);
     // `m` (+JB1, now inside +JB2) is flagged too; this is `x`'s row.
@@ -147,7 +147,7 @@ fn location_boxes_propose_to_unset_devices_and_the_innermost_wins() {
     assert!(own[0].which.contains("is +CP9, but none of its symbols is in +CP9"), "{}", own[0].which);
     assert_eq!(own[0].fix, Some(Fix::UseContext(x, ecad_electrical::locations::designations::Aspect::Location)));
     same_as_built(&mut h);
-    h.run("setprop", json!({"component": x.hex(), "key": "location", "value": null})).unwrap();
+    h.run("setprop", json!({"device": x.hex(), "key": "location", "value": null})).unwrap();
     assert_eq!(loc(&h.doc(), x), (None, "none"));
     assert_eq!(ctx(&h.doc(), x), (s("+JB1"), "box"));
     // Erasing the box deletes it with its outline.
@@ -195,7 +195,7 @@ fn a_contact_away_from_its_coil_shows_the_location_prefix() {
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
     let p1 = h.first_page();
     let k = place(&mut h, "coil", (100.0, 150.0));
-    h.run("setlocation", json!({"component": k.hex(), "value": "+CP1"})).unwrap();
+    h.run("setlocation", json!({"device": k.hex(), "value": "+CP1"})).unwrap();
     let r = h.run("newpage", json!({"title": "Field"})).unwrap();
     let p2: PageId = id(&r, "page");
     h.run("locationbox", json!({"location": "+JB1", "corners": [[50, 50], [200, 200]]})).unwrap();
@@ -211,7 +211,7 @@ fn a_contact_away_from_its_coil_shows_the_location_prefix() {
 }
 
 fn wire(h: &mut H, points: &[(f64, f64)]) -> WireId {
-    id(&h.run("wire", json!({"points": pts(points)})).unwrap(), "conductor")
+    id(&h.run("wire", json!({"points": pts(points)})).unwrap(), "wire")
 }
 
 /// §13 E, F: the BOM holds devices only; the wire report names both ends; flags are counted;
@@ -225,12 +225,12 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
     let a = h.run("place", json!({"symbol": "terminal_block", "at": [0, 0], "tag": "X1"})).unwrap();
     let b = h.run("place", json!({"symbol": "terminal_block", "at": [60, 0], "tag": "X2"})).unwrap();
-    let (a, b): (DeviceId, DeviceId) = (id(&a, "component"), id(&b, "component"));
+    let (a, b): (DeviceId, DeviceId) = (id(&a, "device"), id(&b, "device"));
     // Brief 052: the project's location proposes; the devices store theirs.
     h.run("setlocation", json!({"devices": [a.hex(), b.hex()], "value": "+CP1"})).unwrap();
     let w = wire(&mut h, &[(0.0, 0.0), (60.0, 0.0)]);
-    h.run("setprop", json!({"component": a.hex(), "key": "maker", "value": "Phoenix"})).unwrap();
-    h.run("setprop", json!({"component": a.hex(), "key": "part_number", "value": "UT 2.5"})).unwrap();
+    h.run("setprop", json!({"device": a.hex(), "key": "maker", "value": "Phoenix"})).unwrap();
+    h.run("setprop", json!({"device": a.hex(), "key": "part_number", "value": "UT 2.5"})).unwrap();
     same_as_built(&mut h);
     let bom = h.run("bom", json!({})).unwrap();
     let rows = bom["rows"].as_array().unwrap();
@@ -244,12 +244,12 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     assert!(flagged_row["flags"].as_array().unwrap().contains(&json!("maker")));
     let wires = h.run("wirelist", json!({})).unwrap();
     let wr = &wires["rows"][0];
-    assert_eq!(wr["conductor"], w.hex());
+    assert_eq!(wr["wire"], w.hex());
     assert!(wr["from"].as_str().unwrap().starts_with(&format!("{ta}:")), "{wires}");
     assert!(wr["to"].as_str().unwrap().starts_with(&format!("{tb}:")), "{wires}");
     assert_eq!(wr["from_location"], "+CP1");
     // A location change at an end reaches the wire row (update map).
-    h.run("setprop", json!({"component": b.hex(), "key": "location", "value": "+FIELD"})).unwrap();
+    h.run("setprop", json!({"device": b.hex(), "key": "location", "value": "+FIELD"})).unwrap();
     let wires = h.run("wirelist", json!({})).unwrap();
     assert_eq!(wires["rows"][0]["to_location"], "+FIELD");
     same_as_built(&mut h);

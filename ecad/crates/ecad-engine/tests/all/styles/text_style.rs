@@ -30,7 +30,7 @@ fn a_new_project_draws_tags_bold_and_labels_small() {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let r = h.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap();
-    let c: DeviceId = id(&r, "component");
+    let c: DeviceId = id(&r, "device");
     let tag = h.p(|p| ecad_electrical::devices::tags::tag_words(p.ledger.document(), c));
     let fonts = h.p(|p| ecad_engine::styles::draw::Fonts::resolve(p.ledger.document()));
     let bold_lw = fonts.bold_lineweight.map_or(Lineweight::ByLayer, Lineweight::Mm100);
@@ -79,7 +79,7 @@ fn textstyle_redraws_the_open_page_in_one_transaction() {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let r = h.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap();
-    let c: DeviceId = id(&r, "component");
+    let c: DeviceId = id(&r, "device");
     let tag = h.p(|p| ecad_electrical::devices::tags::tag_words(p.ledger.document(), c));
     let head = h.head();
     h.run("textstyle", json!({"kind": "tag", "height": 3, "weight": "regular"})).unwrap();
@@ -139,7 +139,7 @@ fn a_kind_may_have_its_own_font() {
     let mut h = H::new(SEED);
     let page = h.first_page();
     let r = h.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap();
-    let c: DeviceId = id(&r, "component");
+    let c: DeviceId = id(&r, "device");
     let tag = h.p(|p| ecad_electrical::devices::tags::tag_words(p.ledger.document(), c));
     let head = h.head();
     h.run("textstyle", json!({"kind": "tag", "font": "Kind Font 031"})).unwrap();

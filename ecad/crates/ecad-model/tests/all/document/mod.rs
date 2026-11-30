@@ -6,7 +6,6 @@ pub(crate) mod ledger;
 pub(crate) mod ledger_base;
 pub(crate) mod page_order_diff;
 pub(crate) mod page_sheet;
-pub(crate) mod page_sheet_acceptance;
 pub(crate) mod pages;
 pub(crate) mod revisions;
 pub(crate) mod sheet;

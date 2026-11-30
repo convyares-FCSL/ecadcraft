@@ -56,10 +56,10 @@ fn the_branch_bar_merges_into_main_through_the_dialog_and_undo_asks_first() {
     let (k1, _) = doc(&mut h).devices().iter().find(|(_, c)| c.tag().is_some_and(|t| t == "-K01")).map(|(k, c)| (*k, c.clone())).unwrap();
     // A branch changes -K01's description; main changes it too (a conflict).
     ok(&mut h, r#"branch {"name":"Option B"}"#);
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"description","value":"Branch pump"}}"#, k1.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"description","value":"Branch pump"}}"#, k1.hex()));
     ok(&mut h, r#"wire {"points":[[0,150],[30,150]]}"#);
     ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"description","value":"Main pump"}}"#, k1.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"description","value":"Main pump"}}"#, k1.hex()));
     ok(&mut h, r#"switchbranch {"branch":"Option B","save":true}"#);
     h.run_steps(3);
     // The branch bar's Merge into main… opens the dialog, which says it switches first.

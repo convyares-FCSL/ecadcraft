@@ -103,8 +103,8 @@ an imported title block's own sizes, and commands, which draw nothing.
 
 `errors.rs`. It prevents errors reported as text: no `Result<_, String>` and no `Err(format!(` in a library
 crate, so a caller can tell failures apart. Programs and Dev crates are exempt (a program may return text from
-`main`). `STRING_ERROR_EXEMPT` lists the crates still moving to typed errors, each with its reason. The engine's
-command files (`ENGINE_COMMAND_FILES`) hold none even so: they return `CmdError`. `ecad-electrical` has no
+`main`); no other crate has an exemption or an allowed count. The engine returns `ProjectError` and the app
+`AppError`, and the engine's command files (`ENGINE_COMMAND_FILES`) return `CmdError`. `ecad-electrical` has no
 bridge that turns text into a `CmdError`.
 
 ## READMEs

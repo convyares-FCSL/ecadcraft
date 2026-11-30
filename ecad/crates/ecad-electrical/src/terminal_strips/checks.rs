@@ -81,7 +81,7 @@ pub(crate) fn fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, &'s
                 let words: Vec<&str> = items.iter().map(|a| a.key()).collect();
                 out.push(("Move to end".to_string(), "accessory", json!({"strip": c.hex(), "at": "end", "add": words, "clear": [key]})));
             }
-            out.push(("Remove".to_string(), "setprop", json!({"component": c.hex(), "key": key, "value": null})));
+            out.push(("Remove".to_string(), "setprop", json!({"device": c.hex(), "key": key, "value": null})));
             out
         }
         Fix::JumperBarAcrossPartition(c, n, i) => {
@@ -95,7 +95,7 @@ pub(crate) fn fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, &'s
             .jumper_bar_keys_off_strip(c)
             .into_iter()
             .take(1)
-            .map(|k| (format!("Remove {k}"), "setprop", json!({"component": c.hex(), "key": k, "value": null})))
+            .map(|k| (format!("Remove {k}"), "setprop", json!({"device": c.hex(), "key": k, "value": null})))
             .collect(),
         Fix::JumperBarOrphan(c, n) => vec![
             ("Drop missing positions".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "drop_missing": true})),
@@ -116,7 +116,7 @@ pub(crate) fn fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, &'s
             let mut out = Vec::new();
             if let Some(v) = after {
                 let v = if v.is_empty() { serde_json::Value::Null } else { json!(v) };
-                out.push(("Drop missing levels".to_string(), "setprop", json!({"component": c.hex(), "key": key, "value": v})));
+                out.push(("Drop missing levels".to_string(), "setprop", json!({"device": c.hex(), "key": key, "value": v})));
             }
             out.push(("Delete jumper bar".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})));
             out

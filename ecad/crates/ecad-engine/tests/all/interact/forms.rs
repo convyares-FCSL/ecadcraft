@@ -604,7 +604,7 @@ fn default_connection_point_names_are_the_smallest_unused_number() {
     let mut h = new_h();
     let lines = rectangle(&mut h);
     let hs: Vec<String> = lines.iter().map(|x| x.hex()).collect();
-    let c: DeviceId = id(&h.run("convertcomponent", json!({ "handles": hs })).unwrap(), "component");
+    let c: DeviceId = id(&h.run("convertcomponent", json!({ "handles": hs })).unwrap(), "device");
     let right = line_at(&mut h, 40.0, 0.0, 40.0, 20.0);
     for (at, label) in [([40, 2], "2"), ([40, 4], "A")] {
         h.run("addconnectionpoint", json!({"handle": right.hex(), "at": at, "label": label})).unwrap();

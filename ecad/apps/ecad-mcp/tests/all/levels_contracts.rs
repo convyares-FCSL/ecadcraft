@@ -71,7 +71,7 @@ fn multi_level_terminal_block_commands_through_execute() {
     let (label, ops) = last_by_agent(&mut c);
     assert_eq!(label, "Relabel position");
     assert_eq!(set(&ops, "block_label.10.1").as_deref(), Some("1L"), "the level's label moves with its position");
-    c.exec("setprop", json!({"component": strip, "key": "block_label.2.2", "value": "2N"}));
+    c.exec("setprop", json!({"device": strip, "key": "block_label.2.2", "value": "2N"}));
     assert_eq!(set(&last_by_agent(&mut c).1, "block_label.2.2").as_deref(), Some("2N"));
     // Links per level, by the Jumper and by setprop.
     let n2 = hex(&c.exec("stripplan", json!({"strip": strip}))["strips"][0]["rows"][1], "connection_point");
@@ -84,24 +84,24 @@ fn multi_level_terminal_block_commands_through_execute() {
         .unwrap();
     c.exec("jumper", json!({"connection_points": [n2, n3]}));
     assert_eq!(set(&last_by_agent(&mut c).1, "jumper_bar.1").as_deref(), Some("2.2-3.2"));
-    c.exec("setprop", json!({"component": strip, "key": "jumper_bar.2", "value": "2.1-2.2"}));
+    c.exec("setprop", json!({"device": strip, "key": "jumper_bar.2", "value": "2.1-2.2"}));
     assert_eq!(set(&last_by_agent(&mut c).1, "jumper_bar.2").as_deref(), Some("2.1-2.2"));
     // Offers by type, part per type, a project default.
-    c.exec("setprop", json!({"component": strip, "key": "terminal_blocks", "value": "2+4LNPE"}));
+    c.exec("setprop", json!({"device": strip, "key": "terminal_blocks", "value": "2+4LNPE"}));
     assert_eq!(set(&last_by_agent(&mut c).1, "terminal_blocks").as_deref(), Some("2+4LNPE"));
-    c.exec("setprop", json!({"component": strip, "key": "part_number.terminal_block_lnpe", "value": "LNPE-4"}));
+    c.exec("setprop", json!({"device": strip, "key": "part_number.terminal_block_lnpe", "value": "LNPE-4"}));
     assert_eq!(set(&last_by_agent(&mut c).1, "part_number.terminal_block_lnpe").as_deref(), Some("LNPE-4"));
     c.exec("projectprops", json!({"props": {"strip_terminal_block_lnpe_part_number": "LNPE-X"}}));
     assert_eq!(set(&last_by_agent(&mut c).1, "strip_terminal_block_lnpe_part_number").as_deref(), Some("LNPE-X"));
     // A fuse position on a wire, its rating, and a fuse device turned into a position.
     let w = c.wire_pp(json!({"points": [[300, 0], [300, 80]]}));
-    let _ = hex(&w, "conductor");
+    let _ = hex(&w, "wire");
     let f = c.exec("terminalblocks", json!({"strip": strip, "type": "FUSE", "from": [290, 40], "to": [310, 40]}));
     let fpos = f["connection_points"][0]["position"].as_str().unwrap().to_string();
-    c.exec("setprop", json!({"component": strip, "key": format!("rating.{fpos}"), "value": "2A"}));
+    c.exec("setprop", json!({"device": strip, "key": format!("rating.{fpos}"), "value": "2A"}));
     assert_eq!(set(&last_by_agent(&mut c).1, &format!("rating.{fpos}")).as_deref(), Some("2 A"));
     let dev = c.exec("place", json!({"symbol": "fuse_terminal_block", "at": [250, 300]}));
-    let dev = hex(&dev, "component");
+    let dev = hex(&dev, "device");
     let r: TopositionReply = as_reply(c.exec("toposition", json!({"device": dev, "strip": strip})));
     assert_eq!(r.strip.hex(), strip);
     let (label, ops) = last_by_agent(&mut c);
@@ -131,10 +131,10 @@ fn with_writes_off_the_level_writes_are_refused_and_the_reads_work() {
         ("terminalblocklabel", json!({"connection_point": "1", "text": "1L"})),
         ("toposition", json!({"device": "1"})),
         ("jumper", json!({"connection_points": ["1", "2"]})),
-        ("setprop", json!({"component": "1", "key": "block_label.1.1", "value": "x"})),
-        ("setprop", json!({"component": "1", "key": "rating.1", "value": "2A"})),
-        ("setprop", json!({"component": "1", "key": "part_number.terminal_block_lnpe", "value": "P"})),
-        ("setprop", json!({"component": "1", "key": "terminal_blocks", "value": "12+4x3"})),
+        ("setprop", json!({"device": "1", "key": "block_label.1.1", "value": "x"})),
+        ("setprop", json!({"device": "1", "key": "rating.1", "value": "2A"})),
+        ("setprop", json!({"device": "1", "key": "part_number.terminal_block_lnpe", "value": "P"})),
+        ("setprop", json!({"device": "1", "key": "terminal_blocks", "value": "12+4x3"})),
         ("projectprops", json!({"props": {"strip_terminal_block_lnpe_part_number": "P"}})),
     ] {
         let m = c.refused("execute", json!({"command": cmd, "params": params}));

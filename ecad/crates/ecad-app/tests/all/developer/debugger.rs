@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use cadcraft_engine::Session;
 use ecad_app::developer::debugger::{Action, CheckKind, View, saved_summary};
 use ecad_app::shell::app::App;
-use ecad_engine::BUSY;
+use ecad_engine::ProjectError;
 use ecad_engine::dev::debug::{ObjectId, RecordState};
 use serde_json::Value;
 
@@ -106,7 +106,7 @@ fn a_busy_project_keeps_the_previous_snapshot_marked_stale() {
     let other = p.clone();
     let mut dbg = std::mem::take(&mut t.debugger);
     p.configure(&mut t.cad.session, |_held| dbg.refresh(&other, &mut Session::empty(), true)).unwrap();
-    assert_eq!(dbg.stale(), Some(BUSY));
+    assert_eq!(dbg.stale(), Some(ProjectError::Busy.to_string().as_str()));
     assert_eq!(dbg.snapshot().unwrap().head, seq, "the previous snapshot is still shown");
     let ctx = eframe::egui::Context::default();
     t.debugger = dbg;
@@ -156,7 +156,7 @@ is not counted as a change until the project has a file."
     assert!(names.contains(&"CreateDevice") && names.contains(&"LinkRepresentation"), "{names:?}");
     assert_eq!(t.debugger.snapshot().unwrap().record_state(2), RecordState::Pending);
     t.debugger.read_row();
-    assert!(t.debugger.record().unwrap().as_ref().unwrap_err().contains("no file yet"));
+    assert!(t.debugger.record().unwrap().as_ref().unwrap_err().to_string().contains("no file yet"));
 
     // 2. Wire from the coil's A1 to its A2 (a wire runs between two connection points, design
     //    072): the wire's trail shows the route drawn and the wire made, before (none) and after

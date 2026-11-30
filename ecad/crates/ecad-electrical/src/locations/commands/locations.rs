@@ -51,7 +51,7 @@ pub(crate) fn property_for(a: Aspect, ty: Option<&str>) -> Result<String, CmdErr
 }
 
 /// The components named, each once, in the order first named (a device
-/// named twice is set once, not refused): `devices` when given, else `component`.
+/// named twice is set once, not refused): `devices` when given, else `device`.
 ///
 /// # Errors
 /// Neither given.
@@ -60,7 +60,7 @@ pub fn objects(component: Option<DeviceId>, devices: Option<Vec<DeviceId>>) -> R
         let mut seen = BTreeSet::new();
         return Ok(cs.into_iter().filter(|c| seen.insert(*c)).collect());
     }
-    component.map(|c| vec![c]).ok_or(CmdError::input("`component` or `devices` (hex ids) is required"))
+    component.map(|c| vec![c]).ok_or(CmdError::input("`device` or `devices` (hex ids) is required"))
 }
 
 /// What a planned set does.
@@ -113,7 +113,7 @@ pub fn plan(doc: &Document, ids: &mut IdAllocator, objects: &[DeviceId], prop: &
     let mut pending = designations::Pending::default();
     let key = stored_key(doc, ids, a, text, &mut pending, &mut out)?;
     for c in objects {
-        let comp = doc.devices().get(c).ok_or(CmdError::refused("no such device"))?;
+        let comp = doc.devices().get(c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
         if prop != a.property() && crate::terminal_strips::strip_of(doc, *c).is_some() {
             return Err(CmdError::refused(
                 "A strip's positions and levels are where the strip is; set the strip's location (a split strip is two strips).",
@@ -447,19 +447,19 @@ pub(crate) fn conflicts_slot<'s, 'a>(state: &'s mut Slot<'a>) -> Result<(&'a [Co
 /// The aspect, objects and property a `setlocation` sets.
 fn setlocation_target(p: &SetlocationParams) -> Result<(Aspect, Vec<DeviceId>, String), CmdError> {
     let a = p.aspect.unwrap_or(Aspect::Location);
-    let objects = objects(p.component, p.devices.as_ref().map(|c| c.0.clone()))?;
+    let objects = objects(p.device, p.devices.as_ref().map(|c| c.0.clone()))?;
     let prop = property_for(a, p.r#type.as_deref())?;
     Ok((a, objects, prop))
 }
 
-/// Sets a device's location or function (`component`, or several `devices`) to a code of the project's list; null
+/// Sets a device's location or function (`device`, or several `devices`) to a code of the project's list; null
 /// clears it. A code not in the list adds its entry. One transaction.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetlocationParams {
     /// One device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub component: Option<DeviceId>,
+    pub device: Option<DeviceId>,
     /// Several (at most 10000; one named twice is set once).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub devices: Option<Bounded<DeviceId, 0, MAX_DEVICES>>,
@@ -481,7 +481,7 @@ pub struct SetlocationParams {
 pub struct SetfunctionParams {
     /// One device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub component: Option<DeviceId>,
+    pub device: Option<DeviceId>,
     /// Several (at most 10000; one named twice is set once).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub devices: Option<Bounded<DeviceId, 0, MAX_DEVICES>>,
@@ -550,11 +550,11 @@ impl Generic for Setfunction {
         if p.r#type.is_some() {
             return Err(CmdError::refused(NO_FUNCTION_OVERRIDES));
         }
-        objects(p.component, p.devices.as_ref().map(|c| c.0.clone())).map(|_| ())
+        objects(p.device, p.devices.as_ref().map(|c| c.0.clone())).map(|_| ())
     }
 
     fn run(p: SetfunctionParams, cx: &mut Cx<'_>) -> Result<Outcome<SetAspectReply>, CmdError> {
-        let objects = objects(p.component, p.devices.map(|c| c.0))?;
+        let objects = objects(p.device, p.devices.map(|c| c.0))?;
         let plan = plan_set(cx.doc, cx.ids, &objects, Aspect::Function.property(), p.value.flatten().as_deref())?;
         Ok(set_outcome(cx.doc, Aspect::Function, plan, SetObjects::Devices, &mut cx.state))
     }

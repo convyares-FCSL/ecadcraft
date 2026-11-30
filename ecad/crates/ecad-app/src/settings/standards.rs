@@ -786,7 +786,7 @@ fn style_detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
         let sc::DetailAction::Run(line) = a;
         let r = match line {
             Ok(line) => t.run_line(&line),
-            Err(e) => Some(e),
+            Err(e) => Some(e).map(|e| e.to_string()),
         };
         t.settings.standards.style_detail.error = r;
     }

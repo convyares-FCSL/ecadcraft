@@ -7,6 +7,7 @@
 //! Pure data and rules: no egui, no project lock. The rules themselves are the commands'
 //! ([`symbol_rules::problems`]), so the builder and the JSON form refuse in the same words.
 
+use crate::AppError;
 use cadcraft_ui_egui::i18n;
 use ecad_model::geometry::units::Degrees;
 use ecad_model::geometry::units::Radians;
@@ -268,12 +269,12 @@ impl Draft {
     ///
     /// # Errors
     /// Off the point grid, or on another point.
-    pub fn add_point(&mut self, at: Pt) -> Result<usize, String> {
+    pub fn add_point(&mut self, at: Pt) -> Result<usize, AppError> {
         if let Some(r) = self.point_refusal(at, None) {
-            return Err(r);
+            return Err(AppError::refused(r));
         }
         if self.shape.points.len() >= symbol_rules::MAX_POINTS {
-            return Err(format!("The symbol has too many connection points ({} at most).", symbol_rules::MAX_POINTS));
+            return Err(AppError::refused(format!("The symbol has too many connection points ({} at most).", symbol_rules::MAX_POINTS)));
         }
         let key = self.next_point_key();
         self.step();
@@ -315,13 +316,13 @@ impl Draft {
     ///
     /// # Errors
     /// The text has a slot already, or there are as many slots as allowed.
-    pub fn add_slot(&mut self, text: &str, at: Pt) -> Result<usize, String> {
-        let slot = ecad_model::SlotText::parse(text).ok_or_else(|| format!("{text} is not a device text."))?;
+    pub fn add_slot(&mut self, text: &str, at: Pt) -> Result<usize, AppError> {
+        let slot = ecad_model::SlotText::parse(text).ok_or_else(|| AppError::refused(format!("{text} is not a device text.")))?;
         if self.shape.slots.iter().any(|s| s.text == slot) {
-            return Err(format!("The {} already has a slot.", slot_label(text)));
+            return Err(AppError::refused(format!("The {} already has a slot.", slot_label(text))));
         }
         if self.shape.slots.len() >= symbol_rules::MAX_SLOTS {
-            return Err(format!("The symbol has too many text slots ({} at most).", symbol_rules::MAX_SLOTS));
+            return Err(AppError::refused(format!("The symbol has too many text slots ({} at most).", symbol_rules::MAX_SLOTS)));
         }
         self.step();
         self.shape.slots.push(TextSlot { text: slot, at, h: TextHAlign::Left, v: TextVAlign::Baseline, rotation: Radians(0.0) });
@@ -425,12 +426,12 @@ impl Draft {
     ///
     /// # Errors
     /// A point's refusal.
-    pub fn move_by(&mut self, what: Picked, d: Pt) -> Result<(), String> {
+    pub fn move_by(&mut self, what: Picked, d: Pt) -> Result<(), AppError> {
         if let Picked::Point(i) = what {
             let Some(p) = self.shape.points.get(i) else { return Ok(()) };
             let to = Pt::new(p.at.x + d.x, p.at.y + d.y);
             if let Some(r) = self.point_refusal(to, Some(i)) {
-                return Err(r);
+                return Err(AppError::refused(r));
             }
         }
         self.step();
@@ -460,7 +461,7 @@ impl Draft {
     ///
     /// # Errors
     /// The point or slot is refused (on another point, a slot already there).
-    pub fn accept(&mut self, i: usize) -> Result<(), String> {
+    pub fn accept(&mut self, i: usize) -> Result<(), AppError> {
         let Some(o) = self.shape.offers.get(i).cloned() else { return Ok(()) };
         match o {
             Offer::Point { at } => {
@@ -498,7 +499,7 @@ impl Draft {
     ///
     /// # Errors
     /// An offer's refusal.
-    pub fn accept_all(&mut self) -> Result<(), String> {
+    pub fn accept_all(&mut self) -> Result<(), AppError> {
         while !self.shape.offers.is_empty() {
             self.accept(0)?;
         }
@@ -660,9 +661,9 @@ mod tests {
     #[test]
     fn a_point_off_the_grid_or_on_another_is_refused_in_the_rules_words() {
         let mut d = Draft::new();
-        assert_eq!(d.add_point(Pt::new(2.5, 0.0)), Err("A point goes on the 5 mm grid.".into()));
+        assert_eq!(d.add_point(Pt::new(2.5, 0.0)), Err(crate::AppError::refused("A point goes on the 5 mm grid.")));
         assert_eq!(d.add_point(Pt::new(5.0, 0.0)), Ok(0));
-        assert_eq!(d.add_point(Pt::new(5.0, 0.0)), Err("Point 1 is already here.".into()));
+        assert_eq!(d.add_point(Pt::new(5.0, 0.0)), Err(crate::AppError::refused("Point 1 is already here.")));
         assert_eq!(d.add_point(Pt::new(5.0, 5.0)), Ok(1));
         assert_eq!(d.shape.points[1].key, "2");
     }

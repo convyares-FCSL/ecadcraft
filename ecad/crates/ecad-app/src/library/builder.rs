@@ -414,14 +414,14 @@ impl Builder {
             Tool::Text => self.entry = Some((Entry::Text(at), String::new())),
             Tool::Point => match self.draft.add_point(at) {
                 Ok(i) => self.entry = Some((Entry::Label(i), String::new())),
-                Err(e) => self.at_cursor = Some((e, at)),
+                Err(e) => self.at_cursor = Some((e.to_string(), at)),
             },
             Tool::Slot => match self.draft.add_slot(&self.slot_text.clone(), at) {
                 Ok(i) => {
                     self.selected = Some(Picked::Slot(i));
                     self.tool = Tool::Select;
                 }
-                Err(e) => self.at_cursor = Some((e, at)),
+                Err(e) => self.at_cursor = Some((e.to_string(), at)),
             },
             Tool::Origin => {
                 self.draft.set_origin(at);
@@ -902,7 +902,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
             if (d.x.abs() > 1e-9 || d.y.abs() > 1e-9) && !(b.draft.fixed_drawing() && matches!(what, Picked::Graphic(_) | Picked::Point(_))) {
                 match b.draft.move_by(what, d) {
                     Ok(()) => b.drag = Some((what, now)),
-                    Err(e) => b.at_cursor = Some((e, now)),
+                    Err(e) => b.at_cursor = Some((e.to_string(), now)),
                 }
             }
         }
@@ -1105,7 +1105,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
                     a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("library.builder.offer.{i}.accept")));
                     if a.clicked() {
                         if let Err(e) = b.draft.accept(i) {
-                            b.at_cursor = Some((e, at));
+                            b.at_cursor = Some((e.to_string(), at));
                         }
                         b.selected = None;
                     }

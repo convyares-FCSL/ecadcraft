@@ -22,7 +22,7 @@ pub(crate) fn place(h: &mut H, symbol: &str, x: f64, y: f64, extra: Value) -> Re
 
 pub(crate) fn placed(h: &mut H, symbol: &str, x: f64, y: f64) -> DeviceId {
     let v = place(h, symbol, x, y, json!({})).unwrap_or_else(|e| panic!("place {symbol}: {e}"));
-    id(&v, "component")
+    id(&v, "device")
 }
 
 pub(crate) fn prop(h: &mut H, c: DeviceId, k: &str) -> Option<String> {

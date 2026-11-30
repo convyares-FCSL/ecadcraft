@@ -19,7 +19,7 @@ fn place(c: &mut Client, symbol: &str, at: [f64; 2], tag: Option<&str>) -> Strin
     if let Some(t) = tag {
         p["tag"] = json!(t);
     }
-    c.exec("place", p)["component"].as_str().unwrap().to_string()
+    c.exec("place", p)["device"].as_str().unwrap().to_string()
 }
 
 fn tag_of(doc: &Document, comp: &str) -> Option<String> {
@@ -184,10 +184,10 @@ fn merge_with_the_same_device_renamed_on_both_sides_and_a_tag_pair_made_one() {
     let dir = TempDir::new("t026-merge-rename");
     let (mut c, x) = merge_project(&dir, "rename.ecad");
     c.exec("branch", json!({"name": "Option R"}));
-    c.exec("setprop", json!({"component": x, "key": "tag", "value": "-K07"}));
+    c.exec("setprop", json!({"device": x, "key": "tag", "value": "-K07"}));
     place(&mut c, "coil", [100.0, 100.0], Some("-K05"));
     c.exec("switchbranch", json!({"branch": "main", "save": true}));
-    c.exec("setprop", json!({"component": x, "key": "tag", "value": "-K08"}));
+    c.exec("setprop", json!({"device": x, "key": "tag", "value": "-K08"}));
     place(&mut c, "no", [200.0, 100.0], Some("-K05"));
     let pv = c.exec("merge", json!({"from": "Option R", "preview": true}));
     let ks = conflicts(&pv);
@@ -215,7 +215,7 @@ fn merge_where_one_side_renames_into_the_others_new_tag() {
         let dir = TempDir::new(&format!("t026-merge-into-{pick}"));
         let (mut c, x) = merge_project(&dir, "into.ecad");
         c.exec("branch", json!({"name": "Option S"}));
-        c.exec("setprop", json!({"component": x, "key": "tag", "value": "-K05"}));
+        c.exec("setprop", json!({"device": x, "key": "tag", "value": "-K05"}));
         c.exec("switchbranch", json!({"branch": "main", "save": true}));
         place(&mut c, "no", [200.0, 100.0], Some("-K05"));
         let pv = c.exec("merge", json!({"from": "Option S", "preview": true}));
@@ -304,7 +304,7 @@ fn a_merged_fixed_flag_on_a_provisional_tag_does_not_survive_finalise() {
     c.set_tag_state(&json!(x), "fixed");
     c.exec("switchbranch", json!({"branch": "main", "save": true}));
     c.exec("numbering", json!({"provisional": true}));
-    c.exec("setprop", json!({"component": x, "key": "tag", "value": "-K?"}));
+    c.exec("setprop", json!({"device": x, "key": "tag", "value": "-K?"}));
     assert_eq!(tag_of(&c.doc(), &x).as_deref(), Some("-K?1"));
     let pv = c.exec("merge", json!({"from": "Option F", "preview": true}));
     let mut ch = serde_json::Map::new();

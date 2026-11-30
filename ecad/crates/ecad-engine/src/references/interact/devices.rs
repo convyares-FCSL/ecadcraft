@@ -2,6 +2,7 @@
 //! Go to Reference. Like every ECAD form they only collect and resolve values;
 //! each commit runs the command's JSON form (`mirrormove`, `refgoto`).
 
+use crate::ProjectError;
 use cadcraft_engine::doc::{EntityKind, Handle};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
@@ -80,15 +81,15 @@ struct MirrorMove {
 }
 
 impl MirrorMove {
-    fn choose(s: &Session, h: Handle) -> Result<DeviceId, String> {
+    fn choose(s: &Session, h: Handle) -> Result<DeviceId, ProjectError> {
         read(s, |p, page| {
-            let m = p.pages.get(&page).and_then(|v| v.map.get(h)).ok_or(NOT_A_TABLE)?;
-            table_named(p, m).ok_or_else(|| NOT_A_TABLE.to_string())
+            let m = p.pages.get(&page).and_then(|v| v.map.get(h)).ok_or(ProjectError::refused(NOT_A_TABLE))?;
+            table_named(p, m).ok_or_else(|| ProjectError::refused(NOT_A_TABLE))
         })
     }
 
     fn commit(s: &mut Session, c: DeviceId, at: Option<Pt>, placement: Option<ContactMirror>) -> R<Step> {
-        let params = MirrormoveParams { component: c, at: at.map(Point), placement };
+        let params = MirrormoveParams { device: c, at: at.map(Point), placement };
         let moved = crate::commands::call::<Mirrormove>(s, params).map_err(|e| other(e.to_string()))?;
         s.echo(moved.message.unwrap_or_else(|| "The contact table is already there.".to_string()));
         Ok(Step::Done)

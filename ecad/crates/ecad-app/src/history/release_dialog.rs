@@ -6,6 +6,7 @@
 //! Everything it does goes through the commands' JSON forms: `revision` for a field, `release`
 //! to release; the engine's [`ecad_engine::releases::release::View`] is what it shows.
 
+use crate::AppError;
 use cadcraft_ui_egui::i18n;
 use std::collections::BTreeSet;
 
@@ -349,8 +350,8 @@ fn severity_glyph(s: Severity) -> &'static str {
 ///
 /// # Errors
 /// The file manager could not be started.
-pub(crate) fn open_folder(folder: &std::path::Path) -> Result<(), String> {
-    (crate::shell::host::host().open_folder)(folder).map_err(|e| format!("Could not open {}: {e}", folder.display()))
+pub(crate) fn open_folder(folder: &std::path::Path) -> Result<(), AppError> {
+    (crate::shell::host::host().open_folder)(folder).map_err(|e| AppError::refused(format!("Could not open {}: {e}", folder.display())))
 }
 
 /// The folders of issued rows, resolved against the project, and whether each exists.

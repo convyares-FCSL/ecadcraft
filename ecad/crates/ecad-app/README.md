@@ -30,7 +30,9 @@ App rules: Core, Engine and UI kit crates, `cadcraft-ui-egui`, `eframe` and `egu
 through a `dev` feature). Panels and dialogs use only `ecad-widgets` components for values.
 
 ## Key types
-`shell::app::App`, `commands::actions::Action`, `commands::actions::Context`.
+`shell::app::App`, `commands::actions::Action`, `commands::actions::Context`, `AppError` (why something
+the app was asked to do could not be done: the engine's or a command's error, a value that does not read,
+or a Save As that did not save).
 
 ## How to test
 ```bash

@@ -72,8 +72,8 @@ fn component(h: &mut H, page: PageId, line: &str, x: f64) {
 }
 
 fn wire(h: &mut H, points: Value, tag: &str) -> WireId {
-    let c: WireId = id(&wire_pp(h, json!(points)).unwrap(), "conductor");
-    h.run("wirenumber", json!({"conductor": c.hex(), "value": tag})).unwrap();
+    let c: WireId = id(&wire_pp(h, json!(points)).unwrap(), "wire");
+    h.run("wirenumber", json!({"wire": c.hex(), "value": tag})).unwrap();
     c
 }
 
@@ -325,7 +325,7 @@ fn edits_on_the_fan_are_refused_and_json_forms_still_work() {
         },
     )
     .unwrap_err();
-    assert_eq!(e, views::LAYER_RESERVED);
+    assert_eq!(e.to_string(), views::LAYER_RESERVED);
     // JSON forms act on IDs whatever the view.
     let r = g.h.route_of(g.page, g.wires[0]);
     g.h.run("disconnect", json!({"route": r.hex(), "end": "A"})).unwrap();
@@ -458,7 +458,7 @@ fn parallel_cable(h: &mut H, y0: f64, n: usize) -> CableId {
         wire_pp(h, json!([[0.0, y], [60.0, y]])).unwrap();
     }
     let r = h.run("cableslash", json!({"from": [20.0, y0 - 0.5], "to": [20.0, y0 + n as f64 - 0.5]})).unwrap();
-    assert_eq!(r["conductors"].as_array().unwrap().len(), n);
+    assert_eq!(r["wires"].as_array().unwrap().len(), n);
     id(&r, "cable")
 }
 
@@ -492,7 +492,7 @@ fn fans_of_many_shapes_draw_sensibly() {
     assert!(squares.is_empty(), "{squares:?}");
     // Different routes: one with bends, the reference drawn right to left.
     wire_pp(&mut h, json!([[0, 300], [60, 300]])).unwrap();
-    let rl: WireId = id(&wire_pp(&mut h, json!([[60, 305], [0, 305]])).unwrap(), "conductor");
+    let rl: WireId = id(&wire_pp(&mut h, json!([[60, 305], [0, 305]])).unwrap(), "wire");
     wire_pp(&mut h, json!([[0, 310], [30, 310], [30, 320], [60, 320]])).unwrap();
     let odd: CableId = id(&h.run("cableslash", json!({"from": [10, 295], "to": [10, 315]})).unwrap(), "cable");
     assert_eq!(h.doc().cables()[&odd].cores[1].wire(), Some(rl), "the right-to-left wire is the reference");
@@ -507,7 +507,7 @@ fn fans_of_many_shapes_draw_sensibly() {
     }
     // A cable left with one wire is drawn traditional on the page (design 009 §4.1).
     let members: Vec<WireId> = h.doc().cables()[&two].cores.iter().filter_map(|m| m.wire()).collect();
-    h.run("ecaddelete", json!({"conductor": members[0].hex()})).unwrap();
+    h.run("ecaddelete", json!({"wire": members[0].hex()})).unwrap();
     let doc = h.doc();
     assert_eq!(views::fan_on_page(&doc, page, two, 1e-6), FanOnPage::TooFew);
     // A new one-wire cable is not offered fan view.
@@ -543,7 +543,7 @@ fn hostile_geometry_falls_back_to_traditional() {
         p.ledger.commit(ecad_model::Author::User, "wires of no length", ops).unwrap();
         (made[0].0, made[1].0)
     });
-    let k: CableId = id(&h.run("cableadd", json!({"conductors": [a.hex(), b.hex()]})).unwrap(), "cable");
+    let k: CableId = id(&h.run("cableadd", json!({"wires": [a.hex(), b.hex()]})).unwrap(), "cable");
     view(&mut h, k, "fan");
     let doc = h.doc();
     assert_eq!(views::fan_on_page(&doc, page, k, 1e-6), FanOnPage::Failed);
@@ -681,7 +681,7 @@ fn store_rewrites_only_a_missing_or_non_json_file() {
     for (what, bytes) in [("newer format", newer), ("over 1 MiB", big)] {
         std::fs::write(&file, &bytes).unwrap();
         let e = settings.store(project, &fan).unwrap_err();
-        assert!(e.contains("left as it is"), "{what}: {e}");
+        assert!(e.to_string().contains("left as it is"), "{what}: {e}");
         assert_eq!(std::fs::read(&file).unwrap(), bytes, "{what}: untouched");
     }
     // Through the command: the switch happens, not remembered, with the reason.
@@ -738,7 +738,7 @@ fn store_keeps_the_file_readable() {
     assert_eq!(views::MAX_CABLES_PER_PROJECT, 25_000);
     let cap = views::MAX_CABLES_PER_PROJECT as u128;
     let over: std::collections::BTreeSet<CableId> = (1..=cap + 1).map(CableId).collect();
-    assert!(settings.store(project, &over).unwrap_err().contains("more than 25000 cables"));
+    assert!(settings.store(project, &over).unwrap_err().to_string().contains("more than 25000 cables"));
     assert_eq!(std::fs::read(&file).unwrap(), before, "left alone");
     // Exactly the limit is reachable: it fits under 1 MiB beside the other projects and reads back.
     let at_cap: std::collections::BTreeSet<CableId> = (1..=cap).map(CableId).collect();
