@@ -22,7 +22,7 @@ fn earth(h: &mut H) {
 }
 
 fn placed(h: &mut H, params: Value) -> DeviceId {
-    id(&h.run("place", params).unwrap(), "component")
+    id(&h.run("place", params).unwrap(), "device")
 }
 
 fn tag(d: &Document, c: DeviceId) -> String {
@@ -49,14 +49,14 @@ fn bug_1_an_unlabelled_point_never_prints_its_id_after_a_merge() {
     let a = placed(&mut h, json!({"symbol": "e1", "at": [50, 50]}));
     let b = placed(&mut h, json!({"symbol": "e1", "at": [80, 50]}));
     let ta = tag(&h.doc(), a);
-    h.run("setprop", json!({"component": b.hex(), "key": "tag", "value": ta, "merge": true})).unwrap();
+    h.run("setprop", json!({"device": b.hex(), "key": "tag", "value": ta, "merge": true})).unwrap();
     let d = h.doc();
     assert!(!d.devices().contains_key(&b), "the second earth merged into the first");
     for t in page_texts(&mut h, page) {
         assert!(!is_hex_id(&t), "a text prints a 32-digit ID: {t}");
     }
     // Both points are unlabelled, with two different names: the moved one is renamed, never the
-    // same name twice on one device (review of #92, 1).
+    // same name twice on one device.
     let mut terms: Vec<_> = d.connection_points_of(a).map(|(_, t)| (t.key.as_ref().map(ToString::to_string), t.label.clone())).collect();
     terms.sort();
     assert_eq!(terms, [(Some("PE".to_string()), None), (Some("PE2".to_string()), None)]);
@@ -76,7 +76,7 @@ fn bug_1_an_unlabelled_point_never_prints_its_id_after_a_merge() {
     let a = placed(&mut h, json!({"symbol": "e2", "at": [50, 50]}));
     let b = placed(&mut h, json!({"symbol": "e2", "at": [80, 50]}));
     let ta = tag(&h.doc(), a);
-    let e = h.run("setprop", json!({"component": b.hex(), "key": "tag", "value": ta, "merge": true})).unwrap_err();
+    let e = h.run("setprop", json!({"device": b.hex(), "key": "tag", "value": ta, "merge": true})).unwrap_err();
     assert!(e.contains("already has connection point PE"), "{e}");
 }
 
@@ -118,7 +118,7 @@ fn bug_3_a_located_tag_keeps_a_separator_with_the_tag_dash_off() {
         let page = h.first_page();
         h.run("projectprops", json!({"tag_dash": dash})).unwrap();
         let k = placed(&mut h, json!({"symbol": "coil", "at": [100, 100]}));
-        h.run("setprop", json!({"component": k.hex(), "key": "location", "value": "X1"})).unwrap();
+        h.run("setprop", json!({"device": k.hex(), "key": "location", "value": "X1"})).unwrap();
         let bare = tag(&h.doc(), k);
         let bare = bare.trim_start_matches('-');
         let texts = page_texts(&mut h, page);
@@ -165,10 +165,9 @@ fn bug_4_tables_of_coils_drawn_close_together_do_not_overlap() {
     }
     let boxes = table_boxes(&mut h, page);
     assert_eq!(boxes.len(), 4, "one table per coil");
-    // The `contacts` reply reports each table where it is drawn (review of #92, 2).
+    // The `contacts` reply reports each table where it is drawn.
     for k in &coils {
-        let top =
-            h.p(|p| ecad_engine::references::draw::devices::contacts_json(p.ledger.document(), *k)).unwrap()["table"]["top"][0].as_f64().unwrap();
+        let top = h.p(|p| ecad_engine::references::draw::devices::contacts(p.ledger.document(), *k)).unwrap().table.unwrap().top[0];
         assert!(boxes.iter().any(|b| (b.0.x - (top - 10.0)).abs() < 1e-6), "reply top {top} matches no drawn table: {boxes:?}");
     }
     for (i, a) in boxes.iter().enumerate() {
@@ -184,7 +183,7 @@ fn bug_4_tables_of_coils_drawn_close_together_do_not_overlap() {
     solo.run("newpage", json!({"title": "Contacts"})).unwrap();
     solo.run("place", json!({"symbol": "no", "at": [60.0, 150.0], "device": k.hex()})).unwrap();
     let one = table_boxes(&mut solo, p);
-    let top = solo.p(|p| ecad_engine::references::draw::devices::contacts_json(p.ledger.document(), k)).unwrap()["table"]["top"][0].as_f64().unwrap();
+    let top = solo.p(|p| ecad_engine::references::draw::devices::contacts(p.ledger.document(), k)).unwrap().table.unwrap().top[0];
     assert_eq!(one.len(), 1);
     assert!(one.iter().all(|b| (b.0.x - (top - 10.0)).abs() < 1e-6), "{one:?} {top}");
     // The leftmost of the four keeps that same place: only the later ones move.
@@ -213,9 +212,9 @@ fn bug_11_four_pole_power_contacts_show_their_coil_like_no_and_nc() {
     let nc_text = text_of(id(&nc, "representation")).expect("the NC shows its coil");
     assert_eq!(text_of(id(&power, "representation")).as_deref(), Some(nc_text.as_str()), "the power contacts show the same place");
     // The coil's table lists four power poles and the NC.
-    let rows = h.p(|p| ecad_engine::references::draw::devices::contacts_json(p.ledger.document(), k)).unwrap();
+    let rows = h.p(|p| ecad_engine::references::draw::devices::contacts(p.ledger.document(), k)).unwrap();
     assert!(p2 != p1);
-    assert_eq!(rows["rows"].as_array().map(Vec::len), Some(5), "{rows}");
+    assert_eq!(rows.rows.len(), 5, "{rows:?}");
 }
 
 // ---------------------------------------------------------------- PLC fences
@@ -280,7 +279,7 @@ fn bug_7_raising_a_cards_channel_count_addresses_the_new_channels() {
         h.run("place", json!({"symbol": "chrtd", "at": [x, 300.0], "device": card.hex()})).unwrap();
     }
     assert_eq!(addresses(&mut h, page).len(), 4);
-    h.run("setprop", json!({"component": card.hex(), "key": "channels", "value": "8"})).unwrap();
+    h.run("setprop", json!({"device": card.hex(), "key": "channels", "value": "8"})).unwrap();
     assert_eq!(crate::plc::contracts::prop(&mut h, card, "plc.channels").as_deref(), Some("8"), "`channels` is the card's count");
     assert_eq!(crate::plc::contracts::prop(&mut h, card, "channels"), None, "no free property beside it");
     for i in 4..8 {
@@ -291,7 +290,7 @@ fn bug_7_raising_a_cards_channel_count_addresses_the_new_channels() {
     assert_eq!(all.len(), 8, "every channel has its address: {all:?}");
     // On a device that is not a card, `channels` stays free text.
     let k = placed(&mut h, json!({"symbol": "coil", "at": [100, 100]}));
-    h.run("setprop", json!({"component": k.hex(), "key": "channels", "value": "x"})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "channels", "value": "x"})).unwrap();
     assert_eq!(crate::plc::contracts::prop(&mut h, k, "channels").as_deref(), Some("x"));
     crate::plc::contracts::same_as_built(&mut h);
 }

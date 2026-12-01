@@ -26,7 +26,8 @@ use ecad_model::objects::devices::ProtectionKind;
 pub(crate) const MAX_TRACE_NETS: usize = 64;
 
 /// How a device was found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum How {
     Named,
     Traced,
@@ -130,7 +131,7 @@ enum Step {
 fn step(doc: &Document, t: ConnectionPointId) -> Step {
     let Some(term) = doc.connection_points().get(&t) else { return Step::Stop };
     let Some(c) = term.device() else { return Step::Stop };
-    let label = term.label.clone().unwrap_or_default();
+    let label = term.label.as_ref().map(ToString::to_string).unwrap_or_default();
     // A strip: the other terminals of this position and level; a fuse position protects.
     if crate::terminal_strips::strip_of(doc, c).is_some() {
         for p in crate::terminal_strips::terminal_blocks::positions(doc, c) {
@@ -138,7 +139,7 @@ fn step(doc: &Document, t: ConnectionPointId) -> Step {
                 // A fuse position protects only what is on its out point (`.no`); its
                 // in point (supply side) or an old one-point drawing stops the trace, so a supply-side
                 // wire is never passed against it.
-                if p.ty.code == "fuse" {
+                if p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse {
                     if crate::terminal_strips::terminal_blocks::level_of(doc, t).1 == Some('o') {
                         return Step::Found(c, Some(p.label.clone()));
                     }
@@ -261,7 +262,7 @@ pub fn named(doc: &Document, text: &str) -> Option<(DeviceId, Option<String>)> {
     };
     let c = doc.components_tagged(&tag).into_iter().next()?;
     if let Some(f) = &fuse {
-        let has = crate::terminal_strips::terminal_blocks::positions(doc, c).iter().any(|p| &p.label == f && p.ty.code == "fuse")
+        let has = crate::terminal_strips::terminal_blocks::positions(doc, c).iter().any(|p| &p.label == f && p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse)
             || doc.connection_points_of(c).any(|(_, x)| x.label.as_deref() == Some(f.as_str()))
                 && doc.devices().get(&c).is_some_and(
                     |d| matches!(&d.device_type, ecad_model::DeviceType::Protection(p) if p.kind() == ecad_model::objects::devices::ProtectionKind::FuseBank),

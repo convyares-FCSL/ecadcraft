@@ -78,7 +78,7 @@ fn the_pin_docks_the_panel_and_an_unpinned_panel_closes_when_drawing_starts() {
     assert!(h.state().shell_state().left.collapsed);
 }
 
-/// Nine pages in three groups, as board 1.02's book.
+/// Nine pages in three groups.
 fn book(h: &mut Harness<'static, App>) -> Vec<ecad_model::PageId> {
     let run = |h: &mut Harness<'static, App>, cmd: &str, params: serde_json::Value| {
         let v = h.state_mut().cad.session.execute(cmd, &params).unwrap_or_else(|e| panic!("{cmd} {params}: {e}"));
@@ -174,7 +174,7 @@ fn devices_groups_by_location_with_not_on_a_page_yet_first() {
     assert!(h.query_by_label_contains("Group -K").is_some(), "grouped by its tag's letter");
 }
 
-/// Brief 052 (design 052 §5.1, §5.3): Location groups by the location stored on the device. A
+/// Location groups by the location stored on the device. A
 /// page's location proposes it at placement (taken by a new device), and a device placed with
 /// `location: keep` stays under No location until it is given one.
 #[test]
@@ -187,7 +187,7 @@ fn devices_group_by_their_stored_location_not_their_page() {
     assert!(h.query_by_label_contains("Group No location").is_some(), "unset: the page only proposes");
     let d = crate::pages::project_panel::doc(&mut h);
     let k = d.components_tagged("-K1")[0];
-    crate::pages::project_panel::ok(&mut h, &format!(r#"setlocation {{"component":"{}","value":"+CAB1"}}"#, k.hex()));
+    crate::pages::project_panel::ok(&mut h, &format!(r#"setlocation {{"device":"{}","value":"+CAB1"}}"#, k.hex()));
     h.run_steps(4);
     assert!(h.query_by_label_contains("Group +CAB1").is_some(), "grouped under its stored location");
     assert!(h.query_by_label_contains("Group No location").is_none());
@@ -197,7 +197,7 @@ fn devices_group_by_their_stored_location_not_their_page() {
     assert!(h.query_by_label_contains("Group No location").is_none(), "the new device took +CAB1");
 }
 
-/// Review finding 4: "Not on a page yet" offers no drag while placing from the list has no
+/// "Not on a page yet" offers no drag while placing from the list has no
 /// command; the line under it says so.
 #[test]
 fn not_on_a_page_yet_says_placing_is_not_available_yet() {
@@ -205,7 +205,7 @@ fn not_on_a_page_yet_says_placing_is_not_available_yet() {
     assert!(ecad_app::devices::panel::PLACE_LATER.contains("not available yet"));
 }
 
-/// Review finding 5: Changes shows the first few, then "Show n earlier changes", so Versions stays
+/// Changes shows the first few, then "Show n earlier changes", so Versions stays
 /// in view.
 #[test]
 fn history_shows_a_few_changes_then_the_rest_on_request() {
@@ -257,14 +257,14 @@ fn hovering_a_page_in_the_well_shows_its_preview() {
 /// Boards 1.02, 1.03, 1.04 and 1.08 at 1920 × 1080 (written only when `ECAD_TESTER_SHOTS` names a
 /// folder and a wgpu adapter exists; nothing is asserted about the pictures).
 #[test]
-fn screenshots_of_boards_1_02_to_1_08() {
+fn screenshots_of_pinned_and_floating_panels_and_the_well_preview() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
     ecad_app::canvas::register_sheet_faces();
     let dir = std::env::temp_dir().join(format!("ecad-uiv3a-shots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
-    let deltas: crate::canvas::mouse_acceptance::Deltas = std::sync::Arc::default();
-    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse_acceptance::Collect(deltas.clone())).build_ui_state(
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
+    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse::Collect(deltas.clone())).build_ui_state(
         |ui, t: &mut App| {
             let r = ui.ctx().content_rect();
             ui.scope_builder(eframe::egui::UiBuilder::new().max_rect(r), |ui| {
@@ -286,24 +286,24 @@ fn screenshots_of_boards_1_02_to_1_08() {
     let shot = |h: &mut Harness<'static, App>, name: &str| {
         h.state_mut().fit_sheet();
         h.run_steps(4);
-        let _ = crate::canvas::mouse_acceptance::shot(h, &deltas, &out.join(name));
+        let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
     };
-    // 1.02: Book pinned, two pages ticked.
+    // Book pinned, two pages ticked.
     h.state_mut().set_left_tab(LeftTab::Pages);
     h.state_mut().panel.picked.extend([order[3], order[4]]);
     h.run_steps(3);
     shot(&mut h, "uiv3-A-1.02-ours.png");
     h.state_mut().panel.picked.clear();
-    // 1.03: Devices floating.
+    // Devices floating.
     h.state_mut().set_left_tab(LeftTab::Devices);
     h.run_steps(4);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("uiv3-A-1.03-ours.png"));
-    // 1.04: History pinned.
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-A-1.03-ours.png"));
+    // History pinned.
     h.state_mut().set_left_tab(LeftTab::History);
     h.state_mut().toggle_pin();
     h.run_steps(4);
     shot(&mut h, "uiv3-A-1.04-ours.png");
-    // 1.08: the well's hover preview, another group opened, Book closed.
+    // The well's hover preview, another group opened, Book closed.
     h.state_mut().shell.state.left.collapsed = true;
     h.state_mut().shell.state.left.pinned = Some(LeftTab::Pages);
     h.run_steps(3);
@@ -316,6 +316,6 @@ fn screenshots_of_boards_1_02_to_1_08() {
     let at = h.get_by_label("Page 5").rect().center();
     h.event(egui::Event::PointerMoved(at));
     h.run_steps(4);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("uiv3-A-1.08-ours.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-A-1.08-ours.png"));
     let _ = std::fs::remove_dir_all(&dir);
 }

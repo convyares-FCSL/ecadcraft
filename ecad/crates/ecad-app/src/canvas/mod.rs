@@ -1,6 +1,6 @@
 //! The canvas: ECAD's painter layer over the page that CADCraft draws through
 //! its drawing seam. It sets CADCraft's drawing-area preferences from the
-//! tokens (the paper or dark sheet, the selection colour, no ViewCube, UCS icon or grid), then
+//! tokens (the paper or dark sheet, the selection colour, no ViewCube or grid; a page has no UCS icon), then
 //! paints what CADCraft's marks cannot: the sheet's surround and shadow, the 5 mm dot grid, the
 //! error and warning markers, the provisional underline, the dashed outlines of a device's other
 //! placements on the page, and the companion leader line. Wire colours are drawing content (they
@@ -27,6 +27,7 @@ pub(crate) mod markers;
 pub(crate) mod selection;
 pub(crate) mod sheet;
 
+use cadcraft_ui_egui::i18n;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ecad_engine::cad::Handle;
@@ -161,7 +162,8 @@ pub fn paint(t: &mut App, ui: &mut egui::Ui, page_rect: Option<Rect>) {
 }
 
 /// The sheet's colours, the selection colour and CADCraft's view switches, every frame (cheap
-/// assignments). The ViewCube, UCS icon and grid return with the developer switch.
+/// assignments). The ViewCube and grid return with the developer switch; a page keeps its UCS icon
+/// off (UCSICON 0 in its drawing).
 fn apply_preferences(t: &mut App) {
     let sheet = t.shell.state.sheet;
     let tokens = sheet.tokens();
@@ -172,13 +174,16 @@ fn apply_preferences(t: &mut App) {
     // next page shown.
     if let Some(p) = t.project.clone()
         && p.read(&mut t.cad.session, |p, _| *p.display.sheet != *tokens).unwrap_or(false)
-        && t.cad.session.execute("canvassheet", &serde_json::json!({ "dark": sheet.is_dark() })).is_err()
+        && ecad_engine::commands::call::<ecad_engine::cables::draw::Canvassheet>(
+            &mut t.cad.session,
+            ecad_engine::cables::draw::CanvassheetParams { dark: sheet.is_dark() },
+        )
+        .is_err()
     {
         let _ = p.configure(&mut t.cad.session, |p| p.display.sheet = tokens);
     }
     let chrome = t.shell.state.cad_chrome;
     t.cad.ui.show_viewcube = chrome;
-    t.cad.ui.show_ucs_icon = chrome;
     if !chrome {
         t.cad.session.settings.gridmode = false;
     }
@@ -282,11 +287,11 @@ impl App {
             None if self.shell.state.sheet.is_dark() => Sheet::Paper,
             None => Sheet::Dark,
             Some(other) => {
-                self.developer.reply = vec![format!("ui.sheet takes paper, follow or dark, not {other:?}.")];
+                self.developer.reply = vec![i18n::format("ui.sheet takes paper, follow or dark, not {other}.", &[("other", format!("{:?}", other))])];
                 return;
             }
         };
         self.shell.state.sheet = sheet;
-        self.developer.reply = vec![format!("The page is drawn on the {} sheet.", sheet.word())];
+        self.developer.reply = vec![i18n::format("The page is drawn on the {sheet} sheet.", &[("sheet", sheet.word().to_string())])];
     }
 }

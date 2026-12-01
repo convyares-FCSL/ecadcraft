@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 
 fn new_app(snapshots: Option<PathBuf>) -> App {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::new(snapshots).unwrap();
     crate::common::save_as_services(&mut t);
     t
@@ -49,8 +48,8 @@ impl Drop for TempDir {
 }
 
 fn edit(t: &mut App) {
-    // Brief 032: the same line again stays a line of its own (else its ends would close a loop);
-    // its ends are free, so it carries no wire (design 072).
+    // The same line again stays a line of its own (else its ends would close a loop);
+    // its ends are free, so it carries no wire.
     t.cad.run("wire", json!({"points": [[0, 0], [40, 0]], "join": false})).unwrap();
 }
 
@@ -214,7 +213,7 @@ fn cancelling_the_save_as_of_a_close_keeps_the_project_open() {
     assert!(t.cad.session.log.iter().any(|l| l.contains("Close cancelled")));
 }
 
-/// Design 016 §4.1: closing the one page window's tab only hides the page (no question, the
+/// Closing the one page window's tab only hides the page (no question, the
 /// project and its unsaved edits stay); a click shows a page again; closing the project asks.
 #[test]
 fn the_page_tab_closes_quietly_and_closing_the_project_asks() {
@@ -305,7 +304,6 @@ fn open_reopens_a_saved_project_with_its_history() {
     t.confirm_dialog();
     assert!(t.dialog().unwrap().2.unwrap_or_default().contains("could not open"));
     // Starting the app with a file that cannot be opened starts a new project and says why.
-    ecad_engine::cables::views::isolate_for_tests();
     let t2 = App::with_file(None, &junk).unwrap();
     assert!(t2.project_open());
     assert!(t2.notice().unwrap_or_default().contains("could not be opened"));
@@ -318,7 +316,6 @@ fn a_second_window_on_the_same_file_is_read_only() {
     let mut first = new_app(None);
     edit(&mut first);
     save_via_dialog(&mut first, &path);
-    ecad_engine::cables::views::isolate_for_tests();
     let mut second = App::with_file(None, &path).unwrap();
     assert!(second.notice().unwrap_or_default().contains("read-only"), "{:?}", second.notice());
     assert!(second.status().unwrap().file.read_only.is_some());
@@ -474,8 +471,8 @@ fn the_quick_start_runs_headless() {
     assert!(t.pending_close().is_none() && t.cad.session.docs.is_empty() && t.project_open());
     t.show_page(p2).unwrap();
     assert_eq!(t.cad.session.docs.len(), 1);
-    // The line, not counting the sheet frame (brief 019); its ends are free, so it carries no
-    // wire and shows no label (design 072).
+    // The line, not counting the sheet frame; its ends are free, so it carries no
+    // wire and shows no label.
     assert_eq!(
         t.cad.session.doc().unwrap().model.iter().filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER).count(),
         1,
@@ -511,8 +508,8 @@ fn the_quick_start_runs_headless() {
     assert_eq!(reopened.read(&mut t.cad.session, |p, _| p.ledger.full_log().unwrap()).unwrap(), history);
     assert!(ecad_model::connectivity::derive::mismatches(&doc(&mut t), 1e-9).is_empty(), "still connected");
     // The component ID noted before saving still names the component.
-    ok(&mut t, &format!("setprop {{\"component\":\"{}\",\"key\":\"tag\",\"value\":\"-K1\"}}", component.hex()));
-    assert!(t.submit_command(r#"setprop {"component":"0123456789abcdef0123456789abcdef","key":"tag","value":"x"}"#).is_some());
+    ok(&mut t, &format!("setprop {{\"device\":\"{}\",\"key\":\"tag\",\"value\":\"-K1\"}}", component.hex()));
+    assert!(t.submit_command(r#"setprop {"device":"0123456789abcdef0123456789abcdef","key":"tag","value":"x"}"#).is_some());
     ok(&mut t, "u");
     assert_eq!(doc(&mut t), saved, "undo of the property change");
     ok(&mut t, "u");
@@ -667,7 +664,6 @@ fn a_project_always_opens_on_draw() {
         assert_eq!(t.shell_state().workspace, Workspace::Draw, "opened from {from:?}, by list: {by_list}");
     }
     // Opened at start-up from a file.
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::with_file(None, &path).unwrap();
     t.shell.load(Some(&stored), None);
     one_frame(&mut t, &ctx);

@@ -4,7 +4,7 @@ use super::*;
 
 /// The terminal labels of component `c`.
 pub fn labels_of(doc: &Document, c: DeviceId) -> BTreeSet<String> {
-    doc.connection_points_of(c).filter_map(|(_, t)| t.label.clone()).collect()
+    doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect()
 }
 
 /// The labels a symbol `s` gets when it joins `c`, in its definition's terminal order; `extra`
@@ -147,7 +147,7 @@ pub fn plan_place(
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                     },
                 });
-                connection_points.push((td.key.clone(), td.label.clone().unwrap_or_else(|| td.key.to_string()), tid));
+                connection_points.push((td.key.clone(), td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string), tid));
             }
             ops.push(Op::AddItem { id: item, item: instance });
             ops.push(Op::LinkRepresentation {
@@ -185,7 +185,7 @@ pub fn plan_place(
                     id: tid,
                     connection_point: ConnectionPoint {
                         owner: c.into(),
-                        label: Some(label.clone()),
+                        label: Some(crate::devices::point_label(label)?),
                         key: Some(PointKey::Def(label.clone())),
                         accepts: td.accepts,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),

@@ -6,7 +6,7 @@
 //! # Semantics
 //! One JSON object per line: `{"command": name, "params": {…}, "as": name?}`. Blank lines and
 //! lines starting with `//` are skipped. A string parameter `$name.path` is replaced by a value of
-//! an earlier result kept with `"as": name` (`$coil.component`, `$x2.terminals.0.terminal`,
+//! an earlier result kept with `"as": name` (`$coil.device`, `$x2.terminals.0.terminal`,
 //! `$cont.routes.1.conductor`); `$page1` is the first page's ID. Any refused command stops the
 //! build with its line number and message.
 //!

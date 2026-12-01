@@ -9,6 +9,7 @@
 //! # Update map
 //! None while open: it reads the types, the book and the next number once, on opening.
 
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::styles::page::{self as ptype};
 use ecad_model::GenKind;
 use ecad_model::document::book::Book;
@@ -20,6 +21,9 @@ use serde_json::json;
 
 use crate::shell::app::App;
 use crate::shell::bar;
+
+/// A page type's thumbnail.
+const THUMB: egui::Vec2 = egui::vec2(24.0, 16.0);
 
 /// Accessible names.
 pub const PICKER: &str = "ecad.newpage.picker";
@@ -163,8 +167,11 @@ impl App {
                 let reply = ecad_engine::commands::reply::new_page(&res);
                 let number = reply.as_ref().map(|r| r.number.clone()).unwrap_or_default();
                 let line = match after_number {
-                    Some(n) => format!("Added page {number} ({}) after {n}.", r.name),
-                    None => format!("Added page {number} ({}).", r.name),
+                    Some(n) => i18n::format(
+                        "Added page {number} ({name}) after {n}.",
+                        &[("number", number.to_string()), ("name", r.name.to_string()), ("n", n.to_string())],
+                    ),
+                    None => i18n::format("Added page {number} ({name}).", &[("number", number.to_string()), ("name", r.name.to_string())]),
                 };
                 self.cad.session.echo(line);
                 let page = reply.map(|r| r.page);
@@ -173,7 +180,7 @@ impl App {
                     self.panel.start_rename(page);
                 }
             }
-            Err(e) => self.cad.session.echo(e),
+            Err(e) => self.cad.session.echo(e.to_string()),
         }
     }
 
@@ -266,7 +273,12 @@ impl App {
             ui.set_min_size(list.size());
             let p = ui.painter().clone();
             p.rect_filled(list, 6.0, ecad_widgets::color(s.raised));
-            p.rect_stroke(list, 6.0, egui::Stroke::new(1.0, ecad_widgets::color(s.line)), egui::StrokeKind::Inside);
+            p.rect_stroke(
+                list,
+                6.0,
+                egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
+                egui::StrokeKind::Inside,
+            );
             ui.interact(list, egui::Id::unique((PICKER, "ground")), Sense::hover())
                 .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Menu, true, PICKER));
             for (i, row) in pk.rows.iter().enumerate() {
@@ -279,7 +291,7 @@ impl App {
                 resp.widget_info(|| {
                     egui::WidgetInfo::selected(egui::Role::MenuItem, row.enabled, i == pk.hi, format!("ecad.newpage.type.{}", row.id.text()))
                 });
-                let resp = if row.enabled { resp } else { resp.on_hover_text(PANEL_LATER) };
+                let resp = if row.enabled { resp } else { resp.on_hover_text(i18n::t(PANEL_LATER)) };
                 if (i == pk.hi || resp.hovered()) && row.enabled {
                     p.rect_filled(r, 4.0, ecad_widgets::color(if i == pk.hi { s.accent_soft } else { s.hover }));
                 }
@@ -293,7 +305,7 @@ impl App {
                         open_sub = Some((i, Some(0)));
                     }
                 }
-                let th = Rect::from_min_size(pos2(r.left() + space::S, r.center().y - 8.0), vec2(24.0, 16.0));
+                let th = Rect::from_min_size(pos2(r.left() + space::S, r.center().y - THUMB.y / 2.0), THUMB);
                 crate::settings::pages::thumbnail(&p, th, &row.id, row.holds);
                 let ink = if row.enabled { s.text } else { s.text_3 };
                 p.text(
@@ -325,7 +337,12 @@ impl App {
                 ui.set_min_size(sl.size());
                 let p = ui.painter().clone();
                 p.rect_filled(sl, 6.0, ecad_widgets::color(s.raised));
-                p.rect_stroke(sl, 6.0, egui::Stroke::new(1.0, ecad_widgets::color(s.line)), egui::StrokeKind::Inside);
+                p.rect_stroke(
+                    sl,
+                    6.0,
+                    egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)),
+                    egui::StrokeKind::Inside,
+                );
                 for (j, kr) in row.kinds.iter().enumerate() {
                     let r = Rect::from_min_size(
                         pos2(sl.left() + space::XS, sl.top() + space::XS + ROW_H * j as f32),
@@ -346,7 +363,11 @@ impl App {
                         bar::font(ui, ui_type::BODY),
                         ecad_widgets::color(s.text),
                     );
-                    let right = if kr.in_book.is_empty() { pk.number.clone() } else { format!("in the Book · {}", kr.in_book.join(", ")) };
+                    let right = if kr.in_book.is_empty() {
+                        pk.number.clone()
+                    } else {
+                        i18n::format("in the Book · {in_book}", &[("in_book", kr.in_book.join(", ").to_string())])
+                    };
                     p.text(
                         pos2(r.right() - space::S, r.center().y),
                         egui::Align2::RIGHT_CENTER,

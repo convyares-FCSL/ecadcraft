@@ -9,7 +9,7 @@ use crate::common::{H, id};
 
 fn placed(h: &mut H, symbol: &str, at: [f64; 2]) -> DeviceId {
     let v = h.run("place", json!({"symbol": symbol, "at": at})).unwrap_or_else(|e| panic!("{symbol}: {e}"));
-    id::<DeviceId>(&v, "component")
+    id::<DeviceId>(&v, "device")
 }
 
 fn station(doc: &Document, c: DeviceId) -> &PlcRack {
@@ -26,7 +26,7 @@ fn module(doc: &Document, c: DeviceId) -> &PlcModule {
     }
 }
 
-/// A11: a CPU card is a station with a CPU head, a head module a station with a coupler; neither
+/// A CPU card is a station with a CPU head, a head module a station with a coupler; neither
 /// is a module.
 #[test]
 fn cpu_and_head_module_cards_are_stations() {
@@ -39,8 +39,7 @@ fn cpu_and_head_module_cards_are_stations() {
     assert_eq!(ecad_electrical::plc::rack::racks(&doc).len(), 2);
 }
 
-/// A19: each of today's PLC starters gives its module function (design 072 §3 mapping), with no
-/// attribute set.
+/// Each PLC starter gives its module function, with no attribute set.
 #[test]
 fn each_plc_starter_gives_its_function() {
     let mut h = H::new(0x72_c2);
@@ -80,14 +79,14 @@ fn a_new_card_takes_the_project_channel_count() {
     assert_eq!(module(&h.doc(), c).channel_count(), 8, "a made card keeps its own count");
 }
 
-/// A9: `setprop` on a module's and a station's keys changes the typed fields; a value that does not
+/// `setprop` on a module's and a station's keys changes the typed fields; a value that does not
 /// read is refused and changes nothing.
 #[test]
 fn setprop_writes_the_fields() {
     let mut h = H::new(0x72_c4);
     let cpu = placed(&mut h, "plccpu", [40.0, 40.0]);
     let di = placed(&mut h, "plcdi", [140.0, 40.0]);
-    let set = |h: &mut H, c: DeviceId, key: &str, value: &str| h.run("setprop", json!({"component": c.hex(), "key": key, "value": value}));
+    let set = |h: &mut H, c: DeviceId, key: &str, value: &str| h.run("setprop", json!({"device": c.hex(), "key": key, "value": value}));
     set(&mut h, di, "plc.ch.3.text", "Pump running").unwrap();
     set(&mut h, di, "plc.ch.3.tag", "Pump_Run").unwrap();
     set(&mut h, di, "plc.safety_rated", "yes").unwrap();
@@ -148,7 +147,7 @@ fn deleting_a_station_releases_its_modules() {
     assert_eq!(module(&h.doc(), di).rack, Some(cpu));
     h.run("plcslot", json!({"card": di.hex(), "slot": "5"})).unwrap();
     assert_eq!(module(&h.doc(), di).slot, Some(5));
-    h.run("devicedelete", json!({"component": cpu.hex()})).unwrap();
+    h.run("devicedelete", json!({"device": cpu.hex()})).unwrap();
     let m = module(&h.doc(), di).clone();
     assert_eq!((m.rack, m.slot), (None, None));
 }
@@ -159,7 +158,7 @@ fn a_communication_module_shows_in_the_overview() {
     let mut h = H::new(0x72_c6);
     placed(&mut h, "plccpu", [40.0, 40.0]);
     let cm = placed(&mut h, "plccm", [140.0, 40.0]);
-    h.run("setprop", json!({"component": cm.hex(), "key": "plc.protocol", "value": "modbus_tcp"})).unwrap();
+    h.run("setprop", json!({"device": cm.hex(), "key": "plc.protocol", "value": "modbus_tcp"})).unwrap();
     let v = h.run("plcracks", json!({})).unwrap().to_string();
     assert!(v.contains("Modbus TCP"), "{v}");
 }
@@ -170,7 +169,7 @@ fn a_card_type_change_keeps_channel_data() {
     let mut h = H::new(0x72_c7);
     placed(&mut h, "plccpu", [40.0, 40.0]);
     let di = placed(&mut h, "plcdi", [140.0, 40.0]);
-    h.run("setprop", json!({"component": di.hex(), "key": "plc.ch.1.text", "value": "Spare lamp"})).unwrap();
+    h.run("setprop", json!({"device": di.hex(), "key": "plc.ch.1.text", "value": "Spare lamp"})).unwrap();
     let slot = module(&h.doc(), di).slot;
     h.run("plccardtype", json!({"card": di.hex(), "type": "dq"})).unwrap();
     let doc = h.doc();
@@ -180,7 +179,7 @@ fn a_card_type_change_keeps_channel_data() {
     assert_eq!(m.channel(1).and_then(|c| c.text.as_ref()).map(|t| t.as_str()), Some("Spare lamp"));
 }
 
-/// A10: a module's address block is its own method and agrees with the kept model the Checks and
+/// A module's address block is its own method and agrees with the kept model the Checks and
 /// lists read; a station's modules and I/O count come from the index.
 #[test]
 fn address_blocks_and_station_reads_are_methods() {

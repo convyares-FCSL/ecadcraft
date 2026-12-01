@@ -1,7 +1,8 @@
 //! The crate's error type, [`CmdError`], and the refusals said in more than one place ([`msg`]).
 //!
-//! The words a person reads are each variant's `Display` text, word for word as before (brief
-//! They become a `String` only at the edge: a command's result, MCP, the UI.
+//! The words a person reads are each variant's `Display` text. They become a `String` only at
+//! the edge: a command's result, MCP, the UI. Disk failures are not here: opening, reading and
+//! saving a project file fail with the engine's `ProjectFileError`.
 
 use std::borrow::Cow;
 
@@ -43,15 +44,78 @@ pub enum CmdError {
     /// The model refused the ops.
     #[error(transparent)]
     Model(#[from] ModelError),
-    /// The project file's data did not read, or could not be written.
-    #[error(transparent)]
-    File(#[from] ecad_file::FileError),
-    /// A project file could not be opened or saved.
-    #[error(transparent)]
-    Binding(#[from] ecad_file::binding::BindingError),
-    /// A path typed for a project file cannot be used.
-    #[error(transparent)]
-    Path(#[from] ecad_file::binding::PathError),
+    /// A tag another device or cable already holds, with the ways forward.
+    #[error("{0}")]
+    TagTaken(Box<TagTaken>),
+    /// A release folder that is already there, with the ways forward.
+    #[error("{0}")]
+    FolderExists(Box<FolderExists>),
+    /// Provisional tags or wire numbers stand in the way of an issue; `0` names them.
+    #[error("{0}. Give provisional: \"finalise\" (number them first, in one transaction before the issue) or \"issue\" (issue as they are).")]
+    Provisional(String),
+}
+
+/// A tag that is already held: what was typed, who holds it, and the ways forward.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TagTaken {
+    /// The tag as typed (`-K01`).
+    pub tag: String,
+    /// The holder in words (`-K01 (coil, page 3)`).
+    pub holder: String,
+    /// `device` or `cable`: what was being tagged.
+    pub noun: &'static str,
+    /// `device` or `cable`: what holds the tag.
+    pub holder_noun: &'static str,
+    /// The next free tag of the same prefix, when there is one.
+    pub next: Option<String>,
+}
+
+impl TagTaken {
+    /// Whether the holder is of the same kind, so swap and merge are ways forward too.
+    pub fn same_kind(&self) -> bool {
+        self.noun == self.holder_noun
+    }
+
+    /// The first sentence, without the ways forward (`-K01 is used by -K01 (coil, page 3).`).
+    pub fn first_sentence(&self) -> String {
+        format!("{} is used by {}.", self.tag, self.holder)
+    }
+}
+
+impl std::fmt::Display for TagTaken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let TagTaken { tag, holder, noun, holder_noun, next } = self;
+        let next = next.as_deref().unwrap_or("another tag");
+        if self.same_kind() {
+            write!(
+                f,
+                "{tag} is used by {holder}. Give conflict: \"swap\" (exchange the two tags), \"merge\" (make this the same {noun}) or \"next\" (use {next})."
+            )
+        } else {
+            write!(f, "{tag} is used by {holder}. It is a {holder_noun}, so only conflict: \"next\" (use {next}) works.")
+        }
+    }
+}
+
+/// A release folder that is already there: where, how it compares, and where Replace moves it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderExists {
+    /// The folder, as shown.
+    pub folder: String,
+    /// How its files compare with the release's, in words.
+    pub compare: String,
+    /// Where Replace moves the old folder, as shown.
+    pub replaced_to: String,
+}
+
+impl std::fmt::Display for FolderExists {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let FolderExists { folder, compare, replaced_to } = self;
+        write!(
+            f,
+            "{folder} exists ({compare}). Give existing: \"add-missing\", \"replace\" (the old folder is moved to {replaced_to}) or \"keep-both\"."
+        )
+    }
 }
 
 impl CmdError {

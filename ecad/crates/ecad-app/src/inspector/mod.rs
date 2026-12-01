@@ -45,14 +45,23 @@ pub use layout_tab::{CONTACT_TABLE, ROTATION};
 pub use placing_view::CHANGES;
 pub use widgets::section_name;
 
+use crate::AppError;
+use cadcraft_ui_egui::i18n;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::defaults::{self};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
+
+/// The `setdefault` line for a change of `key` at `level` on `target` (`None`: reset), or why it could
+/// not be written.
+pub fn setdefault_line(key: &str, level: ecad_model::registry::Level, target: Target, value: Option<&str>) -> Result<String, AppError> {
+    ecad_engine::commands::line::<default_cmds::Setdefault>(&default_cmds::call(key, level, target, value)).map_err(AppError::from)
+}
 use ecad_engine::project::Mapped;
 use ecad_model::look::TextKind;
 use ecad_model::registry::{Entry, Kind, Level, Scope, Source};
 use ecad_model::{ObjectRef, PageId, RepresentationId, Subject};
+use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::tokens::{Icon, size, space, ui_type};
 use eframe::egui::{self, Rect, RichText, pos2, vec2};
 
@@ -60,6 +69,8 @@ use crate::shell::Slots;
 use crate::shell::app::App;
 use crate::shell::state::RightTab;
 
+/// The widest a value box in the Properties panel grows.
+const VALUE_WIDTH: f32 = 240.0;
 /// Accessible labels.
 pub const COLLAPSE: &str = "Collapse the details panel";
 pub const TITLE: &str = "PROPERTIES";
@@ -75,7 +86,7 @@ const HEAD_H: f32 = 64.0;
 
 /// The rail button's accessible label for `tab`.
 pub fn rail_label(tab: RightTab) -> String {
-    format!("{} tab", tab.label())
+    i18n::format("{tab} tab", &[("tab", tab.label().to_string())])
 }
 
 impl App {
@@ -124,10 +135,10 @@ fn head_words(insp: &Inspector, sh: &crate::settings::sheets::PropsShared) -> (S
         return (d.tag.clone(), sub.join(" \u{b7} "), d.component);
     }
     if let Some(p) = &insp.page_words {
-        return (format!("Page {}", p.0), p.1.clone(), None);
+        return (i18n::format("Page {p}", &[("p", p.0.to_string())]), p.1.clone(), None);
     }
     match sh.view.sections.first() {
-        Some(s) => (s.title.trim_start_matches("ECAD \u{b7} ").to_string(), String::new(), None),
+        Some(s) => (s.title.trim_start_matches(i18n::t("ECAD \u{b7} ")).to_string(), String::new(), None),
         None => (TITLE.to_string(), String::new(), None),
     }
 }
@@ -162,7 +173,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
                     egui::RichText::new(LIBRARY_TITLE).font(ecad_widgets::fonts::font(ui.ctx(), ui_type::TITLE)).color(ecad_widgets::color(s.text)),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add(ecad_widgets::prim::IconButton::new(Icon::Collapse, COLLAPSE)).on_hover_text("Collapse (])").clicked()
+                    ui.add(ecad_widgets::prim::IconButton::new(Icon::Collapse, i18n::t(COLLAPSE))).on_hover_text(i18n::t("Collapse (])")).clicked()
                 })
                 .inner
             })
@@ -207,7 +218,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     let standard = match placing {
         Some(_) => {
             let words = t.standard_words();
-            format!("{} built-in", words.trim_start_matches("Standard: ").trim_end_matches(" (built in)"))
+            i18n::format(
+                "{words} built-in",
+                &[("words", (words.trim_start_matches(i18n::t("Standard: ")).trim_end_matches(i18n::t(" (built in)"))).to_string())],
+            )
         }
         None => String::new(),
     };
@@ -258,7 +272,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         RightTab::Checks => {
             if t.project_open() && t.lists_shows_checks() {
                 // Project ▸ Check list shows the same rows: one place at a time.
-                crate::shell::in_rect(ui, body, "ecad.shell.right.checks", |ui| ecad_widgets::prim::read_value(ui, crate::shell::CHECKS_IN_LISTS));
+                crate::shell::in_rect(ui, body, "ecad.shell.right.checks", |ui| {
+                    ecad_widgets::prim::read_value(ui, i18n::t(crate::shell::CHECKS_IN_LISTS))
+                });
             } else if t.project_open() {
                 let page = t.panel.active;
                 let insp = &mut t.settings.inspector;
@@ -325,9 +341,9 @@ fn header(ui: &mut egui::Ui, title: &str, sub: &str, row: bool, accent: bool) ->
             }
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-            out.0 = ui.add(ecad_widgets::prim::IconButton::new(Icon::Collapse, COLLAPSE)).on_hover_text("Collapse (])").clicked();
+            out.0 = ui.add(ecad_widgets::prim::IconButton::new(Icon::Collapse, i18n::t(COLLAPSE))).on_hover_text(i18n::t("Collapse (])")).clicked();
             if row {
-                let b = ui.add(ecad_widgets::prim::Button::new(ROW).small()).on_hover_text("Open its row in Project \u{25b8} Devices");
+                let b = ui.add(ecad_widgets::prim::Button::new(ROW).small()).on_hover_text(i18n::t("Open its row in Project \u{25b8} Devices"));
                 out.1 = b.clicked();
             }
         });
@@ -344,27 +360,27 @@ pub fn shows_word(t: &mut App) -> &'static str {
     // else `Properties`.
     if t.shell.state.workspace == crate::shell::Workspace::Lists {
         return match t.shell.lists {
-            crate::shell::ListsView::Cables => "Cable",
-            crate::shell::ListsView::Wires => "Wire",
-            crate::shell::ListsView::Devices => "Device",
-            _ => "Properties",
+            crate::shell::ListsView::Cables => i18n::t("Cable"),
+            crate::shell::ListsView::Wires => i18n::t("Wire"),
+            crate::shell::ListsView::Devices => i18n::t("Device"),
+            _ => i18n::t("Properties"),
         };
     }
     if t.settings.inspector.device.is_some() {
-        return "Device";
+        return i18n::t("Device");
     }
     if t.settings.inspector.page_words.is_some() || page::current(t).is_some() {
-        return "Page";
+        return i18n::t("Page");
     }
     let kind = t.props.lock().ok().and_then(|sh| sh.view.sections.first().map(|s| s.kind));
     use ecad_electrical::properties::SectionKind;
     match kind {
-        None | Some(SectionKind::Page) => "Page",
-        Some(SectionKind::Wire) => "Wire",
-        Some(SectionKind::Cable | SectionKind::Reference) => "Cable",
-        Some(SectionKind::Box) => "Box",
-        Some(SectionKind::JumperBar) => "Jumper bar",
-        Some(SectionKind::Objects) => "Objects",
+        None | Some(SectionKind::Page) => i18n::t("Page"),
+        Some(SectionKind::Wire) => i18n::t("Wire"),
+        Some(SectionKind::Cable | SectionKind::Reference) => i18n::t("Cable"),
+        Some(SectionKind::Box) => i18n::t("Box"),
+        Some(SectionKind::JumperBar) => i18n::t("Jumper bar"),
+        Some(SectionKind::Objects) => i18n::t("Objects"),
         Some(_) => RightTab::Device.label(),
     }
 }
@@ -394,7 +410,10 @@ fn rail(t: &mut App, ui: &mut egui::Ui, rect: Rect, open: bool) {
         ecad_widgets::icons::paint(ui.painter(), icon_rect, icon, if on { ecad_widgets::color(s.accent_text) } else { ink });
         let word = if tab == RightTab::Device { shows_word(t) } else { tab.label() };
         ui.painter().text(pos2(r.center().x, r.bottom() - 9.0), egui::Align2::CENTER_CENTER, word, crate::shell::bar::font(ui, label_style), ink);
-        let mark = Rect::from_center_size(pos2(r.left() + 4.0, icon_rect.center().y), vec2(8.0, 8.0));
+        let mark = Rect::from_center_size(
+            pos2(r.left() + ecad_widgets::tokens::space::XS, icon_rect.center().y),
+            egui::Vec2::splat(ecad_widgets::tokens::space::M),
+        );
         // ‹ opens towards the canvas; › while open (the strip's marks, mirrored).
         let chevron = if on { Icon::ChevronRight } else { Icon::ChevronLeft };
         ecad_widgets::icons::paint(ui.painter(), mark, chevron, ecad_widgets::color(s.text_3));
@@ -464,11 +483,43 @@ pub struct ConnectorRow {
     pub value: String,
     /// The origin words: `set here`, `from standard`, `from project`, `from box`…
     pub origin: &'static str,
-    /// The command and its parameters that set this row (the value goes in `value_key`); `None`
-    /// for a read row.
-    pub set: Option<(&'static str, serde_json::Value, &'static str)>,
+    /// What setting this row writes; `None` for a read row.
+    pub set: Option<ConnectorSet>,
     /// A read row that goes to these symbols when clicked (the mate).
     pub goto: Vec<RepresentationId>,
+}
+
+/// What a connector row sets when the person types a value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConnectorSet {
+    /// A property of the connector (`setprop`).
+    Property { component: ecad_model::DeviceId, key: String },
+    /// A pin's name, on both halves (`pinlabel`).
+    PinName { component: ecad_model::DeviceId, pin: String },
+}
+
+impl ConnectorSet {
+    /// The command line that sets `value` (empty: clears a property; a pin name is refused in the command's words).
+    fn line(&self, value: &str) -> Result<String, ecad_electrical::CmdError> {
+        let value = value.trim();
+        match self {
+            ConnectorSet::Property { component, key } => ecad_engine::commands::line::<ecad_electrical::properties::commands::Setprop>(
+                &ecad_electrical::properties::commands::SetpropParams::device(
+                    *component,
+                    key.clone(),
+                    Some(value.to_string()).filter(|v| !v.is_empty()),
+                ),
+            ),
+            ConnectorSet::PinName { component, pin } => {
+                ecad_engine::commands::line::<ecad_engine::connectors::commands::Pinlabel>(&ecad_engine::connectors::commands::PinlabelParams {
+                    device: Some(component.hex()),
+                    pin: Some(pin.clone()),
+                    to: value.to_string(),
+                    ..Default::default()
+                })
+            }
+        }
+    }
 }
 
 /// The connector rows for symbol `rep` of `c`: Pins, each drawn half's
@@ -479,15 +530,14 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
     if !cn::connector_of(doc, c).is_some_and(|x| x.mating) {
         return Vec::new();
     }
-    let comp = json_id(c);
     let d = cn::drawn(doc, c);
     let mut out = vec![ConnectorRow {
         key: "pins".into(),
         heading: None,
-        label: "Pins",
+        label: i18n::t("Pins"),
         value: cn::pin_count(doc, c, &d).to_string(),
-        origin: if cn::pins_prop(doc, c).is_some() { "set here" } else { "from symbols" },
-        set: Some(("setprop", serde_json::json!({"component": comp, "key": cn::PINS_KEY}), "value")),
+        origin: if cn::pins_prop(doc, c).is_some() { i18n::t("set here") } else { i18n::t("from symbols") },
+        set: Some(ConnectorSet::Property { component: c, key: cn::PINS_KEY.to_string() }),
         goto: Vec::new(),
     }];
     let mut cache = ecad_electrical::locations::BoxCache::default();
@@ -500,43 +550,49 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
             label,
             value: value.unwrap_or_else(|| "?".into()),
             origin,
-            set: Some(("setprop", serde_json::json!({"component": comp, "key": format!("half.{letter}.{field}")}), "value")),
+            set: Some(ConnectorSet::Property { component: c, key: format!("half.{letter}.{field}") }),
             goto: Vec::new(),
         };
         let desc_origin = if own("description") {
-            "set here"
+            i18n::t("set here")
         } else if doc
             .display()
             .keys()
             .any(|k| ecad_model::naming::keys::in_area(k, ecad_model::naming::keys::Area::Connector) && k.ends_with(".description"))
         {
-            "from project"
+            i18n::t("from project")
         } else {
-            "from standard"
+            i18n::t("from standard")
         };
         // The half's override, else the connector's stored value.
         let loc_origin = match h.location.source {
-            ecad_electrical::locations::Source::Override => "set here",
-            ecad_electrical::locations::Source::Device => "from device",
+            ecad_electrical::locations::Source::Override => i18n::t("set here"),
+            ecad_electrical::locations::Source::Device => i18n::t("from device"),
             _ => "none",
         };
-        out.push(row("description", "Description", h.description.clone(), desc_origin, Some(h.tag.clone())));
-        out.push(row("maker", "Maker", h.maker.clone(), if own("maker") { "set here" } else { "none" }, None));
-        out.push(row("part_number", "Part number", h.part_number.clone(), if own("part_number") { "set here" } else { "none" }, None));
-        out.push(row("location", "Location", h.location.value.clone(), loc_origin, None));
+        out.push(row("description", i18n::t("Description"), h.description.clone(), desc_origin, Some(h.tag.clone())));
+        out.push(row("maker", i18n::t("Maker"), h.maker.clone(), if own("maker") { i18n::t("set here") } else { "none" }, None));
+        out.push(row(
+            "part_number",
+            i18n::t("Part number"),
+            h.part_number.clone(),
+            if own("part_number") { i18n::t("set here") } else { "none" },
+            None,
+        ));
+        out.push(row("location", i18n::t("Location"), h.location.value.clone(), loc_origin, None));
     }
     // A pin symbol: its pin, and where its mate is.
     let Some(r) = doc.representations().get(&rep) else { return out };
     if ecad_electrical::symbols::reps::rep_type(doc, r) == ecad_model::PartRole::Pin {
         let t = r.connection_points.keys().next().copied();
-        let name = t.and_then(|t| doc.connection_points().get(&t)).and_then(|x| x.label.clone()).unwrap_or_default();
+        let name = t.and_then(|t| doc.connection_points().get(&t)).and_then(|x| x.label.as_ref().map(ToString::to_string)).unwrap_or_default();
         out.push(ConnectorRow {
             key: "pin".into(),
             heading: None,
-            label: "Pin",
+            label: i18n::t("Pin"),
             value: name.clone(),
-            origin: "set here",
-            set: Some(("pinlabel", serde_json::json!({"device": comp, "pin": name}), "to")),
+            origin: i18n::t("set here"),
+            set: Some(ConnectorSet::PinName { component: c, pin: name.clone() }),
             goto: Vec::new(),
         });
         let side = t.and_then(|t| cn::side_of(doc, t));
@@ -546,18 +602,14 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
                 Some((m, _)) => {
                     let reps: Vec<RepresentationId> = doc.representations_showing(m).map(|(id, _)| id).collect();
                     let at = reps.first().map(|id| cn::where_words(doc, *id)).unwrap_or_default();
-                    (format!("{} on {at}", cn::pin_name(doc, m).unwrap_or_default()), reps)
+                    (i18n::format("{m} on {at}", &[("m", (cn::pin_name(doc, m).unwrap_or_default()).to_string()), ("at", at.to_string())]), reps)
                 }
-                None => (format!("{} has no mate", cn::half_tag(doc, c, side)), Vec::new()),
+                None => (i18n::format("{side} has no mate", &[("side", (cn::half_tag(doc, c, side)).to_string())]), Vec::new()),
             };
-            out.push(ConnectorRow { key: "mate".into(), heading: None, label: "Mate", value, origin: "derived", set: None, goto });
+            out.push(ConnectorRow { key: "mate".into(), heading: None, label: i18n::t("Mate"), value, origin: "derived", set: None, goto });
         }
     }
     out
-}
-
-fn json_id(c: ecad_model::DeviceId) -> String {
-    c.hex()
 }
 
 /// What the inspector asks the app for.
@@ -565,12 +617,13 @@ fn json_id(c: ecad_model::DeviceId) -> String {
 pub enum InspectorAction {
     /// Open Settings ▸ Standards at this key.
     Standards(&'static str),
-    /// Run this `setdefault` line (the row's key, for its refusal).
-    Run(&'static str, String),
+    /// Run this `setdefault` (or a wire's `category`) line, or say why it could not be written (the row's
+    /// key, for its refusal).
+    Run(&'static str, Result<String, AppError>),
     /// Select every placement of the device.
     Placements(Vec<RepresentationId>),
-    /// Run this command line (a connector row's edit).
-    RunLine(String),
+    /// Run this command line (a connector row's edit), or say why it could not be written.
+    RunLine(Result<String, AppError>),
     /// Bring this copy to its symbol's newest version (the review shows when it clashes).
     UpdateSymbol(RepresentationId),
     /// The drawer row of this copy against the newest version, no save.
@@ -619,9 +672,9 @@ fn shown(e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {
     if e.key.ends_with(".show") {
         use ecad_model::look::Shown;
         return match <Shown as ecad_model::Word>::parse(r.word()).unwrap_or_default() {
-            Shown::Off => "Hidden".into(),
-            Shown::First => "Shown on the first of each run".into(),
-            Shown::On => "Shown on the page".into(),
+            Shown::Off => i18n::t("Hidden").into(),
+            Shown::First => i18n::t("Shown on the first of each run").into(),
+            Shown::On => i18n::t("Shown on the page").into(),
         };
     }
     crate::settings::standards_list::value_text(e, r)
@@ -643,14 +696,16 @@ fn style_row(
         let list = rows(doc, cat).into_iter().map(|r| (r.id.text(), r.name)).collect();
         let name = id.as_ref().map(|i| name(doc, cat, i));
         let value = match (name, from) {
-            (Some(n), styles::wire::CategoryFrom::Potential(p)) => format!("{n} (from potential {p})"),
-            (Some(n), styles::wire::CategoryFrom::Project) => format!("{n} (project default)"),
-            (Some(n), styles::wire::CategoryFrom::Standard) => format!("{n} (standard default)"),
+            (Some(n), styles::wire::CategoryFrom::Potential(p)) => {
+                i18n::format("{n} (from potential {p})", &[("n", n.to_string()), ("p", p.to_string())])
+            }
+            (Some(n), styles::wire::CategoryFrom::Project) => i18n::format("{n} (project default)", &[("n", n.to_string())]),
+            (Some(n), styles::wire::CategoryFrom::Standard) => i18n::format("{n} (standard default)", &[("n", n.to_string())]),
             (Some(n), _) => n,
-            (None, _) => "None".into(),
+            (None, _) => i18n::t("None").into(),
         };
         let own = doc.wires().get(&c).and_then(|x| x.wire_type.as_ref());
-        let dangling = own.filter(|t| !exists(doc, cat, t)).map(|_| "Not found: drawn without a category".to_string());
+        let dangling = own.filter(|t| !exists(doc, cat, t)).map(|_| i18n::t("Not found: drawn without a category").to_string());
         let _ = r;
         return (value, list, dangling);
     }
@@ -660,7 +715,8 @@ fn style_row(
         Some(c) => doc.devices().get(&c).and_then(|x| x.properties.get(e.key)),
         None => scope.page.and_then(|p| doc.pages().get(&p)).and_then(|x| x.display.get(e.key)),
     };
-    let dangling = own.filter(|v| e.parse_in(doc, v).is_none()).map(|_| format!("Not found: drawn as {}", name(doc, cat, &id)));
+    let dangling =
+        own.filter(|v| e.parse_in(doc, v).is_none()).map(|_| i18n::format("Not found: drawn as {id}", &[("id", name(doc, cat, &id).to_string())]));
     let _ = r;
     (name(doc, cat, &id), list, dangling)
 }
@@ -724,7 +780,7 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
                 .entries()
                 .filter(|e| {
                     e.key == ecad_drawing_style::defaults::text::WIRE_LABEL_HEIGHT.key
-                        || e.group == "Wire labels"
+                        || ecad_electrical::defaults::wires::wire_label_keys().contains(&e.key)
                         || ecad_model::naming::keys::in_area(e.key, ecad_model::naming::keys::Area::Wire)
                 })
                 .collect();
@@ -904,10 +960,10 @@ impl Inspector {
                         && row.overridden_here()
                         && let Some((level, target)) = row.here
                     {
-                        let r = ui.small_button("Reset");
+                        let r = ui.small_button(i18n::t("Reset"));
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("ecad.inspector.reset.{}", row.key)));
                         if r.clicked() {
-                            out.push(InspectorAction::Run(row.key, default_cmds::line(row.key, level, target, None)));
+                            out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, None)));
                         }
                     }
                     let badge = ecad_widgets::prim::badge(
@@ -917,7 +973,7 @@ impl Inspector {
                     );
                     let b = ui.interact(badge.rect, egui::Id::unique(("ecad.origin", row.key)), egui::Sense::click());
                     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("ecad.origin.{}", row.key)));
-                    if b.on_hover_text("Where this value comes from: open Standards").clicked() {
+                    if b.on_hover_text(i18n::t("Where this value comes from: open Standards")).clicked() {
                         out.push(InspectorAction::Standards(row.key));
                     }
                 });
@@ -930,52 +986,45 @@ impl Inspector {
                 // styles, by name; choosing runs `setdefault … level object` with the ID.
                 Some((level, target)) if !row.styles.is_empty() => {
                     let name = format!("ecad.inspector.style.{}", row.key);
-                    let mut pick = None;
-                    let combo = egui::ComboBox::from_id_salt(&name).selected_text(&row.value).width(width.min(240.0)).show_ui(ui, |ui| {
-                        for (id, n) in &row.styles {
-                            if ui.selectable_label(*n == row.value, n).clicked() {
-                                pick = Some(id.clone());
-                            }
-                        }
-                    });
-                    combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &name));
+                    let names: Vec<&str> = row.styles.iter().map(|(_, n)| n.as_str()).collect();
+                    let mut at = names.iter().position(|n| *n == row.value).unwrap_or(usize::MAX);
+                    let r = Select::new(&mut at, &names, &name).placeholder(&row.value).width(width.min(VALUE_WIDTH)).show(ui);
+                    let pick = r.changed().then(|| row.styles.get(at).map(|(id, _)| id.clone())).flatten();
                     if let Some(id) = pick {
                         // A wire's category runs `category` (it may set the potential).
                         let line = match target {
                             Target::Wire(c) if row.key == ecad_model::connectivity::wiring::WIRE_CATEGORY => {
-                                format!("category {}", serde_json::json!({"conductor": c.hex(), "value": id}))
+                                let p = ecad_electrical::wires::commands::nets::CategoryParams {
+                                    wire: Some(c),
+                                    value: Some(Some(id.clone())),
+                                    ..Default::default()
+                                };
+                                ecad_engine::commands::line::<ecad_electrical::wires::commands::nets::Category>(&p).map_err(AppError::from)
                             }
-                            _ => default_cmds::line(row.key, level, target, Some(&id)),
+                            _ => setdefault_line(row.key, level, target, Some(&id)),
                         };
                         out.push(InspectorAction::Run(row.key, line));
                     }
                 }
                 Some((level, target)) if !row.choices.is_empty() => {
-                    let mut pick = None;
-                    let combo = egui::ComboBox::from_id_salt(&name).selected_text(&row.value).width(width.min(240.0)).show_ui(ui, |ui| {
-                        for w in row.choices {
-                            if ui.selectable_label(false, *w).clicked() {
-                                pick = Some(*w);
-                            }
-                        }
-                    });
-                    combo.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &name));
+                    let mut at = row.choices.iter().position(|w| *w == row.value).unwrap_or(usize::MAX);
+                    let r = Select::new(&mut at, row.choices, &name).placeholder(&row.value).width(width.min(VALUE_WIDTH)).show(ui);
+                    let pick = r.changed().then(|| row.choices.get(at).copied()).flatten();
                     if let Some(w) = pick {
-                        out.push(InspectorAction::Run(row.key, default_cmds::line(row.key, level, target, Some(w))));
+                        out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, Some(w))));
                     }
                 }
                 Some((level, target)) => {
                     let buf = self.edits.entry(row.key).or_insert_with(|| row.value.trim_end_matches(" mm").to_string());
-                    let r = ui.add(egui::TextEdit::singleline(buf).desired_width(width.min(240.0)));
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, &name));
+                    let r = TextEntry::new(buf, &name).width(width.min(VALUE_WIDTH)).show(ui);
                     if r.lost_focus() && buf.trim() != row.value.trim_end_matches(" mm") {
-                        out.push(InspectorAction::Run(row.key, default_cmds::line(row.key, level, target, Some(buf.trim()))));
+                        out.push(InspectorAction::Run(row.key, setdefault_line(row.key, level, target, Some(buf.trim()))));
                     }
                 }
                 None => {
                     let r = ui.add(egui::Label::new(RichText::new(&row.value).color(weak)).sense(egui::Sense::click()));
                     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &name));
-                    if r.on_hover_text("Set in Settings ▸ Standards").clicked() {
+                    if r.on_hover_text(i18n::t("Set in Settings ▸ Standards")).clicked() {
                         out.push(InspectorAction::Standards(row.key));
                     }
                 }
@@ -993,7 +1042,7 @@ impl Inspector {
     pub(super) fn show_placements(&self, ui: &mut egui::Ui, out: &mut Vec<InspectorAction>) {
         if self.placements.len() > 1 {
             let n = self.placements.len();
-            let r = widgets::button(ui, &format!("Select all {n} placements"), false, None);
+            let r = widgets::button(ui, &i18n::format("Select all {n} placements", &[("n", n.to_string())]), false, None);
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, PLACEMENTS));
             if r.clicked() {
                 out.push(InspectorAction::Placements(self.placements.clone()));
@@ -1023,17 +1072,14 @@ impl Inspector {
                 });
             });
             let name = format!("ecad.props.connector.{}", row.key);
-            let width = ui.available_width().min(240.0);
+            let width = ui.available_width().min(VALUE_WIDTH);
             match (&row.set, writable) {
-                (Some((cmd, params, value_key)), true) => {
+                (Some(set), true) => {
                     let start = if row.value == "?" { String::new() } else { row.value.clone() };
                     let buf = self.connector_edits.entry(row.key.clone()).or_insert(start);
-                    let r = ui.add(egui::TextEdit::singleline(buf).desired_width(width));
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, &name));
+                    let r = TextEntry::new(buf, &name).width(width).show(ui);
                     if r.lost_focus() && buf.trim() != row.value.trim() {
-                        let mut p = params.clone();
-                        p[*value_key] = if buf.trim().is_empty() { serde_json::Value::Null } else { serde_json::json!(buf.trim()) };
-                        out.push(InspectorAction::RunLine(format!("{cmd} {p}")));
+                        out.push(InspectorAction::RunLine(set.line(buf).map_err(AppError::from)));
                     }
                 }
                 _ => {
@@ -1053,17 +1099,18 @@ impl Inspector {
         let Some(u) = &self.symbol_update else { return };
         ui.add_space(space::M);
         ui.horizontal(|ui| {
-            let text = format!("Symbol: v{} · update available (v{})", u.shown, u.newest);
+            let text =
+                i18n::format("Symbol: v{shown} · update available (v{newest})", &[("shown", u.shown.to_string()), ("newest", u.newest.to_string())]);
             ui.label(RichText::new(text).small()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, SYMBOL_UPDATE));
             if writable {
-                let r = ui.small_button("Update");
+                let r = ui.small_button(i18n::t("Update"));
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{SYMBOL_UPDATE}.button")));
                 if r.clicked() {
                     out.push(InspectorAction::UpdateSymbol(u.rep));
                 }
             }
             // The drawer row of this copy alone, no save.
-            let c = ui.small_button("Compare");
+            let c = ui.small_button(i18n::t("Compare"));
             c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{SYMBOL_UPDATE}.compare")));
             if c.clicked() {
                 out.push(InspectorAction::Compare(u.rep));
@@ -1078,7 +1125,10 @@ impl App {
         match a {
             InspectorAction::Standards(key) => self.open_standards(Some(key)),
             InspectorAction::Run(key, line) => {
-                let r = self.run_line(&line);
+                let r = match line {
+                    Ok(line) => self.run_line(&line),
+                    Err(e) => Some(e.to_string()),
+                };
                 let i = &mut self.settings.inspector;
                 i.edits.remove(key);
                 match r {
@@ -1091,19 +1141,19 @@ impl App {
                 }
             }
             InspectorAction::RunLine(line) => {
-                if let Some(e) = self.run_line(&line) {
-                    self.cad.session.echo(e);
+                if let Some(e) = line.map_or_else(|e| Some(e.to_string()), |line| self.run_line(&line)) {
+                    self.cad.session.echo(e.to_string());
                 }
             }
             InspectorAction::UpdateSymbol(rep) => {
                 if let Err(e) = self.update_symbol(rep) {
-                    self.cad.session.echo(e);
+                    self.cad.session.echo(e.to_string());
                 }
             }
             InspectorAction::Compare(rep) => self.compare_symbol(rep),
             InspectorAction::Placements(reps) => {
                 if let Err(e) = self.goto_symbols(&reps) {
-                    self.cad.session.echo(e);
+                    self.cad.session.echo(e.to_string());
                 }
             }
         }

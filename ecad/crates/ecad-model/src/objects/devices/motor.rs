@@ -18,7 +18,7 @@
 //! - The rated voltage is never taken from the circuit: a supply on the motor's potentials only
 //!   suggests it (`ecad-electrical`), and a check compares the two.
 //!
-//! This module excludes reading a typed rating text (`ecad-electrical`'s rating reader) and the
+//! This module excludes reading a typed rating text ([`super::reading`]) and the
 //! calculations from the rating (full-load and starting current, protection and cable sizing).
 #![deny(clippy::wildcard_enum_match_arm)]
 
@@ -314,7 +314,7 @@ impl fmt::Display for Motor {
 
 /// A motor's rating fields, in the rating line's order.
 pub(super) static FIELDS: &[RatingField] = &[
-    rating_field!("power", "Rated power", Plate, Watts, show motor_power, after [], DeviceType::Motor(m) => m.rated_power),
+    rating_field!("power", "Rated power", Plate, Watts, show motor_power, DeviceType::Motor(m) => m.rated_power),
     rating_field!("voltage", "Rated voltage", Plate, Volts, DeviceType::Motor(m) => m.rated_voltage),
     rating_field!("current", "Rated current", Plate, Amps, DeviceType::Motor(m) => m.rated_current),
     rating_field!("frequency", "Rated frequency", Plate, Hertz, DeviceType::Motor(m) => m.rated_frequency),
@@ -325,10 +325,10 @@ pub(super) static FIELDS: &[RatingField] = &[
         Plate,
         f64,
         show |p: f64| format!("cos φ {p}"),
-        after ["cos φ", "cosφ", "cos phi"],
+        after super::marks::POWER_FACTOR,
         DeviceType::Motor(m) => m.power_factor
     ),
-    rating_field!("efficiency", "Efficiency", Plate, Percent, show |e: Percent| format!("eff {e}"), after ["eff"], DeviceType::Motor(m) => m.efficiency),
+    rating_field!("efficiency", "Efficiency", Plate, Percent, show |e: Percent| format!("eff {e}"), after super::marks::EFFICIENCY, DeviceType::Motor(m) => m.efficiency),
     rating_field!("efficiency_class", "Efficiency class", Plate, EfficiencyClass, DeviceType::Motor(m) => m.efficiency_class),
     rating_field!("connection", "Connection", Plate, WindingConnection, DeviceType::Motor(m) => m.connection),
     rating_field!("duty", "Duty", Plate, DutyType, DeviceType::Motor(m) => m.duty),
@@ -338,7 +338,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         Plate,
         InsulationClass,
         show |c: InsulationClass| format!("class {}", c.letter()),
-        after ["class"],
+        after super::marks::INSULATION_CLASS,
         DeviceType::Motor(m) => m.insulation_class
     ),
     rating_field!("ip_rating", "IP rating", Plate, IpCode, DeviceType::Motor(m) => m.ip_rating),

@@ -5,7 +5,6 @@ mod cables;
 mod checks;
 mod circuits;
 mod connectors;
-mod numbering;
 mod pages;
 mod plc;
 mod references;

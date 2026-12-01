@@ -64,6 +64,11 @@ pub struct BranchPoint {
     pub chain: [u8; 32],
 }
 
+/// Most characters of a transaction's label.
+pub const MAX_TX_LABEL: usize = 200;
+/// What a transaction did, as History and Undo show it (`Insert -K1`).
+pub type TxLabel = crate::naming::text::Text<MAX_TX_LABEL>;
+
 /// One atomic, recorded change to the document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Transaction {
@@ -71,7 +76,7 @@ pub struct Transaction {
     /// Position in the log, starting at 1. A snapshot "at seq n" holds transactions 1..=n.
     pub seq: u64,
     pub author: Author,
-    pub label: String,
+    pub label: TxLabel,
     pub kind: TxKind,
     /// Wall-clock milliseconds when known; informational, never used by replay.
     pub time_ms: Option<u64>,

@@ -44,7 +44,7 @@ pub static STYLE: Entry = Entry {
 /// One project-level length entry of the strip layout.
 macro_rules! length {
     ($name:ident, $key:literal, $label:literal, $min:literal, $max:literal) => {
-        #[doc = concat!("`", $key, "`: ", $label, ", millimetres (design 046 §3).")]
+        #[doc = concat!("`", $key, "`: ", $label, ", millimetres.")]
         pub static $name: Entry = Entry {
             key: $key,
             label: $label,

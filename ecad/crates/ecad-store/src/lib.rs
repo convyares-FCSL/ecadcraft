@@ -10,11 +10,13 @@
 //!   folder flush). It is also where `ecad-file` reaches the disk and the clock for everything else, because
 //!   only this crate touches the OS: whole and partial reads, file lengths, path comparison, the lock holder
 //!   record.
+//! - [`guard`]: [`Halt`], which catches a panic inside redb (a damaged page can cause one), turns it into an
+//!   error and halts the handle, so nothing more is read through it.
 //! - [`random_u128`]: the operating system's randomness, for new IDs.
 //! - [`backend`]: [`MemoryBackend`], a redb storage backend in memory, shared by its clones, with an injectable
 //!   write failure (tests keep a real project file without a disk).
-//! - [`power`]: a redb storage backend that simulates power loss (reordered and torn writes since the last
-//!   flush), for the project file's crash tests.
+//! - `dev` (feature `fault-injection`, for tests and dev tools only): `dev::power`, a redb storage backend that
+//!   simulates power loss (reordered and torn writes since the last flush), for the project file's crash tests.
 //!
 //! Excluded: what is written and in which order (`ecad-file`), and any file format: no table, record or `.ecad`
 //! type is known here.
@@ -22,10 +24,13 @@
 
 pub(crate) mod backend;
 pub mod db;
+#[cfg(feature = "fault-injection")]
+pub mod dev;
 pub mod disk;
-pub mod power;
+pub mod guard;
 pub use backend::MemoryBackend;
 pub use disk::{FileIdentity, LockAttempt, WriterLock};
+pub use guard::{Halt, Halted};
 
 /// A random 128-bit value from the operating system's randomness (through the standard library's
 /// hasher keys) and the clock: the entropy for new IDs such as `ecad-file`'s branch IDs, here because

@@ -21,7 +21,7 @@ fn fixture() -> F {
 }
 
 fn folder(name: &str, parent: Option<FolderId>) -> Folder {
-    Folder::new(name, parent)
+    Folder::new(name.parse().unwrap(), parent)
 }
 
 /// A `ModifyPage` of `page` (as `f` holds it) with `change` applied.
@@ -148,7 +148,7 @@ fn references_and_sheets_read_from_page_and_project() {
     assert_eq!(ecad_model::document::sheet::sheet_of(doc, f.pages[1]).columns, 8);
     let g = ecad_model::document::sheet::Grid::of(doc, f.pages[1]);
     let place = ecad_model::connectivity::derive::place_on(&g, "105", ecad_model::Pt::new(130.0, 120.0)).unwrap();
-    // UI rev 3: rows lettered, columns numbered, and the zone's letter first in every style.
+    // Rows lettered, columns numbered, and the zone's letter first in every style.
     assert_eq!(place.text(ecad_model::ReferenceStyle::PageZone), "105/D3");
     assert_eq!(place.text(ecad_model::ReferenceStyle::PageColumnRow), "105-D-3");
     assert_eq!(place.text(ecad_model::ReferenceStyle::PageColumn), "/105.3", "the column: the current path");

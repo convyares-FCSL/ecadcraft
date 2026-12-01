@@ -56,7 +56,7 @@ pub(crate) const MAX_ARTICLE_CHARS: usize = 64;
 pub(crate) const MAX_KIT_CHARS: usize = 64;
 /// Most characters of one sub-item name in `for` (a strip label or a fuse number).
 pub(crate) const MAX_SUB_CHARS: usize = 12;
-/// Most components `partline {components}` and `article` touch in one call.
+/// Most components `partline {devices}` and `article` touch in one call.
 pub(crate) const MAX_COMPONENTS: usize = crate::commands::input::MAX_HANDLES;
 
 /// Refusals, in words.
@@ -271,7 +271,7 @@ impl Subs {
 pub(crate) fn sub_items(doc: &Document, c: DeviceId) -> Subs {
     if crate::terminal_strips::strip_of(doc, c).is_some() {
         let ps = crate::terminal_strips::terminal_blocks::positions(doc, c);
-        let fuses = ps.iter().filter(|p| p.ty.code == "fuse").map(|p| p.label.clone()).collect();
+        let fuses = ps.iter().filter(|p| p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse).map(|p| p.label.clone()).collect();
         return Subs::Positions { all: ps.into_iter().map(|p| p.label).collect(), fuses };
     }
     let fuses = crate::symbols::rules::bank_labels(doc, c);
@@ -811,7 +811,7 @@ fn strip_slots(props: &Properties) -> Vec<(String, String, String, Option<String
         .iter()
         .map(|t| {
             let k = |f: &str| crate::terminal_strips::strip_model::type_key(t, f);
-            (k("part_number"), k("maker"), k(ARTICLE_KEY), Some(format!("strip_{}_maker", t.code)))
+            (k("part_number"), k("maker"), k(ARTICLE_KEY), Some(format!("strip_{}_maker", t.key_word())))
         })
         .collect();
     let item_keys = |pre: &str| (format!("{pre}.part_number"), format!("{pre}.maker"), format!("{pre}.{ARTICLE_KEY}"));
@@ -832,7 +832,9 @@ fn strip_slots(props: &Properties) -> Vec<(String, String, String, Option<String
 fn project_strip_slots() -> Vec<(String, String, String)> {
     let mut v: Vec<(String, String, String)> = crate::terminal_strips::terminal_blocks::TYPES
         .iter()
-        .map(|t| (format!("strip_{}_part_number", t.code), format!("strip_{}_maker", t.code), format!("strip_{}_{ARTICLE_KEY}", t.code)))
+        .map(|t| {
+            (format!("strip_{}_part_number", t.key_word()), format!("strip_{}_maker", t.key_word()), format!("strip_{}_{ARTICLE_KEY}", t.key_word()))
+        })
         .collect();
     let pk = crate::terminal_strips::accessories::project_key;
     v.extend(

@@ -43,5 +43,5 @@ pub(crate) static LINES: Entry = entry("bom.lines", "Part lines", Kind::Choice(<
 pub(crate) static ITEM_UNIT: Entry =
     entry("bom.item.unit", "Unit of a new item", Kind::Choice(<ecad_model::objects::loose_part::ItemUnit as ecad_model::Word>::WORDS));
 
-/// This lane's entries, in Standards order.
+/// The BOM entries, in Standards order.
 pub(crate) static ENTRIES: &[&Entry] = &[&COLUMN_ARTICLE, &COLUMN_RATING, &LINES, &ITEM_UNIT];

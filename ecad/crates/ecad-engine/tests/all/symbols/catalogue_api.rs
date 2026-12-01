@@ -8,7 +8,7 @@ use ecad_electrical::symbols::anchors::{Anchor, HAlign, TextRole, VAlign};
 use ecad_electrical::symbols::catalogue::STARTERS;
 use ecad_model::Word;
 
-use crate::symbols::library_acceptance::catalogue;
+use crate::symbols::library::catalogue;
 
 fn s(key: &str) -> &'static symbols::Starter {
     symbols::catalogue::by_key(key).unwrap_or_else(|| panic!("{key} missing"))
@@ -24,7 +24,7 @@ fn one<'a>(v: &'a [Anchor], f: impl Fn(&TextRole) -> bool, what: &str, key: &str
     m[0]
 }
 
-/// §2.2: every entry has a family; the 21 starters are `Basic`; the new keys by stage.
+/// Every entry has a family; the 21 starters are `Basic`; the other keys are in their families.
 #[test]
 fn families() {
     let old = [
@@ -55,7 +55,7 @@ fn families() {
     for k in ["co", "swco", "power4", "ssrin", "ssrout"] {
         assert!(matches!(s(k).family, Family::Contacts), "{k}");
     }
-    for k in ["rcbo2", "rcd2", "rcd4", "fuseterminalblock", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12"] {
+    for k in ["rcbo2", "rcd2", "rcd4", "fuse_terminal_block", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12"] {
         assert!(matches!(s(k).family, Family::Protection), "{k}");
     }
     for k in ["prox3", "floatno", "floatnc", "rollerno", "rollernc", "interlocknc", "interlockno", "tc"] {
@@ -72,7 +72,7 @@ fn families() {
     }
 }
 
-/// §2.3: kinds.
+/// Each starter's kind: make and break contacts, connector halves, and fixed devices.
 #[test]
 fn kinds() {
     for k in ["co", "swco"] {
@@ -88,7 +88,7 @@ fn kinds() {
         assert_eq!(s(k).kind, Kind::Contact { make: false }, "{k}");
     }
     for e in catalogue() {
-        // Brief 044 (design 044 §3.1): the 24 mating halves became connector halves.
+        // The 24 mating halves are connector halves.
         if let Kind::ConnectorHalf { .. } = s(&e.key).kind {
             assert!(e.key.contains("socket") || e.key.contains("plug") || e.key.starts_with("dsub") || e.key.starts_with("m12"), "{}", e.key);
             continue;
@@ -99,14 +99,14 @@ fn kinds() {
     }
 }
 
-/// §2.2, §11: quiet points per the design's Quiet lists; none for every other entry.
+/// Quiet points per the catalogue's quiet lists; none for every other entry.
 #[test]
 fn quiet_lists() {
     let cat = catalogue();
-    // Brief 044's pins are quiet like 034's connector bodies (design 044 §3.2).
+    // Connector pins are quiet like connector bodies.
     for st in STARTERS.iter().filter(|s| !matches!(s.key.word(), "pinpair" | "pins" | "pinp")) {
-        // Brief 045's starters are design 045's.
-        if crate::symbols::library_acceptance::BRIEF_045.contains(&st.key.word()) {
+        // PLC card starters are checked with the PLC symbols.
+        if crate::symbols::library::PLC_CARD_STARTERS.contains(&st.key.word()) {
             continue;
         }
         let Ok(d) = st.definition() else { panic!("{}", st.key) };
@@ -119,9 +119,9 @@ fn quiet_lists() {
     }
 }
 
-/// AC 11 (rulings: prefixes per symbol key, the project level is `settings.tag_prefixes`; ratings
-/// have no registry default): every new symbol has a registered prefix entry with the design's
-/// built-in value; a project value changes what resolves; a hostile stored value falls back.
+/// Prefixes are per symbol key, the project level is `settings.tag_prefixes`, and ratings have no
+/// registry default: every symbol has a registered prefix entry with its built-in value; a project
+/// value changes what resolves; a hostile stored value falls back.
 #[test]
 fn prefixes_are_registered_defaults() {
     use ecad_electrical::defaults;
@@ -135,13 +135,13 @@ fn prefixes_are_registered_defaults() {
     }
     let mut doc = ecad_model::Document::default();
     assert_eq!(defaults::symbols::prefix(&doc, ecad_electrical::symbols::StarterKey::Valve), "MB");
-    let valve = ecad_model::naming::prefix::PrefixOf::Starter("valve".into());
+    let valve = ecad_electrical::symbols::catalogue::by_key("valve").unwrap().symbol();
     doc.edit_parts(|parts| {
         parts.settings.tag_prefixes.insert(valve, ecad_model::naming::prefix::TagPrefix::typed("Y").unwrap());
     });
     assert_eq!(defaults::symbols::prefix(&doc, ecad_electrical::symbols::StarterKey::Valve), "Y");
     assert_eq!(defaults::symbols::prefix(&doc, ecad_electrical::symbols::StarterKey::Valve2), "MB", "only that key");
-    // Design 072 F5: a bad prefix cannot be held at all (the file read refuses it).
+    // A bad prefix cannot be held at all (the file read refuses it).
     for bad in ["", "1", "K\u{0}", "TOOLONGPREFIXX", "\u{1F642}"] {
         assert!(ecad_model::naming::prefix::TagPrefix::typed(bad).is_none(), "{bad:?} refused");
     }
@@ -162,7 +162,7 @@ fn prefixes_are_registered_defaults() {
     assert!(rating_values.is_empty(), "ratings have no registry default: {rating_values:?}");
 }
 
-/// §2.3: the change-over rule itself: s = 1 + the highest sequence digit; refused after 9.
+/// The change-over rule itself: s = 1 + the highest sequence digit; refused after 9.
 #[test]
 fn changeover_rule() {
     let set = |v: &[&str]| v.iter().map(|x| (*x).to_string()).collect::<std::collections::BTreeSet<String>>();
@@ -178,8 +178,8 @@ fn changeover_rule() {
     assert_eq!(symbols::rules::changeover_labels(&set(&["99", "15", "0", "1234", "I0.0", "\u{1F642}"]), "-K01"), Ok(used(&["11", "12", "14"])));
 }
 
-/// §10: the default rule for the 20 starters (none for the continuation) and every
-/// override of the new families.
+/// The default rule for the 20 starters (none for the continuation) and every override of the other
+/// families.
 #[test]
 fn anchors() {
     for st in STARTERS {
@@ -188,10 +188,10 @@ fn anchors() {
             assert!(v.is_empty(), "{}", st.key);
             continue;
         }
-        // Brief 044's pins (design 044 §3.2) show their half's tag only; brief 045's channel cells
-        // have design 045 §7.1's anchors (`plc_contracts`).
+        // Connector pins show their half's tag only; PLC channel cells have their own anchors
+        // (`plc_contracts`).
         if matches!(st.key.word(), "pinpair" | "pins" | "pinp")
-            || (crate::symbols::library_acceptance::BRIEF_045.contains(&st.key.word()) && st.key.word().starts_with("ch"))
+            || (crate::symbols::library::PLC_CARD_STARTERS.contains(&st.key.word()) && st.key.word().starts_with("ch"))
         {
             continue;
         }

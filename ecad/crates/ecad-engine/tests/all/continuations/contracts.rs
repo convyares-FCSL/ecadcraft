@@ -92,7 +92,7 @@ fn item_handle(h: &mut H, page: PageId, a: AidId) -> String {
     h.handle_of(page, item).hex()
 }
 
-/// Check 1: each arrow shows the other two places in book order, past its tip, rotated along a
+/// Each arrow shows the other two places in book order, past its tip, rotated along a
 /// vertical wire and ending at the tip side; the index has one group with implicit edges.
 #[test]
 fn three_arrows_show_each_other_in_book_order() {
@@ -118,7 +118,7 @@ fn three_arrows_show_each_other_in_book_order() {
     assert!(drawn(&mut f.h, f.pages[0]).contains(&format!("{pb} {pc}")));
 }
 
-/// Check 2: five arrows: three places then `+1`; hover lists all four others.
+/// Five arrows: three places then `+1`; hover lists all four others.
 #[test]
 fn a_fifth_arrow_shows_plus_one_and_hover_lists_all() {
     let mut f = fixture(0x49_02);
@@ -140,7 +140,7 @@ fn a_fifth_arrow_shows_plus_one_and_hover_lists_all() {
     index_matches(&mut f.h);
 }
 
-/// Check 3 and 4: the 010 reference style; an arrow on a page out of the book shows `?`, last.
+/// The `page-column` reference style; an arrow on a page out of the book shows `?`, last.
 #[test]
 fn the_reference_style_and_an_unlocated_end() {
     let mut f = fixture(0x49_03);
@@ -154,11 +154,10 @@ fn the_reference_style_and_an_unlocated_end() {
     assert!(ends.iter().all(|e| e.key.is_some()));
 }
 
-/// Check 5 (finding F1): moving the arrow on 102 names 101 and 103 in the change log (their texts
-/// changed); renumbering 103 while 101 is on screen redraws 101 at once. Both failed before brief
-/// 049: a moved arrow touched only its own page, and the watch derived nothing for it.
+/// Moving the arrow on 102 names 101 and 103 in the change log (their texts changed); renumbering
+/// 103 while 101 is on screen redraws 101 at once.
 #[test]
-fn f1_a_moved_arrow_and_a_renumbered_page_redraw_the_other_ends() {
+fn a_moved_arrow_and_a_renumbered_page_redraw_the_other_ends() {
     let mut f = fixture(0x49_05);
     let [(a_c, a), (b_c, b), (_, c)] = f.arrows;
     f.h.activate(f.pages[1]);
@@ -187,8 +186,8 @@ fn f1_a_moved_arrow_and_a_renumbered_page_redraw_the_other_ends() {
     index_matches(&mut f.h);
 }
 
-/// Check 6 (design 049 §8.2): renaming, creating and deleting an arrow redraw only the pages of
-/// the old and new name groups; none makes the change "any page".
+/// Renaming, creating and deleting an arrow redraw only the pages of the old and new name groups;
+/// none makes the change "any page".
 #[test]
 fn renaming_creating_and_deleting_an_arrow_are_scoped() {
     let mut f = fixture(0x49_06);
@@ -229,7 +228,7 @@ fn renaming_creating_and_deleting_an_arrow_are_scoped() {
     assert_eq!(text_of(&mut f.h, f.pages[1], f.arrows[1].1), None, "a lonely arrow shows nothing");
 }
 
-/// Check 7: one caption over three adjacent arrows is one bracket; moved 40 mm away, two
+/// One caption over three adjacent arrows is one bracket; moved 40 mm away, two
 /// brackets; removed, none. One transaction and one `u` each.
 #[test]
 fn captions_group_adjacent_arrows_under_one_bracket() {
@@ -277,7 +276,7 @@ fn captions_group_adjacent_arrows_under_one_bracket() {
     index_matches(&mut f.h);
 }
 
-/// Check 8: the caption rule; a long caption wraps to at most three lines; a caption on a device
+/// The caption rule; a long caption wraps to at most three lines; a caption on a device
 /// is refused naming it; `place` and `setprop` take the same rules.
 #[test]
 fn caption_rules_and_wrapping() {
@@ -289,12 +288,12 @@ fn caption_rules_and_wrapping() {
     let e = f.h.run("setprop", json!({"aids": [c.hex()], "key": CAPTION_KEY, "value": "A\nB"})).unwrap_err();
     assert_eq!(e, CAPTION_RULE);
     let coil = f.h.run("place", json!({"symbol": "coil", "at": [250, 150]})).unwrap();
-    let k: DeviceId = id(&coil, "component");
+    let k: DeviceId = id(&coil, "device");
     let e = f.h.run("contcaption", json!({"continuations": [k.hex()], "caption": "X"})).unwrap_err();
     assert_eq!(e, ecad_electrical::continuations::NO_SUCH_ARROW, "a device is not an arrow");
-    let e = f.h.run("setprop", json!({"component": k.hex(), "key": CAPTION_KEY, "value": "X"})).unwrap_err();
+    let e = f.h.run("setprop", json!({"device": k.hex(), "key": CAPTION_KEY, "value": "X"})).unwrap_err();
     assert!(e.contains("that is a device"), "{e}");
-    // The junction went with routes (design 072 D): a T is a line landing on a line.
+    // There is no junction symbol: a T is a line landing on a line.
     let e = f.h.run("place", json!({"symbol": "junction", "at": [10, 10], "caption": "X"})).unwrap_err();
     assert_eq!(e, "No symbol \"junction\". Type List to see them.");
     // `place` with a caption, then `setprop` changes it.
@@ -320,7 +319,7 @@ fn caption_rules_and_wrapping() {
     assert!(f.h.run("contcaption", json!({"continuations": [], "caption": "X"})).is_err());
 }
 
-/// Check 9 and 10: `refgoto` cycles the other ends in order; `references` lists `continuation` rows.
+/// `refgoto` cycles the other ends in order; `references` lists `continuation` rows.
 #[test]
 fn go_to_cycles_and_references_lists() {
     let mut f = fixture(0x49_09);
@@ -344,7 +343,7 @@ fn go_to_cycles_and_references_lists() {
     assert_eq!(e, "This continuation has no other end.");
 }
 
-/// Check 11: the drawn reference text cannot be edited; Properties shows Caption and Other ends.
+/// The drawn reference text cannot be edited; Properties shows Caption and Other ends.
 #[test]
 fn the_text_is_derived_and_properties_list_the_other_ends() {
     let mut f = fixture(0x49_11);
@@ -369,14 +368,14 @@ fn the_text_is_derived_and_properties_list_the_other_ends() {
     assert!(view.deps.contains(&ObjectRef::Page(f.pages[2])), "renumbering 103 refreshes Other ends");
 }
 
-/// Check 12: registry defaults change every arrow that inherits them.
+/// Registry defaults change every arrow that inherits them.
 #[test]
 fn registry_defaults_apply() {
     let mut f = fixture(0x49_12);
     f.h.run("setdefault", json!({"key": "continuation.places.max", "value": "1"})).unwrap();
     let t = text_of(&mut f.h, f.pages[0], f.arrows[0].1).unwrap();
     assert!(t.ends_with(" +1") && t.split(' ').count() == 2, "{t}");
-    // Brief 050a: the caption is a built-in text style, 2.5 mm regular.
+    // The caption is a built-in text style, 2.5 mm regular.
     let entry = ecad_drawing_style::REGISTRY.find("text.continuation_caption.style").unwrap();
     assert_eq!(entry.builtin(), ecad_model::registry::Value::Text("continuation_caption"));
     let s = f.h.run("styles", json!({"catalogue": "text"})).unwrap();
@@ -385,7 +384,7 @@ fn registry_defaults_apply() {
     assert!(<ecad_model::look::TextKind as ecad_model::Word>::parse("continuation_caption").is_some());
 }
 
-/// Check 13: a name with many arrows keeps implicit edges (no m² storage) and stays equal to a
+/// A name with many arrows keeps implicit edges (no m² storage) and stays equal to a
 /// rebuild; each arrow lists three then `+n`. (The 10 000-arrow file is the bench's.)
 #[test]
 fn a_large_name_group_has_implicit_edges() {
@@ -406,7 +405,7 @@ fn a_large_name_group_has_implicit_edges() {
     index_matches(&mut h);
 }
 
-/// Check 14: the kept index equals a rebuild after every op kind of design 049 §8.1.
+/// The kept index equals a rebuild after each kind of edit to the arrows.
 #[test]
 fn the_kept_index_equals_a_rebuild_through_the_update_map() {
     let mut f = fixture(0x49_14);
@@ -433,8 +432,8 @@ fn the_kept_index_equals_a_rebuild_through_the_update_map() {
     }
 }
 
-/// Review of #85, 2: `references {component}` and `references {page}` on a name of 2,000 arrows make only
-/// the rows they return (O(m)), never all m(m−1); paging still says what comes next.
+/// `references {component}` and `references {page}` on a name of 2,000 arrows make only the rows
+/// they return (O(m)), never all m(m−1); paging still says what comes next.
 #[test]
 #[ignore = "slow: commits 2,000 arrows, about 4 s in a debug build (the 400-arrow case runs every time)"]
 fn references_on_a_large_name_stays_linear() {
@@ -451,13 +450,13 @@ fn references_on_a_name_of(m: usize) {
     use ecad_model::{Color, IdAllocator, LayerId, Op, Placement, Style};
     let mut ledger = ecad_model::Ledger::new(0x49_15);
     let pages: Vec<PageId> = (0..100u128).map(|i| PageId(0x100 + i)).collect();
-    let mut setup = vec![Op::AddLayer { id: LayerId(1), layer: ecad_model::Layer { name: "0".into() } }];
+    let mut setup = vec![Op::AddLayer { id: LayerId(1), layer: ecad_model::Layer { name: "0".parse().unwrap() } }];
     for (i, p) in pages.iter().enumerate() {
         setup.push(Op::AddPage { id: *p, page: ecad_model::Page::titled(format!("{}", 100 + i)).unwrap(), index: i });
     }
     ledger.commit(ecad_model::Author::User, "pages", setup).unwrap();
     let mut ids = IdAllocator::seeded(0x49_15);
-    let style = Style { layer: LayerId(1), color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+    let style = Style { layer: LayerId(1), color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
     let starter = ecad_electrical::wires::continuation_starter();
     let aid = ecad_electrical::wires::continuation_aid("BIG", None).unwrap();
     let pl = Placement { origin: Pt::new(20.125, 60.0), rotation: ecad_model::geometry::units::Radians(0.0), mirror: false, scale: 1.0 };
@@ -486,22 +485,21 @@ fn references_on_a_name_of(m: usize) {
     assert_eq!(doc.continuations_named("BIG").len(), m);
     let idx = RefIndex::build(&doc);
     let t = std::time::Instant::now();
-    let v = ecad_electrical::references::devices::read::device_references_json(&doc, &idx, None, first, None, None, 2000, 0).unwrap();
-    assert_eq!(v["references"].as_array().unwrap().len(), m - 1);
-    assert!(v.get("next").is_none(), "{}", v["next"]);
-    let v = ecad_electrical::references::devices::read::device_references_json(&doc, &idx, None, None, None, Some(pages[3]), 30, 10).unwrap();
-    let rows = v["references"].as_array().unwrap();
-    assert_eq!(rows.len(), 30);
-    assert!(rows.iter().all(|r| r["kind"] == "continuation"));
-    assert_eq!(v["next"], json!(40));
-    let v = ecad_electrical::references::devices::read::device_references_json(&doc, &idx, None, None, None, None, 10, m * (m - 1) - 2).unwrap();
-    assert_eq!((v["references"].as_array().unwrap().len(), v.get("next").is_none()), (2, true), "{v}");
+    use ecad_electrical::references::devices::read::{RefKind, device_references};
+    let v = device_references(&doc, &idx, None, first, None, None, 2000, 0).unwrap();
+    assert_eq!(v.references.len(), m - 1);
+    assert_eq!(v.next, None);
+    let v = device_references(&doc, &idx, None, None, None, Some(pages[3]), 30, 10).unwrap();
+    assert_eq!(v.references.len(), 30);
+    assert!(v.references.iter().all(|r| r.kind == RefKind::Continuation));
+    assert_eq!(v.next, Some(40));
+    let v = device_references(&doc, &idx, None, None, None, None, 10, m * (m - 1) - 2).unwrap();
+    assert_eq!((v.references.len(), v.next), (2, None), "{v:?}");
     // All m(m−1) rows would take minutes in a debug build for 2,000; the window takes little.
     assert!(t.elapsed().as_secs_f64() < 2.0, "{:?}", t.elapsed());
 }
 
-/// Review of #85, 3 (`ui-design-spec.md`, canvas colours): an arrow's other-end text is drawn in
-/// Ink 2 of the sheet, not in a cable colour; its caption and bracket in ink (ByLayer).
+/// An arrow's other-end text is drawn in Ink 2 of the sheet, not in a cable colour; its caption and bracket in ink (ByLayer).
 #[test]
 fn the_reference_text_is_ink_2_and_the_caption_ink() {
     use cadcraft_engine::doc::color::Color;
@@ -522,7 +520,7 @@ fn the_reference_text_is_ink_2_and_the_caption_ink() {
     assert_eq!(colour_of(&mut f.h, 4), Color::ByLayer, "the caption");
 }
 
-/// Review of #85, fix round: a page with arrows, captions and their Ink 2 texts reads back as the
+/// A page with arrows, captions and their Ink 2 texts reads back as the
 /// document in the recovery check (`verify_page`), so a rebuilt page stays available.
 #[test]
 fn a_page_with_arrows_verifies() {

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use cadcraft_engine::Session;
 use ecad_app::developer::debugger::{Action, CheckKind, View, saved_summary};
 use ecad_app::shell::app::App;
-use ecad_engine::BUSY;
+use ecad_engine::ProjectError;
 use ecad_engine::dev::debug::{ObjectId, RecordState};
 use serde_json::Value;
 
@@ -32,7 +32,6 @@ impl Drop for TempDir {
 
 fn new_app() -> App {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::new(None).unwrap();
     crate::pages::project_panel::open_panels(&mut t);
     t
@@ -107,7 +106,7 @@ fn a_busy_project_keeps_the_previous_snapshot_marked_stale() {
     let other = p.clone();
     let mut dbg = std::mem::take(&mut t.debugger);
     p.configure(&mut t.cad.session, |_held| dbg.refresh(&other, &mut Session::empty(), true)).unwrap();
-    assert_eq!(dbg.stale(), Some(BUSY));
+    assert_eq!(dbg.stale(), Some(ProjectError::Busy.to_string().as_str()));
     assert_eq!(dbg.snapshot().unwrap().head, seq, "the previous snapshot is still shown");
     let ctx = eframe::egui::Context::default();
     t.debugger = dbg;
@@ -157,11 +156,11 @@ is not counted as a change until the project has a file."
     assert!(names.contains(&"CreateDevice") && names.contains(&"LinkRepresentation"), "{names:?}");
     assert_eq!(t.debugger.snapshot().unwrap().record_state(2), RecordState::Pending);
     t.debugger.read_row();
-    assert!(t.debugger.record().unwrap().as_ref().unwrap_err().contains("no file yet"));
+    assert!(t.debugger.record().unwrap().as_ref().unwrap_err().to_string().contains("no file yet"));
 
-    // 2. Wire from the coil's A1 to its A2 (a wire runs between two connection points, design
-    //    072): the wire's trail shows the route drawn and the wire made, before (none) and after
-    //    (its two connection points).
+    // 2. Wire from the coil's A1 to its A2 (a wire runs between two connection points): the wire's
+    //    trail shows the route drawn and the wire made, before (none) and after (its two connection
+    //    points).
     ok(&mut t, r#"wire {"points":[[90,0],[110,0]]}"#);
     let route = |d: &ecad_model::Document| {
         let (c, _) = d.wires().iter().next().unwrap();
@@ -182,7 +181,7 @@ is not counted as a change until the project has a file."
     frame(&mut t, &ctx);
 
     // 3. Save As: everything is saved; the wire's row in the version 2 file decodes to exactly
-    //    that transaction (brief 021).
+    //    that transaction.
     let path = d.path("debug-demo.ecad");
     t.save_as(&path).unwrap();
     frame(&mut t, &ctx);
@@ -249,7 +248,7 @@ is not counted as a change until the project has a file."
     let _ = t.cad.run("qsave", Value::Null);
 }
 
-/// The Storage and Branches views (brief 021): the file's facts live, its table sizes on request.
+/// The Storage and Branches views: the file's facts live, its table sizes on request.
 #[test]
 fn the_storage_and_branches_views_show_the_version_2_file() {
     let d = TempDir::new("storage");

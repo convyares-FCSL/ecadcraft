@@ -60,7 +60,7 @@ pub fn points(doc: &Document, c: DeviceId) -> BTreeMap<u32, Vec<(ChannelRole, Co
     let mut out: BTreeMap<u32, Vec<(ChannelRole, ConnectionPointId, String)>> = BTreeMap::new();
     for (t, term) in doc.connection_points_of(c) {
         if let Some((i, role)) = point_of(doc, t) {
-            out.entry(i).or_default().push((role, t, term.label.clone().unwrap_or_default()));
+            out.entry(i).or_default().push((role, t, term.label.as_ref().map(ToString::to_string).unwrap_or_default()));
         }
     }
     for v in out.values_mut() {
@@ -243,7 +243,7 @@ pub fn plan_cell(
             id: t,
             connection_point: ConnectionPoint {
                 owner: card.into(),
-                label: Some(pin.clone()),
+                label: Some(crate::devices::point_label(pin)?),
                 key: Some(key(j.index, *role).ok_or(CmdError::refused("That channel has no such point."))?),
                 accepts: Default::default(),
                 protective_earth: false,
@@ -536,7 +536,7 @@ pub(crate) fn channel_words(doc: &Document, c: DeviceId, i: u32) -> String {
     format!("{} channel {}", crate::devices::tags::tag_words(doc, c), i + first_number(doc, c))
 }
 
-/// The fence's refusal when two crossed wires are closer than a cell is wide (design
+/// The fence's refusal when two crossed wires are closer than a cell is wide, for example
 /// `Wires 24V-12 and 24V-13 are 10 mm apart; a DI cell is 20 mm wide. Space the wires
 /// 20 mm apart, or place compact di symbols.` Wires exactly one width apart give abutting cells.
 pub(crate) fn spacing_refusal(doc: &Document, s: &Starter, t: CardType, members: &[crate::cables::slash::Crossing]) -> Option<String> {

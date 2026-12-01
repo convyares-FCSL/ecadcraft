@@ -16,7 +16,7 @@ fn save_from_either_page_saves_the_whole_project() {
     h.run("wire", json!({"points": [[0, 0], [30, 0]]})).unwrap();
     // Save from page 2 after edits on both pages.
     h.activate(p1);
-    h.run("setprop", json!({"component": c1.hex(), "key": "tag", "value": "-K1"})).unwrap();
+    h.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-K1"})).unwrap();
     h.activate(p2);
     h.run("qsave", Value::Null).unwrap();
     let (head, persisted, len) = h.p(|p| (p.ledger.head(), p.ledger.persisted(), p.ledger.log().len()));
@@ -67,8 +67,8 @@ fn save_as_updates_the_page_window_path() {
     h.check();
 }
 
-/// Brief 016: exactly one page window; switching projects the page into it, keeps each page's
-/// view for the session and never opens a second document.
+/// Exactly one page window; switching projects the page into it, keeps each page's view for the
+/// session and never opens a second document.
 #[test]
 fn switching_pages_uses_one_window_and_remembers_each_pages_view() {
     let (mut h, ..) = small_project(45);
@@ -88,7 +88,7 @@ fn switching_pages_uses_one_window_and_remembers_each_pages_view() {
     h.activate(p1);
     let back = h.s.state().unwrap().view();
     assert_eq!((back.center.x, back.center.y, back.height), (123.0, 45.0, 77.0), "page 1's view came back");
-    // Renaming follows in the window's title; moving keeps the stored number (brief 019).
+    // Renaming follows in the window's title; moving keeps the stored number.
     h.run("renamepage", json!({"page": p1.hex(), "title": "Supply"})).unwrap();
     h.run("movepage", json!({"page": p1.hex(), "index": 2})).unwrap();
     assert!(h.s.docs[0].title.ends_with(" - page 1: Supply"), "{}", h.s.docs[0].title);
@@ -118,8 +118,8 @@ fn unsupported_undo_options_are_reported_on_ecad_pages() {
 fn a_project_handle_only_works_with_its_own_session() {
     let (mut h, ..) = small_project(44);
     let mut other = cadcraft_engine::Session::empty();
-    assert_eq!(h.project.read(&mut other, |_, _| ()).err().as_deref(), Some(ecad_engine::NOT_ATTACHED));
-    assert_eq!(h.project.snapshot(&mut other, None).err().as_deref(), Some(ecad_engine::NOT_ATTACHED));
+    assert_eq!(h.project.read(&mut other, |_, _| ()).err(), Some(ecad_engine::ProjectError::NotAttached));
+    assert_eq!(h.project.snapshot(&mut other, None).err(), Some(ecad_engine::ProjectError::NotAttached));
     assert!(h.project.read(&mut h.s, |p, _| p.ledger.head()).is_ok());
 }
 
@@ -149,8 +149,8 @@ fn without_persistence_save_reports_unavailable_and_changes_nothing() {
     assert!(s.doc_unsaved(0));
 }
 
-/// Brief 016, AC8 (design check G): undo or redo of an edit made on another page brings that page
-/// to the front and shows the change; undo of a new page while it is active shows the page before.
+/// Undo or redo of an edit made on another page brings that page to the front and shows the change;
+/// undo of a new page while it is active shows the page before.
 #[test]
 fn undo_and_redo_bring_the_page_they_change_to_the_front() {
     let (mut h, ..) = small_project(46);
@@ -161,7 +161,7 @@ fn undo_and_redo_bring_the_page_they_change_to_the_front() {
     let spare = h.doc().page_order()[2];
     h.activate(field);
     let w = h.wire_pp(&[(0.0, 0.0), (30.0, 0.0)]).unwrap();
-    let wire: ecad_model::WireId = common::id(&w, "conductor");
+    let wire: ecad_model::WireId = common::id(&w, "wire");
     let count = |h: &mut common::H| h.pv(|p, pg| pg.entities_of(p, field).len());
     let with_wire = count(&mut h);
     h.activate(spare);

@@ -1,14 +1,14 @@
 //! The click-based forms of the ECAD commands.
 //!
 //! - Every interactive form records **exactly** the transaction its JSON form records for the same
-//!   resolved values (AC1): the same scene is built twice from the same seed, once by prompts and
+//!   resolved values: the same scene is built twice from the same seed, once by prompts and
 //!   once by JSON, and the two histories must be equal apart from wall-clock times.
 //! - JSON forms and programmatic calls never prompt.
 //! - Esc at any prompt leaves the document, head and selection as before that input; one undo
-//!   removes the last committed object (AC2).
+//!   removes the last committed object.
 //! - Capture works within the aperture and not outside it, and the preview shows the difference
-//!   before the click (AC4).
-//! - Hostile input is refused at the prompt with a message; nothing panics or commits (AC7).
+//!   before the click.
+//! - Hostile input is refused at the prompt with a message; nothing panics or commits.
 
 use crate::common;
 
@@ -148,7 +148,7 @@ fn scene(h: &mut H, by_prompts: bool) {
     // Place Symbol: rotated once, then a mirrored one.
     if by_prompts {
         start(h, "place");
-        // Brief 018: the symbol first (Enter takes the default), then where.
+        // The symbol first (Enter takes the default), then where.
         assert_eq!(prompt(h), "Enter symbol or [List/Rotate/Mirror] <coil>:");
         typed(h, "");
         assert_eq!(prompt(h), "Specify insertion point (new device -K01, rotation 0) or [Rotate/Mirror/Device/Tag]:");
@@ -277,7 +277,7 @@ fn every_tool_names_its_first_prompt_and_refuses_off_an_ecad_page() {
     let mut h = new_h();
     let firsts = [
         ("convertcomponent", "Select objects to convert to a component:"),
-        // No component on the page yet: the prompt promises no number (fix round 2, N3).
+        // No component on the page yet: the prompt promises no number.
         ("addconnectionpoint", "Specify point for a connection point on a component or [Name]:"),
         ("place", "Enter symbol or [List/Rotate/Mirror] <coil>:"),
         ("wire", "Specify first point of wire or [Potential/Category/Join] <auto>:"),
@@ -459,8 +459,8 @@ fn errors_are_shown_and_the_prompt_repeats() {
     quick(&mut h);
     h.run("line", json!({"points": [[0, 60], [30, 60]]})).unwrap();
     h.run("wire", json!({"points": [[0, 80], [30, 80]]})).unwrap();
-    // Zoomed in on the objects (the first view fits the whole A3 sheet, brief 019, where the
-    // pick box would reach the coil's tag text).
+    // Zoomed in on the objects (the first view fits the whole A3 sheet, where the pick box would
+    // reach the coil's tag text).
     h.cmdline("zoom w -20,-20 220,120");
     let head = h.head();
     let cases: &[(&str, Vec2, &str)] = &[
@@ -537,8 +537,7 @@ fn hostile_input_is_refused_without_a_commit() {
     assert_eq!(h.s.log.last().unwrap(), ecad_electrical::devices::BAD_CONNECTION_POINT_NAME);
     h.s.cancel();
     assert_eq!(h.head(), head);
-    // 4 097 wire points (a route's bound, design 072 §4.3): the last is refused; Esc commits
-    // nothing.
+    // 4 097 wire points: the last is refused; Esc commits nothing.
     start(&mut h, "wire");
     for i in 0..4_097u32 {
         h.s.input(Input::Point(Vec2::new(f64::from(i), 500.0 + f64::from(i % 2)))).unwrap();
@@ -604,7 +603,7 @@ fn default_connection_point_names_are_the_smallest_unused_number() {
     let mut h = new_h();
     let lines = rectangle(&mut h);
     let hs: Vec<String> = lines.iter().map(|x| x.hex()).collect();
-    let c: DeviceId = id(&h.run("convertcomponent", json!({ "handles": hs })).unwrap(), "component");
+    let c: DeviceId = id(&h.run("convertcomponent", json!({ "handles": hs })).unwrap(), "device");
     let right = line_at(&mut h, 40.0, 0.0, 40.0, 20.0);
     for (at, label) in [([40, 2], "2"), ([40, 4], "A")] {
         h.run("addconnectionpoint", json!({"handle": right.hex(), "at": at, "label": label})).unwrap();
@@ -630,14 +629,14 @@ fn a_click_lands_on_the_outline_nearest_the_cursor() {
     assert!(q.near(Pt::new(0.0, 5.0), 1e-9) || q.near(Pt::new(5.0, 0.0), 1e-9), "an end of the arc: {q:?}");
     let hostile = Primitive::Line { a: Pt::new(f64::MAX, 0.0), b: Pt::new(-f64::MAX, 0.0) };
     let _ = ecad_model::geometry::geom::nearest_on(&hostile, Pt::new(0.0, 1.0));
-    assert_eq!(ecad_electrical::devices::valid_connection_point_name("  K1 "), Some("K1".into()));
+    assert_eq!(ecad_electrical::devices::valid_connection_point_name("  K1 "), Some("K1".parse().unwrap()));
     assert_eq!(ecad_electrical::devices::valid_connection_point_name(""), None);
     assert_eq!(ecad_electrical::devices::valid_connection_point_name(&"x".repeat(65)), None);
 }
 
-/// Review fix 2: a panic in a form's prompt or preview (injected) gives a plain prompt and no
-/// preview; the run goes on, and nothing it committed vanishes from the page (the engine's guard
-/// would otherwise end the form at the next input by putting back the drawing from before it).
+/// A panic in a form's prompt or preview (injected) gives a plain prompt and no preview; the run
+/// goes on, and nothing it committed vanishes from the page (the engine's guard would otherwise end
+/// the form at the next input by putting back the drawing from before it).
 #[cfg(feature = "fault-injection")]
 #[test]
 fn a_panic_in_a_prompt_or_preview_keeps_what_the_run_committed() {

@@ -6,10 +6,15 @@
 //! The editor writes nothing itself: [`TableEditor::show`] returns [`Outcome::Save`] and the caller
 //! turns the rows into one command (one transaction, one `u`). Esc and Cancel write nothing.
 
+use crate::AppError;
+use cadcraft_ui_egui::i18n;
 use ecad_widgets::tokens::{space, ui_type};
-use eframe::egui::{self, Key, vec2};
+use eframe::egui::{self, Key};
 
 use crate::shell::bar;
+
+/// The box with a row's number.
+const NUMBER_BOX: f32 = 22.0;
 
 /// Accessible names.
 pub const EDITOR: &str = "ecad.table.editor";
@@ -87,12 +92,12 @@ impl TableEditor {
     }
 
     /// Draw it and answer the person's clicks and keys.
-    pub fn show(&mut self, ctx: &egui::Context, check: impl Fn(&[Row]) -> Result<(), String>) -> Outcome {
+    pub fn show(&mut self, ctx: &egui::Context, check: impl Fn(&[Row]) -> Result<(), AppError>) -> Outcome {
         let s = ecad_widgets::SHELL;
         let checked = check(&self.rows);
         let edit = self.caps.edit && self.writable;
         let (caps, writable) = (self.caps, self.writable);
-        let why = checked.as_ref().err().cloned().or_else(|| self.error.clone());
+        let why = checked.as_ref().err().map(ToString::to_string).or_else(|| self.error.clone());
         let title = self.title.clone();
         let shown = ecad_widgets::dialog::Dialog::new(egui::Id::unique(EDITOR), &title, EDITOR).width(560.0).show(
             ctx,
@@ -105,7 +110,7 @@ impl TableEditor {
                     for (i, r) in self.rows.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
                             ui.set_min_height(28.0);
-                            let (num, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
+                            let (num, _) = ui.allocate_exact_size(egui::Vec2::splat(NUMBER_BOX), egui::Sense::hover());
                             ui.painter().text(
                                 num.center(),
                                 egui::Align2::CENTER_CENTER,
@@ -121,14 +126,14 @@ impl TableEditor {
                             // so the rows never widen the window.
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 let quiet = |t| ecad_widgets::prim::Button::new(t).kind(ecad_widgets::prim::Kind::Quiet).small();
-                                if self.caps.add_remove && self.writable && ui.add(quiet("\u{d7}")).on_hover_text("Remove").clicked() {
+                                if self.caps.add_remove && self.writable && ui.add(quiet("\u{d7}")).on_hover_text(i18n::t("Remove")).clicked() {
                                     remove = Some(i);
                                 }
                                 if self.caps.reorder && self.writable {
-                                    if ui.add_enabled(i + 1 < n, quiet("\u{2193}")).on_hover_text("Down").clicked() {
+                                    if ui.add_enabled(i + 1 < n, quiet("\u{2193}")).on_hover_text(i18n::t("Down")).clicked() {
                                         swap = Some((i, i + 1));
                                     }
-                                    if ui.add_enabled(i > 0, quiet("\u{2191}")).on_hover_text("Up").clicked() {
+                                    if ui.add_enabled(i > 0, quiet("\u{2191}")).on_hover_text(i18n::t("Up")).clicked() {
                                         swap = Some((i, i - 1));
                                     }
                                 }
@@ -145,7 +150,7 @@ impl TableEditor {
                         }
                     }
                     if self.rows.is_empty() {
-                        ui.label(egui::RichText::new("Nothing yet.").color(ecad_widgets::color(s.text_3)));
+                        ui.label(egui::RichText::new(i18n::t("Nothing yet.")).color(ecad_widgets::color(s.text_3)));
                     }
                 });
                 if let Some((a, b)) = swap {
@@ -159,7 +164,7 @@ impl TableEditor {
                 ui.add_space(space::S);
                 ui.horizontal(|ui| {
                     if self.caps.add_remove && self.writable {
-                        let b = ui.add_enabled(self.rows.len() < self.max_rows, ecad_widgets::prim::Button::new("+ Row").small());
+                        let b = ui.add_enabled(self.rows.len() < self.max_rows, ecad_widgets::prim::Button::new(i18n::t("+ Row")).small());
                         b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ADD));
                         if b.clicked() {
                             self.rows.push(Row { shown: true, ..Row::default() });
@@ -183,13 +188,13 @@ impl TableEditor {
                 let read_only = caps == Caps::READ;
                 if !read_only {
                     let can = writable && checked.is_ok();
-                    let b = ui.add_enabled(can, ecad_widgets::prim::Button::new("Save").kind(ecad_widgets::prim::Kind::Primary).small());
+                    let b = ui.add_enabled(can, ecad_widgets::prim::Button::new(i18n::t("Save")).kind(ecad_widgets::prim::Kind::Primary).small());
                     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, SAVE));
                     if b.clicked() || (can && ui.input(|i| i.modifiers.command && i.key_pressed(Key::Enter))) {
                         out = Some(Outcome::Save);
                     }
                 }
-                let c = ui.add(ecad_widgets::prim::Button::new(if read_only { "Close" } else { "Cancel" }).small());
+                let c = ui.add(ecad_widgets::prim::Button::new(if read_only { i18n::t("Close") } else { i18n::t("Cancel") }).small());
                 c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CANCEL));
                 if c.clicked() {
                     out = Some(Outcome::Cancel);

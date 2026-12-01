@@ -16,10 +16,11 @@ ecad-model = { workspace = true }
 ecad-file = { workspace = true }
 # The debugger shows times as the store writes them (`ecad_store::disk::utc`).
 ecad-store = { workspace = true }
-# Brief 074: the release check plan, by its own path.
+thiserror = { workspace = true }
+# The release check plan, by its own path.
 ecad-electrical = { workspace = true }
 ecad-drawing-style = { workspace = true }
-# Brief 037: the style, fonts and primitives of ECAD's interface.
+# The style, fonts and primitives of ECAD's interface.
 ecad-widgets = { path = "../../crates/ecad-widgets" }
 # The sheet colours the canvas paints.
 cadcraft-ui-egui = { path = "../../../crates/ui-egui" }
@@ -27,13 +28,15 @@ cadcraft-ui-egui = { path = "../../../crates/ui-egui" }
 # remembers the window's size and position.
 eframe = { version = "0.37", default-features = false, features = ["clipboard", "default_fonts", "wgpu", "accesskit", "wayland", "x11", "persistence"] }
 serde_json = { workspace = true }
-# Brief 038: the shell state and page views in eframe storage.
+# The shell state and page views in eframe storage.
 serde = { workspace = true }
-# Brief 035: upstream's control token; the included upstream control server names `egui` and
+# Upstream's control token; the included upstream control server names `egui` and
 # `log` directly (eframe's versions). The shared write gate and tools are `ecad_engine::agent`.
 cadcraft-mcp = { path = "../../../crates/mcp" }
 egui = { version = "0.37", default-features = false }
 log = "0.4"
+# The default host's UTC times (house rule: time goes through chrono); no clock of its own.
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 # Every test run checks invariants in full as well (verify mode).

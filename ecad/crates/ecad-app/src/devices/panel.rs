@@ -11,6 +11,7 @@
 //!
 //! Excluded: cables, terminals, creating or deleting devices.
 
+use cadcraft_ui_egui::i18n;
 use std::collections::BTreeSet;
 
 use ecad_electrical::devices::PROPERTIES;
@@ -20,6 +21,11 @@ use eframe::egui::{self, Rect, RichText, Stroke, pos2, vec2};
 
 use crate::devices::list::{self as dl, DevicesSource, NOT_PLACED};
 use crate::pages::project_panel::Action;
+
+/// A group's fold chevron.
+const CHEVRON: f32 = 10.0;
+/// The footer's text, two lines.
+const FOOTER_TEXT_H: f32 = 30.0;
 
 /// Accessible label of the filter field.
 pub const FILTER: &str = "Filter Devices";
@@ -31,7 +37,10 @@ pub(crate) const RENUMBER: &str = "Renumber…";
 
 /// The accessible label of a device row: `Device -K01: Contactor / relay coil`.
 pub(crate) fn device_label(e: &DeviceEntry) -> String {
-    format!("Device {}: {}", e.shown().as_deref().unwrap_or("(no tag)"), e.description)
+    i18n::format(
+        "Device {e}: {description}",
+        &[("e", (e.shown().as_deref().unwrap_or(i18n::t("(no tag)"))).to_string()), ("description", e.description.to_string())],
+    )
 }
 
 /// A property being edited: (device, property key, text).
@@ -67,10 +76,10 @@ impl Grouping {
 
     pub fn label(self) -> &'static str {
         match self {
-            Grouping::None => "None",
-            Grouping::Location => "Location",
-            Grouping::Function => "Function",
-            Grouping::Type => "Type",
+            Grouping::None => i18n::t("None"),
+            Grouping::Location => i18n::t("Location"),
+            Grouping::Function => i18n::t("Function"),
+            Grouping::Type => i18n::t("Type"),
         }
     }
 
@@ -146,8 +155,8 @@ pub struct DevicesPanel {
 
 impl Default for DevicesPanel {
     fn default() -> Self {
-        let mut table = ecad_widgets::table::Table::new("ecad.devices", "Devices");
-        table.empty = "No devices yet.";
+        let mut table = ecad_widgets::table::Table::new("ecad.devices", i18n::t("Devices"));
+        table.empty = i18n::t("No devices yet.");
         Self {
             filter: String::new(),
             list: Default::default(),
@@ -250,22 +259,31 @@ impl DevicesPanel {
         let s = ecad_widgets::SHELL;
         let c = ecad_widgets::color;
         let r = ui.max_rect();
-        ecad_widgets::prim::Field::new(&mut self.filter, ecad_widgets::prim::FieldKind::Search, FILTER).placeholder(FIND).show(ui);
-        ui.add_space(6.0);
+        ecad_widgets::prim::Field::new(&mut self.filter, ecad_widgets::prim::FieldKind::Search, i18n::t(FILTER)).placeholder(i18n::t(FIND)).show(ui);
+        ui.add_space(ecad_widgets::tokens::space::S);
         let mut g = self.grouping.index();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             for (i, grouping) in Grouping::ALL.iter().enumerate() {
                 let on = g == i;
                 let w = crate::shell::bar::text_width(ui, grouping.label(), ecad_widgets::tokens::ui_type::BODY) + 16.0;
-                let (rect, _) = ui.allocate_exact_size(vec2(w, 24.0), egui::Sense::hover());
-                if crate::shell::bar::text_button(ui, rect, grouping.label(), &format!("Group by {}", grouping.label()), on, false).clicked() {
+                let (rect, _) = ui.allocate_exact_size(vec2(w, ecad_widgets::tokens::size::CONTROL_SMALL), egui::Sense::hover());
+                if crate::shell::bar::text_button(
+                    ui,
+                    rect,
+                    grouping.label(),
+                    &i18n::format("Group by {grouping}", &[("grouping", grouping.label().to_string())]),
+                    on,
+                    false,
+                )
+                .clicked()
+                {
                     g = i;
                 }
             }
         });
         self.grouping = Grouping::ALL.get(g).copied().unwrap_or_default();
-        ui.add_space(6.0);
+        ui.add_space(ecad_widgets::tokens::space::S);
         // The clash box of a refused tag edit, above the list.
         self.clash_box(ui, &mut out);
         if let Some(n) = &self.note {
@@ -297,7 +315,7 @@ impl DevicesPanel {
                     match line {
                         Line::Group { key, name, count, unplaced } => {
                             let folded = self.folded.contains(key);
-                            let chev = Rect::from_center_size(pos2(rect.left() + 8.0, y), vec2(10.0, 10.0));
+                            let chev = Rect::from_center_size(pos2(rect.left() + ecad_widgets::tokens::space::M, y), egui::Vec2::splat(CHEVRON));
                             let icon = if folded { ecad_widgets::tokens::Icon::ChevronRight } else { ecad_widgets::tokens::Icon::ChevronDown };
                             ecad_widgets::icons::paint(&p, chev, icon, c(s.text_3));
                             let ink = if *unplaced { c(s.accent_text) } else { c(s.text_2) };
@@ -307,7 +325,7 @@ impl DevicesPanel {
                             if resp.hovered() {
                                 p.rect_filled(rect, 0.0, c(s.hover).gamma_multiply(0.4));
                             }
-                            let label = format!("Group {name}: {count}");
+                            let label = i18n::format("Group {name}: {count}", &[("name", name.to_string()), ("count", count.to_string())]);
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
                             if resp.clicked() {
                                 toggle = Some(key.clone());
@@ -318,12 +336,16 @@ impl DevicesPanel {
                             let picked = self.selected == Some(e.id);
                             if picked {
                                 p.rect_filled(rect, 0.0, c(s.accent_soft));
-                                p.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, c(s.accent));
+                                p.rect_filled(
+                                    Rect::from_min_size(rect.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, rect.height())),
+                                    0.0,
+                                    c(s.accent),
+                                );
                             } else if resp.hovered() {
                                 p.rect_filled(rect, 0.0, c(s.hover));
                             }
                             let x = rect.left() + 20.0;
-                            let tag = e.shown().unwrap_or_else(|| "(no tag)".to_string());
+                            let tag = e.shown().unwrap_or_else(|| i18n::t("(no tag)").to_string());
                             let tag_ink = c(s.text);
                             p.text(pos2(x, y), egui::Align2::LEFT_CENTER, tag, bold.clone(), tag_ink);
                             let place = e.symbols.first().map(|sym| sym.place.clone()).unwrap_or_default();
@@ -339,7 +361,7 @@ impl DevicesPanel {
                             }
                         }
                         Line::More { key, n } => {
-                            let label = format!("{n} more");
+                            let label = i18n::format("{n} more", &[("n", n.to_string())]);
                             p.text(pos2(rect.left() + 72.0, y), egui::Align2::LEFT_CENTER, &label, body, c(s.text_3));
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
                             if resp.clicked() {
@@ -350,7 +372,7 @@ impl DevicesPanel {
                             p.text(
                                 pos2(rect.left() + 20.0, y),
                                 egui::Align2::LEFT_CENTER,
-                                PLACE_LATER,
+                                i18n::t(PLACE_LATER),
                                 crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL),
                                 c(s.text_3),
                             );
@@ -382,13 +404,13 @@ impl DevicesPanel {
         }
         // The footer.
         let foot = Rect::from_min_max(pos2(r.left() - 8.0, (r.bottom() - footer_h).max(r.top())), pos2(r.right() + 8.0, r.bottom()));
-        ui.painter().hline(foot.x_range(), foot.top() + 0.5, Stroke::new(1.0, c(s.line)));
-        let inner = foot.shrink2(vec2(8.0, 6.0));
+        ui.painter().hline(foot.x_range(), foot.top() + 0.5, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c(s.line)));
+        let inner = foot.shrink2(vec2(ecad_widgets::tokens::space::M, ecad_widgets::tokens::space::S));
         crate::shell::in_rect(ui, inner, "ecad.devices.footer", |ui| {
             ui.horizontal_centered(|ui| {
                 let _ = writable;
                 let w = (ui.available_width() - 84.0).max(40.0);
-                ui.add_sized(vec2(w, 30.0), egui::Label::new(RichText::new(FOOTER).small().color(c(s.text_3))).wrap());
+                ui.add_sized(vec2(w, FOOTER_TEXT_H), egui::Label::new(RichText::new(i18n::t(FOOTER)).small().color(c(s.text_3))).wrap());
                 if ui.add(ecad_widgets::prim::Button::new(PROJECT).small()).clicked() {
                     out.push(Action::ProjectDevices);
                 }
@@ -415,8 +437,8 @@ impl DevicesPanel {
             shown.into_iter().partition(|i| self.list.entries.get(*i).is_some_and(|e| e.symbols.is_empty()));
         let mut lines = Vec::new();
         if !unplaced.is_empty() {
-            let k = NOT_PLACED.to_string();
-            lines.push(Line::Group { key: k.clone(), name: NOT_PLACED.to_string(), count: unplaced.len(), unplaced: true });
+            let k = i18n::t(NOT_PLACED).to_string();
+            lines.push(Line::Group { key: k.clone(), name: i18n::t(NOT_PLACED).to_string(), count: unplaced.len(), unplaced: true });
             if !self.folded.contains(&k) {
                 lines.extend(unplaced.iter().map(|at| Line::Device { at: *at }));
                 lines.push(Line::Hint);
@@ -435,8 +457,8 @@ impl DevicesPanel {
                     .row(e.id)
                     .map(|r| r.location.split(" (").next().unwrap_or_default().trim().to_string())
                     .filter(|l| !l.is_empty() && l != "?")
-                    .unwrap_or_else(|| NO_LOCATION.to_string()),
-                Grouping::Function => prop(e, 5).unwrap_or_else(|| NO_FUNCTION.to_string()),
+                    .unwrap_or_else(|| i18n::t(NO_LOCATION).to_string()),
+                Grouping::Function => prop(e, 5).unwrap_or_else(|| i18n::t(NO_FUNCTION).to_string()),
                 Grouping::Type => e.group.clone(),
             };
             groups.entry(name).or_default().push(at);
@@ -469,29 +491,29 @@ impl DevicesPanel {
             let (same_kind, next) = self.clash.as_ref().map_or((false, None), |k| (k.same_kind, k.next.clone()));
             ui.horizontal_wrapped(|ui| {
                 if same_kind {
-                    let swap = egui::Button::new(RichText::new(SWAP).small().color(text)).fill(accent);
-                    if ui.add(swap).accessible_name("ecad.tagclash.swap").on_hover_text("Exchange the two tags (one undo step)").clicked() {
+                    let swap = egui::Button::new(RichText::new(i18n::t(SWAP)).small().color(text)).fill(accent);
+                    if ui.add(swap).accessible_name("ecad.tagclash.swap").on_hover_text(i18n::t("Exchange the two tags (one undo step)")).clicked() {
                         self.error = None;
                         out.push(Action::SetDeviceProperty { component: target, key: "tag", value: tag.clone(), conflict: Some("swap") });
                     }
                     if ui
-                        .small_button(MERGE)
+                        .small_button(i18n::t(MERGE))
                         .accessible_name("ecad.tagclash.merge")
-                        .on_hover_text("Make this device part of the device that has that tag (one undo step)")
+                        .on_hover_text(i18n::t("Make this device part of the device that has that tag (one undo step)"))
                         .clicked()
                     {
                         self.error = None;
                         out.push(Action::SetDeviceProperty { component: target, key: "tag", value: tag.clone(), conflict: Some("merge") });
                     }
                 }
-                let label = next.map_or_else(|| "Use the next free".to_string(), |n| format!("Use {n}"));
+                let label = next.map_or_else(|| i18n::t("Use the next free").to_string(), |n| i18n::format("Use {n}", &[("n", n.to_string())]));
                 if ui.small_button(label).accessible_name("ecad.tagclash.next").clicked() {
                     self.error = None;
                     out.push(Action::SetDeviceProperty { component: target, key: "tag", value: tag.clone(), conflict: Some("next") });
                 }
             });
         }
-        ui.add_space(4.0);
+        ui.add_space(ecad_widgets::tokens::space::XS);
     }
 
     /// The tab's contents: Renumber, the table, the selected device's properties. Returns the
@@ -583,7 +605,7 @@ impl DevicesPanel {
 
     /// The selected device's six properties, each a text entry (`ecad_widgets::control::TextEntry`); Enter or
     /// leaving a changed field runs `setprop`, Esc puts it back. `caption` heads it with a rule and
-    /// "DEVICE <tag>" (beside the table); the Project panel's section header names it instead.
+    /// "DEVICE `<tag>`" (beside the table); the Project panel's section header names it instead.
     fn editor(&mut self, ui: &mut egui::Ui, c: DeviceId, writable: bool, caption: bool, out: &mut Vec<Action>) {
         let Some(e) = self.list.entries.iter().find(|e| e.id == c).cloned() else {
             self.selected = None;
@@ -596,10 +618,15 @@ impl DevicesPanel {
             ecad_widgets::color(ecad_widgets::SHELL.accent),
         );
         if caption {
-            ui.add_space(4.0);
+            ui.add_space(ecad_widgets::tokens::space::XS);
             ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top(), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, line));
-            ui.add_space(4.0);
-            ui.label(RichText::new(format!("DEVICE {}", e.shown().as_deref().unwrap_or("(no tag)"))).small().strong().color(dim));
+            ui.add_space(ecad_widgets::tokens::space::XS);
+            ui.label(
+                RichText::new(i18n::format("DEVICE {e}", &[("e", (e.shown().as_deref().unwrap_or(i18n::t("(no tag)"))).to_string())]))
+                    .small()
+                    .strong()
+                    .color(dim),
+            );
         }
         ui.spacing_mut().item_spacing.y = 0.0;
         if let Some((msg, offer)) = self.error.clone() {
@@ -609,22 +636,27 @@ impl DevicesPanel {
                 let (same_kind, next) = self.clash.as_ref().map_or((false, None), |k| (k.same_kind, k.next.clone()));
                 ui.horizontal(|ui| {
                     if same_kind {
-                        let swap = egui::Button::new(RichText::new(SWAP).small().color(text)).fill(accent);
-                        if ui.add(swap).accessible_name("ecad.tagclash.swap").on_hover_text("Exchange the two tags (one undo step)").clicked() {
+                        let swap = egui::Button::new(RichText::new(i18n::t(SWAP)).small().color(text)).fill(accent);
+                        if ui
+                            .add(swap)
+                            .accessible_name("ecad.tagclash.swap")
+                            .on_hover_text(i18n::t("Exchange the two tags (one undo step)"))
+                            .clicked()
+                        {
                             self.error = None;
                             out.push(Action::SetDeviceProperty { component: target, key: "tag", value: tag.clone(), conflict: Some("swap") });
                         }
                         if ui
-                            .small_button(MERGE)
+                            .small_button(i18n::t(MERGE))
                             .accessible_name("ecad.tagclash.merge")
-                            .on_hover_text("Make this device part of the device that has that tag (one undo step)")
+                            .on_hover_text(i18n::t("Make this device part of the device that has that tag (one undo step)"))
                             .clicked()
                         {
                             self.error = None;
                             out.push(Action::SetDeviceProperty { component: target, key: "tag", value: tag.clone(), conflict: Some("merge") });
                         }
                     }
-                    let label = next.map_or_else(|| "Use the next free".to_string(), |n| format!("Use {n}"));
+                    let label = next.map_or_else(|| i18n::t("Use the next free").to_string(), |n| i18n::format("Use {n}", &[("n", n.to_string())]));
                     if ui.small_button(label).accessible_name("ecad.tagclash.next").clicked() {
                         self.error = None;
                         out.push(Action::SetDeviceProperty { component: target, key: "tag", value: tag.clone(), conflict: Some("next") });
@@ -636,8 +668,8 @@ impl DevicesPanel {
         let provisional = e.tag_state.is_provisional();
         let mut fixed = e.tag_state == ecad_model::naming::tag::TagState::Fixed;
         let can = writable && e.tag.is_some() && !provisional;
-        let r = ui.add_enabled(can, egui::Checkbox::new(&mut fixed, RichText::new("Fixed").small())).accessible_name("ecad.props.tagfixed");
-        let r = if provisional { r.on_disabled_hover_text("A provisional tag can't be fixed; give it a number first.") } else { r };
+        let r = ui.add_enabled(can, egui::Checkbox::new(&mut fixed, RichText::new(i18n::t("Fixed")).small())).accessible_name("ecad.props.tagfixed");
+        let r = if provisional { r.on_disabled_hover_text(i18n::t("A provisional tag can't be fixed; give it a number first.")) } else { r };
         if r.changed() {
             out.push(Action::SetDeviceProperty {
                 component: c,
@@ -660,11 +692,11 @@ impl DevicesPanel {
                 "tag" if provisional => (String::new(), "provisional"),
                 "tag" if e.tag_state == ecad_model::naming::tag::TagState::Fixed => (String::new(), "fixed"),
                 "location" if stored.is_empty() => {
-                    (derived_location.clone().unwrap_or_default(), if derived_location.is_some() { "from box" } else { "" })
+                    (derived_location.clone().unwrap_or_default(), if derived_location.is_some() { i18n::t("from box") } else { "" })
                 }
                 _ => (String::new(), ""),
             };
-            let label = format!("{name} field");
+            let label = i18n::format("{name} field", &[("name", name.to_string())]);
             let field = ui
                 .add_enabled_ui(writable, |ui| {
                     ecad_widgets::control::row(ui, name, |ui| {
@@ -698,19 +730,13 @@ impl DevicesPanel {
     }
 
     /// The app reports a refused property edit; a tag held by another device offers the merge.
-    pub fn refused(&mut self, c: DeviceId, key: &str, value: &str, message: String) {
-        let offer = (key == "tag" && message.contains(" is used by ")).then(|| (c, value.to_string()));
-        // The ways are read from the refusal before it is shortened.
-        self.clash = offer.as_ref().map(|_| Clash {
-            same_kind: message.contains(r#""swap""#),
-            next: message.split("(use ").nth(1).and_then(|r| r.split(')').next()).map(str::to_string),
-        });
+    pub fn refused(&mut self, c: DeviceId, key: &str, value: &str, refusal: crate::AppError) {
+        let taken = refusal.tag_taken().filter(|_| key == "tag");
+        let offer = taken.map(|_| (c, value.to_string()));
+        self.clash = taken.map(|t| Clash { same_kind: t.same_kind(), next: t.next.clone() });
         // The command's ways forward name its JSON parameter; here the buttons are the ways, so
         // only the first sentence is shown.
-        let message = match message.find(" Give conflict:").or_else(|| message.find(" It is a ")) {
-            Some(i) if offer.is_some() => message.get(..i).unwrap_or(&message).to_string(),
-            _ => message,
-        };
+        let message = taken.map_or_else(|| refusal.to_string(), ecad_electrical::TagTaken::first_sentence);
         // The refusal shows under the table's cell too, and the cell reverts.
         if let Some(col) = dl::column_of(key) {
             self.table.refuse(c, col, message.clone());

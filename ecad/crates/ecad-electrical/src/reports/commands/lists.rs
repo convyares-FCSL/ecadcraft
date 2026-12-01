@@ -1,16 +1,19 @@
 //! The report lists: `bom`, `wirelist` and `cablelist`
 //! read the kept report models and answer a page of rows, or write the CSV. Their parameters, the
-//! paging, each row's ids and each column's JSON key sit here; the commands are generic
+//! paging, each row's ids and the replies sit here; each column's key is its column type's
+//! ([`crate::reports::kept::WireColumn`], [`crate::reports::kept::CableColumn`], [`crate::reports::kept::BomColumn`]); the commands are generic
 //! ([`crate::commands::run`]). Excludes the Print Book, which is the engine's.
 
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
+use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Access, Cx, Generic, Io, Outcome, Pages};
 use crate::error::CmdError;
-use crate::reports::kept::{CableColumn, ReportModels};
-use crate::reports::{self, Group, Table};
+use crate::reports::kept::{BomColumn, ReportModels, WireColumn};
+use crate::reports::{self, Group, ReportColumn, Row, Table};
+use ecad_model::{CableId, DeviceId, LoosePartId, WireId, Word};
 
 /// `bom`'s `columns` for this call: whether the article column is shown, and the rating columns
 /// (`rating.<word>`) in order (`None`: as the project's report settings say).
@@ -60,129 +63,190 @@ impl Paging {
     }
 }
 
-/// The ids of each `bom` row (`group`, kits `nested`): its devices, an accessory's item and strip
-/// and what the row counts.
-pub(crate) fn bom_ids_json(o: &ReportModels, group: Group, nested: bool) -> Vec<Value> {
+/// What a `bom` row counts: a device's part line, or an item.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum BomEntry {
+    /// A device's main part (line 0) or one of its part lines.
+    Device {
+        /// The device.
+        device: DeviceId,
+        /// The part line (0: its main part).
+        line: u8,
+        /// Its kit's sub-parts, when it has any (or misses some).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sub: Option<Vec<String>>,
+    },
+    /// An item: a loose part, named by its own id.
+    Item {
+        /// The item.
+        item: LoosePartId,
+        /// Its kit's sub-parts, when it has any (or misses some).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sub: Option<Vec<String>>,
+    },
+}
+
+/// The ids of a `bom` row: its devices, an accessory's item and strip, and what the row counts.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct BomRowIds {
+    /// The devices it lists.
+    pub devices: Vec<DeviceId>,
+    /// An accessory row: the accessory it counts (`end_stop`, `jumper`…).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accessory: Option<String>,
+    /// An accessory row: its strip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<DeviceId>,
+    /// What it counts.
+    pub entries: Vec<BomEntry>,
+    /// Nested lines: the kit it lists under.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kit: Option<String>,
+}
+
+/// The ids of each `bom` row (`group`, kits `nested`).
+pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRowIds> {
     o.bom_with(group, nested)
         .iter()
         .map(|r| {
-            let mut v = json!({"devices": r.devices.iter().map(|c| c.hex()).collect::<Vec<_>>()});
             // An accessory row names its item and its strip.
-            if let (Some(a), Some(c)) = (r.accessory, r.devices.first()) {
-                v["accessory"] = json!(a);
-                v["strip"] = json!(c.hex());
-            }
-            // What the row counts.
-            let entries: Vec<Value> = r
+            let (accessory, strip) = match (r.accessory, r.devices.first()) {
+                (Some(a), Some(c)) => (Some(a.to_string()), Some(*c)),
+                _ => (None, None),
+            };
+            let entries = r
                 .entries
                 .iter()
                 .filter_map(|(c, n)| o.entry(*c, *n))
                 .map(|e| {
-                    // An item is a loose part, named by its own id.
-                    let mut x = match e.owner {
-                        reports::Owner::Device(c) => json!({"component": c.hex(), "line": e.line}),
-                        reports::Owner::Loose(l) => json!({"item": l.hex()}),
-                    };
-                    if !e.subs.is_empty() || !e.missing.is_empty() {
-                        x["sub"] = json!(e.subs);
+                    let sub = (!e.subs.is_empty() || !e.missing.is_empty()).then(|| e.subs.clone());
+                    match e.owner {
+                        reports::Owner::Device(component) => BomEntry::Device { device: component, line: e.line, sub },
+                        reports::Owner::Loose(item) => BomEntry::Item { item, sub },
                     }
-                    x
                 })
                 .collect();
-            v["entries"] = json!(entries);
-            if nested && let Some(k) = &r.kit {
-                v["kit"] = json!(k);
-            }
-            v
+            BomRowIds { devices: r.devices.clone(), accessory, strip, entries, kit: if nested { r.kit.clone() } else { None } }
         })
         .collect()
 }
 
-/// The JSON keys of `bom`'s columns: with a `line` column when kits are `nested`, the article
-/// number when the `article` column is shown, then each rating column (`rating.<word>`).
-pub(crate) fn bom_keys(nested: bool, article: bool, ratings: &[&str]) -> Vec<String> {
-    let mut keys: Vec<String> = ["location", "qty", "unit", "tags"].map(String::from).to_vec();
-    if nested {
-        keys.push("line".into());
-    }
-    keys.extend(["description", "maker", "part_number"].map(String::from));
-    if article {
-        keys.push("article_number".into());
-    }
-    keys.extend(ratings.iter().map(|w| format!("{}{w}", ecad_model::objects::devices::RATING_OF_PREFIX)));
-    keys
+/// The ids of a `wirelist` row.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct WireRowIds {
+    /// The wire.
+    pub wire: WireId,
 }
 
-/// The JSON keys of `wirelist`'s columns.
-pub(crate) const WIRE_KEYS: &[&str] =
-    &["wire_number", "from", "from_location", "to", "to_location", "cross_section", "colour", "potential", "category", "cable", "page"];
-
 /// The ids of each `wirelist` row.
-pub(crate) fn wire_ids_json(o: &ReportModels) -> Vec<Value> {
-    o.wires().iter().map(|r| json!({"conductor": r.conductor.hex()})).collect()
+pub(crate) fn wire_ids(o: &ReportModels) -> Vec<WireRowIds> {
+    o.wires().iter().map(|r| WireRowIds { wire: r.conductor }).collect()
+}
+
+/// The ids of a `cablelist` row, beside its cells (`used_text`, `spare_text`).
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct CableRowIds {
+    /// The cable.
+    pub cable: CableId,
+    /// How many of its cores are used.
+    pub used: usize,
+    /// How many members are over its core offer.
+    pub over: usize,
+    /// The spare cores (absent when its offer is unknown).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spare: Option<Vec<String>>,
+    /// The devices and strips at its From end.
+    pub from_devices: Vec<String>,
+    /// The devices and strips at its To end.
+    pub to_devices: Vec<String>,
 }
 
 /// The ids of each `cablelist` row (the cables not drawn too when `include`).
-///
-/// `used` (a count), `spare` (the spare cores, or null when the offer
-/// is unknown) and the devices at each end; these keys are the CSV columns.
-pub(crate) fn cable_ids_json(o: &ReportModels, include: bool) -> Vec<Value> {
+pub(crate) fn cable_ids(o: &ReportModels, include: bool) -> Vec<CableRowIds> {
     o.cables()
         .iter()
         .filter(|r| include || r.drawn)
-        .map(|r| {
-            let mut v = json!({
-                "cable": r.cable.hex(), "used": r.count.used(), "over": r.count.over.len(),
-                "from_devices": r.from_devices, "to_devices": r.to_devices,
-            });
-            // `spare` only when the offer is known (absent keys are left out, not null).
-            if r.count.offer.is_some() {
-                v["spare"] = json!(r.count.spare);
-            }
-            v
+        .map(|r| CableRowIds {
+            cable: r.cable,
+            used: r.count.used(),
+            over: r.count.over.len(),
+            // Only when the offer is known (absent keys are left out, not null).
+            spare: r.count.offer.is_some().then(|| r.count.spare.clone()),
+            from_devices: r.from_devices.clone(),
+            to_devices: r.to_devices.clone(),
         })
         .collect()
-}
-
-/// The JSON keys of `cablelist`'s columns: the nine fixed ones, then one per optional column it shows.
-pub(crate) fn cable_keys(columns: &[CableColumn]) -> Vec<&'static str> {
-    let mut keys = vec!["tag", "type", "cores", "from_location", "to_location", "used_text", "spare_text", "from", "to"];
-    keys.extend(columns.iter().map(|c| c.key()));
-    keys
 }
 
 // ---------------------------------------------------------------------------------------------
 // The commands
 
-/// A report's result: the page of rows asked for, or with `path` the CSV written.
-fn report_result(t: &Table, keys: &[&str], ids: &[Value], pg: Paging, what: &str) -> Outcome {
+/// A report's answer: a page of its rows, or with `path` the CSV written.
+///
+/// The two shapes keep the keys agents have always read (`rows` is the rows, or how many were written), so
+/// they are told apart by `path`, not by a tag: untagged.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum ReportReply<I> {
+    /// With `path`: the CSV written.
+    Written {
+        /// The file written.
+        path: String,
+        /// How many rows it holds.
+        rows: usize,
+        /// How many cells are flagged `?`.
+        flagged: usize,
+        /// What was done, in words.
+        message: String,
+    },
+    /// A page of rows.
+    Page {
+        /// The rows of this page.
+        rows: Vec<Row<I>>,
+        /// How many rows the report has.
+        total: usize,
+        /// How many cells are flagged `?`.
+        flagged: usize,
+        /// The `after` of the next page (absent: this is the last).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<usize>,
+    },
+}
+
+impl<I: Serialize + DeserializeOwned + JsonSchema + 'static> Reply for ReportReply<I> {}
+
+/// A report's result: the page of rows asked for, each cell under its column's key, or with `path` the CSV
+/// written.
+///
+/// # Errors
+/// `t` is not a table of `columns`, or `ids` not one per row ([`reports::rows`]).
+fn report_result<C: ReportColumn, I: 'static>(
+    t: &Table, columns: &[C], ids: Vec<I>, pg: Paging, what: &str,
+) -> Result<Outcome<ReportReply<I>>, CmdError> {
     let flagged = t.flagged();
-    if let Some(path) = &pg.path {
+    if let Some(path) = pg.path {
         let text = reports::csv(t, pg.excel_safe);
         let marked = if flagged == 1 { "1 cell marked ?".to_string() } else { format!("{flagged} cells marked ?") };
         let message = format!("Wrote {} {what} rows to {path} ({marked}).", t.rows.len());
-        let answer = json!({ "path": path, "rows": t.rows.len(), "flagged": flagged, "message": message });
-        let mut out = Outcome::answer(answer);
+        let mut out = Outcome::answer(ReportReply::Written { path, rows: t.rows.len(), flagged, message });
         out.writes.push(("path", text.into_bytes()));
-        return out;
+        return Ok(out);
     }
-    let all = reports::rows_json(t, keys, ids);
+    let all = reports::rows(t, columns, ids)?;
     let total = all.len();
-    let rows: Vec<Value> = all.into_iter().skip(pg.after).take(pg.limit).collect();
-    let mut v = json!({ "rows": rows, "total": total, "flagged": flagged });
-    if pg.after.saturating_add(pg.limit) < total {
-        v["next"] = json!(pg.after + pg.limit);
-    }
-    Outcome::answer(v)
+    let rows = all.into_iter().skip(pg.after).take(pg.limit).collect();
+    let next = (pg.after.saturating_add(pg.limit) < total).then(|| pg.after + pg.limit);
+    Ok(Outcome::answer(ReportReply::Page { rows, total, flagged, next }))
 }
 
 /// The file a report writes.
 const CSV: Io = Io { reads: &[], writes: &["path"] };
 
 /// How `bom` lists a kit's lines.
-#[derive(Deserialize, JsonSchema, Clone, Copy, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
-enum Lines {
+pub enum Lines {
     /// One row per part.
     Flat,
     /// A kit's parts under its row.
@@ -191,127 +255,146 @@ enum Lines {
 
 /// The bill of materials, a page at a time, or written to a CSV file. `columns` and `lines` override the
 /// project's report settings for this call only. Changes nothing in the project.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct BomParams {
     /// Location (default) or part.
-    #[serde(default)]
-    group: Option<Group>,
-    /// Optional columns for this call: "article" and "rating.<word>" (a rating field word:
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<Group>,
+    /// Optional columns for this call: "article" and `rating.<word>` (a rating field word:
     /// "rating.current").
-    #[serde(default)]
-    columns: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub columns: Option<Vec<String>>,
     /// "flat" or "nested" for this call.
-    #[serde(default)]
-    lines: Option<Lines>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<Lines>,
     /// Write the CSV to this file instead.
-    #[serde(default)]
-    path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     /// Guard cells a spreadsheet would read as a formula (default true).
-    #[serde(default)]
-    excel_safe: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excel_safe: Option<bool>,
     /// At most this many rows (default 500, at most 5000).
-    #[serde(default)]
-    limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
     /// Skip this many rows (the `next` a previous call gave).
-    #[serde(default)]
-    after: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<u64>,
 }
 
-impl Generic for BomParams {
+/// `bom`: the bill of materials.
+pub enum Bom {}
+impl Request for Bom {
     const ID: &'static str = "bom";
+    type Params = BomParams;
+    type Reply = ReportReply<BomRowIds>;
+}
+
+impl Generic for Bom {
     const TITLE: &'static str = "Bill of Materials";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
     const IO: Io = CSV;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let group = self.group.unwrap_or_default();
+    fn run(p: BomParams, cx: &mut Cx<'_>) -> Result<Outcome<ReportReply<BomRowIds>>, CmdError> {
+        let group = p.group.unwrap_or_default();
         // The report settings for this call only.
-        let columns = bom_columns(self.columns.as_deref())?;
-        let lines = self.lines.map(|l| l == Lines::Nested);
-        let pg = Paging::of(self.limit, self.after, self.excel_safe, self.path);
+        let columns = bom_columns(p.columns.as_deref())?;
+        let lines = p.lines.map(|l| l == Lines::Nested);
+        let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
         let o = cx.derived.reports(cx.doc);
         let (article, ratings) = columns.unwrap_or_else(|| (o.view.article, o.view.ratings.clone()));
         let view = reports::BomView { article, ratings, nested: lines.unwrap_or(o.view.nested) };
         let nested = view.nested && group == Group::Location;
-        let keys = bom_keys(nested, view.article, &view.ratings);
+        let columns = BomColumn::columns(group, &view, true);
         let t = o.bom_table_with(group, view, true);
-        let ids = bom_ids_json(o, group, nested);
-        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
-        Ok(report_result(&t, &keys, &ids, pg, "BOM"))
+        let ids = bom_ids(o, group, nested);
+        report_result(&t, &columns, ids, pg, "BOM")
     }
 }
 
 /// The wire report, a page at a time, or written to a CSV file. Changes nothing in the project.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct WirelistParams {
     /// Write the CSV to this file instead.
-    #[serde(default)]
-    path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     /// Guard cells a spreadsheet would read as a formula (default true).
-    #[serde(default)]
-    excel_safe: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excel_safe: Option<bool>,
     /// At most this many rows (default 500, at most 5000).
-    #[serde(default)]
-    limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
     /// Skip this many rows (the `next` a previous call gave).
-    #[serde(default)]
-    after: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<u64>,
 }
 
-impl Generic for WirelistParams {
+/// `wirelist`: the wire report.
+pub enum Wirelist {}
+impl Request for Wirelist {
     const ID: &'static str = "wirelist";
+    type Params = WirelistParams;
+    type Reply = ReportReply<WireRowIds>;
+}
+
+impl Generic for Wirelist {
     const TITLE: &'static str = "Wire Report";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
     const IO: Io = CSV;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let pg = Paging::of(self.limit, self.after, self.excel_safe, self.path);
+    fn run(p: WirelistParams, cx: &mut Cx<'_>) -> Result<Outcome<ReportReply<WireRowIds>>, CmdError> {
+        let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
         let o = cx.derived.reports(cx.doc);
         let t = o.wire_table();
-        Ok(report_result(&t, WIRE_KEYS, &wire_ids_json(o), pg, "wire"))
+        report_result(&t, WireColumn::ALL, wire_ids(o), pg, "wire")
     }
 }
 
 /// The cable report, a page at a time, or written to a CSV file. Changes nothing in the project.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct CablelistParams {
     /// Write the CSV to this file instead.
-    #[serde(default)]
-    path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     /// Guard cells a spreadsheet would read as a formula (default true).
-    #[serde(default)]
-    excel_safe: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excel_safe: Option<bool>,
     /// At most this many rows (default 500, at most 5000).
-    #[serde(default)]
-    limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
     /// Skip this many rows (the `next` a previous call gave).
-    #[serde(default)]
-    after: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<u64>,
     /// Also the cables not drawn (default true).
-    #[serde(default)]
-    include_not_drawn: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include_not_drawn: Option<bool>,
 }
 
-impl Generic for CablelistParams {
+/// `cablelist`: the cable report.
+pub enum Cablelist {}
+impl Request for Cablelist {
     const ID: &'static str = "cablelist";
+    type Params = CablelistParams;
+    type Reply = ReportReply<CableRowIds>;
+}
+
+impl Generic for Cablelist {
     const TITLE: &'static str = "Cable Report";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
     const IO: Io = CSV;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let pg = Paging::of(self.limit, self.after, self.excel_safe, self.path);
+    fn run(p: CablelistParams, cx: &mut Cx<'_>) -> Result<Outcome<ReportReply<CableRowIds>>, CmdError> {
+        let pg = Paging::of(p.limit, p.after, p.excel_safe, p.path);
         // The cables not drawn are listed unless this run says not.
-        let include = self.include_not_drawn.unwrap_or(true);
+        let include = p.include_not_drawn.unwrap_or(true);
         let o = cx.derived.reports(cx.doc);
         let t = o.cable_table_with(include);
-        let ids = cable_ids_json(o, include);
-        let keys = cable_keys(&o.cable_columns(include));
-        Ok(report_result(&t, &keys, &ids, pg, "cable"))
+        let ids = cable_ids(o, include);
+        report_result(&t, &o.cable_columns(include), ids, pg, "cable")
     }
 }

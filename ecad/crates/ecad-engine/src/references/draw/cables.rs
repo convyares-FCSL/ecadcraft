@@ -23,7 +23,7 @@ pub fn reference_at(doc: &ecad_model::Document, page: PageId, p: Pt, radius: f64
 pub(crate) fn run_slash_continue(
     p: &mut crate::project::Project, pg: &mut crate::access::Pages<'_>, page: PageId, cable: CableId, from: Pt, to: Pt,
     found: &ecad_electrical::cables::slash::Crossings,
-) -> Result<serde_json::Value, String> {
+) -> Result<crate::cables::commands::CableslashReply, ecad_electrical::CmdError> {
     let doc = p.ledger.document();
     let crossed: Vec<ecad_model::CorePosition> = found.members.iter().map(|m| m.position).collect();
     let plan = ecad_electrical::references::cables::plan_slash_continue(doc, page, cable, &crossed)?;
@@ -46,16 +46,16 @@ pub(crate) fn run_slash_continue(
         },
     });
     p.apply_edit(pg, "cableslash", "Cable slash", ops)?;
-    Ok(serde_json::json!({
-        "cable": cable.hex(),
-        "item": item.hex(),
-        "representation": rep.hex(),
-        "conductors": plan.iter().filter_map(|w| w.position.wire()).map(|c| c.hex()).collect::<Vec<_>>(),
-        "ignored": found.ignored.iter().map(|(i, _)| i.hex()).collect::<Vec<_>>(),
-        "touched": found.touched.iter().map(|c| c.hex()).collect::<Vec<_>>(),
-        "continued": true,
-        "cores": plan
+    Ok(crate::cables::commands::CableslashReply::Continued {
+        cable,
+        item,
+        representation: rep,
+        wires: plan.iter().filter_map(|w| w.position.wire()).collect(),
+        cores: plan
             .iter()
-            .map(|w| serde_json::json!({"conductor": w.position.wire().map(|c| c.hex()), "route": w.position.route().map(|r| r.hex()), "core": w.core}))
-            .collect::<Vec<_>>()}))
+            .map(|w| crate::cables::commands::CrossedCore { wire: w.position.wire(), route: w.position.route(), core: w.core.clone() })
+            .collect(),
+        ignored: found.ignored.iter().map(|(i, _)| *i).collect(),
+        touched: found.touched.clone(),
+    })
 }

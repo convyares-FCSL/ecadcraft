@@ -1,21 +1,18 @@
-//! Terminal strips and cable cores: the terminal plan per strip
-//! and the core count per cable, derived from the drawing and never stored.
+//! Terminal strips: the terminal plan per strip, derived from the drawing and never stored. A
+//! cable's core count is `crate::cables::cores`.
 //!
 //! # Semantics
-//! - A **strip** is a device whose definition is a terminal starter (`connection_point`, `terminal_block_pe`);
-//!   each terminal is one symbol with one connection point. A terminal is PE when its connection
-//!   point is a protective earth point (stored on the point, set from `terminal_block_pe` when it
-//!   is placed); anything else is feed-through.
-//! - The strip's **offer** is its `connection_points` property, `12` or `12+2PE`: feed-through positions,
-//!   then PE positions (`12+2PE` is 14 positions; a
-//!   BOM of 12 feed-through and 2 PE). Positions with no drawn terminal are **spare**.
-//! - A conductor whose two ends are on two terminals of one strip is a **bridge**. Every other
-//!   conductor on a terminal is **inside** or **outside** by this rule: a cable core is outside;
+//! - A **terminal strip** is a device whose definition is a terminal block starter (`terminal_block`,
+//!   `terminal_block_pe`); each terminal block is one symbol with one connection point. A terminal
+//!   block is PE when its connection point is a protective earth point (stored on the point, set
+//!   from `terminal_block_pe` when it is placed); anything else is feed-through.
+//! - The strip's **offer** is its `terminal_blocks` property, `12` or `12+2PE`: feed-through
+//!   positions, then PE positions (`12+2PE` is 14 positions; a BOM of 12 feed-through and 2 PE).
+//!   Positions with no drawn terminal block are **spare**.
+//! - A conductor whose two ends are on two terminal blocks of one strip is a **bridge**. Every other
+//!   conductor on a terminal block is **inside** or **outside** by this rule: a cable core is outside;
 //!   else the far device's location against the strip's; else the route's direction at the
-//!   terminal (up or left is inside).
-//! - A cable's **core offer** is its `cores` property, else read from its `type` (`7G1.5` → `7G`).
-//!   Members are matched to it by label first, then in member order: **used**,
-//!   **spare** and **over**.
+//!   terminal block (up or left is inside).
 //! - Nothing here is refused because of a check; it is flagged.
 //! - A strip's rows are its **levels**, grouped by position in plan order
 //!   ([`crate::terminal_strips::terminal_blocks::positions`]); a position whose type has more levels than are drawn
@@ -23,7 +20,7 @@
 //!   with its type's levels. Counts (`drawn`, `spare`) and BOM quantities are in positions.
 //!
 //! # Update map
-//! [`Strips`] lives inside `crate::reports::kept::ReportModels` and is updated with it from the same
+//! [`strip_model::Strips`] lives inside `crate::reports::kept::ReportModels` and is updated with it from the same
 //! [`crate::reports::Scope`], after the device, wire and cable rows:
 //!
 //! | In scope (from the ops) | Recomputed |
@@ -35,15 +32,15 @@
 //! | a page whose number or position changed (`SetProperty` number, book order, the sheet) | the strips with terminals on it (their Place) |
 //! | a strip's `block_label.*`, `terminal_block.*`, `part_number.<code>` (its own properties), and its fuse position ratings (its `ModifyDevice`): a device in scope | that strip |
 //! | project `terminal_block.level.separator` or `terminal_block.<code>.levels` | the strips inheriting it (`inherits`, recorded only by strips with a multi-level position): rebuilt |
-//! | project `strip_<code>_*` or `terminal_block.<code>.description` | the strips inheriting it: their type part data and accessories only ([`Strips::recompute_acc`]) |
-//! | a fuse terminal device created, changed or deleted | the `fuse-device` set ([`Strips::note_devices`]) |
+//! | project `strip_<code>_*` or `terminal_block.<code>.description` | the strips inheriting it: their type part data and accessories only ([`strip_model::Strips::recompute_acc`]) |
+//! | a fuse terminal device created, changed or deleted | the `fuse-device` set ([`strip_model::Strips::note_devices`]) |
 //! | anything else | nothing |
 //!
 //! A full build happens only with the report models: open, reload, first show.
 
 pub mod accessories;
+pub mod checks;
 pub mod commands;
-pub mod cores;
 pub(crate) mod hover;
 pub mod jumper_bars;
 pub mod pages;
@@ -55,22 +52,16 @@ use std::collections::BTreeSet;
 use ecad_model::{ConnectionPointId, DeviceId, Document, End, PageId, Pt, RepresentationId, Subject, WireId};
 
 use crate::CmdError;
-use cores::*;
+use crate::cables::cores::*;
 use strip_model::{BlockRow, StripData};
 
 /// The strip property that offers positions.
 pub(crate) const OFFER_KEY: &str = "terminal_blocks";
-/// The cable property that offers cores.
-pub(crate) const CORES_KEY: &str = "cores";
 /// The strip properties of its PE terminals' BOM row.
-pub(crate) const PE_PART_KEY: &str = "part_number.pe";
-pub(crate) const PE_MAKER_KEY: &str = "maker.pe";
+pub(crate) const PE_PART_KEY: &str = "part_number.terminal_block_pe";
+pub(crate) const PE_MAKER_KEY: &str = "maker.terminal_block_pe";
 /// Most positions a strip offers.
 pub(crate) const MAX_POSITIONS: u32 = 999;
-/// Most cores a cable offers.
-pub const MAX_CORES: usize = 100;
-/// The green-yellow core of an IEC `G` cable.
-pub const GNYE: &str = "GNYE";
 /// The PE starter's key.
 pub(crate) const PE_KEY: crate::symbols::StarterKey = crate::symbols::StarterKey::TerminalBlockPe;
 
@@ -269,7 +260,7 @@ pub fn connection_point_words(doc: &Document, t: ConnectionPointId) -> String {
     format!("{tag}:{}", crate::terminal_strips::terminal_blocks::connection_point_name(doc, t))
 }
 
-/// Fuse terminal device `c`'s fuse (a `fuseterminalblock`): its stored
+/// Fuse terminal device `c`'s fuse (a `fuse_terminal_block`): its stored
 /// [`ecad_model::objects::devices::Protection::FuseTerminalBlock`].
 pub fn fuse_terminal_block_of(doc: &Document, c: DeviceId) -> Option<&ecad_model::objects::devices::Fuse> {
     doc.devices().get(&c)?.device_type.as_protection()?.as_fuse_terminal_block()

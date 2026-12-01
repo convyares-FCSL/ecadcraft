@@ -6,8 +6,8 @@
 //!   whose type is a module ([`ecad_model::objects::plc::PlcModule`]); a module's station, slot, channel
 //!   groups and channels are its fields. Every change is a `ModifyDevice` ([`edit`]).
 //! - The model is kept with the report models: built on first show (`Plc::build`) and built again
-//!   from scratch after every commit (3.9 ms on the large project, under the ~5 ms bar; no update
-//!   map since 0.2.3). What changed is found by comparing with the model before.
+//!   from scratch after every commit (3.9 ms on the large project, under the ~5 ms bar, so it keeps no
+//!   update map). What changed is found by comparing with the model before.
 //!
 //! Excludes: the PLC manager and the rack overview, any PLC-vendor knowledge.
 
@@ -31,7 +31,6 @@ use ecad_model::geometry::units::Degrees;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{DeviceId, Document, ObjectRef, PageId, Subject};
-use serde_json::json;
 
 use crate::checks::{Check, Fix, Kind, Object};
 use rack::{CardType, RackRef};
@@ -142,12 +141,35 @@ impl ChannelData {
     }
 }
 
-/// A channel's state.
-pub(crate) fn state_word(used: bool, text: Option<&str>) -> &'static str {
-    match (used, text.is_some_and(|t| !t.is_empty())) {
-        (true, _) => "used",
-        (false, true) => "reserved",
-        (false, false) => "spare",
+/// A channel's state in the I/O list; written as its word (`used`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ChannelState {
+    /// Wired.
+    Used,
+    /// Not wired, but named (a description or a tag).
+    Reserved,
+    /// Neither.
+    Spare,
+}
+
+impl ChannelState {
+    /// The state of a channel `used` or not, named by `text`.
+    pub(crate) fn of(used: bool, text: Option<&str>) -> ChannelState {
+        match (used, text.is_some_and(|t| !t.is_empty())) {
+            (true, _) => ChannelState::Used,
+            (false, true) => ChannelState::Reserved,
+            (false, false) => ChannelState::Spare,
+        }
+    }
+
+    /// Its word: `used`, `reserved` or `spare`.
+    pub fn word(self) -> &'static str {
+        match self {
+            ChannelState::Used => "used",
+            ChannelState::Reserved => "reserved",
+            ChannelState::Spare => "spare",
+        }
     }
 }
 
@@ -375,25 +397,30 @@ pub fn props_deps(doc: &Document, c: DeviceId) -> Option<ObjectRef> {
 
 /// The command line a Card row writes (`plcslot`), or `None` for any other key.
 pub fn edit_line(c: DeviceId, key: &str, value: Option<&str>) -> Option<String> {
+    use crate::commands::input::TextOrNumber;
+    use crate::commands::request::line;
+    use commands::channel::{Plcchannel, PlcchannelParams};
+    use commands::racks::{Plcslot, PlcslotParams};
     let v = value.map(str::trim).filter(|v| !v.is_empty());
-    let j = match key {
-        rack::RACK_KEY => match v {
-            None => json!({"card": c.hex(), "rack": null}),
-            Some(t) if t.eq_ignore_ascii_case("none") => json!({"card": c.hex(), "rack": null}),
-            Some(t) => json!({"card": c.hex(), "rack": t}),
-        },
-        rack::SLOT_KEY => match v {
-            None => json!({"card": c.hex()}),
-            Some(t) => json!({"card": c.hex(), "slot": t}),
-        },
+    let mut p = PlcslotParams { card: c.hex(), rack: None, slot: None, swap: None };
+    match key {
+        rack::RACK_KEY => p.rack = Some(v.filter(|t| !t.eq_ignore_ascii_case("none")).map(str::to_string)),
+        rack::SLOT_KEY => p.slot = v.map(|t| TextOrNumber::Text(t.to_string())),
         k => {
             // Properties ▸ Channel: a pin row (`plc.pin#<i>#<role>`) writes `plcchannel {pins}`.
             let (i, role) = k.strip_prefix("plc.pin#")?.split_once('#')?;
             let i: u32 = i.parse().ok()?;
-            return Some(format!("plcchannel {}", json!({"card": c.hex(), "index": i, "pins": {role: v.unwrap_or_default()}})));
+            let pins = BTreeMap::from([(role.to_string(), v.unwrap_or_default().to_string())]);
+            let p = PlcchannelParams {
+                card: c.hex(),
+                index: Some(TextOrNumber::Number(i.into())),
+                pins: Some(Some(pins)),
+                ..PlcchannelParams::default()
+            };
+            return line::<Plcchannel>(&p).ok();
         }
-    };
-    Some(format!("plcslot {j}"))
+    }
+    line::<Plcslot>(&p).ok()
 }
 
 /// Card `c`'s channels read from the document: points, cells, net state, text and typed address.
@@ -403,7 +430,7 @@ pub(crate) fn channel_data(doc: &Document, c: DeviceId) -> BTreeMap<u32, Channel
     for (t, term) in doc.connection_points_of(c) {
         let Some((i, role)) = channels::point_of(doc, t) else { continue };
         let ch = out.entry(i).or_default();
-        ch.points.push((role, t, term.label.clone().unwrap_or_default()));
+        ch.points.push((role, t, term.label.as_ref().map(ToString::to_string).unwrap_or_default()));
         let used = conn.net_of_connection_point(t).and_then(|n| conn.net(n)).is_some_and(|n| n.connection_points.len() > 1);
         ch.used |= used;
         for (rid, r) in doc.representations_showing(t) {
@@ -525,9 +552,9 @@ pub(crate) fn channel_texts(
     out
 }
 
-/// The value rule of the registry's object-level `plc.*` entries written with `setprop` (design
+/// The value rule of the registry's object-level `plc.*` entries written with `setprop`,
 /// called where the symbol one is. A module's and station's own fields are the `setprop` rows of
-/// `crate::properties::commands::plc`. `None`: not a registry entry of this brief.
+/// `crate::properties::commands::plc`. `None`: not a PLC registry entry.
 pub(crate) fn setprop_rule(_doc: &Document, _c: DeviceId, key: &str, value: Option<&str>) -> Option<Result<Option<String>, CmdError>> {
     let entry = crate::defaults::find(key).filter(|e| ecad_model::naming::keys::in_area(e.key, ecad_model::naming::keys::Area::Plc))?;
     let v = value.map(str::trim).filter(|v| !v.is_empty());
@@ -580,7 +607,7 @@ pub(crate) fn channel_rows(
             rows.push(row(
                 format!("plc.pin#{i}#{}", ecad_model::Word::word(role)),
                 &format!("Pin {}", ecad_model::Word::word(role)),
-                term.label.clone().unwrap_or_default(),
+                term.label.as_ref().map(ToString::to_string).unwrap_or_default(),
                 true,
                 false,
             ));

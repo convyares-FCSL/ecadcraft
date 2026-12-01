@@ -10,9 +10,9 @@
 //!   ([`left`]);
 //! - main view: the page (CADCraft's drawing through the host's drawing seam, `CadApp::ui_embedded`),
 //!   or Lists, Library and Publish hosting today's Reports, symbol search and Release / Print Book;
-//!   it splits for a companion view ([`layout`]);
+//!   it splits for a companion view ([`mod@layout`]);
 //! - the inspector at the right, a 56 px rail of its Device, Layout and Checks tabs when
-//!   collapsed ([`right`]), with the Text panel over it (Ctrl+/; [`text_panel`]);
+//!   collapsed ([`crate::inspector`]), with the Text panel over it (Ctrl+/; [`text_panel`]);
 //! - the bottom bar: status, the page well and the view ([`status_bar`]);
 //! - the review drawer under the canvas, only while a symbol review or Compare shows
 //!   ([`drawer`]);
@@ -50,6 +50,7 @@ pub mod tool_strip;
 pub mod top_bar;
 pub(crate) mod wheel;
 
+use cadcraft_ui_egui::i18n;
 use std::collections::BTreeSet;
 
 use cadcraft_ui_egui::Embedding;
@@ -57,6 +58,7 @@ use ecad_model::PageId;
 use eframe::egui::{self, Rect};
 
 use crate::shell::app::App;
+pub use files::OpenProjectError;
 pub use layout::{Slots, layout};
 pub use state::{LeftTab, RightTab, ShellState, Views, Workspace};
 
@@ -100,13 +102,13 @@ impl ListsView {
     /// Its name in the Project workspace's tab strip.
     pub fn label(self) -> &'static str {
         match self {
-            ListsView::Devices => LISTS_DEVICES,
-            ListsView::TerminalBlocks => LISTS_TERMINAL_STRIPS,
+            ListsView::Devices => i18n::t(LISTS_DEVICES),
+            ListsView::TerminalBlocks => i18n::t(LISTS_TERMINAL_STRIPS),
             ListsView::Plc => LISTS_PLC,
-            ListsView::Wires => LISTS_WIRES,
-            ListsView::Cables => LISTS_CABLES,
-            ListsView::Checks => LISTS_CHECKS,
-            ListsView::Reports => LISTS_REPORTS,
+            ListsView::Wires => i18n::t(LISTS_WIRES),
+            ListsView::Cables => i18n::t(LISTS_CABLES),
+            ListsView::Checks => i18n::t(LISTS_CHECKS),
+            ListsView::Reports => i18n::t(LISTS_REPORTS),
         }
     }
 }
@@ -185,14 +187,14 @@ pub struct Shell {
     /// When the project last became saved in this session (`HH:MM`, local), and the save state
     /// last frame.
     pub saved_at: Option<String>,
-    pub saved_was: Option<String>,
+    pub saved_was: Option<status_bar::SaveState>,
     /// The + Page picker while it is open.
     pub new_page: Option<new_page::Picker>,
 }
 
 impl std::fmt::Debug for Shell {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Shell").field("state", &self.state).finish_non_exhaustive()
+        f.debug_struct(i18n::t("Shell")).field("state", &self.state).finish_non_exhaustive()
     }
 }
 

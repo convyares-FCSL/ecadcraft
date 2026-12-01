@@ -167,8 +167,16 @@ pub enum DevicePlace {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowKind {
     Value,
-    /// The visibility of one kind of text (the Texts group), shown on the Layout tab.
-    Text(ecad_model::look::TextKind),
+    /// The visibility of one kind of text (the Texts group) at one level, shown on the Layout tab.
+    Text(ecad_model::look::TextKind, TextLevel),
+}
+
+/// Where a Texts row's visibility is stored: for the whole device, one symbol of it, or a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextLevel {
+    Device,
+    Symbol,
+    Page,
 }
 
 impl Row {
@@ -327,13 +335,22 @@ fn box_style_row(doc: &Document, registry: &ecad_model::registry::data::Registry
 /// The registry key of the project's location box style.
 const LOCATION_STYLE_KEY: &str = "location.style";
 
+/// The device properties in the order the Device tab shows them: Identity (tag, function,
+/// location with its overrides, description), then Parts (maker, part number). The same keys as
+/// [`crate::devices::PROPERTIES`], whose order the Devices list keeps.
+pub const DEVICE_TAB: [&str; 6] = ["tag", "function", "location", "description", "maker", "part_number"];
+
+/// The key of the read row giving the selected symbol's type ([`DevicePlace::Identity`]).
+pub const REP_TYPE_KEY: &str = "rep_type";
+
 pub fn device_section(
     doc: &Document, registry: &ecad_model::registry::data::Registry, plc: Option<&crate::plc::kept::Plc>, devices: &BTreeSet<DeviceId>,
     symbol: Option<ecad_model::RepresentationId>,
 ) -> Section {
     let one = devices.len() == 1;
     let mut rows = Vec::new();
-    for (key, label) in crate::devices::PROPERTIES {
+    for key in DEVICE_TAB {
+        let Some(&(key, label)) = crate::devices::PROPERTIES.iter().find(|(k, _)| *k == key) else { continue };
         // A tag is shown as drawn, with the `?` of a provisional one.
         let read = |x: &ecad_model::Device| if key == "tag" { x.tag_shown() } else { x.value(key) };
         let values: BTreeSet<Option<String>> = devices.iter().map(|c| doc.devices().get(c).and_then(read)).collect();
@@ -388,7 +405,7 @@ pub fn device_section(
             rows.push(Row { place: DevicePlace::Shown, ..Row::ro("symbol", "This symbol", this) });
             // The symbol's type, from its definition.
             let rep_type = crate::symbols::reps::rep_type(doc, r).word().to_string();
-            rows.push(Row { place: DevicePlace::Identity, ..Row::ro("rep_type", "Symbol", rep_type) });
+            rows.push(Row { place: DevicePlace::Identity, ..Row::ro(REP_TYPE_KEY, "Symbol type", rep_type) });
             let book = Book::of(doc);
             let grid = ecad_model::document::sheet::Grid::of(doc, r.page);
             let at = r
@@ -444,7 +461,7 @@ pub fn device_section(
 /// written only through the whole rating is read only and shown when set. A motor's empty Rated voltage offers its
 /// supply's voltage as **Use 400 V**, which the person takes (never written by itself).
 fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
-    use ecad_model::objects::devices::fields::{FieldError, FieldType};
+    use ecad_model::objects::devices::fields::FieldError;
     use ecad_model::objects::devices::{DeviceGroup, FieldSource, RATING_OF_PREFIX};
     let Some(d) = doc.devices().get(&c) else { return };
     let group = d.device_type.group();
@@ -457,12 +474,7 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
         }
         let key = format!("{RATING_OF_PREFIX}{}", f.word);
         let value = (f.get)(&d.device_type).unwrap_or_default();
-        let mut r = match f.ty {
-            // Shown when set; written with the whole rating.
-            FieldType::Combined if value.is_empty() => continue,
-            FieldType::Combined => Row::ro(&key, f.label, value),
-            _ => Row::rw(&key, f.label, value),
-        };
+        let mut r = Row::rw(&key, f.label, value);
         if group == DeviceGroup::Motor && f.word == "voltage" {
             use crate::devices::supply;
             r.proposal = supply::motor_of(doc, c)
@@ -624,7 +636,7 @@ fn strip_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>, buttons: &mut Ve
     let drawn = terminal_strips::drawn_connection_points(doc, c).len();
     let value = match terminal_strips::offer_of(doc, c) {
         Some(o) => {
-            let labels: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.clone()).collect();
+            let labels: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
             let spare = (1..=o.positions).filter(|n| !labels.contains(&n.to_string())).count();
             format!("{drawn} drawn, {spare} spare")
         }
@@ -718,7 +730,7 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
         },
     ];
     let mut potential = Row::rw(wiring::POTENTIAL_KEY, "Potential", pot.name.clone().unwrap_or_default());
-    potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.clone()).collect();
+    potential.choices = doc.settings().wiring.potentials.iter().map(|p| p.name.to_string()).collect();
     if pot.from_continuation {
         potential.value = format!("{} (continuation)", pot.name.clone().unwrap_or_default());
         potential.inherited = true;
@@ -815,12 +827,12 @@ pub fn cable_section(doc: &Document, k: CableId) -> Section {
         "Description",
         cable.and_then(|c| c.description()).unwrap_or_default().to_string(),
     ));
-    rows.extend(free_rows(props, &[crate::terminal_strips::CORES_KEY]));
+    rows.extend(free_rows(props, &[crate::cables::cores::CORES_KEY]));
     // Cores (its own, else read from the type, shown faint) and the
     // read-only Used / Spare with Show cores.
-    let count = crate::terminal_strips::cores::cable_cores(doc, k).unwrap_or_default();
-    let own = props.and_then(|p| p.get(crate::terminal_strips::CORES_KEY)).cloned();
-    let mut cores = Row::rw(crate::terminal_strips::CORES_KEY, "Cores", own.clone().unwrap_or_default());
+    let count = crate::cables::cores::cable_cores(doc, k).unwrap_or_default();
+    let own = props.and_then(|p| p.get(crate::cables::cores::CORES_KEY)).cloned();
+    let mut cores = Row::rw(crate::cables::cores::CORES_KEY, "Cores", own.clone().unwrap_or_default());
     if own.is_none()
         && let Some(t) = &count.offer_text
     {
@@ -924,7 +936,14 @@ fn text_rows(doc: &Document, registry: &ecad_model::registry::data::Registry, at
         let value = own.as_deref().map_or_else(|| default.clone(), |w| shown_words(w).to_string());
         let label = format!("{group}: {}", kind.words());
         let mut r = Row::rw(&key, &label, value);
-        r.kind = RowKind::Text(*kind);
+        r.kind = RowKind::Text(
+            *kind,
+            match at {
+                TextsAt::Device(_) => TextLevel::Device,
+                TextsAt::Symbol(..) => TextLevel::Symbol,
+                TextsAt::Page(_) => TextLevel::Page,
+            },
+        );
         r.inherited = own.is_none();
         r.choices = vec![default, "Shown".into(), "Hidden".into()];
         if *kind == TextKind::Tag {
@@ -946,7 +965,7 @@ fn showtext_line(target: &Target, key: &str, value: Option<&str>) -> Option<Stri
     let mut j = serde_json::json!({"kind": kind, "show": show});
     match (rep, target) {
         (Some(r), _) => j["representation"] = r.hex().into(),
-        (None, Target::Devices(cs)) => j["component"] = cs.first().map(|c| c.hex()).into(),
+        (None, Target::Devices(cs)) => j["device"] = cs.first().map(|c| c.hex()).into(),
         (None, Target::Page(p)) => j["page"] = p.hex().into(),
         (None, _) => {}
     }
@@ -971,7 +990,7 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
     // A clash box's choice (`tag#swap`…), and Fixed `no` releasing the flag.
     if let Some(way) = key.strip_prefix("tag#") {
         let mut j = match target {
-            Target::Devices(cs) => serde_json::json!({"component": cs.first().map(|c| c.hex())}),
+            Target::Devices(cs) => serde_json::json!({"device": cs.first().map(|c| c.hex())}),
             Target::Cable(k) => serde_json::json!({"cable": k.hex()}),
             _ => serde_json::json!({}),
         };
@@ -999,32 +1018,31 @@ pub fn edit_line(target: &Target, key: &str, value: Option<&str>) -> String {
             m.insert(key.into(), v);
             ("projectprops", serde_json::Value::Object(m))
         }
-        Target::Devices(cs) if cs.len() == 1 => ("setprop", serde_json::json!({"component": cs.first().map(|c| c.hex()), "key": key, "value": v})),
+        Target::Devices(cs) if cs.len() == 1 => ("setprop", serde_json::json!({"device": cs.first().map(|c| c.hex()), "key": key, "value": v})),
         Target::Devices(cs) => ("setprop", serde_json::json!({"devices": cs.iter().map(|c| c.hex()).collect::<Vec<_>>(), "key": key, "value": v})),
         Target::Aids(cs) => ("setprop", serde_json::json!({"aids": cs.iter().map(|c| c.hex()).collect::<Vec<_>>(), "key": key, "value": v})),
         // The number and the potential belong to the whole net.
         Target::Wire(w) if key == ecad_model::connectivity::wiring::WIRE_NUMBER_KEY => {
-            ("wirenumber", serde_json::json!({"conductor": w.hex(), "value": v}))
+            ("wirenumber", serde_json::json!({"wire": w.hex(), "value": v}))
         }
         Target::Wire(w) if key == ecad_model::connectivity::WIRE_NUMBER_FIXED => {
             let fixed = value.and_then(ecad_model::naming::words::flag) == Some(true);
-            ("wirenumber", serde_json::json!({"conductor": w.hex(), "fixed": fixed}))
+            ("wirenumber", serde_json::json!({"wire": w.hex(), "fixed": fixed}))
         }
         Target::Wire(w) if key == ecad_model::connectivity::wiring::POTENTIAL_KEY => {
             let v = value
                 .map(|s| s.trim().trim_end_matches("(continuation)").trim().to_string())
                 .filter(|s| !s.is_empty())
                 .map_or(serde_json::Value::Null, serde_json::Value::String);
-            ("potential", serde_json::json!({"conductor": w.hex(), "value": v}))
+            ("potential", serde_json::json!({"wire": w.hex(), "value": v}))
         }
-        Target::Wire(w) => ("setprop", serde_json::json!({"conductor": w.hex(), "key": key, "value": v})),
+        Target::Wire(w) => ("setprop", serde_json::json!({"wire": w.hex(), "key": key, "value": v})),
         Target::Cable(k) => ("setprop", serde_json::json!({"cable": k.hex(), "key": key, "value": v})),
     };
     format!("{} {}", j.0, j.1)
 }
 
-/// Properties ▸ Jumper bar: positions, part, bars.
-/// A jumper bar's section: its positions, part and the bars it needs (`bars`, from the
+/// Properties ▸ Jumper bar: a jumper bar's section: its positions, part and the bars it needs (`bars`, from the
 /// strips' report model, when kept).
 pub fn jumper_bar_section(doc: &Document, c: DeviceId, n: u32, bars: Option<usize>) -> Section {
     let key = ecad_model::connectivity::jumper_bars::key(n);

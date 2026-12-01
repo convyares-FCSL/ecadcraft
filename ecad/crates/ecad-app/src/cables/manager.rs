@@ -4,9 +4,11 @@
 //! The app is thin: every write is a command (`cableedit`, `cableremove`); this module only picks
 //! the command and its parameters, and moves the view.
 
+use cadcraft_ui_egui::i18n;
+use ecad_electrical::cables::commands::cables::{Cableedit, CableeditParams, CablenewParams, Cableremove, CableremoveParams, EndParams};
 use ecad_electrical::cables::{self, Side};
+use ecad_electrical::commands::input::TextOrNumber;
 use ecad_electrical::locations::designations::Aspect;
-use serde_json::json;
 use {ecad_electrical::checks::Check, ecad_electrical::checks::Fix, ecad_electrical::checks::Kind, ecad_electrical::checks::Object};
 
 /// **Assign in the drawing…** (the `cable-not-drawn` fix's first button).
@@ -21,8 +23,8 @@ pub(crate) const SET_GLAND: &str = "Set gland";
 /// The two buttons of a cable fix, when it has two.
 pub(crate) fn pair(f: Fix) -> Option<[&'static str; 2]> {
     match f {
-        Fix::AssignCable(_) => Some([ASSIGN_IN_DRAWING, crate::checks::panel::REMOVE]),
-        Fix::UseDrawing(..) => Some([USE_THE_DRAWING, GO_TO_END]),
+        Fix::AssignCable(_) => Some([i18n::t(ASSIGN_IN_DRAWING), i18n::t(crate::checks::panel::REMOVE)]),
+        Fix::UseDrawing(..) => Some([i18n::t(USE_THE_DRAWING), i18n::t(GO_TO_END)]),
         _ => None,
     }
 }
@@ -30,7 +32,7 @@ pub(crate) fn pair(f: Fix) -> Option<[&'static str; 2]> {
 /// The button name of a cable fix with one button.
 pub(crate) fn single(f: Fix) -> &'static str {
     match f {
-        Fix::ShowCableField(_, cables::CableField::Gland(_)) => SET_GLAND,
+        Fix::ShowCableField(_, cables::CableField::Gland(_)) => i18n::t(SET_GLAND),
         _ => crate::checks::panel::SHOW,
     }
 }
@@ -41,7 +43,7 @@ impl crate::shell::app::App {
         match (f, k) {
             (Fix::AssignCable(cable), 0) => self.assign_in_drawing(cable),
             (Fix::AssignCable(cable), _) => {
-                let _ = self.run_value("cableremove", json!({"cable": cable.hex()}));
+                let _ = self.call::<Cableremove>(CableremoveParams { cable: cable.hex() });
             }
             (Fix::UseDrawing(cable, side), 0) => {
                 let Some(p) = self.project.clone() else { return };
@@ -51,14 +53,11 @@ impl crate::shell::app::App {
                     cables::off_plan(doc, cable).into_iter().find(|o| o.side == side).map(|o| o.drawn)
                 });
                 let Ok(Some(end)) = drawn else { return };
-                let mut set = serde_json::Map::new();
-                if let Some(l) = end.locations.iter().next() {
-                    set.insert("location".into(), json!(l));
-                }
-                if let Some(f) = end.functions.iter().next() {
-                    set.insert("function".into(), json!(f));
-                }
-                let _ = self.run_value("cableedit", json!({"cable": cable.hex(), "set": {side.word(): set}}));
+                let text = |v: Option<&String>| v.map(|v| Some(TextOrNumber::Text(v.clone())));
+                let plan = EndParams { location: text(end.locations.iter().next()), function: text(end.functions.iter().next()), gland: None };
+                let mut set = CablenewParams::default();
+                *set.end_mut(side) = Some(plan);
+                let _ = self.call::<Cableedit>(CableeditParams { cable: cable.hex(), set });
             }
             (Fix::UseDrawing(cable, _), _) => {
                 let Some(p) = self.project.clone() else { return };
@@ -100,7 +99,7 @@ impl crate::shell::app::App {
             self.cad.session.echo(e.to_string());
             return;
         }
-        let _ = self.cad.session.input(ecad_engine::cad::Input::Keyword("Cable".into()));
+        let _ = self.cad.session.input(ecad_engine::cad::Input::Keyword(i18n::t("Cable").into()));
         match self.cad.session.input(ecad_engine::cad::Input::Text(tag)) {
             Ok(_) => self.shell.slash_picker = crate::inspector::slash_picker::Picker { want: Some(cable), ..Default::default() },
             Err(e) => self.cad.session.echo(e.to_string()),

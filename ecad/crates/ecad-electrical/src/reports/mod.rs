@@ -32,13 +32,14 @@
 //!
 //! This module reads the document; it changes nothing.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::effect::{Effect, Effects};
 use ecad_model::{CableId, DeviceId, Document, LoosePartId, ObjectRef, Op, PageId, Pt, RepresentationId, Subject, WireId};
-use serde_json::{Value, json};
 
 use crate::checks::{Check, Fix, Kind, Object};
+use crate::error::CmdError;
 use crate::locations::{self, BoxCache, Located};
 use crate::reports::bom::Qty;
 
@@ -306,7 +307,7 @@ pub struct CableRow {
     pub designation: Option<String>,
     pub go: Option<(PageId, Pt)>,
     /// How its members meet its core offer.
-    pub count: crate::terminal_strips::cores::CoreCount,
+    pub count: crate::cables::cores::CoreCount,
     /// The first member of each core chain (one member per chain without
     /// continuations), in member order, for the over and twice go-tos.
     pub members: Vec<WireId>,
@@ -345,6 +346,26 @@ ecad_model::word_enum! {
     }
 }
 
+/// A value of a BOM row whose entries each give their own: shown only when they all agree.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Agreed {
+    /// Every entry of the row has this value.
+    All(String),
+    /// The entries differ (another value, or none): which entry has which, in words, such as
+    /// `Article numbers differ: A-0110 (-K03, -K04), A-0111 (-K05).`
+    Differ(String),
+}
+
+impl Agreed {
+    /// The cell's text: the shared value, or `?` when the entries differ.
+    pub fn text(&self) -> &str {
+        match self {
+            Agreed::All(v) => v,
+            Agreed::Differ(_) => "?",
+        }
+    }
+}
+
 /// One BOM row.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct BomRow {
@@ -360,13 +381,11 @@ pub struct BomRow {
     pub description: Option<String>,
     pub maker: Option<String>,
     pub part_number: Option<String>,
-    /// The article number its entries share (the most common one when they differ,
-    /// with `article_flag` saying which differ).
-    pub article_number: Option<String>,
-    pub article_flag: Option<String>,
-    /// Per rating field word its entries have: the most common value (ties: the first in tag
-    /// order), and a flag when two differ.
-    pub ratings: Vec<(&'static str, String, Option<String>)>,
+    /// The article number: the one all its entries share, or which entries differ; `None` when
+    /// no entry has one.
+    pub article: Option<Agreed>,
+    /// Per rating field word any of its entries has: the value all of them share, or which differ.
+    pub ratings: Vec<(&'static str, Agreed)>,
     /// The entries counted, `(component, line)`; empty for strip terminal and
     /// accessory rows.
     pub entries: Vec<(Owner, u8)>,
@@ -443,6 +462,15 @@ impl Cell {
     fn ok(t: impl Into<String>) -> Cell {
         Cell { text: t.into(), flag: None }
     }
+    /// A value the row's entries must agree on: blank when none has one, `?` and flagged when
+    /// they differ.
+    fn agreed(v: Option<&Agreed>) -> Cell {
+        match v {
+            Some(Agreed::All(t)) => Cell::ok(t.clone()),
+            Some(Agreed::Differ(why)) => Cell { text: "?".into(), flag: Some(why.clone()) },
+            None => Cell::ok(String::new()),
+        }
+    }
     fn opt(v: &Option<String>, why: impl FnOnce() -> String) -> Cell {
         match v {
             Some(t) => Cell::ok(t.clone()),
@@ -455,6 +483,29 @@ impl Table {
     /// How many flagged cells.
     pub fn flagged(&self) -> usize {
         self.rows.iter().flatten().filter(|c| c.flag.is_some()).count()
+    }
+
+    /// A report table of `columns`, one row per item of `rows`, each cell from `cell`: the headers are the
+    /// columns' and every row has one cell per column, in their order.
+    pub(crate) fn of_columns<C: ReportColumn, R>(columns: &[C], rows: impl IntoIterator<Item = R>, mut cell: impl FnMut(C, &R) -> Cell) -> Table {
+        Table {
+            headers: columns.iter().map(|c| c.header()).collect(),
+            rows: rows.into_iter().map(|r| columns.iter().map(|c| cell(*c, &r)).collect()).collect(),
+        }
+    }
+}
+
+/// A column of a report table, by what it shows (the wire report's `WireColumn`, the cable report's
+/// `CableColumn`, the BOM's `BomColumn`). One list of them makes a table's headers and cells
+/// ([`Table::of_columns`]) and its rows' keys for an agent ([`rows`]).
+pub trait ReportColumn: Copy {
+    /// The header: the table, the CSV and the app show it.
+    fn header(self) -> &'static str;
+    /// The key of its cell in an agent's JSON row.
+    fn key(self) -> Cow<'static, str>;
+    /// Whether the JSON row gives its cell as a number when the cell reads as one (a count, or metres).
+    fn number(self) -> bool {
+        false
     }
 }
 
@@ -941,99 +992,78 @@ pub fn csv(t: &Table, excel_safe: bool) -> String {
     out
 }
 
-/// A table's rows as JSON objects keyed by `keys`, with the flagged keys in `flags`.
-pub(crate) fn rows_json(t: &Table, keys: &[&str], ids: &[Value]) -> Vec<Value> {
-    t.rows
+/// One cell of a report row as an agent reads it: a count, another number (metres), or text.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum CellValue {
+    /// A count.
+    Count(u64),
+    /// Another number: metres.
+    Number(f64),
+    /// Text.
+    Text(String),
+}
+
+/// A report row as an agent reads it: the row's own ids (`I`, one type per report), each cell under its
+/// column's key (null: a flagged `?` cell), and the keys of its flagged cells.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
+pub struct Row<I> {
+    /// What the row is about: its ids.
+    #[serde(flatten)]
+    pub ids: I,
+    /// The keys of its flagged (`?`) cells.
+    pub flags: Vec<String>,
+    /// Each cell under its column's key; null for a flagged cell.
+    #[serde(flatten)]
+    pub cells: BTreeMap<String, Option<CellValue>>,
+}
+
+/// A table's rows as an agent reads them: each row with its `ids` (one per row, in order), then each cell
+/// under its column's key, with the keys of its flagged cells (`?`, given as null) in `flags`.
+///
+/// # Errors
+/// `t` is not a table of `columns` (another header, or a row with more or fewer cells), so no key would be
+/// sure to name its cell, or `ids` is not one per row. A table made by [`Table::of_columns`] from the same
+/// columns and the same report model always matches.
+pub(crate) fn rows<C: ReportColumn, I>(t: &Table, columns: &[C], ids: Vec<I>) -> Result<Vec<Row<I>>, CmdError> {
+    let headers_match = t.headers.len() == columns.len() && t.headers.iter().zip(columns).all(|(h, c)| *h == c.header());
+    if !headers_match || t.rows.iter().any(|r| r.len() != columns.len()) {
+        return Err(CmdError::refused(format!(
+            "The report's columns ({}) do not match its table ({}); no rows were given.",
+            columns.iter().map(|c| c.header()).collect::<Vec<_>>().join(", "),
+            t.headers.join(", ")
+        )));
+    }
+    if ids.len() != t.rows.len() {
+        return Err(CmdError::refused(format!("The report has {} rows but {} rows of ids; no rows were given.", t.rows.len(), ids.len())));
+    }
+    let keys: Vec<(Cow<'static, str>, bool)> = columns.iter().map(|c| (c.key(), c.number())).collect();
+    Ok(t.rows
         .iter()
-        .enumerate()
-        .map(|(i, r)| {
-            let mut o = serde_json::Map::new();
-            if let Some(m) = ids.get(i).and_then(Value::as_object) {
-                for (k, v) in m {
-                    o.insert(k.clone(), v.clone());
-                }
-            }
+        .zip(ids)
+        .map(|(r, ids)| {
+            let mut cells = BTreeMap::new();
             let mut flags = Vec::new();
-            for (k, c) in keys.iter().zip(r) {
-                let v = match (c.flag.is_some(), *k) {
-                    (true, _) => Value::Null,
-                    (false, "qty" | "cores") => match c.text.parse::<u64>() {
-                        Ok(n) => json!(n),
+            for ((k, number), c) in keys.iter().zip(r) {
+                let v = match (c.flag.is_some(), number) {
+                    (true, _) => None,
+                    (false, true) => Some(match c.text.parse::<u64>() {
+                        Ok(n) => CellValue::Count(n),
                         // Metres (`5.6`).
-                        Err(_) => c.text.parse::<f64>().ok().filter(|x| x.is_finite()).map_or_else(|| json!(c.text), |x| json!(x)),
-                    },
-                    (false, _) => json!(c.text),
+                        Err(_) => {
+                            c.text.parse::<f64>().ok().filter(|x| x.is_finite()).map_or_else(|| CellValue::Text(c.text.clone()), CellValue::Number)
+                        }
+                    }),
+                    (false, false) => Some(CellValue::Text(c.text.clone())),
                 };
-                o.insert((*k).to_string(), v);
+                cells.insert(k.to_string(), v);
                 if c.flag.is_some() {
-                    flags.push(json!(k));
+                    flags.push(k.to_string());
                 }
             }
-            o.insert("flags".into(), Value::Array(flags));
-            Value::Object(o)
+            Row { ids, flags, cells }
         })
-        .collect()
-}
-
-/// Whether the position before gap `gap` of strip `s` is PE (the end gap: the last position).
-pub(crate) fn gap_pe(s: &crate::terminal_strips::strip_model::StripData, gap: &str) -> bool {
-    match gap {
-        "start" => false,
-        "end" => s.rows.last().is_some_and(|r| r.pe),
-        l => s.rows.iter().rev().find(|r| r.label == l).is_some_and(|r| r.pe),
-    }
-}
-
-/// Checks rows of one strip: orphan places, jumper bars across partitions, jumper bars naming
-/// missing positions. The go-to is the strip's last terminal block, or the jumper bar's first drawn
-/// terminal block.
-pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripData) -> Vec<Check> {
-    let mut out = Vec::new();
-    let last = s.highest().and_then(|r| r.go);
-    let obj = |r: Option<&crate::terminal_strips::strip_model::BlockRow>| {
-        r.and_then(|r| r.connection_point).map_or(Object::Device(s.component), Object::ConnectionPoint)
-    };
-    for (i, (key, items)) in s.acc.orphans.iter().enumerate() {
-        let spot = crate::terminal_strips::accessories::spot_of(key);
-        let label = spot.as_ref().and_then(|x| x.label()).unwrap_or("?");
-        let words: Vec<&str> = items.iter().map(|a| a.words()).collect();
-        let how = if spot.as_ref().is_some_and(|x| x.is_on()) { "on" } else { "after" };
-        out.push(Check {
-            kind: Kind::AccessoryOrphan,
-            page: last.map(|(p, _)| p),
-            at: last.map(|(_, a)| a),
-            object: obj(s.highest()),
-            which: format!("{}: {} {how} {label}, but {} has no position {label}", s.tag, words.join(", "), s.tag),
-            fix: Some(Fix::AccessoryOrphan(s.component, u16::try_from(i).unwrap_or(u16::MAX))),
-        });
-    }
-    for l in &s.acc.jumper_bars {
-        let first = l.labels.iter().find_map(|x| s.rows.iter().find(|r| r.label == *x && !r.spare()));
-        let go = first.and_then(|r| r.go).or(last);
-        let n = u16::try_from(l.n).unwrap_or(u16::MAX);
-        for at in &l.crosses {
-            let i = s.rows.iter().position(|r| r.label == *at).unwrap_or(0);
-            out.push(Check {
-                kind: Kind::JumperBarAcrossPartition,
-                page: go.map(|(p, _)| p),
-                at: go.map(|(_, a)| a),
-                object: obj(first),
-                which: format!("{}: jumper bar {} crosses the partition after {at}", s.tag, l.text),
-                fix: Some(Fix::JumperBarAcrossPartition(s.component, n, u16::try_from(i).unwrap_or(u16::MAX))),
-            });
-        }
-        if !l.missing.is_empty() {
-            out.push(Check {
-                kind: Kind::JumperBarOrphan,
-                page: go.map(|(p, _)| p),
-                at: go.map(|(_, a)| a),
-                object: obj(first),
-                which: format!("{}: jumper bar {} names {}, which {} does not have", s.tag, l.text, l.missing.join(", "), s.tag),
-                fix: Some(Fix::JumperBarOrphan(s.component, n)),
-            });
-        }
-    }
-    out
+        .collect())
 }
 
 /// The JSON forms that carry out a fix, one per button: (button words, command,
@@ -1042,53 +1072,14 @@ pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripDat
 pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, &'static str, serde_json::Value)> {
     use serde_json::json;
     match fix {
-        Fix::AccessoryOrphan(c, i) => {
-            let Some((key, items)) = o.strips.get(c).and_then(|s| s.acc.orphans.get(usize::from(i))) else { return Vec::new() };
-            let mut out = Vec::new();
-            if !key.starts_with(crate::terminal_strips::accessories::ON_PREFIX) {
-                let words: Vec<&str> = items.iter().map(|a| a.key()).collect();
-                out.push(("Move to end".to_string(), "accessory", json!({"strip": c.hex(), "at": "end", "add": words, "clear": [key]})));
-            }
-            out.push(("Remove".to_string(), "setprop", json!({"component": c.hex(), "key": key, "value": null})));
-            out
-        }
-        Fix::JumperBarAcrossPartition(c, n, i) => {
-            let Some(label) = o.strips.get(c).and_then(|s| s.rows.get(usize::from(i))).map(|r| r.label.clone()) else { return Vec::new() };
-            vec![
-                (format!("Split jumper bar at {label}"), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "split_at": label})),
-                ("Remove partition".to_string(), "accessory", json!({"strip": c.hex(), "at": label, "remove": ["partition"]})),
-            ]
-        }
-        Fix::JumperBarOnNonStrip(c) => o
-            .jumper_bar_keys_off_strip(c)
-            .into_iter()
-            .take(1)
-            .map(|k| (format!("Remove {k}"), "setprop", json!({"component": c.hex(), "key": k, "value": null})))
-            .collect(),
-        Fix::JumperBarOrphan(c, n) => vec![
-            ("Drop missing positions".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "drop_missing": true})),
-            ("Delete jumper bar".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})),
-        ],
-        Fix::MoveToNextFree(t) => {
-            vec![("Move to next free".to_string(), "terminalblocklabel", json!({"connection_point": t.hex(), "move_to": "next"}))]
-        }
-        Fix::MoveToNewPosition(t) => {
-            vec![("Move to new position".to_string(), "terminalblocklabel", json!({"connection_point": t.hex(), "move_to": "new"}))]
-        }
-        Fix::LevelMissing(c, n) => {
-            let Some(s) = o.strips.get(c) else { return Vec::new() };
-            let key = ecad_model::connectivity::jumper_bars::key(u32::from(n));
-            let kept = s.level_missing.iter().find(|(m, _)| *m == u32::from(n)).map(|(_, items)| items.clone()).unwrap_or_default();
-            let after =
-                s.acc.jumper_bars.iter().find(|l| l.n == u32::from(n)).map(|l| crate::terminal_strips::accessories::drop_items(&l.text, &kept));
-            let mut out = Vec::new();
-            if let Some(v) = after {
-                let v = if v.is_empty() { serde_json::Value::Null } else { json!(v) };
-                out.push(("Drop missing levels".to_string(), "setprop", json!({"component": c.hex(), "key": key, "value": v})));
-            }
-            out.push(("Delete jumper bar".to_string(), "jumper", json!({"jumper_bar": {"strip": c.hex(), "n": n}, "delete": true})));
-            out
-        }
+        Fix::AccessoryOrphan(..)
+        | Fix::JumperBarAcrossPartition(..)
+        | Fix::JumperBarOnNonStrip(_)
+        | Fix::JumperBarOrphan(..)
+        | Fix::MoveToNextFree(_)
+        | Fix::MoveToNewPosition(_)
+        | Fix::LevelMissing(..)
+        | Fix::FuseDevices => crate::terminal_strips::checks::fix_commands(o, fix),
         Fix::Plc(c, f) => o.plc.fix_commands(c, f),
         Fix::UseArticle(c, n) => {
             let Some(e) = o.entry(c, n) else { return Vec::new() };
@@ -1102,26 +1093,17 @@ pub fn accessory_fix_commands(o: &kept::ReportModels, fix: Fix) -> Vec<(String, 
         Fix::DropMissingFor(c, n) => {
             let Some(e) = o.entry(Owner::Device(c), n) else { return Vec::new() };
             let kept = if e.subs.is_empty() { serde_json::Value::Null } else { json!(e.subs.join(", ")) };
-            vec![(format!("Remove {}", e.missing.join(", ")), "partline", json!({"component": c.hex(), "line": n, "set": {"for": kept}}))]
+            vec![(format!("Remove {}", e.missing.join(", ")), "partline", json!({"device": c.hex(), "line": n, "set": {"for": kept}}))]
         }
-        Fix::FuseDevices => o
-            .strips
-            .fuse_devices
-            .iter()
-            .map(|d| {
-                let tag = o.device(*d).map_or_else(|| "?".to_string(), |x| x.tag.clone());
-                (format!("Make {tag} a strip position"), "toposition", json!({"device": d.hex()}))
-            })
-            .collect(),
         Fix::ConnectorNextPin(t) => vec![("Move to next free".to_string(), "pinlabel", json!({"connection_point": t.hex(), "to": "next"}))],
         Fix::SetPins(c, n) => {
-            vec![(format!("Set pins to {n}"), "setprop", json!({"component": c.hex(), "key": crate::connectors::PINS_KEY, "value": n.to_string()}))]
+            vec![(format!("Set pins to {n}"), "setprop", json!({"device": c.hex(), "key": crate::connectors::PINS_KEY, "value": n.to_string()}))]
         }
         Fix::IgnoreConnector(c, k) => {
             vec![(
                 "Ignore".to_string(),
                 "setprop",
-                json!({"component": c.hex(), "key": format!("{}{}", crate::connectors::IGNORE_PREFIX, k.name()), "value": "yes"}),
+                json!({"device": c.hex(), "key": format!("{}{}", crate::connectors::IGNORE_PREFIX, k.name()), "value": "yes"}),
             )]
         }
         _ => Vec::new(),

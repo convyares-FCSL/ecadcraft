@@ -1,5 +1,7 @@
 //! Where a project is saved: the persistence modes, the in-memory store, and the save and branch plumbing.
 
+use crate::ProjectError;
+use crate::file::ProjectFileError;
 use crate::project::*;
 
 /// Injected failures for tests (never set in normal use).
@@ -33,7 +35,7 @@ pub enum Persistence {
     /// No persistence: Save and Save As report that saving is unavailable, change nothing and
     /// never mark the project clean.
     Unavailable,
-    /// Project files on disk (`.ecad`, persistence stage 2a): Save writes to the bound file,
+    /// Project files on disk (`.ecad`): Save writes to the bound file,
     /// Save As (and the first save) writes a new one; see [`crate::file`].
     File,
 }
@@ -74,9 +76,9 @@ impl MemoryStore {
     /// Save: the first save writes the whole history (a failure leaves no database); later saves
     /// write the transactions after the database's head, in one transaction. Returns the persisted
     /// `seq`.
-    pub(super) fn save(&mut self, project: ProjectId, ledger: &mut Ledger, writer: &str) -> Result<u64, String> {
+    pub(super) fn save(&mut self, project: ProjectId, ledger: &mut Ledger, writer: &str) -> Result<u64, ProjectError> {
         match &mut self.project {
-            Some(p) => p.save(ledger).map_err(|e| e.to_string()).map(|_| ledger.persisted()),
+            Some(p) => p.save(ledger).map_err(ProjectError::from).map(|_| ledger.persisted()),
             None => {
                 let created = ecad_file::Store::with_backend(self.backend.clone()).map_err(|e| e.to_string()).and_then(|store| {
                     ecad_file::Project::create(store, project, ledger, now_ms(), writer, ecad_file::schema::DEFAULT_SNAPSHOT_EVERY)
@@ -85,12 +87,12 @@ impl MemoryStore {
                 match created {
                     Ok((p, _)) => {
                         self.project = Some(Box::new(p));
-                        ledger.mark_persisted(ledger.head()).map_err(|e| e.to_string())?;
+                        ledger.mark_persisted(ledger.head())?;
                         Ok(ledger.persisted())
                     }
                     Err(e) => {
                         self.backend.clear();
-                        Err(e)
+                        Err(ProjectError::refused(e))
                     }
                 }
             }
@@ -102,10 +104,11 @@ impl MemoryStore {
 pub const SAVE_UNAVAILABLE: &str = "Saving is not available in the ECAD desktop app: project persistence is not implemented. \
 Nothing was written and the project is still unsaved. Closing it discards the design.";
 
-/// A copy of the project's meaning taken when objects were put on the clipboard.
+/// What a paste needs of the page objects were put on the clipboard from, taken then: that page's objects
+/// ([`crate::translate::ClipPage`]), the page, and how its drawing's entities map to them.
 #[derive(Debug, Clone)]
 pub(crate) struct ClipSnapshot {
-    pub doc: Document,
+    pub source: crate::translate::ClipPage,
     pub page: PageId,
     pub map: HandleMap,
 }
@@ -121,19 +124,19 @@ impl Project {
     ///
     /// # Errors
     /// The save failed, in words; the project stays as it is in memory.
-    pub(crate) fn save_now(&mut self, pg: &mut Pages<'_>) -> Result<(), String> {
+    pub(crate) fn save_now(&mut self, pg: &mut Pages<'_>) -> Result<(), ProjectError> {
         match self.storage.persistence {
-            Persistence::File => self.save_file(pg, None, false).map(|_| ()).map_err(|e| e.to_string()),
-            Persistence::Unavailable => Err(SAVE_UNAVAILABLE.into()),
+            Persistence::File => self.save_file(pg, None, false).map(|_| ()).map_err(|e| ProjectError::refused(e.to_string())),
+            Persistence::Unavailable => Err(ProjectError::refused(SAVE_UNAVAILABLE)),
             Persistence::TestStore => {
                 let head = self.ledger.head();
                 let r = self.storage.store.save(self.id, &mut self.ledger, &writer());
                 match &r {
                     Ok(n) => self.events.record(EventKind::Saved, Some("qsave"), head, None, format!("persisted through seq {n}")),
-                    Err(e) => self.events.record(EventKind::SaveFailed, Some("qsave"), head, None, e.clone()),
+                    Err(e) => self.events.record(EventKind::SaveFailed, Some("qsave"), head, None, e.to_string()),
                 }
                 self.sync_saved(pg);
-                r.map(|_| ()).map_err(|e| format!("{} was not saved: {e}", self.name))
+                r.map(|_| ()).map_err(|e| ProjectError::refused(format!("{} was not saved: {e}", self.name)))
             }
         }
     }
@@ -142,18 +145,20 @@ impl Project {
     /// need before they write: "Save and switch").
     ///
     /// # Errors
-    /// No file, or the save failed (in words).
-    pub(crate) fn save_pending(&mut self, pg: &mut Pages<'_>) -> Result<(), String> {
+    /// As [`Project::save_to_file`], with the project's name: "`<name>` was not saved: …".
+    pub(crate) fn save_pending(&mut self, pg: &mut Pages<'_>) -> Result<(), ProjectFileError> {
         if !self.unsaved() {
             return Ok(());
         }
-        self.save_file(pg, None, false).map(|_| ()).map_err(|e| e.to_string())
+        self.save_to_file(pg, None, false).map(|_| ()).map_err(|e| e.not_saved(&self.name))
     }
 
     /// Show another branch's state: `ledger` replaces the project's, every view
     /// rebuilds once as on open, the active page stays if it exists on the new branch (else the
     /// first page in book order), and a read-only point view closes. Not a step.
-    pub(crate) fn adopt_branch(&mut self, pg: &mut Pages<'_>, ledger: Ledger, tag_high: ecad_model::naming::tag::HighWater) -> Result<(), String> {
+    pub(crate) fn adopt_branch(
+        &mut self, pg: &mut Pages<'_>, ledger: Ledger, tag_high: ecad_model::naming::tag::HighWater,
+    ) -> Result<(), ProjectError> {
         let seed = session_seed();
         let window = self.window();
         let doc = ledger.document();
@@ -252,16 +257,27 @@ impl Project {
         }
     }
 
-    /// Save or Save As to disk (`Persistence::File`).
+    /// Save or Save As to disk (`Persistence::File`), as the `qsave` and `saveas` commands reply.
     pub(super) fn save_file(&mut self, pg: &mut Pages<'_>, path: Option<&str>, save_as: bool) -> cadcraft_engine::Result<Value> {
+        self.save_to_file(pg, path, save_as).map_err(|e| EngineError::Other(format!("{} was not saved: {e}", self.name)))
+    }
+
+    /// Save or Save As to disk (`Persistence::File`); the outcome is recorded as a [`EventKind::Saved`] or
+    /// [`EventKind::SaveFailed`] event either way.
+    ///
+    /// # Errors
+    /// [`ProjectFileError`]: Save As with no path, a refused path, a read-only project, a file replaced since it
+    /// was opened, a Save As target another session holds, a write that could not be confirmed, or another
+    /// failure to write.
+    pub(crate) fn save_to_file(&mut self, pg: &mut Pages<'_>, path: Option<&str>, save_as: bool) -> Result<Value, ProjectFileError> {
         let head = self.ledger.head();
         let what = if save_as { "saveas" } else { "qsave" };
         let target = path.filter(|p| !p.trim().is_empty());
-        let r: Result<(Option<String>, Option<String>), String> = match target {
-            None if save_as => Err(ecad_file::binding::SAVE_AS_NEEDS_PATH.into()),
-            None => self.storage.file.save(&mut self.ledger).map(|()| (None, None)).map_err(|e| e.to_string()),
-            Some(p) => crate::file::normalize(p).map_err(|e| e.to_string()).and_then(|p| {
-                let w = self.storage.file.save_as(&p, self.id, &mut self.ledger, &writer(), now_ms()).map_err(|e| e.to_string())?;
+        let r: Result<(Option<String>, Option<String>), ProjectFileError> = match target {
+            None if save_as => Err(ecad_file::binding::PathError::Empty.into()),
+            None => self.storage.file.save(&mut self.ledger).map(|()| (None, None)).map_err(ProjectFileError::from),
+            Some(p) => crate::file::normalize(p).map_err(ProjectFileError::from).and_then(|p| {
+                let w = self.storage.file.save_as(&p, self.id, &mut self.ledger, &writer(), now_ms())?;
                 Ok((
                     Some(p),
                     match w {
@@ -278,7 +294,7 @@ impl Project {
                 }
                 match unconfirmed {
                     None => Ok(()),
-                    Some(m) => Err(m),
+                    Some(m) => Err(ProjectFileError::Unconfirmed(m)),
                 }
             }
             Err(e) => Err(e),
@@ -291,8 +307,8 @@ impl Project {
                 Ok(json!({"saved": true, "persisted": n, "path": shown}))
             }
             Err(e) => {
-                self.events.record(EventKind::SaveFailed, Some(what), head, None, e.clone());
-                Err(EngineError::Other(format!("{} was not saved: {e}", self.name)))
+                self.events.record(EventKind::SaveFailed, Some(what), head, None, e.to_string());
+                Err(e)
             }
         };
         self.sync_saved(pg);

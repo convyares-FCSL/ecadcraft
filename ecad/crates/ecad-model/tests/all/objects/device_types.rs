@@ -3,7 +3,7 @@
 use ecad_model::objects::devices::{DeviceGroup, DeviceType};
 use ecad_model::{Author, Definition, Device, DeviceId, IdAllocator, Ledger, ModelError, Op, Word};
 
-/// A2: every group's word, and every type with its data, round-trips; the words are the stored
+/// Every group's word, and every type with its data, round-trips; the words are the stored
 /// ones.
 #[test]
 fn device_types_round_trip_as_their_words() -> Result<(), serde_json::Error> {
@@ -49,10 +49,10 @@ fn an_unknown_group_or_field_does_not_read() {
     );
 }
 
-/// F15: a symbol's type is left out of its record when it is `general`, and written otherwise.
+/// A symbol's type is left out of its record when it is `general`, and written otherwise.
 #[test]
 fn a_symbol_writes_its_type_unless_general() -> Result<(), serde_json::Error> {
-    let general = Definition { name: "x".into(), ..Definition::default() };
+    let general = Definition { name: "x".parse().unwrap(), ..Definition::new("d".parse().unwrap()) };
     assert!(!serde_json::to_string(&general)?.contains("device_type"));
     let motor = Definition { device_type: DeviceType::of_group(DeviceGroup::Motor), ..general };
     let text = serde_json::to_string(&motor)?;
@@ -61,16 +61,20 @@ fn a_symbol_writes_its_type_unless_general() -> Result<(), serde_json::Error> {
     Ok(())
 }
 
-/// A8: a device placed from a symbol takes the type the symbol declares.
+/// A device placed from a symbol takes the type the symbol declares.
 #[test]
 fn a_device_takes_its_symbol_s_type() {
-    let def = Definition { name: "psu".into(), device_type: DeviceType::of_group(DeviceGroup::PowerSupply), ..Definition::default() };
+    let def = Definition {
+        name: "psu".parse().unwrap(),
+        device_type: DeviceType::of_group(DeviceGroup::PowerSupply),
+        ..Definition::new("d".parse().unwrap())
+    };
     let d = Device::of_definition(ecad_model::DefinitionId(7), &def, Default::default());
     assert_eq!(d.device_type.group(), DeviceGroup::PowerSupply);
     assert_eq!(d.definition, Some(ecad_model::DefinitionId(7)));
 }
 
-/// A9: `ModifyDevice` changes the whole device, undoes exactly, and refuses a `before` that is not
+/// `ModifyDevice` changes the whole device, undoes exactly, and refuses a `before` that is not
 /// the device.
 #[test]
 fn modify_device_changes_the_type_and_undoes() {
@@ -91,7 +95,7 @@ fn modify_device_changes_the_type_and_undoes() {
     assert!(matches!(l.commit(Author::User, "stale", vec![wrong]), Err(ModelError::Precondition(_))));
 }
 
-/// Design 072 §2.1 (step 2a): the tag and its fixed flag are fields; a device's bag never holds
+/// The tag and its fixed flag are fields; a device's bag never holds
 /// them, `SetProperty` refuses them on a device, and a file's tag is validated text.
 #[test]
 fn the_tag_is_a_field_not_a_property() {
@@ -117,7 +121,7 @@ fn the_tag_is_a_field_not_a_property() {
     assert_eq!(Device::default().with_tag(Some("-K02"), ecad_model::naming::tag::TagState::Automatic).value("tag").as_deref(), Some("-K02"));
 }
 
-/// Design 072 §2.1 (step 2b): description, part number, maker, article number and type text are
+/// Description, part number, maker, article number and type text are
 /// fields; a device's bag never holds their keys, `SetProperty` refuses them, the values are
 /// validated text, and `setprop`'s keys route to them.
 #[test]
@@ -158,7 +162,7 @@ fn the_text_fields_are_fields_not_properties() {
     assert!(serde_json::from_str::<Device>(hidden).is_err(), "a bidi character in a description does not read");
 }
 
-/// Design 072 §6.3 (step 2c): a device's location and function are list ids with a `fixed` flag;
+/// A device's location and function are list ids with a `fixed` flag;
 /// a device's bag never holds `location` or `function`, `SetProperty` refuses them and their flags,
 /// and `setprop`'s keys read and set the fields.
 #[test]
@@ -202,7 +206,7 @@ fn location_and_function_are_fields_with_fixed() {
     assert!(serde_json::from_value::<Device>(stateless).is_err(), "a state without its entry does not read");
 }
 
-/// Step 3, Connector (design 072 §2.2): a connector's family, pins, pin names, half parts and
+/// A connector's family, pins, pin names, half parts and
 /// ignored rows are its type's data, strict on read and checked by the invariant; the keys are
 /// never in a device's bag and `setprop`'s keys read them.
 #[test]
@@ -249,7 +253,7 @@ fn a_connector_s_data_is_its_type_s() {
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: d }]).unwrap();
 }
 
-/// Step 4 (design 072 §2.2 row 9): whether a connector has mating halves is its stored `mating`,
+/// Whether a connector has mating halves is its stored `mating`,
 /// written only when set; a one-piece connector leaves it out.
 #[test]
 fn a_connector_s_mating_is_stored() {
@@ -263,7 +267,7 @@ fn a_connector_s_mating_is_stored() {
     assert!(serde_json::from_value::<DeviceType>(serde_json::json!({"connector": {"family": "m12", "mating": "yes"}})).is_err());
 }
 
-/// Step 3, Protection (design 072 §2.2, "Ratings"): a protective device's rating is typed fields
+/// A protective device's rating is typed fields
 /// per kind, shown from them; the note is separate; a bad value or a rating in a bag is refused.
 #[test]
 fn a_protective_device_s_rating_is_typed() {
@@ -322,7 +326,7 @@ fn a_protective_device_s_rating_is_typed() {
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: d }]).unwrap();
 }
 
-/// Step 3, Switching (design 072 §2.2, "Ratings"): a switching device's operator, control rating
+/// A switching device's operator, control rating
 /// and AC-3 rating are typed fields, shown from them; only a coil or an SSR without them has no
 /// rating; a bad value is refused.
 #[test]
@@ -374,7 +378,7 @@ fn a_switching_device_s_rating_is_typed() {
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: d }]).unwrap();
 }
 
-/// Step 3, Sensor (design 072 §2.2 row 4, "Ratings"): a sensor's sensing, output and supply are
+/// A sensor's sensing, output and supply are
 /// typed fields, shown from them; only a powered (PNP or NPN) sensor without a supply has no
 /// rating; a supply on a contact, or out of range, is refused.
 #[test]
@@ -425,7 +429,7 @@ fn a_sensor_s_rating_is_typed() {
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: d }]).unwrap();
 }
 
-/// Step 3, TerminalStrip (design 072 §2.5): a strip's fuse position ratings are typed fields by
+/// A strip's fuse position ratings are typed fields by
 /// position label, shown from them (`rating.<p>`); an unknown field, a fuse with no value, a value
 /// out of range, or a `rating.<p>` left in the strip's properties is refused.
 #[test]
@@ -464,7 +468,7 @@ fn a_strip_s_fuse_position_ratings_are_typed() {
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: d }]).unwrap();
 }
 
-/// Step 3, Motor (design 072 §2.2 row 5, "Ratings"): a motor's phases and nameplate are typed
+/// A motor's phases and nameplate are typed
 /// fields, shown from them; a motor with none of them set has no rating; a value out of range is
 /// refused.
 #[test]
@@ -522,7 +526,7 @@ fn a_motor_s_rating_is_typed() {
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: d }]).unwrap();
 }
 
-/// Step 3, Load (design 072 §2.2 row 6, "Ratings"): a load's rated power is a typed field, shown
+/// A load's rated power is a typed field, shown
 /// from it; a load without it has no rating; a power out of range is refused.
 #[test]
 fn a_load_s_rating_is_typed() {
@@ -555,7 +559,7 @@ fn a_load_s_rating_is_typed() {
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: d }]).unwrap();
 }
 
-/// Step 3, Indicator (design 072 §2.2 row 7, "Ratings"): an indicator's signal is stored, and its
+/// An indicator's signal is stored, and its
 /// colour, rated voltage and power are typed fields, shown from them; an indicator with none of
 /// them has no rating; a value out of range is refused.
 #[test]
@@ -609,7 +613,7 @@ fn an_indicator_s_rating_is_typed() {
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: d }]).unwrap();
 }
 
-/// Step 3, PowerSupply (design 072 §2.2 row 1, "Ratings"): a power supply and a transformer each
+/// A power supply and a transformer each
 /// carry their own typed fields, shown from them; a transformer cannot hold watts or a DC voltage;
 /// one with none of them has no rating; a value out of range is refused.
 #[test]
@@ -671,7 +675,7 @@ fn a_power_supply_s_rating_is_typed() {
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: td }]).unwrap();
 }
 
-/// Step 4 (design 072 §2.2, design 025 FP1/FP2): the contacts a switching device, a breaker or a
+/// The contacts a switching device, a breaker or a
 /// sensor offers are a typed set, and a switching device's table placement a typed field; neither
 /// is a rating; a bad set or offset is refused; `contacts` and `mirror` never sit in a bag.
 #[test]
@@ -729,7 +733,7 @@ fn contacts_and_the_contact_table_are_typed() {
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: d }]).unwrap();
 }
 
-/// Design 072 §4.4 (F3′): a role is stored as one word; a starter key or `main` is not a role and
+/// A role is stored as one word; a starter key or `main` is not a role and
 /// is a read error; a definition's part is left out of the file only for `other`.
 #[test]
 fn roles_are_stored_as_words_and_an_unknown_word_is_refused() {
@@ -743,7 +747,7 @@ fn roles_are_stored_as_words_and_an_unknown_word_is_refused() {
         (Role::Reference, "\"reference\""),
         (Role::LocationBox, "\"box\""),
         (Role::FanAnchor, "\"fan-anchor\""),
-        (Role::TerminalBlockFuse, "\"terminalblockfuse\""),
+        (Role::TerminalBlockFuse, "\"terminal_block_fuse\""),
         (Role::Drawn, "\"drawn\""),
     ];
     for (role, json) in table {
@@ -753,15 +757,15 @@ fn roles_are_stored_as_words_and_an_unknown_word_is_refused() {
     for bad in ["\"coil\"", "\"main\"", "\"no\"", "\"\""] {
         assert!(serde_json::from_str::<Role>(bad).is_err(), "{bad} is not a role");
     }
-    let other = serde_json::to_value(Definition::default()).unwrap();
+    let other = serde_json::to_value(Definition::new("d".parse().unwrap())).unwrap();
     assert!(other.get("part_role").is_none(), "left out for other: {other}");
-    let head = Definition { part_role: PartRole::Head, ..Definition::default() };
+    let head = Definition { part_role: PartRole::Head, ..Definition::new("d".parse().unwrap()) };
     let v = serde_json::to_value(&head).unwrap();
     assert_eq!(v["part_role"], "head");
     assert_eq!(serde_json::from_value::<Definition>(v).unwrap(), head);
 }
 
-/// Step 5 (design 072 §2.8): a device's user values must name a field the project defines and be
+/// A device's user values must name a field the project defines and be
 /// of its kind; removing a field a device still uses is refused; a file holding a bad value is an
 /// invariant breach.
 #[test]
@@ -826,7 +830,7 @@ fn user_values_name_a_defined_field_of_its_kind() {
     assert!(none.problem().is_some());
 }
 
-/// Step 5 (design 072 §2.6): `AddDeviceLink`/`RemoveDeviceLink` join two different devices once,
+/// `AddDeviceLink`/`RemoveDeviceLink` join two different devices once,
 /// undo exactly, and a linked device cannot be deleted until its links are removed.
 #[test]
 fn device_links_join_two_devices_once() {

@@ -23,18 +23,19 @@ use ecad_model::{DeviceId, Document, Noun, ObjectRef, Op, PageId, ProjectSetting
 use crate::defaults::{self};
 use ecad_model::registry::{Entry, Level, ProjectSource};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::{Said, TextOrNumber, Words};
+use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages};
 use crate::error::CmdError;
+use crate::styles::commands::text::DefaultEntry;
 use ecad_model::registry::Scope;
 
 /// Refusals, in words.
 pub const STANDARD_READ_ONLY: &str = "This project uses IEC (built in). Make a standard first (`standard {new}`).";
 pub const NEEDS_VALUE: &str = "Give a `value`, or `reset: true` to remove this level's value.";
-pub const NEEDS_OBJECT: &str = "The object level needs a `component`, `conductor` or `representation`.";
+pub const NEEDS_OBJECT: &str = "The object level needs a `device`, `wire` or `representation`.";
 /// A call with both a value and a reset.
 pub(crate) const NOT_BOTH: &str = "Give either `value` or `reset: true`, not both.";
 
@@ -132,7 +133,7 @@ fn starter_key(entry: &Entry) -> Option<&'static str> {
 /// Set (or with `None` remove) starter `key`'s tag prefix in `s`, as Tag Settings writes it: the
 /// starter's own prefix is stored as none.
 pub(crate) fn set_tag_prefix(s: &mut ProjectSettings, key: &str, prefix: Option<&str>) {
-    crate::devices::set_symbol_prefix(s, ecad_model::naming::prefix::PrefixOf::Starter(key.into()), prefix);
+    crate::devices::set_starter_prefix(s, key, prefix);
 }
 
 /// Write `value` (`None`: remove) into the project setting behind a [`ProjectSource::Settings`]
@@ -149,7 +150,14 @@ pub(crate) fn write_setting(entry: &Entry, s: &mut ProjectSettings, value: Optio
     let small = |n: u32| u8::try_from(n).unwrap_or(u8::MAX);
     match entry.key {
         k if k == ecad_model::look::WIRE_LABEL_HEIGHT_KEY => s.wiring.label_height = number(value),
-        k if k == defaults::wires::WIRING_LABEL_RULE.key => s.wiring.label_rule = value.map(str::to_string),
+        k if k == defaults::wires::WIRING_LABEL_RULE.key => {
+            s.wiring.label_rule = value
+                .map(|v| {
+                    <ecad_model::connectivity::wiring::LabelRule as ecad_model::Word>::parse(v)
+                        .ok_or_else(|| CmdError::refused(format!("`{v}` is not a label rule (net or each).")))
+                })
+                .transpose()?
+        }
         k if k == defaults::wires::WIRING_LABEL_MIN_LENGTH.key => s.wiring.label_min_length = number(value),
         // Whole numbers and words; the entry's kind has checked the range.
         k if k == defaults::settings::TAG_PADDING.key => s.tag_padding = whole(value)?.map(small),
@@ -371,12 +379,13 @@ pub(crate) fn plan_family(doc: &Document, key: &str, level: Option<Level>, value
         Field::Prefix => {
             let before = doc.settings().clone();
             let mut after = before.clone();
-            let of = ecad_model::naming::prefix::PrefixOf::Project(symbol.as_str().into());
+            let of =
+                crate::symbols::catalogue::symbol_named(doc, &symbol).ok_or_else(|| CmdError::refused(format!("No symbol is named {symbol}.")))?;
             crate::devices::set_symbol_prefix(&mut after, of, value.as_deref());
             if after == before { Vec::new() } else { vec![Op::SetProjectSettings { before, after }] }
         }
         _ => {
-            let k = family::family_property(&symbol, field).unwrap_or_default();
+            let k = family::family_property(doc, &symbol, field).unwrap_or_default();
             let before = doc.display().get(&k).cloned();
             if before == value { Vec::new() } else { vec![Op::SetProperty { object: ObjectRef::Project, key: k, before, after: value }] }
         }
@@ -398,21 +407,21 @@ pub fn json_stored_text(entry: &Entry, value: &serde_json::Value) -> Result<Stri
     stored_text(entry, &typed)
 }
 
-/// The JSON line the Standards screen and the inspector run for a change (`None`: reset).
-pub fn line(key: &str, level: Level, target: Target, value: Option<&str>) -> String {
-    let mut p = json!({"key": key, "level": level_word(level)});
+/// The `setdefault` call the Standards screen and the inspector run for a change (`None`: reset).
+pub fn call(key: &str, level: Level, target: Target, value: Option<&str>) -> SetdefaultParams {
+    let mut p = SetdefaultParams { key: key.to_string(), level: Some(Said(level)), ..SetdefaultParams::default() };
     match target {
         Target::Project => {}
-        Target::Page(pg) => p["page"] = json!(pg.hex()),
-        Target::Device(c) => p["component"] = json!(c.hex()),
-        Target::Wire(c) => p["conductor"] = json!(c.hex()),
-        Target::Symbol(r) => p["representation"] = json!(r.hex()),
+        Target::Page(pg) => p.page = Some(pg),
+        Target::Device(c) => p.device = Some(c),
+        Target::Wire(c) => p.wire = Some(c),
+        Target::Symbol(r) => p.representation = Some(r),
     }
     match value {
-        Some(v) => p["value"] = json!(v),
-        None => p["reset"] = json!(true),
+        Some(v) => p.value = Some(TextOrNumber::Text(v.to_string())),
+        None => p.reset = Some(true),
     }
-    format!("setdefault {p}")
+    p
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -420,69 +429,77 @@ pub fn line(key: &str, level: Level, target: Target, value: Option<&str>) -> Str
 
 /// Writes a default at a level, or with `reset: true` removes that level's value. The page level is the page
 /// shown unless `page` is given. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct SetdefaultParams {
     /// A default's key (see `defaults`).
-    key: String,
+    pub key: String,
     /// Standard, project (the default), page or object (`symbol` and `device` are the object level too).
-    #[serde(default)]
-    level: Option<Said<Level>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<Said<Level>>,
     /// The page level: the page (default the page shown).
-    #[serde(default)]
-    page: Option<PageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
     /// The object level: a device.
-    #[serde(default)]
-    component: Option<DeviceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceId>,
     /// The object level: a wire.
-    #[serde(default)]
-    conductor: Option<WireId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire: Option<WireId>,
     /// The object level: a symbol.
-    #[serde(default)]
-    representation: Option<RepresentationId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub representation: Option<RepresentationId>,
     /// The value: text or a number.
-    #[serde(default)]
-    value: Option<TextOrNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<TextOrNumber>,
     /// true: remove this level's value.
-    #[serde(default)]
-    reset: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset: Option<bool>,
 }
 
-impl Generic for SetdefaultParams {
+/// `setdefault`: a default written at a level, or a level's value removed.
+pub enum Setdefault {}
+impl Request for Setdefault {
     const ID: &'static str = "setdefault";
+    type Params = SetdefaultParams;
+    type Reply = DefaultEntry;
+}
+
+impl Reply for DefaultEntry {}
+
+impl Generic for Setdefault {
     const TITLE: &'static str = "Set Default";
 
-    fn check(&self, registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+    fn check(p: &SetdefaultParams, registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
         // A registry entry's level and value are refused before the project is taken (as before).
-        if let Some(entry) = registry.find(self.key.trim()) {
-            chosen(entry, self.given(), self.reset.unwrap_or(false))?;
+        if let Some(entry) = registry.find(p.key.trim()) {
+            chosen(entry, p.given(), p.reset.unwrap_or(false))?;
         }
         Ok(())
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let key = self.key.trim().to_string();
-        let reset = self.reset.unwrap_or(false);
-        let given = self.given();
+    fn run(p: SetdefaultParams, cx: &mut Cx<'_>) -> Result<Outcome<DefaultEntry>, CmdError> {
+        let key = p.key.trim().to_string();
+        let reset = p.reset.unwrap_or(false);
+        let given = p.given();
         let Some(entry) = cx.registry.find(&key) else {
             // A symbol's family entry, `symbol.<key>.<field>`.
-            let Some(done) = plan_family(cx.doc, &key, self.level.map(|l| l.0), given, reset)? else {
+            let Some(done) = plan_family(cx.doc, &key, p.level.map(|l| l.0), given, reset)? else {
                 return Err(CmdError::refused(format!("No default \"{key}\".")));
             };
             let label = format!("Default {}: {}", done.field.label(), done.symbol);
             let (symbol, field) = (done.symbol, done.field);
             let changed = !done.ops.is_empty();
-            return Ok(Outcome::edit_then(label, done.ops, move |doc| {
-                let mut v = defaults::symbols::family_json(doc, &symbol, field);
-                v["changed"] = json!(changed);
-                v
+            return Ok(Outcome::edit_then(label, done.ops, move |doc| DefaultEntry {
+                changed: Some(changed),
+                ..crate::styles::commands::text::family_entry(doc, &symbol, field)
             }));
         };
-        let level = self.level.map_or(Level::Project, |l| l.0);
+        let level = p.level.map_or(Level::Project, |l| l.0);
         let chosen = chosen(entry, given, reset)?;
-        let objects = Objects { representation: self.representation, component: self.component, conductor: self.conductor };
+        let objects = Objects { representation: p.representation, component: p.device, conductor: p.wire };
         let shown = cx.page.ok_or(CmdError::refused("page view not found"))?;
-        let target = target(level, self.page, shown, objects)?;
+        let target = target(level, p.page, shown, objects)?;
         let ops = ops_for(cx.doc, entry, level, target, chosen)?;
         let changed = !ops.is_empty();
         Ok(Outcome::edit_then(format!("Default {}", entry.label), ops, move |doc| {
@@ -493,9 +510,7 @@ impl Generic for SetdefaultParams {
                 Target::Wire(c) => Scope { conductor: Some(c), ..Scope::project() },
                 Target::Symbol(r) => Scope::symbol(doc, r),
             };
-            let mut v = crate::styles::commands::text::entry_json(doc, entry, at);
-            v["changed"] = json!(changed);
-            v
+            DefaultEntry { changed: Some(changed), ..crate::styles::commands::text::entry_reply(doc, entry, at) }
         }))
     }
 }
@@ -511,46 +526,62 @@ impl SetdefaultParams {
 }
 
 /// The defaults registry, resolved at a symbol, a device or a page, or for the project. Read only.
-#[derive(serde::Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct DefaultsParams {
     /// Only this group's entries ("Text", "Project symbols", …; any case).
-    #[serde(default)]
-    group: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
     /// Only this entry.
-    #[serde(default)]
-    key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     /// Resolve on this page.
-    #[serde(default)]
-    page: Option<PageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
     /// Resolve for this device.
-    #[serde(default)]
-    component: Option<DeviceId>,
-    /// Resolve for this symbol (wins over `component` and `page`).
-    #[serde(default)]
-    representation: Option<RepresentationId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceId>,
+    /// Resolve for this symbol (wins over `device` and `page`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub representation: Option<RepresentationId>,
 }
 
-impl Generic for DefaultsParams {
+/// What `defaults` answers: the defaults, resolved.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct DefaultsReply {
+    /// The defaults.
+    pub defaults: Vec<DefaultEntry>,
+}
+
+impl Reply for DefaultsReply {}
+
+/// `defaults`: the defaults registry, resolved.
+pub enum Defaults {}
+impl Request for Defaults {
     const ID: &'static str = "defaults";
+    type Params = DefaultsParams;
+    type Reply = DefaultsReply;
+}
+
+impl Generic for Defaults {
     const TITLE: &'static str = "Defaults";
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let group = self.group.map(|g| g.trim().to_string());
-        let key = self.key.map(|k| k.trim().to_string());
+    fn run(p: DefaultsParams, cx: &mut Cx<'_>) -> Result<Outcome<DefaultsReply>, CmdError> {
+        let group = p.group.map(|g| g.trim().to_string());
+        let key = p.key.map(|k| k.trim().to_string());
         let doc = cx.doc;
-        let at = super::text::scope(doc, self.representation, self.component, self.page)?;
+        let at = super::text::scope(doc, p.representation, p.device, p.page)?;
         if let Some(k) = &key {
             super::text::default_key(doc, cx.registry, k)?;
         }
-        let mut list: Vec<serde_json::Value> = cx
+        let mut list: Vec<DefaultEntry> = cx
             .registry
             .entries()
             .filter(|e| group.as_deref().is_none_or(|g| e.group.eq_ignore_ascii_case(g)))
             .filter(|e| key.as_deref().is_none_or(|k| e.key == k))
-            .map(|e| super::text::entry_json(doc, e, at))
+            .map(|e| super::text::entry_reply(doc, e, at))
             .collect();
         // One line per field of each project symbol, and the asked-for family entry.
         let mut family = defaults::symbols::family_lines(doc);
@@ -564,8 +595,8 @@ impl Generic for DefaultsParams {
                 .into_iter()
                 .filter(|_| group.as_deref().is_none_or(|g| g.eq_ignore_ascii_case("Project symbols")))
                 .filter(|(sym, f)| key.as_deref().is_none_or(|k| k == defaults::symbols::family_key(sym, *f)))
-                .map(|(sym, f)| defaults::symbols::family_json(doc, &sym, f)),
+                .map(|(sym, f)| super::text::family_entry(doc, &sym, f)),
         );
-        Ok(Outcome::answer(json!({ "defaults": list })))
+        Ok(Outcome::answer(DefaultsReply { defaults: list }))
     }
 }

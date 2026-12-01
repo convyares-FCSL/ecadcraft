@@ -10,7 +10,7 @@ use eframe::egui::{self, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse_acceptance::{Collect, Deltas};
+use crate::canvas::mouse::{Collect, Deltas};
 use crate::pages::project_panel::{doc, ok, rev3_app as new_app};
 
 type H = Harness<'static, App>;
@@ -64,7 +64,7 @@ fn rated(h: &mut H, dir: &std::path::Path) -> (ecad_model::WireId, ecad_model::C
         .map(|(id, _)| *id)
         .unwrap();
     let w01 = d.cables_tagged("-W01")[0];
-    ok(h, &format!(r#"setprop {{"component":"{}","key":"rating","value":"4A C"}}"#, q01.hex()));
+    ok(h, &format!(r#"setprop {{"device":"{}","key":"rating","value":"4A C"}}"#, q01.hex()));
     ok(h, r#"setstyle {"catalogue":"wire","id":"l","fields":{"rated_current":"27","rated_at":"30","max_temperature":"70"}}"#);
     ok(h, r#"setdefault {"key":"rating.panel_temperature","level":"project","value":"40"}"#);
     ok(h, &format!(r#"rating {{"wire":"{}","bundling":"0.80"}}"#, wire.hex()));
@@ -79,7 +79,7 @@ fn rated(h: &mut H, dir: &std::path::Path) -> (ecad_model::WireId, ecad_model::C
 }
 
 #[test]
-fn the_rating_sections_show_boards_2_05_and_2_06() {
+fn the_wire_and_cable_rating_sections_show_their_rows() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     let dir = std::env::temp_dir().join(format!("ecad-057-ui-{}", std::process::id()));
@@ -96,7 +96,7 @@ fn the_rating_sections_show_boards_2_05_and_2_06() {
     assert!(h.query_by_label_contains("Bundled: \u{d7} 0.80").is_some(), "Bundled row");
     assert!(h.query_by_label_contains("Carries: 18.8 A").is_some(), "Carries row");
     if let Some(out) = crate::pages::project_panel::shots() {
-        let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("057-2.05.png"));
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("057-2.05.png"));
     }
     // 2.06: the cable, its Rating section after Part.
     show(&mut h, ListsView::Cables);
@@ -107,12 +107,12 @@ fn the_rating_sections_show_boards_2_05_and_2_06() {
     assert!(h.query_by_label_contains("Carries: 16.9 A").is_some(), "Carries row");
     assert!(h.query_by_label_contains("Volt drop: 0.2 %").is_some(), "Volt drop row");
     if let Some(out) = crate::pages::project_panel::shots() {
-        let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("057-2.06.png"));
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("057-2.06.png"));
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Board 2.06's drawn cable (owner, added to 057): each core in its cable type's colour, the
+/// A drawn cable: each core in its cable type's colour, the
 /// Colour column filled, Cores only hides the drawing, Swap ends mirrors it.
 #[test]
 fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
@@ -129,10 +129,10 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     let k = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == w01).unwrap();
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([k]);
     h.run_steps(8);
-    // Owner: a plain list until Details opens the selected cable below it.
+    // A plain list until Details opens the selected cable below it.
     assert!(h.query_by_label_contains("drawn end to end").is_none(), "a plain list");
     if let Some(out) = crate::pages::project_panel::shots() {
-        let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("057-cable-view-v2-list.png"));
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("057-cable-view-v2-list.png"));
     }
     h.get_by_label(ecad_app::workspace::frame::DETAILS).click();
     h.run_steps(8);
@@ -142,7 +142,7 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     assert_eq!(colours, ["BN", "BK", "GY", "GNYE"].map(|c| Some(c.to_string())).to_vec());
     let drawing = r.cables.drawing(k);
     assert_eq!(drawing.cores.iter().map(|c| c.colour.clone().unwrap_or_default()).collect::<Vec<_>>(), ["BN", "BK", "GY", "GNYE"]);
-    // Owner rule: the demo's unwired GNYE core is an open end, an error, until ticked Not used.
+    // The demo's unwired GNYE core is an open end, an error, until ticked Not used.
     let r = h.state().dialogs.reports.as_ref().unwrap();
     let gnye = r.cables.cores.rows.keys.iter().copied().find(|i| r.cables.cores.rows.text(*i, "Core") == "GNYE").unwrap();
     assert!(r.cables.cores.is_open(gnye));
@@ -155,10 +155,10 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     assert!(h.query_by_label(ecad_app::checks::panel::GO_TO_OPEN_END).is_some(), "the panel's Go to the open end");
     assert!(h.query_by_label(ecad_app::cables::list::SPLIT).is_some(), "the splitter");
     if let Some(out) = crate::pages::project_panel::shots() {
-        let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("057-cable-view-v3.png"));
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("057-cable-view-v3.png"));
     }
     if let Some(out) = crate::pages::project_panel::shots() {
-        let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("057-cable-view-v2-open.png"));
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("057-cable-view-v2-open.png"));
     }
     // The GNYE row is the last of the four.
     h.get_all_by_label(ecad_app::cables::list::NOT_USED_TOGGLE).last().unwrap().click();
@@ -168,7 +168,7 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     let d = doc(&mut h);
     assert!(d.cables()[&w01].cores.iter().any(|m| m.label_str() == Some("GNYE") && m.is_spare()), "the core is stored Spare");
     if let Some(out) = crate::pages::project_panel::shots() {
-        let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("057-cable-view-v2-ticked.png"));
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("057-cable-view-v2-ticked.png"));
     }
     ok(&mut h, "u");
     assert_eq!(open_rows(&mut h), 1, "one undo takes the tick back");

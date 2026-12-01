@@ -3,10 +3,12 @@
 //! The headless server (`ecad-mcp`) and the ECAD window's live bridge (the desktop app) both use it, on
 //! whatever session and project they pass, so the same project state gives the same reply.
 //!
-//! - [`policy`]: which commands run with writes off or on, and the refusals.
+//! - [`policy`]: the allowlist of commands an agent may run, which run with writes off or on, and
+//!   the refusals.
+//! - [`upstream`]: the reviewed CADCraft drawing commands offered to agents.
 //! - [`gate`]: one `execute` call through the policy, its transaction cap and roll-back, and the
 //!   agent as the author.
-//! - [`tools`]: the ECAD tools (`ecad_project`, `ecad_history`, `ecad_inspect`, `save`).
+//! - [`tools`]: the ECAD tools (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`).
 //! - [`bridge`]: the words both ends of the live bridge share.
 //! - [`access`]: the per-user agent access preference.
 //!
@@ -18,6 +20,7 @@ pub mod bridge;
 pub mod gate;
 pub mod policy;
 pub mod tools;
+pub(crate) mod upstream;
 
 /// Longest request line, in bytes; a longer line is answered with an Invalid Request error and
 /// skipped without being kept in memory.
@@ -66,11 +69,11 @@ pub const UNREADABLE: &str = "Refused: the project could not be checked just now
 pub fn inline_screenshot(v: serde_json::Value) -> serde_json::Value {
     use serde_json::{Value, json};
     let Some(path) = v.pointer("/result/path").and_then(Value::as_str).map(str::to_string) else { return v };
-    let bytes = match std::fs::read(&path) {
+    let bytes = match ecad_store::disk::read(std::path::Path::new(&path)) {
         Ok(b) => b,
         Err(e) => return json!({"ok": false, "error": format!("the screenshot could not be read back: {e}")}),
     };
-    let _ = std::fs::remove_file(&path);
+    let _ = ecad_store::disk::remove_file(std::path::Path::new(&path));
     let w = v.pointer("/result/width").cloned().unwrap_or(Value::Null);
     let h = v.pointer("/result/height").cloned().unwrap_or(Value::Null);
     json!({"ok": true, "result": {"pngBase64": crate::export::printbook::base64(&bytes), "width": w, "height": h, "bytes": bytes.len()}})

@@ -1,13 +1,14 @@
 //! Reports, Print Book and Release.
 
+use crate::AppError;
 use crate::shell;
 use crate::shell::app::*;
+use cadcraft_ui_egui::i18n;
+use ecad_engine::reports::commands::{Printbook, PrintbookReply};
 use ecad_model::PageId;
 use eframe::egui::{self};
-use serde_json::json;
 
 impl App {
-    /// Open the Reports window.
     /// Open Reports and show it: in Lists, or beside the page when Draw's companion is open.
     pub fn reports_view(&mut self) {
         self.open_reports();
@@ -112,15 +113,22 @@ impl App {
         let t = r.shown_table();
         let flagged = t.flagged();
         let text = ecad_electrical::reports::csv(&t, true);
-        match path.and_then(|path| ecad_engine::export::printbook::write_file(&path, text.as_bytes()).map(|()| path)) {
+        match path.and_then(|path| ecad_engine::export::printbook::write_file(&path, text.as_bytes()).map(|()| path).map_err(AppError::from)) {
             Ok(path) => {
-                let marked = if flagged == 1 { "1 cell marked ?".to_string() } else { format!("{flagged} cells marked ?") };
-                let m = format!("Wrote {} rows to {path} ({marked}).", t.rows.len());
+                let marked = if flagged == 1 {
+                    i18n::t("1 cell marked ?").to_string()
+                } else {
+                    i18n::format("{flagged} cells marked ?", &[("flagged", flagged.to_string())])
+                };
+                let m = i18n::format(
+                    "Wrote {count} rows to {path} ({marked}).",
+                    &[("count", t.rows.len().to_string()), ("path", path.to_string()), ("marked", marked.to_string())],
+                );
                 r.note = Some(m.clone());
                 r.export = None;
                 self.cad.session.echo(m);
             }
-            Err(e) => r.note = Some(e),
+            Err(e) => r.note = Some(e.to_string()),
         }
     }
 
@@ -252,7 +260,7 @@ impl App {
             }
             let v = ecad_engine::releases::release::prepare(p, rev.as_deref(), accept, crate::history::release_dialog::ROWS_SHOWN)?();
             // The kept lists exist now: the key is read after the view built them.
-            Ok::<_, String>(Some((v.finish(p.ledger.document()), key_now(p))))
+            Ok::<_, ecad_engine::ProjectError>(Some((v.finish(p.ledger.document()), key_now(p))))
         });
         match r {
             Ok(Ok(Some((v, k)))) => {
@@ -263,7 +271,7 @@ impl App {
             Ok(Ok(None)) => {}
             Ok(Err(e)) | Err(e) => {
                 if let Some(d) = &mut self.dialogs.release {
-                    d.error = Some(e);
+                    d.error = Some(e.to_string());
                 }
             }
         }
@@ -271,8 +279,10 @@ impl App {
 
     /// Release with the dialog's choices: `release` through the command path. A folder that
     /// exists asks the folder-exists question; anything else refused stays in the dialog with its way out.
-    pub fn release_from_dialog(&mut self, params: serde_json::Value) -> Result<serde_json::Value, String> {
-        let r = self.run_value("release", params);
+    pub fn release_from_dialog(
+        &mut self, params: ecad_engine::releases::commands::ReleaseParams,
+    ) -> Result<ecad_engine::releases::commands::ReleaseReply, AppError> {
+        let r = self.call::<ecad_engine::releases::commands::Release>(params);
         match &r {
             Ok(_) => {
                 // The command echoed what it wrote.
@@ -283,17 +293,17 @@ impl App {
             }
             Err(e) => {
                 if let Some(d) = &mut self.dialogs.release {
-                    if e.contains(" exists (") && e.contains("Give existing:") {
-                        d.exists = Some(e.clone());
+                    if matches!(e, ecad_electrical::CmdError::FolderExists(_)) {
+                        d.exists = Some(e.to_string());
                         d.error = None;
                     } else {
                         d.exists = None;
-                        d.error = Some(e.clone());
+                        d.error = Some(e.to_string());
                     }
                 }
             }
         }
-        r
+        r.map_err(AppError::from)
     }
 
     /// The Release dialog, live while open.
@@ -341,11 +351,11 @@ impl App {
     }
 
     /// Print with the dialog's choices (Print): `printbook` through the command path.
-    pub fn print_from_dialog(&mut self) -> Result<serde_json::Value, String> {
-        let Some(d) = self.dialogs.print_book.clone() else { return Err("Print Book is not open".into()) };
+    pub fn print_from_dialog(&mut self) -> Result<PrintbookReply, AppError> {
+        let Some(d) = self.dialogs.print_book.clone() else { return Err(AppError::refused("Print Book is not open")) };
         let mut params = d.params();
-        params["path"] = json!(self.report_path(&d.path)?);
-        let r = self.run_value("printbook", params);
+        params.path = Some(self.report_path(&d.path)?);
+        let r = self.call::<Printbook>(params).map_err(|e| e.to_string());
         match &r {
             Ok(_) => self.dialogs.print_book = None,
             Err(e) => {
@@ -354,7 +364,7 @@ impl App {
                 }
             }
         }
-        r
+        r.map_err(AppError::refused)
     }
 
     /// The Print Book dialog: live counts, then `printbook` on Print.

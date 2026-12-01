@@ -5,14 +5,19 @@
 //! - [`FieldValue`] is one value type with its own parser: a quantity takes a number with its unit
 //!   or a bare number in its base unit (`7.5 kW`, `7500`), a voltage with its kind needs AC or DC
 //!   (`24 V DC`), an IP code its two numerals (`IP65`, `IPX4`), a choice takes its word or its label
-//!   (`star_delta`, `star-delta`). A value is a
-//!   finite number more than zero; the upper limits are each group's ([`crate::DeviceType::problem`]).
+//!   (`star_delta`, `star-delta`) and the other names a nameplate uses (`DOL`, `VSD`, `3ph`). A
+//!   number reads as the rating reader reads it ([`crate::objects::devices::reading::decimal`]: `0,5 kW`
+//!   is `0.5 kW`). A value is a finite number more than zero; the upper limits are each group's
+//!   ([`crate::DeviceType::problem`]).
+//! - A list field (a supply's voltages, a coil's control, a fuse bank's outputs) has a type of its
+//!   own ([`FieldType::SupplyVoltages`], [`FieldType::Control`], [`FieldType::FuseOutputs`]),
+//!   read by its group.
 //! - [`FieldType`] names a value type for whoever describes a field (the agent's view, a column
 //!   header): its word, its unit and an example it reads.
 //! - [`put`] and [`put_after`] write a field from text (empty clears it); a refusal is the type's
 //!   reason, which the caller prefixes with the field's label.
 //!
-//! This module excludes reading a whole rating text (`ecad-electrical`'s rating readers) and the
+//! This module excludes reading a whole rating text ([`crate::objects::devices::reading`]) and the
 //! fields themselves, which each group declares beside its data.
 #![deny(clippy::wildcard_enum_match_arm)]
 
@@ -46,8 +51,12 @@ pub enum FieldType {
     IpCode,
     /// One of these words.
     Choice(&'static [&'static str]),
-    /// Several values in one text, written only through the whole rating (`rating`).
-    Combined,
+    /// A power supply's or transformer's input and output voltages (`230 V AC / 24 V DC`).
+    SupplyVoltages,
+    /// A coil's or SSR input's voltage and power (`coil 24 V DC, 3 W`).
+    Control,
+    /// A fuse bank's fuses by output (`1: 4 A; 2: 6.3 A, T`).
+    FuseOutputs,
 }
 
 impl FieldType {
@@ -66,11 +75,13 @@ impl FieldType {
             FieldType::Ratio => "ratio",
             FieldType::IpCode => "ip_code",
             FieldType::Choice(_) => "choice",
-            FieldType::Combined => "combined",
+            FieldType::SupplyVoltages => "supply_voltages",
+            FieldType::Control => "control",
+            FieldType::FuseOutputs => "fuse_outputs",
         }
     }
 
-    /// The unit a bare number is in (empty for a ratio, an IP code, a choice or a combined value).
+    /// The unit a bare number is in (empty for a ratio, an IP code, a choice or a list).
     pub fn unit(self) -> &'static str {
         match self {
             FieldType::Current => Amps::SYMBOL,
@@ -83,11 +94,13 @@ impl FieldType {
             FieldType::Speed => Rpm::SYMBOL,
             FieldType::CrossSection => Mm2::SYMBOL,
             FieldType::Percent => Percent::SYMBOL,
-            FieldType::Ratio | FieldType::IpCode | FieldType::Choice(_) | FieldType::Combined => "",
+            FieldType::Ratio | FieldType::IpCode | FieldType::Choice(_) | FieldType::SupplyVoltages | FieldType::Control | FieldType::FuseOutputs => {
+                ""
+            }
         }
     }
 
-    /// A text its parser reads (`16 A`, a choice's first word); empty for a combined value.
+    /// A text its parser reads (`16 A`, a choice's first word).
     pub fn example(self) -> &'static str {
         match self {
             FieldType::Current => "16 A",
@@ -104,8 +117,15 @@ impl FieldType {
             FieldType::Ratio => "0.85",
             FieldType::IpCode => "IP65",
             FieldType::Choice(w) => w.first().copied().unwrap_or_default(),
-            FieldType::Combined => "",
+            FieldType::SupplyVoltages => "230 V AC / 24 V AC",
+            FieldType::Control => "coil 24 V DC, 3 W",
+            FieldType::FuseOutputs => "1: 4 A; 2: 6.3 A, T",
         }
+    }
+
+    /// Whether a value of it is read from voltages (a supply's, a coil's).
+    pub fn reads_voltages(self) -> bool {
+        matches!(self, FieldType::SupplyVoltages | FieldType::Control)
     }
 
     /// The words of a choice; empty otherwise.
@@ -125,7 +145,9 @@ impl FieldType {
             | FieldType::Percent
             | FieldType::Ratio
             | FieldType::IpCode
-            | FieldType::Combined => &[],
+            | FieldType::SupplyVoltages
+            | FieldType::Control
+            | FieldType::FuseOutputs => &[],
         }
     }
 }
@@ -135,8 +157,6 @@ impl FieldType {
 pub enum FieldError {
     /// This kind of device in the group has no such field (a transformer's output current).
     NotHere,
-    /// A combined field: written through the whole rating.
-    Combined,
     /// The text is not a value of the field's type: the type's reason, as the end of a sentence
     /// (`a current, such as 16 A`).
     Bad(String),
@@ -185,12 +205,12 @@ pub fn shown<T: FieldValue>(field: Option<T>) -> Option<String> {
     field.map(T::show)
 }
 
-/// The number at the start of `text` and the rest, lower case and trimmed (`7.5 kW` → `7.5`, `kw`).
+/// The number at the start of `text` and the rest, lower case and trimmed (`7.5 kW` → `7.5`, `kw`;
+/// `0,5 kW` → `0.5`, `kw`), read as the rating reader reads it.
 fn number_unit(text: &str) -> Option<(f64, String)> {
-    let t = text.trim();
-    let end = t.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(t.len());
-    let x: f64 = t.get(..end)?.parse().ok()?;
-    Some((x, t.get(end..)?.trim().to_lowercase()))
+    let lower = text.trim().to_lowercase();
+    let (x, unit) = crate::objects::devices::reading::number_unit(&lower)?;
+    Some((x, unit.trim().to_string()))
 }
 
 /// A number with one of `units` (lower case, with its factor to the base unit; `""` for a bare
@@ -224,7 +244,7 @@ macro_rules! quantity_value {
 quantity_value!(Amps, FieldType::Current, ["a" => 1.0, "ma" => 0.001, "ka" => 1000.0], "a current, such as 16 A", |v: Amps| v.to_string());
 quantity_value!(MilliAmps, FieldType::SmallCurrent, ["ma" => 1.0, "a" => 1000.0], "a current, such as 30 mA", |v: MilliAmps| v.to_string());
 quantity_value!(KiloAmps, FieldType::BreakingCurrent, ["ka" => 1.0, "a" => 0.001], "a current, such as 10 kA", |v: KiloAmps| v.to_string());
-quantity_value!(Volts, FieldType::Voltage, ["v" => 1.0, "vac" => 1.0, "kv" => 1000.0], "a voltage, such as 400 V", |v: Volts| v.to_string());
+quantity_value!(Volts, FieldType::Voltage, ["v" => 1.0, "vac" => 1.0, "v ac" => 1.0, "kv" => 1000.0], "a voltage, such as 400 V", |v: Volts| v.to_string());
 quantity_value!(Watts, FieldType::Power, ["w" => 1.0, "kw" => 1000.0], "a power, such as 7.5 kW", crate::objects::devices::load::load_power);
 quantity_value!(
     VoltAmps,
@@ -288,16 +308,36 @@ impl FieldValue for IpCode {
     }
 }
 
-/// Declares a choice's [`FieldValue`]: its word or its label, shown by its label.
+/// Declares a choice's [`FieldValue`]: its word, its label or one of its other names (`aliases`,
+/// lower case), shown by its label.
 macro_rules! choice_value {
     ($name:ident, $label:expr) => {
+        choice_value!($name, $label, [], |_| None);
+    };
+    ($name:ident, $label:expr, [$($alias:literal => $value:expr),*]) => {
+        choice_value!($name, $label, [$($alias => $value),*], |_| None);
+    };
+    ($name:ident, $label:expr, or $other:expr) => {
+        choice_value!($name, $label, [], $other);
+    };
+    ($name:ident, $label:expr, [$($alias:literal => $value:expr),*], $other:expr) => {
         impl FieldValue for $name {
             const TYPE: FieldType = FieldType::Choice(<$name as Word>::WORDS);
 
             fn parse(text: &str) -> Result<Self, FieldError> {
                 let label: fn($name) -> &'static str = $label;
-                <$name as Word>::parse(text)
-                    .or_else(|| <$name as Word>::ALL.iter().copied().find(|v| label(*v).eq_ignore_ascii_case(text.trim())))
+                let lower = text.trim().to_lowercase();
+                let alias: Option<$name> = match lower.as_str() {
+                    $($alias => Some($value),)*
+                    _ => None,
+                };
+                <$name as Word>::parse(&lower)
+                    .or_else(|| <$name as Word>::ALL.iter().copied().find(|v| label(*v).to_lowercase() == lower))
+                    .or(alias)
+                    .or_else(|| {
+                        let other: fn(&str) -> Option<$name> = $other;
+                        other(&lower)
+                    })
                     .ok_or_else(|| FieldError::Bad(format!("one of {}", <$name as Word>::WORDS.join(", "))))
             }
 
@@ -309,16 +349,49 @@ macro_rules! choice_value {
     };
 }
 
-choice_value!(Starting, Starting::label);
-choice_value!(IndicatorColour, IndicatorColour::label);
+choice_value!(Starting, Starting::label, [
+    "dol" => Starting::Direct, "direct" => Starting::Direct, "stardelta" => Starting::StarDelta, "y-d" => Starting::StarDelta,
+    "y/d" => Starting::StarDelta, "soft-start" => Starting::Soft, "softstart" => Starting::Soft, "soft starter" => Starting::Soft,
+    "vsd" => Starting::Vfd
+]);
+choice_value!(
+    IndicatorColour,
+    IndicatorColour::label,
+    or | t | {
+        // Any form of a conductor colour (IEC 60757: `RD`, `RED`, `red`) that is an indicator's colour.
+        use crate::geometry::colour::ConductorColour;
+        match ConductorColour::parse(t)? {
+            ConductorColour::Red => Some(IndicatorColour::Red),
+            ConductorColour::Yellow => Some(IndicatorColour::Yellow),
+            ConductorColour::Green => Some(IndicatorColour::Green),
+            ConductorColour::Blue => Some(IndicatorColour::Blue),
+            ConductorColour::White => Some(IndicatorColour::White),
+            ConductorColour::Black
+            | ConductorColour::Brown
+            | ConductorColour::Orange
+            | ConductorColour::Violet
+            | ConductorColour::Grey
+            | ConductorColour::Pink
+            | ConductorColour::Gold
+            | ConductorColour::Turquoise
+            | ConductorColour::Silver => None,
+        }
+    }
+);
 choice_value!(SignalType, SignalType::word);
 choice_value!(FuseClass, FuseClass::label);
 choice_value!(Poles, Poles::label);
 choice_value!(TripCurve, TripCurve::letter);
 choice_value!(FuseSize, FuseSize::label);
 choice_value!(ResidualType, ResidualType::label);
-choice_value!(WindingConnection, WindingConnection::label);
+choice_value!(WindingConnection, WindingConnection::label, [
+    "star/delta" => WindingConnection::StarDelta
+]);
 choice_value!(DutyType, DutyType::label);
 choice_value!(InsulationClass, InsulationClass::letter);
 choice_value!(EfficiencyClass, EfficiencyClass::label);
-choice_value!(Phases, Phases::symbol);
+choice_value!(Phases, Phases::symbol, [
+    "1ph" => Phases::Single, "1-phase" => Phases::Single, "single-phase" => Phases::Single, "3ph" => Phases::Three,
+    "3-phase" => Phases::Three, "three-phase" => Phases::Three, "1 ~" => Phases::Single, "3 ~" => Phases::Three,
+    "1 ph" => Phases::Single, "3 ph" => Phases::Three
+]);

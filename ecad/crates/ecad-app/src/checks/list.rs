@@ -7,6 +7,7 @@
 //! rows that appeared or went are patched in the table. Every other commit: nothing. Full rebuild
 //! only on first show, a new project or a changed Show filter.
 
+use cadcraft_ui_egui::i18n;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 
@@ -28,11 +29,11 @@ pub const FIX: ColumnId = ColumnId(4);
 /// The columns.
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::read(SEVERITY.0, "Severity", Width::Initial(72.0)).groupable(),
-        Column::read(MESSAGE.0, "Message", Width::Remainder).groupable(),
-        Column::read(OBJECT.0, "Object", Width::Initial(110.0)),
-        Column::read(PAGE.0, "Page", Width::Initial(64.0)),
-        Column::read(FIX.0, "Fix", Width::Initial(150.0)).unsorted().align(Align::Right),
+        Column::read(SEVERITY.0, i18n::t("Severity"), Width::Initial(72.0)).groupable(),
+        Column::read(MESSAGE.0, i18n::t("Message"), Width::Remainder).groupable(),
+        Column::read(OBJECT.0, i18n::t("Object"), Width::Initial(110.0)),
+        Column::read(PAGE.0, i18n::t("Page"), Width::Initial(64.0)),
+        Column::read(FIX.0, i18n::t("Fix"), Width::Initial(150.0)).unsorted().align(Align::Right),
     ]
 }
 
@@ -49,46 +50,46 @@ pub fn fix_names(f: Fix) -> Vec<&'static str> {
     }
     vec![match f {
         Fix::Join(_) => cp::JOIN,
-        Fix::NumberThem => cp::NUMBER_THEM,
-        Fix::Finalise => cp::FINALISE,
-        Fix::UseContext(..) => cp::USE_CONTEXT,
-        Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Location) => cp::SET_LOCATION,
-        Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Function) => cp::SET_FUNCTION,
-        Fix::ShowDesignations => cp::SHOW_IN_SETTINGS,
+        Fix::NumberThem => i18n::t(cp::NUMBER_THEM),
+        Fix::Finalise => i18n::t(cp::FINALISE),
+        Fix::UseContext(..) => i18n::t(cp::USE_CONTEXT),
+        Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Location) => i18n::t(cp::SET_LOCATION),
+        Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Function) => i18n::t(cp::SET_FUNCTION),
+        Fix::ShowDesignations => i18n::t(cp::SHOW_IN_SETTINGS),
         Fix::ShowReports | Fix::ShowCables => cp::SHOW,
-        Fix::OpenStandards(_) => cp::GO_TO_STANDARDS,
-        Fix::OfferDrawn(_) => cp::OFFER,
-        Fix::RenumberStrip(_) => cp::RENUMBER_STRIP,
-        Fix::SetCores(_) => cp::SET_CORES,
-        Fix::NextFreeCore(_) => cp::NEXT_FREE_CORE,
-        Fix::AccessoryOrphan(..) | Fix::JumperBarAcrossPartition(..) | Fix::JumperBarOrphan(..) | Fix::JumperBarOnNonStrip(_) => cp::REMOVE,
-        Fix::MoveTable(_) => cp::MOVE_TABLE,
-        Fix::RenumberPage(_) => cp::RENUMBER_PAGE,
+        Fix::OpenStandards(_) => i18n::t(cp::GO_TO_STANDARDS),
+        Fix::OfferDrawn(_) => i18n::t(cp::OFFER),
+        Fix::RenumberStrip(_) => i18n::t(cp::RENUMBER_STRIP),
+        Fix::SetCores(_) => i18n::t(cp::SET_CORES),
+        Fix::NextFreeCore(_) => i18n::t(cp::NEXT_FREE_CORE),
+        Fix::AccessoryOrphan(..) | Fix::JumperBarAcrossPartition(..) | Fix::JumperBarOrphan(..) | Fix::JumperBarOnNonStrip(_) => i18n::t(cp::REMOVE),
+        Fix::MoveTable(_) => i18n::t(cp::MOVE_TABLE),
+        Fix::RenumberPage(_) => i18n::t(cp::RENUMBER_PAGE),
         Fix::Page(f) => f.label(),
-        Fix::MoveToNextFree(_) => cp::MOVE_NEXT_FREE,
-        Fix::MoveToNewPosition(_) => cp::MOVE_NEW_POSITION,
-        Fix::LevelMissing(..) => cp::DROP_MISSING_LEVELS,
-        Fix::FuseDevices => cp::MAKE_STRIP_POSITION,
+        Fix::MoveToNextFree(_) => i18n::t(cp::MOVE_NEXT_FREE),
+        Fix::MoveToNewPosition(_) => i18n::t(cp::MOVE_NEW_POSITION),
+        Fix::LevelMissing(..) => i18n::t(cp::DROP_MISSING_LEVELS),
+        Fix::FuseDevices => i18n::t(cp::MAKE_STRIP_POSITION),
         // The pairs are in `cp::pair`.
-        Fix::Plc(_, ecad_electrical::plc::PlcFix::Unracked) => cp::PUT_IN_RACK,
-        Fix::Plc(..) => cp::MOVE_TO_FREE_SLOT,
-        Fix::ConnectorNextPin(_) => cp::MOVE_NEXT_FREE,
-        Fix::SetPins(..) => cp::SET_PINS,
-        Fix::PlaceMates(..) => cp::PLACE_MATES,
-        Fix::IgnoreConnector(..) => cp::IGNORE,
-        Fix::UseArticle(..) => cp::USE_FOR_ALL,
-        Fix::DropMissingFor(..) => cp::REMOVE,
-        Fix::ShowRating(_) => "Show rating",
-        Fix::UseSize(..) => "Use the larger size",
-        Fix::PickCableType(..) => "Change cable type\u{2026}",
-        Fix::SetBasis(..) => "Use Datasheet",
-        Fix::ClearProtectedBy(_) => "Clear Protected by",
-        Fix::ChooseRatingTable => "Go to Rating defaults",
+        Fix::Plc(_, ecad_electrical::plc::PlcFix::Unracked) => i18n::t(cp::PUT_IN_RACK),
+        Fix::Plc(..) => i18n::t(cp::MOVE_TO_FREE_SLOT),
+        Fix::ConnectorNextPin(_) => i18n::t(cp::MOVE_NEXT_FREE),
+        Fix::SetPins(..) => i18n::t(cp::SET_PINS),
+        Fix::PlaceMates(..) => i18n::t(cp::PLACE_MATES),
+        Fix::IgnoreConnector(..) => i18n::t(cp::IGNORE),
+        Fix::UseArticle(..) => i18n::t(cp::USE_FOR_ALL),
+        Fix::DropMissingFor(..) => i18n::t(cp::REMOVE),
+        Fix::ShowRating(_) => i18n::t("Show rating"),
+        Fix::UseSize(..) => i18n::t("Use the larger size"),
+        Fix::PickCableType(..) => i18n::t("Change cable type\u{2026}"),
+        Fix::SetBasis(..) => i18n::t("Use Datasheet"),
+        Fix::ClearProtectedBy(_) => i18n::t("Clear Protected by"),
+        Fix::ChooseRatingTable => i18n::t("Go to Rating defaults"),
         Fix::ShowRatedWires => cp::SHOW,
         // Two buttons, named by `cp::pair`.
-        Fix::CoreOpen(..) => cp::TICK_NOT_USED,
-        Fix::EditTitleBlock(..) => cp::EDIT_BLOCK,
-        Fix::ClearPageSheet(_) => cp::CLEAR_PAGE_SHEET,
+        Fix::CoreOpen(..) => i18n::t(cp::TICK_NOT_USED),
+        Fix::EditTitleBlock(..) => i18n::t(cp::EDIT_BLOCK),
+        Fix::ClearPageSheet(_) => i18n::t(cp::CLEAR_PAGE_SHEET),
         // The pairs are in `cable_manager::pair`.
         Fix::AssignCable(_) | Fix::UseDrawing(..) | Fix::ShowCableField(..) => crate::cables::manager::single(f),
     }]
@@ -174,9 +175,9 @@ impl TableSource for ChecksSource {
         let count = count_row(r.check.kind);
         match col {
             SEVERITY => match r.check.severity() {
-                Severity::Error => Cell::Badge("Error".into(), Tone::Error),
-                Severity::Warning => Cell::Badge("Warning".into(), Tone::Warning),
-                Severity::Info => Cell::Badge("Info".into(), Tone::Neutral),
+                Severity::Error => Cell::Badge(i18n::t("Error").into(), Tone::Error),
+                Severity::Warning => Cell::Badge(i18n::t("Warning").into(), Tone::Warning),
+                Severity::Info => Cell::Badge(i18n::t("Info").into(), Tone::Neutral),
             },
             MESSAGE => Cell::Text(if count { r.check.which.clone() } else { r.check.what() }),
             OBJECT if count => Cell::Empty,
@@ -195,7 +196,9 @@ impl TableSource for ChecksSource {
     }
 
     fn chips(&self) -> &[&'static str] {
-        &["Errors"]
+        // Names the table translates where it draws them.
+        const CHIPS: &[&str] = &["Errors"];
+        CHIPS
     }
 
     fn chip(&self, key: CheckKey, _chip: usize) -> bool {

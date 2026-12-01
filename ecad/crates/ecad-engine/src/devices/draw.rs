@@ -28,7 +28,7 @@ pub fn texts_on_page(doc: &Document, page: PageId) -> Vec<DerivedText> {
 
 /// The lens of device `c` hovered through its representation `here`, measured
 /// with CADCraft's fonts ([`ecad_electrical::devices::hover::hover_lines_measured`]).
-pub fn hover_lines(doc: &Document, c: DeviceId, here: RepresentationId) -> Vec<String> {
+pub fn hover_lines(doc: &Document, c: DeviceId, here: RepresentationId) -> Vec<ecad_electrical::hover::HoverLine> {
     ecad_electrical::devices::hover::hover_lines_measured(doc, c, here, &LOOK)
 }
 

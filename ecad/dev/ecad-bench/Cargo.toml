@@ -1,6 +1,6 @@
 [package]
 name = "ecad-bench"
-description = "Project load benchmark, run on demand (`cargo xtask bench`): synthetic projects, open, derive, first page and save timings (brief 012)"
+description = "Project load benchmark, run on demand (`cargo xtask bench`): synthetic projects, open, derive, first page and save timings"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -22,9 +22,9 @@ ecad-engine = { path = "../../crates/ecad-engine" }
 cadcraft-engine = { path = "../../../crates/engine" }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-# Brief 021: the Zstandard comparison (zstd levels).
+# The Zstandard comparison (zstd levels).
 zstd = { workspace = true }
 
 [dev-dependencies]
-# Every test run checks invariants in full as well (verify mode, brief 013).
+# Every test run checks invariants in full as well (verify mode).
 ecad-model = { workspace = true, features = ["verify-invariants"] }

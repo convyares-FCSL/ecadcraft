@@ -107,7 +107,7 @@ fn doc_with_page() -> (Document, PageId) {
 }
 
 fn frame(sheet: &str, margins: &str, h: f64) -> StyleRecord {
-    // Design 072 §8: a value that does not read cannot be stored; it is absent.
+    // A value that does not read cannot be stored; it is absent.
     let style = FrameStyle {
         sheet: FrameSheet::parse(sheet),
         margins: sheet::parse_margins(margins).map(FrameMargins),
@@ -117,7 +117,7 @@ fn frame(sheet: &str, margins: &str, h: f64) -> StyleRecord {
     StyleRecord::new("A2 frame", StyleBody::Frame(style))
 }
 
-/// A page's sheet, margins and keep-out come through its frame (FP4): frame, page, project, A3.
+/// A page's sheet, margins and keep-out come through its frame: frame, page, project, A3.
 #[test]
 fn the_frame_decides_sheet_margins_and_keep_out() {
     let (mut doc, page) = doc_with_page();
@@ -210,12 +210,12 @@ fn a_frame_record_is_one_merge_unit() {
     }
 }
 
-/// Overseer ruling (2026-11-14): a page's title block may be borrowed from another frame (page,
+/// A page's title block may be borrowed from another frame (page,
 /// then page type, then its own frame); the border, sheet and margins stay its frame's. The
-/// page-type steps are filled by brief 054: a plain page with no type record borrows nothing, and
+/// page-type steps: a plain page with no type record borrows nothing, and
 /// its Schematic type shows zones.
 #[test]
-fn a_page_borrows_a_title_block_and_the_page_type_steps_wait_for_054() {
+fn a_page_borrows_a_title_block_from_its_page_then_its_type_then_its_frame() {
     let (mut doc, page) = doc_with_page();
     assert_eq!(sheet::page_type_sheet(&doc, page), None);
     assert_eq!(sheet::page_type_frame(&doc, page), None);

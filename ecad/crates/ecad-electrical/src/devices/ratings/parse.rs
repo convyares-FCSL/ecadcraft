@@ -1,6 +1,10 @@
-//! Reading the numbers a rating rests on. Every input is hostile: a
-//! parser reads at most [`MAX_CHARS`] characters (the device rating [`MAX_RATING_CHARS`]), never
-//! indexes, and returns `None` for anything not finite or out of range.
+//! Reading the numbers a circuit's calculation rests on: a current, a length, a cross-section, a
+//! temperature, a bundling, a count, a voltage, a percentage, and the current a protective
+//! device's free rating text gives. Numbers read as the model's rating grammar reads them
+//! (`ecad_model::objects::devices::reading::decimal`: `3,2` is 3.2).
+//!
+//! Every input is hostile: a parser reads at most [`MAX_CHARS`] characters (the device rating
+//! [`MAX_RATING_CHARS`]), never indexes, and returns `None` for anything not finite or out of range.
 
 /// Most characters a value parser reads.
 pub(crate) const MAX_CHARS: usize = 32;
@@ -16,53 +20,7 @@ fn bounded(text: &str, max: usize) -> Option<&str> {
     (t.chars().nth(max).is_none()).then_some(t)
 }
 
-/// A plain decimal number: digits with one `.` or `,` (`3,2` is 3.2), an optional leading `-`.
-/// No exponent, no `inf`/`nan`, no `+`.
-pub(crate) fn decimal(t: &str) -> Option<f64> {
-    let t = t.trim();
-    if t.is_empty() {
-        return None;
-    }
-    let body = t.strip_prefix('-').unwrap_or(t);
-    let mut sep = 0;
-    let mut digits = 0;
-    for c in body.chars() {
-        match c {
-            '0'..='9' => digits += 1,
-            '.' | ',' => sep += 1,
-            _ => return None,
-        }
-    }
-    if digits == 0 || sep > 1 {
-        return None;
-    }
-    let x: f64 = t.replace(',', ".").parse().ok()?;
-    x.is_finite().then_some(x)
-}
-
-/// `text` split into lower-case pieces at white space, `,` and `;`. A comma between digits is a
-/// decimal comma (`0,5 kW` reads as `0.5 kW`), not a separator. Every rating reader reads these
-/// pieces, so a number reads alike for every kind of device.
-pub(crate) fn pieces(text: &str) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let text: String = chars
-        .iter()
-        .enumerate()
-        .map(|(i, c)| {
-            let digit = |j: Option<usize>| j.and_then(|j| chars.get(j)).is_some_and(char::is_ascii_digit);
-            if *c == ',' && digit(i.checked_sub(1)) && digit(Some(i + 1)) { '.' } else { *c }
-        })
-        .collect();
-    text.split(|c: char| c.is_whitespace() || c == ',' || c == ';').filter(|p| !p.is_empty()).map(str::to_lowercase).collect()
-}
-
-/// A lower-case piece read as a number and the unit run on after it (`7.5kw` gives 7.5 and `kw`,
-/// `24` gives 24 and no unit); `None` when it does not start with a [`decimal`] number.
-pub(crate) fn number_unit(lower: &str) -> Option<(f64, &str)> {
-    let split = lower.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(lower.len());
-    let (num, unit) = lower.split_at(split);
-    Some((decimal(num)?, unit))
-}
+use ecad_model::objects::devices::reading::decimal;
 
 /// `text` without the unit `unit` at its end (case-insensitive, spaces allowed before it).
 fn strip_unit<'a>(text: &'a str, units: &[&str]) -> &'a str {

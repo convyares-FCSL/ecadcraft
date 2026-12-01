@@ -79,7 +79,7 @@ ECAD adds nothing by a rule. They appear in the terminal plan in position order 
   stop**, **At start: strip label**, …) and **Marker on every position**.
 - Part numbers: on the strip in the inspector, or for the whole project as project properties named
   `strip_<item>_part_number` and `strip_<item>_maker` (for example `strip_end_stop_part_number`) in
-  **Project menu ▸ Project info ▸ Other properties**. An accessory without a part number is counted in
+  **Settings ▸ Project info ▸ Other properties**. An accessory without a part number is counted in
   Checks (**Strip accessories without a part number**) and left off the BOM.
 
 ## Jumper bars
@@ -129,8 +129,8 @@ terminalblocks {"from": [x, y], "to": [x, y]}
 terminalblocks {"strip": "<id>", "type": "lnpe", "level": "N", "from": [x, y], "to": [x, y]}
 terminalblocks {"strip": "<id>", "pe": true, "from": [x, y], "to": [x, y]}
 bridge {"from": "<connection point id>", "to": "<connection point id>"}
-setprop {"component": "<strip id>", "key": "terminal_blocks", "value": "12+2PE"}
-setprop {"component": "<strip id>", "key": "rating.<position>", "value": "2A"}
+setprop {"device": "<strip id>", "key": "terminal_blocks", "value": "12+2PE"}
+setprop {"device": "<strip id>", "key": "rating.<position>", "value": "2A"}
 terminalblocklabel {"connection_point": "<id>", "text": "2N"}
 terminalblocklabel {"connection_point": "<id>", "position": "2.1"}
 toposition {"device": "<fuse terminal id>"}
@@ -140,14 +140,15 @@ accessory {"strip": "<id>", "at": "2", "remove": ["partition"]}
 jumper {"connection_points": ["<id>", "<id>"]}
 jumper {"strip": "<id>", "positions": "7, 9, 11", "skip": true}
 jumper {"jumper_bar": {"strip": "<id>", "n": 1}, "add": "5"}
-setprop {"component": "<strip id>", "key": "jumper.bar", "value": "4"}
+setprop {"device": "<strip id>", "key": "jumper.bar", "value": "4"}
 stripplan {}
 newpage {"generated": "terminal_blocks", "style": "graphic", "strip": "<strip id>"}
 renumber {"kind": "terminal_blocks", "preview": true}
 ```
 
 `terminalblocks` takes at most 200 crossings. `jumper` edits also take `remove`, `split_at` and
-`delete`. `stripplan` only reads. Each edit is one transaction.
+`delete`. `stripplan` only reads: each row has a `kind`, `terminal_block` or `accessory` (accessory rows only
+with accessories, the default). Each edit is one transaction.
 
 ## Limits
 

@@ -12,7 +12,7 @@ use ecad_model::PageId;
 use egui_kittest::Harness;
 use {ecad_app::pages::project_panel, ecad_app::reports::panel};
 
-use crate::canvas::mouse_acceptance::{Deltas, doc, harness_with, ok, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok, shot};
 use crate::checks::ui::demo_file;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
@@ -72,8 +72,8 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
 
-    // 1. -K01's coil: brief 052d, it took the project's +CP1 when it was placed (a proposal, now
-    // stored on the device); nothing is inherited, so no proposal is offered for it any more.
+    // 1. -K01's coil took the project's +CP1 when it was placed (a proposal, then stored on the
+    // device); nothing is inherited, so no proposal is offered for it.
     let k1 = main_symbol(&mut h, "-K01");
     h.state_mut().goto_symbol(k1).unwrap();
     h.run_steps(4);
@@ -104,7 +104,7 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     ok(&mut h, r#"locationbox {"location":"+JB2","points":[[110,60],[150,60],[160,75],[150,92],[110,92]]}"#);
     let d = doc(&mut h);
     let m1 = d.components_tagged("-M01")[0];
-    // Brief 052: the new box proposes +JB2 for -M01; its stored location does not change.
+    // The new box proposes +JB2 for -M01; its stored location does not change.
     let m1_rep = ecad_electrical::symbols::reps::goto(&d, m1, None).unwrap();
     let m1_ctx = ecad_electrical::locations::rep_context(&d, &d.representations()[&m1_rep], &mut ecad_electrical::locations::BoxCache::default());
     assert_eq!(m1_ctx.value.as_deref(), Some("+JB2"));
@@ -122,7 +122,7 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
             _ => None,
         })
         .collect();
-    // Brief 052 (design 052 §5.8): -K01's stored function =PUMP differs from the page's (none),
+    // -K01's stored function =PUMP differs from the page's (none),
     // so it shows before the location; -M01 keeps its stored +FIELD inside the new +JB2 box.
     assert!(texts.contains(&"=PUMP+CP1-K01".to_string()), "{texts:?}");
     assert!(texts.contains(&"+FIELD-M01".to_string()), "{texts:?}");
@@ -131,10 +131,10 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     save(&h, &deltas, "024-location-box.png");
     save(&h, &deltas, "024-prefix.png");
 
-    // 3. Brief 052: a stored location none of its symbols is in: Checks warns; Use it sets the
+    // 3. A stored location none of its symbols is in: Checks warns; Use it sets the
     // box's in one step.
     let x2 = doc(&mut h).components_tagged("-X02")[0];
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"location","value":"+CP9"}}"#, x2.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"location","value":"+CP9"}}"#, x2.hex()));
     h.state_mut().panel.tab = project_panel::Tab::Checks;
     h.run_steps(4);
     let rows = h.state().panel.checks.rows().to_vec();
@@ -154,7 +154,7 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     let bom = r.table().clone();
     assert_eq!(bom.headers[0], "Location");
     let qty: usize = bom.rows.iter().map(|row| row[1].text.parse::<usize>().unwrap()).sum();
-    // The demo's eleven devices, no wire; brief 028: strips -X01 and -X02 count their terminals.
+    // The demo's eleven devices, no wire; strips -X01 and -X02 count their terminals.
     assert_eq!(qty, 15, "the demo's devices and terminals, no wire");
     assert!(bom.rows.iter().any(|row| row[2].text == "-S01" && row[4].flag.is_some()));
     save(&h, &deltas, "024-reports-bom.png");
@@ -175,7 +175,7 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     h.run_steps(4);
     let cables = h.state().dialogs.reports.as_ref().unwrap().table().clone();
     let row: Vec<String> = cables.rows[0].iter().map(|c| c.text.clone()).collect();
-    // Brief 028: Cores is the offer read from the type. -W01 continues on page 3, so its ends read
+    // Cores is the offer read from the type. -W01 continues on page 3, so its ends read
     // +CP1 (-K01) and +JB1 (-X02); 3 used and 1 open (GNYE).
     assert_eq!(row[..7], ["-W01", "4G1.5", "4", "+CP1", "+JB1", "3", "1 (GNYE)"], "{row:?}");
     h.state_mut().dialogs.reports = None;
@@ -207,7 +207,7 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     assert_eq!(h.state().dialogs.print_book.as_ref().unwrap().sheets, 7, "five pages, a cover and contents");
     save(&h, &deltas, "024-printbook.png");
     let v = h.state_mut().print_from_dialog().unwrap();
-    assert_eq!(v["sheets"], 7, "{v}");
+    assert_eq!(v.sheets, 7, "{v:?}");
     assert!(std::fs::metadata(&pdf).unwrap().len() > 1000);
     if let Some(shots) = out() {
         let _ = std::fs::copy(&pdf, shots.join("024-demo.pdf"));

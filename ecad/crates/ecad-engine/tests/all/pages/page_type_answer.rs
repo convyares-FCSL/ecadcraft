@@ -30,8 +30,8 @@ fn a_pages_type_is_the_same_through_the_registry_and_page_type_of() {
     h.check();
 }
 
-/// Design 072 §5.3: a page's location id and the project's function id reach its title block as
-/// codes; renaming the entry renames what the block shows.
+/// A page's location id and the project's function id reach its title block as codes; renaming the
+/// entry renames what the block shows.
 #[test]
 fn a_pages_location_and_the_projects_function_show_in_the_title_block() {
     use ecad_electrical::pages::frames::FrameInput;
@@ -51,8 +51,8 @@ fn a_pages_location_and_the_projects_function_show_in_the_title_block() {
     assert_eq!(frame(&mut h).0, "+CP8");
 }
 
-/// R9's probe (2026-11-18): a revision records only `ModifyProject`, and a Revisions page that is
-/// not in the front matter is in the change log after it.
+/// A revision records only `ModifyProject`, and a Revisions page that is not in the front matter is
+/// in the change log after it.
 #[test]
 fn a_revisions_page_follows_a_revision() {
     let mut h = H::new(6431);
@@ -65,8 +65,7 @@ fn a_revisions_page_follows_a_revision() {
     assert!(pages.as_ref().is_none_or(|p| p.contains(&r)), "{pages:?}");
 }
 
-/// Design 072 §5.3: the project's title is drawn in every page's frame, so changing it marks every
-/// page (as the project property it was).
+/// The project's title is drawn in every page's frame, so changing it marks every page.
 #[test]
 fn a_project_title_marks_every_page() {
     let mut h = H::new(6432);

@@ -115,6 +115,13 @@ mod tests {
     }
 
     #[test]
+    fn the_wire_label_keys_are_the_wire_labels_group() {
+        let group: std::collections::BTreeSet<&str> = data::DATA.entries().filter(|e| e.group == "Wire labels").map(|e| e.key).collect();
+        let keys: std::collections::BTreeSet<&str> = wires::wire_label_keys().into_iter().collect();
+        assert_eq!(group, keys);
+    }
+
+    #[test]
     fn symbol_keys_put_the_representation_after_the_area() {
         let rep = RepresentationId(0xab);
         assert_eq!(symbol_key("text.tag.show", rep), format!("text.{:032x}.tag.show", 0xab));

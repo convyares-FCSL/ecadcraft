@@ -1,5 +1,6 @@
 //! The crate-map rules: the layer table (Core, Engine, UI kit, App, Programs, Dev) and what each layer may
-//! depend on, in `Cargo.toml` and in its sources; Core reaches no OS except `ecad-store`; the crate rules
+//! depend on, in `Cargo.toml` and in its sources; Core reaches no OS except `ecad-store`, and the app none but
+//! a monotonic clock for UI timing; the crate rules
 //! (`anyhow`, `tokio`, `rayon`); and developer tools kept apart from product code (dev features read only in
 //! a crate's `dev` module, no product source reads a file under `dev/`). The UI source rules
 //! ([`super::ui_style`]) run in the same pass over the product sources.
@@ -86,7 +87,7 @@ pub(crate) const LAYER_EXCEPTIONS: &[(&str, &str, &str)] = &[];
 pub(crate) const DEV_BY_DEFAULT: &[&str] = &["ecad-app"];
 
 /// Features whose code lives only in a crate's `dev` module.
-pub(crate) const DEV_FEATURES: &[&str] = &["dev", "verify-invariants", "fault-injection", "test-ops"];
+pub(crate) const DEV_FEATURES: &[&str] = &["dev", "verify-invariants", "fault-injection", "test-ops", "test-counts"];
 
 /// The engine files that read a dev feature outside its `dev` module, and why: the fault-injection and
 /// test-ops hooks sit inside the write and access paths they break or open, so a test exercises the
@@ -140,9 +141,40 @@ pub(crate) const CORE_OS: &[&str] = &[
     "canonicalize",
     "File::",
     "OpenOptions",
+    "is_file()",
+    "is_dir()",
+    "exists()",
+    "try_exists()",
+    "metadata()",
+    "symlink_metadata()",
+    "read_dir()",
+    "read_link()",
 ];
 
-/// Crates that find the user's folders: Core other than [`CORE_OS_OK`] may not depend on them.
+/// The disk names of [`CORE_OS`]: the engine reaches the disk only through `ecad-store`, as Core does. It may
+/// read the environment and the clock (the engine is the link to the host platform).
+pub(crate) const ENGINE_DISK: &[&str] = &[
+    "std::fs",
+    "fs::",
+    "canonicalize",
+    "File::",
+    "OpenOptions",
+    "is_file()",
+    "is_dir()",
+    "exists()",
+    "try_exists()",
+    "metadata()",
+    "symlink_metadata()",
+    "read_dir()",
+    "read_link()",
+];
+
+/// What the app may use of [`CORE_OS`]: the monotonic clock, for UI timing (animations, flashes,
+/// how long ago an agent called). The wall clock, disk, environment and the rest come from the
+/// host program (`ecad_app::shell::host::Host`).
+pub(crate) const APP_OS_OK: &[&str] = &["Instant::now"];
+
+/// Crates that find the user's folders: Core other than [`CORE_OS_OK`], and the app, may not depend on them.
 pub(crate) const CORE_OS_CRATES: &[&str] = &["dirs", "dirs-next", "dirs-sys", "directories", "directories-next"];
 
 /// Crates besides Programs that may use `anyhow`: xtask and
@@ -231,7 +263,7 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
             let cadcraft = dep.starts_with("cadcraft-");
             let dep_class = class_of(dep);
             let above_engine = matches!(dep_class, Some(Class::App | Class::Programs));
-            // A dev-dependency is held to the layer order only (#53, design `layout.md`): no crate
+            // A dev-dependency is held to the layer order only: no crate
             // depends on a layer above it, not even in tests. Dev crates are checked below,
             // dev-dependencies included.
             let rank = |c: Class| match c {
@@ -281,10 +313,11 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// The places in one Core source file (`rel`, `/` separated) that reach the OS directly
-/// ([`CORE_OS`]), as `rel:line: text`. `//` comments are skipped, and so is everything from a
-/// `#[cfg(test)]` line followed by a `mod` line (the file's test module) on.
-pub(crate) fn core_os_places(rel: &str, text: &str) -> Vec<String> {
+/// The places in one source file (`rel`, `/` separated) of a crate of `class` that reach the OS
+/// directly ([`CORE_OS`], less [`APP_OS_OK`] in the app; [`ENGINE_DISK`] in the engine), as `rel:line: text`. `//` comments are
+/// skipped, and so is everything from a `#[cfg(test)]` line followed by a `mod` line (the file's
+/// test module) on.
+pub(crate) fn os_places(class: Class, rel: &str, text: &str) -> Vec<String> {
     let code = strip_line_comments(text);
     let lines: Vec<&str> = code.lines().collect();
     let end = (0..lines.len())
@@ -293,7 +326,11 @@ pub(crate) fn core_os_places(rel: &str, text: &str) -> Vec<String> {
                 && lines.get(i + 1).is_some_and(|n| n.trim_start().starts_with("mod ") || n.trim_start().starts_with("pub mod "))
         })
         .unwrap_or(lines.len());
-    name_places(rel, text, lines.get(..end).unwrap_or_default(), CORE_OS)
+    let names: Vec<&str> = match class {
+        Class::Engine => ENGINE_DISK.to_vec(),
+        _ => CORE_OS.iter().copied().filter(|n| class != Class::App || !APP_OS_OK.contains(n)).collect(),
+    };
+    name_places(rel, text, lines.get(..end).unwrap_or_default(), &names)
 }
 
 /// The places in one source file (`rel`) of crate `name` that name a path its layer must not
@@ -328,21 +365,28 @@ pub(crate) fn path_violations(meta: &Value) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// Direct OS access in Core crates other than [`CORE_OS_OK`]: every source
-/// line that reaches the OS outside the test module, and every dependency on a crate that finds
-/// the user's folders ([`CORE_OS_CRATES`]). A hard zero.
-pub(crate) fn core_os_violations(meta: &Value) -> Result<Vec<String>, String> {
-    const WHY: &str = "Core stays pure data and rules, so it is testable and portable: disk access belongs to ecad-store, and the time is passed in";
+/// Direct OS access in Core crates other than [`CORE_OS_OK`] and in the app, and disk access in
+/// the engine ([`ENGINE_DISK`]): every source line that reaches them outside the test module
+/// (the app may read the monotonic clock, [`APP_OS_OK`]), and every dependency
+/// on a crate that finds the user's folders ([`CORE_OS_CRATES`]). A hard zero.
+pub(crate) fn os_violations(meta: &Value) -> Result<Vec<String>, String> {
+    const CORE_WHY: &str =
+        "Core stays pure data and rules, so it is testable and portable: disk access belongs to ecad-store, and the time is passed in";
+    const APP_WHY: &str = "the app has no disk, OS or wall clock of its own: the host program supplies them (shell::host::Host)";
+    const ENGINE_WHY: &str = "the engine reaches the disk through ecad-store (ecad_store::disk), as Core does";
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);
     let mut out = Vec::new();
     for (name, class, dir, p) in classed_packages(meta)? {
-        if class != Class::Core || name == CORE_OS_OK {
-            continue;
-        }
+        let why = match class {
+            Class::Core if name != CORE_OS_OK => CORE_WHY,
+            Class::App => APP_WHY,
+            Class::Engine => ENGINE_WHY,
+            Class::Core | Class::UiKit | Class::Programs | Class::Dev | Class::Exempt => continue,
+        };
         for d in p["dependencies"].as_array().into_iter().flatten() {
             let dep = d["name"].as_str().unwrap_or_default();
             if CORE_OS_CRATES.contains(&dep) && d["kind"].as_str() != Some("dev") {
-                out.push(format!("{name} must not depend on {dep} ({WHY})"));
+                out.push(format!("{name} must not depend on {dep} ({why})"));
             }
         }
         let Some(dir) = dir else { continue };
@@ -351,7 +395,7 @@ pub(crate) fn core_os_violations(meta: &Value) -> Result<Vec<String>, String> {
         for f in files {
             let text = std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
             let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
-            out.extend(core_os_places(&rel, &text).into_iter().map(|p| format!("{p} ({WHY})")));
+            out.extend(os_places(class, &rel, &text).into_iter().map(|p| format!("{p} ({why})")));
         }
     }
     Ok(out)
@@ -483,7 +527,8 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);
     let mut out = Vec::new();
     let mut hooks_used: BTreeSet<&str> = BTreeSet::new();
-    let mut raw_seen: BTreeSet<&str> = BTreeSet::new();
+    let mut ui_sources: Vec<(String, String)> = Vec::new();
+    let mut elsewhere: BTreeSet<String> = BTreeSet::new();
     for p in meta["packages"].as_array().ok_or("cargo metadata: no packages")? {
         let name = p["name"].as_str().unwrap_or_default();
         let class = class_of(name);
@@ -504,24 +549,36 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
                 _ => out.extend(places.into_iter().map(|p| format!("{p} (dev features are read only in the crate's `dev` module)"))),
             }
             out.extend(dev_file_reads(&root, &dir, &f, &text).into_iter().map(|p| format!("{p} (product code must not read files under dev/)")));
+            if matches!(class, Some(Class::App | Class::UiKit)) {
+                ui_sources.push((rel.clone(), text.clone()));
+            } else {
+                elsewhere.extend(crate::ui_text::english_consts(&text).into_iter().map(|(n, _)| n));
+            }
             if matches!(class, Some(Class::App | Class::Programs)) {
                 out.extend(
                     local_style_places(&rel, &text).into_iter().map(|p| format!("{p} (no local styling: take it from the ecad-widgets tokens)")),
                 );
-                let places = raw_control_places(&rel, &text);
-                match RAW_CONTROL_FILES.iter().find(|path| **path == rel) {
-                    Some(path) if !places.is_empty() => {
-                        raw_seen.insert(path);
-                    }
-                    _ => out.extend(places.into_iter().map(|p| format!("{p} (no raw egui value controls: use ecad_widgets::control)"))),
-                }
+                out.extend(
+                    raw_control_places(&rel, &text).into_iter().map(|p| format!("{p} (no raw egui value controls: use ecad_widgets::control)")),
+                );
+                out.extend(
+                    literal_size_places(&rel, &text)
+                        .into_iter()
+                        .map(|p| format!("{p} (no literal sizes: an ecad-widgets token, or a named const for one drawing)")),
+                );
             }
         }
     }
-    for path in RAW_CONTROL_FILES {
-        if !raw_seen.contains(path) {
-            out.push(format!("{path}: in RAW_CONTROL_FILES but has no raw egui value control left; remove the entry"));
-        }
+    let consts: Vec<(String, bool)> = ui_sources.iter().flat_map(|(_, text)| crate::ui_text::english_consts(text)).collect();
+    // A name also given to a non-text const (here or in another crate) cannot be told apart by name.
+    let other: BTreeSet<&String> = consts.iter().filter(|(_, e)| !e).map(|(n, _)| n).chain(&elsewhere).collect();
+    let english: BTreeSet<String> = consts.iter().filter(|(n, e)| *e && !other.contains(n)).map(|(n, _)| n.clone()).collect();
+    for (rel, text) in &ui_sources {
+        out.extend(
+            crate::ui_text::screen_text_places(rel, text, &english)
+                .into_iter()
+                .map(|p| format!("{p} (on-screen English goes through i18n::t, format, count or menu)")),
+        );
     }
     for path in DEV_FEATURE_HOOKS.0 {
         if !hooks_used.contains(path) {

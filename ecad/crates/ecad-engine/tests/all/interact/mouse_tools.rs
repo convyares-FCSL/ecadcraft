@@ -1,11 +1,11 @@
 //! Contracts for the ECAD tools by mouse.
 //!
-//! - AC1: each interactive form, case by case, records exactly the transactions (and leaves exactly
+//! - Each interactive form, case by case, records exactly the transactions (and leaves exactly
 //!   the document) its JSON form records for the resolved values (fresh projects, same seed).
-//! - AC2: Esc at the first prompt of every tool, with and without a selection, changes nothing;
+//! - Esc at the first prompt of every tool, with and without a selection, changes nothing;
 //!   undo after a finished interactive command undoes it in one step and redo brings it back.
-//! - AC4: preview and click agree on capture, for clicks just inside and just outside the aperture.
-//! - AC7: hostile prompt input (unicode, empty, CRLF, huge, NaN, LISP, wrong keywords) never panics,
+//! - Preview and click agree on capture, for clicks just inside and just outside the aperture.
+//! - Hostile prompt input (unicode, empty, CRLF, huge, NaN, LISP, wrong keywords) never panics,
 //!   never commits from a non-finite value and leaves the project consistent.
 //! - Refusals when the project is busy or the page is unavailable.
 //! - The prompt names the default connection point name that is then used.
@@ -75,7 +75,7 @@ fn connection_point_at(d: &Document, page: PageId, x: f64, y: f64) -> Connection
         .unwrap_or_else(|| panic!("no terminal at {x},{y}"))
 }
 
-/// The route on `page` whose first point is at (x, y) (design 072 §4.3).
+/// The route on `page` whose first point is at (x, y).
 fn route_from(d: &Document, page: PageId, x: f64, y: f64) -> ecad_model::RouteId {
     d.routes_on(page)
         .find(|r| d.routes()[r].points.first().is_some_and(|a| a.near(ecad_model::Pt::new(x, y), 1e-9)))
@@ -89,7 +89,7 @@ fn base(h: &mut H) -> DeviceId {
     let lines: Vec<String> =
         h.s.doc().unwrap().model.iter().filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER).map(|e| e.handle.hex()).collect();
     let r = h.run("convertcomponent", json!({ "handles": lines })).unwrap();
-    let c: DeviceId = common::id(&r, "component");
+    let c: DeviceId = common::id(&r, "device");
     let right = line_handle(h, 40.0, 0.0, 40.0, 20.0);
     h.run("addconnectionpoint", json!({"handle": right.hex(), "at": [40, 10], "label": "1"})).unwrap();
     h.run("place", json!({"at": [100, 0], "rotation": 90})).unwrap();
@@ -100,10 +100,10 @@ fn base(h: &mut H) -> DeviceId {
 
 type Step = fn(&mut H);
 
-/// AC1, one case per behaviour: the interactive steps and the JSON form with the values they
-/// resolve, each on a fresh base scene from the same seed.
+/// One case per behaviour: the interactive steps and the JSON form with the values they resolve,
+/// each on a fresh base scene from the same seed.
 #[test]
-fn ac1_each_interactive_case_records_the_json_forms_transaction() {
+fn each_interactive_case_records_the_json_forms_transaction() {
     let cases: Vec<(&str, Step, Step)> = vec![
         (
             "addconnectionpoint: a click 3 px off a polyline outline lands on it",
@@ -156,7 +156,7 @@ fn ac1_each_interactive_case_records_the_json_forms_transaction() {
                 for k in 0..4 {
                     let rot = f64::from(k * 90);
                     let y = f64::from(k * 40);
-                    // A typed point at the first prompt places the default symbol (brief 018).
+                    // A typed point at the first prompt places the default symbol.
                     let place = |at: [f64; 2], mirror: bool| json!({"symbol": "coil", "at": at, "rotation": rot, "mirror": mirror});
                     h.run("place", place([200.0, y], false)).unwrap();
                     h.run("place", place([260.0, y], true)).unwrap();
@@ -293,10 +293,10 @@ fn ac1_each_interactive_case_records_the_json_forms_transaction() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// AC2: Esc at the first prompt of every tool changes nothing, with no selection and with a
-/// selection that the tool does not consume (Convert with a selection runs at once, as designed).
+/// Esc at the first prompt of every tool changes nothing, with no selection and with a selection
+/// that the tool does not consume (Convert with a selection runs at once, as designed).
 #[test]
-fn ac2_esc_at_every_first_prompt_changes_nothing_with_or_without_a_selection() {
+fn esc_at_every_first_prompt_changes_nothing_with_or_without_a_selection() {
     let mut h = new_h();
     base(&mut h);
     let some: Vec<Handle> = h.s.doc().unwrap().model.iter().take(2).map(|e| e.handle).collect();
@@ -322,10 +322,10 @@ fn ac2_esc_at_every_first_prompt_changes_nothing_with_or_without_a_selection() {
     }
 }
 
-/// AC2: one undo after a finished interactive command takes back what it committed (the last
-/// object), and redo brings exactly that back.
+/// One undo after a finished interactive command takes back what it committed (the last object),
+/// and redo brings exactly that back.
 #[test]
-fn ac2_undo_after_each_finished_form_is_one_step_and_redo_restores_it() {
+fn undo_after_each_finished_form_is_one_step_and_redo_restores_it() {
     let cases: Vec<(&str, Step)> = vec![
         ("addconnectionpoint", |h| {
             start(h, "addconnectionpoint");
@@ -388,10 +388,10 @@ fn ac2_undo_after_each_finished_form_is_one_step_and_redo_restores_it() {
     }
 }
 
-/// AC4 through the session API, as the canvas calls it: the attach preview and the click agree,
-/// on both sides of the aperture, for each prompt that takes a terminal.
+/// Through the session API, as the canvas calls it: the attach preview and the click agree, on both
+/// sides of the aperture, for each prompt that takes a terminal.
 #[test]
-fn ac4_preview_and_click_agree_inside_and_outside_the_aperture() {
+fn preview_and_click_agree_inside_and_outside_the_aperture() {
     for (pixels, inside) in [(9.0, true), (11.0, false), (0.0, true), (30.0, false)] {
         for tool in ["wire", "connect"] {
             let mut h = new_h();
@@ -426,10 +426,10 @@ fn ac4_preview_and_click_agree_inside_and_outside_the_aperture() {
     }
 }
 
-/// AC7: hostile text at every prompt of every tool: no panic, no commit from a hostile value,
-/// the project stays consistent.
+/// Hostile text at every prompt of every tool: no panic, no commit from a hostile value, the
+/// project stays consistent.
 #[test]
-fn ac7_hostile_text_at_every_prompt_never_panics_or_commits() {
+fn hostile_text_at_every_prompt_never_panics_or_commits() {
     let long = "9".repeat(100_000);
     let long_name = "\u{1F600}".repeat(10_000);
     let hostile: Vec<String> = vec![
@@ -527,8 +527,8 @@ fn ac7_hostile_text_at_every_prompt_never_panics_or_commits() {
     }
 }
 
-/// Design §3.4: a busy project refuses every tool before its first prompt (never a deadlock), and
-/// a busy project gives no preview.
+/// A busy project refuses every tool before its first prompt (never a deadlock), and a busy project
+/// gives no preview.
 #[test]
 fn a_busy_project_refuses_to_start_any_tool_and_previews_nothing() {
     let mut h = new_h();
@@ -554,7 +554,7 @@ fn a_busy_project_refuses_to_start_any_tool_and_previews_nothing() {
     h.check();
 }
 
-/// Design §3.4: an unavailable page refuses every tool with the existing wording.
+/// An unavailable page refuses every tool with the existing wording.
 #[test]
 fn an_unavailable_page_refuses_every_tool() {
     let mut h = new_h();
@@ -569,8 +569,8 @@ fn an_unavailable_page_refuses_every_tool() {
     h.cfg(|p| p.pages.get_mut(&pg).unwrap().unavailable = false);
 }
 
-/// Design §5 step 1 and owner answer Q2: the prompt shows the default name the next terminal will
-/// get. With terminal "1" already on the component, the first prompt must not promise "1".
+/// The prompt shows the default name the next terminal will get. With terminal "1" already on the
+/// component, the first prompt must not promise "1".
 #[test]
 fn the_prompt_names_the_default_connection_point_name_that_is_used() {
     let mut h = new_h();
@@ -581,7 +581,7 @@ fn the_prompt_names_the_default_connection_point_name_that_is_used() {
     let pg = h.first_page();
     let d = h.doc();
     let t = connection_point_at(&d, pg, 0.0, 10.0);
-    let label = d.connection_points()[&t].label.clone().unwrap_or_default();
+    let label = d.connection_points()[&t].label.as_ref().map(ToString::to_string).unwrap_or_default();
     assert_eq!(label, "2", "smallest unused number on that component");
     assert_eq!(
         shown,
@@ -591,7 +591,7 @@ fn the_prompt_names_the_default_connection_point_name_that_is_used() {
     h.s.cancel();
 }
 
-/// Owner answer Q3: attached ends green, loose ends a neutral colour (not red); terminals cyan.
+/// Attached ends green, loose ends a neutral colour (not red); terminals cyan.
 #[test]
 fn loose_ends_are_neutral_not_red_and_marks_keep_token_sizes() {
     use cadcraft_engine::ext::MarkShape;
@@ -601,7 +601,7 @@ fn loose_ends_are_neutral_not_red_and_marks_keep_token_sizes() {
     for m in &marks {
         match m.shape {
             MarkShape::Ring => assert_eq!((m.color.0, m.color.1, m.color.2, m.size), (0x0a, 0x8f, 0x94, 8.0)),
-            // Brief 040: the token colours and sizes (paper sheet).
+            // The token colours and sizes (paper sheet).
             MarkShape::Dot => assert_eq!((m.color.0, m.color.1, m.color.2, m.size), (0x17, 0xa0, 0x5b, 5.0)),
             MarkShape::Square => {
                 assert_ne!((m.color.0, m.color.1, m.color.2), (255, 0, 0), "loose ends must not be red (Q3)");
@@ -673,8 +673,8 @@ fn built_by_prompts_saved_and_reopened_keeps_everything_and_still_captures() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Brief 007 refusals still hold while an ECAD form is prompting: LISP typed at an ECAD prompt and
-/// the Block Editor typed as a transparent or plain line change nothing.
+/// While an ECAD form is prompting, LISP typed at an ECAD prompt and the Block Editor typed as a
+/// transparent or plain line change nothing.
 #[test]
 fn block_editor_and_lisp_stay_refused_at_ecad_prompts() {
     let mut h = new_h();

@@ -14,7 +14,7 @@ fn one_page() -> (Ledger, PageId, IdAllocator) {
     (ledger, page, ids)
 }
 
-/// A9: `ModifyPage` applies, inverts, undoes and replays; a page that is not as recorded, or a
+/// `ModifyPage` applies, inverts, undoes and replays; a page that is not as recorded, or a
 /// changed kind, is refused and leaves the document as it was.
 #[test]
 fn modify_page_applies_inverts_and_refuses() {
@@ -57,7 +57,7 @@ fn modify_page_applies_inverts_and_refuses() {
     }
 }
 
-/// A3: the page's old keys are reserved; writing one to any bag is refused.
+/// The page's old keys are reserved; writing one to any bag is refused.
 #[test]
 fn the_pages_old_keys_are_reserved() {
     let (mut ledger, page, _) = one_page();
@@ -75,7 +75,7 @@ fn the_pages_old_keys_are_reserved() {
     }
 }
 
-/// A2: every generated kind's word round-trips, and a page record round-trips with each kind.
+/// Every generated kind's word round-trips, and a page record round-trips with each kind.
 #[test]
 fn page_kinds_and_their_words_round_trip() {
     let words: Vec<&str> = GenKind::ALL.iter().map(|k| k.word()).collect();
@@ -93,7 +93,7 @@ fn page_kinds_and_their_words_round_trip() {
     }
 }
 
-/// A4: a page record with an unknown field, an unknown kind word, a hidden character in its title
+/// A page record with an unknown field, an unknown kind word, a hidden character in its title
 /// or a malformed number does not read.
 #[test]
 fn a_page_record_is_strict() {
@@ -119,7 +119,7 @@ fn location(ids: &mut IdAllocator, code: &str) -> ecad_model::Location {
     ecad_model::Location::new(ids.fresh(), ecad_model::ListCode::new(code).unwrap())
 }
 
-/// A9 (design 072 §5.3): `ModifyProject` applies, inverts, undoes and replays; a project that is
+/// `ModifyProject` applies, inverts, undoes and replays; a project that is
 /// not as recorded, or a list with a code twice, an id twice or a code without its sign, is
 /// refused and leaves the document as it was.
 #[test]
@@ -159,8 +159,8 @@ fn modify_project_applies_inverts_and_refuses() {
     }
 }
 
-/// A3: a page's and the project's location and function, and the old list keys, are fields now;
-/// a device still holds its own until lane B moves them.
+/// A page's, the project's and a device's location and function are fields, so their keys are
+/// reserved.
 #[test]
 fn the_lists_old_keys_are_reserved() {
     let (mut ledger, page, _) = one_page();
@@ -178,10 +178,10 @@ fn the_lists_old_keys_are_reserved() {
         assert!(matches!(e, ModelError::Precondition(_)), "{key} on {object:?}: {e:?}");
     }
     assert!(keys::is_reserved_on(keys::Holder::Page, "location"));
-    assert!(keys::is_reserved_on(keys::Holder::Device, "location"), "a device's location is a field (lane B)");
+    assert!(keys::is_reserved_on(keys::Holder::Device, "location"), "a device's location is a field");
 }
 
-/// A4: a project record with an unknown field, a code over 16 characters, a hidden character or a
+/// A project record with an unknown field, a code over 16 characters, a hidden character or a
 /// malformed id does not read; a full one round-trips.
 #[test]
 fn a_project_record_is_strict() {
@@ -213,7 +213,7 @@ fn row(rev: &str, issued: bool) -> ecad_model::Revision {
     }
 }
 
-/// A4: a revision row with an unknown field, a bad custom field name, an over-long rev or a hidden
+/// A revision row with an unknown field, a bad custom field name, an over-long rev or a hidden
 /// character does not read; a full one round-trips.
 #[test]
 fn a_revision_record_is_strict() {
@@ -232,7 +232,7 @@ fn a_revision_record_is_strict() {
     assert_eq!(serde_json::to_string(&r).unwrap(), text);
 }
 
-/// I22: only the last revision row may be unissued; Restore (a filter refusing `rev.`) keeps the
+/// Only the last revision row may be unissued; Restore (a filter refusing `rev.`) keeps the
 /// rows as they are now, and accepting it restores them.
 #[test]
 fn revision_rows_are_ordered_and_kept_by_restore() {
@@ -253,7 +253,7 @@ fn revision_rows_are_ordered_and_kept_by_restore() {
 
 // ---------------------------------------------------------------- step 2c: project info
 
-/// A3, A4: the info keys are fields of the project now; an info record with an unknown field, a
+/// The info keys are fields of the project now; an info record with an unknown field, a
 /// line break in a one-line field or a hidden character does not read; notes keep their lines.
 #[test]
 fn the_project_info_is_reserved_and_strict() {
@@ -274,13 +274,13 @@ fn the_project_info_is_reserved_and_strict() {
 
 // ---------------------------------------------------------------- step 3: Folder.start
 
-/// Design 072 §5.2 (A3, A4, A9): a folder's start number is its own field, changed by
+/// A folder's start number is its own field, changed by
 /// `ModifyFolder`; the old `folder.<id>.start` keys are reserved; the record is strict.
 #[test]
 fn a_folder_start_is_its_own_field() {
     let (mut ledger, _, mut ids) = one_page();
     let f: ecad_model::FolderId = ids.fresh();
-    let folder = ecad_model::Folder::new("Schematic", None);
+    let folder = ecad_model::Folder::new("Schematic".parse().unwrap(), None);
     ledger.commit(Author::User, "folder", vec![Op::AddFolder { id: f, folder: folder.clone(), index: 0 }]).unwrap();
     let after = ecad_model::Folder { start: PageNo::parse("100"), ..folder.clone() };
     ledger.commit(Author::User, "start", vec![Op::ModifyFolder { id: f, before: folder, after: after.clone() }]).unwrap();

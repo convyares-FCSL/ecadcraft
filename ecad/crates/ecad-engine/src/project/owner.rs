@@ -1,5 +1,6 @@
 //! The project as the engine's document owner: drawing commits, undo and redo.
 
+use crate::ProjectError;
 use crate::project::*;
 
 /// Commands refused on ECAD pages before they start: the
@@ -38,7 +39,11 @@ impl DocumentOwner for Project {
         {
             self.clips.insert(
                 clip.serial,
-                ClipSnapshot { doc: self.ledger.document().clone(), page, map: self.pages.get(&page).map(|v| v.map.clone()).unwrap_or_default() },
+                ClipSnapshot {
+                    source: crate::translate::ClipPage::of(self.ledger.document(), page),
+                    page,
+                    map: self.pages.get(&page).map(|v| v.map.clone()).unwrap_or_default(),
+                },
             );
             while self.clips.len() > 8 {
                 self.clips.pop_first();
@@ -83,6 +88,7 @@ impl DocumentOwner for Project {
                 if stash {
                     self.oops.note_refused(c.uid);
                 }
+                let m = m.to_string();
                 self.events.record(EventKind::Refused, Some(c.command), head, Some(page), m.clone());
                 return Verdict::Refuse(m);
             }
@@ -250,7 +256,7 @@ impl DocumentOwner for Project {
         self.following_routes(page, &|t| moved.get(&t).copied())
     }
 
-    /// Terminal rings and wire-end marks over an open page.
+    /// Connection point rings and wire-end marks over an open page.
     /// Only while the Model tab is shown: the marks are at model positions, and a paper-space
     /// layout (also while working in one of its viewports) shows the page at another place and
     /// scale, or not at all.
@@ -292,8 +298,8 @@ impl DocumentOwner for Project {
 
 impl Project {
     /// One undo, as `u` does (used by `undoissue` after its confirmation).
-    pub(crate) fn undo_step(&mut self, pg: &mut Pages<'_>) -> Result<(), String> {
-        self.history(pg, true).map(|_| ()).map_err(|e| e.to_string())
+    pub(crate) fn undo_step(&mut self, pg: &mut Pages<'_>) -> Result<(), ProjectError> {
+        self.history(pg, true).map(|_| ()).map_err(|e| ProjectError::refused(e.to_string()))
     }
 
     fn history(&mut self, pg: &mut Pages<'_>, undo: bool) -> cadcraft_engine::Result<Option<String>> {
@@ -339,7 +345,7 @@ impl Project {
             if undo { self.ledger.undo_at(self.caller.author.clone(), now_ms()) } else { self.ledger.redo_at(self.caller.author.clone(), now_ms()) };
         match r {
             Ok(_) => {
-                let label = self.ledger.log().last().map(|t| t.label.clone()).unwrap_or_default();
+                let label = self.ledger.log().last().map(|t| t.label.to_string()).unwrap_or_default();
                 let kind = if undo { EventKind::Undo } else { EventKind::Redo };
                 self.events.record(kind, Some(command), self.ledger.head(), None, label.clone());
                 let changes = self.finish_derived(pending);

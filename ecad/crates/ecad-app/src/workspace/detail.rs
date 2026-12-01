@@ -8,6 +8,7 @@
 //!
 //! **Update map.** Nothing of its own: it shows what the tab's view holds this frame.
 
+use cadcraft_ui_egui::i18n;
 use ecad_model::{DeviceId, PageId, Pt, RepresentationId};
 use ecad_widgets::panel;
 use ecad_widgets::prim::{self, Tone};
@@ -226,7 +227,7 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool) -> Vec<Out> {
     if section_head(ui, id, sec.title, &sec.hint) {
         if let Some(rp) = &sec.rating {
             let rp = crate::wires::rating::Panel { writable, ..rp.clone() };
-            out.extend(crate::wires::rating::show(ui, &rp).into_iter().map(|(c, v)| Out::Run(c, v)));
+            out.extend(crate::wires::rating::show(ui, &rp).into_iter().map(Out::Rating));
         }
         for p in &sec.props {
             prop_row(ui, p);
@@ -258,8 +259,8 @@ fn draw_section(ui: &mut egui::Ui, sec: &Section, writable: bool) -> Vec<Out> {
 enum Out {
     Go(Go),
     Panel(crate::pages::project_panel::Action),
-    /// A `rating` call from the Rating section.
-    Run(&'static str, serde_json::Value),
+    /// A write from the Rating section.
+    Rating(crate::wires::rating::RatingWrite),
     /// The cable editor's ask, on its cable.
     Cable(ecad_model::CableId, crate::cables::editor::Ask),
 }
@@ -274,7 +275,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let s = ecad_widgets::SHELL;
     let Some(d) = detail(t) else {
         crate::shell::in_rect(ui, rect.shrink(space::L), "ecad.project.detail.none", |ui| {
-            ui.label(egui::RichText::new(NOTHING).size(ui_type::BODY.size).color(ecad_widgets::color(s.text_3)));
+            ui.label(egui::RichText::new(i18n::t(NOTHING)).size(ui_type::BODY.size).color(ecad_widgets::color(s.text_3)));
         });
         return;
     };
@@ -308,13 +309,17 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             ui.add_space(space::S);
             // Cable | Checks n.
             if d.cable_editor.is_some() {
-                let checks_label = if cable_checks.is_empty() { "Checks".to_string() } else { format!("Checks \u{25cf} {}", cable_checks.len()) };
-                let labels = ["Cable", checks_label.as_str()];
+                let checks_label = if cable_checks.is_empty() {
+                    i18n::t("Checks").to_string()
+                } else {
+                    i18n::format("Checks \u{25cf} {count}", &[("count", cable_checks.len().to_string())])
+                };
+                let labels = [i18n::t("Cable"), checks_label.as_str()];
                 prim::Segmented::new(&mut cable_tab, &labels).name(CABLE_TABS).show(ui);
                 ui.add_space(space::S);
                 if cable_tab == 1 {
                     if cable_checks.is_empty() {
-                        let words = format!("No checks on {}", d.title);
+                        let words = i18n::format("No checks on {title}", &[("title", d.title.to_string())]);
                         panel::status_pill(ui, Tone::Ok, &words, &format!("\u{2713} {words}"));
                     }
                     for (c, place) in &cable_checks {
@@ -326,7 +331,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
                         let words = c.what();
                         panel::status_pill(ui, tone, &words, &words);
                         if c.page.is_some()
-                            && ecad_widgets::control::link(ui, &format!("\u{2192} {}", if place.is_empty() { "Go to" } else { place })).clicked()
+                            && ecad_widgets::control::link(ui, &format!("\u{2192} {}", if place.is_empty() { i18n::t("Go to") } else { place }))
+                                .clicked()
                         {
                             out.push(Out::Panel(crate::pages::project_panel::Action::GotoCheck(Box::new(c.clone()))));
                         }
@@ -336,7 +342,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             }
             // Its own checks.
             if d.checks.is_empty() {
-                let words = format!("No checks on {}", d.title);
+                let words = i18n::format("No checks on {title}", &[("title", d.title.to_string())]);
                 panel::status_pill(ui, Tone::Ok, &words, &format!("\u{2713} {words}"));
             } else {
                 for (c, tone) in &d.checks {
@@ -346,7 +352,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             // Go to the open end, for each open core (the core table's Not
             // used toggle is right there, so no tick button here).
             for f in &d.core_fixes {
-                if ui.add(prim::Button::new(crate::checks::panel::GO_TO_OPEN_END).small()).clicked() {
+                if ui.add(prim::Button::new(i18n::t(crate::checks::panel::GO_TO_OPEN_END)).small()).clicked() {
                     out.push(Out::Panel(crate::pages::project_panel::Action::CoreFix(*f, 1)));
                 }
             }
@@ -369,7 +375,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             }
             if d.editor {
                 let id = egui::Id::unique("ecad.project.detail.properties");
-                if section_head(ui, id, "Identity", "set here") {
+                if section_head(ui, id, i18n::t("Identity"), i18n::t("set here")) {
                     out.extend(devices.show_editor(ui, writable).into_iter().map(Out::Panel));
                 }
                 rule(ui);
@@ -395,9 +401,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             }
             Out::Go(Go::Place(pg, at)) => t.goto_place(pg, at),
             Out::Panel(a) => t.panel_action(a),
-            Out::Run(cmd, params) => {
-                let _ = t.run_value(cmd, params);
-            }
+            Out::Rating(w) => t.rating_write(w),
             Out::Cable(k, a) => t.cable_ask(k, a),
         }
     }
@@ -410,7 +414,7 @@ pub(crate) fn rating_section(_t: &App, r: Option<&ecad_electrical::circuits::cir
     let Some(r) = r else { return Section::default() };
     let methods = if methods.is_empty() { ecad_electrical::devices::ratings::dataset::METHODS.to_vec() } else { methods.to_vec() };
     Section {
-        title: "Rating",
+        title: i18n::t("Rating"),
         hint: r.summary(),
         rating: Some(crate::wires::rating::Panel { rating: r.clone(), methods, writable: false }),
         ..Section::default()

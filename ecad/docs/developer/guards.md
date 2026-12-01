@@ -31,9 +31,13 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
 - **The engine reached around `ecad-engine`.** App and Programs sources may not name `cadcraft_engine`, because
   `cadcraft-ui-egui` and `cadcraft-mcp` could hand engine types through; they use `ecad_engine::cad`.
   `ecad-electrical`'s sources may not name any `cadcraft_` path.
-- **OS access in Core.** Core crates other than `ecad-store` may not reach the file system, environment,
-  processes, network, clock or OS randomness (`CORE_OS`), or depend on a crate that finds the user's folders
-  (`CORE_OS_CRATES`). A hard zero: Core stays pure data and rules, testable and portable.
+- **OS access in Core, the engine and the app.** Core crates other than `ecad-store` may not reach the file system
+  (`std::fs`, and a path's own `is_file()`, `exists()`, `metadata()` and the like), environment, processes, network,
+  clock or OS randomness (`CORE_OS`), or depend on a crate that finds the user's folders
+  (`CORE_OS_CRATES`). A hard zero: Core stays pure data and rules, testable and portable. `ecad-app` is held to
+  the same list, except the monotonic clock for UI timing (`APP_OS_OK`, `Instant::now`): the wall clock, disk
+  and the rest come from the host program (`shell::host::Host`). The engine may read the environment and the clock,
+  but reaches the disk only through `ecad_store::disk` (`ENGINE_DISK`, also a hard zero).
 - **The wrong crates.** `anyhow` outside Programs, `xtask` and `ecad-bench` (a library returns its own error
   type); `tokio` anywhere (no async runtime beside CADCraft's event loop); `rayon` outside `RAYON_OK`, or as
   anything but a plain dependency.
@@ -51,10 +55,39 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
 - **Local styling** (`LOCAL_STYLE`): colours, fonts and corner radii written in place (`Color32::from_rgb`,
   `FontId::new`, `CornerRadius`, egui's named colours, CADCraft's theme colours read directly). Colours, sizes and
   fonts come from the `ecad-widgets` tokens. A plain ban.
-- **Raw value controls** (`RAW_CONTROL`): `egui::TextEdit` and `egui::ComboBox`. Panels and dialogs use
-  `ecad_widgets::control`, so anything the person can change looks editable and a read value never looks like an
-  input ([`ui-components.md`](ui-components.md)). The files made before the components are listed in
-  `RAW_CONTROL_FILES`; any other file may not have one.
+- **Raw value controls** (`RAW_CONTROL`): `egui::TextEdit` and `egui::ComboBox`, in any file. Panels and dialogs
+  use `ecad_widgets::control` and `ecad_widgets::prim`, so anything the person can change looks editable and a read
+  value never looks like an input ([`ui-components.md`](ui-components.md)). A plain ban: a control that is missing
+  is added to `ecad-widgets` and its gallery.
+- **Literal sizes** (`LITERAL_SIZE`): a plain non-zero number given to `add_space`, `Stroke::new`, `vec2`,
+  `Vec2::new` or `Vec2::splat`, so sizes do not drift apart panel by panel. A size with a role shared across the
+  app (a gap, a row height, a control, a line weight) is a token of `ecad_widgets::tokens` (`space`, `size`,
+  `line`; [`tokens.md`](../reference/tokens.md)); a size that belongs to one drawing (a glyph's points, a card's
+  height) is a named `const` in its file, which the guard does not read. Comments and test modules are skipped.
+  A plain ban.
+
+## On-screen text
+
+`ui_text.rs`, run on App and UI kit sources (`ecad-app`, `ecad-widgets`). It prevents English shown on screen
+without the display-time lookup, which would stay English in every language once a catalog is added
+([`ui-components.md`](ui-components.md), "On-screen text"). It refuses:
+
+- a string literal that reads as English (a capital-led word such as `Search`, or two words with a space such as
+  `not drawn`) and is not handed straight to `i18n::t`, `i18n::format`, `i18n::count` or `i18n::menu`;
+- a use of a `const` or `static` that holds such text, outside those calls. A name also given to a non-text const
+  anywhere in ECAD is not read (it cannot be told apart by name), nor is a type's own const (`Rect::NOTHING`).
+
+It does not read: `const` and `static` items themselves (their English is the key, which tests name) and `const fn`
+bodies; ids and command text (no capital, no space); a value compared or looked up (`==`, a match pattern,
+`starts_with(`, `get(`, `Id::new(`); a const carried in a struct field (`empty: NOTHING`), which the code that draws
+the field looks up; text for agents (`json!`, `not_run(`, `failed(`; sentences an agent reads come from a typed value's `const fn`,
+like the agent bridge's `Busy`); attributes, raw and byte strings, and the trailing test module.
+
+**Error text is skipped:** a literal on a line with `Err(`, `map_err(`, `ok_or(`, `#[error(`, `write!(f`, or printing
+(`println!`, `eprintln!`, `log::`) is not read. Errors belong to their own lane, and how they are translated is
+decided with the first catalog. Words read from a static table's fields (an action's label) are translated where
+they are drawn; the guard cannot follow a field, so a review checks those. A plain ban, at zero, with no
+allowlist.
 
 ## Drawn text
 
@@ -70,8 +103,8 @@ an imported title block's own sizes, and commands, which draw nothing.
 
 `errors.rs`. It prevents errors reported as text: no `Result<_, String>` and no `Err(format!(` in a library
 crate, so a caller can tell failures apart. Programs and Dev crates are exempt (a program may return text from
-`main`). `STRING_ERROR_EXEMPT` lists the crates still moving to typed errors, each with its reason. The engine's
-command files (`ENGINE_COMMAND_FILES`) hold none even so: they return `CmdError`. `ecad-electrical` has no
+`main`); no other crate has an exemption or an allowed count. The engine returns `ProjectError` and the app
+`AppError`, and the engine's command files (`ENGINE_COMMAND_FILES`) return `CmdError`. `ecad-electrical` has no
 bridge that turns text into a `CmdError`.
 
 ## READMEs
@@ -84,19 +117,38 @@ empty.
 
 ## No history in comments
 
-`history_guards.rs`. It prevents comments and docs that say where something came from instead of what it does.
-It reads every comment in every `src/` of the workspace, the `#` comments of the built-in data under each
-crate's `defaults/` (`.toml`), and every line of the current docs (the Markdown under `ecad/docs` outside
-`archive/` and `briefs/`, fenced code blocks left out). It refuses a section mark, who decided something and
-when, an issue or pull request number, brief, design, lane or finding numbers, the old requirement ids, and
-dates. Such a citation goes stale with the next change, and a reader cannot open most of them: history lives in
-git and in `ecad/docs/archive`. A hard zero with no allowlist; rewrite the line to say what is true now. Domain
-text that looks similar is not refused: a jumper bar lane, a jumper bar tag (`JB-10`), a PLC address
-(`%Q2.2`), a number with a thousands space, a timestamp, a date in a backticked example.
+`history_guards.rs`. It prevents comments and docs that say where something came from instead of what it does. It
+reads every comment and every string literal (a message or a `#[doc = …]` carries history as easily; a file's own
+`#[cfg(test)]` module is left out) in every `src/` of the workspace, the comments of each crate's `tests/` (their
+strings are fixtures and expected words),
+the `#` comments of the built-in data under
+each crate's `defaults/` (`.toml`) and of each crate's `Cargo.toml`, and every line of the current docs (the
+Markdown under `ecad/docs` outside `archive/` and `briefs/`, fenced code blocks left out). It refuses a section
+mark, who decided something and when, an issue or pull request number, brief, design, lane or finding numbers, the
+old requirement ids, and dates. In the source and its manifests it also refuses what a doc may say on purpose:
+phrases that name the work ("this brief", "this lane's"), a citation cut short (`(brief` or `(design` with nothing
+after it), a plan step tag (`(R7)`, or a comment that opens with one, `F2a:`), a product version (`0.2.3`), a pull request or scope item. In a string
+literal a date, a version, a zero-padded number and a short code in brackets are values, so they are allowed
+there; xtask's own strings (the guards' word lists) are not read. Such a citation goes stale with the next change,
+and a reader cannot open most of them: history lives in git and in `ecad/docs/archive`. A hard zero with no
+allowlist; rewrite the line to say what is true now. Domain text that looks similar is not refused: a jumper bar
+lane, a jumper bar tag (`JB-10`), a PLC address (`%Q2.2`), a paper size (`(A3)`), a gland (`(M20)`), a phase (`L1:`), an invariant
+or guard id (`(I23)`, `(G14)`), a number with a thousands space, a timestamp, a date in a backticked example.
 
 It also refuses a brief in `ecad/docs/briefs/` whose `Status:` line says it is finished (done, delivered,
 finished or merged): a finished brief belongs in `ecad/docs/archive/briefs/`, with its banner and its row in
 the archive index.
+
+## Tests filed and named by what they check
+
+`test_paths.rs`. It keeps a test where its feature's code is and its name a sentence about the product. Over every
+workspace member's `tests/` and the `#[test]` functions in its `src/` and `tests/`, it refuses an integration test
+outside `tests/all/`, a test file or folder named for where it came from instead of its feature, an acceptance
+file beside the plain file of the same feature (merge it into that file), and a test named for where it came
+from: a step id (`ac3_`, `t12_`), a round of checks, a case letter (`b_`, `f_g_`), or a work-order number inside
+the name. Counts are domain and pass: `fence_across_300_wires`, `n_parallel_wires…`, a three-digit number that
+does not start with 0. `NOT_YET_RENAMED` lists the crates whose tests are still to be renamed, each with its
+reason; a listed crate whose tests pass the guard fails until it leaves the list.
 
 ## Engine rule functions
 
@@ -149,8 +201,8 @@ stored from then on. Looking a symbol up for a drawing question is not checked.
 - word lists written as `Kind::Choice(&[…])`: declare a `word_enum!`;
 - `.word() == "…"` comparisons: compare the typed value;
 - catch-all words or bodies (`Unknown(`, `Stored<`, `Raw`): an unknown word is a read error;
-- `String` or `&str` fields in stored structs: store a `Text<N>`, `LongText<N>` or a typed value (the fields that
-  are stored text by design are listed in `STORED_TEXT_FIELDS`);
+- `String` or `&str` fields in stored structs: store a `Text<N>`, `LongText<N>` or a typed value (a built-in
+  value written in the code is `ecad_model::text!(Type, "literal")`, checked when the program is built);
 - hidden-character checks outside `words.rs`: use `ecad_model::text::Text<N>`.
 
 The word rules are written out in one file, `ecad-model/src/naming/words.rs`.
@@ -169,7 +221,8 @@ every file changed outside `ecad/` since the CADCraft commit in `ecad/UPSTREAM.m
 - **No `unsafe`:** `unsafe_code = "forbid"`.
 - **Never crash.** Every production crate root denies `clippy::unwrap_used`, `expect_used`, `panic`,
   `unimplemented`, `todo` and `unreachable`; `ecad/clippy.toml` allows them in tests only. Clippy runs with
-  `-D warnings`, so a warning fails too.
+  `-D warnings`, so a warning fails too. `ecad-file` and `ecad-electrical`'s `devices/ratings/` also deny
+  `clippy::indexing_slicing` (file bytes and rating text are hostile).
 - Every crate manifest has `[lints] workspace = true`.
 
 ## Tests that guard the docs and the data

@@ -141,8 +141,7 @@ impl ProjectBuilder {
     /// Run the steps. Panics, naming the step and the command's message, when a command refuses.
     pub fn build(self) -> Built {
         crate::install();
-        // Never the developer's own cable-views.json.
-        crate::cables::views::isolate_for_tests();
+        // A test project remembers no cable views: `Project::create` gives it no settings folder.
         let mut s = Session::empty();
         let project = Project::create(&mut s, "Demo", self.seed).expect("create the project");
         let doc = read_doc(&project, &mut s);
@@ -213,14 +212,14 @@ impl Built {
                 }
                 let v = self.exec("place", params);
                 if let Some(t) = tag {
-                    self.devices.insert(t.clone(), hex_id(&v, "component"));
+                    self.devices.insert(t.clone(), hex_id(&v, "device"));
                 }
             }
             Step::Wire(a, b) => {
                 let (pa, pb) = (self.point(a), self.point(b));
                 let v = self.exec("wire", json!({"points": [[pa.x, pa.y], [pb.x, pb.y]]}));
-                if v["conductor"].is_string() {
-                    self.wires.push(hex_id(&v, "conductor"));
+                if v["wire"].is_string() {
+                    self.wires.push(hex_id(&v, "wire"));
                 }
             }
             Step::Cable(params) => {

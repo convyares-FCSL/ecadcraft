@@ -12,7 +12,7 @@
 //!   its point, its derived text (`/<page>.<column>` of the other end, `/?` for an orphan), its
 //!   colour state and where the text sits. The projection draws its minimal marker from it, the
 //!   overlay rings it, the hover and `cablereferences` read the same derivation; the styled
-//!   marker calls it too, so both briefs always show the same text.
+//!   marker calls it too, so both always show the same text.
 //! - [`plan_continue`] decides what `cablecontinue` draws: its JSON form and its
 //!   interactive preview both use it, so what is previewed is what is committed.
 //!
@@ -27,7 +27,6 @@ use ecad_model::{
     CableId, ConnectionPointId, CorePosition, Document, End, ItemId, LengthUnit, Op, PageId, Pt, Representation, RepresentationId, RouteEnd, RouteId,
     Subject, WireId,
 };
-use serde_json::{Value, json};
 
 use ecad_model::connectivity::derive::MAX_REFERENCES_PER_CABLE;
 
@@ -195,7 +194,7 @@ pub(crate) fn marker_text_dir(doc: &Document, reference: RepresentationId) -> Op
 
 // The marker of a reference end (flag and text) is drawn by `draw.rs` only, with the
 // text from [`marker_text`]; its text is mapped `Mapped::RefText`, so hover, Go to Reference and
-// erasing it act on the reference. The ends of member routes that leave for another page (design
+// erasing it act on the reference. The ends of member routes that leave for another page
 // show no loose-end square: `draw.rs` folds that rule into its `quiet` ends.
 
 /// The reference end on `page` under `p`: the nearest reference point within `radius`, else a
@@ -293,7 +292,7 @@ pub(crate) fn too_many_members() -> String {
 /// `toward` too close to `at`.
 pub(crate) const TOWARD_EQUAL: &str = "`toward` must differ from `at`";
 
-/// The checks `cablereference` makes before placing a reference for `cable` on `page` (R1 to R3).
+/// The checks `cablereference` makes before placing a reference for `cable` on `page`.
 ///
 /// # Errors
 /// `no such cable`, or the refusal's words.
@@ -559,7 +558,7 @@ pub enum Touch {
 
 /// Adds to `out` the cables whose references, or whose drawing at a reference end on any page, one
 /// effect could change, looked up in `doc` before the transaction; [`Touch::All`] when it could
-/// reach any cable. The match over [`Effect`] has no wildcard: a new kind of effect does not
+/// reach any cable. The match over [`Effect`](ecad_model::document::effect::Effect) has no wildcard: a new kind of effect does not
 /// compile until it says here which cables it reaches.
 ///
 /// # Semantics
@@ -801,7 +800,7 @@ impl Snapshot {
 }
 
 /// Hover lines for a reference end.
-pub fn hover_lines(doc: &Document, reference: RepresentationId) -> Option<Vec<String>> {
+pub fn hover_lines(doc: &Document, reference: RepresentationId) -> Option<Vec<crate::hover::HoverLine>> {
     let references = cable_references(doc);
     let r = references.iter().find(|r| r.reference == reference)?;
     let title = crate::cables::cable_title(doc, r.cable);
@@ -811,12 +810,15 @@ pub fn hover_lines(doc: &Document, reference: RepresentationId) -> Option<Vec<St
         }
         _ => format!("{}, cannot be located, {}", page_words(doc, x.page), crate::cables::slash::wires(x.wires_here)),
     };
-    let mut lines =
-        vec![format!("Cable reference  {}", r.text), format!("Cable {title}   id {}", reference.hex()), format!("This end: {}", place(r))];
+    let mut lines: Vec<crate::hover::HoverLine> = vec![
+        format!("Cable reference  {}", r.text).into(),
+        format!("Cable {title}   id {}", reference.hex()).into(),
+        format!("This end: {}", place(r)).into(),
+    ];
     match r.partner().and_then(|p| references.iter().find(|x| x.reference == p)) {
-        None => lines.push("Other end: none (orphan): continue the cable on another page with Continue Cable".to_string()),
+        None => lines.push("Other end: none (orphan): continue the cable on another page with Continue Cable".into()),
         Some(o) => {
-            lines.push(format!("Other end: {}", place(o)));
+            lines.push(format!("Other end: {}", place(o)).into());
             // Built once per hover; the lines stop one past the hover's cap, so the caller still
             // says `… and N more`.
             let shown: BTreeSet<ecad_model::ConnectionPointId> =
@@ -827,8 +829,12 @@ pub fn hover_lines(doc: &Document, reference: RepresentationId) -> Option<Vec<St
                     break;
                 }
                 let connection_point = m.wire().and_then(|w| doc.wires().get(&w)).and_then(|c| connection_point_on(doc, &shown, c));
+                let open = connection_point.is_none();
                 let to = connection_point.unwrap_or_else(|| "(not connected)".into());
-                lines.push(format!("  {} -> {to}", crate::cables::slash::position_name(doc, m.position)));
+                lines.push(crate::hover::HoverLine {
+                    text: format!("  {} -> {to}", crate::cables::slash::position_name(doc, m.position)),
+                    quiet: open,
+                });
             }
         }
     }
@@ -1026,35 +1032,67 @@ pub fn over_referenced(references: &[CableReference]) -> Vec<ecad_model::CableId
     n.into_iter().filter(|(_, c)| *c > MAX_REFERENCES_PER_CABLE).map(|(k, _)| k).collect()
 }
 
-/// The cable references of `doc` as `cablereferences` and the snapshot's `checks.cable_references` list
-/// them: one object per reference, in page order, then column, then ID.
-pub fn references_json(doc: &Document, references: &[CableReference]) -> Value {
-    Value::Array(
-        references
-            .iter()
-            .map(|r| {
-                json!({
-                    "reference": r.reference.hex(),
-                    "cable": r.cable.hex(),
-                    "cable_tag": doc.cables().get(&r.cable).and_then(|c| c.tag_shown()),
-                    "page": r.page.hex(),
-                    "page_number": r.page_number,
-                    "page_title": doc.pages().get(&r.page).map(|p| p.title.to_string()).unwrap_or_default(),
-                    "at": r.at.map(|p| json!([p.x, p.y])),
-                    "column": r.column,
-                    // The frame's row and labels, and this end's own place.
-                    "row": r.row,
-                    "column_label": r.column_label,
-                    "row_label": r.row_label,
-                    "place": r.locator(),
-                    "text": r.text,
-                    "partner": r.partner().map(|p| p.hex()),
-                    "orphan": r.orphan,
-                    "wires_here": r.wires_here,
-                })
-            })
-            .collect(),
-    )
+/// A cable reference as `cablereferences` and the snapshot's `checks.cable_references` list it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct CableReferenceRow {
+    /// The reference end.
+    pub reference: ecad_model::RepresentationId,
+    /// Its cable.
+    pub cable: ecad_model::CableId,
+    /// The cable's tag, when shown.
+    pub cable_tag: Option<String>,
+    /// Its page.
+    pub page: PageId,
+    /// The page's number.
+    pub page_number: String,
+    /// The page's title.
+    pub page_title: String,
+    /// Where it is.
+    pub at: Option<[f64; 2]>,
+    /// The frame column it is in.
+    pub column: Option<u32>,
+    /// The frame row it is in.
+    pub row: Option<u32>,
+    /// The column's label.
+    pub column_label: Option<String>,
+    /// The row's label.
+    pub row_label: Option<String>,
+    /// Its own place, in words.
+    pub place: String,
+    /// The text it shows (its other end's place).
+    pub text: String,
+    /// Its other end.
+    pub partner: Option<ecad_model::RepresentationId>,
+    /// Whether it has no other end.
+    pub orphan: bool,
+    /// How many of the cable's wires are drawn on its page.
+    pub wires_here: usize,
+}
+
+/// The cable references of `doc` as rows: one per reference, in the order given (page order, then
+/// column, then ID).
+pub fn reference_rows(doc: &Document, references: &[CableReference]) -> Vec<CableReferenceRow> {
+    references
+        .iter()
+        .map(|r| CableReferenceRow {
+            reference: r.reference,
+            cable: r.cable,
+            cable_tag: doc.cables().get(&r.cable).and_then(|c| c.tag_shown()),
+            page: r.page,
+            page_number: r.page_number.clone(),
+            page_title: doc.pages().get(&r.page).map(|p| p.title.to_string()).unwrap_or_default(),
+            at: r.at.map(|p| [p.x, p.y]),
+            column: r.column,
+            row: r.row,
+            column_label: r.column_label.clone(),
+            row_label: r.row_label.clone(),
+            place: r.locator(),
+            text: r.text.clone(),
+            partner: r.partner(),
+            orphan: r.orphan,
+            wires_here: r.wires_here,
+        })
+        .collect()
 }
 /// The text cable `cable`'s next reference would show: its existing reference's place, or `/?`
 /// (and `true`) when it has none.

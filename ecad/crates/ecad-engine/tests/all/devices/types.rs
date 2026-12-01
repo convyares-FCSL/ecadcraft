@@ -1,5 +1,4 @@
-//! A device's type comes from its symbol and
-//! agrees with what today's predicates say it is.
+//! A device's type comes from its symbol and agrees with what the predicates say it is.
 
 use ecad_electrical::symbols::StarterKey;
 
@@ -10,17 +9,16 @@ use serde_json::json;
 
 use crate::common::{H, id};
 
-/// The group today's predicates imply for device `c`, where one of them speaks (design 072 A7).
+/// The group the predicates imply for device `c`, where one of them speaks.
 ///
-/// B step 6 deleted the strip, fuse terminal and connector predicates: those rows now read the
-/// stored type (as their callers do) and only keep the `spoke` count. The checks that are still
-/// independent are the PLC card body; lane F replaced the `kind` predicates (continuation, box,
-/// item) with `Aid` and `LoosePart`, which are not devices.
+/// The strip, fuse terminal and connector rows read the stored type (as their callers do) and only
+/// keep the `spoke` count. The check that is still independent is the PLC card body; continuations,
+/// boxes and items are `Aid` and `LoosePart`, which are not devices.
 fn predicates_say(doc: &Document, c: DeviceId) -> Option<DeviceGroup> {
     use {ecad_electrical::connectors, ecad_electrical::terminal_strips};
     if terminal_strips::fuse_terminal_block_of(doc, c).is_some() {
-        // The owner's answer (design 072 §2.2): a fuse terminal device is Protection; a fuse
-        // position in a strip (`terminalblockfuse`) is the strip's.
+        // A fuse terminal device is Protection; a fuse position in a strip (`terminal_block_fuse`)
+        // is the strip's.
         return Some(DeviceGroup::Protection);
     }
     if terminal_strips::strip_of(doc, c).is_some() {
@@ -29,7 +27,7 @@ fn predicates_say(doc: &Document, c: DeviceId) -> Option<DeviceGroup> {
     if connectors::connector_of(doc, c).is_some_and(|x| x.mating) {
         return Some(DeviceGroup::Connector);
     }
-    // Lane C (design 072 §3) removed the PLC predicates; the oracle reads the card body drawn.
+    // No PLC predicate: the oracle reads the card body drawn.
     let body = doc
         .representations_of(ecad_model::Subject::Device(c))
         .find_map(|(_, r)| ecad_electrical::devices::tags::rep_starter(doc, r).and_then(ecad_electrical::plc::rack::CardType::of_symbol));
@@ -41,8 +39,8 @@ fn predicates_say(doc: &Document, c: DeviceId) -> Option<DeviceGroup> {
     None
 }
 
-/// A7: one device per starter that places on its own; each has the group its starter declares,
-/// and wherever a predicate speaks, the predicate's group.
+/// One device per starter that places on its own; each has the group its starter declares, and
+/// wherever a predicate speaks, the predicate's group.
 #[test]
 fn types_match_the_old_predicates() {
     let mut h = H::new(0x72_b7);
@@ -50,9 +48,9 @@ fn types_match_the_old_predicates() {
     for (n, s) in STARTERS.iter().enumerate() {
         let at = [20.0 + 30.0 * (n % 12) as f64, 30.0 + 40.0 * (n / 12) as f64];
         if let Ok(v) = h.run("place", json!({"symbol": s.key.word(), "at": at}))
-            && v.get("component").is_some()
+            && v.get("device").is_some()
         {
-            placed.push((s.key, id::<DeviceId>(&v, "component")));
+            placed.push((s.key, id::<DeviceId>(&v, "device")));
         }
     }
     assert!(placed.len() >= 80, "most starters place on their own: {}", placed.len());
@@ -69,18 +67,18 @@ fn types_match_the_old_predicates() {
     assert!(spoke >= 40, "the predicates spoke for {spoke} devices");
 }
 
-/// A8: placing a symbol as a new device gives the symbol's type; adding another kind of symbol to
+/// Placing a symbol as a new device gives the symbol's type; adding another kind of symbol to
 /// that device keeps it.
 #[test]
 fn the_symbol_declares_the_type_and_joining_keeps_it() {
     let mut h = H::new(0x72_b8);
-    let k = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [40, 40], "tag": "-K01"})).unwrap(), "component");
-    let q = id::<DeviceId>(&h.run("place", json!({"symbol": "mcb1", "at": [80, 40]})).unwrap(), "component");
+    let k = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [40, 40], "tag": "-K01"})).unwrap(), "device");
+    let q = id::<DeviceId>(&h.run("place", json!({"symbol": "mcb1", "at": [80, 40]})).unwrap(), "device");
     let doc = h.doc();
     assert_eq!(doc.devices()[&k].device_type.group(), DeviceGroup::Switching);
     assert_eq!(doc.devices()[&q].device_type.group(), DeviceGroup::Protection);
     // A float switch's contact placed with -K01's tag joins -K01, which stays Switching.
-    let joined = id::<DeviceId>(&h.run("place", json!({"symbol": "floatno", "at": [120, 40], "tag": "-K01"})).unwrap(), "component");
+    let joined = id::<DeviceId>(&h.run("place", json!({"symbol": "floatno", "at": [120, 40], "tag": "-K01"})).unwrap(), "device");
     assert_eq!(joined, k);
     assert_eq!(h.doc().devices()[&k].device_type.group(), DeviceGroup::Switching);
     // The starter's definition declares it.
@@ -88,11 +86,11 @@ fn the_symbol_declares_the_type_and_joining_keeps_it() {
     assert_eq!(lamp.definition().unwrap().device_type.group(), DeviceGroup::Indicator);
 }
 
-/// Design 072 F5 (A2 hand-over): a project symbol's tag prefix follows its key when an edit
-/// renames it and its old version goes; a prefix naming no project symbol is a read error.
+/// A project symbol's tag prefix and description override are keyed by the symbol's identity (its
+/// lineage), so they stay when an edit renames the symbol; a prefix naming no project symbol is a read
+/// error.
 #[test]
-fn a_project_prefix_follows_a_renamed_symbol_key() {
-    use ecad_model::naming::prefix::PrefixOf;
+fn a_project_prefix_and_overrides_stay_with_a_renamed_symbol() {
     let mut h = H::new(0x72_b9);
     let shape = json!({"kind": "polyline", "vertices": [[-2.5, -7.5], [2.5, -7.5], [2.5, 7.5], [-2.5, 7.5]], "closed": true});
     let symbol = |key: &str| {
@@ -104,28 +102,37 @@ fn a_project_prefix_follows_a_renamed_symbol_key() {
     };
     let def: ecad_model::DefinitionId = id(&h.run("symbolnew", symbol("float1")).unwrap(), "definition");
     h.run("setdefault", json!({"key": "symbol.float1.prefix", "value": "S"})).unwrap();
-    assert!(h.doc().settings().tag_prefixes.contains_key(&PrefixOf::Project("float1".into())));
+    h.run("setdefault", json!({"key": "symbol.float1.description", "value": "Level switch"})).unwrap();
+    let float = h.doc().definitions()[&def].origin.as_ref().map(ecad_model::Origin::symbol).unwrap();
+    // The override is stored under the symbol's identity, never its key.
+    let stored = format!("symbol.{float}.description");
+    assert_eq!(h.doc().display().get(&stored).map(String::as_str), Some("Level switch"), "{:?}", h.doc().display());
+    assert_eq!(float.library, ecad_electrical::symbols::project::PROJECT_SYMBOLS);
+    assert!(h.doc().settings().tag_prefixes.contains_key(&float));
     let mut edit = symbol("float2");
     edit["definition"] = json!(def.hex());
     h.run("symboledit", edit).unwrap();
     let prefixes = h.doc().settings().tag_prefixes.clone();
-    assert!(!prefixes.contains_key(&PrefixOf::Project("float1".into())), "{prefixes:?}");
-    assert_eq!(prefixes.get(&PrefixOf::Project("float2".into())).map(|p| p.to_string()), Some("S".into()));
+    assert_eq!(prefixes.len(), 1, "{prefixes:?}");
+    assert_eq!(prefixes.get(&float).map(|p| p.to_string()), Some("S".into()));
+    assert_eq!(ecad_electrical::defaults::symbols::project_prefix(&h.doc(), "float2"), "S", "the new name finds it");
+    let r = ecad_electrical::defaults::symbols::resolve_for(&h.doc(), "float2", ecad_electrical::defaults::symbols::Field::Description);
+    assert_eq!(r.map(|(v, _)| v).as_deref(), Some("Level switch"), "the description override follows the rename");
     // Nothing names a project symbol that is not there: the open check finds nothing.
     assert!(ecad_electrical::checks::words_check::check(&h.doc(), &ecad_drawing_style::REGISTRY).is_empty());
 }
 
-/// Step 2b (design 072 §2.1): a device's description, part number, maker, article number and type
-/// text are written as one `ModifyDevice` (`setprop`, `article`, `bomitem`), never into its bag.
+/// A device's description, part number, maker, article number and type text are written as one
+/// `ModifyDevice` (`setprop`, `article`, `bomitem`), never into its bag.
 #[test]
 fn text_fields_are_written_as_modify_device() {
     use ecad_model::{Op, TextField};
     let mut h = H::new(7202);
-    let c: DeviceId = id(&crate::common::place(&mut h, "coil", (100.0, 100.0)), "component");
+    let c: DeviceId = id(&crate::common::place(&mut h, "coil", (100.0, 100.0)), "device");
     let placed = h.doc().devices()[&c].clone();
     assert_eq!(placed.text(TextField::Description), Some("Contactor / relay coil"), "placing writes the symbol's name as the description");
     for f in TextField::ALL {
-        h.run("setprop", json!({"component": c.hex(), "key": f.key(), "value": format!("v-{}", f.key())})).unwrap();
+        h.run("setprop", json!({"device": c.hex(), "key": f.key(), "value": format!("v-{}", f.key())})).unwrap();
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
         assert!(matches!(ops.as_slice(), [Op::ModifyDevice { .. }]), "{}: {ops:?}", f.key());
     }
@@ -134,28 +141,27 @@ fn text_fields_are_written_as_modify_device() {
     // `article` writes the device's article number on every part with that part number.
     h.run("article", json!({"part_number": "v-part_number", "article_number": "A-77"})).unwrap();
     assert_eq!(h.doc().devices()[&c].text(TextField::ArticleNumber), Some("A-77"));
-    // An item (a loose part, design 072 §6.4) keeps its texts as fields, and its description
-    // can't be cleared.
+    // An item keeps its texts as fields, and its description can't be cleared.
     let item: ecad_model::LoosePartId = id(&h.run("bomitem", json!({"description": "Trunking", "qty": "2"})).unwrap(), "item");
     assert_eq!(h.doc().loose_parts()[&item].description.as_str(), "Trunking");
     h.run("bomitem", json!({"item": item.hex(), "set": {"maker": "Lapp"}})).unwrap();
     assert_eq!(h.doc().loose_parts()[&item].manufacturer.as_ref().map(|t| t.as_str()), Some("Lapp"));
     assert!(h.run("bomitem", json!({"item": item.hex(), "set": {"description": null}})).is_err());
     // Too long for the field: refused with its bound.
-    let e = h.run("setprop", json!({"component": c.hex(), "key": "part_number", "value": "9".repeat(65)})).unwrap_err();
+    let e = h.run("setprop", json!({"device": c.hex(), "key": "part_number", "value": "9".repeat(65)})).unwrap_err();
     assert!(e.contains("at most 64"), "{e}");
 }
 
-/// Step 2c (design 072 §6.3): a typed location or function is written as one `ModifyDevice`
-/// with `fixed` set; a box's proposal for an unset device writes it unfixed; the bag holds neither.
+/// A typed location or function is written as one `ModifyDevice` with `fixed` set; a box's proposal
+/// for an unset device writes it unfixed; the bag holds neither.
 #[test]
 fn location_and_function_are_written_as_modify_device() {
     use ecad_model::Op;
     let mut h = H::new(7203);
-    let c: DeviceId = id(&crate::common::place(&mut h, "coil", (100.0, 160.0)), "component");
+    let c: DeviceId = id(&crate::common::place(&mut h, "coil", (100.0, 160.0)), "device");
     for key in ["location", "function"] {
         let value = if key == "location" { "+CP1" } else { "=F1" };
-        h.run("setprop", json!({"component": c.hex(), "key": key, "value": value})).unwrap();
+        h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap();
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
         assert!(matches!(ops.as_slice(), [Op::ModifyProject { .. }, Op::ModifyDevice { .. }]), "{key}: {ops:?}");
     }
@@ -166,11 +172,11 @@ fn location_and_function_are_written_as_modify_device() {
     );
     assert!(!d.properties.contains_key("location") && !d.properties.contains_key("function"), "{d:?}");
     // Clearing clears the flag too.
-    h.run("setprop", json!({"component": c.hex(), "key": "function", "value": null})).unwrap();
+    h.run("setprop", json!({"device": c.hex(), "key": "function", "value": null})).unwrap();
     let d = h.doc().devices()[&c].clone();
     assert_eq!(d.function, ecad_model::document::book::Place::Unset);
     // A box drawn around an unset device proposes its value: set, not fixed.
-    let other: DeviceId = id(&crate::common::place(&mut h, "lamp", (100.0, 100.0)), "component");
+    let other: DeviceId = id(&crate::common::place(&mut h, "lamp", (100.0, 100.0)), "device");
     h.run("locationbox", json!({"location": "+CP2", "corners": [[20, 60], [200, 220]]})).unwrap();
     let o = h.doc().devices()[&other].clone();
     assert!(matches!(o.location, ecad_model::document::book::Place::Proposed(_)), "{o:?}");
@@ -179,15 +185,14 @@ fn location_and_function_are_written_as_modify_device() {
     assert_ne!(h.doc().devices()[&c].location, o.location);
 }
 
-/// Step 3, Connector (design 072 §2.2): placing a connector stores its symbol's family; `setprop`
-/// of its pins, pin names, a half's part and an ignored row writes one `ModifyDevice` each; a bad
-/// value is refused with words.
+/// Placing a connector stores its symbol's family; `setprop` of its pins, pin names, a half's part
+/// and an ignored row writes one `ModifyDevice` each; a bad value is refused with words.
 #[test]
 fn connector_fields_are_written_as_modify_device() {
     use ecad_model::Op;
     use ecad_model::objects::devices::{ConnectorCheck, ConnectorFamily, DeviceType};
     let mut h = H::new(7204);
-    let c: DeviceId = id(&crate::common::place(&mut h, "dsub9s", (100.0, 100.0)), "component");
+    let c: DeviceId = id(&crate::common::place(&mut h, "dsub9s", (100.0, 100.0)), "device");
     let family = |h: &mut H| match &h.doc().devices()[&c].device_type {
         DeviceType::Connector(x) => Some(x.family),
         _ => None,
@@ -196,7 +201,7 @@ fn connector_fields_are_written_as_modify_device() {
     for (key, value) in
         [("pins", "8"), ("pin_names", "A,B,C"), ("half.s.maker", "Acme"), ("half.p.part_number", "PLG-9"), ("ignore.connector-size", "yes")]
     {
-        h.run("setprop", json!({"component": c.hex(), "key": key, "value": value})).unwrap();
+        h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap();
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
         assert!(matches!(ops.as_slice(), [Op::ModifyDevice { .. }]), "{key}: {ops:?}");
         assert_eq!(h.doc().devices()[&c].value(key).as_deref(), Some(value), "{key}");
@@ -212,24 +217,24 @@ fn connector_fields_are_written_as_modify_device() {
         ("half.s.colour", "red", "field is one of"),
         ("ignore.wire-colour", "yes", "connector ignores"),
     ] {
-        let e = h.run("setprop", json!({"component": c.hex(), "key": key, "value": value})).unwrap_err();
+        let e = h.run("setprop", json!({"device": c.hex(), "key": key, "value": value})).unwrap_err();
         assert!(e.contains(want), "{key}: {e}");
     }
     // Not a connector: refused.
-    let k: DeviceId = id(&crate::common::place(&mut h, "coil", (200.0, 100.0)), "component");
-    assert!(h.run("setprop", json!({"component": k.hex(), "key": "pins", "value": "4"})).is_err());
+    let k: DeviceId = id(&crate::common::place(&mut h, "coil", (200.0, 100.0)), "device");
+    assert!(h.run("setprop", json!({"device": k.hex(), "key": "pins", "value": "4"})).is_err());
 }
 
-/// Step 3, Protection (design 072 §2.2, "Ratings"): `setprop rating` reads the text into the
-/// group's typed fields and says what it read; ambiguous text is asked, never guessed; text that is
-/// no rating is the note, and the device then has the Checks row `no-rating`.
+/// `setprop rating` reads the text into the group's typed fields and says what it read; ambiguous
+/// text is asked, never guessed; text that is no rating is the note, and the device then has the
+/// Checks row `no-rating`.
 #[test]
 fn a_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
     use ecad_model::objects::devices::{DeviceType, Protection, TripCurve};
     let mut h = H::new(7205);
-    let q: DeviceId = id(&crate::common::place(&mut h, "mcb1", (100.0, 100.0)), "component");
-    let r = h.run("setprop", json!({"component": q.hex(), "key": "rating", "value": "B16"})).unwrap();
+    let q: DeviceId = id(&crate::common::place(&mut h, "mcb1", (100.0, 100.0)), "device");
+    let r = h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "B16"})).unwrap();
     assert_eq!(r["message"], json!("Read: curve B, 16 A."), "{r}");
     assert_eq!(r["value"], json!("curve B, 16 A"));
     let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
@@ -238,36 +243,39 @@ fn a_rating_is_read_into_typed_fields() {
     let DeviceType::Protection(Protection::Mcb(b)) = &doc.devices()[&q].device_type else { panic!() };
     assert_eq!((b.curve, b.rated_current.map(|a| a.0)), (Some(TripCurve::B), Some(16.0)));
     assert!(h.doc().devices()[&q].properties.is_empty());
-    // A bare number on a breaker asks for the curve; a residual current is refused.
-    let e = h.run("setprop", json!({"component": q.hex(), "key": "rating", "value": "16"})).unwrap_err();
+    // A bare number on a breaker asks for its unit, a missing curve is asked for, and a residual
+    // current is refused.
+    let e = h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "16"})).unwrap_err();
+    assert!(e.contains("a unit for 16: A (rated current) or kA"), "{e}");
+    let e = h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "16 A"})).unwrap_err();
     assert!(e.contains("curve"), "{e}");
-    let e = h.run("setprop", json!({"component": q.hex(), "key": "rating", "value": "C16 30mA"})).unwrap_err();
-    assert!(e.contains("RCBO"), "{e}");
+    let e = h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "C16 30mA"})).unwrap_err();
+    assert!(e.contains("residual current is not a rating of a MCB"), "{e}");
     // No rating: a note, and a warning.
     let no_rating = |h: &mut H| h.run("checks", json!({})).unwrap().to_string().contains("no-rating");
     assert!(!no_rating(&mut h));
-    let r = h.run("setprop", json!({"component": q.hex(), "key": "rating", "value": "see datasheet"})).unwrap();
+    let r = h.run("setprop", json!({"device": q.hex(), "key": "rating", "value": "see datasheet"})).unwrap();
     assert!(r["message"].as_str().unwrap().contains("note"), "{r}");
     assert_eq!(h.doc().devices()[&q].rating_note.as_ref().map(|n| n.to_string()).as_deref(), Some("see datasheet"));
     assert!(no_rating(&mut h));
     // A fuse bank's fuse.
-    let f: DeviceId = id(&crate::common::place(&mut h, "fusebank4", (200.0, 100.0)), "component");
-    let r = h.run("setprop", json!({"component": f.hex(), "key": "rating.2", "value": "6.3A T"})).unwrap();
+    let f: DeviceId = id(&crate::common::place(&mut h, "fusebank4", (200.0, 100.0)), "device");
+    let r = h.run("setprop", json!({"device": f.hex(), "key": "rating.2", "value": "6.3A T"})).unwrap();
     assert_eq!(r["value"], json!("6.3 A, T"), "{r}");
-    assert!(h.run("setprop", json!({"component": f.hex(), "key": "rating.9", "value": "4 A"})).is_err());
-    assert!(h.run("setprop", json!({"component": f.hex(), "key": "rating", "value": "4 A"})).is_err());
+    assert!(h.run("setprop", json!({"device": f.hex(), "key": "rating.9", "value": "4 A"})).is_err());
+    assert!(h.run("setprop", json!({"device": f.hex(), "key": "rating", "value": "4 A"})).is_err());
 }
 
-/// Step 3, Switching (design 072 §2.2, "Ratings"): the symbol says what operates the device;
-/// `setprop rating` reads a coil's voltage and power and the AC-3 rating into typed fields; a
-/// voltage without AC or DC, or a current without AC-3, is asked; a manual switch has no coil.
+/// The symbol says what operates the device; `setprop rating` reads a coil's voltage and power and
+/// the AC-3 rating into typed fields; a voltage without AC or DC, or a current without AC-3, is
+/// asked; a manual switch has no coil.
 #[test]
 fn a_switching_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
     use ecad_model::geometry::units::Current;
     use ecad_model::objects::devices::{DeviceType, OperatorKind};
     let mut h = H::new(7206);
-    let k: DeviceId = id(&crate::common::place(&mut h, "coil", (100.0, 100.0)), "component");
+    let k: DeviceId = id(&crate::common::place(&mut h, "coil", (100.0, 100.0)), "device");
     let kind = |h: &mut H, c: DeviceId| match &h.doc().devices()[&c].device_type {
         DeviceType::Switching(s) => Some(s.operator_kind()),
         _ => None,
@@ -276,7 +284,7 @@ fn a_switching_rating_is_read_into_typed_fields() {
     // An unrated coil has the Checks row `no-rating`; a rated one does not.
     let no_rating = |h: &mut H| h.run("checks", json!({})).unwrap().to_string().contains("no-rating");
     assert!(no_rating(&mut h));
-    let r = h.run("setprop", json!({"component": k.hex(), "key": "rating", "value": "24VDC AC-3 9A"})).unwrap();
+    let r = h.run("setprop", json!({"device": k.hex(), "key": "rating", "value": "24VDC AC-3 9A"})).unwrap();
     assert_eq!(r["message"], json!("Read: coil 24 V DC, AC-3 9 A."), "{r}");
     assert_eq!(r["value"], json!("coil 24 V DC, AC-3 9 A"));
     let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
@@ -288,28 +296,28 @@ fn a_switching_rating_is_read_into_typed_fields() {
     assert!(h.doc().devices()[&k].properties.is_empty());
     assert!(!no_rating(&mut h));
     // Ambiguous text is asked, never guessed.
-    let e = h.run("setprop", json!({"component": k.hex(), "key": "rating", "value": "24 V"})).unwrap_err();
+    let e = h.run("setprop", json!({"device": k.hex(), "key": "rating", "value": "24 V"})).unwrap_err();
     assert!(e.contains("AC or DC"), "{e}");
-    let e = h.run("setprop", json!({"component": k.hex(), "key": "rating", "value": "9 A"})).unwrap_err();
-    assert!(e.contains("AC-3"), "{e}");
+    let e = h.run("setprop", json!({"device": k.hex(), "key": "rating", "value": "9 A"})).unwrap_err();
+    assert!(e.contains("AC-3 9 A (AC-3 current) or Ith 9 A"), "{e}");
     // A push button is manual: no coil, and unrated is no warning.
-    let s: DeviceId = id(&crate::common::place(&mut h, "pbno", (200.0, 100.0)), "component");
+    let s: DeviceId = id(&crate::common::place(&mut h, "pbno", (200.0, 100.0)), "device");
     assert_eq!(kind(&mut h, s), Some(OperatorKind::Manual));
     assert!(!no_rating(&mut h));
-    let e = h.run("setprop", json!({"component": s.hex(), "key": "rating", "value": "24 V DC"})).unwrap_err();
-    assert!(e.contains("manual switch has no coil"), "{e}");
-    let r = h.run("setprop", json!({"component": s.hex(), "key": "rating", "value": "AC-3 25 A"})).unwrap();
+    let e = h.run("setprop", json!({"device": s.hex(), "key": "rating", "value": "24 V DC"})).unwrap_err();
+    assert!(e.contains("control is not a rating of a manual switch"), "{e}");
+    let r = h.run("setprop", json!({"device": s.hex(), "key": "rating", "value": "AC-3 25 A"})).unwrap();
     assert_eq!(r["value"], json!("AC-3 25 A"), "{r}");
     // An SSR's input.
-    let u: DeviceId = id(&crate::common::place(&mut h, "ssrin", (300.0, 100.0)), "component");
+    let u: DeviceId = id(&crate::common::place(&mut h, "ssrin", (300.0, 100.0)), "device");
     assert_eq!(kind(&mut h, u), Some(OperatorKind::SolidState));
-    let r = h.run("setprop", json!({"component": u.hex(), "key": "rating", "value": "24 V DC"})).unwrap();
+    let r = h.run("setprop", json!({"device": u.hex(), "key": "rating", "value": "24 V DC"})).unwrap();
     assert_eq!(r["value"], json!("input 24 V DC"), "{r}");
 }
 
-/// Step 3, Sensor (design 072 §2.2 row 4, "Ratings"): the symbol says what a sensor senses and
-/// outputs; `setprop rating` reads a PNP sensor's supply into a typed field; a voltage without AC
-/// or DC is asked; a contact or a thermocouple keeps its text as the note and is not warned about.
+/// The symbol says what a sensor senses and outputs; `setprop rating` reads a PNP sensor's supply
+/// into a typed field; a voltage without AC or DC is asked; a contact or a thermocouple keeps its
+/// text as the note and is not warned about.
 #[test]
 fn a_sensor_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
@@ -328,23 +336,23 @@ fn a_sensor_rating_is_read_into_typed_fields() {
         ("tc", (Sensing::Temperature, Output::Thermocouple)),
     ] {
         let mut g = H::new(7208);
-        let c: DeviceId = id(&crate::common::place(&mut g, symbol, (100.0, 100.0)), "component");
+        let c: DeviceId = id(&crate::common::place(&mut g, symbol, (100.0, 100.0)), "device");
         assert_eq!(kind(&mut g, c), Some(want), "{symbol}");
     }
     let no_rating = |h: &mut H| h.run("checks", json!({})).unwrap().to_string().contains("no-rating");
     // A contact and a thermocouple are not warned about; their text is the note.
-    let f: DeviceId = id(&crate::common::place(&mut h, "floatno", (200.0, 100.0)), "component");
-    let t: DeviceId = id(&crate::common::place(&mut h, "tc", (300.0, 100.0)), "component");
+    let f: DeviceId = id(&crate::common::place(&mut h, "floatno", (200.0, 100.0)), "device");
+    let t: DeviceId = id(&crate::common::place(&mut h, "tc", (300.0, 100.0)), "device");
     assert!(!no_rating(&mut h));
-    let r = h.run("setprop", json!({"component": f.hex(), "key": "rating", "value": "250 V AC 5 A"})).unwrap();
+    let r = h.run("setprop", json!({"device": f.hex(), "key": "rating", "value": "250 V AC 5 A"})).unwrap();
     assert_eq!(r["value"], json!("250 V AC 5 A"), "{r}");
-    let r = h.run("setprop", json!({"component": t.hex(), "key": "rating", "value": "K"})).unwrap();
+    let r = h.run("setprop", json!({"device": t.hex(), "key": "rating", "value": "K"})).unwrap();
     assert_eq!(r["value"], json!("K"), "{r}");
     assert!(h.doc().devices()[&t].rating_note.is_some());
     // An unrated PNP sensor has the Checks row `no-rating`; a rated one does not.
-    let b: DeviceId = id(&crate::common::place(&mut h, "prox3", (100.0, 100.0)), "component");
+    let b: DeviceId = id(&crate::common::place(&mut h, "prox3", (100.0, 100.0)), "device");
     assert!(no_rating(&mut h));
-    let r = h.run("setprop", json!({"component": b.hex(), "key": "rating", "value": "24VDC"})).unwrap();
+    let r = h.run("setprop", json!({"device": b.hex(), "key": "rating", "value": "24VDC"})).unwrap();
     assert_eq!(r["message"], json!("Read: 24 V DC."), "{r}");
     assert_eq!(r["value"], json!("24 V DC"));
     let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
@@ -355,16 +363,15 @@ fn a_sensor_rating_is_read_into_typed_fields() {
     assert!(h.doc().devices()[&b].properties.is_empty());
     assert!(!no_rating(&mut h));
     // Ambiguous text is asked, never guessed.
-    let e = h.run("setprop", json!({"component": b.hex(), "key": "rating", "value": "24 V"})).unwrap_err();
+    let e = h.run("setprop", json!({"device": b.hex(), "key": "rating", "value": "24 V"})).unwrap_err();
     assert!(e.contains("AC or DC"), "{e}");
-    let e = h.run("setprop", json!({"component": b.hex(), "key": "rating", "value": "24"})).unwrap_err();
+    let e = h.run("setprop", json!({"device": b.hex(), "key": "rating", "value": "24"})).unwrap_err();
     assert!(e.contains("a unit for 24"), "{e}");
 }
 
-/// Step 3, TerminalStrip (design 072 §2.5): `setprop rating.<p>` reads a fuse position's rating
-/// into the strip's typed field (one `ModifyDevice`, nothing in its properties); text that is no
-/// fuse rating, or a position that is no fuse position, is refused; the Checks row reads the
-/// field; clearing works.
+/// `setprop rating.<p>` reads a fuse position's rating into the strip's typed field (one
+/// `ModifyDevice`, nothing in its properties); text that is no fuse rating, or a position that is
+/// no fuse position, is refused; the Checks row reads the field; clearing works.
 #[test]
 fn a_strip_fuse_position_rating_is_typed() {
     use ecad_model::Op;
@@ -378,7 +385,7 @@ fn a_strip_fuse_position_rating_is_typed() {
     let x1: DeviceId = id(&f, "strip");
     let no_fuse_rating = |h: &mut H| h.run("checks", json!({})).unwrap().to_string().contains("no-fuse-rating");
     assert!(no_fuse_rating(&mut h));
-    let r = h.run("setprop", json!({"component": x1.hex(), "key": "rating.2", "value": "6,3A T"})).unwrap();
+    let r = h.run("setprop", json!({"device": x1.hex(), "key": "rating.2", "value": "6,3A T"})).unwrap();
     assert_eq!(r["message"], json!("Read: 6.3 A, T."), "{r}");
     let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
     assert!(matches!(ops.as_slice(), [Op::ModifyDevice { .. }]), "{ops:?}");
@@ -389,27 +396,27 @@ fn a_strip_fuse_position_rating_is_typed() {
     assert!(strip.properties.keys().all(|k| !k.starts_with("rating.")), "{:?}", strip.properties);
     assert_eq!(strip.value("rating.2").as_deref(), Some("6.3 A, T"));
     // Text that is no fuse rating, and a position that is no fuse position, are refused.
-    let e = h.run("setprop", json!({"component": x1.hex(), "key": "rating.1", "value": "see datasheet"})).unwrap_err();
+    let e = h.run("setprop", json!({"device": x1.hex(), "key": "rating.1", "value": "see datasheet"})).unwrap_err();
     assert!(e.contains("is not a fuse rating"), "{e}");
-    let e = h.run("setprop", json!({"component": x1.hex(), "key": "rating.1", "value": "B16"})).unwrap_err();
+    let e = h.run("setprop", json!({"device": x1.hex(), "key": "rating.1", "value": "B16"})).unwrap_err();
     assert!(e.contains("rating 'B16'"), "{e}");
-    let e = h.run("setprop", json!({"component": x1.hex(), "key": "rating.9", "value": "4A"})).unwrap_err();
+    let e = h.run("setprop", json!({"device": x1.hex(), "key": "rating.9", "value": "4A"})).unwrap_err();
     assert!(e.contains("is not a fuse position"), "{e}");
     // Every fuse position rated: no Checks row.
     for p in ["1", "3"] {
-        h.run("setprop", json!({"component": x1.hex(), "key": format!("rating.{p}"), "value": "4 A"})).unwrap();
+        h.run("setprop", json!({"device": x1.hex(), "key": format!("rating.{p}"), "value": "4 A"})).unwrap();
     }
     assert!(!no_fuse_rating(&mut h));
     // Clearing works, also on a label that is no fuse position.
-    h.run("setprop", json!({"component": x1.hex(), "key": "rating.3", "value": ""})).unwrap();
-    h.run("setprop", json!({"component": x1.hex(), "key": "rating.9", "value": ""})).unwrap();
+    h.run("setprop", json!({"device": x1.hex(), "key": "rating.3", "value": ""})).unwrap();
+    h.run("setprop", json!({"device": x1.hex(), "key": "rating.9", "value": ""})).unwrap();
     assert_eq!(h.doc().devices()[&x1].value("rating.3"), None);
     assert!(no_fuse_rating(&mut h));
 }
 
-/// Step 3, Motor (design 072 §2.2 row 5, "Ratings"): the symbol says a motor's phases;
-/// `setprop rating` reads its nameplate into typed fields; a bare number is asked, a DC voltage
-/// refused, and other text kept as the note; an unrated motor is warned about.
+/// The symbol says a motor's phases; `setprop rating` reads its nameplate into typed fields; a bare
+/// number is asked, a DC voltage refused, and other text kept as the note; an unrated motor is
+/// warned about.
 #[test]
 fn a_motor_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
@@ -421,12 +428,12 @@ fn a_motor_rating_is_read_into_typed_fields() {
         _ => None,
     };
     let no_rating = |h: &mut H| h.run("checks", json!({})).unwrap().to_string().contains("no-rating");
-    let m1: DeviceId = id(&crate::common::place(&mut h, "motor1", (200.0, 100.0)), "component");
+    let m1: DeviceId = id(&crate::common::place(&mut h, "motor1", (200.0, 100.0)), "device");
     assert_eq!(phases(&mut h, m1), Some(Phases::Single));
-    let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "component");
+    let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "device");
     assert_eq!(phases(&mut h, m), Some(Phases::Three));
     assert!(no_rating(&mut h));
-    let r = h.run("setprop", json!({"component": m.hex(), "key": "rating", "value": "7,5kW 15.2A Y-D"})).unwrap();
+    let r = h.run("setprop", json!({"device": m.hex(), "key": "rating", "value": "7,5kW 15.2A Y-D"})).unwrap();
     assert_eq!(r["message"], json!("Read: 7.5 kW, 15.2 A, star-delta."), "{r}");
     assert_eq!(r["value"], json!("7.5 kW, 15.2 A, star-delta"));
     let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
@@ -435,23 +442,23 @@ fn a_motor_rating_is_read_into_typed_fields() {
     let DeviceType::Motor(got) = &doc.devices()[&m].device_type else { panic!() };
     assert_eq!((got.rated_power, got.rated_current, got.starting), (Some(Watts(7500.0)), Some(Amps(15.2)), Some(Starting::StarDelta)));
     assert!(h.doc().devices()[&m].properties.is_empty());
-    let r = h.run("setprop", json!({"component": m1.hex(), "key": "rating", "value": "0.37 kW"})).unwrap();
+    let r = h.run("setprop", json!({"device": m1.hex(), "key": "rating", "value": "0.37 kW"})).unwrap();
     assert_eq!(r["value"], json!("0.37 kW"), "{r}");
     assert!(!no_rating(&mut h));
     // Ambiguous text is asked, never guessed; a DC voltage is refused; other text is the note.
-    let e = h.run("setprop", json!({"component": m.hex(), "key": "rating", "value": "7.5"})).unwrap_err();
-    assert!(e.contains("kW (rated power) or A"), "{e}");
-    let e = h.run("setprop", json!({"component": m.hex(), "key": "rating", "value": "7.5 kW 400 VDC"})).unwrap_err();
-    assert!(e.contains("runs on AC"), "{e}");
-    let r = h.run("setprop", json!({"component": m.hex(), "key": "rating", "value": "see datasheet"})).unwrap();
+    let e = h.run("setprop", json!({"device": m.hex(), "key": "rating", "value": "7.5"})).unwrap_err();
+    assert!(e.contains("a unit for 7.5: W (rated power), V (rated voltage), A (rated current)"), "{e}");
+    let e = h.run("setprop", json!({"device": m.hex(), "key": "rating", "value": "7.5 kW 400 VDC"})).unwrap_err();
+    assert!(e.contains("the rated voltage as a voltage"), "{e}");
+    let r = h.run("setprop", json!({"device": m.hex(), "key": "rating", "value": "see datasheet"})).unwrap();
     assert_eq!(r["value"], json!("see datasheet"), "{r}");
     assert!(h.doc().devices()[&m].rating_note.is_some());
     assert!(no_rating(&mut h));
 }
 
-/// Step 3, Load (design 072 §2.2 row 6, "Ratings"): heaters and valves are loads; `setprop rating`
-/// reads the rated power into its typed field; a bare number is asked, a voltage refused, and other
-/// text kept as the note; an unrated load is warned about.
+/// Heaters and valves are loads; `setprop rating` reads the rated power into its typed field; a
+/// bare number is asked, a voltage refused, and other text kept as the note; an unrated load is
+/// warned about.
 #[test]
 fn a_load_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
@@ -459,35 +466,34 @@ fn a_load_rating_is_read_into_typed_fields() {
     use ecad_model::objects::devices::{DeviceType, Load};
     let mut h = H::new(7210);
     let no_rating = |h: &mut H| h.run("checks", json!({})).unwrap().to_string().contains("no-rating");
-    let v: DeviceId = id(&crate::common::place(&mut h, "valve", (200.0, 100.0)), "component");
+    let v: DeviceId = id(&crate::common::place(&mut h, "valve", (200.0, 100.0)), "device");
     assert_eq!(h.doc().devices()[&v].device_type, DeviceType::Load(Load::default()));
-    let e: DeviceId = id(&crate::common::place(&mut h, "heater", (100.0, 100.0)), "component");
+    let e: DeviceId = id(&crate::common::place(&mut h, "heater", (100.0, 100.0)), "device");
     assert!(no_rating(&mut h));
-    let r = h.run("setprop", json!({"component": e.hex(), "key": "rating", "value": "3000 W"})).unwrap();
+    let r = h.run("setprop", json!({"device": e.hex(), "key": "rating", "value": "3000 W"})).unwrap();
     assert_eq!(r["message"], json!("Read: 3 kW."), "{r}");
     assert_eq!(r["value"], json!("3 kW"));
     let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
     assert!(matches!(ops.as_slice(), [Op::ModifyDevice { .. }]), "{ops:?}");
     assert_eq!(h.doc().devices()[&e].device_type, DeviceType::Load(Load { rated_power: Some(Watts(3000.0)), ..Load::default() }));
     assert!(h.doc().devices()[&e].properties.is_empty());
-    let r = h.run("setprop", json!({"component": v.hex(), "key": "rating", "value": "5W"})).unwrap();
+    let r = h.run("setprop", json!({"device": v.hex(), "key": "rating", "value": "5W"})).unwrap();
     assert_eq!(r["value"], json!("5 W"), "{r}");
     assert!(!no_rating(&mut h));
     // Ambiguous text is asked, never guessed; a voltage needs AC or DC; other text is the note.
-    let err = h.run("setprop", json!({"component": v.hex(), "key": "rating", "value": "5"})).unwrap_err();
-    assert!(err.contains("W or kW"), "{err}");
-    let err = h.run("setprop", json!({"component": v.hex(), "key": "rating", "value": "24 V"})).unwrap_err();
+    let err = h.run("setprop", json!({"device": v.hex(), "key": "rating", "value": "5"})).unwrap_err();
+    assert!(err.contains("a unit for 5: W (rated power) or A (rated current)"), "{err}");
+    let err = h.run("setprop", json!({"device": v.hex(), "key": "rating", "value": "24 V"})).unwrap_err();
     assert!(err.contains("AC or DC"), "{err}");
-    let r = h.run("setprop", json!({"component": v.hex(), "key": "rating", "value": "see datasheet"})).unwrap();
+    let r = h.run("setprop", json!({"device": v.hex(), "key": "rating", "value": "see datasheet"})).unwrap();
     assert_eq!(r["value"], json!("see datasheet"), "{r}");
     assert!(h.doc().devices()[&v].rating_note.is_some());
     assert!(no_rating(&mut h));
 }
 
-/// Step 3, Indicator (design 072 §2.2 row 7, "Ratings"): a lamp is created steady with no colour;
-/// `setprop rating` reads its colour, signal, rated voltage and power into typed fields; a voltage
-/// without AC or DC is asked, a current refused, and other text kept as the note; an unrated lamp
-/// is warned about.
+/// A lamp is created steady with no colour; `setprop rating` reads its colour, signal, rated
+/// voltage and power into typed fields; a voltage without AC or DC is asked, a current refused, and
+/// other text kept as the note; an unrated lamp is warned about.
 #[test]
 fn an_indicator_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
@@ -495,10 +501,10 @@ fn an_indicator_rating_is_read_into_typed_fields() {
     use ecad_model::objects::devices::{DeviceType, Indicator, IndicatorColour, SignalType};
     let mut h = H::new(7211);
     let no_rating = |h: &mut H| h.run("checks", json!({})).unwrap().to_string().contains("no-rating");
-    let p: DeviceId = id(&crate::common::place(&mut h, "lamp", (100.0, 100.0)), "component");
+    let p: DeviceId = id(&crate::common::place(&mut h, "lamp", (100.0, 100.0)), "device");
     assert_eq!(h.doc().devices()[&p].device_type, DeviceType::Indicator(Indicator::empty(SignalType::Steady)));
     assert!(no_rating(&mut h));
-    let r = h.run("setprop", json!({"component": p.hex(), "key": "rating", "value": "RD flashing 24VDC 2W"})).unwrap();
+    let r = h.run("setprop", json!({"device": p.hex(), "key": "rating", "value": "RD flashing 24VDC 2W"})).unwrap();
     assert_eq!(r["message"], json!("Read: red, flashing, 24 V DC, 2 W."), "{r}");
     assert_eq!(r["value"], json!("red, flashing, 24 V DC, 2 W"));
     let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
@@ -512,23 +518,23 @@ fn an_indicator_rating_is_read_into_typed_fields() {
     assert_eq!(h.doc().devices()[&p].device_type, DeviceType::Indicator(want));
     assert!(h.doc().devices()[&p].properties.is_empty());
     assert!(!no_rating(&mut h));
-    // Ambiguous text is asked, never guessed; a current is refused; other text is the note.
-    let err = h.run("setprop", json!({"component": p.hex(), "key": "rating", "value": "24 V"})).unwrap_err();
+    // Ambiguous text is asked, never guessed; a current is refused (it is set by itself, from the
+    // datasheet); other text, another conductor colour too, is the note.
+    let err = h.run("setprop", json!({"device": p.hex(), "key": "rating", "value": "24 V"})).unwrap_err();
     assert!(err.contains("AC or DC"), "{err}");
-    let err = h.run("setprop", json!({"component": p.hex(), "key": "rating", "value": "black"})).unwrap_err();
-    assert!(err.contains("red, yellow, green, blue or white"), "{err}");
-    let err = h.run("setprop", json!({"component": p.hex(), "key": "rating", "value": "0.1 A"})).unwrap_err();
-    assert!(err.contains("no current"), "{err}");
-    let r = h.run("setprop", json!({"component": p.hex(), "key": "rating", "value": "LED"})).unwrap();
+    let err = h.run("setprop", json!({"device": p.hex(), "key": "rating", "value": "0.1 A"})).unwrap_err();
+    assert!(err.contains("the rated current comes from the datasheet"), "{err}");
+    let r = h.run("setprop", json!({"device": p.hex(), "key": "rating", "value": "black"})).unwrap();
+    assert_eq!(r["value"], json!("black"), "{r}");
+    let r = h.run("setprop", json!({"device": p.hex(), "key": "rating", "value": "LED"})).unwrap();
     assert_eq!(r["value"], json!("LED"), "{r}");
     assert!(h.doc().devices()[&p].rating_note.is_some());
     assert!(no_rating(&mut h));
 }
 
-/// Step 3, PowerSupply (design 072 §2.2 row 1, "Ratings"): `psu` creates a power supply and `trafo`
-/// a transformer; `setprop rating` reads input / output, current and VA into typed fields; a
-/// voltage whose side is unclear is asked, W on a transformer refused, other text kept as the note;
-/// an unrated supply is warned about.
+/// `psu` creates a power supply and `trafo` a transformer; `setprop rating` reads input / output,
+/// current and VA into typed fields; a voltage whose side is unclear is asked, W on a transformer
+/// refused, other text kept as the note; an unrated supply is warned about.
 #[test]
 fn a_power_supply_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
@@ -536,10 +542,10 @@ fn a_power_supply_rating_is_read_into_typed_fields() {
     use ecad_model::objects::devices::{DeviceType, PowerSupply, Psu, Transformer};
     let mut h = H::new(7212);
     let no_rating = |h: &mut H| h.run("checks", json!({})).unwrap().to_string().contains("no-rating");
-    let p: DeviceId = id(&crate::common::place(&mut h, "psu", (100.0, 100.0)), "component");
+    let p: DeviceId = id(&crate::common::place(&mut h, "psu", (100.0, 100.0)), "device");
     assert_eq!(h.doc().devices()[&p].device_type, DeviceType::PowerSupply(PowerSupply::Psu(Psu::default())));
     assert!(no_rating(&mut h));
-    let r = h.run("setprop", json!({"component": p.hex(), "key": "rating", "value": "230VAC/24VDC 5A"})).unwrap();
+    let r = h.run("setprop", json!({"device": p.hex(), "key": "rating", "value": "230VAC/24VDC 5A"})).unwrap();
     assert_eq!(r["message"], json!("Read: 230 V AC / 24 V DC, 5 A."), "{r}");
     let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
     assert!(matches!(ops.as_slice(), [Op::ModifyDevice { .. }]), "{ops:?}");
@@ -547,27 +553,27 @@ fn a_power_supply_rating_is_read_into_typed_fields() {
     let want = Psu { input: v(230.0, Current::Ac), output: v(24.0, Current::Dc), output_current: Some(Amps(5.0)), ..Psu::default() };
     assert_eq!(h.doc().devices()[&p].device_type, DeviceType::PowerSupply(PowerSupply::Psu(want)));
     assert!(!no_rating(&mut h));
-    let err = h.run("setprop", json!({"component": p.hex(), "key": "rating", "value": "230 V AC"})).unwrap_err();
+    let err = h.run("setprop", json!({"device": p.hex(), "key": "rating", "value": "230 V AC"})).unwrap_err();
     assert!(err.contains("input or the output"), "{err}");
-    let r = h.run("setprop", json!({"component": p.hex(), "key": "rating", "value": "see datasheet"})).unwrap();
+    let r = h.run("setprop", json!({"device": p.hex(), "key": "rating", "value": "see datasheet"})).unwrap();
     assert_eq!(r["value"], json!("see datasheet"), "{r}");
     assert!(no_rating(&mut h));
     // A transformer: AC on both sides, VA, never W.
-    let t: DeviceId = id(&crate::common::place(&mut h, "trafo", (200.0, 100.0)), "component");
+    let t: DeviceId = id(&crate::common::place(&mut h, "trafo", (200.0, 100.0)), "device");
     assert_eq!(h.doc().devices()[&t].device_type, DeviceType::PowerSupply(PowerSupply::Transformer(Transformer::default())));
-    let r = h.run("setprop", json!({"component": t.hex(), "key": "rating", "value": "400/24 V 250 VA"})).unwrap();
+    let r = h.run("setprop", json!({"device": t.hex(), "key": "rating", "value": "400/24 V 250 VA"})).unwrap();
     assert_eq!(r["message"], json!("Read: 400 V AC / 24 V AC, 250 VA."), "{r}");
     let want =
         Transformer { input: v(400.0, Current::Ac), output: v(24.0, Current::Ac), rated_power: Some(VoltAmps(250.0)), ..Transformer::default() };
     assert_eq!(h.doc().devices()[&t].device_type, DeviceType::PowerSupply(PowerSupply::Transformer(want)));
-    let err = h.run("setprop", json!({"component": t.hex(), "key": "rating", "value": "250 W"})).unwrap_err();
-    assert!(err.contains("VA, not W"), "{err}");
-    let err = h.run("setprop", json!({"component": t.hex(), "key": "rating", "value": "400/24 V DC"})).unwrap_err();
+    let err = h.run("setprop", json!({"device": t.hex(), "key": "rating", "value": "250 W"})).unwrap_err();
+    assert!(err.contains("rated power is not a rating of a transformer"), "{err}");
+    let err = h.run("setprop", json!({"device": t.hex(), "key": "rating", "value": "400/24 V DC"})).unwrap_err();
     assert!(err.contains("AC on both sides"), "{err}");
 }
 
-/// Step 4 (design 072 §2.2 row 9): a half's or pin's starter stores `mating`; a bulkhead (`rj45`)
-/// is Connector-typed and one piece; a pin's side follows the stored field, not the symbol.
+/// A half's or pin's starter stores `mating`; a bulkhead (`rj45`) is Connector-typed and one piece;
+/// a pin's side follows the stored field, not the symbol.
 #[test]
 fn a_connector_s_mating_is_stored_by_its_starter() {
     use ecad_electrical::connectors;
@@ -576,7 +582,7 @@ fn a_connector_s_mating_is_stored_by_its_starter() {
     let mut placed = Vec::new();
     for (n, sym) in ["socket2", "pinpair", "rj45"].into_iter().enumerate() {
         let v = h.run("place", json!({"symbol": sym, "at": [40.0 + 60.0 * n as f64, 40]})).unwrap();
-        placed.push((sym, id::<DeviceId>(&v, "component")));
+        placed.push((sym, id::<DeviceId>(&v, "device")));
     }
     let doc = h.doc();
     for (sym, c) in &placed {
@@ -598,66 +604,66 @@ fn a_connector_s_mating_is_stored_by_its_starter() {
     assert!(connectors::side_of(&cleared, pin).is_none());
 }
 
-/// Step 4 (design 072 §2.2, design 025): `setprop`'s `contacts` and `mirror` write the typed fields
-/// as one `ModifyDevice`; a breaker's auxiliaries are its own; a group without contacts, and a
-/// table on anything but a switching device, are refused; a rating edit keeps the contacts.
+/// `setprop`'s `contacts` and `mirror` write the typed fields as one `ModifyDevice`; a breaker's
+/// auxiliaries are its own; a group without contacts, and a table on anything but a switching
+/// device, are refused; a rating edit keeps the contacts.
 #[test]
 fn contacts_and_the_table_are_written_as_modify_device() {
     use ecad_model::Op;
     let mut h = H::new(0x72_ba);
-    let k = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [40, 40], "tag": "-K01"})).unwrap(), "component");
-    let q = id::<DeviceId>(&h.run("place", json!({"symbol": "mcb1", "at": [80, 40]})).unwrap(), "component");
-    let f = id::<DeviceId>(&h.run("place", json!({"symbol": "fuse", "at": [120, 40]})).unwrap(), "component");
+    let k = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [40, 40], "tag": "-K01"})).unwrap(), "device");
+    let q = id::<DeviceId>(&h.run("place", json!({"symbol": "mcb1", "at": [80, 40]})).unwrap(), "device");
+    let f = id::<DeviceId>(&h.run("place", json!({"symbol": "fuse", "at": [120, 40]})).unwrap(), "device");
     let last = |h: &mut H| h.p(|p| p.ledger.log().last().unwrap().ops.clone());
-    h.run("setprop", json!({"component": k.hex(), "key": "contacts", "value": "3p + 1no, 21/22 nc"})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "contacts", "value": "3p + 1no, 21/22 nc"})).unwrap();
     assert!(matches!(last(&mut h).as_slice(), [Op::ModifyDevice { id, .. }] if *id == k));
     let doc = h.doc();
     assert_eq!(ecad_electrical::references::devices::parse::offer_of(&doc, k).map(|(t, _)| t).as_deref(), Some("3P+1NO+21/22 NC"));
     assert!(!doc.devices()[&k].properties.contains_key("contacts"), "nothing in the bag");
-    h.run("setprop", json!({"component": k.hex(), "key": "mirror", "value": "below"})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "mirror", "value": "below"})).unwrap();
     assert_eq!(
         ecad_electrical::references::devices::parse::placement_of(&h.doc(), k),
         (ecad_electrical::references::devices::parse::Placement::Below, true)
     );
     // A rating edit keeps the contacts and the table.
-    h.run("setprop", json!({"component": k.hex(), "key": "rating", "value": "coil 24 V DC"})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "rating", "value": "coil 24 V DC"})).unwrap();
     assert!(ecad_electrical::references::devices::parse::offer_of(&h.doc(), k).is_some());
     assert!(ecad_electrical::references::devices::parse::placement_of(&h.doc(), k).1);
     // An MCB's auxiliaries; it has no table of its own.
-    h.run("setprop", json!({"component": q.hex(), "key": "contacts", "value": "1NO+1NC"})).unwrap();
+    h.run("setprop", json!({"device": q.hex(), "key": "contacts", "value": "1NO+1NC"})).unwrap();
     assert_eq!(ecad_electrical::references::devices::parse::offer_of(&h.doc(), q).map(|(_, p)| p.len()), Some(2));
-    assert!(h.run("setprop", json!({"component": q.hex(), "key": "mirror", "value": "below"})).is_err());
+    assert!(h.run("setprop", json!({"device": q.hex(), "key": "mirror", "value": "below"})).is_err());
     // A fuse has no contacts.
-    assert!(h.run("setprop", json!({"component": f.hex(), "key": "contacts", "value": "1NO"})).is_err());
+    assert!(h.run("setprop", json!({"device": f.hex(), "key": "contacts", "value": "1NO"})).is_err());
     // Cleared: nothing offered, the project default.
-    h.run("setprop", json!({"component": k.hex(), "key": "contacts", "value": ""})).unwrap();
-    h.run("setprop", json!({"component": k.hex(), "key": "mirror", "value": "default"})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "contacts", "value": ""})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "mirror", "value": "default"})).unwrap();
     assert!(ecad_electrical::references::devices::parse::offer_of(&h.doc(), k).is_none());
     assert!(!ecad_electrical::references::devices::parse::placement_of(&h.doc(), k).1);
 }
 
-/// Step 5 (design 072 §2.8): `userfield` adds a project field, `setprop user.<name>` sets a
-/// device's value read as the field's kind (refusing one that does not read), and removing the
-/// field clears the values in the same transaction.
+/// `userfield` adds a project field, `setprop user.<name>` sets a device's value read as the
+/// field's kind (refusing one that does not read), and removing the field clears the values in the
+/// same transaction.
 #[test]
 fn user_fields_are_added_set_and_removed() {
     use ecad_model::UserValue;
     let mut h = H::new(0x72_c5);
-    let k = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [40, 40]})).unwrap(), "component");
+    let k = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [40, 40]})).unwrap(), "device");
     h.run("userfield", json!({"name": "Row", "kind": "number", "unit": "mm"})).unwrap();
     h.run("userfield", json!({"name": "Side", "kind": "choice", "options": ["Left", "Right"]})).unwrap();
     assert!(h.run("userfield", json!({"name": "row", "kind": "flag"})).is_err(), "a name twice, ignoring case");
     assert!(h.run("userfield", json!({"name": "Empty", "kind": "choice"})).is_err(), "a choice field with no choices");
     assert!(h.run("userfield", json!({"name": "No kind"})).is_err());
-    h.run("setprop", json!({"component": k.hex(), "key": "user.Row", "value": "12.5 mm"})).unwrap();
-    h.run("setprop", json!({"component": k.hex(), "key": "user.side", "value": "right"})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "user.Row", "value": "12.5 mm"})).unwrap();
+    h.run("setprop", json!({"device": k.hex(), "key": "user.side", "value": "right"})).unwrap();
     let doc = h.doc();
     let field = |name: &str| doc.project().user_fields.iter().find(|f| f.name.as_str() == name).unwrap().id;
     let (row, side) = (field("Row"), field("Side"));
     assert_eq!(doc.devices()[&k].user.get(&row), Some(&UserValue::Number(12.5)));
     assert!(matches!(doc.devices()[&k].user.get(&side), Some(UserValue::Choice(c)) if c.as_str() == "Right"));
     for (key, value) in [("user.Row", "twelve"), ("user.Side", "Up"), ("user.Nothing", "1")] {
-        assert!(h.run("setprop", json!({"component": k.hex(), "key": key, "value": value})).is_err(), "{key} = {value}");
+        assert!(h.run("setprop", json!({"device": k.hex(), "key": key, "value": value})).is_err(), "{key} = {value}");
     }
     assert!(h.doc().devices()[&k].properties.keys().all(|p| !p.starts_with("user.")), "never in the bag");
     let v = h.run("userfield", json!({"name": "Row", "remove": true})).unwrap();
@@ -668,21 +674,21 @@ fn user_fields_are_added_set_and_removed() {
     assert_eq!(h.doc().devices()[&k].user.get(&row), Some(&UserValue::Number(12.5)), "undo brings field and value back");
 }
 
-/// Step 5 (design 072 §2.6): `linkdevices` links two devices once; deleting one removes its
-/// links in the same transaction and undo restores them; `unlinkdevices` removes a link.
+/// `linkdevices` links two devices once; deleting one removes its links in the same transaction and
+/// undo restores them; `unlinkdevices` removes a link.
 #[test]
 fn devices_are_linked_and_deleting_one_removes_its_links() {
     use ecad_model::{LinkId, LinkKind};
     let mut h = H::new(0x72_c6);
-    let a = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [40, 40]})).unwrap(), "component");
-    let b = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [80, 40]})).unwrap(), "component");
+    let a = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [40, 40]})).unwrap(), "device");
+    let b = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [80, 40]})).unwrap(), "device");
     let v = h.run("linkdevices", json!({"kind": "mechanical_interlock", "devices": [a.hex(), b.hex()]})).unwrap();
     let link = id::<LinkId>(&v, "link");
     assert_eq!(h.doc().device_links()[&link].kind, LinkKind::MechanicalInterlock);
     assert!(h.run("linkdevices", json!({"kind": "mechanical_interlock", "devices": [b.hex(), a.hex()]})).is_err(), "once");
     assert!(h.run("linkdevices", json!({"kind": "auxiliary_block", "devices": [a.hex(), a.hex()]})).is_err(), "not to itself");
     assert!(h.run("linkdevices", json!({"kind": "glued", "devices": [a.hex(), b.hex()]})).is_err(), "an unknown kind");
-    h.run("ecaddelete", json!({"component": a.hex()})).unwrap();
+    h.run("ecaddelete", json!({"device": a.hex()})).unwrap();
     assert!(h.doc().device_links().is_empty());
     h.run("undo", json!({})).unwrap();
     assert!(h.doc().device_links().contains_key(&link), "undo restores the link with the device");

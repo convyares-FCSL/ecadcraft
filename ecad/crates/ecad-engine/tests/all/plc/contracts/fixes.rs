@@ -22,11 +22,11 @@ fn rack_and_contact(seed: u64) -> (H, DeviceId, Vec<DeviceId>, DeviceId) {
 }
 
 #[test]
-fn fp1_merging_a_rack_by_tag_re_points_its_cards_in_the_same_transaction() {
+fn merging_a_rack_by_tag_re_points_its_cards_in_the_same_transaction() {
     let (mut h, cpu, cards, k) = rack_and_contact(4581);
     let ktag = crate::plc::contracts::tag(&mut h, k);
     let before = h.head();
-    h.run("setprop", json!({"component": cpu.hex(), "key": "tag", "value": ktag, "merge": true})).unwrap();
+    h.run("setprop", json!({"device": cpu.hex(), "key": "tag", "value": ktag, "merge": true})).unwrap();
     assert_eq!(h.head(), before + 1, "one transaction");
     let d = h.doc();
     assert!(!d.devices().contains_key(&cpu), "the rack device merged away");
@@ -44,8 +44,8 @@ fn fp1_merging_a_rack_by_tag_re_points_its_cards_in_the_same_transaction() {
 }
 
 #[test]
-fn fp1_make_them_one_re_points_the_cards_too() {
-    // Make them one (026, a branch merge's tag clash) runs 018's `plan_merge`: the same ops.
+fn make_them_one_re_points_the_cards_too() {
+    // Make them one (a branch merge's tag clash) runs `plan_merge`: the same ops.
     let (mut h, cpu, cards, k) = rack_and_contact(4582);
     let d = h.doc();
     let ops = h.cfg(|p| ecad_electrical::devices::merge::plan_merge(&d, &mut p.ids, cpu, k)).unwrap();
@@ -143,7 +143,7 @@ fn review_3_kept_model_paths_walk_no_project() {
     // A channel's text (its page with cells redrawn) and a card's channel count (its rack's pages).
     // Run straight on the session: the harness's own check projects pages without the kept model.
     h.s.execute("plcchannel", &json!({"card": di.hex(), "channel": 0, "text": "Pump"})).unwrap();
-    h.s.execute("setprop", &json!({"component": di.hex(), "key": "plc.channels", "value": "8"})).unwrap();
+    h.s.execute("setprop", &json!({"device": di.hex(), "key": "plc.channels", "value": "8"})).unwrap();
     // The inspector on a cell.
     let page = h.first_page();
     let d = h.doc();
@@ -156,7 +156,7 @@ fn review_3_kept_model_paths_walk_no_project() {
     let v = h.pv(|p, _| ecad_engine::properties::props::view(p, Some(page), &[handle]));
     let row = v.sections.iter().flat_map(|s| s.rows.iter()).find(|r| r.label == "Address").cloned().expect("an Address row");
     assert!(row.value.starts_with("I0."), "{}", row.value);
-    // A station's modules come from the index (design 072 §3): no walk to count.
+    // A station's modules come from the index: no walk to count.
     h.check();
 }
 
@@ -169,11 +169,11 @@ fn review_3_the_io_sheet_count_comes_from_kept_row_counts() {
     }
     let di = h.doc().devices().iter().find(|(_, c)| c.tag() == Some("-A02")).map(|(c, _)| *c).unwrap();
     for n in ["16", "64", "120"] {
-        h.run("setprop", json!({"component": di.hex(), "key": "plc.channels", "value": n})).unwrap();
+        h.run("setprop", json!({"device": di.hex(), "key": "plc.channels", "value": n})).unwrap();
         let (kept, laid) = h.cfg(|p| {
             p.reports();
             let o = p.kept_reports().unwrap();
-            // Brief 051 (design 051 §4.1): the packing of the rows as made.
+            // The packing of the rows as made.
             let d = p.ledger.document();
             let made: Vec<usize> = ecad_electrical::plc::iolist::cards_in_order(&o.plc)
                 .iter()
@@ -187,7 +187,7 @@ fn review_3_the_io_sheet_count_comes_from_kept_row_counts() {
 }
 
 #[test]
-fn tester_045a_plcslot_without_a_slot_moves_to_the_next_free_slot() {
+fn plcslot_without_a_slot_moves_to_the_next_free_slot() {
     let mut h = H::new(4587);
     placed(&mut h, "plccpu", 50.0, 400.0);
     let a = placed(&mut h, "plcdi", 100.0, 400.0);

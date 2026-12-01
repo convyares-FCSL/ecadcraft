@@ -316,25 +316,6 @@ pub struct VersionRecord {
     /// A merge index row's facts (kind `merge` only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merge: Option<MergeRow>,
-    /// The rule ([`ecad_model::naming::tag::TAG_RULE`]) this snapshot's `model:meta` tag marks were
-    /// computed with. Absent in snapshots written before it: rule 1. Marks of an
-    /// older rule are recomputed from the history on open. Here, not in `model:meta` (which
-    /// refuses unknown fields), so builds before it still open files that carry it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tag_rule: Option<u32>,
-}
-
-impl VersionRecord {
-    /// The rule its cached tag marks were computed with (1 when it does not say).
-    pub fn tag_rule(&self) -> u32 {
-        self.tag_rule.unwrap_or(1)
-    }
-
-    /// Whether its cached tag marks can be used as they are: computed with this build's rule (or
-    /// a newer one, which counts at least as much).
-    pub(crate) fn tag_marks_current(&self) -> bool {
-        self.tag_rule() >= ecad_model::naming::tag::TAG_RULE
-    }
 }
 
 /// What a merge index row records: the merge's source branch, the source head it merged and
@@ -461,7 +442,7 @@ pub(crate) fn asset_value(media: &str, bytes: &[u8]) -> Result<Vec<u8>, FileErro
 /// # Errors
 /// A malformed value, or a media type over 255 bytes.
 pub fn split_asset_value(v: &[u8]) -> Result<(String, &[u8]), FileError> {
-    let len = v.get(..2).map(|b| usize::from(u16::from_be_bytes([b[0], b[1]]))).ok_or(FileError::AssetRowShort)?;
+    let len = v.first_chunk::<2>().map(|b| usize::from(u16::from_be_bytes(*b))).ok_or(FileError::AssetRowShort)?;
     // Read limit: a media type is at most 255 bytes.
     if len > 255 {
         return Err(FileError::AssetMediaLong);

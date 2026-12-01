@@ -1,36 +1,37 @@
-//! The commands: a terminal placed on a wire splits it
-//! (through `place`), `connection_points` (Place Terminals: one per wire a fence line crosses), `bridge`
-//! (Draw Bridge). The reads `stripplan` and `cablecores` are generic
-//! ([`ecad_electrical::terminal_strips::commands::reads`]).
+//! The commands: a terminal block placed on a wire splits it (through `place`), and `bridge` (Draw
+//! Bridge). Place Terminals (`terminalblocks`, one terminal block on each wire a fence line crosses)
+//! and the reads `stripplan` and `cablecores` are generic commands
+//! ([`ecad_electrical::terminal_strips::commands`]).
 //!
-//! Every write is one transaction, committed through [`Project::apply_edit`]; the reads record
+//! Every write is one transaction, committed through [`crate::Project::apply_edit`]; the reads record
 //! nothing.
 //!
-//! Each command is a thin shim: its params struct reads the JSON, the rules in
-//! [`ecad_electrical::terminal_strips::commands::terminal_strips`] decide, and the shim commits the ops and answers in JSON.
+//! `bridge` is one definition ([`DrawBridge`]): its params read the JSON, the rules in
+//! [`ecad_electrical::terminal_strips::commands::terminal_strips`] decide, and it commits the ops and answers with its
+//! typed reply. The level form of `place` answers with `place`'s reply.
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
+use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::terminal_strips::commands::terminal_strips::{self as rules, Bridge};
 use ecad_electrical::terminal_strips::commands::terminal_strips::{Fence, definition_for, land_level, level_symbol, plan_fence};
 use ecad_model::geometry::units::{Degrees, Radians};
-use ecad_model::{ConnectionPointId, DeviceId, Op, PageId, Placement, Pt, Style};
+use ecad_model::{ConnectionPointId, DeviceId, Op, PageId, Placement, Pt, RouteId, Style, WireId};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::{Command, Typed};
-use crate::commands::{err, on_project, plain_style};
+use crate::commands::{in_project, plain_style};
 use ecad_electrical::terminal_strips::connection_point_words;
 use ecad_electrical::terminal_strips::terminal_blocks as tt;
 
 /// The commands of this module with a typed input.
-pub const TYPED: &[Typed] = &[Typed::of::<BridgeParams>("bridge")];
+pub const TYPED: &[Typed] = &[Typed::of::<DrawBridge>()];
 
 /// The commands this module adds.
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("bridge", "Draw Bridge", crate::commands::input::typed::<BridgeParams>)
+        CommandSpec::new("bridge", "Draw Bridge", crate::commands::input::typed::<DrawBridge>)
             .interactive(crate::terminal_strips::interact::terminal_blocks::bridge)
             .noundo(),
     ]
@@ -59,14 +60,14 @@ pub fn plan_fence_in(
 pub(crate) fn place_level(
     s: &mut Session, params: &crate::devices::commands::PlaceParams, starter: &'static ecad_electrical::symbols::Starter, at: Pt, degrees: Degrees,
     mirror: bool,
-) -> cadcraft_engine::Result<Value> {
-    let (ty, level) = tt::of_starter(starter.key).ok_or_else(|| err("That symbol is not a terminal level."))?;
+) -> Result<ecad_electrical::devices::commands::place::PlacedLevel, CmdError> {
+    let (ty, level) = tt::of_starter(starter.key).ok_or_else(|| CmdError::refused("That symbol is not a terminal level."))?;
     let device = params.device_id()?;
     let tag = params.tag.clone();
     let position = params.position.clone();
-    ecad_electrical::devices::commands::place::one_of(device.is_some(), tag.is_some(), "strip").map_err(|e| err(e.to_string()))?;
+    ecad_electrical::devices::commands::place::one_of(device.is_some(), tag.is_some(), "strip")?;
     let modes = params.modes()?;
-    let v = on_project(s, |p, pg, page| {
+    let placed = in_project(s, |p, pg, page| {
         let style = plain_style(p);
         let doc = p.ledger.document();
         let (strip, new_tag) = ecad_electrical::devices::commands::place::strip_target(doc, device, tag.as_deref())?;
@@ -101,7 +102,7 @@ pub(crate) fn place_level(
             ops.extend(l.ops.clone());
         }
         // The place proposes for the strip.
-        let proposed = crate::symbols::draw::plan_place(p, &ops, modes, c, page, origin, None).map_err(CmdError::refused)?;
+        let proposed = crate::symbols::draw::plan_place(p, &ops, modes, c, page, origin, None).map_err(CmdError::from)?;
         ops.extend(proposed.ops.iter().cloned());
         p.apply_edit(pg, "place", "Place terminal level", ops)?;
         p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(starter.key), device: c });
@@ -121,62 +122,91 @@ pub(crate) fn place_level(
                 ecad_electrical::wires::words::route_wire_words(doc, l.new)
             ),
             (Some(l), false) => match first {
-                Some(t) => ecad_electrical::connectors::land_result(doc, t, l).1,
+                Some(t) => ecad_electrical::connectors::land_words(doc, t, l),
                 None => format!("Placed {name}."),
             },
             (None, _) => format!("Placed {name} ({what})."),
         };
-        let mut v = json!({
-            "component": c.hex(),
-            "symbol": starter.key,
-            "tag": tag_text,
-            "position": position,
-            "joined": strip.is_some(),
-            "connection_points": shown.iter().map(|(k, t, _)| json!({"key": k, "label": ecad_electrical::terminal_strips::terminal_blocks::connection_point_name(doc, *t), "connection_point": t.hex()})).collect::<Vec<_>>(),
-            "message": message,
-        });
-        if let Some(l) = &land {
-            v["split"] = json!({"route": l.route.hex(), "new": l.new.hex()});
-        }
-        crate::symbols::draw::finish_place(p, pg, c, strip.is_some(), &proposed, &mut v);
-        Ok(v)
+        let connection_points = shown
+            .iter()
+            .map(|(k, t, _)| ecad_electrical::devices::commands::place::PlacedPoint {
+                key: Some(k.clone()),
+                label: Some(ecad_electrical::terminal_strips::terminal_blocks::connection_point_name(doc, *t)),
+                connection_point: *t,
+            })
+            .collect();
+        let split = land.as_ref().map(|l| ecad_electrical::devices::commands::place::Split { route: l.route, new: l.new });
+        let joined = strip.is_some();
+        let proposed = crate::symbols::draw::finish_place(p, pg, c, joined, &proposed);
+        Ok(ecad_electrical::devices::commands::place::PlacedLevel {
+            device: c,
+            symbol: starter.key.to_string(),
+            tag: tag_text,
+            position,
+            joined,
+            connection_points,
+            split,
+            message,
+            proposed,
+        })
     })?;
-    if let Some(m) = v.get("message").and_then(Value::as_str) {
-        s.echo(m.to_string());
-    }
-    Ok(v)
+    s.echo(placed.message.clone());
+    Ok(placed)
 }
 
 // ---------------------------------------------------------------- Draw Bridge
 
 /// A wire between two terminals; between terminals of one strip it is a bridge.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct BridgeParams {
+pub struct BridgeParams {
     /// The first terminal (a connection point).
-    from: ConnectionPointId,
+    pub from: ConnectionPointId,
     /// The second terminal.
-    to: ConnectionPointId,
+    pub to: ConnectionPointId,
 }
 
-impl Command for BridgeParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let v = on_project(s, |p, pg, page| {
+/// `bridge`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct BridgeReply {
+    /// The wire between the two terminals.
+    pub wire: Option<WireId>,
+    /// The line drawn, when one was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<RouteId>,
+    /// Whether the terminals are of one strip (a bridge, not a plain wire).
+    pub bridge: bool,
+    /// Whether a line was drawn (false: they were already joined).
+    pub changed: bool,
+    /// What to tell the person.
+    pub message: String,
+}
+impl Reply for BridgeReply {}
+
+/// `bridge`: Draw Bridge.
+pub enum DrawBridge {}
+impl Request for DrawBridge {
+    const ID: &'static str = "bridge";
+    type Params = BridgeParams;
+    type Reply = BridgeReply;
+}
+
+impl Command for DrawBridge {
+    fn run(params: BridgeParams, s: &mut Session) -> Result<BridgeReply, CmdError> {
+        let r = in_project(s, |p, pg, page| {
             let style = plain_style(p);
-            match rules::plan_bridge(p.ledger.document(), &mut p.ids, page, style, self.from, self.to)? {
+            match rules::plan_bridge(p.ledger.document(), &mut p.ids, page, style, params.from, params.to)? {
                 Bridge::Already { conductor, same, message } => {
-                    Ok(json!({"conductor": conductor.hex(), "bridge": same, "changed": false, "message": message}))
+                    Ok(BridgeReply { wire: Some(conductor), route: None, bridge: same, changed: false, message })
                 }
                 Bridge::Drawn { ops, label, route, same, message } => {
                     p.apply_edit(pg, "bridge", &label, ops)?;
-                    let conductor = ecad_electrical::wires::routes::wire_between(p.ledger.document(), self.from, self.to);
-                    Ok(json!({"conductor": conductor.map(|c| c.hex()), "route": route.hex(), "bridge": same, "changed": true, "message": message}))
+                    let conductor = ecad_electrical::wires::routes::wire_between(p.ledger.document(), params.from, params.to);
+                    Ok(BridgeReply { wire: conductor, route: Some(route), bridge: same, changed: true, message })
                 }
             }
         })?;
-        if let Some(m) = v.get("message").and_then(Value::as_str) {
-            s.echo(m.to_string());
-        }
-        Ok(v)
+        s.echo(r.message.clone());
+        Ok(r)
     }
 }

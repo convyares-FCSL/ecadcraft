@@ -1,17 +1,18 @@
 //! The rules of the BOM commands: which devices `partline` writes to and
 //! the lines it adds, sets or removes; the item `bomitem` adds, edits or deletes; the article
 //! numbers `article` writes. The part line, item and article rules themselves are [`crate::reports::bom`];
-//! the engine crate's shims commit the ops and answer in JSON.
+//! they are generic commands ([`crate::commands::run::Generic`]), so the engine's runner commits the
+//! ops and answers in JSON.
 
 use std::collections::BTreeMap;
 
 use ecad_model::objects::loose_part::{ItemUnit, LooseDescription, LoosePart, MAX_DESCRIPTION, Qty};
 use ecad_model::{DeviceId, Document, IdAllocator, LocationId, LoosePartId, ObjectRef, Op, TextField};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::{Bounded, OrNull, Said, TextOrNumber, Words, nullable};
+use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
 use crate::locations::designations::{Aspect, Pending};
@@ -49,22 +50,59 @@ pub(crate) struct PartlinePlan {
     pub message: String,
 }
 
-/// The JSON `partline` answers for each device and the lines written (`rows`): with no `message`
-/// nothing changed (`{changed: false, devices}`); else one device's row, or `{devices}` for
-/// several, with `changed` and the message.
-pub(crate) fn partline_json(rows: &[(DeviceId, Vec<u8>)], message: Option<&str>) -> Value {
-    let rows: Vec<Value> = rows.iter().map(|(c, ns)| json!({"component": c.hex(), "lines": ns})).collect();
-    let Some(message) = message else { return json!({"changed": false, "devices": rows}) };
-    let mut v = match rows.as_slice() {
-        [one] => one.clone(),
-        _ => json!({"devices": rows}),
-    };
-    v["changed"] = json!(true);
-    v["message"] = json!(message);
-    v
+/// A device and the part lines a `partline` call wrote on it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct PartlineDevice {
+    /// The device or strip.
+    pub device: DeviceId,
+    /// The lines written (their numbers).
+    pub lines: Vec<u8>,
 }
 
-/// The devices a `partline` call names: `devices` when given, else `component`; each one a
+/// What `partline` answers: one device's row when it changed one, else the devices.
+///
+/// The two shapes keep the keys agents have always read, so they are told apart by `device`, not by a
+/// tag: untagged, and `One` is tried first.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum PartlineReply {
+    /// One device changed.
+    One {
+        /// The device or strip.
+        device: DeviceId,
+        /// The lines written.
+        lines: Vec<u8>,
+        /// Always true.
+        changed: bool,
+        /// What was done, in words.
+        message: String,
+    },
+    /// Several devices changed, or nothing did.
+    Several {
+        /// Each device and its lines.
+        devices: Vec<PartlineDevice>,
+        /// Whether anything changed.
+        changed: bool,
+        /// What was done, in words (absent when nothing changed).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+    },
+}
+
+impl Reply for PartlineReply {}
+
+/// What `partline` answers for each device and the lines written (`rows`): with no `message` nothing
+/// changed; else one device's row, or the devices for several, with the message.
+pub(crate) fn partline_reply(rows: &[(DeviceId, Vec<u8>)], message: Option<&str>) -> PartlineReply {
+    let devices: Vec<PartlineDevice> = rows.iter().map(|(c, ns)| PartlineDevice { device: *c, lines: ns.clone() }).collect();
+    match (message, devices.as_slice()) {
+        (None, _) => PartlineReply::Several { devices, changed: false, message: None },
+        (Some(m), [one]) => PartlineReply::One { device: one.device, lines: one.lines.clone(), changed: true, message: m.to_string() },
+        (Some(m), _) => PartlineReply::Several { devices, changed: true, message: Some(m.to_string()) },
+    }
+}
+
+/// The devices a `partline` call names: `devices` when given, else `device`; each one a
 /// device or strip.
 ///
 /// # Errors
@@ -73,7 +111,7 @@ pub(crate) fn partline_targets(doc: &Document, component: Option<DeviceId>, devi
     let cs = match (devices, component) {
         (Some(cs), _) => cs,
         (None, Some(c)) => vec![c],
-        (None, None) => return Err(CmdError::input("`component` or `devices` (hex id) is required")),
+        (None, None) => return Err(CmdError::input("`device` or `devices` (hex id) is required")),
     };
     if cs.is_empty() {
         return Err(CmdError::input("`devices` is empty"));
@@ -89,7 +127,7 @@ pub(crate) fn partline_targets(doc: &Document, component: Option<DeviceId>, devi
     Ok(cs)
 }
 
-/// `partline {component | components, add | line + set | line + remove}`: the ops on every
+/// `partline {device | devices, add | line + set | line + remove}`: the ops on every
 /// device named, in one transaction.
 ///
 /// # Errors
@@ -422,47 +460,47 @@ fn given<K>(fields: impl IntoIterator<Item = (K, FieldValue)>) -> Vec<(K, Option
 }
 
 /// An answer echoing its `message`.
-fn echoed(out: Outcome) -> Outcome {
+fn echoed<R: 'static>(out: Outcome<R>) -> Outcome<R> {
     out.echo_message()
 }
 
 /// The fields of one part line (null clears a field).
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct LineParams {
+pub struct LineParams {
     /// The part number.
-    #[serde(default, deserialize_with = "nullable")]
-    part_number: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub part_number: FieldValue,
     /// The maker.
-    #[serde(default, deserialize_with = "nullable")]
-    maker: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub maker: FieldValue,
     /// What the part is.
-    #[serde(default, deserialize_with = "nullable")]
-    description: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub description: FieldValue,
     /// The article number.
-    #[serde(default, deserialize_with = "nullable")]
-    article_number: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub article_number: FieldValue,
     /// How many (pieces, or metres with unit m).
-    #[serde(default, deserialize_with = "nullable")]
-    qty: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub qty: FieldValue,
     /// Pieces or metres.
-    #[serde(default, deserialize_with = "nullable")]
-    unit: UnitValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub unit: UnitValue,
     /// With `set` only: the kit the line belongs to (an add names it with the call's `kit`).
-    #[serde(default, deserialize_with = "nullable")]
-    kit: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub kit: FieldValue,
     /// The sub-items the line is for ("1,2,4").
-    #[serde(default, deserialize_with = "nullable")]
-    r#for: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub r#for: FieldValue,
     /// On a connector: the half the line belongs to (s or p).
-    #[serde(default, deserialize_with = "nullable")]
-    half: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub half: FieldValue,
 }
 
 /// Several lines to add, or one. (A list is tried first: a struct also reads from a list.)
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
-pub(crate) enum AddParam {
+pub enum AddParam {
     /// Several lines (at most 20).
     Many(Vec<LineParams>),
     /// One line.
@@ -471,109 +509,109 @@ pub(crate) enum AddParam {
 
 /// Adds part lines to each device (`{component | devices, add, kit?}`, at most 20 lines), sets a line's fields
 /// (`{component, line, set}`), or removes a line (`{component, line, remove: true}`). One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PartlineParams {
     /// The device or strip.
-    #[serde(default)]
-    component: Option<DeviceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceId>,
     /// Several devices or strips.
-    #[serde(default)]
-    devices: Option<Bounded<DeviceId, 0, MAX_COMPONENTS>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devices: Option<Bounded<DeviceId, 0, MAX_COMPONENTS>>,
     /// The line to add, or a list of lines (at most 20).
-    #[serde(default)]
-    add: Option<AddParam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub add: Option<AddParam>,
     /// With `add`: the kit the lines belong to.
-    #[serde(default)]
-    kit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kit: Option<String>,
     /// With `set` or `remove`: the line's number (1 to 99).
-    #[serde(default)]
-    line: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u64>,
     /// The line's fields to set (null clears a field).
-    #[serde(default)]
-    set: Option<LineParams>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<LineParams>,
     /// True removes the line.
-    #[serde(default)]
-    remove: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove: Option<bool>,
 }
 
 /// The fields of an item (null clears a field).
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct ItemParams {
+pub struct ItemParams {
     /// What the item is.
-    #[serde(default, deserialize_with = "nullable")]
-    description: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub description: FieldValue,
     /// Pieces or metres.
-    #[serde(default, deserialize_with = "nullable")]
-    unit: UnitValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub unit: UnitValue,
     /// How many (pieces, or metres with unit m).
-    #[serde(default, deserialize_with = "nullable")]
-    qty: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub qty: FieldValue,
     /// Where it goes: a location code such as +CP1.
-    #[serde(default, deserialize_with = "nullable")]
-    location: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub location: FieldValue,
     /// The part number.
-    #[serde(default, deserialize_with = "nullable")]
-    part_number: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub part_number: FieldValue,
     /// The maker.
-    #[serde(default, deserialize_with = "nullable")]
-    maker: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub maker: FieldValue,
     /// The article number.
-    #[serde(default, deserialize_with = "nullable")]
-    article_number: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub article_number: FieldValue,
 }
 
 /// Adds a loose bill-of-materials item (`{description, qty?, unit?, location?, part_number?, maker?,
 /// article_number?}`), edits one (`{item, set}`), or deletes one (`{item, delete: true}`). One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct BomitemParams {
     /// The item (a loose part's id) to edit or delete.
-    #[serde(default)]
-    item: Option<LoosePartId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<LoosePartId>,
     /// With `item`: the fields to set (null clears a field).
-    #[serde(default)]
-    set: Option<ItemParams>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<ItemParams>,
     /// With `item`: true deletes it.
-    #[serde(default)]
-    delete: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delete: Option<bool>,
     /// A new item: what it is.
-    #[serde(default, deserialize_with = "nullable")]
-    description: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub description: FieldValue,
     /// A new item: pieces or metres.
-    #[serde(default, deserialize_with = "nullable")]
-    unit: UnitValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub unit: UnitValue,
     /// A new item: how many (pieces, or metres with unit m).
-    #[serde(default, deserialize_with = "nullable")]
-    qty: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub qty: FieldValue,
     /// A new item: where it goes, a location code such as +CP1.
-    #[serde(default, deserialize_with = "nullable")]
-    location: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub location: FieldValue,
     /// A new item: the part number.
-    #[serde(default, deserialize_with = "nullable")]
-    part_number: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub part_number: FieldValue,
     /// A new item: the maker.
-    #[serde(default, deserialize_with = "nullable")]
-    maker: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub maker: FieldValue,
     /// A new item: the article number.
-    #[serde(default, deserialize_with = "nullable")]
-    article_number: FieldValue,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub article_number: FieldValue,
 }
 
 /// Sets the article number on every part with this part number. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ArticleParams {
     /// The part number.
-    part_number: String,
+    pub part_number: String,
     /// Only parts of this maker.
-    #[serde(default)]
-    maker: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maker: Option<String>,
     /// The article number, or null to clear it.
     #[serde(deserialize_with = "nullable")]
     #[schemars(required, with = "OrNull<TextOrNumber>")]
-    article_number: FieldValue,
+    pub article_number: FieldValue,
 }
 
 impl LineParams {
@@ -608,80 +646,128 @@ impl ItemParams {
     }
 }
 
-impl Generic for PartlineParams {
+/// `partline`: a device's part lines.
+pub enum Partline {}
+impl Request for Partline {
     const ID: &'static str = "partline";
+    type Params = PartlineParams;
+    type Reply = PartlineReply;
+}
+
+impl Generic for Partline {
     const TITLE: &'static str = "Part Line";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let change = match self.add {
+    fn run(p: PartlineParams, cx: &mut Cx<'_>) -> Result<Outcome<PartlineReply>, CmdError> {
+        let change = match p.add {
             Some(add) => {
                 let lines = match add {
                     AddParam::One(l) => vec![l.fields()],
                     AddParam::Many(ls) => ls.into_iter().map(LineParams::fields).collect(),
                 };
-                PartlineChange::Add { lines, kit: self.kit }
+                PartlineChange::Add { lines, kit: p.kit }
             }
-            None => PartlineChange::Edit { line: self.line, remove: self.remove == Some(true), set: self.set.map(LineParams::fields) },
+            None => PartlineChange::Edit { line: p.line, remove: p.remove == Some(true), set: p.set.map(LineParams::fields) },
         };
         let doc = cx.doc;
-        let cs = partline_targets(doc, self.component, self.devices.map(|c| c.0))?;
+        let cs = partline_targets(doc, p.device, p.devices.map(|c| c.0))?;
         let plan = plan_partline(doc, &cs, change)?;
         if plan.ops.is_empty() {
-            return Ok(echoed(Outcome::answer(partline_json(&plan.rows, None))));
+            return Ok(echoed(Outcome::answer(partline_reply(&plan.rows, None))));
         }
-        let answer = partline_json(&plan.rows, Some(&plan.message));
+        let answer = partline_reply(&plan.rows, Some(&plan.message));
         Ok(echoed(Outcome::edit(plan.label, plan.ops, answer)))
     }
 }
 
-impl Generic for BomitemParams {
+/// What `bomitem` answers: the item, whether it changed, and what was done.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct BomitemReply {
+    /// Whether anything changed.
+    pub changed: bool,
+    /// The item.
+    pub item: LoosePartId,
+    /// What was done, in words (absent when nothing changed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+impl Reply for BomitemReply {}
+
+/// `bomitem`: a loose bill-of-materials item.
+pub enum Bomitem {}
+impl Request for Bomitem {
     const ID: &'static str = "bomitem";
+    type Params = BomitemParams;
+    type Reply = BomitemReply;
+}
+
+impl Generic for Bomitem {
     const TITLE: &'static str = "BOM Item";
 
-    fn check(&self, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+    fn check(p: &BomitemParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
         // An add takes item fields only.
-        match self.item {
+        match p.item {
             Some(_) => Ok(()),
-            None => match [("delete", self.delete.is_some()), ("set", self.set.is_some())].into_iter().find(|k| k.1) {
+            None => match [("delete", p.delete.is_some()), ("set", p.set.is_some())].into_iter().find(|k| k.1) {
                 Some(k) => Err(not_an_item_field(k.0)),
                 None => Ok(()),
             },
         }
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        self.check(cx.registry)?;
-        let change = match self.item {
-            Some(item) => ItemChange::Edit { item, delete: self.delete == Some(true), set: self.set.map(ItemParams::fields) },
+    fn run(p: BomitemParams, cx: &mut Cx<'_>) -> Result<Outcome<BomitemReply>, CmdError> {
+        Self::check(&p, cx.registry)?;
+        let change = match p.item {
+            Some(item) => ItemChange::Edit { item, delete: p.delete == Some(true), set: p.set.map(ItemParams::fields) },
             None => {
                 let fields = ItemParams {
-                    description: self.description,
-                    unit: self.unit,
-                    qty: self.qty,
-                    location: self.location,
-                    part_number: self.part_number,
-                    maker: self.maker,
-                    article_number: self.article_number,
+                    description: p.description,
+                    unit: p.unit,
+                    qty: p.qty,
+                    location: p.location,
+                    part_number: p.part_number,
+                    maker: p.maker,
+                    article_number: p.article_number,
                 };
                 ItemChange::Add(fields.fields())
             }
         };
         let plan = plan_bomitem(cx.doc, cx.ids, change)?;
-        let item = plan.item.hex();
-        let Some(message) = plan.message else { return Ok(Outcome::answer(json!({"changed": false, "item": item}))) };
-        Ok(echoed(Outcome::edit(plan.label, plan.ops, json!({"changed": true, "item": item, "message": message}))))
+        let item = plan.item;
+        let Some(message) = plan.message else { return Ok(Outcome::answer(BomitemReply { changed: false, item, message: None })) };
+        Ok(echoed(Outcome::edit(plan.label, plan.ops, BomitemReply { changed: true, item, message: Some(message) })))
     }
 }
 
-impl Generic for ArticleParams {
+/// What `article` answers: how many parts it set, and what was done.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct ArticleReply {
+    /// Whether anything changed.
+    pub changed: bool,
+    /// How many parts have this part number.
+    pub parts: usize,
+    /// What was done, in words.
+    pub message: String,
+}
+
+impl Reply for ArticleReply {}
+
+/// `article`: the article number of every part with one part number.
+pub enum Article {}
+impl Request for Article {
     const ID: &'static str = "article";
+    type Params = ArticleParams;
+    type Reply = ArticleReply;
+}
+
+impl Generic for Article {
     const TITLE: &'static str = "Article Number";
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let value = self.article_number.flatten().map(|t| t.text());
-        let plan = plan_article(cx.doc, &self.part_number, self.maker.as_deref(), value.as_deref())?;
+    fn run(p: ArticleParams, cx: &mut Cx<'_>) -> Result<Outcome<ArticleReply>, CmdError> {
+        let value = p.article_number.flatten().map(|t| t.text());
+        let plan = plan_article(cx.doc, &p.part_number, p.maker.as_deref(), value.as_deref())?;
         let changed = !plan.ops.is_empty();
-        let answer = json!({"changed": changed, "parts": plan.parts, "message": plan.message});
+        let answer = ArticleReply { changed, parts: plan.parts, message: plan.message };
         Ok(echoed(Outcome::edit_if_any("Set article number", plan.ops, answer)))
     }
 }

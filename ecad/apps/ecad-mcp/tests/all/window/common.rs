@@ -34,7 +34,7 @@ impl egui_kittest::TestRenderer for Collect {
 
 /// Where a harness's app keeps remembered cable views.
 pub(crate) enum Views {
-    /// Leave the app's own setting (the tests isolate it from the developer's folder anyway).
+    /// Leave the app's own setting (tests install no host, so it has no settings folder).
     Untouched,
     /// Remember nothing.
     Nothing,
@@ -62,8 +62,8 @@ impl Opts {
         self
     }
 
-    /// CADCraft's Tool Sets, layout tabs and command line sit behind the shell's developer switch
-    /// (brief 038); on by default.
+    /// CADCraft's Tool Sets, layout tabs and command line sit behind the shell's developer switch;
+    /// on by default.
     pub(crate) fn chrome(mut self, on: bool) -> Self {
         self.chrome = on;
         self
@@ -101,7 +101,6 @@ impl Opts {
 /// A kittest harness around an app, run for five frames.
 pub(crate) fn harness(opts: Opts) -> Harness<'static, App> {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = match opts.app {
         Some(t) => t,
         None => {
@@ -175,9 +174,9 @@ pub(crate) fn click(h: &mut Harness<'static, App>, at: Pos2) {
     h.run_steps(2);
 }
 
-/// Connection points at `at` on the active page (design 072: a wire runs between two connection
-/// points): one drawn device holding one point per place, committed straight to the ledger.
-/// Returns the points, in the order given.
+/// Connection points at `at` on the active page (a wire runs between two connection points): one
+/// drawn device holding one point per place, committed straight to the ledger. Returns the points,
+/// in the order given.
 pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::ConnectionPointId> {
     use ecad_model::{Author, ConnectionPoint, ConnectionPointId, Device, DeviceId, Form, Op, Pt, Representation, RepresentationId, Subject};
     let p = t.project().unwrap().clone();
@@ -193,7 +192,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
                 id: t,
                 connection_point: ConnectionPoint {
                     owner: device.into(),
-                    label: Some((i + 1).to_string()),
+                    label: Some((i + 1).to_string().parse().unwrap()),
                     key: None,
                     accepts: Default::default(),
                     protective_earth: false,
@@ -221,7 +220,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
 }
 
 /// `wire` through `points` (JSON form), first putting a connection point at each end that has
-/// none (design 072: a line with a free end carries no wire). The command's JSON result.
+/// none (a line with a free end carries no wire). The command's JSON result.
 pub(crate) fn wire_pp(t: &mut App, points: &[(f64, f64)]) -> serde_json::Value {
     let p = t.project().unwrap().clone();
     let shown: Vec<ecad_model::Pt> = p
@@ -246,9 +245,9 @@ pub(crate) fn wire_pp(t: &mut App, points: &[(f64, f64)]) -> serde_json::Value {
 
 /// A reference end of `cable` on `page` at `at` (its Point and its `reference` representation,
 /// styled like the cable's first reference), applied to the project as one edit: the end a cable
-/// gains when it is continued on another page. Until lane F step F4 no command draws a cable on
-/// two pages (`cablecontinue` needs wires leaving the page through the reference), so tests about
-/// what two ends say of each other (texts, previews, page panels) pair them so.
+/// gains when it is continued on another page. Tests about what two ends say of each other (texts,
+/// previews, page panels) pair them so, without drawing the wires leaving the page through the
+/// reference that `cablecontinue` needs.
 pub(crate) fn reference_end(t: &mut App, cable: ecad_model::CableId, page: ecad_model::PageId, at: (f64, f64)) {
     use ecad_model::{Form, Item, ItemId, ItemKind, Op, Primitive, Pt, Representation, RepresentationId, Subject};
     let p = t.project().unwrap().clone();

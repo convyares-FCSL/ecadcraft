@@ -119,7 +119,7 @@ fn a_device_row_selects_all_its_symbols_on_the_page() {
     assert_eq!(head(&mut h), before, "a selection change records nothing");
 }
 
-/// Criterion 3: a refused tag edit shows its reason under the cell; the value stays.
+/// A refused tag edit shows its reason under the cell; the value stays.
 #[test]
 fn devices_table_shows_a_refusal_under_the_cell() {
     let deltas: Deltas = std::sync::Arc::default();
@@ -139,7 +139,7 @@ fn devices_table_shows_a_refusal_under_the_cell() {
     take(&h, &deltas, "039-devices-refusal.png");
 }
 
-/// Criterion 3: the Checks table shows the Checks tab's rows, in its order.
+/// The Checks table shows the Checks tab's rows, in its order.
 #[test]
 fn checks_table_shows_the_checks_rows() {
     let deltas: Deltas = std::sync::Arc::default();
@@ -164,7 +164,7 @@ fn checks_table_shows_the_checks_rows() {
     take(&h, &deltas, "039-checks.png");
 }
 
-/// Criterion 5: Reports ▸ Terminals shows the strip's plan rows; only 036's editable fields are
+/// Reports ▸ Terminals shows the strip's plan rows; only the editable fields (position, label, rating) are
 /// inputs; inside columns right-aligned, outside left-aligned; a label edit is one `terminalblocklabel`
 /// transaction, and patches only that strip's rows.
 #[test]
@@ -174,7 +174,7 @@ fn terminal_blocks_table_edits_a_label_in_one_transaction() {
     h.state_mut().cad.session.viewport_px = (1280.0, 800.0);
     ok(&mut h, r#"place {"symbol":"coil","at":[100,220]}"#);
     ok(&mut h, r#"place {"symbol":"coil","at":[150,220]}"#);
-    // The far ends land on connection points: each line carries a wire (design 072).
+    // The far ends land on connection points: each line carries a wire.
     crate::common::points_at(h.state_mut(), &[(100.0, 65.0), (150.0, 65.0)]);
     ok(&mut h, r#"wire {"points":[[100,210],[100,65]]}"#);
     ok(&mut h, r#"wire {"points":[[150,210],[150,65]]}"#);

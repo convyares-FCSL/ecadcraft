@@ -71,7 +71,7 @@ fn a_record_is_filed_only_under_its_own_catalogue() {
     assert_eq!(r.body.wire().and_then(|w| w.insulation), Some(Insulation::Pvc));
 }
 
-/// Text styles (design 072 §8): typed font, cap height, weight and colour; a value in any other
+/// Text styles: typed font, cap height, weight and colour; a value in any other
 /// form does not read.
 #[test]
 fn a_text_style_reads_its_typed_fields_only() {
@@ -95,7 +95,7 @@ fn a_text_style_reads_its_typed_fields_only() {
     assert_eq!(StyleColour::parse("blu").map(|c| c.to_string()).as_deref(), Some("BU"));
 }
 
-/// Location styles (design 072 §8): typed line, colours and label style; strict read.
+/// Location styles: typed line, colours and label style; strict read.
 #[test]
 fn a_location_style_reads_its_typed_fields_only() {
     use ecad_model::objects::styles::LocationStyle;
@@ -118,7 +118,7 @@ fn a_location_style_reads_its_typed_fields_only() {
     }
 }
 
-/// Rating tables (design 072 §8): the source is one line, the rows validated text; strict read.
+/// Rating tables: the source is one line, the rows validated text; strict read.
 #[test]
 fn a_rating_table_reads_its_typed_fields_only() {
     use ecad_model::naming::text::{LongText, Text};
@@ -133,7 +133,7 @@ fn a_rating_table_reads_its_typed_fields_only() {
     }
 }
 
-/// Page types (design 072 §8): typed sheet, frame, title block, switches and holds; strict read.
+/// Page types: typed sheet, frame, title block, switches and holds; strict read.
 #[test]
 fn a_page_type_reads_its_typed_fields_only() {
     use ecad_model::objects::styles::PageType;
@@ -156,7 +156,7 @@ fn a_page_type_reads_its_typed_fields_only() {
     }
 }
 
-/// Frame styles (design 072 §8): typed weights, colour, switches, sheet, margins, block and title
+/// Frame styles: typed weights, colour, switches, sheet, margins, block and title
 /// block; strict read.
 #[test]
 fn a_frame_style_reads_its_typed_fields_only() {
@@ -186,7 +186,7 @@ fn a_frame_style_reads_its_typed_fields_only() {
     }
 }
 
-/// Cable types (design 072 §8, F37): typed size, rating, core colours or scheme, part, offer,
+/// Cable types: typed size, rating, core colours or scheme, part, offer,
 /// shield, gland and diameter; strict read.
 #[test]
 fn a_cable_type_reads_its_typed_fields_only() {

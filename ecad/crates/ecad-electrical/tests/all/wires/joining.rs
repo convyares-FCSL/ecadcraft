@@ -7,10 +7,13 @@ use ecad_model::{Color, Document, End, IdAllocator, Item, ItemKind, Layer, Layer
 fn page_doc() -> (Document, PageId, Style) {
     let mut doc = Document::default();
     let (page, layer) = (PageId::from(1u128), LayerId::from(2u128));
-    for op in [Op::AddLayer { id: layer, layer: Layer { name: "0".into() } }, Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 }] {
+    for op in [
+        Op::AddLayer { id: layer, layer: Layer { name: "0".parse().unwrap() } },
+        Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 },
+    ] {
         op.apply(&mut doc).expect("setup");
     }
-    (doc, page, Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 })
+    (doc, page, Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 })
 }
 
 fn draw(doc: &mut Document, ids: &mut IdAllocator, page: PageId, style: &Style, pts: &[(f64, f64)]) -> WirePlan {

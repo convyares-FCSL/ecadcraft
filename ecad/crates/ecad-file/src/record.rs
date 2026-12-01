@@ -22,8 +22,14 @@ use crate::records;
 /// - 1: the first format.
 /// - 2: typed revisions, point names.
 /// - 3: a strip level's own label is the property `block_label.<p>.<n>` (was `term_label.`).
-/// - 4: device data (D4): a potential's supply, a motor's rated voltage and the new rating fields.
-pub const SCHEMA_VERSION: u64 = 4;
+/// - 4: device data: a potential's supply, a motor's rated voltage and the new rating fields.
+/// - 5: a version row has no `tag_rule`: a snapshot's `model:meta` tag marks are always counted as this build
+///   counts them. Free text is bounded and strict: a folder, layer, linetype or definition name, a
+///   connection point's label, a potential's name and a transaction's label are trimmed, non-empty
+///   and within their length, with no hidden character; a potential's `prefix` and the
+///   `unclassified_prefix` are left out when empty, and `label_rule` is `net` or `each`.
+///   `tag_prefixes` are `{library, definition, prefix}` rows: a symbol by identity, never by word.
+pub const SCHEMA_VERSION: u64 = 5;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;
@@ -51,7 +57,7 @@ struct TxRaw {
     kind: records::TxKind,
     author: records::Author,
     time_ms: Option<u64>,
-    label: String,
+    label: m::TxLabel,
     prev: String,
     ops: Vec<Value>,
 }

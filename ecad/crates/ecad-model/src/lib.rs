@@ -13,7 +13,10 @@
 //! - [`geometry`]: points, units, colours and connection point names.
 //! - [`look`]: the kinds of text and the [`look::Look`] trait the rules ask how a text or a frame looks through.
 //! - [`merge`]: the three-way merge of two branches' states.
-//! - [`error`]: the crate's error type.
+//! - [`registry`]: the defaults registry's mechanism (entries, levels, resolution, the built-in data sets) and the
+//!   style catalogues' fields and hooks.
+//! - [`palette`]: the canvas palette: sheet colours, markers, wire colours and dashes, line weights, the sheet font.
+//! - `error`: the crate's error type ([`ModelError`], [`ParseError`]).
 //!
 //! This crate contains **no** drawing engine, UI, file encoding or I/O, and depends on no CADCraft crate, so an
 //! upstream CADCraft change cannot alter the document, its history or replay.
@@ -35,16 +38,19 @@ pub use crate::connectivity::{Connectivity, NetData, NetKey, Node};
 pub use crate::document::book::PageNo;
 pub use crate::document::doc::Properties;
 pub use crate::document::doc::cable::{Cable, Core, CoreLabel, CorePosition, MAX_CORE_LABEL, Purpose};
-pub use crate::document::doc::definition::{Definition, Join, NotASlotText, SlotText, SymbolDefault, SymbolDefaultError, SymbolDefaults, TextSlot};
-pub use crate::document::doc::device::{Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device};
+pub use crate::document::doc::definition::{
+    Definition, DefinitionName, Join, MAX_DEFINITION_NAME, NotASlotText, SlotText, SymbolDefault, SymbolDefaultError, SymbolDefaults, TextSlot,
+};
+pub use crate::document::doc::device::{Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel};
 pub use crate::document::doc::document::{Document, DocumentParts};
 pub use crate::document::doc::drawing::{
-    Color, Folder, Form, Item, ItemKind, Layer, Page, Primitive, Representation, Style, Subject, SymbolInstance, TextHAlign, TextVAlign,
+    Color, Folder, FolderName, Form, Item, ItemKind, Layer, LayerName, LinetypeName, MAX_FOLDER_NAME, MAX_LAYER_NAME, Page, Primitive,
+    Representation, Style, Subject, SymbolInstance, TextHAlign, TextVAlign,
 };
 pub use crate::document::doc::settings::{ContactMirror, ContentHash, LengthUnit, Origin, ProjectSettings, ReferenceStyle};
 pub use crate::document::invariant::Touched;
 pub use crate::document::ledger::Ledger;
-pub use crate::document::ledger::types::{Author, Base, BranchPoint, Check, History, StepPoint, Transaction, TxKind};
+pub use crate::document::ledger::types::{Author, Base, BranchPoint, Check, History, MAX_TX_LABEL, StepPoint, Transaction, TxKind, TxLabel};
 pub use crate::document::op::{ObjectRef, Op};
 pub use crate::document::page::{GenKind, PageKind, PageTitle};
 pub use crate::document::project::{
@@ -67,7 +73,3 @@ pub use crate::objects::route::{Route, RouteEnd};
 pub use crate::objects::styles::{Standard, StandardHeader, StyleCatalogue, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
 pub use crate::objects::user::{DeviceLink, LinkKind, UserFieldDef, UserFieldKind, UserValue};
 pub use crate::objects::wire::{End, Wire};
-
-/// Version of the op and document schema. Independent of the product version:
-/// it changes only when the meaning or shape of recorded ops changes.
-pub const SCHEMA_VERSION: u32 = 1;

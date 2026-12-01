@@ -14,7 +14,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use crate::canvas::mouse_acceptance::{Collect, Deltas};
+use crate::canvas::mouse::{Collect, Deltas};
 use crate::pages::project_panel::{doc, head, new_app, ok, take};
 
 type H = Harness<'static, App>;
@@ -33,8 +33,8 @@ fn harness(deltas: Deltas) -> H {
     h
 }
 
-/// Fixture P56 (design 056 §13), as `ecad-engine`'s lane test builds it. The first rack brings
-/// the `plcrack` page into the book (tester F1), so the fixture adds none of its own.
+/// Fixture P56, as `ecad-engine`'s PLC signal tests build it. The first rack brings the `plcrack` page into the
+/// book, so the fixture adds none of its own.
 fn p56(h: &mut H) {
     ok(h, r#"place {"symbol":"plccpu","at":[30,250]}"#);
     for (i, key) in ["plcdi", "plcdq", "plcai", "plcao", "plcrtd"].iter().enumerate() {
@@ -63,16 +63,16 @@ fn p56(h: &mut H) {
         ok(h, &format!(r#"plcchannel {{"card":"-A03","channel":{ch},"tag":"{tag}","text":"{text}"}}"#));
     }
     let (a02, a03) = (tagged(h, "-A02").hex(), tagged(h, "-A03").hex());
-    ok(h, &format!(r#"setprop {{"component":"{a03}","key":"description","value":"Outputs, pumps and valves"}}"#));
-    ok(h, &format!(r#"setprop {{"component":"{a03}","key":"plc.signal","value":"relay"}}"#));
-    ok(h, &format!(r#"setprop {{"component":"{a02}","key":"plc.signal","value":"dc24v"}}"#));
-    // Board 2.03's card: its main part and a front connector; the control function from the page
+    ok(h, &format!(r#"setprop {{"device":"{a03}","key":"description","value":"Outputs, pumps and valves"}}"#));
+    ok(h, &format!(r#"setprop {{"device":"{a03}","key":"plc.signal","value":"relay"}}"#));
+    ok(h, &format!(r#"setprop {{"device":"{a02}","key":"plc.signal","value":"dc24v"}}"#));
+    // A PLC card with its main part and a front connector; the control function from the page
     // and the cabinet from a location box drawn round the rack.
-    ok(h, &format!(r#"setprop {{"component":"{a03}","key":"maker","value":"Generic"}}"#));
-    ok(h, &format!(r#"setprop {{"component":"{a03}","key":"part_number","value":"DQ16-R-2A"}}"#));
-    ok(h, &format!(r#"partline {{"component":"{a03}","add":{{"description":"Front connector","part_number":"FC-20-S","maker":"Generic"}}}}"#));
+    ok(h, &format!(r#"setprop {{"device":"{a03}","key":"maker","value":"Generic"}}"#));
+    ok(h, &format!(r#"setprop {{"device":"{a03}","key":"part_number","value":"DQ16-R-2A"}}"#));
+    ok(h, &format!(r#"partline {{"device":"{a03}","add":{{"description":"Front connector","part_number":"FC-20-S","maker":"Generic"}}}}"#));
     ok(h, r#"pageprops {"function":"=CTRL"}"#);
-    ok(h, &format!(r#"setfunction {{"component":"{a03}","value":"=CTRL"}}"#));
+    ok(h, &format!(r#"setfunction {{"device":"{a03}","value":"=CTRL"}}"#));
     ok(h, r#"locationbox {"location":"+CAB1","corners":[[10,200],[300,320]]}"#);
 }
 
@@ -103,7 +103,7 @@ fn import(h: &mut H) {
 }
 
 #[test]
-fn a_b_g_project_plc_is_the_signal_list_of_board_2_03() {
+fn project_plc_shows_the_rack_the_card_and_its_signal_list() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     p56(&mut h);
@@ -160,7 +160,7 @@ fn head_of(h: &mut H) -> u64 {
 }
 
 #[test]
-fn f_import_an_io_list_from_the_path_row_is_one_transaction_and_refusals_stay_in_the_row() {
+fn importing_an_io_list_from_the_path_row_is_one_transaction_and_refusals_stay_in_the_row() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());
     p56(&mut h);
@@ -180,7 +180,7 @@ fn f_import_an_io_list_from_the_path_row_is_one_transaction_and_refusals_stay_in
     let err = view(&h).path_row.as_ref().and_then(|r| r.error.clone());
     assert_eq!(err.as_deref(), Some(ecad_electrical::plc::tagtable::UNKNOWN));
     assert_eq!(head_of(&mut h), before);
-    // The path row, filled in (a screenshot for the owner), then the import: one transaction, and
+    // The path row, filled in (a screenshot), then the import: one transaction, and
     // the row closes.
     act(&mut h, ListAction::ImportTags);
     h.state_mut().dialogs.reports.as_mut().unwrap().io.path_row.as_mut().unwrap().path = r"C:\Projects\Pump station\P56-tags.csv".into();
@@ -219,7 +219,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     for label in ["tag", "description", "rack", "slot", "function", "location", "start", "rule", "maker", "part_number"] {
         assert!(h.query_by_label(&format!("ecad.plc.card.editor.{label}")).is_some(), "{label}");
     }
-    // Board 2.03's Parts: the main part (what the card is, maker and part number, `main part`),
+    // The card's Parts: the main part (what the card is, maker and part number, `main part`),
     // then the front connector, each with its quantity; Function and Location with their source.
     let info = ecad_app::plc::card_editor::info(h.state_mut(), 2).unwrap();
     let rows: Vec<_> = info.parts.iter().map(|r| (r.description.clone().unwrap_or_default(), r.qty.clone(), r.note.clone())).collect();
@@ -243,11 +243,11 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     let d = doc(&mut h);
     assert_eq!(d.devices()[&a03].get("part_number"), Some("DQ16-R-2B"));
     let ecad_model::DeviceType::PlcModule(m) = &d.devices()[&a03].device_type else { panic!("a module") };
-    assert_eq!(m.slot, Some(7), "design 072 §3: the slot is the module's field");
+    assert_eq!(m.slot, Some(7), "the slot is the module's field");
     // An accessory (the front connector) as a part line.
     ok(
         &mut h,
-        &format!("partline {}", json!({"component": a03.hex(), "add": {"description": "Front connector, 20-pin, screw", "part_number": "FC-20-S"}})),
+        &format!("partline {}", json!({"device": a03.hex(), "add": {"description": "Front connector, 20-pin, screw", "part_number": "FC-20-S"}})),
     );
     let parts = ecad_electrical::reports::bom::part_set(&doc(&mut h), a03);
     assert_eq!(parts.len(), 3, "the main part and the two accessories: {parts:?}");
@@ -286,7 +286,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
 }
 
 #[test]
-fn i_export_tags_writes_the_rack_and_changes_nothing() {
+fn export_tags_writes_the_rack_and_changes_nothing() {
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
     p56(&mut h);
@@ -312,7 +312,7 @@ fn i_export_tags_writes_the_rack_and_changes_nothing() {
 }
 
 #[test]
-fn m_the_rack_sheet_prints_the_new_tile_lines() {
+fn the_rack_sheet_prints_the_new_tile_lines() {
     let Some(_) = crate::pages::project_panel::shots() else { return };
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas.clone());

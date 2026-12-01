@@ -2,15 +2,21 @@
 //! and its update map, releasing the pending revision in order (with a failure injected at each
 //! step), writing an issued revision's folder again, the existing-folder choices, and Reopen
 //! Revision showing the revision it opens. Driven through the commands' JSON forms.
-
-use std::path::{Path, PathBuf};
-
-use ecad_electrical::checks::Kind;
-use ecad_engine::releases::release::{self, Step};
-use ecad_model::{CableId, Op, PageId};
-use serde_json::{Value, json};
+//!
+//! Release: the release sequence with real
+//! (not injected) failures, the Finalise numbering choice when the release then stops, `release.json`
+//! hashes checked by an independent SHA-256 (the OS tool), `checks.csv` against `prerelease`,
+//! the recorded folder through undo, redo, save and reopen, the existing-folder choices repeated, and Windows
+//! paths (spaces, long paths, characters a file name cannot hold). A probe that found a bug is
 
 use crate::common::{H, id};
+use cadcraft_engine::Session;
+use ecad_electrical::checks::Kind;
+use ecad_engine::releases::release::{self, Step};
+use ecad_engine::{Persistence, ProjectHandle};
+use ecad_model::{CableId, Op, PageId};
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
 
 /// A fresh, empty folder for one test.
 fn tmp(name: &str) -> PathBuf {
@@ -27,7 +33,7 @@ struct F {
     dir: PathBuf,
 }
 
-/// The fixture of design 027 §14: drawing number `D-1001`, three loose wires and cable `C1` with
+/// The fixture: drawing number `D-1001`, three loose wires and cable `C1` with
 /// one reference end on Supply (an orphan until continued), an issued Rev A, a pending Rev B
 /// (`Terminals added`, drawn `CVA`), and a project file in a folder of its own.
 fn fixture(name: &str) -> F {
@@ -36,12 +42,12 @@ fn fixture(name: &str) -> F {
     let supply = h.first_page();
     h.run("renamepage", json!({"page": supply.hex(), "title": "Supply"})).unwrap();
     for y in [0.0, 5.0, 10.0] {
-        // Design 072: a line with a free end carries no wire; the cable's cores sit on the lines.
+        // A line with a free end carries no wire; the cable's cores sit on the lines.
         h.run("wire", json!({"points": [[60.0, y], [120.0, y]]})).unwrap();
     }
     let c1: CableId = id(&h.run("cableslash", json!({"from": [88, -3], "to": [92, 18], "tag": "C1"})).unwrap(), "cable");
-    // Brief 057 (owner rule): the fixture's cores run over loose wires on purpose; ticked Not
-    // used, they are no open-core errors, and the release gate reads only this fixture's own.
+    // The fixture's cores run over loose wires on purpose; ticked Not used, they are no open-core
+    // errors, and the release gate reads only this fixture's own.
     not_used(&mut h, c1, &["1", "2", "3"]);
     h.run("cablereference", json!({"cable": c1.hex(), "at": [120, 5]})).unwrap();
     h.run("projectprops", json!({"title": "Pump panel", "drawing_number": "D-1001"})).unwrap();
@@ -54,7 +60,7 @@ fn fixture(name: &str) -> F {
     F { h, supply, c1, dir }
 }
 
-/// Tick cores `labels` of cable `k` Not used (brief 057).
+/// Tick cores `labels` of cable `k` Not used.
 fn not_used(h: &mut H, k: CableId, labels: &[&str]) {
     for l in labels {
         h.run("setprop", json!({"cable": k.hex(), "key": format!("unused.{l}"), "value": "yes"})).unwrap();
@@ -91,8 +97,8 @@ fn orphans(h: &mut H) -> Vec<String> {
     h.cfg(|p| p.checks().rows().filter(|c| c.kind == Kind::OrphanReference).map(|c| c.which.clone()).collect())
 }
 
-/// §14 A: an orphan reference end is a Checks row of its own, kept from each commit's ops: it
-/// comes with the end, goes when the cable is continued, and comes back on undo.
+/// An orphan reference end is a Checks row of its own, kept from each commit's ops: it comes with
+/// the end, goes when the cable is continued, and comes back on undo.
 #[test]
 fn an_orphan_reference_is_a_check_kept_by_its_update_map() {
     let mut h = H::new(0x0271);
@@ -115,7 +121,7 @@ fn an_orphan_reference_is_a_check_kept_by_its_update_map() {
     assert!(v["checks"][0]["object"]["reference"].is_string(), "{v}");
     // Its other end on another page: the end has a partner. Written as `cablecontinue` writes
     // it (`H::reference_end`): a continuation needs wires leaving the page through the reference,
-    // which form only with lane F step F4.
+    // which this test does not draw.
     let field: ecad_model::PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.reference_end(c1, field, (20.0, 5.0));
     assert!(orphans(&mut h).is_empty());
@@ -129,8 +135,8 @@ fn an_orphan_reference_is_a_check_kept_by_its_update_map() {
     kept_is_built(&mut h);
 }
 
-/// §14 A, §10: `prerelease` groups the check, says what would be written and what `release` would
-/// refuse, and records nothing.
+/// `prerelease` groups the check, says what would be written and what `release` would refuse, and
+/// records nothing.
 #[test]
 fn prerelease_groups_the_check_and_records_nothing() {
     let mut f = fixture("pre");
@@ -159,8 +165,8 @@ fn prerelease_groups_the_check_and_records_nothing() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// §14 D: releasing writes the folder from the state as issued, issues with FP1, saves, and the
-/// manifest's hashes match the files.
+/// Releasing writes the folder from the state as issued, issues with the revision's `released`
+/// folder, saves, and the manifest's hashes match the files.
 #[test]
 fn release_issues_saves_and_writes_a_stamped_folder() {
     let mut f = fixture("go");
@@ -186,7 +192,7 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
         ]
     );
     assert!(!release::partial_of(&out).exists());
-    // The issue transaction carries FP1.
+    // The issue transaction carries the `released` folder.
     let (label, ops) = f.h.p(|p| {
         let t = p.ledger.log().last().unwrap();
         (t.label.clone(), t.ops.clone())
@@ -208,8 +214,7 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     assert_eq!(m["issued"]["point"], head);
     assert_eq!(m["checks"]["accepted_errors"], false);
     assert!(m["written"].as_str().unwrap().ends_with('Z'));
-    // No strips: no terminal plan (brief 028); no PLC cards: no I/O list (brief 045) and no PLC racks
-    // (brief 051).
+    // No strips: no terminal plan; no PLC cards: no I/O list and no PLC racks.
     assert_eq!(m["not_included"].as_array().unwrap().len(), 3, "no strips, no PLC cards");
     for file in m["files"].as_array().unwrap() {
         let bytes = std::fs::read(out.join(file["name"].as_str().unwrap())).unwrap();
@@ -228,7 +233,7 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     // The Revisions table knows where it went.
     let row = f.h.p(|p| ecad_electrical::releases::revisions::issued(p.ledger.document()).into_iter().next().unwrap());
     assert_eq!(row.released.as_deref(), Some("release/Rev B"));
-    // Undo asks first, saying the folder stays; it removes the issue with FP1's key, not the folder.
+    // Undo asks first, saying the folder stays; it removes the issue with its `released` key, not the folder.
     let e = f.h.run("u", Value::Null).unwrap_err();
     assert!(e.contains("Undo the issue? This removes the release mark. Its release folder stays on disk."), "{e}");
     f.h.run("undoissue", json!({})).unwrap();
@@ -237,8 +242,8 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// §14 B: errors stop a release until accepted, with the way out; accepted, the manifest and
-/// `checks.csv` say so.
+/// Errors stop a release until accepted, with the way out; accepted, the manifest and `checks.csv`
+/// say so.
 #[test]
 fn errors_need_release_anyway() {
     let mut f = fixture("err");
@@ -262,10 +267,10 @@ fn errors_need_release_anyway() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// §14 C (brief 026 in `dev`): provisional items refuse a release without a choice, with both
-/// ways forward; `"finalise"` records Finalise numbering, then the issue; `"issue"` only the issue.
+/// Provisional items refuse a release without a choice, with both ways forward;
+/// `"finalise"` records Finalise numbering, then the issue; `"issue"` only the issue.
 #[test]
-fn provisional_items_follow_026s_choice() {
+fn provisional_items_need_a_release_choice() {
     for way in ["finalise", "issue"] {
         let mut f = fixture(&format!("prov-{way}"));
         f.h.run("numbering", json!({"provisional": true})).unwrap();
@@ -278,9 +283,9 @@ fn provisional_items_follow_026s_choice() {
         let e = f.h.run("release", json!({})).unwrap_err();
         assert_eq!(e, refusal);
         assert_eq!(f.h.head(), head, "nothing recorded");
-        // `"finalise"` records Finalise and the issue as one transaction (S4).
+        // `"finalise"` records Finalise and the issue as one transaction.
         let v = f.h.s.execute("release", &json!({"provisional": way})).unwrap();
-        let log: Vec<String> = f.h.p(|p| p.ledger.log().iter().skip(head as usize).map(|t| t.label.clone()).collect());
+        let log: Vec<String> = f.h.p(|p| p.ledger.log().iter().skip(head as usize).map(|t| t.label.to_string()).collect());
         match way {
             "finalise" => {
                 assert_eq!(log, ["Issue Rev B"], "{v}");
@@ -295,8 +300,8 @@ fn provisional_items_follow_026s_choice() {
     }
 }
 
-/// §5.2, AC 3: a failure injected at each step. Before the issue (staging, the issue itself):
-/// nothing recorded, nothing on disk. After it (save, manifest, rename): the issue stays, the
+/// A failure injected at each step. Before the issue (staging, the issue itself): nothing recorded,
+/// nothing on disk. After it (save, manifest, rename): the issue stays, the
 /// message says how to finish, and releasing the issued revision again finishes the folder.
 #[test]
 fn a_failure_at_each_step_leaves_nothing_half_done() {
@@ -367,8 +372,8 @@ fn a_foreign_partial_folder_is_never_deleted() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// §14 F, §8, §9: writing an issued revision's folder records nothing and gives the same files;
-/// an existing folder is never overwritten silently.
+/// Writing an issued revision's folder records nothing and gives the same files; an existing folder
+/// is never overwritten silently.
 #[test]
 fn an_issued_revision_is_written_again_and_existing_folders_are_kept() {
     let mut f = fixture("again");
@@ -421,7 +426,7 @@ fn an_issued_revision_is_written_again_and_existing_folders_are_kept() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// Design 027 §6, Q11: nothing changed since the last issue is a warning, never a refusal.
+/// Nothing changed since the last issue is a warning, never a refusal.
 #[test]
 fn nothing_changed_since_the_last_issue_is_a_warning() {
     let mut f = fixture("same");
@@ -432,8 +437,8 @@ fn nothing_changed_since_the_last_issue_is_a_warning() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// Design 027 §16 (019 follow-up): Reopen Revision and the History point of a revision show it as
-/// issued: the title block's Rev box reads that revision, not the one before.
+/// Reopen Revision and the History point of a revision show it as issued:
+/// the title block's Rev box reads that revision, not the one before.
 #[test]
 fn reopening_a_revision_shows_it_in_its_title_block() {
     let mut f = fixture("reopen");
@@ -453,8 +458,8 @@ fn reopening_a_revision_shows_it_in_its_title_block() {
     let _ = (f.c1, std::fs::remove_dir_all(&f.dir));
 }
 
-/// Review of PR #54, 1: a hostile or odd FP1 value (`""`, `"."`, `"release"`, `".."`, an
-/// absolute folder that no release wrote) is never used as the folder: re-writing falls back to
+/// A hostile or odd `released` value (`""`, `"."`, `"release"`, `".."`, an absolute folder
+/// that no release wrote) is never used as the folder: re-writing falls back to
 /// `release/Rev A`, so Replace and Keep both can never move or write beside the project's own
 /// folder or a foreign one. A `folder` that is the project's folder, holds it or lies above it is
 /// refused before anything is written.
@@ -468,7 +473,7 @@ fn a_release_never_lands_on_the_project_or_a_foreign_folder() {
     let foreign_text = foreign.to_string_lossy().into_owned();
     let head = f.h.head();
     for (i, v) in ["", ".", "release", "..", "release/replaced", foreign_text.as_str()].into_iter().enumerate() {
-        // Write FP1 past the commands, as a hostile file could hold it.
+        // Write `released` past the commands, as a hostile file could hold it.
         f.h.cfg(|p| {
             let doc = p.ledger.document();
             let after = ecad_electrical::releases::revisions::with_field(doc.project(), 1, "released", Some(v)).unwrap();
@@ -478,13 +483,13 @@ fn a_release_never_lands_on_the_project_or_a_foreign_folder() {
             }
         });
         let pre = f.h.run("prerelease", json!({"rev": "A"})).unwrap();
-        assert_eq!(pre["folder"], json!(folder(&f, "A").to_string_lossy()), "FP1 {v:?}");
+        assert_eq!(pre["folder"], json!(folder(&f, "A").to_string_lossy()), "{v:?}");
         let r = f.h.run("release", json!({"rev": "A", "existing": if i == 0 { "keep-both" } else { "replace" }}));
-        let r = r.unwrap_or_else(|e| panic!("FP1 {v:?}: {e}"));
-        assert_eq!(r["folder"].as_str().map(|s| s.contains("Rev A")), Some(true), "FP1 {v:?}: {r}");
-        assert_eq!(std::fs::read_to_string(&project_file).unwrap(), "stands in for the project file", "FP1 {v:?}");
-        assert_eq!(std::fs::read_to_string(foreign.join("keep.txt")).unwrap(), "mine", "FP1 {v:?}");
-        assert!(!foreign.join("release.json").exists(), "FP1 {v:?}");
+        let r = r.unwrap_or_else(|e| panic!("{v:?}: {e}"));
+        assert_eq!(r["folder"].as_str().map(|s| s.contains("Rev A")), Some(true), "{v:?}: {r}");
+        assert_eq!(std::fs::read_to_string(&project_file).unwrap(), "stands in for the project file", "{v:?}");
+        assert_eq!(std::fs::read_to_string(foreign.join("keep.txt")).unwrap(), "mine", "{v:?}");
+        assert!(!foreign.join("release.json").exists(), "{v:?}");
     }
     // `folder` naming the project's folder, a folder above it, or release/ itself: refused.
     let above = f.dir.parent().unwrap().to_string_lossy().into_owned();
@@ -511,8 +516,8 @@ fn a_release_never_lands_on_the_project_or_a_foreign_folder() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// Review of PR #54, 2: with Finalise chosen, the Release anyway gate looks at the rows the
-/// folder ships, those after Finalise. Two cables holding one provisional tag are an error before
+/// With Finalise chosen, the Release anyway gate looks at the rows the folder ships,
+/// those after Finalise. Two cables holding one provisional tag are an error before
 /// Finalise and none after: the release goes on without `accept`, and `checks.csv` has no error.
 #[test]
 fn with_finalise_the_errors_gate_reads_the_finalised_rows() {
@@ -548,8 +553,8 @@ fn with_finalise_the_errors_gate_reads_the_finalised_rows() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// Review of PR #54, 3: the badge's counts are kept by the update map, never recounted: after
-/// each edit they equal a count of the rows; an edit that changes no row (a page renamed, the
+/// The badge's counts are kept by the update map, never recounted: after each edit
+/// they equal a count of the rows; an edit that changes no row (a page renamed, the
 /// project's title) moves neither `Checks::changed`, the report models' check key nor the
 /// Release dialog's key, so nothing is recounted or rebuilt.
 #[test]
@@ -600,18 +605,17 @@ fn the_badge_counts_are_kept_and_an_unrelated_edit_recounts_nothing() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// Brief 028 fills 027's two slots: with a terminal strip and a cable, the folder holds the
-/// terminal plan and the cable schedule, their columns named by 028's JSON keys (design 028 §10);
-/// a spare core has no `from`.
+/// With a terminal strip and a cable, the folder holds the terminal plan and the cable schedule,
+/// their columns named by their JSON keys; a spare core has no `from`.
 #[test]
 fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     let mut f = fixture("strips");
     f.h.run("terminalblocks", json!({"from": [70, -2], "to": [70, 12]})).unwrap();
     f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "cores", "value": "4G"})).unwrap();
-    // Brief 057: the spare core is a spare by tick (owner rule).
+    // The spare core is a spare by tick.
     not_used(&mut f.h, f.c1, &["GNYE"]);
     let pre = f.h.run("prerelease", json!({})).unwrap();
-    // Only the PLC lists are left out (no PLC cards): 045's I/O list and 051's PLC racks.
+    // Only the PLC lists are left out (no PLC cards): the I/O list and the PLC racks.
     assert!(
         pre.get("not_included").is_none_or(|n| n.as_array().is_some_and(|a| a.iter().all(|x| x["slot"] == "io-list" || x["slot"] == "plc-racks"))),
         "{pre}"
@@ -693,4 +697,496 @@ fn a_failure_while_landing_says_what_was_copied_or_moved() {
     assert!(m.contains(&format!("The files are in {}", release::partial_of(&b).display())), "{m}");
     assert!(to.join("old.txt").exists() && release::partial_of(&b).exists());
     let _ = std::fs::remove_dir_all(&f.dir);
+}
+
+fn tmp_json(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("ecad-t027-{name}-{}", ecad_store::disk::unique()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+/// The release fixture, saved for real (`Persistence::File`) as `<dir>/demo.ecad`: three loose wires,
+/// cable C1 with an orphan reference end, drawing number `D-1001`, Rev A issued,
+/// Rev B pending.
+fn project_in(dir: &Path, drawing_number: &str) -> (H, String) {
+    ecad_engine::export::printbook::install_io();
+    let mut h = H::new(0x0E27_0001);
+    for y in [0.0, 5.0, 10.0] {
+        h.run("wire", json!({"points": [[60.0, y], [120.0, y]]})).unwrap();
+    }
+    let c1 = h.run("cableslash", json!({"from": [88, -3], "to": [92, 18], "tag": "C1"})).unwrap()["cable"].clone();
+    // The fixture's cores run over loose wires on purpose; ticked Not used, they are no open-core
+    // errors, and the release gate reads only this fixture's own.
+    for l in ["1", "2", "3"] {
+        h.run("setprop", json!({"cable": c1, "key": format!("unused.{l}"), "value": "yes"})).unwrap();
+    }
+    h.run("cablereference", json!({"cable": c1, "at": [120, 5]})).unwrap();
+    h.run("projectprops", json!({"title": "Pump panel", "drawing_number": drawing_number})).unwrap();
+    h.run("revision", json!({"description": "First issue", "drawn": "CVA"})).unwrap();
+    h.run("issuerevision", json!({"date": "2026-11-01"})).unwrap();
+    h.run("revision", json!({"description": "Terminals added", "drawn": "CVA", "date": "2026-11-12"})).unwrap();
+    std::fs::create_dir_all(dir).unwrap();
+    let path = dir.join("demo.ecad").to_string_lossy().into_owned();
+    h.cfg(|p| p.storage.persistence = Persistence::File);
+    h.run("saveas", json!({"path": path})).unwrap();
+    (h, path)
+}
+
+fn rel(dir: &Path, rev: &str) -> PathBuf {
+    dir.join("release").join(format!("Rev {rev}"))
+}
+
+/// SHA-256 of a file by the operating system's own tool, not the crate's code. The tool gets a
+/// copy at a short path (certutil cannot open paths past 260 characters).
+fn os_sha256(long: &Path) -> String {
+    let short = std::env::temp_dir().join(format!("ecad-t027-hash-{}", ecad_store::disk::unique()));
+    std::fs::copy(long, &short).unwrap();
+    let file = short.as_path();
+    #[cfg(windows)]
+    let out = std::process::Command::new("certutil").arg("-hashfile").arg(file).arg("SHA256").output().unwrap();
+    #[cfg(not(windows))]
+    let out = std::process::Command::new("sha256sum").arg(file).output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let hex: Vec<String> = text
+        .lines()
+        .flat_map(|l| l.split_whitespace())
+        .map(|w| w.to_ascii_lowercase())
+        .filter(|w| w.len() == 64 && w.chars().all(|c| c.is_ascii_hexdigit()))
+        .collect();
+    let _ = std::fs::remove_file(&short);
+    assert_eq!(hex.len(), 1, "{text}");
+    hex[0].clone()
+}
+
+/// Every file of the manifest is in the folder with the OS tool's hash and its size, and every
+/// file in the folder (bar the manifest) is in the manifest.
+fn hashes_match(out: &Path) {
+    let m = manifest(out);
+    let listed: Vec<String> = m["files"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap().to_string()).collect();
+    let mut on_disk = names(out);
+    on_disk.retain(|n| n != "release.json");
+    let mut l = listed.clone();
+    l.sort();
+    assert_eq!(l, on_disk, "manifest lists exactly the folder's files");
+    for f in m["files"].as_array().unwrap() {
+        let p = out.join(f["name"].as_str().unwrap());
+        assert_eq!(f["sha256"].as_str().unwrap(), os_sha256(&p), "{f}");
+        assert_eq!(f["bytes"].as_u64().unwrap(), std::fs::metadata(&p).unwrap().len(), "{f}");
+    }
+}
+
+fn provisional(h: &mut H) {
+    h.run("numbering", json!({"provisional": true})).unwrap();
+    h.run("place", json!({"symbol": "coil", "at": [250, 150]})).unwrap();
+    h.run("place", json!({"symbol": "coil", "at": [300, 150]})).unwrap();
+}
+
+fn labels_since(h: &mut H, head: u64) -> Vec<String> {
+    h.p(|p| p.ledger.log().iter().skip(head as usize).map(|t| t.label.to_string()).collect())
+}
+
+// ---------------------------------------------------------------- folder, hashes, checks.csv
+
+/// The six files, every hash equal to the OS tool's; `checks.csv` has one row per
+/// pre-release check row (all groups, no row limit) and the manifest's counts agree.
+#[test]
+fn hashes_match_an_independent_sha256_and_checks_csv_matches_prerelease() {
+    let dir = tmp_json("hash");
+    let (mut h, _) = project_in(&dir, "D-1001");
+    let pre = h.run("prerelease", json!({"limit": 2000})).unwrap();
+    let total: u64 = pre["groups"].as_array().unwrap().iter().map(|g| g["count"].as_u64().unwrap()).sum();
+    let sum = pre["errors"].as_u64().unwrap() + pre["warnings"].as_u64().unwrap() + pre["info"].as_u64().unwrap();
+    assert_eq!(total, sum, "{pre}");
+    let rows_shown: usize = pre["groups"].as_array().unwrap().iter().map(|g| g["rows"].as_array().unwrap().len()).sum();
+    assert_eq!(rows_shown as u64, total, "limit 2000 shows every row: {pre}");
+    h.run("release", json!({})).unwrap();
+    let out = rel(&dir, "B");
+    assert_eq!(
+        names(&out),
+        [
+            "D-1001 Rev B BOM.csv",
+            "D-1001 Rev B cable schedule.csv",
+            "D-1001 Rev B cables.csv",
+            "D-1001 Rev B checks.csv",
+            "D-1001 Rev B wires.csv",
+            "D-1001 Rev B.pdf",
+            "release.json"
+        ]
+    );
+    hashes_match(&out);
+    let csv = std::fs::read_to_string(out.join("D-1001 Rev B checks.csv")).unwrap();
+    assert!(csv.starts_with('\u{feff}') && csv.contains("\r\n"), "UTF-8 BOM, CRLF");
+    let lines = csv.trim_end_matches("\r\n").split("\r\n").count() as u64 - 1;
+    assert_eq!(lines, total, "{csv}");
+    let m = manifest(&out);
+    assert_eq!(m["checks"]["errors"], pre["errors"]);
+    assert_eq!(m["checks"]["warnings"], pre["warnings"]);
+    assert_eq!(m["checks"]["info"], pre["info"]);
+    let checks_file = m["files"].as_array().unwrap().iter().find(|f| f["kind"] == "checks").unwrap().clone();
+    assert_eq!(checks_file["rows"].as_u64(), Some(total), "{checks_file}");
+    // A saved v2 file: the manifest carries the issue's chain value.
+    assert!(m["issued"]["chain"].as_str().is_some_and(|c| c.len() == 64), "{m}");
+    drop(h);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------------- real failures
+
+/// Folder not writable: `release` sits where a file is, so the folder cannot
+/// be made. Refused before the issue; the project and the disk are as before.
+#[test]
+fn an_unwritable_folder_refuses_before_the_issue() {
+    let dir = tmp_json("nowrite");
+    let (mut h, _) = project_in(&dir, "D-1001");
+    std::fs::write(dir.join("release"), b"a file, not a folder").unwrap();
+    let head = h.head();
+    let e = h.run("release", json!({})).unwrap_err();
+    assert!(e.starts_with("Release stopped: ") && e.contains("Nothing was issued or written."), "{e}");
+    assert_eq!(h.head(), head);
+    assert!(!h.p(|p| p.unsaved()));
+    let mut left = names(&dir);
+    left.retain(|n| !n.ends_with(".lock"));
+    assert_eq!(left, ["demo.ecad", "release"]);
+    drop(h);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A `.partial` left by a crashed release (it carries the staging mark) is cleared by the
+/// next release; nothing of it reaches the folder.
+#[test]
+fn a_partial_left_by_a_crash_is_cleared_by_the_next_release() {
+    let dir = tmp_json("crash");
+    let (mut h, _) = project_in(&dir, "D-1001");
+    let out = rel(&dir, "B");
+    let partial = release::partial_of(&out);
+    std::fs::create_dir_all(&partial).unwrap();
+    std::fs::write(partial.join(release::STAGING_MARK), b"").unwrap();
+    std::fs::write(partial.join("D-1001 Rev B.pdf"), b"half a pdf").unwrap();
+    std::fs::write(partial.join("stray.tmp"), b"x").unwrap();
+    h.run("release", json!({})).unwrap();
+    assert!(!partial.exists());
+    assert!(!out.join("stray.tmp").exists());
+    assert!(!out.join(release::STAGING_MARK).exists(), "the staging mark does not reach the folder");
+    hashes_match(&out);
+    drop(h);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A save failure with a real file: the project file has the read-only attribute. Either the
+/// release is refused up front with nothing recorded, or (as on Windows, where the save still
+/// succeeds) the folder is finished; a failed save keeps the issue and says to save.
+#[test]
+// Clears the attribute this test set on its own temporary file, so the folder can be removed.
+#[allow(clippy::permissions_set_readonly_false)]
+fn a_real_save_failure_keeps_the_issue_and_finishes_the_folder() {
+    let dir = tmp_json("ro");
+    let (mut h, path) = project_in(&dir, "D-1001");
+    let mut perm = std::fs::metadata(&path).unwrap().permissions();
+    perm.set_readonly(true);
+    std::fs::set_permissions(&path, perm.clone()).unwrap();
+    let head = h.head();
+    let r = h.run("release", json!({}));
+    perm.set_readonly(false);
+    std::fs::set_permissions(&path, perm).unwrap();
+    let v = match r {
+        Ok(v) => v,
+        // A refusal up front (the file is read-only) is a way out too, if nothing was recorded.
+        Err(e) => {
+            eprintln!("read-only file: refused up front: {e}");
+            assert_eq!(h.head(), head, "{e}");
+            assert!(!dir.join("release").exists(), "{e}");
+            drop(h);
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+    };
+    eprintln!("read-only file: saved {} finished {}: {}", v["saved"], v["finished"], v["message"]);
+    assert_eq!(h.head(), head + 1, "{v}");
+    if v["saved"] == false {
+        assert!(v["message"].as_str().unwrap().contains("Save it before closing, or Rev B is not kept."), "{v}");
+        assert!(h.p(|p| p.unsaved()));
+    }
+    assert_eq!(v["finished"], true, "{v}");
+    hashes_match(&rel(&dir, "B"));
+    drop(h);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------------- the provisional-items choice
+
+/// `release` with Finalise records Finalise and the issue as ONE transaction (one history
+/// entry), and one undo takes back both: the revision, its point, and the numbering. A release
+/// refused for its fields writes nothing.
+#[test]
+fn release_with_finalise_is_one_transaction_and_one_undo_takes_back_both() {
+    let dir = tmp_json("fin-undo");
+    let (mut h, _) = project_in(&dir, "D-1001");
+    provisional(&mut h);
+    let before = h.doc();
+    let head = h.head();
+    let v = h.s.execute("release", &json!({"provisional": "finalise"})).unwrap();
+    assert_eq!(h.head(), head + 1, "{v}");
+    let after = h.doc();
+    assert_ne!(after.devices(), before.devices(), "Finalise numbered the provisional tags");
+    assert_eq!(after.versions().len(), before.versions().len() + 1, "the revision point");
+    assert!(after.project().revisions.iter().any(|r| r.issued));
+    h.s.execute("undoissue", &json!({})).unwrap();
+    let undone = h.doc();
+    assert_eq!(undone.devices(), before.devices(), "one undo took the numbering back too");
+    assert_eq!(undone.versions(), before.versions(), "and the revision point");
+    assert_eq!(undone.project().revisions, before.project().revisions, "and the issued row");
+}
+
+/// With provisional items, no choice is refused before anything is recorded; `"finalise"`
+/// records Finalise then the issue, and the folder is built from the finalised state (no
+/// provisional row in `checks.csv`, no `?` tag in the BOM).
+#[test]
+fn finalise_then_issue_and_the_folder_shows_the_finalised_tags() {
+    let dir = tmp_json("fin");
+    let (mut h, _) = project_in(&dir, "D-1001");
+    provisional(&mut h);
+    let head = h.head();
+    let e = h.run("release", json!({})).unwrap_err();
+    assert!(e.contains("provisional"), "{e}");
+    assert_eq!(h.head(), head);
+    assert!(!dir.join("release").exists());
+    let v = h.s.execute("release", &json!({"provisional": "finalise"})).unwrap();
+    assert_eq!(labels_since(&mut h, head), ["Issue Rev B"], "Finalise and the issue are one transaction: {v}");
+    let out = rel(&dir, "B");
+    let checks = std::fs::read_to_string(out.join("D-1001 Rev B checks.csv")).unwrap();
+    assert!(!checks.contains("Provisional"), "{checks}");
+    let bom = std::fs::read_to_string(out.join("D-1001 Rev B BOM.csv")).unwrap();
+    assert!(!bom.contains("-K?"), "{bom}");
+    assert!(bom.contains("-K01"), "{bom}");
+    hashes_match(&out);
+    drop(h);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A failure before the issue leaves the project and disk unchanged. With
+/// `provisional: "finalise"`, a failure while staging must not leave `Finalise numbering`
+/// recorded either.
+#[test]
+fn a_staging_failure_after_finalise_leaves_the_project_unchanged() {
+    let dir = tmp_json("finfail");
+    let (mut h, _) = project_in(&dir, "D-1001");
+    provisional(&mut h);
+    let head = h.head();
+    h.cfg(|p| p.faults.fail_release_at = Some(Step::Partial));
+    let e = h.s.execute("release", &json!({"provisional": "finalise"})).unwrap_err().to_string();
+    assert!(e.contains("Nothing was issued or written."), "{e}");
+    assert_eq!(labels_since(&mut h, head), Vec::<String>::new(), "{e}");
+    drop(h);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Same rule with a real failure: the folder cannot be made (`release` is a file).
+#[test]
+fn an_unwritable_folder_after_finalise_leaves_the_project_unchanged() {
+    let dir = tmp_json("finnowrite");
+    let (mut h, _) = project_in(&dir, "D-1001");
+    provisional(&mut h);
+    std::fs::write(dir.join("release"), b"file").unwrap();
+    let head = h.head();
+    let e = h.s.execute("release", &json!({"provisional": "finalise"})).unwrap_err().to_string();
+    assert!(e.contains("Nothing was issued or written."), "{e}");
+    assert_eq!(labels_since(&mut h, head), Vec::<String>::new(), "{e}");
+    drop(h);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An existing folder without `existing` refuses before any transaction, also with
+/// `provisional: "finalise"`.
+#[test]
+fn an_existing_folder_with_finalise_refuses_before_any_transaction() {
+    let dir = tmp_json("finexists");
+    let (mut h, _) = project_in(&dir, "D-1001");
+    provisional(&mut h);
+    std::fs::create_dir_all(rel(&dir, "B")).unwrap();
+    let head = h.head();
+    let e = h.s.execute("release", &json!({"provisional": "finalise"})).unwrap_err().to_string();
+    assert!(e.contains("Give existing:"), "{e}");
+    assert_eq!(labels_since(&mut h, head), Vec::<String>::new(), "{e}");
+    drop(h);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------------- the released folder: undo, redo, reopen
+
+/// Undo of a release removes the `released` folder with the issue, redo brings it back, the
+/// folder stays on disk throughout; save and reopen keep it; releasing the pending revision
+/// again after the undo asks about the existing folder before recording anything.
+#[test]
+fn follows_undo_redo_and_survives_save_and_reopen() {
+    let dir = tmp_json("fp1");
+    let (mut h, path) = project_in(&dir, "D-1001");
+    h.run("release", json!({})).unwrap();
+    let out = rel(&dir, "B");
+    let released = |h: &mut H| ecad_electrical::releases::revisions::field_of(h.doc().project(), 2, "released");
+    assert_eq!(released(&mut h).as_deref(), Some("release/Rev B"));
+    h.run("undoissue", json!({})).unwrap();
+    assert!(released(&mut h).is_none());
+    assert!(!h.doc().versions().contains_key(&ecad_model::PointName::Revision(ecad_model::Rev::Letter(2))));
+    assert!(out.join("release.json").exists(), "undo never deletes files");
+    // Released again while the folder is there: asked first, nothing recorded.
+    let head = h.head();
+    let e = h.run("release", json!({})).unwrap_err();
+    assert!(e.contains("exists (") && e.contains("Give existing:"), "{e}");
+    assert_eq!(h.head(), head);
+    h.run("redo", Value::Null).unwrap();
+    assert_eq!(released(&mut h).as_deref(), Some("release/Rev B"));
+    h.run("qsave", json!({})).unwrap();
+    while !h.s.docs.is_empty() {
+        h.s.execute("close", &json!({"index": 0})).unwrap();
+    }
+    drop(h);
+    let mut s = Session::empty();
+    let (project, _) = ProjectHandle::open_file(&mut s, &path, 271).unwrap();
+    let mut h2 = H { s, project, trail: Vec::new() };
+    let doc = h2.doc();
+    assert_eq!(ecad_electrical::releases::revisions::field_of(doc.project(), 2, "released").as_deref(), Some("release/Rev B"));
+    let row = ecad_electrical::releases::revisions::issued(&doc).into_iter().next().unwrap();
+    assert_eq!((row.rev().to_string(), row.released.as_deref()), ("B".to_string(), Some("release/Rev B")));
+    // Reopened: the issued revision's check reads its folder, and it is written again with
+    // nothing recorded.
+    let pre = h2.run("prerelease", json!({"rev": "B"})).unwrap();
+    assert_eq!(pre["state"], "issued");
+    assert_eq!(pre["exists"], true, "{pre}");
+    let head = h2.head();
+    let v = h2.run("release", json!({"rev": "B", "existing": "keep-both"})).unwrap();
+    assert_eq!(h2.head(), head);
+    assert!(v["folder"].as_str().unwrap().ends_with("Rev B (2)"), "{v}");
+    drop(h2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------------- re-release
+
+/// An issued revision is written from its issued state, whatever was drawn since; the
+/// CSVs are byte-equal; Replace twice and Keep both twice never lose a folder.
+#[test]
+fn rewriting_ignores_later_edits_and_repeated_choices_lose_nothing() {
+    let dir = tmp_json("again");
+    let (mut h, _) = project_in(&dir, "D-1001");
+    h.run("release", json!({})).unwrap();
+    let out = rel(&dir, "B");
+    let csvs = |d: &Path| -> Vec<(String, Vec<u8>)> {
+        names(d).into_iter().filter(|n| n.ends_with(".csv")).map(|n| (n.clone(), std::fs::read(d.join(&n)).unwrap())).collect()
+    };
+    let first = csvs(&out);
+    // Drawn since: another wire and a device. Rev B's folder is unchanged by them.
+    h.run("wire", json!({"points": [[60, 40], [120, 40]]})).unwrap();
+    h.run("place", json!({"symbol": "coil", "at": [250, 150]})).unwrap();
+    let head = h.head();
+    for i in 0..3 {
+        let v = h.run("release", json!({"rev": "B", "existing": "replace"})).unwrap();
+        assert_eq!(v["compare"]["different"], json!([]), "replace {i}: {v}");
+        assert_eq!(csvs(&out), first, "replace {i}");
+    }
+    let replaced = names(&dir.join("release").join("replaced"));
+    assert_eq!(replaced.len(), 3, "{replaced:?}");
+    for r in &replaced {
+        assert!(dir.join("release").join("replaced").join(r).join("release.json").exists(), "{r}");
+    }
+    for i in 2..=3 {
+        let v = h.run("release", json!({"rev": "B", "existing": "keep-both"})).unwrap();
+        let d = dir.join("release").join(format!("Rev B ({i})"));
+        assert_eq!(v["folder"], json!(d.to_string_lossy()), "{v}");
+        assert_eq!(csvs(&d), first);
+        hashes_match(&d);
+    }
+    // A folder there that no release wrote: Replace moves it aside, its file kept.
+    let c = rel(&dir, "A");
+    std::fs::create_dir_all(&c).unwrap();
+    std::fs::write(c.join("notes.txt"), "mine").unwrap();
+    let e = h.run("release", json!({"rev": "A"})).unwrap_err();
+    assert!(e.contains("This folder was not written by a release"), "{e}");
+    let e = h.run("release", json!({"rev": "A", "existing": "add-missing"})).unwrap_err();
+    assert!(e.contains("cannot only be completed"), "{e}");
+    assert_eq!(names(&c), ["notes.txt"]);
+    h.run("release", json!({"rev": "A", "existing": "replace"})).unwrap();
+    let kept: Vec<PathBuf> = names(&dir.join("release").join("replaced"))
+        .into_iter()
+        .filter(|n| n.starts_with("Rev A"))
+        .map(|n| dir.join("release").join("replaced").join(n))
+        .collect();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(std::fs::read_to_string(kept[0].join("notes.txt")).unwrap(), "mine");
+    assert_eq!(h.head(), head, "re-writing records nothing");
+    drop(h);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------------- Windows paths
+
+/// A project folder with spaces, nested deep enough that the files' full paths pass 260
+/// characters (Windows' old MAX_PATH): the release, its hashes and a re-write all work.
+#[test]
+fn spaces_and_long_paths() {
+    let root = tmp_json("long path");
+    let mut dir = root.clone();
+    while dir.to_string_lossy().len() < 220 {
+        dir = dir.join("a folder with spaces");
+    }
+    let (mut h, _) = project_in(&dir, "D-1001 long drawing number with spaces for the stem");
+    let v = h.run("release", json!({})).unwrap();
+    let out = rel(&dir, "B");
+    assert_eq!(v["folder"], json!(out.to_string_lossy()), "{v}");
+    let longest = names(&out).iter().map(|n| out.join(n).to_string_lossy().len()).max().unwrap();
+    assert!(longest > 260, "{longest}");
+    hashes_match(&out);
+    assert_eq!(ecad_electrical::releases::revisions::field_of(h.doc().project(), 2, "released").as_deref(), Some("release/Rev B"));
+    let v = h.run("release", json!({"rev": "B", "existing": "keep-both"})).unwrap();
+    assert!(v["folder"].as_str().unwrap().ends_with("Rev B (2)"), "{v}");
+    drop(h);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Characters a Windows file name cannot hold become `-`; trailing dots go.
+#[test]
+fn a_drawing_number_with_reserved_characters_gives_clean_names() {
+    let dir = tmp_json("chars");
+    let (mut h, _) = project_in(&dir, "A/B\\C:D*E?F\"G<H>I|J.");
+    h.run("release", json!({})).unwrap();
+    let out = rel(&dir, "B");
+    assert!(out.join("A-B-C-D-E-F-G-H-I-J Rev B.pdf").exists(), "{:?}", names(&out));
+    hashes_match(&out);
+    drop(h);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A Rev typed with a path separator or a reserved character: the release either refuses with
+/// nothing recorded and nothing on disk, or writes one folder directly under `release/`.
+#[test]
+fn a_rev_with_a_separator_or_reserved_character_never_escapes_the_release_folder() {
+    for rev in ["B/1", "B\\1", "B:1", "..", "B?"] {
+        let dir = tmp_json("revchars");
+        let (mut h, _) = project_in(&dir, "D-1001");
+        if h.run("revision", json!({"rev": rev})).is_err() {
+            // Refused where it is typed: nothing for the release to do.
+            eprintln!("rev {rev:?}: refused by revision");
+            drop(h);
+            let _ = std::fs::remove_dir_all(&dir);
+            continue;
+        }
+        let head = h.head();
+        match h.run("release", json!({})) {
+            Err(e) => {
+                eprintln!("rev {rev:?}: release refused: {e}");
+                assert_eq!(h.head(), head, "{rev}: {e}");
+                let left: Vec<String> = if dir.join("release").exists() { names(&dir.join("release")) } else { vec![] };
+                assert!(left.is_empty(), "{rev}: {e}: left {left:?}");
+            }
+            Ok(v) => {
+                eprintln!("rev {rev:?}: released to {}", v["folder"]);
+                let folder = PathBuf::from(v["folder"].as_str().unwrap());
+                assert_eq!(folder.parent(), Some(dir.join("release").as_path()), "{rev}: {v}");
+                hashes_match(&folder);
+            }
+        }
+        assert_eq!(names(&dir).iter().filter(|n| *n != "release" && *n != "demo.ecad").count(), 0, "{rev}: {:?}", names(&dir));
+        drop(h);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

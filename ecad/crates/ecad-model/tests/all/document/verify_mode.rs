@@ -14,13 +14,13 @@ use ecad_model::*;
 fn invalid_checkpoint() -> Document {
     let mut doc = Document::default();
     let layer = LayerId(1);
-    doc.edit_parts(|parts| parts.layers.insert(layer, Layer { name: "0".into() }));
+    doc.edit_parts(|parts| parts.layers.insert(layer, Layer { name: "0".parse().unwrap() }));
     doc.edit_parts(|parts| {
         parts.items.insert(
             ItemId(2),
             Item {
                 page: PageId(0xfeed),
-                style: Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 },
+                style: Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
                 kind: ItemKind::Primitive(Primitive::Point { at: Pt::new(0.0, 0.0) }),
             },
         )
@@ -36,7 +36,7 @@ fn child_probe() {
     if std::env::var_os("ECAD_TEST_CHILD").is_none() {
         return;
     }
-    // The program passes the switch in (design 065 §3.1); here the test harness is the program.
+    // The program passes the switch in; here the test harness is the program.
     document::ledger::set_verify_invariants(document::ledger::verify_switch_on(std::env::var_os("ECAD_VERIFY_INVARIANTS").as_deref()));
     let doc = invalid_checkpoint();
     assert!(doc.check().is_err(), "the checkpoint is invalid");
@@ -93,7 +93,7 @@ fn replay_verified_runs_the_full_check_in_any_build() {
     // valid log and refuse the same invalid one.
     let mut l = Ledger::new(5);
     l.commit(Author::User, "p", vec![Op::AddPage { id: PageId(1), page: Page::titled("1").unwrap(), index: 0 }]).unwrap();
-    l.commit(Author::User, "l", vec![Op::AddLayer { id: LayerId(2), layer: Layer { name: "0".into() } }]).unwrap();
+    l.commit(Author::User, "l", vec![Op::AddLayer { id: LayerId(2), layer: Layer { name: "0".parse().unwrap() } }]).unwrap();
     l.undo(Author::User).unwrap();
     l.redo(Author::User).unwrap();
     let a = Ledger::replay(l.log().to_vec(), 5).unwrap();
@@ -116,7 +116,7 @@ fn indexes_match_a_rebuild_after_every_rolled_back_transaction() {
         "setup",
         vec![
             Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 },
-            Op::AddLayer { id: layer, layer: Layer { name: "0".into() } },
+            Op::AddLayer { id: layer, layer: Layer { name: "0".parse().unwrap() } },
             Op::CreateDevice { id: c, device: Device::default() },
             Op::AddConnectionPoint {
                 id: t1,
@@ -164,7 +164,7 @@ fn indexes_match_a_rebuild_after_every_rolled_back_transaction() {
     }
 }
 
-/// Brief 029: [`Check::Commit`] runs exactly the commit-time check whatever the build's verify
+/// [`Check::Commit`] runs exactly the commit-time check whatever the build's verify
 /// mode (every `cargo test` is in verify mode), so the file's Verify costs and decides the same in
 /// tests and in release; [`Check::Full`] runs the full check after every transaction.
 #[test]

@@ -123,15 +123,6 @@ pub fn frame_weight(text: &str, default: f64) -> f64 {
     text.parse().unwrap_or(default)
 }
 
-/// A style field's typed value: a number when the text is one, else the text.
-#[must_use]
-pub fn style_value(text: &str) -> serde_json::Value {
-    match text.trim().parse::<f64>().ok().and_then(serde_json::Number::from_f64) {
-        Some(n) => serde_json::Value::Number(n),
-        None => serde_json::Value::String(text.to_string()),
-    }
-}
-
 /// A tag prefix as stored: no leading `-` (`-K` and `K` are the same prefix).
 #[must_use]
 pub fn tag_prefix(text: &str) -> String {
@@ -213,11 +204,5 @@ mod tests {
         assert_eq!(plc_start("Q"), Err(InputError::PlcStart));
         assert_eq!(plc_slot("3"), Ok(3));
         assert_eq!(plc_slot("x"), Err(InputError::PlcSlot));
-    }
-
-    #[test]
-    fn style_values_are_numbers_when_they_are_numbers() {
-        assert_eq!(style_value("1.5"), serde_json::json!(1.5));
-        assert_eq!(style_value("H07"), serde_json::json!("H07"));
     }
 }

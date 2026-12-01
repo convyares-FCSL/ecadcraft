@@ -79,7 +79,8 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
     let runs = runs.max(3);
     ecad_engine::install();
     let mut s = Session::empty();
-    let (p, _) = ecad_engine::ProjectHandle::open_file_in(&mut s, path_text(copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())?;
+    let (p, _) = ecad_engine::ProjectHandle::open_file_in(&mut s, path_text(copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
+        .map_err(|e| e.to_string())?;
     // The history: 20 versions on main, a step apart by 25 toggles, and 5 branches from some of
     // them, each with a few steps of its own.
     let mut n = 0u64;
@@ -105,7 +106,10 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
     let mut branches = 0;
     for _ in 0..runs {
         let t = Instant::now();
-        let (l, g) = p.read(&mut s, |p, _| history::graph(p, ecad_file::history::Show::default()).map(|g| (ecad_file::history::layout(&g), g)))??;
+        let (l, g) = p
+            .read(&mut s, |p, _| history::graph(p, ecad_file::history::Show::default()).map(|g| (ecad_file::history::layout(&g), g)))
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
         show.push(ms(t));
         nodes = g.nodes.len();
         branches = g.branches.len();
@@ -118,7 +122,8 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
         toggle(&mut s, n)?;
         let t = Instant::now();
         run(&mut s, "version", json!({"name": format!("Bench upd {i}")}))?;
-        let g = p.read(&mut s, |p, _| history::graph(p, ecad_file::history::Show::default()))??;
+        let g =
+            p.read(&mut s, |p, _| history::graph(p, ecad_file::history::Show::default())).map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
         upd.push(ms(t));
         std::hint::black_box(g);
     }
@@ -139,7 +144,7 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
         run(&mut s, "closepoint", json!({}))?;
     }
     // A step up to 1 999 past the nearest snapshot before it.
-    let head = p.read(&mut s, |p, _| p.ledger.head())?;
+    let head = p.read(&mut s, |p, _| p.ledger.head()).map_err(|e| e.to_string())?;
     let step = head.saturating_sub(1).max(1);
     let mut stepped = Vec::with_capacity(runs);
     for _ in 0..runs {
@@ -175,7 +180,8 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
     }
     // Merge: `runs` branches from Now, each changing 20 devices' descriptions; then main 2 000
     // steps ahead, one of the 20 changed there too.
-    let devices: Vec<String> = p.read(&mut s, |p, _| p.ledger.document().devices().keys().take(21).map(|c| c.hex()).collect())?;
+    let devices: Vec<String> =
+        p.read(&mut s, |p, _| p.ledger.document().devices().keys().take(21).map(|c| c.hex()).collect()).map_err(|e| e.to_string())?;
     if devices.len() < 21 {
         return Err("the bench project has fewer than 21 devices".into());
     }
@@ -183,13 +189,13 @@ fn measure_on(copy: &Path, runs: usize) -> Result<MeasuredHistory, String> {
     for i in 0..runs {
         run(&mut s, "branch", json!({"name": format!("Bench merge {i}"), "switch": true}))?;
         for (j, d) in devices.iter().take(20).enumerate() {
-            run(&mut s, "setprop", json!({"component": d, "key": "description", "value": format!("Branch {i} device {j}")}))?;
+            run(&mut s, "setprop", json!({"device": d, "key": "description", "value": format!("Branch {i} device {j}")}))?;
         }
         run(&mut s, "switchbranch", json!({"branch": "main", "save": true}))?;
     }
     for k in 0..2_000u64 {
         if k == 1_000 {
-            run(&mut s, "setprop", json!({"component": devices[0], "key": "description", "value": "Main's description"}))?;
+            run(&mut s, "setprop", json!({"device": devices[0], "key": "description", "value": "Main's description"}))?;
         } else {
             n += 1;
             toggle(&mut s, n)?;

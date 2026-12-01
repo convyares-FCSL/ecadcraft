@@ -28,7 +28,7 @@
 //!
 //! ```
 //! # use cadcraft_engine::Session;
-//! # fn f(project: &ecad_engine::ProjectHandle, s: &mut Session) -> Result<bool, String> {
+//! # fn f(project: &ecad_engine::ProjectHandle, s: &mut Session) -> Result<bool, ecad_engine::ProjectError> {
 //! // Take what is needed from the project, release it, then ask the session.
 //! let unsaved = project.read(s, |p, _| p.ledger.is_unsaved())?;
 //! Ok(s.doc_unsaved(0) == unsaved)
@@ -43,20 +43,16 @@ use cadcraft_engine::{DocState, Session};
 use ecad_model::PageId;
 use serde_json::Value;
 
+use crate::ProjectError;
 use crate::project::Project;
-
-/// Message for a project that is already locked further up the call stack.
-pub const BUSY: &str = "the ECAD project is busy (re-entrant call)";
-/// Message for a session that does not hold the project's open pages.
-pub const NOT_ATTACHED: &str = "the ECAD project is not attached to this session";
 
 /// Lock without blocking. A lock poisoned by a caught panic is still usable (the engine asked the
 /// project to recover, or the panic happened before any change).
-pub(crate) fn try_lock<T: ?Sized>(m: &Mutex<T>) -> Result<MutexGuard<'_, T>, String> {
+pub(crate) fn try_lock<T: ?Sized>(m: &Mutex<T>) -> Result<MutexGuard<'_, T>, ProjectError> {
     match m.try_lock() {
         Ok(g) => Ok(g),
         Err(TryLockError::Poisoned(p)) => Ok(p.into_inner()),
-        Err(TryLockError::WouldBlock) => Err(BUSY.into()),
+        Err(TryLockError::WouldBlock) => Err(ProjectError::Busy),
     }
 }
 
@@ -75,11 +71,11 @@ impl ProjectHandle {
 
     /// Lock for a call that borrows `s`. The borrow only proves something if `s` is the session
     /// that can call this project back, so a project with open pages must be bound in `s`.
-    fn lock(&self, s: &Session) -> Result<MutexGuard<'_, Project>, String> {
+    fn lock(&self, s: &Session) -> Result<MutexGuard<'_, Project>, ProjectError> {
         let p = try_lock(&self.0)?;
         let me = Arc::as_ptr(&self.0).cast::<()>();
         if p.open_pages() > 0 && !s.ext.owners().iter().any(|o| Arc::as_ptr(o).cast::<()>() == me) {
-            return Err(NOT_ATTACHED.into());
+            return Err(ProjectError::NotAttached);
         }
         Ok(p)
     }
@@ -87,9 +83,9 @@ impl ProjectHandle {
     /// Read the project and the page drawings.
     ///
     /// # Errors
-    /// [`BUSY`] when the project is already locked (a call from inside a project callback);
-    /// [`NOT_ATTACHED`] when `s` is not the session showing the project's pages.
-    pub fn read<R>(&self, s: &mut Session, f: impl FnOnce(&Project, &PagesRef<'_>) -> R) -> Result<R, String> {
+    /// [`ProjectError::Busy`] when the project is already locked (a call from inside a project callback);
+    /// [`ProjectError::NotAttached`] when `s` is not the session showing the project's pages.
+    pub fn read<R>(&self, s: &mut Session, f: impl FnOnce(&Project, &PagesRef<'_>) -> R) -> Result<R, ProjectError> {
         let p = self.lock(s)?;
         Ok(f(&p, &PagesRef(s)))
     }
@@ -98,22 +94,23 @@ impl ProjectHandle {
     /// the snapping tolerance). Design changes go through commands, never through this.
     ///
     /// # Errors
-    /// [`BUSY`] or [`NOT_ATTACHED`], as for [`ProjectHandle::read`].
-    pub fn configure<R>(&self, s: &mut Session, f: impl FnOnce(&mut Project) -> R) -> Result<R, String> {
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`].
+    pub fn configure<R>(&self, s: &mut Session, f: impl FnOnce(&mut Project) -> R) -> Result<R, ProjectError> {
         let mut p = self.lock(s)?;
         Ok(f(&mut p))
     }
 
     /// Commit `ops` as one transaction labelled `label`, exactly as an ECAD command's JSON form
-    /// does (validation, undo, refresh of the open pages). For objects no command makes yet: tests
-    /// build cable reference ends with it.
+    /// does (validation, undo, refresh of the open pages). For tests only (the `test-ops` feature):
+    /// they commit ops no command makes with it, such as a cable's reference end on a second page
+    /// or a hostile edit the ledger must refuse.
     ///
     /// # Errors
-    /// [`BUSY`] or [`NOT_ATTACHED`], a refused transaction, or a read-only project.
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], a refused transaction, or a read-only project.
     #[cfg(feature = "test-ops")]
     #[doc(hidden)]
-    pub fn apply_ops(&self, s: &mut Session, label: &str, ops: Vec<ecad_model::Op>) -> Result<ecad_model::TxId, String> {
-        self.lock(s)?.apply_edit(&mut Pages(s), "apply_ops", label, ops).map_err(String::from)
+    pub fn apply_ops(&self, s: &mut Session, label: &str, ops: Vec<ecad_model::Op>) -> Result<ecad_model::TxId, ProjectError> {
+        self.lock(s)?.apply_edit(&mut Pages(s), "apply_ops", label, ops).map_err(ProjectError::from)
     }
 
     /// Whether the project is still attached to `s`: open there, with or without its page window
@@ -127,16 +124,16 @@ impl ProjectHandle {
     /// window, which is opened if it was closed.
     ///
     /// # Errors
-    /// [`BUSY`], an unknown page, or projection failure.
-    pub fn open_page(&self, s: &mut Session, page: PageId) -> Result<u64, String> {
+    /// [`ProjectError::Busy`], an unknown page, or projection failure.
+    pub fn open_page(&self, s: &mut Session, page: PageId) -> Result<u64, ProjectError> {
         self.lock(s)?.open_page(&mut Pages(s), page)
     }
 
     /// A JSON inspection snapshot (live when `at` is `None`).
     ///
     /// # Errors
-    /// [`BUSY`] or see [`crate::dev::snapshot::snapshot`].
-    pub fn snapshot(&self, s: &mut Session, at: Option<u64>) -> Result<Value, String> {
+    /// [`ProjectError::Busy`] or see [`crate::dev::snapshot::snapshot`].
+    pub fn snapshot(&self, s: &mut Session, at: Option<u64>) -> Result<Value, ProjectError> {
         self.lock(s)?.snapshot(&PagesRef(s), at)
     }
 
@@ -145,11 +142,11 @@ impl ProjectHandle {
     /// (see [`crate::dev::debug`]).
     ///
     /// # Errors
-    /// [`BUSY`] or [`NOT_ATTACHED`], as for [`ProjectHandle::read`]. A busy project is never
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`]. A busy project is never
     /// waited for: the caller keeps its previous snapshot.
     pub fn debug_snapshot(
         &self, s: &mut Session, known: Option<&crate::dev::debug::SnapshotKey>, have: crate::dev::debug::TxCursor,
-    ) -> Result<Option<crate::dev::debug::DebugSnapshot>, String> {
+    ) -> Result<Option<crate::dev::debug::DebugSnapshot>, ProjectError> {
         let p = self.lock(s)?;
         let pg = PagesRef(s);
         let key = p.debug_key(&pg);
@@ -163,8 +160,8 @@ impl ProjectHandle {
     /// [`crate::dev::checks::verify_projection`] (which then runs with the project unlocked).
     ///
     /// # Errors
-    /// [`BUSY`] or [`NOT_ATTACHED`].
-    pub fn debug_projection_inputs(&self, s: &mut Session) -> Result<crate::dev::checks::ProjectionInputs, String> {
+    /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`].
+    pub fn debug_projection_inputs(&self, s: &mut Session) -> Result<crate::dev::checks::ProjectionInputs, ProjectError> {
         let p = self.lock(s)?;
         Ok(p.projection_inputs(&PagesRef(s)))
     }
@@ -173,7 +170,7 @@ impl ProjectHandle {
     ///
     /// # Errors
     /// The bytes are not a supported project file, or the project cannot be shown.
-    pub fn open_from(s: &mut Session, name: &str, bytes: Vec<u8>, seed: u64) -> Result<Self, String> {
+    pub fn open_from(s: &mut Session, name: &str, bytes: Vec<u8>, seed: u64) -> Result<Self, ProjectError> {
         Project::open_from(s, name, bytes, seed)
     }
 
@@ -181,8 +178,8 @@ impl ProjectHandle {
     /// opening found, in words.
     ///
     /// # Errors
-    /// The file cannot be read or is not a supported project file.
-    pub fn open_file(s: &mut Session, path: &str, seed: u64) -> Result<(Self, String), String> {
+    /// As [`Project::open_file`]: the variant says what the person can do.
+    pub fn open_file(s: &mut Session, path: &str, seed: u64) -> Result<(Self, String), crate::file::ProjectFileError> {
         Project::open_file(s, path, seed)
     }
 
@@ -191,7 +188,9 @@ impl ProjectHandle {
     ///
     /// # Errors
     /// As [`ProjectHandle::open_file`].
-    pub fn open_file_in(s: &mut Session, path: &str, seed: u64, settings: crate::cables::views::Settings) -> Result<(Self, String), String> {
+    pub fn open_file_in(
+        s: &mut Session, path: &str, seed: u64, settings: crate::cables::views::Settings,
+    ) -> Result<(Self, String), crate::file::ProjectFileError> {
         Project::open_file_in(s, path, seed, settings)
     }
 
@@ -200,15 +199,17 @@ impl ProjectHandle {
     ///
     /// # Errors
     /// As [`ProjectHandle::open_file`].
-    pub fn open_file_read_only(s: &mut Session, path: &str, seed: u64) -> Result<(Self, String), String> {
-        Project::open_file_with(s, path, seed, crate::cables::views::Settings::from_env(), true)
+    pub fn open_file_read_only(
+        s: &mut Session, path: &str, seed: u64, settings: crate::cables::views::Settings,
+    ) -> Result<(Self, String), crate::file::ProjectFileError> {
+        Project::open_file_with(s, path, seed, settings, true)
     }
 }
 
 /// The project that owns the active document, for ECAD commands.
-pub(crate) fn owner_of_active(s: &Session) -> Result<OwnerRef, String> {
-    let uid = s.state().map_err(|e| e.to_string())?.uid;
-    s.ext.owner_of(uid).ok_or_else(|| "this is not an ECAD page".into())
+pub(crate) fn owner_of_active(s: &Session) -> Result<OwnerRef, ProjectError> {
+    let uid = s.state().map_err(|e| ProjectError::refused(e.to_string()))?.uid;
+    s.ext.owner_of(uid).ok_or_else(|| ProjectError::refused("this is not an ECAD page"))
 }
 
 /// Page documents as project code may change them. Wraps the session and exposes none of its
@@ -325,8 +326,8 @@ mod tests {
         // The engine's start check finds the owner held and refuses before the command runs.
         let r = s.execute("wire", &serde_json::json!({"points": [[0, 0], [10, 0]]}));
         assert!(r.is_err_and(|e| e.to_string().contains("busy (re-entrant call)")));
-        assert_eq!(handle.read(&mut s, |_, _| ()).err().as_deref(), Some(BUSY));
-        assert_eq!(handle.snapshot(&mut s, None).err().as_deref(), Some(BUSY));
+        assert_eq!(handle.read(&mut s, |_, _| ()).err(), Some(crate::ProjectError::Busy));
+        assert_eq!(handle.snapshot(&mut s, None).err(), Some(crate::ProjectError::Busy));
         drop(held);
         assert!(handle.read(&mut s, |p, _| p.ledger.head()).is_ok());
         assert!(s.execute("wire", &serde_json::json!({"points": [[0, 0], [10, 0]]})).is_ok());

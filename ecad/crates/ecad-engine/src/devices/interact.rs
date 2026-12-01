@@ -1,22 +1,26 @@
 //! The interactive forms: Place Symbol with starter
 //! symbols and devices, Device Properties and Delete Device. Each commits through its JSON form.
+//! A new PLC card's Rack and Slot questions are `crate::plc::interact`'s.
 //!
 //! A duplicate tag is never a dead end: a tag that exists offers to add the
 //! symbol to that device (placing) or to make the device part of it (renaming), with "Choose
 //! another" as the other answer.
 
+use crate::ProjectError;
 use cadcraft_engine::doc::{Entity, EntityKind};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::{DeviceId, Placement, Subject};
-use serde_json::{Value, json};
 
+use crate::devices::commands::PlaceParams;
+use crate::plc::interact::CardPlace;
 use crate::pointer::pick::{can_start, in_range, pick, pixel, pt, read};
 use crate::pointer::preview::{CONNECTION_POINT_ACI, CONNECTION_POINT_RING_PX, preview_entity, ring_kind};
 use crate::project::Mapped;
-use crate::properties::forms::{R, Safe, commit, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, other, paper_guard, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
+use ecad_electrical::devices::commands::place::{PlaceReply, PlacedPoint};
 use ecad_electrical::devices::texts::TextOf;
 use ecad_electrical::symbols::{self, Starter};
 
@@ -65,8 +69,7 @@ pub(crate) fn place(s: &Session) -> R<Box<dyn Interactive>> {
         join: None,
         tag: None,
         last: None,
-        rack: None,
-        slot: None,
+        card: CardPlace::default(),
         project: None,
     })))
 }
@@ -106,10 +109,8 @@ struct Place {
     tag: Option<String>,
     /// The device of the most recent placement in this command.
     last: Option<DeviceId>,
-    /// The rack the next card goes in, once answered (`Some(None)`: no rack).
-    rack: Option<Option<DeviceId>>,
-    /// The slot answered for it (`None`: the next free one).
-    slot: Option<u32>,
+    /// A new card's rack and slot ([`crate::plc::interact`]).
+    card: CardPlace,
     /// A project symbol typed by its key (its newest version), placed instead of a
     /// starter: `place {symbol: key}` resolves it the same way.
     project: Option<ProjectPick>,
@@ -145,59 +146,15 @@ impl Place {
         }
     }
 
-    /// Whether the next placement is a new card that still needs its
-    /// rack answered (the project has a rack).
-    fn needs_rack(&self, s: &Session) -> bool {
-        let card = ecad_electrical::plc::rack::CardType::of_symbol(self.symbol()).is_some_and(|t| !t.is_rack());
-        card && self.join.is_none()
-            && self.tag.is_none()
-            && self.rack.is_none()
-            && read(s, |p, _| Ok(!ecad_electrical::plc::rack::racks(p.ledger.document()).is_empty())).unwrap_or(false)
-    }
-
     /// Whether the next placement is a new card (a card body, not a rack, joining no device).
     fn is_card(&self) -> bool {
-        ecad_electrical::plc::rack::CardType::of_symbol(self.symbol()).is_some_and(|t| !t.is_rack()) && self.join.is_none()
-    }
-
-    /// ` in -A01 slot 2` (or ` in no rack`) for a new card whose rack was answered.
-    fn slot_words(&self, s: &Session) -> String {
-        if !self.is_card() {
-            return String::new();
-        }
-        match self.rack {
-            Some(Some(r)) => read(s, |p, _| {
-                let doc = p.ledger.document();
-                let slot = self.slot.or_else(|| ecad_electrical::plc::rack::next_free_slot(doc, r, None));
-                Ok(match slot {
-                    Some(n) => format!(" in {} slot {n}", ecad_electrical::devices::tags::tag_words(doc, r)),
-                    None => format!(" in {}", ecad_electrical::devices::tags::tag_words(doc, r)),
-                })
-            })
-            .unwrap_or_default(),
-            Some(None) => " in no rack".into(),
-            None => String::new(),
-        }
+        ecad_electrical::plc::rack::CardType::new_card(self.symbol(), self.join.is_some())
     }
 
     /// Go on to the insertion point, asking Rack and Slot first for a new card.
     fn go_to_point(&mut self, s: &Session) {
-        self.stage = if self.needs_rack(s) { Stage::Rack } else { Stage::Point };
-    }
-
-    /// The rack offered by default: the rack of the last card placed, else the only rack.
-    fn default_rack(&self, s: &Session) -> Option<DeviceId> {
-        read(s, |p, _| {
-            let doc = p.ledger.document();
-            let last = self.last.or_else(|| p.defaults.last_placed.map(|l| l.device));
-            let of_last = last.and_then(|c| match ecad_electrical::plc::rack::rack_ref(doc, c) {
-                ecad_electrical::plc::rack::RackRef::Rack(r) => Some(r),
-                _ => None,
-            });
-            Ok(of_last.or_else(|| ecad_electrical::plc::rack::default_rack(doc, None).ok()))
-        })
-        .ok()
-        .flatten()
+        let needs = self.card.needs_rack(s, self.symbol(), self.join.is_some(), self.tag.is_some());
+        self.stage = if needs { Stage::Rack } else { Stage::Point };
     }
 
     fn placement(&self, at: Vec2) -> Placement {
@@ -256,7 +213,7 @@ impl Place {
         // A project symbol's key (its newest version), before the starters'.
         let project = read(s, |p, _| {
             Ok(symbols::project::project_by_key(p.ledger.document(), t)
-                .and_then(|v| Some(ProjectPick { key: v.key()?.to_string(), name: v.def.name.clone(), def: v.def.clone() })))
+                .and_then(|v| Some(ProjectPick { key: v.key()?.to_string(), name: v.def.name.to_string(), def: v.def.clone() })))
         })
         .ok()
         .flatten();
@@ -302,44 +259,38 @@ impl Place {
         let sym = self.symbol();
         let key = self.project.as_ref().map_or(ecad_model::Word::word(sym.key), |p| p.key.as_str());
         let name = self.project.as_ref().map_or(sym.name, |p| p.name.as_str()).to_string();
-        let mut params = json!({
-            "symbol": key, "at": [at.x, at.y], "rotation": f64::from(self.rotation), "mirror": self.mirror});
-        if let Some(c) = self.join {
-            params["device"] = Value::String(c.hex());
-        } else if let Some(t) = &self.tag {
-            params["tag"] = Value::String(t.clone());
-        }
-        // The rack and slot answered for a new card.
-        match self.rack {
-            Some(Some(r)) => {
-                params["rack"] = Value::String(r.hex());
-                if let Some(n) = self.slot {
-                    params["slot"] = json!(n);
-                }
+        let (rack, slot) = self.card.params();
+        let params = PlaceParams {
+            symbol: Some(key.to_string()),
+            rotation: Some(Degrees(f64::from(self.rotation))),
+            mirror: Some(self.mirror),
+            device: self.join.map(|c| c.hex()),
+            tag: if self.join.is_none() { self.tag.clone() } else { None },
+            rack,
+            slot,
+            ..PlaceParams::at(pt(at))
+        };
+        let r = crate::commands::call::<crate::devices::commands::Place>(s, params).map_err(|e| other(e.to_string()))?;
+        let labels_of = |points: &[PlacedPoint]| points.iter().filter_map(|t| t.label.clone()).collect::<Vec<_>>();
+        // What the form says after each place; a terminal or pin that landed on a wire, and a
+        // connector half, have said so themselves.
+        let (tag, labels, landed, joined, pages, card_placed) = match &r {
+            PlaceReply::Symbol(x) => (x.tag.clone(), labels_of(&x.connection_points), x.split.is_some(), x.joined, x.pages.clone(), x.rack.is_some()),
+            PlaceReply::Level(x) => (x.tag.clone(), labels_of(&x.connection_points), x.split.is_some(), x.joined, Vec::new(), false),
+            PlaceReply::Channel(x) => {
+                (x.tag.clone(), x.connection_points.iter().map(|t| t.label.clone()).collect(), false, x.joined, Vec::new(), false)
             }
-            Some(None) => params["rack"] = Value::Null,
-            None => {}
-        }
-        let r = commit(s, "place", &params)?;
-        let card_placed = r.get("rack").is_some();
-        let tag = r.get("tag").and_then(Value::as_str).unwrap_or_default().to_string();
-        let labels: Vec<&str> = r
-            .get("connection_points")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|t| t.get("label").and_then(Value::as_str))
-            .collect();
-        let component = r.get("component").and_then(Value::as_str).and_then(DeviceId::parse);
-        // A terminal landed on a wire; the JSON form has said so.
-        let landed = r.get("split").is_some();
+            PlaceReply::Half(x) => (x.tag.clone(), x.connection_points.iter().map(|t| t.pin.clone()).collect(), true, x.joined, Vec::new(), false),
+            PlaceReply::ProjectSymbol(x) => (x.tag.clone(), labels_of(&x.connection_points), false, x.joined, Vec::new(), false),
+            PlaceReply::Continuation(_) | PlaceReply::Definition(_) => (String::new(), Vec::new(), false, false, Vec::new(), false),
+        };
+        let component = r.component();
         if landed {
-            if r.get("joined").and_then(Value::as_bool) == Some(true) {
+            if joined {
                 self.join = component;
             }
-        } else if r.get("joined").and_then(Value::as_bool) == Some(true) {
-            let pages: Vec<String> =
-                r.get("pages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).map(|n| n.to_string()).collect();
+        } else if joined {
+            let pages: Vec<String> = pages.iter().map(usize::to_string).collect();
             let pages = if pages.len() == 1 { format!("page {}", pages.join(", ")) } else { format!("pages {}", pages.join(", ")) };
             s.echo(format!("Added {name} {} to {tag} (now on {pages}).", labels.join("/")));
             self.join = component;
@@ -351,7 +302,7 @@ impl Place {
         self.last = component;
         // The next card goes in the same rack's next free slot (the Rack keyword changes
         // it), so Enter at the insertion point still ends the command.
-        self.slot = None;
+        self.card.slot = None;
         Ok(Step::Continue)
     }
 
@@ -411,7 +362,7 @@ impl Place {
                                 }
                                 read(s, |p, _| {
                                     ecad_electrical::devices::placing::join_labels(p.ledger.document(), c, self.symbol(), &Default::default())
-                                        .map_err(String::from)
+                                        .map_err(ProjectError::from)
                                 })
                                 .map_err(other)?;
                                 self.join = Some(c);
@@ -523,7 +474,7 @@ impl Place {
                 (Some(true), _) | (None, Input::Enter) => {
                     read(s, |p, _| {
                         ecad_electrical::devices::placing::join_labels(p.ledger.document(), c, self.symbol(), &Default::default())
-                            .map_err(String::from)
+                            .map_err(ProjectError::from)
                     })
                     .map_err(|e| {
                         self.stage = Stage::Tag;
@@ -554,41 +505,15 @@ impl Place {
                 _ => Ok(Step::Continue),
             },
             Stage::Rack => {
-                let answer = match i {
-                    Input::Enter => Some(self.default_rack(s)),
-                    Input::Keyword(k) | Input::Text(k) if k.trim().eq_ignore_ascii_case("none") => Some(None),
-                    Input::Keyword(k) | Input::Text(k) => {
-                        let r =
-                            read(s, |p, _| ecad_electrical::plc::rack::rack_named(p.ledger.document(), &k).map_err(String::from)).map_err(other)?;
-                        Some(Some(r))
-                    }
-                    _ => None,
-                };
-                if let Some(a) = answer {
-                    self.rack = Some(a);
-                    self.slot = None;
-                    self.stage = if a.is_some() { Stage::Slot } else { Stage::Point };
+                if let Some(slot_next) = self.card.answer_rack(s, i, self.last)? {
+                    self.stage = if slot_next { Stage::Slot } else { Stage::Point };
                 }
                 Ok(Step::Continue)
             }
             Stage::Slot => {
-                let typed = match i {
-                    Input::Enter => None,
-                    Input::Text(t) | Input::Keyword(t) => Some(t),
-                    _ => return Ok(Step::Continue),
-                };
-                let Some(Some(r)) = self.rack else {
+                if self.card.answer_slot(s, i)? {
                     self.stage = Stage::Point;
-                    return Ok(Step::Continue);
-                };
-                let rack = r.hex();
-                let slot = typed.as_deref().map(str::trim);
-                let at = read(s, |p, _| {
-                    ecad_electrical::plc::rack::place_target(p.ledger.document(), Some(Some(&rack)), slot, None).map_err(String::from)
-                })
-                .map_err(other)?;
-                self.slot = at.map(|(_, n)| n);
-                self.stage = Stage::Point;
+                }
                 Ok(Step::Continue)
             }
         }
@@ -609,7 +534,7 @@ impl Interactive for Place {
             Stage::Point => {
                 let rot = format!("rotation {}{}", self.rotation, if self.mirror { ", mirrored" } else { "" });
                 let what = match self.outcome(s) {
-                    Some((w, _, _)) => format!("{w}{}, {rot}", self.slot_words(s)),
+                    Some((w, _, _)) => format!("{w}{}, {rot}", self.card.slot_words(s, self.is_card())),
                     None => rot,
                 };
                 let keywords: &[&str] =
@@ -638,31 +563,8 @@ impl Interactive for Place {
             Stage::ConfirmNew(t) => {
                 prompt(format!("No device {t}. Make it a new device with that tag?"), Accept::TEXT, &["Yes", "Choose another"], Some("Yes".into()))
             }
-            Stage::Rack => {
-                let tags: Vec<String> = read(s, |p, _| {
-                    let doc = p.ledger.document();
-                    Ok(ecad_electrical::plc::rack::racks(doc)
-                        .into_iter()
-                        .take(8)
-                        .map(|c| ecad_electrical::devices::tags::tag_words(doc, c))
-                        .collect())
-                })
-                .unwrap_or_default();
-                let default = self
-                    .default_rack(s)
-                    .and_then(|c| read(s, |p, _| Ok(ecad_electrical::devices::tags::tag_words(p.ledger.document(), c))).ok())
-                    .unwrap_or_else(|| "None".into());
-                let mut keywords: Vec<&str> = tags.iter().map(String::as_str).collect();
-                keywords.push("None");
-                prompt("Rack", Accept::TEXT, &keywords, Some(default))
-            }
-            Stage::Slot => {
-                let next = match self.rack {
-                    Some(Some(r)) => read(s, |p, _| Ok(ecad_electrical::plc::rack::next_free_slot(p.ledger.document(), r, None))).ok().flatten(),
-                    _ => None,
-                };
-                prompt("Slot", Accept::TEXT, &[], next.map(|n| n.to_string()))
-            }
+            Stage::Rack => self.card.rack_prompt(s, self.last),
+            Stage::Slot => self.card.slot_prompt(s),
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {
@@ -714,9 +616,9 @@ const NOT_A_DEVICE: &str = "That is not a device.";
 const NOTHING_THERE: &str = "Nothing there. Click a device.";
 
 /// The device an object names: any item, tag text, terminal label or marker of a component.
-fn device_of(s: &Session, h: cadcraft_engine::doc::Handle) -> Result<DeviceId, String> {
+fn device_of(s: &Session, h: cadcraft_engine::doc::Handle) -> Result<DeviceId, ProjectError> {
     read(s, |p, page| {
-        let map = &p.pages.get(&page).ok_or(NOTHING_THERE)?.map;
+        let map = &p.pages.get(&page).ok_or(ProjectError::refused(NOTHING_THERE))?.map;
         let doc = p.ledger.document();
         let rep = match map.get(h) {
             Some(Mapped::Item(i)) => doc.representation_of_item(i).map(|(_, r)| r),
@@ -725,18 +627,18 @@ fn device_of(s: &Session, h: cadcraft_engine::doc::Handle) -> Result<DeviceId, S
         };
         match rep.map(|r| r.subject) {
             Some(Subject::Device(c)) => Ok(c),
-            _ => Err(NOT_A_DEVICE.into()),
+            _ => Err(ProjectError::refused(NOT_A_DEVICE)),
         }
     })
 }
 
-fn picked(s: &Session, i: &Input) -> Option<Result<DeviceId, String>> {
+fn picked(s: &Session, i: &Input) -> Option<Result<DeviceId, ProjectError>> {
     match i {
         Input::Point(p) => Some(match pick(s, *p) {
             Some(h) => device_of(s, h),
-            None => Err(NOTHING_THERE.into()),
+            None => Err(ProjectError::refused(NOTHING_THERE)),
         }),
-        Input::Pick(hs) => Some(hs.first().map_or_else(|| Err(NOTHING_THERE.into()), |h| device_of(s, *h))),
+        Input::Pick(hs) => Some(hs.first().map_or_else(|| Err(ProjectError::refused(NOTHING_THERE)), |h| device_of(s, *h))),
         _ => None,
     }
 }
@@ -790,15 +692,15 @@ impl Props {
 
     fn set(&mut self, s: &mut Session, c: DeviceId, key: &str, value: &str, merge: bool) -> R<Step> {
         let before = read(s, |p, _| Ok(ecad_electrical::devices::tags::tag_words(p.ledger.document(), c))).unwrap_or_default();
-        let mut params = json!({"component": c.hex(), "key": key, "value": value});
-        if merge {
-            params["merge"] = Value::Bool(true);
-        }
-        let r = commit(s, "setprop", &params)?;
-        if let Some(m) = r.get("message").and_then(Value::as_str) {
+        let params = ecad_electrical::properties::commands::SetpropParams {
+            merge: merge.then_some(true),
+            ..ecad_electrical::properties::commands::SetpropParams::device(c, key, Some(value.to_string()))
+        };
+        let r = crate::properties::forms::commit_of::<ecad_electrical::properties::commands::Setprop>(s, &params)?;
+        if let Some(m) = r.message() {
             s.echo(m.to_string());
         }
-        if let Some(into) = r.get("component").and_then(Value::as_str).and_then(DeviceId::parse) {
+        if let Some(into) = r.component() {
             self.device = Some(into);
         }
         let device = self.device.unwrap_or(c);
@@ -812,7 +714,7 @@ impl Props {
                 s.echo(format!("{before} is now {tag} ({n} symbol{} on {pages}).", if n == 1 { "" } else { "s" }));
             } else {
                 let label = ecad_electrical::devices::PROPERTIES.iter().find(|(k, _)| *k == key).map_or(key, |(_, l)| *l);
-                let shown = r.get("value").and_then(Value::as_str).unwrap_or("");
+                let shown = r.value().unwrap_or("");
                 s.echo(format!("{label} of {tag} set to \"{shown}\"."));
             }
         }
@@ -829,7 +731,7 @@ impl Props {
                     Ok(Step::Continue)
                 }
                 Some(Err(m)) => {
-                    s.echo(m);
+                    s.echo(m.to_string());
                     Ok(Step::Continue)
                 }
                 None if i == Input::Enter => Ok(Step::Done),
@@ -970,7 +872,7 @@ impl Interactive for Delete {
                         Ok(Step::Continue)
                     }
                     Some(Err(m)) => {
-                        s.echo(m);
+                        s.echo(m.to_string());
                         Ok(Step::Continue)
                     }
                     None if i == Input::Enter => Ok(Step::Done),
@@ -978,8 +880,10 @@ impl Interactive for Delete {
                 };
             };
             if yes(&i) == Some(true) {
-                let r = commit(s, "devicedelete", &json!({"component": c.hex()}))?;
-                s.echo(r.get("message").and_then(Value::as_str).unwrap_or("Deleted.").to_string());
+                let params = ecad_electrical::devices::commands::devices::DevicedeleteParams { device: c };
+                let r = crate::commands::call::<ecad_electrical::devices::commands::devices::Devicedelete>(s, params)
+                    .map_err(|e| other(e.to_string()))?;
+                s.echo(r.message);
             } else {
                 s.echo("Nothing deleted.");
             }

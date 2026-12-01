@@ -6,6 +6,7 @@
 //! One shell command is answered here: `ui.cadchrome` (with `on` or `off`, or alone to flip)
 //! turns the developer switch.
 
+use cadcraft_ui_egui::i18n;
 use ecad_widgets::tokens::{Icon, size, space};
 use eframe::egui::{self, Rect, pos2, vec2};
 
@@ -21,8 +22,8 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let head = Rect::from_min_size(rect.min, vec2(rect.width(), size::PANEL_HEADER));
     let close = crate::shell::in_rect(ui, head.shrink2(vec2(space::L, space::XS)), "ecad.shell.text.head", |ui| {
         ui.horizontal_centered(|ui| {
-            let r = ecad_widgets::prim::Chip::new(COMMANDS_TAB).selected(true).show(ui).response;
-            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, true, COMMANDS_TAB));
+            let r = ecad_widgets::prim::Chip::new(i18n::t(COMMANDS_TAB)).selected(true).show(ui).response;
+            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, true, i18n::t(COMMANDS_TAB)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(ecad_widgets::prim::IconButton::new(Icon::Close, CLOSE)).clicked()
             })
@@ -82,11 +83,14 @@ impl App {
             Some((_, Some(on))) => on,
             None => !self.shell.state.cad_chrome,
             Some((other, None)) => {
-                self.developer.reply = vec![format!("ui.cadchrome takes on or off, not {other:?}.")];
+                self.developer.reply = vec![i18n::format("ui.cadchrome takes on or off, not {other}.", &[("other", format!("{:?}", other))])];
                 return;
             }
         };
         self.set_cad_chrome(on);
-        self.developer.reply = vec![format!("CADCraft's interface is {}.", if on { "shown in the main view" } else { "hidden" })];
+        self.developer.reply = vec![i18n::format(
+            "CADCraft's interface is {on}.",
+            &[("on", (if on { i18n::t("shown in the main view") } else { "hidden" }).to_string())],
+        )];
     }
 }

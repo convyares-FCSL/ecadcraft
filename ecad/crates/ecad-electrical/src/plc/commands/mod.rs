@@ -563,8 +563,8 @@ pub(crate) struct ChannelPlan {
     pub who: String,
 }
 
-/// `plcchannel {card, channel, text?, address?, tag?, safe?, pins?, move_to?, terminal?}` (design
-/// One channel's data. `move_to` (a Checks fix) gives the points of one drawn copy of
+/// `plcchannel {card, channel, text?, address?, tag?, safe?, pins?, move_to?, terminal?}`:
+/// one channel's data. `move_to` (a Checks fix) gives the points of one drawn copy of
 /// the channel (`connection_point`, or the last-drawn copy) the channel numbered `move_to`.
 ///
 /// # Errors
@@ -630,7 +630,7 @@ pub(crate) fn plan_channel(doc: &Document, card: &str, input: &ChannelInput) -> 
             labels.remove(old);
             labels.insert(pin.to_string());
             let term = doc.connection_points().get(tid).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Point))?;
-            let after = ConnectionPoint { label: Some(pin.to_string()), ..term.clone() };
+            let after = ConnectionPoint { label: Some(crate::devices::point_label(pin)?), ..term.clone() };
             ops.push(Op::RemoveConnectionPoint { id: *tid, connection_point: term });
             ops.push(Op::AddConnectionPoint { id: *tid, connection_point: after });
             said.push(format!("{role} pin {old} → {pin}"));

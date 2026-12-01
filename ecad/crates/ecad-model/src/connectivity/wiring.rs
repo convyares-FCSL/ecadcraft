@@ -1,7 +1,7 @@
 //! Wire numbers, potentials and conductor label texts.
 //!
 //! The net carries the wire number; it is stored on every conductor of the net as the conductor
-//! property [`WIRE_NUMBER`] (wire numbers are stable labels people mark on real
+//! property [`WIRE_NUMBER`](super::WIRE_NUMBER) (wire numbers are stable labels people mark on real
 //! wires, so they are user data, not derived state). The **numbering pass** ([`assign`]) runs
 //! inside every ECAD commit, after the command's own ops, on the nets the transaction touched only,
 //! and returns `SetProperty` ops for the same transaction. It never runs on undo, redo, replay or
@@ -46,8 +46,13 @@ pub use crate::connectivity::{POTENTIAL as POTENTIAL_KEY, WIRE_NUMBER as WIRE_NU
 pub const CROSS_SECTION: &str = "cross_section";
 /// Wire property: the colour shown on its label (`BU`, IEC 60757; free text allowed).
 pub const COLOUR: &str = "colour";
-/// Longest wire number, cross-section or colour, in characters.
+/// Longest wire number, cross-section, colour, potential name or number prefix, in characters.
 pub const MAX_VALUE_CHARS: usize = 24;
+
+/// A potential's name in the potentials table (`L1`, `24V`).
+pub type PotentialName = Text<MAX_VALUE_CHARS>;
+/// The text automatic wire numbers start with (`L1-`, `PE`).
+pub type NumberPrefix = Text<MAX_VALUE_CHARS>;
 
 /// How automatic wire numbers are made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -89,8 +94,10 @@ impl Scheme {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PotentialDef {
-    pub name: String,
-    pub prefix: String,
+    pub name: PotentialName,
+    /// The number prefix; `None` numbers this potential's nets with no prefix.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<NumberPrefix>,
     /// `false`: every net of this potential is numbered with the prefix alone, shared and exempt
     /// from the duplicate check (`PE`).
     pub numbered: bool,
@@ -143,8 +150,9 @@ pub struct WiringSettings {
     /// project chose (`None` follows the built-in, [`WiringSettings::digits`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub digits: Option<u8>,
-    /// The prefix of a net with no potential (empty, so `07`).
-    pub unclassified_prefix: String,
+    /// The prefix of a net with no potential; `None` numbers it with no prefix (`07`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unclassified_prefix: Option<NumberPrefix>,
     pub potentials: Vec<PotentialDef>,
     /// How label colours are written, when the project chose (`None` follows the
     /// built-in, [`WiringSettings::colour_style`]).
@@ -155,11 +163,10 @@ pub struct WiringSettings {
     /// even when it equals the built-in). Read through the registry, which keeps it in range.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label_height: Option<f64>,
-    /// Which wires get a label, [`LABEL_RULE_NET`] (one per net per page) or
-    /// [`LABEL_RULE_EACH`], when the project chose one (`None` follows the
-    /// registry's `wiring.label_rule`).
+    /// Which wires get a label, when the project chose (`None` follows the registry's
+    /// `wiring.label_rule`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub label_rule: Option<String>,
+    pub label_rule: Option<LabelRule>,
     /// With `each`, the shortest labelled wire (its longest segment),
     /// millimetres, in [`LABEL_MIN_LENGTHS`], when the project chose one (`None`
     /// follows the registry's `wiring.label_min_length`).
@@ -170,10 +177,17 @@ pub struct WiringSettings {
     pub number_by: NumberBy,
 }
 
-/// One label per net per page.
-pub const LABEL_RULE_NET: &str = "net";
-/// A label on every wire long enough.
-pub const LABEL_RULE_EACH: &str = "each";
+crate::word_enum! {
+    /// Which wires get a conductor label: the project setting `wiring.label_rule`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum LabelRule {
+        /// One label per net per page.
+        #[default]
+        Net,
+        /// A label on every wire long enough.
+        Each,
+    }
+}
 /// The shortest labelled wire lengths a project may set, millimetres.
 pub const LABEL_MIN_LENGTHS: std::ops::RangeInclusive<f64> = 0.0..=100.0;
 
@@ -185,22 +199,22 @@ pub const COLOUR_STYLE_WORDS: &[&str] = <ColourWords as crate::naming::words::Wo
 /// The most digits a sequence is padded to.
 pub const MAX_DIGITS: u8 = 6;
 
-fn row(name: &str, prefix: &str, numbered: bool) -> PotentialDef {
-    PotentialDef { name: name.into(), prefix: prefix.into(), numbered, supply: None }
+fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool) -> PotentialDef {
+    PotentialDef { name, prefix: Some(prefix), numbered, supply: None }
 }
 
 /// The default potentials table (IEC 60445 and 60204-1 practice). Their colours and cross-sections are the
 /// built-in wire categories'.
 pub fn default_potentials() -> Vec<PotentialDef> {
     vec![
-        row("L", "L-", true),
-        row("L1", "L1-", true),
-        row("L2", "L2-", true),
-        row("L3", "L3-", true),
-        row("N", "N-", true),
-        row("PE", "PE", false),
-        row("24V", "24V-", true),
-        row("0V", "0V-", true),
+        row(crate::text!(PotentialName, "L"), crate::text!(NumberPrefix, "L-"), true),
+        row(crate::text!(PotentialName, "L1"), crate::text!(NumberPrefix, "L1-"), true),
+        row(crate::text!(PotentialName, "L2"), crate::text!(NumberPrefix, "L2-"), true),
+        row(crate::text!(PotentialName, "L3"), crate::text!(NumberPrefix, "L3-"), true),
+        row(crate::text!(PotentialName, "N"), crate::text!(NumberPrefix, "N-"), true),
+        row(crate::text!(PotentialName, "PE"), crate::text!(NumberPrefix, "PE"), false),
+        row(crate::text!(PotentialName, "24V"), crate::text!(NumberPrefix, "24V-"), true),
+        row(crate::text!(PotentialName, "0V"), crate::text!(NumberPrefix, "0V-"), true),
     ]
 }
 
@@ -209,7 +223,7 @@ impl Default for WiringSettings {
         Self {
             scheme: Scheme::default(),
             digits: None,
-            unclassified_prefix: String::new(),
+            unclassified_prefix: None,
             potentials: default_potentials(),
             colour_style: None,
             label_height: None,
@@ -235,7 +249,7 @@ impl WiringSettings {
     /// The table row of potential `name`, case-insensitively.
     pub fn potential(&self, name: &str) -> Option<&PotentialDef> {
         let n = name.trim();
-        self.potentials.iter().find(|p| p.name.eq_ignore_ascii_case(n))
+        self.potentials.iter().find(|p| p.name.as_str().eq_ignore_ascii_case(n))
     }
 
     /// The colour style: the project's choice, else the built-in ([`crate::naming::builtins`]).
@@ -273,16 +287,16 @@ pub fn net_potential(doc: &Document, net: &NetData) -> NetPotential {
     let (name, from_continuation) = match carried {
         Some(n) => (Some(n), false),
         None => {
-            let named = net.names.iter().find_map(|k| w.potential(k).map(|p| p.name.clone()));
+            let named = net.names.iter().find_map(|k| w.potential(k).map(|p| p.name.to_string()));
             let from = named.is_some();
             (named, from)
         }
     };
     let row = name.as_deref().and_then(|n| w.potential(n));
     let prefix = match (&name, row) {
-        (_, Some(r)) => r.prefix.clone(),
+        (_, Some(r)) => r.prefix.as_ref().map(ToString::to_string).unwrap_or_default(),
         (Some(n), None) => format!("{n}-"),
-        (None, None) => w.unclassified_prefix.clone(),
+        (None, None) => w.unclassified_prefix.as_ref().map(ToString::to_string).unwrap_or_default(),
     };
     NetPotential { numbered: row.is_none_or(|r| r.numbered), name, from_continuation, mixed, prefix }
 }
@@ -320,7 +334,7 @@ fn has_prefix(doc: &Document, number: &str, prefix: &str) -> bool {
     if !number.starts_with(prefix) {
         return false;
     }
-    !doc.settings.wiring.potentials.iter().any(|p| p.prefix.len() > prefix.len() && !p.prefix.is_empty() && number.starts_with(p.prefix.as_str()))
+    !doc.settings.wiring.potentials.iter().filter_map(|p| p.prefix.as_deref()).any(|p| p.len() > prefix.len() && number.starts_with(p))
 }
 
 /// Where `at` lies on `page`: the page's shown number and its frame's column and row.
@@ -689,7 +703,7 @@ fn decide(doc: &Document, id: NetKey, net: &NetData, potential_changed: bool, al
         return Some((alloc.next(doc, net, &pot), false));
     }
     // An unnumbered potential's shared number (`PE`) is never kept by a numbered net.
-    let shared_exempt = doc.settings.wiring.potentials.iter().any(|p| !p.numbered && p.prefix == winner);
+    let shared_exempt = doc.settings.wiring.potentials.iter().any(|p| !p.numbered && p.prefix.as_deref() == Some(winner.as_str()));
     if shared_exempt || !keeps(doc, id, net, &winner) {
         return Some((alloc.next(doc, net, &pot), false));
     }
@@ -756,12 +770,27 @@ pub fn valid_text(what: &'static str, text: Option<&str>) -> Result<Option<Strin
     Ok(Some(t.to_string()))
 }
 
-/// Why [`valid_text`] refuses a value; `what` names the value (`potential`, `prefix`).
+/// A potential's name or a number prefix as typed: trimmed, at most 24 characters, no control
+/// or hidden characters; empty clears (`None`).
+///
+/// # Errors
+/// Too long, or a control or hidden character ([`ValueTextError`]).
+pub fn valid_value(what: &'static str, text: Option<&str>) -> Result<Option<Text<MAX_VALUE_CHARS>>, ValueTextError> {
+    let Some(t) = text.map(str::trim).filter(|t| !t.is_empty()) else { return Ok(None) };
+    Text::new(t).map(Some).map_err(|e| match e {
+        crate::naming::text::TextError::TooLong { .. } => ValueTextError::TooLong { what },
+        crate::naming::text::TextError::Empty | crate::naming::text::TextError::Hidden { .. } | crate::naming::text::TextError::Lines => {
+            ValueTextError::Control { what }
+        }
+    })
+}
+
+/// Why [`valid_text`] or [`valid_value`] refuses a value; `what` names the value (`potential`, `prefix`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ValueTextError {
     #[error("A {what} is at most {MAX_VALUE_CHARS} characters.")]
     TooLong { what: &'static str },
-    #[error("A {what} has no control characters.")]
+    #[error("A {what} has no control or hidden characters.")]
     Control { what: &'static str },
 }
 
@@ -824,20 +853,20 @@ pub(crate) fn number_error(doc: &Document, id: NetKey, net: &NetData, number: &s
     if net.fixed.len() > 1 {
         return true;
     }
-    let exempt = doc.settings.wiring.potentials.iter().any(|p| !p.numbered && p.prefix == number);
+    let exempt = doc.settings.wiring.potentials.iter().any(|p| !p.numbered && p.prefix.as_deref() == Some(number));
     !exempt && doc.connectivity().nets_numbered(number).any(|(n, _)| n != id)
 }
 
 /// Numbering per conductor: whether `number` is carried by more than one wire (unless it is an
 /// unnumbered potential's shared prefix).
 pub(crate) fn wire_number_error(doc: &Document, number: &str) -> bool {
-    let exempt = doc.settings.wiring.potentials.iter().any(|p| !p.numbered && p.prefix == number);
+    let exempt = doc.settings.wiring.potentials.iter().any(|p| !p.numbered && p.prefix.as_deref() == Some(number));
     !exempt && doc.connectivity().nets_numbered(number).map(|(_, n)| n).sum::<u32>() > 1
 }
 
 /// The nets that share `number` with another net (for Checks), when it is not exempt.
 pub fn sharing(doc: &Document, number: &str) -> Vec<NetKey> {
-    let exempt = doc.settings.wiring.potentials.iter().any(|p| !p.numbered && p.prefix == number);
+    let exempt = doc.settings.wiring.potentials.iter().any(|p| !p.numbered && p.prefix.as_deref() == Some(number));
     if exempt {
         return Vec::new();
     }
@@ -849,12 +878,12 @@ pub fn sharing(doc: &Document, number: &str) -> Vec<NetKey> {
 /// (Checks: "net joins 24V and 0V"): the distinct potentials named, when more than one.
 pub fn joined_potentials(doc: &Document, net: &NetData) -> Vec<String> {
     let w = &doc.settings.wiring;
-    let mut named: BTreeSet<String> = net.names.iter().filter_map(|k| w.potential(k).map(|p| p.name.clone())).collect();
+    let mut named: BTreeSet<String> = net.names.iter().filter_map(|k| w.potential(k).map(|p| p.name.to_string())).collect();
     for p in net.potentials.keys() {
         if let Some(r) = w.potential(p)
             && !named.is_empty()
         {
-            named.insert(r.name.clone());
+            named.insert(r.name.to_string());
         }
     }
     if named.len() > 1 { named.into_iter().collect() } else { Vec::new() }

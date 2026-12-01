@@ -13,7 +13,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
-use crate::canvas::mouse_acceptance::{Deltas, harness_with, shot};
+use crate::canvas::mouse::{Deltas, harness_with, shot};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
@@ -65,18 +65,18 @@ fn the_coil_table_the_contact_texts_properties_and_checks() {
     };
     run(&mut h, "pageprops", json!({"page": p100.hex(), "number": "100", "title": "Supply"}));
     let coil = run(&mut h, "place", json!({"symbol": "coil", "at": [75, 180]}));
-    let k1 = hex(&coil, "component");
+    let k1 = hex(&coil, "device");
     run(&mut h, "wire", json!({"points": [[75, 170], [75, 150]]}));
     run(&mut h, "wire", json!({"points": [[40, 150], [200, 150]]}));
     run(&mut h, "place", json!({"symbol": "power3", "at": [125, 180], "device": k1}));
-    run(&mut h, "setprop", json!({"component": k1, "key": "contacts", "value": "3P+2NO+1NC"}));
+    run(&mut h, "setprop", json!({"device": k1, "key": "contacts", "value": "3P+2NO+1NC"}));
     let p105 = hex(&run(&mut h, "newpage", json!({"title": "Motor control", "number": "105"})), "page");
     run(&mut h, "place", json!({"symbol": "no", "at": [100, 150], "device": k1}));
     run(&mut h, "place", json!({"symbol": "nc", "at": [100, 100], "device": k1}));
     run(&mut h, "place", json!({"symbol": "no", "at": [150, 150], "device": k1}));
     run(&mut h, "place", json!({"symbol": "no", "at": [200, 150], "device": k1}));
     let mcb = run(&mut h, "place", json!({"symbol": "mcb1", "at": [250, 150]}));
-    run(&mut h, "place", json!({"symbol": "nc", "at": [300, 150], "device": hex(&mcb, "component")}));
+    run(&mut h, "place", json!({"symbol": "nc", "at": [300, 150], "device": hex(&mcb, "device")}));
 
     // Page 105: every contact shows its coil's or its MCB's place.
     view(&mut h, 80.0, 70.0, 320.0, 175.0);
@@ -124,7 +124,7 @@ fn the_coil_table_the_contact_texts_properties_and_checks() {
 
     // The Checks tab: one too-many-contacts row; a click goes to page 105.
     crate::pages::project_panel::click(&mut h, panel::CHECKS_TAB);
-    // UI rev 3: Checks is the inspector's tab; the whole list is Project ▸ Check list.
+    // Checks is the inspector's tab; the whole list is Project ▸ Check list.
     assert_eq!(h.state().shell_state().right_tab, ecad_app::shell::RightTab::Checks);
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
     h.state_mut().shell.lists = ecad_app::shell::ListsView::Checks;

@@ -20,7 +20,7 @@
 //!   (`230 V AC / 24 V DC, 5 A, 120 W`), one alone with `in` or `out` before it, except a power
 //!   supply's DC output, which is its output alone (`24 V DC`).
 //!
-//! This module excludes reading a typed rating text (`ecad-electrical`'s rating reader) and the
+//! This module excludes reading a typed rating text ([`super::reading`]) and the
 //! supply and demand calculations.
 #![deny(clippy::wildcard_enum_match_arm)]
 
@@ -29,10 +29,10 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::DeviceType;
-use crate::objects::devices::fields::FieldType;
+use crate::objects::devices::fields::{FieldError, FieldType};
 use crate::objects::devices::{FieldSource, RatingField};
 
-use crate::geometry::units::{Amps, Current, Hertz, Percent, RatedVoltage, VoltAmps, Watts};
+use crate::geometry::units::{Amps, Current, Hertz, Percent, RatedVoltage, VoltAmps, Volts, Watts};
 
 /// The largest input or output voltage, in volts (low voltage).
 pub const MAX_VOLTS: f64 = 1000.0;
@@ -188,6 +188,66 @@ impl PowerSupply {
     }
 }
 
+/// The input and output voltages `text` gives (see [`voltages`] for what is written back):
+/// `230 V AC / 24 V DC` (both sides; `400/24 V` gives both the one unit), `in 230 V AC out 24 V DC`
+/// (either way round),
+/// `in X` or `out X`, or a power supply's DC voltage alone (its output). A transformer's voltages
+/// are AC and need not say so.
+///
+/// # Errors
+/// [`FieldError::Bad`]: a side that is no voltage, DC on a transformer, or a voltage alone that
+/// could be either side.
+fn read_voltages(text: &str, transformer: bool) -> Result<(Option<RatedVoltage>, Option<RatedVoltage>), FieldError> {
+    let t = crate::objects::devices::reading::pieces(text).join(" ");
+    let side = |s: &str| side_voltage(s.trim(), transformer);
+    if let Some(rest) = after_word(&t, &["input", "in"]) {
+        return match rest.split_once(" output ").or_else(|| rest.split_once(" out ")) {
+            Some((i, o)) => Ok((Some(side(i)?), Some(side(o)?))),
+            None => Ok((Some(side(rest)?), None)),
+        };
+    }
+    if let Some(rest) = after_word(&t, &["output", "out"]) {
+        return match rest.split_once(" input ").or_else(|| rest.split_once(" in ")) {
+            Some((o, i)) => Ok((Some(side(i)?), Some(side(o)?))),
+            None => Ok((None, Some(side(rest)?))),
+        };
+    }
+    if let Some((l, r)) = t.split_once('/') {
+        let (l, r) = (l.trim(), r.trim());
+        // `400/24 V`: the left side takes the right side's unit.
+        let l = match (crate::objects::devices::reading::number_unit(l), crate::objects::devices::reading::number_unit(r)) {
+            (Some((_, "")), Some((_, unit))) => format!("{l}{unit}"),
+            _ => l.to_string(),
+        };
+        return Ok((Some(side(&l)?), Some(side(r)?)));
+    }
+    let v = side(&t)?;
+    if !transformer && v.current == Current::Dc {
+        return Ok((None, Some(v)));
+    }
+    Err(FieldError::Bad(format!("both sides, or whether {t} is the input or the output: in {t} or out {t}")))
+}
+
+/// `t` after one of `words` and a space, trimmed.
+fn after_word<'t>(t: &'t str, words: &[&str]) -> Option<&'t str> {
+    words.iter().find_map(|w| t.strip_prefix(w).filter(|r| r.starts_with(' ')).map(str::trim))
+}
+
+/// One side's voltage: AC or DC on a power supply, AC on a transformer (which need not say so).
+fn side_voltage(s: &str, transformer: bool) -> Result<RatedVoltage, FieldError> {
+    use crate::objects::devices::fields::FieldValue;
+    if !transformer {
+        return RatedVoltage::parse(s).map_err(|_| FieldError::Bad("voltages with AC or DC, such as 230 V AC / 24 V DC".into()));
+    }
+    match RatedVoltage::parse(s) {
+        Ok(v) if v.current == Current::Dc => Err(FieldError::Bad("AC voltages: a transformer is AC on both sides".into())),
+        Ok(v) => Ok(v),
+        Err(_) => Volts::parse(s)
+            .map(|volts| RatedVoltage { volts, current: Current::Ac })
+            .map_err(|_| FieldError::Bad("voltages, such as 400 V / 24 V".into())),
+    }
+}
+
 /// The voltages as the reader reads them back: `in / out`, `in X`, `out X`, or a power supply's DC
 /// output alone.
 fn voltages(input: Option<RatedVoltage>, output: Option<RatedVoltage>, dc_output_alone: bool) -> Option<String> {
@@ -207,7 +267,7 @@ impl fmt::Display for PowerSupply {
 }
 
 /// A power supply's or transformer's rating fields, in the rating line's order. `voltages` is the
-/// input and output in one part, written through the whole rating; a power supply's power is in
+/// input and output in one part ([`FieldType::SupplyVoltages`]); a power supply's power is in
 /// watts, a transformer's in volt-amperes (`apparent_power`), and a transformer has no output current.
 /// A transformer's frequency and impedance voltage are on its nameplate; a power supply's input
 /// current and efficiency come from its datasheet.
@@ -216,7 +276,8 @@ pub(super) static FIELDS: &[RatingField] = &[
         word: "voltages",
         label: "Voltages",
         source: FieldSource::Plate,
-        ty: FieldType::Combined,
+        ty: FieldType::SupplyVoltages,
+        marker: crate::objects::devices::Marker::None,
         get: |t| {
             let DeviceType::PowerSupply(x) = t else { return None };
             match x {
@@ -224,7 +285,20 @@ pub(super) static FIELDS: &[RatingField] = &[
                 PowerSupply::Transformer(x) => voltages(x.input, x.output, false),
             }
         },
-        set: crate::objects::devices::combined,
+        set: |t, v| {
+            let DeviceType::PowerSupply(x) = t else { return Err(FieldError::NotHere) };
+            let transformer = matches!(x, PowerSupply::Transformer(_));
+            let (input, output) = match v.map(str::trim).filter(|s| !s.is_empty()) {
+                Some(s) => read_voltages(s, transformer)?,
+                None => (None, None),
+            };
+            match x {
+                PowerSupply::Psu(p) => (p.input, p.output) = (input, output),
+                PowerSupply::Transformer(x) => (x.input, x.output) = (input, output),
+            }
+            Ok(())
+        },
+        reads: |v| read_voltages(v, false).is_ok() || read_voltages(v, true).is_ok(),
     },
     rating_field!("current", "Output current", Plate, Amps, DeviceType::PowerSupply(PowerSupply::Psu(p)) => p.output_current),
     rating_field!("power", "Rated power", Plate, Watts, DeviceType::PowerSupply(PowerSupply::Psu(p)) => p.output_power),
@@ -236,7 +310,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         Plate,
         Percent,
         show |u: Percent| format!("uk {u}"),
-        after ["uk"],
+        after super::marks::IMPEDANCE_VOLTAGE,
         DeviceType::PowerSupply(PowerSupply::Transformer(x)) => x.impedance_voltage
     ),
     rating_field!("input_current", "Input current", Datasheet, Amps, DeviceType::PowerSupply(PowerSupply::Psu(p)) => p.input_current),
@@ -246,7 +320,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         Datasheet,
         Percent,
         show |e: Percent| format!("eff {e}"),
-        after ["eff"],
+        after super::marks::EFFICIENCY,
         DeviceType::PowerSupply(PowerSupply::Psu(p)) => p.efficiency
     ),
 ];

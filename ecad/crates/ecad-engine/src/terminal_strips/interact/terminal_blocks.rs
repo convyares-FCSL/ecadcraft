@@ -3,6 +3,7 @@
 //! Like every ECAD form they only collect and resolve values; each commit runs the command's JSON
 //! form (`connection_points`, `bridge`).
 
+use crate::ProjectError;
 use cadcraft_engine::doc::{Entity, EntityKind};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
@@ -100,7 +101,7 @@ impl PlaceTerminalBlocks {
         }
         // `PE` at the strip prompt is a shortcut: a PE terminal, no type prompt.
         if self.pe {
-            self.ty = tt::by_code("pe").unwrap_or_else(tt::feedthrough);
+            self.ty = tt::by_key(ecad_electrical::symbols::StarterKey::TerminalBlockPe).unwrap_or_else(tt::feedthrough);
             self.stage = Stage::Line;
         } else {
             self.stage = Stage::Type;
@@ -133,7 +134,7 @@ impl PlaceTerminalBlocks {
     fn choose_level(&mut self, s: &Session, text: &str) -> R<Step> {
         let level = read(s, |p, _| {
             ecad_electrical::terminal_strips::commands::terminal_strips::level_word(p.ledger.document(), self.strip, self.ty, text)
-                .map_err(String::from)
+                .map_err(ProjectError::from)
         })
         .map_err(other)?;
         self.level = level;
@@ -197,7 +198,7 @@ impl PlaceTerminalBlocks {
         }
         // The type, level and position (a legacy type keeps the plain call).
         if !self.ty.legacy() {
-            params["type"] = json!(self.ty.code);
+            params["type"] = json!(self.ty.key_word());
             params["level"] = json!(self.level.map_or_else(|| "All".to_string(), |n| n.to_string()));
             if let Some(p) = &self.position {
                 params["position"] = json!(p);
@@ -215,7 +216,7 @@ impl PlaceTerminalBlocks {
                 Ok(Step::Continue)
             }
             (Stage::Strip, Input::Keyword(k) | Input::Text(k)) => self.choose(s, &k),
-            (Stage::Type, Input::Enter) => self.choose_type(self.ty.code),
+            (Stage::Type, Input::Enter) => self.choose_type(self.ty.key_word()),
             (Stage::Type, Input::Keyword(k) | Input::Text(k)) => self.choose_type(&k),
             (Stage::Level, Input::Enter) => {
                 self.stage = Stage::Position;
@@ -269,7 +270,11 @@ impl Interactive for PlaceTerminalBlocks {
         match (self.stage, self.first) {
             (Stage::Type, _) => {
                 let mut p = Prompt::new("Type", text).kw(TYPE_WORDS);
-                p.default = Some(if self.ty.legacy() && self.ty.code == "ft" { "Feedthrough".to_string() } else { self.ty.offer.to_string() });
+                p.default = Some(if self.ty.key == ecad_electrical::symbols::StarterKey::TerminalBlock {
+                    "Feedthrough".to_string()
+                } else {
+                    self.ty.offer.to_string()
+                });
                 p
             }
             (Stage::Level, _) => {

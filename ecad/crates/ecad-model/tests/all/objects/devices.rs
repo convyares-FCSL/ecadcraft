@@ -20,21 +20,31 @@ struct Fx {
 fn def(name: &str, keys: [&str; 2]) -> Definition {
     Definition {
         bridges: Vec::new(),
-        name: name.into(),
+        name: name.parse().unwrap(),
         origin: None,
         graphics: vec![Primitive::Line { a: Pt::new(0.0, 10.0), b: Pt::new(0.0, -10.0) }],
         connection_points: vec![
-            ConnectionPointDef { key: keys[0].parse().unwrap(), label: Some(keys[0].into()), at: Pt::new(0.0, 10.0), accepts: Default::default() },
-            ConnectionPointDef { key: keys[1].parse().unwrap(), label: Some(keys[1].into()), at: Pt::new(0.0, -10.0), accepts: Default::default() },
+            ConnectionPointDef {
+                key: keys[0].parse().unwrap(),
+                label: Some(keys[0].parse().unwrap()),
+                at: Pt::new(0.0, 10.0),
+                accepts: Default::default(),
+            },
+            ConnectionPointDef {
+                key: keys[1].parse().unwrap(),
+                label: Some(keys[1].parse().unwrap()),
+                at: Pt::new(0.0, -10.0),
+                accepts: Default::default(),
+            },
         ],
-        ..Default::default()
+        ..Definition::new("d".parse().unwrap())
     }
 }
 
 fn symbol(fx: &Fx, definition: DefinitionId, at: Pt) -> Item {
     Item {
         page: fx.page,
-        style: Style { layer: fx.layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 },
+        style: Style { layer: fx.layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 },
         kind: ItemKind::Symbol(SymbolInstance {
             definition,
             placement: Placement { origin: at, rotation: ecad_model::geometry::units::Radians(0.0), mirror: false, scale: 1.0 },
@@ -51,7 +61,7 @@ fn fixture() -> Fx {
         "setup",
         vec![
             Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 },
-            Op::AddLayer { id: layer, layer: Layer { name: "0".into() } },
+            Op::AddLayer { id: layer, layer: Layer { name: "0".parse().unwrap() } },
             Op::EmbedDefinition { id: coil, definition: def("coil", ["A1", "A2"]) },
             Op::EmbedDefinition { id: contact, definition: def("no", ["13", "14"]) },
             Op::CreateDevice {
@@ -77,7 +87,7 @@ fn contact_ops(fx: &mut Fx, definition: DefinitionId, at: Pt, labels: [&str; 2],
     let k1 = fx.k1;
     let term = |l: &str| ConnectionPoint {
         owner: k1.into(),
-        label: Some(l.into()),
+        label: Some(l.parse().unwrap()),
         key: Some(l.parse().unwrap()),
         accepts: Default::default(),
         protective_earth: false,
@@ -102,7 +112,7 @@ fn contact_ops(fx: &mut Fx, definition: DefinitionId, at: Pt, labels: [&str; 2],
 }
 
 #[test]
-fn i14_as_relaxed_table() {
+fn a_contact_needs_its_own_definition_or_connection_points() {
     // (definition shown, connection points, accepted)
     let rows = [
         ("own definition, keys", true, false, true),

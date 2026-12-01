@@ -9,7 +9,7 @@ fn tx(seq: u64, author: &Author, minute: u64) -> Transaction {
         id: TxId(u128::from(seq)),
         seq,
         author: author.clone(),
-        label: format!("step {seq}"),
+        label: format!("step {seq}").parse().unwrap(),
         kind: TxKind::Edit,
         time_ms: Some(1_700_000_000_000 + minute * 60_000),
         ops: Vec::new(),

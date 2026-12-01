@@ -284,7 +284,7 @@ fn a_file_opens_from_its_bytes_in_memory() {
     assert_eq!(o.ledger.head(), f.ledger.head());
 }
 
-/// Overseer, 2026-11-09: a snapshot records only the top 1 024 entries of each undo and redo
+/// A snapshot records only the top 1 024 entries of each undo and redo
 /// stack and how many lie below. Reopened, undo below them reads the whole stacks from the file
 /// once and then undoes exactly as the replayed project; snapshots written after it are right.
 #[test]
@@ -359,7 +359,7 @@ fn the_backward_walk_finds_the_same_stack_entries_as_a_full_replay() {
     }
 }
 
-/// Brief 022's format additions, `ProjectSettings.wiring` and `Definition.bridges`, survive the
+/// `ProjectSettings.wiring` and `Definition.bridges` survive the
 /// chunks (in a snapshot and in the tail).
 #[test]
 fn wiring_settings_and_bridges_survive_chunks() {
@@ -373,12 +373,11 @@ fn wiring_settings_and_bridges_survive_chunks() {
     let mut after = before.clone();
     after.wiring.colour_style = Some(ecad_model::geometry::colour::ColourWords::Code3);
     after.wiring.label_height = Some(2.5);
-    // Brief 032 (FP-W1).
-    after.wiring.label_rule = Some(ecad_model::connectivity::wiring::LABEL_RULE_EACH.into());
+    after.wiring.label_rule = Some(ecad_model::connectivity::wiring::LabelRule::Each);
     after.wiring.label_min_length = Some(10.0);
     let def: DefinitionId = f.ids.fresh();
     let mut bridged = coil(2.0);
-    bridged.name = "Bridged".into();
+    bridged.name = "Bridged".parse().unwrap();
     bridged.bridges = vec![vec!["A1".parse().unwrap(), "A2".parse().unwrap()]];
     let edits = [
         ("Wiring", vec![Op::SetProjectSettings { before, after: after.clone() }]),

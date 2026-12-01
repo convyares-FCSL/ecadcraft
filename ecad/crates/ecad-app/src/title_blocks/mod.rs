@@ -22,18 +22,24 @@ pub(crate) mod frame_popover;
 pub mod inspector;
 pub mod list;
 
+use cadcraft_ui_egui::i18n;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use ecad_drawing_style::title_blocks::commands::{NewParams, Titleblock, TitleblockParams, TitleblockReply};
 use ecad_drawing_style::title_blocks::commands::{layout_of, pages_using};
+use ecad_electrical::commands::input::{Said, TextOrNumber};
+use ecad_electrical::styles::commands::defaults::{Setdefault, SetdefaultParams};
+use ecad_electrical::styles::commands::styles::{Deletestyle, DeletestyleParams, FieldParam, Promote, PromoteParams};
 use ecad_engine::pages::frame::{FrameInput, FrameText};
+use ecad_engine::title_blocks::commands::{Titleblockimport, TitleblockimportParams, TitleblockimportReply};
+use ecad_model::StyleCatalogue;
 use ecad_model::document::book::Book;
 use ecad_model::document::sheet;
 use ecad_model::objects::title_block::{Binding, BlockItem, TitleBlockLayout};
 use ecad_model::registry::styles::Layer;
 use ecad_model::{PageId, StyleRef};
 use eframe::egui::{self, Rect};
-use serde_json::{Value, json};
 
 pub use draft::{Draft, Drafts, State};
 
@@ -72,11 +78,11 @@ impl Tool {
 
     pub fn label(self) -> &'static str {
         match self {
-            Tool::Select => "Select",
-            Tool::Line => "Line",
-            Tool::Text => "Text",
-            Tool::Field => "Field",
-            Tool::Logo => "Logo",
+            Tool::Select => i18n::t("Select"),
+            Tool::Line => i18n::t("Line"),
+            Tool::Text => i18n::t("Text"),
+            Tool::Field => i18n::t("Field"),
+            Tool::Logo => i18n::t("Logo"),
         }
     }
 
@@ -225,11 +231,11 @@ impl Editor {
 /// `A3 landscape · zones · used by 10 pages`.
 fn row_line(sheet_text: &str, pages: usize) -> String {
     let used = match pages {
-        0 => "not used yet".to_string(),
-        1 => "used by 1 page".to_string(),
-        n => format!("used by {n} pages"),
+        0 => i18n::t("not used yet").to_string(),
+        1 => i18n::t("used by 1 page").to_string(),
+        n => i18n::format("used by {n} pages", &[("n", n.to_string())]),
     };
-    format!("{sheet_text} · zones · {used}")
+    i18n::format("{sheet_text} · zones · {used}", &[("sheet_text", sheet_text.to_string()), ("used", used.to_string())])
 }
 
 /// The frame's fields as the draft keeps them (every catalogue field, resolved).
@@ -250,8 +256,8 @@ pub fn read_rows(doc: &ecad_model::Document) -> Vec<Row> {
             let layout = layout_of(doc, &r.id, &shown, &text);
             let pages = pages_using(doc, &r.id).len();
             let sheet_text = match spec {
-                Some(s) => format!("{} landscape", ecad_electrical::title_blocks::sheet_name(&s)),
-                None => "Any sheet".to_string(),
+                Some(s) => i18n::format("{sheet} landscape", &[("sheet", ecad_electrical::title_blocks::sheet_name(&s).to_string())]),
+                None => i18n::t("Any sheet").to_string(),
             };
             let state = State { name: r.name.clone(), fields: fields_of(doc, &r.id), layout: layout.clone() };
             Row { id: r.id.text(), name: r.name, layer: r.layer, line: row_line(&sheet_text, pages), pages, layout: Arc::new(layout), state }
@@ -275,7 +281,12 @@ fn sample_of(doc: &ecad_model::Document, active: Option<PageId>, layout: &TitleB
             (f, v)
         })
         .collect();
-    Some(Sample { page: format!("on page {}", book.number(doc, page)), props: doc.display().clone(), newest, input })
+    Some(Sample {
+        page: i18n::format("on page {page}", &[("page", book.number(doc, page).to_string())]),
+        props: doc.display().clone(),
+        newest,
+        input,
+    })
 }
 
 impl App {
@@ -386,26 +397,31 @@ impl App {
     pub(crate) fn tb_save(&mut self) {
         let Some(d) = self.library.tb.draft.clone() else { return };
         if d.builtin {
-            self.library.tb.notice = Some(BUILTIN_NOTE.into());
+            self.library.tb.notice = Some(i18n::t(BUILTIN_NOTE).into());
             return;
         }
-        let mut params = json!({"id": d.id, "body": serde_json::to_value(&d.now.layout).unwrap_or(Value::Null)});
-        if d.now.name != d.base.name {
-            params["name"] = json!(d.now.name);
-        }
-        let fields: serde_json::Map<String, Value> = d
+        let body = match serde_json::to_value(&d.now.layout) {
+            Ok(b) => b,
+            Err(e) => {
+                self.library.tb.notice = Some(e.to_string());
+                return;
+            }
+        };
+        let fields: BTreeMap<String, Option<FieldParam>> = d
             .now
             .fields
             .iter()
             .filter(|(k, v)| d.base.fields.get(*k) != Some(*v))
-            .map(|(k, v)| (k.clone(), if v.trim().is_empty() { Value::Null } else { json!(v) }))
+            .map(|(k, v)| (k.clone(), (!v.trim().is_empty()).then(|| FieldParam::Text(v.clone()))))
             .collect();
-        if !fields.is_empty() {
-            params["fields"] = Value::Object(fields);
-        }
-        let r = self.cad.run("titleblock", params);
-        self.after_logic();
-        match r {
+        let params = TitleblockParams {
+            id: Some(d.id.clone()),
+            name: (d.now.name != d.base.name).then(|| d.now.name.clone()),
+            fields: (!fields.is_empty()).then_some(fields),
+            body: Some(body),
+            ..TitleblockParams::default()
+        };
+        match self.call::<Titleblock>(params).map_err(|e| e.to_string()) {
             Ok(_) => {
                 let key = self.drafts_key().unwrap_or_default();
                 self.library.tb.drafts.forget(&key, &d.id);
@@ -435,20 +451,51 @@ impl App {
     }
 
     /// Run a writing command from the list (new, import, duplicate, promote, delete, use); a new
-    /// frame it returns opens.
-    pub(crate) fn tb_run(&mut self, command: &str, params: Value) {
-        let r = self.cad.run(command, params);
-        self.after_logic();
-        match r {
-            Ok(v) => {
+    /// frame it makes opens.
+    pub(crate) fn tb_run(&mut self, w: TbWrite) {
+        let made = match w {
+            TbWrite::New { from, sheet } => {
+                let new = NewParams { from: Some(from), sheet, ..NewParams::default() };
+                self.call::<Titleblock>(TitleblockParams { new: Some(new), ..TitleblockParams::default() }).map(|r| match r {
+                    TitleblockReply::New { id, .. } => Some(id),
+                    TitleblockReply::Frame(_) => None,
+                })
+            }
+            TbWrite::Import { path, sheet } => self
+                .call::<Titleblockimport>(TitleblockimportParams { path: Some(path), sheet: Some(sheet), ..TitleblockimportParams::default() })
+                .map(|r| match r {
+                    TitleblockimportReply::Frame { id, .. } => Some(id),
+                    TitleblockimportReply::Logo { .. } => None,
+                }),
+            TbWrite::Promote(id) => {
+                self.call::<Promote>(PromoteParams { key: None, catalogue: Some(StyleCatalogue::Frame), id: Some(id), name: None }).map(|_| None)
+            }
+            TbWrite::Use(id) => self
+                .call::<Setdefault>(SetdefaultParams {
+                    key: FRAME_STYLE_KEY.into(),
+                    level: Some(Said(ecad_model::registry::Level::Project)),
+                    value: Some(TextOrNumber::Text(id)),
+                    ..SetdefaultParams::default()
+                })
+                .map(|_| None),
+            TbWrite::Delete(id) => self
+                .call::<Deletestyle>(DeletestyleParams {
+                    catalogue: StyleCatalogue::Frame,
+                    id: Some(id),
+                    name: None,
+                    replace_with: Some(BUILTIN_FRAME.into()),
+                })
+                .map(|_| None),
+        };
+        match made {
+            Ok(opened) => {
                 self.library.tb.notice = None;
                 self.tb_refresh();
-                if let Some(id) = v.get("id").and_then(Value::as_str).filter(|_| command == "titleblock" || command == "titleblockimport") {
-                    let id = id.to_string();
+                if let Some(id) = opened {
                     self.tb_open(&id);
                 }
             }
-            Err(e) => self.library.tb.notice = Some(e),
+            Err(e) => self.library.tb.notice = Some(e.to_string()),
         }
     }
 
@@ -494,7 +541,7 @@ impl App {
                 Act::Save => self.tb_save(),
                 Act::Discard => self.tb_discard(),
                 Act::Resample => self.tb_sample(),
-                Act::Run(c, p) => self.tb_run(&c, p),
+                Act::Run(w) => self.tb_run(w),
                 Act::Logo { at, path } => self.tb_logo(at, &path),
             }
         }
@@ -547,15 +594,35 @@ pub enum Act {
     Discard,
     /// The draft's bindings changed: read the sample values again.
     Resample,
-    /// A writing command (`titleblock {new}`, `titleblockimport`, `promote`, `deletestyle`,
-    /// `setdefault`).
-    Run(String, Value),
+    /// A writing command.
+    Run(TbWrite),
     /// A DXF logo into the selected logo, or a new one at `at`.
     Logo {
         at: Option<ecad_model::objects::title_block::Rect>,
         path: String,
     },
 }
+
+/// A writing command from the title blocks' list or inspector.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TbWrite {
+    /// `titleblock {new}`: a new frame from `from` (a frame, `sheet` or `blank`), drawn for `sheet`
+    /// (default the project's).
+    New { from: String, sheet: Option<String> },
+    /// `titleblockimport`: a new frame from the DXF file at `path`, drawn for `sheet`.
+    Import { path: String, sheet: String },
+    /// `promote`: the frame into the standard.
+    Promote(String),
+    /// `setdefault print.frame.style`: the frame the project's pages use.
+    Use(String),
+    /// `deletestyle`: the frame; its pages go back to the built-in.
+    Delete(String),
+}
+
+/// The default that names the frame the project's pages use.
+const FRAME_STYLE_KEY: &str = "print.frame.style";
+/// The built-in frame a deleted frame's pages go back to.
+const BUILTIN_FRAME: &str = "sheet";
 
 /// Whether `id` is a built-in frame.
 pub fn is_builtin(id: &str) -> bool {

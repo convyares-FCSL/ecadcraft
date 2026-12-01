@@ -1,6 +1,6 @@
 [package]
 name = "ecad-mcp"
-description = "ECAD over MCP: CADCraft's MCP server composed with an ECAD project, headless (brief 011)"
+description = "ECAD over MCP: CADCraft's MCP server composed with an ECAD project, headless"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -21,9 +21,11 @@ serde_json = { workspace = true }
 [dev-dependencies]
 # The tests name the electrical rules they check.
 ecad-electrical = { workspace = true }
-# The tests name engine types beyond `ecad_engine::cad` (design 065 §3, cut 11); the library does not.
+# The tests read text styles' replies as their types.
+ecad-drawing-style = { workspace = true }
+# The tests name engine types beyond `ecad_engine::cad`; the library does not.
 cadcraft-engine = { path = "../../../crates/engine" }
-# The bridge tests run the MCP server against the real window (#53: they lived in ecad-app's tests).
+# The bridge tests run the MCP server against the real window.
 ecad-widgets = { path = "../../crates/ecad-widgets" }
 ecad-app = { path = "../../crates/ecad-app" }
 ecad-store = { workspace = true }

@@ -3,7 +3,6 @@
 //! Each function reads the document and returns the ops to commit and what to report.
 
 use ecad_model::geometry::units::Radians;
-use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::wiring::{self, Scheme};
@@ -14,6 +13,7 @@ use ecad_model::{
     RouteId, Style, StyleRef, Wire, WireId,
 };
 
+use super::nets::{CategoryName, NetPage, NetPoint, NetReply, PotentialSetting, WiresettingsReply};
 use crate::error::{CmdError, msg};
 use crate::wires;
 
@@ -40,45 +40,18 @@ impl NetChoice {
     }
 }
 
-/// A wire category as a net shows it.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct CategoryName {
-    pub id: String,
-    pub name: String,
-}
-
-/// A net as `nets` and `net` show it.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct NetView {
-    pub number: Option<String>,
-    pub fixed: bool,
-    pub potential: Option<String>,
-    /// The category every wire of the net has; `None` when there is none or they differ.
-    pub category: Option<CategoryName>,
-    /// The categories, when the net's wires resolve to different ones (or some have none).
-    pub categories: Option<Vec<CategoryName>>,
-    pub wires: Vec<WireId>,
-    /// Its device connection points (not continuations), with their words.
-    pub points: Vec<(ConnectionPointId, String)>,
-    /// The names of its continuations.
-    pub continuations: BTreeSet<String>,
-    /// Per page it is drawn on, in page order: the shown page number and the column of the first
-    /// route start there.
-    pub pages: Vec<(String, Option<String>)>,
-}
-
 /// The net `net` as shown.
-pub(crate) fn net_view(doc: &Document, net: &NetData) -> NetView {
+pub(crate) fn net_view(doc: &Document, net: &NetData) -> NetReply {
     let pot = wiring::net_potential(doc, net);
     let order: BTreeMap<PageId, usize> = doc.page_order().iter().enumerate().map(|(i, p)| (*p, i + 1)).collect();
-    let mut pages: BTreeMap<usize, (String, Option<String>)> = BTreeMap::new();
+    let mut pages: BTreeMap<usize, NetPage> = BTreeMap::new();
     for c in &net.wires {
         for r in wires::routes::routes_of_wire(doc, *c).into_iter().filter_map(|r| doc.routes().get(&r)) {
             let Some(n) = order.get(&r.page) else { continue };
             let col = r.points.first().and_then(|a| wiring::place(doc, r.page, *a)).map(|p| p.column_label);
-            let slot = pages.entry(*n).or_insert_with(|| (ecad_model::document::book::page_number(doc, r.page), None));
-            if slot.1.is_none() {
-                slot.1 = col;
+            let slot = pages.entry(*n).or_insert_with(|| NetPage { page: ecad_model::document::book::page_number(doc, r.page), column: None });
+            if slot.column.is_none() {
+                slot.column = col;
             }
         }
     }
@@ -86,7 +59,7 @@ pub(crate) fn net_view(doc: &Document, net: &NetData) -> NetView {
         .connection_points
         .iter()
         .filter(|t| doc.connection_points().get(t).is_none_or(|x| x.owner.aid().is_none()))
-        .map(|t| (*t, wires::words::point_words(doc, *t)))
+        .map(|t| NetPoint { connection_point: *t, label: wires::words::point_words(doc, *t) })
         .collect();
     let continuations = net
         .connection_points
@@ -104,7 +77,7 @@ pub(crate) fn net_view(doc: &Document, net: &NetData) -> NetView {
         (0, _) => (None, None),
         _ => (None, Some(cats.iter().map(named).collect())),
     };
-    NetView {
+    NetReply {
         number: wiring::net_number(doc, net),
         fixed: wiring::net_fixed(net),
         potential: pot.name,
@@ -143,14 +116,14 @@ pub(crate) fn chosen_net(doc: &Document, choice: &NetChoice) -> Result<NetKey, C
         nets.sort_by_key(|id| conn.net(*id).map(sort_key));
         return nets.first().copied().ok_or_else(|| CmdError::refused(format!("no net has number {n}")));
     }
-    Err(CmdError::input("one of `conductor`, `connection_point` or `number` is required"))
+    Err(CmdError::input("one of `wire`, `connection_point` or `number` is required"))
 }
 
 /// The net `choice` names, as shown (`net`).
 ///
 /// # Errors
 /// As [`chosen_net`].
-pub(crate) fn net(doc: &Document, choice: &NetChoice) -> Result<NetView, CmdError> {
+pub(crate) fn net(doc: &Document, choice: &NetChoice) -> Result<NetReply, CmdError> {
     let id = chosen_net(doc, choice)?;
     let net = doc.connectivity().net(id).ok_or(CmdError::NotFound(Noun::Net))?;
     Ok(net_view(doc, net))
@@ -174,7 +147,7 @@ pub(crate) struct NetsQuery {
 /// One page of `nets`.
 #[derive(Debug, Clone)]
 pub(crate) struct NetsPage {
-    pub nets: Vec<NetView>,
+    pub nets: Vec<NetReply>,
     /// The cursor for the next page, when there is more.
     pub next: Option<String>,
 }
@@ -373,7 +346,7 @@ pub(crate) fn wirenumber(
     };
     let v = v.to_string();
     let conn = doc.connectivity();
-    let exempt = doc.settings().wiring.potentials.iter().any(|x| !x.numbered && x.prefix == v);
+    let exempt = doc.settings().wiring.potentials.iter().any(|x| !x.numbered && x.prefix.as_deref() == Some(v.as_str()));
     let others: Vec<NetKey> = if exempt { Vec::new() } else { conn.nets_numbered(&v).map(|(n, _)| n).filter(|n| *n != id).collect() };
     let Some(other_id) = others.first().copied() else {
         let ops = wiring::write_ops(doc, &net, &v, true);
@@ -561,7 +534,7 @@ pub(crate) struct WireSettingsChange {
     pub digits: Option<u64>,
     pub colour_style: Option<ColourWords>,
     pub label_height: Option<f64>,
-    pub label_rule: Option<String>,
+    pub label_rule: Option<wiring::LabelRule>,
     pub label_min_length: Option<f64>,
     /// What one wire number counts.
     pub number_by: Option<wiring::NumberBy>,
@@ -592,8 +565,8 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
             Some(Some(hv).filter(|x| wiring::LABEL_HEIGHTS.contains(x)).ok_or(CmdError::input("`label_height` must be 0.5 to 10 (millimetres)"))?);
     }
     // The label rule and the shortest labelled wire.
-    if let Some(r) = &change.label_rule {
-        w.label_rule = Some(r.clone());
+    if let Some(r) = change.label_rule {
+        w.label_rule = Some(r);
     }
     if let Some(lv) = change.label_min_length {
         w.label_min_length =
@@ -603,7 +576,7 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
         w.number_by = b;
     }
     if let Some(u) = &change.unclassified_prefix {
-        w.unclassified_prefix = wiring::valid_text("prefix", Some(u)).map_err(|e| CmdError::refused(e.to_string()))?.unwrap_or_default();
+        w.unclassified_prefix = wiring::valid_value("prefix", Some(u)).map_err(|e| CmdError::refused(e.to_string()))?;
     }
     if let Some(table) = &change.potentials {
         if table.len() > MAX_POTENTIALS {
@@ -616,7 +589,7 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
             if r.colours {
                 return Err(CmdError::refused(msg::CATEGORY_COLOURS));
             }
-            let name = wiring::valid_text("potential", Some(r.name.trim()))
+            let name = wiring::valid_value("potential", Some(r.name.trim()))
                 .map_err(|e| CmdError::refused(e.to_string()))?
                 .ok_or(CmdError::input("every potential needs a `name`"))?;
             if !names.insert(name.to_uppercase()) {
@@ -627,7 +600,7 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
             }
             rows.push(wiring::PotentialDef {
                 supply: r.supply,
-                prefix: wiring::valid_text("prefix", Some(r.prefix.trim())).map_err(|e| CmdError::refused(e.to_string()))?.unwrap_or_default(),
+                prefix: wiring::valid_value("prefix", Some(r.prefix.trim())).map_err(|e| CmdError::refused(e.to_string()))?,
                 numbered: r.numbered.unwrap_or(true),
                 name,
             });
@@ -702,24 +675,25 @@ pub fn join_wires(doc: &Document, page: PageId, at: Pt, quiet: &[Pt], max_points
 ///
 /// # Semantics
 /// With a category, the commit's wire rewrite (`ecad_model::connectivity::wire_order::rewrite`) is run here on
-/// the preview and its ops are part of the plan, so the category can be set on the wires it makes;
-/// the commit's own rewrite then finds nothing left to do.
+/// the document as the drawn route leaves it and its ops are part of the plan, so the category can be set on
+/// the wires it makes; the commit's own rewrite then finds nothing left to do. The wires are read once with
+/// [`Ledger::with_applied_and_rewrite`], on the live document, which is left as it was: nothing is copied.
 ///
 /// # Errors
-/// The route does not work (too many points…); no such category; the model refused the preview.
+/// The route does not work (too many points…); no such category; the model refused the ops.
 pub fn wire(
-    ledger: &Ledger, ids: &mut IdAllocator, input: wires::joining::WireInput<'_>, category: Option<&str>,
+    ledger: &mut Ledger, ids: &mut IdAllocator, input: wires::joining::WireInput<'_>, category: Option<&str>,
 ) -> Result<wires::joining::WirePlan, CmdError> {
     let doc = ledger.document();
     let mut plan = wires::joining::plan_wire(doc, ids, input)?;
     if let Some(c) = category {
         let id = crate::styles::find(doc, &crate::styles::wire::CATALOGUE, c)?;
-        let drawn = ledger.preview(&plan.ops)?;
-        let rewritten = ecad_model::connectivity::wire_order::rewrite(&drawn, &plan.ops);
-        let after = if rewritten.is_empty() { drawn } else { ledger.preview(&[plan.ops.clone(), rewritten.clone()].concat())? };
+        let route = plan.route;
+        let (rewritten, more) = ledger.with_applied_and_rewrite(&plan.ops, |after, rewritten| {
+            let carried = wires::routes::wires_of_route(after, route);
+            category_ops(after, &carried, Some(&id)).map(|(more, _)| (rewritten.to_vec(), more))
+        })??;
         plan.ops.extend(rewritten);
-        let carried = wires::routes::wires_of_route(&after, plan.route);
-        let (more, _) = category_ops(&after, &carried, Some(&id))?;
         plan.ops.extend(more);
     }
     Ok(plan)
@@ -741,40 +715,25 @@ pub(crate) fn setprop_rule(_doc: &Document, object: ObjectRef, key: &str, _value
     }
 }
 
-pub(crate) fn net_json(n: &NetView) -> Value {
-    let cat = |c: &CategoryName| json!({"id": c.id, "name": c.name});
-    let mut out = json!({
-        "number": n.number,
-        "fixed": n.fixed,
-        "potential": n.potential,
-        "category": n.category.as_ref().map(cat),
-        "conductors": n.wires.iter().map(|c| c.hex()).collect::<Vec<_>>(),
-        "points": n.points.iter().map(|(t, label)| json!({"connection_point": t.hex(), "label": label})).collect::<Vec<_>>(),
-        "continuations": n.continuations,
-        "pages": n.pages.iter().map(|(p, c)| json!({"page": p, "column": c})).collect::<Vec<_>>(),
-    });
-    if let Some(list) = &n.categories {
-        out["categories"] = json!(list.iter().map(cat).collect::<Vec<_>>());
-    }
-    out
-}
-
 /// The project's wiring settings as `wiresettings` shows them (the label rule as resolved).
-pub(crate) fn settings_json(doc: &Document, registry: &ecad_model::registry::data::Registry) -> Value {
+pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Registry) -> WiresettingsReply {
     let w = &doc.settings().wiring;
-    json!({
-        "scheme": w.scheme.name(),
-        "colour_style": ecad_model::naming::words::Word::word(w.colour_style()),
-        "label_height": crate::pages::commands::sheets::wire_label_height(doc, registry),
-        "label_rule": wires::label_rule::label_rule_word(doc),
-        "label_min_length": wires::label_rule::label_min_length(doc),
-        "digits": w.digits(),
-        "number_by": ecad_model::Word::word(w.number_by),
-        "unclassified_prefix": w.unclassified_prefix,
-        "potentials": w.potentials.iter().map(|p| json!({
-            "name": p.name, "prefix": p.prefix, "numbered": p.numbered, "supply": p.supply,
-        })).collect::<Vec<_>>(),
-    })
+    let label_rule = wires::label_rule::label_rule_word(doc).parse().unwrap_or_default();
+    WiresettingsReply {
+        scheme: w.scheme.into(),
+        colour_style: w.colour_style(),
+        label_height: crate::pages::commands::sheets::wire_label_height(doc, registry),
+        label_rule,
+        label_min_length: wires::label_rule::label_min_length(doc),
+        digits: w.digits(),
+        number_by: w.number_by,
+        unclassified_prefix: w.unclassified_prefix.clone(),
+        potentials: w
+            .potentials
+            .iter()
+            .map(|p| PotentialSetting { name: p.name.clone(), prefix: p.prefix.clone(), numbered: p.numbered, supply: p.supply })
+            .collect(),
+    }
 }
 
 /// Whether `wire` joins ends that meet other wires when `join` is not given:

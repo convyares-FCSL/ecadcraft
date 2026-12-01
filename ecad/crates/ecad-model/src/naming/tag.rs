@@ -66,7 +66,7 @@ impl TagState {
 /// assert_eq!(slot.shown().as_deref(), Some("-K?3"));
 /// assert_eq!(TagSlot::new(None, TagState::Fixed), TagSlot::None);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(tag = "state", content = "tag", rename_all = "snake_case")]
 pub enum TagSlot {
     /// No tag: written as `{"state":"none"}`.
@@ -364,12 +364,6 @@ fn note_held(high: &mut HighWater, slot: &TagSlot) {
     }
 }
 
-/// The version of the rule [`note_ops`] counts by: 1 counted device tags only; 2 also counts cable tags and
-/// `numbering.high.<P>` resets. Rule 2 also skips provisional
-/// tags: no file written before the typed tag state exists to be read, so the rule keeps its number. A file records the
-/// rule its cached marks were computed with, and marks of an older rule are recomputed on open.
-pub const TAG_RULE: u32 = 2;
-
 /// Count every tag `ops` write or remove (undone ones included), in order.
 ///
 /// # Semantics
@@ -601,7 +595,7 @@ pub const PROVISIONAL_HERE: &str = "A provisional tag (-K?3) can only be set on 
 /// A typed tag as written, provisional spelling included (read by [`enter`]).
 ///
 /// # Semantics
-/// Trimmed and in upper case. In the usual form ([`parse`]) it is written by [`format`] with the
+/// Trimmed and in upper case. In the usual form ([`parse`]) it is written by [`fn@format`] with the
 /// project's padding (`k5` → `-K05` with padding 2). Anything else is kept as typed, with `-`
 /// added when it starts with a letter.
 ///

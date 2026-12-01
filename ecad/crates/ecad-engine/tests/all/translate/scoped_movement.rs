@@ -43,8 +43,8 @@ fn component(h: &mut H, page: PageId, outline: &str, at: [(f64, f64); 3], name: 
     h.cmdline(outline);
     let lines = h.lines_on(page);
     let r = h.run("convertcomponent", json!({"handles": lines.iter().map(|x| x.hex()).collect::<Vec<_>>()})).unwrap();
-    let c = r["component"].as_str().unwrap().to_string();
-    h.run("setprop", json!({"component": c, "key": "tag", "value": name})).unwrap();
+    let c = r["device"].as_str().unwrap().to_string();
+    h.run("setprop", json!({"device": c, "key": "tag", "value": name})).unwrap();
     at.map(|(x, y)| id(&h.run("addconnectionpoint", json!({"handle": lines[0].hex(), "at": [x, y]})).unwrap(), "connection_point"))
 }
 
@@ -58,7 +58,7 @@ struct R {
     k2: [ConnectionPointId; 3],
 }
 
-/// Fixture R of design 010 §11, connected on both pages.
+/// Fixture R, connected on both pages.
 fn connected(seed: u64) -> R {
     let mut h = H::new(seed);
     h.s.viewport_px = (1280.0, 800.0);
@@ -78,7 +78,7 @@ fn connected(seed: u64) -> R {
     h.run("cablereference", json!({"cable": c1.hex(), "at": [65, 5]})).unwrap();
     h.activate(field);
     let v = h.run("cablecontinue", json!({"cable": c1.hex(), "at": [20, 5], "toward": [40, 5]})).unwrap();
-    // Each stub's free end onto K2 (design 072 §4.3: the stubs are routes).
+    // Each stub's free end onto K2.
     for (s, t) in v["routes"].as_array().cloned().unwrap_or_default().iter().zip(k2) {
         h.run("connect", json!({"route": s["route"], "end": s["free_end"], "connection_point": t.hex()})).unwrap();
     }
@@ -87,7 +87,7 @@ fn connected(seed: u64) -> R {
     let w: Vec<WireId> = doc.cables()[&c1].cores.iter().filter_map(|c| c.position.wire()).collect();
     assert_eq!(w.len(), 3, "three wires once landed on K2");
     for (c, y) in w.iter().zip(["0", "5", "10"]) {
-        h.run("wirenumber", json!({"conductor": c.hex(), "value": format!("W{y}")})).unwrap();
+        h.run("wirenumber", json!({"wire": c.hex(), "value": format!("W{y}")})).unwrap();
     }
     R { h, supply, field, c1, w: [w[0], w[1], w[2]], k1, k2 }
 }
@@ -107,8 +107,8 @@ fn connection_points_on(h: &mut H, page: PageId) -> Vec<Pt> {
     connection_point_positions(&h.doc(), page).into_iter().map(|(_, _, p)| p).collect()
 }
 
-/// `page/zone` (the default since UI rev 3 D, e.g. `2/F1`), `page-column-row` (019's, e.g.
-/// `2-A-6`), `/page.column` (e.g. `/105.C`), or `?` / `/?` for an orphan.
+/// `page/zone` (the default, e.g. `2/F1`), `page-column-row` (e.g. `2-A-6`), `/page.column` (e.g.
+/// `/105.C`), or `?` / `/?` for an orphan.
 fn well_formed(text: &str) -> bool {
     let digits = |s: &str| !s.is_empty() && s.chars().all(|x| x.is_ascii_digit());
     let column = |s: &str| !s.is_empty() && s.chars().all(|x| x.is_ascii_alphanumeric());
@@ -132,7 +132,7 @@ fn well_formed(text: &str) -> bool {
 
 #[test]
 #[ignore = "slow: random-edit probe, about 4 min in a debug build"]
-fn tester_014_r3_random_edits_across_two_pages_keep_ends_and_references() {
+fn random_edits_across_two_pages_keep_ends_and_references() {
     let seed = std::env::var("ECAD_R3_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0x14_3010_u64);
     let mut r = connected(seed);
     let mut rng = Rng(seed | 1);
@@ -246,8 +246,8 @@ fn tester_014_r3_random_edits_across_two_pages_keep_ends_and_references() {
             }
         }
         assert!(r.h.p(|p| p.ledger.replay_matches().unwrap()), "step {step}: replay");
-        // One page window (brief 016): the active page must equal a fresh projection now, and
-        // each page must once it is made active.
+        // One page window: the active page must equal a fresh projection now, and each page must
+        // once it is made active.
         r.h.check_with(true);
         for p in [r.supply, r.field] {
             r.h.activate(p);

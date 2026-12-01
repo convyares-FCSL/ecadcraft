@@ -21,7 +21,7 @@ fn at(state: &ShellState, w: f32, h: f32, agent: bool) -> Slots {
     layout::layout(window(w, h), state, agent)
 }
 
-// The region sizes and the narrow-window collapses are UI rev 3's now: `uiv3_frame`.
+// The region sizes and the narrow-window collapses are tested in `uiv3_frame`.
 
 #[test]
 fn the_companion_keeps_360_px_a_half_or_closes() {
@@ -119,7 +119,7 @@ fn workspaces_left_tabs_and_the_text_panel() {
         assert_eq!(h.state().shell_state().workspace, w);
         assert_eq!(h.query_by_label(tool_strip::GROUPS[1].label).is_some(), w == Workspace::Draw, "{w:?}");
     }
-    // Lists hosts Reports; Library its browser (brief 048); Publish Release and Print Book.
+    // Lists hosts Reports; Library its browser; Publish Release and Print Book.
     keys(&mut h, Modifiers::COMMAND, Key::Num2);
     assert!(h.query_by_label(ecad_app::devices::panel::FILTER).is_some(), "Lists ▸ Device list");
     keys(&mut h, Modifiers::COMMAND, Key::Num3);
@@ -179,7 +179,7 @@ fn group_keys_start_tools_over_the_page_but_not_while_a_field_has_focus() {
     assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.clone()).as_deref(), Some("wire"), "W: Wire");
     h.state_mut().cad.session.cancel();
     h.run_steps(2);
-    // Brief 041: Draw's tools step (Wire is alone in its group until Branch and Jump exist).
+    // Draw's tools step (Wire is alone in its group until Branch and Jump exist).
     keys(&mut h, Modifiers::NONE, Key::D);
     assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.clone()).as_deref(), Some("line"), "D: Line");
     // Pressed again while Line runs: the next tool of the group.
@@ -207,32 +207,26 @@ fn group_keys_start_tools_over_the_page_but_not_while_a_field_has_focus() {
 
 #[test]
 fn nothing_from_the_old_panels_is_lost() {
-    // Brief 041 replaced "every ECAD Tool Sets button is in one flyout": every button's command
-    // is reachable from an action (`wheel_ui`); the developer ones are in the Text panel.
+    // Every ECAD Tool Sets button's command is reachable from an action (`wheel_ui`); the developer
+    // ones are in the Text panel.
     for t in tools::TOOLS.iter().filter(|t| t.group != tools::DEV_GROUP) {
         assert!(tools::covered(t), "{} ({})", t.label, t.id);
     }
     let mut h = shell_harness();
     // The Project panel header: file actions and popouts in the project menu.
     click(&mut h, top_bar::PROJECT_MENU);
-    for label in [
-        top_bar::NEW,
-        top_bar::OPEN,
-        top_bar::SAVE,
-        top_bar::SAVE_AS,
-        top_bar::CLOSE,
-        project_panel::PROJECT_INFO,
-        project_panel::PROJECT_SETTINGS,
-        project_panel::REVISIONS,
-        ecad_app::shell::SETTINGS,
-    ] {
+    for label in [top_bar::NEW, top_bar::OPEN, top_bar::SAVE, top_bar::SAVE_AS, top_bar::CLOSE, ecad_app::shell::SETTINGS, "Standards"] {
         assert!(h.query_by_label(label).is_some(), "project menu: {label}");
+    }
+    // One entry each: Settings holds Project info and the project's settings, History the revisions.
+    for gone in ["Project info", "Project settings", "Revisions"] {
+        assert!(h.query_by_label(gone).is_none(), "project menu: no {gone}");
     }
     h.key_press(Key::Escape);
     h.run_steps(2);
-    // The page tools, the panels and the inspector's tabs (UI rev 3: the strip opens the panels;
-    // Checks, the drawer before, is the inspector's tab).
-    // UI rev 3: Reports and Print Book are the Project and Publish workspaces.
+    // The page tools, the panels and the inspector's tabs (the strip opens the panels; Checks is
+    // the inspector's tab).
+    // Reports and Print Book are the Project and Publish workspaces.
     for label in [project_panel::NEW_PAGE, project_panel::NEW_FOLDER, "ecad.project.newpage.kind"] {
         assert!(h.query_by_label(label).is_some(), "Pages: {label}");
     }
@@ -245,7 +239,7 @@ fn nothing_from_the_old_panels_is_lost() {
     assert!(h.query_by_label_contains(top_bar::CHECKS_PILL).is_some() && h.query_by_label_contains(top_bar::AGENT_PILL).is_some());
     // The Developer fold: the Text panel's Commands tab.
     keys(&mut h, Modifiers::COMMAND, Key::Slash);
-    // Agent access is in Settings since brief 042: the Commands tab no longer has it.
+    // Agent access is in Settings, not on the Commands tab.
     assert!(h.query_by_label(developer::AGENT_MODE).is_none(), "Agent access is in Settings");
     for label in [developer::FIELD, developer::DEBUGGER, developer::INSPECT, developer::PRIMITIVES] {
         assert!(h.query_by_label(label).is_some(), "Commands: {label}");
@@ -282,7 +276,7 @@ fn a_page_changed_elsewhere_gets_a_dot_without_a_rebuild_and_views_are_kept_per_
     h.state_mut().panel.changed.clear();
     let (rebuilds, dots) = (h.state().panel.rebuilds, h.state().shell.counters.dots);
     // Its description changed by command while page 1 is shown: page 3's tag text changes.
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"description","value":"Pump"}}"#, coil.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"description","value":"Pump"}}"#, coil.hex()));
     h.run_steps(2);
     assert_eq!(active(&mut h), Some(p1), "page 1 stays shown");
     assert_eq!(h.state().panel.changed, BTreeSet::from([p3]), "a dot on page 3");
@@ -316,7 +310,7 @@ fn a_page_changed_elsewhere_gets_a_dot_without_a_rebuild_and_views_are_kept_per_
     assert!(restored.projects.values().any(|p| p.pages.get(&p1.hex()).is_some_and(|pv| (pv.height - v.height).abs() < 1e-9)));
 }
 
-/// The four workspaces at 1920 × 1080 on the demo project, for the owner to compare with the
+/// The four workspaces at 1920 × 1080 on the demo project, for a person to compare with the
 /// mock-up's screens (written only when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter
 /// exists; nothing is asserted about the pictures).
 #[test]
@@ -325,8 +319,8 @@ fn screenshots_of_the_four_workspaces() {
     let dir = std::env::temp_dir().join(format!("ecad-038-shots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
-    let deltas: crate::canvas::mouse_acceptance::Deltas = std::sync::Arc::default();
-    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse_acceptance::Collect(deltas.clone())).build_ui_state(
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
+    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse::Collect(deltas.clone())).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);
@@ -346,31 +340,31 @@ fn screenshots_of_the_four_workspaces() {
     for (w, name) in [(Workspace::Draw, "draw"), (Workspace::Lists, "lists"), (Workspace::Library, "library"), (Workspace::Publish, "publish")] {
         h.state_mut().set_workspace(w);
         h.run_steps(6);
-        let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join(format!("038-{name}.png")));
+        let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("038-{name}.png")));
     }
     // The flyout, the Text panel and the developer switch.
     h.state_mut().set_workspace(Workspace::Draw);
     h.run_steps(3);
     h.get_by_label(tool_strip::GROUPS[1].label).hover();
     h.run_steps(3);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("038-flyout.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-flyout.png"));
     let centre = h.state().shell.slots.map(|s| s.main.center()).unwrap_or_default();
     h.event(Event::PointerMoved(centre));
     h.run_steps(3);
     h.state_mut().toggle_text_panel();
     h.run_steps(3);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("038-text-panel.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-text-panel.png"));
     h.state_mut().toggle_text_panel();
     h.state_mut().set_cad_chrome(true);
     h.run_steps(6);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("038-developer.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("038-developer.png"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// ---------------------------------------------------------------- fix round (PR #74 review)
+// ---------------------------------------------------------------- keys, views and hover over hosted views
 
-/// Review defect 1: Del erases the selection while no command runs (CADCraft's command line did
-/// it, and hears no idle keys in the shell).
+/// Del erases the selection while no command runs (CADCraft's command line hears no idle keys in
+/// the shell).
 #[test]
 fn delete_erases_the_selection() {
     let mut h = shell_harness();
@@ -399,7 +393,7 @@ fn delete_erases_the_selection() {
     assert!(drawn(&h).is_empty(), "Del erased the selected line");
 }
 
-/// Review defect 2: a go-to onto a page seen before keeps the go-to's view; a plain page switch
+/// A go-to onto a page seen before keeps the go-to's view; a plain page switch
 /// gets the page's stored view back.
 #[test]
 fn a_go_to_keeps_its_view_on_a_page_seen_before() {
@@ -435,7 +429,7 @@ fn a_go_to_keeps_its_view_on_a_page_seen_before() {
     assert!((back.center.x - v.center.x).abs() < 1e-6 && (back.center.y - v.center.y).abs() < 1e-6, "{back:?} vs {v:?}");
 }
 
-/// Review defect 3: ECAD's hover (and the zone) react only over the page shown, not over a
+/// ECAD's hover (and the zone) react only over the page shown, not over a
 /// hosted view laid over the hidden page.
 #[test]
 fn hover_tooltips_stay_off_hosted_views() {
@@ -445,10 +439,10 @@ fn hover_tooltips_stay_off_hosted_views() {
     h.state_mut().show_page(supply).unwrap();
     h.run_steps(3);
     let reference_end = |h: &mut Harness<'static, App>| {
-        let at = crate::canvas::mouse_acceptance::screen(h, 65.0, 5.0);
+        let at = crate::canvas::mouse::screen(h, 65.0, 5.0);
         crate::common::pointer_to(h, at);
         h.run_steps(3);
-        h.state().hover_lines().map(<[String]>::to_vec)
+        h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>())
     };
     assert!(reference_end(&mut h).is_some(), "Draw: the reference end is described");
     keys(&mut h, Modifiers::COMMAND, Key::Num2);
@@ -460,7 +454,7 @@ fn hover_tooltips_stay_off_hosted_views() {
     assert!(h.state_mut().zone_under_cursor(&ctx).is_none(), "no zone from the hidden page at {at:?}");
 }
 
-/// The fix round's seam: Lists shows U3's Device list through `lists::show`, at the main view's
+/// Lists shows the Device list through `lists::show`, at the main view's
 /// width; the left panel's Devices tab defers to it meanwhile.
 #[test]
 fn lists_shows_the_device_list_at_the_main_views_width() {

@@ -64,76 +64,43 @@ pub(crate) fn template_words(group: DeviceGroup, text: &str) -> Option<Vec<&'sta
     (!out.is_empty()).then_some(out)
 }
 
-fn template_power_supply(s: &str) -> bool {
-    template_words(DeviceGroup::PowerSupply, s).is_some()
-}
-fn template_protection(s: &str) -> bool {
-    template_words(DeviceGroup::Protection, s).is_some()
-}
-fn template_switching(s: &str) -> bool {
-    template_words(DeviceGroup::Switching, s).is_some()
-}
-fn template_sensor(s: &str) -> bool {
-    template_words(DeviceGroup::Sensor, s).is_some()
-}
-fn template_motor(s: &str) -> bool {
-    template_words(DeviceGroup::Motor, s).is_some()
-}
-fn template_load(s: &str) -> bool {
-    template_words(DeviceGroup::Load, s).is_some()
-}
-fn template_indicator(s: &str) -> bool {
-    template_words(DeviceGroup::Indicator, s).is_some()
+/// Declares the rating-line template entry of each group with a rating line, once: its static,
+/// its key (`rating.template.<group word>`) and label, and the group it parses for; [`TEMPLATES`]
+/// and [`TEMPLATE_ENTRIES`] list them in this order.
+macro_rules! templates {
+    ($($name:ident: $group:ident, $word:literal, $label:literal;)+) => {
+        $(
+            pub(crate) static $name: Entry = entry(
+                concat!("rating.template.", $word),
+                concat!("Rating line: ", $label),
+                Kind::Parsed { max_chars: 200, parse: |s| template_words(DeviceGroup::$group, s).is_some() },
+            );
+        )+
+        /// Each group's template entry.
+        pub(crate) static TEMPLATES: &[(DeviceGroup, &Entry)] = &[$((DeviceGroup::$group, &$name)),+];
+        /// The template entries, in the order Standards ▸ Defaults lists them (after [`ENTRIES`]).
+        pub(crate) static TEMPLATE_ENTRIES: &[&Entry] = &[$(&$name),+];
+    };
 }
 
 // The rating line on the drawing: which of a group's fields it shows, in order. Built in: the
-// plate and design fields; a datasheet field shows when a template adds it.
-pub(crate) static TEMPLATE_POWER_SUPPLY: Entry =
-    entry("rating.template.power_supply", "Rating line: power supply", Kind::Parsed { max_chars: 200, parse: template_power_supply });
-pub(crate) static TEMPLATE_PROTECTION: Entry =
-    entry("rating.template.protection", "Rating line: protection", Kind::Parsed { max_chars: 200, parse: template_protection });
-pub(crate) static TEMPLATE_SWITCHING: Entry =
-    entry("rating.template.switching", "Rating line: switching device", Kind::Parsed { max_chars: 200, parse: template_switching });
-pub(crate) static TEMPLATE_SENSOR: Entry =
-    entry("rating.template.sensor", "Rating line: sensor", Kind::Parsed { max_chars: 200, parse: template_sensor });
-pub(crate) static TEMPLATE_MOTOR: Entry =
-    entry("rating.template.motor", "Rating line: motor", Kind::Parsed { max_chars: 200, parse: template_motor });
-pub(crate) static TEMPLATE_LOAD: Entry = entry("rating.template.load", "Rating line: load", Kind::Parsed { max_chars: 200, parse: template_load });
-pub(crate) static TEMPLATE_INDICATOR: Entry =
-    entry("rating.template.indicator", "Rating line: indicator", Kind::Parsed { max_chars: 200, parse: template_indicator });
+// plate and design fields; a datasheet field shows when a template adds it. A group has a rating
+// line when it has plate or design fields (`DeviceGroup::default_template`).
+templates! {
+    TEMPLATE_POWER_SUPPLY: PowerSupply, "power_supply", "power supply";
+    TEMPLATE_PROTECTION: Protection, "protection", "protection";
+    TEMPLATE_SWITCHING: Switching, "switching", "switching device";
+    TEMPLATE_SENSOR: Sensor, "sensor", "sensor";
+    TEMPLATE_MOTOR: Motor, "motor", "motor";
+    TEMPLATE_LOAD: Load, "load", "load";
+    TEMPLATE_INDICATOR: Indicator, "indicator", "indicator";
+}
 
 /// The template entry of `group`, when its devices have a rating line.
 pub(crate) fn template_entry(group: DeviceGroup) -> Option<&'static Entry> {
-    match group {
-        DeviceGroup::PowerSupply => Some(&TEMPLATE_POWER_SUPPLY),
-        DeviceGroup::Protection => Some(&TEMPLATE_PROTECTION),
-        DeviceGroup::Switching => Some(&TEMPLATE_SWITCHING),
-        DeviceGroup::Sensor => Some(&TEMPLATE_SENSOR),
-        DeviceGroup::Motor => Some(&TEMPLATE_MOTOR),
-        DeviceGroup::Load => Some(&TEMPLATE_LOAD),
-        DeviceGroup::Indicator => Some(&TEMPLATE_INDICATOR),
-        DeviceGroup::TerminalStrip | DeviceGroup::Connector | DeviceGroup::PlcRack | DeviceGroup::PlcModule | DeviceGroup::General => None,
-    }
+    TEMPLATES.iter().find(|(g, _)| *g == group).map(|(_, e)| *e)
 }
 
 /// Every entry of this file, in the order Standards ▸ Defaults lists them.
-pub(crate) static ENTRIES: &[&Entry] = &[
-    &WIRE_BASIS,
-    &CABLE_BASIS,
-    &PANEL_TEMPERATURE,
-    &AMBIENT,
-    &TABLE,
-    &BUNDLING,
-    &METHOD,
-    &VOLTAGE,
-    &SYSTEM,
-    &VD_LIMIT,
-    &SUPPLY_TOLERANCE,
-    &TEMPLATE_POWER_SUPPLY,
-    &TEMPLATE_PROTECTION,
-    &TEMPLATE_SWITCHING,
-    &TEMPLATE_SENSOR,
-    &TEMPLATE_MOTOR,
-    &TEMPLATE_LOAD,
-    &TEMPLATE_INDICATOR,
-];
+pub(crate) static ENTRIES: &[&Entry] =
+    &[&WIRE_BASIS, &CABLE_BASIS, &PANEL_TEMPERATURE, &AMBIENT, &TABLE, &BUNDLING, &METHOD, &VOLTAGE, &SYSTEM, &VD_LIMIT, &SUPPLY_TOLERANCE];

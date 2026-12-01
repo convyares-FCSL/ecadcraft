@@ -33,15 +33,15 @@ changing how ECAD marks, previews or tooltips look; replace one only with the ow
 | `016-developer.png` | The Developer section unfolded (design 016 §18): the command field with a `wire` line's reply under it, and the read-only debugger drawn inline below | pending owner approval |
 | `016-large.png` | 500 pages, page 250 active and its row scrolled into view (500 empty pages made in the test: the large bench project opens too slowly in test builds, which check every invariant) | pending owner approval |
 
-Rendered at 1280×800, dark theme, by `ac6_reference_screenshots` in `../mouse_tester.rs`.
+Rendered at 1280×800, dark theme, by `drawing_by_mouse_screenshots` in `../mouse_tester.rs`.
 Regenerate with `ECAD_TESTER_SHOTS=<folder> cargo test -p ecad-app mouse_tester::ac6`
 (needs a wgpu adapter; in CI the test only checks pixels and writes nothing).
 
-The 004 images are rendered by `ac9_cable_slash_reference_screenshots` in
+The 004 images are rendered by `cable_slash_screenshots` in
 `../cable_slash_tester.rs`; regenerate with
 `ECAD_TESTER_SHOTS=<folder> cargo test -p ecad-app cable_slash_tester::ac9`.
 
-The 005 images are rendered by `ac5_cable_view_by_label_and_reference_screenshots` in
+The 005 images are rendered by `cable_view_by_label_with_screenshots` in
 `../cable_view_tester.rs`; regenerate with
 `ECAD_TESTER_SHOTS=<folder> cargo test -p ecad-app cable_view_tester::ac5`.
 

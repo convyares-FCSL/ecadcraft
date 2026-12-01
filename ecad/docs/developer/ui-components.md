@@ -2,8 +2,7 @@
 
 One component per kind of control, all in `ecad_widgets` and all drawn from its tokens (`ecad_widgets::tokens`;
 the values are in [`../reference/tokens.md`](../reference/tokens.md)). Panels and dialogs use these and nothing
-hand-rolled. `cargo xtask layers` fails on a new raw `egui::TextEdit` or `ComboBox` in an ECAD UI crate; the
-files that still have one are listed in `RAW_CONTROL_FILES` (no counts) until they are converted
+hand-rolled. `cargo xtask layers` fails on any raw `egui::TextEdit` or `ComboBox` in an ECAD UI crate
 ([`guards.md`](guards.md#ui-style)).
 
 ## The rule
@@ -12,6 +11,31 @@ files that still have one are listed in `RAW_CONTROL_FILES` (no counts) until th
 (hairline on hover, focus ring when focused). **A value read from the drawing never looks like an input:**
 plain grey text, no box. The contrast between the two is the point. Never show a bare dash where the person can
 set a value: an empty editable value still has its box, with a placeholder or the dash inside it.
+
+## On-screen text
+
+Every word the person reads goes through CADCraft's display-time lookup, so a catalog can translate it later.
+The English text is its own key; there is no catalog yet, so the lookup returns the English as written.
+
+- **Text:** `i18n::t("Project menu")` in `ecad-app` (`use cadcraft_ui_egui::i18n;`).
+- **Text with values:** `i18n::format("Page {n}: {title}", &[("n", n.to_string()), ("title", title)])`. Values
+  are named, never positional, so a translation can move them; a value is inserted as it is, never looked up.
+- **Counts:** `i18n::count(n, "{n} page", "{n} pages")`, never `page{s}` built from a plural suffix. A count inside
+  a longer sentence is its own value: `i18n::format("Folder {name}: {pages}", &[…, ("pages", i18n::count(…))])`.
+- **Menu entries:** `i18n::menu("Save As…")`.
+- **Consts keep the English:** a `const` holding a label (which tests name) is translated where it is shown:
+  `ui.button(i18n::t(SAVE))`. A const or a static table's field carried to the code that draws it is looked up
+  there (the table translates its column titles, chips and empty text).
+- **Widgets:** `ecad-widgets` holds no catalog and does not depend on CADCraft. A widget calls
+  `ecad_widgets::i18n::t(ui.ctx(), "Search")` (and `i18n::format` and `i18n::count` with a context), and the
+  translator is held in the egui context: `ecad-app` installs `cadcraft_ui_egui::i18n::t` and `i18n::count` with
+  `ecad_widgets::i18n::install` when it styles a context. With none installed (widget tests, the gallery on its own) the English is shown as written.
+  There is no process-wide translator, so two test harnesses never share one.
+- **Not translated:** ids and command text, values compared or looked up, error text (decided with the first
+  catalog), and text for agents: the bridge's replies, and the sentences of typed values such as the agent
+  bridge's `Busy`, whose English comes from a `const fn` and whose looked-up form is what the banner shows.
+
+`cargo xtask layers` refuses English on screen that skips the lookup ([`guards.md`](guards.md), "On-screen text").
 
 ## The gallery
 
@@ -36,7 +60,7 @@ Every box is `size.control_small` high, centred in a `size.control` row, after a
 
 | Component | For | Use it rather than another when | API |
 | --- | --- | --- | --- |
-| Text entry | Free text typed here: a tag, a description | The value is typed and has no fixed list | `control::TextEntry` |
+| Text entry | Free text typed here: a tag, a description | The value is typed and has no fixed list | `control::TextEntry` (`code(true)`: a command or a path, in the code font; `char_limit(n)`) |
 | Number with unit | A number typed here, with its unit: `2.5 mm²`, `12 m`, `4 A`, `24 V`, `40 °C` | The value is a quantity. The unit is drawn after the number and never typed. Anything that isn't a number shows as invalid | `TextEntry::number(unit)` |
 | Selector | One of a list longer than about five, or of names: a wire type, a cable type | The choices don't fit side by side, or come from a catalogue | `control::Select` (box and chevron, opens the list) |
 | Segmented choice | One of two to six short choices, all visible: basis, scope, a text size | Every choice should be seen at once | `prim::Segmented` |
@@ -72,7 +96,9 @@ before the code. All four are in the gallery.
 | Text styles | A dialog's heading, body text, a section's caption, a short note in a status tone (an error under a field) | `prim::heading`, `prim::body`, `prim::caption`, `prim::note` |
 | Checkbox | A yes or no confirmed with the dialog's button (a setting applied at once is a Toggle) | `prim::Checkbox` |
 | Radio | One of a few choices that each need words (for short choices, Segmented) | `prim::Radio` |
-| Search field | The search box with its lens | `prim::SearchField` |
+| Search field | The search box with its lens (an id when another part of the app gives it the focus, a character limit) | `prim::SearchField` |
+| In-place field | A name typed over its own row (renaming a page in a list): the code font, an `accent` outline (`error` while refused), the old text selected when it opens | `control::InPlace` |
+| Code view | Text to read and copy in the code font: a command's reply, a project snapshot | `control::code_view` |
 | Dialog footer | A dialog's buttons: one primary (or danger when it deletes), Cancel secondary | `dialog::action`; widths `Dialog::small` / `medium` (`size.dialog_s`, `size.dialog_m`) |
 
 Ink on the accent is `shell.on_accent`; the `AI` chip's letters are `shell.ai_ink`. There is one error red
@@ -92,5 +118,7 @@ Ink on the accent is `shell.on_accent`; the `AI` chip's letters are `shell.ai_in
   (in a table: an input cell or `Cell::Toggle`), never a bare `ui.label`.
 - Every read value is `read_text` or `read_value`, never boxed.
 - No raw `egui::TextEdit`, `ComboBox` or hand-drawn switch. `cargo xtask layers` checks the first two.
+- Every word on screen goes through the lookup ("On-screen text"); a label read from a static table's field is
+  looked up where it is drawn, which the guard cannot see.
 - Light and dark both checked: the gallery test, or the panel's own screenshot test.
 - A component that is missing is added to `ecad_widgets` and to `showcase::components`, not drawn in the panel.

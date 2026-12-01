@@ -3,20 +3,23 @@
 //! resolve values; each commit runs the command's JSON form, so the
 //! interactive and JSON forms record identical transactions.
 
+use crate::ProjectError;
 use std::collections::BTreeSet;
 
+use crate::references::commands::cables::{Cablegoto, CablegotoParams};
 use cadcraft_engine::doc::{Entity, EntityKind, Handle};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_electrical::commands::input::Point;
+use ecad_electrical::references::commands::cables::{CableReferenceParams, Cablecontinue, CablecontinueParams, Cablereference};
 use ecad_model::connectivity::derive::CableReference;
 use ecad_model::{CableId, Document, Op, PageId, Pt, RepresentationId};
-use serde_json::{Value, json};
 
+use crate::cables::interact::view::{NOTHING_THERE, cable_named};
 use crate::pointer::pick::{can_start, in_range, pick, pick_radius, pixel, pt, read, v2};
 use crate::pointer::preview::{line_kind, preview_entity, preview_text, ring_kind};
 use crate::project::{Mapped, Project};
-use crate::properties::forms::cable_view::{NOTHING_THERE, cable_named};
-use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, not_a_point, other, paper_guard, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use {ecad_electrical::references::cables::ORPHAN_ACI, ecad_electrical::references::cables::REFERENCE_ACI};
 
@@ -83,13 +86,13 @@ struct CableRef {
 }
 
 impl CableRef {
-    fn choose(s: &Session, k: CableId) -> Result<(), String> {
-        read(s, |p, page| ecad_electrical::references::cables::check_reference(p.ledger.document(), page, k).map_err(String::from))
+    fn choose(s: &Session, k: CableId) -> Result<(), ProjectError> {
+        read(s, |p, page| ecad_electrical::references::cables::check_reference(p.ledger.document(), page, k).map_err(ProjectError::from))
     }
 
     fn place(&mut self, s: &mut Session, k: CableId, at: Pt) -> R<Step> {
-        let r = commit(s, "cablereference", &json!({"cable": k.hex(), "at": [at.x, at.y]}))?;
-        let orphan = r.get("orphan").and_then(Value::as_bool).unwrap_or(true);
+        let params = CableReferenceParams { cable: k, at: Point(at) };
+        let orphan = crate::commands::call::<Cablereference>(s, params).map_err(|e| other(e.to_string()))?.orphan;
         let line = read(s, |p, page| {
             let doc = p.ledger.document();
             Ok(format!(
@@ -112,8 +115,13 @@ impl CableRef {
             (Input::Point(p), None) => {
                 let h = pick(s, p).ok_or_else(|| other(NOTHING_THERE))?;
                 let k = read(s, |proj, page| {
-                    let m = proj.pages.get(&page).and_then(|v| v.map.get(h)).ok_or(crate::properties::forms::cable_view::NOT_A_CABLE)?;
-                    cable_named(proj.ledger.document(), m).map_err(str::to_string)
+                    let m = proj
+                        .pages
+                        .get(&page)
+                        .and_then(|v| v.map.get(h))
+                        .ok_or(crate::cables::interact::view::NOT_A_CABLE)
+                        .map_err(ProjectError::refused)?;
+                    cable_named(proj.ledger.document(), m).map_err(ProjectError::refused)
                 })
                 .map_err(other)?;
                 Self::choose(s, k).map_err(other)?;
@@ -147,7 +155,7 @@ impl Interactive for CableRef {
                         self.cable = Some(*k);
                         self.asked = false;
                     }
-                    Err(e) => s.echo(e),
+                    Err(e) => s.echo(e.to_string()),
                 },
                 _ => s.echo("Select one cable only."),
             }
@@ -221,10 +229,10 @@ fn latest_orphan(p: &Project) -> Option<(CableId, String)> {
 const MAX_LISTED: usize = 20;
 
 /// The checks of step 1 for `cable` on `page`, without any geometry.
-fn check_continue(doc: &Document, page: PageId, cable: CableId) -> Result<(), String> {
+fn check_continue(doc: &Document, page: PageId, cable: CableId) -> Result<(), ProjectError> {
     ecad_electrical::references::cables::plan_continue(doc, page, cable, None, Pt::new(0.0, 0.0), Pt::new(1.0, 0.0), 0.0, &crate::styles::draw::LOOK)
         .map(|_| ())
-        .map_err(String::from)
+        .map_err(ProjectError::from)
 }
 
 impl Continue {
@@ -266,9 +274,10 @@ impl Continue {
     }
 
     fn finish(&mut self, s: &mut Session, k: CableId, at: Pt, toward: Pt) -> R<Step> {
-        let r = commit(s, "cablecontinue", &json!({"cable": k.hex(), "at": [at.x, at.y], "toward": [toward.x, toward.y]}))?;
-        for l in r.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
-            s.echo(l.to_string());
+        let params = CablecontinueParams { cable: k, at: Point(at), toward: Point(toward), members: None };
+        let r = crate::commands::call::<Cablecontinue>(s, params).map_err(|e| other(e.to_string()))?;
+        for l in r.messages {
+            s.echo(l);
         }
         Ok(Step::Done)
     }
@@ -297,7 +306,7 @@ impl Continue {
                         return Ok(Step::Continue);
                     }
                     let k =
-                        read(s, |p, _| ecad_electrical::cables::cable_typed(p.ledger.document(), &t).map_err(|e| e.to_string())).map_err(other)?;
+                        read(s, |p, _| ecad_electrical::cables::cable_typed(p.ledger.document(), &t).map_err(ProjectError::from)).map_err(other)?;
                     self.pick_cable(s, k)
                 }
                 _ => Ok(Step::Continue),
@@ -439,15 +448,15 @@ const ORPHAN: &str = "This reference has no other end (orphan); continue the cab
 impl Goto {
     /// The reference under a handle: a cable reference end and whether it has another end, else
     /// a device reference source.
-    fn named(s: &Session, h: Handle) -> Result<Found, String> {
+    fn named(s: &Session, h: Handle) -> Result<Found, ProjectError> {
         read(s, |p, page| {
-            let view = p.pages.get(&page).ok_or(NOT_A_REFERENCE)?;
-            let m = view.map.get(h).ok_or(NOT_A_REFERENCE)?;
+            let view = p.pages.get(&page).ok_or(ProjectError::refused(NOT_A_REFERENCE))?;
+            let m = view.map.get(h).ok_or(ProjectError::refused(NOT_A_REFERENCE))?;
             if let Some(r) = reference_named(p, m) {
                 let orphan = ecad_electrical::references::cables::all(p.ledger.document()).iter().find(|x| x.reference == r).is_none_or(|x| x.orphan);
                 return Ok(Found::Cable(r, orphan));
             }
-            let (r, t) = crate::references::interact::devices::device_source(p, &view.map, h).ok_or(NOT_A_REFERENCE)?;
+            let (r, t) = crate::references::interact::devices::device_source(p, &view.map, h).ok_or(ProjectError::refused(NOT_A_REFERENCE))?;
             Ok(Found::Device(r, t))
         })
     }
@@ -461,17 +470,15 @@ impl Goto {
     }
 
     fn jump(s: &mut Session, r: RepresentationId) -> R<Step> {
-        let v = commit(s, "cablegoto", &json!({"reference": r.hex()}))?;
-        if let Some(m) = v.get("message").and_then(Value::as_str) {
-            s.echo(m.to_string());
-        }
+        let there = crate::commands::call::<Cablegoto>(s, CablegotoParams { reference: r }).map_err(|e| other(e.to_string()))?;
+        s.echo(there.message);
         Ok(Step::Done)
     }
 
     /// The reference end under a click: a reference point or text inside the pick box first (a
     /// continued end's middle wire starts exactly on its point and would win the generic pick),
     /// then whatever the generic pick finds.
-    fn under(s: &Session, p: Vec2) -> Result<Found, String> {
+    fn under(s: &Session, p: Vec2) -> Result<Found, ProjectError> {
         let radius = pick_radius(s).unwrap_or(0.0);
         let direct = read(s, |proj, page| {
             let doc = proj.ledger.document();
@@ -483,7 +490,7 @@ impl Goto {
         if let Some(found) = direct {
             return Ok(found);
         }
-        let h = pick(s, p).ok_or(NOTHING_TO_GO)?;
+        let h = pick(s, p).ok_or(ProjectError::refused(NOTHING_TO_GO))?;
         Self::named(s, h)
     }
 

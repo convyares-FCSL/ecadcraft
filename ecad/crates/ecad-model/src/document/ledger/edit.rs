@@ -36,6 +36,16 @@ impl Ledger {
     /// `read` has not run). [`ModelError::CorruptLog`] when a revert failed and replaying the log
     /// could not restore the document either, from this call on, as commits are refused then.
     pub fn with_applied<R>(&mut self, ops: &[Op], read: impl FnOnce(&Document) -> R) -> Result<R> {
+        self.with_applied_and_rewrite(ops, |d, _| read(d))
+    }
+
+    /// [`Ledger::with_applied`], also handing `read` the wire rewrite a commit of `ops` adds
+    /// ([`crate::connectivity::wire_order::rewrite`]): the document `read` sees has it applied. A caller that
+    /// commits those ops with its own ops leaves the commit's rewrite nothing to do.
+    ///
+    /// # Errors
+    /// As [`Ledger::with_applied`].
+    pub fn with_applied_and_rewrite<R>(&mut self, ops: &[Op], read: impl FnOnce(&Document, &[Op]) -> R) -> Result<R> {
         if self.health.broken {
             return Err(ModelError::CorruptLog("the document could not be restored after a failed rollback; reopen the project".into()));
         }
@@ -51,8 +61,9 @@ impl Ledger {
     /// Validate and append an edit.
     ///
     /// # Errors
-    /// [`ModelError::Empty`] for no ops; precondition or invariant failures. On error nothing
-    /// changes.
+    /// [`ModelError::Empty`] for no ops; [`ModelError::Label`] for a label that is empty, longer
+    /// than [`MAX_TX_LABEL`] or holds a hidden character; precondition or
+    /// invariant failures. On error nothing changes.
     pub fn commit(&mut self, author: Author, label: &str, ops: Vec<Op>) -> Result<TxId> {
         self.commit_at(author, label, ops, None)
     }
@@ -78,6 +89,7 @@ impl Ledger {
         if ops.is_empty() {
             return Err(ModelError::Empty);
         }
+        let label = TxLabel::new(label).map_err(ModelError::Label)?;
         if self.health.broken {
             return Err(ModelError::CorruptLog("the document could not be restored after a failed rollback; reopen the project".into()));
         }
@@ -92,7 +104,7 @@ impl Ledger {
         let mut ops = ops;
         ops.extend(more);
         let id: TxId = self.ids.fresh();
-        let tx = Transaction { id, seq, author, label: label.to_string(), kind, time_ms, ops };
+        let tx = Transaction { id, seq, author, label, kind, time_ms, ops };
         self.stacks.push(&tx);
         self.log.push(tx);
         self.after_append();
@@ -109,10 +121,11 @@ impl Ledger {
         if !matches!(kind, TxKind::Merge { .. }) {
             return Err(ModelError::Precondition("a merge must be recorded as a merge".into()));
         }
-        self.append(author, label.to_string(), kind, ops, time_ms)
+        let label = TxLabel::new(label).map_err(ModelError::Label)?;
+        self.append(author, label, kind, ops, time_ms)
     }
 
-    pub(super) fn append(&mut self, author: Author, label: String, kind: TxKind, ops: Vec<Op>, time_ms: Option<u64>) -> Result<TxId> {
+    pub(super) fn append(&mut self, author: Author, label: TxLabel, kind: TxKind, ops: Vec<Op>, time_ms: Option<u64>) -> Result<TxId> {
         if self.health.broken {
             return Err(ModelError::CorruptLog("the document could not be restored after a failed rollback; reopen the project".into()));
         }

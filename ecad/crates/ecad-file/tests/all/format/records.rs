@@ -113,7 +113,7 @@ fn embedded_definitions_follow_the_owner_requirements() {
     assert_eq!(opened.ledger.document().definitions()[&f.d2], doc.definitions()[&f.d2]);
 }
 
-/// Brief 018 (owner decision 2026-11-08): the tag settings are left out of a record while they
+/// The tag settings are left out of a record while they
 /// hold their defaults, so files that never set them are unchanged; set, they round-trip.
 #[test]
 fn tag_settings_are_written_only_when_set_and_round_trip() {
@@ -125,12 +125,12 @@ fn tag_settings_are_written_only_when_set_and_round_trip() {
     let before = f.ledger.document().settings().clone();
     let mut after = before.clone();
     after.tag_padding = Some(3);
-    after
-        .tag_prefixes
-        .insert(ecad_model::naming::prefix::PrefixOf::Starter("coil".into()), ecad_model::naming::prefix::TagPrefix::typed("KA").unwrap());
+    let coil = ecad_model::naming::prefix::SymbolId { library: ecad_model::LibraryId(0x18), definition: ecad_model::DefinitionId(0x1) };
+    after.tag_prefixes.insert(coil, ecad_model::naming::prefix::TagPrefix::typed("KA").unwrap());
     let op = Op::SetProjectSettings { before, after: after.clone() };
     let line = ecad_file::record::op_value(&op).unwrap().to_string();
-    assert!(line.contains("\"tag_padding\":3") && line.contains("\"starter:coil\":\"KA\""), "{line}");
+    let row = format!("{{\"definition\":\"{:032x}\",\"library\":\"{:032x}\",\"prefix\":\"KA\"}}", 0x1, 0x18);
+    assert!(line.contains("\"tag_padding\":3") && line.contains(&row), "{line}");
     f.ledger.commit(Author::User, "Tag settings", vec![op]).unwrap();
     let opened = reopened(&mut f.ledger);
     assert!(opened.report.damage.is_none());
@@ -138,7 +138,7 @@ fn tag_settings_are_written_only_when_set_and_round_trip() {
     assert_eq!(opened.ledger.full_log().unwrap(), f.ledger.full_log().unwrap());
 }
 
-/// Brief 022 (FP1, FP5): the wiring settings and a definition's bridges are left out while they
+/// The wiring settings and a definition's bridges are left out while they
 /// hold their defaults, so files and content hashes are unchanged; set, they round-trip.
 #[test]
 fn wiring_settings_and_bridges_are_written_only_when_set_and_round_trip() {
@@ -153,8 +153,8 @@ fn wiring_settings_and_bridges_are_written_only_when_set_and_round_trip() {
     after.wiring.digits = Some(3);
     after.wiring.colour_style = Some(ecad_model::geometry::colour::ColourWords::Code3);
     after.wiring.label_height = Some(2.5);
-    // Brief 032 (FP-W1): the label rule and the shortest labelled wire.
-    after.wiring.label_rule = Some(ecad_model::connectivity::wiring::LABEL_RULE_EACH.into());
+    // The label rule and the shortest labelled wire.
+    after.wiring.label_rule = Some(ecad_model::connectivity::wiring::LabelRule::Each);
     after.wiring.label_min_length = Some(10.0);
     after.wiring.potentials.retain(|p| p.name != "PE");
     let op = Op::SetProjectSettings { before, after: after.clone() };
@@ -168,9 +168,9 @@ fn wiring_settings_and_bridges_are_written_only_when_set_and_round_trip() {
         graphics: vec![],
         connection_points: vec![],
         bridges: vec![],
-        ..Default::default()
+        ..ecad_model::Definition::new("d".parse().unwrap())
     };
-    // Brief 044 (FP2, invariant I7): a bridge names keys the definition has terminals for.
+    // A bridge names keys the definition has terminals for.
     let points = ["1", "2"]
         .iter()
         .map(|k| ecad_model::ConnectionPointDef {
@@ -195,7 +195,7 @@ fn wiring_settings_and_bridges_are_written_only_when_set_and_round_trip() {
     assert_eq!(opened.ledger.full_log().unwrap(), f.ledger.full_log().unwrap());
 }
 
-/// Brief 019 (FP1–FP3): page and project properties, folders and sheet settings are written and
+/// Page and project properties, folders and sheet settings are written and
 /// read back exactly; a page without properties and default settings are written as before.
 #[test]
 fn sheet_records_round_trip_and_defaults_are_left_out() {
@@ -216,7 +216,7 @@ fn sheet_records_round_trip_and_defaults_are_left_out() {
     after.reference_style = Some(ReferenceStyle::PageColumn);
     let page = f.ledger.document().pages()[&f.page].clone();
     let ops = vec![
-        Op::AddFolder { id: folder, folder: Folder { name: "Layouts".into(), parent: None, start: None }, index: 0 },
+        Op::AddFolder { id: folder, folder: Folder { name: "Layouts".parse().unwrap(), parent: None, start: None }, index: 0 },
         Op::ModifyPage { id: f.page, before: page.clone(), after: ecad_model::Page { folder: Some(folder), ..page } },
         Op::ModifyProject {
             before: ecad_model::Project::default(),
@@ -228,8 +228,9 @@ fn sheet_records_round_trip_and_defaults_are_left_out() {
         Op::SetProjectSettings { before, after: after.clone() },
     ];
     f.ledger.commit(Author::User, "Sheets", ops).unwrap();
-    let renamed = Folder { name: "Schematics".into(), parent: None, start: None };
-    let modify = Op::ModifyFolder { id: folder, before: Folder { name: "Layouts".into(), parent: None, start: None }, after: renamed.clone() };
+    let renamed = Folder { name: "Schematics".parse().unwrap(), parent: None, start: None };
+    let modify =
+        Op::ModifyFolder { id: folder, before: Folder { name: "Layouts".parse().unwrap(), parent: None, start: None }, after: renamed.clone() };
     f.ledger.commit(Author::User, "Rename folder", vec![modify]).unwrap();
     let opened = reopened(&mut f.ledger);
     assert!(opened.report.damage.is_none());
@@ -239,17 +240,17 @@ fn sheet_records_round_trip_and_defaults_are_left_out() {
     assert_eq!(opened.ledger.document().folders()[&folder], renamed);
 }
 
-/// Brief 032 (FP-W1): wiring settings written before the label rule existed read with its
+/// Wiring settings written before the label rule existed read with its
 /// defaults.
 #[test]
 fn wiring_settings_without_the_label_rule_read_with_its_defaults() {
-    // Not chosen, the fields are left out (brief 066, F2); such a record reads back not chosen.
+    // Not chosen, the fields are left out; such a record reads back not chosen.
     let v = serde_json::to_value(ecad_file::records::WiringSettings::from(&ecad_model::connectivity::wiring::WiringSettings::default())).unwrap();
     let o = v.as_object().unwrap();
     assert!(!o.contains_key("label_rule") && !o.contains_key("label_min_length"), "{v}");
     let read: ecad_file::records::WiringSettings = serde_json::from_value(v).unwrap();
     let w = ecad_model::connectivity::wiring::WiringSettings::from(read);
-    // Brief 066 (F2): absent is "not chosen", which follows the built-in.
+    // Absent is "not chosen", which follows the built-in.
     assert_eq!((w.label_rule, w.label_min_length, w.label_height), (None, None, None));
 }
 
@@ -301,4 +302,53 @@ fn a_checkpoint_record_is_refused_in_plain_words() {
         ecad_file::record::decode_tx(&v).unwrap_err(),
         ecad_file::record::DecodeError::RecordType("this file holds a checkpoint record, which this version of ECAD does not read".into())
     );
+}
+
+/// The golden fixture holds a device of every group and of every power-supply, protection and switching kind, so a
+/// new group or kind (a change to what the file stores) moves the pinned hashes. Each kind is numbered by a match
+/// with no wildcard: a new kind does not compile until it is numbered here, and is then missing from the fixture
+/// until a device of it is added.
+#[test]
+fn the_fixture_holds_every_device_group_and_kind() {
+    use ecad_model::objects::devices::*;
+    use std::collections::BTreeSet;
+    fn supply(p: &PowerSupply) -> usize {
+        match p {
+            PowerSupply::Psu(_) => 0,
+            PowerSupply::Transformer(_) => 1,
+        }
+    }
+    fn protection(k: ProtectionKind) -> usize {
+        match k {
+            ProtectionKind::Fuse => 0,
+            ProtectionKind::FuseTerminalBlock => 1,
+            ProtectionKind::Mcb => 2,
+            ProtectionKind::Rcd => 3,
+            ProtectionKind::Rcbo => 4,
+            ProtectionKind::FuseBank => 5,
+        }
+    }
+    fn operator(o: &Operator) -> usize {
+        match o {
+            Operator::Coil(_) => 0,
+            Operator::SolidState(_) => 1,
+            Operator::Manual => 2,
+        }
+    }
+    let f = fixture();
+    let types: Vec<&DeviceType> = f.ledger.document().devices().values().map(|d| &d.device_type).collect();
+    let groups: BTreeSet<DeviceGroup> = types.iter().map(|t| t.group()).collect();
+    assert_eq!(groups, <DeviceGroup as Word>::ALL.iter().copied().collect(), "every device group");
+    let (mut supplies, mut protections, mut operators) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+    for t in &types {
+        match t {
+            DeviceType::PowerSupply(p) => supplies.insert(supply(p)),
+            DeviceType::Protection(p) => protections.insert(protection(p.kind())),
+            DeviceType::Switching(s) => operators.insert(operator(&s.operator)),
+            _ => false,
+        };
+    }
+    assert_eq!(supplies, (0..2).collect(), "every power-supply kind");
+    assert_eq!(protections, (0..6).collect(), "every protection kind");
+    assert_eq!(operators, (0..3).collect(), "every switching kind");
 }

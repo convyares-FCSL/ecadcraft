@@ -14,7 +14,7 @@ use common::{H, small_project};
 use ecad_engine::dev::checks::{read_branches, read_row, read_storage, state_at, verify_projection, verify_replay, verify_store};
 use ecad_engine::dev::debug::{DebugSnapshot, ObjectId, RecordState, StateCounts, TxCursor};
 use ecad_engine::dev::objects::{self, op_view, resolve, touches};
-use ecad_engine::{BUSY, Mapped, Persistence};
+use ecad_engine::{Mapped, Persistence, ProjectError};
 use ecad_model::{Subject, Transaction};
 use serde_json::{Value, json};
 
@@ -49,7 +49,7 @@ impl Panel {
         TxCursor { len: self.log.len() as u64, last: self.log.last().map(|t| t.id) }
     }
     /// Refresh like the panel does: `Ok(true)` when a new snapshot was taken.
-    fn refresh(&mut self, h: &mut H) -> Result<bool, String> {
+    fn refresh(&mut self, h: &mut H) -> Result<bool, ProjectError> {
         let key = self.snap.as_ref().map(|s| s.key.clone());
         let Some(s) = h.project.debug_snapshot(&mut h.s, key.as_ref(), self.cursor())? else { return Ok(false) };
         self.log.truncate(s.log_from as usize);
@@ -103,15 +103,15 @@ fn the_trail_leads_from_a_selected_wire_to_its_saved_record() {
     let touching: Vec<u64> = panel.log.iter().filter(|t| touches(t, &ids)).map(|t| t.seq).collect();
     let wire_seq = panel.log.iter().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::CreateWire { id, .. } if *id == w))).unwrap().seq;
     assert!(touching.contains(&wire_seq), "{touching:?}");
-    // The wire transaction draws its route landing on both points (design 072 §4.3).
+    // The wire transaction draws its route landing on both points.
     let route = panel.tx(wire_seq).ops.iter().map(op_view).find(|v| v.name == "AddRoute").expect("the wire transaction draws its route");
     assert!(route.before.is_none());
     assert_eq!(route.after.as_ref().unwrap()["ends"].as_array().map(Vec::len), Some(2));
     let made = panel.tx(wire_seq).ops.iter().map(op_view).find(|v| v.name == "CreateWire").expect("and makes the wire");
     assert_eq!(made.targets[0], ObjectId::Wire(w));
 
-    // → the saved row (brief 021: a row of the version 2 file's transactions table), read from
-    // the file, decodes to exactly that transaction.
+    // → the saved row (a row of the version 2 file's transactions table), read from the file,
+    // decodes to exactly that transaction.
     assert_eq!(snap.record_state(wire_seq), RecordState::Saved);
     let store = snap.store_arc().expect("a version 2 file");
     let rec = read_row(&store, wire_seq, Some(panel.tx(wire_seq))).unwrap();
@@ -188,7 +188,7 @@ fn a_busy_project_is_not_waited_for() {
         let mut elsewhere = Session::empty();
         (other.debug_snapshot(&mut elsewhere, None, TxCursor::default()).err(), other.debug_projection_inputs(&mut elsewhere).err())
     });
-    assert_eq!(r, (Some(BUSY.to_string()), Some(BUSY.to_string())));
+    assert_eq!(r, (Some(ProjectError::Busy), Some(ProjectError::Busy)));
 }
 
 #[test]
@@ -243,7 +243,7 @@ fn history_and_checks_work_on_copies_and_leave_the_live_project_alone() {
     assert!(!verify_replay(&panel.log, &other).ok);
     // A history that differs from the file's fails the file check.
     let mut other_log = panel.log.clone();
-    other_log[1].label = "not what was saved".into();
+    other_log[1].label = "not what was saved".parse().unwrap();
     let file = verify_store(&store, snap.base, &other_log, snap.persisted);
     assert!(!file.ok, "{:?}", file.lines);
 }
@@ -312,7 +312,7 @@ fn exported_snapshots_carry_the_persistence_facts() {
     assert_eq!(snap["format"], "ecad-inspect/2");
     let f = &snap["persistence"];
     assert_eq!(f["path"], path);
-    // A version 2 file (brief 021): its storage facts, not version 1 record positions.
+    // A version 2 file: its storage facts, not version 1 record positions.
     assert_eq!(f["storage"]["head"], h.head());
     assert_eq!(f["storage"]["snapshot_every"], 2000);
     let historical = h.project.snapshot(&mut h.s, Some(1)).unwrap();

@@ -33,7 +33,7 @@ pub const MAX_NOTE_CHARS: usize = 400;
 pub const NOTES_TOO_LONG: &str = "The cover takes up to 40 notes of 400 characters.";
 /// The A3 drawing area's width the layout is measured on.
 const A3_W: f64 = 390.0;
-/// Board 1.16's sizes, millimetres on A3: a line of text; a block's title band; the gap between
+/// The cover's sizes, millimetres on A3: a line of text; a block's title band; the gap between
 /// blocks; a legend cell and its row.
 const LINE_MM: f64 = 7.0;
 const HEAD_MM: f64 = 16.0;

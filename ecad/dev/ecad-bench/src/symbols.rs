@@ -84,13 +84,16 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredSymbo
     let result = (|| {
         let mut out = MeasuredSymbols::default();
         let mut s = Session::empty();
-        let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())?;
-        let pages: Vec<PageId> = project.read(&mut s, |p, _| p.ledger.document().page_order().to_vec())?;
+        let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
+            .map_err(|e| e.to_string())?;
+        let pages: Vec<PageId> = project.read(&mut s, |p, _| p.ledger.document().page_order().to_vec()).map_err(|e| e.to_string())?;
         let page1 = *pages.first().ok_or("the project has no pages")?;
         run(&mut s, "openpage", json!({"page": page1.hex()}))?;
-        project.configure(&mut s, |p| {
-            p.reports();
-        })?;
+        project
+            .configure(&mut s, |p| {
+                p.reports();
+            })
+            .map_err(|e| e.to_string())?;
         out.wiredraw_base_ms = wiredraw(&mut s, runs)?;
         // The measured lineage, placed 500 times: at most 10 per page.
         let v = run(&mut s, "symbolnew", content("bench0", 4, 2, -5.0))?;
@@ -112,9 +115,11 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredSymbo
             run(&mut s, "symbolnew", content(&format!("bench{k}"), 4, 2, -5.0))?;
         }
         run(&mut s, "openpage", json!({"page": page1.hex()}))?;
-        project.configure(&mut s, |p| {
-            p.reports();
-        })?;
+        project
+            .configure(&mut s, |p| {
+                p.reports();
+            })
+            .map_err(|e| e.to_string())?;
         let mut v = Vec::new();
         for _ in 0..runs {
             let t = Instant::now();

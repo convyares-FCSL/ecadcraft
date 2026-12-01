@@ -1,7 +1,5 @@
 //! Project settings and the content hash.
 
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 
 use crate::naming::id::{DefinitionId, LibraryId};
@@ -57,6 +55,13 @@ pub struct Origin {
     pub content_hash: ContentHash,
 }
 
+impl Origin {
+    /// The symbol this definition is a copy of: its library and its definition there.
+    pub fn symbol(&self) -> crate::naming::prefix::SymbolId {
+        crate::naming::prefix::SymbolId { library: self.library, definition: self.definition }
+    }
+}
+
 /// Units of lengths and coordinates in the project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum LengthUnit {
@@ -75,16 +80,17 @@ pub struct ProjectSettings {
     /// above [`crate::naming::tag::MAX_PADDING`] count as that maximum.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag_padding: Option<u8>,
-    /// The project's own tag prefix per symbol (`starter:coil → KA`, `project:valve-x → YV`),
-    /// overriding a starter's built-in IEC 81346 default or a project symbol's own.
-    /// Empty by default.
-    pub tag_prefixes: BTreeMap<crate::naming::prefix::PrefixOf, crate::naming::prefix::TagPrefix>,
+    /// The project's own tag prefix per symbol, by the symbol's identity (a starter's fixed ID, a
+    /// project symbol's lineage), overriding a starter's built-in IEC 81346 default or a project
+    /// symbol's own. Empty by default.
+    #[serde(with = "crate::naming::prefix::by_symbol")]
+    pub tag_prefixes: crate::naming::prefix::TagPrefixes,
     /// The prefix of new cable tags, when the project chose one (not a `tag_prefixes`
     /// entry). `None` follows the built-in `W`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cable_prefix: Option<crate::naming::prefix::TagPrefix>,
     /// How wires are numbered and what each potential defaults to. Left out of
-    /// the file while it holds [`WiringSettings::default`].
+    /// the file while it holds [`WiringSettings::default`](crate::connectivity::wiring::WiringSettings::default).
     pub wiring: crate::connectivity::wiring::WiringSettings,
     /// The project's sheet: size and grid of every page's frame unless a page sets its own,
     /// when the project chose one (`None` follows the
@@ -164,14 +170,9 @@ impl ReferenceStyle {
 }
 
 impl ProjectSettings {
-    /// The project's own prefix for starter `word`.
-    pub fn starter_prefix(&self, word: &str) -> Option<&crate::naming::prefix::TagPrefix> {
-        self.tag_prefixes.get(&crate::naming::prefix::PrefixOf::Starter(word.into()))
-    }
-
-    /// The project's own prefix for project symbol `key`.
-    pub fn project_prefix(&self, key: &str) -> Option<&crate::naming::prefix::TagPrefix> {
-        self.tag_prefixes.get(&crate::naming::prefix::PrefixOf::Project(key.into()))
+    /// The project's own prefix for `symbol`.
+    pub fn prefix_of(&self, symbol: crate::naming::prefix::SymbolId) -> Option<&crate::naming::prefix::TagPrefix> {
+        self.tag_prefixes.get(&symbol)
     }
 
     /// The tag padding: the project's choice, else the built-in ([`crate::naming::builtins`]).

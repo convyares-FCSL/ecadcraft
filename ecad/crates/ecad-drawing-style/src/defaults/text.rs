@@ -36,7 +36,7 @@ pub(crate) fn wire_label_height(s: &ecad_model::ProjectSettings) -> Option<Value
 pub static FONT: Entry = entry("text.font", "Font", Kind::Text { max_chars: 64 }, SP);
 
 /// The sheet font: Barlow Semi Condensed, Regular and SemiBold, which
-/// the app registers with CADCraft's font table at start (US3). A project with its own
+/// the app registers with CADCraft's font table at start. A project with its own
 /// `text.font` keeps it.
 pub const SHEET_FONT: &str = ecad_model::palette::sheet_font::FAMILY;
 /// The built-in font, now the first fallback where the sheet font is not registered (a build

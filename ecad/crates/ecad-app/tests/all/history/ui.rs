@@ -12,9 +12,8 @@ use ecad_app::pages::project_panel;
 use eframe::egui::{self, Key};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use serde_json::json;
 
-use crate::canvas::mouse_acceptance::{Deltas, doc, harness_with, ok, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok, shot};
 use crate::checks::ui::demo_file;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
@@ -34,7 +33,7 @@ fn save(h: &H, deltas: &Deltas, name: &str) {
 }
 
 fn click(h: &mut H, label: &str) {
-    // UI rev 3: the panels' tabs are reached through the strip and the inspector.
+    // The panels' tabs are reached through the strip and the inspector.
     crate::pages::project_panel::click(h, label);
 }
 
@@ -50,7 +49,7 @@ fn type_into(h: &mut H, label: &str, text: &str) {
 fn last_label(h: &mut H) -> String {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|t| t.label.clone()).unwrap_or_default()).unwrap()
+    p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|t| t.label.to_string()).unwrap_or_default()).unwrap()
 }
 
 #[test]
@@ -135,7 +134,8 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     // C: Restore the version after an edit on main: one step, undone by u.
     crate::common::points_at(h.state_mut(), &[(0.0, 160.0), (30.0, 160.0)]);
     ok(&mut h, r#"wire {"points":[[0,160],[30,160]]}"#);
-    h.state_mut().history_action(Do::AskRestore(json!({"version": "Before change"})));
+    let point = ecad_engine::history::points::PointQuery { version: Some("Before change".to_string()), ..Default::default() };
+    h.state_mut().history_action(Do::AskRestore(point));
     h.run_steps(2);
     assert!(matches!(&h.state().panel.history.dialog, Some(Dialog::Restore { question, .. }) if question.contains("as it was at")));
     click(&mut h, "ecad.restore.ok");
@@ -143,7 +143,7 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     assert_eq!(doc(&mut h).wires().len(), wires);
     ok(&mut h, "u");
     assert_eq!(doc(&mut h).wires().len(), wires + 1);
-    // A typed switch refreshes the title, bar and History as a click does (reviewer finding 1).
+    // A typed switch refreshes the title, bar and History as a click does.
     ok(&mut h, r#"switchbranch {"branch":"Option B","save":true}"#);
     h.run_steps(3);
     let info = h.state_mut().branch_info().unwrap();

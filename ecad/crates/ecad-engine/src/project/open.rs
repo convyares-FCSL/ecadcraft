@@ -1,5 +1,6 @@
 //! Creating and opening a project.
 
+use crate::ProjectError;
 use crate::project::*;
 
 impl Project {
@@ -7,36 +8,36 @@ impl Project {
     ///
     /// # Errors
     /// Projection failure (not expected for an empty project).
-    pub fn create(s: &mut Session, name: &str, seed: u64) -> Result<ProjectHandle, String> {
+    pub fn create(s: &mut Session, name: &str, seed: u64) -> Result<ProjectHandle, ProjectError> {
         Self::create_with(s, name, seed, Persistence::TestStore)
     }
 
-    /// [`Project::create`] with a chosen [`Persistence`].
+    /// [`Project::create`] with a chosen [`Persistence`]. It remembers no cable views until the
+    /// caller gives it a settings folder (`display.view_settings`, through
+    /// [`crate::ProjectHandle::configure`]).
     ///
     /// # Errors
     /// Projection failure (not expected for an empty project).
-    pub fn create_with(s: &mut Session, name: &str, seed: u64, persistence: Persistence) -> Result<ProjectHandle, String> {
+    pub fn create_with(s: &mut Session, name: &str, seed: u64, persistence: Persistence) -> Result<ProjectHandle, ProjectError> {
         let mut ids = IdAllocator::seeded(seed);
         let mut ledger = Ledger::new(seed.rotate_left(32));
         let (page, layer): (PageId, LayerId) = (ids.fresh(), ids.fresh());
-        ledger
-            .commit_at(
-                Author::User,
-                "New project",
-                vec![
-                    // The first page is numbered 1: stored, so moving pages never
-                    // renumbers it.
-                    Op::AddPage { id: page, page: first_page().map_err(|e| e.to_string())?, index: 0 },
-                    Op::AddLayer { id: layer, layer: Layer { name: "0".into() } },
-                    // The length unit is recorded at creation.
-                    Op::SetProjectSettings {
-                        before: ProjectSettings::default(),
-                        after: ProjectSettings { length_unit: LengthUnit::Millimetre, ..ProjectSettings::default() },
-                    },
-                ],
-                now_ms(),
-            )
-            .map_err(|e| e.to_string())?;
+        ledger.commit_at(
+            Author::User,
+            "New project",
+            vec![
+                // The first page is numbered 1: stored, so moving pages never
+                // renumbers it.
+                Op::AddPage { id: page, page: first_page()?, index: 0 },
+                Op::AddLayer { id: layer, layer: Layer { name: ecad_model::text!(ecad_model::LayerName, "0") } },
+                // The length unit is recorded at creation.
+                Op::SetProjectSettings {
+                    before: ProjectSettings::default(),
+                    after: ProjectSettings { length_unit: LengthUnit::Millimetre, ..ProjectSettings::default() },
+                },
+            ],
+            now_ms(),
+        )?;
         let baseline = ledger.head();
         let id: ProjectId = ids.fresh();
         let derived = views_for(ledger.document());
@@ -55,6 +56,7 @@ impl Project {
             default_layer: layer,
             me: Weak::new(),
             conflicts: Vec::new(),
+            last_refusal: None,
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
@@ -107,11 +109,6 @@ impl Project {
         p.me = Arc::downgrade(&project);
         // Read the history once, so tag numbering never reads the log during a prompt.
         p.catch_up_tags();
-        // Automated tests (the test store) never touch the user's settings unless they choose a
-        // folder; a new project has no remembered views to read.
-        if persistence != Persistence::TestStore {
-            p.display.view_settings = crate::cables::views::Settings::from_env();
-        }
         p.pages.insert(page, PageView::default());
         p.open_page(&mut Pages(s), page)?;
         drop(p);
@@ -124,14 +121,15 @@ impl Project {
     ///
     /// # Errors
     /// The bytes are not a project file this build supports, or the project cannot be shown.
-    pub(crate) fn open_from(s: &mut Session, name: &str, bytes: Vec<u8>, seed: u64) -> Result<ProjectHandle, String> {
+    pub(crate) fn open_from(s: &mut Session, name: &str, bytes: Vec<u8>, seed: u64) -> Result<ProjectHandle, ProjectError> {
         let backend = MemoryBackend::from_bytes(bytes);
-        let store = ecad_file::Store::with_backend(backend.clone()).map_err(|e| e.to_string())?;
-        let opened = ecad_file::Project::open(store, seed, &writer()).map_err(|e| e.to_string())?;
+        let store = ecad_file::Store::with_backend(backend.clone())?;
+        let opened = ecad_file::Project::open(store, seed, &writer())?;
         let (file, ledger, report) = (opened.project, opened.ledger, opened.report);
         let id = file.project_id();
         let tag_high = file.base_tag_high().clone();
-        let default_layer = ledger.document().layers().iter().find(|(_, l)| l.name == "0").map(|(id, _)| *id).ok_or("no layer 0")?;
+        let default_layer =
+            ledger.document().layers().iter().find(|(_, l)| l.name == "0").map(|(id, _)| *id).ok_or(ProjectError::refused("no layer 0"))?;
         let pages: Vec<PageId> = ledger.document().page_order().to_vec();
         // A fresh ID stream even when the caller reuses the creation seed.
         let ids = IdAllocator::seeded_after(seed, ledger.log().last().map_or(0, |t| t.id.0) ^ u128::from(ledger.head()));
@@ -152,6 +150,7 @@ impl Project {
             default_layer,
             me: Weak::new(),
             conflicts: Vec::new(),
+            last_refusal: None,
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
@@ -214,22 +213,27 @@ impl Project {
     /// Open a project file from disk (`Persistence::File`): take its writer lock and replay it.
     /// A damaged file opens its verified prefix read-only; a file another session is
     /// editing opens read-only. Either can be saved as another file. Returns the handle and what
-    /// opening found, in words (also recorded as a [`EventKind::ProjectOpened`] event).
+    /// opening found, in words (also recorded as a [`EventKind::ProjectOpened`] event). Cable
+    /// views are not remembered: [`Project::open_file_in`] remembers them in a settings folder.
     ///
     /// # Errors
-    /// The file cannot be read, or is not a project file this build supports.
-    pub fn open_file(s: &mut Session, path: &str, seed: u64) -> Result<(ProjectHandle, String), String> {
-        Self::open_file_in(s, path, seed, crate::cables::views::Settings::from_env())
+    /// [`crate::file::ProjectFileError`]: the path is refused, there is no file, it is not a project, it is too
+    /// damaged to show anything, it is of another format version this build cannot read to its head, another
+    /// session holds it so it cannot be read, or the system refuses access.
+    pub fn open_file(s: &mut Session, path: &str, seed: u64) -> Result<(ProjectHandle, String), crate::file::ProjectFileError> {
+        Self::open_file_in(s, path, seed, crate::cables::views::Settings::none())
     }
 
-    /// [`Project::open_file`], remembering cable views in `settings` instead of this user's
-    /// settings folder (tests, and trials that must not touch it). The views remembered for the
-    /// project are read here; an unusable settings file adds [`crate::cables::views::UNREADABLE`] to what
+    /// [`Project::open_file`], remembering cable views in `settings`: the program's settings folder
+    /// for this user, or a folder of a test's own. The views remembered for the project are read
+    /// here; an unusable settings file adds [`crate::cables::views::UNREADABLE`] to what
     /// opening reports and never fails the open.
     ///
     /// # Errors
     /// As [`Project::open_file`].
-    pub fn open_file_in(s: &mut Session, path: &str, seed: u64, settings: crate::cables::views::Settings) -> Result<(ProjectHandle, String), String> {
+    pub fn open_file_in(
+        s: &mut Session, path: &str, seed: u64, settings: crate::cables::views::Settings,
+    ) -> Result<(ProjectHandle, String), crate::file::ProjectFileError> {
         Self::open_file_with(s, path, seed, settings, false)
     }
 
@@ -240,18 +244,19 @@ impl Project {
     /// As [`Project::open_file`].
     pub fn open_file_with(
         s: &mut Session, path: &str, seed: u64, settings: crate::cables::views::Settings, reading: bool,
-    ) -> Result<(ProjectHandle, String), String> {
-        let path = crate::file::normalize(path).map_err(|e| e.to_string())?;
+    ) -> Result<(ProjectHandle, String), crate::file::ProjectFileError> {
+        use crate::file::ProjectFileError as E;
+        let path = crate::file::normalize(path)?;
         let mut o = if reading {
             ecad_file::binding::Binding::open_read_only(&path, seed, &writer())
         } else {
             ecad_file::binding::Binding::open(&path, seed, &writer())
-        }
-        .map_err(|e| e.to_string())?;
+        }?;
         let ledger = o.ledger;
         // Words in values that stay text: read once on open, never per commit.
         o.binding.refuse_unknown_words(ecad_electrical::checks::words_check::check(ledger.document(), &ecad_drawing_style::REGISTRY));
-        let default_layer = ledger.document().layers().iter().find(|(_, l)| l.name == "0").map(|(id, _)| *id).ok_or("no layer 0")?;
+        let default_layer =
+            ledger.document().layers().iter().find(|(_, l)| l.name == "0").map(|(id, _)| *id).ok_or_else(|| E::Other("no layer 0".into()))?;
         let pages: Vec<PageId> = ledger.document().page_order().to_vec();
         // A fresh ID stream for this session, never reissuing the file's IDs.
         let ids = IdAllocator::seeded_after(seed, ledger.log().last().map_or(0, |t| t.id.0) ^ u128::from(ledger.head()));
@@ -291,6 +296,7 @@ impl Project {
             default_layer,
             me: Weak::new(),
             conflicts: Vec::new(),
+            last_refusal: None,
             merge_cache: None,
             derived,
             storage: super::parts::Storage {
@@ -339,7 +345,7 @@ impl Project {
             },
             caller: super::parts::Caller { author: Author::User, tx_budget: None },
         }));
-        let mut p = crate::access::try_lock(&project)?;
+        let mut p = crate::access::try_lock(&project).map_err(|e| E::Other(e.to_string()))?;
         p.me = Arc::downgrade(&project);
         // Read the history once, so tag numbering never reads the log during a prompt.
         p.catch_up_tags();
@@ -348,7 +354,7 @@ impl Project {
         let head = p.ledger.head();
         p.events.record(EventKind::ProjectOpened, None, head, None, summary.clone());
         if let Some(first) = pages.first() {
-            p.open_page(&mut Pages(s), *first)?;
+            p.open_page(&mut Pages(s), *first).map_err(|e| E::Other(e.to_string()))?;
         }
         drop(p);
         Ok((ProjectHandle::new(project), summary))

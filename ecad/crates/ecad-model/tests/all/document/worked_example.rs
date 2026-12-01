@@ -7,7 +7,7 @@ use ecad_model::{
 };
 
 fn style(layer: ecad_model::LayerId) -> Style {
-    Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 }
+    Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 }
 }
 
 #[test]
@@ -18,7 +18,10 @@ fn worked_example_replays_and_undoes() {
     l.commit(
         Author::User,
         "New project",
-        vec![Op::AddPage { id: p1, page: Page::titled("1").unwrap(), index: 0 }, Op::AddLayer { id: layer, layer: Layer { name: "0".into() } }],
+        vec![
+            Op::AddPage { id: p1, page: Page::titled("1").unwrap(), index: 0 },
+            Op::AddLayer { id: layer, layer: Layer { name: "0".parse().unwrap() } },
+        ],
     )
     .unwrap();
     let line = |a: (f64, f64), b: (f64, f64)| Item {
@@ -89,8 +92,8 @@ fn worked_example_replays_and_undoes() {
     });
     l.commit(Author::User, "Far ends", ops).unwrap();
 
-    // 3. A loose route, then connected; two more drawn attached. The wires come from the routes
-    //    (design 072 §4.4): a route between two points carries one, a loose one none.
+    // 3. A loose route, then connected; two more drawn attached. The wires come from the routes:
+    //    a route between two points carries one, a loose one none.
     let pts = |v: &[(f64, f64)]| v.iter().map(|p| Pt::new(p.0, p.1)).collect::<Vec<_>>();
     let mut routes = Vec::new();
     for (k, y) in [15.0, 10.0, 5.0].into_iter().enumerate() {

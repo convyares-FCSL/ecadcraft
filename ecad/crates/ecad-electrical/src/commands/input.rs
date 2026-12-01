@@ -1,13 +1,14 @@
 //! Reading a command's JSON parameters into its params struct.
 //!
-//! Each command has a `#[derive(Deserialize, JsonSchema)] #[serde(deny_unknown_fields)]` struct;
-//! [`parse`] reads it. Fields are ordinary types: typed IDs read their hex form themselves,
+//! Each command has a `#[derive(Serialize, Deserialize, JsonSchema)] #[serde(deny_unknown_fields)]`
+//! struct; [`parse`] reads it, and the app writes it (`call`). [`Point`] and [`Bounded`] also write
+//! themselves as they read, so a reply can hold them too. Fields are ordinary types: typed IDs read their hex form themselves,
 //! [`Point`] reads `[x, y]`, [`Bounded`] a list of bounded length, a closed set of words is an
 //! enum (or [`Said`], when the set also takes other spellings), and [`nullable`] tells `null`
 //! from absent. Input is strict: a value of the wrong kind is refused, never ignored.
 //!
 //! A parameter that does not read is refused in one uniform wording, built from its name and the
-//! kind its schema gives ([`parse`]): "`conductor` (hex id) is required", "`at` must be a point
+//! kind its schema gives ([`parse`]): "`wire` (hex id) is required", "`at` must be a point
 //! [x, y]", "`colour` is not a parameter of this command; it takes …". A field of an object
 //! parameter is named by its path: "`set.shield` must be one of …". The JSON Schema comes from
 //! the same struct ([`schema`]), so what an agent reads cannot drift from what the command takes.
@@ -19,7 +20,7 @@ use ecad_model::Pt;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Map;
 use serde_json::Value;
 
@@ -339,6 +340,18 @@ pub fn point(v: &Value) -> Option<Pt> {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Point(pub Pt);
 
+impl serde::Serialize for Point {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        [self.0.x, self.0.y].serialize(s)
+    }
+}
+
+impl From<Pt> for Point {
+    fn from(p: Pt) -> Self {
+        Point(p)
+    }
+}
+
 impl<'de> Deserialize<'de> for Point {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let v = Value::deserialize(d)?;
@@ -375,6 +388,12 @@ impl Point {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Bounded<T, const MIN: usize, const MAX: usize>(pub Vec<T>);
 
+impl<T: serde::Serialize, const MIN: usize, const MAX: usize> serde::Serialize for Bounded<T, MIN, MAX> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(s)
+    }
+}
+
 impl<'de, T: Deserialize<'de>, const MIN: usize, const MAX: usize> Deserialize<'de> for Bounded<T, MIN, MAX> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let v = Vec::<T>::deserialize(d)?;
@@ -405,7 +424,7 @@ impl<T: JsonSchema, const MIN: usize, const MAX: usize> JsonSchema for Bounded<T
 
 /// A parameter written as text or as a number (a slot, a channel, a page number, a byte): the
 /// rules read it as text, a number written as JSON writes it (`3` reads as `"3"`).
-#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum TextOrNumber {
     /// Text.
@@ -493,7 +512,8 @@ impl<T: JsonSchema> JsonSchema for OrNull<T> {
 
 /// `deserialize_with` for a parameter whose `null` means something (clear, release): the field
 /// is `Option<Option<T>>` with `#[serde(default)]`, so absent is `None` and `null` is
-/// `Some(None)`.
+/// `Some(None)`. The field also has `skip_serializing_if = "Option::is_none"`, so a struct the app
+/// writes leaves it absent rather than writing `null`.
 ///
 /// # Errors
 /// A value that is not a `T`.
@@ -511,7 +531,7 @@ mod tests {
     #[serde(deny_unknown_fields)]
     #[allow(dead_code)]
     struct P {
-        conductor: WireId,
+        wire: WireId,
         #[serde(default)]
         at: Option<Point>,
         #[serde(default)]
@@ -540,30 +560,30 @@ mod tests {
     #[test]
     fn input_refusals_are_uniform() {
         let rows = [
-            (json!({}), "`conductor` (hex id) is required"),
-            (Value::Null, "`conductor` (hex id) is required"),
+            (json!({}), "`wire` (hex id) is required"),
+            (Value::Null, "`wire` (hex id) is required"),
             (json!([1, 2, 3]), NOT_AN_OBJECT),
             (json!("x"), NOT_AN_OBJECT),
             (json!(5), NOT_AN_OBJECT),
-            (json!({"conductor": 5}), "`conductor` must be a hex id"),
-            (json!({"conductor": "zz"}), "`conductor` must be a hex id"),
-            (json!({"conductor": "00000000000000000000000000000001", "at": "here"}), "`at` must be a point [x, y], or null"),
-            (json!({"conductor": "00000000000000000000000000000001", "on": 1}), "`on` must be true or false, or null"),
-            (json!({"conductor": "00000000000000000000000000000001", "value": 1}), "`value` must be text, or null"),
+            (json!({"wire": 5}), "`wire` must be a hex id"),
+            (json!({"wire": "zz"}), "`wire` must be a hex id"),
+            (json!({"wire": "00000000000000000000000000000001", "at": "here"}), "`at` must be a point [x, y], or null"),
+            (json!({"wire": "00000000000000000000000000000001", "on": 1}), "`on` must be true or false, or null"),
+            (json!({"wire": "00000000000000000000000000000001", "value": 1}), "`value` must be text, or null"),
             (
-                json!({"conductor": "00000000000000000000000000000001", "many": ["00000000000000000000000000000001", "00000000000000000000000000000002", "00000000000000000000000000000003"]}),
+                json!({"wire": "00000000000000000000000000000001", "many": ["00000000000000000000000000000001", "00000000000000000000000000000002", "00000000000000000000000000000003"]}),
                 "`many` takes at most 2 entries",
             ),
-            (json!({"conductor": "00000000000000000000000000000001", "many": ["x"]}), "`many` must be a list of hex ids, or null"),
+            (json!({"wire": "00000000000000000000000000000001", "many": ["x"]}), "`many` must be a list of hex ids, or null"),
             (
-                json!({"conductor": "00000000000000000000000000000001", "colour": 1}),
-                "`colour` is not a parameter of this command; it takes `at`, `conductor`, `many`, `on`, `set`, `value`",
+                json!({"wire": "00000000000000000000000000000001", "colour": 1}),
+                "`colour` is not a parameter of this command; it takes `at`, `many`, `on`, `set`, `value`, `wire`",
             ),
-            (json!({"conductor": "00000000000000000000000000000001", "set": 1}), "`set` must be an object, or null"),
-            (json!({"conductor": "00000000000000000000000000000001", "set": {}}), "`set.name` (text) is required"),
-            (json!({"conductor": "00000000000000000000000000000001", "set": {"name": "a", "on": "yes"}}), "`set.on` must be true or false, or null"),
+            (json!({"wire": "00000000000000000000000000000001", "set": 1}), "`set` must be an object, or null"),
+            (json!({"wire": "00000000000000000000000000000001", "set": {}}), "`set.name` (text) is required"),
+            (json!({"wire": "00000000000000000000000000000001", "set": {"name": "a", "on": "yes"}}), "`set.on` must be true or false, or null"),
             (
-                json!({"conductor": "00000000000000000000000000000001", "set": {"name": "a", "colour": 1}}),
+                json!({"wire": "00000000000000000000000000000001", "set": {"name": "a", "colour": 1}}),
                 "`set.colour` is not a field of `set`; it takes `name`, `on`",
             ),
         ];
@@ -575,7 +595,7 @@ mod tests {
     #[test]
     fn a_long_unknown_name_is_cut() {
         let mut o = Map::new();
-        o.insert("conductor".into(), json!("00000000000000000000000000000001"));
+        o.insert("wire".into(), json!("00000000000000000000000000000001"));
         o.insert("y".repeat(10_000), json!(1));
         let e = says(Value::Object(o)).unwrap_or_default();
         assert!(e.starts_with(&format!("`{}\u{2026}` is not a parameter", "y".repeat(MAX_NAME_SHOWN))), "{e}");
@@ -600,9 +620,9 @@ mod tests {
 
     #[test]
     fn null_and_absent_differ() {
-        let p = parse::<P>(&json!({"conductor": "00000000000000000000000000000001", "value": null})).ok().map(|p| p.value);
+        let p = parse::<P>(&json!({"wire": "00000000000000000000000000000001", "value": null})).ok().map(|p| p.value);
         assert_eq!(p, Some(Some(None)));
-        let p = parse::<P>(&json!({"conductor": "00000000000000000000000000000001"})).ok().map(|p| p.value);
+        let p = parse::<P>(&json!({"wire": "00000000000000000000000000000001"})).ok().map(|p| p.value);
         assert_eq!(p, Some(None));
     }
 }

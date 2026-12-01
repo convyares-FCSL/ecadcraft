@@ -1,4 +1,4 @@
-//! A2: `words_round_trip`: every `Word` enum reads back what it writes, serde
+//! `words_round_trip`: every `Word` enum reads back what it writes, serde
 //! writes the word and refuses any other, and its schema lists exactly its words.
 
 use std::collections::BTreeSet;
@@ -49,7 +49,7 @@ fn words_round_trip() -> Result<(), serde_json::Error> {
 #[test]
 fn words_are_the_stored_ones() {
     assert_eq!(StyleCatalogue::WORDS, ["cable", "frame", "location", "page", "ratingtable", "text", "wire"]);
-    // In word order, so maps keyed by catalogue keep the file's order (F2: same bytes).
+    // In word order, so maps keyed by catalogue keep the file's order.
     assert!(StyleCatalogue::WORDS.is_sorted());
     assert_eq!(Side::WORDS, ["socket", "plug"]);
     assert_eq!(Side::Socket.other(), Side::Plug);

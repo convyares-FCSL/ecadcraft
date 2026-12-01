@@ -3,7 +3,7 @@
 //! ("from box" where a box gives it), symbol, pages placed (a go-to), part and state read. Filter
 //! chips: Provisional, Not on a page yet.
 //!
-//! **Update map.** The rows are the Devices list's entries ([`ecad_engine::device_list`]) plus
+//! **Update map.** The rows are the Devices list's entries ([`ecad_engine::reports::device_list`]) plus
 //! each device's resolved location. On each sync the project's device feed
 //! (`device_changes_since`) names the touched devices; only their rows are re-read and patched.
 //! A touched location box (its outline or value) or changed project settings re-read every row's
@@ -11,6 +11,7 @@
 //! other commit: nothing. Full rebuild only on first show, a new project, or a feed that rolled
 //! over.
 
+use cadcraft_ui_egui::i18n;
 use std::collections::{BTreeSet, HashMap};
 
 use ecad_electrical::devices::device_list::DeviceEntry;
@@ -56,14 +57,14 @@ pub fn column_of(key: &str) -> Option<ColumnId> {
 /// the chips still filter by both.
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::set(TAG.0, "Tag", Width::Initial(90.0)),
-        Column::set(DESCRIPTION.0, "Description", Width::Initial(420.0)),
-        Column::read(FUNCTION.0, "Function", Width::Initial(96.0)).groupable(),
-        Column::read(LOCATION.0, "Location", Width::Initial(170.0)).groupable(),
-        Column::read(PART.0, "Main part, order code", Width::Initial(200.0)).groupable(),
-        Column::read(PARTS.0, "Parts", Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
-        Column::read(SYMBOL.0, "Symbol", Width::Initial(200.0)).groupable(),
-        Column::read(PAGES.0, "On page", Width::Remainder),
+        Column::set(TAG.0, i18n::t("Tag"), Width::Initial(90.0)),
+        Column::set(DESCRIPTION.0, i18n::t("Description"), Width::Initial(420.0)),
+        Column::read(FUNCTION.0, i18n::t("Function"), Width::Initial(96.0)).groupable(),
+        Column::read(LOCATION.0, i18n::t("Location"), Width::Initial(170.0)).groupable(),
+        Column::read(PART.0, i18n::t("Main part, order code"), Width::Initial(200.0)).groupable(),
+        Column::read(PARTS.0, i18n::t("Parts"), Width::Initial(56.0)).align(ecad_widgets::table::Align::Right),
+        Column::read(SYMBOL.0, i18n::t("Symbol"), Width::Initial(200.0)).groupable(),
+        Column::read(PAGES.0, i18n::t("On page"), Width::Remainder),
     ]
 }
 
@@ -182,25 +183,25 @@ impl TableSource for DevicesSource {
                 }
                 // A copy whose project symbol has a newer version.
                 if e.symbols.iter().any(|s| s.update) {
-                    return Cell::Badge(format!("{} · update available", names.join(", ")), Tone::Provisional);
+                    return Cell::Badge(i18n::format("{names} · update available", &[("names", names.join(", ").to_string())]), Tone::Provisional);
                 }
                 Cell::read(names.join(", "))
             }
-            PAGES if e.symbols.is_empty() => Cell::read(NOT_YET),
+            PAGES if e.symbols.is_empty() => Cell::read(i18n::t(NOT_YET)),
             PAGES => Cell::Read { text: e.symbols.iter().map(|s| s.place.as_str()).collect::<Vec<_>>().join(", "), go: true },
             // The main part's order code; the maker is in the right panel.
             PART => {
                 let part = prop(3);
-                if part.is_empty() { Cell::Badge(NO_PARTS.into(), Tone::Warning) } else { Cell::read(part) }
+                if part.is_empty() { Cell::Badge(i18n::t(NO_PARTS).into(), Tone::Warning) } else { Cell::read(part) }
             }
             PARTS => Cell::Number(r.parts as f64, ""),
             STATE => {
                 if e.tag_state.is_provisional() {
                     Cell::Badge(PROVISIONAL.into(), Tone::Provisional)
                 } else if e.symbols.is_empty() {
-                    Cell::Badge(NOT_PLACED.into(), Tone::Warning)
+                    Cell::Badge(i18n::t(NOT_PLACED).into(), Tone::Warning)
                 } else if e.tag_state == ecad_model::naming::tag::TagState::Fixed {
-                    Cell::Badge("Fixed".into(), Tone::Neutral)
+                    Cell::Badge(i18n::t("Fixed").into(), Tone::Neutral)
                 } else {
                     Cell::Empty
                 }
@@ -214,7 +215,9 @@ impl TableSource for DevicesSource {
     }
 
     fn chips(&self) -> &[&'static str] {
-        &[PROVISIONAL, NOT_PLACED]
+        // Names the table translates where it draws them.
+        const CHIPS: &[&str] = &[PROVISIONAL, NOT_PLACED];
+        CHIPS
     }
 
     fn chip(&self, key: DeviceId, chip: usize) -> bool {

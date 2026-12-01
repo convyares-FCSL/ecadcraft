@@ -19,7 +19,7 @@ use crate::container::files::TempDir;
 use ecad_file::schema::{BranchId, BranchStatus};
 use ecad_file::{Project, Store};
 use ecad_model::*;
-use ecad_store::power::{CrashMode, PowerLoss, Rng};
+use ecad_store::dev::power::{CrashMode, PowerLoss, Rng};
 use redb::ReadableDatabase;
 
 type Result<T, E = String> = std::result::Result<T, E>;
@@ -140,7 +140,7 @@ fn branch_round(seed: u64, mode: CrashMode, cut: Option<u64>) -> Result<(u64, &'
         step!(next, proj.switch_to(&ledger, main, seed ^ 1).map(|(l, _)| ml = Some(l)));
         ledger = ml.take().unwrap();
         current = "main".into();
-        // 6b. Merge C into main (brief 020b): one merge transaction that closes C, saved.
+        // 6b. Merge C into main: one merge transaction that closes C, saved.
         let c_rec = proj.store().reader().map_err(|e| e.to_string())?.branch(ids["C"]).map_err(|e| e.to_string())?.ok_or("no C")?;
         let kind = TxKind::Merge {
             source: ids["C"].0,

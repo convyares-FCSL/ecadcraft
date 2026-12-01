@@ -26,6 +26,9 @@ pub enum ModelError {
     /// The log itself is inconsistent (replay of a corrupt log).
     #[error("corrupt log: {0}")]
     CorruptLog(String),
+    /// A transaction's label breaks the text rule ([`crate::TxLabel`]).
+    #[error("the change's label: {0}")]
+    Label(crate::naming::text::TextError),
 }
 
 /// What a refusal is about, in the words a person reads: "No such {noun}." (`docs/reference/glossary.md`).
@@ -50,6 +53,8 @@ pub enum Noun {
     Object,
     Page,
     Point,
+    /// A cross-reference or continuation arrow on a page (a representation that points elsewhere).
+    Reference,
     Representation,
     Strip,
     Symbol,
@@ -74,6 +79,7 @@ impl Noun {
             Noun::Object => "object",
             Noun::Page => "page",
             Noun::Point => "point",
+            Noun::Reference => "reference",
             Noun::Representation => "representation",
             Noun::Strip => "strip",
             Noun::Symbol => "symbol",
@@ -121,6 +127,10 @@ pub enum ParseError {
     /// The input does not read; `why` says what to write instead.
     #[error("{why}")]
     Invalid { what: Parsed, why: std::borrow::Cow<'static, str> },
+    /// A sheet spec that does not read as a size and grid (the text as given); a size or grid out
+    /// of range is [`ParseError::Invalid`].
+    #[error("Sheet \"{0}\" is not known. Use A3, A2, A1, A0 or WxH, then columns x rows.")]
+    UnknownSheet(String),
 }
 
 impl ParseError {

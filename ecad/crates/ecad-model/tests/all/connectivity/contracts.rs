@@ -52,7 +52,7 @@ impl P {
                 id: t,
                 connection_point: ConnectionPoint {
                     owner: c.into(),
-                    label: Some(k.to_string()),
+                    label: Some(k.to_string().parse().unwrap()),
                     key: Some(k.to_string().parse().unwrap()),
                     accepts: Default::default(),
                     protective_earth: false,
@@ -64,7 +64,7 @@ impl P {
         (c, ts)
     }
 
-    /// A continuation (a drawing aid, design 072 §6.2) named `name`, with its one point.
+    /// A continuation named `name`, with its one point.
     fn continuation(&mut self, name: &str) -> (AidId, ConnectionPointId) {
         let a: AidId = self.ids.fresh();
         let t: ConnectionPointId = self.ids.fresh();
@@ -150,7 +150,7 @@ impl P {
     }
 }
 
-/// Design 022 §2 and §15 B: what joins and what does not.
+/// What joins and what does not.
 #[test]
 fn nets_join_through_attachments_continuations_and_bridges_only() {
     let mut p = P::new();
@@ -184,7 +184,7 @@ fn nets_join_through_attachments_continuations_and_bridges_only() {
     // A definition's bridge joins a device's terminals.
     let def: DefinitionId = p.ids.fresh();
     let definition = Definition {
-        name: "bridged".into(),
+        name: "bridged".parse().unwrap(),
         origin: None,
         graphics: vec![],
         connection_points: ["1", "2", "3"]
@@ -192,7 +192,7 @@ fn nets_join_through_attachments_continuations_and_bridges_only() {
             .map(|k| ConnectionPointDef { key: k.parse().unwrap(), label: None, at: ecad_model::Pt::new(0.0, 0.0), accepts: Default::default() })
             .collect(),
         bridges: vec![vec!["1".parse().unwrap(), "2".parse().unwrap()]],
-        ..Default::default()
+        ..Definition::new("d".parse().unwrap())
     };
     p.commit(vec![Op::EmbedDefinition { id: def, definition }]);
     let (_, bt) = p.device_with(3, Device { definition: Some(def), ..Device::default() });
@@ -204,8 +204,67 @@ fn nets_join_through_attachments_continuations_and_bridges_only() {
     p.check();
 }
 
+/// `derive::nets` joins conductor ends only; [`Connectivity`] also joins definition bridges, jumper
+/// bars and continuations of one name (on any page). Each simpler net lies inside one kept net, and
+/// on a project with one of each join the kept nets are the simpler ones with exactly those joins.
+#[test]
+fn derived_nets_join_wire_ends_only_and_the_kept_nets_add_bridges_links_and_continuations() {
+    use ecad_model::connectivity::derive;
+    let mut p = P::new();
+    // Plain wires: the same nets either way.
+    let (_, k) = p.device(3);
+    let plain = [p.wire(k[0], k[1]), p.loose(k[1]), p.loose(k[2])];
+    // A jumper bar between strip points 1 and 2.
+    let (strip, t) = p.device(2);
+    let jumped = [p.loose(t[0]), p.loose(t[1])];
+    p.commit(vec![Op::SetProperty { object: ObjectRef::Device(strip), key: "jumper_bar.1".into(), before: None, after: Some("1-2".into()) }]);
+    // A definition bridge between points 1 and 2.
+    let def: DefinitionId = p.ids.fresh();
+    let definition = Definition {
+        name: "bridged".parse().unwrap(),
+        origin: None,
+        graphics: vec![],
+        connection_points: ["1", "2"]
+            .iter()
+            .map(|k| ConnectionPointDef { key: k.parse().unwrap(), label: None, at: ecad_model::Pt::new(0.0, 0.0), accepts: Default::default() })
+            .collect(),
+        bridges: vec![vec!["1".parse().unwrap(), "2".parse().unwrap()]],
+        ..Definition::new("d".parse().unwrap())
+    };
+    p.commit(vec![Op::EmbedDefinition { id: def, definition }]);
+    let (_, b) = p.device_with(2, Device { definition: Some(def), ..Device::default() });
+    let bridged = [p.loose(b[0]), p.loose(b[1])];
+    // A continuation pair: joined by name, whichever pages they are drawn on.
+    let (_, c1) = p.continuation("L1");
+    let (_, c2) = p.continuation("L1");
+    let continued = [p.loose(c1), p.loose(c2)];
+    p.check();
+
+    let doc = p.doc();
+    let conn = doc.connectivity();
+    let simple = derive::nets(doc);
+    let kept: Vec<_> = conn.nets().map(|(_, n)| n).filter(|n| !n.wires.is_empty()).collect();
+    for n in &simple {
+        let inside: Vec<_> = kept
+            .iter()
+            .filter(|k| n.wires.iter().all(|w| k.wires.contains(w)) && n.connection_points.iter().all(|t| k.connection_points.contains(t)))
+            .collect();
+        assert_eq!(inside.len(), 1, "a derived net lies inside one kept net: {n:?}");
+    }
+    let joined = |ws: &[WireId]| {
+        let simple_one = simple.iter().filter(|n| ws.iter().any(|w| n.wires.contains(w))).count();
+        (simple_one, ws.windows(2).all(|w| p.same_net(w[0], w[1])))
+    };
+    assert_eq!(joined(&plain[..2]), (1, true), "wire ends join either way");
+    assert!(!p.same_net(plain[0], plain[2]));
+    for (what, ws) in [("jumper bar", jumped), ("bridge", bridged), ("continuation pair", continued)] {
+        assert_eq!(joined(&ws), (2, true), "{what}: two derived nets, one kept net");
+    }
+    assert_eq!(kept.len(), simple.len() - 3, "the kept nets are the derived ones with the three joins");
+}
+
 /// A cable core is an ordinary conductor: a cable continued on another page keeps one net per
-/// core, and the wire on the same terminal is in it (design 022 §2).
+/// core, and the wire on the same terminal is in it.
 #[test]
 fn a_cable_core_runs_its_net_through() {
     let mut p = P::new();
@@ -231,7 +290,7 @@ fn a_cable_core_runs_its_net_through() {
     assert_eq!(p.number(core1), p.number(field));
 }
 
-/// Design 022 §5.2, every row of the rules table.
+/// Every row of the joining rules table.
 #[test]
 fn the_numbering_rules() {
     let mut p = P::new();
@@ -255,7 +314,7 @@ fn the_numbering_rules() {
     p.delete(bridge);
     assert_eq!(p.number(a).as_deref(), Some("01"));
     assert_eq!(p.number(a2).as_deref(), Some("01"));
-    // Next free is the highest used plus one: 02 is no longer carried, so it returns (Q6).
+    // Next free is the highest used plus one: 02 is no longer carried, so it returns.
     assert_eq!(p.number(b).as_deref(), Some("02"));
     // Merge, one fixed: the fixed number wins and is written fixed on all.
     p.fix(b, "24V-99");
@@ -296,7 +355,7 @@ fn a_potential_sets_the_prefix_and_a_potential_change_renumbers_an_automatic_num
     assert_eq!(p.number(pe1).as_deref(), Some("PE"));
     assert_eq!(p.number(pe2).as_deref(), Some("PE"));
     assert!(wiring::sharing(p.doc(), "PE").is_empty());
-    // Changing the potential renumbers to the next free of the new prefix (Q7)...
+    // Changing the potential renumbers to the next free of the new prefix...
     p.set(b, "potential", Some("0V"));
     assert_eq!(p.number(b).as_deref(), Some("0V-01"));
     // ...but a fixed number stays.
@@ -381,7 +440,7 @@ fn a_refused_transaction_leaves_nets_as_they_were() {
     assert_eq!(p.doc().connectivity().differs_from(&before), None);
 }
 
-/// Design 022 §4: a long random op sequence; after every step the kept nets equal a fresh build.
+/// A long random op sequence; after every step the kept nets equal a fresh build.
 #[test]
 fn random_ops_keep_nets_equal_to_a_fresh_build() {
     random_ops(0x2545_f491_4f6c_dd1d, 600);
@@ -491,7 +550,7 @@ fn random_ops(seed: u64, steps: usize) {
     }
 }
 
-/// An unrelated edit leaves every net untouched (design 022 §11's "nothing" rows): the kept
+/// An unrelated edit leaves every net untouched: the kept
 /// nets are the same object values, and the pass writes nothing.
 #[test]
 fn unrelated_ops_change_no_net_and_number_nothing() {
@@ -510,7 +569,7 @@ fn unrelated_ops_change_no_net_and_number_nothing() {
     assert_eq!(p.doc().connectivity().differs_from(&before), None);
 }
 
-/// Brief 030 (design 030 §5.2, FP7): a strip's `jumper_bar.<n>` joins the nets of the terminals it
+/// A strip's `jumper_bar.<n>` joins the nets of the terminals it
 /// names, in the same transaction as the numbering pass; changing or clearing it splits them;
 /// relabelling a terminal keeps the link on its label; the kept nets match a rebuild.
 #[test]
@@ -540,7 +599,7 @@ fn links_join_connection_points_by_label_and_number_in_the_same_transaction() {
     // Relabelling 1 as 9 (Remove + Add of the same ID, as the planner does) takes it out of 1-2.
     let old = p.doc().connection_points().get(&t[0]).unwrap().clone();
     let mut new = old.clone();
-    new.label = Some("9".into());
+    new.label = Some("9".parse().unwrap());
     p.commit(vec![Op::RemoveConnectionPoint { id: t[0], connection_point: old }, Op::AddConnectionPoint { id: t[0], connection_point: new }]);
     assert!(!p.same_net(w[0], w[1]));
     p.check();
@@ -556,7 +615,7 @@ fn links_join_connection_points_by_label_and_number_in_the_same_transaction() {
     p.check();
 }
 
-/// Review of PR #57, 2: a 999-position strip with a long skip link and a full range builds its
+/// A 999-position strip with a long skip link and a full range builds its
 /// nets in normal time, and the kept nets match a rebuild after an edit.
 #[test]
 #[ignore = "slow: 999 terminals, two incremental link commits (the build itself is timed below 5 s)"]

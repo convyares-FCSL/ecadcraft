@@ -65,12 +65,12 @@ pages with their toggles, and the **Sheet** read from the page's type. See [page
 Project values are not in the panel: they are in **Settings** (project menu, the project name at the
 top left):
 
-- **Project info** (project menu ▸ **Project info**): Name, Title, Drawing no., Customer, Status, the
+- **Project info** (Settings ▸ **Project info**): Name, Title, Drawing no., Customer, Status, the
   functions and locations list, the defaults for new pages, and **Other properties** (free name and
   value pairs), with a preview of the title block. **Save** writes, **Cancel** writes nothing.
-- **Pages and sheets** (project menu ▸ **Project settings**): the sheet, references, tags,
+- **Pages and sheets** (Settings ▸ **Pages and sheets ▸ Project sheet and numbering**): the sheet, references, tags,
   revisions, numbering and wires (see [styles.md](styles.md)).
-- **Revisions** (project menu ▸ **Revisions**): see [releases.md](releases.md).
+- **Revisions** (Settings ▸ **Versions and backups ▸ Revisions…**): see [releases.md](releases.md).
 
 ## User fields
 
@@ -83,8 +83,10 @@ There is no panel for defining user fields yet; use the command line (or an agen
 
 - `userfield {"name":"Row","kind":"number","unit":"mm"}` adds a field;
   `userfield {"name":"Side","kind":"choice","options":["Left","Right"]}` a choice field;
-  `userfield {"name":"Row","remove":true}` removes it and clears its values.
-- `setprop {"component":"<id>","key":"user.Row","value":"12.5 mm"}` sets a device's value.
+  `userfield {"name":"Row","remove":true}` removes it and clears its values. The answer says in
+  `how` which: `added` (with the field's ID) or `removed` (with how many devices' values it
+  cleared).
+- `setprop {"device":"<id>","key":"user.Row","value":"12.5 mm"}` sets a device's value.
 
 ## Device links
 
@@ -97,8 +99,8 @@ ID), `unlinkdevices {"link":"<id>"}` removes it.
 
 ## Typed forms
 
-- `setprop {"component":"<id>","key":"description","value":"Pump contactor"}`; several devices at
-  once with `"components":[…]` (each value is checked as it would be on one device).
+- `setprop {"device":"<id>","key":"description","value":"Pump contactor"}`; several devices at
+  once with `"devices":[…]` (each value is checked as it would be on one device).
 - `pageprops {"page":"<id>"}` reads a page's properties; add fields to set them.
 - `projectprops {}` reads the project's; add fields to set them.
 

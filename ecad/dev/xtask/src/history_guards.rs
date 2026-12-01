@@ -2,9 +2,11 @@
 //! design, lane, review finding or pull request number, a section mark, who decided it and when) lives in git and `docs/`:
 //! such a citation goes stale as soon as the next change lands, and the reader cannot open most of them.
 //!
-//! This guard reads the comment text (`//`, `///`, `//!`, and a `//` comment after code) of every `.rs` file under
-//! the `src/` of each workspace member, and the `#` comments of the built-in data under its `defaults/` (`.toml`),
-//! and reports each line [`citation`] recognises. The current docs are held to the same rule: every line of the
+//! This guard reads the comment text (`//`, `///`, `//!`, and a `//` comment after code) and the string literals
+//! (a `#[doc = …]` or a message carries history as easily) of every `.rs` file under the `src/` of each workspace
+//! member (up to the file's `#[cfg(test)]` module), the `#` comments of the built-in data under its `defaults/`
+//! (`.toml`) and of its `Cargo.toml`, and reports each line [`code_citation`] recognises. The current docs are held
+//! to [`citation`], which leaves out what a doc may name on purpose (a release, a brief, a lane): every line of the
 //! Markdown under `docs/` outside `archive/` (the history, kept as written) and `briefs/` (open work orders, which
 //! name their own numbers), fenced code blocks left out. A hard zero: rewrite the comment or the doc to say what is
 //! true now; there is no allowlist. A brief in `docs/briefs/` whose `Status:` line says it is finished (done,
@@ -13,7 +15,8 @@
 //! Textual and hand-written like the other guards (xtask has no regex crate). Domain text that looks similar is
 //! not a citation: a jumper bar lane (`lane 0`), a jumper bar tag (`JB-10`), a PLC address (`%Q2.2`), a number
 //! with a thousands space (`10 000`) or a decimal (`0.005`), a timestamp (`2026-11-12T14:30:05Z`), a date in a
-//! backticked example (a revision's date).
+//! backticked example (a revision's date). In a string literal a date is a value (a revision's date in a test or
+//! an example), not a citation.
 
 use std::path::PathBuf;
 
@@ -51,8 +54,19 @@ fn word_then_space(rest: &str, words: &[&str]) -> Option<usize> {
     words.iter().find(|w| starts_ci(rest, w) && rest.as_bytes().get(w.len()) == Some(&b' ')).map(|w| w.len() + 1)
 }
 
-/// The kind of history citation `text` (a comment's text) holds, if any.
+/// The kind of history citation `text` (a line of a current doc) holds, if any.
 pub(crate) fn citation(text: &str) -> Option<&'static str> {
+    citation_in(text, false)
+}
+
+/// The kind of history citation `text` (a comment or string of the source, or a `#` comment of its data and
+/// manifest) holds, if any: [`citation`]'s, and the ones only the source is held to ([`source_only`]). A doc names
+/// releases, briefs and lanes on purpose; a comment that does is history.
+fn code_citation(text: &str) -> Option<&'static str> {
+    citation_in(text, true)
+}
+
+fn citation_in(text: &str, source: bool) -> Option<&'static str> {
     if text.contains('§') {
         return Some("a section mark");
     }
@@ -67,12 +81,19 @@ pub(crate) fn citation(text: &str) -> Option<&'static str> {
         }
         if c == '(' && rest.as_bytes().get(1) == Some(&b'#') {
             let n = rest[2..].bytes().take_while(u8::is_ascii_digit).count();
-            if n > 0 && rest.as_bytes().get(2 + n) == Some(&b')') {
+            if n > 0 && matches!(rest.as_bytes().get(2 + n), Some(b')' | b',' | b':' | b';')) {
                 return Some("an issue or pull request number");
             }
         }
         let at_word = prev.is_none_or(|p| !word_char(p)) && word_char(c);
         if at_word && let Some(kind) = at_word_start(rest, prev, prev2, in_code) {
+            return Some(kind);
+        }
+        if source
+            && at_word
+            && !in_code
+            && let Some(kind) = source_only(rest, prev)
+        {
             return Some(kind);
         }
         prev2 = prev;
@@ -152,6 +173,67 @@ fn at_word_start(rest: &str, prev: Option<char>, prev2: Option<char>, in_code: b
     None
 }
 
+/// Phrases that only cite the work that made the code (whole words, any case).
+const PHRASES: &[&str] = &["this brief", "the brief", "both briefs", "these briefs", "that brief", "brief's", "this lane's"];
+
+/// The first letters of short codes that are domain names: a paper size (`A3`), a gland or thread (`M20`, `PG9`),
+/// an invariant (`I23`), a guard (`G14`) and a phase (`L1`).
+const DOMAIN_LETTERS: [char; 6] = ['A', 'G', 'I', 'L', 'M', 'P'];
+
+/// `rest` (just after a `(`) is a plan step tag: one or two capitals, a number, then `)` or ` to ` (`(R7)`, `(US3)`,
+/// `(R1 to R3)`), not starting with one of the [`DOMAIN_LETTERS`].
+fn step_tag(rest: &str) -> bool {
+    let caps = rest.bytes().take_while(u8::is_ascii_uppercase).count();
+    let digits = rest[caps..].bytes().take_while(u8::is_ascii_digit).count();
+    let after = &rest[caps + digits..];
+    (1..=2).contains(&caps) && (1..=2).contains(&digits) && !rest.starts_with(DOMAIN_LETTERS) && (after.starts_with(')') || after.starts_with(" to "))
+}
+
+/// A Rust comment that opens with a plan step tag: one or two capitals, a number and perhaps a letter, then `:` or
+/// `,` (`F2a:`, `T2,`). The letters [`step_tag`] leaves out, and a phase (`L1:`), are domain names.
+fn lead_tag(comment: &str) -> bool {
+    let t = comment.trim_start().trim_start_matches(['/', '!']).trim_start();
+    let caps = t.bytes().take_while(u8::is_ascii_uppercase).count();
+    let digits = t[caps..].bytes().take_while(u8::is_ascii_digit).count();
+    let after = t[caps + digits..].trim_start_matches(|c: char| c.is_ascii_lowercase());
+    (1..=2).contains(&caps) && (1..=2).contains(&digits) && !t.starts_with(DOMAIN_LETTERS) && after.starts_with([':', ','])
+}
+
+/// The citations only the source is held to, at a word start `rest` outside a code span (`prev` is the character
+/// before it): a phrase
+/// that names the work that made the code ([`PHRASES`]), a citation cut short (`(brief` or `(design` with
+/// nothing after it), a plan step tag (`(R7)`), a product version (`0.2.3`, not in an address), a pull request or a
+/// scope item.
+fn source_only(rest: &str, prev: Option<char>) -> Option<&'static str> {
+    if PHRASES.iter().any(|p| starts_ci(rest, p) && ends_at(rest, p.len())) {
+        return Some("a brief, lane or plan step");
+    }
+    if let Some(w) = ["brief", "design"].iter().find(|w| starts_ci(rest, w))
+        && prev == Some('(')
+        && matches!(rest[w.len()..].trim_end().chars().next(), None | Some(')'))
+    {
+        return Some("a citation cut short");
+    }
+    if prev == Some('(') && step_tag(rest) {
+        return Some("a plan step");
+    }
+    if prev != Some('.')
+        && rest.starts_with('0')
+        && rest.as_bytes().get(1) == Some(&b'.')
+        && digit_at(rest, 2)
+        && rest.as_bytes().get(3) == Some(&b'.')
+        && digit_at(rest, 4)
+    {
+        return Some("a product version");
+    }
+    if let Some(k) = word_then_space(rest, &["PR", "scope item"])
+        && digit_at(rest, k)
+    {
+        return Some("a brief, lane or plan step");
+    }
+    None
+}
+
 /// `rest` starts with a date `20YY-MM-DD` that is not the start of a timestamp.
 fn date_at(rest: &str) -> bool {
     let b = rest.as_bytes();
@@ -180,9 +262,111 @@ fn comment_of<'a>(line: &'a str, mark: &str) -> Option<&'a str> {
     None
 }
 
-/// The citing lines of `text`, whose comments start with `mark`: (line number, kind).
-fn places(text: &str, mark: &str) -> Vec<(usize, &'static str)> {
-    text.lines().enumerate().filter_map(|(i, l)| comment_of(l, mark).and_then(citation).map(|k| (i + 1, k))).collect()
+/// The kinds a string literal may hold as a value: a date, a zero-padded number, a version, a short code in
+/// brackets (`(M20)`).
+const VALUE_KINDS: &[&str] = &["a date", "a brief number", "a product version", "a plan step"];
+
+/// The citing lines of `text`, whose comments start with `mark`: (line number, kind). With `strings` (Rust) the
+/// string literals are read too, up to the file's `#[cfg(test)]` module, for the kinds that are never a value.
+fn places(text: &str, mark: &str, strings: bool) -> Vec<(usize, &'static str)> {
+    let mut out: Vec<(usize, &'static str)> = text
+        .lines()
+        .enumerate()
+        .filter_map(|(i, l)| {
+            let c = comment_of(l, mark)?;
+            code_citation(c).or_else(|| (mark == "//" && lead_tag(c)).then_some("a plan step")).map(|k| (i + 1, k))
+        })
+        .collect();
+    if strings {
+        // A file's own test module quotes citations on purpose.
+        let tests = text.lines().position(|l| l.trim() == "#[cfg(test)]").map_or(usize::MAX, |i| i + 1);
+        for (line, lit) in string_literals(text).into_iter().filter(|(l, _)| *l < tests) {
+            if let Some(kind) = code_citation(&lit).filter(|k| !VALUE_KINDS.contains(k))
+                && !out.iter().any(|(l, _)| *l == line)
+            {
+                out.push((line, kind));
+            }
+        }
+        out.sort_unstable();
+    }
+    out
+}
+
+/// The string literals of the Rust `text`, one piece per line they span: (line number, text). Comments, char
+/// literals and lifetimes are skipped; a raw string (`r"…"`, `r#"…"#`) ends at its own closing mark.
+fn string_literals(text: &str) -> Vec<(usize, String)> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let (mut i, mut line) = (0, 1);
+    let mut piece = String::new();
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        match c {
+            '\n' => line += 1,
+            '/' if next == Some('/') => {
+                while i < chars.len() && chars[i] != '\n' {
+                    i += 1;
+                }
+                continue;
+            }
+            '/' if next == Some('*') => {
+                i += 2;
+                while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
+                    line += usize::from(chars[i] == '\n');
+                    i += 1;
+                }
+                i += 2;
+                continue;
+            }
+            '\'' => {
+                // A char literal ('"', '\'', 'x'); a lifetime has no closing quote two or three places on.
+                if next == Some('\\') {
+                    i += chars.get(i + 3..).and_then(|t| t.iter().position(|&q| q == '\'')).map_or(2, |p| p + 4);
+                    continue;
+                }
+                if chars.get(i + 2) == Some(&'\'') {
+                    i += 3;
+                    continue;
+                }
+            }
+            '"' | 'r' => {
+                let raw = c == 'r' && (i == 0 || !chars[i - 1].is_alphanumeric() && chars[i - 1] != '_');
+                let hashes = if raw { chars[i + 1..].iter().take_while(|&&h| h == '#').count() } else { 0 };
+                let open = if raw { i + 1 + hashes } else { i };
+                if c == '"' || (raw && chars.get(open) == Some(&'"')) {
+                    let mut j = open + 1;
+                    while let Some(&d) = chars.get(j) {
+                        if d == '\\' && !raw {
+                            if chars.get(j + 1) == Some(&'\n') {
+                                line += 1;
+                            }
+                            j += 2;
+                            continue;
+                        }
+                        if d == '"' && (0..hashes).all(|h| chars.get(j + 1 + h) == Some(&'#')) {
+                            j += 1 + hashes;
+                            break;
+                        }
+                        if d == '\n' {
+                            out.push((line, std::mem::take(&mut piece)));
+                            line += 1;
+                        } else {
+                            piece.push(d);
+                        }
+                        j += 1;
+                    }
+                    out.push((line, std::mem::take(&mut piece)));
+                    i = j;
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out.retain(|(_, t)| !t.trim().is_empty());
+    out
 }
 
 /// The `.toml` files directly in `dir`.
@@ -256,14 +440,21 @@ pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
         let Some(dir) = dir else { continue };
         let mut paths = Vec::new();
         super::rust_files(&dir.join("src"), &mut paths);
-        let mut paths: Vec<(PathBuf, &str)> = paths.into_iter().map(|p| (p, "//")).collect();
-        paths.extend(toml_files(&dir.join("defaults")).into_iter().map(|p| (p, "#")));
+        // xtask's own strings are the guards' word lists and messages.
+        let strings = !dir.ends_with("xtask");
+        let mut paths: Vec<(PathBuf, &str, bool)> = paths.into_iter().map(|p| (p, "//", strings)).collect();
+        // Tests are read for their comments only: their strings are fixtures and expected words.
+        let mut tests = Vec::new();
+        super::rust_files(&dir.join("tests"), &mut tests);
+        paths.extend(tests.into_iter().map(|p| (p, "//", false)));
+        paths.extend(toml_files(&dir.join("defaults")).into_iter().map(|p| (p, "#", false)));
+        paths.push((dir.join("Cargo.toml"), "#", false));
         paths.sort();
-        for (f, mark) in paths {
+        for (f, mark, strings) in paths {
             let text = std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
             let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
             out.extend(
-                places(&text, mark)
+                places(&text, mark, strings)
                     .into_iter()
                     .map(|(l, kind)| format!("{rel}:{l}: a comment cites history ({kind}); say what the code does now, in domain words")),
             );
@@ -314,13 +505,22 @@ mod tests {
             ("// (review of PR #57, 4)", "a review or pull request"),
             ("// Review of #108: a fuse", "a review or pull request"),
             ("// hand-rolled (#113)", "an issue or pull request number"),
+            ("// embedded here (#53: the tests moved)", "an issue or pull request number"),
             ("// end-gate review", "a review or pull request"),
             ("// definition key, review M1 2.1", "a review or pull request"),
             ("// cut 12 moved it", "a cut or slice of a plan"),
             ("let x = 1; // brief 012", "a brief or design number"),
+            ("// as this brief asks", "a brief, lane or plan step"),
+            ("// This lane's list", "a brief, lane or plan step"),
+            ("// rows are checked (R7).", "a plan step"),
+            ("// (R1 to R3) hold", "a plan step"),
+            ("// the default size (brief", "a citation cut short"),
+            ("// kept here (design)", "a citation cut short"),
+            ("// only DXF since 0.2.2", "a product version"),
+            ("// as PR 88 did", "a brief, lane or plan step"),
         ];
         for (line, kind) in hits {
-            assert_eq!(comment_of(line, "//").and_then(citation), Some(*kind), "{line}");
+            assert_eq!(comment_of(line, "//").and_then(code_citation), Some(*kind), "{line}");
         }
         let clean = [
             "/// The jumper bar on lane 0 of the strip.",
@@ -337,19 +537,52 @@ mod tests {
             "// file 2 of 3",
             "/// Marked `// ECAD-SEAM(owner):` in code.",
             "let s = \"brief 012 // design 065\";",
+            "/// An A3 sheet (A3) by default.",
+            "/// The gland (M20); a route re-checked (I23).",
+            "/// Listening on 127.0.0.1:47823; the build `ECAD 0.3.0-dev`.",
+            "/// A lane dot of the Changes graph, in the lane's colour.",
+            "// a brief pause (a designer's call)",
+            "// the lane is a jumper bar's",
+            "/// 2.5 mm² (2.5) wires",
+            "/// Canvas colours (design tokens, on the dark canvas).",
         ];
         for line in clean {
-            assert_eq!(comment_of(line, "//").and_then(citation), None, "{line}");
+            assert_eq!(comment_of(line, "//").and_then(code_citation), None, "{line}");
         }
+    }
+
+    /// String literals are read, over several lines and past escapes; a date in a string is a value.
+    #[test]
+    fn string_literals_are_read() {
+        let rs = r##"let a = '"';
+let b = "plain";
+let c = "one\
+ (design 046 §3)";
+let d = r#"brief 012"#;
+let e = "2026-11-12";
+"##;
+        assert_eq!(places(rs, "//", true), vec![(4, "a section mark"), (5, "a brief or design number")]);
+        let lits: Vec<String> = string_literals(r#"x('\'', "a\"b", 'q'); // "c""#).into_iter().map(|(_, t)| t).collect();
+        assert_eq!(lits, ["ab"]);
+    }
+
+    /// A comment that opens with a step tag is history; a phase, a paper size, an invariant or a guard is not.
+    #[test]
+    fn a_leading_step_tag_is_found() {
+        let rs = "// F2a: loose parts\n/// T2, every kind\n//! C1: one sample\n// L1: the phase\n/// A3: 420 by 297\n// I14: valid\n";
+        assert_eq!(places(rs, "//", false), vec![(1, "a plan step"), (2, "a plan step"), (3, "a plan step")]);
+        assert_eq!(places("# F2: same bytes\n", "#", false), vec![]);
     }
 
     #[test]
     fn places_names_the_lines() {
-        assert_eq!(places("fn a() {}\n// Brief 038: x\nlet s = \"§\";\n", "//"), vec![(2, "a brief or design number")]);
+        assert_eq!(places("fn a() {}\n// Brief 038: x\nlet s = \"ok\";\n", "//", true), vec![(2, "a brief or design number")]);
         let toml = "# Brief 047: the BOM.\n\"a.b\" = 2.5   # owner, 2026-11-15\nname = \"#1 §\"\n";
-        assert_eq!(places(toml, "#"), vec![(1, "a brief or design number"), (2, "a date")]);
+        assert_eq!(places(toml, "#", false), vec![(1, "a brief or design number"), (2, "a date")]);
         let md = "# Cables\n\nAs brief 059 planned.\n```json\n{\"date\": 2026-11-12}\n```\nA cable groups wires.\n";
         assert_eq!(doc_places(md), vec![(3, "a brief or design number")]);
+        // A doc names releases and briefs on purpose.
+        assert_eq!(doc_places("### 0.2.4: tidy up\nWhen this brief is done, it moves.\n"), Vec::<(usize, &str)>::new());
     }
 
     /// A brief whose status says it is finished is found; an open one is not.

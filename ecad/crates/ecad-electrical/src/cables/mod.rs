@@ -4,6 +4,7 @@
 //! them are `ecad_engine::commands::cable`.
 
 pub mod commands;
+pub mod cores;
 pub mod hover;
 pub mod layout;
 pub mod slash;
@@ -98,7 +99,7 @@ impl CableField {
             CableField::Tag => ecad_model::naming::tag::TAG_KEY,
             CableField::CableType => cable::CABLE_TYPE,
             CableField::Type => "type",
-            CableField::Cores => crate::terminal_strips::CORES_KEY,
+            CableField::Cores => crate::cables::cores::CORES_KEY,
             CableField::Length => "length",
             CableField::Gland(Side::From) => "gland.from",
             CableField::Gland(Side::To) => "gland.to",
@@ -213,7 +214,7 @@ fn valid(doc: &Document, field: CableField, v: &str) -> bool {
         CableField::Gland(_) => cable::is_gland(v),
         CableField::Shield => <Shield as ecad_model::naming::words::Word>::parse(v).is_some(),
         CableField::Maker | CableField::PartNumber | CableField::Description | CableField::Type => text_ok(v, MAX_TEXT),
-        CableField::Cores => crate::terminal_strips::cores::parse_cores(v).is_ok(),
+        CableField::Cores => crate::cables::cores::parse_cores(v).is_ok(),
         CableField::EndLocation(_) => designations::code_of(doc, Aspect::Location, v.trim()).is_some(),
         CableField::EndFunction(_) => designations::code_of(doc, Aspect::Function, v.trim()).is_some(),
         CableField::CableType => {
@@ -247,7 +248,7 @@ pub(crate) fn bad_values(doc: &Document, k: CableId) -> Vec<(CableField, String)
         .collect()
 }
 
-/// Whether cable `k` is drawn: a core on a line, or a representation (FD1). Its stored unplaced
+/// Whether cable `k` is drawn: a core on a line, or a representation. Its stored unplaced
 /// cores do not draw it.
 pub fn is_drawn(doc: &Document, k: CableId) -> bool {
     doc.cables().get(&k).is_some_and(|c| c.cores.iter().any(|m| m.position != ecad_model::CorePosition::Unplaced))
@@ -329,13 +330,13 @@ pub fn part_value(doc: &Document, k: CableId, field: CableField) -> Option<(Stri
 pub fn cores_shown(doc: &Document, k: CableId) -> Option<(String, Source)> {
     let (_, src, text) = cable::offer(doc, k)?;
     let props = &doc.cables().get(&k)?.properties;
-    let own = props.get(CableField::Cores.key()).is_some_and(|v| crate::terminal_strips::cores::parse_cores(v).is_ok());
+    let own = props.get(CableField::Cores.key()).is_some_and(|v| crate::cables::cores::parse_cores(v).is_ok());
     Some((
         text,
         match src {
-            crate::terminal_strips::cores::OfferSource::Cores if own => Source::Here,
-            crate::terminal_strips::cores::OfferSource::Cores => Source::Type,
-            crate::terminal_strips::cores::OfferSource::Type => Source::Notation,
+            crate::cables::cores::OfferSource::Cores if own => Source::Here,
+            crate::cables::cores::OfferSource::Cores => Source::Type,
+            crate::cables::cores::OfferSource::Type => Source::Notation,
         },
     ))
 }
@@ -507,7 +508,7 @@ pub(crate) fn value_checks(doc: &Document, k: CableId, drawn: bool) -> Vec<Check
 /// notation, else its cores and cross-section (`4G1.5`).
 pub(crate) fn type_notation(doc: &Document, id: &StyleRef) -> Option<String> {
     let name = ecad_model::registry::styles::name(doc, &crate::styles::cable::CATALOGUE, id);
-    if crate::terminal_strips::cores::offer_from_type(&name).is_some() {
+    if crate::cables::cores::offer_from_type(&name).is_some() {
         return Some(name);
     }
     let cores = cable::type_text(doc, id, cable::TYPE_CORES)?;

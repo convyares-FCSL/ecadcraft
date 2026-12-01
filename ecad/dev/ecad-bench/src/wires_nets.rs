@@ -74,7 +74,8 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredWires
     let result = (|| {
         ecad_engine::install();
         let mut s = Session::empty();
-        let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())?;
+        let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
+            .map_err(|e| e.to_string())?;
         let mut out = MeasuredWires::default();
         let runs = runs.max(1);
         // The densest page's labels under both rules (read only, on the document). Densest by its
@@ -90,7 +91,7 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredWires
                 }
                 let mut each_doc = doc.clone();
                 each_doc.edit_parts(|parts| {
-                    parts.settings.wiring.label_rule = Some(ecad_model::connectivity::wiring::LABEL_RULE_EACH.into());
+                    parts.settings.wiring.label_rule = Some(ecad_model::connectivity::wiring::LabelRule::Each);
                 });
                 for (rule, d) in [("net", doc), ("each", &each_doc)] {
                     if ecad_engine::wires::draw::labels_on_page(d, page).is_empty() {
@@ -107,7 +108,8 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredWires
                     b.push(ms(t));
                 }
                 Ok((a, b, routes))
-            })?
+            })
+            .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())?;
         (out.lnet_ms, out.leach_ms, out.routes) = (median(&mut lnet.clone()), median(&mut leach.clone()), routes);
         // A page of its own for the edits.

@@ -59,17 +59,29 @@ A project opens read-only, with the reason, when:
   reported as another session;
 - the file itself cannot be written (a read-only file, or one you may not change);
 - the file is damaged: it is kept exactly as it is;
-- it is of **another format version** than this build's (older or newer);
+- it is of **another format version** than this build's (older or newer), and this build can read all of it;
 - it holds words this build does not know (for example a kind of object that no longer exists);
   the message names the word, the setting and where it is.
 
 On a read-only project edits still work in memory. Save asks for another file name, so Save As
 keeps your work in a new file and leaves the original untouched.
 
+A project does not open at all, and the file is kept as it is, when:
+
+- it is of another format version and this build cannot read all of it. When it can read part of the history, the
+  message says how much, for example "older format version (file 3, this build 5): only 4 of its 18 transactions
+  could be read by this build"; when it cannot read the file's records at all, it says "written by another format
+  version (file 4, this build 5); this build cannot read it". Open it with a build that reads its format;
+- the file is damaged below the project's records (for example a lost disk sector), so that it "cannot be read".
+  If this happens after a project opened (going back to an earlier state, undo past what was loaded, switching
+  branch, Verify), ECAD says so and keeps running with what is on screen, but that file can no longer be read or
+  saved: keep a backup copy of your projects.
+
 ## Older and newer files
 
 The `.ecad` format is a development format: before version 1.0 ECAD does not convert files from
-other format versions. Such a file opens read-only. Locations and functions from projects made
+other format versions. Such a file opens read-only, or does not open when this build cannot read all of it
+(see above). Locations and functions from projects made
 before they became a project list show `?`; see [Locations](locations.md).
 Details of the format: [File format](../reference/file-format.md).
 
@@ -82,12 +94,15 @@ Drives), OneDrive folders, Windows drives under `/mnt` in WSL, and macOS.
 
 ## Project info and project settings
 
-- **Project menu ▸ Project info** opens **Settings ▸ Project info**: title, drawing number,
+The project menu (the project name, top left) has one entry for each place: **Settings** holds the
+project's facts and settings, and the revisions are in History (the **Rev** pill in the status bar) and in
+**Settings ▸ Versions and backups**.
+
+- **Settings ▸ Project info**: title, drawing number,
   customer, status, the default function and location, and other properties, with a preview of
   the title block. It also holds the project's list of functions and locations
   ([Locations](locations.md)). **Save** and **Cancel** at the foot.
-- **Project menu ▸ Project settings** opens **Settings ▸ Pages and sheets** at the project's own
-  rows. Its sections:
+- **Settings ▸ Pages and sheets ▸ Project sheet and numbering**: the project's own rows. Its sections:
   - the sheet and references (see [Pages](pages.md)), and contact tables;
   - **Tags:** digits, upper case or as typed, the leading `-`, and each symbol's prefix
     ([Devices](devices.md#tag-settings));
@@ -97,7 +112,8 @@ Drives), OneDrive folders, Windows drives under `/mnt` in WSL, and macOS.
     or per wire ([Wires](wires.md#wire-settings)).
 
   A second tab holds the text styles ([Styles](styles.md)).
-- **Project menu ▸ Revisions** opens the revision list ([Releases](releases.md)).
+- **Settings ▸ Versions and backups ▸ Revisions…** leaves Settings and opens the revision list over the drawing
+  ([Releases](releases.md)).
 - **Project menu ▸ Settings** and **Standards** open Settings itself. Settings covers the window
   between the same top and bottom bars; Esc, **Back to Draw** or choosing a workspace leaves it,
   with the workspace, page and selection as they were. Its list: Project info, Standards, Pages

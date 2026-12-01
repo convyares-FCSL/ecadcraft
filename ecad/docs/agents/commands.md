@@ -5,9 +5,10 @@ you read that description from the running program.
 
 ## Where to read it
 
-- **MCP:** the `list_commands` tool lists every command with its id, label, menu path, aliases and parameters
-  text. Pass `filter` (part of an id, a label or an alias) to narrow it: `{"filter": "cable"}`. See
-  [mcp.md](mcp.md).
+- **MCP:** the `list_commands` tool lists the commands the agent may run, with id, label, menu path, aliases
+  and parameters text, each marked `"agent": "read"` (runs with writes off) or `"write"`. Pass `filter` (part of
+  an id, a label or an alias) to narrow it: `{"filter": "cable"}`; `{"all": true}` lists every command, the
+  refused ones marked `"agent": "refused"` and `"enabled": false` with the reason. See [mcp.md](mcp.md).
 - **The control channel:** `engine.commands` returns the same list (id, label, menu path, shortcut, aliases,
   parameters text, enabled). See [control-protocol.md](control-protocol.md).
 
@@ -29,12 +30,14 @@ For example:
 ```
 
 So the text changes when the struct's docs change, and it is the same everywhere it is shown. The full JSON
-Schema of a command's parameters is `commands::schema_of`. A command whose input is not typed has an empty
-parameters text.
+Schema of a command's parameters is `commands::schema_of`, and of its reply `commands::reply_schema_of`; MCP's
+`describe_command` tool shows both, with the parameters text (see [mcp.md](mcp.md)). A command whose input is not
+typed has an empty parameters text; a command whose reply is not typed yet has a null reply schema.
 
 ## Generic and session commands
 
-A **generic command** is a declaration in `ecad-electrical`: a params struct with its access (whether it only
+Every command has one definition: its id, its params type and its reply type (`Request`). A **generic
+command** is a declaration in `ecad-electrical`: that definition with its access (whether it only
 reads), the files it reads or writes, and its edit. It is one `Entry` line in the `GENERIC` list of
 `ecad/crates/ecad-engine/src/commands/mod.rs`, and the one generic runner does the rest (read the parameters,
 lock the project, commit the edit as one transaction, answer); the agent gate reads the same declaration. A
@@ -44,3 +47,34 @@ lock the project, commit the edit as one transaction, answer); the agent gate re
 get their parameters text from their params struct.
 
 How to add a command: [../developer/commands.md](../developer/commands.md).
+
+## Replies with several forms
+
+A reply that can take more than one shape names its shape in one field, and its reply schema
+(`describe_command`) lists each shape with its fields. `place` says what it placed in `placed`:
+`symbol` (a starter symbol), `continuation`, `level` (a terminal level), `channel` (a PLC
+channel), `half` (a connector half or pin), `project_symbol` or `definition`. Every form that makes
+or joins a device also answers what the placement proposed, under `function` and `location`: each
+with `set` (the devices that took the value) and `conflicts` (each with `device`, `tag`, `from`,
+`proposed` and `all_symbols`). Commands with several outcomes say which in `how` (`ecaddelete`,
+`userfield`, `renumber` and `finalise`: `preview`, `renumbered` or `unchanged`, …).
+
+## Report rows
+
+`bom`, `wirelist` and `cablelist` answer a page of rows (`rows`, `total`, `flagged`, and `next` while more
+follow), or with `path` write the CSV. Each row is a JSON object: the row's ids, then each cell under its
+column's key, then `flags`, the keys of its cells marked `?` (given as null). A column's key is its word in the
+report's column type (`WireColumn`, `CableColumn`, `BomColumn` in
+`ecad/crates/ecad-electrical/src/reports/kept/columns.rs`), the same list that makes the table and the CSV
+headers, so the keys and the cells always line up.
+
+- **`wirelist`:** ids `wire`; cells `wire_number`, `from`, `from_location`, `to`, `to_location`,
+  `cross_section`, `colour`, `potential`, `category`, `cable`, `page`.
+- **`cablelist`:** ids `cable`, `used` and `spare` (counts; `spare` left out when the cable's cores are not
+  known), `over`, `from_devices`, `to_devices`; cells `tag`, `type`, `cores` (a number), `from_location`,
+  `to_location`, `used_text`, `spare_text`, `from`, `to`, then the optional columns the listed cables have:
+  `maker`, `length`, `designation`, `glands`, `shield`, `planned_from`, `planned_to`, `drawn`.
+- **`bom`:** ids `devices`, `entries` (and `accessory` with `strip`, `kit` in the nested layout); cells
+  `location` (grouped by location) or `locations` (grouped by part), `qty` (a number), `unit`, `tags`, `line`
+  (nested layout), `description`, `maker`, `part_number`, `article_number` (when shown), then one
+  `rating.<word>` per rating column.

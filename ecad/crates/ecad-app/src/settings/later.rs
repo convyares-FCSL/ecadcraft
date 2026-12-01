@@ -3,6 +3,7 @@
 //! **Versions and backups** (Revisions opens the existing dialog) and **Shortcuts** (the keys, read
 //! only).
 
+use cadcraft_ui_egui::i18n;
 use ecad_widgets::tokens::space;
 use eframe::egui;
 
@@ -10,7 +11,7 @@ use crate::settings::{card, later_box, row};
 use crate::shell::app::App;
 
 /// Accessible names.
-pub(crate) const REVISIONS: &str = "settings.versions.revisions";
+pub const REVISIONS: &str = "settings.versions.revisions";
 pub(crate) const LIBRARIES: &str = "settings.libraries.sources";
 
 /// The keys, read only (the shell's keys and the action table's; [`crate::shell::keys`]).
@@ -48,17 +49,18 @@ pub(crate) fn libraries(t: &mut App, ui: &mut egui::Ui) {
     ui.set_max_width(760.0);
     card(
         ui,
-        "Sources",
+        i18n::t("Sources"),
         |_| {},
         |ui| {
-            row(ui, "IEC built-in", |ui| {
-                ui.label(format!("{builtin} symbols · read-only")).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, LIBRARIES));
+            row(ui, i18n::t("IEC built-in"), |ui| {
+                ui.label(i18n::format("{builtin} symbols · read-only", &[("builtin", builtin.to_string())]))
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, LIBRARIES));
             });
-            row(ui, "This project", |ui| match project {
-                Some(n) => ui.label(format!("{n} symbols")),
-                None => ui.label("No project is open."),
+            row(ui, i18n::t("This project"), |ui| match project {
+                Some(n) => ui.label(i18n::format("{n} symbols", &[("n", n.to_string())])),
+                None => ui.label(i18n::t("No project is open.")),
             });
-            row(ui, "Libraries", |ui| later_box(ui, "Open an .ecadlib: comes with shared libraries", 28.0));
+            row(ui, i18n::t("Libraries"), |ui| later_box(ui, i18n::t("Open an .ecadlib: comes with shared libraries"), 28.0));
         },
     );
 }
@@ -70,15 +72,15 @@ pub(crate) fn versions(t: &mut App, ui: &mut egui::Ui) {
     let mut revisions = false;
     card(
         ui,
-        "Revisions",
+        i18n::t("Revisions"),
         |_| {},
         |ui| {
             ui.label(
-                egui::RichText::new("Released revisions and the pending one. Release lives in History.")
+                egui::RichText::new(i18n::t("Released revisions and the pending one. Release lives in History."))
                     .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),
             );
             ui.add_space(space::S);
-            let b = ui.add_enabled(open, ecad_widgets::prim::Button::new("Revisions…").small());
+            let b = ui.add_enabled(open, ecad_widgets::prim::Button::new(i18n::t("Revisions…")).small());
             b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, open, REVISIONS));
             revisions = b.clicked();
         },
@@ -86,13 +88,15 @@ pub(crate) fn versions(t: &mut App, ui: &mut egui::Ui) {
     ui.add_space(space::L);
     card(
         ui,
-        "Named versions and backups",
+        i18n::t("Named versions and backups"),
         |_| {},
         |ui| {
-            later_box(ui, "Named versions and automatic backups come later", 32.0);
+            later_box(ui, i18n::t("Named versions and automatic backups come later"), 32.0);
         },
     );
+    // The Revisions dialog is a window over the drawing: Settings, which covers the window, closes first.
     if revisions {
+        t.close_settings();
         t.open_revisions();
     }
 }
@@ -102,9 +106,9 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
     ui.set_max_width(760.0);
     card(
         ui,
-        "Keys",
+        i18n::t("Keys"),
         |ui| {
-            ui.label(egui::RichText::new("Changing a key comes later").small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+            ui.label(egui::RichText::new(i18n::t("Changing a key comes later")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
         },
         |ui| {
             for (k, what) in KEYS {

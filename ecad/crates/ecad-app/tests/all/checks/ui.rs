@@ -6,13 +6,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ecad_app::checks::panel;
 use ecad_electrical::checks::Kind;
 use ecad_model::PageId;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use {ecad_app::checks::panel, ecad_app::pages::project_panel};
 
-use crate::canvas::mouse_acceptance::{Deltas, doc, harness_with, ok, screen, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok, screen, shot};
 use crate::common::pointer_to;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
@@ -39,7 +39,6 @@ pub(crate) fn demo_file(dir: &std::path::Path) -> String {
     let path = dir.join("demo.ecad").to_string_lossy().into_owned();
     let _ = std::fs::remove_file(&path);
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = ecad_app::shell::app::App::new(None).unwrap();
     let p = t.project().unwrap().clone();
     p.configure(&mut t.cad.session, |p| p.caller.author = ecad_model::Author::Agent("ecad-demo".into())).unwrap();
@@ -110,7 +109,7 @@ fn view(h: &mut H, x0: f64, y0: f64, x1: f64, y1: f64) {
 }
 
 fn click(h: &mut H, label: &str) {
-    // UI rev 3: the panels' tabs are reached through the strip and the inspector.
+    // The panels' tabs are reached through the strip and the inspector.
     crate::pages::project_panel::click(h, label);
 }
 
@@ -127,7 +126,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
 
-    // Pages 2 and 1: every net labelled (brief 032: once per net per page by default).
+    // Pages 2 and 1: every net labelled.
     let (p1, p2, p3) = (page(&mut h, 0), page(&mut h, 1), page(&mut h, 2));
     show(&mut h, p2);
     let labels = h.state().cad.session.doc().unwrap().model.iter().filter(|e| e.common.layer == ecad_electrical::wires::LABEL_LAYER).count();
@@ -140,37 +139,37 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
         })
         .collect();
     assert!(nets.len() > 1 && labels >= nets.len(), "{labels} labels for {} nets on page 2", nets.len());
-    // The circuit, not the whole sheet: labels are small (owner, 2026-11-09).
+    // The circuit, not the whole sheet: labels are small.
     view(&mut h, 10.0, 35.0, 160.0, 195.0);
     save(&h, &deltas, "022-demo-page2.png");
     show(&mut h, p1);
     view(&mut h, 0.0, 35.0, 110.0, 165.0);
     save(&h, &deltas, "022-demo-page1.png");
 
-    // The hover lens on the wire under the coil names its net (design 022 §15, step 2).
+    // The hover lens on the wire under the coil names its net.
     show(&mut h, p2);
     view(&mut h, 10.0, 35.0, 160.0, 195.0);
     let at = screen(&h, 57.5, 52.5);
     pointer_to(&mut h, at);
     h.run_steps(3);
-    let lines = h.state().hover_lines().map(<[String]>::to_vec).unwrap_or_default();
+    let lines = h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>()).unwrap_or_default();
     assert!(lines.iter().any(|l| l.starts_with("Net 0V-01")), "{lines:?}");
     assert!(lines.iter().any(|l| l == "Wire number 0V-01"), "{lines:?}");
-    // Quick start 5I step 2, word for word.
+    // What the lens lists for that wire, word for word.
     for want in [
-        // Design 072: the lamp's line ends on the coil's (a T, no junction device).
+        // The lamp's line ends on the coil's (a T, no junction device).
         "End B: connection point X2 of -H01",
         "Potential 0V (continuation)",
         "Cross-section 0.5 (0 V DC) \u{b7} Colour BU (0 V DC)",
-        // F5: continuations are named points, so four points take three wires, page to page.
+        // Continuations are named points, so four points take three wires, page to page.
         "Net 0V-01 \u{b7} 3 wires \u{b7} -G01:-, -H01:X2, -H02:X2, -K01:A2",
     ] {
         assert!(lines.iter().any(|l| l == want), "{want} missing from {lines:?}");
     }
     save(&h, &deltas, "022-hover-wire.png");
 
-    // The same wire selected: the Properties palette's ECAD · WIRE section (brief 019's panel)
-    // shows its number, potential, label values and the Net block (design 022 §9).
+    // The same wire selected: the Properties palette's ECAD · WIRE section
+    // shows its number, potential, label values and the Net block.
     let wire = {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
@@ -202,18 +201,18 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
 
     // The Checks tab: -M01:PE, a click goes to page 3, centres it, selects the motor, rings PE.
     click(&mut h, panel::CHECKS_TAB);
-    // UI rev 3: Checks is the inspector's tab; the whole list is Project ▸ Check list.
+    // Checks is the inspector's tab; the whole list is Project ▸ Check list.
     assert_eq!(h.state().shell_state().right_tab, ecad_app::shell::RightTab::Checks);
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
     h.state_mut().shell.lists = ecad_app::shell::ListsView::Checks;
     h.run_steps(3);
     let rows = h.state().panel.checks.rows().to_vec();
-    // Four rows of brief 022, brief 024's count of devices without a part number, brief 052's two
-    // function rows (-K01 is =PUMP, which no page or box says; the others have none) and brief
-    // 057's open core (the owner rule: -W01's unwired GNYE core is an error until ticked Not used),
-    // and brief 059's two `no-gland` rows (-W01 has no gland size at either end). -W01 continues
-    // on page 3 (F4, F5): no orphan reference, no loose lines, every core landed at both ends.
-    // Design 072 §2.2: six `no-rating` rows, for the demo's devices with no typed rating (as the MCP
+    // Four wiring rows (-M01:PE's among them), the count of devices without a part number, two function
+    // rows (-K01 is =PUMP, which no page or box says; the others have none), the open core (-W01's
+    // unwired GNYE core is an error until ticked Not used) and two `no-gland` rows (-W01 has no gland
+    // size at either end). -W01 continues on page 3: no orphan reference, no loose lines, every core
+    // landed at both ends.
+    // Six `no-rating` rows, for the demo's devices with no typed rating (as the MCP
     // demo test lists).
     assert_eq!(rows.len(), 16, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::NoRating).count(), 6, "{rows:?}");
@@ -235,7 +234,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     };
     assert!(ring.is_some_and(|(pg, at, _)| pg == p3 && Some(at) == pe.check.at), "{ring:?}");
     save(&h, &deltas, "022-checks.png");
-    // The ring clears on Esc, and on a click on empty space (owner, 2026-11-09).
+    // The ring clears on Esc, and on a click on empty space.
     let ring_of = |h: &mut H| {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
@@ -246,7 +245,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert_eq!(ring_of(&mut h), None, "Esc clears the ring");
     click(&mut h, &panel::row_label(&pe));
     assert!(ring_of(&mut h).is_some());
-    // Brief 038: the page is shown in Draw (Lists ▸ Check list went to the row).
+    // The page is shown in Draw (Lists ▸ Check list went to the row).
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Draw);
     h.run_steps(3);
     let empty = screen(&h, pe.check.at.unwrap().x + 40.0, pe.check.at.unwrap().y + 40.0);
@@ -263,7 +262,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.run_steps(3);
     click(&mut h, &panel::row_label(&pe));
 
-    // A T not joined on a new page: its row, then Join (design 072: the line's end lands on the
+    // A T not joined on a new page: its row, then Join (the line's end lands on the
     // other line, a T; no junction device).
     ok(&mut h, r#"newpage {"title":"Tee"}"#);
     ok(&mut h, r#"wire {"points":[[0,0],[60,0]]}"#);
@@ -274,7 +273,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     let tee = rows.iter().find(|r| r.check.kind == Kind::LooksConnected).expect("a looks-connected row").clone();
     click(&mut h, &panel::row_label(&tee));
     save(&h, &deltas, "022-tee.png");
-    // Brief 032: the row's Join (a menu item is called Join too: the Checks button comes first).
+    // The row's Join (a menu item is called Join too: the Checks button comes first).
     let before = h.query_all_by_label(panel::JOIN).count();
     assert!(before >= 1);
     if let Some(n) = h.query_all_by_label(panel::JOIN).next() {
@@ -292,7 +291,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
 
     // Labels at 0, 90, 45 and 135°: never upside down.
     ok(&mut h, r#"newpage {"title":"Labels"}"#);
-    // Each wire runs between two connection points (design 072).
+    // Each wire runs between two connection points.
     let ends = [(0.0, 0.0), (40.0, 0.0), (60.0, 0.0), (60.0, 40.0), (80.0, 0.0), (110.0, 30.0), (150.0, 0.0), (120.0, 30.0)];
     crate::common::points_at(h.state_mut(), &ends);
     ok(&mut h, r#"wire {"points":[[0,0],[40,0]],"potential":"24V"}"#);
@@ -303,23 +302,23 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     h.run_steps(3);
     save(&h, &deltas, "022-labels.png");
 
-    // Project settings popout, Wires (owner, 2026-11-09): colours code3, label height 2.5;
+    // Project settings popout, Wires: colours code3, label height 2.5;
     // one transaction, labels follow, `u` takes both back.
-    crate::pages::project_panel::project_menu(&mut h, project_panel::PROJECT_SETTINGS);
+    crate::pages::project_panel::project_settings(&mut h);
     {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
-        assert_eq!((d.colour_style.as_str(), d.label_height.as_str()), ("code2", "2.5"));
+        assert_eq!((d.colour_style, d.label_height.as_str()), (ecad_model::geometry::colour::ColourWords::Code2, "2.5"));
         d.label_height = "3".into();
     }
     h.run_steps(2);
-    // Brief 031: the settings scroll since the Text section was added; bring the row into view.
+    // The settings scroll since the Text section was added; bring the row into view.
     h.get_by_label("ecad.projectsettings.colours.code3").scroll_to_me();
     h.run_steps(3);
     click(&mut h, "ecad.projectsettings.colours.code3");
     save(&h, &deltas, "022-wire-settings.png");
-    let before = crate::canvas::mouse_acceptance::head(&mut h);
+    let before = crate::canvas::mouse::head(&mut h);
     click(&mut h, "ecad.projectprops.ok");
-    assert_eq!(crate::canvas::mouse_acceptance::head(&mut h), before + 1, "one transaction");
+    assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one transaction");
     let d = doc(&mut h);
     assert_eq!(d.settings().wiring.colour_style(), ecad_model::geometry::colour::ColourWords::Code3);
     assert!(d.settings().wiring.label_height.is_some_and(|x| (x - 3.0).abs() < 1e-9));
@@ -329,9 +328,9 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     let d = doc(&mut h);
     assert_eq!(d.settings().wiring.colour_style(), ecad_model::geometry::colour::ColourWords::Code2);
 
-    // Brief 032 §12 item 20: the label rule rows by element name; Every wire and 10 mm run one
+    // The label rule rows by element name; Every wire and 10 mm run one
     // `wiresettings` line.
-    crate::pages::project_panel::project_menu(&mut h, project_panel::PROJECT_SETTINGS);
+    crate::pages::project_panel::project_settings(&mut h);
     h.get_by_label("ecad.projectsettings.label_rule.each").scroll_to_me();
     h.run_steps(3);
     assert!(h.query_by_label("ecad.projectsettings.label_rule.net").is_some());
@@ -341,11 +340,11 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert!(h.query_by_label("ecad.projectsettings.label_min_length").is_some());
     let line = h.state().dialogs.project_props.as_ref().unwrap().line().unwrap().unwrap();
     assert_eq!(line, r#"wiresettings {"label_min_length":10.0,"label_rule":"each"}"#);
-    let before = crate::canvas::mouse_acceptance::head(&mut h);
+    let before = crate::canvas::mouse::head(&mut h);
     click(&mut h, "ecad.projectprops.ok");
-    assert_eq!(crate::canvas::mouse_acceptance::head(&mut h), before + 1, "one transaction");
+    assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one transaction");
     let d = doc(&mut h);
-    assert_eq!(d.settings().wiring.label_rule.as_deref(), Some("each"));
+    assert_eq!(d.settings().wiring.label_rule, Some(ecad_model::connectivity::wiring::LabelRule::Each));
     assert!(d.settings().wiring.label_min_length.is_some_and(|x| (x - 10.0).abs() < 1e-9));
     let _ = std::fs::remove_dir_all(&dir);
 }

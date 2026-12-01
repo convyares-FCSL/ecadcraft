@@ -2,16 +2,21 @@
 //! Go to Reference. Like every ECAD form they only collect and resolve values;
 //! each commit runs the command's JSON form (`mirrormove`, `refgoto`).
 
+use crate::ProjectError;
 use cadcraft_engine::doc::{EntityKind, Handle};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
+use ecad_electrical::commands::input::Point;
+use ecad_electrical::references::commands::devices::{Mirrormove, MirrormoveParams};
+use ecad_model::{ContactMirror, Pt};
 use ecad_model::{DeviceId, RepresentationId, Subject};
-use serde_json::{Value, json};
+
+use crate::references::commands::devices::{Refgoto, RefgotoParams};
 
 use crate::pointer::pick::{can_start, in_range, pick, pt, read};
 use crate::pointer::preview::line_kind;
 use crate::project::{Mapped, Project};
-use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard, safely};
+use crate::properties::forms::{R, Safe, not_a_point, other, paper_guard, safely};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 
 const NOT_A_TABLE: &str = "That is not a contact table or a coil. Click a coil or its table.";
@@ -59,14 +64,8 @@ pub(crate) fn device_source(p: &Project, map: &crate::project::HandleMap, h: Han
 
 /// Go to the place a device reference shows (the JSON form `refgoto`).
 pub(crate) fn jump(s: &mut Session, source: RepresentationId, target: Option<RepresentationId>) -> R<Step> {
-    let mut params = json!({"source": source.hex()});
-    if let Some(t) = target {
-        params["target"] = json!(t.hex());
-    }
-    let v = commit(s, "refgoto", &params)?;
-    if let Some(m) = v.get("message").and_then(Value::as_str) {
-        s.echo(m.to_string());
-    }
+    let jump = crate::commands::call::<Refgoto>(s, RefgotoParams { source, target }).map_err(|e| other(e.to_string()))?;
+    s.echo(jump.message);
     Ok(Step::Done)
 }
 
@@ -82,22 +81,17 @@ struct MirrorMove {
 }
 
 impl MirrorMove {
-    fn choose(s: &Session, h: Handle) -> Result<DeviceId, String> {
+    fn choose(s: &Session, h: Handle) -> Result<DeviceId, ProjectError> {
         read(s, |p, page| {
-            let m = p.pages.get(&page).and_then(|v| v.map.get(h)).ok_or(NOT_A_TABLE)?;
-            table_named(p, m).ok_or_else(|| NOT_A_TABLE.to_string())
+            let m = p.pages.get(&page).and_then(|v| v.map.get(h)).ok_or(ProjectError::refused(NOT_A_TABLE))?;
+            table_named(p, m).ok_or_else(|| ProjectError::refused(NOT_A_TABLE))
         })
     }
 
-    fn commit(s: &mut Session, c: DeviceId, params: Value) -> R<Step> {
-        let mut params = params;
-        params["component"] = json!(c.hex());
-        let v = commit(s, "mirrormove", &params)?;
-        if let Some(m) = v.get("message").and_then(Value::as_str) {
-            s.echo(m.to_string());
-        } else if v.get("changed").and_then(Value::as_bool) == Some(false) {
-            s.echo("The contact table is already there.");
-        }
+    fn commit(s: &mut Session, c: DeviceId, at: Option<Pt>, placement: Option<ContactMirror>) -> R<Step> {
+        let params = MirrormoveParams { device: c, at: at.map(Point), placement };
+        let moved = crate::commands::call::<Mirrormove>(s, params).map_err(|e| other(e.to_string()))?;
+        s.echo(moved.message.unwrap_or_else(|| "The contact table is already there.".to_string()));
         Ok(Step::Done)
     }
 
@@ -109,11 +103,11 @@ impl MirrorMove {
                 self.device = Some(Self::choose(s, h).map_err(other)?);
                 Ok(Step::Continue)
             }
-            (Input::Point(p), Some(c)) => Self::commit(s, c, json!({"at": [p.x, p.y]})),
+            (Input::Point(p), Some(c)) => Self::commit(s, c, Some(Pt::new(p.x, p.y)), None),
             (Input::Keyword(k) | Input::Text(k), Some(c)) => {
                 let w = k.trim().to_ascii_lowercase();
                 match PLACEMENTS.iter().find(|x| x.to_ascii_lowercase() == w || (!w.is_empty() && x.to_ascii_lowercase().starts_with(&w))) {
-                    Some(word) => Self::commit(s, c, json!({"placement": word.to_ascii_lowercase()})),
+                    Some(word) => Self::commit(s, c, None, <ContactMirror as ecad_model::naming::words::Word>::parse(&word.to_ascii_lowercase())),
                     None => Err(not_a_point(&k)),
                 }
             }

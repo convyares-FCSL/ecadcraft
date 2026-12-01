@@ -44,7 +44,7 @@ pub enum Rev {
 }
 
 /// The revs a project has and what follows each.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum RevScheme {
     /// `A`, `B`, … `Z`, `AA`; with `dash_first` the first issue is `–`.

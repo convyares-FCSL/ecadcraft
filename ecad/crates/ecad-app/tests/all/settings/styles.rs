@@ -3,15 +3,20 @@
 //! location and frame tables; a style's detail says the consequence first and applies a field in
 //! one transaction, patching one row (no rebuild); the inspector's Style row lists the text styles
 //! and chooses one for the device; the status bar names the standard.
+//!
+//! The update map's counters (`rebuilds` / `patches`) in the app, headless (egui_kittest):
+//! a `style` change patches the
+//! Standards tables and rebuilds none; a commit that touches no style or registry key leaves them
+//! alone; the catalogue strip names each catalogue.
 
+use crate::canvas::mouse::{doc, harness_with, head, ok};
 use ecad_app::settings::standards;
 use ecad_app::settings::style_catalogues as sc;
 use ecad_model::StyleRef;
 use ecad_model::registry::Source;
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
-
-use crate::canvas::mouse_acceptance::{doc, harness_with, head, ok};
+use egui_kittest::kittest::NodeT;
+use egui_kittest::kittest::Queryable;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
@@ -108,12 +113,12 @@ fn the_inspector_chooses_a_text_style_for_the_device() {
     let style = rows.iter().find(|r| r.key == "text.tag.style").expect("a Tag style row").clone();
     assert!(style.styles.iter().any(|(_, n)| n == "Tag large"), "{:?}", style.styles);
     assert_eq!(style.value, "Tag");
-    // UI rev 3: the size list is on the Layout tab, under Text on the sheet.
+    // The size list is on the Layout tab, under Text on the sheet.
     h.state_mut().open_inspector(ecad_app::shell::RightTab::Layout);
     h.run_steps(3);
     assert!(h.query_by_label("ecad.inspector.style.text.tag.style").is_some());
     let large = style.styles.iter().find(|(_, n)| n == "Tag large").unwrap().0.clone();
-    let line = ecad_electrical::styles::commands::defaults::line(
+    let line = ecad_app::inspector::setdefault_line(
         "text.tag.style",
         ecad_model::registry::Level::Object,
         ecad_electrical::styles::commands::defaults::Target::Device(c),
@@ -128,7 +133,7 @@ fn the_inspector_chooses_a_text_style_for_the_device() {
     assert!(h.query_by_label("ecad.inspector.reset.text.tag.style").is_some(), "Reset clears it");
 }
 
-/// Screenshots for the owner's look check (written when `ECAD_TESTER_SHOTS` names a folder and a
+/// Screenshots for a person to look at (written when `ECAD_TESTER_SHOTS` names a folder and a
 /// wgpu adapter exists; never committed): Settings ▸ Standards on the text and wire catalogues
 /// with a style's detail, a 24 V wire's Category row in the inspector, and one page printed mono
 /// and in colour (PDF, beside the PNGs).
@@ -136,7 +141,7 @@ fn the_inspector_chooses_a_text_style_for_the_device() {
 #[ignore = "slow: a 1920×1080 app and two prints; run by name for the screenshots"]
 fn look_check_screenshots() {
     use std::sync::Arc;
-    let deltas: crate::canvas::mouse_acceptance::Deltas = Arc::default();
+    let deltas: crate::canvas::mouse::Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
     h.state_mut().set_cad_chrome(false);
     ok(&mut h, r#"place {"symbol":"coil","at":[100,100]}"#);
@@ -149,7 +154,7 @@ fn look_check_screenshots() {
     let save = |h: &H, name: &str| {
         if let Some(dir) = &out
             && std::fs::create_dir_all(dir).is_ok()
-            && crate::canvas::mouse_acceptance::shot(h, &deltas, &dir.join(name)).is_none()
+            && crate::canvas::mouse::shot(h, &deltas, &dir.join(name)).is_none()
         {
             eprintln!("no wgpu adapter: {name} skipped");
         }
@@ -249,4 +254,81 @@ fn a_selected_line_shows_its_wire_in_the_inspector() {
     let mut h = harness_with(None);
     landed_wire(&mut h, 120.0, "24V");
     assert_category_from_potential(&mut h, "24V", "24 V DC");
+}
+
+fn counters(h: &H) -> (u64, u64) {
+    let v = &h.state().settings.standards;
+    (v.rebuilds, v.patches)
+}
+
+fn shown_standards() -> H {
+    let mut h = harness_with(None);
+    h.state_mut().set_cad_chrome(false);
+    ok(&mut h, r#"place {"symbol":"coil","at":[100,100]}"#);
+    // A wire runs between two connection points.
+    crate::common::points_at(h.state_mut(), &[(0.0, 50.0), (60.0, 50.0)]);
+    ok(&mut h, r#"wire {"points":[[0,50],[60,50]],"potential":"24V"}"#);
+    h.state_mut().open_standards(None);
+    h.run_steps(3);
+    h
+}
+
+/// `style` on `tag` patches (`patches +1`, `rebuilds +0`); an unrelated commit touches
+/// nothing; a standard value and `SetStandard` patch, never rebuild.
+#[test]
+fn style_changes_patch_the_standards_tables_and_rebuild_none() {
+    let mut h = shown_standards();
+    let (rebuilds, patches) = counters(&h);
+    assert_eq!(rebuilds, 1, "built on first show");
+    ok(&mut h, r#"wire {"points":[[0,150],[40,150]]}"#);
+    h.run_steps(2);
+    assert_eq!(counters(&h), (rebuilds, patches), "a commit touching no style or key leaves the tables alone");
+    ok(&mut h, r#"setstyle {"catalogue":"text","id":"tag","fields":{"height":3}}"#);
+    h.run_steps(2);
+    assert_eq!(counters(&h), (rebuilds, patches + 1), "one patch");
+    ok(&mut h, r#"standard {"new":"House"}"#);
+    h.run_steps(2);
+    ok(&mut h, r#"setdefault {"key":"symbol.coil.prefix","level":"standard","value":"Q"}"#);
+    h.run_steps(2);
+    let (r, _) = counters(&h);
+    assert_eq!(r, rebuilds, "no rebuild for a standard or a standard value");
+    ok(&mut h, "u");
+    h.run_steps(2);
+    assert_eq!(counters(&h).0, rebuilds, "undo patches too");
+}
+
+/// A category change patches, rebuilds nothing.
+#[test]
+fn a_wire_category_change_patches_and_rebuilds_none() {
+    let mut h = shown_standards();
+    let (rebuilds, patches) = counters(&h);
+    ok(&mut h, r#"setstyle {"catalogue":"wire","id":"dc24","fields":{"colours":"RD"}}"#);
+    h.run_steps(2);
+    assert_eq!(counters(&h), (rebuilds, patches + 1));
+    let c = crate::canvas::mouse::doc(&mut h).wires().keys().next().copied().unwrap();
+    ok(&mut h, &format!(r#"category {{"wire":"{}","value":"signal"}}"#, c.hex()));
+    h.run_steps(2);
+    assert_eq!(counters(&h).0, rebuilds);
+}
+
+/// The catalogue strip names each catalogue `ecad.standards.catalogue.<word>` (`ecad.standards.defaults` and
+/// `.text_styles` stay as aliases); the standard header and its Make button are named.
+#[test]
+fn the_catalogue_strip_and_the_header_are_named() {
+    let h = shown_standards();
+    let missing: Vec<String> = ["defaults", "text", "location", "frame"]
+        .iter()
+        .map(|w| format!("ecad.standards.catalogue.{w}"))
+        .filter(|n| h.query_by_label(n).is_none())
+        .collect();
+    assert!(h.query_by_label("ecad.standards.header").is_some(), "header");
+    assert!(h.query_by_label("ecad.standards.header.make").is_some(), "Make a standard");
+    assert!(missing.is_empty(), "tab names missing: {missing:?}");
+}
+
+/// The Wire categories tab.
+#[test]
+fn the_wire_categories_tab_is_named() {
+    let h = shown_standards();
+    assert!(h.query_by_label("ecad.standards.catalogue.wire").is_some());
 }

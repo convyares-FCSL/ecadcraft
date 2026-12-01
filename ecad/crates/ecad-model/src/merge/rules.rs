@@ -241,6 +241,7 @@ pub(super) fn resolve_needed(ctx: &mut Ctx<'_, '_>, m: &mut Document, mut check:
             let c = Conflict {
                 id: format!("{}/needed", y.hex()),
                 kind: ConflictKind::Needed,
+                drop_unconnects: only_ends,
                 object: y,
                 what: format!(
                     "{} · removed on {removed_on}; still used by {}{}",
@@ -478,6 +479,7 @@ pub(super) fn resolve_tags(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &BT
         let conflict = Conflict {
             id: id.clone(),
             kind: ConflictKind::Tag,
+            drop_unconnects: false,
             object: h.obj(),
             what: format!("{tag_text} · {} and {} each have a {noun} {tag_text}", ctx.t(), ctx.s()),
             target: format!("renumber {}'s to {fresh}", ctx.t()),
@@ -557,6 +559,7 @@ pub(super) fn resolve_page_numbers(ctx: &mut Ctx<'_, '_>, m: &mut Document, obje
         let c = Conflict {
             id: format!("rule/page/{num}"),
             kind: ConflictKind::PageNumber,
+            drop_unconnects: false,
             object: Obj::Page(p),
             what: format!("Page {num} · {} and {} each have a page {num}", ctx.t(), ctx.s()),
             target: format!("renumber {}'s to {fresh}", ctx.t()),
@@ -596,13 +599,18 @@ pub(super) fn resolve_folder_names(ctx: &mut Ctx<'_, '_>, m: &mut Document, obje
         let Some(other) = m.folders.iter().find(|(k, x)| **k != f && x.parent == me.parent && x.name.to_lowercase() == lower).map(|(k, _)| *k) else {
             continue;
         };
-        let fresh = (2..1_000)
-            .map(|i| format!("{} ({i})", me.name))
+        let Some(fresh) = (2..1_000)
+            .map(|i| me.name.with_suffix(&format!(" ({i})")))
+            .chain([me.name.with_suffix(" (new)")])
+            .filter_map(std::result::Result::ok)
             .find(|n| !m.folders.values().any(|x| x.parent == me.parent && x.name.to_lowercase() == n.to_lowercase()))
-            .unwrap_or_else(|| format!("{} (new)", me.name));
+        else {
+            continue;
+        };
         let c = Conflict {
             id: format!("rule/folder/{}", f.hex()),
             kind: ConflictKind::FolderName,
+            drop_unconnects: false,
             object: Obj::Folder(f),
             what: format!("Folder \"{}\" · added on both", me.name),
             target: format!("rename {}'s to \"{fresh}\"", ctx.t()),

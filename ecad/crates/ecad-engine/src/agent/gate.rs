@@ -19,6 +19,7 @@
 //!
 //! Excluded: anything egui, the transport, and what a host shows.
 
+use crate::ProjectError;
 use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -99,33 +100,33 @@ impl Call<'_> {
 ///
 /// # Errors
 /// [`UNREADABLE`] when the project cannot be read (callers refuse: fail closed).
-pub fn read_only(s: &mut Session, p: &ProjectHandle) -> Result<Option<String>, String> {
-    p.read(s, |p, _| p.file_status().read_only).map_err(|_| UNREADABLE.to_string())
+pub fn read_only(s: &mut Session, p: &ProjectHandle) -> Result<Option<String>, ProjectError> {
+    p.read(s, |p, _| p.file_status().read_only).map_err(|_| ProjectError::refused(UNREADABLE))
 }
 
 /// Refuse a write when writes are off for `call`, or the project is read-only.
 ///
 /// # Errors
 /// The refusal in words.
-pub(crate) fn may_write(s: &mut Session, p: &ProjectHandle, call: &Call<'_>) -> Result<(), String> {
+pub(crate) fn may_write(s: &mut Session, p: &ProjectHandle, call: &Call<'_>) -> Result<(), ProjectError> {
     if !call.write {
-        return Err(call.writes_off());
+        return Err(ProjectError::refused(call.writes_off()));
     }
     match read_only(s, p)? {
-        Some(why) => Err(policy::project_read_only(&why)),
+        Some(why) => Err(ProjectError::refused(policy::project_read_only(&why))),
         None => Ok(()),
     }
 }
 
 /// The branch shown and the length of its log in memory: where a call's transactions start.
-fn log_len(s: &mut Session, p: &ProjectHandle) -> Result<(String, usize), String> {
-    p.read(s, |p, _| (crate::history::current(p).hex(), p.ledger.log().len())).map_err(|_| UNREADABLE.to_string())
+fn log_len(s: &mut Session, p: &ProjectHandle) -> Result<(String, usize), ProjectError> {
+    p.read(s, |p, _| (crate::history::current(p).hex(), p.ledger.log().len())).map_err(|_| ProjectError::refused(UNREADABLE))
 }
 
 /// The transactions recorded since `from`. A call that switched branch saved the
 /// branch it left first and switching is not a step, so what it recorded is the new branch's
 /// unsaved steps (a merge into the parent switches, then records one merge).
-fn log_since(s: &mut Session, p: &ProjectHandle, from: &(String, usize)) -> Result<Vec<Transaction>, String> {
+fn log_since(s: &mut Session, p: &ProjectHandle, from: &(String, usize)) -> Result<Vec<Transaction>, ProjectError> {
     p.read(s, |p, _| {
         if crate::history::current(p).hex() != from.0 {
             let saved = p.ledger.persisted();
@@ -139,13 +140,13 @@ fn log_since(s: &mut Session, p: &ProjectHandle, from: &(String, usize)) -> Resu
 ///
 /// # Errors
 /// No ECAD page is open, or switching failed.
-pub fn focus_project(s: &mut Session) -> Result<(), String> {
+pub fn focus_project(s: &mut Session) -> Result<(), ProjectError> {
     let owned = |s: &Session, uid: u64| s.ext.owner_of(uid).is_some();
     if s.state().is_ok_and(|st| owned(s, st.uid)) {
         return Ok(());
     }
-    let i = s.docs.iter().position(|d| owned(s, d.uid)).ok_or("no ECAD page is open")?;
-    s.execute("document.switch", &json!({ "index": i })).map(|_| ()).map_err(|e| e.to_string())
+    let i = s.docs.iter().position(|d| owned(s, d.uid)).ok_or(ProjectError::refused("no ECAD page is open"))?;
+    s.execute("document.switch", &json!({ "index": i })).map(|_| ()).map_err(|e| ProjectError::refused(e.to_string()))
 }
 
 /// The command that takes back `t`: an undo is redone, a merge or an issue is undone with its
@@ -178,7 +179,7 @@ pub fn roll_back(s: &mut Session, txs: &[Transaction]) -> Result<usize, (usize, 
 }
 
 /// Tell the project how many transactions the call about to run may record (`None` after it).
-fn set_budget(s: &mut Session, p: &ProjectHandle, budget: Option<usize>) -> Result<(), String> {
+fn set_budget(s: &mut Session, p: &ProjectHandle, budget: Option<usize>) -> Result<(), ProjectError> {
     p.configure(s, |p| p.caller.tx_budget = budget)
 }
 
@@ -194,33 +195,33 @@ pub(crate) const RESTORE_OTHER_BRANCH: &str =
 /// The agent-undo rule for `restore`: the step it records takes back every
 /// step after the target, so every step after it on the branch shown must be the session's own.
 /// A target that does not read or cannot be found is refused here, with the reason; a preview records nothing.
-fn check_restore(s: &mut Session, p: &ProjectHandle, params: &Value, owned: &OwnedSteps) -> Result<(), String> {
+fn check_restore(s: &mut Session, p: &ProjectHandle, params: &Value, owned: &OwnedSteps) -> Result<(), ProjectError> {
     if params.get("preview").and_then(Value::as_bool) == Some(true) {
         return Ok(());
     }
     p.read(s, |p, _| {
-        let pt = crate::history::points::restore_point(p, params).map_err(|e| e.to_string())?;
+        let pt = crate::history::points::restore_point(p, params)?;
         if pt.branch != crate::history::current(p) {
-            return Err(RESTORE_OTHER_BRANCH.to_string());
+            return Err(ProjectError::refused(RESTORE_OTHER_BRANCH));
         }
         let log = p.ledger.log();
         // Steps after the target that are no longer held in memory cannot be shown to be its own.
         if log.first().is_some_and(|t| t.seq > pt.seq.saturating_add(1)) {
-            let first = log.first().map_or((pt.seq.saturating_add(1), String::new()), |t| (t.seq, t.label.clone()));
-            return Err(not_own_step(first.0, &first.1));
+            let first = log.first().map_or((pt.seq.saturating_add(1), String::new()), |t| (t.seq, t.label.to_string()));
+            return Err(ProjectError::refused(not_own_step(first.0, &first.1)));
         }
         match log.iter().rev().take_while(|t| t.seq > pt.seq).find(|t| !owned.contains(&t.id)) {
-            Some(t) => Err(not_own_step(t.seq, &t.label)),
+            Some(t) => Err(ProjectError::refused(not_own_step(t.seq, &t.label))),
             None => Ok(()),
         }
     })
-    .map_err(|_| UNREADABLE.to_string())?
+    .map_err(|_| ProjectError::refused(UNREADABLE))?
 }
 
 /// The agent-undo rule: `u` (and its confirming forms) only when the step it
 /// would take back is the session's; `redo` only when the undo it would redo is; `restore` only
 /// when every step it takes back is.
-fn check_own_step(s: &mut Session, p: &ProjectHandle, id: &str, params: &Value, owned: &OwnedSteps) -> Result<(), String> {
+fn check_own_step(s: &mut Session, p: &ProjectHandle, id: &str, params: &Value, owned: &OwnedSteps) -> Result<(), ProjectError> {
     if id == "restore" {
         return check_restore(s, p, params, owned);
     }
@@ -234,12 +235,12 @@ fn check_own_step(s: &mut Session, p: &ProjectHandle, id: &str, params: &Value, 
             let t = if undo { p.ledger.undo_top() } else { p.ledger.redo_top() };
             t.map(|t| (t.id, t.seq, t.label.clone()))
         })
-        .map_err(|_| UNREADABLE.to_string())?;
+        .map_err(|_| ProjectError::refused(UNREADABLE))?;
     match top {
         // Nothing to undo or redo: the engine says so in its own words.
         None => Ok(()),
         Some((tx, _, _)) if owned.contains(&tx) => Ok(()),
-        Some((_, seq, label)) => Err(not_own_step(seq, &label)),
+        Some((_, seq, label)) => Err(ProjectError::refused(not_own_step(seq, &label))),
     }
 }
 
@@ -259,13 +260,14 @@ pub(crate) fn tx_summary(t: &Transaction) -> Value {
 ///
 /// # Errors
 /// The refusal or the command's error, in words.
-pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Value) -> Result<Value, String> {
-    let given = req.get("command").and_then(Value::as_str).ok_or("missing `command`")?.to_string();
+pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Value) -> Result<Value, ProjectError> {
+    let given = req.get("command").and_then(Value::as_str).ok_or(ProjectError::refused("missing `command`"))?.to_string();
     let params = req.get("params").cloned().filter(|v| !v.is_null()).unwrap_or_else(|| json!({}));
     let id = crate::cad::find_command(&given).map_or_else(|| given.to_ascii_lowercase(), |c| c.id.to_string());
     let ro = read_only(s, p)?;
     let writes_off = call.writes_off();
-    policy::check(&id, &params, call.write, ro.as_deref()).map_err(|e| if e == policy::WRITES_OFF { writes_off } else { e })?;
+    policy::check(&id, &params, call.write, ro.as_deref())
+        .map_err(|e| if e == policy::Refusal::WritesOff { ProjectError::refused(writes_off) } else { e.into() })?;
     if let Some(owned) = call.owned.as_deref() {
         check_own_step(s, p, &id, &params, owned)?;
     }
@@ -279,7 +281,9 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
     let r = s.execute(&given, &params).map_err(|e| e.to_string());
     set_budget(s, p, None)?;
     let name = id.to_ascii_uppercase();
-    let new = log_since(s, p, &before).map_err(|e| format!("{name} ran, but its transactions could not be read back ({e}); check ecad_history."))?;
+    let new = log_since(s, p, &before)
+        .map_err(|e| format!("{name} ran, but its transactions could not be read back ({e}); check ecad_history."))
+        .map_err(ProjectError::refused)?;
     let used = *call.line_transactions;
     // One call records at most one transaction: `issuerevision` and `release` record Finalise and
     // the issue together.
@@ -292,7 +296,7 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
         };
         let seqs: Vec<String> = new.iter().map(|t| format!("#{}", t.seq)).collect();
         let seqs = seqs.join(", ");
-        return Err(match roll_back(s, &new) {
+        return Err(ProjectError::refused(match roll_back(s, &new) {
             Ok(n) => format!(
                 "Refused: one call (one request line, batches included) may record at most \
                  {allowed} transaction(s); {what} ({seqs}). They were taken back by {n} \
@@ -305,7 +309,7 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
                  of {}: {e}. The project is NOT as before {name}; check ecad_history.",
                 new.len()
             ),
-        });
+        }));
     }
     *call.line_transactions = used.saturating_add(new.len());
     if let Some(owned) = call.owned.as_deref_mut() {
@@ -313,7 +317,7 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
             owned.add(t.id);
         }
     }
-    let v = r?;
+    let v = r.map_err(ProjectError::refused)?;
     if new.is_empty() {
         return Ok(v);
     }
@@ -344,8 +348,8 @@ pub struct Scoped<R> {
 /// # Errors
 /// The author could not be set (the project is busy or not attached): nothing ran (fail closed,
 /// [`UNREADABLE`]).
-pub fn as_agent<R>(s: &mut Session, p: &ProjectHandle, name: &str, f: impl FnOnce(&mut Session) -> R) -> Result<Scoped<R>, String> {
-    p.configure(s, |p| p.caller.author = Author::Agent(name.to_string())).map_err(|_| UNREADABLE.to_string())?;
+pub fn as_agent<R>(s: &mut Session, p: &ProjectHandle, name: &str, f: impl FnOnce(&mut Session) -> R) -> Result<Scoped<R>, ProjectError> {
+    p.configure(s, |p| p.caller.author = Author::Agent(name.to_string())).map_err(|_| ProjectError::refused(UNREADABLE))?;
     let result = catch_unwind(AssertUnwindSafe(|| f(s))).ok();
     let restored = restore_user_retrying(s, p);
     Ok(Scoped { result, restored })

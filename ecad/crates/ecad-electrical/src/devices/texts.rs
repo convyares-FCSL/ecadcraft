@@ -159,17 +159,6 @@ pub struct PageText {
     pub overlaps: bool,
 }
 
-thread_local! {
-    /// How many times [`all_texts_on_page`] ran per page on this thread: the update-map tests
-    /// count it (a change elsewhere must not work a page's texts out again).
-    static TEXT_PASSES: std::cell::RefCell<BTreeMap<PageId, u64>> = const { std::cell::RefCell::new(BTreeMap::new()) };
-}
-
-/// How many times this thread has worked out `page`'s derived texts (see `TEXT_PASSES`).
-pub fn text_passes(page: PageId) -> u64 {
-    TEXT_PASSES.with(|c| c.borrow().get(&page).copied().unwrap_or(0))
-}
-
 /// The run rule of a symbol, from its starter kind.
 pub(crate) fn run_rule(doc: &Document, r: &Representation) -> ecad_model::look::RunRule {
     use ecad_model::look::RunRule;
@@ -193,7 +182,8 @@ pub(crate) fn run_rule(doc: &Document, r: &Representation) -> ecad_model::look::
 /// and `m` measures the texts (the C wrappers
 /// `all_texts_on_page` and `all_texts_on_page_with` pass CADCraft's fonts).
 pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc::kept::Plc>, m: &dyn Look) -> Vec<PageText> {
-    TEXT_PASSES.with(|c| *c.borrow_mut().entry(page).or_default() += 1);
+    #[cfg(feature = "test-counts")]
+    crate::dev::count_text_pass(page);
     use crate::devices::text_place::Block;
     use ecad_model::look::TextKind;
     use ecad_model::look::{Shown, TextTarget};
@@ -206,7 +196,7 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
         // A connector pin's label on the page is its pin name (`3`), beside its half's
         // tag; elsewhere it is named `-X10.S:3`.
         if crate::connectors::side_of(doc, t).is_some() {
-            if let Some(label) = doc.connection_points().get(&t).and_then(|x| x.label.clone()) {
+            if let Some(label) = doc.connection_points().get(&t).and_then(|x| x.label.as_ref().map(ToString::to_string)) {
                 by_rep.entry(rid).or_default().push((TextOf::ConnectionPoint(t), label, at));
             }
             continue;
@@ -413,9 +403,8 @@ pub fn all_texts_measured(doc: &Document, page: PageId, plc: Option<&crate::plc:
 fn rating_text(
     doc: &Document, c: DeviceId, rid: RepresentationId, def: &Definition, pl: &Placement, m: &dyn Look, own: Option<ecad_model::look::OwnStyle>,
 ) -> Option<PageText> {
-    use ecad_model::objects::devices::DeviceGroup;
     let d = doc.devices().get(&c)?;
-    if !matches!(d.device_type.group(), DeviceGroup::Motor | DeviceGroup::Indicator) {
+    if !d.device_type.group().draws_rating_text() {
         return None;
     }
     let value = crate::devices::ratings::line(doc, d).map(|v| v.trim().to_string()).filter(|v| !v.is_empty())?;
@@ -496,6 +485,10 @@ fn slot_texts(
 /// label.
 pub(crate) fn point_label_key(doc: &Document, rep: RepresentationId, t: ConnectionPointId) -> String {
     let term = doc.connection_points().get(&t);
-    let key = term.and_then(|x| x.key.as_ref()).map(ToString::to_string).or_else(|| term.and_then(|x| x.label.clone())).unwrap_or_else(|| t.hex());
+    let key = term
+        .and_then(|x| x.key.as_ref())
+        .map(ToString::to_string)
+        .or_else(|| term.and_then(|x| x.label.as_ref().map(ToString::to_string)))
+        .unwrap_or_else(|| t.hex());
     format!("{}point_label.{key}.at", crate::devices::text_place::symbol_prefix(rep))
 }

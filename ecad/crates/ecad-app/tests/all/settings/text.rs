@@ -6,11 +6,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ecad_app::pages::project_panel;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse_acceptance::{Deltas, doc, harness_with, head, ok, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, head, ok, shot};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
@@ -30,15 +29,15 @@ fn click(h: &mut H, label: &str) {
 fn the_text_section_writes_one_textstyle_transaction() {
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
-    // Brief 038: the shell's own interface (the harness turns the developer switch on).
+    // The shell's own interface (the harness turns the developer switch on).
     h.state_mut().set_cad_chrome(false);
     h.state_mut().cad.session.viewport_px = (1280.0, 800.0);
     ok(&mut h, r#"place {"symbol":"coil","at":[100,100]}"#);
-    crate::pages::project_panel::project_menu(&mut h, project_panel::PROJECT_SETTINGS);
+    crate::pages::project_panel::project_settings(&mut h);
     {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
         let t = d.text.as_mut().expect("the Text section");
-        let tag = t.rows.iter_mut().find(|r| r.kind == "tag").unwrap();
+        let tag = t.rows.iter_mut().find(|r| r.kind == ecad_model::look::TextKind::Tag).unwrap();
         assert_eq!((tag.height.as_str(), tag.bold, tag.show.as_deref()), ("2.5", true, Some("yes")));
         tag.height = "3".into();
     }
@@ -49,7 +48,7 @@ fn the_text_section_writes_one_textstyle_transaction() {
     assert_eq!(head(&mut h), before + 1, "one transaction");
     assert!(h.state().dialogs.project_props.is_none(), "OK closes the popout");
     let d = doc(&mut h);
-    // Brief 050a: the tag text style's project record.
+    // The tag text style's project record.
     let rec = d.styles().get(&ecad_model::StyleCatalogue::Text).and_then(|m| m.get(&ecad_model::StyleRef::Builtin("tag".into())));
     assert_eq!(rec.and_then(|r| r.body.entry("height")).as_deref(), Some("3"));
     let page = d.page_order()[0];
@@ -63,7 +62,7 @@ fn the_text_section_writes_one_textstyle_transaction() {
     assert!(!doc(&mut h).display().contains_key("text.tag.height"));
 
     // An out-of-range height keeps OK disabled: nothing is written.
-    crate::pages::project_panel::project_menu(&mut h, project_panel::PROJECT_SETTINGS);
+    crate::pages::project_panel::project_settings(&mut h);
     h.state_mut().dialogs.project_props.as_mut().unwrap().text.as_mut().unwrap().rows[0].height = "11".into();
     h.run_steps(2);
     assert!(h.state().dialogs.project_props.as_ref().unwrap().line().is_err());

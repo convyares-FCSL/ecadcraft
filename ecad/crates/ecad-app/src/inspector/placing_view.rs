@@ -3,6 +3,7 @@
 //! Function and Location it will take, and what the click changes. Read only: the picker and the
 //! tool do the placing ([`crate::shell::placing`]); nothing here writes or reads the project.
 
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::symbols;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Sense, Stroke, pos2, vec2};
@@ -10,6 +11,13 @@ use eframe::egui::{self, Sense, Stroke, pos2, vec2};
 use crate::inspector::widgets as w;
 use crate::shell::app::App;
 use crate::shell::placing::{Shown, tag_in};
+
+/// A change line's mark: the tick, its stroke, px, and the column it sits in.
+const TICK: [egui::Vec2; 3] = [egui::vec2(-4.5, 0.0), egui::vec2(-1.5, 3.0), egui::vec2(4.5, -3.5)];
+const MARK_PX: f32 = 1.6;
+const MARK_COLUMN: f32 = 26.0;
+/// The height of the pill at a row's right.
+const PILL_H: f32 = 20.0;
 
 /// Accessible names.
 pub const CHANGES: &str = "ecad.inspector.placing.changes";
@@ -34,13 +42,16 @@ impl Placing {
 
     /// The header: the tag (or the symbol's name) and `Contactor coil · not placed yet`.
     pub(crate) fn head(&self) -> (String, String) {
-        let name = self.symbol.map_or("Symbol", |s| s.name);
+        let name = self.symbol.map_or(i18n::t("Symbol"), |s| s.name);
         if !self.makes_device() {
-            return (name.to_string(), NOT_PLACED.to_string());
+            return (name.to_string(), i18n::t(NOT_PLACED).to_string());
         }
         let title = self.tag.clone().unwrap_or_else(|| name.to_string());
         let sub = match (&self.tag, self.joins) {
-            (Some(t), true) => format!("{name} \u{b7} joins {t} \u{b7} {NOT_PLACED}"),
+            (Some(t), true) => i18n::format(
+                "{name} \u{b7} joins {t} \u{b7} {not_placed}",
+                &[("name", name.to_string()), ("t", t.to_string()), ("not_placed", i18n::t(NOT_PLACED).to_string())],
+            ),
             _ => format!("{name} \u{b7} {NOT_PLACED}"),
         };
         (title, sub)
@@ -53,24 +64,33 @@ impl Placing {
         let tag = self.tag.clone().unwrap_or_default();
         if !device {
             let name = self.symbol.map_or("symbol", |s| s.name).to_lowercase();
-            out.push(("ok", format!("Adds the {name} where you click.")));
+            out.push(("ok", i18n::format("Adds the {name} where you click.", &[("name", name.to_string())])));
         } else if self.joins {
-            out.push(("ok", format!("Adds this symbol to {tag} where you click.")));
+            out.push(("ok", i18n::format("Adds this symbol to {tag} where you click.", &[("tag", tag.to_string())])));
         } else {
-            out.push(("ok", format!("Adds device {tag} where you click.")));
+            out.push(("ok", i18n::format("Adds device {tag} where you click.", &[("tag", tag.to_string())])));
         }
         let labels = self.symbol.map(|s| s.labels()).unwrap_or_default();
         if !labels.is_empty() {
             let list = match labels.as_slice() {
                 [one] => one.clone(),
-                [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+                [rest @ .., last] => i18n::format("{rest} and {last}", &[("rest", rest.join(", ").to_string()), ("last", last.to_string())]),
                 [] => String::new(),
             };
             let verb = if labels.len() == 1 { "joins" } else { "join" };
-            out.push(("free", format!("{list} {verb} a wire end they land on; otherwise they stay free connection points until you wire them.")));
+            out.push((
+                "free",
+                i18n::format(
+                    "{list} {verb} a wire end they land on; otherwise they stay free connection points until you wire them.",
+                    &[("list", list.to_string()), ("verb", verb.to_string())],
+                ),
+            ));
         }
         if device && !self.joins {
-            out.push(("warning", format!("Checks counts {tag} among the devices without a part number until you choose one.")));
+            out.push((
+                "warning",
+                i18n::format("Checks counts {tag} among the devices without a part number until you choose one.", &[("tag", tag.to_string())]),
+            ));
         }
         out
     }
@@ -92,19 +112,20 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Pla
     // The page's Function and Location, which the new device takes.
     let page = cx.sh.view.sections.iter().find(|s| s.kind == ecad_electrical::properties::SectionKind::Page);
     let from_page = |key: &str| {
-        page.and_then(|s| s.rows.iter().find(|r| r.key == key)).map(|r| (r.value.clone(), if r.inherited { "from project" } else { "from page" }))
+        page.and_then(|s| s.rows.iter().find(|r| r.key == key))
+            .map(|r| (r.value.clone(), if r.inherited { i18n::t("from project") } else { i18n::t("from page") }))
     };
     let (function, location) = (from_page("function"), from_page("location"));
     let mut folded = std::mem::take(&mut cx.insp.folded);
-    let name = p.symbol.map_or("Symbol", |s| s.name);
+    let name = p.symbol.map_or(i18n::t("Symbol"), |s| s.name);
     let device = p.makes_device();
     let summary = if device { p.tag.as_deref().unwrap_or("") } else { "" };
-    w::section(ui, &mut folded, full, "placing-identity", "Identity", summary, false, |ui| {
+    w::section(ui, &mut folded, full, "placing-identity", i18n::t("Identity"), summary, false, |ui| {
         // A junction or a continuation takes no tag.
         if let Some(tag) = p.tag.as_deref().filter(|_| device) {
-            boxed(ui, "Tag", tag, if p.joins { "joins" } else { "next free" }, "ecad.inspector.placing.tag");
+            boxed(ui, i18n::t("Tag"), tag, if p.joins { "joins" } else { i18n::t("next free") }, "ecad.inspector.placing.tag");
         }
-        for (label, v, key) in [("Function", &function, "function"), ("Location", &location, "location")] {
+        for (label, v, key) in [(i18n::t("Function"), &function, "function"), (i18n::t("Location"), &location, "location")] {
             match v {
                 Some((value, from)) if !value.is_empty() => boxed(ui, label, value, from, &format!("ecad.inspector.placing.{key}")),
                 _ => boxed(ui, label, "", "none", &format!("ecad.inspector.placing.{key}")),
@@ -112,11 +133,11 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Pla
         }
         // Read, not an input: the description is set once the device is placed.
         if device && !p.joins {
-            w::read(ui, "Description", "Set it once placed", "ecad.inspector.placing.description")
-                .on_hover_text("Type one in the Device tab after the click");
+            w::read(ui, i18n::t("Description"), i18n::t("Set it once placed"), "ecad.inspector.placing.description")
+                .on_hover_text(i18n::t("Type one in the Device tab after the click"));
         }
         // One label (the symbol and its standard), so it never reads as the picker's tile.
-        w::row(ui, "Symbol", |ui| {
+        w::row(ui, i18n::t("Symbol"), |ui| {
             let mut job = egui::text::LayoutJob::default();
             let fmt = |f, c| egui::TextFormat { font_id: f, color: c, ..Default::default() };
             job.append(name, 0.0, fmt(w::font(ui, ui_type::BODY), w::text()));
@@ -125,12 +146,12 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut crate::inspector::Cx<'_>, p: &Pla
         });
     });
     if device && !p.joins {
-        w::section(ui, &mut folded, full, "placing-parts", "Parts", "none yet", false, |ui| {
-            w::button(ui, "From catalogue", false, Some(crate::inspector::device::NOT_YET));
-            ui.add(egui::Label::new(w::rich(ui, "Contacts offered follow the part set you choose.", ui_type::SMALL, w::text_3())).wrap());
+        w::section(ui, &mut folded, full, "placing-parts", i18n::t("Parts"), i18n::t("none yet"), false, |ui| {
+            w::button(ui, i18n::t("From catalogue"), false, Some(i18n::t(crate::inspector::device::NOT_YET)));
+            ui.add(egui::Label::new(w::rich(ui, i18n::t("Contacts offered follow the part set you choose."), ui_type::SMALL, w::text_3())).wrap());
         });
     }
-    w::section(ui, &mut folded, full, "placing-changes", "What this click changes", "", false, |ui| {
+    w::section(ui, &mut folded, full, "placing-changes", i18n::t("What this click changes"), "", false, |ui| {
         ui.scope(|ui| {
             for (mark, words) in p.changes() {
                 change_line(ui, mark, &words);
@@ -153,8 +174,10 @@ fn boxed(ui: &mut egui::Ui, label: &str, value: &str, hint: &str, name: &str) {
         p.text(pos2(rect.left() + space::M, rect.center().y), egui::Align2::LEFT_CENTER, value, w::font(ui, ui_type::BODY), w::text_2());
         if !hint.is_empty() {
             let g = p.layout_no_wrap(hint.to_string(), w::font(ui, ui_type::SMALL), w::text_3());
-            let pill =
-                egui::Rect::from_min_size(pos2(rect.right() - space::S - g.size().x - 12.0, rect.center().y - 10.0), vec2(g.size().x + 12.0, 20.0));
+            let pill = egui::Rect::from_min_size(
+                pos2(rect.right() - space::S - g.size().x - ecad_widgets::tokens::space::L, rect.center().y - PILL_H / 2.0),
+                vec2(g.size().x + ecad_widgets::tokens::space::L, PILL_H),
+            );
             p.rect_stroke(
                 pill,
                 ecad_widgets::style::corner(ecad_widgets::tokens::radius::pill(pill.height())),
@@ -176,17 +199,17 @@ fn change_line(ui: &mut egui::Ui, mark: &str, words: &str) {
     match mark {
         "ok" => {
             let c = ecad_widgets::color(s.ok);
-            p.line_segment([at + vec2(-4.5, 0.0), at + vec2(-1.5, 3.0)], Stroke::new(1.6, c));
-            p.line_segment([at + vec2(-1.5, 3.0), at + vec2(4.5, -3.5)], Stroke::new(1.6, c));
+            p.line_segment([at + TICK[0], at + TICK[1]], Stroke::new(MARK_PX, c));
+            p.line_segment([at + TICK[1], at + TICK[2]], Stroke::new(MARK_PX, c));
         }
         "free" => {
-            p.circle_stroke(at, 4.5, Stroke::new(1.6, ecad_widgets::color(s.connect)));
+            p.circle_stroke(at, 4.5, Stroke::new(MARK_PX, ecad_widgets::color(s.connect)));
         }
         _ => w::severity_mark(p, at, ecad_electrical::checks::Severity::Warning),
     }
-    let width = ui.available_width() - 26.0;
+    let width = ui.available_width() - MARK_COLUMN;
     ui.horizontal(|ui| {
-        ui.add_space(26.0);
+        ui.add_space(MARK_COLUMN);
         ui.vertical(|ui| {
             ui.set_max_width(width);
             ui.add(egui::Label::new(w::rich(ui, words, ui_type::BODY, w::text())).wrap());

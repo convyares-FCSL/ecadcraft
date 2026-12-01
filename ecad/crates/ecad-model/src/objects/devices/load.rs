@@ -10,7 +10,7 @@
 //!   protected differently). The rating reader reads each back.
 //! - Every field may be empty (not typed yet): [`Load::is_unrated`].
 //!
-//! This module excludes reading a typed rating text (`ecad-electrical`'s rating reader) and the
+//! This module excludes reading a typed rating text ([`super::reading`]) and the
 //! demand calculation.
 #![deny(clippy::wildcard_enum_match_arm)]
 

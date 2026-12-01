@@ -2,19 +2,22 @@
 //! five questions run as prompts with keywords (the intent line shows them as chips); like every
 //! ECAD form it only collects answers, and each commit runs the JSON form.
 
+use crate::ProjectError;
 use cadcraft_engine::doc::{Entity, EntityKind};
 use cadcraft_engine::geom::Vec2;
 use cadcraft_engine::{Accept, Input, Interactive, Prompt, Session, Step};
 use ecad_model::{DeviceId, Pt, Word};
-use serde_json::{Value, json};
 
+use crate::connectors::commands::{Connector, ConnectorParams, NamesParam};
 use crate::pointer::pick::{can_start, in_range, pixel, pt, read, v2};
 use crate::pointer::preview::{ATTACHED_ACI, REFUSE_ACI, RING_PX, line_kind, preview_entity, preview_text, ring_kind};
-use crate::properties::forms::{R, Safe, commit, not_a_point, other, paper_guard, safely};
-use ecad_electrical::commands::input::OUT_OF_RANGE;
+use crate::properties::forms::{R, Safe, commit_of, not_a_point, other, paper_guard, safely};
+use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE, Point, Said};
 use ecad_electrical::connectors::{self as cn, FamilyRules};
+use ecad_electrical::defaults::connectors::{ConnectorSide, MakerLayout};
 use ecad_electrical::defaults::{self};
 use ecad_electrical::symbols::Side;
+use ecad_model::geometry::units::Degrees;
 use ecad_model::objects::devices::ConnectorFamily;
 use ecad_model::registry::Scope;
 
@@ -103,26 +106,28 @@ impl PlaceConnector {
         self.family.bulkhead().is_some()
     }
 
-    fn params(&self) -> Value {
-        let mut v = json!({
-            "halves": self.halves.word(),
-            "family": self.family.word(),
-            "pins": self.pins,
-            "layout": if self.pins_layout && !self.bulkhead() { "pins" } else { "row" },
-        });
-        v["names"] = match (&self.list, self.names.as_str()) {
-            (Some(l), _) => json!(l),
-            (None, "letters") => json!("letters"),
-            _ => json!("numbers"),
+    fn params(&self) -> ConnectorParams {
+        let halves = match self.halves {
+            Side::Socket => ConnectorSide::Socket,
+            Side::Plug => ConnectorSide::Plug,
+            Side::Both => ConnectorSide::Both,
         };
-        if let Some((c, _)) = &self.device {
-            v["device"] = json!(c.hex());
-            if let Some(o) = v.as_object_mut() {
-                o.remove("family");
-                o.remove("pins");
-            }
+        let names = match (&self.list, self.names.as_str()) {
+            (Some(l), _) => NamesParam::List(l.clone()),
+            (None, "letters") => NamesParam::Word("letters".into()),
+            _ => NamesParam::Word("numbers".into()),
+        };
+        // Joining a connector keeps its family and pin count.
+        let joining = self.device.as_ref().map(|(c, _)| c.hex());
+        ConnectorParams {
+            halves: Some(Said(halves)),
+            family: joining.is_none().then_some(Said(self.family)),
+            pins: joining.is_none().then(|| u64::try_from(self.pins).unwrap_or(u64::MAX)),
+            layout: Some(if self.pins_layout && !self.bulkhead() { MakerLayout::Pins } else { MakerLayout::Row }),
+            names: Some(names),
+            device: joining,
+            ..ConnectorParams::default()
         }
-        v
     }
 
     fn choose_device(&mut self, s: &Session, text: &str) -> R<Step> {
@@ -136,9 +141,10 @@ impl PlaceConnector {
             let doc = p.ledger.document();
             let tag = ecad_model::naming::tag::enter_given(t, ecad_electrical::defaults::print::tag_style(doc))?;
             let c = ecad_electrical::devices::tags::holder_of(doc, &tag.key(), None)
-                .ok_or_else(|| format!("No device {}. Type a connector's tag, or Enter for a new one.", tag.shown()))?;
+                .ok_or_else(|| format!("No device {}. Type a connector's tag, or Enter for a new one.", tag.shown()))
+                .map_err(ProjectError::refused)?;
             if !cn::connector_of(doc, c).is_some_and(|x| x.mating) {
-                return Err(cn::not_a_connector(doc, c));
+                return Err(ProjectError::refused(cn::not_a_connector(doc, c)));
             }
             let d = cn::drawn(doc, c);
             Ok((c, ecad_electrical::devices::tags::tag_words(doc, c), cn::half_family(doc, c, Side::Socket), cn::pin_count(doc, c, &d), d))
@@ -236,11 +242,8 @@ impl PlaceConnector {
     }
 
     fn row(&mut self, s: &mut Session, at: Pt) -> R<Step> {
-        let mut params = self.params();
-        params["at"] = json!([at.x, at.y]);
-        params["rotation"] = json!(self.rotation);
-        params["swap"] = json!(self.swap);
-        commit(s, "connector", &params)?;
+        let params = ConnectorParams { at: Some(Point(at)), rotation: Some(Degrees(self.rotation)), swap: Some(self.swap), ..self.params() };
+        commit_of::<Connector>(s, &params)?;
         Ok(Step::Done)
     }
 
@@ -254,18 +257,15 @@ impl PlaceConnector {
             })
             .map_err(other)?
             .ok_or_else(|| other("Click on a wire, or draw a line across the wires."))?;
-            params["wire"] = json!(w.hex());
-            params["line"] = json!([[a.x, a.y], [a.x, a.y]]);
+            params.wire = Some(w);
+            params.line = Some(Bounded(vec![Point(a), Point(a)]));
         } else {
-            params["line"] = json!([[a.x, a.y], [b.x, b.y]]);
+            params.line = Some(Bounded(vec![Point(a), Point(b)]));
         }
-        let v = commit(s, "connector", &params)?;
+        let made = commit_of::<Connector>(s, &params)?;
         // The tool repeats on the connector it made (one transaction per line).
-        if self.device.is_none()
-            && let (Some(c), Some(t)) = (v.get("component").and_then(Value::as_str), v.get("tag").and_then(Value::as_str))
-            && let Some(c) = DeviceId::parse(c)
-        {
-            self.device = Some((c, t.to_string()));
+        if self.device.is_none() {
+            self.device = Some((made.device, made.tag));
         }
         self.drawn += 1;
         self.first = None;

@@ -1,8 +1,13 @@
 //! What the app runs: command lines, Tool Sets buttons, the Project panel's, history's and
 //! debugger's actions, branch and merge questions, Renumber, and going to places in the drawing.
 
+use crate::AppError;
 use crate::shell::app::*;
 use crate::{developer, settings, shell};
+use cadcraft_ui_egui::i18n;
+use ecad_electrical::pages::commands::{folders, page_edits, page_types, props};
+use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
+use ecad_engine::pages::commands::pages::{Newpage, NewpageParams, Openpage, OpenpageParams};
 use ecad_model::PageId;
 use eframe::egui::{self};
 use serde_json::json;
@@ -27,7 +32,7 @@ impl App {
         if self.command.hint.is_some() {
             let left = crate::commands::tools::placeholders(text);
             if !left.is_empty() {
-                let e = format!("Replace the placeholders first: {}", left.join(", "));
+                let e = i18n::format("Replace the placeholders first: {left}", &[("left", left.join(", ").to_string())]);
                 self.cad.session.echo(e.clone());
                 return Some(e);
             }
@@ -41,10 +46,35 @@ impl App {
 
     /// Run one command line through the command path, as the command field does.
     pub(crate) fn run_line(&mut self, text: &str) -> Option<String> {
-        self.cad.session.echo(format!("Command: {text}"));
+        self.cad.session.echo(i18n::format("Command: {text}", &[("text", text.to_string())]));
         let r = self.cad.cmdline(text);
         self.after_logic();
         r
+    }
+
+    /// [`App::run_line`] with its refusal as its type: the command's own (a taken tag, a release
+    /// folder that is there, provisional items) when it said one, else the session's words.
+    pub(crate) fn run_line_refusal(&mut self, text: &str) -> Option<AppError> {
+        let _ = ecad_engine::commands::take_refusal(&mut self.cad.session);
+        let words = self.run_line(text)?;
+        Some(ecad_engine::commands::take_refusal(&mut self.cad.session).map_or_else(|| AppError::refused(words), AppError::from))
+    }
+
+    /// [`App::run_typed`] with its refusal as its type ([`App::run_line_refusal`]).
+    pub(crate) fn run_typed_refusal<C: ecad_electrical::commands::request::Request>(&mut self, params: &C::Params) -> Option<AppError> {
+        match ecad_engine::commands::line::<C>(params) {
+            Ok(line) => self.run_line_refusal(&line),
+            Err(e) => Some(e.into()),
+        }
+    }
+
+    /// Run command `C` with `params` as one command line (`name {json}`), as [`App::run_line`] does
+    /// (echoed, the app refreshed after): its refusal, or none.
+    pub(crate) fn run_typed<C: ecad_electrical::commands::request::Request>(&mut self, params: &C::Params) -> Option<String> {
+        match ecad_engine::commands::line::<C>(params) {
+            Ok(line) => self.run_line(&line),
+            Err(e) => Some(e.to_string()),
+        }
     }
 
     /// What to fill in for the template in the command field, if one was put there.
@@ -52,7 +82,7 @@ impl App {
         self.command.hint
     }
 
-    /// Act on a click of an ECAD Tool Sets button (see [`tools`]): start its command's interactive
+    /// Act on a click of an ECAD Tool Sets button (see [`super::tools`]): start its command's interactive
     /// form (as typing its bare name does; the Command field is cleared and the drawing gets the
     /// keyboard, so the next key answers the prompt), run its command through the command line
     /// (the same path as typing it), or put its template in the command field. The selection is
@@ -61,11 +91,11 @@ impl App {
     ///
     /// # Errors
     /// An unknown tool, or the command's own refusal (also echoed at the command line).
-    pub fn tool(&mut self, id: &str) -> Result<(), String> {
+    pub fn tool(&mut self, id: &str) -> Result<(), AppError> {
         let Some(tool) = crate::commands::tools::find(id) else {
-            let e = format!("unknown ECAD tool {id}");
+            let e = i18n::format("unknown ECAD tool {id}", &[("id", id.to_string())]);
             self.cad.session.echo(e.clone());
-            return Err(e);
+            return Err(AppError::refused(e));
         };
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
@@ -80,12 +110,12 @@ impl App {
                     self.cad.session.echo(e.clone());
                 }
                 self.after_logic();
-                r
+                r.map_err(AppError::refused)
             }
             // A template waiting in the command field keeps its note and its placeholder check.
             crate::commands::tools::Kind::Run(line) => match self.run_line(line) {
                 None => Ok(()),
-                Some(e) => Err(e),
+                Some(e) => Err(AppError::refused(e)),
             },
             crate::commands::tools::Kind::Search => {
                 self.search.toggle();
@@ -93,7 +123,7 @@ impl App {
             }
             crate::commands::tools::Kind::Template => {
                 let picked = self.picked();
-                let (line, hint) = crate::commands::tools::template(id, &picked).ok_or_else(|| format!("no template for {id}"))?;
+                let (line, hint) = crate::commands::tools::template(id, &picked).ok_or_else(|| AppError::refused(format!("no template for {id}")))?;
                 self.command.text = line;
                 self.command.hint = Some(hint);
                 self.command.focus = true;
@@ -105,7 +135,7 @@ impl App {
     }
 
     /// The tools the app handles itself: Preview Reference and the ECAD Dev tab.
-    fn app_tool(&mut self, id: &str) -> Result<(), String> {
+    fn app_tool(&mut self, id: &str) -> Result<(), AppError> {
         match id {
             // The Renumber dialog (Renumber Wires opens it with Wires chosen).
             "ecad.renumber" => {
@@ -128,7 +158,10 @@ impl App {
             "ecad.dev.snapshot" => {
                 let r = self.export_snapshot("manual");
                 self.dialogs.notice = Some(match &r {
-                    Ok(p) => format!("Snapshot written to {}.\n\n{SNAPSHOT_NOTE}", p.display()),
+                    Ok(p) => i18n::format(
+                        "Snapshot written to {p}.\n\n{note}",
+                        &[("p", p.display().to_string()), ("note", i18n::t(SNAPSHOT_NOTE).to_string())],
+                    ),
                     Err(e) => format!("Snapshot not written: {e}"),
                 });
                 r.map(|_| ())
@@ -138,7 +171,7 @@ impl App {
                 self.command.focus = true;
                 Ok(())
             }
-            _ => Err(format!("unknown ECAD tool {id}")),
+            _ => Err(AppError::refused(format!("unknown ECAD tool {id}"))),
         }
     }
 
@@ -164,13 +197,13 @@ impl App {
     ///
     /// # Errors
     /// The command's refusal.
-    pub fn start_choice(&mut self, choice: &crate::library::search::Choice) -> Result<(), String> {
+    pub fn start_choice(&mut self, choice: &crate::library::search::Choice) -> Result<(), AppError> {
         self.start_pick(crate::library::search::Pick::Symbol(choice.symbol))?;
         let r = match &choice.device {
             Some(tag) => self
                 .cad
                 .session
-                .input(ecad_engine::cad::Input::Keyword("Device".into()))
+                .input(ecad_engine::cad::Input::Keyword(i18n::t("Device").into()))
                 .and_then(|()| self.cad.session.input(ecad_engine::cad::Input::Text(tag.clone())))
                 .map_err(|e| e.to_string()),
             None => Ok(()),
@@ -179,7 +212,7 @@ impl App {
             self.cad.session.echo(e.clone());
         }
         self.after_logic();
-        r
+        r.map_err(AppError::refused)
     }
 
     /// Start Place Symbol for a search row: a symbol goes to the insertion point, a device asks
@@ -187,7 +220,7 @@ impl App {
     ///
     /// # Errors
     /// The command's refusal.
-    pub fn start_pick(&mut self, pick: crate::library::search::Pick) -> Result<(), String> {
+    pub fn start_pick(&mut self, pick: crate::library::search::Pick) -> Result<(), AppError> {
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
@@ -209,7 +242,7 @@ impl App {
         }
         self.command.focus_drawing = true;
         self.after_logic();
-        r
+        r.map_err(AppError::refused)
     }
 
     /// Show or hide the debugger, inline in the Project panel's Developer section (which unfolds).
@@ -230,23 +263,23 @@ impl App {
         self.developer.open = true;
         self.developer.body = developer::Body::Inspect;
         let Some(p) = self.project.clone() else {
-            self.developer.inspect = Some("No ECAD project is open.".into());
+            self.developer.inspect = Some(i18n::t("No ECAD project is open.").into());
             return;
         };
         let file = self.status().map(|s| status_line(&s)).unwrap_or_default();
         let text = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
-            let mut out = vec![file, format!("Transaction {} (saved through {}).", p.ledger.head(), p.ledger.persisted())];
+            let mut out = vec![file, i18n::format("Transaction {ledger} (saved through {ledger2}).", &[("ledger", p.ledger.head().to_string()), ("ledger2", p.ledger.persisted().to_string())])];
             out.push(String::new());
-            out.push(format!("Pages ({}):", doc.page_order().len()));
+            out.push(i18n::format("Pages ({count}):", &[("count", (doc.page_order().len()).to_string())]));
             for (i, page) in doc.page_order().iter().enumerate() {
                 let title = doc.pages().get(page).map(|x| x.title.as_str()).unwrap_or_default();
                 let items = doc.items().values().filter(|it| it.page == *page).count();
-                out.push(format!("  {:>3}  {title}  ({items} items)  {}", i + 1, page.hex()));
+                out.push(i18n::format("  {i}  {title}  ({items} items)  {page}", &[("i", format!("{:>3}", i + 1)), ("title", title.to_string()), ("items", items.to_string()), ("page", page.hex().to_string())]));
             }
             let devices = ecad_electrical::devices::json::devices(doc, None);
             out.push(String::new());
-            out.push(format!("Devices ({}):", devices.len()));
+            out.push(i18n::format("Devices ({count}):", &[("count", devices.len().to_string())]));
             for c in &devices {
                 out.push(format!(
                     "  {:<8} {}  ({})  {}",
@@ -257,23 +290,15 @@ impl App {
                 ));
             }
             out.push(String::new());
-            out.push(format!("Cables ({}):", doc.cables().len()));
+            out.push(i18n::format("Cables ({count}):", &[("count", (doc.cables().len()).to_string())]));
             for (k, cable) in doc.cables() {
-                out.push(format!("  {:<8} {} members  {}", ecad_electrical::cables::cable_title(doc, *k), cable.cores.len(), k.hex()));
+                out.push(i18n::format("  {k} {count} members  {k2}", &[("k", format!("{:<8}", ecad_electrical::cables::cable_title(doc, *k))), ("count", cable.cores.len().to_string()), ("k2", k.hex().to_string())]));
             }
             out.push(String::new());
-            out.push(format!(
-                "Counts: {} components, {} connection points, {} conductors, {} items, {} representations, {} definitions.",
-                doc.devices().len(),
-                doc.connection_points().len(),
-                doc.wires().len(),
-                doc.items().len(),
-                doc.representations().len(),
-                doc.definitions().len()
-            ));
+            out.push(i18n::format("Counts: {count} components, {count2} connection points, {count3} conductors, {count4} items, {count5} representations, {count6} definitions.", &[("count", (doc.devices().len()).to_string()), ("count2", (doc.connection_points().len()).to_string()), ("count3", (doc.wires().len()).to_string()), ("count4", (doc.items().len()).to_string()), ("count5", (doc.representations().len()).to_string()), ("count6", (doc.definitions().len()).to_string())]));
             out.join("\n")
         });
-        self.developer.inspect = Some(text.unwrap_or_else(|e| format!("The project could not be read: {e}")));
+        self.developer.inspect = Some(text.unwrap_or_else(|e| i18n::format("The project could not be read: {e}", &[("e", e.to_string())])));
     }
 
     /// Act on what the Developer section asked for.
@@ -335,20 +360,17 @@ impl App {
                 self.show_sheet(page, sheet);
             }
             A::New => self.open_new_page_box(),
-            A::Rename(page, title) => {
-                let line = format!("renamepage {}", json!({"page": page.hex(), "title": title}));
-                match self.run_line(&line) {
-                    None => self.panel.rename = None,
-                    Some(e) => {
-                        if let Some(r) = &mut self.panel.rename {
-                            r.text = title;
-                            r.error = Some(e);
-                        }
+            A::Rename(page, title) => match self.run_typed::<page_edits::Renamepage>(&page_edits::RenamepageParams { page, title: title.clone() }) {
+                None => self.panel.rename = None,
+                Some(e) => {
+                    if let Some(r) = &mut self.panel.rename {
+                        r.text = title;
+                        r.error = Some(e);
                     }
                 }
-            }
+            },
             A::Move(page, index) => {
-                let _ = self.run_line(&format!("movepage {}", json!({"page": page.hex(), "index": index})));
+                let _ = self.run_typed::<page_edits::Movepage>(&page_edits::MovepageParams { page, index: Some(index), folder: None });
             }
             A::Preview(page) => self.preview_page(page),
             A::NewProject => self.close_then(AfterClose::New),
@@ -398,7 +420,9 @@ impl App {
                     p.read(&mut self.cad.session, |p, _| ecad_electrical::locations::shared_context(p.ledger.document(), c, a)).ok().flatten()
                 });
                 if let Some(code) = code {
-                    let _ = self.run_line(&format!("setlocation {}", json!({"component": c.hex(), "aspect": a.word(), "value": code})));
+                    use ecad_electrical::locations::commands::locations::{Setlocation, SetlocationParams};
+                    let p = SetlocationParams { device: Some(c), devices: None, value: Some(Some(code)), aspect: Some(a), r#type: None };
+                    let _ = self.run_typed::<Setlocation>(&p);
                 }
             }
             A::GoToDevice(c) => {
@@ -428,24 +452,32 @@ impl App {
                     .ok()
                 });
                 if let Some(v) = value {
-                    let _ = self.run_line(&format!("setprop {}", json!({"component": c.hex(), "key": "terminal_blocks", "value": v})));
+                    let _ = self.run_typed::<ecad_electrical::properties::commands::Setprop>(
+                        &ecad_electrical::properties::commands::SetpropParams::device(c, "terminal_blocks", Some(v)),
+                    );
                 }
             }
             A::RenumberStrip(c) => {
-                let _ = self.run_line(&format!("renumber {}", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [c.hex()]})));
+                use ecad_electrical::numbering::commands::{RenumberKind, RenumberParams, ScopeParam};
+                let _ = self.renumber_call(crate::devices::renumber_dialog::Ask::Renumber(RenumberParams {
+                    kind: Some(ecad_electrical::commands::input::Said(RenumberKind::TerminalBlocks)),
+                    scope: Some(ScopeParam::Word("selection".into())),
+                    strips: Some(Some(vec![c.hex()])),
+                    ..RenumberParams::default()
+                }));
             }
             A::SetCores(k) => self.focus_cable_cores(k),
             A::NextFreeCore(w) => {
                 let label = self.project.clone().and_then(|p| {
                     p.read(&mut self.cad.session, |p, _| {
                         let doc = p.ledger.document();
-                        doc.cables_of(w).first().and_then(|k| ecad_electrical::terminal_strips::cores::next_free_label(doc, *k))
+                        doc.cables_of(w).first().and_then(|k| ecad_electrical::cables::cores::next_free_label(doc, *k))
                     })
                     .ok()
                     .flatten()
                 });
                 if let Some(l) = label {
-                    let _ = self.run_line(&format!("cablecore {}", json!({"conductor": w.hex(), "core": l})));
+                    let _ = self.run_line(&format!("cablecore {}", json!({"wire": w.hex(), "core": l})));
                 }
             }
             // The page row's wheel.
@@ -459,8 +491,8 @@ impl App {
                         .flatten()
                 });
                 if let Some(tag) = tag {
-                    let half = if side == ecad_electrical::symbols::Side::Socket { "Socket" } else { "Plug" };
-                    for line in ["connector", tag.as_str(), half, "Pins"] {
+                    let half = if side == ecad_electrical::symbols::Side::Socket { i18n::t("Socket") } else { i18n::t("Plug") };
+                    for line in ["connector", tag.as_str(), half, i18n::t("Pins")] {
                         if self.run_line(line).is_some() {
                             break;
                         }
@@ -486,7 +518,7 @@ impl App {
             A::CableFix(f, k) => self.cable_fix(f, k),
             A::EditTitleBlock(page, item) => self.open_title_blocks(Some((page, item))),
             A::ClearPageSheet(page) => {
-                let _ = self.run_line(&format!("pageprops {}", serde_json::json!({"page": page, "sheet": null})));
+                let _ = self.run_typed::<props::Pageprops>(&props::PagepropsParams { page: Some(page), sheet: Some(None), ..Default::default() });
             }
             A::ShowCables => {
                 self.reports_view();
@@ -511,49 +543,37 @@ impl App {
                 self.publish_view(shell::PublishTab::Release);
             }
             A::NewGenerated(kind) => {
-                let mut v = json!({"generated": ecad_model::Word::word(kind)});
-                if let Some(f) = self.panel.target_folder() {
-                    v["folder"] = json!(f.hex());
-                }
-                let _ = self.run_line(&format!("newpage {v}"));
+                let folder = self.panel.target_folder();
+                let _ = self.run_typed::<Newpage>(&NewpageParams { generated: Some(kind), folder, ..Default::default() });
             }
             // New page ▸ Terminal strips.
             A::NewStripPage => {
-                let mut v = json!({"generated": "terminal_blocks", "style": "graphic"});
-                if let Some(f) = self.panel.target_folder() {
-                    v["folder"] = json!(f.hex());
-                }
-                let _ = self.run_line(&format!("newpage {v}"));
+                let p = NewpageParams {
+                    generated: Some(ecad_model::GenKind::TerminalBlocks),
+                    style: Some(ecad_electrical::defaults::strip_pages::StripPageForm::Graphic),
+                    folder: self.panel.target_folder(),
+                    ..Default::default()
+                };
+                let _ = self.run_typed::<Newpage>(&p);
             }
             A::MoveInto { page, folder, index } => {
-                let mut v = json!({"page": page.hex(), "folder": folder.map(|f| f.hex())});
-                if let Some(i) = index {
-                    v["index"] = json!(i);
-                }
-                let _ = self.run_line(&format!("movepage {v}"));
+                let _ = self.run_typed::<page_edits::Movepage>(&page_edits::MovepageParams { page, index, folder: Some(folder) });
             }
             A::MoveFolder { folder, parent } => {
-                let line = format!("movefolder {}", json!({"folder": folder.hex(), "parent": parent.map(|f| f.hex())}));
-                if let Some(e) = self.run_line(&line) {
+                if let Some(e) = self.run_typed::<folders::Movefolder>(&folders::MovefolderParams { folder, parent: Some(parent), index: None }) {
                     self.panel.note = Some(e);
                 }
             }
-            A::NewFolder(parent) => {
-                let r = self.run_value("newfolder", json!({"name": "New folder", "parent": parent.map(|f| f.hex())}));
-                match r {
-                    Ok(v) => {
-                        self.refresh_panel();
-                        if let Some(f) = ecad_engine::commands::reply::id::<ecad_model::FolderId>(&v, "folder") {
-                            self.panel.folded.remove(&f);
-                            self.panel.start_folder_rename(f);
-                        }
-                    }
-                    Err(e) => self.panel.note = Some(e),
+            A::NewFolder(parent) => match self.call::<folders::Newfolder>(folders::NewfolderParams { name: i18n::t("New folder").into(), parent }) {
+                Ok(made) => {
+                    self.refresh_panel();
+                    self.panel.folded.remove(&made.folder);
+                    self.panel.start_folder_rename(made.folder);
                 }
-            }
+                Err(e) => self.panel.note = Some(e.to_string()),
+            },
             A::RenameFolder(folder, name) => {
-                let line = format!("renamefolder {}", json!({"folder": folder.hex(), "name": name}));
-                match self.run_line(&line) {
+                match self.run_typed::<folders::Renamefolder>(&folders::RenamefolderParams { folder, name: name.clone() }) {
                     None => self.panel.folder_rename = None,
                     Some(e) => {
                         if let Some(r) = &mut self.panel.folder_rename {
@@ -564,7 +584,7 @@ impl App {
                 }
             }
             A::DeleteFolder(folder) => {
-                let _ = self.run_line(&format!("deletefolder {}", json!({"folder": folder.hex()})));
+                let _ = self.run_typed::<folders::Deletefolder>(&folders::DeletefolderParams { folder });
             }
             // A group row's + opens the + Page picker, adding last in
             // that group.
@@ -577,8 +597,7 @@ impl App {
                 self.dialogs.new_page_folder = None;
             }
             A::SetFolderStart(folder, start) => {
-                let line = format!("folderprops {}", json!({"folder": folder.hex(), "start": start}));
-                match self.run_line(&line) {
+                match self.run_typed::<page_types::Folderprops>(&page_types::FolderpropsParams { folder, start: Some(start) }) {
                     None => self.panel.start_edit = None,
                     Some(e) => {
                         if let Some(r) = &mut self.panel.start_edit {
@@ -588,11 +607,7 @@ impl App {
                 }
             }
             A::RenumberPages(folder) => {
-                let v = match folder {
-                    Some(f) => json!({"folder": f.hex()}),
-                    None => json!({}),
-                };
-                if let Some(e) = self.run_line(&format!("renumberpages {v}")) {
+                if let Some(e) = self.run_typed::<page_types::Renumberpages>(&page_types::RenumberpagesParams { folder }) {
                     self.panel.note = Some(e);
                 }
             }
@@ -602,14 +617,18 @@ impl App {
                 }
             }
             A::DeletePages(pages) => {
-                let v = json!({"pages": pages.iter().map(|p| p.hex()).collect::<Vec<_>>()});
-                if let Some(e) = self.run_line(&format!("deletepage {v}")) {
+                if let Some(e) =
+                    self.run_typed::<Deletepage>(&DeletepageParams { page: None, pages: Some(ecad_electrical::commands::input::Bounded(pages)) })
+                {
                     self.panel.note = Some(e);
                 }
             }
             A::SetNumber(page, number) => {
-                let line = format!("pageprops {}", json!({"page": page.hex(), "number": number}));
-                match self.run_line(&line) {
+                match self.run_typed::<props::Pageprops>(&props::PagepropsParams {
+                    page: Some(page),
+                    number: Some(Some(number.clone())),
+                    ..Default::default()
+                }) {
                     None => self.panel.number_edit = None,
                     Some(e) => {
                         if let Some(r) = &mut self.panel.number_edit {
@@ -619,9 +638,7 @@ impl App {
                     }
                 }
             }
-            A::ProjectInfo => self.open_project_popout(crate::settings::sheets::Popout::Info),
             A::ProjectSettings => self.open_project_popout(crate::settings::sheets::Popout::Settings),
-            A::Revisions => self.open_revisions(),
             A::BackToCurrent => {
                 let _ = self.run_line("closerevision {}");
                 self.dialogs.preview = None;
@@ -629,10 +646,13 @@ impl App {
             A::RevisionPage(page) => self.preview_revision_page(page),
             A::History(d) => self.history_action(d),
             A::SetDeviceProperty { component, key, value, conflict } => {
-                let value = json!(value);
-                let line = format!("setprop {}", json!({"component": component.hex(), "key": key, "value": value, "conflict": conflict}));
-                let value = value.as_str().unwrap_or_default().to_string();
-                if let Some(e) = self.run_line(&line) {
+                use ecad_electrical::commands::input::{Said, Words};
+                let conflict = conflict.and_then(ecad_electrical::properties::commands::Conflict::read).map(Said);
+                let p = ecad_electrical::properties::commands::SetpropParams {
+                    conflict,
+                    ..ecad_electrical::properties::commands::SetpropParams::device(component, key, Some(value.clone()))
+                };
+                if let Some(e) = self.run_typed_refusal::<ecad_electrical::properties::commands::Setprop>(&p) {
                     self.panel.devices.refused(component, key, &value, e);
                 } else {
                     self.panel.devices.error = None;
@@ -650,7 +670,7 @@ impl App {
             None => return,
         };
         if unsaved == 0 {
-            self.history_action(crate::history::panel::Do::Run("switchbranch", json!({"branch": branch})));
+            self.history_action(crate::history::panel::Do::Run(crate::history::panel::Write::switch(branch.to_string(), false)));
             return;
         }
         self.panel.tab = crate::pages::project_panel::Tab::History;
@@ -661,56 +681,68 @@ impl App {
         });
     }
 
-    /// Act on what the History tab asked for: each write is its command's JSON form.
+    /// Act on what the History tab asked for: each write runs its history command.
     pub fn history_action(&mut self, d: crate::history::panel::Do) {
-        use crate::history::panel::Do;
+        use crate::history::panel::{Do, Write};
+        use ecad_engine::history::{branches, points, versions};
         match d {
             Do::Agent(a) => self.agent_action(a),
-            Do::Run(cmd, params) => {
-                match self.run_click(cmd, params) {
-                    Ok(_) => {
+            Do::Run(w) => {
+                let r = match &w {
+                    Write::Switch(p) => self.click::<branches::Switchbranch>(p).map(drop),
+                    Write::Reopen(p) => self.click::<branches::Reopenbranch>(p).map(drop),
+                    Write::Version(p) => self.click::<versions::Version>(p).map(drop),
+                    Write::Branch(p) => self.click::<branches::Branch>(p).map(drop),
+                    Write::Rename(p) => self.click::<branches::Renamebranch>(p).map(drop),
+                    Write::Archive(p) => self.click::<branches::Archivebranch>(p).map(drop),
+                    Write::Restore(p) => self.click::<points::Restore>(p).map(drop),
+                };
+                match r {
+                    Ok(()) => {
                         self.panel.history.done();
                         // The same refresh as for a typed command.
                         self.sync_branch();
                     }
-                    Err(e) => self.panel.history.refused(e),
+                    Err(e) => self.panel.history.refused(e.to_string()),
                 }
             }
-            Do::AskRestore(params) => {
-                let mut ask = params.clone();
-                ask["preview"] = json!(true);
-                match self.run_click("restore", ask) {
-                    Ok(v) => {
-                        let question = v["question"].as_str().unwrap_or_default().to_string();
-                        self.panel.history.dialog = Some(crate::history::panel::Dialog::Restore { params, question });
-                    }
-                    Err(e) => self.panel.history.refused(e),
+            Do::AskRestore(params) => match self.click::<points::Restore>(&points::RestoreParams::of(params.clone(), true)) {
+                Ok(ecad_engine::history::replies::RestoreReply::Preview { question, .. }) => {
+                    self.panel.history.dialog = Some(crate::history::panel::Dialog::Restore { params, question });
                 }
-            }
+                Ok(ecad_engine::history::replies::RestoreReply::Restored { .. }) => {
+                    self.panel.history.refused(i18n::t("The restore was made instead of asked.").to_string());
+                }
+                Err(e) => self.panel.history.refused(e.to_string()),
+            },
             Do::SaveAs => self.request_save_as(),
-            Do::ShowPoint(params) => match self.run_click("showpoint", params) {
+            Do::ShowPoint(params) => match self.click::<points::Showpoint>(&params) {
                 Ok(_) => self.dialogs.preview = None,
-                Err(e) => self.panel.history.refused(e),
+                Err(e) => self.panel.history.refused(e.to_string()),
             },
             Do::AskMerge(target) => self.ask_merge(target),
         }
     }
 
-    /// Open the merge dialog for `target` (`{from, into?}`) with its preview:
+    /// Open the merge dialog for `target` with its preview:
     /// nothing is written until Merge; a merge into another branch than the one shown says it
     /// switches there first.
-    pub fn ask_merge(&mut self, target: serde_json::Value) {
-        let mut ask = target.clone();
-        ask["preview"] = json!(true);
-        match self.run_click("merge", ask) {
-            Ok(v) => {
+    pub fn ask_merge(&mut self, target: crate::history::merge_dialog::MergeTarget) {
+        use ecad_engine::history::{merging, replies::MergeReply};
+        let ask = merging::MergeParams { preview: Some(true), ..target.params() };
+        match self.click::<merging::Merge>(&ask) {
+            Ok(MergeReply::Preview(v)) => {
                 let shown = self.branch_info().map(|b| b.name).unwrap_or_else(|| "main".into());
-                let into = v["into"].as_str().unwrap_or("main").to_string();
-                let note = (v["update"] != json!(true) && into != shown)
-                    .then(|| format!("This switches to {into} (saving \"{shown}\" first) and merges into it."));
-                self.dialogs.merge = Some(crate::history::merge_dialog::MergeDialog::new(target, v, note));
+                let note = (!v.update && v.into != shown).then(|| {
+                    i18n::format(
+                        "This switches to {into} (saving \"{shown}\" first) and merges into it.",
+                        &[("into", v.into.to_string()), ("shown", shown.to_string())],
+                    )
+                });
+                self.dialogs.merge = Some(crate::history::merge_dialog::MergeDialog::new(target, *v, note));
             }
-            Err(e) => self.panel.history.refused(e),
+            Ok(_) => self.panel.history.refused(i18n::t("The merge did not answer with its preview.").to_string()),
+            Err(e) => self.panel.history.refused(e.to_string()),
         }
     }
 
@@ -742,13 +774,34 @@ impl App {
         if let Some(f) = folder {
             d = d.for_folder(f);
         }
-        if let Ok((c, v)) = d.params(true) {
-            match self.run_click(c, v) {
-                Ok(v) => d.preview = ecad_electrical::numbering::commands::Preview::from_reply(&v).unwrap_or_default(),
-                Err(e) => d.error = Some(e),
+        if let Ok(a) = d.params(true) {
+            match self.renumber_call(a) {
+                Ok(r) => d.preview = r.preview().unwrap_or_default(),
+                Err(e) => d.error = Some(e.to_string()),
             }
         }
         self.dialogs.renumber = Some(d);
+    }
+
+    /// Run what the Renumber dialog asks (`renumber` or `finalise`); a refusal is echoed too.
+    ///
+    /// # Errors
+    /// The command's refusal, in words.
+    pub fn renumber_call(
+        &mut self, ask: crate::devices::renumber_dialog::Ask,
+    ) -> Result<ecad_electrical::numbering::commands::RenumberReply, AppError> {
+        use crate::devices::renumber_dialog::Ask;
+        use ecad_electrical::numbering::commands::{Finalise, Renumber};
+        let r = match ask {
+            Ask::Renumber(p) => self.call::<Renumber>(p),
+            Ask::Finalise(p) => self.call::<Finalise>(p),
+        };
+        (r.map_err(|e| {
+            let e = e.to_string();
+            self.cad.session.echo(e.clone());
+            e
+        }))
+        .map_err(AppError::refused)
     }
 
     /// The provisional question before an issue, for the refused `line`.
@@ -766,18 +819,18 @@ impl App {
     ///
     /// # Errors
     /// No project, or the page cannot be shown (echoed at the command line).
-    pub fn show_page(&mut self, page: PageId) -> Result<(), String> {
-        let p = self.project.clone().ok_or("no ECAD project is open")?;
+    pub fn show_page(&mut self, page: PageId) -> Result<(), AppError> {
+        let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
         let r = p.open_page(&mut self.cad.session, page).map(|_| ());
         if let Err(e) = &r {
-            self.cad.session.echo(e.clone());
+            self.cad.session.echo(e.clone().to_string());
         }
         self.panel.reveal(page);
         self.after_logic();
-        r
+        r.map_err(AppError::from)
     }
 
     /// Show sheet `sheet` (0-based) of `page`, as a click on its row under the page does:
@@ -787,7 +840,10 @@ impl App {
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
-        let r = self.cad.session.execute("openpage", &json!({"page": page.hex(), "sheet": sheet.saturating_add(1)}));
+        let r = ecad_engine::commands::call::<Openpage>(
+            &mut self.cad.session,
+            OpenpageParams { page, sheet: std::num::NonZeroUsize::new(sheet.saturating_add(1)) },
+        );
         if let Err(e) = &r {
             self.cad.session.echo(e.to_string());
         }
@@ -810,7 +866,7 @@ impl App {
     ///
     /// # Errors
     /// No project, an unknown symbol, or a page that cannot be shown (echoed).
-    pub fn goto_symbol(&mut self, symbol: ecad_model::RepresentationId) -> Result<(), String> {
+    pub fn goto_symbol(&mut self, symbol: ecad_model::RepresentationId) -> Result<(), AppError> {
         self.goto_symbols(&[symbol])
     }
 
@@ -820,12 +876,12 @@ impl App {
     ///
     /// # Errors
     /// No symbols, no project, an unknown first symbol, or a page that cannot be shown (echoed).
-    pub fn goto_symbols(&mut self, symbols: &[ecad_model::RepresentationId]) -> Result<(), String> {
-        let symbol = *symbols.first().ok_or("that device has no symbols")?;
-        let p = self.project.clone().ok_or("no ECAD project is open")?;
+    pub fn goto_symbols(&mut self, symbols: &[ecad_model::RepresentationId]) -> Result<(), AppError> {
+        let symbol = *symbols.first().ok_or(AppError::refused("that device has no symbols"))?;
+        let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
         let page = p
             .read(&mut self.cad.session, |p, _| ecad_engine::reports::device_list::symbol_target(p, symbol).map(|t| t.0))?
-            .ok_or("that symbol no longer exists")?;
+            .ok_or(AppError::refused("that symbol no longer exists"))?;
         self.show_page(page)?;
         let (_, at, handles) = p
             .read(&mut self.cad.session, |p, _| {
@@ -839,7 +895,7 @@ impl App {
                 }
                 Some((pg, at, handles))
             })?
-            .ok_or("that symbol no longer exists")?;
+            .ok_or(AppError::refused("that symbol no longer exists"))?;
         if let (Some(at), Ok(st)) = (at, self.cad.session.state_mut()) {
             // The current zoom, as Go to Reference keeps it, within a readable range (a page shown
             // only while empty may have a tiny or a huge view).
@@ -857,11 +913,11 @@ impl App {
     ///
     /// # Errors
     /// No project, a row with no page, or a page that cannot be shown (echoed).
-    pub fn goto_check(&mut self, check: &ecad_electrical::checks::Check) -> Result<(), String> {
-        let p = self.project.clone().ok_or("no ECAD project is open")?;
-        let page = check.page.ok_or("that row is not on a page")?;
+    pub fn goto_check(&mut self, check: &ecad_electrical::checks::Check) -> Result<(), AppError> {
+        let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
+        let page = check.page.ok_or(AppError::refused("that row is not on a page"))?;
         let at = match check.at {
-            Some(at) => Some(self.show_page_at(page, at).ok_or("that page cannot be shown")?),
+            Some(at) => Some(self.show_page_at(page, at).ok_or(AppError::refused("that page cannot be shown"))?),
             None => {
                 self.show_page(page)?;
                 None
@@ -905,19 +961,46 @@ impl App {
     /// A History or merge click's command: the command echoes its own
     /// line, so only a refusal is echoed here (`CadApp::run` would echo the reply's `message` a
     /// second time).
-    pub(crate) fn run_click(&mut self, cmd: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
+    pub(crate) fn run_click(&mut self, cmd: &str, params: serde_json::Value) -> Result<serde_json::Value, AppError> {
         let r = self.cad.session.execute(cmd, &params).map_err(|e| e.to_string());
         if let Err(e) = &r {
             self.cad.session.echo(e.clone());
         }
         self.after_logic();
-        r
+        r.map_err(AppError::refused)
     }
 
-    pub(crate) fn run_value(&mut self, cmd: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
+    /// Run command `C` with `params` as a History or merge click, as [`App::run_click`] does, and
+    /// read its reply as its type.
+    ///
+    /// # Errors
+    /// The command's refusal (echoed), or a reply that does not read as `C::Reply`, in words.
+    pub(crate) fn click<C: ecad_electrical::commands::request::Request>(&mut self, params: &C::Params) -> Result<C::Reply, AppError> {
+        let params = ecad_engine::commands::params_json::<C>(params).map_err(AppError::from)?;
+        let r = self.run_click(C::ID, params)?;
+        ecad_engine::commands::reply_of::<C>(r).map_err(AppError::from)
+    }
+
+    /// Run command `C` with `params` through the command path, as [`App::run_value`] does (its
+    /// message echoed, the app refreshed after), and read its reply as its type.
+    ///
+    /// # Errors
+    /// The command's refusal, in the session's words, or a reply that does not read as `C::Reply`.
+    pub(crate) fn call<C: ecad_electrical::commands::request::Request>(&mut self, params: C::Params) -> Result<C::Reply, ecad_electrical::CmdError> {
+        let params = ecad_engine::commands::params_json::<C>(&params)?;
+        let _ = ecad_engine::commands::take_refusal(&mut self.cad.session);
+        let r = self
+            .cad
+            .run(C::ID, params)
+            .map_err(|e| ecad_engine::commands::take_refusal(&mut self.cad.session).unwrap_or_else(|| ecad_electrical::CmdError::refused(e)));
+        self.after_logic();
+        ecad_engine::commands::reply_of::<C>(r?)
+    }
+
+    pub(crate) fn run_value(&mut self, cmd: &str, params: serde_json::Value) -> Result<serde_json::Value, AppError> {
         let r = self.cad.run(cmd, params).map_err(|e| e.to_string());
         self.after_logic();
-        r
+        r.map_err(AppError::refused)
     }
 
     /// Checks' **Set cores…**: the cable's slash is shown and selected, so Properties
@@ -939,7 +1022,7 @@ impl App {
             .ok()
             .flatten();
         let Some((page, items, at)) = found else {
-            self.dialogs.notice = Some("That cable has no slash drawn; set its cores in the Reports' Cables tab or with setprop.".into());
+            self.dialogs.notice = Some(i18n::t("That cable has no slash drawn; set its cores in the Reports' Cables tab or with setprop.").into());
             return;
         };
         if self.show_page(page).is_err() {

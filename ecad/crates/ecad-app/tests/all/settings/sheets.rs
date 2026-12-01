@@ -46,8 +46,8 @@ fn last_label(h: &mut Harness<'static, App>) -> String {
 
 /// The Properties palette is shown with the ECAD section on top of it.
 fn show_properties(h: &mut Harness<'static, App>) {
-    // Brief 038: the section is the shell's right panel, which a 1280 px window shows as its
-    // rail (design §5.2), so the window is widened.
+    // The section is the shell's right panel, which a 1280 px window shows as its
+    // rail, so the window is widened.
     if h.state().props.lock().unwrap().frames == 0 {
         h.set_size(eframe::egui::vec2(1920.0, 800.0));
         h.run_steps(3);
@@ -83,7 +83,7 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     let before = head(&mut h);
     type_into(&mut h, "ecad.props.page.number", "2");
     assert_eq!(head(&mut h), before);
-    let err = h.state().props.lock().unwrap().errors.get("number").cloned();
+    let err = h.state().props.lock().unwrap().errors.get("number").map(ToString::to_string);
     assert_eq!(err.as_deref(), Some("Page 2 already exists (\"Field\")."));
     take(&h, &deltas, "019-props-page.png");
     // The section is rebuilt only when what it shows changed: a wire elsewhere leaves it.
@@ -91,14 +91,14 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     ok(&mut h, r#"wire {"points":[[0,100],[30,100]]}"#);
     h.run_steps(2);
     assert_eq!(h.state().seen.props_rebuilds, builds, "a wire touches neither the page's nor the project's rows");
-    // Nor the Pages tree (design 019 §9): no rebuild on an unrelated commit.
+    // Nor the Pages tree: no rebuild on an unrelated commit.
     let tree_builds = h.state().panel.rebuilds;
     ok(&mut h, r#"line {"points":[[0,110],[30,110]]}"#);
     h.run_steps(5);
     assert_eq!(h.state().panel.rebuilds, tree_builds, "a line does not rebuild the tree");
 
     // Project Properties: one transaction; Cancel writes nothing.
-    crate::pages::project_panel::project_menu(&mut h, project_panel::PROJECT_INFO);
+    crate::pages::project_panel::project_info(&mut h);
     assert!(h.state().dialogs.project_props.is_some());
     {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
@@ -114,16 +114,16 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     assert_eq!(head(&mut h), before + 1, "OK is one transaction");
     assert!(h.state().dialogs.project_props.is_none());
     assert_eq!(ecad_electrical::pages::frames::project_text(&doc(&mut h), "customer").as_deref(), Some("ACME"));
-    crate::pages::project_panel::project_menu(&mut h, project_panel::PROJECT_INFO);
+    crate::pages::project_panel::project_info(&mut h);
     click(&mut h, "ecad.projectprops.cancel");
     assert_eq!(head(&mut h), before + 1, "Cancel writes nothing");
 
     // Project settings: the reference style and the tag digits in one transaction; `u` undoes both.
-    crate::pages::project_panel::project_menu(&mut h, project_panel::PROJECT_SETTINGS);
+    crate::pages::project_panel::project_settings(&mut h);
     {
         let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
         assert_eq!(d.popout, sheets::Popout::Settings);
-        d.style = "page-column".into();
+        d.style = ecad_electrical::pages::commands::sheets::ReferenceStyleWord::Column;
         d.padding = "3".into();
     }
     h.run_steps(2);
@@ -199,7 +199,7 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     // Revisions (the panel's Revisions popout): the pending row, Issue Rev A (asks first), the
     // title block, Reopen Rev A.
     let p = h.state().project().unwrap().clone();
-    crate::pages::project_panel::project_menu(&mut h, project_panel::REVISIONS);
+    crate::pages::project_panel::revisions(&mut h);
     {
         let r = h.state_mut().dialogs.revisions.as_mut().unwrap();
         assert_eq!(r.pending[0], "A");
@@ -251,14 +251,13 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     let _ = sheets::ISSUE_UNDO_ID;
 }
 
-/// The demo project (`cargo xtask demo <file>`) on its A3 sheets, for the owner's look: run with
-/// `ECAD_DEMO_FILE` set to the file and `ECAD_TESTER_SHOTS` to a folder (`019-demo-p1.png` …
-/// `019-demo-p3.png`). Does nothing without `ECAD_DEMO_FILE`.
+/// The demo project (`cargo xtask demo <file>`) on its A3 sheets, for a person to look at: run with
+/// `ECAD_DEMO_FILE` set to the file and `ECAD_TESTER_SHOTS` to a folder (one screenshot per page).
+/// Does nothing without `ECAD_DEMO_FILE`.
 #[test]
 fn the_demo_on_its_sheets() {
     let Some(file) = std::env::var_os("ECAD_DEMO_FILE") else { return };
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::with_file(None, &file.to_string_lossy()).unwrap();
     t.dismiss_notice();
     let deltas: Deltas = Default::default();
@@ -272,13 +271,13 @@ fn the_demo_on_its_sheets() {
     }
 }
 
-/// Review W3: the open Revisions dialog follows changes made elsewhere (a typed command, undo and
+/// The open Revisions dialog follows changes made elsewhere (a typed command, undo and
 /// redo), keeping what the user typed and has not sent.
 #[test]
 fn the_revisions_dialog_follows_undo_and_redo() {
     let mut h = build(new_app(), None);
     let _ = fixture_p(&mut h);
-    crate::pages::project_panel::project_menu(&mut h, project_panel::REVISIONS);
+    crate::pages::project_panel::revisions(&mut h);
     ok(&mut h, r#"revision {"description":"First issue","drawn":"CVA"}"#);
     ok(&mut h, "issuerevision {}");
     h.run_steps(2);
@@ -295,17 +294,18 @@ fn the_revisions_dialog_follows_undo_and_redo() {
 }
 
 /// The Project info and Project settings popouts size to their content: they reach their size in
-/// a few frames and keep it (they used to grow a row a frame down to the window's bottom, which a
-/// tall window shows). Since brief 042 they are Settings ▸ Project's tabs: their OK row stays put.
+/// a few frames and keep it, never growing a row a frame down to the window's bottom (which a tall
+/// window would show). They are Settings ▸ Project's tabs: their OK row stays put.
 #[test]
 fn the_project_popouts_keep_their_size() {
     let mut h = build(new_app(), None);
     let tall = 2000.0;
     h.set_size(egui::vec2(1920.0, tall));
     h.run_steps(3);
-    for label in [project_panel::PROJECT_INFO, project_panel::PROJECT_SETTINGS] {
-        click(&mut h, ecad_app::shell::top_bar::PROJECT_MENU);
-        click(&mut h, label);
+    let routes: [(&str, fn(&mut Harness<'static, App>)); 2] =
+        [("Project info", crate::pages::project_panel::project_info), ("Project settings", crate::pages::project_panel::project_settings)];
+    for (label, open) in routes {
+        open(&mut h);
         assert!(h.state().shell.settings_open, "{label} opens Settings");
         let rect = |h: &Harness<'static, App>| h.query_by_label("ecad.projectprops.ok").map(|n| n.rect());
         h.run_steps(4);
@@ -316,7 +316,7 @@ fn the_project_popouts_keep_their_size() {
             rects.push(rect(&h));
         }
         assert!(rects.iter().all(|x| *x == Some(settled)), "{label}: {settled:?} then {rects:?}");
-        // UI rev 3 (board 5.01): Project info's Save sits at the foot of Settings, inside the
+        // Project info's Save sits at the foot of Settings, inside the
         // window; the settings' OK row stays under their fields.
         assert!(settled.bottom() < tall - 32.0, "{label} ends above the bottom bar: {settled:?}");
         click(&mut h, "ecad.projectprops.cancel");

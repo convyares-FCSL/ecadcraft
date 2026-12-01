@@ -26,8 +26,9 @@ pub const PAGE: usize = 200;
 /// Steps read per page of the Steps list.
 pub const STEPS_PAGE: u64 = 50;
 
-/// What a graph row is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// What a graph row is (written as its [`NodeKind::word`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum NodeKind {
     /// A branch's head.
     Now,
@@ -356,7 +357,7 @@ pub fn layout(g: &Graph) -> Layout {
         let (lane, overflow) = if Some(*id) == main {
             (0, false)
         } else {
-            match (1..MAX_LANES).find(|l| busy[*l].iter().all(|(t, b)| bottom < t || top > b)) {
+            match (1..MAX_LANES).find(|l| busy.get(*l).is_some_and(|s| s.iter().all(|(t, b)| bottom < t || top > b))) {
                 Some(l) => (l, false),
                 None => (MAX_LANES - 1, true),
             }

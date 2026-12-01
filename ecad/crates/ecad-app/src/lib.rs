@@ -29,6 +29,7 @@ pub mod checks;
 pub mod commands;
 pub mod developer;
 pub mod devices;
+mod error;
 pub mod history;
 pub mod inspector;
 pub mod library;
@@ -43,3 +44,5 @@ pub mod terminal_strips;
 pub mod title_blocks;
 pub mod wires;
 pub mod workspace;
+
+pub use crate::error::AppError;

@@ -22,7 +22,7 @@ pub struct Touch {
     pub nets: BTreeSet<NetKey>,
     pub devices: BTreeSet<DeviceId>,
     pub styles: BTreeSet<(ecad_model::StyleCatalogue, StyleRef)>,
-    /// Locations whose temperature changed: `at[location]` (D1).
+    /// Locations whose temperature changed: `at[location]`.
     pub locations: BTreeSet<String>,
     /// Location boxes to read again.
     pub boxes: BTreeSet<ecad_model::AidId>,
@@ -424,7 +424,7 @@ impl Kept {
         self.retraced = 0;
         // The rating table is parsed again only when an op reaches it.
         let fresh = touch.table || touch.all_results;
-        // Location boxes reached are read again (D1); the rest are kept.
+        // Location boxes reached are read again; the rest are kept.
         for c in &touch.boxes {
             match box_temp(doc, *c) {
                 Some(b) => self.boxes.insert(*c, b),
@@ -469,7 +469,7 @@ impl Kept {
                 results.extend(cable::users(doc, id).into_iter().map(RatedSubject::Cable));
             }
         }
-        // D1: a location's temperature reaches the wires at it; a device moved, its wires; a box
+        // A location's temperature reaches the wires at it; a device moved, its wires; a box
         // moved, the wires of the devices on its page.
         for l in &touch.locations {
             if let Some(set) = self.at.get(l) {

@@ -25,8 +25,8 @@ use ecad_model::geometry::units::{Hertz, Volts};
 use ecad_model::objects::devices::{Motor, Phases};
 use ecad_model::{DeviceId, DeviceType, Document};
 
-use crate::devices::ratings::parse::{decimal, pieces};
 use crate::error::CmdError;
+use ecad_model::objects::devices::reading::{decimal, pieces};
 
 /// How far two frequencies may differ, in hertz, and still be the same.
 const FREQUENCY_TOLERANCE: f64 = 0.5;

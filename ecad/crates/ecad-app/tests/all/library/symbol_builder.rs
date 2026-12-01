@@ -23,10 +23,10 @@ use crate::pages::project_panel::{doc, head, new_app};
 
 type H = Harness<'static, App>;
 
-fn shell(deltas: Option<crate::canvas::mouse_acceptance::Deltas>) -> H {
+fn shell(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
     let mut b = Harness::builder().with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
     if let Some(d) = deltas {
-        b = b.renderer(crate::canvas::mouse_acceptance::Collect(d));
+        b = b.renderer(crate::canvas::mouse::Collect(d));
     }
     let mut h = b.build_ui_state(
         |ui, t: &mut App| {
@@ -194,7 +194,7 @@ fn three_copies(h: &mut H) -> (Vec<RepresentationId>, Vec<DeviceId>) {
     let mut comps = Vec::new();
     for x in [100.0, 150.0, 200.0] {
         let v = run(h, "place", json!({"symbol": "float1", "at": [x, 100.0]}));
-        comps.push(DeviceId::from(u128::from_str_radix(v["component"].as_str().unwrap(), 16).unwrap()));
+        comps.push(DeviceId::from(u128::from_str_radix(v["device"].as_str().unwrap(), 16).unwrap()));
     }
     // From point 2 of the first copy to point 1 of the second (a wire runs between two points).
     run(h, "wire", json!({"points": [[100.0, 90.0], [100.0, 70.0], [150.0, 70.0], [150.0, 110.0]]}));
@@ -295,13 +295,13 @@ fn make_symbol_on_a_drawn_device_promotes_it_keeping_its_ids_and_wires() {
         hs.push(v["handles"][0].as_str().unwrap().to_string());
     }
     let v = run(&mut h, "convertcomponent", json!({"handles": hs}));
-    let c = DeviceId::from(u128::from_str_radix(v["component"].as_str().unwrap(), 16).unwrap());
+    let c = DeviceId::from(u128::from_str_radix(v["device"].as_str().unwrap(), 16).unwrap());
     for (at, label) in [([100, 100], "A1"), ([110, 110], "A2")] {
         run(&mut h, "addconnectionpoint", json!({"handle": hs[0], "at": at, "label": label}));
     }
     let w = crate::common::wire_pp(h.state_mut(), &[(100.0, 100.0), (100.0, 80.0)]);
     h.run_steps(2);
-    let mut t = ecad_engine::pointer::kind::Target::new(ObjectKind::Device, [100.0, 100.0], "component");
+    let mut t = ecad_engine::pointer::kind::Target::new(ObjectKind::Device, [100.0, 100.0], "device");
     t.component = Some(c);
     t.drawn = true;
     h.state_mut().make_symbol(Some(&t)).unwrap();
@@ -321,7 +321,7 @@ fn make_symbol_on_a_drawn_device_promotes_it_keeping_its_ids_and_wires() {
     let d = doc(&mut h);
     let (_, rep) = d.representations_of(Subject::Device(c)).next().expect("the same device");
     assert_eq!(rep.form, ecad_model::Form::Symbol);
-    let w = ecad_model::WireId::from(u128::from_str_radix(w["conductor"].as_str().unwrap(), 16).unwrap());
+    let w = ecad_model::WireId::from(u128::from_str_radix(w["wire"].as_str().unwrap(), 16).unwrap());
     assert!(d.connection_points_of(c).any(|(term, _)| d.ends_at(term).iter().any(|(x, _)| *x == w)), "the wire stays attached");
     let v = symbols::project::project_by_key(&d, "mine").unwrap();
     let slot = v.def.texts.first().expect("the tag slot");
@@ -343,11 +343,11 @@ fn editing_a_built_in_from_the_browser_saves_a_copy_that_remembers_it() {
     h.run_steps(4);
     let d = doc(&mut h);
     let v = symbols::project::project_by_key(&d, "coil2").expect("saved");
-    let from = v.def.derived_from.clone().expect("derived_from (FP4)");
+    let from = v.def.derived_from.clone().expect("derived_from");
     assert_eq!(from.definition, symbols::catalogue::by_key("coil").unwrap().id);
 }
 
-/// Tester 048b/c: Ctrl+Z and Ctrl+Y in the builder step the draft only, never the project.
+/// Ctrl+Z and Ctrl+Y in the builder step the draft only, never the project.
 #[test]
 fn ctrl_z_in_the_builder_undoes_the_draft_step_not_the_project() {
     let mut h = shell(None);
@@ -373,7 +373,7 @@ fn ctrl_z_in_the_builder_undoes_the_draft_step_not_the_project() {
     assert_eq!(head(&mut h), before);
 }
 
-/// Tester 048b/c: Make symbol on a selection holding a wire refuses naming the wire, as
+/// Make symbol on a selection holding a wire refuses naming the wire, as
 /// `makesymbol` does, and opens no builder.
 #[test]
 fn make_symbol_on_a_wire_refuses_naming_it() {
@@ -381,9 +381,9 @@ fn make_symbol_on_a_wire_refuses_naming_it() {
     let mut hs = lines(&mut h);
     let w = crate::common::wire_pp(h.state_mut(), &[(400.0, 100.0), (450.0, 100.0)]);
     h.run_steps(2);
-    run(&mut h, "wirenumber", json!({"conductor": w["conductor"], "value": "24V-05"}));
+    run(&mut h, "wirenumber", json!({"wire": w["wire"], "value": "24V-05"}));
     let d = doc(&mut h);
-    let c = ecad_model::WireId::from(u128::from_str_radix(w["conductor"].as_str().unwrap(), 16).unwrap());
+    let c = ecad_model::WireId::from(u128::from_str_radix(w["wire"].as_str().unwrap(), 16).unwrap());
     let page = d.page_order()[0];
     let route = ecad_model::connectivity::derive::route_on_page(&d, c, page).unwrap().0;
     let handle = {
@@ -394,7 +394,7 @@ fn make_symbol_on_a_wire_refuses_naming_it() {
     hs.push(handle);
     h.state_mut().cad.session.set_selection(hs);
     let e = h.state_mut().make_symbol(None).unwrap_err();
-    assert_eq!(e, "Wire 24V-05 is not plain geometry; Make symbol takes lines, arcs and text.");
+    assert_eq!(e.to_string(), "Wire 24V-05 is not plain geometry; Make symbol takes lines, arcs and text.");
     assert!(h.state().library.builder.is_none());
 }
 
@@ -429,15 +429,15 @@ fn update_from_properties_and_compare_show_the_copy_in_the_drawer() {
 }
 
 /// The builder (empty and with a symbol), the review with one clash, Make symbol's offers and the
-/// browser at 1920 × 1080, for the owner's side-by-side check with the spec's screens g, i, j and
-/// k. Nothing is asserted about the pictures.
+/// browser at 1920 × 1080, for a person to compare with the mock-up's screens. Nothing is asserted about the
+/// pictures.
 #[test]
 fn screenshots_for_the_owner() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
-    let deltas: crate::canvas::mouse_acceptance::Deltas = std::sync::Arc::default();
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let mut h = shell(Some(deltas.clone()));
     let shot = |h: &H, name: &str| {
-        let _ = crate::canvas::mouse_acceptance::shot(h, &deltas, &out.join(name));
+        let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
     };
     h.state_mut().new_symbol();
     h.run_steps(4);

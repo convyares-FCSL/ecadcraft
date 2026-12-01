@@ -1,5 +1,6 @@
 //! The debugger's checks on request (replay, projection, index, file), file reads and state at a step.
 
+use crate::ProjectError;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -188,19 +189,19 @@ pub fn verify_store(store: &ecad_file::Store, base: u64, log: &[Transaction], pe
 ///
 /// # Errors
 /// The file cannot be read, or holds no such row.
-pub fn read_row(store: &ecad_file::Store, seq: u64, expected: Option<&Transaction>) -> Result<RecordBytes, String> {
-    let r = store.reader().map_err(|e| e.to_string())?;
-    let branch = r.branches().map_err(|e| e.to_string())?.into_iter().find(|(_, b)| b.is_main()).map(|(id, _)| id).ok_or("no main branch")?;
-    let (flag, chain, body) = r.tx(branch, seq).map_err(|e| e.to_string())?.ok_or(format!("no row for {seq}"))?;
-    let record = ecad_file::pack::unpack(flag, &body).map_err(|e| e.to_string())?;
+pub fn read_row(store: &ecad_file::Store, seq: u64, expected: Option<&Transaction>) -> Result<RecordBytes, ProjectError> {
+    let r = store.reader()?;
+    let branch = r.branches()?.into_iter().find(|(_, b)| b.is_main()).map(|(id, _)| id).ok_or(ProjectError::refused("no main branch"))?;
+    let (flag, chain, body) = r.tx(branch, seq)?.ok_or(format!("no row for {seq}")).map_err(ProjectError::refused)?;
+    let record = ecad_file::pack::unpack(flag, &body)?;
     let check = (|| {
         if ecad_file::chain::tx_hash(&record) != chain {
-            return Err("the record does not match its chain value".to_string());
+            return Err(ProjectError::refused("the record does not match its chain value"));
         }
-        let v: Value = serde_json::from_slice(&record).map_err(|e| format!("not JSON: {e}"))?;
-        let tx = ecad_file::record::decode_tx(&v).map_err(|e| format!("not a transaction record: {e:?}"))?;
+        let v: Value = serde_json::from_slice(&record).map_err(|e| ProjectError::refused(format!("not JSON: {e}")))?;
+        let tx = ecad_file::record::decode_tx(&v).map_err(|e| ProjectError::refused(format!("not a transaction record: {e:?}")))?;
         match expected {
-            Some(e) if *e != tx => Err(format!("transaction {seq} in the file differs from the one in memory")),
+            Some(e) if *e != tx => Err(ProjectError::refused(format!("transaction {seq} in the file differs from the one in memory"))),
             _ => Ok(()),
         }
     })();
@@ -242,10 +243,10 @@ pub struct BranchRow {
 ///
 /// # Errors
 /// The file cannot be read.
-pub fn read_branches(store: &ecad_file::Store) -> Result<Vec<BranchRow>, String> {
-    let r = store.reader().map_err(|e| e.to_string())?;
+pub fn read_branches(store: &ecad_file::Store) -> Result<Vec<BranchRow>, ProjectError> {
+    let r = store.reader()?;
     let mut out = Vec::new();
-    for (id, b) in r.branches().map_err(|e| e.to_string())? {
+    for (id, b) in r.branches()? {
         out.push(BranchRow {
             name: b.name.clone(),
             id: id.hex(),
@@ -254,7 +255,7 @@ pub fn read_branches(store: &ecad_file::Store) -> Result<Vec<BranchRow>, String>
             head_chain: b.head.chain.clone(),
             // The last stored `seq`, one key read: a branch's rows run 1..=last without gaps, so
             // it is the row count. Counting the rows would read the whole log after every save.
-            rows: r.last_seq(id).map_err(|e| e.to_string())?.unwrap_or(0),
+            rows: r.last_seq(id)?.unwrap_or(0),
             release_line: b.release_line,
             fork: b.parent.map(|p| p.hex()).zip(b.fork_point.as_ref().map(|f| f.seq)),
         });
@@ -266,20 +267,20 @@ pub fn read_branches(store: &ecad_file::Store) -> Result<Vec<BranchRow>, String>
 ///
 /// # Errors
 /// The file cannot be read.
-pub fn read_storage(store: &ecad_file::Store, path: Option<&Path>) -> Result<StorageRead, String> {
-    let r = store.reader().map_err(|e| e.to_string())?;
-    let tables = r.stats().map_err(|e| e.to_string())?;
+pub fn read_storage(store: &ecad_file::Store, path: Option<&Path>) -> Result<StorageRead, ProjectError> {
+    let r = store.reader()?;
+    let tables = r.stats()?;
     let mut versions = Vec::new();
-    for (id, b) in r.branches().map_err(|e| e.to_string())? {
+    for (id, b) in r.branches()? {
         for kind in [ecad_file::schema::RowKind::VERSION, ecad_file::schema::RowKind::REVISION, ecad_file::schema::RowKind::Auto] {
-            for v in r.versions(id, kind).map_err(|e| e.to_string())? {
+            for v in r.versions(id, kind)? {
                 versions.push((b.name.clone(), format!("{kind:?}"), v.name.clone(), v.point.seq, v.chunks.len()));
             }
         }
     }
     drop(r);
     Ok(StorageRead {
-        file_bytes: path.and_then(|p| std::fs::metadata(p).ok()).map_or(0, |m| m.len()),
+        file_bytes: path.and_then(|p| ecad_store::disk::len(std::path::Path::new(p)).ok()).unwrap_or(0),
         tables,
         branches: read_branches(store)?,
         versions,
@@ -287,7 +288,7 @@ pub fn read_storage(store: &ecad_file::Store, path: Option<&Path>) -> Result<Sto
 }
 
 /// Reproject every open page from the document and compare (same handles), then check each page
-/// without relying on handle numbers ([`verify_page`]). Runs on copies, outside the lock.
+/// without relying on handle numbers ([`super::verify::verify_page`]). Runs on copies, outside the lock.
 pub fn verify_projection(inputs: &ProjectionInputs) -> Check {
     let mut lines = Vec::new();
     let mut ok = true;
@@ -352,7 +353,7 @@ pub struct RecordBytes {
     pub shown: Vec<u8>,
     pub truncated: bool,
     /// Whether the record matches its chain value and decodes to exactly the expected transaction.
-    pub check: Result<(), String>,
+    pub check: Result<(), ProjectError>,
 }
 
 /// The document after transaction `seq`, rebuilt from a copy of the history. The live project is
@@ -360,20 +361,20 @@ pub struct RecordBytes {
 ///
 /// # Errors
 /// `seq` past the end of `log`, or replay failure.
-pub fn state_at_from(base: u64, history: Option<&Arc<dyn ecad_model::History>>, log: &[Transaction], seq: u64) -> Result<Document, String> {
+pub fn state_at_from(base: u64, history: Option<&Arc<dyn ecad_model::History>>, log: &[Transaction], seq: u64) -> Result<Document, ProjectError> {
     if base == 0 {
         return state_at(log, seq);
     }
-    let h = history.ok_or("no history to read older states from")?;
+    let h = history.ok_or(ProjectError::refused("no history to read older states from"))?;
     if seq <= base {
-        return h.state_at(seq).map_err(|e| e.to_string());
+        return h.state_at(seq).map_err(ProjectError::from);
     }
-    let n = usize::try_from(seq - base).map_err(|e| e.to_string())?;
-    let tail = log.get(..n).ok_or_else(|| format!("transaction {seq} is past the head {}", base + log.len() as u64))?;
-    let mut doc = h.state_at(base).map_err(|e| e.to_string())?;
+    let n = usize::try_from(seq - base).map_err(|e| ProjectError::refused(e.to_string()))?;
+    let tail = log.get(..n).ok_or_else(|| ProjectError::refused(format!("transaction {seq} is past the head {}", base + log.len() as u64)))?;
+    let mut doc = h.state_at(base).map_err(ProjectError::from)?;
     for tx in tail {
         for op in &tx.ops {
-            op.apply(&mut doc).map_err(|e| format!("transaction {}: {e}", tx.seq))?;
+            op.apply(&mut doc).map_err(|e| ProjectError::refused(format!("transaction {}: {e}", tx.seq)))?;
         }
     }
     Ok(doc)
@@ -383,8 +384,8 @@ pub fn state_at_from(base: u64, history: Option<&Arc<dyn ecad_model::History>>, 
 ///
 /// # Errors
 /// Past the copy's end, or replay failed.
-pub fn state_at(log: &[Transaction], seq: u64) -> Result<Document, String> {
-    let n = usize::try_from(seq).map_err(|e| e.to_string())?;
-    let prefix = log.get(..n).ok_or_else(|| format!("transaction {seq} is past the head {}", log.len()))?;
-    Ledger::replay(prefix.to_vec(), 0).map(|l| l.document().clone()).map_err(|e| e.to_string())
+pub fn state_at(log: &[Transaction], seq: u64) -> Result<Document, ProjectError> {
+    let n = usize::try_from(seq).map_err(|e| ProjectError::refused(e.to_string()))?;
+    let prefix = log.get(..n).ok_or_else(|| format!("transaction {seq} is past the head {}", log.len())).map_err(ProjectError::refused)?;
+    Ledger::replay(prefix.to_vec(), 0).map(|l| l.document().clone()).map_err(ProjectError::from)
 }

@@ -37,14 +37,14 @@ pub(crate) fn history() -> Ledger {
         vec![
             Op::AddPage { id: p1, page: Page::titled("1").unwrap(), index: 0 },
             Op::AddPage { id: p2, page: Page::titled("2").unwrap(), index: 1 },
-            Op::AddLayer { id: layer, layer: Layer { name: "0".into() } },
+            Op::AddLayer { id: layer, layer: Layer { name: "0".parse().unwrap() } },
         ],
     )
     .unwrap();
     for i in 0..30 {
         let id: ItemId = ids.fresh();
         let page = if i % 2 == 0 { p1 } else { p2 };
-        let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+        let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
         let kind = ItemKind::Primitive(Primitive::Line { a: Pt::new(i as f64, 0.0), b: Pt::new(0.0, i as f64) });
         l.commit(Author::User, "LINE", vec![Op::AddItem { id, item: Item { page, style, kind } }]).unwrap();
         if i == 10 {
@@ -73,7 +73,7 @@ pub(crate) fn written(dir: &TempDir, l: &Ledger) -> PathBuf {
 
 pub(crate) const WRITER: &str = "ecad-inspector tests";
 
-/// The rich fixture (design 029 §8): main with two pages, three devices (two tagged `-K1`, a
+/// The rich fixture: main with two pages, three devices (two tagged `-K1`, a
 /// duplicate), connection points, two wires on one net, a cable, a revision issued as a version,
 /// and the tag text `TITLE` in a page title and a property; a branch `Option B` forked from main
 /// with edits of its own. Snapshots every 16 transactions. Returns the file's path.
@@ -88,7 +88,7 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
         vec![
             Op::AddPage { id: p1, page: Page::titled(title).unwrap(), index: 0 },
             Op::AddPage { id: p2, page: Page::titled("2").unwrap(), index: 1 },
-            Op::AddLayer { id: layer, layer: Layer { name: "0".into() } },
+            Op::AddLayer { id: layer, layer: Layer { name: "0".parse().unwrap() } },
         ],
     )
     .unwrap();
@@ -107,7 +107,7 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
                 id: t,
                 connection_point: ConnectionPoint {
                     owner: c.into(),
-                    label: Some((*p).into()),
+                    label: Some((*p).parse().unwrap()),
                     key: None,
                     accepts: Default::default(),
                     protective_earth: false,
@@ -121,7 +121,7 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
     let (k1b, _) = device(&mut ids, "-K1", &["A1"]);
     let (x1, x1t) = device(&mut ids, "-X1", &["3", "4"]);
     l.commit(Author::User, "Devices", [k1, k1b, x1].concat()).unwrap();
-    // Whole wires, no routes (design 072 §4.2): one net, its order 1 then 2.
+    // Whole wires, no routes: one net, its order 1 then 2.
     let net: NetId = ids.fresh();
     let wire = |ids: &mut IdAllocator, number: &str, order: u16, a: ConnectionPointId, b: ConnectionPointId| -> (WireId, Op) {
         let w: WireId = ids.fresh();
@@ -148,7 +148,7 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
     l.commit(Author::User, "Cable", vec![cable_op]).unwrap();
     for i in 0..20 {
         let id: ItemId = ids.fresh();
-        let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+        let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
         let kind = ItemKind::Primitive(Primitive::Line { a: Pt::new(i as f64, 0.0), b: Pt::new(0.0, i as f64) });
         l.commit(Author::User, "LINE", vec![Op::AddItem { id, item: Item { page: p1, style, kind } }]).unwrap();
     }
@@ -184,7 +184,7 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
     let (mut bl, _) = proj.switch_to(&l, b, 12).unwrap();
     for i in 0..5 {
         let id: ItemId = ids.fresh();
-        let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 };
+        let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
         let kind = ItemKind::Primitive(Primitive::Line { a: Pt::new(50.0 + i as f64, 0.0), b: Pt::new(0.0, 1.0) });
         bl.commit(Author::User, "LINE", vec![Op::AddItem { id, item: Item { page: p2, style, kind } }]).unwrap();
     }

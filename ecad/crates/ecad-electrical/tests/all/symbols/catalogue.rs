@@ -21,6 +21,138 @@ fn starters_are_keyed_in_order() {
     assert!(by_key("nosuch").is_none());
 }
 
+/// Every built-in starter's identity, word by word. A project stores a starter by this ID (its tag
+/// prefix, its placed copies' origin), so an ID is assigned once: a row here never changes, never
+/// moves to another starter and is never reused. A new starter adds a row with a new ID; a renamed
+/// starter keeps its ID and changes only its word.
+const STARTER_IDS: &[(&str, u128)] = &[
+    ("coil", 0x0000_ecad_0018_5ea1_0000_0000_0001_0001),
+    ("no", 0x0000_ecad_0018_5ea1_0000_0000_0001_0002),
+    ("nc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0003),
+    ("power3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0004),
+    ("mcb1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0005),
+    ("mcb2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0006),
+    ("fuse", 0x0000_ecad_0018_5ea1_0000_0000_0001_0007),
+    ("psu", 0x0000_ecad_0018_5ea1_0000_0000_0001_0008),
+    ("pbno", 0x0000_ecad_0018_5ea1_0000_0000_0001_0009),
+    ("pbnc", 0x0000_ecad_0018_5ea1_0000_0000_0001_000a),
+    ("sel", 0x0000_ecad_0018_5ea1_0000_0000_0001_000b),
+    ("lamp", 0x0000_ecad_0018_5ea1_0000_0000_0001_000c),
+    ("motor3", 0x0000_ecad_0018_5ea1_0000_0000_0001_000d),
+    ("motor1", 0x0000_ecad_0018_5ea1_0000_0000_0001_000e),
+    ("trafo", 0x0000_ecad_0018_5ea1_0000_0000_0001_000f),
+    ("terminal_block", 0x0000_ecad_0018_5ea1_0000_0000_0001_0010),
+    ("terminal_block_pe", 0x0000_ecad_0018_5ea1_0000_0000_0001_0015),
+    ("di", 0x0000_ecad_0018_5ea1_0000_0000_0001_0011),
+    ("do", 0x0000_ecad_0018_5ea1_0000_0000_0001_0012),
+    ("continuation", 0x0000_ecad_0018_5ea1_0000_0000_0001_0014),
+    ("co", 0x0000_ecad_0018_5ea1_0000_0000_0001_0101),
+    ("swco", 0x0000_ecad_0018_5ea1_0000_0000_0001_0102),
+    ("power4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0103),
+    ("rcbo2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0104),
+    ("rcd2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0105),
+    ("rcd4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0106),
+    ("ssrin", 0x0000_ecad_0018_5ea1_0000_0000_0001_0107),
+    ("ssrout", 0x0000_ecad_0018_5ea1_0000_0000_0001_0108),
+    ("fuse_terminal_block", 0x0000_ecad_0018_5ea1_0000_0000_0001_0109),
+    ("fusebank4", 0x0000_ecad_0018_5ea1_0000_0000_0001_010a),
+    ("fusebank6", 0x0000_ecad_0018_5ea1_0000_0000_0001_010b),
+    ("fusebank8", 0x0000_ecad_0018_5ea1_0000_0000_0001_010c),
+    ("fusebank10", 0x0000_ecad_0018_5ea1_0000_0000_0001_010d),
+    ("fusebank12", 0x0000_ecad_0018_5ea1_0000_0000_0001_010e),
+    ("prox3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0201),
+    ("floatno", 0x0000_ecad_0018_5ea1_0000_0000_0001_0202),
+    ("floatnc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0203),
+    ("rollerno", 0x0000_ecad_0018_5ea1_0000_0000_0001_0204),
+    ("rollernc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0205),
+    ("interlocknc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0206),
+    ("interlockno", 0x0000_ecad_0018_5ea1_0000_0000_0001_0207),
+    ("valve", 0x0000_ecad_0018_5ea1_0000_0000_0001_0208),
+    ("valve2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0209),
+    ("tc", 0x0000_ecad_0018_5ea1_0000_0000_0001_020a),
+    ("heater", 0x0000_ecad_0018_5ea1_0000_0000_0001_020b),
+    ("socket2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0301),
+    ("socket3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0302),
+    ("socket4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0303),
+    ("socket6", 0x0000_ecad_0018_5ea1_0000_0000_0001_0304),
+    ("socket8", 0x0000_ecad_0018_5ea1_0000_0000_0001_0305),
+    ("socket12", 0x0000_ecad_0018_5ea1_0000_0000_0001_0306),
+    ("plug2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0307),
+    ("plug3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0308),
+    ("plug4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0309),
+    ("plug6", 0x0000_ecad_0018_5ea1_0000_0000_0001_030a),
+    ("plug8", 0x0000_ecad_0018_5ea1_0000_0000_0001_030b),
+    ("plug12", 0x0000_ecad_0018_5ea1_0000_0000_0001_030c),
+    ("dsub9s", 0x0000_ecad_0018_5ea1_0000_0000_0001_030d),
+    ("dsub15s", 0x0000_ecad_0018_5ea1_0000_0000_0001_030e),
+    ("dsub25s", 0x0000_ecad_0018_5ea1_0000_0000_0001_030f),
+    ("dsub9p", 0x0000_ecad_0018_5ea1_0000_0000_0001_0310),
+    ("dsub15p", 0x0000_ecad_0018_5ea1_0000_0000_0001_0311),
+    ("dsub25p", 0x0000_ecad_0018_5ea1_0000_0000_0001_0312),
+    ("m12s4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0313),
+    ("m12s5", 0x0000_ecad_0018_5ea1_0000_0000_0001_0314),
+    ("m12s8", 0x0000_ecad_0018_5ea1_0000_0000_0001_0315),
+    ("m12p4", 0x0000_ecad_0018_5ea1_0000_0000_0001_0316),
+    ("m12p5", 0x0000_ecad_0018_5ea1_0000_0000_0001_0317),
+    ("m12p8", 0x0000_ecad_0018_5ea1_0000_0000_0001_0318),
+    ("rj45", 0x0000_ecad_0018_5ea1_0000_0000_0001_0319),
+    ("usba", 0x0000_ecad_0018_5ea1_0000_0000_0001_031a),
+    ("usbb", 0x0000_ecad_0018_5ea1_0000_0000_0001_031b),
+    ("pinpair", 0x0000_ecad_0018_5ea1_0000_0000_0001_031c),
+    ("pins", 0x0000_ecad_0018_5ea1_0000_0000_0001_031d),
+    ("pinp", 0x0000_ecad_0018_5ea1_0000_0000_0001_031e),
+    ("plccpu", 0x0000_ecad_0018_5ea1_0000_0000_0001_0401),
+    ("plcps", 0x0000_ecad_0018_5ea1_0000_0000_0001_0402),
+    ("plcdi", 0x0000_ecad_0018_5ea1_0000_0000_0001_0403),
+    ("plcdq", 0x0000_ecad_0018_5ea1_0000_0000_0001_0404),
+    ("plcai", 0x0000_ecad_0018_5ea1_0000_0000_0001_0405),
+    ("plcao", 0x0000_ecad_0018_5ea1_0000_0000_0001_0406),
+    ("plcrtd", 0x0000_ecad_0018_5ea1_0000_0000_0001_0407),
+    ("plciol", 0x0000_ecad_0018_5ea1_0000_0000_0001_0408),
+    ("terminal_block2.1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0501),
+    ("terminal_block2.2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0502),
+    ("terminal_block2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0503),
+    ("terminal_block2_bridged.1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0504),
+    ("terminal_block2_bridged.2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0505),
+    ("terminal_block2_bridged", 0x0000_ecad_0018_5ea1_0000_0000_0001_0506),
+    ("terminal_block3.1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0507),
+    ("terminal_block3.2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0508),
+    ("terminal_block3.3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0509),
+    ("terminal_block3", 0x0000_ecad_0018_5ea1_0000_0000_0001_050a),
+    ("terminal_block_lnpe.1", 0x0000_ecad_0018_5ea1_0000_0000_0001_050b),
+    ("terminal_block_lnpe.2", 0x0000_ecad_0018_5ea1_0000_0000_0001_050c),
+    ("terminal_block_lnpe.3", 0x0000_ecad_0018_5ea1_0000_0000_0001_050d),
+    ("terminal_block_lnpe", 0x0000_ecad_0018_5ea1_0000_0000_0001_050e),
+    ("terminal_block_sensor.1", 0x0000_ecad_0018_5ea1_0000_0000_0001_050f),
+    ("terminal_block_sensor.2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0510),
+    ("terminal_block_sensor.3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0511),
+    ("terminal_block_sensor", 0x0000_ecad_0018_5ea1_0000_0000_0001_0512),
+    ("terminal_block_disconnect", 0x0000_ecad_0018_5ea1_0000_0000_0001_0513),
+    ("terminal_block_fuse", 0x0000_ecad_0018_5ea1_0000_0000_0001_0514),
+    ("plcim", 0x0000_ecad_0018_5ea1_0000_0000_0001_0409),
+    ("plcpm", 0x0000_ecad_0018_5ea1_0000_0000_0001_040a),
+    ("plccm", 0x0000_ecad_0018_5ea1_0000_0000_0001_040b),
+    ("chdi", 0x0000_ecad_0018_5ea1_0000_0000_0001_040c),
+    ("chdq", 0x0000_ecad_0018_5ea1_0000_0000_0001_040d),
+    ("chai", 0x0000_ecad_0018_5ea1_0000_0000_0001_040e),
+    ("chao", 0x0000_ecad_0018_5ea1_0000_0000_0001_040f),
+    ("chrtd", 0x0000_ecad_0018_5ea1_0000_0000_0001_0410),
+    ("chiol", 0x0000_ecad_0018_5ea1_0000_0000_0001_0411),
+];
+
+#[test]
+fn every_starter_keeps_its_fixed_id() {
+    let mut ids = BTreeSet::new();
+    for (word, id) in STARTER_IDS {
+        assert!(ids.insert(*id), "{word}: ID {id:032x} given twice");
+        let s = by_key(word).unwrap_or_else(|| panic!("{word} is no starter"));
+        assert_eq!(s.id.0, *id, "{word} changed its ID");
+        assert_eq!(s.symbol().library, STARTER_LIBRARY);
+        assert_eq!(by_symbol(s.symbol()).map(|x| x.key), Some(s.key), "{word} by its ID");
+    }
+    assert_eq!(STARTER_IDS.len(), STARTERS.len(), "a starter without a row in STARTER_IDS");
+}
+
 #[test]
 fn every_starter_is_valid_and_on_the_grid() {
     let mut keys = std::collections::BTreeSet::new();
@@ -40,12 +172,11 @@ fn every_starter_is_valid_and_on_the_grid() {
         bare.origin = None;
         assert_eq!(ecad_file::definition_hash(&bare).unwrap(), o.content_hash);
     }
-    // 18 symbols (brief 018), the continuation (brief 022), the PE terminal (028),
-    // brief 034's stage 1 (14), stage 2 (11), stage 3a (27) and stage 3b (8), brief 036's
-    // multi-level terminals (20), brief 044's connector pins (3), brief 045's modules (3) and
-    // channel cells (6).
+    // The 20 basic symbols (with the continuation and the PE terminal block), the families'
+    // 14 + 11 + 27 + 8, the multi-level terminal blocks (20), connector pins (3), PLC modules (3)
+    // and channel cells (6).
     assert_eq!(STARTERS.len(), 20 + 14 + 11 + 27 + 8 + 20 + 3 + 3 + 6);
-    // Brief 034's definition IDs sit in their family's block.
+    // A family's definition IDs sit in its block.
     for s in STARTERS.iter().filter(|s| s.family != Family::Basic) {
         let n = s.id.0 - DEF_BASE;
         let block = match s.family {
@@ -59,7 +190,7 @@ fn every_starter_is_valid_and_on_the_grid() {
     }
 }
 
-/// Design 034 §3–§6: each new symbol's box (width, height) and labels in definition order.
+/// Each new symbol's box (width, height) and labels in definition order.
 const NEW: &[(&str, f64, f64, &str)] = &[
     ("co", 5.0, 20.0, "11/12/14"),
     ("swco", 13.0, 20.0, "11/12/14"),
@@ -69,7 +200,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("rcd4", 43.0, 20.0, "1/2/3/4/5/6/N1/N2"),
     ("ssrin", 12.0, 20.0, "A1/A2"),
     ("ssrout", 9.0, 20.0, "1/2"),
-    ("fuseterminalblock", 7.0, 20.0, "1/2"),
+    ("fuse_terminal_block", 7.0, 20.0, "1/2"),
     ("fusebank4", 50.0, 35.0, "L+/M/1/2/3/4"),
     ("fusebank6", 70.0, 35.0, "L+/M/1/2/3/4/5/6"),
     ("fusebank8", 90.0, 35.0, "L+/M/1/2/3/4/5/6/7/8"),
@@ -113,7 +244,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("rj45", 50.0, 10.0, "1/2/3/4/5/6/7/8/SH"),
     ("usba", 30.0, 10.0, "1/2/3/4/SH"),
     ("usbb", 30.0, 10.0, "1/2/3/4/SH"),
-    // Brief 051 (design 051 §2.2, §2.4, FP3): cells at the pack's pitch, bodies as power ends.
+    // Cells at the pack's pitch, bodies as power ends.
     ("plccpu", 20.0, 10.0, "L+/M"),
     ("plcps", 25.0, 50.0, "L/N/PE/L+/M"),
     ("plcdi", 20.0, 10.0, "L+/M"),
@@ -122,7 +253,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("plcao", 20.0, 10.0, "L+/M"),
     ("plcrtd", 20.0, 10.0, "L+/M"),
     ("plciol", 20.0, 10.0, "L+/M"),
-    // Brief 045 (design 045 §3.1).
+    // PLC modules.
     ("plcim", 20.0, 10.0, "L+/M"),
     ("plcpm", 20.0, 10.0, "L+/M"),
     ("plccm", 20.0, 10.0, "P1/P2"),
@@ -132,7 +263,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("chao", 20.0, 20.5, ".+/.-"),
     ("chrtd", 40.0, 19.0, ".I+/.S+/.S-/.I-"),
     ("chiol", 30.0, 19.0, ".L+/.C/Q/.L-"),
-    // Brief 044 (design 044 §3.2): the definition keys are the side keys.
+    // The definition keys are the side keys.
     ("pinpair", 3.0, 10.0, ".s/.p"),
     ("pins", 3.0, 5.0, ".s"),
     ("pinp", 1.0, 6.0, ".p"),
@@ -155,7 +286,7 @@ fn new_symbols_have_the_designed_box_and_labels() {
     assert_eq!(STARTERS.iter().filter(|s| s.family != Family::Basic).count(), NEW.len());
 }
 
-/// Overseer ruling 4: the 21 starters of briefs 018, 022 and 028 keep their content hashes
+/// The 21 basic starters keep their content hashes
 /// (a changed hash would make every old project's embedded copy a different symbol).
 #[test]
 fn the_basic_starters_keep_their_content_hashes() {
@@ -181,7 +312,7 @@ fn the_basic_starters_keep_their_content_hashes() {
         ("do", "ae6fece507c338ee0e3ed27f84d1b3cf5a510c5e263208b20ed579572d76e485"),
         ("continuation", "934a7f03dce20dd5bbc8697f0440c92b2b7e0e2da486b70df0327408407b25f4"),
     ];
-    // Brief 036's starters are new; the hashes pinned here are the earlier basic ones.
+    // The hashes pinned here are the basic starters'.
     let basic: Vec<_> = STARTERS
         .iter()
         .filter(|s| s.family == Family::Basic && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key))
@@ -209,7 +340,7 @@ fn changeover_labels_follow_the_sequence_digit() {
     assert_eq!(changeover_labels(&set(&["A1", "A2"]), "-K01").unwrap(), ["11", "12", "14"]);
     assert_eq!(changeover_labels(&set(&["A1", "11", "12", "14", "23", "24"]), "-K01").unwrap(), ["31", "32", "34"]);
     assert_eq!(changeover_labels(&set(&["91", "92"]), "-K01").unwrap_err().to_string(), "-K01 already has 9 contacts.");
-    // Interplay with 018's NO/NC digits, both ways: a change-over after NO and NC takes the
+    // Interplay with the NO/NC digits, both ways: a change-over after NO and NC takes the
     // next digit, and its `s1`/`s2`/`s4` count as that digit for later contacts.
     assert_eq!(changeover_labels(&set(&["13", "14", "21", "22"]), "-K01").unwrap(), ["31", "32", "34"]);
     assert_eq!(changeover_labels(&set(&["11", "12", "14", "23", "24"]), "-K01").unwrap(), ["31", "32", "34"]);
@@ -272,8 +403,14 @@ fn search_table() {
         ]
     );
     assert_eq!(keys("contact"), ["coil", "no", "nc", "power3", "co", "swco", "power4", "ssrin", "ssrout"]);
-    assert_eq!(keys("fuse"), ["fuse", "fuseterminalblock", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12", "terminalblockfuse"]);
-    assert_eq!(keys("protection"), ["rcbo2", "rcd2", "rcd4", "fuseterminalblock", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12"]);
+    assert_eq!(
+        keys("fuse"),
+        ["fuse", "fuse_terminal_block", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12", "terminal_block_fuse"]
+    );
+    assert_eq!(
+        keys("protection"),
+        ["rcbo2", "rcd2", "rcd4", "fuse_terminal_block", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12"]
+    );
     assert!(keys("xyz").is_empty());
     assert!(keys("basic").is_empty());
     assert_eq!(keys("").len(), STARTERS.len());

@@ -3,7 +3,8 @@
 The one table of ECAD's interface: every colour, size, radius, line weight, type style and icon name. The code
 is the `tokens` module of `ecad-widgets`, which also builds the egui style and the components from it. Nothing
 in ECAD's interface is styled locally: ECAD UI code takes colours, sizes and fonts only from
-`ecad_widgets::tokens` (`cargo xtask layers` checks it).
+`ecad_widgets::tokens` (`cargo xtask layers` checks it). A space, stroke or size passed as a plain number is
+refused too: it is a token here, or a named constant in the one file that draws it.
 
 **These tables are checked.** A test in `ecad-widgets` (`tests/all/tokens/doc_sync.rs`) reads every table under
 "Tokens" below (the screen's look) and compares each row's name and value with the constant of the same name,
@@ -143,6 +144,9 @@ canvas line is drawn on screen.
 | `line.hairline` | `1 px` | UI hairline |
 | `line.icon_stroke` | `1.5 px` | Icon stroke on a 16 px grid, round caps and joins |
 | `line.focus_ring` | `2 px` | Focus ring, `shell.accent_text` |
+| `line.selected` | `1.5 px` | Outline of a chosen card, chip or row, `shell.accent` |
+| `line.emphasis` | `2 px` | A line drawn to stand out: a branch lane, a drop marker, a selection on a preview |
+| `line.current_bar` | `3 px` | The bar beside the current item of a list, `shell.accent` |
 | `line.screen_floor` | `1 px` | Thinnest canvas line on screen |
 
 ## Wheel and shadow

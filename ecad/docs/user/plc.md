@@ -147,11 +147,16 @@ plcimport {"path": "C:/tmp/tags.csv", "dry_run": true}
 plcpage {"card": "<id>"}
 iolist {"state": "spare"}
 newpage {"generated": "iolist"}
-setprop {"component": "<id>", "key": "plc.protocol", "value": "modbus_tcp"}
+setprop {"device": "<id>", "key": "plc.protocol", "value": "modbus_tcp"}
 ```
 
 `plcracks`, `iolist`, `plcexport` and `plcimport` with `dry_run` only read. `plcimport` also takes
 `text` instead of `path` and `what` (`both`, `tags` or `descriptions`).
+
+What each answers is its reply in `describe_command`. In `plcracks`, each entry of a rack's `cards` says
+what it is in `entry`: `free` (an empty slot), `card` (a card in a slot) or `outside` (a card of the rack
+outside its slots). `plcexport` says where the table went in `to`: `file` (with `path`) or `text`
+(without it, the table is in `text`).
 
 ## Limits
 

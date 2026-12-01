@@ -57,7 +57,7 @@ const PINPAIR: &[&str] = &["pin pair", "mated pin", "plug and socket", "connecto
 const PIN_S: &[&str] = &["socket pin", "female pin", "connector pin", "connector"];
 const PIN_P: &[&str] = &["plug pin", "male pin", "connector pin", "connector"];
 
-/// A connector body (stage 3a): a head, every pin quiet (prefix `X`, `defaults::symbols`).
+/// A connector body: a head, every pin quiet (prefix `X`, `defaults::symbols`).
 const fn conn(key: StarterKey, name: &'static str, aliases: &'static [&'static str], id: DefinitionId) -> Starter {
     st(key, name, aliases, HEAD, id).of(Family::Connectors).quiet_at(Quiet::All)
 }
@@ -75,22 +75,22 @@ const fn cp(n: u128) -> DefinitionId {
     def_id(0x100 + n)
 }
 
-/// Sensors and actuators (stage 2): `0x200 + n`.
+/// Sensors and actuators: `0x200 + n`.
 const fn sa(n: u128) -> DefinitionId {
     def_id(0x200 + n)
 }
 
-/// Connectors (stage 3a): `0x300 + n`.
+/// Connectors: `0x300 + n`.
 const fn cn(n: u128) -> DefinitionId {
     def_id(0x300 + n)
 }
 
-/// PLC card bodies (stage 3b): `0x400 + n`.
+/// PLC card bodies: `0x400 + n`.
 const fn pc(n: u128) -> DefinitionId {
     def_id(0x400 + n)
 }
 
-/// A PLC card body (stage 3b): a head (prefix `A`, `defaults::symbols`).
+/// A PLC card body: a head (prefix `A`, `defaults::symbols`).
 const fn card(key: StarterKey, name: &'static str, aliases: &'static [&'static str], id: DefinitionId) -> Starter {
     st(key, name, aliases, HEAD, id).of(Family::Plc)
 }
@@ -128,7 +128,7 @@ pub const STARTERS: &[Starter] = &[
     st(K::Rcd4, "RCD, 4-pole", &["rcd", "rccb", "residual current", "protection"], HEAD, cp(6)).of(Family::Protection),
     st(K::Ssrin, "SSR input", &["ssr", "solid state relay", "relay"], HEAD, cp(7)).of(Family::Contacts),
     st(K::Ssrout, "SSR output", &["ssr", "solid state relay", "contact"], PART, cp(8)).of(Family::Contacts),
-    st(K::Fuseterminalblock, "Fuse terminal", &["fuse", "terminal", "fuse holder", "protection"], HEAD, cp(9)).of(Family::Protection),
+    st(K::FuseTerminalBlock, "Fuse terminal", &["fuse", "terminal", "fuse holder", "protection"], HEAD, cp(9)).of(Family::Protection),
     st(K::Fusebank4, "Fuse bank, 4-way", FUSE_BANK, HEAD, cp(10)).of(Family::Protection).quiet_at(Quiet::AllBut(&["L+"])),
     st(K::Fusebank6, "Fuse bank, 6-way", FUSE_BANK, HEAD, cp(11)).of(Family::Protection).quiet_at(Quiet::AllBut(&["L+"])),
     st(K::Fusebank8, "Fuse bank, 8-way", FUSE_BANK, HEAD, cp(12)).of(Family::Protection).quiet_at(Quiet::AllBut(&["L+"])),
@@ -192,27 +192,27 @@ pub const STARTERS: &[Starter] = &[
     card(K::Plcrtd, "PLC RTD card", &["plc", "rtd", "temperature", "card"], pc(7)).quiet_at(Quiet::All),
     card(K::Plciol, "PLC IO-Link master", &["plc", "io-link", "iol", "card"], pc(8)).quiet_at(Quiet::All),
     // ---- Multi-level terminal blocks. Geometry, points and bridges come from
-    // `terminal_block_types`; `terminalblockfuse` shares `fuseterminalblock`'s drawing.
-    lvl(K::Term2L1, "Two-level terminal, level 1", TWO, mt(1)),
-    lvl(K::Term2L2, "Two-level terminal, level 2", TWO, mt(2)),
-    lvl(K::Term2, "Two-level terminal", TWO, mt(3)),
-    lvl(K::Term2bL1, "Two-level terminal, bridged, level 1", TWO, mt(4)),
-    lvl(K::Term2bL2, "Two-level terminal, bridged, level 2", TWO, mt(5)),
-    lvl(K::Term2b, "Two-level terminal, bridged", TWO, mt(6)),
-    lvl(K::Term3L1, "Three-level terminal, level 1", THREE, mt(7)),
-    lvl(K::Term3L2, "Three-level terminal, level 2", THREE, mt(8)),
-    lvl(K::Term3L3, "Three-level terminal, level 3", THREE, mt(9)),
-    lvl(K::Term3, "Three-level terminal", THREE, mt(10)),
-    lvl(K::TermlnpeL1, "L/N/PE terminal, level L", LNPE, mt(11)),
-    lvl(K::TermlnpeL2, "L/N/PE terminal, level N", LNPE, mt(12)),
-    lvl(K::TermlnpeL3, "L/N/PE terminal, level PE", LNPE, mt(13)),
-    lvl(K::Termlnpe, "L/N/PE terminal", LNPE, mt(14)),
-    lvl(K::TermsensorL1, "Sensor terminal, level S", SENSOR, mt(15)),
-    lvl(K::TermsensorL2, "Sensor terminal, level +", SENSOR, mt(16)),
-    lvl(K::TermsensorL3, "Sensor terminal, level -", SENSOR, mt(17)),
-    lvl(K::Termsensor, "Sensor terminal", SENSOR, mt(18)),
-    lvl(K::Termdisc, "Disconnect terminal", &["disconnect", "knife", "isolating", "terminal"], mt(19)),
-    lvl(K::Terminalblockfuse, "Fuse terminal (strip position)", &["fuse terminal", "fuse", "terminal"], mt(20)),
+    // `terminal_block_types`; `terminal_block_fuse` shares `fuse_terminal_block`'s drawing.
+    lvl(K::TerminalBlock2L1, "Two-level terminal, level 1", TWO, mt(1)),
+    lvl(K::TerminalBlock2L2, "Two-level terminal, level 2", TWO, mt(2)),
+    lvl(K::TerminalBlock2, "Two-level terminal", TWO, mt(3)),
+    lvl(K::TerminalBlock2BridgedL1, "Two-level terminal, bridged, level 1", TWO, mt(4)),
+    lvl(K::TerminalBlock2BridgedL2, "Two-level terminal, bridged, level 2", TWO, mt(5)),
+    lvl(K::TerminalBlock2Bridged, "Two-level terminal, bridged", TWO, mt(6)),
+    lvl(K::TerminalBlock3L1, "Three-level terminal, level 1", THREE, mt(7)),
+    lvl(K::TerminalBlock3L2, "Three-level terminal, level 2", THREE, mt(8)),
+    lvl(K::TerminalBlock3L3, "Three-level terminal, level 3", THREE, mt(9)),
+    lvl(K::TerminalBlock3, "Three-level terminal", THREE, mt(10)),
+    lvl(K::TerminalBlockLnpeL1, "L/N/PE terminal, level L", LNPE, mt(11)),
+    lvl(K::TerminalBlockLnpeL2, "L/N/PE terminal, level N", LNPE, mt(12)),
+    lvl(K::TerminalBlockLnpeL3, "L/N/PE terminal, level PE", LNPE, mt(13)),
+    lvl(K::TerminalBlockLnpe, "L/N/PE terminal", LNPE, mt(14)),
+    lvl(K::TerminalBlockSensorL1, "Sensor terminal, level S", SENSOR, mt(15)),
+    lvl(K::TerminalBlockSensorL2, "Sensor terminal, level +", SENSOR, mt(16)),
+    lvl(K::TerminalBlockSensorL3, "Sensor terminal, level -", SENSOR, mt(17)),
+    lvl(K::TerminalBlockSensor, "Sensor terminal", SENSOR, mt(18)),
+    lvl(K::TerminalBlockDisconnect, "Disconnect terminal", &["disconnect", "knife", "isolating", "terminal"], mt(19)),
+    lvl(K::TerminalBlockFuse, "Fuse terminal (strip position)", &["fuse terminal", "fuse", "terminal"], mt(20)),
     // ---- A head module (a rack of its own), a power module and a
     // communication module, as card bodies.
     card(K::Plcim, "PLC head module", &["plc", "im", "interface", "head", "remote", "station", "card"], pc(9)),
@@ -268,6 +268,23 @@ const _: () = KEYED_IN_ORDER;
 /// file holds. Code that knows which starter it means uses [`starter`] with its [`StarterKey`].
 pub fn by_key(key: &str) -> Option<&'static Starter> {
     <StarterKey as ecad_model::Word>::parse(key).map(starter)
+}
+
+/// The starter symbol an identity names: one of [`STARTER_LIBRARY`]'s fixed IDs.
+pub fn by_symbol(id: ecad_model::naming::prefix::SymbolId) -> Option<&'static Starter> {
+    if id.library != STARTER_LIBRARY {
+        return None;
+    }
+    STARTERS.iter().find(|s| s.id == id.definition)
+}
+
+/// The symbol a name names: a starter's word, else the key of a project symbol the project holds.
+/// Input stays by name; what is stored is the identity.
+pub fn symbol_named(doc: &Document, name: &str) -> Option<ecad_model::naming::prefix::SymbolId> {
+    match by_key(name) {
+        Some(s) => Some(s.symbol()),
+        None => super::project::project_by_key(doc, name).map(|v| v.symbol()),
+    }
 }
 
 /// The starter symbol an embedded definition was made from, by its origin.

@@ -91,7 +91,7 @@ fn store(p: &Path) -> Store {
 
 // ------------------------------------------------------------------ the old Verify, as reference
 
-/// The old Verify's verdict (before brief 029): every branch's rows decoded against the chain,
+/// The old Verify's verdict: every branch's rows decoded against the chain,
 /// replayed with **the full check after every transaction**
 /// ([`Ledger::replay_verified_from`]), then every snapshot compared with a forward replay, and
 /// every chunk read against its hash. Its failures, one line each, naming the branch and the
@@ -418,7 +418,6 @@ fn merge_row_chain(f: &Fixture2) {
             source_head: StepPoint { seq: 1, chain: [1; 32] },
             ancestor: BranchPoint { branch: f.main.0, seq: 0, chain: [2; 32] },
         }),
-        tag_rule: None,
     };
     write(&f.path, |w| {
         let k = schema::version_key(f.main, RowKind::Merge, &rec.name);
@@ -555,7 +554,7 @@ fn verify_report_lists_its_failures_apart() {
     assert!(rep.failures.is_empty() && !rep.ok);
 }
 
-/// Reviewer 029: the inspector stops the Verify of a file it replaced.
+/// The inspector stops the Verify of a file it replaced.
 #[test]
 fn verify_stops_when_asked() {
     let f = build("verify-stop");

@@ -15,12 +15,10 @@
 //!
 //! Excludes: the prompt itself (the command line and the prompt strip, the engine's click-based forms). This
 //! module reads and plans ops only.
-#![allow(clippy::wildcard_enum_match_arm)] // 0.2.3 move: outside its new parent's deny before the move
 
 use std::collections::BTreeSet;
 
 use ecad_model::{DeviceId, Document, IdAllocator, ObjectRef, Op, PageId, Pt};
-use serde_json::{Value, json};
 
 use crate::error::CmdError;
 use crate::locations::designations::{self, Aspect, Pending};
@@ -310,10 +308,12 @@ pub fn before_move(doc: &Document, ops: &[Op]) -> Vec<Moved> {
     let mut reps: BTreeSet<ecad_model::RepresentationId> = BTreeSet::new();
     let mut box_pages: BTreeSet<PageId> = BTreeSet::new();
     for op in ops {
-        let ids = match op {
-            Op::ModifyItem { id, .. } => vec![*id],
-            Op::ModifyRepresentation { after, .. } => after.items.clone(),
-            _ => continue,
+        let ids = if let Op::ModifyItem { id, .. } = op {
+            vec![*id]
+        } else if let Op::ModifyRepresentation { after, .. } = op {
+            after.items.clone()
+        } else {
+            continue;
         };
         for id in ids {
             let Some((rid, r)) = doc.representation_of_item(id) else { continue };
@@ -324,7 +324,11 @@ pub fn before_move(doc: &Document, ops: &[Op]) -> Vec<Moved> {
                 ecad_model::Subject::Device(c) if locations::is_device(doc, c) => {
                     reps.insert(rid);
                 }
-                _ => {}
+                ecad_model::Subject::Aid(_)
+                | ecad_model::Subject::Device(_)
+                | ecad_model::Subject::Wire(_)
+                | ecad_model::Subject::Cable(_)
+                | ecad_model::Subject::Route(_) => {}
             }
         }
     }
@@ -407,26 +411,95 @@ pub(crate) fn spots_inside(doc: &Document, b: &LocBox) -> Vec<Spot> {
         .collect()
 }
 
-/// The JSON of a planned proposal: per aspect `{value, set, conflicts}`, each
-/// conflict `{component, tag, aspect, location|function, proposed, all_symbols}`.
-pub fn json(doc: &Document, p: &Planned) -> Value {
-    let mut out = serde_json::Map::new();
-    for a in Aspect::ALL {
-        let set: Vec<Value> = p.set.iter().filter(|(_, x, _)| *x == a).map(|(c, _, code)| json!({"component": c.hex(), "value": code})).collect();
-        let conflicts: Vec<Value> = p
+/// A device's stored code for the aspect a proposal is about, under that aspect's word (`function` or
+/// `location`).
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
+pub enum StoredCode {
+    /// Its stored function.
+    #[serde(rename = "function")]
+    Function(String),
+    /// Its stored location.
+    #[serde(rename = "location")]
+    Location(String),
+}
+
+/// A device set to the proposed code.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
+pub struct ProposalSet {
+    /// The device.
+    pub device: DeviceId,
+    /// The code it now has.
+    pub value: String,
+}
+
+/// A device that keeps another code than the one proposed.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
+pub struct ProposalConflict {
+    /// The device.
+    pub device: DeviceId,
+    /// Its tag, in words.
+    pub tag: String,
+    /// Function or location.
+    pub aspect: Aspect,
+    /// Its stored code, under the aspect's word.
+    #[serde(flatten)]
+    pub stored: StoredCode,
+    /// The code proposed.
+    pub proposed: String,
+    /// Every one of its symbols is now in the proposal's context.
+    pub all_symbols: bool,
+}
+
+/// What a proposal did for one aspect.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq, Default)]
+pub struct AspectProposal {
+    /// The devices set.
+    pub set: Vec<ProposalSet>,
+    /// The devices that keep another code.
+    pub conflicts: Vec<ProposalConflict>,
+}
+
+/// What a proposal did, per aspect.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq, Default)]
+pub struct ProposalReply {
+    /// For the function.
+    pub function: AspectProposal,
+    /// For the location.
+    pub location: AspectProposal,
+}
+
+/// What a placement proposed, as `place` answers it: the same shape as every proposal.
+pub type Proposed = ProposalReply;
+
+impl ProposalReply {
+    /// What planned proposal `p` set and left.
+    pub fn of(doc: &Document, p: &Planned) -> ProposalReply {
+        reply(doc, p)
+    }
+}
+
+/// What a planned proposal did, per aspect: the devices set and the conflicts.
+pub fn reply(doc: &Document, p: &Planned) -> ProposalReply {
+    let one = |a: Aspect| AspectProposal {
+        set: p.set.iter().filter(|(_, x, _)| *x == a).map(|(c, _, code)| ProposalSet { device: *c, value: code.clone() }).collect(),
+        conflicts: p
             .conflicts
             .iter()
             .filter(|x| x.aspect == a)
-            .map(|x| {
-                json!({
-                    "component": x.component.hex(), "tag": crate::devices::tags::tag_words(doc, x.component), "aspect": a.word(),
-                    a.word(): x.from, "proposed": x.to, "all_symbols": x.all_symbols,
-                })
+            .map(|x| ProposalConflict {
+                device: x.component,
+                tag: crate::devices::tags::tag_words(doc, x.component),
+                aspect: a,
+                stored: match a {
+                    Aspect::Function => StoredCode::Function(x.from.clone()),
+                    Aspect::Location => StoredCode::Location(x.from.clone()),
+                },
+                proposed: x.to.clone(),
+                all_symbols: x.all_symbols,
             })
-            .collect();
-        out.insert(a.word().into(), json!({"set": set, "conflicts": conflicts}));
-    }
-    Value::Object(out)
+            .collect(),
+    };
+    ProposalReply { function: one(Aspect::Function), location: one(Aspect::Location) }
 }
 
 /// The conflict list as the command line shows it, and the echo of what stayed:

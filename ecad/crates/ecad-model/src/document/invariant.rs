@@ -20,23 +20,23 @@
 //! | I4 | A primitive item's geometry is finite | item | touched items |
 //! | I5 | A symbol item's definition exists | item → definition | touched items; items placing a touched definition |
 //! | I6 | A symbol item's placement is valid | item | touched items |
-//! | I7 | A definition's geometry is finite, its terminal keys are unique, and each bridge key is one of them or a placement key (`.s`, `.p`, a level key); its text slots are finite, for known device texts, one per text; its defaults use the known keys; it is not derived from its own origin | definition | touched definitions |
-//! | I8 | A terminal's component exists | terminal → component | touched terminals; terminals of a touched component |
-//! | I9 | A component's definition exists | component → definition | touched components; components using a touched definition |
-//! | I10 | A representation's subject exists | representation → component, conductor or cable | touched representations; representations of a touched subject |
+//! | I7 | A definition's geometry is finite, its connection point keys are unique, and each bridge key is one of them or a placement key (`.s`, `.p`, a level key); its text slots are finite, for known device texts, one per text; its defaults use the known keys; it is not derived from its own origin | definition | touched definitions |
+//! | I8 | A connection point's device exists | connection point → device | touched connection points; connection points of a touched device |
+//! | I9 | A device's definition exists | device → definition | touched devices; devices using a touched definition |
+//! | I10 | A representation's subject exists | representation → device, conductor or cable | touched representations; representations of a touched subject |
 //! | I11 | A representation's page exists | representation → page | touched representations; representations on a touched page |
 //! | I12 | A representation's items exist and lie on its page | representation → items | touched representations; representations listing a touched item |
 //! | I13 | An item is listed once, by at most one representation | representation ↔ representation, through an item | touched representations (all listings of each of their items are counted); representations listing a touched item |
-//! | I14 | A symbol representation holds exactly one symbol instance and depicts a component; without connection points it shows that component's own definition (with them, any embedded definition) | representation → item, representation → component → definition | touched representations; representations listing a touched item; representations of a touched component |
+//! | I14 | A symbol representation holds exactly one symbol instance and depicts a device; without connection points it shows that device's own definition (with them, any embedded definition) | representation → item, representation → device → definition | touched representations; representations listing a touched item; representations of a touched device |
 //! | I15 | A drawn representation holds no symbol instance | representation → items | touched representations; representations listing a touched item |
-//! | I16 | Connection points belong to a component representation, name that component's terminals and are finite | representation → terminals → component | touched representations; representations placing a touched terminal; representations of a touched component |
-//! | I17 | Wire ends attach to existing terminals | conductor → terminal | touched conductors; conductors attached to a touched terminal |
+//! | I16 | Connection points belong to a device representation, name that device's connection points and are finite | representation → connection points → device | touched representations; representations placing a touched connection point; representations of a touched device |
+//! | I17 | Wire ends attach to existing connection points | conductor → connection point | touched conductors; conductors attached to a touched connection point |
 //! | I18 | Cable members exist and are listed once | cable → conductors | touched cables; cables listing a touched conductor |
 //! | I19 | The folder order lists each folder exactly once | folders, folder order | any folder added or removed (whole order, which is short) |
 //! | I20 | A folder's parent exists, the parents form no cycle and it nests at most 8 deep | folder → parent folders | touched folders, their sub-folders (all levels) and the sub-folders of a removed one |
 //! | I21 | A page's `folder` property names an existing folder | page → folder | touched pages and pages whose properties changed; pages in a touched folder |
 //! | I22 | The location and function lists hold each id and code once, codes with their sign | project | any change to the project's own data |
-//! | I23 | A route has 2 to 4096 finite points, lies on an existing page, and its ends land on existing connection points and on other routes of its page | route → page, terminals, routes | touched routes; routes on a touched page, landing on a touched terminal (a cable's or a cable reference's named points count as touched with it) or on a touched route |
+//! | I23 | A route has 2 to 4096 finite points, lies on an existing page, and its ends land on existing connection points and on other routes of its page | route → page, connection points, routes | touched routes; routes on a touched page, landing on a touched connection point (a cable's or a cable reference's named points count as touched with it) or on a touched route |
 //! | I25 | A drawing aid is well formed: a box's panel temperature is a number | aid | touched aids |
 //! | I26 | A loose part is well formed: a description, a quantity more than 0 and at most 9 999, whole for pieces | loose part | touched loose parts |
 //!
@@ -224,7 +224,7 @@ impl Document {
         for (id, r) in &self.representations {
             let id = *id;
             self.check_representation(id, r, |item| match owner.insert(item, id) {
-                Some(other) => bad(format!("item {item} belongs to representations {other} and {id} (DOC-05)")),
+                Some(other) => bad(format!("item {item} belongs to representations {other} and {id}")),
                 None => Ok(()),
             })?;
         }
@@ -409,11 +409,7 @@ impl Document {
             if let Some(r) = self.representations.get(id) {
                 let id = *id;
                 self.check_representation(id, r, |item| {
-                    if ix.item_listings(item) > 1 {
-                        bad(format!("item {item} is listed more than once, by {id} and others (DOC-05)"))
-                    } else {
-                        Ok(())
-                    }
+                    if ix.item_listings(item) > 1 { bad(format!("item {item} is listed more than once, by {id} and others")) } else { Ok(()) }
                 })?;
             }
         }
@@ -565,13 +561,13 @@ impl Document {
             crate::ConnectionPointOwner::Aid(a) => {
                 return match self.aids.get(&a) {
                     Some(crate::objects::aid::Aid::Continuation { .. }) => Ok(()),
-                    Some(_) => bad(format!("terminal {id} belongs to drawing aid {a}, which is not a continuation")),
-                    None => bad(format!("terminal {id} belongs to a missing drawing aid")),
+                    Some(_) => bad(format!("connection point {id} belongs to drawing aid {a}, which is not a continuation")),
+                    None => bad(format!("connection point {id} belongs to a missing drawing aid")),
                 };
             }
         };
         let Some(c) = self.devices.get(&device) else {
-            return bad(format!("terminal {id} belongs to a missing component"));
+            return bad(format!("connection point {id} belongs to a missing device"));
         };
         // A PLC module's point is a channel's (`.3.in`) or one of its own symbol's
         // (`L+`). Any other definition key (an old `I1.3`) is unknown: nothing reads a channel
@@ -580,7 +576,7 @@ impl Document {
             && let Some(crate::PointKey::Def(k)) = &t.key
             && !c.definition.and_then(|d| self.definitions.get(&d)).is_some_and(|d| d.connection_points.iter().any(|td| td.key.as_def() == Some(k)))
         {
-            return bad(format!("terminal {id} of PLC module {} is keyed {k}: neither a channel point nor a point of its symbol", device));
+            return bad(format!("connection point {id} of PLC module {} is keyed {k}: neither a channel point nor a point of its symbol", device));
         }
         Ok(())
     }
@@ -676,12 +672,12 @@ impl Document {
                     // (I5).
                     Subject::Device(c) => {
                         if r.connection_points.is_empty() && self.devices.get(&c).and_then(|c| c.definition) != Some(inst.definition) {
-                            return bad(format!("symbol representation {id} shows a definition its component does not use"));
+                            return bad(format!("symbol representation {id} shows a definition its device does not use"));
                         }
                     }
                     // A continuation's arrow: an aid has no definition of its own.
                     Subject::Aid(a) if matches!(self.aids.get(&a), Some(crate::objects::aid::Aid::Continuation { .. })) => {}
-                    _ => return bad(format!("symbol representation {id} must depict a component or a continuation")),
+                    _ => return bad(format!("symbol representation {id} must depict a device or a continuation")),
                 }
             }
             Form::Drawn => {
@@ -702,10 +698,10 @@ impl Document {
                 continue;
             }
             if !matches!(r.subject, Subject::Device(_) | Subject::Aid(_)) {
-                return bad(format!("representation {id} of a non-component has connection points"));
+                return bad(format!("representation {id} of a non-device has connection points"));
             }
             if self.connection_points.get(t).map(|t| t.owner.subject()) != Some(r.subject) {
-                return bad(format!("representation {id} places terminal {t} of another component"));
+                return bad(format!("representation {id} places connection point {t} of another device"));
             }
             if !p.is_finite() {
                 return bad(format!("representation {id} has a non-finite connection point"));
@@ -718,11 +714,11 @@ impl Document {
     fn check_conductor(&self, id: WireId, c: &Wire) -> Result<()> {
         for t in &c.ends {
             if !self.connection_points.contains_key(t) {
-                return bad(format!("wire {id} is attached to missing terminal {t}"));
+                return bad(format!("wire {id} is attached to missing connection point {t}"));
             }
         }
         if c.ends[0] == c.ends[1] {
-            return bad(format!("wire {id} ends twice at terminal {}", c.ends[0]));
+            return bad(format!("wire {id} ends twice at connection point {}", c.ends[0]));
         }
         if c.net_order == 0 {
             return bad(format!("wire {id} has no place in its net's order"));
@@ -742,7 +738,7 @@ impl Document {
             // Each named point is one core's, placed by one reference of the cable.
             for t in &m.through {
                 if !points.insert(*t) || self.connection_points.contains_key(t) {
-                    return bad(format!("cable {id} lists point {t} twice, or a component's terminal as a named point"));
+                    return bad(format!("cable {id} lists point {t} twice, or a device's connection point as a named point"));
                 }
                 let placed =
                     self.representations_showing(*t).filter(|(_, r)| r.subject == Subject::Cable(id) && r.role == crate::Role::Reference).count();
@@ -753,7 +749,7 @@ impl Document {
             match m.position {
                 crate::CorePosition::Unplaced => continue,
                 crate::CorePosition::Wire(w) if !self.wires.contains_key(&w) => {
-                    return bad(format!("cable {id} lists missing conductor {w}"));
+                    return bad(format!("cable {id} lists missing wire {w}"));
                 }
                 crate::CorePosition::Route { route, .. } if !self.routes.contains_key(&route) => {
                     return bad(format!("cable {id} has a core on missing route {route}"));
@@ -778,11 +774,11 @@ fn check_definition(id: DefinitionId, d: &Definition) -> Result<()> {
     }
     let keys: BTreeSet<&PointKey> = d.connection_points.iter().map(|t| &t.key).collect();
     if keys.len() != d.connection_points.len() {
-        return bad(format!("definition {id} repeats a terminal key"));
+        return bad(format!("definition {id} repeats a connection point key"));
     }
     // A bridge names keys a placement can write.
     if let Some(k) = d.bridges.iter().flatten().find(|k| !keys.contains(k) && !is_placement_key(k)) {
-        return bad(format!("definition {id} bridges key {k}, which it has no terminal for and no placement writes"));
+        return bad(format!("definition {id} bridges key {k}, which it has no connection point for and no placement writes"));
     }
     let mut texts = BTreeSet::new();
     for slot in &d.texts {

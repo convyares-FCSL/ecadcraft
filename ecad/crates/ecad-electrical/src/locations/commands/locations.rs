@@ -2,19 +2,19 @@
 //! (and `setprop` of an aspect property) write, the proposals a box's new value makes for the
 //! devices inside, and what `conflicts` moves. A typed code is stored as its entry's key in the
 //! project's list ([`crate::locations::designations`]); an unknown code adds its entry in the same
-//! transaction. The engine crate's shims commit the ops, keep the waiting conflicts and answer in
-//! JSON.
+//! transaction. They are generic commands ([`crate::commands::run::Generic`]): the engine's runner
+//! commits the ops, keeps the conflicts a box's new value leaves
+//! ([`crate::commands::run::State::Conflicts`]) until `conflicts` moves them, and answers in JSON.
 
 use std::collections::BTreeSet;
 
 use ecad_model::{Aid, AidId, DeviceId, Document, IdAllocator, ObjectRef, Op};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::MAX_HANDLES;
 use crate::commands::input::{Bounded, OrNull, nullable};
-use crate::commands::run::{Cx, Generic, Outcome, Pages, Slot, State};
+use crate::commands::run::{Cx, Generic, Outcome, Pages, Reply, Request, Slot, State};
 use crate::error::CmdError;
 use crate::locations::designations::{self, Aspect};
 use crate::symbols::proposals::{self, Conflict};
@@ -52,7 +52,7 @@ pub(crate) fn property_for(a: Aspect, ty: Option<&str>) -> Result<String, CmdErr
 }
 
 /// The components named, each once, in the order first named (a device
-/// named twice is set once, not refused): `devices` when given, else `component`.
+/// named twice is set once, not refused): `devices` when given, else `device`.
 ///
 /// # Errors
 /// Neither given.
@@ -61,7 +61,7 @@ pub fn objects(component: Option<DeviceId>, devices: Option<Vec<DeviceId>>) -> R
         let mut seen = BTreeSet::new();
         return Ok(cs.into_iter().filter(|c| seen.insert(*c)).collect());
     }
-    component.map(|c| vec![c]).ok_or(CmdError::input("`component` or `devices` (hex ids) is required"))
+    component.map(|c| vec![c]).ok_or(CmdError::input("`device` or `devices` (hex ids) is required"))
 }
 
 /// What a planned set does.
@@ -114,7 +114,7 @@ pub fn plan(doc: &Document, ids: &mut IdAllocator, objects: &[DeviceId], prop: &
     let mut pending = designations::Pending::default();
     let key = stored_key(doc, ids, a, text, &mut pending, &mut out)?;
     for c in objects {
-        let comp = doc.devices().get(c).ok_or(CmdError::refused("no such device"))?;
+        let comp = doc.devices().get(c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
         if prop != a.property() && crate::terminal_strips::strip_of(doc, *c).is_some() {
             return Err(CmdError::refused(
                 "A strip's positions and levels are where the strip is; set the strip's location (a split strip is two strips).",
@@ -329,33 +329,108 @@ pub(crate) fn plan_move(doc: &Document, waiting: &[Conflict], pick: &Pick) -> Mo
 // ---------------------------------------------------------------------------------------------
 // The commands (generic: crate::commands::run)
 
+/// What a set changed, under its word: devices, or location boxes.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum SetCount {
+    /// Devices.
+    Devices {
+        /// How many changed.
+        devices: usize,
+    },
+    /// Location boxes.
+    Aids {
+        /// How many changed.
+        aids: usize,
+    },
+}
+
+/// The objects a set changes, for its count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SetObjects {
+    Devices,
+    Aids,
+}
+
+/// The code a set left, and its entry's key, under the aspect's word (null: cleared).
+///
+/// Untagged; each variant's two keys are required (null when cleared), so the aspect is read
+/// from which keys are there.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum SetCode {
+    /// A location.
+    Location {
+        /// The code.
+        #[serde(deserialize_with = "Option::deserialize")]
+        #[schemars(required)]
+        location: Option<String>,
+        /// Its entry's key.
+        #[serde(deserialize_with = "Option::deserialize")]
+        #[schemars(required)]
+        location_key: Option<String>,
+    },
+    /// A function.
+    Function {
+        /// The code.
+        #[serde(deserialize_with = "Option::deserialize")]
+        #[schemars(required)]
+        function: Option<String>,
+        /// Its entry's key.
+        #[serde(deserialize_with = "Option::deserialize")]
+        #[schemars(required)]
+        function_key: Option<String>,
+    },
+}
+
+/// What `setlocation`, `setfunction` and `setprop` of a function or location answer.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct SetAspectReply {
+    /// Whether anything changed.
+    pub changed: bool,
+    /// How many objects changed.
+    #[serde(flatten)]
+    pub count: SetCount,
+    /// The code they have now.
+    #[serde(flatten)]
+    pub code: SetCode,
+    /// What a box's new value proposed to the devices inside.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposals: Option<proposals::ProposalReply>,
+    /// The entries added and the devices asked about, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+impl Reply for SetAspectReply {}
+
 /// A planned set of aspect `a` as the outcome: committed when it changes anything, with its
 /// proposals, the words for the entries added and the devices asked about, which wait as the
-/// conflicts (`count`: the word for the objects changed).
-pub(crate) fn set_outcome(doc: &Document, a: Aspect, plan: SetPlan, count: &str, state: &mut Slot<'_>) -> Outcome {
+/// conflicts (`objects`: what it changes, for its count).
+pub(crate) fn set_outcome(doc: &Document, a: Aspect, plan: SetPlan, objects: SetObjects, state: &mut Slot<'_>) -> Outcome<SetAspectReply> {
     let planned = &plan.planned;
-    let mut v = json!({
-        "changed": planned.changed > 0,
-        count: planned.changed,
-        a.word(): planned.value.as_ref().map(|(_, c)| c.clone()),
-        format!("{}_key", a.word()): planned.value.as_ref().map(|(k, _)| k.clone()),
-    });
-    if planned.changed == 0 {
-        return Outcome::answer(v);
+    let n = planned.changed;
+    let count = match objects {
+        SetObjects::Devices => SetCount::Devices { devices: n },
+        SetObjects::Aids => SetCount::Aids { aids: n },
+    };
+    let (code, key) = planned.value.clone().map_or((None, None), |(k, c)| (Some(c), Some(k)));
+    let code = match a {
+        Aspect::Location => SetCode::Location { location: code, location_key: key },
+        Aspect::Function => SetCode::Function { function: code, function_key: key },
+    };
+    let mut reply = SetAspectReply { changed: n > 0, count, code, proposals: None, message: None };
+    if n == 0 {
+        return Outcome::answer(reply);
     }
-    if let Some(proposed) = &plan.proposals {
-        v["proposals"] = proposals::json(doc, proposed);
-    }
+    reply.proposals = plan.proposals.as_ref().map(|proposed| proposals::reply(doc, proposed));
     let mut message: Vec<String> = planned.added.iter().cloned().collect();
     message.extend(proposals::conflict_words(doc, &plan.conflicts));
     let echo = (!message.is_empty()).then(|| message.join("\n"));
-    if let Some(m) = &echo {
-        v["message"] = json!(m);
-    }
+    reply.message = echo.clone();
     if let Slot::Conflicts { set, .. } = state {
         **set = Some(plan.conflicts);
     }
-    Outcome::edit(plan.label, plan.ops, v).echo(echo)
+    Outcome::edit(plan.label, plan.ops, reply).echo(echo)
 }
 
 /// The conflicts given to a command that declares [`State::Conflicts`]: those waiting, and the
@@ -373,102 +448,116 @@ pub(crate) fn conflicts_slot<'s, 'a>(state: &'s mut Slot<'a>) -> Result<(&'a [Co
 /// The aspect, objects and property a `setlocation` sets.
 fn setlocation_target(p: &SetlocationParams) -> Result<(Aspect, Vec<DeviceId>, String), CmdError> {
     let a = p.aspect.unwrap_or(Aspect::Location);
-    let objects = objects(p.component, p.devices.as_ref().map(|c| c.0.clone()))?;
+    let objects = objects(p.device, p.devices.as_ref().map(|c| c.0.clone()))?;
     let prop = property_for(a, p.r#type.as_deref())?;
     Ok((a, objects, prop))
 }
 
-/// Sets a device's location or function (`component`, or several `devices`) to a code of the project's list; null
+/// Sets a device's location or function (`device`, or several `devices`) to a code of the project's list; null
 /// clears it. A code not in the list adds its entry. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetlocationParams {
     /// One device.
-    #[serde(default)]
-    component: Option<DeviceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceId>,
     /// Several (at most 10000; one named twice is set once).
-    #[serde(default)]
-    devices: Option<Bounded<DeviceId, 0, MAX_DEVICES>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devices: Option<Bounded<DeviceId, 0, MAX_DEVICES>>,
     /// The code, such as +CP1, or null to clear it.
     #[serde(deserialize_with = "nullable")]
     #[schemars(required, with = "OrNull<String>")]
-    value: Option<Option<String>>,
+    pub value: Option<Option<String>>,
     /// Location (the default) or function.
-    #[serde(default)]
-    aspect: Option<Aspect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aspect: Option<Aspect>,
     /// Location only: an override for one symbol type (socket, plug, terminal or another type).
-    #[serde(default)]
-    r#type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
 }
 
 /// As `setlocation` with aspect "function".
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetfunctionParams {
     /// One device.
-    #[serde(default)]
-    component: Option<DeviceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceId>,
     /// Several (at most 10000; one named twice is set once).
-    #[serde(default)]
-    devices: Option<Bounded<DeviceId, 0, MAX_DEVICES>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devices: Option<Bounded<DeviceId, 0, MAX_DEVICES>>,
     /// The code, such as =F1, or null to clear it.
     #[serde(deserialize_with = "nullable")]
     #[schemars(required, with = "OrNull<String>")]
-    value: Option<Option<String>>,
+    pub value: Option<Option<String>>,
     /// Not taken: a function has no overrides (a device's parts share its function).
-    #[serde(default)]
-    r#type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
 }
 
 /// The devices the last placement, move or box left with another function or location. No answer lists them;
 /// "move" sets them in one transaction; "leave" writes nothing. `devices` and `aspect` choose rows; Move and Half
 /// act only on the rows that still hold (an undo may have taken them away).
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct ConflictsParams {
     /// Move, half or leave; none lists the waiting conflicts.
-    #[serde(default)]
-    answer: Option<AnswerWord>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<AnswerWord>,
     /// Choose: only these devices.
-    #[serde(default)]
-    devices: Option<Bounded<DeviceId, 0, MAX_HANDLES>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devices: Option<Bounded<DeviceId, 0, MAX_HANDLES>>,
     /// Choose: only this aspect, location or function.
-    #[serde(default)]
-    aspect: Option<Aspect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aspect: Option<Aspect>,
 }
 
-impl Generic for SetlocationParams {
+/// `setlocation`.
+pub enum Setlocation {}
+impl Request for Setlocation {
     const ID: &'static str = "setlocation";
+    type Params = SetlocationParams;
+    type Reply = SetAspectReply;
+}
+
+impl Generic for Setlocation {
     const TITLE: &'static str = "Set Location";
     const STATE: State = State::Conflicts;
 
-    fn check(&self, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
-        setlocation_target(self).map(|_| ())
+    fn check(p: &SetlocationParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        setlocation_target(p).map(|_| ())
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let (a, objects, prop) = setlocation_target(&self)?;
-        let plan = plan_set(cx.doc, cx.ids, &objects, &prop, self.value.flatten().as_deref())?;
-        Ok(set_outcome(cx.doc, a, plan, "devices", &mut cx.state))
+    fn run(p: SetlocationParams, cx: &mut Cx<'_>) -> Result<Outcome<SetAspectReply>, CmdError> {
+        let (a, objects, prop) = setlocation_target(&p)?;
+        let plan = plan_set(cx.doc, cx.ids, &objects, &prop, p.value.flatten().as_deref())?;
+        Ok(set_outcome(cx.doc, a, plan, SetObjects::Devices, &mut cx.state))
     }
 }
 
-impl Generic for SetfunctionParams {
+/// `setfunction`.
+pub enum Setfunction {}
+impl Request for Setfunction {
     const ID: &'static str = "setfunction";
+    type Params = SetfunctionParams;
+    type Reply = SetAspectReply;
+}
+
+impl Generic for Setfunction {
     const TITLE: &'static str = "Set Function";
     const STATE: State = State::Conflicts;
 
-    fn check(&self, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
-        if self.r#type.is_some() {
+    fn check(p: &SetfunctionParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        if p.r#type.is_some() {
             return Err(CmdError::refused(NO_FUNCTION_OVERRIDES));
         }
-        objects(self.component, self.devices.as_ref().map(|c| c.0.clone())).map(|_| ())
+        objects(p.device, p.devices.as_ref().map(|c| c.0.clone())).map(|_| ())
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let objects = objects(self.component, self.devices.map(|c| c.0))?;
-        let plan = plan_set(cx.doc, cx.ids, &objects, Aspect::Function.property(), self.value.flatten().as_deref())?;
-        Ok(set_outcome(cx.doc, Aspect::Function, plan, "devices", &mut cx.state))
+    fn run(p: SetfunctionParams, cx: &mut Cx<'_>) -> Result<Outcome<SetAspectReply>, CmdError> {
+        let objects = objects(p.device, p.devices.map(|c| c.0))?;
+        let plan = plan_set(cx.doc, cx.ids, &objects, Aspect::Function.property(), p.value.flatten().as_deref())?;
+        Ok(set_outcome(cx.doc, Aspect::Function, plan, SetObjects::Devices, &mut cx.state))
     }
 }
 
@@ -477,49 +566,77 @@ fn conflicts_pick(p: &ConflictsParams) -> Result<(Answer, Pick), CmdError> {
     Ok((answer(p.answer), Pick { only: p.devices.as_ref().map(|c| c.0.clone()), aspect: p.aspect }))
 }
 
-/// A `conflicts` answer, echoing its message when it has one.
-fn said(v: Value) -> Outcome {
-    let echo = v.get("message").and_then(Value::as_str).filter(|m| !m.is_empty()).map(str::to_string);
-    Outcome::answer(v).echo(echo)
+/// What `conflicts` answers: the waiting conflicts, or what an answer did.
+///
+/// Untagged, so the two shapes keep their keys (`conflicts` only in `List`).
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum ConflictsReply {
+    /// The waiting conflicts, per aspect.
+    List {
+        /// Per aspect (none set).
+        conflicts: proposals::ProposalReply,
+    },
+    /// What Move, Half or Leave did.
+    Said {
+        /// Whether anything changed.
+        changed: bool,
+        /// What it did, in words.
+        message: String,
+    },
+}
+impl Reply for ConflictsReply {}
+
+/// A `conflicts` answer that writes nothing, echoing its message when it has one.
+fn said(message: String) -> Outcome<ConflictsReply> {
+    let echo = (!message.is_empty()).then(|| message.clone());
+    Outcome::answer(ConflictsReply::Said { changed: false, message }).echo(echo)
 }
 
-impl Generic for ConflictsParams {
+/// `conflicts`.
+pub enum Conflicts {}
+impl Request for Conflicts {
     const ID: &'static str = "conflicts";
+    type Params = ConflictsParams;
+    type Reply = ConflictsReply;
+}
+
+impl Generic for Conflicts {
     const TITLE: &'static str = "Location Conflicts";
     const PAGES: Pages = Pages::ReadAnywhere;
     const STATE: State = State::Conflicts;
 
-    fn check(&self, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
-        conflicts_pick(self).map(|_| ())
+    fn check(p: &ConflictsParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        conflicts_pick(p).map(|_| ())
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        let (answer, pick) = conflicts_pick(&self)?;
+    fn run(p: ConflictsParams, cx: &mut Cx<'_>) -> Result<Outcome<ConflictsReply>, CmdError> {
+        let (answer, pick) = conflicts_pick(&p)?;
         let doc = cx.doc;
         let (waiting, set) = conflicts_slot(&mut cx.state)?;
         Ok(match answer {
             Answer::List => {
                 let listed = proposals::Planned { conflicts: waiting.to_vec(), ..Default::default() };
-                Outcome::answer(json!({"conflicts": proposals::json(doc, &listed)}))
+                Outcome::answer(ConflictsReply::List { conflicts: proposals::reply(doc, &listed) })
             }
             Answer::Leave => {
                 let words = proposals::left_words(doc, waiting);
                 *set = Some(Vec::new());
-                said(json!({"changed": false, "message": words}))
+                said(words)
             }
             Answer::Half => {
                 let (ops, label) = plan_half(doc, waiting, &pick)?;
                 let message = format!("{label}.");
-                Outcome::edit(label, ops, json!({"changed": true, "message": message})).echo(Some(message))
+                Outcome::edit(label, ops, ConflictsReply::Said { changed: true, message: message.clone() }).echo(Some(message))
             }
             Answer::Move => {
                 let plan = plan_move(doc, waiting, &pick);
                 if plan.ops.is_empty() {
                     *set = Some(plan.still_valid);
-                    return Ok(said(json!({"changed": false, "message": "Nothing to move: those devices no longer differ, or the entry is gone."})));
+                    return Ok(said("Nothing to move: those devices no longer differ, or the entry is gone.".to_string()));
                 }
                 let message = format!("{}.", plan.label);
-                Outcome::edit(plan.label, plan.ops, json!({"changed": true, "message": message})).echo(Some(message))
+                Outcome::edit(plan.label, plan.ops, ConflictsReply::Said { changed: true, message: message.clone() }).echo(Some(message))
             }
         })
     }

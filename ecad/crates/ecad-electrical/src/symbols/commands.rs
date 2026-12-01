@@ -11,11 +11,9 @@
 //!   terminal and wire IDs are kept; a wired point that moves takes its wire end with it.
 //! - Not here: the builder's drawing, drafts and the review drawer; "update available" in
 //!   Properties and Devices; the page's selection and every JSON form.
-#![allow(clippy::wildcard_enum_match_arm)] // 0.2.3 move: outside its new parent's deny before the move
 
 use ecad_model::PointKey;
 use ecad_model::geometry::units::Radians;
-use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{
@@ -73,9 +71,13 @@ impl Content {
     }
 
     /// The definition this content makes, with no origin.
-    pub fn definition(&self) -> Definition {
-        Definition {
-            name: self.name.clone(),
+    ///
+    /// # Errors
+    /// Its name is empty, longer than a definition name may be, or holds a hidden character.
+    pub fn definition(&self) -> Result<Definition, CmdError> {
+        let name = ecad_model::DefinitionName::new(&self.name).map_err(|e| CmdError::refused(format!("The symbol's name: {e}.")))?;
+        Ok(Definition {
+            name,
             origin: None,
             graphics: self.graphics.clone(),
             connection_points: self.points.clone(),
@@ -86,13 +88,13 @@ impl Content {
             device_type: self.device_type.clone(),
             // Declared when a version is made ([`version_definition`]).
             part_role: ecad_model::PartRole::Other,
-        }
+        })
     }
 
     /// The content of a stored definition.
     pub fn of(d: &Definition) -> Self {
         Content {
-            name: d.name.clone(),
+            name: d.name.to_string(),
             graphics: d.graphics.clone(),
             points: d.connection_points.clone(),
             slots: d.texts.clone(),
@@ -151,7 +153,7 @@ pub(crate) fn content(input: ContentInput) -> Result<Content, CmdError> {
     for p in input.points {
         let key = p.key.map(|k| k.trim().to_string()).ok_or(CmdError::refused("Each point needs a `key`."))?;
         let key = PointKey::parse(&key).map_err(|e| CmdError::refused(format!("{e}.")))?;
-        let label = p.label.map(|l| l.trim().to_string()).filter(|l| !l.is_empty());
+        let label = p.label.as_deref().map(str::trim).filter(|l| !l.is_empty()).map(crate::devices::point_label).transpose()?;
         let at = p.at.ok_or_else(|| CmdError::refused(format!("Point {key} needs `at` [x, y].")))?;
         c.points.push(ConnectionPointDef { key, label, at, accepts: Default::default() });
     }
@@ -205,31 +207,64 @@ pub struct Rules<'a> {
     pub grid: bool,
 }
 
-/// The rules of a symbol's content, in the builder's order; every rule the content breaks, in words.
-/// Empty when it may be saved.
-pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<String> {
+/// What a broken symbol rule is about: the part of the symbol that fixes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProblemItem {
+    /// The symbol's name.
+    Name,
+    /// The symbol's own key.
+    Key,
+    /// The tag prefix.
+    Prefix,
+    /// It has no connection point.
+    Point,
+    /// It has no tag slot.
+    Slot,
+    /// Anything else (a point's or slot's own problem, a default, a shape).
+    Other,
+}
+
+/// A rule a symbol's content breaks: what it is about, and its words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    pub item: ProblemItem,
+    pub text: String,
+}
+
+impl std::fmt::Display for Problem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+/// The rules of a symbol's content, in the builder's order; every rule the content breaks, with
+/// what it is about. Empty when it may be saved.
+pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
     let mut out = Vec::new();
+    let mut push = |item: ProblemItem, text: String| out.push(Problem { item, text });
     if c.name.is_empty() || c.name.chars().any(char::is_control) {
-        out.push("A symbol needs a name.".to_string());
+        push(ProblemItem::Name, "A symbol needs a name.".to_string());
     } else if c.name.chars().count() > MAX_NAME {
-        out.push(format!("The name is too long ({MAX_NAME} characters at most)."));
+        push(ProblemItem::Name, format!("The name is too long ({MAX_NAME} characters at most)."));
     }
     match c.key() {
-        None => out.push("A symbol needs a key.".to_string()),
+        None => push(ProblemItem::Key, "A symbol needs a key.".to_string()),
         Some(k) if !symbols::project::valid_key(k) => {
-            out.push(format!("The key {k} is not a key: up to {} letters, digits, - and _.", symbols::project::MAX_KEY));
+            push(ProblemItem::Key, format!("The key {k} is not a key: up to {} letters, digits, - and _.", symbols::project::MAX_KEY));
         }
-        Some(k) if symbols::catalogue::by_key(k).is_some() => out.push(format!("The key {k} is a built-in symbol's; choose another.")),
+        Some(k) if symbols::catalogue::by_key(k).is_some() => push(ProblemItem::Key, format!("The key {k} is a built-in symbol's; choose another.")),
         Some(k) => {
             if let Some(v) = symbols::project::project_by_key(rules.doc, k).filter(|v| Some(v.lineage) != rules.lineage) {
-                out.push(format!("The key {k} is used by {}; choose another.", v.def.name));
+                push(ProblemItem::Key, format!("The key {k} is used by {}; choose another.", v.def.name));
             }
         }
     }
     let part = c.defaults.join == Some(ecad_model::Join::Part);
     match c.defaults.prefix.as_ref().map(|p| p.as_str()) {
-        Some(px) if crate::devices::valid_prefix(px).is_none() => out.push(format!("{px} is not a tag prefix (letters only, for example B).")),
-        None if !part => out.push("A symbol of its own device needs a tag prefix (for example B).".to_string()),
+        Some(px) if crate::devices::valid_prefix(px).is_none() => {
+            push(ProblemItem::Prefix, format!("{px} is not a tag prefix (letters only, for example B)."))
+        }
+        None if !part => push(ProblemItem::Prefix, "A symbol of its own device needs a tag prefix (for example B).".to_string()),
         _ => {}
     }
     for (f, k, v) in [
@@ -239,62 +274,62 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<String> {
         if let Some(v) = v
             && !f.accepts(v)
         {
-            out.push(format!("The {k} is too long ({} characters at most).", f.max_chars()));
+            push(ProblemItem::Other, format!("The {k} is too long ({} characters at most).", f.max_chars()));
         }
     }
     // A default rating reads as the declared group's (ambiguous text is asked).
     if let Some(r) = c.defaults.rating.as_ref().map(|t| t.as_str())
         && let Err(m) = crate::devices::ratings::rated(&c.device_type, "The symbol", Some(r))
     {
-        out.push(m.to_string());
+        push(ProblemItem::Other, m.to_string());
     }
     let aliases = &c.defaults.aliases;
     if aliases.len() > 8 || aliases.iter().map(|a| a.as_str().chars().count()).sum::<usize>() > 200 {
-        out.push("At most 8 aliases.".to_string());
+        push(ProblemItem::Other, "At most 8 aliases.".to_string());
     }
     if c.points.is_empty() {
-        out.push("A symbol needs at least one connection point.".to_string());
+        push(ProblemItem::Point, "A symbol needs at least one connection point.".to_string());
     }
     if !part && !c.slots.iter().any(|s| s.text == ecad_model::SlotText::Tag) {
-        out.push("A symbol needs a tag slot.".to_string());
+        push(ProblemItem::Slot, "A symbol needs a tag slot.".to_string());
     }
     if !c.graphics.iter().all(prim_ok) {
-        out.push(format!("A shape lies outside ±{MAX_EXTENT} mm or is not a number."));
+        push(ProblemItem::Other, format!("A shape lies outside ±{MAX_EXTENT} mm or is not a number."));
     }
     let grid = crate::defaults::symbols::point_grid(rules.doc);
     let mut keys = BTreeSet::new();
     let mut spots: Vec<(Pt, &PointKey)> = Vec::new();
     for p in &c.points {
         if !text_ok(&p.key.to_string(), MAX_POINT_TEXT) || p.label.as_deref().is_some_and(|l| !text_ok(l, MAX_POINT_TEXT)) {
-            out.push(format!("Point {} needs a short key and label ({MAX_POINT_TEXT} characters at most).", p.key));
+            push(ProblemItem::Other, format!("Point {} needs a short key and label ({MAX_POINT_TEXT} characters at most).", p.key));
             continue;
         }
         if !keys.insert(&p.key) {
-            out.push(format!("Two points have the key {}.", p.key));
+            push(ProblemItem::Other, format!("Two points have the key {}.", p.key));
         }
         if !finite_in(p.at) {
-            out.push(format!("Point {} lies outside ±{MAX_EXTENT} mm.", p.key));
+            push(ProblemItem::Other, format!("Point {} lies outside ±{MAX_EXTENT} mm.", p.key));
             continue;
         }
         if rules.grid && !on_grid(p.at, grid) {
-            out.push(format!("A point goes on the {} mm grid (point {}).", mm(grid), p.key));
+            push(ProblemItem::Other, format!("A point goes on the {} mm grid (point {}).", mm(grid), p.key));
         }
         if let Some((_, k)) = spots.iter().find(|(q, _)| q.near(p.at, TOL)) {
-            out.push(format!("Point {k} is already here (point {}).", p.key));
+            push(ProblemItem::Other, format!("Point {k} is already here (point {}).", p.key));
         }
         spots.push((p.at, &p.key));
     }
     let mut texts = BTreeSet::new();
     for s in &c.slots {
         if !texts.insert(&s.text) {
-            out.push(format!("Two slots place the {}.", s.text));
+            push(ProblemItem::Other, format!("Two slots place the {}.", s.text));
         }
         if !finite_in(s.at) || !s.rotation.is_finite() {
-            out.push(format!("The {} slot lies outside ±{MAX_EXTENT} mm.", s.text));
+            push(ProblemItem::Other, format!("The {} slot lies outside ±{MAX_EXTENT} mm.", s.text));
         }
     }
     if let Some(k) = c.bridges.iter().flatten().find(|k| !keys.contains(k)) {
-        out.push(format!("A bridge names point {k}, which the symbol does not have."));
+        push(ProblemItem::Other, format!("A bridge names point {k}, which the symbol does not have."));
     }
     out.dedup();
     out
@@ -330,7 +365,7 @@ fn prim_ok(p: &Primitive) -> bool {
 /// The first problem as the refusal.
 fn refuse_problems(c: &Content, rules: &Rules<'_>) -> Result<(), CmdError> {
     match problems(c, rules).into_iter().next() {
-        Some(p) => Err(CmdError::refused(p)),
+        Some(p) => Err(CmdError::refused(p.text)),
         None => Ok(()),
     }
 }
@@ -340,7 +375,7 @@ fn refuse_problems(c: &Content, rules: &Rules<'_>) -> Result<(), CmdError> {
 /// # Errors
 /// Its content hash could not be computed (not for checked content).
 pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, derived_from: Option<Origin>) -> Result<Definition, CmdError> {
-    let mut d = c.definition();
+    let mut d = c.definition()?;
     d.derived_from = derived_from;
     d.part_role = crate::symbols::project::project_part_role(&d);
     let content_hash = ecad_file::definition_hash(&d).map_err(|e| CmdError::refused(format!("The symbol could not be prepared ({e}).")))?;
@@ -423,7 +458,7 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
     let mut labels_after: BTreeMap<String, usize> = BTreeMap::new();
     for (_, t) in doc.connection_points_of(c) {
         if let Some(l) = &t.label {
-            *labels_after.entry(l.clone()).or_default() += 1;
+            *labels_after.entry(l.to_string()).or_default() += 1;
         }
     }
     let mut page_spots: Option<Vec<(ConnectionPointId, Pt)>> = None;
@@ -460,7 +495,10 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
                     }
                 }
                 if nd.label != td.label {
-                    let (a, b) = (td.label.clone().unwrap_or_else(|| td.key.to_string()), nd.label.clone().unwrap_or_else(|| nd.key.to_string()));
+                    let (a, b) = (
+                        td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
+                        nd.label.as_ref().map_or_else(|| nd.key.to_string(), ToString::to_string),
+                    );
                     changes.push(format!("label {a} → {b}"));
                     // Rule 3: a relabel that makes two of the device's points share a label.
                     let term = t.and_then(|t| doc.connection_points().get(&t));
@@ -468,11 +506,11 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
                         && let Some(nl) = &nd.label
                     {
                         if let Some(ol) = &td.label
-                            && let Some(n) = labels_after.get_mut(ol)
+                            && let Some(n) = labels_after.get_mut(ol.as_str())
                         {
                             *n = n.saturating_sub(1);
                         }
-                        *labels_after.entry(nl.clone()).or_default() += 1;
+                        *labels_after.entry(nl.to_string()).or_default() += 1;
                     }
                 }
             }
@@ -480,7 +518,7 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
     }
     for k in new_keys.keys().filter(|k| !old_keys.contains_key(*k)) {
         changes.push(format!("Point {k} added"));
-        if let Some(l) = new_keys.get(k).and_then(|t| t.label.clone()) {
+        if let Some(l) = new_keys.get(k).and_then(|t| t.label.as_ref().map(ToString::to_string)) {
             *labels_after.entry(l).or_default() += 1;
         }
     }
@@ -568,7 +606,11 @@ fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], new_id: Defi
         }
         for nd in new.connection_points.iter().filter(|nd| !old.connection_points.iter().any(|td| td.key == nd.key)) {
             let t: ConnectionPointId = ids.fresh();
-            let key = if r.connection_points.is_empty() { nd.key.clone() } else { nd.label.clone().map_or_else(|| nd.key.clone(), PointKey::Def) };
+            let key = if r.connection_points.is_empty() {
+                nd.key.clone()
+            } else {
+                nd.label.as_ref().map_or_else(|| nd.key.clone(), |l| PointKey::Def(l.to_string()))
+            };
             ops.push(Op::AddConnectionPoint {
                 id: t,
                 connection_point: ConnectionPoint {
@@ -620,14 +662,12 @@ fn superseded(doc: &Document, lineage: DefinitionId, keep: DefinitionId, ops: &[
     let mut leaving: BTreeMap<DefinitionId, usize> = BTreeMap::new();
     let mut comps_leaving: BTreeMap<DefinitionId, usize> = BTreeMap::new();
     for op in ops {
-        match op {
-            Op::ModifyItem { before: Item { kind: ItemKind::Symbol(a), .. }, after: Item { kind: ItemKind::Symbol(b), .. }, .. }
-                if a.definition != b.definition =>
-            {
-                *leaving.entry(a.definition).or_default() += 1;
-            }
-            Op::SetDeviceDefinition { before: Some(d), .. } => *comps_leaving.entry(*d).or_default() += 1,
-            _ => {}
+        if let Op::ModifyItem { before: Item { kind: ItemKind::Symbol(a), .. }, after: Item { kind: ItemKind::Symbol(b), .. }, .. } = op
+            && a.definition != b.definition
+        {
+            *leaving.entry(a.definition).or_default() += 1;
+        } else if let Op::SetDeviceDefinition { before: Some(d), .. } = op {
+            *comps_leaving.entry(*d).or_default() += 1;
         }
     }
     symbols::project::versions_of(doc, lineage)
@@ -714,7 +754,7 @@ pub(crate) struct Impact {
     /// The copies shown, with what the update does to each.
     pub rows: Vec<Row>,
     /// Every rule the content breaks.
-    pub problems: Vec<String>,
+    pub problems: Vec<Problem>,
 }
 
 /// `symbolimpact` (read only): every placed copy of the symbol edited from
@@ -749,6 +789,24 @@ impl Update {
     /// The choice given (absent: all).
     pub fn or_all(update: Option<Update>) -> Update {
         update.unwrap_or(Update::All)
+    }
+}
+
+impl ecad_model::Word for Update {
+    const ALL: &'static [Update] = &[Update::All, Update::Selected, Update::None, Update::New];
+    const WORDS: &'static [&'static str] = &["all", "selected", "none", "new"];
+
+    fn word(self) -> &'static str {
+        match self {
+            Update::All => "all",
+            Update::Selected => "selected",
+            Update::None => "none",
+            Update::New => "new",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Update> {
+        Self::ALL.iter().copied().find(|u| u.word() == text)
     }
 }
 
@@ -823,7 +881,7 @@ pub(crate) fn plan_edit(
         let gone = superseded(doc, e.lineage, id, &ops);
         ops.extend(gone);
     }
-    ops.extend(symbols::project::prefix_follow(doc, &ops));
+    ops.extend(symbols::project::overrides_follow(doc, &ops));
     let (updated, left) = (chosen.len(), rows.len().saturating_sub(chosen.len()));
     Ok(SymbolPlan { ops, label: format!("Edit symbol {}", content.name), id, updated, left })
 }
@@ -874,7 +932,7 @@ pub(crate) fn plan_update(
     let mut ops = update_ops(doc, ids, &chosen, target.id, target.def)?;
     let gone = superseded(doc, lin, versions.last().map_or(target.id, |v| v.id), &ops);
     ops.extend(gone.into_iter().filter(|o| !matches!(o, Op::RemoveDefinition { id, .. } if *id == target.id)));
-    ops.extend(symbols::project::prefix_follow(doc, &ops));
+    ops.extend(symbols::project::overrides_follow(doc, &ops));
     Ok(SymbolPlan { ops, label: format!("Update symbol {}", target.def.name), id: target.id, updated: chosen.len(), left: 0 })
 }
 
@@ -1050,7 +1108,11 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
     let mut used = BTreeSet::new();
     for (n, (t, at)) in rep.connection_points.iter().enumerate() {
         let term = doc.connection_points().get(t).ok_or(CmdError::refused("A connection point is gone."))?;
-        let mut key = term.key.clone().or_else(|| term.label.clone().map(PointKey::Def)).unwrap_or_else(|| PointKey::Def((n + 1).to_string()));
+        let mut key = term
+            .key
+            .clone()
+            .or_else(|| term.label.as_ref().map(|l| PointKey::Def(l.to_string())))
+            .unwrap_or_else(|| PointKey::Def((n + 1).to_string()));
         if !used.insert(key.clone()) {
             key = PointKey::Def(format!("{}", n + 1));
             used.insert(key.clone());
@@ -1151,7 +1213,7 @@ pub fn plan_place(
             let have: BTreeSet<String> = doc.connection_points_of(c).map(|(t, _)| crate::devices::merge::label_of(doc, t)).collect();
             let mut cps = BTreeMap::new();
             for td in &def.connection_points {
-                let label = td.label.clone().unwrap_or_else(|| td.key.to_string());
+                let label = td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string);
                 if have.contains(&label) {
                     return Err(CmdError::refused(format!("{} already has a connection point {label}.", crate::devices::tags::tag_words(doc, c))));
                 }
@@ -1162,7 +1224,7 @@ pub fn plan_place(
                     connection_point: ConnectionPoint {
                         owner: c.into(),
                         label: td.label.clone(),
-                        key: Some(td.label.clone().map_or_else(|| td.key.clone(), PointKey::Def)),
+                        key: Some(td.label.as_ref().map_or_else(|| td.key.clone(), |l| PointKey::Def(l.to_string()))),
                         accepts: td.accepts,
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                     },
@@ -1188,7 +1250,7 @@ pub fn plan_place(
             let given = tag_high.given(ledger, tag, &prefix)?;
             let tag = given.shown();
             let c: DeviceId = ids.fresh();
-            let description = field_value(doc, &key, def, Field::Description).unwrap_or_else(|| def.name.clone());
+            let description = field_value(doc, &key, def, Field::Description).unwrap_or_else(|| def.name.to_string());
             // The default rating is read by the group's reader; text it cannot
             // read (ambiguous since it was saved) is kept as the note, never guessed.
             let rating = field_value(doc, &key, def, Field::Rating);
@@ -1244,31 +1306,80 @@ fn field_value(doc: &Document, key: &str, def: &Definition, field: Field) -> Opt
     crate::defaults::symbols::project_value(doc, key, field).or_else(|| crate::defaults::symbols::definition_value(def, field))
 }
 
-/// The row of a copy as data; `book` is the project's page book, built once per listing (a page's
-/// number alone walks the book); `places` gives the copy's place (`2-D-4`, in the project's
-/// reference style, page and zone).
-pub fn row_json(
+/// One placed copy in a `symbolimpact` reply: where it is and what an update does there.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct ImpactRow {
+    /// The copy.
+    pub rep: RepresentationId,
+    /// Its symbol item.
+    pub item: ItemId,
+    /// Its page.
+    pub page: PageId,
+    /// The page's number.
+    pub page_number: String,
+    /// Its place (page and zone), `?` when it cannot be located.
+    pub place: String,
+    /// Its device.
+    pub device: DeviceId,
+    /// The device's tag.
+    pub tag: String,
+    /// The version it shows now.
+    pub from: DefinitionId,
+    /// What an update changes there, in words.
+    pub changes: Vec<String>,
+    /// Why the update cannot be made there (null: it can).
+    pub clash: Option<String>,
+    /// A placed built-in, unticked unless asked for.
+    pub builtin: bool,
+}
+
+/// Copy `r` as `symbolimpact` lists it.
+pub fn impact_row(
     r: &Row, doc: &Document, book: &ecad_model::document::book::Book, places: &mut crate::references::devices::places::Places<'_>,
-) -> Value {
+) -> ImpactRow {
     let at = match doc.items().get(&r.item).map(|i| &i.kind) {
         Some(ecad_model::ItemKind::Symbol(s)) => Some(s.placement.origin),
         _ => None,
     };
-    json!({
-        "rep": r.rep.hex(), "item": r.item.hex(), "page": r.page.hex(),
-        "page_number": book.number(doc, r.page), "place": places.text(r.page, at), "component": r.component.hex(),
-        "tag": r.tag, "from": r.from.hex(), "changes": r.changes, "clash": r.clash, "builtin": r.builtin,
-    })
+    ImpactRow {
+        rep: r.rep,
+        item: r.item,
+        page: r.page,
+        page_number: book.number(doc, r.page),
+        place: places.text(r.page, at),
+        device: r.component,
+        tag: r.tag.clone(),
+        from: r.from,
+        changes: r.changes.clone(),
+        clash: r.clash.clone(),
+        builtin: r.builtin,
+    }
 }
 
-pub fn result(doc: &Document, id: DefinitionId) -> Value {
+/// A symbol version as the builder's commands answer it.
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct SymbolVersion {
+    /// The version written.
+    pub definition: DefinitionId,
+    /// Its symbol (null: not a project symbol).
+    pub lineage: Option<DefinitionId>,
+    /// Its version number.
+    pub version: Option<u64>,
+    /// Its key.
+    pub key: Option<String>,
+    /// Its name.
+    pub name: Option<String>,
+}
+
+/// Version `id` as the builder's commands answer it.
+pub fn result(doc: &Document, id: DefinitionId) -> SymbolVersion {
     let d = doc.definitions().get(&id);
     let o = d.and_then(|d| d.origin.as_ref());
-    json!({
-        "definition": id.hex(),
-        "lineage": o.map(|o| o.definition.hex()),
-        "version": o.map(|o| o.library_seq),
-        "key": d.and_then(|d| d.defaults.key.as_ref().map(|k| k.as_str())),
-        "name": d.map(|d| d.name.clone()),
-    })
+    SymbolVersion {
+        definition: id,
+        lineage: o.map(|o| o.definition),
+        version: o.map(|o| o.library_seq),
+        key: d.and_then(|d| d.defaults.key.as_ref().map(|k| k.as_str().to_string())),
+        name: d.map(|d| d.name.as_str().to_string()),
+    }
 }

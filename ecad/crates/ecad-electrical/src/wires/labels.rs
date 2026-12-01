@@ -191,10 +191,10 @@ pub fn labels_measured(
     for rule in rules.iter().collect::<std::collections::BTreeSet<_>>() {
         let keep: Vec<usize> = (0..routes_in.len()).filter(|k| rules.get(*k) == Some(rule)).collect();
         let subset: Vec<LabelCandidate> = keep.iter().filter_map(|k| routes_in.get(*k).cloned()).collect();
-        let r = match rule.as_str() {
-            ecad_model::connectivity::wiring::LABEL_RULE_EACH => LabelRule::Each(label_min_length(doc)),
-            ecad_model::connectivity::wiring::LABEL_RULE_NET => LabelRule::Net,
-            _ => project_rule,
+        let r = match <ecad_model::connectivity::wiring::LabelRule as ecad_model::Word>::parse(rule) {
+            Some(ecad_model::connectivity::wiring::LabelRule::Each) => LabelRule::Each(label_min_length(doc)),
+            Some(ecad_model::connectivity::wiring::LabelRule::Net) => LabelRule::Net,
+            None => project_rule,
         };
         chosen_ix.extend(labelled(&subset, r).into_iter().filter_map(|j| keep.get(j).copied()));
     }

@@ -1,14 +1,15 @@
-//! Load current: the interface the Power brief (0.2.3) fills.
+//! Load current: where a subject's load comes from ([`LoadSource`]).
 //!
-//! [`TypedLoads`] reads a subject's own `load` property. Power adds its own source behind
-//! [`LoadSource`] and composes typed → Power: a typed load wins.
+//! [`TypedLoads`] reads a subject's own `load` property. A calculated load is another source
+//! behind [`LoadSource`], composed so that a typed load wins.
 
 use ecad_model::{Document, Op};
 
 use crate::circuits::RatedSubject;
 
 /// Where a load came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum LoadFrom {
     Typed,
     Power,

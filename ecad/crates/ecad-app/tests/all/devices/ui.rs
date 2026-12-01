@@ -13,7 +13,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use {ecad_app::commands::tools, ecad_app::library::search};
 
-use crate::canvas::mouse_acceptance::{Deltas, button, doc, harness_with, ok, prompt, screen, shot, type_enter};
+use crate::canvas::mouse::{Deltas, button, doc, harness_with, ok, prompt, screen, shot, type_enter};
 use crate::common::pointer_to;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
@@ -46,12 +46,11 @@ fn zoom(h: &mut H) {
 fn every_starter_symbol_on_one_page() {
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
-    // The 19 device symbols (brief 028 added the PE terminal); the continuation (brief 022) is
-    // not a device.
-    // (brief 022) are not devices; brief 034's families have their own tests.
+    // The 19 device symbols of the Basic family; tagless symbols such as the continuation are not
+    // devices, and the other families have their own tests.
     let devices = ecad_electrical::symbols::catalogue::STARTERS
         .iter()
-        // Brief 036's level starters join strips as positions (tested in `levels_contracts`).
+        // Level starters join strips as positions (tested in `levels_contracts`).
         .filter(|s| {
             s.kind != ecad_electrical::symbols::Kind::Tagless
                 && s.family == ecad_electrical::symbols::Family::Basic
@@ -124,7 +123,7 @@ fn search_place_hover_and_duplicate_by_the_ui() {
     let lead = screen(&h, 0.0, 7.0);
     pointer_to(&mut h, lead);
     h.run_steps(3);
-    let lines = h.state().hover_lines().map(<[String]>::to_vec).unwrap_or_default();
+    let lines = h.state().hover_lines().map(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<String>>()).unwrap_or_default();
     assert_eq!(lines.first().map(String::as_str), Some("Device -K01   Contactor / relay coil"), "{lines:?}");
     assert!(lines.iter().any(|l| l.starts_with("This symbol: NO contact 13/14")), "{lines:?}");
     save(&h, &deltas, "018-hover.png");
@@ -132,9 +131,9 @@ fn search_place_hover_and_duplicate_by_the_ui() {
     // A duplicate: a second coil tagged -K01 is refused, naming -K01.
     ok(&mut h, r#"place {"symbol":"coil","at":[0,-40]}"#);
     let k2 = device(&mut h, "-K02");
-    let e = h.state_mut().submit_command(&format!(r#"setprop {{"component":"{}","key":"tag","value":"K01"}}"#, k2.hex()));
+    let e = h.state_mut().submit_command(&format!(r#"setprop {{"device":"{}","key":"tag","value":"K01"}}"#, k2.hex()));
     let e = e.unwrap_or_default();
-    // Brief 026 (design §7.1): the three ways, Swap first.
+    // The three ways, Swap first.
     assert!(e.contains("-K01 is used by -K01"), "{e}");
     let away = screen(&h, 200.0, 200.0);
     pointer_to(&mut h, away);
@@ -142,7 +141,7 @@ fn search_place_hover_and_duplicate_by_the_ui() {
     save(&h, &deltas, "018-duplicate.png");
 }
 
-/// Owner's trial of 2026-11-08: picking a symbol in Find Symbol lists "New device" and the devices
+/// Picking a symbol in Find Symbol lists "New device" and the devices
 /// it can join; one click picks, the next click on the page places. No Enter.
 #[test]
 fn find_symbol_offers_new_device_and_the_devices_to_join_by_click() {

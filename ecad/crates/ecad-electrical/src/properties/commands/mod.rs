@@ -14,12 +14,11 @@ pub(crate) mod wires;
 use ecad_model::naming::tag::{self, TAG_KEY, TagSlot, TagState};
 use ecad_model::{AidId, CableId, DeviceId, Document, IdAllocator, ObjectRef, Op, Properties, Subject, WireId};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::MAX_HANDLES;
 use crate::commands::input::{Bounded, OrNull, nullable};
-use crate::commands::run::{Cx, Generic, Outcome, State};
+use crate::commands::run::{Cx, Generic, Outcome, Reply, Request, State};
 use crate::devices::tags::{Holder, TagHigh};
 use crate::error::CmdError;
 use crate::locations::commands::locations::{self, MAX_DEVICES};
@@ -291,7 +290,8 @@ pub(crate) fn component_key(doc: &Document, c: DeviceId, key: &str) -> String {
 ///
 /// # Errors
 /// The rule's refusal; a key decided by an `Aspect` or `Fixed` row is refused (those build their
-/// change in [`plan_state`] and [`crate::locations::commands::locations::plan_set`]).
+/// change in [`crate::locations::commands::locations::plan_box_set`] and
+/// [`crate::locations::commands::locations::plan_set`]).
 pub fn value(
     doc: &Document, registry: &ecad_model::registry::data::Registry, object: ObjectRef, key: &str, value: Option<&str>,
 ) -> Result<Option<String>, CmdError> {
@@ -395,7 +395,7 @@ pub(crate) enum DeviceSet {
     Merged { ops: Vec<Op>, holder: DeviceId, into: String, before: Option<String> },
 }
 
-/// `setprop {component, key, value, merge?}` of a device property
+/// `setprop {device, key, value, merge?}` of a device property
 /// the value rules; a tag another device holds is refused with the ways
 /// forward, unless `merge`, which makes this device part of that one.
 ///
@@ -458,6 +458,23 @@ pub enum Conflict {
     Swap,
     Merge,
     Next,
+}
+
+impl ecad_model::Word for Conflict {
+    const ALL: &'static [Conflict] = &[Conflict::Swap, Conflict::Merge, Conflict::Next];
+    const WORDS: &'static [&'static str] = &["swap", "merge", "next"];
+
+    fn word(self) -> &'static str {
+        match self {
+            Conflict::Swap => "swap",
+            Conflict::Merge => "merge",
+            Conflict::Next => "next",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Conflict> {
+        Self::ALL.iter().copied().find(|c| c.word() == text)
+    }
 }
 
 /// A conflict answer as a call names it (`same` and `one` are merge, `another` is next).
@@ -524,18 +541,16 @@ fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
-/// The refusal of a taken tag with all three ways.
-fn taken_words(doc: &Document, tag_high: &TagHigh, o: ObjectRef, given: &tag::Given, holder: Holder) -> String {
-    let t = given.shown();
+/// The refusal of a taken tag, with its ways forward.
+fn taken(doc: &Document, tag_high: &TagHigh, o: ObjectRef, given: &tag::Given, holder: Holder) -> crate::TagTaken {
     let next = tag::prefix_of(&given.text).and_then(|px| tag_high.peek(doc, &px).ok());
-    let next = next.map_or_else(|| "another tag".to_string(), |n| n.to_string());
-    let same_kind = matches!((o, holder), (ObjectRef::Device(_), Holder::Device(_)) | (ObjectRef::Cable(_), Holder::Cable(_)));
-    let ways = if same_kind {
-        format!("Give conflict: \"swap\" (exchange the two tags), \"merge\" (make this the same {}) or \"next\" (use {next}).", noun(o))
-    } else {
-        format!("It is a {}, so only conflict: \"next\" (use {next}) works.", noun(holder.object()))
-    };
-    format!("{t} is used by {}. {ways}", crate::devices::tags::holder_words_of(doc, holder))
+    crate::TagTaken {
+        tag: given.shown().to_string(),
+        holder: crate::devices::tags::holder_words_of(doc, holder),
+        noun: noun(o),
+        holder_noun: noun(holder.object()),
+        next: next.map(|n| n.to_string()),
+    }
 }
 
 /// A tag's change ([`plan_tag`]). Tags in the echoes are as drawn (`-K?3`); states are
@@ -554,7 +569,7 @@ pub(crate) enum TagSet {
     Next { ops: Vec<Op>, value: String, slot: TagSlot, line: String },
 }
 
-/// `setprop {component|cable, key: "tag", value, conflict?}`: the typed text is
+/// `setprop {device|cable, key: "tag", value, conflict?}`: the typed text is
 /// read once ([`tag::enter`]); a typed tag is fixed with it; `-K?` takes the next provisional
 /// number; a tag another device or cable holds needs `conflict`. Merging two devices is
 /// [`plan_device`]'s (labels, contacts, connection points), so `Conflict::Merge` on a device does not
@@ -607,7 +622,7 @@ pub(crate) fn plan_tag(
     };
     let same_kind = matches!((o, holder), (ObjectRef::Device(_), Holder::Device(_)) | (ObjectRef::Cable(_), Holder::Cable(_)));
     match conflict {
-        None => Err(CmdError::refused(taken_words(doc, tag_high, o, &given, holder))),
+        None => Err(CmdError::TagTaken(Box::new(taken(doc, tag_high, o, &given, holder)))),
         Some(Conflict::Swap) => {
             if !same_kind {
                 return Err(CmdError::refused(format!("{t} is a {}; swap needs two of a kind. Give conflict: \"next\".", noun(holder.object()))));
@@ -657,53 +672,264 @@ pub(crate) fn merged_cable_words(doc: &Document, before: Option<&str>, tag: &str
     format!("{} is now part of {tag} ({}).", before.unwrap_or("The cable"), plural(n, "wire", "wires"))
 }
 
-pub fn object_json(o: ObjectRef) -> Value {
-    match o {
-        ObjectRef::Device(c) => json!({"component": c.hex()}),
-        ObjectRef::Cable(k) => json!({"cable": k.hex()}),
-        _ => Value::Null,
+/// The device or cable a tag answer names, under its parameter's word.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum TagHolder {
+    /// A device.
+    Device {
+        /// The device.
+        device: DeviceId,
+    },
+    /// A cable.
+    Cable {
+        /// The cable.
+        cable: CableId,
+    },
+}
+
+impl TagHolder {
+    /// The device or cable `o` is (none for anything else).
+    pub fn of(o: ObjectRef) -> Option<TagHolder> {
+        match o {
+            ObjectRef::Device(component) => Some(TagHolder::Device { device: component }),
+            ObjectRef::Cable(cable) => Some(TagHolder::Cable { cable }),
+            _ => None,
+        }
     }
 }
 
 // ---------------------------------------------------------------------------------------------
 // The command (generic: crate::commands::run)
 
-/// Sets a property of one object (`component`, `conductor` or `cable`), or of several devices or drawing aids in
+/// Sets a property of one object (`device`, `wire` or `cable`), or of several devices or drawing aids in
 /// one transaction (not `tag`). A device's or cable's tag: typed text fixes it, -K? is the next provisional, and
 /// a tag another device or cable holds needs `conflict`; `tag` also takes {"state":
 /// "automatic"|"fixed"|"provisional", "tag": "-K1"}. Null clears the property.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct SetpropParams {
     /// A device (or any component).
-    #[serde(default)]
-    component: Option<DeviceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceId>,
     /// Several devices, in one transaction.
-    #[serde(default)]
-    devices: Option<Bounded<DeviceId, 0, MAX_HANDLES>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devices: Option<Bounded<DeviceId, 0, MAX_HANDLES>>,
     /// Drawing aids, in one transaction: continuations' `name` or `caption`,
     /// location boxes' `function`, `location` or `panel_temperature`.
-    #[serde(default)]
-    aids: Option<Bounded<AidId, 0, MAX_HANDLES>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aids: Option<Bounded<AidId, 0, MAX_HANDLES>>,
     /// A wire.
-    #[serde(default)]
-    conductor: Option<WireId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire: Option<WireId>,
     /// A cable.
-    #[serde(default)]
-    cable: Option<CableId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cable: Option<CableId>,
     /// The property's key.
-    key: String,
+    pub key: String,
     /// The value, or null to clear the property.
     #[serde(deserialize_with = "nullable")]
     #[schemars(required, with = "OrNull<String>")]
-    value: Option<Option<String>>,
+    pub value: Option<Option<String>>,
     /// A tag another device or cable holds: swap, merge (also `same` or `one`) or next (also
     /// `another`).
-    #[serde(default)]
-    conflict: Option<crate::commands::input::Said<Conflict>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<crate::commands::input::Said<Conflict>>,
     /// A device tag another device holds: make this the same device (as conflict merge).
-    #[serde(default)]
-    merge: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge: Option<bool>,
+}
+
+impl SetpropParams {
+    /// Property `key` of device `c` set to `value` (none clears it).
+    pub fn device(c: DeviceId, key: impl Into<String>, value: Option<String>) -> SetpropParams {
+        SetpropParams { device: Some(c), key: key.into(), value: Some(value), ..SetpropParams::default() }
+    }
+
+    /// Property `key` of cable `k` set to `value` (none clears it).
+    pub fn cable(k: CableId, key: impl Into<String>, value: Option<String>) -> SetpropParams {
+        SetpropParams { cable: Some(k), key: key.into(), value: Some(value), ..SetpropParams::default() }
+    }
+
+    /// Property `key` of wire `w` set to `value` (none clears it).
+    pub fn wire(w: WireId, key: impl Into<String>, value: Option<String>) -> SetpropParams {
+        SetpropParams { wire: Some(w), key: key.into(), value: Some(value), ..SetpropParams::default() }
+    }
+}
+
+/// How many objects a `setprop` of several devices or aids changed.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+pub struct ManyChanged {
+    /// Always true.
+    pub changed: bool,
+    /// How many changed, under their word.
+    #[serde(flatten)]
+    pub count: locations::SetCount,
+}
+
+/// Two devices made one by a tag.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct MergedDevice {
+    /// Always true.
+    pub changed: bool,
+    /// Always true.
+    pub merged: bool,
+    /// The device kept.
+    pub device: DeviceId,
+    /// Its tag.
+    pub tag: String,
+    /// What happened, in words.
+    pub message: String,
+}
+
+/// Two cables made one by a tag.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct MergedCable {
+    /// Always true.
+    pub changed: bool,
+    /// Always true.
+    pub merged: bool,
+    /// The cable kept.
+    pub cable: CableId,
+    /// Its tag.
+    pub tag: String,
+    /// What happened, in words.
+    pub message: String,
+}
+
+/// Two tags swapped.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SwappedTags {
+    /// Always true.
+    pub changed: bool,
+    /// Always true.
+    pub swapped: bool,
+    /// The tag set.
+    pub value: String,
+    /// The device or cable that had it.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(required)]
+    pub other: Option<TagHolder>,
+    /// The tag it has now.
+    pub other_value: String,
+    /// What happened, in words.
+    pub message: String,
+}
+
+/// A tag set (or cleared).
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct TagChanged {
+    /// Always true.
+    pub changed: bool,
+    /// The tag as shown (null: cleared).
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(required)]
+    pub value: Option<String>,
+    /// The tag with its state, as stored.
+    #[schemars(with = "serde_json::Value")]
+    pub tag: TagSlot,
+    /// What happened, in words (the next free number taken).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// A device property, or a record row, with the value now stored.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ValueChanged {
+    /// Whether it changed.
+    pub changed: bool,
+    /// The value now stored (null: none).
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(required)]
+    pub value: Option<String>,
+    /// The device, when it changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceId>,
+    /// What a rating read as, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// Any other property: whether it changed.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PropChanged {
+    /// Whether it changed.
+    pub changed: bool,
+    /// A note on the value stored, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// What `setprop` answers: one shape per kind of property.
+///
+/// Untagged, so each shape keeps its keys; tried in order, each by the keys only it has
+/// (`location`/`function`, `devices`/`aids`, `merged` with `device` or `cable`, `swapped`,
+/// `tag`, `value`), `Changed` last.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum SetpropReply {
+    /// A function or location, as `setlocation` answers.
+    Aspect(locations::SetAspectReply),
+    /// Several devices or aids.
+    Many(ManyChanged),
+    /// Two devices made one.
+    MergedDevice(MergedDevice),
+    /// Two cables made one.
+    MergedCable(MergedCable),
+    /// Two tags swapped.
+    Swapped(SwappedTags),
+    /// A tag set.
+    Tag(TagChanged),
+    /// A device property or a record row.
+    Value(ValueChanged),
+    /// Anything else.
+    Changed(PropChanged),
+}
+impl Reply for SetpropReply {}
+
+impl SetpropReply {
+    /// What it says, in words, when it says anything.
+    pub fn message(&self) -> Option<&str> {
+        match self {
+            SetpropReply::Aspect(r) => r.message.as_deref(),
+            SetpropReply::Many(_) => None,
+            SetpropReply::MergedDevice(r) => Some(&r.message),
+            SetpropReply::MergedCable(r) => Some(&r.message),
+            SetpropReply::Swapped(r) => Some(&r.message),
+            SetpropReply::Tag(r) => r.message.as_deref(),
+            SetpropReply::Value(r) => r.message.as_deref(),
+            SetpropReply::Changed(r) => r.message.as_deref(),
+        }
+    }
+
+    /// The device it names: the one kept by a merge, or the one changed.
+    /// The value a tag or property set stores as shown (none for the other shapes, or when cleared).
+    pub fn value(&self) -> Option<&str> {
+        match self {
+            SetpropReply::Tag(r) => r.value.as_deref(),
+            SetpropReply::Value(r) => r.value.as_deref(),
+            _ => None,
+        }
+    }
+
+    pub fn component(&self) -> Option<DeviceId> {
+        match self {
+            SetpropReply::MergedDevice(r) => Some(r.device),
+            SetpropReply::Value(r) => r.device,
+            _ => None,
+        }
+    }
+
+    /// A property that did not change.
+    fn unchanged() -> SetpropReply {
+        SetpropReply::Changed(PropChanged { changed: false, message: None })
+    }
 }
 
 /// The devices a function or location `setprop` names.
@@ -717,83 +943,98 @@ fn location_objects(component: Option<DeviceId>, devices: Option<&[DeviceId]>) -
 
 /// The one object a `setprop` names.
 fn one_object(p: &SetpropParams) -> Result<ObjectRef, CmdError> {
-    if let Some(c) = p.component {
+    if let Some(c) = p.device {
         Ok(ObjectRef::Device(c))
-    } else if let Some(c) = p.conductor {
+    } else if let Some(c) = p.wire {
         Ok(ObjectRef::Wire(c))
     } else if let Some(c) = p.cable {
         Ok(ObjectRef::Cable(c))
     } else {
-        Err(CmdError::refused("`component`, `conductor` or `cable` (hex id) is required"))
+        Err(CmdError::refused("`device`, `wire` or `cable` (hex id) is required"))
     }
 }
 
 impl SetpropParams {
     /// Whether this sets a function or location on devices.
     fn sets_location(&self) -> bool {
-        (self.component.is_some() || self.devices.is_some()) && locations::aspect_property(&self.key).is_some()
+        (self.device.is_some() || self.devices.is_some()) && locations::aspect_property(&self.key).is_some()
     }
 }
 
-impl Generic for SetpropParams {
+/// `setprop`.
+pub enum Setprop {}
+impl Request for Setprop {
     const ID: &'static str = "setprop";
+    type Params = SetpropParams;
+    type Reply = SetpropReply;
+}
+
+impl Generic for Setprop {
     const TITLE: &'static str = "Set Property";
     const STATE: State = State::Conflicts;
 
-    fn check(&self, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
-        reserved(&self.key)?;
-        if self.sets_location() {
-            return location_objects(self.component, self.devices.as_ref().map(|c| c.0.as_slice())).map(|_| ());
+    fn check(p: &SetpropParams, _registry: &ecad_model::registry::data::Registry) -> Result<(), CmdError> {
+        reserved(&p.key)?;
+        if p.sets_location() {
+            return location_objects(p.device, p.devices.as_ref().map(|c| c.0.as_slice())).map(|_| ());
         }
-        if self.aids.is_some() || self.devices.is_some() {
+        if p.aids.is_some() || p.devices.is_some() {
             return Ok(());
         }
-        one_object(self).map(|_| ())
+        one_object(p).map(|_| ())
     }
 
-    fn run(self, cx: &mut Cx<'_>) -> Result<Outcome, CmdError> {
-        reserved(&self.key)?;
-        let object = one_object(&self);
-        let key = self.key;
-        let typed = self.value.flatten();
+    fn run(p: SetpropParams, cx: &mut Cx<'_>) -> Result<Outcome<SetpropReply>, CmdError> {
+        reserved(&p.key)?;
+        let object = one_object(&p);
+        let key = p.key;
+        let typed = p.value.flatten();
         // A function or location (PROP_RULES' first row, which claims by
         // key alone) is stored as an entry key of the project's list, for all the devices at once.
-        if (self.component.is_some() || self.devices.is_some())
+        if (p.device.is_some() || p.devices.is_some())
             && let Some(prop) = locations::aspect_property(&key)
         {
-            let objects = location_objects(self.component, self.devices.as_ref().map(|c| c.0.as_slice()))?;
+            let objects = location_objects(p.device, p.devices.as_ref().map(|c| c.0.as_slice()))?;
             let a = locations::aspect_of(&prop)?;
             let plan = locations::plan_set(cx.doc, cx.ids, &objects, &prop, typed.as_deref())?;
-            return Ok(locations::set_outcome(cx.doc, a, plan, "devices", &mut cx.state));
+            return Ok(locations::set_outcome(cx.doc, a, plan, locations::SetObjects::Devices, &mut cx.state).map(SetpropReply::Aspect));
         }
         // Drawing aids, one transaction: a continuation's name or caption; a
         // location box's function or location (with its proposals, as `setlocation`) or panel
         // temperature.
-        if let Some(aids) = self.aids {
+        if let Some(aids) = p.aids {
             if let Some(a) = Aspect::of_property(&key)
                 && aids.0.iter().all(|x| crate::locations::box_values(cx.doc, *x).is_some())
             {
                 let plan = locations::plan_box_set(cx.doc, cx.ids, &aids.0, a, typed.as_deref())?;
-                return Ok(locations::set_outcome(cx.doc, a, plan, "aids", &mut cx.state));
+                return Ok(locations::set_outcome(cx.doc, a, plan, locations::SetObjects::Aids, &mut cx.state).map(SetpropReply::Aspect));
             }
             let ops = crate::continuations::commands::plan_aid_prop(cx.doc, cx.registry, cx.ids, &aids.0, &key, typed.as_deref())?;
             let n = ops.len();
             return Ok(match n {
-                0 => Outcome::answer(json!({"changed": false})),
-                _ => Outcome::edit("Set property", ops, json!({"changed": true, "aids": n})),
+                0 => Outcome::answer(SetpropReply::unchanged()),
+                _ => Outcome::edit(
+                    "Set property",
+                    ops,
+                    SetpropReply::Many(ManyChanged { changed: true, count: locations::SetCount::Aids { aids: n } }),
+                ),
             });
         }
         // Several devices at once (the Properties panel): one transaction for all.
-        if let Some(cs) = self.devices {
+        if let Some(cs) = p.devices {
             let ops = plan_many(cx.doc, cx.registry, &cs.0, &key, typed.as_deref())?;
             let n = ops.len();
             return Ok(match n {
-                0 => Outcome::answer(json!({"changed": false})),
-                _ => Outcome::edit("Set property", ops, json!({"changed": true, "devices": n})),
+                0 => Outcome::answer(SetpropReply::unchanged()),
+                _ => Outcome::edit(
+                    "Set property",
+                    ops,
+                    SetpropReply::Many(ManyChanged { changed: true, count: locations::SetCount::Devices { devices: n } }),
+                ),
             });
         }
         let object = object?;
-        let (answer, merge) = (self.conflict.map(|c| c.0), self.merge.unwrap_or(false));
+        let (answer, merge) = (p.conflict.map(|c| c.0), p.merge.unwrap_or(false));
         let doc = cx.doc;
         // Pack re-run, bug 7: on a PLC card with channels, `channels` is its channel count.
         let key = match object {
@@ -818,15 +1059,7 @@ impl Generic for SetpropParams {
                 let op = plan_record(doc, object, &key, typed.as_deref())?;
                 let changed = op.is_some();
                 // Every way in shows what a rating read as.
-                let answer = move |doc: &Document| {
-                    let mut answer = record_answer(doc, object, &key, changed);
-                    if let ObjectRef::Device(c) = object
-                        && let Some(m) = doc.devices().get(&c).and_then(|d| crate::devices::ratings::echo(d, &key))
-                    {
-                        answer["message"] = json!(m);
-                    }
-                    answer
-                };
+                let answer = move |doc: &Document| record_answer(doc, object, &key, changed);
                 let out = Outcome::edit_then("Set property", op.into_iter().collect(), answer);
                 Ok(if changed { out.echo_message() } else { out })
             }
@@ -835,43 +1068,47 @@ impl Generic for SetpropParams {
 }
 
 /// A `Record` row's answer: on a device, the value now stored (and the device, when it changed),
-/// as a device property's answer gives them.
-fn record_answer(doc: &Document, object: ObjectRef, key: &str, changed: bool) -> Value {
+/// as a device property's answer gives them, with what a rating read as.
+fn record_answer(doc: &Document, object: ObjectRef, key: &str, changed: bool) -> SetpropReply {
     match object {
         ObjectRef::Device(c) => {
-            let value = doc.devices().get(&c).and_then(|d| d.value(key));
-            if changed { json!({"changed": true, "value": value, "component": c.hex()}) } else { json!({"changed": false, "value": value}) }
+            let d = doc.devices().get(&c);
+            SetpropReply::Value(ValueChanged {
+                changed,
+                value: d.and_then(|d| d.value(key)),
+                device: changed.then_some(c),
+                message: d.and_then(|d| crate::devices::ratings::echo(d, key)),
+            })
         }
-        _ => json!({"changed": changed}),
+        _ => SetpropReply::Changed(PropChanged { changed, message: None }),
     }
 }
 
 /// A `Value` row's change on one object.
 fn set_value(
     doc: &Document, registry: &ecad_model::registry::data::Registry, object: ObjectRef, key: &str, typed: Option<&str>,
-) -> Result<Outcome, CmdError> {
+) -> Result<Outcome<SetpropReply>, CmdError> {
     let done = plan_value(doc, registry, object, key, typed)?;
-    let Some(op) = done.op else { return Ok(Outcome::answer(json!({"changed": false}))) };
-    Ok(match done.note {
-        Some(m) => Outcome::edit("Set property", vec![op], json!({"changed": true, "message": m})).echo(Some(m)),
-        None => Outcome::edit("Set property", vec![op], json!({"changed": true})),
-    })
+    let Some(op) = done.op else { return Ok(Outcome::answer(SetpropReply::unchanged())) };
+    let echo = done.note.clone();
+    Ok(Outcome::edit("Set property", vec![op], SetpropReply::Changed(PropChanged { changed: true, message: done.note })).echo(echo))
 }
 
 /// A device property, merging with `merge`.
-fn set_device(cx: &mut Cx<'_>, c: DeviceId, key: &str, typed: Option<&str>, merge: bool) -> Result<Outcome, CmdError> {
+fn set_device(cx: &mut Cx<'_>, c: DeviceId, key: &str, typed: Option<&str>, merge: bool) -> Result<Outcome<SetpropReply>, CmdError> {
+    let value =
+        |changed: bool, value: Option<String>| SetpropReply::Value(ValueChanged { changed, value, device: changed.then_some(c), message: None });
     Ok(match plan_device(cx.doc, cx.registry, cx.ids, cx.tag_high, c, key, typed, merge)? {
-        DeviceSet::Unchanged(value) => Outcome::answer(json!({"changed": false, "value": value})),
-        DeviceSet::Set { op, label, value } => Outcome::edit(label, vec![*op], json!({"changed": true, "value": value, "component": c.hex()})),
+        DeviceSet::Unchanged(v) => Outcome::answer(value(false, v)),
+        DeviceSet::Set { op, label, value: v } => Outcome::edit(label, vec![*op], value(true, v)),
         DeviceSet::Merged { ops, holder, into, before } => Outcome::edit_then(format!("Merge into {into}"), ops, move |doc| {
             let message = merged_device_words(doc, before.as_deref(), holder, &into);
-            json!({"changed": true, "merged": true, "component": holder.hex(), "tag": into, "message": message})
+            SetpropReply::MergedDevice(MergedDevice { changed: true, merged: true, device: holder, tag: into, message })
         }),
     })
 }
 
-/// The tag of a device or cable.
-/// A value of the `tag` key (S6, #3): typed text ([`tag::enter`]), or the stored form
+/// A value of the `tag` key of a device or cable: typed text ([`tag::enter`]), or the stored form
 /// `{"state": "automatic"|"fixed"|"provisional", "tag": "-K1"}` ([`TagSlot`]), which names its own state.
 ///
 /// # Errors
@@ -886,29 +1123,34 @@ pub(crate) fn enter_tag_value(text: &str, style: tag::Style) -> Result<tag::Entr
     Ok(tag::enter_slot(&slot, style)?)
 }
 
-/// A tag slot as the answers give it: `{"state", "tag"}`, `{"state":"none"}` for none.
-fn slot_json(slot: &TagSlot) -> Value {
-    json!(slot)
-}
-
-fn set_tag(cx: &mut Cx<'_>, o: ObjectRef, typed: Option<&str>, conflict: Option<Conflict>) -> Result<Outcome, CmdError> {
+fn set_tag(cx: &mut Cx<'_>, o: ObjectRef, typed: Option<&str>, conflict: Option<Conflict>) -> Result<Outcome<SetpropReply>, CmdError> {
     cx.tag_high.catch_up(cx.ledger);
     Ok(match plan_tag(cx.doc, cx.tag_high, o, typed, conflict)? {
-        TagSet::Unchanged(value) => Outcome::answer(json!({"changed": false, "value": value})),
-        TagSet::Set { ops, value, slot } => Outcome::edit("Set tag", ops, json!({"changed": true, "value": value, "tag": slot_json(&slot)})),
+        TagSet::Unchanged(value) => Outcome::answer(SetpropReply::Value(ValueChanged { changed: false, value, device: None, message: None })),
+        TagSet::Set { ops, value, slot } => {
+            Outcome::edit("Set tag", ops, SetpropReply::Tag(TagChanged { changed: true, value, tag: slot, message: None }))
+        }
         TagSet::Swapped { ops, value, other, other_value, line } => Outcome::edit(
             "Swap tags",
             ops,
-            json!({"changed": true, "swapped": true, "value": value, "other": object_json(other), "other_value": other_value, "message": line}),
+            SetpropReply::Swapped(SwappedTags {
+                changed: true,
+                swapped: true,
+                value,
+                other: TagHolder::of(other),
+                other_value,
+                message: line.clone(),
+            }),
         )
         .echo(Some(line)),
         TagSet::MergedCable { ops, into, tag, before } => Outcome::edit_then(format!("Merge into {tag}"), ops, move |doc| {
-            let line = merged_cable_words(doc, before.as_deref(), &tag, into);
-            json!({"changed": true, "merged": true, "cable": into.hex(), "tag": tag, "message": line})
+            let message = merged_cable_words(doc, before.as_deref(), &tag, into);
+            SetpropReply::MergedCable(MergedCable { changed: true, merged: true, cable: into, tag, message })
         })
         .echo_message(),
         TagSet::Next { ops, value, slot, line } => {
-            { Outcome::edit("Set tag", ops, json!({"changed": true, "value": value, "tag": slot_json(&slot), "message": line})) }.echo(Some(line))
+            let reply = TagChanged { changed: true, value: Some(value), tag: slot, message: Some(line.clone()) };
+            Outcome::edit("Set tag", ops, SetpropReply::Tag(reply)).echo(Some(line))
         }
     })
 }

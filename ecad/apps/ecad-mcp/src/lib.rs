@@ -4,15 +4,15 @@
 //! one headless CADCraft session with the ECAD commands installed and one ECAD project open, as
 //! the desktop app does. On top of CADCraft's server it adds:
 //!
-//! - **a write gate** ([`policy`]): read-only unless started with `--write`, and read-only
+//! - **a write gate** ([`policy`](ecad_engine::agent::policy)): read-only unless started with `--write`, and read-only
 //!   whatever the flag when the project opened read-only. Writes reach the project only through
 //!   `execute`, so every refusal, check and transaction is the one a person gets;
 //! - **agent authorship**: every transaction the agent makes (edits, undos, redos) is recorded as
 //!   `Author::Agent(<client name>)`, from the client's `initialize` (or `--agent`);
-//! - **the ECAD read tools** (`ecad_project`, `ecad_history`, `ecad_inspect`) and **`save`**
+//! - **the ECAD read tools** (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`) and **`save`**
 //!   (only with `--write`; save-as, open, new and close stay with the person);
 //! - **caps**: request size ([`MAX_REQUEST_BYTES`]), batch length ([`MAX_BATCH`]) and
-//!   transactions per call ([`MAX_TRANSACTIONS_PER_CALL`]).
+//!   transactions per call (`MAX_TRANSACTIONS_PER_CALL`).
 //!
 //! CADCraft's `command_line`, `script`, `cancel`, `new_drawing` and `open` tools are not offered:
 //! typed lines could reach file commands and several commands per call.
@@ -76,7 +76,7 @@ pub(crate) struct State {
     /// Whether the author name was taken from a client's `initialize` (later ones are ignored).
     pub(crate) named: bool,
     /// Transactions recorded so far by the request line being answered: a batch counts as one
-    /// call ([`MAX_TRANSACTIONS_PER_CALL`]).
+    /// call (`MAX_TRANSACTIONS_PER_CALL`).
     pub(crate) line_transactions: usize,
     /// Request lines answered so far (sent with bridged calls: the window counts per line).
     line: u64,
@@ -94,7 +94,7 @@ impl State {
             let open = self.opener.as_mut().ok_or(NO_LOCAL)?;
             let (mut headless, project) = open()?;
             let name = self.agent.clone();
-            project.configure(&mut headless.session, |p| p.caller.author = Author::Agent(name))?;
+            project.configure(&mut headless.session, |p| p.caller.author = Author::Agent(name)).map_err(|e| e.to_string())?;
             self.local = Some(Local { headless, project });
         }
         self.local.as_mut().ok_or_else(|| NO_LOCAL.to_string())
@@ -139,10 +139,10 @@ impl State {
     /// Why the headless project cannot be written, if it cannot.
     ///
     /// # Errors
-    /// [`UNREADABLE`] when the project cannot be read.
+    /// [`UNREADABLE`](ecad_engine::agent::UNREADABLE) when the project cannot be read.
     pub(crate) fn read_only(&mut self) -> Result<Option<String>, String> {
         let l = self.local()?;
-        gate::read_only(&mut l.headless.session, &l.project)
+        gate::read_only(&mut l.headless.session, &l.project).map_err(|e| e.to_string())
     }
 
     /// Whether writes are on, without probing: the window's answer when bridged, else `--write`
@@ -163,7 +163,7 @@ impl State {
     pub(crate) fn set_agent(&mut self, name: &str) -> Result<(), String> {
         let name = agent_name(name);
         if let Some(l) = self.local.as_mut() {
-            l.project.configure(&mut l.headless.session, |p| p.caller.author = Author::Agent(name.clone()))?;
+            l.project.configure(&mut l.headless.session, |p| p.caller.author = Author::Agent(name.clone())).map_err(|e| e.to_string())?;
         }
         self.agent = name;
         Ok(())
@@ -180,7 +180,7 @@ impl State {
             self.stick_headless();
         }
         self.line_transactions = used;
-        r
+        r.map_err(|e| e.to_string())
     }
 
     /// A control method through the gate, headless or bridged.
@@ -261,7 +261,7 @@ impl State {
         if name == "save" && r.as_ref().is_ok_and(|v| v.get("isError").is_none()) {
             self.stick_headless();
         }
-        r
+        r.map_err(|e| e.to_string())
     }
 }
 
@@ -308,19 +308,33 @@ fn install() -> Result<(), String> {
     Ok(())
 }
 
+/// A headless session with no drawing open and no folder limits: the agent gate decides which
+/// files a command may name.
+/// This user's settings folder, from this process's environment.
+fn user_settings() -> ecad_engine::cables::views::Settings {
+    ecad_engine::cables::views::Settings::for_user(|k| std::env::var_os(k))
+}
+
+fn headless() -> Headless {
+    let mut h = Headless::default();
+    h.session = Session::empty();
+    h
+}
+
 /// Open the project file at `path` headless; also what opening found, in words.
 fn open_local(path: &str, write: bool) -> Result<(Headless, ProjectHandle, String), String> {
     install()?;
     let path = ecad_engine::normalize(path).map_err(|e| e.to_string())?;
-    let mut headless = Headless { session: Session::empty() };
+    let mut headless = headless();
     // Writes off: the file is opened for reading only, so it is never changed, not even by the
     // database's own bookkeeping (a project file is a redb database).
     let seed = ecad_engine::session_seed();
     let (project, summary) = if write {
-        ProjectHandle::open_file(&mut headless.session, &path, seed)?
+        ProjectHandle::open_file_in(&mut headless.session, &path, seed, user_settings())
     } else {
-        ProjectHandle::open_file_read_only(&mut headless.session, &path, seed)?
-    };
+        ProjectHandle::open_file_read_only(&mut headless.session, &path, seed, user_settings())
+    }
+    .map_err(|e| e.to_string())?;
     Ok((headless, project, summary))
 }
 
@@ -336,9 +350,10 @@ fn create_local(path: &str) -> Result<(Headless, ProjectHandle), String> {
     {
         return Err(format!("the folder {} does not exist; create it first. Nothing was written.", dir.display()));
     }
-    let mut headless = Headless { session: Session::empty() };
+    let mut headless = headless();
     let name = std::path::Path::new(&path).file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-    let project = Project::create_with(&mut headless.session, &name, ecad_engine::session_seed(), Persistence::File)?;
+    let project = Project::create_with(&mut headless.session, &name, ecad_engine::session_seed(), Persistence::File).map_err(|e| e.to_string())?;
+    project.configure(&mut headless.session, |p| p.display.view_settings = user_settings()).map_err(|e| e.to_string())?;
     headless.session.execute("saveas", &json!({ "path": path })).map_err(|e| e.to_string())?;
     Ok((headless, project))
 }
@@ -346,8 +361,9 @@ fn create_local(path: &str) -> Result<(Headless, ProjectHandle), String> {
 /// A new project in memory, headless.
 fn memory_local(name: &str, seed: u64) -> Result<(Headless, ProjectHandle), String> {
     install()?;
-    let mut headless = Headless { session: Session::empty() };
-    let project = Project::create_with(&mut headless.session, name, seed, Persistence::File)?;
+    let mut headless = headless();
+    let project = Project::create_with(&mut headless.session, name, seed, Persistence::File).map_err(|e| e.to_string())?;
+    project.configure(&mut headless.session, |p| p.display.view_settings = user_settings()).map_err(|e| e.to_string())?;
     Ok((headless, project))
 }
 
@@ -593,10 +609,26 @@ impl EcadMcp {
                         Err(m) => error(id, INVALID_PARAMS, m),
                     });
                 }
+                if name == "list_commands" {
+                    // Only what the gate offers, each marked; `all` lists every command, the refused ones marked.
+                    let all = params.pointer("/arguments/all").and_then(Value::as_bool).unwrap_or(false);
+                    let mut r = self.inner.handle(msg)?;
+                    if let Some(t) = r.pointer_mut("/result/content/0/text") {
+                        agent_command_text(t, all, true);
+                    }
+                    return Some(r);
+                }
                 if CADCRAFT_TOOLS.contains(&name) {
                     return self.inner.handle(msg);
                 }
                 Some(error(id, INVALID_PARAMS, not_offered(name)))
+            }
+            "resources/read" if params.get("uri").and_then(Value::as_str) == Some("cadcraft://commands") => {
+                let mut r = self.inner.handle(msg)?;
+                if let Some(t) = r.pointer_mut("/result/contents/0/text") {
+                    agent_command_text(t, false, false);
+                }
+                Some(r)
             }
             _ => self.inner.handle(msg),
         }
@@ -624,6 +656,14 @@ impl EcadMcp {
                             o.insert("description".into(), json!(tools::execute_description(writes)));
                         }
                     }
+                    Some("list_commands") => {
+                        if let Some(o) = t.as_object_mut() {
+                            o.insert("description".into(), json!(tools::LIST_COMMANDS));
+                        }
+                        if let Some(p) = t.pointer_mut("/inputSchema/properties").and_then(Value::as_object_mut) {
+                            p.insert("all".into(), json!({"type": "boolean"}));
+                        }
+                    }
                     Some("render") => {
                         if let Some(p) = t.pointer_mut("/inputSchema/properties").and_then(Value::as_object_mut) {
                             p.remove("path");
@@ -637,6 +677,18 @@ impl EcadMcp {
         let live = self.mode().is_some();
         tools.extend(tools::definitions(writes, live));
         json!({ "tools": tools })
+    }
+}
+
+/// Rewrite the JSON command list in `text` (the engine's `engine.commands`) as an agent sees it
+/// ([`tools::agent_commands`]); `pretty` keeps the tool's pretty-printed text. Text that is not a
+/// command list is left as it is.
+fn agent_command_text(text: &mut Value, all: bool, pretty: bool) {
+    let Some(list) = text.as_str().and_then(|s| serde_json::from_str::<Value>(s).ok()) else { return };
+    let list = tools::agent_commands(list, all);
+    let out = if pretty { serde_json::to_string_pretty(&list) } else { serde_json::to_string(&list) };
+    if let Ok(out) = out {
+        *text = Value::String(out);
     }
 }
 

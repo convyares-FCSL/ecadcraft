@@ -461,7 +461,7 @@ fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -
                 }
                 let mut cells = vec![r.tags.join(", "), q(&r.description_text()), r.qty_text(), q(&r.maker), q(&r.part_number)];
                 if article {
-                    cells.push(r.article_number.clone().unwrap_or_default());
+                    cells.push(r.article.as_ref().map_or("", crate::reports::Agreed::text).to_string());
                 }
                 rows.push(row(cells));
             }
@@ -578,7 +578,7 @@ fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TR
                         crate::terminal_strips::accessories::Acc::Partition => "==",
                         _ => "[ ]",
                     };
-                    let part = s.acc.gap_part(acc, crate::reports::gap_pe(s, gap)).cloned().unwrap_or_else(|| "?".into());
+                    let part = s.acc.gap_part(acc, crate::terminal_strips::checks::gap_pe(s, gap)).cloned().unwrap_or_else(|| "?".into());
                     for (i, v) in [(0, words), (2, mark.to_string()), (8, part)] {
                         if let Some(c) = cells.get_mut(i) {
                             *c = v;

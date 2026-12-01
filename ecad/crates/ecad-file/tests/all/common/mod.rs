@@ -27,23 +27,33 @@ pub(crate) struct Fixture {
 }
 
 pub(crate) fn style(layer: LayerId) -> Style {
-    Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 }
+    Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 }
 }
 
 pub(crate) fn coil(graphics_scale: f64) -> Definition {
     Definition {
         bridges: Vec::new(),
-        name: "Coil".into(),
+        name: "Coil".parse().unwrap(),
         origin: None,
         graphics: vec![
             Primitive::Polyline { vertices: vec![Pt::new(-5.0, -10.0), Pt::new(5.0, -10.0), Pt::new(5.0, 10.0), Pt::new(-5.0, 10.0)], closed: true },
             Primitive::Circle { center: Pt::new(0.0, 0.0), radius: graphics_scale },
         ],
         connection_points: vec![
-            ConnectionPointDef { key: "A1".parse().unwrap(), label: Some("A1".into()), at: Pt::new(0.0, 10.0), accepts: Default::default() },
-            ConnectionPointDef { key: "A2".parse().unwrap(), label: Some("A2".into()), at: Pt::new(0.0, -10.0), accepts: Default::default() },
+            ConnectionPointDef {
+                key: "A1".parse().unwrap(),
+                label: Some("A1".parse().unwrap()),
+                at: Pt::new(0.0, 10.0),
+                accepts: Default::default(),
+            },
+            ConnectionPointDef {
+                key: "A2".parse().unwrap(),
+                label: Some("A2".parse().unwrap()),
+                at: Pt::new(0.0, -10.0),
+                accepts: Default::default(),
+            },
         ],
-        ..Default::default()
+        ..Definition::new("d".parse().unwrap())
     }
 }
 
@@ -70,7 +80,7 @@ impl Fixture {
                 id: t1,
                 connection_point: ConnectionPoint {
                     owner: c.into(),
-                    label: Some("A1".into()),
+                    label: Some("A1".parse().unwrap()),
                     key: Some("A1".parse().unwrap()),
                     accepts: Default::default(),
                     protective_earth: false,
@@ -80,7 +90,7 @@ impl Fixture {
                 id: t2,
                 connection_point: ConnectionPoint {
                     owner: c.into(),
-                    label: Some("A2".into()),
+                    label: Some("A2".parse().unwrap()),
                     key: Some("A2".parse().unwrap()),
                     accepts: Default::default(),
                     protective_earth: false,
@@ -134,7 +144,7 @@ pub(crate) fn fixture() -> Fixture {
         "New project",
         vec![
             Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 },
-            Op::AddLayer { id: layer, layer: Layer { name: "0".into() } },
+            Op::AddLayer { id: layer, layer: Layer { name: "0".parse().unwrap() } },
             Op::SetProjectSettings {
                 before: ProjectSettings::default(),
                 after: ProjectSettings { length_unit: LengthUnit::Millimetre, wiring: supplied(), ..ProjectSettings::default() },
@@ -184,7 +194,7 @@ pub(crate) fn fixture() -> Fixture {
     f.c2 = c2;
     f.c3 = c3;
     f.t = vec![t1[0], t1[1], t2[0], t2[1], t3[0], t3[1]];
-    // A route between the two points (design 072 F31): the rewrite keeps the wire made with it.
+    // A route between the two points: the rewrite keeps the wire made with it.
     let (w, net, conductor, route, item, rep): (WireId, NetId, ConductorId, RouteId, ItemId, RepresentationId) =
         (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
     let points = vec![Pt::new(90.0, 0.0), Pt::new(120.0, 0.0), Pt::new(150.0, 10.0)];
@@ -230,7 +240,8 @@ pub(crate) fn fixture() -> Fixture {
     f
 }
 
-/// One device of every device type (and of every protection and supply kind), each field set.
+/// One device of every device type (and of every power-supply, protection and switching kind), each field set;
+/// `the_fixture_holds_every_device_group_and_kind` checks it holds them all.
 /// A device's type is the model's own `DeviceType`, stored as it is (no mirror in the records):
 /// these literals list every field with no `..`, so a field added to a device type does not
 /// compile until it is named here, and the pinned head hash then shows the format changed.
@@ -353,6 +364,32 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 insulation_voltage: None,
                 contacts: contacts(),
                 contact_table: Some(ContactTable::At { dx: 12.5, dy: -4.0 }),
+            }),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::Switching(Switching {
+                operator: Operator::SolidState(Control { voltage: v(24.0, Current::Dc), power: None }),
+                ac3_current: None,
+                ac3_power: None,
+                operational_voltage: Some(Volts(230.0)),
+                thermal_current: Some(Amps(25.0)),
+                insulation_voltage: None,
+                contacts: contacts(),
+                contact_table: None,
+            }),
+        ),
+        (
+            f.ids.fresh(),
+            DeviceType::Switching(Switching {
+                operator: Operator::Manual,
+                ac3_current: Some(Amps(32.0)),
+                ac3_power: None,
+                operational_voltage: Some(Volts(400.0)),
+                thermal_current: None,
+                insulation_voltage: Some(Volts(690.0)),
+                contacts: contacts(),
+                contact_table: Some(ContactTable::Off),
             }),
         ),
         (

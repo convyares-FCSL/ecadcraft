@@ -346,12 +346,17 @@ impl ConnectionPointOwner {
     }
 }
 
+/// Most characters of a connection point's label.
+pub const MAX_POINT_LABEL: usize = 64;
+/// The label a connection point shows (`A1`, `13`, `L+`).
+pub type PointLabel = crate::naming::text::Text<MAX_POINT_LABEL>;
+
 /// A connection point of a device or a drawing aid.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConnectionPoint {
     /// What it belongs to.
     pub owner: ConnectionPointOwner,
-    pub label: Option<String>,
+    pub label: Option<PointLabel>,
     /// The definition terminal this one was created from.
     pub key: Option<PointKey>,
     /// How many conductors it accepts, copied from its definition terminal when it is made.
@@ -374,7 +379,7 @@ impl ConnectionPoint {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConnectionPointDef {
     pub key: PointKey,
-    pub label: Option<String>,
+    pub label: Option<PointLabel>,
     pub at: Pt,
     /// How many conductors the point accepts; copied to each [`ConnectionPoint`] made
     /// from it.

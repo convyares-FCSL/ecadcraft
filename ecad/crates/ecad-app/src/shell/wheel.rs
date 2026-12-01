@@ -10,8 +10,11 @@
 //! Update map: the wheel reads the object's kind and each slot's `enabled` once, when it opens;
 //! nothing while it is closed.
 
+use crate::AppError;
 use crate::commands::actions::{self, Action, App, Choices, Context, Enabled, IdOf, Params};
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::devices::kinds::ObjectKind;
+use ecad_electrical::wires::commands::nets::{Net, NetParams, Wiresettings, WiresettingsParams};
 use ecad_engine::cad::Input;
 use ecad_engine::cad::Vec2;
 use ecad_engine::pointer::kind::{self, Target};
@@ -80,7 +83,7 @@ impl crate::shell::app::App {
             let cursor = self.cad.canvas.xf.map_or(self.cad.session.cursor, |xf| xf.to_world(at));
             match kind::under_cursor(&self.cad.session, cursor) {
                 Ok(target) => self.open_wheel(at, target, true),
-                Err(why) => self.refuse("Wheel", why, None),
+                Err(why) => self.refuse("Wheel", why.to_string(), None),
             }
         }
         self.show_wheel(&ctx);
@@ -105,7 +108,7 @@ impl crate::shell::app::App {
                 let Some(a) = actions::find(id) else { return };
                 let target = self.target_from_selection();
                 if let Err(why) = self.run_action(a, target.as_ref(), None) {
-                    self.refuse(a.label, why, target.as_ref());
+                    self.refuse(i18n::t(a.label), why.to_string(), target.as_ref());
                 }
             }
             crate::library::search::Pick::Project(key) => self.place_project_symbol(&key),
@@ -122,10 +125,10 @@ impl crate::shell::app::App {
         let mut values: [Vec<Value>; 8] = Default::default();
         for (i, a) in slots.iter().enumerate() {
             let Some(a) = a else { continue };
-            let mut spec = SlotSpec::new(a.label, a.icon);
+            let mut spec = SlotSpec::new(i18n::t(a.label), a.icon);
             if let Enabled::Greyed { why, next } = (a.enabled)(&cx) {
                 spec.greyed = Some(why);
-                spec.next = next.and_then(actions::find).map(|n| n.label.to_string());
+                spec.next = next.and_then(actions::find).map(|n| i18n::t(n.label).to_string());
             } else if let Params::Choose(c) = a.params {
                 let (labels, vals) = self.choices(c);
                 spec.list = Some(labels);
@@ -157,7 +160,12 @@ impl crate::shell::app::App {
 
     /// The page row's wheel (the Pages tab's right-click).
     pub fn open_page_wheel(&mut self, page: PageId, at: egui::Pos2) {
-        let name = self.panel.rows().iter().find(|r| r.id == page).map_or_else(|| "page".to_string(), |r| format!("Page {}", r.number));
+        let name = self
+            .panel
+            .rows()
+            .iter()
+            .find(|r| r.id == page)
+            .map_or_else(|| "page".to_string(), |r| i18n::format("Page {number}", &[("number", r.number.to_string())]));
         let mut t = Target::new(ObjectKind::PageRow, [0.0, 0.0], name);
         t.page = Some(page);
         self.open_wheel(at, t, false);
@@ -167,15 +175,13 @@ impl crate::shell::app::App {
     fn choices(&mut self, c: Choices) -> (Vec<String>, Vec<Value>) {
         match c {
             Choices::Potentials => {
-                let w = self.run_value("wiresettings", json!({})).unwrap_or(Value::Null);
-                let mut names: Vec<String> = w
-                    .get("potentials")
-                    .and_then(Value::as_array)
-                    .map(|a| a.iter().filter_map(|p| p.get("name").and_then(Value::as_str).map(str::to_string)).collect())
+                let mut names: Vec<String> = self
+                    .call::<Wiresettings>(WiresettingsParams::default())
+                    .map(|w| w.potentials.into_iter().map(|p| p.name.to_string()).collect())
                     .unwrap_or_default();
                 names.truncate(ecad_widgets::wheel::MAX_LIST - 1);
                 let mut vals: Vec<Value> = names.iter().map(|n| Value::String(n.clone())).collect();
-                names.push("None".into());
+                names.push(i18n::t("None").into());
                 vals.push(Value::Null);
                 (names, vals)
             }
@@ -191,7 +197,7 @@ impl crate::shell::app::App {
             if let Some(a) = a
                 && let Err(why) = t.run_action(a, Some(&target), choice)
             {
-                t.refuse(a.label, why, Some(&target));
+                t.refuse(i18n::t(a.label), why.to_string(), Some(&target));
             }
         };
         match ev {
@@ -240,22 +246,22 @@ impl crate::shell::app::App {
     ///
     /// # Errors
     /// The action is greyed (its reason), it needs an object and has none, or its command refused.
-    pub fn run_action(&mut self, a: &'static Action, target: Option<&Target>, choice: Option<Value>) -> Result<(), String> {
+    pub fn run_action(&mut self, a: &'static Action, target: Option<&Target>, choice: Option<Value>) -> Result<(), AppError> {
         let writable = self.writable();
         if let Enabled::Greyed { why, .. } = (a.enabled)(&Context { target, writable }) {
-            return Err(why);
+            return Err(AppError::refused(why));
         }
         self.shell.tools.intent.refusal = None;
         if self.cad.session.running.is_some() {
             self.cad.session.cancel();
         }
-        let need = || format!("{} needs an object: select one or right-click it.", a.label);
+        let need = || i18n::format("{label} needs an object: select one or right-click it.", &[("label", i18n::t(a.label).to_string())]);
         let r = match a.params {
             Params::Start => self.start_command(a.command),
             Params::StartAt => {
-                let t = target.ok_or_else(need)?;
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
                 self.start_command(a.command)?;
-                self.give_object(t).ok_or_else(need)?
+                self.give_object(t).ok_or_else(need).map_err(AppError::refused)?
             }
             Params::Selected => {
                 if let Some(t) = target.filter(|t| !t.handles.is_empty()) {
@@ -264,18 +270,18 @@ impl crate::shell::app::App {
                 self.start_command(a.command)
             }
             Params::Id(of) => {
-                let t = target.ok_or_else(need)?;
-                let params = id_params(of, t).ok_or_else(need)?;
-                self.cad.run(a.command, params).map(|_| ())
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                let params = id_params(of, t).ok_or_else(need).map_err(AppError::refused)?;
+                (self.cad.run(a.command, params).map(|_| ())).map_err(AppError::refused)
             }
             Params::At => {
-                let t = target.ok_or_else(need)?;
-                self.cad.run(a.command, json!({"at": t.at})).map(|_| ())
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                (self.cad.run(a.command, json!({"at": t.at})).map(|_| ())).map_err(AppError::refused)
             }
             Params::Choose(Choices::Potentials) => {
-                let t = target.ok_or_else(need)?;
-                let w = t.conductor.ok_or_else(need)?;
-                self.cad.run(a.command, json!({"conductor": w.hex(), "value": choice.unwrap_or(Value::Null)})).map(|_| ())
+                let t = target.ok_or_else(need).map_err(AppError::refused)?;
+                let w = t.conductor.ok_or_else(need).map_err(AppError::refused)?;
+                (self.cad.run(a.command, json!({"wire": w.hex(), "value": choice.unwrap_or(Value::Null)})).map(|_| ())).map_err(AppError::refused)
             }
             Params::App(app) => self.app_action(a, app, target),
         };
@@ -286,7 +292,7 @@ impl crate::shell::app::App {
     /// Answer the running form's first prompt with the object: the point the person right-clicked
     /// (as the click the form asks for), or its handle when it came from the selection. `None`
     /// when there is neither.
-    fn give_object(&mut self, t: &Target) -> Option<Result<(), String>> {
+    fn give_object(&mut self, t: &Target) -> Option<Result<(), AppError>> {
         let at = Vec2::new(t.at[0], t.at[1]);
         self.cad.session.cursor = at;
         let prompt = self.cad.session.current_prompt();
@@ -300,20 +306,20 @@ impl crate::shell::app::App {
             // A click prompt: a point on the object (its first grip).
             self.cad.session.input(Input::Point(at))
         };
-        Some(r.map_err(|e| e.to_string()))
+        Some(r.map_err(|e| AppError::refused(e.to_string())))
     }
 
-    fn start_command(&mut self, command: &str) -> Result<(), String> {
+    fn start_command(&mut self, command: &str) -> Result<(), AppError> {
         self.command.focus_drawing = true;
         let r = self.cad.session.start(command).map_err(|e| e.to_string());
         if let Err(e) = &r {
             self.cad.session.echo(e.clone());
         }
-        r
+        r.map_err(AppError::refused)
     }
 
     /// What the window does itself for an [`Params::App`] action.
-    fn app_action(&mut self, a: &'static Action, app: App, target: Option<&Target>) -> Result<(), String> {
+    fn app_action(&mut self, a: &'static Action, app: App, target: Option<&Target>) -> Result<(), AppError> {
         let page = target.and_then(|t| t.page).or(self.panel.active);
         let select = |t: &mut crate::shell::app::App| {
             if let Some(h) = target.map(|t| t.handles.clone()).filter(|h| !h.is_empty()) {
@@ -327,17 +333,17 @@ impl crate::shell::app::App {
                 self.shell.state.right_collapsed = false;
             }
             App::GotoOther => {
-                let t = target.ok_or("no device")?;
-                let c = t.component.ok_or("no device")?;
+                let t = target.ok_or(AppError::refused("no device"))?;
+                let c = t.component.ok_or(AppError::refused("no device"))?;
                 let here = t.page;
-                let p = self.project.clone().ok_or("no ECAD project is open")?;
+                let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
                 // The device's symbols on the first other page it is drawn on, all selected there.
                 let there = p.read(&mut self.cad.session, |p, _| {
                     let doc = p.ledger.document();
                     let page = doc.representations_of(Subject::Device(c)).find(|(_, r)| Some(r.page) != here).map(|(_, r)| r.page);
                     page.map(|pg| doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page == pg).map(|(id, _)| id).collect::<Vec<_>>())
                 })?;
-                self.goto_symbols(&there.ok_or_else(|| format!("{} has no symbol on another page.", t.name))?)?;
+                self.goto_symbols(&there.ok_or_else(|| AppError::refused(format!("{} has no symbol on another page.", t.name)))?)?;
             }
             App::DeviceRow | App::TerminalStripRow | App::CableRow | App::PlcRacks => {
                 self.set_workspace(Workspace::Lists);
@@ -350,12 +356,12 @@ impl crate::shell::app::App {
             }
             // Wire ▸ Continuation places the continuation arrow, as Find symbol does.
             App::Continuation => self.start_pick(crate::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Continuation))?,
-            App::Coming => return Err(actions::COMING.into()),
+            App::Coming => return Err(AppError::refused(actions::COMING)),
             App::ShowNet => {
-                let t = target.ok_or("no wire")?;
-                let w = t.conductor.ok_or("no wire")?;
-                let v = self.cad.run("net", json!({"conductor": w.hex()}))?;
-                let wires: Vec<ecad_model::WireId> = ecad_engine::commands::reply::ids(&v, "conductors");
+                let t = target.ok_or(AppError::refused("no wire"))?;
+                let w = t.conductor.ok_or(AppError::refused("no wire"))?;
+                let net = self.call::<Net>(NetParams { wire: Some(w), ..NetParams::default() }).map_err(AppError::from)?;
+                let wires = net.wires;
                 if let (Some(pg), Some(p)) = (page, self.project.clone()) {
                     let handles = p.read(&mut self.cad.session, |p, _| {
                         wires
@@ -365,13 +371,16 @@ impl crate::shell::app::App {
                     })?;
                     self.cad.session.set_selection(handles);
                 }
-                let number = v.get("number").and_then(Value::as_str).unwrap_or("unnumbered");
-                self.shell.tools.intent.note = Some(format!("Net {number}: {} wire{}", wires.len(), ecad_widgets::plural(wires.len())));
+                let number = net.number.as_deref().unwrap_or("unnumbered");
+                self.shell.tools.intent.note = Some(i18n::format(
+                    "Net {number}: {count}",
+                    &[("number", number.to_string()), ("count", i18n::count(wires.len() as u64, "{n} wire", "{n} wires"))],
+                ));
             }
             App::CableReference => {
-                let t = target.ok_or("no cable")?;
-                let k = t.cable.ok_or("no cable")?;
-                let p = self.project.clone().ok_or("no ECAD project is open")?;
+                let t = target.ok_or(AppError::refused("no cable"))?;
+                let k = t.cable.ok_or(AppError::refused("no cable"))?;
+                let p = self.project.clone().ok_or(AppError::refused("no ECAD project is open"))?;
                 let here = t.page;
                 let references = p.read(&mut self.cad.session, |p, _| {
                     p.ledger
@@ -383,10 +392,10 @@ impl crate::shell::app::App {
                 })?;
                 match references.iter().find(|(_, pg)| Some(*pg) == here) {
                     Some((r, _)) => {
-                        self.cad.run("cablegoto", json!({"reference": r.hex()}))?;
+                        self.cad.run("cablegoto", json!({"reference": r.hex()})).map_err(AppError::refused)?;
                     }
                     None => {
-                        let (_, pg) = references.first().ok_or_else(|| format!("{} has no reference to another page.", t.name))?;
+                        let (_, pg) = references.first().ok_or_else(|| AppError::refused(format!("{} has no reference to another page.", t.name)))?;
                         self.show_page(*pg)?;
                     }
                 }
@@ -396,7 +405,7 @@ impl crate::shell::app::App {
                 self.preview_reference()?;
             }
             App::EditText => {
-                let t = target.ok_or("no text")?;
+                let t = target.ok_or(AppError::refused("no text"))?;
                 let command = if t.component.is_some() {
                     "deviceprops"
                 } else if t.conductor.is_some() {
@@ -409,7 +418,7 @@ impl crate::shell::app::App {
                     self.start_command(command)?;
                 } else {
                     self.start_command(command)?;
-                    self.give_object(t).ok_or("no text")??;
+                    self.give_object(t).ok_or(AppError::refused("no text"))??;
                 }
             }
             App::PageProperties => {
@@ -428,7 +437,7 @@ impl crate::shell::app::App {
                     self.panel.reveal(pg);
                 }
             }
-            App::OpenPage => self.show_page(page.ok_or("no page")?)?,
+            App::OpenPage => self.show_page(page.ok_or(AppError::refused("no page"))?)?,
             App::NewPage => {
                 // From a page row in a folder: a new page in that folder (as the row's menu did).
                 let folder = target
@@ -440,8 +449,8 @@ impl crate::shell::app::App {
                     None => crate::pages::project_panel::Action::New,
                 });
             }
-            App::RenamePage => self.panel_action(crate::pages::project_panel::Action::RenameInBox(page.ok_or("no page")?)),
-            App::PreviewPage => self.panel_action(crate::pages::project_panel::Action::Preview(page.ok_or("no page")?)),
+            App::RenamePage => self.panel_action(crate::pages::project_panel::Action::RenameInBox(page.ok_or(AppError::refused("no page"))?)),
+            App::PreviewPage => self.panel_action(crate::pages::project_panel::Action::Preview(page.ok_or(AppError::refused("no page"))?)),
             App::NewFolder => {
                 let folder = page.and_then(|pg| self.panel.rows().iter().find(|r| r.id == pg).and_then(|r| r.folder));
                 self.panel_action(crate::pages::project_panel::Action::NewFolder(folder));
@@ -457,18 +466,18 @@ impl crate::shell::app::App {
             // New symbol.
             App::NewSymbol => self.new_symbol(),
             App::EditSymbol => {
-                let rep = target.and_then(|t| t.representation).ok_or("Edit symbol needs a placed symbol: right-click one.")?;
+                let rep = target.and_then(|t| t.representation).ok_or(AppError::refused("Edit symbol needs a placed symbol: right-click one."))?;
                 self.edit_placed(rep)?;
             }
             App::MakeSymbol => self.make_symbol(target)?,
             App::UpdateSymbol => {
-                let rep = target.and_then(|t| t.representation).ok_or("Update symbol needs a placed symbol: select one.")?;
+                let rep = target.and_then(|t| t.representation).ok_or(AppError::refused("Update symbol needs a placed symbol: select one."))?;
                 self.update_symbol(rep)?;
             }
             App::Template => {
                 let line = template(a, target, &self.picked());
                 self.command.text = line;
-                self.command.hint = Some("Fill in the <placeholders>, then press Enter.");
+                self.command.hint = Some(i18n::t("Fill in the <placeholders>, then press Enter."));
                 self.command.focus = true;
                 self.developer.open = true;
             }
@@ -480,16 +489,16 @@ impl crate::shell::app::App {
 /// The JSON form's parameters for an [`Params::Id`] action on `t`.
 fn id_params(of: IdOf, t: &Target) -> Option<Value> {
     Some(match of {
-        IdOf::Device => json!({"component": t.component?.hex()}),
-        IdOf::Wire => json!({"conductor": t.conductor?.hex()}),
+        IdOf::Device => json!({"device": t.component?.hex()}),
+        IdOf::Wire => json!({"wire": t.conductor?.hex()}),
         IdOf::Cable => json!({"cable": t.cable?.hex()}),
         IdOf::Source => json!({"source": t.representation?.hex()}),
-        IdOf::Conductors => json!({"conductors": [t.conductor?.hex()]}),
+        IdOf::Conductors => json!({"wires": [t.conductor?.hex()]}),
         IdOf::End => json!({"route": t.route?.hex(), "end": match t.end? { ecad_model::End::A => "A", ecad_model::End::B => "B" }}),
         IdOf::Electrical => match (t.cable, t.conductor, t.component) {
             (Some(k), _, _) if t.kind == ObjectKind::Cable => json!({"cable": k.hex()}),
-            (_, Some(w), _) => json!({"conductor": w.hex()}),
-            (_, _, Some(c)) => json!({"component": c.hex()}),
+            (_, Some(w), _) => json!({"wire": w.hex()}),
+            (_, _, Some(c)) => json!({"device": c.hex()}),
             (Some(k), _, _) => json!({"cable": k.hex()}),
             _ => return None,
         },

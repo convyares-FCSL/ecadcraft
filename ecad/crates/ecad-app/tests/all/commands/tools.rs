@@ -13,7 +13,6 @@ use serde_json::json;
 
 fn new_app() -> App {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::new(None).unwrap();
     crate::pages::project_panel::open_panels(&mut t);
     t
@@ -69,7 +68,7 @@ fn the_group_lists_only_implemented_commands_with_namespaced_ids() {
             Kind::Template => tools::template(t.id, &tools::Picked::default()).unwrap().0,
             // App tools (Preview Reference, the ECAD Dev tab) run no command.
             Kind::App => continue,
-            // The symbol search window starts `place` with the row chosen (brief 018).
+            // The symbol search window starts `place` with the row chosen.
             Kind::Search => "place".to_string(),
         };
         let command = line.split_whitespace().next().unwrap();
@@ -125,7 +124,7 @@ fn convert_with_nothing_selected_asks_to_select_objects() {
     assert_eq!(head(&mut t), before, "Esc records nothing");
 }
 
-/// Design 008 check A: each interactive button starts its form at its first prompt, with nothing
+/// Each interactive button starts its form at its first prompt, with nothing
 /// left in the Command field and no template note, even when a template was waiting there.
 #[test]
 fn the_interactive_buttons_start_their_prompts() {
@@ -134,7 +133,7 @@ fn the_interactive_buttons_start_their_prompts() {
     h.run_steps(3);
     let firsts = [
         ("Convert to Device", "convertcomponent", "Select objects to convert to a component:"),
-        // No component on the page: no number is promised (fix round 2, N3).
+        // No component on the page: no number is promised.
         ("Add Connection Point", "addconnectionpoint", "Specify point for a connection point on a component or [Name]:"),
         ("Place Symbol", "place", "Enter symbol or [List/Rotate/Mirror] <coil>:"),
         ("Wire", "wire", "Specify first point of wire or [Potential/Category/Join] <auto>:"),
@@ -171,7 +170,7 @@ fn a_template_fills_the_command_field_and_its_placeholders_never_run() {
     h.get_by_label("Set Property").click();
     h.run_steps(4);
     let t = h.state_mut();
-    assert_eq!(t.command.text, r#"setprop {"component":"<component id>","key":"tag","value":"<value>"}"#);
+    assert_eq!(t.command.text, r#"setprop {"device":"<device id>","key":"tag","value":"<value>"}"#);
     assert!(t.command_hint().unwrap().starts_with("Set Property:"));
     assert_eq!(head(t), before, "nothing ran");
     assert_eq!(t.cad.session.selection(), selection, "the selection is left as it was");
@@ -189,7 +188,7 @@ fn a_template_fills_the_command_field_and_its_placeholders_never_run() {
 #[test]
 fn templates_take_ids_from_the_selection() {
     let mut t = new_app();
-    // A wire runs between two connection points (design 072).
+    // A wire runs between two connection points.
     crate::common::points_at(&mut t, &[(0.0, 0.0), (40.0, 0.0)]);
     assert!(t.submit_command(r#"wire {"points":[[0,0],[40,0]]}"#).is_none());
     let d = doc(&mut t);
@@ -200,9 +199,9 @@ fn templates_take_ids_from_the_selection() {
     let h = p.read(&mut t.cad.session, |p, _| p.pages[&page].map.item(item).unwrap()).unwrap();
     t.cad.session.set_selection(vec![h]);
     t.tool("ecad.setprop").unwrap();
-    assert_eq!(t.command.text, format!(r#"setprop {{"conductor":"{}","key":"tag","value":"<value>"}}"#, cid.hex()));
+    assert_eq!(t.command.text, format!(r#"setprop {{"wire":"{}","key":"tag","value":"<value>"}}"#, cid.hex()));
     t.tool("ecad.delete").unwrap();
-    assert_eq!(t.command.text, format!(r#"ecaddelete {{"conductor":"{}"}}"#, cid.hex()));
+    assert_eq!(t.command.text, format!(r#"ecaddelete {{"wire":"{}"}}"#, cid.hex()));
     t.tool("ecad.cableadd").unwrap();
     assert!(t.command.text.contains(&cid.hex()));
     // With the value filled in, the template runs as the typed command would.
@@ -219,7 +218,6 @@ fn a_read_only_project_is_treated_as_the_typed_command_treats_it() {
     let mut first = new_app();
     first.save_as(&path).unwrap();
     // A second window: the same file opens read-only.
-    ecad_engine::cables::views::isolate_for_tests();
     let mut second = App::with_file(None, &path).unwrap();
     assert!(second.status().unwrap().file.read_only.is_some());
     second.tool("ecad.inspect").unwrap();
@@ -285,7 +283,7 @@ fn a_huge_selection_is_followed_only_so_far() {
     let handles: Vec<Handle> = (1..=(tools::MAX_PICKED as u64 + 50)).map(Handle).collect();
     t.cad.session.set_selection(handles);
     t.tool("ecad.setprop").unwrap();
-    assert!(t.command.text.contains("<component id>"), "nothing it names is ECAD: placeholders stay");
+    assert!(t.command.text.contains("<device id>"), "nothing it names is ECAD: placeholders stay");
     let p = t.project().unwrap().clone();
     let uid = t.cad.session.state().unwrap().uid;
     let many: Vec<Handle> = (1..=(tools::MAX_PICKED as u64 + 50)).map(Handle).collect();

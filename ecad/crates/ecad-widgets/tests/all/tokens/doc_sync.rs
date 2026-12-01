@@ -57,7 +57,7 @@ fn constants() -> BTreeMap<String, Vec<String>> {
     let mut put = |name: String, cells: Vec<String>| {
         assert!(m.insert(name.clone(), cells).is_none(), "constant {name} listed twice");
     };
-    // UI rev 3: each shell token's Graphite value, then its light value (board 1.17).
+    // Each shell token's Graphite value, then its light value.
     for ((name, c), (_, l)) in ecad_widgets::tokens::GRAPHITE.rows().into_iter().zip(ecad_widgets::tokens::LIGHT.rows()) {
         put(name.into(), vec![c.to_token(), l.to_token()]);
     }
@@ -111,10 +111,10 @@ fn every_token_row_equals_its_constant() {
             problems.push(format!("{name}: a constant with no row"));
         }
     }
-    assert!(problems.is_empty(), "tokens.md and ecad-tokens differ:\n  {}", problems.join("\n  "));
+    assert!(problems.is_empty(), "tokens.md and ecad_widgets::tokens differ:\n  {}", problems.join("\n  "));
 }
 
-/// The legacy `ecad.*` rows are outside the checked part, and stay in the file (design §12 O6).
+/// The legacy `ecad.*` rows are outside the checked part, and stay in the file.
 #[test]
 fn the_legacy_rows_are_kept_outside_the_checked_tables() {
     assert!(!checked_part(DOC).contains("`ecad."), "no ecad.* token row in the checked tables");

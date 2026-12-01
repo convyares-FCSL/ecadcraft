@@ -2,9 +2,9 @@
 
 use crate::shell::app::*;
 use crate::{settings, shell};
+use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
 use ecad_electrical::properties::Button;
 use eframe::egui::{self};
-use serde_json::json;
 
 impl App {
     /// Open the Project info or Project settings popout: Settings ▸ Project at
@@ -29,15 +29,15 @@ impl App {
     pub fn open_revisions(&mut self) {
         let read_only = self.header().read_only;
         let off_main = self.branch_info().filter(|b| !b.release_line).map(|b| b.name);
-        match self.run_value("projectprops", json!({})) {
+        match self.call::<Projectprops>(ProjectpropsParams::default()) {
             Ok(v) => {
-                let mut r = crate::settings::sheets::Revisions::from_json(&v, read_only || off_main.is_some());
+                let mut r = crate::settings::sheets::Revisions::from_reply(&v, read_only || off_main.is_some());
                 r.off_main = off_main;
                 self.fill_folders(&mut r);
                 self.dialogs.revisions = Some(r);
                 self.branch.revisions_seen = self.change_count();
             }
-            Err(e) => self.cad.session.echo(e),
+            Err(e) => self.cad.session.echo(e.to_string()),
         }
     }
 
@@ -68,8 +68,8 @@ impl App {
             return;
         }
         let read_only = self.header().read_only;
-        if let Ok(v) = self.run_value("projectprops", json!({})) {
-            let mut fresh = crate::settings::sheets::Revisions::from_json(&v, read_only);
+        if let Ok(v) = self.call::<Projectprops>(ProjectpropsParams::default()) {
+            let mut fresh = crate::settings::sheets::Revisions::from_reply(&v, read_only);
             self.fill_folders(&mut fresh);
             if let Some(d) = &mut self.dialogs.revisions {
                 d.refresh(fresh);
@@ -143,7 +143,7 @@ impl App {
         }
         for (target, key, value) in edits {
             let line = ecad_electrical::properties::edit_line(&target, &key, value.as_deref());
-            let r = self.run_line(&line);
+            let r = self.run_line_refusal(&line);
             // A clash box's choice (`tag#swap`) answers the Tag field's refusal.
             let key = key.split('#').next().unwrap_or_default().to_string();
             if let Ok(mut sh) = self.props.lock() {
@@ -160,18 +160,16 @@ impl App {
         for b in buttons {
             match b {
                 Button::GoTo(r) => {
-                    let _ = self.run_line(&format!("cablegoto {}", json!({ "reference": r.hex() })));
+                    let params = ecad_engine::references::commands::cables::CablegotoParams { reference: r };
+                    let _ = self.call::<ecad_engine::references::commands::cables::Cablegoto>(params);
                 }
                 // Reports ▸ Terminal blocks on this strip.
                 Button::ShowPlan(c) => self.show_plan(Some(c)),
                 Button::ShowCores(k) => self.show_cores(k),
                 // A device reference's Go to.
                 Button::RefGoto { source, target, .. } => {
-                    let mut params = json!({ "source": source.hex() });
-                    if let Some(t) = target {
-                        params["target"] = json!(t.hex());
-                    }
-                    let _ = self.run_line(&format!("refgoto {params}"));
+                    let params = ecad_engine::references::commands::devices::RefgotoParams { source, target };
+                    let _ = self.call::<ecad_engine::references::commands::devices::Refgoto>(params);
                 }
             }
         }
@@ -193,9 +191,11 @@ impl App {
             match d.show(ctx) {
                 Some(crate::settings::sheets::Out::Run(line)) => {
                     let issuing = line.starts_with("issuerevision");
-                    let r = self.run_line(&line);
+                    let r = self.run_line_refusal(&line);
                     // Provisional items ask first.
-                    let provisional = issuing && r.as_deref().is_some_and(|e| e.contains("provisional: \"finalise\""));
+                    let provisional =
+                        issuing && r.as_ref().and_then(crate::AppError::cmd).is_some_and(|e| matches!(e, ecad_electrical::CmdError::Provisional(_)));
+                    let r = r.map(|e| e.to_string());
                     if provisional {
                         self.ask_issue_provisional(line);
                     } else {
@@ -208,8 +208,9 @@ impl App {
                     }
                 }
                 Some(crate::settings::sheets::Out::Open(rev)) => {
-                    if let Some(e) = self.run_line(&format!("openrevision {}", json!({ "rev": rev })))
-                        && let Some(d) = &mut self.dialogs.revisions
+                    if let Some(e) = self.run_typed::<ecad_engine::pages::commands::sheets::Openrevision>(
+                        &ecad_engine::pages::commands::sheets::OpenrevisionParams { rev },
+                    ) && let Some(d) = &mut self.dialogs.revisions
                     {
                         d.error = Some(e);
                     }
@@ -220,7 +221,7 @@ impl App {
                 Some(crate::settings::sheets::Out::MergeIntoMain) => {
                     self.dialogs.revisions = None;
                     let shown = self.branch_info().map(|b| b.name).unwrap_or_default();
-                    self.ask_merge(json!({"from": shown, "into": "main"}));
+                    self.ask_merge(crate::history::merge_dialog::MergeTarget::new(shown, Some("main".to_string())));
                 }
                 Some(crate::settings::sheets::Out::Release(rev)) => {
                     self.open_release(rev);
@@ -230,7 +231,7 @@ impl App {
                     if let Err(e) = crate::history::release_dialog::open_folder(&f)
                         && let Some(d) = &mut self.dialogs.revisions
                     {
-                        d.error = Some(e);
+                        d.error = Some(e.to_string());
                     }
                 }
                 Some(crate::settings::sheets::Out::OpenRevisions) | None => {}

@@ -209,7 +209,7 @@ fn device(d: &mut Document, c: u128, tag_text: &str, connection_points: &[u128])
             ConnectionPointId(*t),
             ConnectionPoint {
                 owner: DeviceId(c).into(),
-                label: Some(format!("A{t}")),
+                label: Some(format!("A{t}").parse().unwrap()),
                 key: None,
                 accepts: Default::default(),
                 protective_earth: false,

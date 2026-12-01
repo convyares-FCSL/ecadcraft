@@ -10,10 +10,14 @@
 //! (`Project::conflicts`, a short list kept by the proposing commands and cleared by any other
 //! edit); it reads nothing else of the project.
 
+use cadcraft_ui_egui::i18n;
+use ecad_electrical::commands::input::Bounded;
+use ecad_electrical::locations::commands::locations::{AnswerWord, Conflicts, ConflictsParams};
+use ecad_electrical::locations::designations::Aspect;
+use ecad_model::DeviceId;
 use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::space;
 use eframe::egui::{self, Rect};
-use serde_json::json;
 
 use crate::shell::app::App;
 
@@ -27,8 +31,8 @@ pub(crate) const HALF: &str = "Half";
 /// Most rows shown; the rest are counted.
 pub(crate) const MAX_ROWS: usize = 8;
 
-/// One row: device id, tag, aspect word, from, to, and whether Half answers it.
-type Row = (ecad_model::DeviceId, String, &'static str, String, String, bool);
+/// One row: device id, tag, aspect, from, to, and whether Half answers it.
+type Row = (ecad_model::DeviceId, String, ecad_electrical::locations::designations::Aspect, String, String, bool);
 
 /// The rings' radius on the page, in millimetres.
 const RING_MM: f32 = 4.0;
@@ -52,7 +56,7 @@ impl App {
                             (
                                 c.component,
                                 ecad_electrical::devices::tags::tag_words(doc, c.component),
-                                c.aspect.word(),
+                                c.aspect,
                                 c.from.clone(),
                                 c.to.clone(),
                                 c.half.is_some(),
@@ -77,13 +81,16 @@ impl App {
         let mut ask: Option<String> = None;
         let mut chosen: Option<ecad_model::DeviceId> = None;
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) && self.cad.session.running.is_none() {
-            ask = Some(format!("conflicts {}", json!({"answer": "leave"})));
+            ask = answer(AnswerWord::Leave, None, None);
         }
         let s = ecad_widgets::SHELL;
         let devices: std::collections::BTreeSet<_> = rows.iter().map(|r| r.0).collect();
         let n = devices.len();
-        let head =
-            if n == 1 { "1 device has another location or function.".to_string() } else { format!("{n} devices have another location or function.") };
+        let head = if n == 1 {
+            i18n::t("1 device has another location or function.").to_string()
+        } else {
+            i18n::format("{n} devices have another location or function.", &[("n", n.to_string())])
+        };
         let rect = Rect::from_min_size(page.min, egui::vec2(page.width(), 0.0));
         egui::Area::new(egui::Id::unique(LIST))
             .order(egui::Order::Foreground)
@@ -97,7 +104,7 @@ impl App {
                     .inner_margin(egui::Margin::symmetric(space::L as i8, space::S as i8))
                     .show(ui, |ui| {
                         ui.scope(|ui| {
-                            prim::pill(ui, "Location", Tone::Neutral);
+                            prim::pill(ui, i18n::t("Location"), Tone::Neutral);
                             prim::read_value(ui, &head);
                             for (c, tag, aspect, from, to, half) in rows.iter().take(MAX_ROWS) {
                                 let row = ui.horizontal(|ui| {
@@ -105,15 +112,21 @@ impl App {
                                     let _ = prim::read_value(ui, tag);
                                     let _ = prim::pill(ui, from, Tone::Warning);
                                     let _ = prim::read_value(ui, &format!("\u{2192} {to}"));
-                                    let r = ui.add(prim::Button::new("Move").small()).on_hover_text(format!("Set {tag}'s {aspect} to {to}"));
+                                    let r = ui.add(prim::Button::new(i18n::t("Move")).small()).on_hover_text(i18n::format(
+                                        "Set {tag}'s {aspect} to {to}",
+                                        &[("tag", tag.to_string()), ("aspect", aspect.word().to_string()), ("to", to.to_string())],
+                                    ));
                                     if r.clicked() {
-                                        ask = Some(format!("conflicts {}", json!({"answer": "move", "devices": [c.hex()], "aspect": aspect})));
+                                        ask = answer(AnswerWord::Move, Some(*c), Some(*aspect));
                                     }
                                     // A connector half just placed: give that half its own location.
                                     if *half {
-                                        let r = ui.add(prim::Button::new(HALF).small()).on_hover_text(format!("Set only this half of {tag} to {to}"));
+                                        let r = ui.add(prim::Button::new(i18n::t(HALF)).small()).on_hover_text(i18n::format(
+                                            "Set only this half of {tag} to {to}",
+                                            &[("tag", tag.to_string()), ("to", to.to_string())],
+                                        ));
                                         if r.clicked() {
-                                            ask = Some(format!("conflicts {}", json!({"answer": "half", "devices": [c.hex()]})));
+                                            ask = answer(AnswerWord::Half, Some(*c), None);
                                         }
                                     }
                                 });
@@ -124,17 +137,20 @@ impl App {
                                 }
                             }
                             if rows.len() > MAX_ROWS {
-                                prim::read_value(ui, &format!("+{} more (Move to set them one by one)", rows.len() - MAX_ROWS));
+                                prim::read_value(
+                                    ui,
+                                    &i18n::format("+{rows} more (Move to set them one by one)", &[("rows", (rows.len() - MAX_ROWS).to_string())]),
+                                );
                             }
                             ui.horizontal(|ui| {
-                                if ui.add(prim::Button::new(MOVE_ALL).small()).clicked() {
-                                    ask = Some(format!("conflicts {}", json!({"answer": "move"})));
+                                if ui.add(prim::Button::new(i18n::t(MOVE_ALL)).small()).clicked() {
+                                    ask = answer(AnswerWord::Move, None, None);
                                 }
-                                if ui.add(prim::Button::new(LEAVE_ALL).kind(prim::Kind::Quiet).small()).clicked() {
-                                    ask = Some(format!("conflicts {}", json!({"answer": "leave"})));
+                                if ui.add(prim::Button::new(i18n::t(LEAVE_ALL)).kind(prim::Kind::Quiet).small()).clicked() {
+                                    ask = answer(AnswerWord::Leave, None, None);
                                 }
-                                prim::keycap(ui, "Esc");
-                                prim::read_value(ui, "Leave (default)");
+                                prim::keycap(ui, i18n::t("Esc"));
+                                prim::read_value(ui, i18n::t("Leave (default)"));
                             });
                         })
                         .response
@@ -150,11 +166,17 @@ impl App {
                 let colour =
                     if Some(*c) == chosen { ecad_model::palette::sheet::PAPER.warning } else { ecad_model::palette::sheet::PAPER.wire_end_attached };
                 let at = xf.to_screen(ecad_engine::cad::Vec2::new(a.x, a.y));
-                painter.circle_stroke(at, r, egui::Stroke::new(2.0, ecad_widgets::color(colour)));
+                painter.circle_stroke(at, r, egui::Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ecad_widgets::color(colour)));
             }
         }
         if let Some(cmd) = ask {
             let _ = self.run_line(&cmd);
         }
     }
+}
+
+/// A `conflicts` answer as a command line: for `device` only, and `aspect` only, when given.
+fn answer(word: AnswerWord, device: Option<DeviceId>, aspect: Option<Aspect>) -> Option<String> {
+    let p = ConflictsParams { answer: Some(word), devices: device.map(|c| Bounded(vec![c])), aspect };
+    ecad_engine::commands::line::<Conflicts>(&p).ok()
 }

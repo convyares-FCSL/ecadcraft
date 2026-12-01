@@ -365,7 +365,7 @@ fn fills_pending_row(ops: &[Op], pending: u32) -> bool {
     })
 }
 
-/// Whether the project holds a change still in effect after its newest issued revision (design
+/// Whether the project holds a change still in effect after its newest issued revision:
 /// the undo stack is walked from the top; an issue ends it (not
 /// pending); any other edit or merge ends it (pending), except one that only fills in the
 /// pending row. With no issued revision there is no marker. A transaction the ledger cannot
@@ -507,7 +507,7 @@ pub fn folder_path(doc: &Document, folder: Option<FolderId>) -> String {
     let mut at = folder;
     while let Some(f) = at {
         let Some(x) = doc.folders().get(&f) else { break };
-        names.push(x.name.clone());
+        names.push(x.name.to_string());
         if names.len() > MAX_FOLDER_DEPTH {
             break;
         }

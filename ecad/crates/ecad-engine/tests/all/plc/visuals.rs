@@ -11,7 +11,7 @@ use crate::common::{H, id, pts};
 use crate::plc::contracts::placed;
 
 /// A CPU with a DI card in slot 1 wired to eight lamps through a fence, an AI card in slot 2 and a
-/// DQ card in slot 3, none of the AI's or DQ's channels drawn (045's I/O fixture).
+/// DQ card in slot 3, none of the AI's or DQ's channels drawn (the I/O fixture).
 struct F {
     h: H,
     cpu: DeviceId,
@@ -59,10 +59,10 @@ fn sheets_of(h: &mut H, page: PageId) -> usize {
     })
 }
 
-// ---------------------------------------------------------------- packing (§4.1)
+// ---------------------------------------------------------------- packing
 
 #[test]
-fn n_groups_pack_on_sheets_and_a_long_one_splits_continued() {
+fn groups_pack_on_sheets_and_a_long_one_splits_continued() {
     let seg = |group, start, end, continued| Seg { group, start, end, continued };
     // (rows of each group, sheet height in lines) -> sheets.
     let cases: Vec<(Vec<usize>, f64, Vec<Vec<Seg>>)> = vec![
@@ -85,11 +85,11 @@ fn n_groups_pack_on_sheets_and_a_long_one_splits_continued() {
 }
 
 #[test]
-fn n_the_io_sheet_is_a_ruled_table_per_card_with_its_heading_above() {
+fn the_io_sheet_is_a_ruled_table_per_card_with_its_heading_above() {
     let F { mut h, di, .. } = fixture(5101);
     h.run("plcchannel", json!({"card": di.hex(), "channel": 3, "address": "I9.9"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
-    // 16 + 4 + 16 rows, three headings and header rows, two gaps: 44 lines, one sheet (W7: was 3).
+    // 16 + 4 + 16 rows, three headings and header rows, two gaps: 44 lines, one sheet.
     assert_eq!(sheets_of(&mut h, page), 1);
     let t = texts(&mut h, page);
     let heads: Vec<&String> = t.iter().filter(|x| x.contains(" used, ")).collect();
@@ -105,14 +105,14 @@ fn n_the_io_sheet_is_a_ruled_table_per_card_with_its_heading_above() {
     assert!(t.iter().any(|x| x == "I9.9*"), "typed address marked");
     // A 60-channel card splits with `(continued)` on the next sheet; the DQ card follows it there
     // only if it fits (here it takes a third).
-    h.run("setprop", json!({"component": di.hex(), "key": "plc.channels", "value": "60"})).unwrap();
+    h.run("setprop", json!({"device": di.hex(), "key": "plc.channels", "value": "60"})).unwrap();
     assert_eq!(sheets_of(&mut h, page), 3);
 }
 
 #[test]
-fn n_the_io_sheet_count_is_the_drawn_count() {
+fn the_io_sheet_count_is_the_drawn_count() {
     let F { mut h, di, .. } = fixture(5102);
-    h.run("setprop", json!({"component": di.hex(), "key": "plc.channels", "value": "60"})).unwrap();
+    h.run("setprop", json!({"device": di.hex(), "key": "plc.channels", "value": "60"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
     let n = sheets_of(&mut h, page);
     assert_eq!(n, 3, "60 rows split over two sheets; 4 and 16 after them");
@@ -120,10 +120,10 @@ fn n_the_io_sheet_count_is_the_drawn_count() {
     assert!(t.iter().any(|x| x.ends_with("(continued)")), "{t:?}");
 }
 
-// ---------------------------------------------------------------- tiles (§3.3, §3.4)
+// ---------------------------------------------------------------- tiles
 
 #[test]
-fn j_tiles_of_a_rack_slots_squares_and_totals() {
+fn tiles_of_a_rack_slots_squares_and_totals() {
     let F { mut h, cpu, di, ai, dq } = fixture(5103);
     h.run("plcchannel", json!({"card": ai.hex(), "channel": 1, "text": "Tank level"})).unwrap();
     let d = h.doc();
@@ -153,7 +153,7 @@ fn j_tiles_of_a_rack_slots_squares_and_totals() {
 }
 
 #[test]
-fn j_a_channel_with_a_check_is_red_and_counted() {
+fn a_channel_with_a_check_is_red_and_counted() {
     let F { mut h, cpu, di, .. } = fixture(5104);
     // Channel 3 typed with channel 0's address: an `address-twice` row names it.
     h.run("plcchannel", json!({"card": di.hex(), "channel": 3, "address": "I0.0"})).unwrap();
@@ -168,7 +168,7 @@ fn j_a_channel_with_a_check_is_red_and_counted() {
 }
 
 #[test]
-fn q_plcracks_returns_the_tile_data_and_records_nothing() {
+fn plcracks_returns_the_tile_data_and_records_nothing() {
     let F { mut h, .. } = fixture(5105);
     let head = h.head();
     let v = h.run("plcracks", json!({})).unwrap();
@@ -182,10 +182,10 @@ fn q_plcracks_returns_the_tile_data_and_records_nothing() {
     assert!(dq["range"]["outputs"].is_string(), "{dq}");
 }
 
-// ---------------------------------------------------------------- plcpage (§3.6)
+// ---------------------------------------------------------------- plcpage
 
 #[test]
-fn l_make_its_page_draws_every_channel_and_undo_removes_it() {
+fn make_its_page_draws_every_channel_and_undo_removes_it() {
     let F { mut h, ai, .. } = fixture(5106);
     let pages = h.doc().page_order().len();
     let head = h.head();
@@ -210,12 +210,12 @@ fn l_make_its_page_draws_every_channel_and_undo_removes_it() {
 }
 
 #[test]
-fn l_make_its_page_draws_a_card_with_no_body_and_places_it() {
+fn make_its_page_draws_a_card_with_no_body_and_places_it() {
     let mut h = H::new(5107);
     placed(&mut h, "plccpu", 50.0, 400.0);
     // A card drawn only by a channel cell (no body), then its page draws the rest and the body.
     let v = h.run("place", json!({"symbol": "chdq", "at": [100.0, 100.0]})).unwrap();
-    let card: DeviceId = id(&v, "component");
+    let card: DeviceId = id(&v, "device");
     let r = h.run("plcpage", json!({"card": card.hex()})).unwrap();
     assert_eq!(r["body"], true);
     assert_eq!(r["channels"].as_array().map(Vec::len), Some(15));
@@ -226,7 +226,7 @@ fn l_make_its_page_draws_a_card_with_no_body_and_places_it() {
 }
 
 #[test]
-fn r_make_its_page_refuses_in_words() {
+fn make_its_page_refuses_in_words() {
     let F { mut h, cpu, ai, .. } = fixture(5108);
     let head = h.head();
     for (params, want) in [
@@ -240,13 +240,13 @@ fn r_make_its_page_refuses_in_words() {
         let e = h.run("plcpage", params.clone()).unwrap_err();
         assert!(e.contains(want), "{params}: {e}");
     }
-    h.run("devicedelete", json!({"component": ai.hex()})).unwrap();
+    h.run("devicedelete", json!({"device": ai.hex()})).unwrap();
     assert!(h.run("plcpage", json!({"card": ai.hex()})).is_err());
     assert_eq!(h.head(), head + 1, "only the delete was recorded");
 }
 
 #[test]
-fn r_the_page_title_pattern_is_bounded() {
+fn the_page_title_pattern_is_bounded() {
     let F { mut h, ai, .. } = fixture(5109);
     for bad in ["x".repeat(10_000), "{nope}".to_string(), "{tag".to_string()] {
         assert!(h.run("setdefault", json!({"key": "plc.page.title", "value": bad})).is_err(), "{bad}");
@@ -256,10 +256,10 @@ fn r_the_page_title_pattern_is_bounded() {
     assert_eq!(v["title"], "-A01 slot 02 AI");
 }
 
-// ---------------------------------------------------------------- the rack sheet (§4.2)
+// ---------------------------------------------------------------- the rack sheet
 
 #[test]
-fn o_the_rack_sheet_draws_a_heading_and_tiles_per_rack() {
+fn the_rack_sheet_draws_a_heading_and_tiles_per_rack() {
     let F { mut h, .. } = fixture(5110);
     let page: PageId = id(&h.run("newpage", json!({"generated": "plcrack"})).unwrap(), "page");
     assert_eq!(h.doc().pages().get(&page).map(|p| p.title.to_string()).as_deref(), Some("PLC racks"));
@@ -274,7 +274,7 @@ fn o_the_rack_sheet_draws_a_heading_and_tiles_per_rack() {
 }
 
 #[test]
-fn o_the_rack_sheet_without_racks_says_so() {
+fn the_rack_sheet_without_racks_says_so() {
     let mut h = H::new(5111);
     let page: PageId = id(&h.run("newpage", json!({"generated": "plcrack"})).unwrap(), "page");
     assert_eq!(sheets_of(&mut h, page), 1);
@@ -283,10 +283,10 @@ fn o_the_rack_sheet_without_racks_says_so() {
 }
 
 #[test]
-fn r_a_rack_of_many_tiles_wraps_and_continues_on_sheets() {
+fn a_rack_of_many_tiles_wraps_and_continues_on_sheets() {
     let mut h = H::new(5112);
     let cpu = placed(&mut h, "plccpu", 50.0, 400.0);
-    h.run("setprop", json!({"component": cpu.hex(), "key": "plc.slots", "value": "999"})).unwrap();
+    h.run("setprop", json!({"device": cpu.hex(), "key": "plc.slots", "value": "999"})).unwrap();
     let card = placed(&mut h, "plcdi", 100.0, 400.0);
     h.run("plcslot", json!({"card": card.hex(), "slot": 999})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "plcrack"})).unwrap(), "page");
@@ -298,7 +298,7 @@ fn r_a_rack_of_many_tiles_wraps_and_continues_on_sheets() {
     let _: Value = h.run("plcracks", json!({})).unwrap();
 }
 
-// ---------------------------------------------------------------- the card on the page (§2)
+// ---------------------------------------------------------------- the card on the page
 
 /// The frame parts of `page`: (lines, texts).
 fn frame(h: &mut H, page: PageId) -> (Vec<(ecad_model::Pt, ecad_model::Pt)>, Vec<String>) {
@@ -358,7 +358,7 @@ fn a_d_e_one_frame_per_run_with_break_edges_where_the_card_goes_on() {
 }
 
 #[test]
-fn b_a_fence_across_wires_closer_than_a_cell_is_refused() {
+fn a_fence_across_wires_closer_than_a_cell_is_refused() {
     let mut h = H::new(5121);
     let di = placed(&mut h, "plcdi", 100.0, 400.0);
     for x in [100.0, 110.0] {
@@ -372,7 +372,7 @@ fn b_a_fence_across_wires_closer_than_a_cell_is_refused() {
 }
 
 #[test]
-fn f_a_card_at_180_keeps_its_name_block_upright_above() {
+fn a_card_at_180_keeps_its_name_block_upright_above() {
     let F { mut h, dq, .. } = fixture(5122);
     let v = h.run("plcpage", json!({"card": dq.hex()})).unwrap();
     let page: PageId = id(&v, "page");
@@ -393,35 +393,35 @@ fn f_a_card_at_180_keeps_its_name_block_upright_above() {
 }
 
 #[test]
-fn h_i_text_styles_and_name_block_lines() {
+fn text_styles_and_name_block_lines() {
     let F { mut h, di, .. } = fixture(5123);
     let d = h.doc();
     let ts = |k| ecad_drawing_style::text::text_style(&d, k).height;
     assert_eq!((ts(ecad_model::look::TextKind::ChannelText), ts(ecad_model::look::TextKind::Address)), (2.5, 2.0));
     let page = h.first_page();
-    h.run("setprop", json!({"component": di.hex(), "key": "maker", "value": "Maker A"})).unwrap();
-    h.run("setprop", json!({"component": di.hex(), "key": "part_number", "value": "DI-16"})).unwrap();
+    h.run("setprop", json!({"device": di.hex(), "key": "maker", "value": "Maker A"})).unwrap();
+    h.run("setprop", json!({"device": di.hex(), "key": "part_number", "value": "DI-16"})).unwrap();
     let (_, t) = frame(&mut h, page);
     for w in ["-A02", "-A01 slot 1", "Maker A", "DI-16"] {
         assert!(t.iter().any(|x| x == w), "{w}: {t:?}");
     }
-    h.run("setdefault", json!({"key": "plc.text.caption.show", "level": "object", "component": di.hex(), "value": "off"})).unwrap();
+    h.run("setdefault", json!({"key": "plc.text.caption.show", "level": "object", "device": di.hex(), "value": "off"})).unwrap();
     let (_, t) = frame(&mut h, page);
     assert!(!t.iter().any(|x| x == "-A01 slot 1"), "{t:?}");
-    h.run("setdefault", json!({"key": "plc.frame.show", "level": "object", "component": di.hex(), "value": "off"})).unwrap();
+    h.run("setdefault", json!({"key": "plc.frame.show", "level": "object", "device": di.hex(), "value": "off"})).unwrap();
     let (_, t) = frame(&mut h, page);
     assert!(!t.iter().any(|x| x == "-A02"), "no frame: {t:?}");
 }
 
-// ---------------------------------------------------------------- review of #89
+// ---------------------------------------------------------------- card bodies, name blocks and places
 
-/// Finding 1: a card body turned 90° makes no run, so it keeps its own tag.
+/// A card body turned 90° makes no run, so it keeps its own tag.
 #[test]
 fn review_1_a_body_with_no_frame_keeps_its_tag() {
     let mut h = H::new(5130);
     placed(&mut h, "plccpu", 50.0, 400.0);
     let v = h.run("place", json!({"symbol": "plcdi", "at": [150.0, 300.0], "rotation": 90.0})).unwrap();
-    let di: DeviceId = id(&v, "component");
+    let di: DeviceId = id(&v, "device");
     let page = h.first_page();
     let d = h.doc();
     assert!(ecad_electrical::plc::draw::runs_on_page(&d, page).iter().all(|r| r.card != di), "no run at 90°");
@@ -433,8 +433,8 @@ fn review_1_a_body_with_no_frame_keeps_its_tag() {
     assert!(tags.iter().any(|t| t == "-A02"), "{tags:?}");
 }
 
-/// Finding 2: a click on the name block is the card's device; editing a frame part alone is
-/// refused in the card's words.
+/// A click on the name block is the card's device; editing a frame part alone is refused in the
+/// card's words.
 #[test]
 fn review_2_the_frame_stands_for_the_card() {
     let F { mut h, di, .. } = fixture(5131);
@@ -453,7 +453,7 @@ fn review_2_the_frame_stands_for_the_card() {
     assert_eq!(words, ecad_electrical::plc::draw::FRAME_DERIVED);
 }
 
-/// Finding 3: a card's symbol moved or its page renumbered rewrites the rack sheet's places.
+/// A card's symbol moved or its page renumbered rewrites the rack sheet's places.
 #[test]
 fn review_3_the_rack_sheet_follows_a_moved_card_and_a_renumbered_page() {
     let F { mut h, ai, .. } = fixture(5132);
@@ -488,7 +488,7 @@ fn rows_of(h: &mut H, kind: &str) -> Vec<Value> {
 
 /// C: a wire that goes on through the card to another point is kept, with a Warning row.
 #[test]
-fn c_a_wire_through_the_card_is_kept_with_a_row() {
+fn a_wire_through_the_card_is_kept_with_a_row() {
     let mut h = H::new(5140);
     let di = placed(&mut h, "plcdi", 100.0, 400.0);
     placed(&mut h, "lamp", 100.0, 260.0);
@@ -506,7 +506,7 @@ fn c_a_wire_through_the_card_is_kept_with_a_row() {
 
 /// H: raising the address style past the cells raises `plc-text-wide`; setting it back clears it.
 #[test]
-fn h_a_large_address_style_raises_plc_text_wide() {
+fn a_large_address_style_raises_plc_text_wide() {
     let F { mut h, .. } = fixture(5141);
     assert!(rows_of(&mut h, "plc-text-wide").is_empty());
     h.run("setstyle", json!({"catalogue": "text", "id": "address", "fields": {"height": 10}})).unwrap();
@@ -519,7 +519,7 @@ fn h_a_large_address_style_raises_plc_text_wide() {
 
 /// O: the PLC racks list in the release, and its missing reason without PLC cards.
 #[test]
-fn o_the_release_lists_the_racks_or_says_why_not() {
+fn the_release_lists_the_racks_or_says_why_not() {
     let slot = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "plc-racks").expect("a plc-racks slot");
     assert_eq!((slot.suffix, slot.missing_why), (" PLC racks.csv", "No PLC racks."));
     let F { mut h, .. } = fixture(5150);

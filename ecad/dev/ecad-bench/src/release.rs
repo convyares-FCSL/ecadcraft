@@ -86,14 +86,17 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         ecad_engine::install();
         ecad_engine::export::printbook::install_io();
         let mut s = Session::empty();
-        let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())?;
+        let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
+            .map_err(|e| e.to_string())?;
         let mut out = MeasuredRelease::default();
         run(&mut s, "revision", json!({"description": "Bench", "drawn": "BEN"}))?;
         // The kept lists, as on the dialog's first show.
-        project.configure(&mut s, |p| {
-            p.checks();
-            p.reports();
-        })?;
+        project
+            .configure(&mut s, |p| {
+                p.checks();
+                p.reports();
+            })
+            .map_err(|e| e.to_string())?;
         let mut pre = Vec::new();
         for _ in 0..runs {
             let t = Instant::now();
@@ -104,39 +107,52 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         out.prerelease_ms = median(&mut pre);
         let mut pre_ui = Vec::new();
         for _ in 0..runs {
-            pre_ui.push(project.configure(&mut s, |p| {
-                let t = Instant::now();
-                let Ok(build) = ecad_engine::releases::release::prepare(p, None, false, PENDING_SHOWN) else { return f64::NAN };
-                let took = ms(t);
-                let v = build();
-                let t = Instant::now();
-                std::hint::black_box(v.finish(p.ledger.document()));
-                took + ms(t)
-            })?);
+            pre_ui.push(
+                project
+                    .configure(&mut s, |p| {
+                        let t = Instant::now();
+                        let Ok(build) = ecad_engine::releases::release::prepare(p, None, false, PENDING_SHOWN) else { return f64::NAN };
+                        let took = ms(t);
+                        let v = build();
+                        let t = Instant::now();
+                        std::hint::black_box(v.finish(p.ledger.document()));
+                        took + ms(t)
+                    })
+                    .map_err(|e| e.to_string())?,
+            );
         }
         out.prereleaseui_ms = median(&mut pre_ui);
         // A reference end of a continued cable, on its page.
-        let found = project.read(&mut s, |p, _| {
-            let doc = p.ledger.document();
-            doc.representations().values().find_map(|r| match r.subject {
-                Subject::Cable(k) if ecad_electrical::references::cables::is_reference(r) => Some((k, r.page, *r.items.first()?)),
-                _ => None,
+        let found = project
+            .read(&mut s, |p, _| {
+                let doc = p.ledger.document();
+                doc.representations().values().find_map(|r| match r.subject {
+                    Subject::Cable(k) if ecad_electrical::references::cables::is_reference(r) => Some((k, r.page, *r.items.first()?)),
+                    _ => None,
+                })
             })
-        })?;
+            .map_err(|e| e.to_string())?;
         let (cable, page, item) = found.ok_or("the project has no cable reference end")?;
         run(&mut s, "openpage", json!({"page": page.hex()}))?;
         let mut upd = Vec::new();
         let mut work = Vec::new();
         for _ in 0..runs {
-            let h = project.read(&mut s, |p, _| p.pages.get(&page).and_then(|v| v.map.item(item)).map(|h| h.hex()))?.ok_or("no handle")?;
+            let h = project
+                .read(&mut s, |p, _| p.pages.get(&page).and_then(|v| v.map.item(item)).map(|h| h.hex()))
+                .map_err(|e| e.to_string())?
+                .ok_or("no handle")?;
             let t = Instant::now();
             run(&mut s, "erase", json!({"handles": [h]}))?;
             upd.push(ms(t));
-            work.push(project.read(&mut s, |p, _| {
-                let t = Instant::now();
-                std::hint::black_box(ecad_electrical::checks::cables::reference_checks(p.ledger.document(), cable));
-                ms(t)
-            })?);
+            work.push(
+                project
+                    .read(&mut s, |p, _| {
+                        let t = Instant::now();
+                        std::hint::black_box(ecad_electrical::checks::cables::reference_checks(p.ledger.document(), cable));
+                        ms(t)
+                    })
+                    .map_err(|e| e.to_string())?,
+            );
             run(&mut s, "undo", json!({}))?;
         }
         out.orphanupd_ms = median(&mut upd);
@@ -152,13 +168,17 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         out.prerelrev_ms = median(&mut issued);
         let mut ui = Vec::new();
         for _ in 0..runs {
-            ui.push(project.configure(&mut s, |p| {
-                let t = Instant::now();
-                let built = ecad_engine::releases::release::prepare(p, Some(&rev), false, ecad_electrical::releases::release::MAX_ROWS);
-                let took = ms(t);
-                drop(built);
-                took
-            })?);
+            ui.push(
+                project
+                    .configure(&mut s, |p| {
+                        let t = Instant::now();
+                        let built = ecad_engine::releases::release::prepare(p, Some(&rev), false, ecad_electrical::releases::release::MAX_ROWS);
+                        let took = ms(t);
+                        drop(built);
+                        took
+                    })
+                    .map_err(|e| e.to_string())?,
+            );
         }
         out.prerelrevui_ms = median(&mut ui);
         drop(project);
@@ -186,8 +206,12 @@ pub(crate) fn measure_print(path: &Path, runs: usize, scratch: &Path) -> Result<
         ecad_engine::install();
         ecad_engine::export::printbook::install_io();
         let mut s = Session::empty();
-        let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())?;
-        let mut out = MeasuredPrint { pages: project.read(&mut s, |p, _| p.ledger.document().page_order().len())?, ..MeasuredPrint::default() };
+        let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
+            .map_err(|e| e.to_string())?;
+        let mut out = MeasuredPrint {
+            pages: project.read(&mut s, |p, _| p.ledger.document().page_order().len()).map_err(|e| e.to_string())?,
+            ..MeasuredPrint::default()
+        };
         let mut print = Vec::new();
         for _ in 0..runs {
             let t = Instant::now();

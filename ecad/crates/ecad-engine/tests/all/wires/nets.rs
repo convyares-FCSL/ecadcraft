@@ -1,6 +1,6 @@
-//! Nets: wires that meet end to end join, the reverse T, the way
-//! out (`join: false`), `joinwires`, a cable continued across pages, and the wire label rule.
-//! Driven through the commands' JSON forms.
+//! Nets: wires that meet end to end join, the reverse T, the way out (`join: false`), `joinwires`,
+//! a cable continued across pages, and the wire label rule. Driven through the commands' JSON
+//! forms.
 
 use ecad_model::{PageId, Pt, RouteEnd, RouteId, WireId};
 use serde_json::{Value, json};
@@ -35,8 +35,7 @@ fn connection_point(h: &mut H, at: (f64, f64), tag: &str) -> ecad_model::Connect
     id(&r["connection_points"][0], "connection_point")
 }
 
-/// §12 item 1, the regression: a line drawn from another line's free end joins it: one route
-/// (design 072 §4.3).
+/// A line drawn from another line's free end joins it: one route.
 #[test]
 fn a_wire_from_an_open_end_joins_it() {
     let mut h = H::new(0x32_01);
@@ -52,8 +51,8 @@ fn a_wire_from_an_open_end_joins_it() {
     assert!(same(&v, &[(0.0, 0.0), (50.0, 0.0), (50.0, -20.0)]), "{v:?}");
 }
 
-/// §12 item 2: end to end in one line drops the middle vertex; drawn onto end A, the route keeps
-/// its end letters.
+/// End to end in one line drops the middle vertex; drawn onto end A, the route keeps its end
+/// letters.
 #[test]
 fn a_straight_join_drops_the_middle_vertex() {
     let mut h = H::new(0x32_02);
@@ -68,8 +67,8 @@ fn a_straight_join_drops_the_middle_vertex() {
     assert_eq!(h.doc().routes().len(), 1);
 }
 
-/// §12 items 3 and 12: a line between two free ends folds them into one route; the far landing is
-/// on the survivor; `u` undoes it in one step.
+/// A line between two free ends folds them into one route; the far landing is on the survivor; `u`
+/// undoes it in one step.
 #[test]
 fn both_ends_fold_two_wires_into_one() {
     let mut h = H::new(0x32_03);
@@ -93,8 +92,8 @@ fn both_ends_fold_two_wires_into_one() {
     assert_eq!(h.doc().routes(), before.routes());
 }
 
-/// §12 item 6 (design 072 §4.3): joining a line's own two ends would close it into a loop:
-/// refused. (Drawing onto a route's two ends lands on it there, a T.)
+/// Joining a line's own two ends would close it into a loop: refused. (Drawing onto a route's two
+/// ends lands on it there, a T.)
 #[test]
 fn a_loop_is_refused() {
     let mut h = H::new(0x32_06);
@@ -105,8 +104,7 @@ fn a_loop_is_refused() {
     assert_eq!(h.head(), head);
 }
 
-/// §12 items 8 and 12: the reverse T: a free end on the new line's interior lands on it (design
-/// 072 §4.3), unsplit.
+/// The reverse T: a free end on the new line's interior lands on it, unsplit.
 #[test]
 fn an_open_end_on_the_new_wire_joins_it() {
     let mut h = H::new(0x32_08);
@@ -123,8 +121,8 @@ fn an_open_end_on_the_new_wire_joins_it() {
     assert_eq!(h.doc().routes().len(), 1);
 }
 
-/// §12 item 9: `join: false` leaves both ends free; Checks lists Looks connected with Join and two
-/// Open end rows; the old name `junction` is refused (lane 072 D).
+/// `join: false` leaves both ends free; Checks lists Looks connected with Join and two Open end
+/// rows; a `junction` parameter is refused.
 #[test]
 fn join_false_leaves_the_ends_open() {
     {
@@ -149,7 +147,7 @@ fn join_false_leaves_the_ends_open() {
     assert!(m.contains("`junction` is not a parameter"), "{m}");
 }
 
-/// §12 items 11 and 12: `joinwires` merges ends that meet; nothing to join is refused.
+/// `joinwires` merges ends that meet; nothing to join is refused.
 #[test]
 fn joinwires_repairs_ends_that_meet() {
     let mut h = H::new(0x32_11);
@@ -173,7 +171,7 @@ fn joinwires_repairs_ends_that_meet() {
     assert_eq!(h.doc().routes().len(), 2);
 }
 
-/// §12 item 11: `joinwires` on a free end lying on a route's interior lands it there (a T).
+/// `joinwires` on a free end lying on a route's interior lands it there (a T).
 #[test]
 fn joinwires_on_a_tee_places_a_junction() {
     let mut h = H::new(0x32_12);
@@ -184,8 +182,7 @@ fn joinwires_on_a_tee_places_a_junction() {
     assert_eq!(h.doc().routes()[&tee].ends[1].route(), Some(main));
 }
 
-/// §12 item 19: after `join: false` the page shows a yellow ring at the point; after
-/// `joinwires`, none.
+/// After `join: false` the page shows a warning mark at the point; after `joinwires`, none.
 #[test]
 fn a_yellow_ring_marks_ends_that_look_connected() {
     let mut h = H::new(0x32_13);
@@ -194,7 +191,7 @@ fn a_yellow_ring_marks_ends_that_look_connected() {
     wire(&mut h, &[(50.0, 0.0), (50.0, -20.0)], json!({"join": false}));
     let uid = h.p(|p| p.pages[&page].uid).unwrap();
     let yellow = |h: &mut H| {
-        // Brief 040: painted as the warning triangle (was a yellow ring mark).
+        // Painted as the warning triangle.
         h.p(|p| ecad_engine::cables::draw::painted_marks(p, uid))
             .into_iter()
             .filter_map(|m| match m {
@@ -208,8 +205,8 @@ fn a_yellow_ring_marks_ends_that_look_connected() {
     assert!(yellow(&mut h).is_empty());
 }
 
-/// §12 item 18: the Wire tool joins by default; `J` turns it off, the prompt says so, and the
-/// wire is drawn with its ends open.
+/// The Wire tool joins by default; `J` turns it off, the prompt says so, and the wire is drawn with
+/// its ends open.
 #[test]
 fn the_wire_tool_has_a_join_keyword() {
     let mut h = H::new(0x32_14);
@@ -229,11 +226,11 @@ fn the_wire_tool_has_a_join_keyword() {
     assert_eq!(h.doc().routes().len(), 2, "joining is on again when the tool starts");
 }
 
-// ---------------------------------------------------------------- Q8: a cable across pages
+// ---------------------------------------------------------------- a cable across pages
 
-/// Design 032 §3.1, as design 072 §4.4 (F5) has it: page 100 lines from `-X01:1…3` to
-/// continuations A1…A3, slashed as `-W04`; page 115 continuations A1…A3 and lines on to
-/// `-X05:1…3`. Continuations are named points, so each core is one wire from `-X01:n` to `-X05:n`.
+/// Page 100 lines from `-X01:1…3` to continuations A1…A3, slashed as `-W04`; page 115 continuations
+/// A1…A3 and lines on to `-X05:1…3`. Continuations are named points, so each core is one wire from
+/// `-X01:n` to `-X05:n`.
 struct Pack {
     h: H,
     p100: PageId,
@@ -250,7 +247,7 @@ fn pack() -> Pack {
         connection_point(&mut h, (0.0, y), "X01");
         h.run("place", json!({"symbol": "continuation", "at": [100, y], "name": format!("A{}", i + 1)})).unwrap();
         let r = wire(&mut h, &[(0.0, y), (100.0, y)], json!({}));
-        assert!(r["conductor"].is_null(), "no partner yet: no wire, {r}");
+        assert!(r["wire"].is_null(), "no partner yet: no wire, {r}");
     }
     let r = h.run("cableslash", json!({"from": [50, -5], "to": [50, 25], "tag": "-W04"})).unwrap();
     let cable: ecad_model::CableId = id(&r, "cable");
@@ -260,10 +257,10 @@ fn pack() -> Pack {
     for (i, y) in [0.0, 10.0, 20.0].into_iter().enumerate() {
         h.run("place", json!({"symbol": "continuation", "at": [0, y], "name": format!("A{}", i + 1)})).unwrap();
         connection_point(&mut h, (100.0, y), "X05");
-        wires.push(id(&wire(&mut h, &[(0.0, y), (100.0, y)], json!({})), "conductor"));
+        wires.push(id(&wire(&mut h, &[(0.0, y), (100.0, y)], json!({})), "wire"));
     }
     for (i, w) in wires.iter().enumerate() {
-        h.run("cablecore", json!({"conductor": w.hex(), "core": format!("{}", i + 1)})).unwrap();
+        h.run("cablecore", json!({"wire": w.hex(), "core": format!("{}", i + 1)})).unwrap();
     }
     let doc = h.doc();
     let members: Vec<WireId> = doc.cables()[&cable].cores.iter().filter_map(|m| m.wire()).collect();
@@ -271,10 +268,9 @@ fn pack() -> Pack {
     Pack { h, p100, p115, cable, wires }
 }
 
-/// Design 072 §4.4 (F5, superseding design 032 §3.3): slashing on page 115 with the cable's tag
-/// shows the cable there. Each core is already one wire through the continuations, so the cable
-/// keeps its three members; the result names them. Erasing that slash keeps them too (they run on
-/// page 100).
+/// Slashing on page 115 with the cable's tag shows the cable there. Each core is already one wire
+/// through the continuations, so the cable keeps its three members; the result names them. Erasing
+/// that slash keeps them too (they run on page 100).
 #[test]
 fn a_cable_is_shown_on_another_page_by_its_tag() {
     let mut f = pack();
@@ -282,7 +278,7 @@ fn a_cable_is_shown_on_another_page_by_its_tag() {
     let head = f.h.head();
     let r = f.h.run("cableslash", json!({"from": [50, -5], "to": [50, 25], "tag": "-W04"})).unwrap();
     assert_eq!(f.h.head(), head + 1);
-    assert_eq!(r["continued"], json!(true), "{r}");
+    assert_eq!(r["how"], json!("continued"), "{r}");
     assert_eq!(r["cable"], json!(f.cable.hex()));
     let doc = f.h.doc();
     assert_eq!(doc.cables().len(), before, "no new cable");
@@ -291,7 +287,7 @@ fn a_cable_is_shown_on_another_page_by_its_tag() {
     let cores = r["cores"].as_array().unwrap();
     assert_eq!(cores.len(), 3);
     for (i, (c, w)) in cores.iter().zip(&f.wires).enumerate() {
-        assert_eq!(c["conductor"], json!(w.hex()));
+        assert_eq!(c["wire"], json!(w.hex()));
         assert_eq!(c["core"], json!(format!("{}", i + 1)));
     }
     let slashes = doc.representations_of(ecad_model::Subject::Cable(f.cable)).filter(|(_, r)| r.role == ecad_model::Role::Slash).count();
@@ -322,9 +318,9 @@ fn a_cable_is_shown_on_another_page_by_its_tag() {
     let _ = f.p100;
 }
 
-/// F5 (overseer, 2026-11-20): the refusals of a slash with an existing cable's tag. A crossed wire
-/// that is not one of its cores; a page that already has its slash; a page where none of its wires
-/// runs (no empty slash). Nothing is written.
+/// The refusals of a slash with an existing cable's tag. A crossed wire that is not one of its
+/// cores; a page that already has its slash; a page where none of its wires runs (no empty slash).
+/// Nothing is written.
 #[test]
 fn showing_a_cable_by_its_tag_is_refused_with_the_reason() {
     let mut f = pack();
@@ -351,8 +347,8 @@ fn showing_a_cable_by_its_tag_is_refused_with_the_reason() {
     assert_eq!(f.h.doc().representations_of(ecad_model::Subject::Cable(f.cable)).filter(|(_, r)| r.page == p116).count(), 0);
 }
 
-/// F5: `cablecontinue` takes a core's loose line on to another page; a cable whose cores are each
-/// one wire, connected at both ends, has nothing to continue and is refused, with nothing written.
+/// `cablecontinue` takes a core's loose line on to another page; a cable whose cores are each one
+/// wire, connected at both ends, has nothing to continue and is refused, with nothing written.
 #[test]
 fn cablecontinue_of_cores_connected_at_both_ends_is_refused() {
     let mut f = pack();
@@ -362,10 +358,10 @@ fn cablecontinue_of_cores_connected_at_both_ends_is_refused() {
     assert_eq!(f.h.head(), head);
 }
 
-// ---------------------------------------------------------------- Q4: the wire label rule
+// ---------------------------------------------------------------- the wire label rule
 
-/// §12 item 15: a 24V bus of 100 mm between two points with four 5 mm drops to `-X01:1…4`
-/// (design 072 §4.3: each drop is a T on the bus, its wire joining from the bus's nearer end).
+/// A 24V bus of 100 mm between two points with four 5 mm drops to `-X01:1…4` (each drop is a T on
+/// the bus, its wire joining from the bus's nearer end).
 fn bus() -> (H, PageId) {
     let mut h = H::new(0x32_40);
     let page = h.first_page();
@@ -389,13 +385,13 @@ fn the_label_rule_labels_a_net_once_or_every_wire() {
     assert_eq!(doc.connectivity().nets().count(), 1, "one net");
     assert_eq!(labels(&mut h, page).len(), 1, "net: one label");
     h.run("wiresettings", json!({"label_rule": "each", "label_min_length": 0})).unwrap();
-    // Design 072: the bus is one wire and each drop a wire of its own (a T splits nothing).
+    // The bus is one wire and each drop a wire of its own (a T splits nothing).
     assert_eq!(h.doc().wires().len(), 5);
     assert_eq!(labels(&mut h, page).len(), 5, "each, 0: every wire");
     h.run("wiresettings", json!({"label_min_length": 10})).unwrap();
     let l = labels(&mut h, page);
     assert_eq!(l.len(), 1, "each, 10: the bus, no 5 mm drop");
-    // A drop of the net with its own cross-section is labelled too (owner Q7).
+    // A drop of the net with its own cross-section is labelled too.
     h.run("wiresettings", json!({"label_rule": "net"})).unwrap();
     let d = h.doc();
     let drop = d
@@ -406,7 +402,7 @@ fn the_label_rule_labels_a_net_once_or_every_wire() {
         })
         .and_then(|r| ecad_electrical::wires::routes::wire_of_route(&d, r));
     let drop = drop.expect("the first drop");
-    h.run("setprop", json!({"conductor": drop.hex(), "key": "size", "value": "2.5"})).unwrap();
+    h.run("setprop", json!({"wire": drop.hex(), "key": "size", "value": "2.5"})).unwrap();
     let l = labels(&mut h, page);
     assert_eq!(l.len(), 2, "{l:?}");
     for (i, a) in l.iter().enumerate() {
@@ -421,17 +417,17 @@ fn the_label_rule_labels_a_net_once_or_every_wire() {
     assert!(m.contains("`label_rule` must be"), "{m}");
 }
 
-/// §12 item 21: lane W's three defaults are registered, and the project's value of `wire.join` is
-/// what `wire` uses (the label rule's project value is what the label pass uses: the bus test).
+/// The three wire defaults are registered, and the project's value of `wire.join` is what `wire`
+/// uses (the label rule's project value is what the label pass uses: the bus test).
 #[test]
 fn the_join_default_comes_from_the_registry() {
     let keys: Vec<&str> = ecad_drawing_style::REGISTRY.entries().map(|e| e.key).collect();
     for k in ["wire.join", "wiring.label_rule", "wiring.label_min_length"] {
         assert!(keys.contains(&k), "{k} not in {keys:?}");
     }
-    // The label rule's built-in is `net` (data since brief 066).
+    // The label rule's built-in is `net`.
     let rule = &ecad_electrical::defaults::wires::WIRING_LABEL_RULE;
-    assert_eq!(rule.builtin(), ecad_model::registry::Value::Choice(ecad_model::connectivity::wiring::LABEL_RULE_NET));
+    assert_eq!(rule.builtin(), ecad_model::registry::Value::Choice("net"));
     let mut h = H::new(0x32_41);
     wire(&mut h, &[(0.0, 0.0), (50.0, 0.0)], json!({}));
     h.cfg(|p| {
@@ -453,9 +449,8 @@ fn the_join_default_comes_from_the_registry() {
     assert_eq!(h.doc().routes().len(), 2, "wire.join off: the ends stay open (two lines)");
 }
 
-/// Review of #65, finding 1, as design 072 §4.4 (F5) has it: renaming page 115's A1 to Z1 breaks
-/// the pair, so the A1 core's wire goes and the core stays on its lines; undo puts it back on the
-/// wire. The cable keeps three cores throughout.
+/// Renaming page 115's A1 to Z1 breaks the pair, so the A1 core's wire goes and the core stays on
+/// its lines; undo puts it back on the wire. The cable keeps three cores throughout.
 #[test]
 fn renaming_a_continuation_leaves_the_core_on_its_lines() {
     let mut f = pack();
@@ -478,8 +473,8 @@ fn renaming_a_continuation_leaves_the_core_on_its_lines() {
     assert_eq!(f.h.doc().cables()[&f.cable].cores[0].wire(), Some(f.wires[0]), "undo puts the core back on its wire");
 }
 
-/// Review of #65, finding 3: wire labels are drawn in lane T's wire-label style (a bold weight
-/// gives the bold text style), and their placement box is as wide as that font draws them.
+/// Wire labels are drawn in the wire-label text style (a bold weight gives the bold text style),
+/// and their placement box is as wide as that font draws them.
 #[test]
 fn wire_labels_take_the_wire_label_text_style() {
     let mut h = H::new(0x3216);
@@ -503,10 +498,10 @@ fn wire_labels_take_the_wire_label_text_style() {
     assert_eq!(t.style, ecad_drawing_style::text::STYLE_BOLD);
 }
 
-/// Review of #65, finding 5: the quiet ends (the ends at a cable reference of the wires that
-/// leave for another page) come from the document, the same with no projected page as the page
-/// map gives. With named points (design 072 §4.4, F4) such an end lands on its core's point on
-/// the reference, so a line drawn from it lands on that point too, never on the wire's line.
+/// The quiet ends (the ends at a cable reference of the wires that leave for another page) come
+/// from the document, the same with no projected page as the page map gives. With named points such
+/// an end lands on its core's point on the reference, so a line drawn from it lands on that point
+/// too, never on the wire's line.
 #[test]
 fn quiet_ends_come_from_the_document() {
     let mut h = H::new(0x32_17);
@@ -518,7 +513,7 @@ fn quiet_ends_come_from_the_document() {
     let k: ecad_model::CableId = id(&h.run("cableslash", json!({"from": [30, -3], "to": [30, 13]})).unwrap(), "cable");
     h.run("cablereference", json!({"cable": k.hex(), "at": [65, 5]})).unwrap();
     // Continued on another page and landed on terminals there: its wires leave page 1 at the
-    // reference (brief 010 §6.4).
+    // reference.
     let other: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.activate(other);
     let v = h.run("cablecontinue", json!({"cable": k.hex(), "at": [20, 5], "toward": [40, 5]})).unwrap();
@@ -549,7 +544,7 @@ fn quiet_ends_come_from_the_document() {
     assert!(first.point().is_some_and(|t| doc.named_points(t).is_some()), "{first:?}");
 }
 
-// ---------------------------------------------------------------- update maps (§8, §12 item 17)
+// ---------------------------------------------------------------- update maps
 
 /// The pages a command marked for redrawing (`None`: every page).
 fn marked(h: &mut H, cmd: &str, params: Value) -> Option<std::collections::BTreeSet<PageId>> {
@@ -558,7 +553,7 @@ fn marked(h: &mut H, cmd: &str, params: Value) -> Option<std::collections::BTree
     h.p(|p| p.changes_since(n))
 }
 
-/// The kept Checks rows and cable rows equal a rebuild from the document (§8.3, §8.4).
+/// The kept Checks rows and cable rows equal a rebuild from the document.
 fn kept_equals_rebuild(h: &mut H, what: &str) {
     h.cfg(|p| {
         p.checks();
@@ -575,8 +570,8 @@ fn kept_equals_rebuild(h: &mut H, what: &str) {
     });
 }
 
-/// §8.1 and §8.2: a route op on a page marks that page only; a fold marks its page only (not
-/// every page); a change on another page leaves this one; wiring settings mark every page.
+/// A route op on a page marks that page only; a fold marks its page only (not every page); a change
+/// on another page leaves this one; wiring settings mark every page.
 #[test]
 fn label_and_mark_updates_reach_only_the_pages_they_name() {
     let mut f = pack();
@@ -599,9 +594,9 @@ fn label_and_mark_updates_reach_only_the_pages_they_name() {
     assert_eq!(before, after, "page 115's marks are untouched by page 100");
 }
 
-/// §8.3 and §8.4: after each op of the rows (members, a slash, a member's end, a continuation's
-/// name) and after an unrelated op, the kept Checks and cable rows equal a rebuild; the unrelated
-/// op changes no cable row.
+/// After each op of the rows (members, a slash, a member's end, a continuation's name) and after an
+/// unrelated op, the kept Checks and cable rows equal a rebuild; the unrelated op changes no cable
+/// row.
 #[test]
 fn chain_updates_in_checks_and_reports_match_a_rebuild() {
     let mut f = pack();
@@ -626,8 +621,8 @@ fn chain_updates_in_checks_and_reports_match_a_rebuild() {
     kept_equals_rebuild(&mut f.h, "unrelated wire");
 }
 
-/// Review of #65, finding 1, at the update map itself (§8.4): the rename op alone (no numbering
-/// pass, which would also bring the cable in) re-counts the cable's cores.
+/// At the update map itself, the rename op alone (no numbering pass, which would also bring the
+/// cable in) re-counts the cable's cores.
 #[test]
 fn the_reports_map_takes_a_continuation_rename_to_its_cables() {
     let mut f = pack();
@@ -647,7 +642,7 @@ fn the_reports_map_takes_a_continuation_rename_to_its_cables() {
         let ops = vec![ecad_model::Op::ModifyAid { id: a1, before: before_aid, after: after_aid }];
         let pending = p.views_mut().begin(&before, &ops);
         p.ledger.commit(ecad_model::Author::User, "rename", ops.clone()).unwrap();
-        // F5: the commit's rewrite pass adds to the rename (the broken pair's wire goes, its core
+        // The commit's rewrite pass adds to the rename (the broken pair's wire goes, its core
         // stays on its lines); the update gets the whole transaction, as the project gives it.
         let all = p.ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default();
         assert!(all.len() > ops.len(), "the rewrite extends the rename");

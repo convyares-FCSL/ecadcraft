@@ -1,4 +1,4 @@
-//! Verify on branches. They add what `verify_contracts` and `tag_rule_contracts` do not
+//! Verify on branches. They add what `verify_contracts` does not
 //! cover: every damage case on a **branch** as well as on main, the stored chain column changed on
 //! its own, a rewrite at a snapshot's own transaction, a rewrite between two snapshots of a
 //! branch, damage after the last snapshot, a rewrite before a fork, and hostile truncations.
@@ -160,7 +160,7 @@ fn rewrite(p: &Path, b: BranchId, from: u64, txs: &[Transaction]) {
     });
 }
 
-/// The Verify before 029, as a reference: rows against the chain, the replay with the full check
+/// The full Verify, as a reference: rows against the chain, the replay with the full check
 /// after every transaction, merge rows, then each snapshot (and its chunks) against a forward
 /// replay. One failure line each, naming the branch and the transaction or snapshot.
 fn reference(p: &Path) -> Vec<String> {
@@ -375,7 +375,6 @@ fn merge_row(p: &Path, b: BranchId, source: BranchId, seq: u64) {
             source_head: StepPoint { seq: 1, chain: [1; 32] },
             ancestor: BranchPoint { branch: b.0, seq: 0, chain: [2; 32] },
         }),
-        tag_rule: None,
     };
     write(p, |w| {
         let k = schema::version_key(b, RowKind::Merge, &rec.name);
@@ -588,119 +587,4 @@ fn verify_never_panics_on_truncated_or_byte_flipped_files() {
         n += 1;
     }
     assert!(n > 40);
-}
-
-// ------------------------------------------------------------------ FP1, the tag rule on a branch
-
-mod fp1 {
-    use super::*;
-    use crate::format::tag_rules::rule_1;
-    use ecad_file::chunks::{META_KEY, ModelMeta};
-    use ecad_model::naming::tag::{HighWater, TAG_RULE};
-
-    fn cable(tag: &str) -> Cable {
-        Cable { tag: ecad_model::naming::tag::TagSlot::of_text(Some(tag), Default::default()), cores: Vec::new(), ..Default::default() }
-    }
-
-    /// Main creates `-W01` and `-W02` and saves; a branch forked there deletes `-W02`, then 20
-    /// lines and a save (a branch snapshot after the deletion). Every snapshot is then rewritten as
-    /// a build before 026 wrote it (rule 1 marks, no rule in the row).
-    fn rule_1_branch_file(name: &str) -> (TempDir, PathBuf, BranchId) {
-        let dir = TempDir::new(&format!("t029-fp1-{name}"));
-        let path = dir.path("p.ecad");
-        let mut f = fixture();
-        let (w1, w2): (CableId, CableId) = (f.ids.fresh(), f.ids.fresh());
-        f.commit("Cables", vec![Op::CreateCable { id: w1, cable: cable("-W01") }, Op::CreateCable { id: w2, cable: cable("-W02") }]);
-        let mut proj = Project::create(Store::create(&path).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, EVERY).unwrap().0;
-        f.ledger.mark_persisted(f.ledger.head()).unwrap();
-        let main = proj.branch();
-        let at = f.ledger.head();
-        let (b, _) = proj.create_branch("Cables gone", main, at, None, None).unwrap();
-        let (mut bl, _) = proj.switch_to(&f.ledger, b, SEED ^ 11).unwrap();
-        bl.commit(Author::User, "Delete", vec![Op::DeleteCable { id: w2, cable: cable("-W02") }]).unwrap();
-        for i in 0..20 {
-            let op = line(&mut f.ids, f.page, f.layer, f64::from(i));
-            bl.commit(Author::User, "LINE", vec![op]).unwrap();
-        }
-        proj.save(&mut bl).unwrap();
-        let branch_log: Vec<Transaction> = bl.log().to_vec();
-        let main_log: Vec<Transaction> = f.ledger.log().to_vec();
-        let _ = proj.switch_to(&bl, main, SEED ^ 12).unwrap();
-        drop(proj);
-        // Rule 1: marks from main's log up to the fork, then the branch's own.
-        let store = Store::open(&path, true).unwrap();
-        let mut w = store.writer().unwrap();
-        let r = store.reader().unwrap();
-        for (br, prefix, own) in [(main, Vec::new(), main_log.clone()), (b, main_log[..at as usize].to_vec(), branch_log.clone())] {
-            for kind in [RowKind::VERSION, RowKind::REVISION, RowKind::Auto] {
-                for mut rec in r.versions(br, kind).unwrap() {
-                    let mut high = HighWater::new();
-                    for tx in prefix.iter().chain(own.iter().take(rec.point.seq as usize)) {
-                        rule_1(&tx.ops, &mut high);
-                    }
-                    let body = serde_json::to_vec(&ModelMeta { tag_high: high }).unwrap();
-                    let h = schema::chunk_hash(&body);
-                    w.put_chunk(&h, &body).unwrap();
-                    rec.chunks.insert(META_KEY.into(), chain::hex(&h));
-                    rec.tag_rule = None;
-                    w.put_version(br, &rec).unwrap();
-                }
-            }
-        }
-        drop(r);
-        w.commit().unwrap();
-        drop(store);
-        (dir, path, b)
-    }
-
-    #[test]
-    fn a_rule_1_branch_snapshot_after_a_cable_deletion_opens_with_the_deleted_tag_still_counted() {
-        let (_dir, path, b) = rule_1_branch_file("open");
-        let snaps = snapshots_of(&path, b);
-        assert!(!snaps.is_empty() && snaps.iter().all(|s| s.tag_rule.is_none()), "{snaps:#?}");
-        let mut o = Project::open(Store::open(&path, true).unwrap(), 1, WRITER).unwrap();
-        let main_high = o.project.base_tag_high().get("W").copied();
-        let (_, rep) = o.project.switch_to(&o.ledger, b, 99).unwrap();
-        assert!(rep.damage.is_none(), "{rep:?}");
-        assert_eq!(o.project.base_tag_high().get("W"), Some(&2), "-W02, deleted on the branch before its rule 1 snapshot, stays used");
-        assert_eq!(main_high, Some(2), "main's marks: -W01 and -W02");
-        drop(o);
-        let v = verify(&Store::open(&path, false).unwrap());
-        assert!(v.ok, "{:#?}", v.lines);
-        assert!(has(&v.lines, "recomputed on open (rule 1 → 2)"), "{:#?}", v.lines);
-        export_file(&path, "fp1-rule1-branch");
-    }
-
-    #[test]
-    fn a_resave_on_the_branch_writes_the_current_rule() {
-        let (_dir, path, b) = rule_1_branch_file("resave");
-        let mut o = Project::open(Store::open(&path, true).unwrap(), 1, WRITER).unwrap();
-        let (mut bl, _) = o.project.switch_to(&o.ledger, b, 98).unwrap();
-        let at = bl.head();
-        bl.commit(
-            Author::User,
-            "Version",
-            vec![Op::NameVersion { name: ecad_model::PointName::version("Branch again").unwrap(), at, description: None }],
-        )
-        .unwrap();
-        o.project.save(&mut bl).unwrap();
-        drop(o);
-        let snap = snapshots_of(&path, b).into_iter().find(|s| s.name == "Branch again").unwrap();
-        assert_eq!(snap.tag_rule, Some(TAG_RULE));
-        let s = Store::open(&path, false).unwrap();
-        let meta: ModelMeta =
-            serde_json::from_slice(&s.reader().unwrap().chunk_body(&chain::parse_hex(&snap.chunks[META_KEY]).unwrap()).unwrap()).unwrap();
-        assert_eq!(meta.tag_high.get("W"), Some(&2));
-        let v = verify(&s);
-        assert!(v.ok, "{:#?}", v.lines);
-        drop(s);
-        export_file(&path, "fp1-resaved");
-    }
-
-    fn export_file(p: &Path, case: &str) {
-        if let Ok(dir) = std::env::var("ECAD_TESTER029_EXPORT") {
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::copy(p, PathBuf::from(dir).join(format!("{case}.ecad"))).unwrap();
-        }
-    }
 }

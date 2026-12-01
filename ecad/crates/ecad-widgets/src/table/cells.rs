@@ -137,7 +137,7 @@ pub fn draw(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, focused: bool) -
         Cell::Toggle(on) => {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, 0.0))).layout(layout(align)));
             let mut v = *on;
-            if crate::control::Toggle::new(&mut v, "Toggle").show(&mut child).changed() {
+            if crate::control::Toggle::new(&mut v, crate::i18n::t(ui.ctx(), "Toggle")).show(&mut child).changed() {
                 return Some(Hit::Button(0));
             }
         }

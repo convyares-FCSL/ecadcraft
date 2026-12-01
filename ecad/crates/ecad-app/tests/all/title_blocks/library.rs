@@ -13,7 +13,7 @@ use ecad_model::objects::title_block::BlockItem;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
-use crate::canvas::mouse_acceptance::{Deltas, harness_with, head, ok, shot};
+use crate::canvas::mouse::{Deltas, harness_with, head, ok, shot};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
@@ -36,7 +36,7 @@ fn fixture(deltas: Option<Deltas>) -> H {
         &mut h,
         r#"projectprops {"title":"Pump station PS-04","drawing_number":"PS04-E-002","customer":"Northfield Water","status":"WIP","function":"PUMP","location":"CAB1"}"#,
     );
-    let page = crate::canvas::mouse_acceptance::doc(&mut h).page_order()[0].hex();
+    let page = crate::canvas::mouse::doc(&mut h).page_order()[0].hex();
     ok(&mut h, &format!(r#"renamepage {{"page":"{page}","title":"Motor control"}}"#));
     h
 }
@@ -54,7 +54,7 @@ fn the_editor_drops_a_field_saves_once_and_keeps_built_ins_read_only() {
     }
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);
-    assert!(h.query_by_label(title_blocks::CANVAS).is_some(), "the canvas is named (§5)");
+    assert!(h.query_by_label(title_blocks::CANVAS).is_some(), "the canvas is named");
     // The built-in is listed first and read only (I).
     let first = h.state().library.tb.rows.first().map(|r| r.id.clone());
     assert_eq!(first.as_deref(), Some("sheet"));

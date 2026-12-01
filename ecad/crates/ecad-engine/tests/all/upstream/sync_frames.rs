@@ -1,8 +1,8 @@
-//! Contract tests for the upstream sync to CADCraft 0.19.0. CADCraft 0.16.0 to 0.19.0
-//! brought command paths that change a page in new ways: BREAK and TRIM keep the object's handle
-//! for one piece, OOPS brings back erased objects with their old handles, `-ARRAY` is the
-//! classic command-line array, and MINSERT inserts an array of block references. On an ECAD page
-//! each one is recorded properly or refused with a reason, and the project stays consistent
+//! Contract tests for CADCraft command paths that change a page in unusual ways: BREAK and TRIM
+//! keep the object's handle for one piece, OOPS brings back erased objects with their old handles,
+//! `-ARRAY` is the classic command-line array, and MINSERT inserts an array of block references. On
+//! an ECAD page each one is recorded properly or refused with a reason, and the project stays
+//! consistent.
 
 use crate::common;
 
@@ -52,7 +52,7 @@ fn refused(h: &mut H, b: &Before, what: &str, r: Result<Value, String>, why: &st
 
 /// The last transaction's label and op names.
 fn last_tx(h: &mut H) -> (String, Vec<&'static str>) {
-    h.p(|p| p.ledger.log().last().map(|t| (t.label.clone(), t.ops.iter().map(|o| o.name()).collect())).unwrap())
+    h.p(|p| p.ledger.log().last().map(|t| (t.label.to_string(), t.ops.iter().map(|o| o.name()).collect())).unwrap())
 }
 
 /// The small project plus a plain line from (50, 30) to (80, 30), its handle, and the wire.
@@ -230,7 +230,7 @@ fn classic_array_copies_are_recorded_as_copies() {
                 let page = h.first_page();
                 json!({"handles": [h.route_handle(page, w).hex()], "rows": 2, "cols": 1, "rowSpacing": 30})
             },
-            // Design 072 §4.3: a copied line is a new route; landing on nothing, it makes no wire.
+            // A copied line is a new route; landing on nothing, it makes no wire.
             &["AddRoute", "LinkRepresentation"],
         ),
     ];

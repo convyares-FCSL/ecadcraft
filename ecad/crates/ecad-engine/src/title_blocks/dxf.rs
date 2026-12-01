@@ -11,8 +11,9 @@
 //!   items (the user turns one into a field with Make field), and curves and solids one drawing
 //!   item (a logo) over their extents. The drawing's extents must fit the frame's block area.
 //!
-//! Only DXF in 0.2.2: raster logos need CADCraft to write images to PDF.
+//! Only DXF: a raster logo would need CADCraft to write images to PDF.
 
+use crate::ProjectError;
 use cadcraft_engine::Session;
 use cadcraft_engine::doc::{Drawing, Entity, EntityKind};
 use cadcraft_engine::geom::{Mat3, Vec2};
@@ -23,9 +24,9 @@ use ecad_model::objects::title_block::{
     Align, BlockItem, LineWeight, MAX_BODY_PRIMS, MAX_ITEMS, MAX_LOGO_PRIMS, MAX_TEXT_MM, MIN_TEXT_MM, Rect, TextDraw, TitleBlockLayout, logo_words,
 };
 use ecad_model::{Op, Primitive, Pt};
-use serde_json::{Value, json};
 
-use crate::commands::{err, on_project};
+use crate::commands::in_project;
+use crate::title_blocks::commands::{TitleblockimportParams, TitleblockimportReply};
 
 /// Largest DXF read, in bytes (a guard on hostile input).
 pub(crate) const MAX_DXF_BYTES: usize = 16 * 1024 * 1024;
@@ -54,11 +55,11 @@ pub fn unreadable(reason: &str) -> String {
 ///
 /// # Errors
 /// The file is too large or does not read as a DXF, in words.
-pub fn read(bytes: &[u8]) -> Result<Read, String> {
+pub fn read(bytes: &[u8]) -> Result<Read, ProjectError> {
     if bytes.len() > MAX_DXF_BYTES {
-        return Err(unreadable(&format!("it is larger than {} MB", MAX_DXF_BYTES / (1024 * 1024))));
+        return Err(ProjectError::refused(unreadable(&format!("it is larger than {} MB", MAX_DXF_BYTES / (1024 * 1024)))));
     }
-    let d = cadcraft_io::read_dxf(bytes).map_err(|e| unreadable(e.to_string().trim_end_matches('.')))?;
+    let d = cadcraft_io::read_dxf(bytes).map_err(|e| unreadable(e.to_string().trim_end_matches('.'))).map_err(ProjectError::refused)?;
     let mut out = Read::default();
     let ents: Vec<&Entity> = d.model.iter().map(|e| &**e).collect();
     walk(&d, &ents, Mat3::translate(Vec2::new(0.0, 0.0)), 0, &mut out);
@@ -145,25 +146,25 @@ impl std::error::Error for LogoError {}
 /// # Errors
 /// The file cannot be read, or as [`logo`].
 pub fn logo_from_file(path: &std::path::Path) -> Result<(String, Vec<Primitive>), LogoError> {
-    let bytes = std::fs::read(path).map_err(|e| LogoError(format!("Cannot read {}: {e}.", path.display())))?;
+    let bytes = ecad_store::disk::read(path).map_err(|e| LogoError(format!("Cannot read {}: {e}.", path.display())))?;
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    logo(&bytes).map(|prims| (name, prims)).map_err(LogoError)
+    logo(&bytes).map(|prims| (name, prims)).map_err(|e| LogoError(e.to_string()))
 }
 
 /// Read `bytes` as a logo.
 ///
 /// # Errors
 /// Unreadable, empty, or more than [`MAX_LOGO_PRIMS`] shapes, in words.
-pub fn logo(bytes: &[u8]) -> Result<Vec<Primitive>, String> {
+pub fn logo(bytes: &[u8]) -> Result<Vec<Primitive>, ProjectError> {
     let r = read(bytes)?;
     if r.over || r.prims.len() > MAX_LOGO_PRIMS {
-        return Err(logo_words(if r.over { MAX_READ } else { r.prims.len() }));
+        return Err(ProjectError::refused(logo_words(if r.over { MAX_READ } else { r.prims.len() })));
     }
     if r.prims.is_empty() {
-        return Err(EMPTY.into());
+        return Err(ProjectError::refused(EMPTY));
     }
     if ecad_model::geometry::geom::extents(&r.prims).is_none() {
-        return Err(EMPTY.into());
+        return Err(ProjectError::refused(EMPTY));
     }
     Ok(r.prims)
 }
@@ -178,23 +179,26 @@ fn mm(v: f64) -> String {
 ///
 /// # Errors
 /// Unreadable, empty, too large for the block area, or past the bounds, in words.
-pub fn block(bytes: &[u8], spec: &SheetSpec, margins: &ecad_model::document::sheet::Margins) -> Result<(TitleBlockLayout, usize), String> {
+pub fn block(bytes: &[u8], spec: &SheetSpec, margins: &ecad_model::document::sheet::Margins) -> Result<(TitleBlockLayout, usize), ProjectError> {
     let r = read(bytes)?;
     if r.over {
-        return Err(format!("The DXF has more than {} shapes; simplify it first.", ecad_model::objects::title_block::group(MAX_READ)));
+        return Err(ProjectError::refused(format!(
+            "The DXF has more than {} shapes; simplify it first.",
+            ecad_model::objects::title_block::group(MAX_READ)
+        )));
     }
-    let (lo, hi) = ecad_model::geometry::geom::extents(&r.prims).ok_or(EMPTY)?;
+    let (lo, hi) = ecad_model::geometry::geom::extents(&r.prims).ok_or(ProjectError::refused(EMPTY))?;
     let (w, h) = (hi.x - lo.x, hi.y - lo.y);
     let (aw, ah) = ecad_electrical::title_blocks::block_area(spec, margins);
     if w > aw + 1e-6 || h > ah + 1e-6 {
         let name = ecad_electrical::title_blocks::sheet_name(spec);
-        return Err(format!(
+        return Err(ProjectError::refused(format!(
             "The drawing is {} × {} mm; the block area of {name} is {} × {} mm. Scale it in the DXF first.",
             mm(w),
             mm(h),
             mm(aw),
             mm(ah)
-        ));
+        )));
     }
     let size = (w.max(1.0), h.max(1.0));
     let at = |p: Pt| ((p.x - lo.x).max(0.0), (p.y - lo.y).max(0.0));
@@ -237,11 +241,11 @@ pub fn block(bytes: &[u8], spec: &SheetSpec, margins: &ecad_model::document::she
     }
     if !curves.is_empty() {
         if curves.len() > MAX_BODY_PRIMS {
-            return Err(format!(
+            return Err(ProjectError::refused(format!(
                 "The drawing has {} curved shapes; {} at most. Simplify it first.",
                 ecad_model::objects::title_block::group(curves.len()),
                 ecad_model::objects::title_block::group(MAX_BODY_PRIMS)
-            ));
+            )));
         }
         if let Some((clo, chi)) = ecad_model::geometry::geom::extents(&curves) {
             let (x, y) = at(clo);
@@ -253,72 +257,75 @@ pub fn block(bytes: &[u8], spec: &SheetSpec, margins: &ecad_model::document::she
         }
     }
     if items.len() > MAX_ITEMS {
-        return Err(format!("The drawing becomes {} items; a block holds {MAX_ITEMS} at most. Simplify it first.", items.len()));
+        return Err(ProjectError::refused(format!(
+            "The drawing becomes {} items; a block holds {MAX_ITEMS} at most. Simplify it first.",
+            items.len()
+        )));
     }
     let layout = TitleBlockLayout { size, items };
-    layout.check().map_err(|e| e.to_string())?;
+    layout.check()?;
     Ok((layout, r.skipped))
 }
 
 /// The bytes a call names: `dxf` (the file's text) or `path`.
-fn bytes_param(params: &Value) -> Result<Vec<u8>, String> {
-    if let Some(t) = params.get("dxf").and_then(Value::as_str) {
+fn bytes_param(params: &TitleblockimportParams) -> Result<Vec<u8>, ProjectError> {
+    if let Some(t) = params.dxf.as_deref() {
         if t.len() > MAX_DXF_BYTES {
-            return Err(unreadable(&format!("it is larger than {} MB", MAX_DXF_BYTES / (1024 * 1024))));
+            return Err(ProjectError::refused(unreadable(&format!("it is larger than {} MB", MAX_DXF_BYTES / (1024 * 1024)))));
         }
         return Ok(t.as_bytes().to_vec());
     }
-    let path = params.get("path").and_then(Value::as_str).map(str::trim).ok_or("Give `path` or `dxf` (the file's text).")?;
-    let meta = std::fs::metadata(path).map_err(|e| format!("Cannot read {path}: {e}."))?;
-    if meta.len() > MAX_DXF_BYTES as u64 {
-        return Err(unreadable(&format!("it is larger than {} MB", MAX_DXF_BYTES / (1024 * 1024))));
+    let path = params.path.as_deref().map(str::trim).ok_or(ProjectError::refused("Give `path` or `dxf` (the file's text)."))?;
+    let len = ecad_store::disk::len(std::path::Path::new(path)).map_err(|e| ProjectError::refused(format!("Cannot read {path}: {e}.")))?;
+    if len > MAX_DXF_BYTES as u64 {
+        return Err(ProjectError::refused(unreadable(&format!("it is larger than {} MB", MAX_DXF_BYTES / (1024 * 1024)))));
     }
-    std::fs::read(path).map_err(|e| format!("Cannot read {path}: {e}."))
+    ecad_store::disk::read(std::path::Path::new(path)).map_err(|e| ProjectError::refused(format!("Cannot read {path}: {e}.")))
 }
 
 /// `titleblockimport {path | dxf, sheet, name?}` or `{id | name, item, path | dxf}`.
-pub(crate) fn run_import(s: &mut Session, params: &Value) -> cadcraft_engine::Result<Value> {
-    let bytes = bytes_param(params).map_err(err)?;
-    if params.get("item").is_some() {
-        let n = params.get("item").and_then(Value::as_u64).ok_or_else(|| err("`item` is the logo item's number (from 0)."))?;
-        let prims = logo(&bytes).map_err(err)?;
+pub(crate) fn run_import(s: &mut Session, params: &TitleblockimportParams) -> Result<TitleblockimportReply, CmdError> {
+    let bytes = bytes_param(params).map_err(CmdError::from)?;
+    if let Some(n) = params.item {
+        let prims = logo(&bytes).map_err(CmdError::from)?;
         // This reader still refuses in words; they become a CmdError here.
-        return on_project(s, |p, pg, _| {
+        return in_project(s, |p, pg, _| {
             (|| {
                 let doc = p.ledger.document();
-                let text = |k: &str| params.get(k).and_then(Value::as_str);
-                let id = ecad_drawing_style::title_blocks::commands::frame(doc, text("id"), text("name"))?;
+                let id = ecad_drawing_style::title_blocks::commands::frame(doc, params.id.as_deref(), params.name.as_deref())?;
                 if id.is_builtin() {
-                    return Err(ecad_drawing_style::title_blocks::commands::BUILTIN_READ_ONLY.into());
+                    return Err(ProjectError::refused(ecad_drawing_style::title_blocks::commands::BUILTIN_READ_ONLY));
                 }
                 let layer = [StyleLayer::Project, StyleLayer::Standard]
                     .into_iter()
                     .find(|l| ecad_model::registry::styles::record(doc, *l, FRAME_CATALOGUE, &id).is_some())
-                    .ok_or(ecad_drawing_style::title_blocks::commands::NOT_A_FRAME)?;
+                    .ok_or(ecad_drawing_style::title_blocks::commands::NOT_A_FRAME)
+                    .map_err(ProjectError::refused)?;
                 let before = ecad_model::registry::styles::record(doc, layer, FRAME_CATALOGUE, &id).cloned();
                 let mut after = before.clone().unwrap_or_else(|| StyleRecord::empty(FRAME_CATALOGUE));
-                let mut layout = after.title_block().cloned().ok_or("This frame has no title block yet; add a Logo item first.")?;
+                let mut layout =
+                    after.title_block().cloned().ok_or(ProjectError::refused("This frame has no title block yet; add a Logo item first."))?;
                 let count = prims.len();
                 match usize::try_from(n).ok().and_then(|i| layout.items.get_mut(i)) {
                     Some(BlockItem::Logo { prims: slot, .. }) => *slot = prims,
-                    _ => return Err(format!("Item {n} is not a logo.")),
+                    _ => return Err(ProjectError::refused(format!("Item {n} is not a logo."))),
                 }
-                layout.check().map_err(|e| e.to_string())?;
+                layout.check()?;
                 if let ecad_model::objects::styles::StyleBody::Frame(f) = &mut after.body {
                     f.title_block = Some(layout);
                 }
                 let name = ecad_model::registry::styles::name(doc, &ecad_drawing_style::catalogues::frame::CATALOGUE, &id);
                 let ops = vec![Op::SetStyle { layer, catalogue: FRAME_CATALOGUE, id: id.clone(), before, after: Some(after) }];
                 p.apply_edit(pg, "titleblockimport", &format!("Logo of {name}"), ops)?;
-                Ok(json!({"changed": true, "id": id.text(), "item": n, "shapes": count}))
+                Ok(TitleblockimportReply::Logo { changed: true, id: id.text(), item: n, shapes: count })
             })()
-            .map_err(|e: String| CmdError::refused(e))
+            .map_err(|e: ProjectError| CmdError::from(e))
         });
     }
-    on_project(s, |p, pg, _| {
+    in_project(s, |p, pg, _| {
         (|| {
             let doc = p.ledger.document();
-            let spec = match params.get("sheet").and_then(Value::as_str) {
+            let spec = match params.sheet.as_deref() {
                 Some(t) => SheetSpec::parse(t)?,
                 None => doc.settings().sheet(),
             };
@@ -326,9 +333,9 @@ pub(crate) fn run_import(s: &mut Session, params: &Value) -> cadcraft_engine::Re
             let (layout, skipped) = block(&bytes, &spec, &margins)?;
             let items = layout.items.len();
             let base = format!("{} imported block", ecad_electrical::title_blocks::sheet_name(&spec));
-            let name = match params.get("name").and_then(Value::as_str).map(str::trim) {
+            let name = match params.name.as_deref().map(str::trim) {
                 Some(n) if ecad_model::objects::styles::is_name(n) => n.to_string(),
-                Some(_) => return Err(ecad_electrical::styles::commands::styles::STYLE_NEEDS_NAME.into()),
+                Some(_) => return Err(ProjectError::refused(ecad_electrical::styles::commands::styles::STYLE_NEEDS_NAME)),
                 None => {
                     let taken: Vec<String> = ecad_model::registry::styles::rows(doc, &ecad_drawing_style::catalogues::frame::CATALOGUE)
                         .into_iter()
@@ -351,8 +358,8 @@ pub(crate) fn run_import(s: &mut Session, params: &Value) -> cadcraft_engine::Re
             ecad_electrical::styles::check_record(doc, &ecad_drawing_style::catalogues::frame::CATALOGUE, &id, StyleLayer::Project, &rec)?;
             let ops = vec![Op::SetStyle { layer: StyleLayer::Project, catalogue: FRAME_CATALOGUE, id: id.clone(), before: None, after: Some(rec) }];
             p.apply_edit(pg, "titleblockimport", &format!("Import title block {name}"), ops)?;
-            Ok(json!({"changed": true, "id": id.text(), "name": name, "items": items, "skipped": skipped}))
+            Ok(TitleblockimportReply::Frame { changed: true, id: id.text(), name, items, skipped })
         })()
-        .map_err(|e: String| CmdError::refused(e))
+        .map_err(|e: ProjectError| CmdError::from(e))
     })
 }

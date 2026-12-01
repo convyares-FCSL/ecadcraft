@@ -1,11 +1,8 @@
-//! The interactive forms. Each one resolves values from
-//! clicks, keys and typed points, then commits the command's JSON form with them.
+//! The interactive forms no feature owns (connect, convert, wire, add connection point), and the
+//! helpers every form uses. Each form resolves values from clicks, keys and typed points, then
+//! commits the command's JSON form with them; a feature's own forms live in its `interact`.
 
 pub(crate) mod add_connection_point;
-pub(crate) mod cable_core;
-pub(crate) mod cable_fan;
-pub(crate) mod cable_slash;
-pub(crate) mod cable_view;
 pub(crate) mod connect;
 pub(crate) mod convert;
 pub(crate) mod wire;
@@ -23,8 +20,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 pub(crate) type R<T> = cadcraft_engine::Result<T>;
 
-pub(crate) fn other(m: impl Into<String>) -> EngineError {
-    EngineError::Other(m.into())
+pub(crate) fn other(m: impl std::fmt::Display) -> EngineError {
+    EngineError::Other(m.to_string())
 }
 
 /// Run one step of a form. A panic (which the code is written never to raise) does not reach the
@@ -107,6 +104,13 @@ pub(crate) fn commit(s: &mut Session, id: &str, params: &Value) -> R<Value> {
     s.execute(id, params).map_err(|e| other(e.to_string()))
 }
 
+/// [`commit`] of command `C` with typed parameters, its reply read as its type.
+pub(crate) fn commit_of<C: ecad_electrical::commands::run::Request>(s: &mut Session, params: &C::Params) -> R<C::Reply> {
+    let params = crate::commands::params_json::<C>(params).map_err(|e| other(e.to_string()))?;
+    let reply = commit(s, C::ID, &params)?;
+    crate::commands::reply_of::<C>(reply).map_err(|e| other(e.to_string()))
+}
+
 /// Points and picks are refused while a paper-space layout is shown (the user switched layouts
 /// while the form ran): ECAD objects are drawn in the page's model space only.
 pub(crate) fn paper_guard(s: &Session, i: &Input) -> R<()> {
@@ -121,7 +125,7 @@ pub(crate) fn not_a_point(t: &str) -> EngineError {
     if t.contains(',') || t.contains('<') { other(OUT_OF_RANGE) } else { other("Point or option keyword required.") }
 }
 
-pub(super) fn hex_of(v: &Value, key: &str) -> String {
+pub(crate) fn hex_of(v: &Value, key: &str) -> String {
     v.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 

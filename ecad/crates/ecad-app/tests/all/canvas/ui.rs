@@ -55,7 +55,8 @@ fn the_page_is_paper_without_viewcube_ucs_icon_label_or_grid_and_dark_is_one_com
         let t = h.state();
         assert_eq!(t.cad.options.model_background, Some(paper), "#F6F4EF");
         assert_eq!(t.cad.options.selection_color, Some(ecad_widgets::color(ecad_model::palette::sheet::PAPER.selection)));
-        assert!(!t.cad.ui.show_viewcube && !t.cad.ui.show_ucs_icon, "no ViewCube, no UCS icon");
+        assert!(!t.cad.ui.show_viewcube, "no ViewCube");
+        assert_eq!(t.cad.session.ucsicon_bits() & 1, 0, "no UCS icon: the page has UCSICON off");
         assert!(!t.cad.session.settings.gridmode, "CADCraft's grid off: ECAD paints the dots");
     }
     assert!(!painted_text(&h, "2D Wireframe"), "no viewport label");
@@ -71,15 +72,15 @@ fn the_page_is_paper_without_viewcube_ucs_icon_label_or_grid_and_dark_is_one_com
     let stored = h.state().shell_state().to_stored();
     assert_eq!(ShellState::from_stored(Some(&stored)).0.sheet, Sheet::Dark, "kept with the shell state");
     assert_eq!(ShellState::from_stored(Some("{}")).0.sheet, Sheet::Paper, "paper by default");
-    // The developer switch brings CADCraft's own view furniture back.
+    // The developer switch brings CADCraft's ViewCube back.
     h.state_mut().set_cad_chrome(true);
     h.run_steps(3);
-    assert!(h.state().cad.ui.show_viewcube && h.state().cad.ui.show_ucs_icon);
+    assert!(h.state().cad.ui.show_viewcube);
 }
 
 /// The coil `-K01` and two contacts on page 1, a third contact on page 2; back on page 1.
 fn device_on_two_pages(h: &mut Harness<'static, App>) -> (DeviceId, PageId, PageId, Vec<Handle>) {
-    let k: DeviceId = hex_id(&exec(h, "place", json!({"symbol": "coil", "at": [60, 200]})), "component");
+    let k: DeviceId = hex_id(&exec(h, "place", json!({"symbol": "coil", "at": [60, 200]})), "device");
     exec(h, "place", json!({"symbol": "no", "at": [160, 200], "device": k.hex()}));
     exec(h, "place", json!({"symbol": "nc", "at": [220, 200], "device": k.hex()}));
     let p1 = h.state().panel.active.expect("a page");
@@ -110,7 +111,7 @@ fn selecting_a_placement_outlines_the_others_here_and_lists_the_rest() {
     assert_eq!(related.here.len(), 2, "both contacts on page 1 get an outline: {related:?}");
     assert_eq!(related.elsewhere.len(), 1, "the contact on page 2 is listed");
     assert_eq!(related.elsewhere[0].0, p2);
-    // The function itself, as 042's inspector calls it.
+    // The function itself, as the inspector calls it.
     let handle = h.state().project().cloned().unwrap();
     let again = handle.read(&mut h.state_mut().cad.session, |p, _| canvas::related(p, p1, &coil)).unwrap();
     assert_eq!(again, related);
@@ -148,8 +149,8 @@ fn nothing_is_painted_while_lists_library_or_publish_hide_the_page() {
 
 #[test]
 fn a_new_page_first_opens_with_its_sheet_fitted() {
-    // UI rev 3 replaced 040's readable first zoom (a tag `TAG_PX` tall) with the sheet fitted at
-    // a 24 px margin; `uiv3_frame` measures the margin.
+    // A new page first shows its whole sheet fitted at a 24 px margin (`uiv3_frame` measures the
+    // margin), not zoomed until a tag is `TAG_PX` tall.
     let mut h = harness();
     exec(&mut h, "newpage", json!({"title": "Fresh"}));
     h.run_steps(5);
@@ -162,7 +163,7 @@ fn a_new_page_first_opens_with_its_sheet_fitted() {
 }
 
 /// The demo page on paper and on the dark sheet, with a GNYE wire, a BU wire, a loose end that
-/// looks connected and the coil of `-K01` selected, for the owner's check (written only when
+/// looks connected and the coil of `-K01` selected, for a person to look at (written only when
 /// `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted).
 /// It registers the sheet font, as the app does at start, so run it on its own.
 #[test]
@@ -172,8 +173,8 @@ fn screenshots_of_the_canvas() {
     let dir = std::env::temp_dir().join(format!("ecad-040-shots-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
-    let deltas: crate::canvas::mouse_acceptance::Deltas = std::sync::Arc::default();
-    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse_acceptance::Collect(deltas.clone())).build_ui_state(
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
+    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse::Collect(deltas.clone())).build_ui_state(
         |ui, t: &mut App| {
             t.logic(&ui.ctx().clone());
             t.ui(ui);
@@ -192,16 +193,16 @@ fn screenshots_of_the_canvas() {
     crate::common::points_at(h.state_mut(), &[(120.0, 130.0), (200.0, 130.0), (120.0, 120.0), (200.0, 120.0)]);
     for (y, code) in [(130.0, "GNYE"), (120.0, "BU")] {
         let w = exec(&mut h, "wire", json!({"points": [[120.0, y], [200.0, y]]}));
-        let c = w["conductor"].as_str().unwrap().to_string();
-        exec(&mut h, "setprop", json!({"conductor": c, "key": "colours", "value": code}));
+        let c = w["wire"].as_str().unwrap().to_string();
+        exec(&mut h, "setprop", json!({"wire": c, "key": "colours", "value": code}));
     }
     exec(&mut h, "wire", json!({"points": [[160.0, 145.0], [160.0, 130.0]], "join": false}));
     h.state_mut().zoom_to_drawing();
     h.run_steps(5);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("040-paper.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("040-paper.png"));
     h.state_mut().sheet_command("ui.sheet dark");
     h.run_steps(5);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("040-dark.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("040-dark.png"));
     h.state_mut().sheet_command("ui.sheet paper");
     h.run_steps(3);
     // A device's coil selected: its contacts on the page get dashed outlines.
@@ -219,10 +220,10 @@ fn screenshots_of_the_canvas() {
         .unwrap_or_default();
     h.state_mut().cad.session.set_selection(pick);
     h.run_steps(5);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("040-related.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("040-related.png"));
     // The page at its first-open zoom.
     exec(&mut h, "newpage", json!({"title": "Fresh"}));
     exec(&mut h, "place", json!({"symbol": "coil", "at": [60, 200]}));
     h.run_steps(5);
-    let _ = crate::canvas::mouse_acceptance::shot(&h, &deltas, &out.join("040-first-open.png"));
+    let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("040-first-open.png"));
 }

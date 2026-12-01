@@ -15,8 +15,8 @@
 //! This module records nothing in the document, has no UI and decides nothing about what the
 //! commands do: programmatic calls act on IDs whatever the views are.
 
+use crate::ProjectError;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use ecad_model::{CableId, Document, PageId, ProjectId};
@@ -157,44 +157,28 @@ pub struct Loaded {
     pub unreadable: bool,
 }
 
-/// This process's settings folder, used where `ECAD_SETTINGS_DIR` is not set.
-static PROCESS_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-
-/// Use `dir` as this process's settings folder wherever `ECAD_SETTINGS_DIR` is not set, instead of
-/// the user's own folder. The first call wins. Automated tests use it (through
-/// [`isolate_for_tests`]) so that no test reads or writes the user's real `cable-views.json`:
-/// setting the environment variable from inside a test process would need `unsafe`.
-pub(crate) fn use_process_settings_dir(dir: impl Into<PathBuf>) {
-    let _ = PROCESS_DIR.set(dir.into());
-}
-
-/// Automated tests: a settings folder of this process's own under the system temp folder
-/// ([`use_process_settings_dir`]).
-pub fn isolate_for_tests() {
-    use_process_settings_dir(std::env::temp_dir().join(format!("ecad-test-settings-{}", process_id())));
-}
-
-/// A non-empty environment variable as a path.
-fn env_dir(name: &str) -> Option<PathBuf> {
-    std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
-}
-
 impl Settings {
-    /// The folder for this user: `ECAD_SETTINGS_DIR` when set; else the folder given to
-    /// [`use_process_settings_dir`]; else `%APPDATA%\ECAD` on Windows,
-    /// `$XDG_CONFIG_HOME/ecad` or `$HOME/.config/ecad` elsewhere.
-    pub fn from_env() -> Settings {
-        if let Some(d) = env_dir(SETTINGS_ENV) {
+    /// The folder for this user, from the environment variables `var` reads (the program
+    /// supplies them; the engine reads none): `ECAD_SETTINGS_DIR` when set, else
+    /// `%APPDATA%\ECAD` on Windows, `$XDG_CONFIG_HOME/ecad` or `$HOME/.config/ecad` elsewhere.
+    /// An empty variable counts as unset.
+    ///
+    /// # Example
+    /// ```
+    /// use ecad_engine::cables::views::Settings;
+    /// let s = Settings::for_user(|k| (k == "ECAD_SETTINGS_DIR").then(|| "/tmp/ecad".into()));
+    /// assert_eq!(s.dir(), Some(std::path::Path::new("/tmp/ecad")));
+    /// ```
+    pub fn for_user(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Settings {
+        let dir = |name: &str| var(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+        if let Some(d) = dir(SETTINGS_ENV) {
             return Settings::at(d);
         }
-        if let Some(d) = PROCESS_DIR.get() {
-            return Settings::at(d.clone());
-        }
         #[cfg(windows)]
-        let dir = env_dir("APPDATA").map(|d| d.join("ECAD"));
+        let found = dir("APPDATA").map(|d| d.join("ECAD"));
         #[cfg(not(windows))]
-        let dir = env_dir("XDG_CONFIG_HOME").map(|d| d.join("ecad")).or_else(|| env_dir("HOME").map(|d| d.join(".config").join("ecad")));
-        Settings { dir }
+        let found = dir("XDG_CONFIG_HOME").map(|d| d.join("ecad")).or_else(|| dir("HOME").map(|d| d.join(".config").join("ecad")));
+        Settings { dir: found }
     }
 
     /// Views remembered in folder `dir`.
@@ -220,15 +204,11 @@ impl Settings {
     /// What the settings file holds now.
     fn read_all(&self) -> FileState {
         let Some(path) = self.file() else { return FileState::Missing };
-        let f = match std::fs::File::open(&path) {
-            Ok(f) => f,
+        let bytes = match ecad_store::disk::read_up_to(&path, MAX_FILE_BYTES + 1) {
+            Ok(b) => b,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return FileState::Missing,
             Err(e) => return FileState::Unusable(format!("the settings file cannot be read: {e}")),
         };
-        let mut bytes = Vec::new();
-        if let Err(e) = f.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes) {
-            return FileState::Unusable(format!("the settings file cannot be read: {e}"));
-        }
         if bytes.len() as u64 > MAX_FILE_BYTES {
             return FileState::Unusable("the settings file is larger than 1 MiB".into());
         }
@@ -273,16 +253,16 @@ impl Settings {
     /// # Errors
     /// Nothing was remembered: no settings folder, a file left alone, too many cables, or the
     /// folder or file cannot be written. The reason in words.
-    pub fn store(&self, project: ProjectId, fan: &BTreeSet<CableId>) -> Result<(), String> {
-        let (Some(dir), Some(path)) = (self.dir.as_ref(), self.file()) else {
-            return Err("no settings folder".into());
+    pub fn store(&self, project: ProjectId, fan: &BTreeSet<CableId>) -> Result<(), ProjectError> {
+        let Some(path) = self.file() else {
+            return Err(ProjectError::refused("no settings folder"));
         };
         if fan.len() > MAX_CABLES_PER_PROJECT {
-            return Err(format!("more than {MAX_CABLES_PER_PROJECT} cables of this project are in fan view"));
+            return Err(ProjectError::refused(format!("more than {MAX_CABLES_PER_PROJECT} cables of this project are in fan view")));
         }
         let mut top = match self.read_all() {
             FileState::Missing | FileState::NotJson => Map::new(),
-            FileState::Unusable(reason) => return Err(format!("{reason}; it was left as it is")),
+            FileState::Unusable(reason) => return Err(ProjectError::refused(format!("{reason}; it was left as it is"))),
             FileState::Usable(top) => top,
         };
         top.insert("format".into(), Value::String(FORMAT.into()));
@@ -298,14 +278,7 @@ impl Settings {
             projects.insert(key.clone(), json!({ "fan": ids, "used": crate::project::now_ms().unwrap_or(0) }));
         }
         let text = fit(top, projects, &key)?;
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        let tmp = dir.join(format!("{FILE_NAME}.{}.{}.tmp", process_id(), next_serial()));
-        let written = std::fs::write(&tmp, text.as_bytes()).and_then(|()| std::fs::rename(&tmp, &path));
-        if let Err(e) = written {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(e.to_string());
-        }
-        Ok(())
+        ecad_store::disk::write_replacing(&path, text.as_bytes()).map_err(|e| ProjectError::refused(e.to_string()))
     }
 }
 
@@ -324,7 +297,7 @@ enum FileState {
 
 /// The file's text (LF-terminated) with `projects` under `top`, at most [`MAX_FILE_BYTES`]: the
 /// least recently used projects other than `keep` are dropped until it fits.
-fn fit(mut top: Map<String, Value>, mut projects: Map<String, Value>, keep: &str) -> Result<String, String> {
+fn fit(mut top: Map<String, Value>, mut projects: Map<String, Value>, keep: &str) -> Result<String, ProjectError> {
     let used = |v: &Value| v.get("used").and_then(Value::as_u64).unwrap_or(0);
     // Oldest first; equal times by key, so the order is total and repeatable.
     let mut others: Vec<(u64, String)> = projects.iter().filter(|(k, _)| k.as_str() != keep).map(|(k, v)| (used(v), k.clone())).collect();
@@ -332,7 +305,7 @@ fn fit(mut top: Map<String, Value>, mut projects: Map<String, Value>, keep: &str
     let mut others = others.into_iter();
     loop {
         top.insert("projects".into(), Value::Object(projects.clone()));
-        let mut text = serde_json::to_string(&Value::Object(top.clone())).map_err(|e| e.to_string())?;
+        let mut text = serde_json::to_string(&Value::Object(top.clone())).map_err(|e| ProjectError::refused(e.to_string()))?;
         text.push('\n');
         if text.len() as u64 <= MAX_FILE_BYTES {
             return Ok(text);
@@ -348,18 +321,9 @@ fn fit(mut top: Map<String, Value>, mut projects: Map<String, Value>, keep: &str
             dropped = true;
         }
         if !dropped {
-            return Err("too many cables of this project are in fan view to remember (the settings file would be \
-larger than 1 MiB)"
-                .into());
+            return Err(ProjectError::refused(
+                "too many cables of this project are in fan view to remember (the settings file would be larger than 1 MiB)",
+            ));
         }
     }
-}
-
-fn process_id() -> u32 {
-    std::process::id()
-}
-
-fn next_serial() -> u64 {
-    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }

@@ -35,7 +35,7 @@ fn edge(h: &H, x: f64) -> Handle {
         .unwrap()
         .model
         .iter()
-        // Brief 055: the house block's revision table has a column line at x 40 too.
+        // The house block's revision table has a column line at x 40 too.
         .find(|e| e.common.layer != ecad_electrical::pages::frames::LAYER && matches!(&e.kind, EntityKind::Line(l) if l.a.x == x && l.b.x == x))
         .map(|e| e.handle)
         .unwrap()
@@ -56,11 +56,11 @@ fn rect(h: &mut H, x0: f64) -> DeviceId {
             .map(|e| e.hex())
             .collect();
     let r = h.run("convertcomponent", json!({ "handles": hs })).unwrap();
-    common::id(&r, "component")
+    common::id(&r, "device")
 }
 
 fn labels(h: &mut H, c: DeviceId) -> Vec<String> {
-    let mut l: Vec<String> = h.doc().connection_points_of(c).filter_map(|(_, t)| t.label.clone()).collect();
+    let mut l: Vec<String> = h.doc().connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
     l.sort();
     l
 }
@@ -102,8 +102,7 @@ fn clicked_names_match_the_prompt_across_components_in_one_run() {
 
 /// Typed points (the quick start's way): with the cursor resting in empty space, whenever the
 /// prompt names a number it is the label the typed point then gets. A prompt with no number
-/// ("Specify point for a terminal …") is accepted when the default cannot be known (overseer
-/// decision, round 3).
+/// ("Specify point for a terminal …") is accepted when the default cannot be known.
 #[test]
 fn typed_names_match_the_prompt_with_the_cursor_in_empty_space() {
     let mut h = new_h();
@@ -174,9 +173,9 @@ fn the_prompt_survives_hostile_cursors() {
     h.s.cancel();
 }
 
-/// Round 3 (fix N3): the prompt names a number only when it is known. With the cursor over a
-/// component it names that component's default; in empty space it names one only when every
-/// drawn component would get the same; a typed Name is always shown.
+/// The prompt names a number only when it is known. With the cursor over a component it names that
+/// component's default; in empty space it names one only when every drawn component would get the
+/// same; a typed Name is always shown.
 #[test]
 fn numbered_and_number_free_prompts_follow_the_cursor() {
     let mut h = new_h();

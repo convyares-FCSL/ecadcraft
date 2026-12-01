@@ -15,11 +15,16 @@ fn line(h: &mut H, c: DeviceId) -> Option<String> {
 }
 
 /// Every group's built-in template is its plate and design fields, in the model's order. A group
-/// whose fields all come from a datasheet (a connector) has no rating line and no template.
+/// whose fields all come from a datasheet (a connector) has no rating line and no template. A new
+/// group with plate or design fields fails here until it has its template.
 #[test]
 fn the_built_in_templates_are_the_plate_and_design_fields() {
     let mut h = H::new(0x00d4_0300);
     let doc = h.doc();
+    for g in <DeviceGroup as Word>::ALL.iter().copied().filter(|g| g.default_template().is_empty()) {
+        let key = format!("rating.template.{}", g.word());
+        assert!(ecad_drawing_style::REGISTRY.find(&key).is_none(), "{key}: a group with no rating line has no template");
+    }
     for g in <DeviceGroup as Word>::ALL.iter().copied().filter(|g| !g.default_template().is_empty()) {
         let key = format!("rating.template.{}", g.word());
         let e = ecad_drawing_style::REGISTRY.find(&key).unwrap_or_else(|| panic!("{key} is registered"));
@@ -33,8 +38,8 @@ fn the_built_in_templates_are_the_plate_and_design_fields() {
 #[test]
 fn a_template_picks_and_orders_the_fields_the_drawing_shows() {
     let mut h = H::new(0x00d4_0301);
-    let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "component");
-    h.run("setprop", json!({"component": m.hex(), "key": "rating", "value": "7.5 kW 400 V 15.2 A 50 Hz DOL"})).unwrap();
+    let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "device");
+    h.run("setprop", json!({"device": m.hex(), "key": "rating", "value": "7.5 kW 400 V 15.2 A 50 Hz DOL"})).unwrap();
     assert_eq!(line(&mut h, m).as_deref(), Some("7.5 kW, 400 V, 15.2 A, 50 Hz, DOL"));
     h.run("setdefault", json!({"key": "rating.template.motor", "level": "project", "value": "current, power"})).unwrap();
     assert_eq!(line(&mut h, m).as_deref(), Some("15.2 A, 7.5 kW"));
@@ -47,8 +52,8 @@ fn a_template_picks_and_orders_the_fields_the_drawing_shows() {
         assert!(e.is_err(), "{bad:?} is refused");
     }
     // No typed rating: the note shows, whatever the template.
-    let n: DeviceId = id(&crate::common::place(&mut h, "motor3", (200.0, 100.0)), "component");
-    h.run("setprop", json!({"component": n.hex(), "key": "rating", "value": "see datasheet"})).unwrap();
+    let n: DeviceId = id(&crate::common::place(&mut h, "motor3", (200.0, 100.0)), "device");
+    h.run("setprop", json!({"device": n.hex(), "key": "rating", "value": "see datasheet"})).unwrap();
     assert_eq!(line(&mut h, n).as_deref(), Some("see datasheet"));
 }
 
@@ -65,18 +70,18 @@ fn a_template_change_redraws_the_rating_line_in_place() {
     let mut h = H::new(0x00d4_0302);
     let page = h.first_page();
     h.project.open_page(&mut h.s, page).unwrap();
-    let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "component");
-    h.run("setprop", json!({"component": m.hex(), "key": "rating", "value": "7.5 kW 400 V 15.2 A 50 Hz DOL"})).unwrap();
-    let l: DeviceId = id(&crate::common::place(&mut h, "lamp", (200.0, 100.0)), "component");
-    h.run("setprop", json!({"component": l.hex(), "key": "rating", "value": "green flashing 24 V DC"})).unwrap();
+    let m: DeviceId = id(&crate::common::place(&mut h, "motor3", (100.0, 100.0)), "device");
+    h.run("setprop", json!({"device": m.hex(), "key": "rating", "value": "7.5 kW 400 V 15.2 A 50 Hz DOL"})).unwrap();
+    let l: DeviceId = id(&crate::common::place(&mut h, "lamp", (200.0, 100.0)), "device");
+    h.run("setprop", json!({"device": l.hex(), "key": "rating", "value": "green flashing 24 V DC"})).unwrap();
     let lamp_line = line(&mut h, l).unwrap();
     assert_eq!(drawn(&mut h, page, &lamp_line).len(), 1, "the lamp's line {lamp_line:?} is drawn");
     let before = drawn(&mut h, page, "7.5 kW, 400 V, 15.2 A, 50 Hz, DOL");
     assert_eq!(before.len(), 1, "the motor's line is drawn once");
     let rebuilt = h.p(|p| p.events.count(EventKind::ProjectionRebuilt));
-    let passes = ecad_electrical::devices::texts::text_passes(page);
+    let passes = ecad_electrical::dev::text_passes(page);
     h.s.execute("setdefault", &json!({"key": "rating.template.motor", "level": "project", "value": "current, power"})).unwrap();
-    assert!(ecad_electrical::devices::texts::text_passes(page) > passes, "the page's texts were worked out again");
+    assert!(ecad_electrical::dev::text_passes(page) > passes, "the page's texts were worked out again");
     assert_eq!(drawn(&mut h, page, "15.2 A, 7.5 kW"), before, "the same text, rewritten");
     assert!(drawn(&mut h, page, "7.5 kW, 400 V, 15.2 A, 50 Hz, DOL").is_empty());
     assert_eq!(drawn(&mut h, page, &lamp_line).len(), 1, "another group's line stays");

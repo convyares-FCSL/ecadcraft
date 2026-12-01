@@ -140,10 +140,10 @@ together. Layers are a recorded decision, so the owner agrees first.
 | Crate | Layer | Purpose |
 | --- | --- | --- |
 | `ecad-model` | Core | The typed document and how it changes: objects, ops, transactions, history, merge, numbering, nets; definitions (title blocks, text kinds, the registry mechanism) and the canvas palette (`ecad_model::palette`) |
-| `ecad-store` | Core | The only crate that touches the disk for projects: the redb handle, the writer lock, atomic replacement, clock and randomness |
+| `ecad-store` | Core | The only crate that touches the disk: the redb handle, the writer lock, atomic replacement, the small file and folder steps the engine needs, clock and randomness |
 | `ecad-file` | Core | The `.ecad` format: records, canonical JSON, the history chain, snapshots, branches, Verify, Save and Save As |
 | `ecad-electrical` | Core | The electrical rules, one folder per feature, and the generic command declarations |
-| `ecad-drawing-style` | Core | The look of a page: built-in title blocks and frames, text styles, fonts, text fitting, `REGISTRY` |
+| `ecad-drawing-style` | Core | The look of a page: built-in title blocks and frames, text styles, fonts and text widths (`FontLook`), `REGISTRY` |
 | `ecad-engine` | Engine | The session over CADCraft: drawing, interaction, the generic command runner, session commands, undo, save, export |
 | `ecad-widgets` | UI kit | Generic controls and screen tokens (the `tokens` module); no ECAD knowledge |
 | `ecad-app` | App | Screens, panels, lists, editors and UI state; turns user actions into commands and shows their results |
@@ -154,7 +154,8 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-xtask` | Dev | The workspace's own commands (`cargo xtask …`) |
 
 `ecad-app` holds no rules, no disk access, no OS access and no parsing of domain values: those belong to Core
-and the engine. Each crate's README is its short card (purpose, contents, what it must not depend on, key
+and the engine. The OS check holds it to Core's list, except the monotonic clock for UI timing; the host
+program supplies the wall clock, folders and file manager. Each crate's README is its short card (purpose, contents, what it must not depend on, key
 types, how to test) and its `//!` doc is the detailed reference.
 
 ## The CADCraft boundary
@@ -233,13 +234,16 @@ description is [`../reference/file-format.md`](../reference/file-format.md). Wha
 - **Not in the file:** derived results as fact, UI state, CADCraft handles, a DXF or DWG copy.
 - **Versions.** There is no compatibility before v1: any format change bumps the file's schema version
   (`ecad_file::SCHEMA_VERSION`), and a file of another version opens read-only with "older format version" (or
-  "newer format version"). An op of any version but the current
+  "newer format version"), or is refused when this build cannot read it to its head. An op of any version but the current
   one is refused.
 - **Damage.** A file whose history does not replay opens read-only at its last good transaction, and the error
   names the first bad one.
 - **Only `ecad-store` touches the disk.** `ecad-file` works on the handles and bytes that `ecad-store`
-  supplies; the engine opens files a command declares. Where the OS cannot promise durability, the code says
-  so instead of reporting success.
+  supplies; the engine reads the files a command declares, writes releases and settings files, and does
+  each step through `ecad_store::disk`. The engine reads no folder from the environment for the app: the
+  program finds the settings folder (`Settings::for_user`) and the app gets it from its host. Where the OS
+  cannot promise durability, the code says so instead of reporting success. `cargo xtask layers` checks
+  Core, the engine and the app.
 
 ## Transactions
 
@@ -311,7 +315,9 @@ A crash loses a person's work, so this outranks feature work.
   feature returns an error or says it is not available yet.
 - **Input is hostile.** Files, command parameters and MCP or control-channel requests are checked: `get()`
   rather than indexing, checked arithmetic, no casts of NaN, and caps on sizes and counts (for example
-  `MAX_COORD` for coordinates and bounded lists in command parameters, refused in words).
+  `MAX_COORD` for coordinates and bounded lists in command parameters, refused in words). Where every
+  byte is hostile, the lint enforces it: `ecad-file`, the model's rating reader
+  (`objects/devices/reading.rs`) and `ecad-electrical`'s `devices/ratings/` deny `clippy::indexing_slicing`.
 - **Containment is tested.** The engine's `fault-injection` feature puts deliberate panics inside ECAD commands
   and project callbacks, so tests prove they are contained; it is never on in a normal build.
 

@@ -7,6 +7,8 @@
 //! Pure data and rules: no egui, no project lock. The rules themselves are the commands'
 //! ([`symbol_rules::problems`]), so the builder and the JSON form refuse in the same words.
 
+use crate::AppError;
+use cadcraft_ui_egui::i18n;
 use ecad_model::geometry::units::Degrees;
 use ecad_model::geometry::units::Radians;
 use std::collections::BTreeMap;
@@ -107,8 +109,8 @@ pub struct Draft {
 /// A row of the Missing list: which item, in the rules' words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Missing {
-    /// `name`, `key`, `prefix`, `point`, `slot` or `other`: what its button does.
-    pub item: &'static str,
+    /// What the rule is about: what its button does.
+    pub item: symbol_rules::ProblemItem,
     pub text: String,
 }
 
@@ -200,7 +202,7 @@ impl Draft {
 
     /// The name it is shown by: its name, else "New symbol".
     pub fn shown_name(&self) -> &str {
-        if self.name.trim().is_empty() { NEW_NAME } else { self.name.trim() }
+        if self.name.trim().is_empty() { i18n::t(NEW_NAME) } else { self.name.trim() }
     }
 
     /// Whether its drawing and points come from the page as they are (a promoted component).
@@ -253,26 +255,26 @@ impl Draft {
     /// being moved.
     pub fn point_refusal(&self, at: Pt, except: Option<usize>) -> Option<String> {
         if !on_point_grid(at) {
-            return Some(format!("A point goes on the {} mm grid.", fmt_mm(POINT_GRID_MM)));
+            return Some(i18n::format("A point goes on the {grid} mm grid.", &[("grid", fmt_mm(POINT_GRID_MM).to_string())]));
         }
         self.shape
             .points
             .iter()
             .enumerate()
             .find(|(i, p)| Some(*i) != except && same(p.at, at))
-            .map(|(_, p)| format!("Point {} is already here.", p.key))
+            .map(|(_, p)| i18n::format("Point {key} is already here.", &[("key", p.key.to_string())]))
     }
 
     /// Add a connection point at `at`: its index, or the refusal.
     ///
     /// # Errors
     /// Off the point grid, or on another point.
-    pub fn add_point(&mut self, at: Pt) -> Result<usize, String> {
+    pub fn add_point(&mut self, at: Pt) -> Result<usize, AppError> {
         if let Some(r) = self.point_refusal(at, None) {
-            return Err(r);
+            return Err(AppError::refused(r));
         }
         if self.shape.points.len() >= symbol_rules::MAX_POINTS {
-            return Err(format!("The symbol has too many connection points ({} at most).", symbol_rules::MAX_POINTS));
+            return Err(AppError::refused(format!("The symbol has too many connection points ({} at most).", symbol_rules::MAX_POINTS)));
         }
         let key = self.next_point_key();
         self.step();
@@ -280,10 +282,16 @@ impl Draft {
         Ok(self.shape.points.len() - 1)
     }
 
-    /// Set point `i`'s default label (empty: none).
+    /// Set point `i`'s default label (empty: none). A label that is not a valid connection point
+    /// name (too long, a hidden character) is not applied.
     pub fn set_label(&mut self, i: usize, label: &str) {
         let l = label.trim();
-        let new = (!l.is_empty()).then(|| l.to_string());
+        let new = if l.is_empty() {
+            None
+        } else {
+            let Ok(t) = ecad_model::PointLabel::new(l) else { return };
+            Some(t)
+        };
         if self.shape.points.get(i).is_some_and(|p| p.label != new) {
             self.step();
             if let Some(p) = self.shape.points.get_mut(i) {
@@ -308,13 +316,13 @@ impl Draft {
     ///
     /// # Errors
     /// The text has a slot already, or there are as many slots as allowed.
-    pub fn add_slot(&mut self, text: &str, at: Pt) -> Result<usize, String> {
-        let slot = ecad_model::SlotText::parse(text).ok_or_else(|| format!("{text} is not a device text."))?;
+    pub fn add_slot(&mut self, text: &str, at: Pt) -> Result<usize, AppError> {
+        let slot = ecad_model::SlotText::parse(text).ok_or_else(|| AppError::refused(format!("{text} is not a device text.")))?;
         if self.shape.slots.iter().any(|s| s.text == slot) {
-            return Err(format!("The {} already has a slot.", slot_label(text)));
+            return Err(AppError::refused(format!("The {} already has a slot.", slot_label(text))));
         }
         if self.shape.slots.len() >= symbol_rules::MAX_SLOTS {
-            return Err(format!("The symbol has too many text slots ({} at most).", symbol_rules::MAX_SLOTS));
+            return Err(AppError::refused(format!("The symbol has too many text slots ({} at most).", symbol_rules::MAX_SLOTS)));
         }
         self.step();
         self.shape.slots.push(TextSlot { text: slot, at, h: TextHAlign::Left, v: TextVAlign::Baseline, rotation: Radians(0.0) });
@@ -418,12 +426,12 @@ impl Draft {
     ///
     /// # Errors
     /// A point's refusal.
-    pub fn move_by(&mut self, what: Picked, d: Pt) -> Result<(), String> {
+    pub fn move_by(&mut self, what: Picked, d: Pt) -> Result<(), AppError> {
         if let Picked::Point(i) = what {
             let Some(p) = self.shape.points.get(i) else { return Ok(()) };
             let to = Pt::new(p.at.x + d.x, p.at.y + d.y);
             if let Some(r) = self.point_refusal(to, Some(i)) {
-                return Err(r);
+                return Err(AppError::refused(r));
             }
         }
         self.step();
@@ -453,7 +461,7 @@ impl Draft {
     ///
     /// # Errors
     /// The point or slot is refused (on another point, a slot already there).
-    pub fn accept(&mut self, i: usize) -> Result<(), String> {
+    pub fn accept(&mut self, i: usize) -> Result<(), AppError> {
         let Some(o) = self.shape.offers.get(i).cloned() else { return Ok(()) };
         match o {
             Offer::Point { at } => {
@@ -491,7 +499,7 @@ impl Draft {
     ///
     /// # Errors
     /// An offer's refusal.
-    pub fn accept_all(&mut self) -> Result<(), String> {
+    pub fn accept_all(&mut self) -> Result<(), AppError> {
         while !self.shape.offers.is_empty() {
             self.accept(0)?;
         }
@@ -543,7 +551,7 @@ impl Draft {
         let grid = !self.fixed_drawing();
         symbol_rules::problems(&self.content(), &symbol_rules::Rules { doc, lineage, grid })
             .into_iter()
-            .map(|text| Missing { item: item_of(&text), text })
+            .map(|p| Missing { item: p.item, text: p.text })
             .collect()
     }
 
@@ -571,24 +579,6 @@ pub enum Picked {
     Point(usize),
     Slot(usize),
     Offer(usize),
-}
-
-/// The Missing item a rule's words are about.
-fn item_of(text: &str) -> &'static str {
-    let t = text.to_ascii_lowercase();
-    if t.contains("needs a name") || t.contains("the name") {
-        "name"
-    } else if t.contains("tag prefix") {
-        "prefix"
-    } else if t.contains("key") {
-        "key"
-    } else if t.contains("connection point") {
-        "point"
-    } else if t.contains("tag slot") {
-        "slot"
-    } else {
-        "other"
-    }
 }
 
 /// `5` for 5.0, `2.5` for 2.5.
@@ -653,9 +643,9 @@ mod tests {
     #[test]
     fn a_point_off_the_grid_or_on_another_is_refused_in_the_rules_words() {
         let mut d = Draft::new();
-        assert_eq!(d.add_point(Pt::new(2.5, 0.0)), Err("A point goes on the 5 mm grid.".into()));
+        assert_eq!(d.add_point(Pt::new(2.5, 0.0)), Err(crate::AppError::refused("A point goes on the 5 mm grid.")));
         assert_eq!(d.add_point(Pt::new(5.0, 0.0)), Ok(0));
-        assert_eq!(d.add_point(Pt::new(5.0, 0.0)), Err("Point 1 is already here.".into()));
+        assert_eq!(d.add_point(Pt::new(5.0, 0.0)), Err(crate::AppError::refused("Point 1 is already here.")));
         assert_eq!(d.add_point(Pt::new(5.0, 5.0)), Ok(1));
         assert_eq!(d.shape.points[1].key, "2");
     }

@@ -24,7 +24,7 @@
 //! whole project. Callers decide when to ask: the page drawing on every draw of the active page
 //! (tag prefixes and box labels), [`crate::reports`] for the devices a change could move.
 //!
-//! This module records nothing; [`plan_box`] and [`plan_from_item`] only build ops.
+//! This module records nothing; [`plan_box_with`] and [`plan_from_item_with`] only build ops.
 
 pub mod commands;
 pub mod designations;
@@ -557,7 +557,7 @@ pub fn label_of(b: &LocBox) -> (String, Pt) {
 fn box_style_for(layer: LayerId, b: &LocationBox) -> Style {
     let mut s = box_style(layer);
     if b.function.is_some() {
-        s.linetype = FUNCTION_LINETYPE.into();
+        s.linetype = ecad_model::text!(ecad_model::LinetypeName, FUNCTION_LINETYPE);
     }
     s
 }
@@ -567,7 +567,12 @@ pub(crate) const FUNCTION_LINETYPE: &str = "DASHDOT";
 
 /// The style of a box outline on layer `layer`.
 fn box_style(layer: LayerId) -> Style {
-    Style { layer, color: Color::ByLayer, linetype: LINETYPE.into(), lineweight: crate::cables::words::WIRE_WEIGHT as i16 }
+    Style {
+        layer,
+        color: Color::ByLayer,
+        linetype: ecad_model::text!(ecad_model::LinetypeName, LINETYPE),
+        lineweight: crate::cables::words::WIRE_WEIGHT as i16,
+    }
 }
 
 /// The ID of layer [`LAYER`], with the op that adds it when the document has none.
@@ -576,7 +581,7 @@ fn layer_ops(doc: &Document, ids: &mut IdAllocator) -> (LayerId, Vec<Op>) {
         return (*id, Vec::new());
     }
     let id: LayerId = ids.fresh();
-    (id, vec![Op::AddLayer { id, layer: Layer { name: LAYER.into() } }])
+    (id, vec![Op::AddLayer { id, layer: Layer { name: ecad_model::text!(ecad_model::LayerName, LAYER) } }])
 }
 
 /// Check an outline for a box.
@@ -675,7 +680,7 @@ pub(crate) fn plan_box_with(
 /// # Errors
 /// Not a closed polyline, part of another object, or as [`plan_box_with`].
 pub(crate) fn plan_from_item_with(doc: &Document, ids: &mut IdAllocator, item: ItemId, values: &[(Aspect, &str)]) -> Result<Planned, CmdError> {
-    let it = doc.items().get(&item).ok_or(CmdError::refused("no such item"))?;
+    let it = doc.items().get(&item).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
     if let Some((_, r)) = doc.representation_of_item(item) {
         let who = match r.subject {
             Subject::Device(c) => crate::devices::tags::tag_words(doc, c),

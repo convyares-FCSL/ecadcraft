@@ -350,7 +350,7 @@ pub fn drawn(doc: &Document, c: DeviceId) -> Drawn {
     let mut d = Drawn::default();
     let mut first: BTreeMap<String, ConnectionPointId> = BTreeMap::new();
     for (t, x) in doc.connection_points_of(c) {
-        let (Some(label), Some(side)) = (x.label.clone(), x.key.as_ref().and_then(Side::of_key)) else { continue };
+        let (Some(label), Some(side)) = (x.label.as_ref().map(ToString::to_string), x.key.as_ref().and_then(Side::of_key)) else { continue };
         let e = first.entry(label.clone()).or_insert(t);
         if t < *e {
             *e = t;
@@ -641,7 +641,7 @@ pub fn symbol_ops(
             id: t,
             connection_point: ConnectionPoint {
                 owner: c.into(),
-                label: Some(name.clone()),
+                label: Some(crate::devices::point_label(name)?),
                 key: Some(key),
                 accepts: td.accepts,
                 protective_earth: false,
@@ -1269,14 +1269,13 @@ impl Index {
     }
 }
 
-/// The JSON fields and echo of terminal `t` landed on a wire by `land`.
-pub fn land_result(doc: &Document, t: ConnectionPointId, land: &Land) -> (serde_json::Value, String) {
-    let words = format!(
+/// The echo of connection point `t` landed on a wire by `land`.
+pub fn land_words(doc: &Document, t: ConnectionPointId, land: &Land) -> String {
+    format!(
         "Placed {} on wire {} (split in two).",
         crate::terminal_strips::connection_point_words(doc, t),
         crate::wires::words::route_wire_words(doc, land.route)
-    );
-    (serde_json::json!({"split": {"route": land.route.hex(), "new": land.new.hex()}}), words)
+    )
 }
 
 /// A route split at a terminal.

@@ -16,6 +16,8 @@
 //! Thumbnails are the page drawn from the model ([`ecad_engine::pages::preview`]), at most
 //! [`THUMBS_PER_FRAME`] a frame, kept until a change touches their page.
 
+use cadcraft_ui_egui::i18n;
+use ecad_widgets::control::TextEntry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_engine::pages::preview::{PreviewView, preview_drawing, rasterise};
@@ -26,6 +28,14 @@ use eframe::egui::{self, Align2, Rect, Sense, Stroke, pos2, vec2};
 use crate::reports::panel::ScopeKind;
 use crate::shell::app::App;
 use crate::shell::bar;
+
+/// A column's header, an output set's row, and the pill with the page count.
+const HEAD_H: f32 = 44.0;
+const SET_ROW_H: f32 = 50.0;
+const PAGES_PILL: egui::Vec2 = egui::vec2(84.0, 26.0);
+/// The tick on a chosen thumbnail: its points from the badge's centre, and its stroke, px.
+const TICK: [egui::Vec2; 3] = [egui::vec2(-4.0, 0.0), egui::vec2(-1.0, 3.0), egui::vec2(4.5, -3.5)];
+const TICK_PX: f32 = 1.8;
 
 pub const SET_FULL: &str = "publish.set.full_booklet";
 /// A page tile: `publish.page.<hex>`; its tick `publish.page.<hex>.include`.
@@ -60,7 +70,7 @@ struct Thumb {
 
 impl std::fmt::Debug for Thumb {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Thumb")
+        f.write_str(i18n::t("Thumb"))
     }
 }
 
@@ -147,7 +157,7 @@ impl App {
                 _ => groups.push((
                     r.folder,
                     Group {
-                        name: r.folder.and_then(|f| names.get(&f).cloned()).unwrap_or_else(|| "Pages".into()),
+                        name: r.folder.and_then(|f| names.get(&f).cloned()).unwrap_or_else(|| i18n::t("Pages").into()),
                         pages: vec![(r.id, r.number.clone(), r.title.clone())],
                     },
                 )),
@@ -296,26 +306,38 @@ impl App {
         let sets = Rect::from_min_max(main.min, pos2(main.left() + SETS_W, main.bottom()));
         ui.painter().rect_filled(sets, 0.0, c32(s.panel));
         ui.painter().vline(sets.right() - 0.5, sets.y_range(), line);
-        let head = Rect::from_min_size(sets.min, vec2(sets.width(), 44.0));
-        bar::text_at(ui, head.left() + space::L, head.center().y, "Output sets", ui_type::BODY_EMPHASIS, c32(s.text));
-        let plus = Rect::from_center_size(pos2(head.right() - space::L - 8.0, head.center().y), vec2(24.0, 24.0));
-        bar::icon_button(ui, plus, ecad_widgets::tokens::Icon::Plus, "New output set", 14.0, false).on_hover_text("Output sets come later");
+        let head = Rect::from_min_size(sets.min, vec2(sets.width(), HEAD_H));
+        bar::text_at(ui, head.left() + space::L, head.center().y, i18n::t("Output sets"), ui_type::BODY_EMPHASIS, c32(s.text));
+        let plus = Rect::from_center_size(
+            pos2(head.right() - space::L - ecad_widgets::tokens::space::M, head.center().y),
+            egui::Vec2::splat(ecad_widgets::tokens::size::CONTROL_SMALL),
+        );
+        bar::icon_button(ui, plus, ecad_widgets::tokens::Icon::Plus, i18n::t("New output set"), 14.0, false)
+            .on_hover_text(i18n::t("Output sets come later"));
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, line);
         let mut y = head.bottom() + space::S;
         for (i, (name, about)) in OUTPUT_SETS.iter().enumerate() {
-            let r = Rect::from_min_size(pos2(sets.left() + space::S, y), vec2(sets.width() - 2.0 * space::S, 50.0));
+            let r = Rect::from_min_size(pos2(sets.left() + space::S, y), vec2(sets.width() - 2.0 * space::S, SET_ROW_H));
             let on = i == 0;
             let resp = ui.interact(r, egui::Id::unique(("publish.set", i)), Sense::hover());
             let label = if on { SET_FULL.to_string() } else { format!("publish.set.{}", name.to_lowercase().replace(' ', "_")) };
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, on, on, &label));
             if on {
                 ui.painter().rect_filled(r, ecad_widgets::style::corner(6.0), c32(s.accent_soft));
-                ui.painter().vline(r.left() + 1.5, r.y_range(), Stroke::new(3.0, c32(s.accent)));
+                ui.painter().vline(
+                    r.left() + ecad_widgets::tokens::line::CURRENT_BAR_PX / 2.0,
+                    r.y_range(),
+                    Stroke::new(ecad_widgets::tokens::line::CURRENT_BAR_PX, c32(s.accent)),
+                );
             } else {
-                resp.on_hover_text("Output sets come later: each remembers its pages, order and settings.");
+                resp.on_hover_text(i18n::t("Output sets come later: each remembers its pages, order and settings."));
             }
             bar::text_at(ui, r.left() + space::M + 2.0, r.top() + 16.0, name, ui_type::BODY_EMPHASIS, c32(if on { s.text } else { s.text_2 }));
-            let sub = if on { format!("{included} of {total} pages · PDF") } else { (*about).to_string() };
+            let sub = if on {
+                i18n::format("{included} of {total} pages · PDF", &[("included", included.to_string()), ("total", total.to_string())])
+            } else {
+                (*about).to_string()
+            };
             bar::text_at(ui, r.left() + space::M + 2.0, r.top() + 35.0, &sub, ui_type::SMALL, c32(s.text_3));
             y = r.bottom() + space::XS;
         }
@@ -331,9 +353,10 @@ impl App {
         };
         let mut release = false;
         crate::shell::in_rect(ui, foot.shrink2(vec2(space::L, space::M)), "publish.foot", |ui| {
-            ui.label(egui::RichText::new("Release").font(bar::font(ui, ui_type::CAPTION)).color(c32(s.text_3)));
-            ui.label(egui::RichText::new("Released revisions are in Draw ▸ History.").small().color(c32(s.text_2)));
-            let words = pending.as_ref().map_or_else(|| "Release…".to_string(), |r| format!("Release Rev {r}…"));
+            ui.label(egui::RichText::new(i18n::t("Release")).font(bar::font(ui, ui_type::CAPTION)).color(c32(s.text_3)));
+            ui.label(egui::RichText::new(i18n::t("Released revisions are in Draw ▸ History.")).small().color(c32(s.text_2)));
+            let words =
+                pending.as_ref().map_or_else(|| i18n::t("Release…").to_string(), |r| i18n::format("Release Rev {r}…", &[("r", r.to_string())]));
             let b = ui.add_enabled(open, ecad_widgets::prim::Button::new(&words).small());
             b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, open, RELEASE));
             release = b.clicked();
@@ -344,21 +367,31 @@ impl App {
 
         // Centre: the pages.
         let centre = Rect::from_min_max(pos2(sets.right(), main.top()), main.max);
-        let chead = Rect::from_min_size(centre.min, vec2(centre.width(), 44.0));
+        let chead = Rect::from_min_size(centre.min, vec2(centre.width(), HEAD_H));
         ui.painter().rect_filled(chead, 0.0, c32(s.panel));
         ui.painter().hline(chead.x_range(), chead.bottom() - 0.5, line);
         let mut select_all = false;
         crate::shell::in_rect(ui, chead.shrink2(vec2(space::L, space::S)), "publish.head", |ui| {
             ui.horizontal_centered(|ui| {
-                ui.label(egui::RichText::new("Full booklet").strong().color(c32(s.text)));
-                ui.label(egui::RichText::new(format!("· {included} pages in book order · untick to leave out")).color(c32(s.text_2)));
+                ui.label(egui::RichText::new(i18n::t("Full booklet")).strong().color(c32(s.text)));
+                ui.label(
+                    egui::RichText::new(i18n::format(
+                        "· {included} pages in book order · untick to leave out",
+                        &[("included", included.to_string())],
+                    ))
+                    .color(c32(s.text_2)),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let b = ui.add_enabled(open && included < total, ecad_widgets::prim::Button::new("Select all").small());
+                    let b = ui.add_enabled(open && included < total, ecad_widgets::prim::Button::new(i18n::t("Select all")).small());
                     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, open, SELECT_ALL));
                     select_all = b.clicked();
                     ui.add_space(space::S);
-                    ui.add(ecad_widgets::prim::Button::new("Changed since the last release").small().disabled("Comes with output sets"));
-                    ui.add(ecad_widgets::prim::Button::new("Book order").small().disabled("Pages print in book order"));
+                    ui.add(
+                        ecad_widgets::prim::Button::new(i18n::t("Changed since the last release"))
+                            .small()
+                            .disabled(i18n::t("Comes with output sets")),
+                    );
+                    ui.add(ecad_widgets::prim::Button::new(i18n::t("Book order")).small().disabled(i18n::t("Pages print in book order")));
                 });
             });
         });
@@ -368,7 +401,7 @@ impl App {
         let body = Rect::from_min_max(pos2(centre.left(), chead.bottom()), centre.max);
         if !open {
             crate::shell::in_rect(ui, body.shrink(space::XL), "publish.empty", |ui| {
-                ecad_widgets::prim::read_value(ui, "No project is open.");
+                ecad_widgets::prim::read_value(ui, i18n::t("No project is open."));
             });
             return;
         }
@@ -421,11 +454,16 @@ impl App {
                             let on = !excluded.contains(id);
                             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, preview == Some(*id), &name));
                             visible.push(*id);
-                            let pic = Rect::from_min_size(r.min + vec2(4.0, 4.0), vec2(THUMB_W, THUMB_H));
+                            let pic = Rect::from_min_size(r.min + egui::Vec2::splat(ecad_widgets::tokens::space::XS), vec2(THUMB_W, THUMB_H));
                             let p = ui.painter();
                             if preview == Some(*id) {
                                 p.rect_filled(r, ecad_widgets::style::corner(6.0), c32(s.accent_soft));
-                                p.rect_stroke(r, ecad_widgets::style::corner(6.0), Stroke::new(1.5, c32(s.accent)), egui::StrokeKind::Inside);
+                                p.rect_stroke(
+                                    r,
+                                    ecad_widgets::style::corner(6.0),
+                                    Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, c32(s.accent)),
+                                    egui::StrokeKind::Inside,
+                                );
                             }
                             match thumbs.get(id) {
                                 Some(t) => {
@@ -435,12 +473,20 @@ impl App {
                                     p.rect_filled(pic, 0.0, c32(sheet.sheet));
                                 }
                             }
-                            p.rect_stroke(pic, 0.0, Stroke::new(1.0, c32(s.line_strong)), egui::StrokeKind::Inside);
+                            p.rect_stroke(
+                                pic,
+                                0.0,
+                                Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line_strong)),
+                                egui::StrokeKind::Inside,
+                            );
                             if !on {
                                 p.rect_filled(pic, 0.0, egui::Color32::from_black_alpha(150));
                             }
                             // Tick (include) at the top left, the place in the output at the top right.
-                            let tick = Rect::from_min_size(pic.min + vec2(6.0, 6.0), vec2(16.0, 16.0));
+                            let tick = Rect::from_min_size(
+                                pic.min + egui::Vec2::splat(ecad_widgets::tokens::space::S),
+                                egui::Vec2::splat(ecad_widgets::tokens::size::ICON),
+                            );
                             let tr = ui.interact(tick.expand(3.0), egui::Id::unique(("publish.tick", *id)), Sense::click());
                             tr.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, format!("{name}.include")));
                             let p = ui.painter();
@@ -448,13 +494,13 @@ impl App {
                             p.rect_stroke(
                                 tick,
                                 ecad_widgets::style::corner(3.0),
-                                Stroke::new(1.0, c32(if on { s.accent } else { s.line_strong })),
+                                Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(if on { s.accent } else { s.line_strong })),
                                 egui::StrokeKind::Inside,
                             );
                             if on {
                                 let c = tick.center();
-                                p.line_segment([c + vec2(-4.0, 0.0), c + vec2(-1.0, 3.0)], Stroke::new(1.8, c32(s.on_accent)));
-                                p.line_segment([c + vec2(-1.0, 3.0), c + vec2(4.5, -3.5)], Stroke::new(1.8, c32(s.on_accent)));
+                                p.line_segment([c + TICK[0], c + TICK[1]], Stroke::new(TICK_PX, c32(s.on_accent)));
+                                p.line_segment([c + TICK[1], c + TICK[2]], Stroke::new(TICK_PX, c32(s.on_accent)));
                             }
                             if tr.clicked() {
                                 toggles.push(*id);
@@ -469,12 +515,18 @@ impl App {
                             let x = bar::text_at(ui, pic.left() + 2.0, label_y, &format!("{number:0>2}"), ui_type::SMALL, c32(s.text_3));
                             let end = bar::text_at(ui, x + space::S, label_y, title, ui_type::BODY, ink);
                             if !on {
-                                ui.painter().hline((pic.left() + 2.0)..=end, label_y, Stroke::new(1.0, c32(s.text_3)));
+                                ui.painter().hline(
+                                    (pic.left() + 2.0)..=end,
+                                    label_y,
+                                    Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.text_3)),
+                                );
                             }
                             if resp.clicked() {
                                 chosen = Some(*id);
                             }
-                            resp.on_hover_text("Click to preview it at the right. Pages print in book order: reordering comes with output sets.");
+                            resp.on_hover_text(i18n::t(
+                                "Click to preview it at the right. Pages print in book order: reordering comes with output sets.",
+                            ));
                         }
                     }
                 }
@@ -502,14 +554,14 @@ impl App {
         let line = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line));
         ui.painter().rect_filled(rect, 0.0, c32(s.panel));
         ui.painter().vline(rect.left() + 0.5, rect.y_range(), line);
-        let head = Rect::from_min_size(rect.min, vec2(rect.width(), 44.0));
+        let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, line);
         crate::shell::in_rect(ui, head.shrink2(vec2(space::L, space::S)), "publish.right.head", |ui| {
             ui.horizontal_centered(|ui| {
-                ui.label(egui::RichText::new("Settings").strong().color(c32(s.text)));
+                ui.label(egui::RichText::new(i18n::t("Settings")).strong().color(c32(s.text)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add(ecad_widgets::prim::Button::new("DXF").small().disabled("DXF export comes later"));
-                    ui.add(ecad_widgets::prim::Button::new("Printer").small().disabled("Printing to a printer comes later"));
+                    ui.add(ecad_widgets::prim::Button::new("DXF").small().disabled(i18n::t("DXF export comes later")));
+                    ui.add(ecad_widgets::prim::Button::new(i18n::t("Printer")).small().disabled(i18n::t("Printing to a printer comes later")));
                     let _ = ui.add(ecad_widgets::prim::Button::new("PDF").kind(ecad_widgets::prim::Kind::Primary).small());
                 });
             });
@@ -519,65 +571,76 @@ impl App {
             .clone()
             .and_then(|p| p.read(&mut self.cad.session, |p, _| ecad_electrical::releases::revisions::pending_rev(p.ledger.document())).ok());
         let preview = self.publish.preview;
-        let preview_words = preview.and_then(|p| self.panel.rows().iter().find(|r| r.id == p)).map(|r| format!("page {:0>2}", r.number));
+        let preview_words = preview
+            .and_then(|p| self.panel.rows().iter().find(|r| r.id == p))
+            .map(|r| i18n::format("page {number}", &[("number", format!("{:0>2}", r.number))]));
         let foot_h = 84.0;
         let body = Rect::from_min_max(pos2(rect.left(), head.bottom()), pos2(rect.right(), rect.bottom() - foot_h));
         let foot = Rect::from_min_max(pos2(rect.left(), rect.bottom() - foot_h), rect.max);
         let thumb = preview.and_then(|p| self.publish.thumbs.get(&p)).map(|t| t.texture.id());
         let Some(d) = &mut self.dialogs.print_book else {
-            crate::shell::in_rect(ui, body.shrink(space::L), "publish.right.empty", |ui| ecad_widgets::prim::read_value(ui, "No project is open."));
+            crate::shell::in_rect(ui, body.shrink(space::L), "publish.right.empty", |ui| {
+                ecad_widgets::prim::read_value(ui, i18n::t("No project is open."))
+            });
             return;
         };
         let kv = |ui: &mut egui::Ui, k: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
             ui.horizontal(|ui| {
-                let (r, _) = ui.allocate_exact_size(vec2(84.0, 26.0), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(PAGES_PILL, Sense::hover());
                 ui.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, k, bar::font(ui, ui_type::SMALL), c32(s.text_2));
                 add(ui);
             });
         };
         crate::shell::in_rect(ui, body.shrink2(vec2(space::L, space::M)), "publish.right.body", |ui| {
             egui::ScrollArea::vertical().id_salt("publish.right.scroll").auto_shrink([false, false]).show(ui, |ui| {
-                egui::CollapsingHeader::new(egui::RichText::new("Paper").strong().color(c32(s.text))).default_open(true).show(ui, |ui| {
-                    kv(ui, "Size", &mut |ui| {
-                        ui.label(egui::RichText::new("As drawn").color(c32(s.text_2)));
+                egui::CollapsingHeader::new(egui::RichText::new(i18n::t("Paper")).strong().color(c32(s.text))).default_open(true).show(ui, |ui| {
+                    kv(ui, i18n::t("Size"), &mut |ui| {
+                        ui.label(egui::RichText::new(i18n::t("As drawn")).color(c32(s.text_2)));
                     });
-                    kv(ui, "Scale", &mut |ui| {
+                    kv(ui, i18n::t("Scale"), &mut |ui| {
                         ui.label(egui::RichText::new("1 : 1").color(c32(s.text_2)));
                     });
-                    kv(ui, "Colour", &mut |ui| {
+                    kv(ui, i18n::t("Colour"), &mut |ui| {
                         // Print Book's two: as on screen, or black on white (grey comes later).
                         let mut i = usize::from(d.mono);
-                        let r = ecad_widgets::prim::segmented(ui, &mut i, &["Colour", "Black"]);
+                        let r = ecad_widgets::prim::segmented(ui, &mut i, &[i18n::t("Colour"), i18n::t("Black")]);
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, COLOUR));
                         d.mono = i == 1;
                     });
                     kv(ui, "", &mut |ui| {
-                        ui.checkbox(&mut d.lineweights, "Line weights")
+                        ui.checkbox(&mut d.lineweights, i18n::t("Line weights"))
                             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::CheckBox, true, LINEWEIGHTS));
                     });
-                    kv(ui, "File", &mut |ui| {
-                        let r = ui.add(egui::TextEdit::singleline(&mut d.path).desired_width(ui.available_width()));
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, PATH));
+                    kv(ui, i18n::t("File"), &mut |ui| {
+                        TextEntry::new(&mut d.path, PATH).show(ui);
                     });
                 });
                 ui.add_space(space::S);
-                egui::CollapsingHeader::new(egui::RichText::new("On every page").strong().color(c32(s.text))).default_open(true).show(ui, |ui| {
-                    kv(ui, "Revision", &mut |ui| {
-                        let words = pending.as_ref().map_or_else(|| "none pending".to_string(), |r| format!("{r} · pending"));
-                        ui.label(egui::RichText::new(words).color(c32(s.text_2)));
-                    });
-                    ui.add_enabled_ui(false, |ui| {
-                        let mut off = false;
-                        ui.checkbox(&mut off, "Revision clouds since the last release").on_disabled_hover_text("Comes later");
-                        ui.checkbox(&mut off, "Watermark").on_disabled_hover_text("Comes later");
-                        ui.checkbox(&mut off, "Bookmarks and cross-reference links").on_disabled_hover_text("Comes later");
-                    });
-                    kv(ui, "Numbering", &mut |ui| {
-                        ui.label(egui::RichText::new("Book").color(c32(s.text_2)));
-                    });
-                });
+                egui::CollapsingHeader::new(egui::RichText::new(i18n::t("On every page")).strong().color(c32(s.text))).default_open(true).show(
+                    ui,
+                    |ui| {
+                        kv(ui, i18n::t("Revision"), &mut |ui| {
+                            let words = pending
+                                .as_ref()
+                                .map_or_else(|| i18n::t("none pending").to_string(), |r| i18n::format("{r} · pending", &[("r", r.to_string())]));
+                            ui.label(egui::RichText::new(words).color(c32(s.text_2)));
+                        });
+                        ui.add_enabled_ui(false, |ui| {
+                            let mut off = false;
+                            ui.checkbox(&mut off, i18n::t("Revision clouds since the last release")).on_disabled_hover_text(i18n::t("Comes later"));
+                            ui.checkbox(&mut off, i18n::t("Watermark")).on_disabled_hover_text(i18n::t("Comes later"));
+                            ui.checkbox(&mut off, i18n::t("Bookmarks and cross-reference links")).on_disabled_hover_text(i18n::t("Comes later"));
+                        });
+                        kv(ui, i18n::t("Numbering"), &mut |ui| {
+                            ui.label(egui::RichText::new(i18n::t("Book")).color(c32(s.text_2)));
+                        });
+                    },
+                );
                 ui.add_space(space::S);
-                let title = format!("As it will print{}", preview_words.as_ref().map_or_else(String::new, |w| format!(" · {w}")));
+                let title = i18n::format(
+                    "As it will print{w}",
+                    &[("w", (preview_words.as_ref().map_or_else(String::new, |w| format!(" · {w}"))).to_string())],
+                );
                 egui::CollapsingHeader::new(egui::RichText::new(title).strong().color(c32(s.text)))
                     .id_salt("publish.as_printed")
                     .default_open(true)
@@ -593,15 +656,21 @@ impl App {
                                 ui.painter().rect_filled(r, 0.0, c32(crate::canvas::Sheet::Paper.tokens().sheet));
                             }
                         }
-                        ui.label(egui::RichText::new("Click any page in the grid to preview it here.").small().color(c32(s.text_3)));
+                        ui.label(egui::RichText::new(i18n::t("Click any page in the grid to preview it here.")).small().color(c32(s.text_3)));
                     });
                 for n in &d.notes {
                     ui.label(egui::RichText::new(n).small().color(c32(s.warning)))
                         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "ecad.printbook.note"));
                 }
                 if d.flagged > 0 {
-                    let n = if d.flagged == 1 { "1 value".to_string() } else { format!("{} values", d.flagged) };
-                    ui.label(egui::RichText::new(format!("{n} marked ? on generated pages.")).small().color(c32(s.text_3)));
+                    let n = if d.flagged == 1 {
+                        i18n::t("1 value").to_string()
+                    } else {
+                        i18n::format("{flagged} values", &[("flagged", d.flagged.to_string())])
+                    };
+                    ui.label(
+                        egui::RichText::new(i18n::format("{n} marked ? on generated pages.", &[("n", n.to_string())])).small().color(c32(s.text_3)),
+                    );
                 }
             });
         });
@@ -610,12 +679,12 @@ impl App {
         crate::shell::in_rect(ui, foot.shrink2(vec2(space::L, space::M)), "publish.right.foot", |ui| {
             ui.horizontal(|ui| {
                 let n = d.sheets;
-                ui.label(egui::RichText::new(format!("{n} {}", if n == 1 { "sheet" } else { "sheets" })).small().color(c32(s.text_2)));
+                ui.label(egui::RichText::new(i18n::count(n as u64, "{n} sheet", "{n} sheets")).small().color(c32(s.text_2)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if let Some(e) = &d.error {
                         ui.label(egui::RichText::new(e).small().color(c32(s.error)));
                     } else if n == 0 {
-                        ui.label(egui::RichText::new("No page matches.").small().color(c32(s.warning)));
+                        ui.label(egui::RichText::new(i18n::t("No page matches.")).small().color(c32(s.warning)));
                     } else if let Some(note) = &note {
                         ui.label(egui::RichText::new(note).small().color(c32(s.ok)));
                     }
@@ -624,10 +693,10 @@ impl App {
             ui.add_space(space::S);
             ui.horizontal(|ui| {
                 let can = d.sheets > 0 && !d.path.trim().is_empty();
-                let pr = ui.add(ecad_widgets::prim::Button::new("Print…").disabled("Printing to a printer comes later"));
+                let pr = ui.add(ecad_widgets::prim::Button::new(i18n::t("Print…")).disabled(i18n::t("Printing to a printer comes later")));
                 pr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, PRINT));
                 let w = ui.available_width();
-                let b = ui.add_enabled(can, ecad_widgets::prim::Button::new("Export PDF…").kind(ecad_widgets::prim::Kind::Primary));
+                let b = ui.add_enabled(can, ecad_widgets::prim::Button::new(i18n::t("Export PDF…")).kind(ecad_widgets::prim::Kind::Primary));
                 let _ = w;
                 b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, EXPORT));
                 export = b.clicked();
@@ -635,7 +704,10 @@ impl App {
         });
         if export {
             self.publish.note = match self.print_from_dialog() {
-                Ok(v) => Some(format!("Wrote {}", v["path"].as_str().unwrap_or("the PDF"))),
+                Ok(v) => Some(i18n::format(
+                    "Wrote {path}",
+                    &[("path", (v.files.iter().find_map(|f| f.path.as_deref()).unwrap_or(i18n::t("the PDF"))).to_string())],
+                )),
                 Err(_) => None,
             };
             self.publish.counted = None;

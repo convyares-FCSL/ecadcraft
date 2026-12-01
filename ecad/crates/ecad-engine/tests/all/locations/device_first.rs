@@ -1,5 +1,5 @@
-//! Representation types and relations. Every symbol of
-//! a device is equal; its type is the part its definition declares, stored as its role.
+//! Representation types and relations. Every symbol of a device is equal; its type is the part its
+//! definition declares, stored as its role.
 
 use crate::common::{H, id};
 
@@ -34,19 +34,19 @@ fn parts_stored(d: &Document) {
     assert!(not_parts.is_empty(), "every device symbol stores its part: {not_parts:?}");
 }
 
-/// §10.1, design 072 §4.4: a coil and a joined contact store their parts as roles.
+/// A coil and a joined contact store their parts as roles.
 #[test]
 fn every_symbol_stores_its_part() {
     let mut h = H::new(SEED);
     let p1 = h.first_page();
     h.run("pageprops", json!({"page": p1.hex(), "number": "100"})).unwrap();
     let coil = h.run("place", json!({"symbol": "coil", "at": [75, 180]})).unwrap();
-    let k1: DeviceId = id(&coil, "component");
+    let k1: DeviceId = id(&coil, "device");
     page(&mut h, "105");
     let no = h.run("place", json!({"symbol": "no", "at": [100, 150], "device": k1.hex()})).unwrap();
     // A connector, a pin of it, a power pole set, an MCB.
     let pins = h.run("place", json!({"symbol": "pins", "at": [10, 10]})).unwrap();
-    let x = id::<DeviceId>(&pins, "component");
+    let x = id::<DeviceId>(&pins, "device");
     h.run("place", json!({"symbol": "pinp", "device": x.hex(), "at": [30, 10]})).unwrap();
     h.run("place", json!({"symbol": "power3", "at": [125, 180], "device": k1.hex()})).unwrap();
     h.run("place", json!({"symbol": "mcb1", "at": [250, 150]})).unwrap();
@@ -59,7 +59,7 @@ fn every_symbol_stores_its_part() {
     assert_eq!(reps::rep_type(&d, &d.representations()[&rep(&no)]), PartRole::Contact);
 }
 
-/// §3.1: the type is the part the definition declares, never order.
+/// The type is the part the definition declares, never order.
 #[test]
 fn types_follow_the_definition() {
     let mut h = H::new(SEED);
@@ -87,15 +87,15 @@ fn types_follow_the_definition() {
     assert_eq!(PartRole::Other.numbering_rank(), 1);
 }
 
-/// §10.2: three contacts joined first, the coil last on another page: each contact points at the
-/// coil, the coil is the head and the parent, and joining a second coil is refused.
+/// Three contacts joined first, the coil last on another page: each contact points at the coil, the
+/// coil is the head and the parent, and joining a second coil is refused.
 #[test]
 fn a_coil_placed_after_its_contacts_is_the_head() {
     let mut h = H::new(SEED);
     let p1 = h.first_page();
     h.run("pageprops", json!({"page": p1.hex(), "number": "100"})).unwrap();
     let first = h.run("place", json!({"symbol": "no", "at": [100, 150]})).unwrap();
-    let k: DeviceId = id(&first, "component");
+    let k: DeviceId = id(&first, "device");
     let c2 = h.run("place", json!({"symbol": "nc", "at": [150, 150], "device": k.hex()})).unwrap();
     let c3 = h.run("place", json!({"symbol": "no", "at": [200, 150], "device": k.hex()})).unwrap();
     let p3 = page(&mut h, "103");
@@ -119,18 +119,18 @@ fn a_coil_placed_after_its_contacts_is_the_head() {
     assert_eq!(reps::children(&d, coil), contacts.to_vec());
     assert!(reps::children(&d, contacts[0]).is_empty(), "a contact has no children");
     let _ = p3;
-    // 018: the head is the coil, whichever was placed first.
+    // The head is the coil, whichever was placed first.
     let e = h.run("place", json!({"symbol": "coil", "at": [150, 180], "device": k.hex()})).unwrap_err();
     assert!(e.contains("already has a coil"), "{e}");
 }
 
-/// §10.2, Q5: renumbering orders a device by its head's position, not by its first symbol.
+/// Renumbering orders a device by its head's position, not by its first symbol.
 #[test]
 fn renumber_orders_a_device_by_its_head() {
     let mut h = H::new(SEED);
     // Page 1: X's contact at the left, Y's coil to its right. Page 2: X's coil.
-    let x = id::<DeviceId>(&h.run("place", json!({"symbol": "no", "at": [50, 150], "tag": "-K09"})).unwrap(), "component");
-    let y = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [250, 150], "tag": "-K08"})).unwrap(), "component");
+    let x = id::<DeviceId>(&h.run("place", json!({"symbol": "no", "at": [50, 150], "tag": "-K09"})).unwrap(), "device");
+    let y = id::<DeviceId>(&h.run("place", json!({"symbol": "coil", "at": [250, 150], "tag": "-K08"})).unwrap(), "device");
     page(&mut h, "2");
     h.run("place", json!({"symbol": "coil", "at": [50, 150], "device": x.hex()})).unwrap();
     h.run("renumber", json!({"kind": "devices", "scope": "all", "start": 1})).unwrap();
@@ -147,7 +147,7 @@ fn of_two_heads_the_first_in_book_order_is_the_head() {
     let mut h = H::new(SEED);
     let p1 = h.first_page();
     let a = h.run("place", json!({"symbol": "coil", "at": [75, 180]})).unwrap();
-    let k: DeviceId = id(&a, "component");
+    let k: DeviceId = id(&a, "device");
     let no = rep(&h.run("place", json!({"symbol": "no", "at": [150, 150], "device": k.hex()})).unwrap());
     let p2 = page(&mut h, "2");
     let b = h.run("place", json!({"symbol": "coil", "at": [75, 180]})).unwrap();
@@ -177,13 +177,13 @@ fn of_two_heads_the_first_in_book_order_is_the_head() {
     assert!(reps::children(&d, a).is_empty(), "a second head has no children");
 }
 
-/// §10.4, Q4: a pin-only connector half has no half anchor; each pin shows its mate.
+/// A pin-only connector half has no half anchor; each pin shows its mate.
 #[test]
 fn a_pin_only_half_has_no_half_member() {
     let mut h = H::new(SEED);
     let p1 = h.first_page();
     let s = h.run("place", json!({"symbol": "pins", "at": [10, 10]})).unwrap();
-    let x: DeviceId = id(&s, "component");
+    let x: DeviceId = id(&s, "device");
     let p2 = page(&mut h, "2");
     let p = h.run("place", json!({"symbol": "pinp", "device": x.hex(), "at": [30, 10]})).unwrap();
     let (s, p) = (rep(&s), rep(&p));
@@ -199,14 +199,14 @@ fn a_pin_only_half_has_no_half_member() {
     let _ = (p1, p2);
 }
 
-/// Review of #105, 2: go-to, the head and numbering share one drawing order (book, zone column
-/// and row, then top-left). A headless device with A high on the right and B low on the left is
-/// anchored at B by all of them.
+/// Go-to, the head and numbering share one drawing order (book, zone column and row, then
+/// top-left). A headless device with A high on the right and B low on the left is anchored at B by
+/// all of them.
 #[test]
 fn go_to_and_numbering_share_one_drawing_order() {
     let mut h = H::new(SEED);
     let a = h.run("place", json!({"symbol": "no", "at": [300, 200]})).unwrap();
-    let k: DeviceId = id(&a, "component");
+    let k: DeviceId = id(&a, "device");
     let b = rep(&h.run("place", json!({"symbol": "no", "at": [50, 100], "device": k.hex()})).unwrap());
     let d = h.doc();
     assert_eq!(reps::head(&d, k), None, "two contacts, no head");
@@ -218,7 +218,7 @@ fn go_to_and_numbering_share_one_drawing_order() {
     assert_eq!(reps::goto(&d, k, None), Some(b));
     // Two heads on one page: the head is the one numbering would anchor at.
     let c1 = h.run("place", json!({"symbol": "coil", "at": [300, 200]})).unwrap();
-    let q: DeviceId = id(&c1, "component");
+    let q: DeviceId = id(&c1, "device");
     let c2 = h.run("place", json!({"symbol": "coil", "at": [50, 100]})).unwrap();
     let mut d = h.doc();
     d.edit_parts(|parts| {
@@ -230,7 +230,5 @@ fn go_to_and_numbering_share_one_drawing_order() {
     assert_eq!(ecad_electrical::references::devices::classify::device(&d, q).head, Some(rep(&c2)));
 }
 
-mod acceptance;
-mod proposals_acceptance;
 mod proposed;
 mod stored;

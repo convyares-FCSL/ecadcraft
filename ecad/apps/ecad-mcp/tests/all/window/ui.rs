@@ -21,8 +21,7 @@ fn dir(what: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("ecad-035-{what}-{}", ecad_engine::session_seed()))
 }
 
-/// An app with its own settings folder, Settings ▸ Agent access open (brief 042 moved the row
-/// there from the Developer section).
+/// An app with its own settings folder, Settings ▸ Agent access open.
 fn app_with(settings: &std::path::Path) -> H {
     ecad_engine::install();
     let mut t = App::new(None).unwrap();

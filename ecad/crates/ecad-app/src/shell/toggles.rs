@@ -7,6 +7,7 @@
 //! - Grid: shown or hidden, spacing, style (greyed: one style today), major lines.
 //! - Ortho: 90° only (ortho), 45° steps (polar tracking at 45°), or free.
 
+use cadcraft_ui_egui::i18n;
 use ecad_engine::cad::Settings;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
@@ -85,7 +86,7 @@ pub fn popout(ui: &mut egui::Ui, command: &str, s: &Settings, button: Rect) -> (
     let (title, rows) = match command {
         "snap" => (SNAP, 3),
         "grid" => (GRID, 5),
-        _ => (ORTHO, 1),
+        _ => (i18n::t(ORTHO), 1),
     };
     let height = (rows as f32) * ROW + space::M * 2.0;
     let (out, rect) = crate::shell::tool_strip::popover(ui, title, button, vec2(WIDTH, height), |ui, rect| {
@@ -109,15 +110,15 @@ pub fn popout(ui: &mut egui::Ui, command: &str, s: &Settings, button: Rect) -> (
             });
         };
         let head = |ui: &mut egui::Ui, text: &str, on: bool, out: &mut Vec<(&'static str, Value)>, cmd: &'static str| {
-            if ecad_widgets::prim::Chip::new(if on { "On" } else { "Off" }).selected(on).show(ui).response.clicked() {
+            if ecad_widgets::prim::Chip::new(if on { i18n::t("On") } else { i18n::t("Off") }).selected(on).show(ui).response.clicked() {
                 out.push((cmd, json!({"on": !on})));
             }
             ecad_widgets::prim::read_value(ui, text);
         };
         match command {
             "snap" => {
-                row(ui, "Snap", &mut |ui| head(ui, "to the spacing below", s.snapmode, &mut out, "snap"));
-                row(ui, "Spacing", &mut |ui| {
+                row(ui, i18n::t("Snap"), &mut |ui| head(ui, i18n::t("to the spacing below"), s.snapmode, &mut out, "snap"));
+                row(ui, i18n::t("Spacing"), &mut |ui| {
                     for v in SNAP_STEPS {
                         let on = (s.snapunit.x - v).abs() < 1e-9;
                         if ecad_widgets::prim::Chip::new(&mm(v)).selected(on).show(ui).response.clicked() {
@@ -125,14 +126,14 @@ pub fn popout(ui: &mut egui::Ui, command: &str, s: &Settings, button: Rect) -> (
                         }
                     }
                 });
-                row(ui, "Points", &mut |ui| {
-                    ui.add(ecad_widgets::prim::Button::new("Connection points").small().disabled(ALWAYS_POINTS));
+                row(ui, i18n::t("Points"), &mut |ui| {
+                    ui.add(ecad_widgets::prim::Button::new(i18n::t("Connection points")).small().disabled(i18n::t(ALWAYS_POINTS)));
                 });
             }
             "grid" => {
-                row(ui, "Grid", &mut |ui| head(ui, "shown, apart from snap", s.gridmode, &mut out, "grid"));
+                row(ui, i18n::t("Grid"), &mut |ui| head(ui, i18n::t("shown, apart from snap"), s.gridmode, &mut out, "grid"));
                 let unit = if s.gridunit.x > 0.0 { s.gridunit.x } else { s.snapunit.x };
-                row(ui, "Spacing", &mut |ui| {
+                row(ui, i18n::t("Spacing"), &mut |ui| {
                     for v in GRID_STEPS {
                         let on = (unit - v).abs() < 1e-9;
                         if ecad_widgets::prim::Chip::new(&mm(v)).selected(on).show(ui).response.clicked() {
@@ -140,13 +141,18 @@ pub fn popout(ui: &mut egui::Ui, command: &str, s: &Settings, button: Rect) -> (
                         }
                     }
                 });
-                row(ui, "Style", &mut |ui| {
-                    ecad_widgets::prim::Chip::new("Dots").selected(true).show(ui);
-                    ui.add(ecad_widgets::prim::Button::new("Lines").small().disabled(ONE_STYLE));
+                row(ui, i18n::t("Style"), &mut |ui| {
+                    ecad_widgets::prim::Chip::new(i18n::t("Dots")).selected(true).show(ui);
+                    ui.add(ecad_widgets::prim::Button::new(i18n::t("Lines")).small().disabled(i18n::t(ONE_STYLE)));
                 });
-                row(ui, "Major lines", &mut |ui| {
+                row(ui, i18n::t("Major lines"), &mut |ui| {
                     for m in MAJOR_STEPS {
-                        if ecad_widgets::prim::Chip::new(&format!("every {m}")).selected(s.gridmajor == m).show(ui).response.clicked() {
+                        if ecad_widgets::prim::Chip::new(&i18n::format("every {m}", &[("m", m.to_string())]))
+                            .selected(s.gridmajor == m)
+                            .show(ui)
+                            .response
+                            .clicked()
+                        {
                             out.push(("dsettings", json!({"gridmajor": m})));
                         }
                     }
@@ -154,8 +160,8 @@ pub fn popout(ui: &mut egui::Ui, command: &str, s: &Settings, button: Rect) -> (
             }
             _ => {
                 let now = ortho(s);
-                row(ui, "Angles", &mut |ui| {
-                    for (o, text) in [(Ortho::Right, "90° only"), (Ortho::Steps45, "45° steps"), (Ortho::Free, "Free")] {
+                row(ui, i18n::t("Angles"), &mut |ui| {
+                    for (o, text) in [(Ortho::Right, i18n::t("90° only")), (Ortho::Steps45, i18n::t("45° steps")), (Ortho::Free, i18n::t("Free"))] {
                         if ecad_widgets::prim::Chip::new(text).selected(now == o).show(ui).response.clicked() && now != o {
                             out.extend(set_ortho(o));
                         }
@@ -176,7 +182,7 @@ pub fn popout(ui: &mut egui::Ui, command: &str, s: &Settings, button: Rect) -> (
 /// A spacing in mm, without trailing zeros.
 fn mm(v: f64) -> String {
     let t = format!("{v}");
-    format!("{t} mm")
+    i18n::format("{t} mm", &[("t", t.to_string())])
 }
 
 #[cfg(test)]

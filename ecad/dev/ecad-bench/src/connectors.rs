@@ -78,7 +78,7 @@ pub(crate) fn populate(s: &mut Session, pages: &[PageId]) -> Result<usize, Strin
     for i in 0..50 {
         let (Some(a), Some(b)) = (page(2 * i), page(2 * i + 1)) else { break };
         let v = run(s, "connector", json!({"halves": "socket", "family": "dsub", "pins": 25, "layout": "row", "at": [X0, 320.0], "page": a.hex()}))?;
-        let c: DeviceId = hex(&v, "component")?;
+        let c: DeviceId = hex(&v, "device")?;
         run(s, "connector", json!({"halves": "plug", "device": c.hex(), "layout": "row", "at": [X0, 300.0], "page": b.hex()}))?;
         n += 1;
     }
@@ -111,17 +111,20 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredConne
         // Populated and measured in one session (the population's commands are ordinary
         // commits; the measured edits are each undone).
         let mut s = Session::empty();
-        let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())?;
-        let pages: Vec<PageId> = project.read(&mut s, |p, _| p.ledger.document().page_order().to_vec())?;
+        let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())
+            .map_err(|e| e.to_string())?;
+        let pages: Vec<PageId> = project.read(&mut s, |p, _| p.ledger.document().page_order().to_vec()).map_err(|e| e.to_string())?;
         let page1 = *pages.first().ok_or("the project has no pages")?;
         run(&mut s, "openpage", json!({"page": page1.hex()}))?;
         out.connectors = populate(&mut s, &pages)?;
         out.pages = pages.len();
         run(&mut s, "openpage", json!({"page": page1.hex()}))?;
         // The report models built first, as on first show (untimed).
-        project.configure(&mut s, |p| {
-            p.reports();
-        })?;
+        project
+            .configure(&mut s, |p| {
+                p.reports();
+            })
+            .map_err(|e| e.to_string())?;
         let mut place = Vec::new();
         for _ in 0..runs {
             let t = Instant::now();
@@ -155,7 +158,8 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredConne
             .read(&mut s, |p, _| {
                 let doc = p.ledger.document();
                 doc.devices().keys().copied().find(|c| ecad_electrical::connectors::connector_of(doc, *c).is_some_and(|x| x.mating))
-            })?
+            })
+            .map_err(|e| e.to_string())?
             .ok_or("no connector was added")?;
         let mut label = Vec::new();
         for _ in 0..runs {

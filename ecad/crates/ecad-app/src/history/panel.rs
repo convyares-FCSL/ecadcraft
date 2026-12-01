@@ -1,7 +1,7 @@
 //! The **History** tab of the Project panel: the graph of the
 //! main line, its versions and issued revisions, and the branches drawn from where they fork;
 //! the details of a selected point with Show, Branch from here and Restore; the Steps list; and
-//! the branch actions with their dialogs. Every write runs a command's JSON form, so a click
+//! the branch actions with their dialogs. Every write runs its history command with typed parameters, so a click
 //! records exactly what the command does.
 //!
 //! Update map, from the project's change count, its unsaved count and the
@@ -26,16 +26,37 @@
 //!   confirmation); after it ended its steps undo one by one as any others. The
 //!   groups are made when the Steps list is read (its update map above), never per frame.
 
+use crate::AppError;
+use cadcraft_ui_egui::i18n;
 use ecad_engine::history;
+use ecad_engine::history::branches::{ArchivebranchParams, BranchParams, RenamebranchParams, ReopenbranchParams, SwitchbranchParams};
+use ecad_engine::history::points::{PointQuery, RestoreParams};
+use ecad_engine::history::replies::PointinfoReply;
+use ecad_engine::history::versions::VersionParams;
 use ecad_file::history::{BranchRow, Graph, Node, NodeKind, PAGE, STEPS_PAGE, SessionGroup, Show, author_text, sessions_split};
 use ecad_file::schema::{BranchId, BranchStatus};
 use ecad_model::Op;
 use eframe::egui::{self, Color32, RichText, Sense, Stroke, pos2, vec2};
-use serde_json::{Value, json};
 
 use crate::agent::BannerAction;
 use crate::agent::last_write::LiveSession;
+use crate::history::merge_dialog::MergeTarget;
 use crate::pages::project_panel::{Action, ROW_H};
+
+/// The indent of a row under a branch, past its lane.
+const INDENT: f32 = 20.0;
+/// The indent of a step's details, past its chip.
+const STEP_INDENT: f32 = 28.0;
+/// A branch row's height.
+const BRANCH_ROW_H: f32 = 29.0;
+/// A history entry's height: two lines.
+const ENTRY_ROW_H: f32 = 46.0;
+/// A chip's size (an author's initials, a badge's height).
+const CHIP: f32 = 22.0;
+/// The current branch's tick.
+const TICK: f32 = 10.0;
+/// The footer's padding.
+const FOOTER_PAD: egui::Vec2 = egui::vec2(10.0, 5.0);
 
 /// Accessible names: a session group's row (`history.session: claude · 14 changes ·
 /// 20:31–20:44`), its Undo session button, and an author chip (`history.author: You`).
@@ -51,18 +72,49 @@ pub const HISTORY_TAB: &str = "History";
 /// What the History tab asks the app to do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Do {
-    /// Run this command with these parameters; a refusal is shown in the tab.
-    Run(&'static str, Value),
-    /// Ask `restore {…, preview: true}` and open the Restore dialog with its question.
-    AskRestore(Value),
+    /// Make this write; a refusal is shown in the tab.
+    Run(Write),
+    /// Ask `restore {…, preview: true}` for this point and open the Restore dialog with its question.
+    AskRestore(PointQuery),
     /// Show the bound file's Save As (branches need a file).
     SaveAs,
-    /// Preview this page of the point shown (`RevisionPage`).
-    ShowPoint(Value),
-    /// Open the merge dialog for `{from, into?}`.
-    AskMerge(Value),
+    /// Show this point (`showpoint`).
+    ShowPoint(PointQuery),
+    /// Open the merge dialog for this merge.
+    AskMerge(MergeTarget),
     /// The agent card's Pause, Resume and disconnect, as the banner's.
     Agent(BannerAction),
+}
+
+/// A write the History tab asks for: one history command each, with its parameters.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Write {
+    /// `switchbranch`.
+    Switch(SwitchbranchParams),
+    /// `reopenbranch`.
+    Reopen(ReopenbranchParams),
+    /// `version`.
+    Version(VersionParams),
+    /// `branch`.
+    Branch(BranchParams),
+    /// `renamebranch`.
+    Rename(RenamebranchParams),
+    /// `archivebranch`.
+    Archive(ArchivebranchParams),
+    /// `restore`.
+    Restore(RestoreParams),
+}
+
+impl Write {
+    /// Show branch `branch` (its ID), with nothing unsaved or after saving (`save`).
+    pub fn switch(branch: String, save: bool) -> Write {
+        Write::Switch(SwitchbranchParams { branch, save: save.then_some(true) })
+    }
+
+    /// Reopen archived branch `branch` (its ID), under its own name or `name`.
+    pub fn reopen(branch: String, name: Option<String>) -> Write {
+        Write::Reopen(ReopenbranchParams { branch, name })
+    }
 }
 
 /// The agent card's facts, copied from the banner when it changes.
@@ -97,12 +149,13 @@ pub struct Sel {
 }
 
 impl Sel {
-    /// The point's JSON form (`{branch, version}`, `{branch, revision}` or `{branch, seq}`).
-    pub fn params(&self) -> Value {
+    /// The point as a command names it: its branch and version, revision or step.
+    pub fn params(&self) -> PointQuery {
+        let branch = Some(self.branch.hex());
         match (self.kind, &self.name) {
-            (NodeKind::Version, Some(n)) => json!({"branch": self.branch.hex(), "version": n}),
-            (NodeKind::Revision, Some(n)) => json!({"branch": self.branch.hex(), "revision": n}),
-            _ => json!({"branch": self.branch.hex(), "seq": self.seq}),
+            (NodeKind::Version, Some(n)) => PointQuery { branch, version: Some(n.clone()), ..PointQuery::default() },
+            (NodeKind::Revision, Some(n)) => PointQuery { branch, revision: Some(n.clone()), ..PointQuery::default() },
+            _ => PointQuery { branch, seq: Some(self.seq), ..PointQuery::default() },
         }
     }
 }
@@ -117,7 +170,8 @@ pub enum Dialog {
     },
     NewBranch {
         name: String,
-        from: Value,
+        /// The point it starts at; none for the branch shown now.
+        from: Option<PointQuery>,
         from_text: String,
         switch: bool,
         error: Option<String>,
@@ -132,7 +186,7 @@ pub enum Dialog {
         name: String,
     },
     Restore {
-        params: Value,
+        params: PointQuery,
         question: String,
     },
     Switch {
@@ -164,7 +218,7 @@ pub(crate) struct StepRow {
 /// The author chip's text: "You" for the person, the agent's name otherwise (no name
 /// is stored for a person).
 pub(crate) fn author_chip(agent: Option<&str>) -> &str {
-    agent.unwrap_or(YOU)
+    agent.unwrap_or(i18n::t(YOU))
 }
 
 /// The tab's state.
@@ -181,7 +235,7 @@ pub struct HistoryPanel {
     /// Read the graph again on the next sync (after a branch action).
     dirty: bool,
     pub selected: Option<Sel>,
-    details: Option<(Sel, Value)>,
+    details: Option<(Sel, Result<PointinfoReply, AppError>)>,
     pub steps_open: bool,
     steps: Vec<StepRow>,
     /// The Steps list's rows grouped by session, made with the rows and again when the
@@ -237,7 +291,7 @@ impl HistoryPanel {
                 || (seen.3 < key.3
                     && (seen.3 + 1..=key.3).any(|s| {
                         p.ledger.transaction(s).is_some_and(|t| {
-                            t.ops.iter().any(|o| matches!(o, Op::NameVersion { .. } | Op::UnnameVersion { .. })) || changes_merges(t)
+                            t.ops.iter().any(|o| matches!(o, Op::NameVersion { .. } | Op::UnnameVersion { .. })) || changes_merges(&p.ledger, t)
                         })
                     }));
             if versions_moved {
@@ -288,7 +342,11 @@ impl HistoryPanel {
         let name = history::current_name(p);
         if let Some(n) = self.graph.nodes.iter_mut().find(|n| Some(n.branch) == cur && n.kind == NodeKind::Now) {
             n.seq = head;
-            n.label = if unsaved > 0 { format!("Now · {name} · {unsaved} unsaved") } else { format!("Now · {name}") };
+            n.label = if unsaved > 0 {
+                i18n::format("Now · {name} · {unsaved} unsaved", &[("name", name.to_string()), ("unsaved", unsaved.to_string())])
+            } else {
+                i18n::format("Now · {name}", &[("name", name.to_string())])
+            };
             if let Some(t) = p.ledger.transaction(head) {
                 n.time_ms = t.time_ms;
                 n.author = author_text(&t.author);
@@ -319,14 +377,14 @@ impl HistoryPanel {
         if self.details.as_ref().is_some_and(|(s, _)| *s == sel) {
             return;
         }
-        let v = history::points::point(p, &sel.params()).map_err(|e| e.to_string()).and_then(|mut pt| {
+        let v = history::points::point(p, &sel.params()).map_err(AppError::from).and_then(|mut pt| {
             pt.kind = sel.kind;
             if let Some(n) = &sel.name {
-                pt.title = if sel.kind == NodeKind::Version { format!("Version \"{n}\"") } else { n.clone() };
+                pt.title = if sel.kind == NodeKind::Version { i18n::format("Version \"{n}\"", &[("n", n.to_string())]) } else { n.clone() };
             }
-            history::points::point_info(p, &pt)
+            history::points::point_info(p, &pt).map_err(AppError::from)
         });
-        self.details = Some((sel, v.unwrap_or_else(|e| json!({"error": e}))));
+        self.details = Some((sel, v));
     }
 
     fn sync_steps(&mut self, p: &ecad_engine::Project) {
@@ -343,7 +401,7 @@ impl HistoryPanel {
             .iter()
             .map(|t| StepRow {
                 seq: t.seq,
-                label: t.label.clone(),
+                label: t.label.to_string(),
                 author: author_text(&t.author),
                 time: history::short_time(t.time_ms, today),
                 agent: match &t.author {
@@ -376,7 +434,7 @@ impl HistoryPanel {
         if let Some(n) = self.note.clone() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(n).small().color(ecad_widgets::color(s.text_2)));
-                if !has_file && ui.small_button("Save As…").clicked() {
+                if !has_file && ui.small_button(i18n::t("Save As…")).clicked() {
                     out.push(Action::History(Do::SaveAs));
                 }
             });
@@ -397,9 +455,9 @@ impl HistoryPanel {
         self.rows_drawn = drawn;
         // The footer.
         let foot = egui::Rect::from_min_max(pos2(r.left() - 8.0, (r.bottom() - footer_h).max(r.top())), pos2(r.right() + 8.0, r.bottom()));
-        ui.painter().hline(foot.x_range(), foot.top() + 0.5, Stroke::new(1.0, ecad_widgets::color(s.line)));
-        crate::shell::in_rect(ui, foot.shrink2(vec2(10.0, 5.0)), "ecad.history.footer", |ui| {
-            ui.add(egui::Label::new(RichText::new(FOOTER).small().color(ecad_widgets::color(s.text_3))).wrap());
+        ui.painter().hline(foot.x_range(), foot.top() + 0.5, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
+        crate::shell::in_rect(ui, foot.shrink2(FOOTER_PAD), "ecad.history.footer", |ui| {
+            ui.add(egui::Label::new(RichText::new(i18n::t(FOOTER)).small().color(ecad_widgets::color(s.text_3))).wrap());
         });
         self.dialogs(ui, unsaved, &cur_name, &mut out);
         out
@@ -415,37 +473,42 @@ impl HistoryPanel {
         egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 4, top: 6, bottom: 10 }).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             let Some((rev, checks)) = &header.release else {
-                ui.label(RichText::new("No revision pending").color(c(s.text_2)));
+                ui.label(RichText::new(i18n::t("No revision pending")).color(c(s.text_2)));
                 return;
             };
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 let title = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::TITLE);
-                ui.label(RichText::new("Rev ").font(title.clone()).color(c(s.text)));
+                ui.label(RichText::new(i18n::t("Rev ")).font(title.clone()).color(c(s.text)));
                 ui.label(RichText::new(format!("{rev}*")).font(title.clone()).color(c(s.provisional)));
                 ui.label(RichText::new(" pending").font(title).color(c(s.text)));
                 if let Some(l) = &last {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let after = format!("after {}, {}", l.label, history::short_time(l.time_ms, today));
+                        let after = i18n::format(
+                            "after {label}, {today}",
+                            &[("label", l.label.to_string()), ("today", (history::short_time(l.time_ms, today)).to_string())],
+                        );
                         ui.label(RichText::new(after).small().color(c(s.text_3)));
                     });
                 }
             });
             let verdict = match checks {
-                None => "Checks run at release".to_string(),
-                Some((0, 0)) => "No problems: ready to release".to_string(),
-                Some((0, w)) => format!("{w} warning{} to look at", ecad_widgets::plural(*w)),
-                Some((e, _)) => format!("{e} error{} a full release", if *e == 1 { " stops" } else { "s stop" }),
+                None => i18n::t("Checks run at release").to_string(),
+                Some((0, 0)) => i18n::t("No problems: ready to release").to_string(),
+                Some((0, w)) => i18n::count(*w as u64, "{n} warning to look at", "{n} warnings to look at"),
+                Some((e, _)) => i18n::count(*e as u64, "{n} error stops a full release", "{n} errors stop a full release"),
             };
             ui.label(RichText::new(verdict).small().color(c(s.text_2)));
-            ui.add_space(2.0);
+            ui.add_space(ecad_widgets::tokens::space::XXS);
             ui.horizontal(|ui| {
-                let release = format!("Release {rev}\u{2026}");
+                let release = i18n::format("Release {rev}\u{2026}", &[("rev", rev.to_string())]);
                 if ui.add(ecad_widgets::prim::Button::new(&release).kind(ecad_widgets::prim::Kind::Primary).small()).clicked() {
                     out.push(Action::Release);
                 }
-                let compare = last.as_ref().map_or_else(|| "Compare".to_string(), |l| format!("Compare with {}", l.label));
-                ui.add(ecad_widgets::prim::Button::new(&compare).small().disabled(COMPARE_LATER));
+                let compare = last
+                    .as_ref()
+                    .map_or_else(|| i18n::t("Compare").to_string(), |l| i18n::format("Compare with {label}", &[("label", l.label.to_string())]));
+                ui.add(ecad_widgets::prim::Button::new(&compare).small().disabled(i18n::t(COMPARE_LATER)));
             });
         });
         separator(ui);
@@ -464,31 +527,35 @@ impl HistoryPanel {
                 chip(ui, "AI", lime, c(s.ai_ink));
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
-                    let state = if a.paused { "is paused" } else { "is writing" };
+                    let state = if a.paused { i18n::t("is paused") } else { i18n::t("is writing") };
                     ui.label(RichText::new(format!("{} {state}", a.name)).strong().color(c(s.text)));
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
-                        ui.label(RichText::new("on branch ").small().color(c(s.text_2)));
+                        ui.label(RichText::new(i18n::t("on branch ")).small().color(c(s.text_2)));
                         ui.label(RichText::new(cur_name).small().color(lime));
                         let n = a.steps;
-                        ui.label(RichText::new(format!(" \u{b7} {n} change{}", ecad_widgets::plural(n))).small().color(c(s.text_2)));
+                        ui.label(
+                            RichText::new(i18n::format(" \u{b7} {n}", &[("n", i18n::count(n as u64, "{n} change", "{n} changes"))]))
+                                .small()
+                                .color(c(s.text_2)),
+                        );
                     });
                 });
             });
             ui.horizontal(|ui| {
-                let (label, act) = if a.paused { ("Resume", BannerAction::Resume) } else { ("Pause", BannerAction::Pause) };
+                let (label, act) = if a.paused { (i18n::t("Resume"), BannerAction::Resume) } else { (i18n::t("Pause"), BannerAction::Pause) };
                 if ui.add(ecad_widgets::prim::Button::new(label).small()).clicked() {
                     out.push(Action::History(Do::Agent(act)));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Close, AGENT_DISCONNECT)).clicked() {
+                    if ui.add(ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Close, i18n::t(AGENT_DISCONNECT))).clicked() {
                         out.push(Action::History(Do::Agent(BannerAction::Disconnect)));
                     }
                 });
             });
         });
         let r = shown.response.rect;
-        ui.painter().rect_filled(egui::Rect::from_min_size(r.min, vec2(3.0, r.height())), 0.0, lime);
+        ui.painter().rect_filled(egui::Rect::from_min_size(r.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, r.height())), 0.0, lime);
         separator(ui);
     }
 
@@ -496,7 +563,7 @@ impl HistoryPanel {
     /// Returns (open, action clicked).
     fn section(&mut self, ui: &mut egui::Ui, key: &'static str, title: &str, action: Option<(&str, bool)>) -> (bool, bool) {
         let mut open = !self.folded.contains(key);
-        let name = format!("Section {title}");
+        let name = i18n::format("Section {title}", &[("title", title.to_string())]);
         let mut header = ecad_widgets::prim::SectionHeader::new(&mut open, title).name(&name);
         if let Some((label, enabled)) = action {
             header = header.action(label, enabled);
@@ -520,18 +587,18 @@ impl HistoryPanel {
         &mut self, ui: &mut egui::Ui, writable: bool, unsaved: u64, read_only: bool, has_file: bool, cur_name: &str, next_branch: &str,
         out: &mut Vec<Action>,
     ) -> usize {
-        let (open, new) = self.section(ui, "branches", "Branches", writable.then_some((NEW_BRANCH, true)));
+        let (open, new) = self.section(ui, "branches", i18n::t("Branches"), writable.then_some((i18n::t(NEW_BRANCH), true)));
         if new {
             if has_file {
                 self.dialog = Some(Dialog::NewBranch {
                     name: next_branch.to_string(),
-                    from: Value::Null,
-                    from_text: format!("{cur_name} · Now"),
+                    from: None,
+                    from_text: i18n::format("{cur_name} · Now", &[("cur_name", cur_name.to_string())]),
                     switch: true,
                     error: None,
                 });
             } else {
-                self.note = Some("Branches live in the project file. Save it first.".into());
+                self.note = Some(i18n::t("Branches live in the project file. Save it first.").into());
             }
         }
         if !open {
@@ -544,7 +611,7 @@ impl HistoryPanel {
         rows.sort_by_key(|b| (!b.current, b.status != BranchStatus::Open, b.fork.is_some()));
         let mut menu: Option<Action> = None;
         for b in &rows {
-            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 29.0), Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), BRANCH_ROW_H), Sense::click());
             let p = ui.painter_at(rect);
             let y = rect.center().y;
             let live = b.status == BranchStatus::Open;
@@ -560,33 +627,36 @@ impl HistoryPanel {
             } else {
                 c(s.text_3)
             };
-            p.line_segment([pos2(rect.left() + 10.0, y - 7.0), pos2(rect.left() + 10.0, y + 7.0)], Stroke::new(2.0, lane));
+            p.line_segment(
+                [pos2(rect.left() + 10.0, y - 7.0), pos2(rect.left() + 10.0, y + 7.0)],
+                Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, lane),
+            );
             p.circle_filled(pos2(rect.left() + 10.0, y - 7.0), 2.0, lane);
             let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);
             let small = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
             let ink = if live { c(s.text) } else { c(s.text_3) };
             let name = p.text(pos2(rect.left() + 24.0, y), egui::Align2::LEFT_CENTER, &b.name, font.clone(), ink);
             let sub = if b.current {
-                "you are here".to_string()
+                i18n::t("you are here").to_string()
             } else if !live {
                 format!("{} {}", if b.status == BranchStatus::Merged { "merged" } else { "archived" }, history::short_time(b.created_ms, now_ms()))
             } else {
                 let ahead = b.fork.map_or(0, |(_, at)| b.head.saturating_sub(at));
-                format!("{ahead} ahead")
+                i18n::format("{ahead} ahead", &[("ahead", ahead.to_string())])
             };
             p.text(pos2(name.right() + 8.0, y), egui::Align2::LEFT_CENTER, sub, small, c(s.text_3));
-            let label = format!("Branch {}", b.name);
+            let label = i18n::format("Branch {name}", &[("name", b.name.to_string())]);
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, b.current, &label));
             if b.current {
-                let tick = egui::Rect::from_center_size(pos2(rect.right() - 12.0, y), vec2(10.0, 10.0));
+                let tick = egui::Rect::from_center_size(pos2(rect.right() - 12.0, y), egui::Vec2::splat(TICK));
                 crate::shell::glyphs::tick(&p, tick, c(s.accent_text));
             } else if live && writable {
                 let r = egui::Rect::from_min_max(pos2(rect.right() - 54.0, rect.top() + 3.0), pos2(rect.right() - 2.0, rect.bottom() - 3.0));
-                let merge_label = format!("Merge {}", b.name);
+                let merge_label = i18n::format("Merge {name}", &[("name", b.name.to_string())]);
                 let m = crate::shell::bar::hit(ui, r, &merge_label, false, false, true);
-                ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "Merge", font, c(s.text));
+                ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, i18n::t("Merge"), font, c(s.text));
                 if m.clicked() {
-                    out.push(Action::History(Do::AskMerge(json!({"from": b.id.hex()}))));
+                    out.push(Action::History(Do::AskMerge(MergeTarget::new(b.id.hex(), None))));
                 }
             }
             if resp.double_clicked() && !b.current && live {
@@ -595,7 +665,7 @@ impl HistoryPanel {
                 } else if unsaved > 0 {
                     self.dialog = Some(Dialog::Switch { branch: b.id.hex(), name: b.name.clone() });
                 } else {
-                    out.push(Action::History(Do::Run("switchbranch", json!({"branch": b.id.hex()}))));
+                    out.push(Action::History(Do::Run(Write::switch(b.id.hex(), false))));
                 }
             }
             resp.context_menu(|ui| {
@@ -609,8 +679,8 @@ impl HistoryPanel {
         }
         // Merged and archived branches are listed on request.
         ui.horizontal(|ui| {
-            ui.add_space(20.0);
-            if ui.checkbox(&mut self.show.archived, RichText::new("Show merged and archived").small()).changed() {
+            ui.add_space(INDENT);
+            if ui.checkbox(&mut self.show.archived, RichText::new(i18n::t("Show merged and archived")).small()).changed() {
                 self.invalidate();
             }
         });
@@ -622,22 +692,22 @@ impl HistoryPanel {
     /// agent's session folds to one row. Selecting a change marks it on the page and
     /// offers Show, Branch from here and Restore. Returns the rows drawn.
     fn changes(&mut self, ui: &mut egui::Ui, writable: bool, cur_name: &str, out: &mut Vec<Action>) -> usize {
-        let (open, _) = self.section(ui, "changes", "Changes", None);
+        let (open, _) = self.section(ui, "changes", i18n::t("Changes"), None);
         if !open {
             separator(ui);
             return 0;
         }
         // The filter: All for now; by branch and This page are placeholders.
         ui.horizontal(|ui| {
-            ui.add_space(20.0);
+            ui.add_space(INDENT);
             ui.spacing_mut().item_spacing.x = 2.0;
-            for (name, on) in [("All", true), (cur_name, false), ("This page", false)] {
+            for (name, on) in [(i18n::t("All"), true), (cur_name, false), (i18n::t("This page"), false)] {
                 let w = crate::shell::bar::text_width(ui, name, ecad_widgets::tokens::ui_type::SMALL) + 14.0;
-                let (r, _) = ui.allocate_exact_size(vec2(w, 22.0), Sense::hover());
-                let label = format!("Changes: {name}");
+                let (r, _) = ui.allocate_exact_size(vec2(w, CHIP), Sense::hover());
+                let label = i18n::format("Changes: {name}", &[("name", name.to_string())]);
                 let enabled = on;
                 let b = crate::shell::bar::hit(ui, r, &label, on, false, enabled);
-                let b = if enabled { b } else { b.on_hover_text(FILTER_LATER) };
+                let b = if enabled { b } else { b.on_hover_text(i18n::t(FILTER_LATER)) };
                 let _ = b;
                 ui.painter().text(
                     r.center(),
@@ -648,7 +718,7 @@ impl HistoryPanel {
                 );
             }
         });
-        ui.add_space(4.0);
+        ui.add_space(ecad_widgets::tokens::space::XS);
         let Some(sel) = self.anchor() else {
             separator(ui);
             return 0;
@@ -675,7 +745,7 @@ impl HistoryPanel {
                 let open = self.expanded.contains(&key);
                 let live = self.group_is_live(g);
                 ui.horizontal(|ui| {
-                    ui.add_space(20.0);
+                    ui.add_space(INDENT);
                     let (toggle, undo) = group_row(ui, g, open, live);
                     if toggle && !self.expanded.remove(&key) {
                         self.expanded.insert(key);
@@ -712,18 +782,24 @@ impl HistoryPanel {
         let bottom = ui.cursor().top();
         if bottom > top {
             let x = ui.max_rect().left() + 10.0;
-            ui.painter()
-                .line_segment([pos2(x, top), pos2(x, bottom)], Stroke::new(2.0, ecad_widgets::color(ecad_widgets::SHELL.accent).gamma_multiply(0.7)));
+            ui.painter().line_segment(
+                [pos2(x, top), pos2(x, bottom)],
+                Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ecad_widgets::color(ecad_widgets::SHELL.accent).gamma_multiply(0.7)),
+            );
         }
         // Show the rows already read first; past them, read the next page.
         let more_to_read = self.steps.len() as u64 >= STEPS_PAGE * (self.steps_more + 1);
         if hidden > 0 || more_to_read {
-            let text = if hidden > 0 { format!("Show {hidden} earlier change{}", ecad_widgets::plural(hidden)) } else { EARLIER.to_string() };
+            let text = if hidden > 0 {
+                i18n::count(hidden as u64, "Show {n} earlier change", "Show {n} earlier changes")
+            } else {
+                i18n::t(EARLIER).to_string()
+            };
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
+                ui.add_space(INDENT);
                 let b =
                     ui.add(egui::Label::new(RichText::new(text).color(ecad_widgets::color(ecad_widgets::SHELL.accent_text))).sense(Sense::click()));
-                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, EARLIER));
+                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, i18n::t(EARLIER)));
                 if b.clicked() {
                     if hidden > 0 {
                         self.changes_more += STEPS_PAGE as usize;
@@ -735,8 +811,8 @@ impl HistoryPanel {
         }
         if self.steps.is_empty() {
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                ui.label(RichText::new("No changes yet.").small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+                ui.add_space(INDENT);
+                ui.label(RichText::new(i18n::t("No changes yet.")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
             });
         }
         separator(ui);
@@ -749,20 +825,27 @@ impl HistoryPanel {
         let s = ecad_widgets::SHELL;
         let c = ecad_widgets::color;
         let picked = self.selected.as_ref().is_some_and(|x| x.branch == sel.branch && x.seq == r.seq && x.kind == NodeKind::Fork);
-        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
+        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ENTRY_ROW_H), Sense::click());
         let p = ui.painter_at(rect);
         if picked {
             p.rect_filled(rect, 0.0, c(s.accent_soft));
-            p.rect_filled(egui::Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, c(s.accent));
+            p.rect_filled(egui::Rect::from_min_size(rect.min, vec2(ecad_widgets::tokens::line::CURRENT_BAR_PX, rect.height())), 0.0, c(s.accent));
         } else if resp.hovered() {
             p.rect_filled(rect, 0.0, c(s.hover));
         }
         let lane = if r.agent.is_some() { c(s.agent) } else { c(s.accent) };
         crate::shell::glyphs::lane_dot(&p, pos2(rect.left() + 10.0, rect.center().y), lane, c(s.panel));
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, format!("Step {}: {}", r.seq, r.label)));
+        resp.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::Role::Button,
+                true,
+                picked,
+                i18n::format("Step {seq}: {label}", &[("seq", r.seq.to_string()), ("label", r.label.to_string())]),
+            )
+        });
         // The chip: AI for an agent; a neutral person for a person, since a person's change
         // records no name (the login's initials would mislabel someone else's changes).
-        let chip_r = egui::Rect::from_center_size(pos2(rect.left() + 34.0, rect.center().y), vec2(22.0, 22.0));
+        let chip_r = egui::Rect::from_center_size(pos2(rect.left() + 34.0, rect.center().y), egui::Vec2::splat(CHIP));
         match &r.agent {
             Some(_) => {
                 p.rect_filled(chip_r, 5.0, c(s.agent));
@@ -791,7 +874,7 @@ impl HistoryPanel {
     /// Versions: named versions and issued revisions, newest first, each with Compare (a
     /// placeholder); Name this one makes a version of now. Returns the rows drawn.
     fn versions(&mut self, ui: &mut egui::Ui, writable: bool, next_version: &str, out: &mut Vec<Action>) -> usize {
-        let (open, name) = self.section(ui, "versions", "Versions", writable.then_some((NAME_THIS, true)));
+        let (open, name) = self.section(ui, "versions", i18n::t("Versions"), writable.then_some((i18n::t(NAME_THIS), true)));
         if name {
             self.dialog = Some(Dialog::NewVersion { name: next_version.to_string(), description: String::new(), error: None });
         }
@@ -807,7 +890,7 @@ impl HistoryPanel {
             drawn += 1;
             let sel = Sel { branch: n.branch, seq: n.seq, kind: n.kind, name: n.name.clone() };
             let picked = self.selected.as_ref() == Some(&sel);
-            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ENTRY_ROW_H), Sense::click());
             let p = ui.painter_at(rect);
             if picked {
                 p.rect_filled(rect, 0.0, c(s.accent_soft));
@@ -818,7 +901,7 @@ impl HistoryPanel {
             let font = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);
             let small = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL);
             let title = match n.kind {
-                NodeKind::Revision => format!("{}, released", n.label),
+                NodeKind::Revision => i18n::format("{label}, released", &[("label", n.label.to_string())]),
                 _ => n.label.clone(),
             };
             let cmp = egui::Rect::from_min_max(pos2(rect.right() - 66.0, rect.top() + 6.0), pos2(rect.right() - 2.0, rect.top() + 26.0));
@@ -833,9 +916,10 @@ impl HistoryPanel {
             let label = self.version_label(n);
             let resp = resp.on_hover_text(history::full_time(n.time_ms));
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &label));
-            let compare = crate::shell::bar::hit(ui, cmp, &format!("Compare {}", n.label), false, false, false).on_hover_text(COMPARE_LATER);
+            let compare = crate::shell::bar::hit(ui, cmp, &i18n::format("Compare {label}", &[("label", n.label.to_string())]), false, false, false)
+                .on_hover_text(i18n::t(COMPARE_LATER));
             let _ = compare;
-            ui.painter().text(cmp.center(), egui::Align2::CENTER_CENTER, "Compare", font, crate::shell::bar::ink(false, false, false));
+            ui.painter().text(cmp.center(), egui::Align2::CENTER_CENTER, i18n::t("Compare"), font, crate::shell::bar::ink(false, false, false));
             if resp.double_clicked() {
                 out.push(Action::History(Do::ShowPoint(sel.params())));
             }
@@ -852,9 +936,9 @@ impl HistoryPanel {
         // The graph is read a page at a time: the next page on request.
         if self.graph.more {
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                let more = ui.add(egui::Label::new(RichText::new(OLDER).color(c(s.accent_text))).sense(Sense::click()));
-                more.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, OLDER));
+                ui.add_space(INDENT);
+                let more = ui.add(egui::Label::new(RichText::new(i18n::t(OLDER)).color(c(s.accent_text))).sense(Sense::click()));
+                more.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, i18n::t(OLDER)));
                 if more.clicked() {
                     self.show.limit = self.graph.nodes.len() + PAGE;
                     self.invalidate();
@@ -863,8 +947,8 @@ impl HistoryPanel {
         }
         if nodes.is_empty() {
             ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                ui.label(RichText::new("Name a version to keep this point.").small().color(c(s.text_3)));
+                ui.add_space(INDENT);
+                ui.label(RichText::new(i18n::t("Name a version to keep this point.")).small().color(c(s.text_3)));
             });
         }
         drawn
@@ -874,53 +958,62 @@ impl HistoryPanel {
     fn version_label(&self, n: &Node) -> String {
         let b = self.graph.branches.iter().find(|b| b.id == n.branch).map_or("main", |b| b.name.as_str());
         match n.kind {
-            NodeKind::Revision => format!("{} on {b}, {}", n.label, history::full_time(n.time_ms)),
-            _ => format!("Version {} on {b}", n.label),
+            NodeKind::Revision => i18n::format(
+                "{label} on {b}, {time_ms}",
+                &[("label", n.label.to_string()), ("b", b.to_string()), ("time_ms", (history::full_time(n.time_ms)).to_string())],
+            ),
+            _ => i18n::format("Version {label} on {b}", &[("label", n.label.to_string()), ("b", b.to_string())]),
         }
     }
 
     /// The selected point's actions, under its row: Show, Branch from here, Restore, Reopen.
     fn point_actions(&mut self, ui: &mut egui::Ui, writable: bool, out: &mut Vec<Action>) {
         let Some((sel, v)) = self.details.clone() else { return };
-        if let Some(e) = v.get("error").and_then(Value::as_str) {
-            ui.label(RichText::new(e).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_2)));
-            return;
-        }
-        let title = v.get("title").and_then(Value::as_str).unwrap_or_default().to_string();
-        let restore_here = v.get("restore").and_then(Value::as_bool) == Some(true);
+        let info = match v {
+            Ok(info) => info,
+            Err(e) => {
+                ui.label(RichText::new(e.to_string()).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_2)));
+                return;
+            }
+        };
+        let title = info.title;
+        let restore_here = info.restore;
         let branch_row = self.graph.branches.iter().find(|b| b.id == sel.branch).cloned();
         let closed = branch_row.as_ref().is_some_and(|b| b.status != BranchStatus::Open);
         ui.horizontal_wrapped(|ui| {
-            ui.add_space(28.0);
-            ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-            if ui.add(ecad_widgets::prim::Button::new("Show").small()).accessible_name("ecad.history.show").clicked() {
+            ui.add_space(STEP_INDENT);
+            ui.spacing_mut().item_spacing = egui::Vec2::splat(ecad_widgets::tokens::space::XS);
+            if ui.add(ecad_widgets::prim::Button::new(i18n::t("Show")).small()).accessible_name("ecad.history.show").clicked() {
                 out.push(Action::History(Do::ShowPoint(sel.params())));
             }
             if writable
                 && self.defaults.4
-                && ui.add(ecad_widgets::prim::Button::new("Branch from here…").small()).accessible_name("ecad.history.branchfrom").clicked()
+                && ui.add(ecad_widgets::prim::Button::new(i18n::t("Branch from here…")).small()).accessible_name("ecad.history.branchfrom").clicked()
             {
                 let from_text = format!("{} · {}", branch_row.as_ref().map_or("main", |b| b.name.as_str()), title);
-                self.dialog = Some(Dialog::NewBranch { name: self.defaults.1.clone(), from: sel.params(), from_text, switch: true, error: None });
+                self.dialog =
+                    Some(Dialog::NewBranch { name: self.defaults.1.clone(), from: Some(sel.params()), from_text, switch: true, error: None });
             }
             if writable
                 && restore_here
                 && sel.kind != NodeKind::Now
-                && ui.add(ecad_widgets::prim::Button::new("Restore…").small()).accessible_name("ecad.history.restore").clicked()
+                && ui.add(ecad_widgets::prim::Button::new(i18n::t("Restore…")).small()).accessible_name("ecad.history.restore").clicked()
             {
                 out.push(Action::History(Do::AskRestore(sel.params())));
             }
-            if closed && writable && ui.add(ecad_widgets::prim::Button::new("Reopen branch").small()).accessible_name("ecad.history.reopen").clicked()
+            if closed
+                && writable
+                && ui.add(ecad_widgets::prim::Button::new(i18n::t("Reopen branch")).small()).accessible_name("ecad.history.reopen").clicked()
             {
                 let name = branch_row.as_ref().map(|b| b.name.clone()).unwrap_or_default();
                 match self.free_name(sel.branch, &name) {
                     // Another open branch has its name: offer the next free one (never a dead end).
                     Some(free) => self.dialog = Some(Dialog::Reopen { branch: sel.branch.hex(), old: name, name: free, error: None }),
-                    None => out.push(Action::History(Do::Run("reopenbranch", json!({"branch": sel.branch.hex()})))),
+                    None => out.push(Action::History(Do::Run(Write::reopen(sel.branch.hex(), None)))),
                 }
             }
         });
-        ui.add_space(4.0);
+        ui.add_space(ecad_widgets::tokens::space::XS);
     }
 
     /// The point the Changes list counts back from: the branch shown's Now.
@@ -943,42 +1036,43 @@ impl HistoryPanel {
     fn now_menu(&mut self, ui: &mut egui::Ui, row: Option<&BranchRow>, writable: bool, unsaved: u64, read_only: bool) -> Option<Action> {
         let b = row?;
         let mut out = None;
-        if !b.current && b.status == BranchStatus::Open && ui.button(format!("Switch to \"{}\"", b.name)).clicked() {
+        if !b.current && b.status == BranchStatus::Open && ui.button(i18n::format("Switch to \"{name}\"", &[("name", b.name.to_string())])).clicked()
+        {
             if unsaved > 0 && read_only {
                 self.dialog = Some(Dialog::SwitchReadOnly);
             } else if unsaved > 0 {
                 self.dialog = Some(Dialog::Switch { branch: b.id.hex(), name: b.name.clone() });
             } else {
-                out = Some(Action::History(Do::Run("switchbranch", json!({"branch": b.id.hex()}))));
+                out = Some(Action::History(Do::Run(Write::switch(b.id.hex(), false))));
             }
             ui.close();
         }
         if b.fork.is_none() || !writable {
             if b.fork.is_none() {
-                ui.label(RichText::new("main is the release line").small());
+                ui.label(RichText::new(i18n::t("main is the release line")).small());
             }
             return out;
         }
         let parent = self.parent_name(b);
         if b.status == BranchStatus::Open {
-            if ui.button(format!("Merge into {parent}…")).clicked() {
-                out = Some(Action::History(Do::AskMerge(json!({"from": b.id.hex()}))));
+            if ui.button(i18n::format("Merge into {parent}…", &[("parent", parent.to_string())])).clicked() {
+                out = Some(Action::History(Do::AskMerge(MergeTarget::new(b.id.hex(), None))));
                 ui.close();
             }
-            if b.current && ui.button(format!("Update from {parent}…")).clicked() {
-                out = Some(Action::History(Do::AskMerge(json!({"from": parent, "into": b.id.hex()}))));
+            if b.current && ui.button(i18n::format("Update from {parent}…", &[("parent", parent.to_string())])).clicked() {
+                out = Some(Action::History(Do::AskMerge(MergeTarget::new(parent, Some(b.id.hex())))));
                 ui.close();
             }
-            if ui.button("Rename branch…").clicked() {
+            if ui.button(i18n::t("Rename branch…")).clicked() {
                 self.dialog = Some(Dialog::Rename { branch: b.id.hex(), name: b.name.clone(), error: None });
                 ui.close();
             }
-            if ui.button("Archive branch…").clicked() {
+            if ui.button(i18n::t("Archive branch…")).clicked() {
                 self.dialog = Some(Dialog::Archive { branch: b.id.hex(), name: b.name.clone() });
                 ui.close();
             }
-        } else if ui.button("Reopen branch").clicked() {
-            out = Some(Action::History(Do::Run("reopenbranch", json!({"branch": b.id.hex()}))));
+        } else if ui.button(i18n::t("Reopen branch")).clicked() {
+            out = Some(Action::History(Do::Run(Write::reopen(b.id.hex(), None))));
             ui.close();
         }
         out
@@ -1028,7 +1122,7 @@ impl HistoryPanel {
             Dialog::Switch { .. } => ("Switch branch", "ecad.switchbranch", "Save and switch"),
             Dialog::SwitchReadOnly => ("Switch branch", "ecad.switchbranch", "Save As\u{2026}"),
         };
-        let changes = |n: u64| format!("{n} unsaved change{}", ecad_widgets::plural(n));
+        let changes = |n: u64| i18n::count(n, "{n} unsaved change", "{n} unsaved changes");
         let archive_shown = match &d {
             Dialog::Archive { branch, .. } => self.graph.branches.iter().any(|b| b.current && b.id.hex() == *branch),
             _ => false,
@@ -1044,38 +1138,36 @@ impl HistoryPanel {
                 match &mut next {
                     Dialog::NewVersion { name, description, error: e } => {
                         prim::PropertyGrid::new().show(ui, |g| {
-                            g.row("Name", |ui| TextEntry::new(name, "ecad.newversion.name").show(ui));
-                            g.row("Description", |ui| TextEntry::new(description, "ecad.newversion.description").show(ui));
+                            g.row(i18n::t("Name"), |ui| TextEntry::new(name, "ecad.newversion.name").show(ui));
+                            g.row(i18n::t("Description"), |ui| TextEntry::new(description, "ecad.newversion.description").show(ui));
                         });
-                        prim::note(ui, &format!("Kept on {cur_name} as the project is now."), Tone::Neutral);
+                        prim::note(ui, &i18n::format("Kept on {cur_name} as the project is now.", &[("cur_name", cur_name.to_string())]), Tone::Neutral);
                         error(ui, e);
                     }
                     Dialog::NewBranch { name, from_text, switch, error: e, .. } => {
                         prim::PropertyGrid::new().show(ui, |g| {
-                            g.row("Name", |ui| TextEntry::new(name, "ecad.newbranch.name").show(ui));
-                            g.row("From", |ui| ecad_widgets::control::read_text(ui, from_text, Default::default(), "ecad.newbranch.from"));
+                            g.row(i18n::t("Name"), |ui| TextEntry::new(name, "ecad.newbranch.name").show(ui));
+                            g.row(i18n::t("From"), |ui| ecad_widgets::control::read_text(ui, from_text, Default::default(), "ecad.newbranch.from"));
                         });
-                        prim::Checkbox::new(switch, "Switch to the new branch").show(ui).accessible_name("ecad.newbranch.switch");
+                        prim::Checkbox::new(switch, i18n::t("Switch to the new branch")).show(ui).accessible_name("ecad.newbranch.switch");
                         if unsaved > 0 {
-                            prim::note(ui, &format!("{cur_name} has {}; they are saved first.", changes(unsaved)), Tone::Neutral);
+                            prim::note(ui, &i18n::format("{cur_name} has {unsaved}; they are saved first.", &[("cur_name", cur_name.to_string()), ("unsaved", changes(unsaved).to_string())]), Tone::Neutral);
                         }
                         error(ui, e);
                     }
                     Dialog::Reopen { old, name, error: e, .. } => {
-                        prim::body(ui, &format!("Another open branch is called \"{old}\". Reopen this one as:"), false);
+                        prim::body(ui, &i18n::format("Another open branch is called \"{old}\". Reopen this one as:", &[("old", old.to_string())]), false);
                         TextEntry::new(name, "ecad.reopenbranch.name").show(ui);
                         error(ui, e);
                     }
                     Dialog::Rename { name, error: e, .. } => {
-                        prim::property_row(ui, "Name", |ui| TextEntry::new(name, "ecad.renamebranch.name").show(ui));
+                        prim::property_row(ui, i18n::t("Name"), |ui| TextEntry::new(name, "ecad.renamebranch.name").show(ui));
                         error(ui, e);
                     }
                     Dialog::Archive { name, .. } => {
-                        let mut q = format!(
-                            "Archive \"{name}\"? It is hidden from the list; nothing is deleted, and you can reopen it from \"Show merged and archived\"."
-                        );
+                        let mut q = i18n::format("Archive \"{name}\"? It is hidden from the list; nothing is deleted, and you can reopen it from \"Show merged and archived\".", &[("name", name.to_string())]);
                         if archive_shown {
-                            q.push_str(" The project first shows its parent branch (saving first).");
+                            q.push_str(i18n::t(" The project first shows its parent branch (saving first)."));
                         }
                         prim::body(ui, &q, false);
                     }
@@ -1083,10 +1175,10 @@ impl HistoryPanel {
                         prim::body(ui, question, false);
                     }
                     Dialog::SwitchReadOnly => {
-                        prim::body(ui, &format!("{cur_name} has {} and the file is read-only.", changes(unsaved)), false);
+                        prim::body(ui, &i18n::format("{cur_name} has {unsaved} and the file is read-only.", &[("cur_name", cur_name.to_string()), ("unsaved", changes(unsaved).to_string())]), false);
                     }
                     Dialog::Switch { name, .. } => {
-                        prim::body(ui, &format!("{cur_name} has {}. They are saved, then the project shows \"{name}\".", changes(unsaved)), false);
+                        prim::body(ui, &i18n::format("{cur_name} has {unsaved}. They are saved, then the project shows \"{name}\".", &[("cur_name", cur_name.to_string()), ("unsaved", changes(unsaved).to_string()), ("name", name.to_string())]), false);
                     }
                 }
             },
@@ -1102,33 +1194,28 @@ impl HistoryPanel {
         if ok {
             match &next {
                 Dialog::NewVersion { name, description, .. } => {
-                    let mut v = json!({"name": name.trim()});
-                    if !description.trim().is_empty() {
-                        v["description"] = json!(description.trim());
-                    }
-                    out.push(Action::History(Do::Run("version", v)));
+                    let description = Some(description.trim().to_string()).filter(|d| !d.is_empty());
+                    out.push(Action::History(Do::Run(Write::Version(VersionParams { name: name.trim().to_string(), description }))));
                 }
                 Dialog::NewBranch { name, from, switch, .. } => {
-                    let mut v = json!({"name": name.trim(), "switch": *switch});
-                    if !from.is_null() {
-                        v["from"] = from.clone();
-                    }
-                    out.push(Action::History(Do::Run("branch", v)));
+                    let params = BranchParams { name: name.trim().to_string(), from: from.clone(), switch: Some(*switch) };
+                    out.push(Action::History(Do::Run(Write::Branch(params))));
                 }
                 Dialog::Reopen { branch, name, .. } => {
-                    out.push(Action::History(Do::Run("reopenbranch", json!({"branch": branch, "name": name.trim()}))));
+                    out.push(Action::History(Do::Run(Write::reopen(branch.clone(), Some(name.trim().to_string())))));
                 }
                 Dialog::Rename { branch, name, .. } => {
-                    out.push(Action::History(Do::Run("renamebranch", json!({"branch": branch, "name": name.trim()}))));
+                    let params = RenamebranchParams { branch: branch.clone(), name: name.trim().to_string() };
+                    out.push(Action::History(Do::Run(Write::Rename(params))));
                 }
-                Dialog::Archive { branch, .. } => out.push(Action::History(Do::Run("archivebranch", json!({"branch": branch})))),
-                Dialog::Restore { params, .. } => out.push(Action::History(Do::Run("restore", params.clone()))),
+                Dialog::Archive { branch, .. } => out.push(Action::History(Do::Run(Write::Archive(ArchivebranchParams { branch: branch.clone() })))),
+                Dialog::Restore { params, .. } => out.push(Action::History(Do::Run(Write::Restore(RestoreParams::of(params.clone(), false))))),
                 Dialog::SwitchReadOnly => {
                     out.push(Action::History(Do::SaveAs));
                     close = true;
                 }
                 Dialog::Switch { branch, .. } => {
-                    out.push(Action::History(Do::Run("switchbranch", json!({"branch": branch, "save": true}))));
+                    out.push(Action::History(Do::Run(Write::switch(branch.clone(), true))));
                 }
             }
         }
@@ -1160,13 +1247,19 @@ impl HistoryPanel {
     }
 }
 
-/// Whether `t` adds or removes a merge row: a merge, or the undo or redo of one (their
-/// labels are the merge's own).
-fn changes_merges(t: &ecad_model::Transaction) -> bool {
-    match t.kind {
-        ecad_model::TxKind::Merge { .. } => true,
-        ecad_model::TxKind::Undo { .. } | ecad_model::TxKind::Redo { .. } => t.label.starts_with("Merge \"") || t.label.starts_with("Update from "),
-        ecad_model::TxKind::Edit => false,
+/// Whether `t` adds or removes a merge row: a merge, or the undo or redo of one, followed back
+/// through the transactions it inverts.
+fn changes_merges(ledger: &ecad_model::Ledger, t: &ecad_model::Transaction) -> bool {
+    let mut t = t;
+    loop {
+        match t.kind {
+            ecad_model::TxKind::Merge { .. } => return true,
+            ecad_model::TxKind::Edit => return false,
+            ecad_model::TxKind::Undo { of } | ecad_model::TxKind::Redo { of } => {
+                let Some(inverted) = (1..t.seq).rev().filter_map(|s| ledger.transaction(s)).find(|x| x.id == of) else { return false };
+                t = inverted;
+            }
+        }
     }
 }
 
@@ -1198,7 +1291,7 @@ fn group_row(ui: &mut egui::Ui, g: &SessionGroup, open: bool, live: bool) -> (bo
         ui.label(RichText::new(rest).small().color(ecad_widgets::color(shell.text_2)));
         let end = ui.min_rect().right();
         if live {
-            let b = ui.add(ecad_widgets::prim::Button::new("Undo session").kind(ecad_widgets::prim::Kind::Danger).small());
+            let b = ui.add(ecad_widgets::prim::Button::new(i18n::t("Undo session")).kind(ecad_widgets::prim::Kind::Danger).small());
             b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, UNDO_SESSION));
             undo = b.clicked();
         }
@@ -1243,13 +1336,13 @@ impl crate::shell::app::App {
 fn separator(ui: &mut egui::Ui) {
     let r = ui.max_rect();
     let y = ui.cursor().top() + 0.5;
-    ui.painter().hline(r.x_range(), y, Stroke::new(1.0, ecad_widgets::color(ecad_widgets::SHELL.line)));
-    ui.add_space(1.0);
+    ui.painter().hline(r.x_range(), y, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(ecad_widgets::SHELL.line)));
+    ui.add_space(ecad_widgets::tokens::line::HAIRLINE_PX);
 }
 
 /// A small square chip with `text` (the agent card's AI).
 fn chip(ui: &mut egui::Ui, text: &str, fill: Color32, ink: Color32) {
-    let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+    let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(CHIP), Sense::hover());
     ui.painter().rect_filled(r, 5.0, fill);
     ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, text, crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::SMALL), ink);
 }

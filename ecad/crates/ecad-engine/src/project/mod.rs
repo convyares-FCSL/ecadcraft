@@ -4,6 +4,7 @@
 //! engine is a CADCraft document whose drawing is a projection of the ECAD document; the
 //! [`HandleMap`] relates its handles to ECAD IDs and lives only in the session.
 
+use crate::ProjectError;
 use crate::styles::draw::DrawApply as _;
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -69,6 +70,12 @@ pub struct Project {
     /// placement, move or box proposed, waiting for Move or Leave (Leave by default; any other
     /// edit leaves them).
     pub conflicts: Vec<ecad_electrical::symbols::proposals::Conflict>,
+    /// The refusal of the last ECAD command, as its type. A command's error crosses CADCraft's
+    /// session as text (`EngineError`), so the typed refusal travels beside it here, for
+    /// [`crate::commands::take_refusal`] to read back. Every ECAD command clears it when it starts
+    /// ([`crate::commands::clear_refusal`]), so it only ever holds the refusal of the command that
+    /// ran last.
+    pub(crate) last_refusal: Option<ecad_electrical::CmdError>,
     /// What OOPS may bring back on each page document ([`crate::translate::oops`]).
     oops: crate::translate::oops::Records,
     /// The merge last prepared (its states and scope), kept while nothing it read changes
@@ -128,8 +135,10 @@ fn file_stem(path: &str) -> String {
     std::path::Path::new(path).file_stem().map_or_else(|| path.to_string(), |s| s.to_string_lossy().into_owned())
 }
 
-/// Milliseconds since the epoch (`None` for a clock set before it).
-pub(crate) fn now_ms() -> Option<u64> {
+/// Milliseconds since the epoch (`None` for a clock set before it): the wall clock the engine
+/// stamps branches and revisions with, and the app's default host reads until the program
+/// installs its own.
+pub fn now_ms() -> Option<u64> {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64)
 }
 
@@ -266,6 +275,8 @@ pub(crate) fn base_drawing() -> Drawing {
     ));
     d.header.set("SNAPUNIT", grid.clone());
     d.header.set("GRIDUNIT", grid);
+    // An ECAD page has no user coordinate system to show: no UCS icon (UCSICON off).
+    d.header.set("UCSICON", cadcraft_engine::doc::HVal::Int(0));
     d
 }
 
@@ -307,7 +318,7 @@ fn placeholder_drawing() -> Drawing {
 /// An item that cannot be drawn (missing layer or definition).
 pub fn project_page(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, reports: Option<&ReportModels>,
-) -> Result<(Drawing, HandleMap), String> {
+) -> Result<(Drawing, HandleMap), ProjectError> {
     project_page_with(doc, page, base, prev, &BTreeSet::new(), 0.0, reports, &ecad_model::palette::sheet::PAPER)
 }
 
@@ -324,7 +335,7 @@ pub fn project_page(
 pub fn project_page_with(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
     colours: &'static ecad_model::palette::Sheet,
-) -> Result<(Drawing, HandleMap), String> {
+) -> Result<(Drawing, HandleMap), ProjectError> {
     project_page_framed(doc, page, base, prev, fan, tol, &crate::pages::generated::parts_of(doc, page, reports), colours)
 }
 
@@ -337,7 +348,7 @@ pub fn project_page_with(
 pub(crate) fn project_page_framed(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, frame: &[crate::pages::frame::Part],
     colours: &'static ecad_model::palette::Sheet,
-) -> Result<(Drawing, HandleMap), String> {
+) -> Result<(Drawing, HandleMap), ProjectError> {
     project_page_shown(doc, page, base, prev, fan, tol, frame, false, colours)
 }
 
@@ -351,7 +362,7 @@ pub(crate) fn project_page_framed(
 pub fn project_page_pending(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, hidden_text: bool, pending: bool,
     sheet: usize, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
-) -> Result<(Drawing, HandleMap), String> {
+) -> Result<(Drawing, HandleMap), ProjectError> {
     let frame = crate::pages::generated::shown_parts(doc, page, reports, pending, sheet);
     project_page_shown(doc, page, base, prev, fan, tol, &frame, hidden_text, colours)
 }
@@ -364,7 +375,7 @@ pub fn project_page_pending(
 pub(crate) fn project_page_shown(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, frame: &[crate::pages::frame::Part],
     hidden_text: bool, colours: &'static ecad_model::palette::Sheet,
-) -> Result<(Drawing, HandleMap), String> {
+) -> Result<(Drawing, HandleMap), ProjectError> {
     project_page_kept(doc, page, base, prev, fan, tol, frame, hidden_text, None, colours)
 }
 
@@ -376,7 +387,7 @@ pub(crate) fn project_page_shown(
 pub(crate) fn project_page_kept(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, frame: &[crate::pages::frame::Part],
     hidden_text: bool, plc: Option<&ecad_electrical::plc::kept::Plc>, colours: &'static ecad_model::palette::Sheet,
-) -> Result<(Drawing, HandleMap), String> {
+) -> Result<(Drawing, HandleMap), ProjectError> {
     let mut d = base.clone();
     for l in doc.layers().values() {
         if d.layer(&l.name).is_none() {
@@ -428,7 +439,7 @@ pub(crate) fn project_page_kept(
         if d.blocks.contains_key(&name) {
             continue;
         }
-        let def = doc.definitions().get(def_id).ok_or_else(|| format!("definition {def_id} is missing"))?;
+        let def = doc.definitions().get(def_id).ok_or_else(|| format!("definition {def_id} is missing")).map_err(ProjectError::refused)?;
         let mut b = Block::new(&name);
         for g in &def.graphics {
             let h = d.new_handle();
@@ -447,7 +458,7 @@ pub(crate) fn project_page_kept(
     let mut ents: Vec<Entity> = Vec::new();
     for (id, item) in doc.items_on(page).filter(|(id, _)| !hidden.contains(id)) {
         let h = prev.item(id).unwrap_or_else(|| d.new_handle());
-        let e = entity_for(doc, item, h).ok_or_else(|| format!("item {id} cannot be drawn"))?;
+        let e = entity_for(doc, item, h).ok_or_else(|| format!("item {id} cannot be drawn")).map_err(ProjectError::refused)?;
         ents.push(e);
         map.insert_item(id, h);
     }
@@ -487,7 +498,7 @@ pub(crate) fn project_page_kept(
                 map.insert_ref_text(r, h);
                 continue;
             }
-            let index = u32::try_from(i).map_err(|_| "a cable drawing has too many parts")?;
+            let index = u32::try_from(i).map_err(|_| "a cable drawing has too many parts").map_err(ProjectError::refused)?;
             let h = prev.fan(*k, index).unwrap_or_else(|| d.new_handle());
             ents.push(part_entity(&draw, part, h));
             map.insert_part(*k, index, h, f.is_fan(), part.core, part.reference);
@@ -589,7 +600,7 @@ pub(crate) fn project_page_kept(
     // The frame style's line colour, on the frame's own lines (ink otherwise).
     let frame_rgb = crate::pages::frame::line_colour(doc, page, colours);
     for (i, part) in frame.iter().enumerate() {
-        let index = u32::try_from(i).map_err(|_| "the frame has too many parts")?;
+        let index = u32::try_from(i).map_err(|_| "the frame has too many parts").map_err(ProjectError::refused)?;
         let h = prev.frame_part(index).unwrap_or_else(|| d.new_handle());
         store.push(crate::pages::frame::styled_entity(part, h, frame_rgb));
         map.insert_frame(index, h);
@@ -606,7 +617,7 @@ pub(crate) fn project_page_kept(
 impl Project {
     /// Project `page` with this project's cable views and its frame (worked out again only when
     /// the frame's update map says it may differ, or for another page).
-    fn project(&mut self, page: PageId, base: &Drawing, prev: &HandleMap) -> Result<(Drawing, HandleMap), String> {
+    fn project(&mut self, page: PageId, base: &Drawing, prev: &HandleMap) -> Result<(Drawing, HandleMap), ProjectError> {
         let parts = self.frame_parts(page);
         // A page with PLC channel cells reads its addresses from the
         // kept PLC model, built on its first show.
@@ -676,7 +687,7 @@ impl Project {
     /// unsaved change. Every open page is redrawn through the same path as after an undo, and the
     /// fan-view set is remembered in the display's `view_settings` ([`Project::display`]). Returns whether the view changed and,
     /// when it changed, whether it was remembered (else why not).
-    pub(crate) fn set_view(&mut self, pg: &mut Pages<'_>, cable: CableId, view: View) -> (bool, Result<(), String>) {
+    pub(crate) fn set_view(&mut self, pg: &mut Pages<'_>, cable: CableId, view: View) -> (bool, Result<(), ProjectError>) {
         let changed = match view {
             View::Fan => self.display.views.insert(cable),
             View::Traditional => self.display.views.remove(&cable),
@@ -737,14 +748,14 @@ impl Project {
         self.pages.iter().find(|(_, v)| v.uid == Some(uid)).map(|(p, _)| *p)
     }
 
-    /// How many pages are open.
     /// The functions and locations list with its counts, as `designations` answers (Settings ▸
     /// Project info). Catches the use index up first.
-    pub fn designation_rows(&mut self) -> serde_json::Value {
+    pub fn designation_rows(&mut self) -> ecad_electrical::locations::commands::designations::DesignationsReply {
         self.indexes.designation_uses.catch_up(&self.ledger);
         ecad_electrical::locations::commands::designations::rows(self.ledger.document(), &self.indexes.designation_uses, None)
     }
 
+    /// How many pages are open.
     pub fn open_pages(&self) -> usize {
         self.pages.values().filter(|v| v.uid.is_some()).count()
     }
@@ -814,9 +825,9 @@ impl Project {
     ///
     /// # Errors
     /// Unknown page or projection failure; the page shown before stays shown.
-    pub(crate) fn open_page(&mut self, pg: &mut Pages<'_>, page: PageId) -> Result<u64, String> {
+    pub(crate) fn open_page(&mut self, pg: &mut Pages<'_>, page: PageId) -> Result<u64, ProjectError> {
         if !self.ledger.document().pages().contains_key(&page) {
-            return Err(format!("page {page} does not exist"));
+            return Err(ProjectError::NoPage(page));
         }
         if let Some(uid) = self.pages.get(&page).and_then(|v| v.uid)
             && pg.activate(uid)
@@ -829,7 +840,7 @@ impl Project {
         let window = self.window().filter(|(_, uid)| pg.doc(*uid).is_some());
         let uid = match window {
             Some((old, uid)) => {
-                let Some(st) = pg.doc_mut(uid) else { return Err("no document".into()) };
+                let Some(st) = pg.doc_mut(uid) else { return Err(ProjectError::refused("no document")) };
                 let left = std::mem::take(&mut st.views);
                 st.doc = Arc::new(d);
                 st.title = title.clone();
@@ -852,8 +863,8 @@ impl Project {
                 uid
             }
             None => {
-                let owner = self.owner_ref().ok_or("project is not shared")?;
-                pg.open(d, &title, self.path.clone(), owner).ok_or("no document")?
+                let owner = self.owner_ref().ok_or(ProjectError::refused("project is not shared"))?;
+                pg.open(d, &title, self.path.clone(), owner).ok_or(ProjectError::refused("no document"))?
             }
         };
         let remembered = self.display.page_views.get(&page).cloned();
@@ -1025,9 +1036,9 @@ impl Project {
     ///
     /// # Errors
     /// See [`crate::dev::snapshot::snapshot`].
-    pub fn snapshot(&self, pg: &PagesRef<'_>, at: Option<u64>) -> Result<Value, String> {
+    pub fn snapshot(&self, pg: &PagesRef<'_>, at: Option<u64>) -> Result<Value, ProjectError> {
         let facts = self.live_facts(pg);
-        crate::dev::snapshot::snapshot(&self.name, &self.ledger, at, &self.events, at.is_none().then_some(&facts)).map_err(|e| e.to_string())
+        crate::dev::snapshot::snapshot(&self.name, &self.ledger, at, &self.events, at.is_none().then_some(&facts)).map_err(ProjectError::from)
     }
 
     /// Positions of attached route ends that follow the dragged terminals (drag preview, M2).

@@ -1,6 +1,6 @@
 //! Rules of `terminal_strips` (moved from its unit tests): a document or text in, a result out.
 
-use ecad_electrical::terminal_strips::cores::*;
+use ecad_electrical::cables::cores::*;
 use ecad_electrical::terminal_strips::*;
 use ecad_model::Core;
 use ecad_model::*;
@@ -11,7 +11,7 @@ fn offers_read_and_refuse_with_a_way_forward() {
     assert_eq!(pos("12"), Ok((12, 0)));
     assert_eq!(pos(" 12 + 2pe "), Ok((14, 2)), "12 feed-through and 2 PE");
     assert_eq!(pos("0+2PE"), Ok((2, 2)));
-    assert_eq!(pos("12+2PE+4x3"), Ok((18, 2)), "brief 036: type codes");
+    assert_eq!(pos("12+2PE+4x3"), Ok((18, 2)), "type codes");
     assert!(parse_offer("990+10PE").is_err(), "999 in all");
     assert_eq!(offer_value(Some("12 + 2 PE")), Ok(Some("12+2PE".into())));
     assert_eq!(offer_value(Some("  ")), Ok(None));
@@ -38,7 +38,7 @@ fn core_offers_from_cores_and_from_type() {
     assert_eq!(offer_from_type("12G"), None);
 }
 
-/// Owner decisions 2026-11-12: the core notations of a cable type.
+/// The core notations of a cable type.
 #[test]
 fn cable_type_notations() {
     let cores = |t: &str| {

@@ -14,7 +14,9 @@
 //!   the box with its value, unit, colour swatch and the hint that says where it comes from.
 //! - [`read_text`]: a value read from the drawing, plain. [`crate::prim::read_value`] is the same
 //!   with a go-to.
-//! - [`jumper_bar`]: a go-to that names its target (`→ 2/C1`).
+//! - [`link`]: a go-to that names its target (`→ 2/C1`).
+//! - [`InPlace`]: a field typed over a row's own text (renaming a page in a list).
+//! - [`code_view`]: text to read and copy, in the code font (a reply, a snapshot).
 //! - [`crate::panel::status_pill`], [`crate::panel::section_header`], and [`crate::prim::Button`]
 //!   (primary, secondary, quiet, danger) complete the set.
 //!
@@ -239,6 +241,8 @@ pub struct TextEntry<'a> {
     invalid: Option<&'a str>,
     id: Option<egui::Id>,
     width: Option<f32>,
+    char_limit: Option<usize>,
+    code: bool,
     look: Look,
 }
 
@@ -257,8 +261,20 @@ impl<'a> TextEntry<'a> {
             invalid: None,
             id: None,
             width: None,
+            char_limit: None,
+            code: false,
             look: Look::Auto,
         }
+    }
+    /// At most `limit` characters can be typed.
+    pub fn char_limit(mut self, limit: usize) -> Self {
+        self.char_limit = Some(limit);
+        self
+    }
+    /// The text in the code font: a command line or a path typed as it is read.
+    pub fn code(mut self, code: bool) -> Self {
+        self.code = code;
+        self
     }
     /// A number with `unit` after it; text that is not a number marks it invalid.
     pub fn number(mut self, unit: &'a str) -> Self {
@@ -314,7 +330,7 @@ impl<'a> TextEntry<'a> {
         }
         let problem = self.invalid.or_else(|| {
             let t = self.text.trim().trim_end_matches(self.decor.unit).trim();
-            (self.number && !t.is_empty() && t.replace(',', ".").parse::<f64>().is_err()).then_some(NOT_A_NUMBER)
+            (self.number && !t.is_empty() && t.replace(',', ".").parse::<f64>().is_err()).then(|| crate::i18n::t(ui.ctx(), NOT_A_NUMBER))
         });
         let disabled = !ui.is_enabled();
         let (rect, _) = strip(ui, self.width, Sense::hover());
@@ -328,7 +344,11 @@ impl<'a> TextEntry<'a> {
         };
         let room = paint_trailing(ui, inner(b), self.decor.hint, false, disabled);
         let room = paint_swatch(ui, room, self.decor.swatch);
-        let body = fonts::font(ui.ctx(), if self.decor.bold { ui_type::BODY_EMPHASIS } else { ui_type::BODY });
+        let body = if self.code {
+            egui::FontId::monospace(ui_type::BODY.size)
+        } else {
+            fonts::font(ui.ctx(), if self.decor.bold { ui_type::BODY_EMPHASIS } else { ui_type::BODY })
+        };
         let body_font = body.clone();
         let line_h = ui.fonts_mut(|f| f.row_height(&body)) + space::XXS;
         let edit_rect = Rect::from_min_max(pos2(room.left(), b.center().y - line_h / 2.0), pos2(room.right() - unit_w, b.center().y + line_h / 2.0));
@@ -341,6 +361,9 @@ impl<'a> TextEntry<'a> {
             .desired_width(edit_rect.width());
         if let Some(id) = self.id {
             edit = edit.id(id);
+        }
+        if let Some(limit) = self.char_limit {
+            edit = edit.char_limit(limit);
         }
         let r = ui.put(edit_rect, edit);
         let value = self.text.clone();
@@ -451,6 +474,88 @@ impl<'a> TextArea<'a> {
         }
         r
     }
+}
+
+/// A field typed over a row's own text, in place (a page's name in a list): the code font, a hairline
+/// outline in `accent` (`error` while the last try was refused), and the old text selected when it
+/// opens, so typing replaces it. The response is the editor's: it ends on `lost_focus` (Enter, Esc or a
+/// click elsewhere); the caller reads which key ended it and calls [`InPlace::close`].
+#[derive(Debug)]
+pub struct InPlace<'a> {
+    text: &'a mut String,
+    name: &'a str,
+    id: egui::Id,
+    selected: usize,
+    refused: bool,
+    take_focus: bool,
+}
+
+impl<'a> InPlace<'a> {
+    /// An in-place field editing `text`, kept as `id` while it is open; `name` is its accessible name.
+    pub fn new(text: &'a mut String, id: egui::Id, name: &'a str) -> Self {
+        Self { text, name, id, selected: 0, refused: false, take_focus: true }
+    }
+    /// Whether it takes the focus when it opens (yes by default; the gallery shows one without).
+    pub fn take_focus(mut self, take_focus: bool) -> Self {
+        self.take_focus = take_focus;
+        self
+    }
+    /// How many characters to select when it opens (the old text's length).
+    pub fn select(mut self, chars: usize) -> Self {
+        self.selected = chars;
+        self
+    }
+    /// Outlined as refused (the refusal is shown beside it by the caller).
+    pub fn refused(mut self, refused: bool) -> Self {
+        self.refused = refused;
+        self
+    }
+    /// Draw it over `rect`. The first frame it is shown it takes the focus and selects the old text.
+    pub fn show(self, ui: &mut Ui, rect: Rect) -> Response {
+        let s = crate::SHELL;
+        let opening = TextEdit::load_state(ui.ctx(), self.id).is_none();
+        let outline = if self.refused { s.error } else { s.accent };
+        let edit = TextEdit::singleline(self.text)
+            .id(self.id)
+            .font(egui::TextStyle::Monospace.resolve(ui.style()))
+            .margin(egui::Margin::symmetric(space::XXS as i8, 0))
+            .frame(egui::Frame::NONE.stroke(Stroke::new(line::HAIRLINE_PX, color(outline))));
+        let r = ui.put(rect, edit);
+        let name = self.name;
+        let value = self.text.clone();
+        accessible(&r, || WidgetInfo { current_text_value: Some(value.clone()), ..WidgetInfo::labeled(Role::TextInput, true, name) }, None);
+        if opening && self.take_focus {
+            r.request_focus();
+            if let Some(mut state) = TextEdit::load_state(ui.ctx(), self.id) {
+                let all = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(self.selected));
+                state.cursor.set_char_range(Some(all));
+                state.store(ui.ctx(), self.id);
+            }
+        }
+        r
+    }
+    /// Forget the field's edit state, so it selects the text again the next time it opens.
+    pub fn close(ctx: &egui::Context, id: egui::Id) {
+        ctx.data_mut(|d| d.remove::<egui::text_edit::TextEditState>(id));
+    }
+}
+
+/// Text to read and copy, in the code font: a command's reply, a project snapshot. It can be
+/// selected but not changed. `rows`: the lines it takes at least (none: as many as the text has).
+pub fn code_view(ui: &mut Ui, text: &str, name: &str, rows: Option<usize>) -> Response {
+    let mut shown = text;
+    let mut edit = TextEdit::multiline(&mut shown).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY);
+    if let Some(rows) = rows {
+        edit = edit.desired_rows(rows);
+    }
+    let r = ui.add(edit);
+    let len = text.len();
+    accessible(
+        &r,
+        || WidgetInfo { current_text_value: Some(format!("{len} bytes")), ..WidgetInfo::labeled(Role::MultilineTextInput, true, name) },
+        None,
+    );
+    r
 }
 
 /// One of a list: a box showing the choice with a chevron; a click opens the list. Read-only shows

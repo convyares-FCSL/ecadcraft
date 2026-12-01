@@ -45,7 +45,7 @@ fn every_built_in_style_value_is_valid_for_its_field() {
     }
 }
 
-/// What 066a moved reads the same as the Rust literals did (spot checks across areas and styles).
+/// The data holds the expected built-in values (spot checks across areas and styles).
 #[test]
 fn the_data_holds_the_values_the_code_held() {
     use defaults::{connectors, plc, strip_pages, symbols, text, wires};
@@ -97,8 +97,8 @@ fn which(e: &DefaultsError) -> Want {
     }
 }
 
-/// Design 066 §8, hostile files: each is refused with its error, never a panic, and gives no value,
-/// so resolution falls through to the layer below.
+/// Hostile files: each is refused with its error, never a panic, and gives no value, so resolution
+/// falls through to the layer below.
 #[test]
 fn hostile_files_are_refused_with_their_error() {
     let height = &ecad_drawing_style::defaults::text::WIRE_LABEL_HEIGHT;
@@ -182,7 +182,7 @@ fn a_refused_value_names_its_key_and_span() {
     }
 }
 
-/// The safe value of each kind is inside its range or one of its words (design 066 §7).
+/// The safe value of each kind is inside its range or one of its words.
 #[test]
 fn every_safe_value_is_valid_where_the_kind_allows_one() {
     for e in DATA.valued() {
@@ -204,7 +204,7 @@ fn a_tested_build_reports_no_damaged_defaults() {
     assert!(rows.iter().all(|c| c.kind != ecad_electrical::checks::Kind::DefaultsDamaged));
 }
 
-// ---------------------------------------------------------------- 066b: the saved-file rule (F2)
+// ---------------------------------------------------------------- the saved-file rule
 
 use ecad_engine::Persistence;
 use ecad_model::Document;
@@ -246,7 +246,7 @@ fn save_and_reopen(mut h: H, tag: &str, seed: u64) -> H {
     h
 }
 
-/// 066b: the first value changed as data. A project that chose no height draws 2.5 mm labels.
+/// The wire label height is data: a project that chose no height draws 2.5 mm labels.
 #[test]
 fn a_project_that_chose_no_height_follows_the_built_in() {
     assert_eq!(ecad_drawing_style::defaults::text::WIRE_LABEL_HEIGHT.builtin(), Value::Length(2.5));
@@ -259,8 +259,8 @@ fn a_project_that_chose_no_height_follows_the_built_in() {
     assert!(!labels.is_empty() && labels.iter().all(|l| (l.height - 2.5).abs() < 1e-9), "{:?}", labels.iter().map(|l| l.height).collect::<Vec<_>>());
 }
 
-/// A chosen value is kept, even one equal to the built-in; an unset one stays unset, through a
-/// save and an open (the file format, brief 066 F2).
+/// A chosen value is kept, even one equal to the built-in; an unset one stays unset, through a save
+/// and an open.
 #[test]
 fn chosen_and_unset_heights_survive_save_and_open() {
     for (i, chosen) in [Some(1.6), Some(2.5), None].into_iter().enumerate() {
@@ -288,7 +288,7 @@ fn the_record_writes_only_chosen_values() {
         [(None, None, None), (Some(2.5), Some("net"), Some(0.0)), (Some(1.6), Some("each"), Some(10.0))];
     for (height, rule, min) in cases {
         let mut w = ecad_model::connectivity::wiring::WiringSettings::default();
-        (w.label_height, w.label_rule, w.label_min_length) = (height, rule.map(str::to_string), min);
+        (w.label_height, w.label_rule, w.label_min_length) = (height, rule.map(|r| ecad_model::Word::parse(r).unwrap()), min);
         let v = serde_json::to_value(ecad_file::records::WiringSettings::from(&w)).unwrap();
         for (key, present) in [("label_height", height.is_some()), ("label_rule", rule.is_some()), ("label_min_length", min.is_some())] {
             assert_eq!(v.get(key).is_some(), present, "{key} in {v}");
@@ -327,10 +327,10 @@ fn a_project_reads_the_same_whatever_company_files_the_machine_holds() {
     assert!(reads.windows(2).all(|w| w[0] == w[1]), "every machine reads the project the same");
 }
 
-// ---------------------------------------------------------------- 066c: the other settings (F3)
+// ---------------------------------------------------------------- the other settings
 
-/// No repeated values (owner, 2026-11-16): no key appears in both ecad-model's data and this
-/// crate's files, and every registry entry takes its built-in from exactly one of them.
+/// No repeated values: no key appears in both ecad-model's data and this crate's files,
+/// and every registry entry takes its built-in from exactly one of them.
 #[test]
 fn every_built_in_lives_in_exactly_one_place() {
     let model = ecad_model::naming::builtins::KEYS;
@@ -366,7 +366,7 @@ fn rows_per_sheet_are_computed_and_unchanged() {
     assert_eq!((row_mm(), header_mm(), rows_per_sheet()), (5.0, 7.0, 44));
 }
 
-/// F3: a chosen setting is kept through a save and an open, even when it equals the built-in;
+/// A chosen setting is kept through a save and an open, even when it equals the built-in;
 /// one not chosen stays not chosen and reads the built-in.
 #[test]
 fn chosen_and_unset_settings_survive_save_and_open() {
@@ -408,7 +408,7 @@ fn setdefault_writes_and_clears_a_settings_entry() {
     assert_eq!(h.doc().settings().reference_style(), ecad_model::ReferenceStyle::PageColumn);
 }
 
-// ---------------------------------------------------------------- 066d: drawn text reads its style
+// ---------------------------------------------------------------- drawn text reads its style
 
 /// The heights of the text entities `value` is drawn with on `page`.
 fn drawn_heights(h: &mut H, page: ecad_model::PageId, value: &str) -> Vec<f64> {
@@ -422,12 +422,12 @@ fn drawn_heights(h: &mut H, page: ecad_model::PageId, value: &str) -> Vec<f64> {
 }
 
 /// A contact's cross-reference is reference text: the `Reference` style's height (2.5 built in),
-/// and editing that style moves it (owner, 2026-11-16).
+/// and editing that style moves it.
 #[test]
 fn contact_cross_references_follow_the_reference_style() {
     let mut h = H::new(0x66_d1);
     let coil = h.run("place", json!({"symbol": "coil", "at": [75, 180]})).unwrap();
-    let k1 = crate::common::hex(&coil, "component");
+    let k1 = crate::common::hex(&coil, "device");
     let p2: ecad_model::PageId = crate::common::id(&h.run("newpage", json!({"title": "Contacts"})).unwrap(), "page");
     h.run("place", json!({"symbol": "no", "at": [100, 150], "device": k1})).unwrap();
     let heights = |h: &mut H| -> Vec<f64> {

@@ -30,8 +30,8 @@ fn lists_io_shows_every_channel_and_patches_only_the_touched_card() {
     run(&mut s, "place", json!({"symbol": "plccpu", "at": [50, 400]}));
     let di = run(&mut s, "place", json!({"symbol": "plcdi", "at": [100, 400]}));
     run(&mut s, "place", json!({"symbol": "plcai", "at": [140, 400]}));
-    let di = di["component"].as_str().unwrap().to_string();
-    // Brief 051: Lists ▸ PLC opens on the first card; every card here.
+    let di = di["device"].as_str().unwrap().to_string();
+    // Lists ▸ PLC opens on the first card; every card here.
     let mut view = IoView::default();
     view.all_cards = true;
     sync(&mut view, &mut s, &p);

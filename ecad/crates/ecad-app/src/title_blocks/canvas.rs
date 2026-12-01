@@ -3,6 +3,7 @@
 //!
 //! Coordinates: the block's own millimetres, from its bottom-left corner, y up ([`View`]).
 
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::title_blocks::bind;
 use ecad_model::objects::title_block::{Align, BlockItem, Ink, LineWeight, Newest, Rect as BRect, TextDraw, TitleBlockLayout};
 use ecad_model::{Primitive, Pt};
@@ -14,6 +15,13 @@ use crate::shell::bar;
 use crate::title_blocks::draft::{self, Draft};
 use crate::title_blocks::list::{Drops, PALETTE};
 use crate::title_blocks::{Act, DxfAsk, Editor, Sample, Tool};
+
+/// The zoom box in the footer, and how far above centre the paper sits.
+const ZOOM_W: f32 = 160.0;
+const PAPER_RISE: f32 = 10.0;
+/// The tag above a chosen field, and the popover that edits it.
+const TAG_H: f32 = 26.0;
+const FIELD_POPOVER: egui::Vec2 = egui::vec2(360.0, 92.0);
 
 /// Element names.
 pub(crate) const LOGO_PATH: &str = "library.tb.logo.path";
@@ -265,8 +273,8 @@ fn paint_items(ui: &egui::Ui, v: View, d: &Draft, sample: Option<&Sample>, sampl
     let ink2 = c32(sheet.ink_2);
     let red = c32(sheet.error);
     let accent = c32(s.accent);
-    let thin = Stroke::new(1.0, ink);
-    let thick = Stroke::new(2.0, ink);
+    let thin = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
+    let thick = Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ink);
     let outside = d.outside();
     for (i, item) in d.now.layout.items.iter().enumerate() {
         let colour = |draw: &TextDraw| if draw.colour == Ink::Red { red } else { ink };
@@ -293,7 +301,7 @@ fn paint_items(ui: &egui::Ui, v: View, d: &Draft, sample: Option<&Sample>, sampl
                     cut_mark(p, r, sheet);
                 }
                 if marks {
-                    dashed_rect(p, r.shrink(1.0), Stroke::new(1.0, accent));
+                    dashed_rect(p, r.shrink(1.0), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent));
                 }
             }
             BlockItem::RevTable { at, rows, header, newest } => {
@@ -303,8 +311,8 @@ fn paint_items(ui: &egui::Ui, v: View, d: &Draft, sample: Option<&Sample>, sampl
                 let r = v.rect(at);
                 if prims.is_empty() {
                     if marks {
-                        dashed_rect(p, r.shrink(1.0), Stroke::new(1.0, accent));
-                        p.text(r.center(), Align2::CENTER_CENTER, "Logo", ecad_widgets::style::ui_font(13.0), accent);
+                        dashed_rect(p, r.shrink(1.0), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent));
+                        p.text(r.center(), Align2::CENTER_CENTER, i18n::t("Logo"), ecad_widgets::style::ui_font(13.0), accent);
                     }
                 } else {
                     paint_logo(p, v, at, prims, ink);
@@ -315,19 +323,28 @@ fn paint_items(ui: &egui::Ui, v: View, d: &Draft, sample: Option<&Sample>, sampl
             && outside.contains(&i)
             && let Some(b) = item.bounds()
         {
-            p.rect_stroke(v.rect(&b).expand(2.0), 2.0, Stroke::new(1.5, c32(sheet.warning)), egui::StrokeKind::Outside);
+            p.rect_stroke(
+                v.rect(&b).expand(2.0),
+                2.0,
+                Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, c32(sheet.warning)),
+                egui::StrokeKind::Outside,
+            );
         }
     }
 }
 
 fn cut_mark(p: &egui::Painter, r: Rect, sheet: &ecad_model::palette::Sheet) {
     let c = r.right_top();
-    p.add(Shape::convex_polygon(vec![c, c + vec2(-8.0, 0.0), c + vec2(0.0, 8.0)], c32(sheet.warning), Stroke::NONE));
+    p.add(Shape::convex_polygon(
+        vec![c, c + vec2(-ecad_widgets::tokens::space::M, 0.0), c + vec2(0.0, ecad_widgets::tokens::space::M)],
+        c32(sheet.warning),
+        Stroke::NONE,
+    ));
 }
 
 #[allow(clippy::too_many_arguments)]
 fn paint_table(p: &egui::Painter, v: View, at: &BRect, rows: u8, header: bool, newest: Newest, sample: Option<&Sample>, ink: Color32, ink2: Color32) {
-    let thin = Stroke::new(1.0, ink);
+    let thin = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
     let r = v.rect(at);
     p.rect_stroke(r, 0.0, thin, egui::StrokeKind::Middle);
     let n = usize::from(rows) + usize::from(header);
@@ -380,7 +397,7 @@ fn paint_logo(p: &egui::Painter, v: View, at: &BRect, prims: &[Primitive], ink: 
     let ox = at.x + (at.w - w * s) / 2.0;
     let oy = at.y + (at.h - h * s) / 2.0;
     let q = |pt: &Pt| v.at(ox + (pt.x - lo.x) * s, oy + (pt.y - lo.y) * s);
-    let st = Stroke::new(1.0, ink);
+    let st = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
     for prim in prims.iter().take(ecad_model::objects::title_block::MAX_LOGO_PRIMS) {
         match prim {
             Primitive::Line { a, b } => {
@@ -419,10 +436,10 @@ fn paint_logo(p: &egui::Painter, v: View, at: &BRect, prims: &[Primitive], ink: 
 fn tag_of(item: &BlockItem) -> String {
     match item {
         BlockItem::Field { bind: b, .. } => format!("{} · {}", bind::name(b), bind::chip(b)),
-        BlockItem::RevTable { .. } => "Revision table · revision".to_string(),
-        BlockItem::Logo { .. } => "Logo · image".to_string(),
-        BlockItem::Text { .. } => "Text".to_string(),
-        BlockItem::Line { .. } => "Line".to_string(),
+        BlockItem::RevTable { .. } => i18n::t("Revision table · revision").to_string(),
+        BlockItem::Logo { .. } => i18n::t("Logo · image").to_string(),
+        BlockItem::Text { .. } => i18n::t("Text").to_string(),
+        BlockItem::Line { .. } => i18n::t("Line").to_string(),
     }
 }
 
@@ -434,13 +451,13 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     let footer = Rect::from_min_max(pos2(body.left(), body.bottom() - FOOTER_H), body.max);
     let area = Rect::from_min_max(body.min, pos2(body.right(), footer.top()));
     ui.painter().rect_filled(footer, 0.0, c32(s.panel));
-    ui.painter().hline(footer.x_range(), footer.top() + 0.5, Stroke::new(1.0, c32(s.line)));
-    bar::text_at(ui, footer.left() + space::M, footer.center().y, crate::title_blocks::FOOTER, ui_type::SMALL, c32(s.text_3));
+    ui.painter().hline(footer.x_range(), footer.top() + 0.5, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)));
+    bar::text_at(ui, footer.left() + space::M, footer.center().y, i18n::t(crate::title_blocks::FOOTER), ui_type::SMALL, c32(s.text_3));
     let used = ed.open_row().map_or(0, |r| r.pages);
-    let used = if used == 1 { "Used by 1 page".to_string() } else { format!("Used by {used} pages") };
+    let used = if used == 1 { i18n::t("Used by 1 page").to_string() } else { i18n::format("Used by {used} pages", &[("used", used.to_string())]) };
     let f = bar::font(ui, ui_type::SMALL);
     let resp = ui.interact(
-        Rect::from_min_size(footer.right_top() - vec2(160.0, 0.0), vec2(160.0, FOOTER_H)),
+        Rect::from_min_size(footer.right_top() - vec2(ZOOM_W, 0.0), vec2(ZOOM_W, FOOTER_H)),
         egui::Id::unique(crate::title_blocks::USED_BY),
         Sense::hover(),
     );
@@ -449,7 +466,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
 
     let sample_data = ed.sample_data.clone();
     let Some(d) = ed.draft.as_mut() else {
-        ui.painter().text(area.center(), Align2::CENTER_CENTER, "No title block open.", bar::font(ui, ui_type::BODY), c32(s.text_3));
+        ui.painter().text(area.center(), Align2::CENTER_CENTER, i18n::t("No title block open."), bar::font(ui, ui_type::BODY), c32(s.text_3));
         return acts;
     };
     let (w, h) = d.now.layout.size;
@@ -458,17 +475,17 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     let fit = area.shrink(24.0);
     let k = (fit.width() / span.0 as f32).min((fit.height() - 30.0).max(10.0) / span.1 as f32).max(0.1);
     let paper_px = vec2(span.0 as f32 * k, span.1 as f32 * k);
-    let paper = Rect::from_center_size(area.center() - vec2(0.0, 10.0), paper_px);
+    let paper = Rect::from_center_size(area.center() - vec2(0.0, PAPER_RISE), paper_px);
     let v = View { o: pos2(paper.left() + (AROUND_MM as f32) * k, paper.bottom() - 10.0 * k), k };
     ed.canvas.view = Some(v);
     let p = ui.painter_at(area);
     p.rect_filled(paper, 0.0, c32(sheet.sheet));
-    let ink2 = Stroke::new(1.5, c32(sheet.ink_2));
+    let ink2 = Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, c32(sheet.ink_2));
     // The frame around the block: its bottom and right edges, and 20 mm beyond.
     p.line_segment([v.at(-AROUND_MM, 0.0), v.at(w, 0.0)], ink2);
     p.line_segment([v.at(w, 0.0), v.at(w, h + AROUND_MM)], ink2);
     for x in [w * 0.15, w * 0.55] {
-        p.line_segment([v.at(x, -4.0), v.at(x + 6.0, -4.0)], Stroke::new(1.0, c32(sheet.ink_2)));
+        p.line_segment([v.at(x, -4.0), v.at(x + 6.0, -4.0)], Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(sheet.ink_2)));
     }
     p.text(
         pos2(paper.center().x, paper.bottom() + 14.0),
@@ -479,7 +496,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     );
     paint_items(ui, v, d, sample_data.as_ref(), ed.sample, sheet, true);
     if d.now.layout.items.is_empty() {
-        p.text(v.at(w / 2.0, h / 2.0), Align2::CENTER_CENTER, crate::title_blocks::EMPTY_HINT, bar::font(ui, ui_type::BODY), c32(s.text_3));
+        p.text(v.at(w / 2.0, h / 2.0), Align2::CENTER_CENTER, i18n::t(crate::title_blocks::EMPTY_HINT), bar::font(ui, ui_type::BODY), c32(s.text_3));
     }
     // Selection: solid outline and handles; one item's name tag above it.
     let accent = c32(s.accent);
@@ -494,11 +511,11 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
             _ => {
                 if let Some(b) = item.bounds() {
                     let r = v.rect(&b);
-                    p.rect_stroke(r, 0.0, Stroke::new(2.0, accent), egui::StrokeKind::Middle);
+                    p.rect_stroke(r, 0.0, Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, accent), egui::StrokeKind::Middle);
                     if d.selected.len() == 1 {
                         for hpt in handles(r) {
                             let hr = Rect::from_center_size(hpt, vec2(2.0 * HANDLE, 2.0 * HANDLE));
-                            p.rect(hr, 1.0, c32(s.on_accent), Stroke::new(1.5, accent), egui::StrokeKind::Middle);
+                            p.rect(hr, 1.0, c32(s.on_accent), Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent), egui::StrokeKind::Middle);
                         }
                     }
                 }
@@ -511,7 +528,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
             let font = bar::font(ui, ui_type::BODY_EMPHASIS);
             let tw = bar::text_width(ui, &text, ui_type::BODY_EMPHASIS) + 2.0 * space::M;
             let r = v.rect(&b);
-            let tag = Rect::from_min_size(pos2(r.left(), r.top() - 32.0), vec2(tw, 26.0));
+            let tag = Rect::from_min_size(pos2(r.left(), r.top() - TAG_H - space::S), vec2(tw, TAG_H));
             p.rect_filled(tag, 4.0, accent);
             p.text(tag.center(), Align2::CENTER_CENTER, text, font, c32(s.on_accent));
         }
@@ -523,17 +540,18 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     // Banners.
     if ed.meanwhile {
         let name = d.now.name.clone();
-        let banner = Rect::from_min_size(area.min + vec2(space::M, space::M), vec2(area.width() - 2.0 * space::M, 36.0));
+        let banner =
+            Rect::from_min_size(area.min + vec2(space::M, space::M), vec2(area.width() - 2.0 * space::M, ecad_widgets::tokens::size::PANEL_HEADER));
         p.rect_filled(banner, 4.0, c32(s.raised));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(banner.shrink2(vec2(space::M, 4.0))), |ui| {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(banner.shrink2(vec2(space::M, ecad_widgets::tokens::space::XS))), |ui| {
             ui.horizontal_centered(|ui| {
-                ui.label(egui::RichText::new(format!("{name} was changed meanwhile.")).color(c32(s.warning)));
-                let r = ui.small_button("Reload");
+                ui.label(egui::RichText::new(i18n::format("{name} was changed meanwhile.", &[("name", name.to_string())])).color(c32(s.warning)));
+                let r = ui.small_button(i18n::t("Reload"));
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::title_blocks::RELOAD));
                 if r.clicked() {
                     acts.push(Act::Discard);
                 }
-                let k = ui.small_button("Keep mine");
+                let k = ui.small_button(i18n::t("Keep mine"));
                 k.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::title_blocks::KEEP));
                 if k.clicked() {
                     ed.meanwhile = false;
@@ -546,21 +564,21 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     let mut logo_go = None;
     if let Some(ask) = ed.dxf.as_mut().filter(|a| a.logo_at.is_some()) {
         let at = ask.logo_at.map(|r| v.rect(&r)).unwrap_or(area);
-        let pop = Rect::from_min_size(pos2(at.left(), at.bottom() + 8.0), vec2(360.0, 92.0));
-        ui.painter().rect(pop, 6.0, c32(s.raised), Stroke::new(1.0, c32(s.line)), egui::StrokeKind::Inside);
+        let pop = Rect::from_min_size(pos2(at.left(), at.bottom() + ecad_widgets::tokens::space::M), FIELD_POPOVER);
+        ui.painter().rect(pop, 6.0, c32(s.raised), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)), egui::StrokeKind::Inside);
         ui.scope_builder(egui::UiBuilder::new().max_rect(pop.shrink(space::S)), |ui| {
-            ui.label(egui::RichText::new("A DXF drawing for the logo").small().color(c32(s.text_2)));
+            ui.label(egui::RichText::new(i18n::t("A DXF drawing for the logo")).small().color(c32(s.text_2)));
             ecad_widgets::control::TextEntry::new(&mut ask.path, LOGO_PATH).placeholder("C:\\logos\\company.dxf").show(ui);
             if let Some(e) = &ask.error {
                 ui.label(egui::RichText::new(e).small().color(c32(s.error)));
             }
             ui.horizontal(|ui| {
-                let b = ui.small_button("Insert");
+                let b = ui.small_button(i18n::t("Insert"));
                 b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, LOGO_GO));
                 if b.clicked() {
                     logo_go = Some((ask.logo_at, ask.path.trim().to_string()));
                 }
-                if ui.small_button("Cancel").clicked() {
+                if ui.small_button(i18n::t("Cancel")).clicked() {
                     ask.path.clear();
                     ask.logo_at = None;
                 }
@@ -588,7 +606,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
                         }
                     }
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(i18n::t("Cancel")).clicked() {
                     pick = Some(None);
                 }
             });
@@ -630,8 +648,14 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
             let (sw, sh) = row.size();
             let ghost = Rect::from_min_size(pt, vec2(sw as f32 * k, sh as f32 * k));
             let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("tb.ghost")));
-            dashed_rect(&p, ghost, Stroke::new(1.5, accent));
-            p.text(ghost.left_top() + vec2(4.0, 4.0), Align2::LEFT_TOP, row.label, ecad_widgets::style::ui_font(12.0), accent);
+            dashed_rect(&p, ghost, Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent));
+            p.text(
+                ghost.left_top() + egui::Vec2::splat(ecad_widgets::tokens::space::XS),
+                Align2::LEFT_TOP,
+                row.label,
+                ecad_widgets::style::ui_font(12.0),
+                accent,
+            );
         }
         if ui.input(|i| i.pointer.any_released()) {
             ed.canvas.palette = None;
@@ -640,7 +664,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
                     let (top_left, _) = snap_point(q, &d.now.layout, ed.snap);
                     drop_row(ed, row, top_left, &mut acts);
                 } else {
-                    ed.notice = Some(crate::title_blocks::DROP_ON_BLOCK.into());
+                    ed.notice = Some(i18n::t(crate::title_blocks::DROP_ON_BLOCK).into());
                 }
             }
         }
@@ -797,7 +821,13 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
             Drag::Window { from } => {
                 if let Some(to) = pointer {
                     let r = Rect::from_two_pos(from, to);
-                    ui.painter().rect(r, 0.0, c32(s.accent_soft), Stroke::new(1.0, accent), egui::StrokeKind::Inside);
+                    ui.painter().rect(
+                        r,
+                        0.0,
+                        c32(s.accent_soft),
+                        Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent),
+                        egui::StrokeKind::Inside,
+                    );
                     if released {
                         if !shift {
                             d.selected.clear();
@@ -814,9 +844,9 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
                 let to = if shift { sq } else { ortho(from, sq) };
                 if shift {
                     let r = Rect::from_two_pos(v.at(from.0, from.1), v.at(to.0, to.1));
-                    ui.painter().rect_stroke(r, 0.0, Stroke::new(1.0, accent), egui::StrokeKind::Middle);
+                    ui.painter().rect_stroke(r, 0.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent), egui::StrokeKind::Middle);
                 } else {
-                    ui.painter().line_segment([v.at(from.0, from.1), v.at(to.0, to.1)], Stroke::new(1.5, accent));
+                    ui.painter().line_segment([v.at(from.0, from.1), v.at(to.0, to.1)], Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent));
                 }
                 if released && (to.0 - from.0).hypot(to.1 - from.1) >= 0.5 {
                     if shift {
@@ -834,10 +864,13 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
             }
             Drag::Box { from } => {
                 let r = BRect::new(from.0.min(sq.0), from.1.min(sq.1), (sq.0 - from.0).abs().max(0.5), (sq.1 - from.1).abs().max(0.5));
-                dashed_rect(ui.painter(), v.rect(&r), Stroke::new(1.5, accent));
+                dashed_rect(ui.painter(), v.rect(&r), Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent));
                 if released && r.w >= 2.0 && r.h >= 2.0 {
                     if !inside((r.x, r.y)) || !inside((r.right(), r.top())) {
-                        ed.notice = Some(format!("Keep it inside the block ({} × {} mm).", fmt(block.w), fmt(block.h)));
+                        ed.notice = Some(i18n::format(
+                            "Keep it inside the block ({w} × {h} mm).",
+                            &[("w", fmt(block.w).to_string()), ("h", fmt(block.h).to_string())],
+                        ));
                     } else if tool == Tool::Field {
                         ed.canvas.field_menu = pointer.map(|p| (r, p));
                     } else {
@@ -868,8 +901,11 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
                 None => {}
             },
             Tool::Text if inside(sq) => {
-                let i =
-                    d.add(BlockItem::Text { at: BRect::new(sq.0, (sq.1 - 6.0).max(0.0), 30.0, 6.0), text: "Text".into(), draw: TextDraw::default() });
+                let i = d.add(BlockItem::Text {
+                    at: BRect::new(sq.0, (sq.1 - 6.0).max(0.0), 30.0, 6.0),
+                    text: i18n::t("Text").into(),
+                    draw: TextDraw::default(),
+                });
                 ed.canvas.edit_text = Some(i);
                 ed.tool = Tool::Select;
             }

@@ -2,17 +2,23 @@
 //! symbol joins, or which tag a new one takes, for each form of `place`, and the checks of a
 //! tagless symbol's name and caption. Typed input in, a target or a refusal out.
 //!
+//! [`PlaceReply`] is what `place` answers, one struct per form.
+//!
 //! Excludes: building the symbol's ops (each form's own planner: [`crate::devices::placing::plan_place`],
-//! the strip, card and connector planners), committing and answering in JSON (the engine crate's
-//! `place` shim).
+//! the strip, card and connector planners) and committing (the engine crate's `place`).
 
+use ecad_model::naming::id::{AidId, ItemId, RouteId};
 use ecad_model::naming::tag::{self, Style};
-use ecad_model::{DeviceId, Document, Noun};
+use ecad_model::{ChannelRole, ConnectionPointId, DefinitionId, DeviceId, Document, End, Noun, PointKey, RepresentationId};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 use crate::devices::{self};
 
+use crate::commands::run::Reply;
 use crate::devices::placing::Target;
 use crate::error::CmdError;
+use crate::symbols::proposals::Proposed;
 use crate::symbols::{Side, Starter};
 
 /// `device` read as a hex ID (`None` when not given).
@@ -212,4 +218,285 @@ pub fn tagless(starter: &Starter, joins: bool, name: Option<&str>, caption: Opti
         Some(t) => crate::continuations::caption_text(Some(t))?,
     };
     Ok((name, caption))
+}
+
+/// `place`'s answer: `placed` says which form placed what.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "placed", rename_all = "snake_case")]
+pub enum PlaceReply {
+    /// A starter symbol, as a new device or another symbol of one.
+    Symbol(Box<PlacedSymbol>),
+    /// A continuation (a drawing aid, no device).
+    Continuation(Box<PlacedContinuation>),
+    /// A terminal level, joining a strip as a position.
+    Level(Box<PlacedLevel>),
+    /// A PLC channel, joining a card.
+    Channel(Box<PlacedChannel>),
+    /// A connector half or pin.
+    Half(Box<PlacedHalf>),
+    /// A project symbol.
+    ProjectSymbol(Box<PlacedProjectSymbol>),
+    /// A definition (by default the built-in two-point coil), with no starter symbol.
+    Definition(Box<PlacedDefinition>),
+}
+impl Reply for PlaceReply {}
+
+impl PlaceReply {
+    /// The device placed or joined (none for a continuation).
+    pub fn component(&self) -> Option<DeviceId> {
+        match self {
+            PlaceReply::Symbol(x) => Some(x.device),
+            PlaceReply::Continuation(_) => None,
+            PlaceReply::Level(x) => Some(x.device),
+            PlaceReply::Channel(x) => Some(x.device),
+            PlaceReply::Half(x) => Some(x.device),
+            PlaceReply::ProjectSymbol(x) => Some(x.device),
+            PlaceReply::Definition(x) => Some(x.device),
+        }
+    }
+
+    /// The message the place said, if any.
+    pub fn message(&self) -> Option<&str> {
+        match self {
+            PlaceReply::Symbol(x) => x.message.as_deref(),
+            PlaceReply::Level(x) => Some(&x.message),
+            PlaceReply::Channel(x) => Some(&x.message),
+            PlaceReply::Half(x) => Some(&x.message),
+            PlaceReply::Continuation(_) | PlaceReply::ProjectSymbol(_) | PlaceReply::Definition(_) => None,
+        }
+    }
+}
+
+/// A connection point a placed symbol made: its definition key, label and ID.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlacedPoint {
+    /// Its key in the definition.
+    pub key: Option<PointKey>,
+    /// Its label.
+    pub label: Option<String>,
+    /// The connection point.
+    pub connection_point: ConnectionPointId,
+}
+
+/// A wire split where a symbol landed on it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Split {
+    /// The route split: it keeps its first end.
+    pub route: RouteId,
+    /// The new second part.
+    pub new: RouteId,
+}
+
+/// `place` of a starter symbol.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlacedSymbol {
+    /// The device.
+    pub device: DeviceId,
+    /// The new symbol.
+    pub representation: RepresentationId,
+    /// Its drawn item.
+    pub item: ItemId,
+    /// Its definition.
+    pub definition: DefinitionId,
+    /// The starter symbol's key.
+    pub symbol: String,
+    /// The device's tag.
+    pub tag: String,
+    /// Whether it joined a device that was there.
+    pub joined: bool,
+    /// Whether a joined contact took its part's next offered labels.
+    pub offer_slot: bool,
+    /// The pages the device is now drawn on, by position.
+    pub pages: Vec<usize>,
+    /// Its connection points, in definition order.
+    pub connection_points: Vec<PlacedPoint>,
+    /// A new PLC card's rack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rack: Option<DeviceId>,
+    /// A new PLC card's slot in that rack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<u32>,
+    /// A terminal block that landed on a wire: the wire split.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<Split>,
+    /// What to tell the person, for a card in a rack or a terminal block on a wire.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    /// What the place proposed for function and location.
+    #[serde(flatten)]
+    pub proposed: Proposed,
+}
+
+/// A wire end a continuation attached to.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Attached {
+    /// The wire's route.
+    pub route: RouteId,
+    /// Which of its ends.
+    pub end: End,
+}
+
+/// `place` of a continuation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlacedContinuation {
+    /// The continuation.
+    pub aid: AidId,
+    /// Its symbol.
+    pub representation: RepresentationId,
+    /// Its drawn item.
+    pub item: ItemId,
+    /// Its definition.
+    pub definition: DefinitionId,
+    /// The starter symbol's key.
+    pub symbol: String,
+    /// Its connection point.
+    pub connection_point: ConnectionPointId,
+    /// Its name: the potential or signal it carries.
+    pub name: Option<String>,
+    /// Its caption.
+    pub caption: Option<String>,
+    /// The loose wire ends it attached to.
+    pub attached: Vec<Attached>,
+}
+
+/// `place` of a terminal level.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlacedLevel {
+    /// The strip.
+    pub device: DeviceId,
+    /// The starter symbol's key.
+    pub symbol: String,
+    /// The strip's tag.
+    pub tag: String,
+    /// The position it went at.
+    pub position: String,
+    /// Whether it joined a strip that was there.
+    pub joined: bool,
+    /// Its connection points.
+    pub connection_points: Vec<PlacedPoint>,
+    /// A level that landed on a wire: the wire split.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<Split>,
+    /// What to tell the person.
+    pub message: String,
+    /// What the place proposed for function and location.
+    #[serde(flatten)]
+    pub proposed: Proposed,
+}
+
+/// A connection point of a placed PLC channel.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ChannelPoint {
+    /// Its role in the channel.
+    pub role: ChannelRole,
+    /// Its pin label.
+    pub label: String,
+    /// Its key on the card.
+    pub key: Option<PointKey>,
+    /// The connection point.
+    pub connection_point: ConnectionPointId,
+}
+
+/// `place` of a PLC channel.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlacedChannel {
+    /// The card.
+    pub device: DeviceId,
+    /// The card's tag.
+    pub tag: String,
+    /// Whether it joined a card that was there.
+    pub joined: bool,
+    /// The channel's number, as the card numbers them.
+    pub channel: u32,
+    /// The channel's index on the card, from 0.
+    pub index: u32,
+    /// The new cell.
+    pub representation: RepresentationId,
+    /// Its drawn item.
+    pub item: ItemId,
+    /// The starter symbol's key.
+    pub symbol: String,
+    /// Its connection points.
+    pub connection_points: Vec<ChannelPoint>,
+    /// What to tell the person.
+    pub message: String,
+    /// What the place proposed for function and location.
+    #[serde(flatten)]
+    pub proposed: Proposed,
+}
+
+/// A pin of a placed connector half.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct HalfPoint {
+    /// The connection point.
+    pub connection_point: ConnectionPointId,
+    /// The half it is on.
+    pub side: Side,
+    /// The half's key.
+    pub key: Option<PointKey>,
+    /// Its label, as drawn: the pin's name.
+    pub label: String,
+    /// The pin's name.
+    pub pin: String,
+    /// The pin in words (`-X1:3`).
+    pub name: String,
+}
+
+/// `place` of a connector half or pin.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlacedHalf {
+    /// The connector.
+    pub device: DeviceId,
+    /// Its tag.
+    pub tag: String,
+    /// Whether it joined a connector that was there.
+    pub joined: bool,
+    /// The new symbol.
+    pub representation: RepresentationId,
+    /// Its definition.
+    pub definition: DefinitionId,
+    /// The starter symbol's key.
+    pub symbol: String,
+    /// The pins it draws.
+    pub connection_points: Vec<HalfPoint>,
+    /// The wires a pin landed on, split.
+    pub split: Vec<Split>,
+    /// What to tell the person.
+    pub message: String,
+    /// What the place proposed for function and location.
+    #[serde(flatten)]
+    pub proposed: Proposed,
+}
+
+/// `place` of a project symbol.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlacedProjectSymbol {
+    /// The device.
+    pub device: DeviceId,
+    /// The new symbol.
+    pub representation: RepresentationId,
+    /// The project symbol's version placed.
+    pub definition: DefinitionId,
+    /// The device's tag.
+    pub tag: String,
+    /// Whether it joined a device that was there.
+    pub joined: bool,
+    /// The device's connection points.
+    pub connection_points: Vec<PlacedPoint>,
+    /// What the place proposed for function and location.
+    #[serde(flatten)]
+    pub proposed: Proposed,
+}
+
+/// `place` of a definition.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlacedDefinition {
+    /// The new device.
+    pub device: DeviceId,
+    /// Its drawn item.
+    pub item: ItemId,
+    /// The definition placed.
+    pub definition: DefinitionId,
+    /// Its connection points.
+    pub connection_points: Vec<PlacedPoint>,
 }

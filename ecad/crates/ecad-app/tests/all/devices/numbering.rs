@@ -13,7 +13,7 @@ use egui_kittest::kittest::Queryable;
 use serde_json::json;
 use {ecad_app::checks::panel, ecad_app::pages::project_panel};
 
-use crate::canvas::mouse_acceptance::{Deltas, doc, harness_with, ok, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok, shot};
 use crate::checks::ui::demo_file;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
@@ -27,7 +27,7 @@ fn save_shot(h: &H, deltas: &Deltas, name: &str) {
 }
 
 fn click(h: &mut H, label: &str) {
-    // UI rev 3: the panels' tabs are reached through the strip and the inspector.
+    // The panels' tabs are reached through the strip and the inspector.
     crate::pages::project_panel::click(h, label);
 }
 
@@ -75,9 +75,9 @@ fn renumber_dialog_swap_provisional_checks_and_issue_by_element_name() {
     }
     // A start that shifts every tag, so there is something to apply.
     h.state_mut().dialogs.renumber.as_mut().unwrap().start = "2".into();
-    let (c, v) = h.state().dialogs.renumber.as_ref().unwrap().params(true).unwrap();
-    let pv = h.state_mut().cad.session.execute(c, &v).unwrap();
-    h.state_mut().dialogs.renumber.as_mut().unwrap().preview = ecad_electrical::numbering::commands::Preview::from_reply(&pv).unwrap_or_default();
+    let ask = h.state().dialogs.renumber.as_ref().unwrap().params(true).unwrap();
+    let pv = h.state_mut().renumber_call(ask).unwrap();
+    h.state_mut().dialogs.renumber.as_mut().unwrap().preview = pv.preview().unwrap_or_default();
     h.run_steps(3);
     save_shot(&h, &deltas, "026-renumber.png");
     let before = head(&mut h);
@@ -151,11 +151,11 @@ fn the_merge_dialog_offers_make_them_one_device() {
     ok(&mut h, r#"switchbranch {"branch":"main","save":true}"#);
     ok(&mut h, r#"place {"symbol":"coil","at":[300,340],"tag":"-K40"}"#);
     h.run_steps(2);
-    h.state_mut().ask_merge(json!({"from": "Option E"}));
+    h.state_mut().ask_merge(ecad_app::history::merge_dialog::MergeTarget::new("Option E", None));
     h.run_steps(3);
     let d = h.state().dialogs.merge.clone().expect("the merge dialog is open");
-    let k = d.preview["conflicts"].as_array().unwrap().iter().find(|k| k["kind"] == json!("tag")).cloned().expect("a tag conflict");
-    let id = k["id"].as_str().unwrap().to_string();
+    let k = d.preview.conflicts.iter().find(|k| k.kind == ecad_model::merge::state::ConflictKind::Tag).cloned().expect("a tag conflict");
+    let id = k.id;
     assert!(h.query_by_label(&format!("ecad.merge.conflict.{id}.one")).is_some(), "Make them one device");
     save_shot(&h, &deltas, "026-merge-one.png");
     click(&mut h, &format!("ecad.merge.conflict.{id}.one"));

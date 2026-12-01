@@ -4,6 +4,7 @@
 use crate::commands::run::with_param;
 use crate::shell;
 use crate::shell::app::*;
+use cadcraft_ui_egui::i18n;
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Kind, Tone};
 use eframe::egui::{self};
@@ -49,16 +50,16 @@ impl App {
     pub(crate) fn issue_prompt_window(&mut self, ctx: &egui::Context) {
         let Some((line, text)) = self.dialogs.issue_prompt.clone() else { return };
         let rev = self.dialogs.revisions.as_ref().and_then(|d| d.pending.first().cloned()).unwrap_or_default();
-        let title = format!("Issue Rev {rev}");
+        let title = i18n::format("Issue Rev {rev}", &[("rev", rev.to_string())]);
         let shown = Dialog::new(egui::Id::unique("ecad.issue"), &title, "ecad.issue").small().show(
             ctx,
             |ui| prim::body(ui, &text, false),
             |ui| {
-                if action(ui, "Finalise numbering now", Kind::Primary, "ecad.issue.finalise", None).clicked() {
+                if action(ui, i18n::t("Finalise numbering now"), Kind::Primary, "ecad.issue.finalise", None).clicked() {
                     Some(1)
-                } else if action(ui, "Issue anyway", Kind::Secondary, "ecad.issue.anyway", None).clicked() {
+                } else if action(ui, i18n::t("Issue anyway"), Kind::Secondary, "ecad.issue.anyway", None).clicked() {
                     Some(2)
-                } else if action(ui, "Cancel", Kind::Secondary, "ecad.issue.cancel", None).clicked() {
+                } else if action(ui, i18n::t("Cancel"), Kind::Secondary, "ecad.issue.cancel", None).clicked() {
                     Some(0)
                 } else {
                     None
@@ -92,19 +93,19 @@ impl App {
     pub(crate) fn renumber_window(&mut self, ctx: &egui::Context) {
         let Some(d) = &mut self.dialogs.renumber else { return };
         match d.show(ctx) {
-            Some(crate::devices::renumber_dialog::Out::Preview(c, v)) => {
-                let r = self.run_click(c, v);
+            Some(crate::devices::renumber_dialog::Out::Preview(a)) => {
+                let r = self.renumber_call(a);
                 if let Some(d) = &mut self.dialogs.renumber {
                     match r {
-                        Ok(v) => {
-                            d.preview = ecad_electrical::numbering::commands::Preview::from_reply(&v).unwrap_or_default();
+                        Ok(r) => {
+                            d.preview = r.preview().unwrap_or_default();
                             d.error = None;
                         }
-                        Err(e) => d.error = Some(e),
+                        Err(e) => d.error = Some(e.to_string()),
                     }
                 }
             }
-            Some(crate::devices::renumber_dialog::Out::Apply(c, v)) => match self.run_click(c, v) {
+            Some(crate::devices::renumber_dialog::Out::Apply(a)) => match self.renumber_call(a) {
                 Ok(_) => {
                     self.dialogs.renumber = None;
                     // Finalise numbering now: the issue follows, its own step.
@@ -116,11 +117,11 @@ impl App {
                 Err(e) => {
                     // A stale preview is computed again.
                     let again = self.dialogs.renumber.as_ref().and_then(|d| d.params(true).ok());
-                    let fresh = again.map(|(c, v)| self.run_click(c, v));
+                    let fresh = again.map(|a| self.renumber_call(a));
                     if let Some(d) = &mut self.dialogs.renumber {
-                        d.error = Some(e);
-                        if let Some(Ok(v)) = fresh {
-                            d.preview = ecad_electrical::numbering::commands::Preview::from_reply(&v).unwrap_or_default();
+                        d.error = Some(e.to_string());
+                        if let Some(Ok(r)) = fresh {
+                            d.preview = r.preview().unwrap_or_default();
                         }
                     }
                 }
@@ -145,20 +146,25 @@ impl App {
     pub(crate) fn merge_windows(&mut self, ctx: &egui::Context) {
         if let Some(d) = &mut self.dialogs.merge {
             match d.show(ctx) {
-                Some(crate::history::merge_dialog::Out::Preview(params)) => match self.run_click("merge", params) {
-                    Ok(v) => {
+                Some(crate::history::merge_dialog::Out::Preview(params)) => match self.click::<ecad_engine::history::merging::Merge>(&params) {
+                    Ok(ecad_engine::history::replies::MergeReply::Preview(v)) => {
                         if let Some(d) = &mut self.dialogs.merge {
-                            d.preview = v;
+                            d.preview = *v;
                             d.error = None;
+                        }
+                    }
+                    Ok(_) => {
+                        if let Some(d) = &mut self.dialogs.merge {
+                            d.error = Some(i18n::t("The merge did not answer with its preview.").to_string());
                         }
                     }
                     Err(e) => {
                         if let Some(d) = &mut self.dialogs.merge {
-                            d.error = Some(e);
+                            d.error = Some(e.to_string());
                         }
                     }
                 },
-                Some(crate::history::merge_dialog::Out::Merge(params)) => match self.run_click("merge", params) {
+                Some(crate::history::merge_dialog::Out::Merge(params)) => match self.click::<ecad_engine::history::merging::Merge>(&params) {
                     Ok(_) => {
                         self.dialogs.merge = None;
                         self.panel.history.done();
@@ -166,7 +172,7 @@ impl App {
                     }
                     Err(e) => {
                         if let Some(d) = &mut self.dialogs.merge {
-                            d.error = Some(e);
+                            d.error = Some(e.to_string());
                         }
                         self.sync_branch();
                     }
@@ -220,35 +226,41 @@ impl App {
 
     fn close_dialog(&mut self, ctx: &egui::Context, title: String, changes: u64) {
         let file = self.status().map(|s| s.file).unwrap_or_default();
-        let name = self.status().map_or_else(|| PROJECT_NAME.to_string(), |s| s.name);
+        let name = self.status().map_or_else(|| i18n::t(PROJECT_NAME).to_string(), |s| s.name);
         let _ = title;
-        let heading = format!("Save changes to project \"{name}\"?");
+        let heading = i18n::format("Save changes to project \"{name}\"?", &[("name", name.to_string())]);
         let snapshots = self.files.snapshots.is_some();
         let shown = Dialog::new(egui::Id::unique("ecad_app_close"), &heading, "ecad.close").small().show(
             ctx,
             |ui| {
-                prim::body(ui, &format!("Closing the project. It has {changes} unsaved change{}.", ecad_widgets::plural(changes)), false);
+                prim::body(
+                    ui,
+                    &i18n::count(changes, "Closing the project. It has {n} unsaved change.", "Closing the project. It has {n} unsaved changes."),
+                    false,
+                );
                 prim::body(
                     ui,
                     &match (&file.path, &file.read_only) {
-                        (Some(_), Some(r)) => format!("The project is read-only ({r}); Save asks for another file name."),
-                        (Some(p), None) => format!("Save writes them to {p}."),
-                        (None, _) => "The project has no file yet; Save asks for a file name.".to_string(),
+                        (Some(_), Some(r)) => {
+                            i18n::format("The project is read-only ({r}); Save asks for another file name.", &[("r", r.to_string())])
+                        }
+                        (Some(p), None) => i18n::format("Save writes them to {p}.", &[("p", p.to_string())]),
+                        (None, _) => i18n::t("The project has no file yet; Save asks for a file name.").to_string(),
                     },
                     true,
                 );
-                prim::note(ui, "Discard closes it and loses the unsaved changes.", Tone::Warning);
+                prim::note(ui, i18n::t("Discard closes it and loses the unsaved changes."), Tone::Warning);
                 if snapshots {
-                    prim::body(ui, &format!("Discard exports a snapshot first. {SNAPSHOT_NOTE}"), true);
+                    prim::body(ui, &i18n::format("Discard exports a snapshot first. {note}", &[("note", i18n::t(SNAPSHOT_NOTE).to_string())]), true);
                 }
             },
             |ui| {
-                if action(ui, "Save", Kind::Primary, "Save", None).clicked() {
+                if action(ui, i18n::t("Save"), Kind::Primary, i18n::t("Save"), None).clicked() {
                     Some(Answer::Save)
-                } else if action(ui, "Cancel", Kind::Secondary, "Cancel", None).clicked() {
+                } else if action(ui, i18n::t("Cancel"), Kind::Secondary, i18n::t("Cancel"), None).clicked() {
                     Some(Answer::Cancel)
                 } else {
-                    action(ui, "Discard", Kind::Danger, "Discard", None).clicked().then_some(Answer::Discard)
+                    action(ui, i18n::t("Discard"), Kind::Danger, i18n::t("Discard"), None).clicked().then_some(Answer::Discard)
                 }
             },
         );
@@ -265,14 +277,14 @@ impl App {
         let mut picked: Option<String> = None;
         let Some(d) = &mut self.files.dialog else { return };
         let (heading, verb) = match d.kind {
-            DialogKind::Open => ("Open project", "Open"),
-            DialogKind::SaveAs => ("Save project as", "Save"),
+            DialogKind::Open => (i18n::t("Open project"), i18n::t("Open")),
+            DialogKind::SaveAs => (i18n::t("Save project as"), i18n::t("Save")),
         };
         let mut enter = false;
-        let hint = format!(
-            "A .ecad project file (the extension is added if missing). Keep projects in a local folder, for example {}; other \
+        let hint = i18n::format(
+            "A .ecad project file (the extension is added if missing). Keep projects in a local folder, for example {example}; other \
              locations are unverified.",
-            example
+            &[("example", example.to_string())],
         );
         let shown = Dialog::new(egui::Id::unique("ecad_app_file"), heading, "ecad.file").medium().show(
             ctx,
@@ -293,7 +305,7 @@ impl App {
                 // Open: the project files in the typed folder, one click to open.
                 if let Some((folder, names)) = &projects {
                     if names.is_empty() {
-                        prim::note(ui, &format!("No .ecad files in {}.", folder.display()), Tone::Neutral);
+                        prim::note(ui, &i18n::format("No .ecad files in {folder}.", &[("folder", folder.display().to_string())]), Tone::Neutral);
                     } else {
                         egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
                             for name in names {
@@ -307,7 +319,7 @@ impl App {
             },
             |ui| {
                 let ok = action(ui, verb, Kind::Primary, verb, None).clicked();
-                let cancel = action(ui, "Cancel", Kind::Secondary, "Cancel", None).clicked();
+                let cancel = action(ui, i18n::t("Cancel"), Kind::Secondary, i18n::t("Cancel"), None).clicked();
                 (ok, cancel)
             },
         );

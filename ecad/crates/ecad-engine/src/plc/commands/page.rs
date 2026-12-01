@@ -6,8 +6,8 @@
 //! - The page goes after `after` (a page number as shown), else after the last page on which a card
 //!   of the same rack (or the rack) is drawn, else after the last schematic page, else at the end.
 //! - Its title is `plc.page.title` with the card's words filled in.
-//! - Cells start [`LEFT_MM`] from the left of the drawing area at 60 % of its height (outputs at
-//!   180°, at 40 %); a row wider than the drawing area wraps into further rows [`ROW_PITCH_MM`]
+//! - Cells start `LEFT_MM` (ecad-electrical's PLC commands) from the left of the drawing area at 60 % of its height (outputs at
+//!   180°, at 40 %); a row wider than the drawing area wraps into further rows `ROW_PITCH_MM`
 //!   apart.
 //!
 //! The rules are [`ecad_electrical::plc::commands`]; this shim numbers the page (from the kept outputs)
@@ -17,44 +17,74 @@
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
+use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::plc::commands as rules;
 use ecad_electrical::plc::commands::title;
 use ecad_model::document::book::{self, Book};
-use ecad_model::{Op, Page, PageId};
+use ecad_model::{DeviceId, Op, Page, PageId};
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::commands::input::{Command, typed};
-use crate::commands::{on_any_page, plain_style};
+use crate::commands::{in_any_page, plain_style};
 use ecad_electrical::commands::input::TextOrNumber;
 use ecad_electrical::plc::channels::first_number;
 
 /// The command `plcpage`.
 pub(crate) fn specs() -> Vec<CommandSpec> {
-    vec![CommandSpec::new("plcpage", "Make Card Page", typed::<PlcpageParams>).noundo()]
+    vec![CommandSpec::new("plcpage", "Make Card Page", typed::<Plcpage>).noundo()]
 }
 
 /// A new page with every channel of a PLC card not drawn yet, and the card's body. One transaction.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct PlcpageParams {
+pub struct PlcpageParams {
     /// The card: an ID or a tag.
-    card: String,
+    pub card: String,
     /// The page number the new page goes after (absent: after the rack's last card page).
-    #[serde(default)]
-    after: Option<TextOrNumber>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<TextOrNumber>,
 }
 
-impl Command for PlcpageParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let after = self.after.map(|t| t.text());
-        on_any_page(s, |p, pg| {
+/// `plcpage`'s answer: the new page and what it shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlcpageReply {
+    /// The new page.
+    pub page: PageId,
+    /// Its number.
+    pub number: String,
+    /// Its title.
+    pub title: String,
+    /// The card.
+    pub card: DeviceId,
+    /// Its tag.
+    pub tag: String,
+    /// The channels drawn on it, by number as shown.
+    pub channels: Vec<u32>,
+    /// Whether the card's body is drawn on it too.
+    pub body: bool,
+    /// What to tell the person.
+    pub message: String,
+}
+impl Reply for PlcpageReply {}
+
+/// `plcpage`: a new page for a card's channels.
+pub enum Plcpage {}
+impl Request for Plcpage {
+    const ID: &'static str = "plcpage";
+    type Params = PlcpageParams;
+    type Reply = PlcpageReply;
+}
+
+impl Command for Plcpage {
+    fn run(params: PlcpageParams, s: &mut Session) -> Result<PlcpageReply, CmdError> {
+        let after = params.after.map(|t| t.text());
+        in_any_page(s, |p, pg| {
             if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
                 p.reports();
             }
             let doc = p.ledger.document();
-            let pc = rules::page_card(doc, &self.card)?;
+            let pc = rules::page_card(doc, &params.card)?;
             let book = Book::of(doc);
             let before = rules::after_page(doc, &book, pc.card, after.as_deref())?;
             let outputs = p.kept_reports();
@@ -74,16 +104,16 @@ impl Command for PlcpageParams {
             let first = first_number(p.ledger.document(), pc.card);
             let message = rules::page_message(&number, &title, &pc.tag, first, &pc.missing);
             pg.echo(message.clone());
-            Ok(json!({
-                "page": id.hex(),
-                "number": number,
-                "title": title,
-                "card": pc.card.hex(),
-                "tag": pc.tag,
-                "channels": pc.missing.iter().map(|i| i + first).collect::<Vec<_>>(),
-                "body": pc.body,
-                "message": message,
-            }))
+            Ok(PlcpageReply {
+                page: id,
+                number,
+                title,
+                card: pc.card,
+                channels: pc.missing.iter().map(|i| i + first).collect(),
+                tag: pc.tag,
+                body: pc.body,
+                message,
+            })
         })
     }
 }

@@ -20,11 +20,11 @@ pub const MECHANICAL_LINK_DASH_MM: f32 = 1.2;
 pub const MECHANICAL_LINK_GAP_MM: f32 = 1.0;
 /// Cable slash, mm.
 pub const CABLE_SLASH_MM: f32 = 0.5;
-/// ConnectionPoint link (jumper) bar, mm.
+/// Jumper bar line, mm.
 pub const JUMPER_BAR_MM: f32 = 0.6;
-/// ConnectionPoint link dash on, mm.
+/// Jumper bar dash on, mm.
 pub const JUMPER_BAR_DASH_MM: f32 = 1.8;
-/// ConnectionPoint link gap, mm.
+/// Jumper bar gap, mm.
 pub const JUMPER_BAR_GAP_MM: f32 = 1.4;
 /// Selection outline, mm.
 pub const SELECTION_MM: f32 = 0.5;

@@ -11,7 +11,7 @@ use ecad_model::Subject;
 use egui_kittest::Harness;
 use {ecad_app::pages::project_panel, ecad_app::reports::panel};
 
-use crate::canvas::mouse_acceptance::{Deltas, doc, harness_with, ok, shot};
+use crate::canvas::mouse::{Deltas, doc, harness_with, ok, shot};
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
@@ -39,7 +39,7 @@ fn terminal_strips_in_the_app() {
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
     h.state_mut().cad.session.viewport_px = (1280.0, 800.0);
-    // Fixture T (design 028 §12).
+    // Fixture T.
     ok(&mut h, r#"locationbox {"location":"+CP1","corners":[[20,150],[400,280]]}"#);
     ok(&mut h, r#"locationbox {"location":"+FIELD","corners":[[20,20],[400,140]]}"#);
     ok(&mut h, r#"place {"symbol":"coil","at":[100,220]}"#);
@@ -61,11 +61,12 @@ fn terminal_strips_in_the_app() {
     ok(&mut h, r#"terminalblocks {"from":[90,170],"to":[260,170]}"#);
     let d = doc(&mut h);
     let x1 = d.components_tagged("-X01")[0];
-    let mut terms: Vec<(String, ecad_model::ConnectionPointId)> = d.connection_points_of(x1).map(|(t, x)| (x.label.clone().unwrap(), t)).collect();
+    let mut terms: Vec<(String, ecad_model::ConnectionPointId)> =
+        d.connection_points_of(x1).map(|(t, x)| (x.label.as_ref().map(ToString::to_string).unwrap(), t)).collect();
     terms.sort();
     assert_eq!(terms.len(), 4);
     ok(&mut h, &format!(r#"bridge {{"from":"{}","to":"{}"}}"#, terms[2].1.hex(), terms[3].1.hex()));
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"terminal_blocks","value":"8+1PE"}}"#, x1.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"terminal_blocks","value":"8+1PE"}}"#, x1.hex()));
     view(&mut h, 60.0, 30.0, 300.0, 250.0);
     save(&h, &deltas, "028-strip.png");
     // Properties of a terminal: the offer, the counts, Show plan.
@@ -86,21 +87,20 @@ fn terminal_strips_in_the_app() {
     assert_eq!(t.rows[0][1].text, "-K01:A2");
     assert_eq!(t.rows[0][8].text, "-M01:U1");
     save(&h, &deltas, "028-reports-terminals.png");
-    // Review of PR #55, finding 2: the Terminals tab copies again only when a strip it shows
-    // changed, for one strip and for All.
+    // The Terminals tab copies again only when a strip it shows changed, for one strip and for All.
     for strip in [Some(x1), None] {
         h.state_mut().show_plan(strip);
         h.run_steps(3);
         let copies = h.state().dialogs.reports.as_ref().unwrap().copies;
-        ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"part_number","value":"K-{}"}}"#, k2.hex(), copies));
+        ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"part_number","value":"K-{}"}}"#, k2.hex(), copies));
         h.run_steps(3);
         assert_eq!(h.state().dialogs.reports.as_ref().unwrap().copies, copies, "an unrelated edit copies nothing");
         let offer = if strip.is_some() { "9" } else { "8+1PE" };
-        ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"terminal_blocks","value":"{offer}"}}"#, x1.hex()));
+        ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"terminal_blocks","value":"{offer}"}}"#, x1.hex()));
         h.run_steps(3);
         assert_eq!(h.state().dialogs.reports.as_ref().unwrap().copies, copies + 1, "the strip's own edit copies once");
     }
-    // Brief 052: locations are stored, never inherited: accept each device's proposal (its go-to
+    // Locations are stored, never inherited: accept each device's proposal (its go-to
     // symbol's context), as a person does from the inspector's Use link.
     let d = doc(&mut h);
     let proposals: Vec<(ecad_model::DeviceId, String)> = d
@@ -113,7 +113,7 @@ fn terminal_strips_in_the_app() {
         })
         .collect();
     for (c, v) in proposals {
-        ok(&mut h, &format!(r#"setlocation {{"component":"{}","value":"{v}"}}"#, c.hex()));
+        ok(&mut h, &format!(r#"setlocation {{"device":"{}","value":"{v}"}}"#, c.hex()));
     }
     h.state_mut().dialogs.reports.as_mut().unwrap().tab = panel::Tab::Cables;
     h.run_steps(4);
@@ -136,7 +136,7 @@ fn terminal_strips_in_the_app() {
     let page1 = doc(&mut h).page_order()[0];
     h.state_mut().show_page(page1).unwrap();
     h.run_steps(2);
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"terminal_blocks","value":"2"}}"#, x1.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"terminal_blocks","value":"2"}}"#, x1.hex()));
     h.state_mut().panel.tab = project_panel::Tab::Checks;
     h.run_steps(4);
     let rows = h.state().panel.checks.rows().to_vec();

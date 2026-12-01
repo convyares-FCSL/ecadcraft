@@ -22,6 +22,7 @@
 
 pub mod anchors;
 pub mod builder;
+pub mod builtin;
 pub mod catalogue;
 pub(crate) mod cells;
 pub mod commands;
@@ -73,7 +74,8 @@ pub enum Kind {
 }
 
 /// Which half of a connector a symbol draws.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
 pub enum Side {
     /// The socket half (female contacts): side key `.s`.
     Socket,
@@ -136,8 +138,8 @@ pub(crate) const PLUG_KEY: PointKey = PointKey::Side(ecad_model::Side::Plug);
 
 ecad_model::word_enum! {
     /// The key of a starter symbol: one value per row of [`STARTERS`], in table
-    /// order, stored and typed as its word (`coil`, `no`, `term2.1`…). Variants are the words
-    /// with a capital first letter, `.` written `L` (level).
+    /// order, stored and typed as its word (`coil`, `no`, `terminal_block2.1`…). Variants are the
+    /// words in camel case, `.` written `L` (level).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum StarterKey {
         Coil,
@@ -168,7 +170,7 @@ ecad_model::word_enum! {
         Rcd4,
         Ssrin,
         Ssrout,
-        Fuseterminalblock,
+        FuseTerminalBlock,
         Fusebank4,
         Fusebank6,
         Fusebank8,
@@ -223,39 +225,42 @@ ecad_model::word_enum! {
         Plcao,
         Plcrtd,
         Plciol,
-        #[strum(serialize = "term2.1")]
-        Term2L1,
-        #[strum(serialize = "term2.2")]
-        Term2L2,
-        Term2,
-        #[strum(serialize = "term2b.1")]
-        Term2bL1,
-        #[strum(serialize = "term2b.2")]
-        Term2bL2,
-        Term2b,
-        #[strum(serialize = "term3.1")]
-        Term3L1,
-        #[strum(serialize = "term3.2")]
-        Term3L2,
-        #[strum(serialize = "term3.3")]
-        Term3L3,
-        Term3,
-        #[strum(serialize = "termlnpe.1")]
-        TermlnpeL1,
-        #[strum(serialize = "termlnpe.2")]
-        TermlnpeL2,
-        #[strum(serialize = "termlnpe.3")]
-        TermlnpeL3,
-        Termlnpe,
-        #[strum(serialize = "termsensor.1")]
-        TermsensorL1,
-        #[strum(serialize = "termsensor.2")]
-        TermsensorL2,
-        #[strum(serialize = "termsensor.3")]
-        TermsensorL3,
-        Termsensor,
-        Termdisc,
-        Terminalblockfuse,
+        #[strum(serialize = "terminal_block2.1")]
+        TerminalBlock2L1,
+        #[strum(serialize = "terminal_block2.2")]
+        TerminalBlock2L2,
+        #[strum(serialize = "terminal_block2")]
+        TerminalBlock2,
+        #[strum(serialize = "terminal_block2_bridged.1")]
+        TerminalBlock2BridgedL1,
+        #[strum(serialize = "terminal_block2_bridged.2")]
+        TerminalBlock2BridgedL2,
+        #[strum(serialize = "terminal_block2_bridged")]
+        TerminalBlock2Bridged,
+        #[strum(serialize = "terminal_block3.1")]
+        TerminalBlock3L1,
+        #[strum(serialize = "terminal_block3.2")]
+        TerminalBlock3L2,
+        #[strum(serialize = "terminal_block3.3")]
+        TerminalBlock3L3,
+        #[strum(serialize = "terminal_block3")]
+        TerminalBlock3,
+        #[strum(serialize = "terminal_block_lnpe.1")]
+        TerminalBlockLnpeL1,
+        #[strum(serialize = "terminal_block_lnpe.2")]
+        TerminalBlockLnpeL2,
+        #[strum(serialize = "terminal_block_lnpe.3")]
+        TerminalBlockLnpeL3,
+        TerminalBlockLnpe,
+        #[strum(serialize = "terminal_block_sensor.1")]
+        TerminalBlockSensorL1,
+        #[strum(serialize = "terminal_block_sensor.2")]
+        TerminalBlockSensorL2,
+        #[strum(serialize = "terminal_block_sensor.3")]
+        TerminalBlockSensorL3,
+        TerminalBlockSensor,
+        TerminalBlockDisconnect,
+        TerminalBlockFuse,
         Plcim,
         Plcpm,
         Plccm,
@@ -283,7 +288,7 @@ impl StarterKey {
             | K::Rcbo2
             | K::Rcd2
             | K::Rcd4
-            | K::Fuseterminalblock
+            | K::FuseTerminalBlock
             | K::Fusebank4
             | K::Fusebank6
             | K::Fusebank8
@@ -298,26 +303,26 @@ impl StarterKey {
             K::Lamp => DeviceGroup::Indicator,
             K::TerminalBlock
             | K::TerminalBlockPe
-            | K::Term2L1
-            | K::Term2L2
-            | K::Term2
-            | K::Term2bL1
-            | K::Term2bL2
-            | K::Term2b
-            | K::Term3L1
-            | K::Term3L2
-            | K::Term3L3
-            | K::Term3
-            | K::TermlnpeL1
-            | K::TermlnpeL2
-            | K::TermlnpeL3
-            | K::Termlnpe
-            | K::TermsensorL1
-            | K::TermsensorL2
-            | K::TermsensorL3
-            | K::Termsensor
-            | K::Termdisc
-            | K::Terminalblockfuse => DeviceGroup::TerminalStrip,
+            | K::TerminalBlock2L1
+            | K::TerminalBlock2L2
+            | K::TerminalBlock2
+            | K::TerminalBlock2BridgedL1
+            | K::TerminalBlock2BridgedL2
+            | K::TerminalBlock2Bridged
+            | K::TerminalBlock3L1
+            | K::TerminalBlock3L2
+            | K::TerminalBlock3L3
+            | K::TerminalBlock3
+            | K::TerminalBlockLnpeL1
+            | K::TerminalBlockLnpeL2
+            | K::TerminalBlockLnpeL3
+            | K::TerminalBlockLnpe
+            | K::TerminalBlockSensorL1
+            | K::TerminalBlockSensorL2
+            | K::TerminalBlockSensorL3
+            | K::TerminalBlockSensor
+            | K::TerminalBlockDisconnect
+            | K::TerminalBlockFuse => DeviceGroup::TerminalStrip,
             K::Socket2
             | K::Socket3
             | K::Socket4
@@ -406,7 +411,7 @@ impl StarterKey {
             | K::Rcd4
             | K::Ssrin
             | K::Ssrout
-            | K::Fuseterminalblock
+            | K::FuseTerminalBlock
             | K::Prox3
             | K::Floatno
             | K::Floatnc
@@ -456,26 +461,26 @@ impl StarterKey {
             | K::Plcao
             | K::Plcrtd
             | K::Plciol
-            | K::Term2L1
-            | K::Term2L2
-            | K::Term2
-            | K::Term2bL1
-            | K::Term2bL2
-            | K::Term2b
-            | K::Term3L1
-            | K::Term3L2
-            | K::Term3L3
-            | K::Term3
-            | K::TermlnpeL1
-            | K::TermlnpeL2
-            | K::TermlnpeL3
-            | K::Termlnpe
-            | K::TermsensorL1
-            | K::TermsensorL2
-            | K::TermsensorL3
-            | K::Termsensor
-            | K::Termdisc
-            | K::Terminalblockfuse
+            | K::TerminalBlock2L1
+            | K::TerminalBlock2L2
+            | K::TerminalBlock2
+            | K::TerminalBlock2BridgedL1
+            | K::TerminalBlock2BridgedL2
+            | K::TerminalBlock2Bridged
+            | K::TerminalBlock3L1
+            | K::TerminalBlock3L2
+            | K::TerminalBlock3L3
+            | K::TerminalBlock3
+            | K::TerminalBlockLnpeL1
+            | K::TerminalBlockLnpeL2
+            | K::TerminalBlockLnpeL3
+            | K::TerminalBlockLnpe
+            | K::TerminalBlockSensorL1
+            | K::TerminalBlockSensorL2
+            | K::TerminalBlockSensorL3
+            | K::TerminalBlockSensor
+            | K::TerminalBlockDisconnect
+            | K::TerminalBlockFuse
             | K::Plcim
             | K::Plcpm
             | K::Plccm
@@ -593,20 +598,25 @@ impl Starter {
                 crate::terminal_strips::terminal_blocks::bridges(self.key)
             }
         };
+        let name = ecad_model::DefinitionName::new(self.name)
+            .map_err(|e| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", self.name)))?;
         let mut d = Definition {
             bridges,
-            name: self.name.into(),
-            origin: None,
             graphics: graphics(self.key),
             connection_points: connection_points(self.key),
             device_type: self.device_type(),
             part_role: self.part_role(),
-            ..Default::default()
+            ..Definition::new(name)
         };
         let content_hash =
             ecad_file::definition_hash(&d).map_err(|e| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", self.name)))?;
         d.origin = Some(Origin { library: STARTER_LIBRARY, definition: self.id, library_seq: self.library_seq(), content_hash });
         Ok(d)
+    }
+
+    /// Its identity: its fixed ID in [`STARTER_LIBRARY`], what a project stores for it.
+    pub fn symbol(&self) -> ecad_model::naming::prefix::SymbolId {
+        ecad_model::naming::prefix::SymbolId { library: STARTER_LIBRARY, definition: self.id }
     }
 
     /// A placed copy's part in its device: the part its definition
@@ -641,7 +651,7 @@ impl Starter {
                 P::Rcbo
             } else if matches!(self.key, K::Rcd2 | K::Rcd4) {
                 P::Rcd
-            } else if self.key == K::Fuseterminalblock {
+            } else if self.key == K::FuseTerminalBlock {
                 P::FuseTerminalBlock
             } else {
                 P::Fuse

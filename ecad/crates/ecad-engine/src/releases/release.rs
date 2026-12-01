@@ -2,11 +2,11 @@
 //! folder.
 //!
 //! # Semantics
-//! - **Pre-release check** ([`check_rows`], [`grouped`](ecad_electrical::releases::release::grouped)): the kept Checks of the state to be
+//! - **Pre-release check** ([`check_rows`], [`ecad_electrical::releases::release::grouped`]): the kept Checks of the state to be
 //!   issued (the project's own kept list and report models: opening it never rescans the
 //!   project), grouped for a release by [`GROUPS`](ecad_electrical::releases::release::GROUPS) (a view: kinds keep their severities). A kind
 //!   not in the table lands in **Other**.
-//! - **Release of the pending revision** ([`run_release`]), in this order so a failure leaves
+//! - **Release of the pending revision** ([`release_pending`]), in this order so a failure leaves
 //!   nothing half-done: refusals (each with its way out); Finalise numbering (behind
 //!   [`numbering_seam`]); every output built from the state **as issued** (`ledger.preview` of the
 //!   issue's ops) and written to `<folder>.partial`; the issue transaction with the recorded folder in
@@ -31,15 +31,20 @@
 //! Excluded: approval and signatures, transmittals, zip or upload, DWG/DXF and XLSX outputs, a
 //! folder per branch, page-by-page diffs.
 
+use crate::ProjectError;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use ecad_model::{Document, Op, PageId};
-use ecad_store::disk::{lexical, same_or_below, same_path};
+use ecad_store::disk::{self, lexical, same_or_below, same_path};
 use serde_json::{Map, Value, json};
 
+use crate::releases::commands::{
+    CheckGroup, ExistingFolder, LeftOut, PrereleaseParams, PrereleaseReply, ReleaseParams, ReleaseReply, RevState, SlotFile, WrittenFile,
+};
+use ecad_electrical::releases::release::{Existing, Provisional};
+
 use crate::access::Pages;
-use crate::commands::opt_typed;
 use crate::export::printbook::{self, Options};
 use crate::project::Project;
 use ecad_electrical::checks::Check;
@@ -49,7 +54,7 @@ use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::releases::release::{
     DEFAULT_ROWS, Group, LISTS, MAX_ROWS, SAVE_FIRST, checks_table, clean_stem, counts, folder_name, grouped, slot_gives,
 };
-use ecad_electrical::releases::release::{errors_refusal, finalising, over_budget, stopped};
+use ecad_electrical::releases::release::{errors_refusal, over_budget, stopped};
 
 /// The manifest's file name.
 pub(crate) const MANIFEST: &str = "release.json";
@@ -86,37 +91,32 @@ pub fn check_rows(p: &mut Project) -> Vec<Check> {
 // ---------------------------------------------------------------- numbering seam
 
 /// The one place a release calls the numbering: the provisional items, the
-/// refusal without a choice, and [`numbering_seam::before_issue`] (Finalise numbering as its own
+/// refusal without a choice, and [`numbering_seam::plan`] (Finalise numbering as its own
 /// transaction before the issue, or issue them as they are).
 pub(crate) mod numbering_seam {
+    use crate::ProjectError;
     use ecad_electrical::CmdError;
     use ecad_electrical::numbering::commands::{BeforeIssue, finalise_request, plan_for, way_before_issue};
-    use serde_json::Value;
+    use ecad_electrical::releases::release::Provisional;
+    use ecad_model::Word;
 
-    use crate::commands::opt_typed;
     use crate::project::Project;
-    use ecad_electrical::checks::Check;
 
     /// What `release` would refuse for provisional items without a choice (in numbering's words), if any.
-    pub(crate) fn refusal(p: &Project, _rows: &[Check], params: &Value) -> Option<String> {
-        if params.get("provisional").is_some_and(|v| !v.is_null()) {
+    pub(crate) fn refusal(p: &Project, provisional: Option<Provisional>) -> Option<String> {
+        if provisional.is_some() {
             return None;
         }
         let items = ecad_electrical::numbering::commands::provisional_items(p.ledger.document());
-        (!items.is_empty()).then(|| {
-            format!(
-                "{}. Give provisional: \"finalise\" (number them first, in one transaction before the issue) or \"issue\" (issue as they are).",
-                items.words()
-            )
-        })
+        (!items.is_empty()).then(|| ecad_electrical::CmdError::Provisional(items.words()).to_string())
     }
 
     /// The provisional step, planned without writing (release records it with the issue).
     ///
     /// # Errors
     /// The numbering refusal or a bad `provisional`.
-    pub(crate) fn plan(p: &mut Project, params: &Value) -> Result<ecad_electrical::numbering::commands::BeforeIssue, String> {
-        plan_before_issue(p, params).map_err(String::from)
+    pub(crate) fn plan(p: &mut Project, provisional: Option<Provisional>) -> Result<ecad_electrical::numbering::commands::BeforeIssue, ProjectError> {
+        plan_before(p, provisional.map(Word::word)).map_err(ProjectError::from)
     }
 
     /// The provisional step for `issuerevision`: Finalise's ops (none when there is nothing to
@@ -129,12 +129,6 @@ pub(crate) mod numbering_seam {
             BeforeIssue::Go(note) => Ok((Vec::new(), note)),
             BeforeIssue::Finalise(plan) => Ok((plan.ops, None)),
         }
-    }
-
-    /// The provisional step as `provisional` names it, planned without writing.
-    fn plan_before_issue(p: &mut Project, params: &Value) -> Result<BeforeIssue, CmdError> {
-        let way = opt_typed(params, "provisional", "\"finalise\" or \"issue\"", Value::as_str)?;
-        plan_before(p, way)
     }
 
     /// The provisional step, `way` chosen: go on (with a note), or Finalise first.
@@ -163,29 +157,23 @@ pub(crate) fn slot_ids() -> Vec<&'static str> {
 ///
 /// # Errors
 /// An unknown slot id.
-fn chosen(params: &Value) -> Result<Option<BTreeSet<String>>, String> {
-    match params.get("reports") {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::Array(a)) => {
-            let ids = slot_ids();
-            let mut out = BTreeSet::new();
-            for v in a.iter().take(64) {
-                let t = v.as_str().map(str::trim).ok_or("`reports` is a list of slot names")?;
-                if !ids.contains(&t) {
-                    return Err(format!("`reports` names {t:?}; the slots are {}.", ids.join(", ")));
-                }
-                out.insert(t.to_string());
-            }
-            Ok(Some(out))
+fn chosen(reports: Option<&[String]>) -> Result<Option<BTreeSet<String>>, ProjectError> {
+    let Some(a) = reports else { return Ok(None) };
+    let ids = slot_ids();
+    let mut out = BTreeSet::new();
+    for t in a.iter().take(64).map(|t| t.trim()) {
+        if !ids.contains(&t) {
+            return Err(ProjectError::refused(format!("`reports` names {t:?}; the slots are {}.", ids.join(", "))));
         }
-        Some(_) => Err("`reports` is a list of slot names".into()),
+        out.insert(t.to_string());
     }
+    Ok(Some(out))
 }
 
 // ---------------------------------------------------------------- names and places
 
 /// The file stem: the drawing number, else the project file's name, else the project's name;
-/// `\ / : * ? " < > |` and control characters become `-`; at most [`MAX_STEM`](ecad_electrical::releases::release::MAX_STEM) characters.
+/// `\ / : * ? " < > |` and control characters become `-`; at most `MAX_STEM` (ecad-electrical's release rules) characters.
 pub fn stem(p: &Project) -> String {
     let doc = p.ledger.document();
     let raw = ecad_electrical::pages::frames::project_text(doc, ecad_electrical::pages::frames::DRAWING_NUMBER)
@@ -221,7 +209,7 @@ pub fn recorded(p: &Project, folder: &Path) -> String {
 /// Whether `folder` still holds the manifest a release wrote (the Revisions list's "open folder" is offered only then).
 #[must_use]
 pub fn has_manifest(folder: &Path) -> bool {
-    folder.join(MANIFEST).exists()
+    disk::exists(&folder.join(MANIFEST))
 }
 
 /// The recorded value read back as a folder, only when it is safe to write there again:
@@ -231,7 +219,7 @@ pub fn has_manifest(folder: &Path) -> bool {
 pub fn from_recorded(p: &Project, v: &str) -> Option<PathBuf> {
     let path = Path::new(v);
     if path.is_absolute() {
-        return (path.join(MANIFEST).is_file() && check_target(p, path).is_ok()).then(|| path.to_path_buf());
+        return (disk::is_file(&path.join(MANIFEST)) && check_target(p, path).is_ok()).then(|| path.to_path_buf());
     }
     // Recorded with `/` on every platform; joined part by part, so the path reads natively.
     let dir = project_dir(p)?;
@@ -246,17 +234,17 @@ pub fn from_recorded(p: &Project, v: &str) -> Option<PathBuf> {
 ///
 /// # Errors
 /// In words, with the way out.
-pub(crate) fn check_target(p: &Project, folder: &Path) -> Result<(), String> {
+pub(crate) fn check_target(p: &Project, folder: &Path) -> Result<(), ProjectError> {
     let f = lexical(folder);
     let bad = match project_dir(p) {
         Some(dir) => same_or_below(&dir, &f) || same_path(&f, &dir.join(RELEASE_DIR)) || same_path(&f, &dir.join(RELEASE_DIR).join(REPLACED_DIR)),
         None => false,
     };
     if bad || f.parent().is_none() {
-        return Err(format!(
+        return Err(ProjectError::refused(format!(
             "{} cannot be a release folder: it holds the project or other releases. Choose a folder inside release, or another folder.",
             shown(folder)
-        ));
+        )));
     }
     Ok(())
 }
@@ -290,10 +278,10 @@ pub enum Step {
     Rename,
 }
 
-fn injected(p: &mut Project, step: Step) -> Result<(), String> {
+fn injected(p: &mut Project, step: Step) -> Result<(), ProjectError> {
     if p.faults.fail_release_at == Some(step) {
         p.faults.fail_release_at = None;
-        return Err(format!("injected failure at {step:?}"));
+        return Err(ProjectError::refused(format!("injected failure at {step:?}")));
     }
     Ok(())
 }
@@ -313,21 +301,18 @@ pub struct Written {
 }
 
 impl Written {
-    fn json(&self, folder: Option<&Path>) -> Value {
-        let mut v = json!({"slot": self.slot, "name": self.name, "bytes": self.bytes, "sha256": self.sha256});
-        if let Some(f) = folder {
-            v["path"] = json!(shown(&f.join(&self.name)));
+    /// The file as `release` answers it, written into `folder`.
+    fn file(&self, folder: &Path) -> WrittenFile {
+        WrittenFile {
+            slot: self.slot.clone(),
+            name: self.name.clone(),
+            bytes: self.bytes,
+            sha256: self.sha256.clone(),
+            path: shown(&folder.join(&self.name)),
+            sheets: self.sheets,
+            rows: self.rows,
+            flagged: self.flagged,
         }
-        if let Some(n) = self.sheets {
-            v["sheets"] = json!(n);
-        }
-        if let Some(n) = self.rows {
-            v["rows"] = json!(n);
-        }
-        if let Some(n) = self.flagged {
-            v["flagged"] = json!(n);
-        }
-        v
     }
 
     fn manifest(&self) -> Value {
@@ -349,8 +334,8 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// Write `bytes` as `name` in `dir`, recording it.
-fn put(dir: &Path, slot: &str, name: String, bytes: &[u8], out: &mut Vec<Written>) -> Result<(), String> {
-    std::fs::write(dir.join(&name), bytes).map_err(|e| format!("Can't write to {}: {e}", shown(&dir.join(&name))))?;
+fn put(dir: &Path, slot: &str, name: String, bytes: &[u8], out: &mut Vec<Written>) -> Result<(), ProjectError> {
+    disk::write(&dir.join(&name), bytes).map_err(|e| ProjectError::refused(format!("Can't write to {}: {e}", shown(&dir.join(&name)))))?;
     out.push(Written { slot: slot.into(), name, bytes: bytes.len(), sha256: sha256_hex(bytes), sheets: None, rows: None, flagged: None });
     Ok(())
 }
@@ -383,17 +368,17 @@ pub struct Build<'a> {
 ///
 /// # Errors
 /// A projection, plot or write failure, in words.
-pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, usize) -> bool) -> Result<Staged, String> {
+pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, usize) -> bool) -> Result<Staged, ProjectError> {
     // An old staging folder (a crash, or a folder left to finish) is cleared only when it is one
     // of ours; a folder of that name made by someone else is never deleted.
-    if dir.exists() {
-        if !dir.join(STAGING_MARK).exists() {
-            return Err(format!("{} exists and was not made by a release; move it, or choose another folder", shown(dir)));
+    if disk::exists(dir) {
+        if !disk::exists(&dir.join(STAGING_MARK)) {
+            return Err(ProjectError::refused(format!("{} exists and was not made by a release; move it, or choose another folder", shown(dir))));
         }
-        std::fs::remove_dir_all(dir).map_err(|e| format!("Can't clear {}: {e}", shown(dir)))?;
+        disk::remove_dir_all(dir).map_err(|e| ProjectError::refused(format!("Can't clear {}: {e}", shown(dir))))?;
     }
-    std::fs::create_dir_all(dir).map_err(|e| format!("Can't write to {}: {e}", shown(dir)))?;
-    std::fs::write(dir.join(STAGING_MARK), b"").map_err(|e| format!("Can't write to {}: {e}", shown(dir)))?;
+    disk::create_dir_all(dir).map_err(|e| ProjectError::refused(format!("Can't write to {}: {e}", shown(dir))))?;
+    disk::write(&dir.join(STAGING_MARK), b"").map_err(|e| ProjectError::refused(format!("Can't write to {}: {e}", shown(dir))))?;
     let mut st = Staged::default();
     let base = format!("{} Rev {}", b.stem, b.rev);
     // The book: every page, generated ones included (Print Book).
@@ -434,29 +419,6 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
 
 // ---------------------------------------------------------------- the existing folder
 
-/// What to do with a folder already there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Existing {
-    AddMissing,
-    Replace,
-    KeepBoth,
-}
-
-impl Existing {
-    fn parse(params: &Value) -> Result<Option<Existing>, String> {
-        match params.get("existing") {
-            None | Some(Value::Null) => Ok(None),
-            Some(Value::String(t)) => match t.trim() {
-                "add-missing" => Ok(Some(Existing::AddMissing)),
-                "replace" => Ok(Some(Existing::Replace)),
-                "keep-both" => Ok(Some(Existing::KeepBoth)),
-                other => Err(format!("`existing` is \"add-missing\", \"replace\" or \"keep-both\", not {other:?}")),
-            },
-            Some(_) => Err("`existing` is \"add-missing\", \"replace\" or \"keep-both\"".into()),
-        }
-    }
-}
-
 /// An existing folder's manifest, read back (bounded).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct OldFolder {
@@ -473,8 +435,7 @@ pub struct OldFolder {
 /// Read `folder`'s manifest, if any.
 pub(crate) fn read_old(folder: &Path) -> OldFolder {
     let path = folder.join(MANIFEST);
-    let small = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_MANIFEST_BYTES);
-    let Some(raw) = small.then(|| std::fs::read(&path).ok()).flatten().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else {
+    let Some(raw) = disk::read_all(&path, MAX_MANIFEST_BYTES).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else {
         return OldFolder::default();
     };
     let files = raw
@@ -494,11 +455,14 @@ pub(crate) fn read_old(folder: &Path) -> OldFolder {
     }
 }
 
-/// The staged files against an old folder.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The staged files against an old folder, by name.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct Compare {
+    /// The same as before.
     pub same: Vec<String>,
+    /// Not there before.
     pub new: Vec<String>,
+    /// Different from before.
     pub different: Vec<String>,
 }
 
@@ -530,22 +494,18 @@ impl Compare {
         }
         parts.join(", ")
     }
-
-    pub fn json(&self) -> Value {
-        json!({"same": self.same, "new": self.new, "different": self.different})
-    }
 }
 
 /// `Rev B (2)`, `(3)`… : the first that does not exist.
-fn keep_both(folder: &Path) -> Result<PathBuf, String> {
+fn keep_both(folder: &Path) -> Result<PathBuf, ProjectError> {
     let base = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     for i in 2..=MAX_KEEP_BOTH {
         let f = folder.with_file_name(format!("{base} ({i})"));
-        if !f.exists() && !partial_of(&f).exists() {
+        if !disk::exists(&f) && !disk::exists(&partial_of(&f)) {
             return Ok(f);
         }
     }
-    Err(format!("Too many folders named {base}; choose another folder."))
+    Err(ProjectError::refused(format!("Too many folders named {base}; choose another folder.")))
 }
 
 /// `release/replaced/Rev B <date> <time>` (its written time, else now), made unique.
@@ -556,10 +516,10 @@ fn replaced_place(folder: &Path, old: &OldFolder) -> PathBuf {
     let stamp = when.map(|t| t.format("%Y-%m-%d %H-%M").to_string()).unwrap_or_else(|| "earlier".into());
     let dir = folder.parent().map_or_else(|| PathBuf::from(REPLACED_DIR), |p| p.join(REPLACED_DIR));
     let first = dir.join(format!("{base} {stamp}"));
-    if !first.exists() {
+    if !disk::exists(&first) {
         return first;
     }
-    (2..=MAX_KEEP_BOTH).map(|i| dir.join(format!("{base} {stamp} ({i})"))).find(|f| !f.exists()).unwrap_or(first)
+    (2..=MAX_KEEP_BOTH).map(|i| dir.join(format!("{base} {stamp} ({i})"))).find(|f| !disk::exists(f)).unwrap_or(first)
 }
 
 /// Where the staged folder goes, worked out before anything is recorded.
@@ -574,26 +534,36 @@ struct Landing {
     compare: Option<Compare>,
 }
 
+/// Why nothing was written, in `words`; a folder that is there stays its own refusal
+/// ([`ecad_electrical::CmdError::FolderExists`]), so the caller can ask which way to go.
+fn not_landed(e: ProjectError, words: impl FnOnce(String) -> String) -> ProjectError {
+    match e {
+        e @ ProjectError::Cmd(ecad_electrical::CmdError::FolderExists(_)) => e,
+        e => ProjectError::refused(words(e.to_string())),
+    }
+}
+
 /// Decide what an existing `folder` means.
 ///
 /// # Errors
 /// A folder there and no `existing`, or Add missing when files differ: with the ways forward.
-fn landing(folder: &Path, staged: &Staged, existing: Option<Existing>) -> Result<Landing, String> {
-    if !folder.exists() {
+fn landing(folder: &Path, staged: &Staged, existing: Option<Existing>) -> Result<Landing, ProjectError> {
+    if !disk::exists(folder) {
         return Ok(Landing { folder: folder.to_path_buf(), move_old: None, add_missing: None, compare: None });
     }
     let old = read_old(folder);
     let cmp = Compare::of(&old, &staged.files);
     match existing {
-        None => Err(format!(
-            "{} exists ({}). Give existing: \"add-missing\", \"replace\" (the old folder is moved to {}) or \"keep-both\".",
+        None => Err(ProjectError::Cmd(ecad_electrical::CmdError::FolderExists(Box::new(ecad_electrical::FolderExists {
+            folder: shown(folder),
+            compare: cmp.words(&old),
+            replaced_to: shown(&folder.parent().map_or_else(|| PathBuf::from(REPLACED_DIR), |p| p.join(REPLACED_DIR))),
+        })))),
+        Some(Existing::AddMissing) if !old.manifest || !cmp.different.is_empty() => Err(ProjectError::refused(format!(
+            "{} cannot only be completed ({}). Give existing: \"replace\" or \"keep-both\".",
             shown(folder),
-            cmp.words(&old),
-            shown(&folder.parent().map_or_else(|| PathBuf::from(REPLACED_DIR), |p| p.join(REPLACED_DIR)))
-        )),
-        Some(Existing::AddMissing) if !old.manifest || !cmp.different.is_empty() => {
-            Err(format!("{} cannot only be completed ({}). Give existing: \"replace\" or \"keep-both\".", shown(folder), cmp.words(&old)))
-        }
+            cmp.words(&old)
+        ))),
         Some(Existing::AddMissing) => Ok(Landing { folder: folder.to_path_buf(), move_old: None, add_missing: Some(old), compare: Some(cmp) }),
         Some(Existing::Replace) => {
             let to = replaced_place(folder, &old);
@@ -612,8 +582,8 @@ struct Stopped {
 }
 
 impl Stopped {
-    fn before_landing(why: String) -> Stopped {
-        Stopped { why, changed: None }
+    fn before_landing(why: impl std::fmt::Display) -> Stopped {
+        Stopped { why: why.to_string(), changed: None }
     }
 }
 
@@ -624,7 +594,7 @@ impl Stopped {
 /// # Errors
 /// The step that failed, with what was already copied or moved, and where.
 fn land(
-    staging: &Path, l: &Landing, staged: &Staged, manifest: &Value, fault: &mut dyn FnMut(Step) -> Result<(), String>,
+    staging: &Path, l: &Landing, staged: &Staged, manifest: &Value, fault: &mut dyn FnMut(Step) -> Result<(), ProjectError>,
 ) -> Result<Option<String>, Stopped> {
     if let Some(old) = &l.add_missing {
         let missing: Vec<&Written> = staged.files.iter().filter(|w| !old.files.contains_key(&w.name)).collect();
@@ -633,11 +603,11 @@ fn land(
         let changed = |copied: &[&str]| (!copied.is_empty()).then(|| copied_words(copied, missing.len(), &l.folder));
         for w in &missing {
             let to = l.folder.join(&w.name);
-            std::fs::copy(staging.join(&w.name), &to)
+            disk::copy(&staging.join(&w.name), &to)
                 .map_err(|e| Stopped { why: format!("could not copy {}: {e}", shown(&to)), changed: changed(&copied) })?;
             copied.push(&w.name);
         }
-        fault(Step::Copy).map_err(|why| Stopped { why, changed: changed(&copied) })?;
+        fault(Step::Copy).map_err(|why| Stopped { why: why.to_string(), changed: changed(&copied) })?;
         let mut m = old.raw.clone();
         if let Some(files) = m.get_mut("files").and_then(Value::as_array_mut) {
             files.extend(missing.iter().map(|w| w.manifest()));
@@ -648,26 +618,26 @@ fn land(
         }
         m["completed"] = manifest.get("written").cloned().unwrap_or(Value::Null);
         let bytes = serde_json::to_vec_pretty(&m).map_err(|e| Stopped { why: e.to_string(), changed: changed(&copied) })?;
-        std::fs::write(l.folder.join(MANIFEST), bytes)
+        disk::write(&l.folder.join(MANIFEST), &bytes)
             .map_err(|e| Stopped { why: format!("{}: {e}", shown(&l.folder.join(MANIFEST))), changed: changed(&copied) })?;
         // The folder is complete; a staging folder left behind is a note, not a failure.
-        return Ok(std::fs::remove_dir_all(staging)
+        return Ok(disk::remove_dir_all(staging)
             .err()
             .map(|e| format!("The staging folder {} could not be removed ({e}); delete it by hand.", shown(staging))));
     }
     let mut moved: Option<String> = None;
     if let Some((from, to)) = &l.move_old {
         if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| Stopped::before_landing(format!("{}: {e}", shown(parent))))?;
+            disk::create_dir_all(parent).map_err(|e| Stopped::before_landing(format!("{}: {e}", shown(parent))))?;
         }
-        std::fs::rename(from, to).map_err(|e| Stopped::before_landing(format!("could not move {} aside: {e}", shown(from))))?;
+        disk::rename(from, to).map_err(|e| Stopped::before_landing(format!("could not move {} aside: {e}", shown(from))))?;
         moved = Some(format!("The old folder {} was moved to {}", shown(from), shown(to)));
     }
-    fault(Step::Rename).map_err(|why| Stopped { why, changed: moved.clone() })?;
-    let _ = std::fs::remove_file(staging.join(STAGING_MARK));
-    std::fs::rename(staging, &l.folder).map_err(|e| {
+    fault(Step::Rename).map_err(|why| Stopped { why: why.to_string(), changed: moved.clone() })?;
+    let _ = disk::remove_file(&staging.join(STAGING_MARK));
+    disk::rename(staging, &l.folder).map_err(|e| {
         // Still ours: a release of this revision again may clear it.
-        let _ = std::fs::write(staging.join(STAGING_MARK), b"");
+        let _ = disk::write(&staging.join(STAGING_MARK), b"");
         Stopped { why: format!("could not rename {}: {e}", shown(staging)), changed: moved.clone() }
     })?;
     Ok(None)
@@ -690,8 +660,8 @@ fn copied_words(copied: &[&str], missing: usize, folder: &Path) -> String {
 
 /// Remove a staging folder after a failure, only when it is ours.
 fn clear_staging(dir: &Path) {
-    if dir.join(STAGING_MARK).exists() {
-        let _ = std::fs::remove_dir_all(dir);
+    if disk::exists(&dir.join(STAGING_MARK)) {
+        let _ = disk::remove_dir_all(dir);
     }
 }
 
@@ -757,19 +727,19 @@ pub(crate) fn now_utc() -> Option<String> {
 
 /// Why the pending revision cannot be released now, with the way out; `None`
 /// when it can.
-pub(crate) fn pending_refusal(p: &Project, rows: &[Check], params: &Value) -> Option<String> {
+pub(crate) fn pending_refusal(p: &Project, rows: &[Check], accepted: bool, provisional: Option<Provisional>) -> Option<String> {
     if let Some(r) = refusal_before_errors(p) {
         return Some(r);
     }
     // With Finalise chosen, the errors that count are those of the finalised state, the rows the
     // folder ships: checked by `release_pending` once it has them.
-    if !finalising(params)
-        && params.get("accept").and_then(Value::as_str) != Some("errors")
+    if provisional != Some(Provisional::Finalise)
+        && !accepted
         && let Some(r) = errors_refusal(p.ledger.document(), rows)
     {
         return Some(r);
     }
-    numbering_seam::refusal(p, rows, params)
+    numbering_seam::refusal(p, provisional)
 }
 
 /// The refusals [`pending_refusal`] tries before the errors: never saved, read-only, the branch.
@@ -839,8 +809,8 @@ pub struct View {
     pub since: Option<String>,
     /// The pending revision's fields (`revisions::FIELDS` order).
     pub fields: [String; 6],
-    /// The shown rows as JSON (`checks`' form), for `prerelease`.
-    json_rows: Vec<Vec<Value>>,
+    /// The shown rows as `checks` answers them, for `prerelease`.
+    check_rows: Vec<Vec<ecad_electrical::checks::CheckRow>>,
     /// The pending revision's refusal still to be worked out from the rows ([`View::finish`]).
     pending: Option<PendingRefusal>,
     /// The kept rows' words are still to be built ([`View::finish`]).
@@ -881,14 +851,14 @@ fn fill_rows(rows: &[Check], limit: usize, v: &mut View) {
 ///
 /// # Errors
 /// An issued `rev` that is not on this line, or its state could not be read.
-pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -> Result<impl FnOnce() -> View + Send + 'static, String> {
+pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -> Result<impl FnOnce() -> View + Send + 'static, ProjectError> {
     let issued_rev = rev.map(|r| issued_row(p, r)).transpose()?;
     let mut v = View::default();
     let mut then = None;
     let mut pending = None;
     match &issued_rev {
         Some(row) => {
-            then = Some(crate::history::points::issued_state(p, row.rev_value.ok_or("an issued revision has no rev")?)?.2);
+            then = Some(crate::history::points::issued_state(p, row.rev_value.ok_or(ProjectError::refused("an issued revision has no rev"))?)?.2);
             v.rev = row.rev().to_string();
             v.issued = Some(v.rev.clone());
             v.fields = row.six();
@@ -901,8 +871,7 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
             rows.extend(p.kept_reports().map(ReportModels::checks).unwrap_or_default());
             let order: HashMap<PageId, usize> = p.ledger.document().page_order().iter().enumerate().map(|(i, p)| (*p, i)).collect();
             pending = Some((rows, order));
-            v.pending =
-                Some(PendingRefusal { before: refusal_before_errors(p), after: numbering_seam::refusal(p, &[], &json!({})), errors_refuse: !accept });
+            v.pending = Some(PendingRefusal { before: refusal_before_errors(p), after: numbering_seam::refusal(p, None), errors_refuse: !accept });
             v.warning = nothing_changed(p);
             v.since = unchanged_since(p);
             let doc = p.ledger.document();
@@ -926,7 +895,7 @@ pub fn prepare(p: &mut Project, rev: Option<&str>, accept: bool, limit: usize) -
     }
     v.writes.push(("checks".into(), format!("{base} checks.csv")));
     v.writes.push(("manifest".into(), MANIFEST.into()));
-    v.existing = v.folder.as_deref().filter(|f| f.exists()).map(read_old);
+    v.existing = v.folder.as_deref().filter(|f| disk::exists(f)).map(read_old);
     let (inputs, tolerance) = (p.derived().inputs().clone(), p.tolerance);
     Ok(move || {
         if let Some(then) = then {
@@ -952,7 +921,7 @@ impl View {
             return self;
         }
         self.unfinished = false;
-        self.json_rows = self.groups.iter().map(|(_, _, rows)| rows.iter().map(|(c, _)| c.to_json(doc)).collect()).collect();
+        self.check_rows = self.groups.iter().map(|(_, _, rows)| rows.iter().map(|(c, _)| c.row(doc)).collect()).collect();
         for (_, _, rows) in &mut self.groups {
             for (c, place) in rows {
                 *place = c.locator(doc);
@@ -966,28 +935,34 @@ impl View {
         self
     }
 
-    /// `prerelease`'s JSON.
-    pub fn json(&self) -> Value {
-        let mut v = json!({
-            "rev": self.rev, "state": if self.issued.is_some() { "issued" } else { "pending" },
-            "groups": self.groups.iter().zip(&self.json_rows).map(|((g, count, _), rows)| json!({
-                "group": g.id(), "words": g.words(), "count": count, "rows": rows})).collect::<Vec<_>>(),
-            "errors": self.errors, "warnings": self.warnings, "info": self.info,
-            "provisional": self.provisional,
-            "folder": self.folder.as_deref().map(shown),
-            "exists": self.existing.is_some(),
-            "writes": self.writes.iter().map(|(s, f)| json!({"slot": s, "file": f})).collect::<Vec<_>>(),
-            "not_included": self.not_included.iter().map(|(s, w)| json!({"slot": s, "why": w})).collect::<Vec<_>>()});
-        if let Some(old) = &self.existing {
-            v["existing"] = json!({"manifest": old.manifest, "written": old.written, "app": old.app, "files": old.files.len()});
+    /// `prerelease`'s answer.
+    pub fn reply(&self) -> PrereleaseReply {
+        PrereleaseReply {
+            rev: self.rev.clone(),
+            state: if self.issued.is_some() { RevState::Issued } else { RevState::Pending },
+            groups: self
+                .groups
+                .iter()
+                .zip(&self.check_rows)
+                .map(|((g, count, _), rows)| CheckGroup { group: *g, words: g.words().to_string(), count: *count, rows: rows.clone() })
+                .collect(),
+            errors: self.errors,
+            warnings: self.warnings,
+            info: self.info,
+            provisional: self.provisional,
+            folder: self.folder.as_deref().map(shown),
+            exists: self.existing.is_some(),
+            writes: self.writes.iter().map(|(s, f)| SlotFile { slot: s.clone(), file: f.clone() }).collect(),
+            not_included: self.not_included.iter().map(|(s, w)| LeftOut { slot: s.clone(), why: w.clone() }).collect(),
+            existing: self.existing.as_ref().map(|old| ExistingFolder {
+                manifest: old.manifest,
+                written: old.written.clone(),
+                app: old.app.clone(),
+                files: old.files.len(),
+            }),
+            refusal: self.refusal.clone(),
+            warning: self.warning.clone(),
         }
-        if let Some(r) = &self.refusal {
-            v["refusal"] = json!(r);
-        }
-        if let Some(w) = &self.warning {
-            v["warning"] = json!(w);
-        }
-        v
     }
 
     /// The dialog's line about an existing folder.
@@ -1008,12 +983,10 @@ impl View {
 ///
 /// # Errors
 /// An issued `rev` that is not on this line, or its state could not be read.
-pub fn prerelease(p: &mut Project, params: &Value) -> Result<Value, String> {
-    let limit = opt_typed(params, "limit", "a whole number", Value::as_u64)?.map_or(DEFAULT_ROWS, |n| n as usize).clamp(1, MAX_ROWS);
-    let want = opt_typed(params, "rev", "text such as \"A\"", |v| v.as_str().map(str::to_string))?;
-    let accept = params.get("accept").and_then(Value::as_str) == Some("errors");
-    let v = prepare(p, want.as_deref(), accept, limit)?();
-    Ok(v.finish(p.ledger.document()).json())
+pub fn prerelease(p: &mut Project, params: &PrereleaseParams) -> Result<PrereleaseReply, ProjectError> {
+    let limit = params.limit.map_or(DEFAULT_ROWS, |n| usize::try_from(n).unwrap_or(MAX_ROWS)).clamp(1, MAX_ROWS);
+    let v = prepare(p, params.rev.as_deref(), params.accept.is_some(), limit)?();
+    Ok(v.finish(p.ledger.document()).reply())
 }
 
 /// What the Release dialog's view of the pending revision depends on:
@@ -1038,26 +1011,25 @@ pub fn dialog_key(p: &Project, accept: bool) -> Option<u64> {
 ///
 /// # Errors
 /// It is the pending revision, or was never issued: with the way on.
-fn issued_row(p: &Project, rev: &str) -> Result<revisions::Revision, String> {
-    let want = crate::history::points::read_rev(p, rev).map_err(|e| e.to_string())?;
+fn issued_row(p: &Project, rev: &str) -> Result<revisions::Revision, ProjectError> {
+    let want = crate::history::points::read_rev(p, rev)?;
     let doc = p.ledger.document();
     let shown = doc.project().rev_scheme.show(want);
     if let Some(r) = revisions::issued(doc).into_iter().find(|r| r.rev_value == Some(want)) {
         return Ok(r);
     }
     if revisions::pending(doc).is_some_and(|r| r.rev_value == Some(want)) {
-        return Err(format!("Rev {shown} is not issued yet; release without `rev` to issue it and write its folder."));
+        return Err(ProjectError::refused(format!("Rev {shown} is not issued yet; release without `rev` to issue it and write its folder.")));
     }
-    Err(format!("Rev {shown} has not been issued."))
+    Err(ProjectError::refused(format!("Rev {shown} has not been issued.")))
 }
 
 // ---------------------------------------------------------------- release
 
-fn options(doc: &ecad_model::Document, params: &Value) -> Result<Options, String> {
+fn options(doc: &ecad_model::Document, params: &ReleaseParams) -> Options {
     // No `colour` given prints as the project's `print.colour` says (mono by default).
-    let mono = ecad_electrical::defaults::print::mono_param(doc, params)?;
-    let lineweights = opt_typed(params, "lineweights", "true or false", Value::as_bool)?.unwrap_or(true);
-    Ok(Options { mono, lineweights, pending: false })
+    let mono = ecad_electrical::defaults::print::mono_of(doc, params.colour.map(|c| c.0));
+    Options { mono, lineweights: params.lineweights.unwrap_or(true), pending: false }
 }
 
 /// The words of a finished release.
@@ -1074,14 +1046,14 @@ fn done_words(rev: &str, folder: &Path, st: &Staged, rows: &[Check]) -> String {
     format!("Rev {rev} released to {}: {sheets}, {lists}, {errs}{warns} listed.", shown(folder))
 }
 
-/// The folder `params` names (`folder`), else `default`.
-fn folder_param(p: &Project, params: &Value, default: Option<PathBuf>) -> Result<PathBuf, String> {
-    match opt_typed(params, "folder", "a folder path", |v| v.as_str().map(str::to_string))? {
+/// The folder `release` names (`folder`), else `default`.
+fn folder_param(p: &Project, folder: Option<&str>, default: Option<PathBuf>) -> Result<PathBuf, ProjectError> {
+    match folder {
         Some(f) if !f.trim().is_empty() => {
             let path = PathBuf::from(f.trim());
             Ok(if path.is_absolute() { path } else { project_dir(p).map_or(path.clone(), |d| d.join(&path)) })
         }
-        _ => default.ok_or_else(|| SAVE_FIRST.to_string()),
+        _ => default.ok_or(ProjectError::refused(SAVE_FIRST)),
     }
     .and_then(|f| check_target(p, &f).map(|()| f))
 }
@@ -1092,23 +1064,23 @@ fn folder_param(p: &Project, params: &Value, default: Option<PathBuf>) -> Result
 /// A refusal or a failure before the issue (nothing recorded, no `.partial` left); after
 /// the issue, a finished result carries the problem in its message instead.
 pub(crate) fn release_pending(
-    p: &mut Project, pg: &mut Pages<'_>, params: &Value, progress: &mut dyn FnMut(usize, usize) -> bool,
-) -> Result<Value, String> {
+    p: &mut Project, pg: &mut Pages<'_>, params: &ReleaseParams, progress: &mut dyn FnMut(usize, usize) -> bool,
+) -> Result<ReleaseReply, ProjectError> {
     // 1. Refusals.
-    let chosen = chosen(params)?;
-    let existing = Existing::parse(params)?;
-    let o = options(p.ledger.document(), params)?;
+    let chosen = chosen(params.reports.as_deref())?;
+    let existing = params.existing;
+    let o = options(p.ledger.document(), params);
     let rows = check_rows(p);
-    if let Some(r) = pending_refusal(p, &rows, params) {
-        return Err(r);
+    let accepted = params.accept.is_some();
+    if let Some(r) = pending_refusal(p, &rows, accepted, params.provisional) {
+        return Err(ProjectError::refused(r));
     }
-    let accepted = params.get("accept").and_then(Value::as_str) == Some("errors");
     let rev0 = revisions::pending_rev(p.ledger.document());
-    let target = folder_param(p, params, default_folder(p, &rev0))?;
+    let target = folder_param(p, params.folder.as_deref(), default_folder(p, &rev0))?;
     let warning = nothing_changed(p);
     // 2. Finalise numbering, when asked: planned now, recorded only with the issue, so a
     // release that stops before the issue records nothing at all.
-    let (finalise, note) = match numbering_seam::plan(p, params)? {
+    let (finalise, note) = match numbering_seam::plan(p, params.provisional)? {
         ecad_electrical::numbering::commands::BeforeIssue::Go(note) => (None, note),
         ecad_electrical::numbering::commands::BeforeIssue::Finalise(plan) => (Some(plan), None),
     };
@@ -1118,18 +1090,18 @@ pub(crate) fn release_pending(
     if let Some(budget) = p.caller.tx_budget
         && budget < 1
     {
-        return Err(over_budget(1, budget));
+        return Err(ProjectError::refused(over_budget(1, budget)));
     }
     // 3. Build into staging, from the state as it will be issued: Finalise's ops (if any), then
     // the issue's, on the current document.
     let before: Vec<Op> = finalise.iter().flat_map(|f| f.ops.iter().cloned()).collect();
     let mut plan = crate::pages::commands::sheets::plan_issue(p, &before)?;
     let rev = plan.rev.clone();
-    let target = if rev == rev0 { target } else { folder_param(p, params, default_folder(p, &rev))? };
+    let target = if rev == rev0 { target } else { folder_param(p, params.folder.as_deref(), default_folder(p, &rev))? };
     let staging = partial_of(&target);
     revisions::set_released(&mut plan.ops, plan.n, &recorded(p, &target));
     let all_ops: Vec<Op> = before.iter().chain(plan.ops.iter()).cloned().collect();
-    let issued_doc = p.ledger.preview(&all_ops).map_err(|e| e.to_string())?;
+    let issued_doc = p.ledger.preview(&all_ops)?;
     // With Finalise, the lists and the check are those of the finalised state (built on this
     // copy, as for a re-release); otherwise the kept ones (the issue changes no list or check).
     let finalised = finalise.as_ref().map(|_| {
@@ -1143,13 +1115,13 @@ pub(crate) fn release_pending(
         && !accepted
         && let Some(r) = errors_refusal(&issued_doc, &rows)
     {
-        return Err(r);
+        return Err(ProjectError::refused(r));
     }
     let stem = stem(p);
     let staged = {
         let fail = injected(p, Step::Partial);
         p.reports();
-        let kept = p.kept_reports().ok_or("the report models could not be built")?;
+        let kept = p.kept_reports().ok_or(ProjectError::refused("the report models could not be built"))?;
         let reports = finalised.as_ref().map_or(kept, |(o, _)| o.reports());
         let b = Build {
             doc: &issued_doc,
@@ -1168,7 +1140,7 @@ pub(crate) fn release_pending(
             Ok(x) => (x, b.stem.clone(), b.options),
             Err(e) => {
                 clear_staging(&staging);
-                return Err(stopped(&e));
+                return Err(not_landed(e, |w| stopped(&w)));
             }
         }
     };
@@ -1180,7 +1152,7 @@ pub(crate) fn release_pending(
     // 4. Finalise (when asked) and the issue: ONE transaction, one history entry, one undo. A
     // refused issue writes nothing, so there is nothing to take back.
     let issued =
-        injected(p, Step::Issue).and_then(|()| p.apply_edit(pg, "release", &format!("Issue Rev {rev}"), all_ops.clone()).map_err(String::from));
+        injected(p, Step::Issue).and_then(|()| p.apply_edit(pg, "release", &format!("Issue Rev {rev}"), all_ops.clone()).map_err(ProjectError::from));
     if let Err(e) = issued {
         clear_staging(&staging);
         return Err(e);
@@ -1242,24 +1214,28 @@ pub(crate) fn release_pending(
         message.push_str(pr);
     }
     pg.echo(message.clone());
-    let transactions: Vec<u64> = vec![tx];
-    let mut v = json!({
-        "rev": rev, "folder": shown(&l.folder), "finished": landed,
-        "files": st.files.iter().map(|w| w.json(Some(&l.folder))).collect::<Vec<_>>(),
-        "not_included": st.not_included.iter().map(|(k, why)| json!({"slot": k, "why": why})).collect::<Vec<_>>(),
-        "transactions": transactions, "saved": saved.is_ok(), "message": message});
-    if let Some(c) = &l.compare {
-        v["compare"] = c.json();
-    }
-    if let Some(wn) = warning {
-        v["warning"] = json!(wn);
-    }
-    Ok(v)
+    Ok(ReleaseReply {
+        rev,
+        folder: shown(&l.folder),
+        finished: landed,
+        files: st.files.iter().map(|w| w.file(&l.folder)).collect(),
+        not_included: left_out(&st),
+        transactions: vec![tx],
+        saved: saved.is_ok(),
+        message,
+        compare: l.compare.clone(),
+        warning,
+    })
 }
 
-fn write_manifest(dir: &Path, m: &Value) -> Result<(), String> {
-    let bytes = serde_json::to_vec_pretty(m).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join(MANIFEST), bytes).map_err(|e| format!("{}: {e}", shown(&dir.join(MANIFEST))))
+/// The lists a release left out, and why.
+fn left_out(st: &Staged) -> Vec<LeftOut> {
+    st.not_included.iter().map(|(k, why)| LeftOut { slot: k.to_string(), why: why.to_string() }).collect()
+}
+
+fn write_manifest(dir: &Path, m: &Value) -> Result<(), ProjectError> {
+    let bytes = serde_json::to_vec_pretty(m).map_err(|e| ProjectError::refused(e.to_string()))?;
+    disk::write(&dir.join(MANIFEST), &bytes).map_err(|e| ProjectError::refused(format!("{}: {e}", shown(&dir.join(MANIFEST)))))
 }
 
 /// `release {rev}`: write an issued revision's folder again from its issued state.
@@ -1268,15 +1244,17 @@ fn write_manifest(dir: &Path, m: &Value) -> Result<(), String> {
 /// # Errors
 /// Not issued, no place for the folder, a write failure (no `.partial` left), or an existing
 /// folder without `existing`.
-pub(crate) fn release_issued(p: &mut Project, params: &Value, rev: &str, progress: &mut dyn FnMut(usize, usize) -> bool) -> Result<Value, String> {
-    let chosen = chosen(params)?;
-    let existing = Existing::parse(params)?;
-    let o = options(p.ledger.document(), params)?;
+pub(crate) fn release_issued(
+    p: &mut Project, params: &ReleaseParams, rev: &str, progress: &mut dyn FnMut(usize, usize) -> bool,
+) -> Result<ReleaseReply, ProjectError> {
+    let chosen = chosen(params.reports.as_deref())?;
+    let existing = params.existing;
+    let o = options(p.ledger.document(), params);
     let row = issued_row(p, rev)?;
     let rev = row.rev().to_string();
     let default = row.released.as_deref().and_then(|v| from_recorded(p, v)).or_else(|| default_folder(p, &rev));
-    let target = folder_param(p, params, default)?;
-    let (named, seq, then) = crate::history::points::issued_state(p, row.rev_value.ok_or("an issued revision has no rev")?)?;
+    let target = folder_param(p, params.folder.as_deref(), default)?;
+    let (named, seq, then) = crate::history::points::issued_state(p, row.rev_value.ok_or(ProjectError::refused("an issued revision has no rev"))?)?;
     let detached = p.derived().detached(&then);
     let reports = detached.reports();
     let rows = crate::checks::all_with(&then, p.tolerance, reports);
@@ -1290,10 +1268,9 @@ pub(crate) fn release_issued(p: &mut Project, params: &Value, rev: &str, progres
         Ok(x) => x,
         Err(e) => {
             clear_staging(&staging);
-            return Err(format!(
-                "Rev {rev}'s folder was not written: {}. Nothing was written. Choose another folder, or try again.",
-                e.trim_end_matches('.')
-            ));
+            return Err(not_landed(e, |w| {
+                format!("Rev {rev}'s folder was not written: {}. Nothing was written. Choose another folder, or try again.", w.trim_end_matches('.'))
+            }));
         }
     };
     let branch = crate::history::find_branch(p, &named.branch.hex()).map(|b| b.1.name).unwrap_or_else(|_| "main".into());
@@ -1312,23 +1289,26 @@ pub(crate) fn release_issued(p: &mut Project, params: &Value, rev: &str, progres
                 Some(c) => ("finished", c),
                 None => ("written", "Nothing was written".into()),
             };
-            return Err(format!(
+            return Err(ProjectError::refused(format!(
                 "Rev {rev}'s folder was not {what}: {}. {changed}. Choose another folder, or try again.",
                 e.why.trim_end_matches('.')
-            ));
+            )));
         }
     };
     let mut message = format!("{} (written again; nothing recorded).", done_words(&rev, &l.folder, &st, &rows).trim_end_matches('.'));
     if let Some(n) = note {
         message.push_str(&format!(" {n}"));
     }
-    let mut v = json!({
-        "rev": rev, "folder": shown(&l.folder), "finished": true,
-        "files": st.files.iter().map(|w| w.json(Some(&l.folder))).collect::<Vec<_>>(),
-        "not_included": st.not_included.iter().map(|(k, why)| json!({"slot": k, "why": why})).collect::<Vec<_>>(),
-        "transactions": [], "saved": false, "message": message});
-    if let Some(c) = &l.compare {
-        v["compare"] = c.json();
-    }
-    Ok(v)
+    Ok(ReleaseReply {
+        rev,
+        folder: shown(&l.folder),
+        finished: true,
+        files: st.files.iter().map(|w| w.file(&l.folder)).collect(),
+        not_included: left_out(&st),
+        transactions: Vec::new(),
+        saved: false,
+        message,
+        compare: l.compare.clone(),
+        warning: None,
+    })
 }

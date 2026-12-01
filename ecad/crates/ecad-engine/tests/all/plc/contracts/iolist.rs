@@ -35,7 +35,7 @@ fn rows(h: &mut H, params: Value) -> Vec<Value> {
 }
 
 #[test]
-fn n_one_row_per_channel_of_every_card_with_states_targets_and_wires() {
+fn one_row_per_channel_of_every_card_with_states_targets_and_wires() {
     let F { mut h, di, .. } = fixture(4541);
     h.run("plcchannel", json!({"card": di.hex(), "channel": 9, "text": "Spare sensor"})).unwrap();
     let head = h.head();
@@ -64,7 +64,7 @@ fn n_one_row_per_channel_of_every_card_with_states_targets_and_wires() {
     assert_eq!(all[9]["text"], "Spare sensor");
     assert_eq!(all[10]["state"], "spare");
     assert_eq!(all[10]["drawn"], false);
-    // Brief 056: tag and safe are edited too.
+    // Tag and safe are edited too.
     assert!(r0["editable"].as_array().is_some_and(|e| e.len() == 5));
     // Filters.
     assert_eq!(rows(&mut h, json!({"state": "spare", "limit": 2000})).len(), 7 + 4 + 16);
@@ -74,7 +74,7 @@ fn n_one_row_per_channel_of_every_card_with_states_targets_and_wires() {
 }
 
 #[test]
-fn o_the_generated_page_heads_each_card_and_marks_typed_addresses() {
+fn the_generated_page_heads_each_card_and_marks_typed_addresses() {
     let F { mut h, di, .. } = fixture(4542);
     h.run("plcchannel", json!({"card": di.hex(), "channel": 3, "address": "I9.9"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
@@ -84,7 +84,7 @@ fn o_the_generated_page_heads_each_card_and_marks_typed_addresses() {
         let o = p.kept_reports().unwrap();
         (ecad_electrical::pages::generated::sheets_of(&d, page, Some(o)), ecad_electrical::plc::iolist::page_lines(&d, &o.plc))
     });
-    // Brief 051 (design 051 §4.1, W7): cards are packed on sheets; these 44 lines fit one.
+    // Cards are packed on sheets; these 44 lines fit one.
     assert_eq!(sheets, 1, "cards packed on one sheet");
     let heads: Vec<&String> = lines.iter().filter(|(h, _)| *h).filter_map(|(_, c)| c.first()).collect();
     assert_eq!(heads.len(), 3);
@@ -92,12 +92,12 @@ fn o_the_generated_page_heads_each_card_and_marks_typed_addresses() {
     assert!(heads[0].contains("8 used, 0 reserved, 8 spare"), "{heads:?}");
     let rows: Vec<&Vec<String>> = lines.iter().filter(|(h, _)| !*h).map(|(_, c)| c).collect();
     assert_eq!(rows[3][3], "I9.9*", "typed address marked");
-    // Brief 056 (Q9): Tag comes before Description.
+    // Tag comes before Description.
     assert_eq!(rows[10][5], "Spare");
 }
 
 #[test]
-fn p_the_release_csv_and_its_missing_reason() {
+fn the_release_csv_and_its_missing_reason() {
     let F { mut h, .. } = fixture(4543);
     let slot = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "io-list").expect("an io-list slot");
     assert_eq!(slot.suffix, " IO list.csv");
@@ -114,12 +114,12 @@ fn p_the_release_csv_and_its_missing_reason() {
 }
 
 #[test]
-fn q_renaming_a_target_patches_only_its_cards_rows() {
+fn renaming_a_target_patches_only_its_cards_rows() {
     let F { mut h, di, lamps } = fixture(4545);
     h.cfg(|p| {
         p.reports();
     });
-    h.run("setprop", json!({"component": lamps[0].hex(), "key": "tag", "value": "-P99"})).unwrap();
+    h.run("setprop", json!({"device": lamps[0].hex(), "key": "tag", "value": "-P99"})).unwrap();
     let changed = h.cfg(|p| p.reports().plc.rows_changed.clone());
     assert_eq!(changed.into_iter().collect::<Vec<_>>(), [di], "only the DI card's rows");
     let r = rows(&mut h, json!({"card": "-A02"}));

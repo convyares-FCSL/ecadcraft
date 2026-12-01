@@ -26,12 +26,12 @@ fn routes_come_back_from_the_snapshot_and_the_log() {
 
 #[test]
 fn core_positions_come_back_from_the_snapshot_and_the_log() {
-    // Owner ruling, 2026-11-18: a core's position is stored as written, never worked out on read.
+    // A core's position is stored as written, never worked out on read.
     let dir = TempDir::new("072d-cores");
     let mut f = fixture();
     let (r, k): (RouteId, CableId) = (f.ids.fresh(), f.ids.fresh());
     let loose = Route::new(f.page, vec![Pt::new(0.0, 0.0), Pt::new(40.0, 0.0)], [RouteEnd::Free, RouteEnd::Free]);
-    // Design 072 §4.5 (c1): a core's label, colours and purpose come back as written too.
+    // A core's label, colours and purpose come back as written too.
     let on_line = Core { position: CorePosition::Route { route: r, landed: None }, ..Core::unplaced(CoreLabel::new("1").ok()) };
     let spare = Core {
         label: CoreLabel::new("2").ok(),
@@ -58,7 +58,7 @@ fn core_positions_come_back_from_the_snapshot_and_the_log() {
 
 #[test]
 fn number_by_is_stored_as_a_word_and_comes_back_from_the_snapshot_and_the_log() {
-    // Design 072 F40: `wiring.number_by` is `net` (left out of the file) or `conductor`.
+    // `wiring.number_by` is `net` (left out of the file) or `conductor`.
     use ecad_file::records::WiringSettings as Rec;
     use ecad_model::connectivity::wiring::NumberBy;
     let mut w = ecad_model::connectivity::wiring::WiringSettings::default();
@@ -90,14 +90,14 @@ fn number_by_is_stored_as_a_word_and_comes_back_from_the_snapshot_and_the_log() 
 
 #[test]
 fn accepts_comes_back_and_a_hostile_count_is_a_read_error() {
-    // Design 072 F38: a point's and a definition terminal's `accepts`, 1 to 64, left out at two.
+    // A point's and a definition terminal's `accepts`, 1 to 64, left out at two.
     use ecad_file::records::{ConnectionPoint as Rec, ConnectionPointDef as DefRec};
     let dir = TempDir::new("072d-accepts");
     let mut f = fixture();
     let (d, t): (DeviceId, ConnectionPointId) = (f.ids.fresh(), f.ids.fresh());
     let bar = ConnectionPoint {
         owner: d.into(),
-        label: Some("PE".into()),
+        label: Some("PE".parse().unwrap()),
         key: Some("PE".parse().unwrap()),
         accepts: Accepts::new(12).unwrap(),
         protective_earth: false,

@@ -11,7 +11,7 @@ const SEED: u64 = 0x31_02;
 
 fn place(h: &mut H, symbol: &str, at: [f64; 2]) -> (DeviceId, RepresentationId) {
     let v = h.run("place", json!({"symbol": symbol, "at": at})).unwrap();
-    let c: DeviceId = id(&v, "component");
+    let c: DeviceId = id(&v, "device");
     let r = h.doc().representations_of(Subject::Device(c)).map(|(r, _)| r).next().unwrap();
     (c, r)
 }
@@ -85,7 +85,7 @@ fn a_moved_tag_follows_its_symbol_and_reset_puts_it_back() {
     let row = tag_row(&mut h, page, r);
     assert!((row["at"][0].as_f64().unwrap() - 150.0).abs() < 1e-6, "{row}");
     // Renumbering keeps it (the key names the representation, not the tag).
-    h.run("setprop", json!({"component": c.hex(), "key": "tag", "value": "-K77"})).unwrap();
+    h.run("setprop", json!({"device": c.hex(), "key": "tag", "value": "-K77"})).unwrap();
     assert_eq!(tag_row(&mut h, page, r)["moved"], json!(true));
     // Reset: placed automatically again.
     h.run("movetext", json!({"representation": r.hex(), "kind": "tag", "reset": true})).unwrap();
@@ -131,7 +131,7 @@ fn hostile_stored_places_draw_the_automatic_place() {
     }
 }
 
-/// AC 3 / T10: a tag (moved or automatic) stays upright when its symbol rotates 90°, and a moved
+/// A tag (moved or automatic) stays upright when its symbol rotates 90°, and a moved
 /// tag keeps its place relative to the symbol.
 #[test]
 fn a_tag_stays_upright_when_its_symbol_rotates() {
@@ -170,7 +170,7 @@ fn a_tag_stays_upright_when_its_symbol_rotates() {
     h.check();
 }
 
-/// AC 3 / T10: a moved tag survives save and reopen.
+/// A moved tag survives save and reopen.
 #[test]
 fn a_moved_tag_survives_save_and_reopen() {
     let dir = std::env::temp_dir().join(format!("ecad-031-moved-{}", ecad_store::disk::unique()));
@@ -195,8 +195,8 @@ fn a_moved_tag_survives_save_and_reopen() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The entry point for other lanes: `ecad_engine::styles::draw::apply` gives an entity its kind's height, style
-/// name (with a kind's own font) and, for bold in the stroke font, the bold lineweight.
+/// The entry point for other drawing code: `ecad_engine::styles::draw::apply` gives an entity its kind's height,
+/// style name (with a kind's own font) and, for bold in the stroke font, the bold lineweight.
 #[test]
 fn apply_styles_an_entity_like_the_page_does() {
     use cadcraft_engine::doc::{Entity, EntityKind, HAlign, Handle, Lineweight, VAlign};
@@ -208,7 +208,7 @@ fn apply_styles_an_entity_like_the_page_does() {
     assert_eq!((t.height, t.style.as_str()), (2.5, "ECAD-BOLD"));
     let stroke = ecad_engine::styles::draw::Fonts::resolve(&doc).bold_lineweight;
     assert_eq!(e.common.lineweight, stroke.map_or(Lineweight::ByLayer, Lineweight::Mm100));
-    // Brief 050a: a kind's own font is its text style's `font`.
+    // A kind's own font is its text style's `font`.
     let rec = ecad_model::StyleRecord::new(
         "",
         ecad_model::objects::styles::StyleBody::Text(ecad_model::objects::styles::TextStyle {

@@ -46,8 +46,9 @@ pub const PART_ITEMS: [&str; 7] = ["end_stop", "end_plate", "end_plate_pe", "par
 /// A part's fields, and its article number.
 pub const FIELDS: [&str; 4] = ["part_number", "maker", "description", crate::reports::bom::ARTICLE_KEY];
 
-/// An accessory placed on a strip.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// An accessory placed on a strip; written as its key ([`Acc::key`]: `end_stop`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum Acc {
     EndStop,
     EndPlate,
@@ -306,19 +307,19 @@ pub(crate) fn project_rule(doc: &Document, key: &str, value: Option<&str>) -> Op
     Some(part_value(doc, &sk, value))
 }
 
-/// Whether `key` is a strip's own terminal type article number, `article_number.<code>`.
+/// Whether `key` is a strip's own terminal type article number, `article_number.<key word>`.
 /// Feed-through's `article_number` is the BOM's own key, checked by [`crate::reports::bom::setprop_rule`]).
 fn is_type_article_key(key: &str) -> bool {
     key.strip_prefix(crate::reports::bom::ARTICLE_KEY)
         .and_then(|r| r.strip_prefix('.'))
-        .is_some_and(|code| crate::terminal_strips::terminal_blocks::by_code(code).is_some())
+        .is_some_and(|code| crate::terminal_strips::terminal_blocks::by_key_word(code).is_some())
 }
 
-/// Whether `key` is a project terminal type article number, `strip_<code>_article_number`.
+/// Whether `key` is a project terminal type article number, `strip_<key word>_article_number`.
 fn is_type_article_project_key(key: &str) -> bool {
     key.strip_prefix("strip_")
         .and_then(|r| r.strip_suffix(&format!("_{}", crate::reports::bom::ARTICLE_KEY)))
-        .is_some_and(|code| crate::terminal_strips::terminal_blocks::by_code(code).is_some())
+        .is_some_and(|code| crate::terminal_strips::terminal_blocks::by_key_word(code).is_some())
 }
 
 /// Every position label of strip `c` in plan order: drawn labels and the offer's positions.
@@ -891,16 +892,16 @@ pub fn relabels(ops: &[Op]) -> BTreeMap<DeviceId, BTreeMap<String, String>> {
         match op {
             Op::RemoveConnectionPoint { id, connection_point } => {
                 if let Some(c) = connection_point.device() {
-                    removed.insert(*id, (c, connection_point.label.clone()));
+                    removed.insert(*id, (c, connection_point.label.as_ref().map(ToString::to_string)));
                 }
             }
             Op::AddConnectionPoint { id, connection_point } => {
                 if let Some((c, Some(old))) = removed.get(id)
                     && Some(*c) == connection_point.device()
                     && let Some(new) = &connection_point.label
-                    && old != new
+                    && old.as_str() != new.as_str()
                 {
-                    maps.entry(*c).or_default().insert(old.clone(), new.clone());
+                    maps.entry(*c).or_default().insert(old.clone(), new.to_string());
                 }
             }
             _ => {}

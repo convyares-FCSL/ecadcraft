@@ -6,7 +6,7 @@ use ecad_electrical::circuits;
 use ecad_electrical::devices::ratings::dataset::{self, Insulation};
 use ecad_electrical::devices::ratings::parse;
 
-/// The synthetic rating table of design 057 §11 (not from any standard).
+/// A synthetic rating table (not from any standard).
 pub(super) const SYNTHETIC: &str = "kind,a,b,c,d,value\n\
 # synthetic values for tests; not from any standard\n\
 capacity,E,pvc,3,1.5,20\n\
@@ -16,7 +16,7 @@ resistance,5,1.0,15.0\n\
 resistance,5,1.5,10.0\n";
 
 #[test]
-fn c10_device_ratings_read_as_the_design_says() {
+fn device_ratings_read_into_their_typed_fields() {
     for (t, want) in [("4A C", Some(4.0)), ("C16", Some(16.0)), ("13A C 30mA", Some(13.0)), ("6.3 A T", Some(6.3))] {
         assert_eq!(parse::amps(t), want, "{t}");
     }
@@ -40,14 +40,14 @@ fn hostile_values_are_refused() {
     assert_eq!(parse::ambient("95"), None);
     assert_eq!(parse::bundling("3 bunched"), Some(ecad_model::objects::wire::Bundling::Circuits(3)));
     assert_eq!(parse::percent("25"), None);
-    assert_eq!(ecad_electrical::terminal_strips::cores::notation_size("H07RN-F 4G1.5"), Some(1.5));
-    assert_eq!(ecad_electrical::terminal_strips::cores::notation_size("3x2.5"), Some(2.5));
-    assert_eq!(ecad_electrical::terminal_strips::cores::notation_size("LiYCY 4x2x0.25"), Some(0.25));
-    assert_eq!(ecad_electrical::terminal_strips::cores::notation_size("H07RN-F"), None);
+    assert_eq!(ecad_electrical::cables::cores::notation_size("H07RN-F 4G1.5"), Some(1.5));
+    assert_eq!(ecad_electrical::cables::cores::notation_size("3x2.5"), Some(2.5));
+    assert_eq!(ecad_electrical::cables::cores::notation_size("LiYCY 4x2x0.25"), Some(0.25));
+    assert_eq!(ecad_electrical::cables::cores::notation_size("H07RN-F"), None);
 }
 
 #[test]
-fn c15_a_table_reads_round_trips_and_refuses_bad_rows() {
+fn a_table_reads_round_trips_and_refuses_bad_rows() {
     let d = dataset::parse_strict(SYNTHETIC).unwrap();
     assert_eq!(d.capacity("E", Insulation::Pvc, 3, 1.5), Some(20.0));
     assert_eq!(d.grouping("E", 3), Some((0.9, 3)));
@@ -72,19 +72,19 @@ fn c15_a_table_reads_round_trips_and_refuses_bad_rows() {
 
 #[test]
 fn the_formulas_give_the_worked_numbers() {
-    // §11 check 1: round2(√(30/40)) = 0.87; 27 × 0.87 × 0.80 = 18.792 → 18.8.
+    // round2(√(30/40)) = 0.87; 27 × 0.87 × 0.80 = 18.792 → 18.8.
     let k = circuits::circuit::k_temp(70.0, 30.0, 40.0, true).unwrap();
     assert_eq!(k, 0.87);
     assert!((27.0 * k * 0.80 - 18.792).abs() < 1e-9);
     assert_eq!(circuits::circuit::fmt_amps(27.0 * k * 0.80, Some(4.0)), "18.8");
-    // §11 check 9: the cap.
+    // The cap.
     assert_eq!(circuits::circuit::k_temp(70.0, 30.0, 25.0, true), Some(1.0));
     assert_eq!(circuits::circuit::k_temp(70.0, 30.0, 70.0, true), None);
-    // §11 check 4: 10.0 Ω/km, 4 A, 12 m, 400 V, ac3 → 0.9948 V, 0.249 %.
+    // 10.0 Ω/km, 4 A, 12 m, 400 V, ac3 → 0.9948 V, 0.249 %.
     let (v, p) = circuits::circuit::volt_drop(10.0, 70.0, true, 4.0, 12.0, 400.0).unwrap();
     assert!((v - 0.9948).abs() < 1e-3 && (p - 0.2487).abs() < 1e-3, "{v} {p}");
     assert_eq!(circuits::circuit::fmt_percent(p), "0.2");
-    // §11 check 5: 20.0 Ω/km, 0.5 A, 60 m, 24 V dc → 1.4358 V, 5.98 %.
+    // 20.0 Ω/km, 0.5 A, 60 m, 24 V dc → 1.4358 V, 5.98 %.
     let (v, p) = circuits::circuit::volt_drop(20.0, 70.0, false, 0.5, 60.0, 24.0).unwrap();
     assert!((v - 1.4358).abs() < 1e-3 && (p - 5.98).abs() < 1e-2, "{v} {p}");
     assert_eq!(circuits::circuit::fmt_percent(p), "6.0");

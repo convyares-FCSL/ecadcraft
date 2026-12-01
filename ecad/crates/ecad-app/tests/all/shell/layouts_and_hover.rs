@@ -3,8 +3,8 @@
 //! each, and the viewport case.
 
 mod hover_and_marks {
-    //! Independent tester's round-2 UI checks for brief 008: the edges of the fixes for terminal hover
-    //! priority, paper-space marks and layout switching while a form runs.
+    //! UI checks of terminal hover priority, paper-space marks and layout switching while a form
+    //! runs, at their edges.
 
     use cadcraft_engine::geom::Vec2;
     use ecad_model::Document;
@@ -16,7 +16,6 @@ mod hover_and_marks {
 
     fn harness() -> Harness<'static, App> {
         ecad_engine::install();
-        ecad_engine::cables::views::isolate_for_tests();
         let mut t = App::new(None).unwrap();
         t.hover.delay = 0.0;
         let mut h = Harness::builder().with_size(egui::vec2(1920.0, 1200.0)).build_ui_state(
@@ -26,7 +25,7 @@ mod hover_and_marks {
             },
             t,
         );
-        // Brief 038: these tests drive CADCraft's Tool Sets (the ECAD tab), layout tabs and typed
+        // These tests drive CADCraft's Tool Sets (the ECAD tab), layout tabs and typed
         // command line, which sit behind the shell's developer switch now.
         h.state_mut().set_cad_chrome(true);
         h.run_steps(5);
@@ -83,14 +82,14 @@ mod hover_and_marks {
     }
 
     fn first_hover_line(h: &Harness<'static, App>) -> Option<String> {
-        h.state().hover_lines().and_then(|l| l.first().cloned())
+        h.state().hover_lines().and_then(|l| l.first().map(|x| x.text.clone()))
     }
 
     fn cyan_rings(h: &Harness<'static, App>) -> Vec<Pos2> {
         fn walk(s: &egui::Shape, out: &mut Vec<Pos2>) {
             match s {
                 egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
-                // Brief 040: the connection point token colour (was cyan).
+                // The connection point token colour.
                 egui::Shape::Circle(c) if c.stroke.color == egui::Color32::from_rgb(0x0a, 0x8f, 0x94) => out.push(c.center),
                 _ => {}
             }
@@ -128,7 +127,7 @@ mod hover_and_marks {
         let page = d.page_order()[0];
         ecad_model::connectivity::derive::connection_point_positions(&d, page)
             .into_iter()
-            .map(|(t, _, p)| (d.connection_points()[&t].label.clone().unwrap_or_default(), p.x, p.y))
+            .map(|(t, _, p)| (d.connection_points()[&t].label.as_ref().map(ToString::to_string).unwrap_or_default(), p.x, p.y))
             .collect()
     }
 
@@ -190,8 +189,8 @@ mod hover_and_marks {
     fn paper_space_shows_no_marks_and_no_connection_point_tooltip() {
         let mut h = harness();
         let terms = scene(&mut h);
-        // Round 3: the overseer says the default view leaves the terminals off screen (and the overlay
-        // leaves off-screen marks out by design). Record that, then zoom to the scene before both the
+        // The default view leaves the terminals off screen (and the overlay leaves off-screen marks
+        // out). Record that, then zoom to the scene before both the
         // "before" and the "after" ring checks.
         let rect = h.state().cad.canvas.rect.unwrap();
         let on_screen = terms.iter().filter(|(_, x, y)| rect.contains(screen(&h, *x, *y))).count();
@@ -301,7 +300,7 @@ mod hover_and_marks {
 }
 
 mod layout_refusals {
-    //! Independent tester's round-3 UI checks for brief 008 (fix round 2): the six forms refuse to
+    //! UI checks of layouts: the six forms refuse to
     //! start in a paper-space layout with the exact message; switching to a layout mid-form refuses
     //! points and picks without a crash; Esc and undo stay clean afterwards.
 
@@ -317,7 +316,6 @@ mod layout_refusals {
 
     fn harness() -> Harness<'static, App> {
         ecad_engine::install();
-        ecad_engine::cables::views::isolate_for_tests();
         let mut t = App::new(None).unwrap();
         t.hover.delay = 0.0;
         let mut h = Harness::builder().with_size(egui::vec2(1920.0, 1200.0)).build_ui_state(
@@ -327,7 +325,7 @@ mod layout_refusals {
             },
             t,
         );
-        // Brief 038: these tests drive CADCraft's Tool Sets (the ECAD tab), layout tabs and typed
+        // These tests drive CADCraft's Tool Sets (the ECAD tab), layout tabs and typed
         // command line, which sit behind the shell's developer switch now.
         h.state_mut().set_cad_chrome(true);
         h.run_steps(5);
@@ -538,7 +536,7 @@ mod layout_refusals {
         assert_eq!(head(&mut h), before.0 + 1, "one wire");
         let d = doc(&mut h);
         let page = d.page_order()[0];
-        // The line drawn (its ends are free, so it is a route with no wire, design 072).
+        // The line drawn (its ends are free, so it is a route with no wire).
         let new_route = d
             .routes()
             .values()
@@ -550,7 +548,7 @@ mod layout_refusals {
         assert!(doc(&mut h) == before.1, "one undo removes the wire");
     }
 
-    /// Review fix 1: inside a viewport of Layout1 (`Session::space` is model space there, the tab
+    /// Inside a viewport of Layout1 (`Session::space` is model space there, the tab
     /// is not), every tool is refused with the same message, hovering shows no terminal and no
     /// marks are drawn. ECAD pages cannot get a layout viewport through commands yet (MVIEW is
     /// refused: "changes to layouts are not recorded on ECAD pages yet"), so the test puts one on
@@ -622,7 +620,7 @@ mod layout_refusals {
         for (x, y) in [(40.0, 10.0), (90.0, 0.0), (110.0, 0.0)] {
             let p = screen(&h, x, y);
             pointer_to(&mut h, p);
-            let first = h.state().hover_lines().and_then(|l| l.first().cloned()).unwrap_or_default();
+            let first = h.state().hover_lines().and_then(|l| l.first().map(|x| x.text.clone())).unwrap_or_default();
             assert!(!first.starts_with("Connection point"), "a terminal tooltip inside the viewport at {x},{y}: {first}");
         }
         assert!((head(&mut h), doc(&mut h)) == before, "something was recorded in the viewport");

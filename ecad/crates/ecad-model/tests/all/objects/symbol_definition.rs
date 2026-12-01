@@ -12,14 +12,14 @@ use ecad_model::{
 
 fn def(name: &str) -> Definition {
     Definition {
-        name: name.into(),
+        name: name.parse().unwrap(),
         connection_points: vec![ConnectionPointDef {
             key: "1".parse().unwrap(),
-            label: Some("1".into()),
+            label: Some("1".parse().unwrap()),
             at: Pt::new(0.0, 0.0),
             accepts: Default::default(),
         }],
-        ..Default::default()
+        ..Definition::new("d".parse().unwrap())
     }
 }
 
@@ -178,7 +178,7 @@ fn slot(text: &str, x: f64) -> TextSlot {
     }
 }
 
-/// Design 072 §7: a slot's text is a `SlotText`; a word naming no device text never becomes one.
+/// A slot's text is a `SlotText`; a word naming no device text never becomes one.
 #[test]
 fn a_slot_text_is_one_of_the_device_texts() {
     for bad in ["colour", "rating.", "", "Tag"] {

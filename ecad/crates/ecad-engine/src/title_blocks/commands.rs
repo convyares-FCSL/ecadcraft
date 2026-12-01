@@ -3,53 +3,90 @@
 //! engine's; the other title block commands are generic ([`ecad_drawing_style::title_blocks::commands`]).
 
 use cadcraft_engine::{CommandSpec, Session};
+use ecad_electrical::CmdError;
+use ecad_electrical::commands::request::{Reply, Request};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-use crate::commands::err;
 use crate::commands::input::{Command, Typed};
 
 /// The command of this module with a typed input.
-pub(crate) const TYPED: &[Typed] = &[Typed::of::<TitleblockimportParams>("titleblockimport")];
+pub(crate) const TYPED: &[Typed] = &[Typed::of::<Titleblockimport>()];
 
 /// The command of this module.
 pub(crate) fn specs() -> Vec<CommandSpec> {
-    vec![CommandSpec::new("titleblockimport", "Import Title Block", crate::commands::input::typed::<TitleblockimportParams>).noundo()]
+    vec![CommandSpec::new(Titleblockimport::ID, "Import Title Block", crate::commands::input::typed::<Titleblockimport>).noundo()]
 }
 
 /// A new frame from a DXF drawing (`{path | dxf, sheet?, name?}`), or a DXF drawing put into a logo item (`{id |
 /// name, item, path | dxf}`). One transaction.
-// The import itself is the DXF reader's ([`crate::title_blocks::dxf::run_import`]
-// drawing code), which still takes JSON: [`Command::run`] writes the read parameters back
-// (`serde_json::to_value`) and calls it, so the input is checked strictly here. The import may take
-// this struct directly later.
-#[derive(Deserialize, Serialize, JsonSchema)]
+#[derive(Deserialize, Serialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct TitleblockimportParams {
+pub struct TitleblockimportParams {
     /// The DXF file to read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    path: Option<String>,
+    pub path: Option<String>,
     /// The DXF file's text (instead of `path`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    dxf: Option<String>,
+    pub dxf: Option<String>,
     /// A new frame: the sheet it is drawn for (default the project's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    sheet: Option<String>,
+    pub sheet: Option<String>,
     /// A new frame: its name; a logo: the frame (or `id`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    name: Option<String>,
+    pub name: Option<String>,
     /// A logo: the frame (an id or a name).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    id: Option<String>,
+    pub id: Option<String>,
     /// A logo: the logo item's number (from 0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    item: Option<u64>,
+    pub item: Option<u64>,
 }
 
-impl Command for TitleblockimportParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let params = serde_json::to_value(&self).map_err(|e| err(e.to_string()))?;
+/// What `titleblockimport` answers: the logo it filled, or the frame it made.
+///
+/// The two shapes keep the keys agents have always read: untagged, `Logo` tried first.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum TitleblockimportReply {
+    /// A drawing put into a logo item.
+    Logo {
+        /// Always true: the logo was written.
+        changed: bool,
+        /// The frame.
+        id: String,
+        /// The logo item's number.
+        item: u64,
+        /// How many shapes the logo holds now.
+        shapes: usize,
+    },
+    /// A new frame from a drawing.
+    Frame {
+        /// Always true: the frame was made.
+        changed: bool,
+        /// The new frame.
+        id: String,
+        /// Its name.
+        name: String,
+        /// How many items its block has.
+        items: usize,
+        /// How many of the drawing's entities were left out.
+        skipped: usize,
+    },
+}
+
+impl Reply for TitleblockimportReply {}
+
+/// `titleblockimport`: a new frame from a DXF drawing, or a drawing into a logo item.
+pub enum Titleblockimport {}
+impl Request for Titleblockimport {
+    const ID: &'static str = "titleblockimport";
+    type Params = TitleblockimportParams;
+    type Reply = TitleblockimportReply;
+}
+
+impl Command for Titleblockimport {
+    fn run(params: TitleblockimportParams, s: &mut Session) -> Result<TitleblockimportReply, CmdError> {
         crate::title_blocks::dxf::run_import(s, &params)
     }
 }

@@ -9,15 +9,13 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use ecad_model::{
     CableId, Core, CorePosition, Document, Form, IdAllocator, Item, ItemId, ItemKind, Ledger, Op, PageId, Primitive, Pt, Representation,
-    RepresentationId, Style, Subject, WireId,
+    RepresentationId, RouteId, Style, Subject, WireId,
 };
 
 use crate::cables::slash::{self, Crossings, MAX_CABLE_MEMBERS};
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
 
-/// No conductor with the ID given.
-const NO_CONDUCTOR: &str = "no such conductor";
 /// What the slash `from → to` crosses on `page`.
 ///
 /// # Errors
@@ -41,7 +39,7 @@ pub fn crossed(doc: &Document, page: PageId, from: Pt, to: Pt, tol: f64) -> Resu
 pub enum SlashTarget {
     /// A new cable.
     New,
-    /// A cable not drawn yet: the crossed wires are assigned to it (FD5).
+    /// A cable not drawn yet: the crossed wires are assigned to it.
     Assign(CableId),
     /// A drawn cable continued on this page.
     Continue(CableId),
@@ -112,18 +110,17 @@ pub fn slash_new(
     Ok(Slashed { cable, item, rep, ops })
 }
 
-/// The hex of the wires a slash crossed, in crossing order (the `conductors` of a result).
-pub fn crossing_wires(members: &[slash::Crossing]) -> Vec<String> {
-    members.iter().filter_map(|m| m.wire()).map(|w| w.hex()).collect()
+/// The wires a slash crossed, in crossing order (the `wires` of a result).
+pub fn crossing_wires(members: &[slash::Crossing]) -> Vec<WireId> {
+    members.iter().filter_map(|m| m.wire()).collect()
 }
 
-/// The hex of the loose lines (no wire yet) a slash crossed, in crossing order (the `lines` of a
-/// result).
-pub fn crossing_lines(members: &[slash::Crossing]) -> Vec<String> {
-    members.iter().filter_map(|m| m.position.route()).map(|r| r.hex()).collect()
+/// The loose lines (no wire yet) a slash crossed, in crossing order (the `lines` of a result).
+pub fn crossing_lines(members: &[slash::Crossing]) -> Vec<RouteId> {
+    members.iter().filter_map(|m| m.position.route()).collect()
 }
 
-/// The slash onto a cable not drawn yet (FD5): the ops, the slash's line and representation, and
+/// The slash onto a cable not drawn yet: the ops, the slash's line and representation, and
 /// the core label each crossed line took.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlashAssign {
@@ -136,7 +133,7 @@ pub struct SlashAssign {
     pub ops: Vec<Op>,
 }
 
-/// `cableslash` onto cable `k` that is not drawn (FD5): the crossed wires become its members in
+/// `cableslash` onto cable `k` that is not drawn: the crossed wires become its members in
 /// crossing order with its free cores' labels, plus the slash `from → to` on `page`.
 ///
 /// # Errors
@@ -178,7 +175,7 @@ pub fn plan_slash_assign(
     Ok(SlashAssign { item, rep, cores, ops })
 }
 
-/// The ops of `cableadd`: `conductors` become members of `existing`, or of a new cable tagged
+/// The ops of `cableadd`: `wires` become members of `existing`, or of a new cable tagged
 /// `tag` (or the next free tag). A cable with a core offer gives each new member the next free
 /// core, in the order given. Returns the cable and the ops.
 ///
@@ -199,7 +196,7 @@ pub fn add_to_cable(
     // Each wire once per call, and the cap holds for the whole cable, not only for one call.
     let mut seen = BTreeSet::new();
     if let Some(w) = conductors.iter().find(|w| !seen.insert(**w)) {
-        return Err(CmdError::refused(format!("`conductors` lists wire {} twice; nothing was changed", w.hex())));
+        return Err(CmdError::refused(format!("`wires` lists wire {} twice; nothing was changed", w.hex())));
     }
     let had = match existing {
         Some(c) => doc
@@ -223,7 +220,7 @@ pub fn add_to_cable(
         crate::cables::commands::cables::assign_cores(doc, k, conductors.len())?;
     }
     let mut spare: VecDeque<String> =
-        existing.and_then(|k| crate::terminal_strips::cores::cable_cores(doc, k)).map(|c| c.spare.into_iter().collect()).unwrap_or_default();
+        existing.and_then(|k| crate::cables::cores::cable_cores(doc, k)).map(|c| c.spare.into_iter().collect()).unwrap_or_default();
     let (cable, before, mut after) = match existing.and_then(|c| doc.cables().get(&c).map(|x| (c, x))) {
         Some((c, x)) => (c, Some(x), x.clone()),
         None => {
@@ -282,22 +279,22 @@ pub struct CoreSet {
     pub ops: Vec<Op>,
 }
 
-/// `cablecore {conductor, core}`: the ops setting or clearing wire
+/// `cablecore {wire, core}`: the ops setting or clearing wire
 /// `conductor`'s core label.
 ///
 /// # Errors
-/// No such conductor; the wire is not in a cable; a label that does not read.
+/// No such wire; the wire is not in a cable; a label that does not read.
 pub fn core(doc: &Document, conductor: WireId, core: Option<&str>) -> Result<CoreSet, CmdError> {
     let core = core_label(core)?;
     if !doc.wires().contains_key(&conductor) {
-        return Err(CmdError::refused(NO_CONDUCTOR));
+        return Err(CmdError::NotFound(ecad_model::Noun::Wire));
     }
     let Some(cable) = doc.cables_of(conductor).first().copied() else {
         return Err(CmdError::refused(format!("Wire {} is not in a cable.", slash::wire_name(doc, conductor))));
     };
     let cab = doc.cables().get(&cable).ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
     let members = cab.cores.as_slice();
-    let index = members.iter().position(|m| m.wire() == Some(conductor)).ok_or(CmdError::refused(NO_CONDUCTOR))?;
+    let index = members.iter().position(|m| m.wire() == Some(conductor)).ok_or(CmdError::NotFound(ecad_model::Noun::Wire))?;
     let old = members.get(index).and_then(|m| m.label_str().map(str::to_string));
     let duplicates = match core.as_deref() {
         Some(c) => members.iter().filter(|m| m.wire() != Some(conductor) && m.label_str() == Some(c)).filter_map(|m| m.wire()).collect(),

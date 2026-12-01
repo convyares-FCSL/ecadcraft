@@ -11,7 +11,7 @@ fn fixture(h: &mut H) -> (Vec<DeviceId>, DeviceId) {
     let mut conns = Vec::new();
     for y in [50.0, 120.0] {
         let v = h.run("connector", json!({"halves": "both", "family": "plain", "pins": 4, "layout": "row", "at": [50, y]})).unwrap();
-        conns.push(id(&v, "component"));
+        conns.push(id(&v, "device"));
     }
     for i in 0..3 {
         let x = 200.0 + 10.0 * f64::from(i);
@@ -22,17 +22,17 @@ fn fixture(h: &mut H) -> (Vec<DeviceId>, DeviceId) {
 }
 
 /// Every (key, value) the single-component path refuses is refused on several components too, and
-/// a value it stores canonically is stored the same way (review 2026-11, defect 1).
+/// a value it stores canonically is stored the same way.
 #[test]
 fn setprop_on_several_components_walks_the_single_component_rules() {
     let mut h = H::new(6001);
     let (conns, strip) = fixture(&mut h);
     let label_key = "block_label.1.1";
     let long_label = "L".repeat(30);
-    // Design 072 §3: a pinned start is a PLC module's field.
+    // A pinned start is a PLC module's field.
     h.run("place", json!({"symbol": "plccpu", "at": [400, 40]})).unwrap();
     let cards: Vec<DeviceId> =
-        [440.0, 480.0].iter().map(|x| id::<DeviceId>(&h.run("place", json!({"symbol": "plcdi", "at": [*x, 40.0]})).unwrap(), "component")).collect();
+        [440.0, 480.0].iter().map(|x| id::<DeviceId>(&h.run("place", json!({"symbol": "plcdi", "at": [*x, 40.0]})).unwrap(), "device")).collect();
     // (components, key, refused value, accepted value, stored value)
     let cases: Vec<(Vec<DeviceId>, &str, &str, &str, &str)> = vec![
         (conns.clone(), "pins", "abc", " 6 ", "6"),
@@ -41,7 +41,7 @@ fn setprop_on_several_components_walks_the_single_component_rules() {
         (vec![strip], label_key, &long_label, "Top", "Top"),
     ];
     for (cs, key, bad, good, stored) in cases {
-        let single = h.run("setprop", json!({"component": cs[0].hex(), "key": key, "value": bad}));
+        let single = h.run("setprop", json!({"device": cs[0].hex(), "key": key, "value": bad}));
         assert!(single.is_err(), "{key}={bad:?} on one component should be refused, got {single:?}");
         let many: Vec<Value> = cs.iter().map(|c| json!(c.hex())).collect();
         let before = h.head();
@@ -70,9 +70,9 @@ fn channels_on_several_plain_devices_stays_free_text() {
     }
 }
 
-/// The check kinds as brief 060 found them: JSON name (persisted in files, filters and agents'
-/// calls), Show-list words and severity. New kinds need no line here; these may never change.
-const KINDS_AT_060: &[(&str, &str, Severity)] = &[
+/// The persisted check kinds: JSON name (persisted in files, filters and agents' calls), Show-list
+/// words and severity. New kinds need no line here; these may never change.
+const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("joins-potentials", "Net joins two potentials", Severity::Error),
     ("shared-number", "Two nets share a number", Severity::Error),
     ("two-fixed", "One net, two fixed numbers", Severity::Error),
@@ -182,8 +182,8 @@ const KINDS_AT_060: &[(&str, &str, Severity)] = &[
     ("plc-tag-chars", "PLC tag an export leaves out", Severity::Warning),
 ];
 
-/// Brief 060 (R7): `Kind::ALL` holds every kind once, each name parses back to its kind, and the
-/// names, words and severities kinds had at 060 are unchanged.
+/// `Kind::ALL` holds every kind once, each name parses back to its kind, and the persisted kinds'
+/// names, words and severities are unchanged.
 #[test]
 fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
     let mut names = std::collections::BTreeSet::new();
@@ -195,17 +195,15 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert!(!k.words().is_empty(), "{k:?}");
     }
     assert!(Kind::ALL.windows(2).all(|w| w[0] < w[1]), "Kind::ALL is in declaration order");
-    for (name, words, severity) in KINDS_AT_060 {
+    for (name, words, severity) in PERSISTED_KINDS {
         let k = Kind::parse(name).unwrap_or_else(|| panic!("kind {name} is gone: persisted names never change"));
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
-    // 110 at 060, less `thin-junction` (design 072 §4: the junction device is gone) and
-    // `page-type-field` (design 072 §8: a malformed page type value does not read) and
-    // `ignored-old-setting` (0.2.3: no compatibility pre-v1, old keys are not checked).
-    assert_eq!(KINDS_AT_060.len(), 107);
+    // The table's length, so a row removed by mistake fails here.
+    assert_eq!(PERSISTED_KINDS.len(), 107);
 }
 
-/// Brief 060 (R7): each whole-project check source keeps its rows under a key of its own.
+/// Each whole-project check source keeps its rows under a key of its own.
 #[test]
 fn every_project_check_source_has_a_key_of_its_own() {
     let keys: std::collections::BTreeSet<_> = ecad_electrical::checks::PROJECT_SOURCES.iter().map(|s| s.key()).collect();

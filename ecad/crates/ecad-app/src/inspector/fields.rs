@@ -3,6 +3,7 @@
 //! its grey placeholder, with where it comes from at the right), or grey text when it cannot be
 //! set. Edits go to the copy's `edits`, run by the app after the frame, exactly as before.
 
+use cadcraft_ui_egui::i18n;
 use ecad_electrical::properties::Row;
 use ecad_electrical::properties::{Button, Target};
 use ecad_widgets::tokens::ui_type;
@@ -19,7 +20,7 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
     let writable = sh.writable && row.editable && target.is_some();
     if !writable {
         let r = w::read(ui, label, &row.value, &name);
-        r.on_hover_text(if sh.writable { "Read from the drawing" } else { "The project is read-only." });
+        r.on_hover_text(if sh.writable { i18n::t("Read from the drawing") } else { i18n::t("The project is read-only.") });
         return;
     }
     let mut commit: Option<String> = None;
@@ -59,7 +60,7 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
                 }
             })
             .response
-            .on_hover_text("Choose");
+            .on_hover_text(i18n::t("Choose"));
         }
     });
     // An unset function or location offers the selected symbol's
@@ -67,7 +68,7 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
     if let Some((code, from)) = &row.proposal {
         ui.horizontal_wrapped(|ui| {
             ui.add_space(w::LABEL_W);
-            let r = ecad_widgets::control::link(ui, &format!("Use {code}")).on_hover_text(from.as_str());
+            let r = ecad_widgets::control::link(ui, &i18n::format("Use {code}", &[("code", code.to_string())])).on_hover_text(from.as_str());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, format!("ecad.inspector.{}.use", row.key)));
             if r.clicked() {
                 commit = Some(code.clone());
@@ -81,7 +82,7 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
     if let Some(e) = error {
         ui.horizontal_wrapped(|ui| {
             ui.add_space(w::LABEL_W);
-            ui.label(w::rich(ui, &e, ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
+            ui.label(w::rich(ui, e.to_string(), ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
         });
         tag_clash(ui, sh, target, row, &e);
     }
@@ -89,26 +90,29 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
 
 /// A taken tag offers Swap first, then the same device, then the next
 /// free tag. Nothing is written until a button is clicked.
-fn tag_clash(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, row: &Row, e: &str) {
+fn tag_clash(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, row: &Row, e: &crate::AppError) {
     if row.key != "tag" {
         return;
     }
-    let (Some(tg), Some((typed, _))) = (target, e.split_once(" is used by ")) else { return };
-    let typed = typed.trim().to_string();
-    let next = e.split("\"next\" (use ").nth(1).and_then(|r| r.split(')').next()).map(str::to_string);
-    let same_kind = e.contains("\"swap\"");
+    let (Some(tg), Some(t)) = (target, e.tag_taken()) else { return };
+    let typed = t.tag.clone();
+    let next = t.next.clone();
+    let same_kind = t.same_kind();
     let noun = if matches!(tg, Target::Cable(_)) { "cable" } else { "device" };
     ui.horizontal_wrapped(|ui| {
         ui.add_space(w::LABEL_W);
         if same_kind {
-            if w::button(ui, "Swap", true, None).accessible_name("ecad.tagclash.swap").clicked() {
+            if w::button(ui, i18n::t("Swap"), true, None).accessible_name("ecad.tagclash.swap").clicked() {
                 sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("swap"), Some(typed.clone())));
             }
-            if w::button(ui, &format!("Make it the same {noun}"), false, None).accessible_name("ecad.tagclash.merge").clicked() {
+            if w::button(ui, &i18n::format("Make it the same {noun}", &[("noun", noun.to_string())]), false, None)
+                .accessible_name("ecad.tagclash.merge")
+                .clicked()
+            {
                 sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("merge"), Some(typed.clone())));
             }
         }
-        let label = next.as_deref().map_or_else(|| "Use the next free".to_string(), |n| format!("Use {n}"));
+        let label = next.as_deref().map_or_else(|| i18n::t("Use the next free").to_string(), |n| i18n::format("Use {n}", &[("n", n.to_string())]));
         if w::button(ui, &label, false, None).accessible_name("ecad.tagclash.next").clicked() {
             sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("next"), Some(typed.clone())));
         }

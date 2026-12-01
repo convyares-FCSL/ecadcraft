@@ -10,18 +10,25 @@
 //! Excluded: free-text validation beyond the commands' own (their refusals are shown), custom
 //! title blocks, the revision-list page.
 
+use crate::AppError;
+use cadcraft_ui_egui::i18n;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams, Revision, RevisionParams};
+use ecad_electrical::pages::commands::sheets::{ProjectReply, ReferenceStyleWord};
 use ecad_electrical::properties::Row;
 use ecad_electrical::properties::{PropsView, Target};
+use ecad_electrical::releases::revisions::PendingStyle;
+use ecad_electrical::wires::commands::nets::{Wiresettings, WiresettingsParams, WiresettingsReply};
+use ecad_engine::pages::commands::sheets::{Issuerevision, IssuerevisionParams};
 use ecad_model::SheetSpec;
+use ecad_model::geometry::colour::ColourWords;
 use ecad_widgets::control::{self, Decor, Select, TextEntry};
 use ecad_widgets::dialog::{Dialog, action};
 use ecad_widgets::prim::{self, Button, Checkbox, IconButton, Kind, Radio, Segmented, Tone};
 use ecad_widgets::tokens::{Icon, size, space};
 use eframe::egui;
-use serde_json::{Map, Value, json};
 
 pub(crate) const REVISIONS_ID: &str = "ecad.revisions";
 pub const ISSUE_UNDO_ID: &str = "ecad.issueundo";
@@ -36,11 +43,20 @@ pub const FIELDS: [(&str, &str); 6] = [
     ("location", "Location"),
 ];
 
-/// The sizes the Size combo offers.
-pub const SIZES: [&str; 5] = ["A3", "A2", "A1", "A0", "Custom…"];
+/// The paper presets the Size combo offers before "Custom…".
+pub const PRESETS: [&str; 4] = ["A3", "A2", "A1", "A0"];
 
-/// Which project popout a [`ProjectProps`] is (project-level
-/// things are popouts of the Project panel, not part of Properties).
+/// The paper size chosen in the Size combo: a preset by name, or a custom width and height.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SheetSize {
+    /// One of [`PRESETS`].
+    Preset(&'static str),
+    /// The width and height fields give the size.
+    Custom,
+}
+
+/// Which project settings a [`ProjectProps`] holds: shown in Settings (Project, or Pages and
+/// sheets at the project's own rows), not in Properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Popout {
     /// Title, drawing number, customer, status, `=`/`+` defaults, free properties.
@@ -60,20 +76,20 @@ pub enum Part {
     Text,
 }
 
-/// Element names of the two popouts (now the id salts of their Settings sections).
+/// The id salts of the two Settings sections a [`ProjectProps`] fills.
 pub(crate) const PROJECT_INFO_ID: &str = "ecad.projectinfo";
 pub(crate) const PROJECT_SETTINGS_ID: &str = "ecad.projectsettings";
 
-/// The Project info or Project settings popout: a copy of
-/// the project's properties and settings taken when it opens; OK writes the changed fields as one
-/// `projectprops` (one transaction), Cancel or Esc writes nothing.
+/// The project's info or settings as Settings shows them: a copy of the project's properties and
+/// settings taken when it opens; Save writes the changed fields as one `projectprops` (one
+/// transaction), Cancel writes nothing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectProps {
     pub popout: Popout,
     orig: BTreeMap<String, String>,
     pub fields: BTreeMap<String, String>,
     sheet_orig: SheetSpec,
-    pub size: String,
+    pub size: SheetSize,
     pub width: String,
     pub height: String,
     pub columns: String,
@@ -85,20 +101,20 @@ pub struct ProjectProps {
     others_orig: Vec<(String, String)>,
     pub others: Vec<(String, String)>,
     pub revision: String,
-    style_orig: String,
-    /// `page-zone`, `page-column-row` or `page-column`.
-    pub style: String,
-    mirror_orig: String,
-    /// Where contact tables go by default: `auto`, `below`, `right` or `off`.
-    pub mirror: String,
+    style_orig: ReferenceStyleWord,
+    /// How cross-references are written.
+    pub style: ReferenceStyleWord,
+    mirror_orig: ecad_model::ContactMirror,
+    /// Where contact tables go by default.
+    pub mirror: ecad_model::ContactMirror,
     padding_orig: String,
     pub padding: String,
     prefixes_orig: Vec<(String, String)>,
     /// Starter symbol key → its prefix as the project uses it (`-K`).
     pub prefixes: Vec<(String, String)>,
-    colour_style_orig: String,
-    /// `code2`, `code3` or `name`.
-    pub colour_style: String,
+    colour_style_orig: ColourWords,
+    /// How label colours are written.
+    pub colour_style: ColourWords,
     label_height_orig: String,
     /// Wire label height, millimetres.
     pub label_height: String,
@@ -111,9 +127,9 @@ pub struct ProjectProps {
     tag_case_orig: ecad_model::naming::tag::Case,
     /// How tags are cased (`tags.case`).
     pub tag_case: ecad_model::naming::tag::Case,
-    pending_orig: String,
-    /// `star`, `draft` or `off`.
-    pub pending: String,
+    pending_orig: PendingStyle,
+    /// How the pending revision shows.
+    pub pending: PendingStyle,
     rev_columns_orig: String,
     /// The revision columns as written.
     pub rev_columns: String,
@@ -147,77 +163,58 @@ pub enum Out {
 }
 
 impl ProjectProps {
-    /// The dialog filled from `projectprops {}`'s result.
-    pub fn from_json(v: &Value, read_only: bool, popout: Popout) -> Self {
-        let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
-        let fields: BTreeMap<String, String> = FIELDS.iter().map(|(k, _)| (k.to_string(), text(k))).collect();
-        let sheet = SheetSpec::parse(&text("sheet")).unwrap_or_default();
-        let others: Vec<(String, String)> = v
-            .get("props")
-            .and_then(Value::as_object)
-            .map(|m| m.iter().map(|(k, x)| (k.clone(), x.as_str().unwrap_or_default().to_string())).collect())
-            .unwrap_or_default();
-        let step = v.get("page_number_step").and_then(Value::as_u64).unwrap_or(1) as u32;
-        let issued: Vec<&Value> = v.get("revisions").and_then(Value::as_array).into_iter().flatten().filter(|r| !r["issued"].is_null()).collect();
-        let revision = match issued.last() {
-            Some(r) => format!(
-                "Current: {}, {} \"{}\"",
-                r["rev"].as_str().unwrap_or_default(),
-                r["date"].as_str().unwrap_or_default(),
-                r["description"].as_str().unwrap_or_default()
+    /// The dialog filled from `projectprops {}`'s reply.
+    pub fn from_reply(v: &ProjectReply, read_only: bool, popout: Popout) -> Self {
+        let fields: BTreeMap<String, String> = FIELDS.iter().map(|(k, _)| (k.to_string(), v.field(k).unwrap_or_default().to_string())).collect();
+        let sheet = SheetSpec::parse(&v.sheet).unwrap_or_default();
+        let others: Vec<(String, String)> = v.props.iter().map(|(k, x)| (k.clone(), x.clone())).collect();
+        let step = v.page_number_step;
+        let revision = match v.revisions.iter().rfind(|r| r.issued) {
+            Some(r) => i18n::format(
+                "Current: {rev}, {date} \"{description}\"",
+                &[("rev", r.rev.to_string()), ("date", r.date.to_string()), ("description", r.description.to_string())],
             ),
-            None => "Current: none issued".into(),
+            None => i18n::t("Current: none issued").into(),
         };
-        let style = v.get("reference_style").and_then(Value::as_str).unwrap_or("page-column-row").to_string();
+        let style = v.reference_style;
         // The stored column list, else the columns as the project draws them.
-        let rev_columns = v.get("revision_columns_stored").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| {
-            v.get("revision_columns")
-                .and_then(Value::as_array)
-                .map(|a| a.iter().filter_map(|c| c["field"].as_str()).collect::<Vec<_>>().join(", "))
-                .unwrap_or_default()
-        });
-        let mirror = v.get("contact_mirror").and_then(Value::as_str).unwrap_or("auto").to_string();
-        let padding = v.get("tag_padding").and_then(Value::as_u64).unwrap_or(2).to_string();
-        let tag_case = v
-            .get("tag_case")
-            .and_then(Value::as_str)
-            .and_then(<ecad_model::naming::tag::Case as ecad_model::naming::words::Word>::parse)
-            .unwrap_or_default();
-        let colour_style = v.get("colour_style").and_then(Value::as_str).unwrap_or("code2").to_string();
-        let label_height = v.get("label_height").and_then(Value::as_f64).map_or_else(String::new, |h| h.to_string());
-        let prefixes: Vec<(String, String)> = v
-            .get("tag_prefixes")
-            .and_then(Value::as_object)
-            .map(|m| m.iter().map(|(k, x)| (k.clone(), x.as_str().unwrap_or_default().to_string())).collect())
-            .unwrap_or_default();
+        let rev_columns =
+            v.revision_columns_stored.clone().unwrap_or_else(|| v.revision_columns.iter().map(|c| c.field.as_str()).collect::<Vec<_>>().join(", "));
+        let mirror = v.contact_mirror;
+        let padding = v.tag_padding.to_string();
+        let tag_case = v.tag_case;
+        let colour_style = v.colour_style;
+        let label_height = v.label_height.to_string();
+        let prefixes: Vec<(String, String)> = v.tag_prefixes.iter().map(|(k, x)| (k.clone(), x.clone())).collect();
+        let pending = v.revision_pending;
         ProjectProps {
             popout,
-            style_orig: style.clone(),
+            style_orig: style,
             style,
-            mirror_orig: mirror.clone(),
+            mirror_orig: mirror,
             mirror,
             padding_orig: padding.clone(),
             padding,
             prefixes_orig: prefixes.clone(),
             prefixes,
-            colour_style_orig: colour_style.clone(),
+            colour_style_orig: colour_style,
             colour_style,
             label_height_orig: label_height.clone(),
             label_height,
-            tag_dash_orig: v.get("tag_dash").and_then(Value::as_bool).unwrap_or(true),
-            tag_dash: v.get("tag_dash").and_then(Value::as_bool).unwrap_or(true),
+            tag_dash_orig: v.tag_dash,
+            tag_dash: v.tag_dash,
             tag_case_orig: tag_case,
             tag_case,
-            pending_orig: text("revision_pending"),
-            pending: text("revision_pending"),
+            pending_orig: pending,
+            pending,
             rev_columns_orig: rev_columns.clone(),
             rev_columns,
-            provisional_orig: v.get("provisional").and_then(Value::as_bool).unwrap_or(false),
-            provisional: v.get("provisional").and_then(Value::as_bool).unwrap_or(false),
+            provisional_orig: v.provisional,
+            provisional: v.provisional,
             orig: fields.clone(),
             fields,
             sheet_orig: sheet,
-            size: sheet.preset_name().map_or_else(|| "Custom…".to_string(), str::to_string),
+            size: sheet.preset_name().map_or(SheetSize::Custom, SheetSize::Preset),
             width: sheet.width.to_string(),
             height: sheet.height.to_string(),
             columns: sheet.columns.to_string(),
@@ -237,26 +234,35 @@ impl ProjectProps {
     }
 
     /// The sheet the fields describe, or why it cannot be.
-    pub fn sheet(&self) -> Result<SheetSpec, String> {
+    pub fn sheet(&self) -> Result<SheetSpec, AppError> {
         let words = |b: bool| if b { "letters" } else { "numbers" };
-        let size = if self.size.starts_with("Custom") { format!("{}x{}", self.width.trim(), self.height.trim()) } else { self.size.clone() };
-        SheetSpec::parse(&format!("{size} {}x{} {} {}", self.columns.trim(), self.rows.trim(), words(self.column_letters), words(self.row_letters)))
-            .map_err(|e| e.to_string())
-            .map_err(|e| if e.starts_with("Sheet") { "Width 420 to 2400 mm, height 250 to 2400 mm, 1 to 26 columns and rows.".into() } else { e })
+        let size = match self.size {
+            SheetSize::Preset(name) => name.to_string(),
+            SheetSize::Custom => format!("{}x{}", self.width.trim(), self.height.trim()),
+        };
+        let grid = format!("{}x{}", self.columns.trim(), self.rows.trim());
+        // The spec is command text, read by `SheetSpec::parse`: never looked up.
+        SheetSpec::parse(&[size.as_str(), grid.as_str(), words(self.column_letters), words(self.row_letters)].join(" ")).map_err(|e| match e {
+            // The fields are a size and grid; text that does not read is a value out of range.
+            ecad_model::ParseError::UnknownSheet(_) => {
+                AppError::refused(i18n::t("Width 420 to 2400 mm, height 250 to 2400 mm, 1 to 26 columns and rows."))
+            }
+            e => e.into(),
+        })
     }
 
     /// The command lines writing what changed in this popout, one per line (`projectprops`, then
     /// `textstyle` for the Text section); `None` when nothing did.
-    pub fn line(&self) -> Result<Option<String>, String> {
-        let mut m = Map::new();
+    pub fn line(&self) -> Result<Option<String>, AppError> {
+        let mut p = ProjectpropsParams::default();
         if self.popout == Popout::Info {
-            self.info_fields(&mut m);
+            self.info_fields(&mut p);
         } else {
-            self.settings_fields(&mut m)?;
+            self.settings_fields(&mut p)?;
         }
         let mut lines: Vec<String> = Vec::new();
-        if !m.is_empty() {
-            lines.push(format!("projectprops {}", Value::Object(m)));
+        if !p.is_empty() {
+            lines.push(ecad_engine::commands::line::<Projectprops>(&p).map_err(AppError::from)?);
         }
         if self.popout == Popout::Settings
             && let Some(t) = &self.text
@@ -270,92 +276,85 @@ impl ProjectProps {
         {
             lines.push(l);
         }
-        Ok((!lines.is_empty()).then(|| {
-            lines.join(
-                "
-",
-            )
-        }))
+        Ok((!lines.is_empty()).then(|| lines.join("\n")))
     }
 
-    fn settings_fields(&self, m: &mut Map<String, Value>) -> Result<(), String> {
+    fn settings_fields(&self, p: &mut ProjectpropsParams) -> Result<(), AppError> {
         if self.style != self.style_orig {
-            m.insert("reference_style".into(), Value::String(self.style.clone()));
+            p.reference_style = Some(Some(self.style));
         }
         if self.mirror != self.mirror_orig {
-            m.insert("contact_mirror".into(), Value::String(self.mirror.clone()));
+            p.contact_mirror = Some(Some(self.mirror));
         }
         if self.padding.trim() != self.padding_orig {
-            let n = ecad_electrical::fields::tag_digits(&self.padding).map_err(|e| e.to_string())?;
-            m.insert("tag_padding".into(), json!(n));
+            p.tag_padding = Some(Some(ecad_electrical::fields::tag_digits(&self.padding).map_err(AppError::from)?));
         }
-        let mut px = Map::new();
-        for (k, v) in &self.prefixes {
-            if !self.prefixes_orig.contains(&(k.clone(), v.clone())) {
-                px.insert(k.clone(), Value::String(ecad_electrical::fields::tag_prefix(v)));
-            }
-        }
+        let px: BTreeMap<String, Option<String>> = self
+            .prefixes
+            .iter()
+            .filter(|(k, v)| !self.prefixes_orig.contains(&(k.clone(), v.clone())))
+            .map(|(k, v)| (k.clone(), Some(ecad_electrical::fields::tag_prefix(v))))
+            .collect();
         if !px.is_empty() {
-            m.insert("tag_prefixes".into(), Value::Object(px));
+            p.tag_prefixes = Some(Some(px));
         }
         if self.colour_style != self.colour_style_orig {
-            m.insert("colour_style".into(), Value::String(self.colour_style.clone()));
+            p.colour_style = Some(Some(self.colour_style));
         }
         if self.provisional != self.provisional_orig {
-            m.insert("provisional".into(), json!(self.provisional));
+            p.provisional = Some(Some(self.provisional));
         }
         // The tag style (the command rewrites the tags in the same transaction), the
         // pending marker and the revision columns.
         if self.tag_dash != self.tag_dash_orig {
-            m.insert("tag_dash".into(), json!(self.tag_dash));
+            p.tag_dash = Some(Some(self.tag_dash));
         }
         if self.tag_case != self.tag_case_orig {
-            m.insert("tag_case".into(), json!(self.tag_case));
+            p.tag_case = Some(Some(self.tag_case));
         }
         if self.pending != self.pending_orig {
-            m.insert("revision_pending".into(), Value::String(self.pending.clone()));
+            p.revision_pending = Some(Some(self.pending));
         }
         if self.rev_columns.trim() != self.rev_columns_orig.trim() {
             let t = self.rev_columns.trim();
             if !t.is_empty() {
                 ecad_electrical::releases::revisions::parse_columns(t)?;
             }
-            m.insert("revision_columns".into(), if t.is_empty() { Value::Null } else { Value::String(t.to_string()) });
+            p.revision_columns = Some((!t.is_empty()).then(|| t.to_string()));
         }
         if self.label_height.trim() != self.label_height_orig {
-            let h = ecad_electrical::fields::label_height(&self.label_height).map_err(|e| e.to_string())?;
-            m.insert("label_height".into(), json!(h));
+            p.label_height = Some(Some(ecad_electrical::fields::label_height(&self.label_height).map_err(AppError::from)?));
         }
         let sheet = self.sheet()?;
         if sheet != self.sheet_orig {
-            m.insert("sheet".into(), Value::String(sheet.text()));
+            p.sheet = Some(Some(sheet.text()));
         }
-        let step = ecad_electrical::fields::page_number_step(&self.step).map_err(|e| e.to_string())?;
+        let step = ecad_electrical::fields::page_number_step(&self.step).map_err(AppError::from)?;
         if step != self.step_orig {
-            m.insert("page_number_step".into(), json!(step));
+            p.page_number_step = Some(Some(u64::from(step)));
         }
         Ok(())
     }
 
-    fn info_fields(&self, m: &mut Map<String, Value>) {
+    fn info_fields(&self, p: &mut ProjectpropsParams) {
         for (k, v) in &self.fields {
             if self.orig.get(k) != Some(v) {
-                m.insert(k.clone(), if v.trim().is_empty() { Value::Null } else { Value::String(v.clone()) });
+                p.set_field(k, (!v.trim().is_empty()).then(|| v.clone()));
             }
         }
-        let mut props = Map::new();
+        let mut props = BTreeMap::new();
         for (k, v) in &self.others {
             if !self.others_orig.contains(&(k.clone(), v.clone())) && !k.trim().is_empty() {
-                props.insert(k.trim().to_string(), Value::String(v.clone()));
+                props.insert(k.trim().to_string(), Some(v.clone()));
             }
         }
         for (k, _) in &self.others_orig {
             if !self.others.iter().any(|(x, _)| x == k) {
-                props.insert(k.clone(), Value::Null);
+                props.insert(k.clone(), None);
             }
         }
         if !props.is_empty() {
-            m.insert("props".into(), Value::Object(props));
+            p.props = Some(props);
         }
     }
 
@@ -400,7 +399,8 @@ impl ProjectProps {
             ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), size::CONTROL), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let line = self.line();
                 if !ro {
-                    let why = line.as_ref().err().map(String::as_str);
+                    let why = line.as_ref().err().map(ToString::to_string);
+                    let why = why.as_deref();
                     if action(ui, "OK", Kind::Primary, "ecad.projectprops.ok", why).clicked() {
                         out = Some(match line {
                             Ok(Some(l)) => Out::Run(l),
@@ -408,7 +408,7 @@ impl ProjectProps {
                         });
                     }
                 }
-                if action(ui, "Cancel", Kind::Secondary, "ecad.projectprops.cancel", None).clicked() {
+                if action(ui, i18n::t("Cancel"), Kind::Secondary, "ecad.projectprops.cancel", None).clicked() {
                     out = Some(Out::Close);
                 }
             });
@@ -424,10 +424,10 @@ impl ProjectProps {
                 let name = format!("ecad.projectprops.{k}");
                 g.row(label, |ui| {
                     if k == "status" {
-                        TextEntry::new(v, &name).read_only(ro).width(FIELD_W).show(ui).on_hover_text("Any text; or pick one");
+                        TextEntry::new(v, &name).read_only(ro).width(FIELD_W).show(ui).on_hover_text(i18n::t("Any text; or pick one"));
                         ui.add_enabled_ui(!ro, |ui| {
                             ui.menu_button("\u{25be}", |ui| {
-                                for s in ecad_engine::pages::commands::sheets::STATUS_SUGGESTIONS {
+                                for s in ecad_electrical::pages::frames::STATUS_SUGGESTIONS {
                                     if ui.add(Button::new(s).kind(Kind::Quiet).small()).clicked() {
                                         *v = s.to_string();
                                         ui.close();
@@ -442,13 +442,17 @@ impl ProjectProps {
             }
         });
         ui.add_space(space::M);
-        prim::caption(ui, "OTHER PROPERTIES");
+        prim::caption(ui, i18n::t("OTHER PROPERTIES"));
         let mut remove = None;
         for (i, (k, v)) in self.others.iter_mut().enumerate() {
             ui.horizontal(|ui| {
-                TextEntry::new(k, &format!("ecad.projectprops.other.{i}.key")).placeholder("Name").read_only(ro).width(size::LABEL_COLUMN).show(ui);
-                TextEntry::new(v, &format!("ecad.projectprops.other.{i}.value")).placeholder("Value").read_only(ro).width(FIELD_W).show(ui);
-                if !ro && ui.add(IconButton::new(Icon::Close, "Remove property")).clicked() {
+                TextEntry::new(k, &format!("ecad.projectprops.other.{i}.key"))
+                    .placeholder(i18n::t("Name"))
+                    .read_only(ro)
+                    .width(size::LABEL_COLUMN)
+                    .show(ui);
+                TextEntry::new(v, &format!("ecad.projectprops.other.{i}.value")).placeholder(i18n::t("Value")).read_only(ro).width(FIELD_W).show(ui);
+                if !ro && ui.add(IconButton::new(Icon::Close, i18n::t("Remove property"))).clicked() {
                     remove = Some(i);
                 }
             });
@@ -456,7 +460,7 @@ impl ProjectProps {
         if let Some(i) = remove {
             self.others.remove(i);
         }
-        if !ro && ui.add(Button::new("Add property").small()).clicked() {
+        if !ro && ui.add(Button::new(i18n::t("Add property")).small()).clicked() {
             self.others.push((String::new(), String::new()));
         }
         ui.add_space(space::XS);
@@ -468,63 +472,66 @@ impl ProjectProps {
         prim::caption(ui, "SHEET");
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
-                g.row("Size", |ui| {
-                    let mut k = SIZES.iter().position(|s| *s == self.size).unwrap_or(usize::MAX);
-                    if Select::new(&mut k, &SIZES, "ecad.projectprops.size").width(size::LABEL_COLUMN).show(ui).changed()
-                        && let Some(s) = SIZES.get(k)
-                    {
-                        self.size = s.to_string();
-                        if let Some(p) = SheetSpec::preset(s) {
+                g.row(i18n::t("Size"), |ui| {
+                    let labels: Vec<&str> = PRESETS.iter().copied().chain([i18n::t("Custom…")]).collect();
+                    let mut k = match self.size {
+                        SheetSize::Preset(name) => PRESETS.iter().position(|p| *p == name).unwrap_or(usize::MAX),
+                        SheetSize::Custom => PRESETS.len(),
+                    };
+                    if Select::new(&mut k, &labels, "ecad.projectprops.size").width(size::LABEL_COLUMN).show(ui).changed() {
+                        self.size = PRESETS.get(k).map_or(SheetSize::Custom, |p| SheetSize::Preset(p));
+                        if let Some(p) = PRESETS.get(k).and_then(|name| SheetSpec::preset(name)) {
                             self.columns = p.columns.to_string();
                             self.rows = p.rows.to_string();
                             self.width = p.width.to_string();
                             self.height = p.height.to_string();
                         }
                     }
-                    if self.size.starts_with("Custom") {
+                    if self.size == SheetSize::Custom {
                         TextEntry::new(&mut self.width, "ecad.projectprops.width").number("mm").width(SHORT_W * 1.5).show(ui);
                         prim::body(ui, "\u{d7}", true);
                         TextEntry::new(&mut self.height, "ecad.projectprops.height").number("mm").width(SHORT_W * 1.5).show(ui);
                     }
                 });
-                g.row("Columns", |ui| {
+                g.row(i18n::t("Columns"), |ui| {
                     TextEntry::new(&mut self.columns, "ecad.projectprops.columns").width(SHORT_W).show(ui);
-                    Checkbox::new(&mut self.column_letters, "Letters").show(ui);
+                    Checkbox::new(&mut self.column_letters, i18n::t("Letters")).show(ui);
                 });
-                g.row("Rows", |ui| {
+                g.row(i18n::t("Rows"), |ui| {
                     TextEntry::new(&mut self.rows, "ecad.projectprops.rows").width(SHORT_W).show(ui);
-                    Checkbox::new(&mut self.row_letters, "Letters").show(ui);
+                    Checkbox::new(&mut self.row_letters, i18n::t("Letters")).show(ui);
                 });
-                g.row("Page step", |ui| TextEntry::new(&mut self.step, "ecad.projectprops.step").width(SHORT_W).show(ui));
+                g.row(i18n::t("Page step"), |ui| TextEntry::new(&mut self.step, "ecad.projectprops.step").width(SHORT_W).show(ui));
             });
         });
         let sheet = self.sheet();
         if let Err(e) = &sheet {
-            prim::note(ui, e, Tone::Error);
+            prim::note(ui, &e.to_string(), Tone::Error);
         } else if sheet.as_ref().ok() != Some(&self.sheet_orig) {
-            prim::note(ui, "Changing the grid changes reference texts on every page.", Tone::Warning);
+            prim::note(ui, i18n::t("Changing the grid changes reference texts on every page."), Tone::Warning);
         }
         ui.add_space(space::M);
         prim::caption(ui, "REFERENCES");
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
-                g.row("Style", |ui| {
-                    const STYLES: [&str; 3] = ["page-zone", "page-column-row", "page-column"];
+                g.row(i18n::t("Style"), |ui| {
+                    const STYLES: [ReferenceStyleWord; 3] = [ReferenceStyleWord::Zone, ReferenceStyleWord::ColumnRow, ReferenceStyleWord::Column];
                     let mut k = STYLES.iter().position(|w| *w == self.style).unwrap_or(usize::MAX);
                     if Segmented::new(&mut k, &["105/B3", "105-B-3", "/105.3"]).name("ecad.projectprops.style").show(ui).clicked.is_some()
                         && let Some(w) = STYLES.get(k)
                     {
-                        self.style = w.to_string();
+                        self.style = *w;
                     }
                 });
                 // Where a coil's contact table goes unless the device says.
-                g.row("Contact tables", |ui| {
-                    const MIRRORS: [&str; 4] = ["auto", "below", "right", "off"];
-                    let mut k = MIRRORS.iter().position(|w| *w == self.mirror).unwrap_or(usize::MAX);
-                    if Select::new(&mut k, &MIRRORS, "ecad.projectprops.contact_mirror").width(size::LABEL_COLUMN).show(ui).changed()
-                        && let Some(w) = MIRRORS.get(k)
+                g.row(i18n::t("Contact tables"), |ui| {
+                    use ecad_model::ContactMirror;
+                    use ecad_model::naming::words::Word;
+                    let mut k = ContactMirror::ALL.iter().position(|w| *w == self.mirror).unwrap_or(usize::MAX);
+                    if Select::new(&mut k, ContactMirror::WORDS, "ecad.projectprops.contact_mirror").width(size::LABEL_COLUMN).show(ui).changed()
+                        && let Some(w) = ContactMirror::ALL.get(k)
                     {
-                        self.mirror = w.to_string();
+                        self.mirror = *w;
                     }
                 });
             });
@@ -533,25 +540,37 @@ impl ProjectProps {
         prim::caption(ui, "TAGS");
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
-                g.row("Digits", |ui| TextEntry::new(&mut self.padding, "ecad.projectsettings.padding").width(SHORT_W).show(ui));
+                g.row(i18n::t("Digits"), |ui| TextEntry::new(&mut self.padding, "ecad.projectsettings.padding").width(SHORT_W).show(ui));
                 // The leading - and the case, a writing rule.
-                g.row("Case", |ui| {
+                g.row(i18n::t("Case"), |ui| {
                     use ecad_model::naming::tag::Case;
                     let mut k = usize::from(self.tag_case == Case::Typed);
-                    if Segmented::new(&mut k, &["Upper case", "As typed"]).name("ecad.project.props.tag_case").show(ui).clicked.is_some() {
+                    if Segmented::new(&mut k, &[i18n::t("Upper case"), i18n::t("As typed")])
+                        .name("ecad.project.props.tag_case")
+                        .show(ui)
+                        .clicked
+                        .is_some()
+                    {
                         self.tag_case = if k == 1 { Case::Typed } else { Case::Upper };
                     }
                 });
-                g.row("", |ui| Checkbox::new(&mut self.tag_dash, "Leading - on tags").show(ui).accessible_name("ecad.project.props.tag_dash"));
+                g.row("", |ui| {
+                    Checkbox::new(&mut self.tag_dash, i18n::t("Leading - on tags")).show(ui).accessible_name("ecad.project.props.tag_dash")
+                });
                 let case = self.tag_case;
                 let pad = ecad_electrical::fields::tag_digits_or_default(&self.padding);
                 let example = ecad_model::naming::tag::normalise("k5", ecad_model::naming::tag::Style { padding: pad, dash: self.tag_dash, case })
                     .unwrap_or_default();
-                g.row("Example", |ui| {
-                    control::read_text(ui, &format!("k5 is written {example}"), Decor::default(), "ecad.project.props.tag_example")
+                g.row(i18n::t("Example"), |ui| {
+                    control::read_text(
+                        ui,
+                        &i18n::format("k5 is written {example}", &[("example", example.to_string())]),
+                        Decor::default(),
+                        "ecad.project.props.tag_example",
+                    )
                 });
             });
-            prim::property_row(ui, "Prefixes", |ui| {
+            prim::property_row(ui, i18n::t("Prefixes"), |ui| {
                 egui::Grid::new("ecad.projectsettings.prefixes").num_columns(4).spacing([space::S, 0.0]).show(ui, |ui| {
                     for (i, (k, v)) in self.prefixes.iter_mut().enumerate() {
                         prim::body(ui, k.as_str(), true);
@@ -568,20 +587,24 @@ impl ProjectProps {
         prim::caption(ui, "REVISIONS");
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
-                g.row("Pending changes", |ui| {
-                    const PENDING: [&str; 3] = ["star", "draft", "off"];
-                    let mut k = PENDING.iter().position(|w| *w == self.pending.as_str()).unwrap_or(0);
-                    if Segmented::new(&mut k, &["D*", "E (draft)", "Off"]).name("ecad.project.props.revision_pending").show(ui).clicked.is_some()
+                g.row(i18n::t("Pending changes"), |ui| {
+                    const PENDING: [PendingStyle; 3] = [PendingStyle::Star, PendingStyle::Draft, PendingStyle::Off];
+                    let mut k = PENDING.iter().position(|w| *w == self.pending).unwrap_or(0);
+                    if Segmented::new(&mut k, &["D*", "E (draft)", i18n::t("Off")])
+                        .name("ecad.project.props.revision_pending")
+                        .show(ui)
+                        .clicked
+                        .is_some()
                         && let Some(w) = PENDING.get(k)
                     {
-                        self.pending = w.to_string();
+                        self.pending = *w;
                     }
                 });
-                g.row("Columns", |ui| {
+                g.row(i18n::t("Columns"), |ui| {
                     TextEntry::new(&mut self.rev_columns, "ecad.project.props.revision_columns")
                         .width(FIELD_W)
                         .show(ui)
-                        .on_hover_text("field[:Header][@width], … e.g. rev, date, ecr:ECR, description, drawn");
+                        .on_hover_text(i18n::t("field[:Header][@width], … e.g. rev, date, ecr:ECR, description, drawn"));
                 });
             });
             let t = self.rev_columns.trim();
@@ -595,10 +618,10 @@ impl ProjectProps {
         ui.add_space(space::M);
         prim::caption(ui, "NUMBERING");
         ui.add_enabled_ui(!ro, |ui| {
-            Checkbox::new(&mut self.provisional, "Provisional tags until Finalise")
+            Checkbox::new(&mut self.provisional, i18n::t("Provisional tags until Finalise"))
                 .show(ui)
                 .accessible_name("ecad.settings.provisional")
-                .on_hover_text("New devices get -K?1, cables -W?1, new nets 24V-?; Finalise numbering numbers them in drawing order");
+                .on_hover_text(i18n::t("New devices get -K?1, cables -W?1, new nets 24V-?; Finalise numbering numbers them in drawing order"));
         });
         // The text styles are Settings ▸ Text styles.
         // Wire label colours and size.
@@ -606,18 +629,18 @@ impl ProjectProps {
         prim::caption(ui, "WIRES");
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
-                g.row("Colours", |ui| {
+                g.row(i18n::t("Colours"), |ui| {
                     for (word, shown, name) in [
-                        ("code2", "BN BU GN/YE", "ecad.projectsettings.colours.code2"),
-                        ("code3", "BRN BLU GRN/YEL", "ecad.projectsettings.colours.code3"),
-                        ("name", "Brown Blue Green/Yellow", "ecad.projectsettings.colours.name"),
+                        (ColourWords::Code2, i18n::t("BN BU GN/YE"), "ecad.projectsettings.colours.code2"),
+                        (ColourWords::Code3, i18n::t("BRN BLU GRN/YEL"), "ecad.projectsettings.colours.code3"),
+                        (ColourWords::Name, i18n::t("Brown Blue Green/Yellow"), "ecad.projectsettings.colours.name"),
                     ] {
                         if Radio::new(self.colour_style == word, shown).show(ui).accessible_name(name).clicked() {
-                            self.colour_style = word.to_string();
+                            self.colour_style = word;
                         }
                     }
                 });
-                g.row("Label height", |ui| {
+                g.row(i18n::t("Label height"), |ui| {
                     TextEntry::new(&mut self.label_height, "ecad.projectsettings.label_height").number("mm").width(SHORT_W * 1.5).show(ui);
                 });
             });
@@ -669,26 +692,22 @@ pub struct Revisions {
 }
 
 impl Revisions {
-    /// Filled from `projectprops {}`'s result.
-    pub fn from_json(v: &Value, read_only: bool) -> Self {
+    /// Filled from `projectprops {}`'s reply.
+    pub fn from_reply(v: &ProjectReply, read_only: bool) -> Self {
         let custom: Vec<(String, String)> = v
-            .get("revision_columns")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|c| Some((c["field"].as_str()?.to_string(), c["header"].as_str()?.to_string())))
+            .revision_columns
+            .iter()
+            .map(|c| (c.field.clone(), c.header.clone()))
             .filter(|(f, _)| !ecad_electrical::releases::revisions::SIX.contains(&f.as_str()))
             .collect();
         let rows: Vec<RevRow> = v
-            .get("revisions")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+            .revisions
+            .iter()
             .map(|r| RevRow {
-                fields: ecad_electrical::releases::revisions::SIX.map(|f| r[f].as_str().unwrap_or_default().to_string()),
-                extra: custom.iter().map(|(f, _)| r[f.as_str()].as_str().unwrap_or_default().to_string()).collect(),
-                issued: r["issued"].as_bool() == Some(true),
-                released: r.get("released").and_then(Value::as_str).map(str::to_string),
+                fields: ecad_electrical::releases::revisions::SIX.map(|f| r.field(f).unwrap_or_default().to_string()),
+                extra: custom.iter().map(|(f, _)| r.field(f).unwrap_or_default().to_string()).collect(),
+                issued: r.issued,
+                released: r.released.clone(),
                 folder: None,
                 folder_exists: false,
             })
@@ -697,7 +716,7 @@ impl Revisions {
         let custom_pending: Vec<String> =
             rows.iter().rev().find(|r| !r.issued).map(|r| r.extra.clone()).unwrap_or_else(|| vec![String::new(); custom.len()]);
         if pending[0].is_empty() {
-            pending[0] = v.get("pending_rev").and_then(Value::as_str).unwrap_or("A").to_string();
+            pending[0] = v.pending_rev.clone();
         }
         let mut issued: Vec<RevRow> = rows.into_iter().filter(|r| r.issued).collect();
         issued.reverse();
@@ -752,9 +771,12 @@ impl Revisions {
     pub fn show(&mut self, ctx: &egui::Context) -> Option<Out> {
         let mut out = None;
         let mut open = true;
-        let mut headers: Vec<String> = ["Rev", "Date", "Description", "Drawn", "Checked", "Approved"].map(String::from).to_vec();
+        let mut headers: Vec<String> =
+            [i18n::t("Rev"), i18n::t("Date"), i18n::t("Description"), i18n::t("Drawn"), i18n::t("Checked"), i18n::t("Approved")]
+                .map(String::from)
+                .to_vec();
         headers.extend(self.custom.iter().map(|(_, h)| h.clone()));
-        headers.push("Folder".into());
+        headers.push(i18n::t("Folder").into());
         let columns = headers.len() + 1;
         egui::Window::new("REVISIONS")
             .id(egui::Id::unique(REVISIONS_ID))
@@ -780,10 +802,8 @@ impl Revisions {
                             };
                             let r = TextEntry::new(v, &format!("ecad.revisions.pending.{f}")).width(w).show(ui);
                             if r.lost_focus() && self.orig.get(i) != Some(v) {
-                                let value = if v.trim().is_empty() { Value::Null } else { Value::String(v.clone()) };
-                                let mut m = Map::new();
-                                m.insert((*f).into(), value);
-                                out = Some(Out::Run(format!("revision {}", Value::Object(m))));
+                                let p = RevisionParams::one(f, (!v.trim().is_empty()).then(|| v.clone()));
+                                out = ecad_engine::commands::line::<Revision>(&p).ok().map(Out::Run);
                                 if let Some(o) = self.orig.get_mut(i) {
                                     *o = v.clone();
                                 }
@@ -794,8 +814,8 @@ impl Revisions {
                             let Some(v) = self.custom_pending.get_mut(i) else { continue };
                             let r = TextEntry::new(v, &format!("ecad.revisions.pending.{f}")).width(SHORT_W * 1.25).show(ui);
                             if r.lost_focus() && self.custom_orig.get(i) != Some(v) {
-                                let value = if v.trim().is_empty() { Value::Null } else { Value::String(v.clone()) };
-                                out = Some(Out::Run(format!("revision {}", json!({"fields": {f.as_str(): value}}))));
+                                let p = RevisionParams::one(f, (!v.trim().is_empty()).then(|| v.clone()));
+                                out = ecad_engine::commands::line::<Revision>(&p).ok().map(Out::Run);
                                 if let Some(o) = self.custom_orig.get_mut(i) {
                                     *o = v.clone();
                                 }
@@ -814,8 +834,8 @@ impl Revisions {
                         match (&r.folder, r.folder_exists) {
                             (Some(f), true) => {
                                 if ui
-                                    .add(Button::new("Open").kind(Kind::Quiet).small())
-                                    .on_hover_text(format!("Open {} in the file manager", f.display()))
+                                    .add(Button::new(i18n::t("Open")).kind(Kind::Quiet).small())
+                                    .on_hover_text(i18n::format("Open {f} in the file manager", &[("f", f.display().to_string())]))
                                     .accessible_name(format!("ecad.revisions.folder.{rev}"))
                                     .clicked()
                                 {
@@ -824,8 +844,11 @@ impl Revisions {
                             }
                             _ => {
                                 if ui
-                                    .add(Button::new("Write\u{2026}").kind(Kind::Quiet).small())
-                                    .on_hover_text(format!("Write Rev {rev}'s release folder from Rev {rev} as issued; records nothing"))
+                                    .add(Button::new(i18n::t("Write\u{2026}")).kind(Kind::Quiet).small())
+                                    .on_hover_text(i18n::format(
+                                        "Write Rev {rev}'s release folder from Rev {rev} as issued; records nothing",
+                                        &[("rev", rev.to_string())],
+                                    ))
                                     .accessible_name(format!("ecad.revisions.folder.{rev}"))
                                     .clicked()
                                 {
@@ -834,8 +857,8 @@ impl Revisions {
                             }
                         }
                         if ui
-                            .add(Button::new("Reopen").small())
-                            .on_hover_text("Reopen this revision, read-only")
+                            .add(Button::new(i18n::t("Reopen")).small())
+                            .on_hover_text(i18n::t("Reopen this revision, read-only"))
                             .accessible_name(format!("ecad.revisions.open.{rev}"))
                             .clicked()
                         {
@@ -852,57 +875,80 @@ impl Revisions {
                     ui.separator();
                     prim::body(
                         ui,
-                        &format!("Issue Rev {rev}? The project as it is now is kept as \"Rev {rev}\" and can be opened read-only."),
+                        &i18n::format(
+                            "Issue Rev {rev}? The project as it is now is kept as \"Rev {rev}\" and can be opened read-only.",
+                            &[("rev", rev.to_string())],
+                        ),
                         false,
                     );
                     ui.horizontal(|ui| {
-                        if ui.add(Button::new("Issue").kind(Kind::Primary).small()).clicked() {
+                        if ui.add(Button::new(i18n::t("Issue")).kind(Kind::Primary).small()).clicked() {
                             self.confirming = false;
                             // Fields still being typed go with the issue (one transaction).
-                            let mut m = Map::new();
+                            let mut p = IssuerevisionParams::default();
                             for (i, f) in ecad_electrical::releases::revisions::SIX.iter().enumerate() {
                                 if let (Some(v), Some(o)) = (self.pending.get(i), self.orig.get(i))
                                     && v != o
                                     && !v.trim().is_empty()
                                 {
-                                    m.insert((*f).into(), Value::String(v.clone()));
+                                    p.set(f, Some(v.clone()));
                                 }
                             }
-                            out = Some(Out::Run(format!("issuerevision {}", Value::Object(m))));
+                            out = ecad_engine::commands::line::<Issuerevision>(&p).ok().map(Out::Run);
                         }
-                        if ui.add(Button::new("Cancel").small()).clicked() {
+                        if ui.add(Button::new(i18n::t("Cancel")).small()).clicked() {
                             self.confirming = false;
                         }
                     });
                 }
                 ui.add_space(space::S);
                 ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), size::CONTROL), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if action(ui, "Close", Kind::Secondary, "ecad.revisions.close", None).clicked() {
+                    if action(ui, i18n::t("Close"), Kind::Secondary, "ecad.revisions.close", None).clicked() {
                         out = Some(Out::Close);
                     }
                     if !self.read_only {
                         let rev = self.pending[0].clone();
                         let why = (!self.can_issue()).then_some(ecad_electrical::releases::revisions::FILL_FIRST);
                         // Issue and write the folder in one step.
-                        let r = action(ui, &format!("Release Rev {rev}\u{2026}"), Kind::Primary, "ecad.revisions.release", why);
-                        let r = if why.is_none() { r.on_hover_text("Check, issue and write the release folder") } else { r };
+                        let r = action(
+                            ui,
+                            &i18n::format("Release Rev {rev}\u{2026}", &[("rev", rev.to_string())]),
+                            Kind::Primary,
+                            "ecad.revisions.release",
+                            why,
+                        );
+                        let r = if why.is_none() { r.on_hover_text(i18n::t("Check, issue and write the release folder")) } else { r };
                         if r.clicked() {
                             out = Some(Out::Release(None));
                         }
-                        if action(ui, &format!("Issue Rev {rev}\u{2026}"), Kind::Secondary, "ecad.revisions.issue", why).clicked() {
+                        if action(
+                            ui,
+                            &i18n::format("Issue Rev {rev}\u{2026}", &[("rev", rev.to_string())]),
+                            Kind::Secondary,
+                            "ecad.revisions.issue",
+                            why,
+                        )
+                        .clicked()
+                        {
                             self.confirming = true;
                         }
                     }
                     if let Some(b) = self.off_main.clone() {
-                        if action(ui, "Merge into main\u{2026}", Kind::Secondary, "ecad.revisions.merge", None).clicked() {
+                        if action(ui, i18n::t("Merge into main\u{2026}"), Kind::Secondary, "ecad.revisions.merge", None).clicked() {
                             out = Some(Out::MergeIntoMain);
                         }
-                        if action(ui, "Switch to main", Kind::Secondary, "ecad.revisions.switchmain", None).clicked() {
+                        if action(ui, i18n::t("Switch to main"), Kind::Secondary, "ecad.revisions.switchmain", None).clicked() {
                             out = Some(Out::SwitchToMain);
                         }
                         let rev = self.pending[0].clone();
-                        let why = format!("Revisions are issued on main. Merge \"{b}\" into main first.");
-                        action(ui, &format!("Issue Rev {rev}\u{2026}"), Kind::Secondary, "ecad.revisions.issue.offmain", Some(&why));
+                        let why = i18n::format("Revisions are issued on main. Merge \"{b}\" into main first.", &[("b", b.to_string())]);
+                        action(
+                            ui,
+                            &i18n::format("Issue Rev {rev}\u{2026}", &[("rev", rev.to_string())]),
+                            Kind::Secondary,
+                            "ecad.revisions.issue.offmain",
+                            Some(&why),
+                        );
                     }
                 });
             });
@@ -920,9 +966,9 @@ pub(crate) fn issue_undo(ctx: &egui::Context, question: &str) -> Option<bool> {
         ctx,
         |ui| prim::body(ui, question, false),
         |ui| {
-            if action(ui, "Undo the issue", Kind::Danger, "Undo the issue", None).clicked() {
+            if action(ui, i18n::t("Undo the issue"), Kind::Danger, i18n::t("Undo the issue"), None).clicked() {
                 Some(true)
-            } else if action(ui, "Cancel", Kind::Secondary, "ecad.issueundo.cancel", None).clicked() {
+            } else if action(ui, i18n::t("Cancel"), Kind::Secondary, "ecad.issueundo.cancel", None).clicked() {
                 Some(false)
             } else {
                 None
@@ -943,7 +989,7 @@ pub struct PropsShared {
     /// Buttons pressed.
     pub buttons: Vec<ecad_electrical::properties::Button>,
     /// A refusal per row key, shown under the field.
-    pub errors: BTreeMap<String, String>,
+    pub errors: BTreeMap<String, crate::AppError>,
     /// How many frames drew the section (tests).
     pub frames: u64,
 }
@@ -998,7 +1044,7 @@ fn prop_row(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, ki
     prim::property_row(ui, &row.label, |ui| {
         let writable = sh.writable && row.editable && target.is_some();
         if !writable {
-            let why = if sh.writable { "Read-only" } else { "The project is read-only." };
+            let why = if sh.writable { i18n::t("Read-only") } else { i18n::t("The project is read-only.") };
             let shown = if row.varies { format!("{} (varies)", row.value) } else { row.value.clone() };
             control::read_text(ui, &shown, Decor::default(), &name).on_hover_text(why);
             return;
@@ -1038,28 +1084,29 @@ fn prop_row(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, ki
         }
     });
     if let Some(e) = error {
-        prim::note(ui, &e, Tone::Error);
+        prim::note(ui, &e.to_string(), Tone::Error);
         // A taken tag offers Swap first, then the same device, then the
         // next free tag. Nothing is written until a button is clicked.
         if row.key == "tag"
             && let Some(tg) = target
-            && let Some((typed, _)) = e.split_once(" is used by ")
+            && let Some(t) = e.tag_taken()
         {
-            let typed = typed.trim().to_string();
-            let next = e.split("\"next\" (use ").nth(1).and_then(|r| r.split(')').next()).map(str::to_string);
-            let same_kind = e.contains("\"swap\"");
+            let typed = t.tag.clone();
+            let next = t.next.clone();
+            let same_kind = t.same_kind();
             let noun = if matches!(tg, ecad_electrical::properties::Target::Cable(_)) { "cable" } else { "device" };
             ui.horizontal(|ui| {
                 if same_kind {
-                    if ui.add(Button::new("Swap").kind(Kind::Primary).small()).accessible_name("ecad.tagclash.swap").clicked() {
+                    if ui.add(Button::new(i18n::t("Swap")).kind(Kind::Primary).small()).accessible_name("ecad.tagclash.swap").clicked() {
                         sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("swap"), Some(typed.clone())));
                     }
-                    let same = format!("Make it the same {noun}");
+                    let same = i18n::format("Make it the same {noun}", &[("noun", noun.to_string())]);
                     if ui.add(Button::new(&same).small()).accessible_name("ecad.tagclash.merge").clicked() {
                         sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("merge"), Some(typed.clone())));
                     }
                 }
-                let label = next.as_deref().map_or_else(|| "Use the next free".to_string(), |n| format!("Use {n}"));
+                let label =
+                    next.as_deref().map_or_else(|| i18n::t("Use the next free").to_string(), |n| i18n::format("Use {n}", &[("n", n.to_string())]));
                 if ui.add(Button::new(&label).small()).accessible_name("ecad.tagclash.next").clicked() {
                     sh.edits.push((tg.clone(), ecad_electrical::properties::conflict_key("next"), Some(typed.clone())));
                 }
@@ -1070,7 +1117,11 @@ fn prop_row(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, ki
 
 /// `Rev A, 2026-11-08: read-only` (the revision bar's text).
 pub(crate) fn revision_bar(rev: &str, date: &str) -> String {
-    if date.is_empty() { format!("Rev {rev}: read-only") } else { format!("Rev {rev}, {date}: read-only") }
+    if date.is_empty() {
+        i18n::format("Rev {rev}: read-only", &[("rev", rev.to_string())])
+    } else {
+        i18n::format("Rev {rev}, {date}: read-only", &[("rev", rev.to_string()), ("date", date.to_string())])
+    }
 }
 
 // ---------------------------------------------------------------- wire labels
@@ -1082,71 +1133,77 @@ use ecad_model::connectivity::wiring::NumberBy;
 /// (one per net or one per wire). Committed as one `wiresettings` line.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WireLabels {
-    rule_orig: String,
-    /// `net` or `each`.
-    pub rule: String,
+    rule_orig: ecad_model::connectivity::wiring::LabelRule,
+    /// Which wires get a label.
+    pub rule: ecad_model::connectivity::wiring::LabelRule,
     min_orig: String,
     /// Shortest labelled wire, millimetres, as typed.
     pub min_length: String,
-    number_by_orig: String,
-    /// `net` or `conductor`.
-    pub number_by: String,
+    number_by_orig: NumberBy,
+    /// What one wire number counts.
+    pub number_by: NumberBy,
 }
 
 impl WireLabels {
-    /// From `wiresettings {}`.
-    pub fn from_json(v: &Value) -> Self {
-        let rule = v.get("label_rule").and_then(Value::as_str).unwrap_or(ecad_model::connectivity::wiring::LABEL_RULE_NET).to_string();
-        let min = v.get("label_min_length").and_then(Value::as_f64).map_or_else(String::new, |v| v.to_string());
-        let by = v.get("number_by").and_then(Value::as_str).unwrap_or(ecad_model::Word::word(NumberBy::Net)).to_string();
-        WireLabels { rule_orig: rule.clone(), rule, min_orig: min.clone(), min_length: min, number_by_orig: by.clone(), number_by: by }
+    /// From `wiresettings {}`'s reply.
+    pub fn from_reply(w: &WiresettingsReply) -> Self {
+        let min = w.label_min_length.to_string();
+        WireLabels {
+            rule_orig: w.label_rule,
+            rule: w.label_rule,
+            min_orig: min.clone(),
+            min_length: min,
+            number_by_orig: w.number_by,
+            number_by: w.number_by,
+        }
     }
 
     /// The `wiresettings` line of what changed, `None` when nothing did.
     ///
     /// # Errors
     /// `Shortest labelled wire is 0 to 100 mm.`
-    pub fn line(&self) -> Result<Option<String>, String> {
-        let mut m = Map::new();
+    pub fn line(&self) -> Result<Option<String>, AppError> {
+        let mut p = WiresettingsParams::default();
         if self.rule != self.rule_orig {
-            m.insert("label_rule".into(), Value::String(self.rule.clone()));
+            p.label_rule = Some(self.rule);
         }
         if self.min_length.trim() != self.min_orig {
-            let v = ecad_electrical::fields::label_min_length(&self.min_length).map_err(|e| e.to_string())?;
-            m.insert("label_min_length".into(), json!(v));
+            p.label_min_length = Some(ecad_electrical::fields::label_min_length(&self.min_length).map_err(AppError::from)?);
         }
         if self.number_by != self.number_by_orig {
-            m.insert("number_by".into(), Value::String(self.number_by.clone()));
+            p.number_by = Some(self.number_by);
         }
-        Ok((!m.is_empty()).then(|| format!("wiresettings {}", Value::Object(m))))
+        if p.label_rule.is_none() && p.label_min_length.is_none() && p.number_by.is_none() {
+            return Ok(None);
+        }
+        ecad_engine::commands::line::<Wiresettings>(&p).map(Some).map_err(AppError::from)
     }
 
     fn show(&mut self, ui: &mut egui::Ui) {
         prim::PropertyGrid::new().show(ui, |g| {
-            g.row("Labels", |ui| {
-                for (word, shown, name) in [
-                    (ecad_model::connectivity::wiring::LABEL_RULE_NET, "One per net per page", "ecad.projectsettings.label_rule.net"),
-                    (ecad_model::connectivity::wiring::LABEL_RULE_EACH, "Every wire", "ecad.projectsettings.label_rule.each"),
+            g.row(i18n::t("Labels"), |ui| {
+                for (rule, shown, name) in [
+                    (ecad_model::connectivity::wiring::LabelRule::Net, i18n::t("One per net per page"), "ecad.projectsettings.label_rule.net"),
+                    (ecad_model::connectivity::wiring::LabelRule::Each, i18n::t("Every wire"), "ecad.projectsettings.label_rule.each"),
                 ] {
-                    if Radio::new(self.rule == word, shown).show(ui).accessible_name(name).clicked() {
-                        self.rule = word.to_string();
+                    if Radio::new(self.rule == rule, shown).show(ui).accessible_name(name).clicked() {
+                        self.rule = rule;
                     }
                 }
             });
-            let each = self.rule == ecad_model::connectivity::wiring::LABEL_RULE_EACH;
-            g.row("Shortest wire", |ui| {
+            let each = self.rule == ecad_model::connectivity::wiring::LabelRule::Each;
+            g.row(i18n::t("Shortest wire"), |ui| {
                 ui.add_enabled_ui(each, |ui| {
                     TextEntry::new(&mut self.min_length, "ecad.projectsettings.label_min_length").number("mm").width(SHORT_W * 1.5).show(ui);
                 });
             });
-            g.row("Wire numbers", |ui| {
-                for (word, shown, name) in [
-                    (NumberBy::Net, "One per net", "ecad.projectsettings.number_by.net"),
-                    (NumberBy::Conductor, "One per wire", "ecad.projectsettings.number_by.conductor"),
+            g.row(i18n::t("Wire numbers"), |ui| {
+                for (by, shown, name) in [
+                    (NumberBy::Net, i18n::t("One per net"), "ecad.projectsettings.number_by.net"),
+                    (NumberBy::Conductor, i18n::t("One per wire"), "ecad.projectsettings.number_by.conductor"),
                 ] {
-                    let word = ecad_model::Word::word(word);
-                    if Radio::new(self.number_by == word, shown).show(ui).accessible_name(name).clicked() {
-                        self.number_by = word.to_string();
+                    if Radio::new(self.number_by == by, shown).show(ui).accessible_name(name).clicked() {
+                        self.number_by = by;
                     }
                 }
             });

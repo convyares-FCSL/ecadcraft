@@ -4,13 +4,16 @@
 //! **Add a core**, **Remove**). Each box commits on Enter or focus loss as one `cableedit`; Esc
 //! restores; a refusal shows the box invalid with the words under it, and nothing is written.
 //!
-//! **Update map.** The copy ([`Copy`]) is read with the cable copy's colours, when the selection
+//! **Update map.** The copy ([`struct@Copy`]) is read with the cable copy's colours, when the selection
 //! or the project's change count changed ([`crate::cables::list::CablesView::sync_colours`]); never per
 //! frame.
 
+use cadcraft_ui_egui::i18n;
 use std::collections::BTreeMap;
 
+use ecad_electrical::cables::commands::cables::{Cableedit, CableeditParams, Cablenew, CablenewParams, Cableremove, CableremoveParams};
 use ecad_electrical::cables::{self, CableField, Side, Source};
+use ecad_electrical::commands::input::TextOrNumber;
 use ecad_model::naming::words::Word;
 use ecad_model::objects::styles::cable::Shield;
 use ecad_model::{CableId, Document, PageId};
@@ -18,7 +21,6 @@ use ecad_widgets::control::{self, Select, TextEntry};
 use ecad_widgets::panel;
 use ecad_widgets::prim::{self, Tone};
 use eframe::egui;
-use serde_json::json;
 
 use crate::cables::manager::ASSIGN_IN_DRAWING;
 
@@ -108,15 +110,15 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
         _ => "",
     };
     let members = doc.cables().get(&k).map_or(0, |x| x.cores.len());
-    c.cores_line = match ecad_electrical::terminal_strips::cores::cable_cores(doc, k).and_then(|n| n.offer) {
-        Some(o) => format!("{} \u{b7} {members} assigned", o.len()),
-        None => format!("{members} assigned"),
+    c.cores_line = match ecad_electrical::cables::cores::cable_cores(doc, k).and_then(|n| n.offer) {
+        Some(o) => i18n::format("{count} \u{b7} {members} assigned", &[("count", o.len().to_string()), ("members", members.to_string())]),
+        None => i18n::format("{members} assigned", &[("members", members.to_string())]),
     };
     c.next_offer = ecad_electrical::cables::commands::cables::next_offer(doc, k);
     c.pages = cables::drawn_pages(doc, k);
     for o in cables::off_plan(doc, k) {
         if let Some(slot) = c.off_plan.get_mut(usize::from(o.side == Side::To)) {
-            *slot = cables::plan_words(doc, k, o.side).map(|p| format!("planned {p}"));
+            *slot = cables::plan_words(doc, k, o.side).map(|p| i18n::format("planned {p}", &[("p", p.to_string())]));
         }
     }
     let plan = |s: Side| cables::plan_words(doc, k, s).unwrap_or_else(|| crate::reports::report::DASH.to_string());
@@ -160,20 +162,16 @@ impl Editor {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Ask {
     /// `cableedit {cable, set}`, and the field it changes (for its error).
-    Edit(CableField, serde_json::Value),
+    Edit(CableField, Box<CablenewParams>),
     Remove,
     Assign,
     Go(PageId),
 }
 
-/// The JSON `set` of one field's new text (empty clears).
-pub(crate) fn set_of(field: CableField, text: &str) -> serde_json::Value {
-    let v = if text.trim().is_empty() { serde_json::Value::Null } else { json!(text.trim()) };
-    match field {
-        CableField::EndLocation(s) => json!({s.word(): {"location": v}}),
-        CableField::EndFunction(s) => json!({s.word(): {"function": v}}),
-        CableField::Gland(s) => json!({s.word(): {"gland": v}}),
-        f => json!({ f.key(): v }),
+impl Ask {
+    /// `cableedit` with the fields `set`, changing `field`.
+    pub fn edit(field: CableField, set: CablenewParams) -> Ask {
+        Ask::Edit(field, Box::new(set))
     }
 }
 
@@ -199,7 +197,7 @@ pub fn entry(ui: &mut egui::Ui, ed: &mut Editor, field: CableField, label: &str,
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 *buf = value.clone();
             } else if buf.trim() != value.trim() {
-                out.push(Ask::Edit(field, set_of(field, buf)));
+                out.push(Ask::edit(field, CablenewParams::one(field, buf)));
             }
         }
     });
@@ -224,7 +222,7 @@ fn plan(ui: &mut egui::Ui, ed: &Editor, field: CableField, label: &str, name: &s
     control::row(ui, label, |ui| Select::new(&mut at, &opts, name).read_only(!writable).show(ui));
     if at != before {
         let code = if at == 0 { String::new() } else { opts.get(at).map(|s| (*s).to_string()).unwrap_or_default() };
-        out.push(Ask::Edit(field, set_of(field, &code)));
+        out.push(Ask::edit(field, CablenewParams::one(field, &code)));
     }
 }
 
@@ -232,9 +230,10 @@ fn nonempty(s: &str) -> String {
     if s.trim().is_empty() || s == "?" { crate::reports::report::DASH.into() } else { s.to_string() }
 }
 
-/// The JSON value choosing cable type item `i` of the Select (`0`: none).
-fn type_value(c: &Copy, i: usize) -> serde_json::Value {
-    i.checked_sub(1).and_then(|j| c.types.get(j)).map_or(serde_json::Value::Null, |(id, _)| json!(id))
+/// The `set` choosing cable type item `i` of the Select (`0`: none, which clears it).
+fn type_value(c: &Copy, i: usize) -> CablenewParams {
+    let id = i.checked_sub(1).and_then(|j| c.types.get(j)).map(|(id, _)| TextOrNumber::Text(id.clone()));
+    CablenewParams { cable_type: Some(id), ..CablenewParams::default() }
 }
 
 /// The cable's editable sections and footer, in the Details pane. `ends` are its
@@ -246,27 +245,27 @@ pub fn show(
     let mut out = Vec::new();
     let s = ecad_widgets::SHELL;
     // Identity.
-    panel::section_header(ui, true, "Identity", "set here");
-    entry(ui, ed, CableField::Tag, "Tag", "ecad.project.detail.cable.tag", writable, &mut out);
+    panel::section_header(ui, true, i18n::t("Identity"), i18n::t("set here"));
+    entry(ui, ed, CableField::Tag, i18n::t("Tag"), "ecad.project.detail.cable.tag", writable, &mut out);
     let runs = if ed.copy.drawn { format!("{} \u{2192} {}", nonempty(&ends[0]), nonempty(&ends[1])) } else { ed.copy.runs.clone() };
-    control::row(ui, "Runs", |ui| control::read_text(ui, &runs, control::Decor::default(), "ecad.project.detail.cable.runs"));
+    control::row(ui, i18n::t("Runs"), |ui| control::read_text(ui, &runs, control::Decor::default(), "ecad.project.detail.cable.runs"));
     rule(ui);
     // Part.
-    panel::section_header(ui, true, "Part", "sets the cores");
-    let names: Vec<String> = std::iter::once("None".to_string()).chain(ed.copy.types.iter().map(|(_, n)| n.clone())).collect();
+    panel::section_header(ui, true, i18n::t("Part"), i18n::t("sets the cores"));
+    let names: Vec<String> = std::iter::once(i18n::t("None").to_string()).chain(ed.copy.types.iter().map(|(_, n)| n.clone())).collect();
     let opts: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut ti = ed.copy.type_index;
-    control::row(ui, "Cable type", |ui| Select::new(&mut ti, &opts, "ecad.project.detail.cable.cable_type").read_only(!writable).show(ui));
+    control::row(ui, i18n::t("Cable type"), |ui| Select::new(&mut ti, &opts, "ecad.project.detail.cable.cable_type").read_only(!writable).show(ui));
     if ti != ed.copy.type_index {
-        out.push(Ask::Edit(CableField::CableType, json!({"cable_type": type_value(&ed.copy, ti)})));
+        out.push(Ask::edit(CableField::CableType, type_value(&ed.copy, ti)));
     }
-    entry(ui, ed, CableField::Type, "Type", "ecad.project.detail.cable.type", writable, &mut out);
-    entry(ui, ed, CableField::Cores, "Cores", "ecad.project.detail.cable.cores", writable, &mut out);
+    entry(ui, ed, CableField::Type, i18n::t("Type"), "ecad.project.detail.cable.type", writable, &mut out);
+    entry(ui, ed, CableField::Cores, i18n::t("Cores"), "ecad.project.detail.cable.cores", writable, &mut out);
     let line = ed.copy.cores_line.clone();
     control::row(ui, "", |ui| control::read_text(ui, &line, control::Decor::default(), "ecad.project.detail.cable.cores_used"));
     let mut sh = ed.copy.shield;
     let hint = ed.copy.shield_hint;
-    control::row(ui, "Shield", |ui| {
+    control::row(ui, i18n::t("Shield"), |ui| {
         prim::Segmented::new(&mut sh, &SHIELDS).read_only(!writable).name("ecad.project.detail.cable.shield").show(ui);
         if !hint.is_empty() {
             ui.label(egui::RichText::new(hint).size(ecad_widgets::tokens::ui_type::SMALL.size).color(ecad_widgets::color(s.text_3)));
@@ -275,27 +274,27 @@ pub fn show(
     if sh != ed.copy.shield
         && let Some(w) = Shield::ALL.get(sh)
     {
-        out.push(Ask::Edit(CableField::Shield, json!({"shield": w.word()})));
+        out.push(Ask::edit(CableField::Shield, CablenewParams { shield: Some(Some(*w)), ..CablenewParams::default() }));
     }
-    entry(ui, ed, CableField::Maker, "Maker", "ecad.project.detail.cable.maker", writable, &mut out);
-    entry(ui, ed, CableField::PartNumber, "Part number", "ecad.project.detail.cable.part_number", writable, &mut out);
-    entry(ui, ed, CableField::Description, "Description", "ecad.project.detail.cable.description", writable, &mut out);
-    entry(ui, ed, CableField::Length, "Length", "ecad.project.detail.cable.length", writable, &mut out);
+    entry(ui, ed, CableField::Maker, i18n::t("Maker"), "ecad.project.detail.cable.maker", writable, &mut out);
+    entry(ui, ed, CableField::PartNumber, i18n::t("Part number"), "ecad.project.detail.cable.part_number", writable, &mut out);
+    entry(ui, ed, CableField::Description, i18n::t("Description"), "ecad.project.detail.cable.description", writable, &mut out);
+    entry(ui, ed, CableField::Length, i18n::t("Length"), "ecad.project.detail.cable.length", writable, &mut out);
     rule(ui);
     // The Rating section (after Part).
     middle(ui);
     // Ends: each end's drawn end, then its planned function and location.
-    panel::section_header(ui, true, "Ends", "planned and drawn");
+    panel::section_header(ui, true, i18n::t("Ends"), i18n::t("planned and drawn"));
     for (i, side) in Side::BOTH.into_iter().enumerate() {
         let (label, name, f, l) = match side {
             Side::From => (
-                "Cabinet end",
+                i18n::t("Cabinet end"),
                 "ecad.project.detail.cable.end.from",
                 "ecad.project.detail.cable.end.from.function",
                 "ecad.project.detail.cable.end.from.location",
             ),
             Side::To => (
-                "Field end",
+                i18n::t("Field end"),
                 "ecad.project.detail.cable.end.to",
                 "ecad.project.detail.cable.end.to.function",
                 "ecad.project.detail.cable.end.to.location",
@@ -304,21 +303,21 @@ pub fn show(
         let drawn = if ed.copy.drawn { nonempty(ends.get(i).map_or("", String::as_str)) } else { crate::reports::report::DASH.to_string() };
         let warn = ed.copy.off_plan.get(i).cloned().flatten().unwrap_or_default();
         control::row(ui, label, |ui| control::read_text(ui, &drawn, control::Decor { hint: &warn, ..control::Decor::default() }, name));
-        plan(ui, ed, CableField::EndFunction(side), "Function", f, writable, &mut out);
-        plan(ui, ed, CableField::EndLocation(side), "Location", l, writable, &mut out);
+        plan(ui, ed, CableField::EndFunction(side), i18n::t("Function"), f, writable, &mut out);
+        plan(ui, ed, CableField::EndLocation(side), i18n::t("Location"), l, writable, &mut out);
         let g = match side {
             Side::From => "ecad.project.detail.cable.gland.from",
             Side::To => "ecad.project.detail.cable.gland.to",
         };
-        entry(ui, ed, CableField::Gland(side), "Gland", g, writable, &mut out);
+        entry(ui, ed, CableField::Gland(side), i18n::t("Gland"), g, writable, &mut out);
     }
     rule(ui);
     // Where it is drawn.
-    panel::section_header(ui, true, "Where it is drawn", "");
+    panel::section_header(ui, true, i18n::t("Where it is drawn"), "");
     if ed.copy.pages.is_empty() {
         control::row(ui, "", |ui| {
-            control::read_text(ui, NOT_DRAWN_YET, control::Decor::default(), "ecad.project.detail.cable.drawn");
-            if writable && control::link(ui, ASSIGN_IN_DRAWING).clicked() {
+            control::read_text(ui, i18n::t(NOT_DRAWN_YET), control::Decor::default(), "ecad.project.detail.cable.drawn");
+            if writable && control::link(ui, i18n::t(ASSIGN_IN_DRAWING)).clicked() {
                 out.push(Ask::Assign);
             }
         });
@@ -347,20 +346,23 @@ pub fn show(
     ui.horizontal(|ui| {
         let button = |label| match writable {
             true => prim::Button::new(label).small(),
-            false => prim::Button::new(label).small().disabled(READ_ONLY),
+            false => prim::Button::new(label).small().disabled(i18n::t(READ_ONLY)),
         };
-        let r = ui.add(button(CHANGE_TYPE));
+        let r = ui.add(button(i18n::t(CHANGE_TYPE)));
         egui::Popup::menu(&r).show(|ui| {
             for (i, n) in opts.iter().enumerate() {
                 if ui.selectable_label(i == ed.copy.type_index, *n).clicked() && i != ed.copy.type_index {
-                    out.push(Ask::Edit(CableField::CableType, json!({"cable_type": type_value(&ed.copy, i)})));
+                    out.push(Ask::edit(CableField::CableType, type_value(&ed.copy, i)));
                 }
             }
         });
-        if ui.add(button(ADD_CORE)).clicked() {
-            out.push(Ask::Edit(CableField::Cores, json!({"cores": ed.copy.next_offer})));
+        if ui.add(button(i18n::t(ADD_CORE))).clicked() {
+            out.push(Ask::edit(
+                CableField::Cores,
+                CablenewParams { cores: Some(Some(TextOrNumber::Text(ed.copy.next_offer.clone()))), ..CablenewParams::default() },
+            ));
         }
-        if ui.add(button(REMOVE).kind(prim::Kind::Danger)).clicked() {
+        if ui.add(button(i18n::t(REMOVE)).kind(prim::Kind::Danger)).clicked() {
             out.push(Ask::Remove);
         }
     });
@@ -372,9 +374,9 @@ impl crate::shell::app::App {
     pub fn cable_ask(&mut self, k: CableId, a: Ask) {
         match a {
             Ask::Edit(field, set) => {
-                let res = self.run_value("cableedit", json!({"cable": k.hex(), "set": set}));
+                let res = self.call::<Cableedit>(CableeditParams { cable: k.hex(), set: *set });
                 if let Some(r) = self.dialogs.reports.as_mut() {
-                    r.cables.edit.error = res.err().map(|e| (field, e));
+                    r.cables.edit.error = res.err().map(|e| (field, e.to_string()));
                 }
             }
             Ask::Remove => {
@@ -390,7 +392,7 @@ impl crate::shell::app::App {
                         }
                     }
                     _ => {
-                        let _ = self.run_value("cableremove", json!({"cable": k.hex()}));
+                        let _ = self.call::<Cableremove>(CableremoveParams { cable: k.hex() });
                     }
                 }
             }
@@ -404,8 +406,8 @@ impl crate::shell::app::App {
     /// **+ Cable**: a new cable at once, its row selected and its details open,
     /// focus in its Tag box. No dialog.
     pub(crate) fn new_cable(&mut self) {
-        let Ok(v) = self.run_value("cablenew", json!({})) else { return };
-        let Some(k) = ecad_engine::commands::reply::id::<CableId>(&v, "cable") else { return };
+        let Ok(made) = self.call::<Cablenew>(CablenewParams::default()) else { return };
+        let k = made.cable;
         if let Some(r) = self.dialogs.reports.as_mut() {
             r.cables.pending_select = Some(k);
             r.cables.details = true;

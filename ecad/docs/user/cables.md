@@ -70,7 +70,7 @@ A core label is free text of at most 32 characters; duplicates in one cable are 
 numbers cores itself or checks them against colours. In traditional view a label sits just past
 the slash; in fan view at the start of each tail, before the wire number.
 
-Typed: `cablecore {"conductor":"<id>","core":"1"}` (`null` or `""` clears);
+Typed: `cablecore {"wire":"<id>","core":"1"}` (`null` or `""` clears);
 `cablecore {"cable":"<id>","cores":["1","2",null]}` sets every core at once, in member order.
 
 ## Traditional and fan view

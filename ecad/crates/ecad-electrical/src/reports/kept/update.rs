@@ -22,7 +22,7 @@ impl ReportModels {
         // What this update changes, for the generated pages that depend on it.
         self.last_cables_changed = false;
         self.strips.last_changed.clear();
-        // The PLC model is built again after every commit (no update map since 0.2.3).
+        // The PLC model is built again after every commit (it keeps no update map).
         if self.plc.update_touched(doc, plc, m) {
             self.checks_changed += 1;
             self.revision += 1;
@@ -309,15 +309,15 @@ impl ReportModels {
         // its first drawn half), with that half's tag and location.
         let halves = crate::connectors::half_rows(doc, c, &mut BoxCache::default());
         // Sub-items only where `for` can name some or fuses can be uncovered.
-        let fuseterminalblock = crate::terminal_strips::fuse_terminal_block_of(doc, c).is_some();
-        let subs = if fuseterminalblock { bom::Subs::None } else { bom::sub_items(doc, c) };
+        let fuse_terminal_block = crate::terminal_strips::fuse_terminal_block_of(doc, c).is_some();
+        let subs = if fuse_terminal_block { bom::Subs::None } else { bom::sub_items(doc, c) };
         let mut covered: BTreeSet<&str> = BTreeSet::new();
         let mut inserts = 0;
         let mut entries = Vec::new();
         for l in &lines {
             let (have, missing): (Vec<String>, Vec<String>) = l.subs.iter().cloned().partition(|s| subs_has(&subs, s));
             covered.extend(l.subs.iter().map(String::as_str));
-            inserts += usize::from(l.for_text.is_some() || fuseterminalblock);
+            inserts += usize::from(l.for_text.is_some() || fuse_terminal_block);
             let half = halves.iter().find(|h| Some(h.side) == l.half).or(halves.first());
             entries.push(Entry {
                 owner: Owner::Device(c),
@@ -336,7 +336,7 @@ impl ReportModels {
                 missing,
             });
         }
-        let gaps = if fuseterminalblock {
+        let gaps = if fuse_terminal_block {
             usize::from(!lines.iter().any(|l| l.for_text.is_none()))
         } else {
             subs.fuses().iter().filter(|f| !covered.contains(f.as_str())).count()
@@ -689,7 +689,7 @@ impl ReportModels {
                 designation: p("designation"),
                 go,
                 // The chains' heads, then the stored cores with no wire (spare or on a loose line).
-                count: crate::terminal_strips::cores::count_cores(
+                count: crate::cables::cores::count_cores(
                     crate::styles::cable::offer(doc, k),
                     &heads.iter().cloned().chain(cab.cores.iter().filter(|m| m.wire().is_none()).cloned()).collect::<Vec<_>>(),
                 ),

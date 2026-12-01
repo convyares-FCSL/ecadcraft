@@ -52,3 +52,27 @@ pub(crate) fn free_port() -> u16 {
     }
     panic!("no free loopback port in 20000–31999");
 }
+
+/// `describe_command` (writes off) for each of `ids`: its parameters text, its params schema and its
+/// reply schema.
+pub(crate) fn assert_described(ids: &[&str]) {
+    let mut c = crate::mcp_contracts::reader();
+    for id in ids {
+        let d = c.ok("describe_command", serde_json::json!({"id": id}));
+        assert_eq!(d["id"], serde_json::json!(id));
+        assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");
+        assert!(!d["help"].as_str().unwrap_or_default().is_empty(), "{id}: {d}");
+    }
+}
+
+/// `v` (a reply through `execute`) read as reply type `R`, which writes back exactly `v`: what an
+/// agent gets is what the type says. The transactions the agent gate adds to a write's reply
+/// (`ecadTransactions`) are the gate's, not the command's, so they are left out first.
+pub(crate) fn as_reply<R: ecad_electrical::commands::request::Reply>(mut v: serde_json::Value) -> R {
+    if let Some(o) = v.as_object_mut() {
+        o.remove("ecadTransactions");
+    }
+    let r: R = serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"));
+    assert_eq!(serde_json::to_value(&r).unwrap(), v);
+    r
+}

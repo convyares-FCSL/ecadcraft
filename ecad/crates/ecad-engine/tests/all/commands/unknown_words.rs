@@ -65,7 +65,7 @@ fn unknown_words_open_read_only() {
     // with writes off) leaves even the bytes as they are.
     let bytes = std::fs::read(&file).unwrap();
     let mut s = Session::empty();
-    let (project, _) = ProjectHandle::open_file_read_only(&mut s, &file, 0x72_a6).unwrap();
+    let (project, _) = ProjectHandle::open_file_read_only(&mut s, &file, 0x72_a6, ecad_engine::cables::views::Settings::none()).unwrap();
     let mut h = H { s, project, trail: Vec::new() };
     let (again, word) = h.cfg(|p| (p.ledger.head(), p.ledger.document().display().get("text.tag.show").cloned()));
     assert_eq!((again, word.as_deref()), (head, Some("maybe")), "nothing was written");
@@ -91,8 +91,8 @@ fn known_words_open_writable() {
     assert!(!summary.contains("read-only"), "{summary}");
 }
 
-/// Lane 072 A2 (design 072 F5): a project symbol with the project's own prefix
-/// (`tag_prefixes[project:<key>]`) and a starter's opens writable, and keeps both.
+/// A project symbol with the project's own prefix (`tag_prefixes[project:<key>]`) and a starter's
+/// opens writable, and keeps both.
 #[test]
 fn a_project_symbol_with_its_own_prefix_opens_writable() {
     let dir = TempDir(std::env::temp_dir().join(format!("ecad-072a2-prefix-{}", ecad_store::disk::unique())));
@@ -108,8 +108,8 @@ fn a_project_symbol_with_its_own_prefix_opens_writable() {
     h.run("symbolnew", symbol).unwrap();
     h.run("setdefault", json!({"key": "symbol.float1.prefix", "level": "project", "value": "BL"})).unwrap();
     h.run("setdefault", json!({"key": "symbol.coil.prefix", "level": "project", "value": "KA"})).unwrap();
-    let keys = h.cfg(|p| p.ledger.document().settings().tag_prefixes.keys().map(ToString::to_string).collect::<Vec<_>>());
-    assert_eq!(keys, ["starter:coil", "project:float1"]);
+    let keys = h.cfg(|p| p.ledger.document().settings().tag_prefixes.keys().map(|k| k.library).collect::<Vec<_>>());
+    assert_eq!(keys, [ecad_electrical::symbols::STARTER_LIBRARY, ecad_electrical::symbols::project::PROJECT_SYMBOLS]);
     let path = dir.0.join("prefix072").display().to_string();
     let saved = saved_as(&mut h, &path);
     while !h.s.docs.is_empty() {
@@ -123,8 +123,8 @@ fn a_project_symbol_with_its_own_prefix_opens_writable() {
     assert_eq!(float, "BL");
 }
 
-/// Lane 072 A2 (design 072 F6, F7): a symbol's text slot takes its rotation in degrees, like every
-/// other command, and stores it in radians.
+/// A symbol's text slot takes its rotation in degrees, like every other command, and stores it in
+/// radians.
 #[test]
 fn a_slot_rotation_is_given_in_degrees_and_stored_in_radians() {
     let mut h = H::new(0x72_aa);

@@ -1,72 +1,31 @@
-//! Every integration test of this crate in one test executable: each former
-//! `tests/<name>.rs` is the module `<name>`, so its tests are named `<name>::<test>` and
-//! `cargo test -p ecad-mcp <name>` still runs one file's tests. One executable links the
-//! dependencies once instead of once per file.
+//! Every integration test of this crate in one test executable, filed by feature: a feature's
+//! folder holds its contract tests (`plc::racks_contracts`), so `cargo test -p ecad-mcp plc` runs one
+//! feature's tests. `mcp_contracts` (the server's own tools, with the helpers the others share) and
+//! `generic_commands_contracts` (every generic command's row) cover the whole server. One executable
+//! links the dependencies once instead of once per file.
 
+mod accessories;
+mod agents;
+mod aids;
+mod cables;
 mod common;
+mod connectors;
+mod continuations;
+mod devices;
+mod history;
+mod library;
+mod locations;
+mod pages;
+mod plc;
+mod printing;
+mod ratings;
+mod references;
+mod reports;
+mod styles;
+mod terminal_strips;
+mod title_blocks;
 mod window;
+mod wires;
 
-mod accessories_contracts;
-mod accessories_saved_contracts;
-mod agent_gate_contracts;
-mod aids_contracts;
-mod bom_contracts;
-mod cable_command_contracts;
-mod cable_manager_contracts;
-mod cable_manager_hostile_contracts;
-mod connect_contracts;
-mod connect_mode_contracts;
-mod connector_contracts;
-mod connector_saved_contracts;
-mod continuation_contracts;
-mod defaults_contracts;
-mod demo;
-mod device_records_contracts;
-mod drawing_pack_contracts;
 mod generic_commands_contracts;
-mod history_contracts;
-mod levels_contracts;
-mod levels_saved_contracts;
-mod library_contracts;
-mod library_symbols_contracts;
-mod locations_contracts;
 mod mcp_contracts;
-mod merge_conflicts_contracts;
-mod merge_contracts;
-mod merge_tags_contracts;
-mod numbering_contracts;
-mod numbering_issue_contracts;
-mod page_records_contracts;
-mod page_types_contracts;
-mod page_types_saved_contracts;
-mod plc_contracts;
-mod plc_module_records_contracts;
-mod plc_racks_contracts;
-mod plc_signals_contracts;
-mod plc_visuals_contracts;
-mod print_project_contracts;
-mod print_project_saved_contracts;
-mod printbook_contracts;
-mod rating_fields_contracts;
-mod ratings_contracts;
-mod ratings_saved_contracts;
-mod reference_contracts;
-mod release_contracts;
-mod release_finalise_contracts;
-mod reports_contracts;
-mod revisions_contracts;
-mod setprop_many_contracts;
-mod strip_page_contracts;
-mod strips_contracts;
-mod strips_saved_contracts;
-mod style_contracts;
-mod style_model_contracts;
-mod supply_contracts;
-mod symbol_builder_contracts;
-mod text_contracts;
-mod text_saved_contracts;
-mod title_block_contracts;
-mod wire_commands_contracts;
-mod wire_records_contracts;
-mod wire_type_contracts;
-mod wires_nets_contracts;

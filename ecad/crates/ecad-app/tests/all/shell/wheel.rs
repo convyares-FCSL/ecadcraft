@@ -28,10 +28,10 @@ fn shell() -> H {
     shell_with(None)
 }
 
-fn shell_with(deltas: Option<crate::canvas::mouse_acceptance::Deltas>) -> H {
+fn shell_with(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
     let mut b = Harness::builder().with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
     if let Some(d) = deltas {
-        b = b.renderer(crate::canvas::mouse_acceptance::Collect(d));
+        b = b.renderer(crate::canvas::mouse::Collect(d));
     }
     let mut h = b.build_ui_state(
         |ui, t: &mut App| {
@@ -84,11 +84,11 @@ fn fixture() -> F {
     fixture_with(None)
 }
 
-fn fixture_with(deltas: Option<crate::canvas::mouse_acceptance::Deltas>) -> F {
+fn fixture_with(deltas: Option<crate::canvas::mouse::Deltas>) -> F {
     let mut h = shell_with(deltas);
     let t = h.state_mut();
     t.cad.session.viewport_px = (1280.0, 800.0);
-    let k1 = t.cad.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap()["component"].as_str().unwrap().to_string();
+    let k1 = t.cad.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap()["device"].as_str().unwrap().to_string();
     let k1 = DeviceId(u128::from_str_radix(&k1, 16).unwrap());
     let d = doc(&mut h);
     let page1 = d.page_order()[0];
@@ -98,10 +98,10 @@ fn fixture_with(deltas: Option<crate::canvas::mouse_acceptance::Deltas>) -> F {
         Vec2::new(p.x, p.y)
     };
     let (a1, a2) = (pos("A1"), pos("A2"));
-    // A wire runs between two connection points (design 072): a terminal at its far end.
+    // A wire runs between two connection points: a terminal at its far end.
     h.state_mut().cad.run("place", json!({"symbol": "terminal_block", "at": [a1.x + 60.0, a1.y]})).unwrap();
     let w = h.state_mut().cad.run("wire", json!({"points": [[a1.x, a1.y], [a1.x + 60.0, a1.y]]})).unwrap();
-    let wire = WireId(u128::from_str_radix(w["conductor"].as_str().unwrap(), 16).unwrap());
+    let wire = WireId(u128::from_str_radix(w["wire"].as_str().unwrap(), 16).unwrap());
     let p2 = h.state_mut().cad.run("newpage", json!({"title": "Field"})).unwrap();
     let page2 = PageId(u128::from_str_radix(p2["page"].as_str().unwrap(), 16).unwrap());
     h.state_mut().show_page(page1).unwrap();
@@ -244,12 +244,12 @@ fn a_refused_click_shows_what_why_and_show_it() {
 }
 
 #[test]
-fn every_key_the_brief_names() {
+fn every_tool_key_starts_its_groups_first_tool() {
     let F { mut h, k1, coil_at, .. } = fixture();
     let main = h.state().shell.slots.unwrap().main.center();
     h.event(Event::PointerMoved(main));
     h.run_steps(2);
-    // V D T W C (UI rev 3 dropped P and B): each group's first tool; Select ends the running one.
+    // V D T W C: each group's first tool; Select ends the running one.
     for (k, want) in [(Key::W, "wire"), (Key::C, "cableslash"), (Key::D, "line"), (Key::T, "text")] {
         cancel(&mut h);
         keys(&mut h, Modifiers::NONE, k);
@@ -380,16 +380,16 @@ fn a_page_row_opens_its_wheel() {
     assert!(h.state().dialogs.name_box.is_some(), "Rename opens the name box");
 }
 
-/// The wheel, the intent line, a flyout and Ctrl+K at 1920 × 1080, for the owner's check (written
+/// The wheel, the intent line, a flyout and Ctrl+K at 1920 × 1080, for a person to look at (written
 /// only when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted
 /// about the pictures).
 #[test]
 fn screenshots_for_the_owner() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
-    let deltas: crate::canvas::mouse_acceptance::Deltas = std::sync::Arc::default();
+    let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
     let F { mut h, coil_at, a1, wire, .. } = fixture_with(Some(deltas.clone()));
     let shot = |h: &H, name: &str| {
-        let _ = crate::canvas::mouse_acceptance::shot(h, &deltas, &out.join(name));
+        let _ = crate::canvas::mouse::shot(h, &deltas, &out.join(name));
     };
     // The device wheel, hovering the greyed Go to contacts.
     let at = to_screen(&h, coil_at);
@@ -437,7 +437,7 @@ fn screenshots_for_the_owner() {
     shot(&h, "041-search.png");
 }
 
-/// Review of #79: Ctrl+Shift+Z is redo, not undo; Ctrl+Z undoes and Ctrl+Y redoes. A chord with
+/// Ctrl+Shift+Z is redo, not undo; Ctrl+Z undoes and Ctrl+Y redoes. A chord with
 /// an extra Shift is not taken by the plain key's action (Ctrl+Shift+C, Shift+R).
 #[test]
 fn ctrl_z_undoes_and_ctrl_shift_z_and_ctrl_y_redo() {
@@ -446,7 +446,7 @@ fn ctrl_z_undoes_and_ctrl_shift_z_and_ctrl_y_redo() {
     h.event(Event::PointerMoved(main));
     h.run_steps(2);
     let delete = |h: &mut H| {
-        h.state_mut().cad.run("devicedelete", json!({"component": k1.hex()})).unwrap();
+        h.state_mut().cad.run("devicedelete", json!({"device": k1.hex()})).unwrap();
         h.run_steps(2);
     };
     delete(&mut h);

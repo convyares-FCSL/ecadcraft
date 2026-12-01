@@ -1,7 +1,6 @@
-//! The PLC signal list (no
-//! sync, export and a one-way import): tags and safe states, Drives, Make tags, the generic CSV tag
-//! table, Import an I/O list, Export tags, the card type, the rack page in the book, Checks, and
-//! hostile files.
+//! The PLC signal list (no live sync with a PLC tool: export and a one-way import): tags and safe
+//! states, Drives, Make tags, the generic CSV tag table, Import an I/O list, Export tags, the card
+//! type, the rack page in the book, Checks, and hostile files.
 
 use ecad_electrical::plc::tagtable::{self, Caps, TagFormat};
 use ecad_electrical::reports::kept::ReportModels;
@@ -10,13 +9,13 @@ use serde_json::{Value, json};
 
 use crate::common::H;
 
-/// The generic tag table of fixture P56 (design 056 §13): `%Q2.2` is `Valve_In`, `%Q3.0` is
-/// missing, `%Q3.4` is `Spare_Out4`, `%I8.0` is `Door_Sw`, and 300 memory tags.
+/// The generic tag table of fixture P56: `%Q2.2` is `Valve_In`, `%Q3.0` is missing, `%Q3.4` is
+/// `Spare_Out4`, `%I8.0` is `Door_Sw`, and 300 memory tags.
 pub(crate) const P56_TAGS: &str = include_str!("../../../../../tests/fixtures/plc/P56-tags.csv");
 /// The same as a spreadsheet saves it: `;`, a BOM, capitalised headers.
 pub(crate) const P56_TAGS_B: &str = include_str!("../../../../../tests/fixtures/plc/P56-tags-b.csv");
 
-/// -A03's channels 0–8 as board 2.03: (tag, description).
+/// -A03's channels 0–8: (tag, description).
 pub(crate) const A03: [(&str, &str); 9] = [
     ("Fan_On", "Fan contactor on"),
     ("Heater_On", "Heater relay on"),
@@ -29,10 +28,10 @@ pub(crate) const A03: [(&str, &str); 9] = [
     ("Dosing_On", "Dosing pump on"),
 ];
 
-/// Fixture P56's command lines (design 056 §13): a CPU `-A01` with a DI card `-A02` in slot 1, the
-/// DQ card `-A03` in slot 2 with channels 0–8 wired to lamps (channel 2 through terminal `-X01`),
-/// an AI, an AO and an RTD card; the rack in the `percent` style with outputs from byte 2, so
-/// `-A03` is `%Q2.0–%Q3.7`; -A03's tags and descriptions as the board.
+/// Fixture P56's command lines: a CPU `-A01` with a DI card `-A02` in slot 1, the DQ card `-A03` in
+/// slot 2 with channels 0–8 wired to lamps (channel 2 through terminal `-X01`), an AI, an AO and an
+/// RTD card; the rack in the `percent` style with outputs from byte 2, so `-A03` is `%Q2.0–%Q3.7`;
+/// -A03's tags and descriptions as the board.
 pub(crate) fn p56_lines() -> Vec<String> {
     let mut v = vec![r#"place {"symbol":"plccpu","at":[30,250]}"#.to_string()];
     for (i, key) in ["plcdi", "plcdq", "plcai", "plcao", "plcrtd"].iter().enumerate() {
@@ -90,7 +89,7 @@ fn import(h: &mut H, text: &str, extra: Value) -> Result<Value, String> {
     h.run("plcimport", p)
 }
 
-// ---------------------------------------------------------------- A, B: the rows
+// ---------------------------------------------------------------- the rows
 
 #[test]
 fn a_b_rows_carry_tag_safe_drives_and_test() {
@@ -109,14 +108,14 @@ fn a_b_rows_carry_tag_safe_drives_and_test() {
     assert_eq!(di[0]["safe"], Value::Null, "inputs have no safe state");
     let racks = h.run("plcracks", json!({})).unwrap();
     let a03 = racks["racks"][0]["cards"].as_array().unwrap().iter().find(|c| c["tag"] == "-A03").cloned().unwrap();
-    assert_eq!(a03["kind_words"], "16 outputs, 24 V", "design 072 §3: the signal");
+    assert_eq!(a03["kind_words"], "16 outputs, 24 V", "the signal");
     assert_eq!(a03["in_use"], 9);
 }
 
-// ---------------------------------------------------------------- C: tags
+// ---------------------------------------------------------------- tags
 
 #[test]
-fn c_a_tag_is_one_transaction_and_a_duplicate_is_refused_in_words() {
+fn a_tag_is_one_transaction_and_a_duplicate_is_refused_in_words() {
     let F { mut h, a03 } = p56(5602);
     let head = h.head();
     h.run("plcchannel", json!({"card": "-A03", "channel": 9, "tag": "Spare_9"})).unwrap();
@@ -136,10 +135,10 @@ fn c_a_tag_is_one_transaction_and_a_duplicate_is_refused_in_words() {
     same_as_built(&mut h);
 }
 
-// ---------------------------------------------------------------- D: safe states
+// ---------------------------------------------------------------- safe states
 
 #[test]
-fn d_safe_states_default_and_follow_setdefault() {
+fn safe_states_default_and_follow_setdefault() {
     let F { mut h, .. } = p56(5603);
     h.run("plcchannel", json!({"card": "-A03", "channel": 4, "safe": "On"})).unwrap();
     let r = rows(&mut h, "-A03");
@@ -165,10 +164,10 @@ fn d_safe_states_default_and_follow_setdefault() {
     same_as_built(&mut h);
 }
 
-// ---------------------------------------------------------------- E: Drives
+// ---------------------------------------------------------------- Drives
 
 #[test]
-fn e_drives_reaches_the_end_device_through_a_connection_point() {
+fn drives_reaches_the_end_device_through_a_connection_point() {
     let F { mut h, .. } = p56(5604);
     let r = rows(&mut h, "-A03");
     let d = r[2]["drives"].as_array().unwrap();
@@ -179,10 +178,10 @@ fn e_drives_reaches_the_end_device_through_a_connection_point() {
     assert_eq!(r[0]["drives"][0]["device"], "-H01");
 }
 
-// ---------------------------------------------------------------- F, G: import
+// ---------------------------------------------------------------- import
 
 #[test]
-fn i_export_then_import_round_trips_and_counts_untagged() {
+fn export_then_import_round_trips_and_counts_untagged() {
     let F { mut h, a03 } = p56(5608);
     h.run("plcchannel", json!({"card": "-A03", "channel": 10, "text": "Reserved, no tag"})).unwrap();
     let head = h.head();
@@ -213,7 +212,7 @@ fn i_export_then_import_round_trips_and_counts_untagged() {
 }
 
 #[test]
-fn f_g_import_an_io_list_fills_tags_and_descriptions_one_way() {
+fn import_an_io_list_fills_tags_and_descriptions_one_way() {
     let F { mut h, a03 } = p56(5605);
     let head = h.head();
     let v = import(&mut h, P56_TAGS, json!({"dry_run": true})).unwrap();
@@ -247,7 +246,7 @@ fn f_g_import_an_io_list_fills_tags_and_descriptions_one_way() {
 }
 
 #[test]
-fn j_an_import_that_would_give_two_channels_one_tag_is_refused_whole() {
+fn an_import_that_would_give_two_channels_one_tag_is_refused_whole() {
     let F { mut h, .. } = p56(5609);
     let head = h.head();
     // Two names that differ only in case, at two addresses.
@@ -263,7 +262,7 @@ fn j_an_import_that_would_give_two_channels_one_tag_is_refused_whole() {
 }
 
 #[test]
-fn j_other_files_and_a_missing_column_are_refused_in_words() {
+fn other_files_and_a_missing_column_are_refused_in_words() {
     let F { mut h, .. } = p56(5618);
     let head = h.head();
     let e = import(&mut h, "PK\u{3}\u{4}\u{14}\u{0}\u{6}\u{0}[Content_Types].xml", json!({})).unwrap_err();
@@ -274,7 +273,7 @@ fn j_other_files_and_a_missing_column_are_refused_in_words() {
     assert_eq!(e, "The file has no \"address\" column.", "tester 056, F2");
     let e = h.run("plcimport", json!({"text": "name,address\n", "format": "tia"})).unwrap_err();
     assert!(e.contains("No tag table format \"tia\""), "{e}");
-    // The review of #112, 1: `name` is bounded.
+    // `name` is bounded.
     let e = h.run("plcimport", json!({"text": P56_TAGS, "name": "x".repeat(256)})).unwrap_err();
     assert!(e.contains("1 to 255 characters"), "{e}");
     let e = h.run("plcimport", json!({"text": P56_TAGS, "name": "a\u{7}b"})).unwrap_err();
@@ -299,7 +298,7 @@ fn exported_fields_never_run_as_formulas_and_read_back() {
 }
 
 #[test]
-fn m_the_first_rack_brings_the_rack_page_into_the_book() {
+fn the_first_rack_brings_the_rack_page_into_the_book() {
     let mut h = H::new(5620);
     let racks = |h: &mut H| {
         let d = h.doc();
@@ -310,8 +309,8 @@ fn m_the_first_rack_brings_the_rack_page_into_the_book() {
     line(&mut h, r#"place {"symbol":"plccpu","at":[30,250]}"#).unwrap();
     assert_eq!(h.head(), head + 1, "the rack and its page in one transaction");
     assert_eq!(racks(&mut h), 1, "tester 056, F1");
-    // Brief 054: a generated page's type comes from its kind; the rack page is a Report, with no
-    // `page.type` written (FP2: only a type that differs from the kind's is stored).
+    // A generated page's type comes from its kind; the rack page is a Report, with no `page.type`
+    // written (only a type that differs from the kind's is stored).
     {
         let d = h.doc();
         let pg = d.page_order().iter().copied().find(|p| ecad_electrical::pages::generated::kind_of(&d, *p) == Some(ecad_model::GenKind::PlcRack));
@@ -386,7 +385,7 @@ fn a_type_change_keeps_tags_and_descriptions_and_changes_the_signal_type() {
 fn checks_a_tag_twice_names_the_other_channel() {
     let F { mut h, a03 } = p56(5613);
     // Only a raw setprop or a merge can do this; plcchannel refuses it.
-    h.run("setprop", json!({"component": a03.hex(), "key": "plc.ch.3.tag", "value": "VALVE_INLET"})).unwrap();
+    h.run("setprop", json!({"device": a03.hex(), "key": "plc.ch.3.tag", "value": "VALVE_INLET"})).unwrap();
     let rows = h.run("checks", json!({"kinds": ["plc-tag-twice"]})).unwrap()["checks"].as_array().cloned().unwrap();
     assert_eq!(rows.len(), 2, "one row per channel: {rows:?}");
     let which: Vec<String> = rows.iter().map(|r| r["which"].as_str().unwrap_or_default().to_string()).collect();
@@ -412,7 +411,7 @@ fn make_tags_fills_empty_tags_from_descriptions_uniquely() {
     assert_eq!(v["changed"], false, "{v}");
 }
 
-// ---------------------------------------------------------------- Checks (§9)
+// ---------------------------------------------------------------- Checks
 
 #[test]
 fn the_percent_style_writes_percent_addresses() {
@@ -424,10 +423,10 @@ fn the_percent_style_writes_percent_addresses() {
     assert_eq!(tagtable::key_of("%IX0.0"), tagtable::key_of("I0.0"), "every style matches");
 }
 
-// ---------------------------------------------------------------- O: hostile
+// ---------------------------------------------------------------- hostile input
 
 #[test]
-fn o_hostile_files_are_refused_skipped_or_counted_never_a_panic() {
+fn hostile_files_are_refused_skipped_or_counted_never_a_panic() {
     let F { mut h, .. } = p56(5615);
     let head = h.head();
     let mut many = String::from("name,address\n");

@@ -10,6 +10,7 @@
 //!
 //! Excluded: terminal and wire-end marks, selection, grips and any editing.
 
+use cadcraft_ui_egui::i18n;
 use std::sync::Arc;
 
 use cadcraft_ui_egui::icons::{self, Icon};
@@ -18,6 +19,9 @@ use ecad_engine::cad::Drawing;
 use ecad_engine::pages::preview::{PREVIEW_SPAN_MM, PreviewView, preview_drawing, rasterise};
 use ecad_model::{PageId, Pt};
 use eframe::egui::{self, Rect, RichText, Sense, Stroke, pos2, vec2};
+
+/// The smallest the preview window can be made.
+const MIN_SIZE: egui::Vec2 = egui::vec2(240.0, 160.0);
 
 /// The preview window's egui id (and element name).
 pub(crate) const WINDOW_ID: &str = "ecad.preview";
@@ -117,10 +121,13 @@ impl Preview {
             if self.drawing.is_none() && self.error.is_none() {
                 let (tol, sheet) = project.read(s, |p, _| (p.tolerance, p.display.sheet)).unwrap_or((1e-6, &ecad_model::palette::sheet::PAPER));
                 self.sheet = sheet;
-                self.title = format!(
-                    "{name} · page {}: {}",
-                    ecad_electrical::references::cables::page_number(&doc, page),
-                    doc.pages().get(&page).map(|x| x.title.as_str()).unwrap_or_default()
+                self.title = i18n::format(
+                    "{name} · page {page}: {title}",
+                    &[
+                        ("name", name.to_string()),
+                        ("page", (ecad_electrical::references::cables::page_number(&doc, page)).to_string()),
+                        ("title", (doc.pages().get(&page).map(|x| x.title.as_str()).unwrap_or_default()).to_string()),
+                    ],
                 );
                 match ecad_engine::pages::preview::preview_drawing_of(&doc, page, tol, sheet) {
                     Ok(d) => {
@@ -131,7 +138,7 @@ impl Preview {
                         self.projections += 1;
                         self.drawn = None;
                     }
-                    Err(e) => self.error = Some(e),
+                    Err(e) => self.error = Some(e.to_string()),
                 }
             }
             return true;
@@ -145,10 +152,12 @@ impl Preview {
             if !doc.pages().contains_key(&page) {
                 return None;
             }
-            let title = format!(
-                "page {}: {}",
-                ecad_electrical::references::cables::page_number(doc, page),
-                doc.pages().get(&page).map(|x| x.title.as_str()).unwrap_or_default()
+            let title = i18n::format(
+                "page {page}: {title}",
+                &[
+                    ("page", (ecad_electrical::references::cables::page_number(doc, page)).to_string()),
+                    ("title", (doc.pages().get(&page).map(|x| x.title.as_str()).unwrap_or_default()).to_string()),
+                ],
             );
             let stale = *p.display.sheet != *shown_on
                 || match since {
@@ -172,7 +181,7 @@ impl Preview {
                 self.drawn = None;
                 self.error = None;
             }
-            Some(Err(e)) => self.error = Some(e),
+            Some(Err(e)) => self.error = Some(e.to_string()),
             None => {}
         }
         self.projected_at = Some(count);
@@ -199,7 +208,7 @@ impl Preview {
                 self.draws += 1;
                 self.drawn = Some((self.size, self.view));
             }
-            Err(e) => self.error = Some(e),
+            Err(e) => self.error = Some(e.to_string()),
         }
     }
 
@@ -217,14 +226,14 @@ impl Preview {
         let col = ecad_widgets::color;
         let sheet = self.sheet;
         let mut action = None;
-        let mut window = egui::Window::new("Preview")
+        let mut window = egui::Window::new(i18n::t("Preview"))
             .id(egui::Id::unique(WINDOW_ID))
             .title_bar(false)
             .resizable(true)
             .collapsible(false)
             .default_size(vec2(DEFAULT_SIZE[0], DEFAULT_SIZE[1] + 22.0))
-            .min_size(vec2(240.0, 160.0))
-            .frame(egui::Frame::NONE.fill(col(s.panel)).stroke(Stroke::new(1.0, col(s.line))).corner_radius(0.0));
+            .min_size(MIN_SIZE)
+            .frame(egui::Frame::NONE.fill(col(s.panel)).stroke(Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, col(s.line))).corner_radius(0.0));
         if let Some(at) = self.open_at.take() {
             window = window.current_pos(at);
         }
@@ -234,7 +243,7 @@ impl Preview {
             // Title bar: lock, PREVIEW, the page, read-only, Open page, close.
             ui.horizontal(|ui| {
                 ui.set_height(22.0);
-                let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(ecad_widgets::tokens::size::ICON), Sense::hover());
                 icons::paint(ui.painter(), r, Icon::Lock, true);
                 ui.label(RichText::new("PREVIEW").small().strong().color(col(s.text_3)));
                 ui.label(RichText::new(&self.title).small().color(col(s.text)));
@@ -247,7 +256,7 @@ impl Preview {
                     }
                     // A revision's page is read-only: it cannot become the active page.
                     if self.revision.is_none() {
-                        let open = ui.small_button(OPEN_PAGE).on_hover_text("Make this page the active page");
+                        let open = ui.small_button(i18n::t(OPEN_PAGE)).on_hover_text(i18n::t("Make this page the active page"));
                         if open.clicked() {
                             action = Some(Action::Open(self.page, self.view));
                         }
@@ -255,7 +264,7 @@ impl Preview {
                 });
             });
             // The image fills the rest.
-            let avail = ui.available_size().max(vec2(16.0, 16.0));
+            let avail = ui.available_size().max(egui::Vec2::splat(ecad_widgets::tokens::size::ICON));
             let ppp = ctx.pixels_per_point();
             self.size = [((avail.x * ppp).round() as u32).clamp(16, 4096), ((avail.y * ppp).round() as u32).clamp(16, 4096)];
             let (rect, resp) = ui.allocate_exact_size(avail, Sense::click_and_drag());
@@ -277,7 +286,7 @@ impl Preview {
             if let Some(at) = self.ring {
                 let c = self.to_screen(rect, at);
                 if rect.contains(c) {
-                    ui.painter().circle_stroke(c, RING_PX / 2.0, Stroke::new(2.0, col(sheet.selection)));
+                    ui.painter().circle_stroke(c, RING_PX / 2.0, Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, col(sheet.selection)));
                 }
             }
             self.image_rect = Some(rect);

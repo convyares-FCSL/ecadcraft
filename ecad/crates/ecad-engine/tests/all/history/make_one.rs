@@ -5,7 +5,7 @@
 use ecad_model::{AidId, DeviceId, RouteId, Subject};
 use serde_json::{Value, json};
 
-use super::acceptance::{TempDir, raw, saved, verify};
+use super::branches_and_versions::{TempDir, raw, saved, verify};
 use crate::common::{close_all, id};
 
 fn tag_row(pv: &Value) -> Value {
@@ -21,11 +21,11 @@ fn make_them_one_with_a_location_box_and_a_wire_moves_everything_the_join_touche
     let (mut h, path) = saved(&d, 41);
     raw(&mut h, "branch", json!({"name": "S"})).unwrap();
     let b: AidId = id(&raw(&mut h, "locationbox", json!({"location": "+CAB9", "corners": [[880, -40], [1000, 60]]})).unwrap(), "aid");
-    let x: DeviceId = id(&raw(&mut h, "place", json!({"symbol": "no", "at": [900, 0], "tag": "-K77"})).unwrap(), "component");
+    let x: DeviceId = id(&raw(&mut h, "place", json!({"symbol": "no", "at": [900, 0], "tag": "-K77"})).unwrap(), "device");
     let w: RouteId = id(&raw(&mut h, "wire", json!({"points": [[900, 10], [960, 10]]})).unwrap(), "route");
     assert!(h.doc().routes()[&w].ends[0].point().is_some(), "the wire lands on -K77:13");
     raw(&mut h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
-    let y: DeviceId = id(&raw(&mut h, "place", json!({"symbol": "no", "at": [700, 0], "tag": "-K77"})).unwrap(), "component");
+    let y: DeviceId = id(&raw(&mut h, "place", json!({"symbol": "no", "at": [700, 0], "tag": "-K77"})).unwrap(), "device");
     let pv = raw(&mut h, "merge", json!({"from": "S", "preview": true})).unwrap();
     let k = tag_row(&pv);
     assert!(k["choices"].as_array().unwrap().contains(&json!("one")), "{k}");
@@ -51,13 +51,13 @@ fn make_them_one_with_a_location_box_and_a_wire_moves_everything_the_join_touche
 fn make_them_one_moves_a_wire_drawn_before_the_fork() {
     let d = TempDir::new("make-one-old-wire");
     let (mut h, path) = saved(&d, 42);
-    let x: DeviceId = id(&raw(&mut h, "place", json!({"symbol": "no", "at": [900, 0], "tag": "-K76"})).unwrap(), "component");
+    let x: DeviceId = id(&raw(&mut h, "place", json!({"symbol": "no", "at": [900, 0], "tag": "-K76"})).unwrap(), "device");
     let w: RouteId = id(&raw(&mut h, "wire", json!({"points": [[900, 10], [960, 10]]})).unwrap(), "route");
     assert!(h.doc().routes()[&w].ends[0].point().is_some(), "the wire lands on -K76:13");
     raw(&mut h, "branch", json!({"name": "S"})).unwrap();
-    raw(&mut h, "setprop", json!({"component": x.hex(), "key": "tag", "value": "-K77"})).unwrap();
+    raw(&mut h, "setprop", json!({"device": x.hex(), "key": "tag", "value": "-K77"})).unwrap();
     raw(&mut h, "switchbranch", json!({"branch": "main", "save": true})).unwrap();
-    let y: DeviceId = id(&raw(&mut h, "place", json!({"symbol": "no", "at": [700, 0], "tag": "-K77"})).unwrap(), "component");
+    let y: DeviceId = id(&raw(&mut h, "place", json!({"symbol": "no", "at": [700, 0], "tag": "-K77"})).unwrap(), "device");
     let pv = raw(&mut h, "merge", json!({"from": "S", "preview": true})).unwrap();
     let k = tag_row(&pv);
     assert!(k["choices"].as_array().unwrap().contains(&json!("one")), "{k}");

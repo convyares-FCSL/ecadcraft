@@ -28,7 +28,6 @@ impl Drop for TempDir {
 
 fn new_app(home: Option<&Path>, snapshots: Option<PathBuf>) -> App {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::new(snapshots).unwrap();
     t.files.home = home.map(Path::to_path_buf);
     t.cad.run("wire", json!({"points": [[0, 0], [40, 0]]})).unwrap();
@@ -216,7 +215,6 @@ fn a_second_opener_through_another_spelling_is_read_only() {
     assert_eq!(save_as(&mut first, &own), None);
     let other = d.0.join("sHARED.ecad").display().to_string().replace('\\', "/");
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut second = App::with_file(None, &other).unwrap();
     let s = second.status().unwrap();
     assert!(s.file.read_only.is_some(), "second opener must be read-only: {:?}", s.file);
@@ -282,7 +280,7 @@ fn child_exports_a_snapshot_to_tilde() {
 }
 
 /// `--snapshots ~/snaps` typed in PowerShell or cmd arrives with the `~` unexpanded: the app must
-/// never make a folder literally named `~` (brief 003, part A item 1).
+/// never make a folder literally named `~`.
 #[test]
 fn snapshots_with_a_tilde_never_make_a_tilde_folder() {
     let cwd = TempDir::new("snap-cwd");
@@ -314,7 +312,6 @@ fn an_unopenable_project_argument_is_reported_in_the_window() {
     ecad_engine::install();
     for name in ["nothere.ecad", "CON.ecad"] {
         let typed = d.0.join(name).display().to_string();
-        ecad_engine::cables::views::isolate_for_tests();
         let mut t = App::with_file(None, &typed).unwrap();
         let notice = t.notice().unwrap_or_default().to_string();
         assert!(notice.contains("could not be opened"), "{name}: {notice}");
@@ -382,7 +379,7 @@ fn a_unc_path_saves_and_reopens_when_the_share_is_reachable() {
     assert_eq!(p.read(&mut t.cad.session, |p, _| p.ledger.head() as usize).unwrap(), history, "the same history");
 }
 
-// ---- Round 2 (fixes for F1-F3) ----
+// ---- Save As names and paths ----
 
 /// What the dialog shows for odd names: refused with words, never a panic.
 #[test]
@@ -502,7 +499,7 @@ fn snapshots_argument_with_a_tilde_goes_to_the_home_folder() {
     assert!(!home.0.join("~").exists());
 }
 
-// ---- Round 3 (component-by-component `~` expansion) ----
+// ---- `~` expansion, component by component ----
 
 /// `~/ecad-projects/demo` and `~\ecad-projects\demo` expand with the platform's separator only,
 /// and a mixed `~/a\b` is the folder `a` holding `b`.

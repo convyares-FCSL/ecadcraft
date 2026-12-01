@@ -5,40 +5,40 @@
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
+use ecad_electrical::commands::request::{Reply, Request};
 use ecad_model::FolderId;
 use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
+use crate::commands::in_any_page;
 use crate::commands::input::{Command, Typed};
-use crate::commands::{err, on_any_page};
 use crate::export::printbook::{self, Options, Scope};
 use crate::project::Project;
 
 /// The commands of this module with a typed input.
-pub(crate) const TYPED: &[Typed] = &[Typed::of::<PrintbookParams>("printbook"), Typed::of::<ReportsParams>("reports")];
+pub(crate) const TYPED: &[Typed] = &[Typed::of::<Printbook>(), Typed::of::<Reports>()];
 
 /// The commands this module adds.
 pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("printbook", "Print Book", crate::commands::input::typed::<PrintbookParams>).noundo(),
-        CommandSpec::new("reports", "Reports", crate::commands::input::typed::<ReportsParams>).noundo(),
+        CommandSpec::new(Printbook::ID, "Print Book", crate::commands::input::typed::<Printbook>).noundo(),
+        CommandSpec::new(Reports::ID, "Reports", crate::commands::input::typed::<Reports>).noundo(),
     ]
 }
 
 /// What `printbook` prints: "all", a folder or pages.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
-enum ScopeParam {
+pub enum ScopeParam {
     /// "all".
     Word(String),
     /// {folder: id} or {pages: "100, 105-110"}.
     Pick {
         /// A folder's pages.
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         folder: Option<FolderId>,
         /// Page numbers and ranges.
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         pages: Option<String>,
     },
 }
@@ -55,13 +55,49 @@ fn scope_of(v: Option<ScopeParam>) -> Result<Scope, CmdError> {
     }
 }
 
-/// Print `scope` of `p`: the printed result as JSON.
+/// A file the Print Book wrote, or made in memory.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct PrintedFile {
+    /// The file written (null: made in memory only).
+    pub path: Option<String>,
+    /// How many sheets it holds.
+    pub sheets: usize,
+    /// Its size.
+    pub bytes: usize,
+    /// The PDF itself, base64, when it was not written to a file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+}
+
+/// What `printbook` answers: the files, how many sheets (and generated ones), the flagged cells, the page
+/// numbers that matched nothing, and the notes.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct PrintbookReply {
+    /// The files made.
+    pub files: Vec<PrintedFile>,
+    /// How many sheets were printed.
+    pub sheets: usize,
+    /// How many of them are generated pages.
+    pub generated: usize,
+    /// How many report cells are flagged `?`.
+    pub flagged: usize,
+    /// The page numbers asked for that match no page.
+    pub unknown: Vec<String>,
+    /// What the book noted (a page left out, a sheet cut), in words.
+    pub notes: Vec<String>,
+    /// What was printed, in words.
+    pub message: String,
+}
+
+impl Reply for PrintbookReply {}
+
+/// Print `scope` of `p`: what was printed.
 ///
 /// # Errors
 /// No page matches, or a projection, plot or write failure (nothing written).
 pub(crate) fn print_project(
     p: &mut Project, scope: &Scope, o: Options, path: Option<&str>, progress: &mut dyn FnMut(usize, usize) -> bool,
-) -> Result<Value, CmdError> {
+) -> Result<PrintbookReply, CmdError> {
     if ecad_electrical::pages::generated::has_bom_page(p.ledger.document()) {
         p.reports();
     }
@@ -69,18 +105,16 @@ pub(crate) fn print_project(
     p.refresh_pending();
     let o = Options { pending: p.frame.pending, ..o };
     let doc = p.ledger.document();
-    let resolved = printbook::resolve_with(doc, scope, p.kept_reports()).map_err(CmdError::refused)?;
-    let done =
-        printbook::print(doc, &resolved.pages, &p.display.views, p.tolerance, p.kept_reports(), o, path, progress).map_err(CmdError::refused)?;
-    let files: Vec<Value> = done
+    let resolved = printbook::resolve_with(doc, scope, p.kept_reports()).map_err(CmdError::from)?;
+    let done = printbook::print(doc, &resolved.pages, &p.display.views, p.tolerance, p.kept_reports(), o, path, progress).map_err(CmdError::from)?;
+    let files: Vec<PrintedFile> = done
         .files
         .iter()
-        .map(|(path, sheets, bytes, data)| {
-            let mut f = json!({ "path": path, "sheets": sheets, "bytes": bytes });
-            if let Some(d) = data {
-                f["data"] = json!(printbook::base64(d));
-            }
-            f
+        .map(|(path, sheets, bytes, data)| PrintedFile {
+            path: path.clone(),
+            sheets: *sheets,
+            bytes: *bytes,
+            data: data.as_ref().map(|d| printbook::base64(d)),
         })
         .collect();
     let sheets = if done.sheets == 1 { "1 sheet".to_string() } else { format!("{} sheets", done.sheets) };
@@ -94,63 +128,100 @@ pub(crate) fn print_project(
             many.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>().join(", ")
         ),
     };
-    Ok(json!({
-        "files": files, "sheets": done.sheets, "generated": done.generated, "flagged": done.flagged,
-        "unknown": resolved.unknown, "notes": resolved.notes.iter().chain(done.notes.iter()).collect::<Vec<_>>(), "message": message}))
+    Ok(PrintbookReply {
+        files,
+        sheets: done.sheets,
+        generated: done.generated,
+        flagged: done.flagged,
+        unknown: resolved.unknown,
+        notes: resolved.notes.iter().chain(done.notes.iter()).cloned().collect(),
+        message,
+    })
 }
 
 /// The project's pages as a PDF.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct PrintbookParams {
+pub struct PrintbookParams {
     /// "all" (default), {folder: id} or {pages: "100, 105-110"}.
-    #[serde(default)]
-    scope: Option<ScopeParam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<ScopeParam>,
     /// The PDF file to write.
-    #[serde(default)]
-    path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     /// Mono (black, the colour code in the wire label) or colour (wire colours; also `color` or
     /// `screen`); default the project's `print.colour`.
-    #[serde(default)]
-    colour: Option<ecad_electrical::commands::input::Said<ecad_electrical::defaults::print::PrintColour>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour: Option<ecad_electrical::commands::input::Said<ecad_electrical::defaults::print::PrintColour>>,
     /// Print lineweights (default true).
-    #[serde(default)]
-    lineweights: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lineweights: Option<bool>,
 }
 
-impl Command for PrintbookParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        let scope = scope_of(self.scope).map_err(|e| err(e.to_string()))?;
-        let lineweights = self.lineweights.unwrap_or(true);
-        let path = self.path;
+/// `printbook`: the project's pages as a PDF.
+pub enum Printbook {}
+impl Request for Printbook {
+    const ID: &'static str = "printbook";
+    type Params = PrintbookParams;
+    type Reply = PrintbookReply;
+}
+
+impl Command for Printbook {
+    fn run(params: PrintbookParams, s: &mut Session) -> Result<PrintbookReply, CmdError> {
+        let scope = scope_of(params.scope)?;
+        let lineweights = params.lineweights.unwrap_or(true);
+        let path = params.path;
         // No `colour` given prints as the project's `print.colour` says (mono by
         // default).
-        let colour = self.colour.map(|c| c.0);
-        let v = on_any_page(s, |p, _| {
+        let colour = params.colour.map(|c| c.0);
+        let v = in_any_page(s, |p, _| {
             let mono = ecad_electrical::defaults::print::mono_of(p.ledger.document(), colour);
             print_project(p, &scope, Options { mono, lineweights, pending: false }, path.as_deref(), &mut |_, _| true)
         })?;
-        if let Some(m) = v.get("message").and_then(Value::as_str) {
-            s.echo(m.to_string());
-        }
-        for n in v.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
-            s.echo(n.to_string());
+        s.echo(v.message.clone());
+        for n in &v.notes {
+            s.echo(n.clone());
         }
         Ok(v)
     }
 }
 
 /// Opens the Reports window.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend("properties" = {}))]
-pub(crate) struct ReportsParams {}
+pub struct ReportsParams {}
 
-impl Command for ReportsParams {
-    fn run(self, s: &mut Session) -> cadcraft_engine::Result<Value> {
-        on_any_page(s, |p, _| {
+/// A window a command opens.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Window {
+    /// The Reports window.
+    Reports,
+}
+
+/// What `reports` answers: the window it opened.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct ReportsReply {
+    /// The Reports window.
+    pub open: Window,
+}
+
+impl Reply for ReportsReply {}
+
+/// `reports`: opens the Reports window.
+pub enum Reports {}
+impl Request for Reports {
+    const ID: &'static str = "reports";
+    type Params = ReportsParams;
+    type Reply = ReportsReply;
+}
+
+impl Command for Reports {
+    fn run(_params: ReportsParams, s: &mut Session) -> Result<ReportsReply, CmdError> {
+        in_any_page(s, |p, _| {
             p.asks.open_reports = true;
-            Ok(json!({"open": "reports"}))
+            Ok(ReportsReply { open: Window::Reports })
         })
     }
 }

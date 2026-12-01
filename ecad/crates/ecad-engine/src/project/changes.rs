@@ -1,11 +1,12 @@
 //! The commit paths' shared half: applying edits, the change log, and refreshing and redrawing pages.
 
+use crate::ProjectError;
 use crate::project::*;
 
 use ecad_electrical::views::Changes;
 
 /// How many recent changes [`Project::changes_since`] can answer for.
-const CHANGE_LOG: usize = 64;
+pub(super) const CHANGE_LOG: usize = 64;
 
 /// One change the project went through (a transaction, an undo or redo, a view switch): its
 /// number and the pages whose drawing it could change (`None`: any page). Session only.
@@ -154,7 +155,7 @@ impl Project {
     /// Project one page; `committed` is the engine's drawing (with its new handles already in the
     /// map) after a CADCraft commit, used as the base and for the normal-path fidelity check.
     /// `recovery` marks a reprojection with fresh handles (a recovery); it and any rebuild are
-    /// checked by [`verify_page`] instead, which does not rely on handle numbers.
+    /// checked by [`verify_page`](crate::dev::verify::verify_page) instead, which does not rely on handle numbers.
     pub(crate) fn refresh_page(
         &mut self, pg: &mut Pages<'_>, page: PageId, command: Option<&str>, committed: Option<(&Arc<Drawing>, &BTreeSet<Handle>)>, recovery: bool,
     ) {
@@ -166,22 +167,23 @@ impl Project {
         let prev = view.map.clone();
         let head = self.ledger.head();
         self.counts.projections += 1;
-        let first = if self.take_projection_fault() { Err("injected projection failure".to_string()) } else { self.project(page, &base, &prev) };
+        let first =
+            if self.take_projection_fault() { Err(ProjectError::refused("injected projection failure")) } else { self.project(page, &base, &prev) };
         // Only a normal projection keeps the engine's handles, so only then is fidelity comparable.
         let normal = first.is_ok();
         let result = match first {
             Ok(r) => Ok(r),
             Err(e) => {
-                self.events.record(EventKind::ProjectionFailed, command, head, Some(page), e);
+                self.events.record(EventKind::ProjectionFailed, command, head, Some(page), e.to_string());
                 let rebuilt = if self.take_projection_fault() {
-                    Err("injected rebuild failure".to_string())
+                    Err(ProjectError::refused("injected rebuild failure"))
                 } else {
                     // Rebuild from scratch: fresh handles, nothing trusted from the failed state.
                     self.project(page, &base_drawing(), &HandleMap::default())
                 };
                 match &rebuilt {
                     Ok(_) => self.events.record(EventKind::ProjectionRebuilt, command, head, Some(page), "drawing and map rebuilt from the document"),
-                    Err(e) => self.events.record(EventKind::PageUnavailable, command, head, Some(page), e.clone()),
+                    Err(e) => self.events.record(EventKind::PageUnavailable, command, head, Some(page), e.to_string()),
                 }
                 rebuilt
             }
@@ -210,7 +212,7 @@ impl Project {
                 } else {
                     self.events.record(EventKind::RecoveryVerificationFailed, command, head, Some(page), v.summary());
                     self.events.record(EventKind::PageUnavailable, command, head, Some(page), "rebuilt page did not verify");
-                    Err(v.summary())
+                    Err(ProjectError::refused(v.summary()))
                 }
             }
             r => r,
@@ -292,7 +294,7 @@ impl Project {
     /// After a commit, undo or redo whose touched pages are `pages` (`None`: any page): redraw the
     /// active page only when the change could alter it. The touched set names the page's own objects, its
     /// references, its numbered wires and
-    /// the generated pages whose content changed ([`Project::generated_touched`]); the kept frame
+    /// the generated pages whose content changed ([`ecad_electrical::views::GeneratedView`]); the kept frame
     /// (title block, Total, the pending Rev box) has its own update map, `frame_stale`. A frame
     /// kept for another page means the active page's frame is not kept, so it is drawn.
     pub(super) fn redraw_touched(&mut self, pg: &mut Pages<'_>, command: Option<&str>, pages: Option<&BTreeSet<PageId>>) {
@@ -322,7 +324,7 @@ impl Project {
     pub(crate) fn apply_edit_with(
         &mut self, pg: &mut Pages<'_>, command: &str, label: &str, ops: Vec<Op>, numbering: bool,
     ) -> Result<ecad_model::TxId, CmdError> {
-        self.apply_tx(pg, command, label, ops, numbering, None).map_err(CmdError::refused)
+        self.apply_tx(pg, command, label, ops, numbering, None).map_err(CmdError::from)
     }
 
     /// Commit a merge: `ops` as one transaction of `kind` (a merge), updated in the
@@ -332,28 +334,28 @@ impl Project {
     /// As [`Project::apply_edit`].
     pub(crate) fn apply_merge(
         &mut self, pg: &mut Pages<'_>, label: &str, kind: ecad_model::TxKind, ops: Vec<Op>,
-    ) -> Result<ecad_model::TxId, String> {
+    ) -> Result<ecad_model::TxId, ProjectError> {
         self.apply_tx(pg, "merge", label, ops, false, Some(kind))
     }
 
     fn apply_tx(
         &mut self, pg: &mut Pages<'_>, command: &str, label: &str, ops: Vec<Op>, numbering: bool, kind: Option<ecad_model::TxKind>,
-    ) -> Result<ecad_model::TxId, String> {
+    ) -> Result<ecad_model::TxId, ProjectError> {
         if pg.command_running() {
-            return Err("finish or cancel the current command first".into());
+            return Err(ProjectError::refused("finish or cancel the current command first"));
         }
         // Any other edit is a Leave of the conflicts waiting.
         self.conflicts.clear();
         // Nothing is drawn on a generated page.
         if let Some(m) = ecad_electrical::pages::generated::refusal(self.ledger.document(), &ops) {
-            return Err(m);
+            return Err(ProjectError::refused(m));
         }
         // The first rack brings the book's rack overview page with it,
         // in the same transaction (not for a merge or a Restore, which record exactly the state
         // they bring back).
         let mut ops = ops;
         let rack_page = if kind.is_none() && numbering {
-            let (id, more) = crate::plc::commands::page::rack_page_ops(self, &ops).map_err(String::from)?;
+            let (id, more) = crate::plc::commands::page::rack_page_ops(self, &ops).map_err(String::from).map_err(ProjectError::refused)?;
             ops.extend(more);
             id
         } else {
@@ -370,10 +372,12 @@ impl Project {
             Some(k) => self.ledger.commit_merge(self.caller.author.clone(), label, k, ops, now_ms()),
             None => self.ledger.commit_extended(self.caller.author.clone(), label, ops, now_ms(), pass),
         };
-        let tx = committed.map_err(|e| {
-            self.events.record(EventKind::Refused, Some(command), self.ledger.head(), None, e.to_string());
-            e.to_string()
-        })?;
+        let tx = committed
+            .map_err(|e| {
+                self.events.record(EventKind::Refused, Some(command), self.ledger.head(), None, e.to_string());
+                e.to_string()
+            })
+            .map_err(ProjectError::refused)?;
         self.events.record(EventKind::Accepted, Some(command), self.ledger.head(), None, label);
         if let Some(id) = rack_page {
             self.pages.entry(id).or_default();

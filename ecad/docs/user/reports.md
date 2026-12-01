@@ -36,8 +36,9 @@ same gaps (for example **Devices without a part number**); see [checks.md](check
 - **Columns ▾** adds **Article number**, **Rating ▸** (one column per rating field, such as Rated
   current), and, by location, **Lines under devices** (each device's part lines under it, marked
   `↳`). These choices are project defaults, also listed in Settings ▸ Standards.
-- A row whose devices disagree (two article numbers, two ratings) shows the most common value and
-  is flagged.
+- An article number or rating is shown only when every device in the row has the same one. When
+  they differ (another value, or none), the cell shows `?` and its flag says which devices have
+  which value.
 
 ### Part lines
 
@@ -47,7 +48,7 @@ number, quantity, unit, kit and, for a fuse bank or a strip, `for` (the fuses or
 serves, such as `1-2`: its quantity is per fuse). The Properties panel's **Parts** section shows
 them read only. Renumbering terminal blocks rewrites a part line's `for` as it rewrites jumper bars.
 
-Typed: `partline {"component":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
+Typed: `partline {"device":"<id>","add":{"part_number":"AB-1NO","maker":"Generic","description":"Aux block 1NO"}}`;
 `"set"` or `"remove"` with the line's number edits or removes one.
 
 ### Items

@@ -10,10 +10,10 @@ and the load benchmark.
 **One integration test executable per crate.** Each crate has `tests/all/main.rs`, and every test file is a
 module of it, under `tests/all/<feature>/` (the feature folder of the code it covers), one module per file.
 Shared helpers are in `tests/all/common/`. Tests are named `<module path>::<test>`, so
-`cargo test -p <crate> <name>` runs one module's tests. Never add a new `tests/*.rs` file: each one is its own
+`cargo test -p <crate> <name>` runs one module's tests. A test is named for what it checks, never for where it came from (a step, a round of checks,
+a case letter); `cargo xtask layers` refuses those names and test files outside `tests/all/` (see
+[guards](guards.md#tests-filed-and-named-by-what-they-check)). Never add a new `tests/*.rs` file: each one is its own
 executable and links egui and wgpu again, which is where most of the build time goes.
-
-One crate keeps a second executable on purpose: `ecad-store/tests/disk_contracts.rs`.
 
 Which crate a test belongs to:
 
@@ -22,7 +22,7 @@ Which crate a test belongs to:
 | A rule: a `&Document` in, a result out | `ecad-electrical/tests/all/<feature>/` |
 | A session, drawing or click test, or a command run through the engine | `ecad-engine/tests/all/<feature>/` |
 | A screen, panel or dialog | `ecad-app/tests/all/<feature>/` |
-| An agent's view of a command (MCP contract tests) | `ecad/apps/ecad-mcp/tests/all/` |
+| An agent's view of a command (MCP contract tests) | `ecad-mcp/tests/all/<feature>/`; the generic-command table and the shared helpers stay at `tests/all/` (`generic_commands_contracts.rs`, `mcp_contracts.rs`) |
 | The file format | `ecad-file/tests/all/` (with the golden file in `tests/golden/`) |
 | The xtask guards | unit tests in `ecad/dev/xtask/src/` |
 
@@ -40,6 +40,27 @@ Which crate a test belongs to:
   own thread only; the scoped check still runs on every commit.
 - **UI tests** run the app headless (`egui_kittest`). A test that writes screenshots writes them only when
   `$ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists.
+
+## Property tests
+
+Laws that must hold for any input are checked with `proptest` (a dev-dependency of `ecad-model` and `ecad-file`
+only):
+
+| Law | Where |
+| --- | --- |
+| An op then its inverse gives back the exact document; a whole run undone in reverse gives back its start | `ecad-model/tests/all/document/laws.rs` |
+| The nets kept up to date by every op equal nets built fresh | the same |
+| A project merged with itself is unchanged, whatever the common ancestor | the same |
+| Reading never panics: arbitrary stored rows, changed records, any value put anywhere in a record, arbitrary chunk bodies | `ecad-file/tests/all/format/laws.rs` |
+| The canonical form is idempotent (numbers read back as doubles) | the same |
+
+The model's runs come from the random op generator in `document/incremental.rs` (`random_run`), which starts
+from a document holding one of everything. Each law runs a few dozen cases in the fast set and repeats on many
+more, longer cases as an `_at_length` test in the slow set. A failing case is saved under the crate's
+`tests/proptest-regressions/` and replayed first on the next run; commit that file with the fix.
+
+There is no `cargo fuzz` target: it needs a nightly toolchain and `cargo-fuzz`, and ECAD builds on the pinned
+stable toolchain (`rust-toolchain.toml`).
 
 ## The fast set and the slow set
 
@@ -114,6 +135,11 @@ test-changed` are enough; nextest is optional.
 `cargo xtask ci` runs the same locally: `lint`, then `cargo test --workspace --all-features --
 --include-ignored`. The fault-injection tests run only with all features, never in normal builds.
 
+`cargo xtask doc` builds the API docs (`cargo doc --workspace --no-deps --document-private-items`) with every
+rustdoc warning an error, so a broken link or a doc naming an item that is gone fails it. Private items are
+included because most items are `pub(crate)`; a public doc may link to one. It is not part of `lint`, `ci` or CI: run it by hand before a change
+to docs or doc comments lands, and at the end gate, where it must report no warning.
+
 ## The load benchmark
 
 `cargo xtask bench` builds synthetic projects, writes them as `.ecad` files and times opening, the first page,
@@ -128,6 +154,7 @@ cargo xtask bench --tier medium
 cargo xtask bench --tier large --runs 1   # long; once, when a change is finished
 cargo xtask bench --tier small --keep <folder>                     # keep the projects to open in the app
 cargo xtask bench --tier small --compare target/bench/<earlier>.json
+cargo xtask bench --tier medium --projects <folder> --compare target/bench/<earlier>.json   # the same files
 ```
 
 | Tier | Pages | Devices | Wires | Cables |
@@ -143,8 +170,33 @@ cargo xtask bench --tier small --compare target/bench/<earlier>.json
   an existing file is never overwritten. `--compare` prints the change per row against an earlier file.
 - `--keep <folder>` keeps the generated projects so you can open them in the app; it refuses to replace a
   project open in another session.
+- **Comparing two builds.** Each build's generator makes its own project, so two builds may measure different
+  projects (a generator or format change). To compare like with like, write the projects once with
+  `--keep <folder>`, then run each build with `--projects <folder>`: it measures copies of those files instead
+  of generating (the given files are never opened). Each row records its project's workload (the SHA-256 and
+  size of the file before anything opened it, and the pre-release check's rows), and `--compare` says per row
+  whether both runs measured the same project file or what differs.
 - It sets no pass or fail limits; it fails only if a project does not open cleanly. Results depend on the
   machine, so compare runs from the same machine.
+
+### The ratio gate
+
+`cargo xtask bench-gate` fails when a step of the medium tier is more than 1.5 times and 1 ms slower than this
+machine's baseline (`RATIO` and `FLOOR_MS` in `dev/xtask/src/bench_gate.rs`, with the reason). A step over that
+in one run is measured again, and fails only if it is over in both: one run puts a few short steps over on
+unchanged code. It is run on its own, never inside
+another check: at the end gate, and by hand after a change made for speed. It needs a quiet machine, with
+nothing else building or testing: a busy machine looks like a slower step (another lane's builds put the
+report steps at about 2× in both runs). Both sides measure
+the same project files: `cargo xtask bench-gate record` runs the medium tier, keeping its projects beside the
+baseline in `ecad/target/bench/baseline-medium/`, and the gate measures copies of those files rather than
+generating new ones. If the recorded files are not the project the gate measured (a missing row, another file),
+it refuses and asks for a new baseline; record one again after a format change.
+
+```sh
+cargo xtask bench-gate record   # once, on the commit to compare with
+cargo xtask bench-gate          # after the change
+```
 
 **When to bench.** While building, bench on the **medium** project. Run the large tier once, at the end, and only
 for the operations the change sets targets for. Print Book and release use the **print** project (25 pages),

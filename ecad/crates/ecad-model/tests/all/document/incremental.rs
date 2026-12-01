@@ -9,7 +9,7 @@ use ecad_model::{
     StandardHeader, Style, StyleLayer, StyleRecord, StyleRef, Subject, SymbolInstance, Touched, Wire,
 };
 
-/// Every `Op` variant's name, read from `Op` itself (brief 060): serde's derived `Deserialize`
+/// Every `Op` variant's name, read from `Op` itself: serde's derived `Deserialize`
 /// names every variant to the deserializer, so a new op is in this list without anyone adding it,
 /// and the tables below must cover it. `Op::name` (an exhaustive `match`) gives the same words.
 pub(crate) fn all_ops() -> BTreeSet<&'static str> {
@@ -55,7 +55,7 @@ pub(crate) fn all_ops() -> BTreeSet<&'static str> {
 }
 
 fn style(layer: LayerId) -> Style {
-    Style { layer, color: Color::ByLayer, linetype: "ByLayer".into(), lineweight: -1 }
+    Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 }
 }
 
 fn line(page: PageId, layer: LayerId, x: f64) -> Item {
@@ -76,7 +76,7 @@ pub(crate) struct Base {
     comp_v: Device,
     pub(crate) term: ecad_model::ConnectionPointId,
     pub(crate) point_v: ConnectionPoint,
-    term3: ecad_model::ConnectionPointId,
+    terminal_block3: ecad_model::ConnectionPointId,
     sym: ecad_model::ItemId,
     item: ecad_model::ItemId,
     item_v: Item,
@@ -94,13 +94,13 @@ pub(crate) struct Base {
     pub(crate) folder_v: Folder,
     route: ecad_model::RouteId,
     route_v: ecad_model::Route,
-    /// The link between two plain devices (design 072 §2.6).
+    /// The link between two plain devices.
     link: ecad_model::LinkId,
     link_v: ecad_model::DeviceLink,
-    /// A location box (design 072 §6.2).
+    /// A location box.
     aid: ecad_model::AidId,
     aid_v: ecad_model::Aid,
-    /// A loose part (design 072 §6.4).
+    /// A loose part.
     loose: ecad_model::LoosePartId,
     loose_v: ecad_model::objects::loose_part::LoosePart,
 }
@@ -119,15 +119,15 @@ pub(crate) fn base() -> Base {
     let page = ids.fresh();
     let page_v = Page::titled("1").unwrap();
     let layer = ids.fresh();
-    let layer_v = Layer { name: "0".into() };
+    let layer_v = Layer { name: "0".parse().unwrap() };
     let def = ids.fresh();
     let def_v = Definition {
         bridges: Vec::new(),
-        name: "K".into(),
+        name: "K".parse().unwrap(),
         origin: None,
         graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: 2.0 }],
         connection_points: vec![ConnectionPointDef { key: "1".parse().unwrap(), label: None, at: Pt::new(0.0, 2.0), accepts: Default::default() }],
-        ..Default::default()
+        ..Definition::new("d".parse().unwrap())
     };
     let comp: ecad_model::DeviceId = ids.fresh();
     let mut comp_v = Device { definition: Some(def), ..Device::default() };
@@ -135,16 +135,16 @@ pub(crate) fn base() -> Base {
     let term = ids.fresh();
     let point_v = ConnectionPoint {
         owner: comp.into(),
-        label: Some("1".into()),
+        label: Some("1".parse().unwrap()),
         key: Some("1".parse().unwrap()),
         accepts: Default::default(),
         protective_earth: false,
     };
     // More connection points of the device, for the wires' other ends.
-    let (term2, term3, term4) = (ids.fresh(), ids.fresh(), ids.fresh());
+    let (terminal_block2, terminal_block3, term4) = (ids.fresh(), ids.fresh(), ids.fresh());
     let point = |label: &str| ConnectionPoint {
         owner: comp.into(),
-        label: Some(label.into()),
+        label: Some(label.parse().unwrap()),
         key: None,
         accepts: Default::default(),
         protective_earth: false,
@@ -163,12 +163,12 @@ pub(crate) fn base() -> Base {
         connection_points: Default::default(),
     };
     // The wire the route below runs, and a second wire, with no route, on two points of its own
-    // (a route-less wire sharing a point with the route would be rewritten away, design 072 §4.4).
+    // (a route-less wire sharing a point with the route would be rewritten away).
     let wire = ids.fresh();
-    let wire_v = Wire::new(ids.fresh(), ids.fresh(), term, term2);
+    let wire_v = Wire::new(ids.fresh(), ids.fresh(), term, terminal_block2);
     let wire2 = ids.fresh();
-    let wire2_v = Wire::new(ids.fresh(), ids.fresh(), term3, term4);
-    // The route's drawing (design 072 §4.3: routes are drawn, wires are not).
+    let wire2_v = Wire::new(ids.fresh(), ids.fresh(), terminal_block3, term4);
+    // The route's drawing.
     let route = ids.fresh();
     let rep_wire = ids.fresh();
     let rep_wire_v = Representation {
@@ -182,11 +182,11 @@ pub(crate) fn base() -> Base {
     let cable = ids.fresh();
     let cable_v = Cable { cores: vec![Core::on_wire(wire, None)], ..Cable::default() };
     let folder = ids.fresh();
-    let folder_v = Folder { name: "F".into(), parent: None, start: None };
+    let folder_v = Folder { name: "F".parse().unwrap(), parent: None, start: None };
     let route_v = ecad_model::Route::new(
         page,
         vec![Pt::new(0.0, 0.0), Pt::new(9.0, 0.0)],
-        [ecad_model::RouteEnd::Point(term), ecad_model::RouteEnd::Point(term2)],
+        [ecad_model::RouteEnd::Point(term), ecad_model::RouteEnd::Point(terminal_block2)],
     );
     let pair: [ecad_model::DeviceId; 2] = [ids.fresh(), ids.fresh()];
     let link = ids.fresh();
@@ -205,8 +205,8 @@ pub(crate) fn base() -> Base {
                 Op::EmbedDefinition { id: def, definition: def_v.clone() },
                 Op::CreateDevice { id: comp, device: comp_v.clone() },
                 Op::AddConnectionPoint { id: term, connection_point: point_v.clone() },
-                Op::AddConnectionPoint { id: term2, connection_point: point("2") },
-                Op::AddConnectionPoint { id: term3, connection_point: point("3") },
+                Op::AddConnectionPoint { id: terminal_block2, connection_point: point("2") },
+                Op::AddConnectionPoint { id: terminal_block3, connection_point: point("3") },
                 Op::AddConnectionPoint { id: term4, connection_point: point("4") },
                 Op::AddItem { id: sym, item: sym_v },
                 Op::AddItem { id: item, item: item_v.clone() },
@@ -241,7 +241,7 @@ pub(crate) fn base() -> Base {
         comp_v,
         term,
         point_v,
-        term3,
+        terminal_block3,
         sym,
         item,
         item_v,
@@ -293,7 +293,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
     vec![
         Op::AddPage { id: b.ids.fresh(), page: Page::titled("2").unwrap(), index: 1 },
         Op::RemovePage { id: b.page, page: b.page_v.clone(), index: 0 },
-        Op::AddLayer { id: b.ids.fresh(), layer: Layer { name: "x".into() } },
+        Op::AddLayer { id: b.ids.fresh(), layer: Layer { name: "x".parse().unwrap() } },
         Op::RemoveLayer { id: b.layer, layer: b.layer_v.clone() },
         Op::AddItem { id: b.ids.fresh(), item: line(b.page, b.layer, 1.0) },
         Op::ModifyItem { id: b.item, before: b.item_v.clone(), after: moved },
@@ -313,7 +313,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         Op::LinkRepresentation { id: b.ids.fresh(), rep: b.rep_wire_v.clone() },
         Op::ModifyRepresentation { id: b.rep_wire, before: b.rep_wire_v.clone(), after: rep_after },
         Op::UnlinkRepresentation { id: b.rep_sym, rep: b.rep_sym_v.clone() },
-        Op::CreateWire { id: b.ids.fresh(), wire: Wire::new(b.ids.fresh(), b.ids.fresh(), b.term, b.term3) },
+        Op::CreateWire { id: b.ids.fresh(), wire: Wire::new(b.ids.fresh(), b.ids.fresh(), b.term, b.terminal_block3) },
         Op::DeleteWire { id: b.wire, wire: b.wire_v.clone() },
         Op::ModifyWire {
             id: b.wire2,
@@ -344,9 +344,9 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         Op::NameVersion { name: ecad_model::PointName::version("w").unwrap(), at: 2, description: None },
         Op::UnnameVersion { name: ecad_model::PointName::version("v").unwrap(), at: 1, description: None },
         Op::SetDeviceDefinition { id: b.comp, before: Some(b.def), after: None },
-        Op::AddFolder { id: b.ids.fresh(), folder: Folder { name: "G".into(), parent: Some(b.folder), start: None }, index: 1 },
+        Op::AddFolder { id: b.ids.fresh(), folder: Folder { name: "G".parse().unwrap(), parent: Some(b.folder), start: None }, index: 1 },
         Op::RemoveFolder { id: b.folder, folder: b.folder_v.clone(), index: 0 },
-        Op::ModifyFolder { id: b.folder, before: b.folder_v.clone(), after: Folder { name: "Renamed".into(), parent: None, start: None } },
+        Op::ModifyFolder { id: b.folder, before: b.folder_v.clone(), after: Folder { name: "Renamed".parse().unwrap(), parent: None, start: None } },
         Op::ModifyPage { id: b.page, before: b.page_v.clone(), after: Page { number: ecad_model::PageNo::parse("9"), ..b.page_v.clone() } },
         Op::SetStyle {
             layer: StyleLayer::Project,
@@ -375,7 +375,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
     ]
 }
 
-/// A project holding one location (design 072 §5.3).
+/// A project holding one location.
 fn lists(b: &mut Base) -> ecad_model::Project {
     let entry = ecad_model::Location::new(b.ids.fresh(), ecad_model::ListCode::new("+CP1").unwrap());
     ecad_model::Project { locations: vec![entry], ..ecad_model::Project::default() }
@@ -388,13 +388,13 @@ fn failing(b: &mut Base) -> Vec<Op> {
     let missing_conductor = b.ids.fresh();
     let missing_comp = b.ids.fresh();
     vec![
-        // Not atomic before brief 013: the page went in before the index was rejected.
+        // A page at an index past the end: nothing of the transaction applies.
         Op::AddPage { id: b.ids.fresh(), page: Page::titled("2").unwrap(), index: 9 },
         Op::AddPage { id: b.page, page: b.page_v.clone(), index: 0 },
         Op::RemovePage { id: b.page, page: Page::titled("other").unwrap(), index: 0 },
         Op::RemovePage { id: b.page, page: b.page_v.clone(), index: 1 },
         Op::AddLayer { id: b.layer, layer: b.layer_v.clone() },
-        Op::RemoveLayer { id: b.layer, layer: Layer { name: "other".into() } },
+        Op::RemoveLayer { id: b.layer, layer: Layer { name: "other".parse().unwrap() } },
         Op::AddItem { id: b.item, item: b.item_v.clone() },
         Op::ModifyItem { id: b.item, before: line(b.page, b.layer, 99.0), after: b.item_v.clone() },
         Op::RemoveItem { id: missing_item, item: b.item_v.clone() },
@@ -413,7 +413,7 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::DeleteWire { id: b.wire, wire: b.wire2_v.clone() },
         Op::ModifyWire { id: missing_conductor, before: b.wire2_v.clone(), after: b.wire2_v.clone() },
         // A wire's ends never change: a wire between other points is another wire.
-        Op::ModifyWire { id: b.wire2, before: b.wire2_v.clone(), after: Wire { ends: [b.term3, b.term], ..b.wire2_v.clone() } },
+        Op::ModifyWire { id: b.wire2, before: b.wire2_v.clone(), after: Wire { ends: [b.terminal_block3, b.term], ..b.wire2_v.clone() } },
         Op::AddRoute { id: b.route, route: b.route_v.clone() },
         Op::AddRoute { id: b.ids.fresh(), route: ecad_model::Route { points: Vec::new(), ..b.route_v.clone() } },
         Op::RemoveRoute { id: b.ids.fresh(), route: b.route_v.clone() },
@@ -430,7 +430,7 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::SetProperty { object: ObjectRef::Device(b.comp), key: "note".parse().unwrap(), before: None, after: None },
         Op::SetProperty { object: ObjectRef::Device(missing_comp), key: "note".parse().unwrap(), before: None, after: None },
         Op::EmbedDefinition { id: b.def, definition: b.def_v.clone() },
-        Op::RemoveDefinition { id: b.def, definition: Definition { name: "other".into(), ..b.def_v.clone() } },
+        Op::RemoveDefinition { id: b.def, definition: Definition { name: "other".parse().unwrap(), ..b.def_v.clone() } },
         Op::SetProjectSettings {
             before: ProjectSettings { length_unit: LengthUnit::Inch, ..ProjectSettings::default() },
             after: ProjectSettings::default(),
@@ -442,9 +442,9 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::AddFolder { id: b.folder, folder: b.folder_v.clone(), index: 0 },
         Op::AddFolder { id: b.ids.fresh(), folder: b.folder_v.clone(), index: 5 },
         Op::RemoveFolder { id: b.folder, folder: b.folder_v.clone(), index: 1 },
-        Op::RemoveFolder { id: b.folder, folder: Folder { name: "other".into(), parent: None, start: None }, index: 0 },
-        Op::ModifyFolder { id: b.folder, before: Folder { name: "other".into(), parent: None, start: None }, after: b.folder_v.clone() },
-        // Lane 072 E: a page not as recorded.
+        Op::RemoveFolder { id: b.folder, folder: Folder { name: "other".parse().unwrap(), parent: None, start: None }, index: 0 },
+        Op::ModifyFolder { id: b.folder, before: Folder { name: "other".parse().unwrap(), parent: None, start: None }, after: b.folder_v.clone() },
+        // A page not as recorded.
         Op::ModifyPage { id: b.page, before: Page::titled("other").unwrap(), after: b.page_v.clone() },
         // The project has no standard, so a Standard-layer style and a header change both fail.
         Op::SetStyle {
@@ -463,7 +463,7 @@ fn failing(b: &mut Base) -> Vec<Op> {
         },
         Op::SetStandard { before: Some(header(b)), after: None },
         Op::ModifyProject { before: lists(b), after: ecad_model::Project::default() },
-        // Lane 072 B step 5: the same link again; a link that is not there.
+        // The same link again; a link that is not there.
         Op::AddDeviceLink { id: b.ids.fresh(), link: b.link_v },
         Op::RemoveDeviceLink { id: b.ids.fresh(), link: b.link_v },
         Op::CreateAid { id: b.aid, aid: b.aid_v.clone() },
@@ -526,7 +526,7 @@ fn every_op_inverse_after_apply_restores_the_exact_document() {
     }
 }
 
-/// Brief 021: the index built on threads (items and representations apart, as on open) equals
+/// The index built on threads (items and representations apart, as on open) equals
 /// one built on a single thread, on a document with every kind of object and after every op.
 #[test]
 fn the_parallel_index_build_equals_a_serial_build() {
@@ -555,7 +555,7 @@ fn an_intermediate_state_that_breaks_an_invariant_still_commits() {
         Op::RemoveConnectionPoint { id: b.term, connection_point: b.point_v.clone() },
         Op::ModifyCable { id: b.cable, before: b.cable_v.clone(), after: Cable { cores: Vec::new(), ..b.cable_v.clone() } },
         Op::DeleteWire { id: b.wire, wire: b.wire_v.clone() },
-        // The route landing on it is freed too (design 072 F31).
+        // The route landing on it is freed too.
         Op::ModifyRoute {
             id: b.route,
             before: b.route_v.clone(),
@@ -580,7 +580,7 @@ fn a_later_op_sees_what_an_earlier_op_created() {
             id: term,
             connection_point: ConnectionPoint { owner: comp.into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
         },
-        Op::CreateWire { id: wire, wire: Wire::new(b.ids.fresh(), b.ids.fresh(), term, b.term3) },
+        Op::CreateWire { id: wire, wire: Wire::new(b.ids.fresh(), b.ids.fresh(), term, b.terminal_block3) },
         Op::ModifyCable {
             id: b.cable,
             before: b.cable_v.clone(),
@@ -602,9 +602,9 @@ fn a_transaction_failing_at_op_three_leaves_the_document_byte_identical() {
     let missing = b.ids.fresh();
     let ops = vec![
         Op::AddPage { id: b.ids.fresh(), page: Page::titled("2").unwrap(), index: 1 },
-        Op::CreateWire { id: b.ids.fresh(), wire: Wire::new(b.ids.fresh(), b.ids.fresh(), b.term, b.term3) },
+        Op::CreateWire { id: b.ids.fresh(), wire: Wire::new(b.ids.fresh(), b.ids.fresh(), b.term, b.terminal_block3) },
         Op::RemoveItem { id: missing, item: b.item_v.clone() },
-        Op::AddLayer { id: b.ids.fresh(), layer: Layer { name: "never".into() } },
+        Op::AddLayer { id: b.ids.fresh(), layer: Layer { name: "never".parse().unwrap() } },
     ];
     let r = b.ledger.commit(Author::User, "fails at 3", ops);
     assert!(matches!(r, Err(ModelError::Precondition(_))), "{r:?}");
@@ -618,7 +618,7 @@ fn a_transaction_failing_at_op_three_leaves_the_document_byte_identical() {
 fn a_transaction_failing_the_end_check_is_rolled_back() {
     let mut b = base();
     let before = bytes(b.ledger.document());
-    // Every op applies, but the terminal removed takes its wire with it (design 072 §4.4) while a
+    // Every op applies, but the terminal removed takes its wire with it while a
     // cable still lists the wire and the route still lands on the terminal.
     let ops = vec![
         Op::AddItem { id: b.ids.fresh(), item: line(b.page, b.layer, 3.0) },
@@ -677,7 +677,7 @@ fn a_damaged_history_opens_at_its_last_good_transaction() {
     let mut bad = log[1].clone();
     bad.seq = 3;
     bad.ops = vec![
-        Op::AddLayer { id: LayerId(1), layer: Layer { name: "a".into() } },
+        Op::AddLayer { id: LayerId(1), layer: Layer { name: "a".parse().unwrap() } },
         Op::RemoveConnectionPoint { id: b.term, connection_point: b.point_v.clone() },
     ];
     log.push(bad);
@@ -815,7 +815,7 @@ impl Gen {
             };
         }
         // Sometimes a symbol of any definition with connection points of the component's own
-        // terminals (I14 as relaxed for brief 018: valid with any embedded definition).
+        // terminals (valid with any embedded definition).
         if self.rng.chance(30)
             && let Some((cid, _)) = doc.devices().iter().nth(self.rng.below(doc.devices().len()))
             && let Some(t) = doc.connection_points_of(*cid).map(|(t, _)| t).next()
@@ -882,11 +882,11 @@ impl Gen {
         let r = if self.rng.chance(5) { f64::NAN } else { 1.0 };
         Definition {
             bridges: Vec::new(),
-            name: "d".into(),
+            name: "d".parse().unwrap(),
             origin: None,
             graphics: vec![Primitive::Circle { center: Pt::new(0.0, 0.0), radius: r }],
             connection_points,
-            ..Default::default()
+            ..Definition::new("d".parse().unwrap())
         }
     }
 
@@ -908,13 +908,17 @@ impl Gen {
                 }
                 None => Op::AddPage { id: fresh_in!(self, pages), page: Page::titled("p").unwrap(), index: 0 },
             },
-            3 => Op::AddLayer { id: fresh_in!(self, layers), layer: Layer { name: "l".into() } },
+            3 => Op::AddLayer { id: fresh_in!(self, layers), layer: Layer { name: "l".parse().unwrap() } },
             4 => match self.rng.pick_key(doc.layers()) {
                 Some(id) => {
-                    let name = if spoil { "spoilt".into() } else { doc.layers().get(&id).map(|l| l.name.clone()).unwrap_or_default() };
+                    let name = if spoil {
+                        "spoilt".parse().unwrap()
+                    } else {
+                        doc.layers().get(&id).map_or_else(|| "0".parse().unwrap(), |l| l.name.clone())
+                    };
                     Op::RemoveLayer { id, layer: Layer { name } }
                 }
-                None => Op::AddLayer { id: fresh_in!(self, layers), layer: Layer { name: "l".into() } },
+                None => Op::AddLayer { id: fresh_in!(self, layers), layer: Layer { name: "l".parse().unwrap() } },
             },
             5..=9 => {
                 let id = if spoil { self.rng.pick(&self.pools.items).unwrap_or_else(|| fresh_in!(self, items)) } else { fresh_in!(self, items) };
@@ -1084,7 +1088,7 @@ impl Gen {
                         if spoil { ProjectSettings { length_unit: LengthUnit::Inch, ..ProjectSettings::default() } } else { doc.settings().clone() };
                     let after = ProjectSettings {
                         length_unit: if self.rng.chance(50) { LengthUnit::Inch } else { LengthUnit::Millimetre },
-                        // Brief 018's tag settings change with it sometimes.
+                        // The tag settings change with it sometimes.
                         tag_padding: if self.rng.chance(30) { Some(3) } else { None },
                         ..ProjectSettings::default()
                     };
@@ -1156,7 +1160,7 @@ fn sequence(seed: u64, tally: &mut Tally) {
             }
             ops.push(op);
         }
-        // The ledger's wire rewrite (design 072 §4.4) extends the transaction as a commit does.
+        // The ledger's wire rewrite extends the transaction as a commit does.
         let mut all = ops.clone();
         if applies {
             for op in ecad_model::connectivity::wire_order::rewrite(&scratch, &ops) {
@@ -1208,6 +1212,27 @@ fn sequence(seed: u64, tally: &mut Tally) {
     assert_eq!(replayed.document(), ledger.document(), "seed {seed}: replay");
     assert_eq!(replayed.undo_label(), ledger.undo_label());
     assert_eq!(replayed.redo_label(), ledger.redo_label());
+}
+
+/// A random run of `steps` ops from `seed`, drawn as [`sequence`] draws them, applied in turn to
+/// [`base`]'s document (one of everything, wires and a cable among them) without the ledger: the
+/// ops that applied, the document they started from and the one they left. With `valid`, an op is kept only if the document still passes its
+/// full check (as a commit would keep it); otherwise an op that applies but breaks a rule (a NaN
+/// radius, a cable on a removed wire) is kept too. The property laws (`laws`) draw their runs here.
+pub(crate) fn random_run(seed: u64, steps: usize, valid: bool) -> (Vec<Op>, Document, Document) {
+    let mut g = Gen { rng: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1), ids: IdAllocator::seeded(seed), pools: Pools::default() };
+    let start = base().ledger.document().clone();
+    let mut doc = start.clone();
+    let mut ops = Vec::new();
+    for _ in 0..steps {
+        let op = g.op(&doc, ops.len() as u64);
+        let mut next = doc.clone();
+        if op.apply(&mut next).is_ok() && (!valid || next.check().is_ok()) {
+            doc = next;
+            ops.push(op);
+        }
+    }
+    (ops, start, doc)
 }
 
 #[test]
@@ -1288,7 +1313,7 @@ fn assert_as_before(b: &Base, s: &Snapshot, case: &str) {
     assert_eq!(l.state_at(s.head).unwrap(), s.doc, "{case}: state at head");
 }
 
-/// Brief 014, acceptance 4, from the outside: a panic inside the preview closure of
+/// A panic inside the preview closure of
 /// `Ledger::with_applied` and `Document::with_applied`, caught with `catch_unwind`, leaves the
 /// document, its indexes and the log (with its undo and redo stacks) exactly as they were, for a
 /// transaction whose end state is valid (so the closure runs and panics) and for every single op
@@ -1298,13 +1323,13 @@ fn a_panic_inside_the_preview_closure_leaves_document_indexes_and_log_unchanged(
     use std::panic::{AssertUnwindSafe, catch_unwind};
     let mut b = base();
     // Leave something on the redo stack as well.
-    b.ledger.commit(Author::User, "extra", vec![Op::AddLayer { id: b.ids.fresh(), layer: Layer { name: "e".into() } }]).unwrap();
+    b.ledger.commit(Author::User, "extra", vec![Op::AddLayer { id: b.ids.fresh(), layer: Layer { name: "e".parse().unwrap() } }]).unwrap();
     b.ledger.undo(Author::User).unwrap();
     assert!(b.ledger.redo_label().is_some());
     let before = snapshot(&b);
 
     let valid = vec![
-        Op::CreateWire { id: b.ids.fresh(), wire: Wire::new(b.ids.fresh(), b.ids.fresh(), b.term3, b.term) },
+        Op::CreateWire { id: b.ids.fresh(), wire: Wire::new(b.ids.fresh(), b.ids.fresh(), b.terminal_block3, b.term) },
         Op::AddItem { id: b.ids.fresh(), item: line(b.page, b.layer, 1.0) },
         Op::ModifyItem { id: b.item, before: b.item_v.clone(), after: line(b.page, b.layer, 7.0) },
         Op::ModifyCable {
@@ -1358,7 +1383,7 @@ fn a_panic_inside_the_preview_closure_leaves_document_indexes_and_log_unchanged(
     b.ledger.document().check_index().unwrap();
 }
 
-/// Brief 020a, Restore: the ops [`ecad_model::document::diff::ops_between`] gives turn the live document
+/// The ops [`ecad_model::document::diff::ops_between`] gives turn the live document
 /// into the state at any earlier point exactly as undoing every step after it does (versions
 /// aside, which Restore never touches), and they commit as an ordinary transaction.
 #[test]
@@ -1418,7 +1443,7 @@ fn a_state_diff_restores_exactly_what_undoing_the_steps_after_the_point_restores
     assert!(points > 500, "{points} points restored");
 }
 
-/// Brief 020b (reviewer finding 10): the scoped diff [`ecad_model::document::diff::ops_between_in`] over a
+/// The scoped diff [`ecad_model::document::diff::ops_between_in`] over a
 /// scope that covers every difference (what the steps between the two states touched) gives the
 /// same ops as the whole-document diff, and they turn one state into the other.
 #[test]

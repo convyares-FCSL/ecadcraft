@@ -16,6 +16,8 @@ pub mod designations;
 pub(crate) mod developer;
 pub(crate) mod display;
 pub(crate) mod later;
+/// The Revisions… button in Settings ▸ Versions and backups.
+pub use later::REVISIONS;
 pub mod pages;
 pub(crate) mod project;
 pub mod sheets;
@@ -25,11 +27,17 @@ pub(crate) mod standards_list;
 pub mod style_catalogues;
 pub(crate) mod text_styles;
 
+use cadcraft_ui_egui::i18n;
 use ecad_widgets::tokens::{Icon, space, ui_type};
 use eframe::egui::{self, Key, Modifiers, Rect, pos2, vec2};
 
 use crate::shell::app::App;
 use crate::shell::{Workspace, bar};
+
+/// The back arrow, the key cap beside it, and the scope pill's width.
+const BACK_ARROW: f32 = 14.0;
+const KEYCAP: egui::Vec2 = egui::vec2(28.0, 18.0);
+const SCOPE_PILL_W: f32 = 118.0;
 
 /// Accessible labels.
 pub const TITLE: &str = "SETTINGS";
@@ -90,33 +98,33 @@ impl Section {
     /// The words in the list and the title.
     pub fn label(self) -> &'static str {
         match self {
-            Section::Standards => "Standards",
-            Section::Project => "Project info",
-            Section::Pages | Section::TextStyles => "Pages and sheets",
-            Section::Libraries => "Libraries",
-            Section::AgentAccess => "Agent access",
-            Section::Versions => "Versions and backups",
-            Section::Display | Section::Developer => "Appearance",
-            Section::Shortcuts => "Shortcuts",
+            Section::Standards => i18n::t("Standards"),
+            Section::Project => i18n::t("Project info"),
+            Section::Pages | Section::TextStyles => i18n::t("Pages and sheets"),
+            Section::Libraries => i18n::t("Libraries"),
+            Section::AgentAccess => i18n::t("Agent access"),
+            Section::Versions => i18n::t("Versions and backups"),
+            Section::Display | Section::Developer => i18n::t("Appearance"),
+            Section::Shortcuts => i18n::t("Shortcuts"),
         }
     }
 
     /// The line beside the title: what the section is for.
     pub fn about(self) -> &'static str {
         match self {
-            Section::Standards => {
-                "Every default has one entry here. A value is taken from the nearest level that sets it: built-in, standard, project, page, object."
-            }
-            Section::Project => {
-                "What the project is and who it is for. These values fill every title block, report header and PDF property, so you set them once here."
-            }
-            Section::Pages => pages::ABOUT,
-            Section::TextStyles => "The sheet and its grid, references, tags, revisions, numbering, wires and text.",
-            Section::Libraries => "Where this project's symbols come from.",
-            Section::AgentAccess => "Whether an agent may read this project, or read and change it.",
-            Section::Versions => "Revisions, named versions and backups of this project.",
-            Section::Display | Section::Developer => "How ECADCraft looks on this computer.",
-            Section::Shortcuts => "The keys on this computer.",
+            Section::Standards => i18n::t(
+                "Every default has one entry here. A value is taken from the nearest level that sets it: built-in, standard, project, page, object.",
+            ),
+            Section::Project => i18n::t(
+                "What the project is and who it is for. These values fill every title block, report header and PDF property, so you set them once here.",
+            ),
+            Section::Pages => i18n::t(pages::ABOUT),
+            Section::TextStyles => i18n::t("The sheet and its grid, references, tags, revisions, numbering, wires and text."),
+            Section::Libraries => i18n::t("Where this project's symbols come from."),
+            Section::AgentAccess => i18n::t("Whether an agent may read this project, or read and change it."),
+            Section::Versions => i18n::t("Revisions, named versions and backups of this project."),
+            Section::Display | Section::Developer => i18n::t("How ECADCraft looks on this computer."),
+            Section::Shortcuts => i18n::t("The keys on this computer."),
         }
     }
 
@@ -191,8 +199,8 @@ impl App {
         let ws = self.settings.over.unwrap_or(Workspace::Draw);
         let page = self.panel.active.and_then(|a| self.panel.rows().iter().find(|r| r.id == a)).map(|r| r.number.clone());
         match (ws, page) {
-            (Workspace::Draw, Some(n)) => format!("Back to Draw, page {n}"),
-            (w, _) => format!("Back to {}", w.label()),
+            (Workspace::Draw, Some(n)) => i18n::format("Back to Draw, page {n}", &[("n", n.to_string())]),
+            (w, _) => i18n::format("Back to {w}", &[("w", w.label().to_string())]),
         }
     }
 }
@@ -309,7 +317,7 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
     let row_h = 28.0;
     let line = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line));
     // Back to Draw (Esc).
-    let back_r = Rect::from_min_size(list.min + vec2(0.0, space::S), vec2(list.width(), 32.0));
+    let back_r = Rect::from_min_size(list.min + vec2(0.0, space::S), vec2(list.width(), ecad_widgets::tokens::size::ROW_GROUP));
     let br = ui.interact(back_r, egui::Id::unique("ecad.settings.back"), egui::Sense::click());
     br.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CLOSE));
     if br.hovered() {
@@ -318,19 +326,19 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
     let y = back_r.center().y;
     ecad_widgets::icons::paint(
         ui.painter(),
-        Rect::from_center_size(pos2(list.left() + space::L + 6.0, y), vec2(14.0, 14.0)),
+        Rect::from_center_size(pos2(list.left() + space::L + ecad_widgets::tokens::space::S, y), egui::Vec2::splat(BACK_ARROW)),
         Icon::ChevronLeft,
         ecad_widgets::color(s.text),
     );
     bar::text_at(ui, list.left() + space::L + 20.0, y, back, ui_type::BODY, ecad_widgets::color(s.text));
-    let cap = Rect::from_min_size(pos2(list.right() - space::L - 28.0, y - 9.0), vec2(28.0, 18.0));
+    let cap = Rect::from_min_size(pos2(list.right() - space::L - KEYCAP.x, y - KEYCAP.y / 2.0), KEYCAP);
     ui.painter().rect_stroke(
         cap,
         ecad_widgets::style::corner(3.0),
-        egui::Stroke::new(1.0, ecad_widgets::color(s.line_strong)),
+        egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line_strong)),
         egui::StrokeKind::Inside,
     );
-    ui.painter().text(cap.center(), egui::Align2::CENTER_CENTER, "Esc", bar::font(ui, ui_type::CAPTION), ecad_widgets::color(s.text_2));
+    ui.painter().text(cap.center(), egui::Align2::CENTER_CENTER, i18n::t("Esc"), bar::font(ui, ui_type::CAPTION), ecad_widgets::color(s.text_2));
     let mut yy = back_r.bottom() + space::S;
     ui.painter().hline(list.x_range(), yy - 0.5, line);
     yy += space::M;
@@ -341,7 +349,7 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
             if i > 0 {
                 yy += space::L;
             }
-            let group = if i == 0 { "Settings · this project" } else { "Settings · this computer" };
+            let group = if i == 0 { i18n::t("Settings · this project") } else { i18n::t("Settings · this computer") };
             bar::text_at(ui, list.left() + space::L, yy + 8.0, group, ui_type::CAPTION, ecad_widgets::color(s.text_3));
             yy += 24.0;
         }
@@ -393,19 +401,23 @@ pub(crate) fn card<R>(ui: &mut egui::Ui, title: &str, right: impl FnOnce(&mut eg
     let s = ecad_widgets::SHELL;
     egui::Frame::new()
         .fill(ecad_widgets::color(s.panel))
-        .stroke(egui::Stroke::new(1.0, ecad_widgets::color(s.line)))
+        .stroke(egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)))
         .corner_radius(8.0)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             let top = ui.cursor().min.y;
-            ui.allocate_ui_with_layout(vec2(ui.available_width(), 40.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.add_space(space::L);
-                ui.label(egui::RichText::new(title).strong().color(ecad_widgets::color(s.text)));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.allocate_ui_with_layout(
+                vec2(ui.available_width(), ecad_widgets::tokens::size::TOP_BAR),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
                     ui.add_space(space::L);
-                    right(ui);
-                });
-            });
+                    ui.label(egui::RichText::new(title).strong().color(ecad_widgets::color(s.text)));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_space(space::L);
+                        right(ui);
+                    });
+                },
+            );
             ui.painter().hline(
                 ui.max_rect().x_range(),
                 top + 40.0,
@@ -427,7 +439,7 @@ pub(crate) fn card<R>(ui: &mut egui::Ui, title: &str, right: impl FnOnce(&mut eg
 pub(crate) fn row<R>(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let s = ecad_widgets::SHELL;
     ui.horizontal(|ui| {
-        let (r, _) = ui.allocate_exact_size(vec2(118.0, 28.0), egui::Sense::hover());
+        let (r, _) = ui.allocate_exact_size(vec2(SCOPE_PILL_W, ecad_widgets::tokens::size::CONTROL), egui::Sense::hover());
         ui.painter().text(
             pos2(r.left(), r.center().y),
             egui::Align2::LEFT_CENTER,
@@ -457,12 +469,12 @@ pub(crate) fn later_box(ui: &mut egui::Ui, words: &str, h: f32) {
         bar::font(ui, ui_type::BODY),
         ecad_widgets::color(s.text_3),
     );
-    resp.on_hover_text("Not available yet");
+    resp.on_hover_text(i18n::t("Not available yet"));
 }
 
 /// A dashed rectangle outline.
 pub(crate) fn dashed_rect(p: &egui::Painter, r: Rect, c: egui::Color32) {
-    let st = egui::Stroke::new(1.0, c);
+    let st = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c);
     let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
     p.extend(egui::Shape::dashed_line(&pts, st, 4.0, 3.0));
 }

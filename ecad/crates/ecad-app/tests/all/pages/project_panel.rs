@@ -164,17 +164,16 @@ pub(crate) fn new_app() -> App {
     t
 }
 
-/// The app as it starts (UI rev 3, board 1.01: both sides closed).
+/// The app as it starts.
 pub(crate) fn rev3_app() -> App {
     ecad_engine::install();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut t = App::new(None).unwrap();
     t.hover.delay = 0.0;
     t
 }
 
 /// Open the Book panel and the inspector, as a person does from the strip and the rail: the
-/// tests of the panels' contents start with them shown (UI rev 3 starts with both closed).
+/// tests of the panels' contents start with them shown.
 pub(crate) fn open_panels(t: &mut App) {
     t.shell.state.left.collapsed = false;
     t.shell.state.right_collapsed = false;
@@ -201,7 +200,7 @@ pub(crate) fn head(h: &mut Harness<'static, App>) -> u64 {
 pub(crate) fn last_ops(h: &mut Harness<'static, App>) -> (String, Vec<Op>) {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|x| (x.label.clone(), x.ops.clone())).unwrap()).unwrap()
+    p.read(&mut t.cad.session, |p, _| p.ledger.log().last().map(|x| (x.label.to_string(), x.ops.clone())).unwrap()).unwrap()
 }
 
 pub(crate) fn active(h: &mut Harness<'static, App>) -> Option<PageId> {
@@ -224,7 +223,7 @@ fn tab_title(h: &Harness<'static, App>) -> String {
 }
 
 pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
-    // UI rev 3: the panels' tabs are the strip's panel buttons and the inspector's Checks tab.
+    // The panels' tabs are the strip's panel buttons and the inspector's Checks tab.
     let tab = match label {
         project_panel::PAGES_TAB => Some(LeftTab::Pages),
         project_panel::DEVICES_TAB => Some(LeftTab::Devices),
@@ -251,10 +250,40 @@ pub(crate) fn click(h: &mut Harness<'static, App>, label: &str) {
     h.run_steps(3);
 }
 
-/// Brief 038: an entry of the top bar's project menu (the old panel header's buttons).
+/// An entry of the top bar's project menu.
+/// The project menu's entry `label`.
 pub(crate) fn project_menu(h: &mut Harness<'static, App>, label: &str) {
     click(h, ecad_app::shell::top_bar::PROJECT_MENU);
     click(h, label);
+}
+
+/// Settings opened from the project menu, at `section`.
+pub(crate) fn settings_at(h: &mut Harness<'static, App>, section: ecad_app::settings::Section) {
+    click(h, ecad_app::shell::top_bar::PROJECT_MENU);
+    click(h, ecad_app::shell::SETTINGS);
+    click(h, section.name());
+}
+
+/// Settings ▸ Project info.
+pub(crate) fn project_info(h: &mut Harness<'static, App>) {
+    settings_at(h, ecad_app::settings::Section::Project);
+    h.run_steps(2);
+}
+
+/// Settings ▸ Pages and sheets with the project's own rows open.
+pub(crate) fn project_settings(h: &mut Harness<'static, App>) {
+    settings_at(h, ecad_app::settings::Section::Pages);
+    if !h.state().settings.pages.project_open {
+        click(h, ecad_app::settings::pages::PROJECT);
+    }
+    h.run_steps(2);
+}
+
+/// The Revisions dialog, from Settings ▸ Versions and backups.
+pub(crate) fn revisions(h: &mut Harness<'static, App>) {
+    settings_at(h, ecad_app::settings::Section::Versions);
+    click(h, ecad_app::settings::REVISIONS);
+    h.run_steps(2);
 }
 
 pub(crate) fn key(h: &mut Harness<'static, App>, key: Key, modifiers: Modifiers) {
@@ -288,9 +317,9 @@ pub(crate) fn fixture_p(h: &mut Harness<'static, App>) -> (PageId, PageId, PageI
     let cable = doc(h).cables().keys().next().copied().unwrap();
     ok(h, &format!(r#"cablereference {{"cable":"{}","at":[65,5]}}"#, cable.hex()));
     ok(h, r#"newpage {"title":"Field"}"#);
-    // C1's other end on Field at (20,5), written as `cablecontinue` writes it but without its stubs:
-    // a continuation needs wires leaving the page through the reference, which form only with lane
-    // F step F4. The tests on this fixture are about pages and what the two ends say of each other.
+    // C1's other end on Field at (20,5), written as `cablecontinue` writes it but without its stubs
+    // (a continuation needs wires leaving the page through the reference). The tests on this fixture
+    // are about pages and what the two ends say of each other.
     let field = doc(h).page_order()[1];
     crate::common::reference_end(h.state_mut(), cable, field, (20.0, 5.0));
     ok(h, r#"newpage {"title":"Spare"}"#);
@@ -306,8 +335,8 @@ pub(crate) fn take(h: &Harness<'static, App>, deltas: &Deltas, name: &str) -> Op
     shots().and_then(|dir| shot(h, deltas, &dir.join(name)))
 }
 
-/// Checks A, B, C, E, G, J and the screenshots `016-panel`, `016-rename`, `016-drag`,
-/// `016-collapsed`.
+/// The Project panel lists, switches, edits and follows the project, with the panel, rename, drag and collapsed
+/// screenshots.
 #[test]
 fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     let deltas: Deltas = Arc::default();
@@ -344,12 +373,12 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     h.event(Event::Text("l".into()));
     h.run_steps(2);
     assert!(!h.state().panel.armed, "another key disarms the panel");
-    // Brief 038: typing while no command runs is the shell's (US1 `idle_typing` off), so the
+    // Typing while no command runs is the shell's, so the
     // letter starts nothing at CADCraft's hidden command line.
     assert_eq!(h.state().cad.cmd.buffer, "", "and does not reach the command line");
     h.state_mut().cad.cmd.buffer.clear();
 
-    // Screenshot 016-panel: Field active, cursor on Spare.
+    // The panel screenshot: Field active, cursor on Spare.
     click(&mut h, "Page 2: Field");
     key(&mut h, Key::ArrowDown, Modifiers::NONE);
     let panel = take(&h, &deltas, "016-panel.png");
@@ -365,7 +394,7 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     h.get_by_label("Page 1: Supply").click_secondary();
     h.run_steps(3);
     {
-        // Brief 041: the slot inside the wheel (the Pages tab has a New page button too).
+        // The slot inside the wheel (the Pages tab has a New page button too).
         let c = h.state().shell.tools.wheel.as_ref().map(|w| w.widget.center).expect("the row's wheel");
         h.get_all_by_label("New page")
             .find(|n| (n.rect().center() - c).length() <= ecad_widgets::tokens::wheel::OUTER_RADIUS)
@@ -455,7 +484,7 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     assert_eq!(label, "Move page");
     assert!(matches!(ops.as_slice(), [Op::RemovePage { id, index: 2, .. }, Op::AddPage { index: 0, .. }] if *id == spare), "{ops:?}");
     assert_eq!(titles(&mut h), ["Spare", "Supply", "Field", "4"]);
-    // Page numbers are stored (brief 019): the move changes no reference text.
+    // Page numbers are stored: the move changes no reference text.
     let texts: Vec<String> = ecad_electrical::references::cables::markers_on_page(&doc(&mut h), supply, &ecad_engine::styles::draw::LOOK)
         .into_iter()
         .map(|m| m.text)
@@ -478,7 +507,7 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     h.run_steps(10);
     assert_eq!(h.state().panel.rebuilds, rebuilds, "no rebuild while nothing changes");
 
-    // G (AC8): on Field draw a wire, make Spare active, `u`: Field comes back without the wire.
+    // On Field draw a wire, make Spare active, `u`: Field comes back without the wire.
     click(&mut h, "Page 2: Field (typed)");
     let items = doc(&mut h).items().len();
     ok(&mut h, r#"wire {"points":[[0,-30],[40,-30]]}"#);
@@ -507,7 +536,7 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     assert_eq!(active(&mut h), Some(field));
     assert_eq!(h.state().cad.session.docs.len(), 1);
 
-    // Close the panel (UI rev 3: the strip's Book opens it again).
+    // Close the panel.
     click(&mut h, ecad_app::shell::left::CLOSE);
     assert!(h.state().shell_state().left.collapsed && h.query_by_label("Page 1: Supply").is_none());
     let collapsed = take(&h, &deltas, "016-collapsed.png");
@@ -521,7 +550,7 @@ fn the_project_panel_lists_switches_edits_and_follows_the_project() {
     }
 }
 
-/// Check H (AC9) and the screenshot `016-preview-ref.png`: Preview Reference on Supply's
+/// With the preview screenshot: Preview Reference on Supply's
 /// reference shows Field around the other end, follows moves, renames, edits, undo and redo of
 /// its page only, records nothing and leaves the active page's selection and history alone.
 #[test]
@@ -541,7 +570,7 @@ fn preview_reference_shows_the_other_end_and_records_nothing() {
         .unwrap()
         .expect("Supply's reference point")
     };
-    // Brief 038: the ECAD Tool Sets tab is behind the developer switch, in the main view.
+    // The ECAD Tool Sets tab is behind the developer switch, in the main view.
     h.state_mut().set_cad_chrome(true);
     h.set_size(egui::vec2(1920.0, 1200.0));
     h.run_steps(3);
@@ -577,7 +606,7 @@ fn preview_reference_shows_the_other_end_and_records_nothing() {
     assert_eq!(h.state().dialogs.preview.as_ref().unwrap().projections, n, "an edit on Supply does not touch Field");
     ok(&mut h, &format!(r#"movepage {{"page":"{}","index":1}}"#, field.hex()));
     h.run_steps(2);
-    assert_eq!(h.state().dialogs.preview.as_ref().unwrap().title, "page 2: Field", "the number stays with the page (brief 019)");
+    assert_eq!(h.state().dialogs.preview.as_ref().unwrap().title, "page 2: Field", "the number stays with the page");
     ok(&mut h, &format!(r#"renamepage {{"page":"{}","title":"Field X"}}"#, field.hex()));
     h.run_steps(2);
     assert_eq!(h.state().dialogs.preview.as_ref().unwrap().title, "page 2: Field X");
@@ -626,7 +655,7 @@ fn preview_reference_shows_the_other_end_and_records_nothing() {
     }
 }
 
-/// Check D (AC4) and `016-large.png`: 500 pages. The list draws only its visible rows, never
+/// 500 pages, with the large-list screenshot. The list draws only its visible rows, never
 /// rebuilds while nothing changes, rebuilds once after a rename, and scrolls to page 250.
 /// The 500 pages are made here (empty): the large bench project opens far too slowly in test
 /// builds, which check every model invariant on each replayed transaction. `ecad-bench`'s `panel ms`
@@ -709,7 +738,6 @@ fn a_read_only_project_lists_and_switches_but_writes_nothing() {
     let mut first = new_app();
     assert!(first.submit_command(r#"newpage {"title":"Field"}"#).is_none());
     first.save_as(&path).unwrap();
-    ecad_engine::cables::views::isolate_for_tests();
     let mut second = App::with_file(None, &path).unwrap();
     second.dismiss_notice();
     open_panels(&mut second);
@@ -719,7 +747,7 @@ fn a_read_only_project_lists_and_switches_but_writes_nothing() {
     click(&mut h, "Page 2: Field");
     let field = doc(&mut h).page_order()[1];
     assert_eq!(active(&mut h), Some(field), "switching works");
-    // New page and New folder (UI rev 3: Book's footer) are disabled: clicking them does nothing.
+    // New page and New folder are disabled: clicking them does nothing.
     for label in [project_panel::NEW_PAGE, project_panel::NEW_FOLDER] {
         h.get_by_label(label).click();
     }
@@ -729,7 +757,7 @@ fn a_read_only_project_lists_and_switches_but_writes_nothing() {
     assert!(h.state().panel.rename.is_none(), "no rename");
     assert_eq!(head(&mut h), before, "nothing recorded");
     assert_eq!(doc(&mut h).page_order().len(), 2);
-    // Brief 019, check J: every Properties field and dialog field read-only, Issue hidden; a
+    // Every Properties field and dialog field read-only, Issue hidden; a
     // revision can still be reopened (the command reads only).
     assert!(!h.state().props.lock().unwrap().writable, "Properties fields are read-only");
     h.state_mut().open_project_popout(ecad_app::settings::sheets::Popout::Info);
@@ -744,7 +772,7 @@ fn a_read_only_project_lists_and_switches_but_writes_nothing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// ---------------------------------------------------------------- Devices tab (after brief 018)
+// ---------------------------------------------------------------- Devices tab
 
 /// A coil `-K01` on page 1 and its NO contact on page 2 (column A), page 1 shown, Devices tab open.
 pub(crate) fn devices_fixture(h: &mut Harness<'static, App>) -> (ecad_model::DeviceId, PageId, PageId) {
@@ -755,7 +783,7 @@ pub(crate) fn devices_fixture(h: &mut Harness<'static, App>) -> (ecad_model::Dev
         p.read(&mut t.cad.session, |p, _| p.ledger.document().page_order()[0]).unwrap()
     };
     let coil = t.cad.run("place", serde_json::json!({"symbol": "coil", "at": [0, 0]})).unwrap();
-    let coil = coil["component"].as_str().unwrap().to_string();
+    let coil = coil["device"].as_str().unwrap().to_string();
     t.cad.run("newpage", serde_json::json!({"title": "Field"})).unwrap();
     t.cad.run("place", serde_json::json!({"symbol": "no", "at": [45, 0], "device": coil})).unwrap();
     let page2 = {
@@ -764,7 +792,7 @@ pub(crate) fn devices_fixture(h: &mut Harness<'static, App>) -> (ecad_model::Dev
     };
     t.show_page(page1).unwrap();
     h.run_steps(2);
-    // Brief 038 (fix round): the editable Devices table is Lists ▸ Device list (the left panel's
+    // The editable Devices table is Lists ▸ Device list (the left panel's
     // tab is navigation, at 264 px).
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
     h.state_mut().shell.lists = ecad_app::shell::ListsView::Devices;
@@ -783,7 +811,7 @@ fn devices_tab_goes_to_a_symbol_and_filters() {
     assert!(h.query_by_label("Device -K01: Contactor / relay coil").is_some(), "the device is listed");
     click(&mut h, "Device -K01: Contactor / relay coil");
     assert_eq!(h.state().panel.devices.selected, Some(coil));
-    // Brief 039: the row is a table row; its Pages cell lists both symbols and goes to the first.
+    // The row is a table row; its Pages cell lists both symbols and goes to the first.
     let pages = {
         use ecad_widgets::table::TableSource;
         let d = &h.state().panel.devices;
@@ -867,7 +895,7 @@ fn devices_tab_edits_a_property_in_one_transaction() {
     assert!(err.0.contains("is used by -K01") && err.1.is_some(), "{err:?}");
     h.state_mut().panel.devices.selected = Some(other);
     h.run_steps(2);
-    // Brief 026: the clash box names its buttons ecad.tagclash.*; Make it the same device is the second.
+    // The clash box names its buttons ecad.tagclash.*; Make it the same device is the second.
     click(&mut h, "ecad.tagclash.merge");
     assert_eq!(head(&mut h), before + 1, "the merge is one transaction: {:?} {:?}", h.state().panel.devices.error, h.state().cad.session.log.last());
     assert_eq!(last_ops(&mut h).0, "Merge into -K01");
@@ -875,7 +903,7 @@ fn devices_tab_edits_a_property_in_one_transaction() {
     assert_eq!(head(&mut h), before + 2, "and one undo");
 }
 
-/// Owner, 2026-11-08: the Devices list acts only on the ops that matter. With the tab open, a wire
+/// The Devices list acts only on the ops that matter. With the tab open, a wire
 /// (and its undo) leaves the list untouched; a tag rename refreshes only that device, regrouped;
 /// moving a page renumbers the `/page.column` texts; nothing is ever rebuilt whole after the tab
 /// is shown.
@@ -902,7 +930,7 @@ fn devices_tab_refreshes_only_the_devices_a_change_touches() {
 
     // A tag rename: one update, one device refreshed, regrouped under its new prefix.
     let before = h.state().panel.devices.entries().to_vec();
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"tag","value":"S7"}}"#, coil.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"tag","value":"S7"}}"#, coil.hex()));
     h.run_steps(2);
     assert_eq!(count(&h), (rebuilds, updates + 1, refreshed + 1), "only that device");
     let after = h.state().panel.devices.entries().to_vec();
@@ -914,7 +942,7 @@ fn devices_tab_refreshes_only_the_devices_a_change_touches() {
     assert!(h.query_by_label("Device -S07: Contactor / relay coil").is_some(), "the row shows it");
 
     // A page move: the symbols are re-sorted in book order, without a rebuild; their page numbers
-    // are stored (brief 019), so they stay.
+    // are stored, so they stay.
     ok(&mut h, &format!(r#"movepage {{"page":"{}","index":2}}"#, page1.hex()));
     h.run_steps(2);
     let e = h.state().panel.devices.entries().iter().find(|e| e.id == coil).unwrap().clone();
@@ -929,7 +957,7 @@ fn devices_tab_refreshes_only_the_devices_a_change_touches() {
     assert_eq!(h.state().panel.devices.list.rebuilds, rebuilds + 1);
 }
 
-/// Review of PR #41 (S1, S3, W1): the page rows and the Find Symbol window follow their update
+/// The page rows and the Find Symbol window follow their update
 /// maps. Drawing edits (a wire, its undo and redo, a line) re-read neither; a device change re-reads
 /// the search but not the page rows; a page rename re-reads the rows once; idle frames read
 /// nothing.
@@ -956,7 +984,7 @@ fn page_rows_and_find_symbol_are_read_only_when_their_inputs_change() {
     h.run_steps(3);
     assert_eq!(count(&h), (rows, search), "wires and lines leave the page rows and the search alone");
 
-    ok(&mut h, &format!(r#"setprop {{"component":"{}","key":"description","value":"Pump"}}"#, coil.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"description","value":"Pump"}}"#, coil.hex()));
     h.run_steps(3);
     assert_eq!(h.state().panel.rebuilds, rows, "a device change leaves the page rows");
     assert_eq!(h.state().search.rebuilds, search + 2, "the rows and the second step, once each");
@@ -967,7 +995,7 @@ fn page_rows_and_find_symbol_are_read_only_when_their_inputs_change() {
 }
 
 /// The developer tools live in the Project panel's Developer section, folded by default, and the
-/// section hosts them itself (owner, 2026-11-08): the command field with its reply, the debugger
+/// section hosts them itself: the command field with its reply, the debugger
 /// inline, and Inspect Project as readable text. No ECAD Dev tab, no right-hand debugger panel, no
 /// floating command window.
 #[test]
@@ -976,13 +1004,13 @@ fn the_developer_section_hosts_the_command_the_debugger_and_inspect() {
     let mut h = build(new_app(), Some(deltas.clone()));
     assert!(h.query_by_label("ECAD Dev").is_none(), "no ECAD Dev tab");
     assert!(h.query_by_label(ecad_app::developer::FIELD).is_none(), "folded by default");
-    // Brief 038: the Developer section is the Text panel's Commands tab (Ctrl+/).
+    // The Developer section is the Text panel's Commands tab (Ctrl+/).
     h.state_mut().toggle_text_panel();
     h.run_steps(3);
     assert!(h.state().developer.open);
     assert!(h.query_by_label("Export Inspector Snapshot").is_none(), "only with --snapshots");
     // The command field: Run shows the reply under it; one transaction. The wire runs between two
-    // connection points (design 072).
+    // connection points.
     crate::common::points_at(h.state_mut(), &[(0.0, 0.0), (40.0, 0.0)]);
     let before = head(&mut h);
     h.state_mut().command.text = r#"wire {"points":[[0,0],[40,0]]}"#.into();
@@ -993,7 +1021,7 @@ fn the_developer_section_hosts_the_command_the_debugger_and_inspect() {
         "
 ",
     );
-    assert!(reply.contains("conductor"), "the reply is shown in the section: {reply}");
+    assert!(reply.contains("\"wire\""), "the reply is shown in the section: {reply}");
     // The debugger, inline.
     click(&mut h, ecad_app::developer::DEBUGGER);
     assert!(h.state().debugger.open, "{:?} {:?}", h.state().developer.body, h.state().developer.open);
@@ -1008,4 +1036,20 @@ fn the_developer_section_hosts_the_command_the_debugger_and_inspect() {
     let text = h.state().developer.inspect.clone().unwrap_or_default();
     assert!(text.contains("Pages (1):") && text.contains("Counts:") && text.contains("1 conductors"), "{text}");
     assert_eq!(head(&mut h), before + 1, "reading records nothing");
+}
+
+/// The project menu, with a project open, has one entry for each place: screenshot `project-menu`.
+#[test]
+fn the_project_menu_screenshot() {
+    let deltas: Deltas = Arc::default();
+    let mut h = build(new_app(), Some(deltas.clone()));
+    fixture_p(&mut h);
+    click(&mut h, ecad_app::shell::top_bar::PROJECT_MENU);
+    h.run_steps(3);
+    take(&h, &deltas, "project-menu.png");
+    // One entry each: Settings holds Project info and the project's settings; History (the Rev pill) and
+    // Settings ▸ Versions and backups the revisions.
+    for gone in ["Project info", "Project settings", "Revisions"] {
+        assert!(h.query_by_label(gone).is_none(), "project menu: no {gone}");
+    }
 }

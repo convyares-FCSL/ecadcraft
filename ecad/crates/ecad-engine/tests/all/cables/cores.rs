@@ -66,7 +66,7 @@ fn a_stored_place_the_line_no_longer_gives_is_reported_not_changed() {
 
 #[test]
 fn ticking_not_used_stores_the_cores_purpose_not_a_property() {
-    // Design 072 §4.5 (c1): Not used is the stored core's purpose, apart from where it is.
+    // Not used is the stored core's purpose, apart from where it is.
     let mut h = H::new(0x72_de);
     let (_, _, k) = slashed(&mut h);
     h.points_at(&[(120.0, 0.0)]);

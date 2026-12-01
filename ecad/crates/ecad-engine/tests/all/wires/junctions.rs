@@ -57,14 +57,14 @@ fn a_file_holding_a_junction_opens_read_only() {
     }
     let mut h = H { s, project, trail: Vec::new() };
     assert!(h.run("save", json!({})).is_err(), "saving is refused");
-    // `place` no longer offers it.
+    // `place` does not offer it.
     let e = h.run("place", json!({"symbol": "junction", "at": [10, 10]})).unwrap_err();
     assert_eq!(e, "No symbol \"junction\". Type List to see them.");
     close_all(&mut h);
 
     // The junction is still stored as it was: nothing converted it.
     let mut s = Session::empty();
-    let (project, _) = ProjectHandle::open_file_read_only(&mut s, &file, 0x72_d9).unwrap();
+    let (project, _) = ProjectHandle::open_file_read_only(&mut s, &file, 0x72_d9, ecad_engine::cables::views::Settings::none()).unwrap();
     let mut h = H { s, project, trail: Vec::new() };
     let kind = h.cfg(|p| p.ledger.document().devices().get(&DeviceId(0x72_d7)).and_then(|d| d.properties.get(KIND).cloned()));
     assert_eq!(kind.as_deref(), Some("junction"), "the file is kept as it is");
@@ -84,7 +84,7 @@ fn dots(h: &mut H, page: PageId) -> Vec<(Handle, Option<Mapped>, Pt, f64, String
         .collect()
 }
 
-/// F3: a line drawn onto the middle of a wire's line (a T) draws a dot there, on the line's own
+/// A line drawn onto the middle of a wire's line (a T) draws a dot there, on the line's own
 /// (plotted) layer, so it prints; the dot follows the line (moved off: gone; undo: back), and the
 /// rebuilt page (the recovery check) agrees. A line on its own has none.
 #[test]
@@ -127,7 +127,7 @@ fn a_tee_draws_a_dot_that_follows_its_line() {
     h.check();
 }
 
-/// F3: hovering a T end names the line it joins and never says "Open end"; the dot hovers as
+/// Hovering a T end names the line it joins and never says "Open end"; the dot hovers as
 /// its line; the dot alone cannot be erased or moved (it is drawn from the lines).
 #[test]
 fn a_tee_end_is_joined_not_open() {
@@ -140,8 +140,10 @@ fn a_tee_end_is_joined_not_open() {
     let line = h.line_handle(page, tee);
     let lines = h.p(|p| hover_lines(p, uid, line)).unwrap();
     let number = h.doc().wires()[&w].number_text().map(str::to_string).unwrap_or_default();
-    assert!(lines.contains(&format!("End B joins wire {number} (a T).")), "{lines:?}");
+    assert!(lines.iter().any(|l| *l == format!("End B joins wire {number} (a T).")), "{lines:?}");
     assert!(!lines.iter().any(|l| l.contains("Open end")), "{lines:?}");
+    // The ID line is shown quiet, the wire's own line is not.
+    assert!(lines.iter().any(|l| l.quiet && l.starts_with("id ")) && !lines[0].quiet, "{lines:?}");
 
     let dot = dots(&mut h, page)[0].0;
     assert_eq!(h.p(|p| hover_lines(p, uid, dot)), Some(lines), "the dot hovers as its line");
@@ -174,8 +176,8 @@ fn ink_beside_the_tee(h: &mut H, page: PageId) -> usize {
     n
 }
 
-/// F3 drawing check: the page as rasterised shows the T's dot beside the T point (blank there
-/// before the T), and Print Book draws its rings with the page.
+/// The page as rasterised shows the T's dot beside the T point (blank there before the T), and
+/// Print Book draws its rings with the page.
 #[test]
 fn a_tee_dot_shows_in_the_raster_and_the_print() {
     let mut h = H::new(0x72_dc);

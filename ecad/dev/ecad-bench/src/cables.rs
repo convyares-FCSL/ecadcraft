@@ -60,15 +60,18 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredCable
     std::fs::copy(path, &copy).map_err(|e| format!("copying {} to {}: {e}", path.display(), copy.display()))?;
     let mut out = MeasuredCables::default();
     let mut s = Session::empty();
-    let (project, _) = ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none())?;
-    if let Some(p) = project.read(&mut s, |p, _| p.ledger.document().page_order().first().copied())? {
-        project.open_page(&mut s, p)?;
+    let (project, _) =
+        ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none()).map_err(|e| e.to_string())?;
+    if let Some(p) = project.read(&mut s, |p, _| p.ledger.document().page_order().first().copied()).map_err(|e| e.to_string())? {
+        project.open_page(&mut s, p).map_err(|e| e.to_string())?;
     }
-    out.cables = project.configure(&mut s, |p| {
-        p.checks();
-        p.reports();
-        p.ledger.document().cables().len()
-    })?;
+    out.cables = project
+        .configure(&mut s, |p| {
+            p.checks();
+            p.reports();
+            p.ledger.document().cables().len()
+        })
+        .map_err(|e| e.to_string())?;
     let (mut n, mut e, mut a, mut sl) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for i in 0..runs.max(1) {
         let (ms, v) = exec(&mut s, "cablenew", json!({}))?;

@@ -12,7 +12,6 @@
 //! [`crate::pages::generated`] (via `sheet_parts`).
 
 use ecad_model::{DeviceId, Document, PageId, Subject};
-use serde_json::{Value, json};
 
 use crate::checks::{Fix, Object};
 use crate::plc::rack::{CardType, RackRef};
@@ -119,15 +118,6 @@ impl Tile {
             TileKind::Card(c) => Some(c),
             _ => None,
         }
-    }
-
-    /// The tile's data as `plcracks` adds it to a slot.
-    pub fn json(&self, doc: &Document) -> Value {
-        json!({
-            "pages": self.pages.iter().map(|p| crate::references::cables::page_number(doc, *p)).collect::<Vec<_>>(),
-            "checks": self.checks,
-            "range": self.range,
-        })
     }
 }
 

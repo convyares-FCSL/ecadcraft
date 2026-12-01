@@ -153,7 +153,7 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::Power4
         | K::Ssrin
         | K::Ssrout
-        | K::Fuseterminalblock
+        | K::FuseTerminalBlock
         | K::Fusebank4
         | K::Fusebank6
         | K::Fusebank8
@@ -170,26 +170,26 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::Valve2
         | K::Tc
         | K::Heater
-        | K::Term2L1
-        | K::Term2L2
-        | K::Term2
-        | K::Term2bL1
-        | K::Term2bL2
-        | K::Term2b
-        | K::Term3L1
-        | K::Term3L2
-        | K::Term3L3
-        | K::Term3
-        | K::TermlnpeL1
-        | K::TermlnpeL2
-        | K::TermlnpeL3
-        | K::Termlnpe
-        | K::TermsensorL1
-        | K::TermsensorL2
-        | K::TermsensorL3
-        | K::Termsensor
-        | K::Termdisc
-        | K::Terminalblockfuse => vec![tag, description, rating],
+        | K::TerminalBlock2L1
+        | K::TerminalBlock2L2
+        | K::TerminalBlock2
+        | K::TerminalBlock2BridgedL1
+        | K::TerminalBlock2BridgedL2
+        | K::TerminalBlock2Bridged
+        | K::TerminalBlock3L1
+        | K::TerminalBlock3L2
+        | K::TerminalBlock3L3
+        | K::TerminalBlock3
+        | K::TerminalBlockLnpeL1
+        | K::TerminalBlockLnpeL2
+        | K::TerminalBlockLnpeL3
+        | K::TerminalBlockLnpe
+        | K::TerminalBlockSensorL1
+        | K::TerminalBlockSensorL2
+        | K::TerminalBlockSensorL3
+        | K::TerminalBlockSensor
+        | K::TerminalBlockDisconnect
+        | K::TerminalBlockFuse => vec![tag, description, rating],
     };
     if is_fuse_bank(s) {
         for (t, key) in d.connection_points.iter().filter_map(|t| Some((t, t.key.as_def().filter(|k| ecad_model::naming::words::is_digits(k))?))) {
