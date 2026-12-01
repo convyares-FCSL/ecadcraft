@@ -1,11 +1,13 @@
+Historical record (2026-12-01). Not current; see [roadmap.md](../../roadmap.md).
+
 # Release 0.2.4: bring upstream across, tidy up, finish the improvement
 
-Status: In progress (phase A)
+Status: Done. Merged into `dev` on 2026-12-01 (PR #122).
 Branch: `refactor/0.2.4`, cut from `dev`. Each lane works on its own `feature/0.2.4-<lane>` branch and is
 merged into `refactor/0.2.4` with `--no-ff`; `cargo xtask ci` runs there. One PR goes into `dev` at the end.
-Release ladder: 0.2.4 tidy-up → [0.2.5 features](release-0.2.5.md) → [0.2.6 UI](release-0.2.6.md) →
-[0.2.7 format release](release-0.2.7.md) → 0.3.0, the functional core done well and the format freeze
-([roadmap](../roadmap.md)).
+Release ladder: 0.2.4 tidy-up → [0.2.5 features](../../briefs/release-0.2.5.md) → [0.2.6 UI](../../briefs/release-0.2.6.md) →
+[0.2.7 format release](../../briefs/release-0.2.7.md) → 0.3.0, the functional core done well and the format freeze
+([roadmap](../../roadmap.md)).
 
 ## Goal
 
@@ -34,7 +36,7 @@ Items are numbered by when they were found, not by order. The order is:
 Last sync: CADCraft 0.19.0 (`ecad/UPSTREAM.md`). Upstream `main` is several hundred commits ahead at 0.21.0,
 and about half of the files ECAD patches have changed upstream (heaviest: ui-egui `canvas.rs` and `lib.rs`,
 engine `cmd/file.rs` and `session/interactive.rs`, fonts `mtext.rs`). The sync's own policy draft is
-[upstream-sync-policy.md](upstream-sync-policy.md).
+[upstream-sync-policy.md](../../briefs/upstream-sync-policy.md).
 
 1. Fetch upstream by URL (no new remote in the repository config). Pick the target: the latest release tag,
    or `main` if no tag covers it, and say which and why.
@@ -53,7 +55,7 @@ engine `cmd/file.rs` and `session/interactive.rs`, fonts `mtext.rs`). The sync's
 Settled with the sync: where the UI fonts live. The interface and sheet fonts (IBM Plex Sans, Barlow Semi
 Condensed) are in `ecad/assets/fonts/`, while the house rule puts font files in the craft-fonts repository,
 which is upstream's. Decide which stands, and move the fonts or record the exception in
-[design/decisions.md](../design/decisions.md).
+[design/decisions.md](../../design/decisions.md).
 
 ## 2. Typed commands end to end
 
@@ -280,6 +282,6 @@ New findings, all in this release:
   now follows the ladder and has a "Format freeze at 0.3.0" section (with #179). **B20** = item 6.
 - Already planned: **B13** with item 5.
 
-Placed elsewhere: the format items (B3–B6, A1) in [the format release](release-0.2.7.md), where A2 and A3
+Placed elsewhere: the format items (B3–B6, A1) in [the format release](../../briefs/release-0.2.7.md), where A2 and A3
 are decided too; A4 in phase D; B7 (recovery journal) and A5 (the agent tool set) in
-[0.2.5](release-0.2.5.md); B19 (open off the UI thread) in [0.2.6](release-0.2.6.md).
+[0.2.5](../../briefs/release-0.2.5.md); B19 (open off the UI thread) in [0.2.6](../../briefs/release-0.2.6.md).

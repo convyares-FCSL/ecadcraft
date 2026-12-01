@@ -85,16 +85,17 @@ has a release brief in [briefs/](briefs/README.md).
 - **Docs:** user guides by feature, developer and agent guides, one decision log, the history archived.
 - Every change adds a guard (a ban at zero, an exhaustive match, a contract test) so it cannot regress.
 
-### 0.2.4: bring upstream across, tidy up
+### 0.2.4: bring upstream across, tidy up (on `dev`)
 
 Upstream CADCraft sync, typed commands end to end, the bugs and debt the 0.2.3 end gate and the engineering
-reviews found, and the guard follow-ups. Brief: [release-0.2.4.md](briefs/release-0.2.4.md).
+reviews found, and the guard follow-ups. Brief: [release-0.2.4.md](archive/plans/release-0.2.4.md).
 
 ### 0.2.5: features
 
 New features on the tidied framework: a recovery journal for unsaved work, an ECAD-domain agent tool set,
-languages for the UI string table; the rest of the list is to come. Brief:
-[release-0.2.5.md](briefs/release-0.2.5.md).
+languages for the UI string table, the panel layout page (plate and door, rails, trunking with fill %,
+cut-outs, dimensions, devices placed at real size), power (the load tree, budgets per source, enclosure heat),
+a potentials editor and DXF export. Brief: [release-0.2.5.md](briefs/release-0.2.5.md).
 
 ### 0.2.6: UI improvement
 
@@ -136,10 +137,6 @@ then older files need not open. The freeze is entered only when every item of
 
 Features planned before the tidy-up releases, waiting for their place in the feature list:
 
-- **Panel layout page:** plate and door, rails, trunking with fill %, cut-outs, dimensions, and devices
-  placed from the schematic at real size. No routing, no 3D.
-- **Power:** the load tree traced from the drawing, budgets per source with peak and diversity, and
-  enclosure heat.
 - **Tests and FAT:** tests generated from the PLC list, retest when something changes after a pass, and a
   printable FAT sheet.
 - **Network:** ports, cables, VLANs and zones, with a generated topology drawing.
@@ -186,7 +183,6 @@ needed to pick it up again. Nothing listed here is built. Add a line and a draft
 remove the line when the work is approved and started. The list as it stood before 0.2.3's docs restructure
 is in the [archive](archive/plans/deferred-work.md).
 
-- **A potentials editor in the app**, not placed: [potentials-editor.md](briefs/potentials-editor.md).
 - **Paged reports**, 0.2.6, with the open question of report sheets as pages of their own: the paged-reports
   brief and design in [briefs/](briefs/README.md).
 - **Versioned built-in defaults**, 0.2.7, before the format freeze:
@@ -201,5 +197,4 @@ is in the [archive](archive/plans/deferred-work.md).
   [company-standard-file.md](briefs/company-standard-file.md).
 - **Libraries** are planned for v0.4.0 (above). **Checkpoints and "Save a Copy As"** are on hold until
   libraries and the core domain features are settled: [checkpoints.md](briefs/checkpoints.md).
-- **DXF export**, not placed: [dxf-export.md](briefs/dxf-export.md).
 - **Small code follow-ups**, not placed: [code-follow-ups.md](briefs/code-follow-ups.md).

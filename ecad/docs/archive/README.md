@@ -283,5 +283,6 @@ Proposals, roadmaps, the decision log by date and the format specifications as w
 |  | 2026-11-08 | [EEP-0005: .ecad container v2](plans/eep-0005-container-v2.md) | The redb container: tables, branches, versions, chunks, open and save, integrity | facts now in [reference/file-format.md](../reference/file-format.md) |
 |  | 2026-11-08 | [Specifications (index)](plans/eep-index.md) | Index of EEP-0002 to EEP-0005 | facts now in [reference/file-format.md](../reference/file-format.md) |
 |  | 2026-11-08 | [ECAD features](plans/features.md) | Feature branches and their briefs, up to brief 034 | history only |
+|  | 2026-12-01 | [Release 0.2.4](plans/release-0.2.4.md) | Upstream sync, typed commands and errors, UI string table, rating reader, guards at zero | history only |
 |  | 2026-11-08 | [Road to ECAD v0.1](plans/roadmap-v0.1.md) | v0.1 scope, the target panel, lanes, what was left out | facts now in [roadmap.md](../roadmap.md) |
 |  | 2026-11-09 | [EEP-0002: .ecad format v1](plans/eep-0002-format-v1.md) | The JSON Lines v1 format: record schema, canonical form, hash chain | facts now in [reference/file-format.md](../reference/file-format.md) |
