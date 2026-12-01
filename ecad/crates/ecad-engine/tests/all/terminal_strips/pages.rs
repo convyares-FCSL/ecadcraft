@@ -38,7 +38,7 @@ fn fixture(seed: u64) -> G {
     let m1: DeviceId = id(&place(&mut h, "motor3", (110.0, 50.0)), "device");
     h.run("setprop", json!({"device": m1.hex(), "key": "description", "value": "Pump"})).unwrap();
     let s1: DeviceId = id(&place(&mut h, "pbno", (250.0, 60.0)), "device");
-    // Brief 052: the boxes only propose; the devices store the location of the box they are in.
+    // The boxes only propose; the devices store the location of the box they are in.
     h.run("setlocation", json!({"devices": [k1.hex(), k2.hex()], "value": "+CP1"})).unwrap();
     h.run("setlocation", json!({"devices": [m1.hex(), s1.hex()], "value": "+FIELD"})).unwrap();
     for r in [
@@ -102,7 +102,7 @@ fn has(parts: &[Part], s: &str) -> bool {
     texts(parts).iter().any(|(t, _)| t == s)
 }
 
-/// The kept graphic layout equals a rebuild from the kept strips (design 046 §9, verify mode).
+/// The kept graphic layout equals a rebuild from the kept strips.
 fn same_as_built(h: &mut H) {
     let (kept, built) = h.cfg(|p| {
         let o = p.reports().clone();
@@ -129,8 +129,8 @@ fn strip_page(g: &mut G) -> PageId {
     id(&v, "page")
 }
 
-/// §11 #1–#4: the page draws the tag box, the columns, leads, texts, the cable box and the far
-/// device; spares are dashed, the fuse shows its rating.
+/// The page draws the tag box, the columns, leads, texts, the cable box and the far device; spares
+/// are dashed, the fuse shows its rating.
 #[test]
 fn a_graphic_page_draws_the_strip_as_wired() {
     let mut g = fixture(0x46_01);
@@ -166,7 +166,7 @@ fn a_graphic_page_draws_the_strip_as_wired() {
     same_as_built(&mut g.h);
 }
 
-/// §11 #2: one bar under -W01's cores (drawn heavier than the leads) and one box.
+/// One bar under -W01's cores (drawn heavier than the leads) and one box.
 #[test]
 fn one_cable_bar_and_one_box_per_cable() {
     let mut g = fixture(0x46_02);
@@ -179,8 +179,8 @@ fn one_cable_bar_and_one_box_per_cable() {
     let _ = (g.cable, g.m1, g.schematic);
 }
 
-/// §11 #5: 45 positions run onto a second sheet; no position split; per-strip titles; the book's
-/// Total counts both; a jumper bar over the break draws its stub on both sheets.
+/// 45 positions run onto a second sheet; no position split; per-strip titles; the book's Total counts
+/// both; a jumper bar over the break draws its stub on both sheets.
 #[test]
 fn a_long_strip_runs_onto_a_second_sheet() {
     let mut g = fixture(0x46_03);
@@ -194,7 +194,7 @@ fn a_long_strip_runs_onto_a_second_sheet() {
     let before = ecad_electrical::pages::generated::book_sheets_of(&doc, Some(&o));
     assert_eq!(before, doc.page_order().len() + 1, "Total counts both sheets");
     let p = parts(&mut g.h, page);
-    // `<page title>: <tag> <description> (i/n)` (design 046 §6.3).
+    // `<page title>: <tag> <description> (i/n)`.
     let titles: Vec<String> = texts(&p).into_iter().map(|(t, _)| t).filter(|t| t.starts_with("Terminal strips: -X01")).collect();
     assert!(titles.len() == 2 && titles[0].ends_with(" (1/2)") && titles[1].ends_with(" (2/2)"), "{titles:?}");
     // No position split: every position's levels are on one sheet (the layout is by block).
@@ -219,22 +219,22 @@ fn a_long_strip_runs_onto_a_second_sheet() {
     same_as_built(&mut g.h);
 }
 
-/// §11 #6: text heights follow the text styles.
+/// Text heights follow the text styles.
 #[test]
 fn text_heights_follow_the_text_styles() {
     let mut g = fixture(0x46_04);
     let page = strip_page(&mut g);
     let height = |p: &[Part]| texts(p).into_iter().find(|(t, _)| t == "+CP1").map(|(_, h)| h).unwrap();
     let before = height(&parts(&mut g.h, page));
-    // Brief 050a: a text's height is its text style's; brief 066d: the strip's location is a
-    // location label, in the `location` text style.
+    // A text's height is its text style's; the strip's location is a location label, in the
+    // `location` text style.
     g.h.run("setstyle", json!({"catalogue": "text", "id": "location", "fields": {"height": 3.5}})).unwrap();
     let after = height(&parts(&mut g.h, page));
     assert!((after - 3.5).abs() < 1e-9 && (before - 1.6).abs() < 1e-9, "{before} → {after}");
 }
 
-/// §11 #7–#9: the redraw. A wire on -X01:3 redraws the shown page once; an edit no strip shows
-/// projects nothing; a cable type change marks only the strips its cores are on.
+/// The redraw. A wire on -X01:3 redraws the shown page once; an edit no strip shows projects nothing;
+/// a cable type change marks only the strips its cores are on.
 #[test]
 fn the_shown_strip_page_redraws_only_for_its_strip() {
     let mut g = fixture(0x46_05);
@@ -268,7 +268,7 @@ fn the_shown_strip_page_redraws_only_for_its_strip() {
     same_as_built(&mut g.h);
 }
 
-/// §11 #10: switching the style is one transaction each way; undo takes it back.
+/// Switching the style is one transaction each way; undo takes it back.
 #[test]
 fn switching_the_style_is_one_transaction() {
     let mut g = fixture(0x46_06);
@@ -289,7 +289,7 @@ fn switching_the_style_is_one_transaction() {
     same_as_built(&mut g.h);
 }
 
-/// §11 #11: `style` on another kind is refused with §8.1's words; nothing recorded.
+/// `style` on another kind of page is refused with its words; nothing recorded.
 #[test]
 fn style_is_only_for_a_terminal_block_plan_page() {
     let mut g = fixture(0x46_07);
@@ -301,7 +301,7 @@ fn style_is_only_for_a_terminal_block_plan_page() {
     assert_eq!(g.h.head(), head, "nothing recorded");
 }
 
-/// §11 #12: Print Book draws the same parts as the page (built fresh from the document), in ink.
+/// Print Book draws the same parts as the page (built fresh from the document), in ink.
 #[test]
 fn print_book_prints_what_the_page_shows() {
     let mut g = fixture(0x46_08);
@@ -316,7 +316,7 @@ fn print_book_prints_what_the_page_shows() {
     assert!(flagged <= missing * 2, "only `?` marks are coloured ({flagged} coloured, {missing} `?`)");
 }
 
-/// §11 #13: a terminals page with no style (a 036 project) still draws the table.
+/// A terminals page with no style stored still draws the table.
 #[test]
 fn an_old_terminal_blocks_page_still_draws_the_table() {
     let mut g = fixture(0x46_09);
@@ -326,7 +326,7 @@ fn an_old_terminal_blocks_page_still_draws_the_table() {
     assert!(has(&parts(&mut g.h, page), "Inside target"));
 }
 
-/// Hostile and empty states (§8.2): no strips; a `strip` naming a deleted device; a huge offer.
+/// Hostile and empty states: no strips; a `strip` naming a deleted device; a huge offer.
 #[test]
 fn empty_and_hostile_states_draw_without_crashing() {
     let mut h = H::new(0x46_0a);
@@ -357,7 +357,7 @@ fn paginate_keeps_blocks_whole() {
     assert_eq!(ecad_electrical::terminal_strips::pages::paginate(&[f64::NAN, 10.0], 100.0).len(), 1);
 }
 
-/// Review of 046, finding 1: a style switch changes a page's sheet count on the document alone;
+/// A style switch changes a page's sheet count on the document alone;
 /// the shown page's frame (its Total) is still redrawn.
 #[test]
 fn a_style_switch_moves_the_total_on_the_shown_page() {

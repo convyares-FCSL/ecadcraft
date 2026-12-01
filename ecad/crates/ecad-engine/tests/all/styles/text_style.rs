@@ -1,9 +1,9 @@
 //! Text styles: the drawn sizes and styles of derived
 //! texts, the styles installed in every page drawing, and `textstyle` redrawing the open page.
 //!
-//! Acceptance checks for text styles, show and hide, and placement, from
-//! outside. They drive JSON commands (`textstyle`, `showtext`, `movetext`, `pagetexts`, `defaults`,
-//! and the strip commands), the interactive tools by their inputs, and the page drawing.
+//! Text styles, show and hide, and placement, checked from outside. They drive JSON commands
+//! (`textstyle`, `showtext`, `movetext`, `pagetexts`, `defaults`, and the strip commands), the
+//! interactive tools by their inputs, and the page drawing.
 //!
 //! A test that needs a stored value no command may
 //! write (a hostile `text.*` value, `text.run.gap`) commits the `SetProperty` straight to the
@@ -81,7 +81,7 @@ fn a_new_project_draws_tags_bold_and_labels_small() {
 #[test]
 fn without_craft_fonts_bold_is_a_heavier_stroke() {
     // Test builds do not embed craft-fonts; when the default family is not on the machine either,
-    // the stroke font draws and bold gets `text.bold_stroke_weight` (§2.2 step 4).
+    // the stroke font draws and bold gets `text.bold_stroke_weight`.
     let doc = ecad_model::Document::default();
     let f = ecad_engine::styles::draw::Fonts::resolve(&doc);
     if f.drawn_with == "stroke" {
@@ -89,7 +89,7 @@ fn without_craft_fonts_bold_is_a_heavier_stroke() {
         assert_eq!(f.regular, cadcraft_engine::fonts::BUILTIN_FONT);
         assert!(f.status().contains("drawn with the stroke font"), "{}", f.status());
     } else {
-        // The sheet font once `install` registered it (brief 040), else 031's BIZ UDPGothic.
+        // The sheet font once `install` registered it, else BIZ UDPGothic.
         assert_eq!(f.bold_lineweight, None);
         assert!(["Barlow Semi Condensed", "BIZ UDPGothic"].contains(&f.drawn_with.as_str()), "{}", f.drawn_with);
     }
@@ -174,7 +174,7 @@ fn a_kind_may_have_its_own_font() {
     h.run("textstyle", json!({"kind": "tag", "font": "Kind Font 031"})).unwrap();
     assert_eq!(h.head(), head + 1);
     let doc = h.doc();
-    // Brief 050a: the tag text style's own font, in the project's record of it.
+    // The tag text style's own font, in the project's record of it.
     let font = doc
         .styles()
         .get(&ecad_model::StyleCatalogue::Text)
@@ -443,10 +443,10 @@ fn fixture_c(seed: u64) -> C {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Runs now: the pre-031 state the tests build on.
+// The state the tests build on.
 
-/// The fixtures build on today's commands, and today every derived tag is drawn (no `text.*` key
-/// stored by building a page).
+/// The fixtures build on the commands, and every derived tag is drawn (no `text.*` key stored by
+/// building a page).
 #[test]
 fn fixtures_build_and_store_no_text_keys() {
     let mut f = fixture_c(0x7031_0001);
@@ -460,9 +460,9 @@ fn fixtures_build_and_store_no_text_keys() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Q1: text styles (AC 1; design T1–T4, T12)
+// Text styles
 
-/// T1 (AC 1): a project with no `text.*` keys: tags 2.5 mm bold, connection point labels 1.5 mm,
+/// A project with no `text.*` keys: tags 2.5 mm bold, connection point labels 1.5 mm,
 /// location labels 1.6 mm, in `ECAD-BOLD` / `Standard`; the stroke-font fallback draws bold with
 /// lineweight 0.35 mm; ten adjacent strip terminals show their tag once, on the leftmost.
 #[test]
@@ -499,7 +499,7 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
     // The drawing: tags in ECAD-BOLD at 2.5, labels in Standard at 1.5, location 1.6.
     let ts = h.run("textstyle", json!({})).unwrap();
     let stroke = ts["drawn_with"] == "stroke";
-    // Brief 040: `install` registers the sheet font, so the page draws in it.
+    // `install` registers the sheet font, so the page draws in it.
     assert_eq!(ts["drawn_with"], "Barlow Semi Condensed", "{ts}");
     for (t, common) in drawn_value(&mut h, page, "-K01") {
         assert_eq!(t.height, 2.5);
@@ -525,7 +525,7 @@ fn defaults_sizes_weights_and_one_tag_per_strip_run() {
     h.check();
 }
 
-/// The §3.2 defaults table: (kind, height, weight, shown).
+/// The defaults table: (kind, height, weight, shown).
 const DEFAULTS: &[(&str, f64, &str, &str)] = &[
     ("tag", 2.5, "bold", "yes"),
     ("point_label", 1.5, "regular", "yes"),
@@ -544,8 +544,8 @@ const DEFAULTS: &[(&str, f64, &str, &str)] = &[
     ("table_header", 2.5, "bold", "yes"),
 ];
 
-/// T2 (AC 1): `textstyle {}` reads with no write and gives the §3.2 defaults for every kind; the
-/// wire label default is 2.5 (FP6 made it 1.6; brief 066, 2.5).
+/// `textstyle {}` reads with no write and gives the defaults for every kind; the wire label
+/// default is 2.5.
 #[test]
 fn textstyle_reads_the_defaults_of_every_kind() {
     let mut h = H::new(0x7031_0201);
@@ -558,20 +558,20 @@ fn textstyle_reads_the_defaults_of_every_kind() {
         assert_eq!(num(&k["height"]), *height, "{kind}: {k}");
         assert_eq!(k["weight"], *weight, "{kind}: {k}");
         // Tags are `on` in general; the strip and PLC run rules are their own entries.
-        // §5.1: only some kinds have visibility in this brief; the others report no `show`.
+        // Only some kinds have visibility; the others report no `show`.
         let no_visibility = ["cable_text", "title_value", "title_caption", "title_main", "grid", "table", "table_header"];
         let ok = k["show"] == *show || (*kind == "tag" && k["show"] == "first") || (no_visibility.contains(kind) && k["show"].is_null());
         assert!(ok, "{kind}: {k}");
         assert_eq!(k["default"], json!(true), "{kind}: {k}");
     }
-    // FP6 made it 1.6; brief 066 moved it to data and made it 2.5.
+    // The wire label built-in is data: 2.5.
     let builtin = ecad_drawing_style::defaults::text::WIRE_LABEL_HEIGHT.builtin();
     assert_eq!(builtin, ecad_model::registry::Value::Length(2.5), "066: wire label built-in 2.5");
     let s = serde_json::to_value(h.doc().settings()).unwrap();
     assert!(s.pointer("/wiring/label_height").is_none(), "a new project chooses no height (066, F2): {s}");
 }
 
-/// T2 (AC 1): hostile stored values fall back to the default; nothing panics; the page draws.
+/// Hostile stored values fall back to the default; nothing panics; the page draws.
 #[test]
 fn hostile_stored_values_give_the_default() {
     let mut f = fixture_c(0x7031_0202);
@@ -611,7 +611,7 @@ fn hostile_stored_values_give_the_default() {
         assert_eq!(v["drawn_with"], clean["drawn_with"], "{key}={value:.40}: a hostile font falls back");
         let rows = texts_json(&mut f.h, f.page);
         assert_eq!(rows, clean_rows, "{key}={value:.40}: the page draws as with no stored value");
-        // Brief 050a: a kind's height and weight are no registry entries now (old keys ignored).
+        // A kind's height and weight are no registry entries (such keys are ignored).
         let d = f.h.run("defaults", json!({"key": key})).unwrap_or_default();
         if let Some(e) = d["defaults"].as_array().and_then(|a| a.first()) {
             assert_eq!(e["from"], "builtin", "{key}={value:.40}: {e}");
@@ -626,15 +626,15 @@ fn hostile_stored_values_give_the_default() {
     }
 }
 
-/// T3 (AC 1): font fallback. Without craft-fonts in the build, `drawn_with` is the stroke font;
+/// Font fallback. Without craft-fonts in the build, `drawn_with` is the stroke font;
 /// with it, BIZ UDPGothic. A missing family is drawn with the fallback, never refused, and the
 /// stored name is kept.
 #[test]
 fn font_fallback_never_refuses_and_keeps_the_stored_name() {
     let mut f = fixture_c(0x7031_0301);
     let v = f.h.run("textstyle", json!({})).unwrap();
-    // Brief 040: the built-in family is the sheet font, which `install` registers (031's chain,
-    // BIZ UDPGothic then the stroke font, is the fallback where it is not).
+    // The built-in family is the sheet font, which `install` registers (BIZ UDPGothic then the
+    // stroke font is the fallback where it is not).
     let built_in = "Barlow Semi Condensed";
     assert_eq!(v["drawn_with"], built_in, "{v}");
     assert_eq!(v["font"], "Barlow Semi Condensed", "absent means the built-in family: {v}");
@@ -652,7 +652,7 @@ fn font_fallback_never_refuses_and_keeps_the_stored_name() {
     f.h.check();
 }
 
-/// The project's record of the tag text style's `field` (brief 050a).
+/// The project's record of the tag text style's `field`.
 fn tag_field(h: &mut H, field: &str) -> Option<String> {
     let d = h.doc();
     d.styles()
@@ -661,7 +661,7 @@ fn tag_field(h: &mut H, field: &str) -> Option<String> {
         .and_then(|r| r.body.entry(field))
 }
 
-/// T4 (AC 1): `textstyle {kind: tag, height: 3, weight: regular}` is one transaction; the open
+/// `textstyle {kind: tag, height: 3, weight: regular}` is one transaction; the open
 /// page redraws (tags 3 mm in `Standard`); `u` restores both; the same values again write nothing.
 #[test]
 fn one_transaction_per_change_and_the_page_redraws() {
@@ -670,7 +670,7 @@ fn one_transaction_per_change_and_the_page_redraws() {
     let v = one_tx(&mut f.h, "textstyle", json!({"kind": "tag", "height": 3, "weight": "regular"}));
     assert_eq!(v["changed"], json!(true));
     assert_eq!(last_label(&mut f.h), "Text styles");
-    // Brief 050a: one record of the tag's text style, at project level.
+    // One record of the tag's text style, at project level.
     let ops = last_ops(&mut f.h);
     assert!(
         ops.iter().all(|o| matches!(o, Op::SetStyle { catalogue, id, .. } if *catalogue == ecad_model::StyleCatalogue::Text && id.text() == "tag")),
@@ -703,7 +703,7 @@ fn one_transaction_per_change_and_the_page_redraws() {
     f.h.check();
 }
 
-/// AC 1: the wire label height has one home, `settings.wiring.label_height`; `textstyle` writes
+/// The wire label height has one home, `settings.wiring.label_height`; `textstyle` writes
 /// it with a `SetProjectSettings`, never a `text.wire_label.height` property.
 #[test]
 fn wire_label_height_is_written_to_the_wiring_settings() {
@@ -716,14 +716,14 @@ fn wire_label_height_is_written_to_the_wiring_settings() {
     assert_eq!(project_prop(&mut h, "text.wire_label.height"), None);
     let v = h.run("textstyle", json!({})).unwrap();
     assert_eq!(num(&textstyle_kind(&v, "wire_label")["height"]), 2.0);
-    // Brief 050a: the wire label style's height, read from the settings at project level.
+    // The wire label style's height, read from the settings at project level.
     let st = h.run("styles", json!({"catalogue": "text"})).unwrap();
     let wl = st["styles"].as_array().unwrap().iter().find(|x| x["id"] == "wire_label").unwrap().clone();
     assert_eq!(wl["fields"]["height"]["from"], "project", "{wl}");
     h.check();
 }
 
-/// AC 1, design §10.1: every refusal sentence, nothing written.
+/// `textstyle`: every refusal sentence, nothing written.
 #[test]
 fn textstyle_refusals_write_nothing() {
     let mut h = H::new(0x7031_0403);
@@ -731,7 +731,7 @@ fn textstyle_refusals_write_nothing() {
     for bad in [json!(0.4), json!(10.5), json!(0), json!(-1), json!(1e300)] {
         refused(&mut h, "textstyle", json!({"kind": "tag", "height": bad}), height);
     }
-    // Brief 070: a value of the wrong kind is an input refusal, in the uniform wording.
+    // A value of the wrong kind is an input refusal, in the uniform wording.
     refused(&mut h, "textstyle", json!({"kind": "tag", "height": "abc"}), "`height` must be a number, or null");
     refused(&mut h, "textstyle", json!({"kind": "x", "height": 3}), "`kind` must be one of \"tag\", \"point_label\"");
     refused(&mut h, "textstyle", json!({"kind": "tag", "weight": "heavy"}), "`weight` must be one of \"regular\", \"bold\", or null");
@@ -751,7 +751,7 @@ fn textstyle_refusals_write_nothing() {
     one_tx(&mut h, "textstyle", json!({"font": "F".repeat(64)}));
 }
 
-/// T12: a font change re-projects the page and is not taken for a user edit of the text style
+/// A font change re-projects the page and is not taken for a user edit of the text style
 /// table: an ordinary `line` afterwards is accepted.
 #[test]
 fn a_font_change_is_not_a_user_edit() {
@@ -768,9 +768,9 @@ fn a_font_change_is_not_a_user_edit() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Q3: show and hide (AC 2; design T5–T8)
+// Show and hide
 
-/// T5 (AC 2): hide on the project, show on the page, hide on the device, show on one symbol:
+/// Hide on the project, show on the page, hide on the device, show on one symbol:
 /// the narrowest level wins at every step.
 #[test]
 fn levels_symbol_device_page_project_narrowest_wins() {
@@ -801,7 +801,7 @@ fn levels_symbol_device_page_project_narrowest_wins() {
     assert_eq!(v["level"], "symbol", "{v}");
     assert_eq!(shown_reps(&mut f.h, f.page, "-K01"), BTreeSet::from([f.r1[1].hex()]), "exactly that symbol's tag");
 
-    // Where the keys live (FP1–FP3).
+    // Where the keys live.
     let d = f.h.doc();
     assert_eq!(d.display().get("text.tag.show").map(String::as_str), Some("no"));
     assert_eq!(d.pages()[&f.page].display.get("text.tag.show").map(String::as_str), Some("yes"));
@@ -818,7 +818,7 @@ fn levels_symbol_device_page_project_narrowest_wins() {
     f.h.check();
 }
 
-/// AC 2: description and part number are hidden by default and shown under the tag when switched
+/// Description and part number are hidden by default and shown under the tag when switched
 /// on; continuation names are hidden by default.
 #[test]
 fn description_and_part_number_hidden_by_default_and_stack_under_the_tag() {
@@ -849,14 +849,14 @@ fn description_and_part_number_hidden_by_default_and_stack_under_the_tag() {
     f.h.check();
 }
 
-/// AC 2, design §10.2: `showtext` refusals, nothing written.
+/// `showtext` refusals, nothing written.
 #[test]
 fn showtext_refusals() {
     let mut f = fixture_c(0x7031_0503);
     refused(&mut f.h, "showtext", json!({"kind": "x", "show": "off"}), "tag");
     refused(&mut f.h, "showtext", json!({"kind": "point_label", "show": "first"}), "first");
     refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "maybe"}), "`show` must be one of \"yes\", \"no\", \"first\", or null");
-    // `reference` and `location` are page and project kinds only (§5.1).
+    // `reference` and `location` are page and project kinds only.
     refused(&mut f.h, "showtext", json!({"kind": "reference", "show": "off", "device": f.k1.hex()}), "tag");
     refused(&mut f.h, "showtext", json!({"kind": "location", "show": "off", "representation": f.r1[0].hex()}), "tag");
     let ghost = "0123456789abcdef0123456789abcdef";
@@ -870,12 +870,12 @@ fn showtext_refusals() {
     refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "off", "representation": wr.hex()}), "That representation is not a symbol.");
     // Two targets at once.
     refused(&mut f.h, "showtext", json!({"kind": "tag", "show": "off", "page": f.page.hex(), "device": f.k1.hex()}), "");
-    // A wire label key on a conductor is stored for lane W.
+    // A wire label key is stored at page level.
     let v = f.h.run("showtext", json!({"kind": "wire_label", "show": "off", "page": f.page.hex()})).unwrap();
     assert_eq!(v["level"], "page", "{v}");
 }
 
-/// T6 (AC 2): runs. Two groups of -X01 on one line 40 mm apart: the tag twice; the 5th terminal
+/// Runs: two groups of -X01 on one line 40 mm apart: the tag twice; the 5th terminal
 /// set `on`: three times; a -X02 terminal between two -X01 terminals splits their run; a PLC
 /// device's channels in a row: its tag once.
 #[test]
@@ -916,7 +916,7 @@ fn runs_once_per_run_symbol_override_and_another_device_splits() {
     h.check();
 }
 
-/// T6 (AC 2): the gap rule (15 mm between boxes) and the alignment rule (1 mm across the line).
+/// The gap rule (15 mm between boxes) and the alignment rule (1 mm across the line).
 #[test]
 fn run_gap_and_alignment_bounds() {
     let mut h = H::new(0x7031_0602);
@@ -934,7 +934,7 @@ fn run_gap_and_alignment_bounds() {
     h.check();
 }
 
-/// T6 (AC 2): a PLC device's channels in a row show its tag once.
+/// A PLC device's channels in a row show its tag once.
 #[test]
 fn plc_channels_in_a_row_show_the_tag_once() {
     let mut h = H::new(0x7031_0603);
@@ -957,7 +957,7 @@ fn plc_channels_in_a_row_show_the_tag_once() {
     h.check();
 }
 
-/// T7 (AC 2): hidden text is still data: `devices`, the BOM, the strip plan and Checks give the
+/// Hidden text is still data: `devices`, the BOM, the strip plan and Checks give the
 /// same answers with every tag hidden.
 #[test]
 fn hidden_text_is_still_data() {
@@ -987,7 +987,7 @@ fn hidden_text_is_still_data() {
     f.h.check();
 }
 
-/// T8 (AC 2): a printed book has none of the hidden texts: ten -X01 terminals in a row print the
+/// A printed book has none of the hidden texts: ten -X01 terminals in a row print the
 /// tag once.
 #[test]
 fn print_has_no_hidden_text() {
@@ -1017,9 +1017,8 @@ fn print_has_no_hidden_text() {
     assert!(v["files"][0]["data"].as_str().is_some_and(|s| s.starts_with("JVBER")), "{}", v["message"]);
 }
 
-/// T8 (AC 2): Show Hidden Text draws hidden tags in ACI 8 on `ECAD-HIDDEN-TEXT`; toggling it
-/// records nothing; print still has none of them. The toggle is a session view state (design
-/// §5.7); its API is bound when the build lands (UI: `ecad.view.hiddentext`).
+/// Show Hidden Text draws hidden tags in ACI 8 on `ECAD-HIDDEN-TEXT`; toggling it records nothing;
+/// print still has none of them. The toggle is a session view state (UI: `ecad.view.hiddentext`).
 #[test]
 fn show_hidden_text_view_draws_dimmed_and_records_nothing() {
     let mut h = H::new(0x7031_0802);
@@ -1049,9 +1048,9 @@ fn show_hidden(h: &mut H, on: bool) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Q2: placement (AC 3; design T9–T11)
+// Placement
 
-/// T9 (AC 3): a vertical contact's tag takes candidate 1 (left, top); with a wire through that
+/// A vertical contact's tag takes candidate 1 (left, top); with a wire through that
 /// box it moves to the next free candidate, clear of the wire.
 #[test]
 fn a_tag_on_a_wire_moves_to_the_next_free_candidate() {
@@ -1079,7 +1078,7 @@ fn a_tag_on_a_wire_moves_to_the_next_free_candidate() {
     h.check();
 }
 
-/// T9 (AC 3): neighbouring tags never overlap when a free candidate exists: contacts 10 mm apart
+/// Neighbouring tags never overlap when a free candidate exists: contacts 10 mm apart
 /// in a row, and a horizontal row of coils.
 #[test]
 fn neighbouring_tags_do_not_overlap() {
@@ -1105,7 +1104,7 @@ fn neighbouring_tags_do_not_overlap() {
         }
     }
     // Horizontal symbols: candidate 1 above the box, centred. (A tag block is drawn as
-    // top-justified lines, §6.1, so the row reports `CT`; the place is checked on the box.)
+    // top-justified lines, so the row reports `CT`; the place is checked on the box.)
     let coil_tags: Vec<&&Value> = tags.iter().filter(|r| at(r).1 > 55.0 && at(r).1 < 90.0).collect();
     assert_eq!(coil_tags.len(), 4, "{coil_tags:?}");
     for t in coil_tags {
@@ -1118,7 +1117,7 @@ fn neighbouring_tags_do_not_overlap() {
     h.check();
 }
 
-/// T9: placement does not depend on the order the symbols were made (reading order rule).
+/// Placement does not depend on the order the symbols were made (reading order rule).
 #[test]
 fn placement_does_not_depend_on_op_order() {
     let build = |order: &[usize], seed: u64| {
@@ -1126,8 +1125,8 @@ fn placement_does_not_depend_on_op_order() {
         let page = h.first_page();
         let spots = [(100.0, 150.0), (108.0, 150.0), (100.0, 128.0), (116.0, 140.0)];
         for i in order {
-            // Each spot its own tag, whatever the order: in the proportional sheet font (brief 040)
-            // tags of different digits differ in width.
+            // Each spot its own tag, whatever the order: in the proportional sheet font, tags of
+            // different digits differ in width.
             let (x, y) = spots[*i];
             h.run("place", json!({"symbol": "no", "at": [x, y], "tag": format!("-K{}", 11 + i)})).unwrap();
         }
@@ -1140,7 +1139,7 @@ fn placement_does_not_depend_on_op_order() {
     assert_eq!(build(&[0, 1, 2, 3], 0x7031_0903), build(&[3, 2, 1, 0], 0x7031_0904));
 }
 
-/// T10 (AC 3): `movetext` stores the place in the symbol's frame; the tag keeps its place relative
+/// `movetext` stores the place in the symbol's frame; the tag keeps its place relative
 /// to the symbol after moving it 20 mm, rotating it 90° (still upright), renumbering, a style
 /// change, save and reopen; `reset` puts it back.
 #[test]
@@ -1159,7 +1158,7 @@ fn a_moved_tag_keeps_its_place_through_move_rotate_renumber_save() {
         (p[0], p[1])
     };
     assert!(near((sx, sy), (15.0, 15.0)), "stored in the symbol's frame (placed at 150,200): {s}");
-    // A tag block is drawn as top-justified lines (§6.1); `LB` puts the block's bottom-left
+    // A tag block is drawn as top-justified lines; `LB` puts the block's bottom-left
     // corner at the point, so the place is checked on the box.
     let row = row_of(&texts_json(&mut f.h, f.page), rep, "tag").clone();
     assert!(near(bx(&row).0, (165.0, 215.0)), "{row}");
@@ -1219,7 +1218,7 @@ fn sym_handles(h: &mut H, page: PageId, rep: RepresentationId) -> Vec<String> {
     out
 }
 
-/// T10 (AC 3): `movetext` of a connection point label, undo and redo exact; refusals.
+/// `movetext` of a connection point label, undo and redo exact; refusals.
 #[test]
 fn movetext_label_undo_redo_and_refusals() {
     let mut f = fixture_c(0x7031_1003);
@@ -1262,8 +1261,8 @@ fn movetext_label_undo_redo_and_refusals() {
     f.h.check();
 }
 
-/// T10 (FP5): `text.<rep>.*` keys follow their symbol: erased with the symbol and with the device
-/// in the same transaction, moved to the survivor of a device merge.
+/// `text.<rep>.*` keys follow their symbol: erased with the symbol and with the device in the same
+/// transaction, moved to the survivor of a device merge.
 #[test]
 fn symbol_keys_follow_delete_erase_and_merge() {
     let mut f = fixture_c(0x7031_1004);
@@ -1383,7 +1382,7 @@ fn show_hide_text_tool() {
     f.h.check();
 }
 
-/// T11 (AC 3): `text` with `justify: "MC"` is recorded, draws centred and reopens centred; a text
+/// `text` with `justify: "MC"` is recorded, draws centred and reopens centred; a text
 /// without a justification stores no alignment fields (old files read and save the same).
 #[test]
 fn justified_text_is_recorded_and_reopens_centred() {
@@ -1420,7 +1419,7 @@ fn justified_text_is_recorded_and_reopens_centred() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// T11 (AC 3): the golden project (`ecad-file/tests/golden/project.ecad`, in today's format) opens
+/// The golden project (`ecad-file/tests/golden/project.ecad`, in the current format) opens
 /// with no transaction, its items serialise without alignment fields and its display has no
 /// `text.*` keys (opening adds none), and a save and reopen gives the same document.
 #[test]
@@ -1451,9 +1450,9 @@ fn the_golden_file_opens_and_saves_unchanged() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Update maps (AC 5; design §11, T14)
+// Update maps
 
-/// T14 (AC 5): a `text.*` change on a device marks only the pages of its symbols; a page key only
+/// A `text.*` change on a device marks only the pages of its symbols; a page key only
 /// that page; a project key every page; an unrelated edit on another page does not re-place the
 /// texts of this one.
 #[test]
@@ -1490,9 +1489,9 @@ fn update_maps_name_only_the_pages_that_change() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Hostile input (T15) and the defaults registry (AC 7, T16)
+// Hostile input and the defaults registry
 
-/// T15: hostile moved-text values and hostile keys draw the automatic place and never panic.
+/// Hostile moved-text values and hostile keys draw the automatic place and never panic.
 #[test]
 fn hostile_text_keys_draw_the_automatic_place() {
     let mut f = fixture_c(0x7031_1501);
@@ -1538,10 +1537,10 @@ fn hostile_text_keys_draw_the_automatic_place() {
     f.h.check();
 }
 
-/// Lane T's entries of design §3.5 (keys).
+/// The text entries' keys.
 fn lane_t_keys() -> Vec<String> {
     let mut keys: Vec<String> = vec!["text.font".into()];
-    // Brief 050a: a kind's height and weight are its text style's; the kind's entry is its choice.
+    // A kind's height and weight are its text style's; the kind's entry is its choice.
     for (kind, ..) in DEFAULTS {
         keys.push(format!("text.{kind}.style"));
     }
@@ -1563,8 +1562,8 @@ fn lane_t_keys() -> Vec<String> {
     keys
 }
 
-/// T16 / AC 7: `defaults {}` lists every entry with unique keys that follow the key rule; every
-/// built-in is valid for its kind; lane T's entries are all there with `from: builtin` on a new
+/// `defaults {}` lists every entry with unique keys that follow the key rule; every built-in is
+/// valid for its kind; the text entries are all there with `from: builtin` on a new
 /// project; after `textstyle {kind: tag, height: 3}` the tag height says `value: 3, from: project`.
 #[test]
 fn defaults_registry_lists_every_entry_and_where_it_comes_from() {
@@ -1582,12 +1581,12 @@ fn defaults_registry_lists_every_entry_and_where_it_comes_from() {
             parts.len() >= 2 && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')),
             "key rule: {key}"
         );
-        // The registry's own list of areas (it admits `wiring.` for lane W's keys, 032).
+        // The registry's own list of areas.
         assert!(ecad_model::registry::AREAS.contains(&parts[0]), "area first: {key}");
         for f in ["label", "group", "kind", "builtin", "levels", "value", "from"] {
             assert!(r.get(f).is_some(), "{key} has {f}: {r}");
         }
-        // Brief 054 (design 054 §2.3): `page.type` is page level only.
+        // `page.type` is page level only.
         assert!(key == "page.type" || r["levels"].to_string().to_lowercase().contains("project"), "every entry allows Project: {r}");
         assert_eq!(r["value"], r["builtin"], "a new project resolves to the built-in: {r}");
         // The wire label height's project level is the wiring settings, which a new project has.
@@ -1600,7 +1599,7 @@ fn defaults_registry_lists_every_entry_and_where_it_comes_from() {
     }
     let text = h.run("defaults", json!({"group": "Text"})).unwrap();
     assert!(text["defaults"].as_array().unwrap().iter().all(|r| r["group"] == "Text"));
-    // Built-in values of §3.5's single entries.
+    // Built-in values of the single text entries.
     let one = |h: &mut H, key: &str| h.run("defaults", json!({"key": key})).unwrap()["defaults"][0].clone();
     for (key, val) in [
         ("text.run.align", 1.0),
@@ -1631,7 +1630,7 @@ fn defaults_registry_lists_every_entry_and_where_it_comes_from() {
     assert!(h.run("defaults", json!({"device": ghost})).is_err());
 }
 
-/// T16: `text.run.gap` 50 on the project joins two groups 40 mm apart into one run.
+/// `text.run.gap` 50 on the project joins two groups 40 mm apart into one run.
 #[test]
 fn run_gap_from_the_project_joins_two_groups() {
     let mut h = H::new(0x7031_1602);
@@ -1647,7 +1646,7 @@ fn run_gap_from_the_project_joins_two_groups() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// `projectprops`, `pageprops`, `setprop` reserve the `text.` prefix (design §10.6)
+// `projectprops`, `pageprops`, `setprop` reserve the `text.` prefix
 
 #[test]
 fn text_keys_are_refused_by_the_property_commands() {

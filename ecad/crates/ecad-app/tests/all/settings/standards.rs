@@ -77,15 +77,15 @@ fn settings_opens_from_the_menu_the_status_bar_and_a_badge_and_esc_returns() {
     assert!(!h.state().shell.settings_open);
     assert_eq!(selection(&h), sel, "Close keeps the selection");
 
-    // The inspector: the symbol's tag prefix, read (grey) from the built-in, with its badge. (Brief
-    // 050a: the tag height is its text style's now, chosen on the device's Tag style row.)
+    // The inspector: the symbol's tag prefix, read (grey) from the built-in, with its badge. (The tag
+    // height is its text style's, chosen on the device's Tag style row.)
     let rows = &h.state().settings.inspector.rows;
     let tag = rows.iter().find(|r| r.key == "symbol.coil.prefix").expect("the coil prefix row");
     assert_eq!((tag.from, tag.value.as_str(), tag.here), (Source::Builtin, "-K", None), "read here, not set");
     assert!(h.query_by_label("ecad.inspector.symbol.coil.prefix").is_some());
     save(&h, &deltas, "042-inspector.png");
-    // A badge opens Standards at that key (the Tag style row's; UI rev 3: on the Layout tab, under
-    // Text on the sheet).
+    // A badge opens Standards at that key (the Tag style row's, on the Layout tab under Text on the
+    // sheet).
     h.state_mut().open_inspector(ecad_app::shell::RightTab::Layout);
     h.run_steps(3);
     click(&mut h, "ecad.origin.text.tag.style");
@@ -146,7 +146,7 @@ fn the_standards_table_is_patched_by_textstyle_and_left_by_other_commits() {
     let (mut h, _) = fixture(None);
     h.state_mut().open_standards(None);
     h.run_steps(3);
-    // Brief 050a: the text styles' table on screen (its rows are what textstyle changes).
+    // The text styles' table on screen (its rows are what textstyle changes).
     h.state_mut().settings.standards.catalogue = 1;
     h.run_steps(2);
     let (rebuilds, patches) = (h.state().settings.standards.rebuilds, h.state().settings.standards.patches);
@@ -156,7 +156,7 @@ fn the_standards_table_is_patched_by_textstyle_and_left_by_other_commits() {
     h.run_steps(2);
     assert_eq!((h.state().settings.standards.rebuilds, h.state().settings.standards.patches), (rebuilds, patches));
     // `textstyle` from the Commands field: the text styles' rows are patched and tinted, not
-    // rebuilt (brief 050a: the tag's height is its text style's).
+    // rebuilt.
     ok(&mut h, r#"textstyle {"kind":"tag","height":3}"#);
     h.run_steps(2);
     let v = &h.state().settings.standards;
@@ -184,7 +184,7 @@ fn the_inspector_sets_a_symbols_tag_shown_and_resets_it() {
     assert_eq!(head(&mut h), before + 1);
     let row = h.state().settings.inspector.rows.iter().find(|r| r.key == "text.tag.show").cloned().unwrap();
     assert_eq!((row.from, row.value.as_str()), (Source::Symbol, "Hidden"));
-    // UI rev 3: the texts' rows are the Layout tab's.
+    // The texts' rows are the Layout tab's.
     h.state_mut().open_inspector(ecad_app::shell::RightTab::Layout);
     h.run_steps(3);
     h.get_by_label("ecad.inspector.reset.text.tag.show").scroll_to_me();
@@ -198,7 +198,7 @@ fn the_inspector_sets_a_symbols_tag_shown_and_resets_it() {
     assert_eq!((row.from, row.value.as_str()), (Source::Builtin, "Shown on the page"));
 }
 
-/// Review of PR #78: with Settings open, Del and a tool key never act on the hidden page.
+/// With Settings open, Del and a tool key never act on the hidden page.
 #[test]
 fn keys_do_not_reach_the_page_under_settings() {
     let (mut h, _) = fixture(None);

@@ -78,9 +78,10 @@ fn merge_preview(c: &mut Client, from: &str) -> Value {
     c.exec("merge", json!({"from": from, "preview": true}))
 }
 
-// ---------------------------------------------------------------------------- 050a
+// ---------------------------------------------------------------------------- standards and styles
 
-/// §6.8: every 050a writing command, by the agent, one transaction, one undo; then writes off.
+/// Every standard and style writing command, by the agent, one transaction, one undo; then writes
+/// off.
 #[test]
 fn style_model_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t050 Hausstandard mit Leerzeichen \u{e4}");
@@ -100,7 +101,7 @@ fn style_model_writes_by_the_agent_then_refused_with_writes_off() {
         let n = c.log().len();
         let r = c.exec("standard", json!({}));
         assert_eq!(s(&r["name"]), "IEC (built in)");
-        // 031's kinds, 049's continuation caption and 051's two.
+        // The text kinds, the continuation caption, channel text and address.
         assert_eq!(styles(&mut c, "text").len(), 23);
         assert_eq!(c.log().len(), n, "reads record nothing");
 
@@ -123,7 +124,7 @@ fn style_model_writes_by_the_agent_then_refused_with_writes_off() {
         let (v, _) = one_by_agent_then_undo(&mut c, "setstyle", json!({"catalogue": "text", "new": true, "name": "Promoted", "copy_of": "tag"}));
         let p = own_id(&v);
         one_by_agent_then_undo(&mut c, "promote", json!({"catalogue": "text", "id": p}));
-        // Agents cannot read other files: MCP refuses `from` (brief 050a deviation), recording nothing.
+        // Agents cannot read other files: MCP refuses `from`, recording nothing.
         let n = c.log().len();
         let m = c.refused("execute", json!({"command": "standard", "params": {"from": other}}));
         assert!(m.contains("`from` names a file"), "{m}");
@@ -205,8 +206,8 @@ fn verify(path: &str) {
     assert!(v.ok, "{:#?}", v.lines);
 }
 
-/// §3.5, FP3 ruling: the same style record changed differently on both branches is one conflict,
-/// worded with the style's name, whose every choice merges; the result survives save and reopen.
+/// The same style record changed differently on both branches is one conflict, worded with the
+/// style's name, whose every choice merges; the result survives save and reopen.
 #[test]
 fn the_same_style_on_both_branches_is_one_conflict_named_by_the_style() {
     let dir = TempDir::new("t050-merge-same");
@@ -283,8 +284,8 @@ fn different_styles_values_and_edits_merge_cleanly() {
     verify(&path);
 }
 
-/// §3.5: the standard header is one unit: renamed differently on both branches, one conflict;
-/// a standard made on a branch arrives whole.
+/// The standard header is one unit: renamed differently on both branches, one conflict; a standard
+/// made on a branch arrives whole.
 #[test]
 fn the_standard_header_is_one_unit() {
     let dir = TempDir::new("t050-merge-header");
@@ -310,10 +311,10 @@ fn the_standard_header_is_one_unit() {
     assert!(c.doc().standard().cloned() == want, "header, values and records arrive together");
 }
 
-// ---------------------------------------------------------------------------- 050b
+// ---------------------------------------------------------------------------- categories
 
-/// AC 5 (050b), §6.8: `category` and `wire {category}` by the agent, one transaction each, one
-/// undo; refused with writes off.
+/// `category` and `wire {category}` by the agent, one transaction each, one undo; refused with
+/// writes off.
 #[test]
 fn category_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t050b Kategorien \u{e4}");
@@ -371,9 +372,9 @@ fn category_writes_by_the_agent_then_refused_with_writes_off() {
     assert_eq!(c.log(), log);
 }
 
-/// §12.18: merge across `wire.category` and category records: a category record changed
-/// differently on both branches is one conflict named by the category; a conductor's category on
-/// one branch and the category's colour on the other merge cleanly.
+/// Merge across `wire.category` and category records: a category record changed differently on both
+/// branches is one conflict named by the category; a conductor's category on one branch and the
+/// category's colour on the other merge cleanly.
 #[test]
 fn category_merges() {
     let dir = TempDir::new("t050b-merge");

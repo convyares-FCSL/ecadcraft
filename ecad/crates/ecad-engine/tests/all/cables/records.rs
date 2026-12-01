@@ -92,7 +92,7 @@ fn the_shield_is_the_cables_field() {
         assert!(e.starts_with("`set.shield` must be one of"), "{e}");
         assert_eq!(h.head(), head);
     }
-    // Lane D c3: `setprop shield` writes the field, in one ModifyCable; never a property.
+    // `setprop shield` writes the field, in one ModifyCable; never a property.
     h.run("setprop", json!({"cable": k.hex(), "key": "shield", "value": "overall"})).unwrap();
     assert_eq!(h.doc().cables()[&k].shield, Some(Shield::Overall));
     assert!(!h.doc().cables()[&k].properties.contains_key("shield"));
@@ -102,9 +102,9 @@ fn the_shield_is_the_cables_field() {
     h.check();
 }
 
-/// Lane 072 D e4 (design 072 §4.5, overseer ruling): a cable's type is its field
-/// `Cable.cable_type`, set by `cablenew`, `cableedit` and `setprop`, never a property; an ID naming
-/// no type is kept and is a check row; deleting a type in use is refused naming the cables.
+/// A cable's type is its field `Cable.cable_type`, set by `cablenew`, `cableedit` and `setprop`,
+/// never a property; an ID naming no type is kept and is a check row; deleting a type in use is
+/// refused naming the cables.
 #[test]
 fn the_cable_type_is_the_cables_field() {
     let mut h = H::new(0x72_e4);

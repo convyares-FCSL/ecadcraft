@@ -285,7 +285,7 @@ fn screenshots_of_the_window_on_start_and_with_the_inspector() {
     h.state_mut().fit_sheet();
     h.run_steps(4);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-1.01-ours.png"));
-    // Round 2: the inspector open beside its rail, on Device.
+    // The inspector open beside its rail, on Device.
     h.state_mut().open_inspector(RightTab::Device);
     h.run_steps(4);
     h.state_mut().fit_sheet();

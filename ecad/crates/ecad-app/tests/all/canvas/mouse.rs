@@ -39,7 +39,7 @@ fn component_and_coil(h: &mut Harness<'static, App>) {
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-20, -40], "p2": [130, 50]})).unwrap();
     h.run_steps(3);
     // Window selection around the rectangle, from top left to bottom right (starting off the
-    // sheet's paper edge at x = -10, brief 019).
+    // sheet's paper edge at x = -10).
     let (a, b) = (screen(h, -15.0, 30.0), screen(h, 50.0, -10.0));
     click(h, a);
     click(h, b);
@@ -171,7 +171,7 @@ fn hovering_names_the_object_and_its_connections_and_writes_nothing() {
     }
     pointer_to(&mut h, coil_edge);
     h.run_steps(2);
-    // The coil placed by Place Symbol is a device (brief 018): its lens names its tag.
+    // The coil placed by Place Symbol is a device: its lens names its tag.
     let lens = "Device -K01   Contactor / relay coil";
     assert_eq!(h.state().hover_lines().map(|l| l[0].clone()).as_deref(), Some(lens));
     assert!(h.query_by_label(lens).is_some(), "{HOVER_ID} shows it");
@@ -333,7 +333,7 @@ fn canon(d: &Document) -> Vec<String> {
 }
 
 /// Rectangle, window selection, Convert by button; then terminals by **clicks** with the Midpoint
-/// override typed first (design §5: `mid` typed at the prompt).
+/// override typed first (`mid` at the prompt).
 fn component_by_clicks(h: &mut Harness<'static, App>) {
     ok(h, "line 0,0 40,0 40,20 0,20 c");
     view(h);
@@ -374,8 +374,8 @@ fn coil_and_wire_by_clicks(h: &mut Harness<'static, App>) {
     assert!(h.state().cad.session.running.is_none(), "a click on a terminal finishes the wire");
 }
 
-/// AC3 / design check E with connection points placed by clicks: the result has the structure of the same
-/// example built by JSON lines (IDs aside; bends to screen precision are snapped to the grid below).
+/// With connection points placed by clicks, the result has the structure of the same example built by JSON lines
+/// (IDs aside; bends to screen precision are snapped to the grid below).
 #[test]
 fn the_quick_start_with_clicked_connection_points_matches_the_json_example() {
     let mut h = harness_with_panels();
@@ -416,7 +416,7 @@ fn the_quick_start_with_clicked_connection_points_matches_the_json_example() {
     let (right, left) = (edge(&j, 40.0), edge(&j, 0.0));
     ok(&mut j, &format!("addconnectionpoint {}", json!({"handle": right, "at": [40, 10], "label": "1"})));
     ok(&mut j, &format!("addconnectionpoint {}", json!({"handle": left, "at": [0, 10], "label": "2"})));
-    // Place Symbol by clicks places the starter coil, a device (brief 018).
+    // Place Symbol by clicks places the starter coil, a device.
     ok(&mut j, r#"place {"symbol":"coil","at":[100,0],"rotation":90}"#);
     ok(&mut j, r#"wire {"points":[[40,10],[70,10],[70,0],[90,0]]}"#);
     let mut by_clicks = doc(&mut h);
@@ -443,7 +443,7 @@ fn the_quick_start_with_clicked_connection_points_matches_the_json_example() {
     assert_eq!(head(&mut h), head(&mut j), "the same number of transactions");
 }
 
-/// Owner answer Q4 in the real UI: a value typed at the prompt near (not on) a terminal is taken
+/// A value typed at the prompt near (not on) a terminal is taken
 /// literally, even while the pointer rests on the drawing.
 #[test]
 fn a_typed_point_near_a_connection_point_does_not_attach_in_the_ui() {
@@ -465,7 +465,7 @@ fn a_typed_point_near_a_connection_point_does_not_attach_in_the_ui() {
         type_enter(&mut h, "");
     }
     let d = doc(&mut h);
-    // A line with a free end carries no wire (design 072 §4).
+    // A line with a free end carries no wire.
     let r = d.routes().values().next().expect("a line was drawn");
     assert!(
         r.ends[1] == ecad_model::RouteEnd::Free && d.wires().is_empty() && !ended_by_capture,
@@ -473,7 +473,7 @@ fn a_typed_point_near_a_connection_point_does_not_attach_in_the_ui() {
     );
 }
 
-/// Design §9: during Wire, Ctrl+Z removes the last point (it does not undo the last committed
+/// During Wire, Ctrl+Z removes the last point (it does not undo the last committed
 /// object nor end the command); Space is Enter at the Add Connection Point prompt.
 #[test]
 fn ctrl_z_during_wire_removes_the_last_point_and_space_is_enter() {
@@ -506,7 +506,7 @@ fn ctrl_z_during_wire_removes_the_last_point_and_space_is_enter() {
     assert!(started && h.state().cad.session.running.is_none(), "Space ends Add Connection Point");
 }
 
-/// AC5: hovering the terminal ring names the terminal; hovering writes nothing (head, selection,
+/// Hovering the terminal ring names the terminal; hovering writes nothing (head, selection,
 /// unsaved state of the project and of the page tab); the tooltip goes when a command starts.
 #[test]
 fn hovering_a_connection_point_names_it_and_writes_nothing() {
@@ -598,7 +598,7 @@ fn hovering_a_connection_point_names_it_and_writes_nothing() {
     h.run_steps(2);
     drop(h);
     let _ = std::fs::remove_dir_all(&dir);
-    // Design §4.3 / check G: hovering a terminal ring shows "Terminal <label>".
+    // Hovering a terminal ring shows "Terminal <label>".
     let wrong: Vec<_> = seen.iter().filter(|(want, got)| got != want).collect();
     assert!(wrong.is_empty(), "terminal hovers (wanted, shown): {wrong:?}");
 }
@@ -643,7 +643,7 @@ fn glyphs_keep_their_token_sizes_at_every_zoom() {
     ok(&mut h, &format!("convertcomponent {}", json!({ "handles": lines })));
     ok(&mut h, r#"place {"at":[100,0],"rotation":90}"#);
     ok(&mut h, r#"wire {"points":[[90,0],[90,-20]]}"#);
-    // Brief 040: the token colours and sizes (paper sheet).
+    // The token colours and sizes (paper sheet).
     let cyan = egui::Color32::from_rgb(0x0a, 0x8f, 0x94);
     let green = egui::Color32::from_rgb(0x17, 0xa0, 0x5b);
     for (what, zoom) in [
@@ -671,7 +671,7 @@ fn glyphs_keep_their_token_sizes_at_every_zoom() {
     }
 }
 
-// ------------------------------------------------------------------ AC6 reference screenshots
+// ------------------------------------------------------------------ reference screenshots
 
 fn block_on<F: std::future::Future>(f: F) -> F::Output {
     use std::task::{Context, Poll, Wake, Waker};
@@ -796,7 +796,7 @@ fn painted_near(img: &egui::ColorImage, at: Pos2, r: f32, want: egui::Color32) -
     (-ri..=ri).any(|dx| (-ri..=ri).any(|dy| close(pixel(img, at + egui::vec2(dx as f32, dy as f32)))))
 }
 
-/// AC6 / design check K: the three reference screenshots, for the owner's approval. They are
+/// The three reference screenshots, for a person to look at. They are
 /// written to `$ECAD_TESTER_SHOTS` only; without it (CI), or without a wgpu adapter, this test only
 /// builds the scenes.
 #[test]
@@ -864,7 +864,7 @@ fn drawing_by_mouse_screenshots() {
     h.run_steps(2);
 }
 
-/// Design §3.2: a bare name in the banner's Command field or at CADCraft's command line starts the
+/// A bare name in the banner's Command field or at CADCraft's command line starts the
 /// interactive form; `name {json}` in the banner runs the JSON form with no prompt.
 #[test]
 fn bare_names_start_the_forms_in_both_fields_and_json_lines_do_not_prompt() {

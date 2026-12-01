@@ -28,7 +28,7 @@ fn tag_of(doc: &Document, comp: &str) -> Option<String> {
 
 fn assert_unique(doc: &Document, step: &str) {
     let mut seen = BTreeSet::new();
-    // A provisional -K1 and a real -K1 are different tags (S6, #3): the key carries the state.
+    // A provisional -K1 and a real -K1 are different tags: the key carries the state.
     for (k, t) in doc
         .devices()
         .values()
@@ -90,8 +90,8 @@ fn an_edit_before_issue_finalise_in_one_line_is_refused_and_taken_back() {
     assert!(doc.versions().is_empty(), "the issue was taken back: {:?}", doc.versions());
 }
 
-/// A plain `issuerevision` after an edit on the same line goes over the cap of one (019's gap,
-/// reachable before 026): the issue is taken back with `undoissue`, so nothing stays issued.
+/// A plain `issuerevision` after an edit on the same line goes over the cap of one: the issue is
+/// taken back with `undoissue`, so nothing stays issued.
 #[test]
 fn an_edit_before_a_plain_issue_in_one_line_is_refused_and_taken_back() {
     let mut c = writer(WRITER_SEED);

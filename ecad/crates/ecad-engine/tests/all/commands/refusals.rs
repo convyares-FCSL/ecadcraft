@@ -66,7 +66,7 @@ fn escape_during_move_records_nothing() {
 #[test]
 fn escape_during_line_records_the_segments_kept() {
     let (mut h, ..) = fixture();
-    // Esc before any segment: nothing accepted, no transaction (§20.4).
+    // Esc before any segment: nothing accepted, no transaction.
     let b = before(&mut h);
     h.cmdline("line 0,50");
     assert!(h.s.running.is_some());
@@ -142,8 +142,8 @@ fn injected_panics_are_contained() {
     h.cfg(|p| p.faults.panic_in_commit = true);
     assert!(h.run("line", json!({"points": [[0, 80], [10, 80]]})).is_err());
     h.check();
-    // Recovery rebuilds every page from the document with fresh handles (PROJ-02), so the map
-    // changes; the document, history and unsaved state do not.
+    // Recovery rebuilds every page from the document with fresh handles, so the map changes; the
+    // document, history and unsaved state do not.
     assert_eq!(h.head(), b.head, "panic in the commit callback: nothing appended");
     assert_eq!(h.doc(), b.doc, "panic in the commit callback: document unchanged");
     assert_eq!(h.p(|p| p.events.count(EventKind::Recovered)), 1);
@@ -203,8 +203,8 @@ fn closing_flow_prompts_for_the_project_not_for_page_tabs() {
     app.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-K9"})).unwrap();
     assert_eq!(app.session.docs.len(), 1, "one page window (brief 016)");
     assert_eq!(app.session.docs[0].path.as_deref(), Some("demo.ecad"), "the page window carries the project path");
-    // The desktop app's `keep_open` (design 016 section 4.1): closing the page window asks nothing and
-    // the project stays open, unsaved, with no page shown; showing a page opens the window again.
+    // The desktop app's `keep_open`: closing the page window asks nothing and the project stays open,
+    // unsaved, with no page shown; showing a page opens the window again.
     h.project.configure(&mut app.session, |p| p.display.keep_open = true).unwrap();
     app.request_close(Some(0));
     assert!(app.close_prompt().is_none(), "the page window closes without a prompt");

@@ -32,8 +32,7 @@ use ecad_model::{
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
-/// `wire` point to point (design 072: a wire runs between two connection points): a connection
-/// point at each end that has none first ([`H::wire_pp`]).
+/// `wire` point to point: a connection point at each end that has none first ([`H::wire_pp`]).
 fn wire_pp(h: &mut H, points: Value) -> Result<Value, String> {
     let p: Vec<(f64, f64)> = points.as_array().into_iter().flatten().filter_map(|q| Some((q[0].as_f64()?, q[1].as_f64()?))).collect();
     h.wire_pp(&p)
@@ -95,7 +94,7 @@ fn uid(h: &mut H, page: PageId) -> u64 {
     h.p(|p| p.pages[&page].uid).expect("page open")
 }
 
-/// AC1, AC4 (design check B): one transaction, ops in the §2 order, members in crossing order with
+/// One transaction (CreateCable, AddItem, LinkRepresentation), members in crossing order with
 /// no core, the plain line ignored and reported, nothing else changed.
 #[test]
 fn a_slash_makes_one_cable_of_the_wires_it_crosses_in_one_transaction() {
@@ -114,12 +113,12 @@ fn a_slash_makes_one_cable_of_the_wires_it_crosses_in_one_transaction() {
     let cable = &d.cables()[&k];
     assert_eq!(members(&mut f.h, k), vec![f.w0, f.w5, f.w10], "crossing order from the first point");
     assert!(cable.cores.iter().all(|m| m.label.is_none()), "no core designations");
-    // Brief 026: an automatic tag when none is given, and nothing else.
+    // An automatic tag when none is given, and nothing else.
     assert!(cable.properties.is_empty() && cable.tag().is_some_and(|t| t.starts_with("-W")), "an automatic tag");
     assert_eq!(r["wires"], json!([f.w0.hex(), f.w5.hex(), f.w10.hex()]));
     assert_eq!(r["ignored"], json!([f.plain.hex()]), "the plain line is ignored and reported");
     assert_eq!(r["touched"], json!([]));
-    // Nothing that existed changed (DOC-04).
+    // Nothing that existed changed.
     assert_eq!(d.wires(), before.wires(), "conductor IDs and attachments unchanged");
     for (i, item) in before.items() {
         assert_eq!(d.items().get(i), Some(item), "item {i} unchanged");
@@ -140,7 +139,7 @@ fn a_slash_makes_one_cable_of_the_wires_it_crosses_in_one_transaction() {
     assert_eq!(d.items()[&item].style, d.items()[&route].style, "the same style as a new wire (O4)");
 }
 
-/// AC1 (design check C): the reversed slash gives the reversed order.
+/// The reversed slash gives the reversed order.
 #[test]
 fn the_order_follows_the_slash_direction() {
     let mut f = fixture();
@@ -158,7 +157,7 @@ fn a_tag_is_stored_as_the_cable_tag() {
     assert_eq!(f.h.doc().cables()[&k].tag(), Some("-W01"));
 }
 
-/// AC7 (design check D): two clicks record exactly the JSON form's transaction; before the second
+/// Two clicks record exactly the JSON form's transaction; before the second
 /// click the preview shows three green rings and the count.
 #[test]
 fn the_interactive_form_records_the_json_forms_transaction() {
@@ -189,7 +188,7 @@ fn the_interactive_form_records_the_json_forms_transaction() {
     assert_eq!(history(h), history(&mut json_form.h), "identical transactions");
 }
 
-/// Design §5.1: Undo drops the first point, Enter at step 2 and Esc write nothing, the same point
+/// Undo drops the first point, Enter at step 2 and Esc write nothing, the same point
 /// twice is ignored.
 #[test]
 fn undo_enter_esc_and_a_repeated_point_write_nothing() {
@@ -213,7 +212,7 @@ fn undo_enter_esc_and_a_repeated_point_write_nothing() {
     assert!(h.doc().cables().is_empty());
 }
 
-/// AC2 (design check E): `u` removes cable and slash in one step; `redo` brings both back with
+/// `u` removes cable and slash in one step; `redo` brings both back with
 /// the same IDs.
 #[test]
 fn undo_and_redo_take_the_cable_and_its_slash_together() {
@@ -231,7 +230,7 @@ fn undo_and_redo_take_the_cable_and_its_slash_together() {
     assert!(again.cables().contains_key(&k) && again.items().contains_key(&item), "with the same IDs");
 }
 
-/// AC3 (design check F): save, close and reopen give the same cable, members, order and slash;
+/// Save, close and reopen give the same cable, members, order and slash;
 /// replay equals the live state.
 #[test]
 fn a_slash_survives_save_and_reopen() {
@@ -263,7 +262,7 @@ fn a_slash_survives_save_and_reopen() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Design §4, rules C1 to C6, one fixture each (owner answer O1). `Ok` lists the members (by tag)
+/// Crossing rules C1 to C6, one fixture each. `Ok` lists the members (by tag)
 /// and the touched wires; `Err` a part of the refusal.
 #[test]
 fn the_crossing_rules() {
@@ -311,14 +310,13 @@ fn the_crossing_rules() {
     }
 }
 
-/// AC5 (design checks G and H): each refusal leaves the head unchanged and says why; the
-/// interactive form keeps its first point after a refusal.
+/// Each refusal leaves the head unchanged and says why; the interactive form keeps its first point after a refusal.
 #[test]
 fn refusals_write_nothing_and_say_why() {
     let mut f = fixture();
     let first = slash(&mut f.h, (28.0, -3.0), (32.0, 18.0)).unwrap();
     let cable: CableId = id(&first, "cable");
-    // Brief 026: the cable has an automatic tag, which the message names.
+    // The cable has an automatic tag, which the message names.
     let cable_tag = f.h.doc().cables()[&cable].tag().unwrap().to_string();
     let cases: Vec<(&str, Value, String)> = vec![
         (
@@ -372,7 +370,7 @@ fn refusals_write_nothing_and_say_why() {
         && e.common.color == CColor::Index(1)));
     let red_rings = preview.iter().filter(|e| matches!(e.kind, EntityKind::Circle(_)) && e.common.color == CColor::Index(1)).count();
     assert_eq!(red_rings, 3, "one bold red ring on W5");
-    // No wires is a refusal too: red text (design §5.2).
+    // No wires is a refusal too: red text.
     // From the first point (40,3) to (45,4): between W0 and W5, crossing nothing.
     let empty = Vec2::new(45.0, 4.0);
     f.h.s.cursor = empty;
@@ -382,7 +380,7 @@ fn refusals_write_nothing_and_say_why() {
     assert_eq!(members(&mut f.h, cable), vec![f.w0, f.w5, f.w10]);
 }
 
-/// Owner answer O5: `cableadd` refuses a conductor already in a cable, as the slash does.
+/// `cableadd` refuses a conductor already in a cable, as the slash does.
 #[test]
 fn cableadd_refuses_a_wire_already_in_a_cable() {
     let mut f = fixture();
@@ -403,7 +401,7 @@ fn cableadd_refuses_a_wire_already_in_a_cable() {
     f.h.run("cableadd", json!({"wires": [other.hex()]})).unwrap();
 }
 
-/// AC6 (design check K): erasing the slash keeps the cable; `ecaddelete {cable}` keeps every
+/// Erasing the slash keeps the cable; `ecaddelete {cable}` keeps every
 /// conductor; undo brings the cable back.
 #[test]
 fn erasing_the_slash_keeps_the_cable_and_deleting_the_cable_keeps_the_wires() {
@@ -436,14 +434,14 @@ fn erasing_the_slash_keeps_the_cable_and_deleting_the_cable_keeps_the_wires() {
     assert!(matches!(tx.ops.last(), Some(Op::DeleteCable { cable, .. }) if cable.cores.len() == 3), "the cable goes with its cores");
     f.h.cmdline("u");
     assert!(f.h.doc() == before, "undo brings the cable and its slash back");
-    // Deleting a member keeps the cable (P7, Q4).
+    // Deleting a member keeps the cable.
     f.h.run("ecaddelete", json!({"wire": f.w5.hex()})).unwrap();
     assert_eq!(members(&mut f.h, k), vec![f.w0, f.w10]);
     assert!(f.h.run("ecaddelete", json!({"cable": "zz"})).is_err());
 }
 
-/// Design §7.2, §7.3 (checks M and N): magenta dots where the slash crosses its members, hover
-/// on the slash and on a member; a moved member keeps its membership but loses its dot.
+/// Magenta dots where the slash crosses its members, hover on the slash and on a member; a moved
+/// member keeps its membership but loses its dot.
 #[test]
 fn the_drawing_shows_the_cable_and_hover_lists_its_wires() {
     let mut f = fixture();
@@ -466,12 +464,12 @@ fn the_drawing_shows_the_cable_and_hover_lists_its_wires() {
     let lines = f.h.p(|p| hover_lines(p, uid, slash_handle)).unwrap();
     assert!(lines[0].starts_with("Cable -W"), "{lines:?}");
     assert_eq!(lines[1], format!("id {}", k.hex()));
-    // Design 005 §4.2: the view follows the `id` line.
+    // The view follows the `id` line.
     assert_eq!(lines[2..], ["View: traditional", "Wires: 3", "  W0", "  W5", "  W10"]);
     let w5 = f.h.route_handle(f.page, f.w5);
     let lines = f.h.p(|p| hover_lines(p, uid, w5)).unwrap();
     assert!(lines.iter().any(|l| l.starts_with("In cable -W")), "{lines:?}");
-    // Move W5's line away: it leaves both its points, so W5 goes (design 072: a wire runs
+    // Move W5's line away: it leaves both its points, so W5 goes (a wire runs
     // between two points), but the core stays in the cable, on the moved line; its dot goes.
     let before = f.h.p(|p| hover_lines(p, uid, slash_handle)).unwrap();
     let line = f.h.route_of(f.page, f.w5);
@@ -488,7 +486,7 @@ fn the_drawing_shows_the_cable_and_hover_lists_its_wires() {
     assert!(lines.iter().any(|l| *l == "  W0") && lines.iter().any(|l| *l == "  W10"), "{lines:?}");
 }
 
-/// Design §9 (check O): the debugger trail of a cable lists its members first, in member order.
+/// The debugger trail of a cable lists its members first, in member order.
 #[test]
 fn the_debugger_trail_goes_from_cable_to_its_wires_in_order() {
     let mut f = fixture();
@@ -522,7 +520,7 @@ fn wires_at(h: &mut H, xs: &[f64]) {
     });
 }
 
-/// AC8 (design check L): more than `MAX_CABLE_MEMBERS` crossed wires are refused, exactly that
+/// More than `MAX_CABLE_MEMBERS` crossed wires are refused, exactly that
 /// many are accepted, and huge coordinates never panic.
 #[test]
 #[ignore = "slow: 10,001 wires to reach the cable member cap"]
@@ -562,7 +560,7 @@ fn hostile_slashes_never_panic() {
     f.h.check();
 }
 
-/// Review finding (sort order): crossings closer together than the tolerance, with wire IDs in
+/// Sort order: crossings closer together than the tolerance, with wire IDs in
 /// shuffled order against their positions, never panic (the order must be a total order) and give
 /// the same member order every time; crossings within tolerance of each other go by wire ID.
 #[test]
@@ -597,7 +595,7 @@ fn crossings_closer_than_the_tolerance_are_ordered_without_panicking() {
 
 const SEED_CROSSING: u64 = 404;
 
-/// Design §10 fixture F: three parallel wires W0, W5, W10 (by their y) and a plain line at y = 15.
+/// Three parallel wires W0, W5, W10 (by their y) and a plain line at y = 15.
 struct FCrossing {
     h: H,
     page: PageId,
@@ -608,8 +606,8 @@ struct FCrossing {
 }
 
 fn wire_crossing(h: &mut H, pts: &[(f64, f64)]) -> WireId {
-    // Brief 032: these fixtures stack wires on one another on purpose; they stay separate wires
-    // (design 072: lines are not joined; each wire runs point to point).
+    // These fixtures stack wires on one another on purpose; they stay separate wires (lines are
+    // not joined; each wire runs point to point).
     id(&h.wire_pp(pts).unwrap(), "wire")
 }
 
@@ -684,9 +682,9 @@ fn ring_centres(e: &[cadcraft_engine::doc::Entity]) -> Vec<(i64, i64)> {
     out
 }
 
-// ------------------------------------------------------------------ AC1, AC4
+// ------------------------------------------------------------------ One transaction
 
-/// AC1, AC4 (design check B, C): one transaction, ops exactly as design §2, members in crossing
+/// One transaction, ops exactly CreateCable, AddItem, LinkRepresentation, members in crossing
 /// order with `core` None, the plain line ignored and reported, conductors untouched.
 #[test]
 fn one_transaction_with_members_in_crossing_order_and_conductors_unchanged() {
@@ -701,15 +699,15 @@ fn one_transaction_with_members_in_crossing_order_and_conductors_unchanged() {
         let want = if reversed { vec![f.w10, f.w5, f.w0] } else { vec![f.w0, f.w5, f.w10] };
         assert_eq!(members_crossing(&d, k), want, "crossing order from `from` to `to`");
         assert!(d.cables()[&k].cores.iter().all(|m| m.label.is_none()), "core stays None");
-        // Brief 026: an automatic tag when none is given.
+        // An automatic tag when none is given.
         assert!(d.cables()[&k].tag().is_some_and(|t| t.starts_with("-W")), "an automatic tag");
         let want_hex: Vec<String> = want.iter().map(|c| c.hex()).collect();
         assert_eq!(hexes(&r, "wires"), want_hex);
-        // AC4: the plain line is reported, not taken.
+        // The plain line is reported, not taken.
         assert_eq!(hexes(&r, "ignored"), vec![f.plain.hex()]);
         assert!(hexes(&r, "touched").is_empty());
         assert_eq!(conductors_snapshot(&d), conductors_snapshot(&before), "DOC-04: conductors unchanged");
-        // Design §2: the op list, in order.
+        // The op list, in order.
         let tx = last_tx(&mut f.h);
         assert_eq!(tx.label, "Cable slash");
         assert_eq!(tx.ops.len(), 3, "{:?}", tx.ops);
@@ -731,7 +729,7 @@ fn one_transaction_with_members_in_crossing_order_and_conductors_unchanged() {
                     }
                     other => panic!("slash is a line: {other:?}"),
                 }
-                // O4: the same style as a new wire.
+                // The same style as a new wire.
                 let wire_item = crate::common::wire_line(&d, f.w0, f.page).unwrap().0;
                 assert_eq!(it.style, d.items()[&wire_item].style, "slash in the wire style (O4)");
             }
@@ -752,7 +750,7 @@ fn one_transaction_with_members_in_crossing_order_and_conductors_unchanged() {
     }
 }
 
-/// AC1 with N wires: 1, 2 and 7 parallel wires each give one cable of exactly those wires.
+/// 1, 2 and 7 parallel wires each give one cable of exactly those wires.
 #[test]
 fn n_parallel_wires_give_one_cable_of_exactly_n() {
     for n in [1usize, 2, 7] {
@@ -769,7 +767,7 @@ fn n_parallel_wires_give_one_cable_of_exactly_n() {
     }
 }
 
-/// AC4 and design §5.3: the interactive echo names the cable, the wires and the ignored line.
+/// The interactive echo names the cable, the wires and the ignored line.
 #[test]
 fn the_echo_reports_ignored_lines() {
     let mut f = fixture_crossing(SEED_CROSSING);
@@ -781,7 +779,7 @@ fn the_echo_reports_ignored_lines() {
     let d = f.h.doc();
     let k = *d.cables().keys().next().unwrap();
     assert!(log.contains(&format!("Cable {} created with 3 wires: ", k.hex())), "{log}");
-    // A wire is named by its number (design 072 §4.2).
+    // A wire is named by its number.
     for w in [f.w0, f.w5, f.w10] {
         let n = d.wires()[&w].number_text().unwrap().to_string();
         assert!(log.contains(&n), "{n} in {log}");
@@ -790,7 +788,7 @@ fn the_echo_reports_ignored_lines() {
     assert!(!log.contains("touched at its end"), "{log}");
 }
 
-/// Design §5.3: tags name wires; more than five are summarised as "and N more".
+/// Tags name wires; more than five are summarised as "and N more".
 #[test]
 fn wire_names_use_tags_and_are_capped_at_five() {
     let mut h = H::new(SEED_CROSSING);
@@ -804,9 +802,9 @@ fn wire_names_use_tags_and_are_capped_at_five() {
     assert!(log.contains("and 2 more"), "{log}");
 }
 
-// ------------------------------------------------------------------ AC2
+// ------------------------------------------------------------------ Undo
 
-/// AC2 (design check E): `u` removes cable, members, slash and representation in one step; `redo`
+/// `u` removes cable, members, slash and representation in one step; `redo`
 /// restores all of them with the same IDs.
 #[test]
 fn undo_removes_cable_and_slash_in_one_step_and_redo_restores_the_same_ids() {
@@ -835,7 +833,7 @@ fn undo_removes_cable_and_slash_in_one_step_and_redo_restores_the_same_ids() {
     assert_eq!(f.h.doc(), after);
 }
 
-/// AC2 for the interactive form: the click commit is undone in one step too.
+/// For the interactive form, the click commit is undone in one step too.
 #[test]
 fn undo_after_an_interactive_slash_is_one_step() {
     let mut f = fixture_crossing(SEED_CROSSING);
@@ -851,7 +849,7 @@ fn undo_after_an_interactive_slash_is_one_step() {
     assert_eq!(f.h.doc(), after);
 }
 
-// ------------------------------------------------------------------ AC3
+// ------------------------------------------------------------------ Save, reopen and replay
 
 struct TempDir(PathBuf);
 
@@ -872,8 +870,8 @@ impl Drop for TempDir {
     }
 }
 
-/// AC3 (design check FCrossing): save, close and reopen give the same cable, members, order and
-/// representation, and replay equals the live state; the reopened cable still undoes and redoes.
+/// Save, close and reopen give the same cable, members, order and representation, and replay
+/// equals the live state; the reopened cable still undoes and redoes.
 #[test]
 fn save_close_reopen_keeps_cable_members_order_and_slash() {
     let dir = TempDir::new("reopen");
@@ -921,7 +919,7 @@ fn save_close_reopen_keeps_cable_members_order_and_slash() {
     h3.check();
 }
 
-/// AC3: replaying the history from scratch gives the same state after every slash step, including
+/// Replaying the history from scratch gives the same state after every slash step, including
 /// refusals, undo, redo, erase and cable delete.
 #[test]
 fn replay_equals_live_after_every_step() {
@@ -939,10 +937,9 @@ fn replay_equals_live_after_every_step() {
     // `check` (run after every step above) already asserted replay and projection each time.
 }
 
-// ------------------------------------------------------------------ AC5
+// ------------------------------------------------------------------ Refusals
 
-/// AC5 (design checks G, H) and §5.4: each refusal leaves head and document unchanged, with its
-/// message, for the JSON form.
+/// Each refusal leaves head and document unchanged, with its message, for the JSON form.
 #[test]
 fn refusals_leave_the_head_unchanged_with_a_clear_message() {
     let mut f = fixture_crossing(SEED_CROSSING);
@@ -957,8 +954,8 @@ fn refusals_leave_the_head_unchanged_with_a_clear_message() {
             (10.0, 17.0),
             "The slash crosses no wires; nothing was created. It crosses 1 object that is not a wire.".into(),
         ),
-        // Design §5.4 names an untagged wire `wire_crossing <8 hex>…` after "Wire"; the implementation drops
-        // the doubled word ("Wire c4516ba9… is already in cable 5d80fc29…"). Either reads clearly.
+        // The message names the wire by its number after "Wire" ("Wire c4516ba9… is already in
+        // cable 5d80fc29…").
         ("W5 already in a cable", (40.0, 3.0), (40.0, 7.0), format!("Wire {} is already in cable ", f.h.doc().wires()[&f.w5].number_text().unwrap())),
     ];
     for (what, from, to, msg) in cases {
@@ -974,7 +971,7 @@ fn refusals_leave_the_head_unchanged_with_a_clear_message() {
         );
         if what.starts_with("W5") {
             assert!(e.starts_with("Wire "), "{e}");
-            // Brief 026: the cable has a tag, and the message names it.
+            // The cable has a tag, and the message names it.
             assert!(e.contains("cable -W"), "{what}: names the cable: {e}");
             assert!(e.ends_with("; a wire can be in only one cable. Nothing was created."), "{e}");
         }
@@ -986,15 +983,15 @@ fn refusals_leave_the_head_unchanged_with_a_clear_message() {
     assert!(e.contains("already in cable"), "{e}");
     assert_eq!(f.h.head(), head);
     assert!(f.h.doc().cables().values().all(|c| !c.cores.iter().any(|m| m.wire() == Some(free))));
-    // With tags, the names are the tags (design §5.4).
+    // With tags, the names are the tags.
     f.h.run("wirenumber", json!({"wire": w5, "value": "W5"})).unwrap();
     f.h.run("setprop", json!({"cable": k.hex(), "key": "tag", "value": "C1"})).unwrap();
     let e = slash(&mut f.h, (40.0, 3.0), (40.0, 7.0)).unwrap_err();
     assert!(e.contains("Wire W5 is already in cable -C01; a wire can be in only one cable. Nothing was created."), "{e}");
 }
 
-/// AC5 interactive (design check G, §5.1 step 3): a refused second point writes nothing, echoes the
-/// message and keeps the first point at the step-2 prompt; another second point then commits.
+/// Interactive: a refused second point writes nothing, echoes the message and keeps the first
+/// point at the step-2 prompt; another second point then commits.
 #[test]
 fn interactive_refusal_keeps_the_first_point() {
     let mut f = fixture_crossing(SEED_CROSSING);
@@ -1020,7 +1017,7 @@ fn interactive_refusal_keeps_the_first_point() {
     assert_eq!(f.h.head(), head);
 }
 
-/// O5: `cableadd` also refuses a conductor already in a cable, head unchanged.
+/// `cableadd` also refuses a conductor already in a cable, head unchanged.
 #[test]
 fn cableadd_refuses_a_wire_in_a_cable_and_keeps_the_document() {
     let mut f = fixture_crossing(SEED_CROSSING);
@@ -1033,8 +1030,8 @@ fn cableadd_refuses_a_wire_in_a_cable_and_keeps_the_document() {
     assert_eq!(f.h.doc(), before);
 }
 
-/// AC5 read-only (owner answer O2): the slash behaves like the other ECAD edits on a read-only
-/// project, and Save is still refused there, so the other session's file stays as it was.
+/// Read-only: the slash behaves like the other ECAD edits on a read-only project, and Save is
+/// still refused there, so the other session's file stays as it was.
 #[test]
 fn read_only_project_treats_the_slash_like_other_ecad_edits() {
     let dir = TempDir::new("readonly");
@@ -1052,7 +1049,7 @@ fn read_only_project_treats_the_slash_like_other_ecad_edits() {
     assert_eq!(sl.is_ok(), w, "the slash behaves like `wire_crossing` on a read-only project: {sl:?}");
     assert!(h2.run("qsave", Value::Null).is_err(), "Save refused read-only");
     assert_eq!(std::fs::read(&path).unwrap(), file, "the other session's file is untouched");
-    // Round 2, quick-start limitation: "edits work in memory; use Save As to keep them".
+    // The quick-start limitation: "edits work in memory; use Save As to keep them".
     let k: CableId = id(&sl.unwrap(), "cable");
     let live = h2.doc();
     let copy = dir.path("mine.ecad");
@@ -1069,9 +1066,9 @@ fn read_only_project_treats_the_slash_like_other_ecad_edits() {
     h3.check();
 }
 
-// ------------------------------------------------------------------ AC6, scope 4
+// ------------------------------------------------------------------ Erase, delete and move
 
-/// AC6 (design check K): erasing the slash keeps the cable and members (only the representation
+/// Erasing the slash keeps the cable and members (only the representation
 /// goes); `ecaddelete {cable}` then deletes the cable and keeps every conductor.
 #[test]
 fn erase_keeps_the_cable_and_delete_keeps_the_conductors() {
@@ -1101,7 +1098,7 @@ fn erase_keeps_the_cable_and_delete_keeps_the_conductors() {
     slash(&mut f.h, (40.0, 3.0), (40.0, 7.0)).unwrap();
 }
 
-/// AC6 and design §8: `ecaddelete {cable}` with its slash still drawn removes the slash and the
+/// `ecaddelete {cable}` with its slash still drawn removes the slash and the
 /// cable (with its cores) in one transaction, in that op order, and undo brings it all back.
 #[test]
 fn deleting_a_cable_with_its_slash_removes_both_and_undoes() {
@@ -1123,8 +1120,8 @@ fn deleting_a_cable_with_its_slash_removes_both_and_undoes() {
             _ => "other",
         })
         .collect();
-    // Design §8 lists `RemoveItem` then `UnlinkRepresentation`; the implementation unlinks first.
-    // Both replay to the same state (checked by the harness), so either order is accepted here.
+    // `RemoveItem` and `UnlinkRepresentation` replay to the same state in either order (checked by
+    // the harness), so either order is accepted here.
     assert!(kinds == ["item", "unlink", "cable"] || kinds == ["unlink", "item", "cable"], "{:?}", tx.ops);
     // The DeleteCable carries the whole cable, its three cores included.
     let deleted = tx.ops.iter().find_map(|o| if let Op::DeleteCable { cable, .. } = o { Some(cable) } else { None }).unwrap();
@@ -1140,14 +1137,14 @@ fn deleting_a_cable_with_its_slash_removes_both_and_undoes() {
     assert!(f.h.s.log.join("\n").contains("its 3 wires are kept"), "{:?}", f.h.s.log.last());
 }
 
-/// Scope 4: moving member wires (and the slash) changes no membership; deleting a member wire
-/// leaves the cable (P7, Q4), even empty.
+/// Moving member wires (and the slash) changes no membership; deleting a member wire leaves the
+/// cable, even empty.
 #[test]
 fn scope4_moving_wires_or_the_slash_keeps_membership_and_an_emptied_cable_stays() {
     let mut f = fixture_crossing(SEED_CROSSING);
     let r = slash(&mut f.h, (28.0, -3.0), (32.0, 18.0)).unwrap();
     let k: CableId = id(&r, "cable");
-    // Moving W5's line off both its points ends W5 (design 072), but its core stays in the
+    // Moving W5's line off both its points ends W5, but its core stays in the
     // cable, on the moved line; undo brings W5 back.
     let route = f.h.route_handle(f.page, f.w5);
     let line = f.h.route_of(f.page, f.w5);
@@ -1174,7 +1171,7 @@ fn scope4_moving_wires_or_the_slash_keeps_membership_and_an_emptied_cable_stays(
     assert!(d.cables()[&k].cores.is_empty());
 }
 
-// ------------------------------------------------------------------ AC7
+// ------------------------------------------------------------------ Interactive and JSON forms
 
 fn interactive_slash(h: &mut H, from: (f64, f64), to: (f64, f64)) {
     h.s.start("cableslash").unwrap();
@@ -1182,7 +1179,7 @@ fn interactive_slash(h: &mut H, from: (f64, f64), to: (f64, f64)) {
     click_crossing(h, to.0, to.1);
 }
 
-/// AC7 (design check D): the interactive form and the JSON form give identical transactions for the
+/// The interactive form and the JSON form give identical transactions for the
 /// same points (the same seed, so even the IDs match; only wall-clock times may differ).
 #[test]
 fn interactive_and_json_give_identical_transactions() {
@@ -1211,7 +1208,7 @@ fn interactive_and_json_give_identical_transactions() {
     assert_eq!(members_crossing(&da, ka), members_crossing(&db, kb));
 }
 
-/// Design §5.1: Undo at step 2 drops the first point; Enter at either step ends with nothing
+/// Undo at step 2 drops the first point; Enter at either step ends with nothing
 /// written; a second point equal to the first is ignored; Enter at `Command:` repeats the tool.
 #[test]
 fn prompt_machine_steps() {
@@ -1241,7 +1238,7 @@ fn prompt_machine_steps() {
     f.h.s.input(Input::Cancel).unwrap();
 }
 
-/// Design §5.2: the preview before the second click shows a green ring per joining wire and the
+/// The preview before the second click shows a green ring per joining wire and the
 /// count text; a blocked wire shows red and the refusal text. The preview writes nothing.
 #[test]
 fn preview_shows_what_the_click_will_do() {
@@ -1278,11 +1275,10 @@ fn preview_shows_what_the_click_will_do() {
     let _ = f.h.s.input(Input::Cancel);
 }
 
-// ------------------------------------------------------------------ Crossing rules (design §4)
+// ------------------------------------------------------------------ Crossing rules
 
-/// Design §4 / check J, with owner answer O1: C1 crossing counts, C2 bend counts, C3 slash end on
-/// a wire counts, C4 touching a wire's end does not (reported), C5 running along does not, C6 a wire
-/// crossed twice is one member, C9 other pages are not tested.
+/// C1 crossing counts, C2 bend counts, C3 slash end on a wire counts, C4 touching a wire's end does
+/// not (reported), C5 running along does not, C6 a wire crossed twice is one member; other pages are tested on their own.
 #[test]
 fn crossing_rules_table() {
     // (case, extra wire, from, to, Ok(members by y-name) or Err(message part), touched by name)
@@ -1336,7 +1332,7 @@ fn crossing_rules_table() {
     assert!(log.contains("1 wire touched at its end or along its length was not included."), "{log}");
 }
 
-/// C9: wires on another page are never members, and a slash on the second page does not reach the
+/// Wires on another page are never members, and a slash on the second page does not reach the
 /// first page's wires.
 #[test]
 fn crossing_ignores_other_pages() {
@@ -1353,7 +1349,7 @@ fn crossing_ignores_other_pages() {
     assert_eq!(d.items()[&id::<ItemId>(&r, "item")].page, p2, "slash on the active page");
 }
 
-/// Design §4: equal crossing distances are ordered by conductor ID ascending as hex text.
+/// Equal crossing distances are ordered by conductor ID ascending as hex text.
 #[test]
 fn equal_distances_are_ordered_by_id() {
     let mut h = H::new(SEED_CROSSING);
@@ -1366,10 +1362,9 @@ fn equal_distances_are_ordered_by_id() {
     assert_eq!(hexes(&r, "wires"), want);
 }
 
-// ------------------------------------------------------------------ AC8 hostile input
+// ------------------------------------------------------------------ Hostile input
 
-/// AC8 and design §6, check L: malformed JSON params are refused with their messages, nothing is
-/// written and nothing panics.
+/// Malformed JSON params are refused with their messages, nothing is written and nothing panics.
 #[test]
 fn hostile_json_params_are_refused_without_panic() {
     let mut f = fixture_crossing(SEED_CROSSING);
@@ -1423,7 +1418,7 @@ fn hostile_json_params_are_refused_without_panic() {
     assert_eq!(f.h.doc().cables().len(), 0, "no hostile input created a cable");
 }
 
-/// AC8: typed hostile points at both prompts are refused with `Point out of range.`; huge but
+/// Typed hostile points at both prompts are refused with `Point out of range.`; huge but
 /// valid coordinates on FCrossing never panic; the tag is stored when given.
 #[test]
 fn hostile_typed_points_and_huge_valid_coordinates() {
@@ -1495,8 +1490,8 @@ fn bulk_wires(n: usize) -> (H, Vec<WireId>) {
     (h, ws)
 }
 
-/// AC8 and check L: `MAX_CABLE_MEMBERS` (10 000) crossed wires are accepted; 10 001 are refused with
-/// the design's message; neither panics, and the preview caps its rings at 200.
+/// `MAX_CABLE_MEMBERS` (10 000) crossed wires are accepted; 10 001 are refused with
+/// the cap's message; neither panics, and the preview caps its rings at 200.
 #[test]
 #[ignore = "slow: builds a cable at the member cap, about 2 min in a debug build"]
 fn max_cable_members_is_the_cap() {
@@ -1536,9 +1531,9 @@ fn max_cable_members_is_the_cap() {
     h.check();
 }
 
-// ------------------------------------------------------------------ Debugger trail (scope 5)
+// ------------------------------------------------------------------ Debugger trail
 
-/// Scope 5 and design §9: the debugger trail from the slash item reaches the representation, the
+/// The debugger trail from the slash item reaches the representation, the
 /// cable, and then the members in member order before the representations.
 #[test]
 fn scope5_debugger_trail_slash_cable_conductors() {
@@ -1558,7 +1553,7 @@ fn scope5_debugger_trail_slash_cable_conductors() {
     let _ = Pt::new(0.0, 0.0);
 }
 
-// ------------------------------------------------------------------ Round 2 (fix round 1)
+// ------------------------------------------------------------------ Member order, preview colour and cap
 
 /// The members a JSON slash gives, or the error.
 fn slash_members(h: &mut H, from: (f64, f64), to: (f64, f64)) -> Result<Vec<String>, String> {
@@ -1570,9 +1565,8 @@ fn sorted(mut v: Vec<String>) -> Vec<String> {
     v
 }
 
-/// Round 2, item 1 (sort fix in `order`): crossings equal or within the tolerance (1e-6) of each
-/// other are ordered by wire ID whichever way the slash is drawn; crossings further apart keep
-/// distance order; the same input gives the same order on repeated runs; nothing panics.
+/// Crossings equal or within the tolerance (1e-6) of each other are ordered by wire ID whichever
+/// way the slash is drawn; crossings further apart keep distance order; the same input gives the same order on repeated runs; nothing panics.
 #[test]
 fn near_tolerance_crossings_order_by_id_and_are_deterministic() {
     // (case, wire heights, expect ID order for the whole set)
@@ -1586,7 +1580,7 @@ fn near_tolerance_crossings_order_by_id_and_are_deterministic() {
         let mut runs = Vec::new();
         for _ in 0..3 {
             let mut h = H::new(SEED_CROSSING);
-            // Stacked on purpose: each wire between its own two points (design 072: `wire` lands
+            // Stacked on purpose: each wire between its own two points (`wire` lands
             // on the points already there, so identical lines are drawn as ops).
             let ws: Vec<WireId> = h.cfg(|p| {
                 let page = p.ledger.document().page_order()[0];
@@ -1619,7 +1613,7 @@ fn near_tolerance_crossings_order_by_id_and_are_deterministic() {
     }
 }
 
-/// Round 2, item 1: many wires through (nearly) one point of the slash, at huge coordinates and
+/// Many wires through (nearly) one point of the slash, at huge coordinates and
 /// next to non-finite input: no panic, ID order, deterministic.
 #[test]
 fn many_wires_crossing_at_nearly_one_point() {
@@ -1655,8 +1649,7 @@ fn many_wires_crossing_at_nearly_one_point() {
     }
 }
 
-/// Round 2, item 2 (design §5.2): the preview text is red whenever the slash would be refused,
-/// including `-> no wires`, and green when it would be accepted.
+/// The preview text is red whenever the slash would be refused, including `-> no wires`, and green when it would be accepted.
 #[test]
 fn preview_text_is_red_when_refused() {
     use cadcraft_engine::doc::EntityKind;
@@ -1693,7 +1686,7 @@ fn preview_text_is_red_when_refused() {
     f.h.s.input(Input::Cancel).unwrap();
 }
 
-/// Round 2, item 3: `cableadd` refuses a wire listed twice, with a clear message, head and document
+/// `cableadd` refuses a wire listed twice, with a clear message, head and document
 /// unchanged; also on an existing cable.
 #[test]
 fn cableadd_refuses_a_wire_listed_twice() {
@@ -1718,9 +1711,9 @@ fn cableadd_refuses_a_wire_listed_twice() {
     assert_eq!(f.h.head(), head);
 }
 
-/// Round 2, item 3: the cap holds for the whole cable. A new cable of exactly 10 000 wires is
-/// accepted and 10 001 refused; an existing cable of 9 999 takes one more (10 000) but not two, and
-/// a full cable takes none. Every refusal leaves head and document unchanged.
+/// The cap holds for the whole cable. A new cable of exactly 10 000 wires is accepted and 10 001
+/// refused; an existing cable of 9 999 takes one more (10 000) but not two, and a full cable takes
+/// none. Every refusal leaves head and document unchanged.
 #[test]
 #[ignore = "slow: builds a cable at the member cap, about 2 min in a debug build"]
 fn cableadd_cap_holds_for_the_whole_cable() {

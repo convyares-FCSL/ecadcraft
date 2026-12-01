@@ -45,7 +45,7 @@ fn merging_a_rack_by_tag_re_points_its_cards_in_the_same_transaction() {
 
 #[test]
 fn make_them_one_re_points_the_cards_too() {
-    // Make them one (026, a branch merge's tag clash) runs 018's `plan_merge`: the same ops.
+    // Make them one (a branch merge's tag clash) runs `plan_merge`: the same ops.
     let (mut h, cpu, cards, k) = rack_and_contact(4582);
     let d = h.doc();
     let ops = h.cfg(|p| ecad_electrical::devices::merge::plan_merge(&d, &mut p.ids, cpu, k)).unwrap();
@@ -156,7 +156,7 @@ fn review_3_kept_model_paths_walk_no_project() {
     let v = h.pv(|p, _| ecad_engine::properties::props::view(p, Some(page), &[handle]));
     let row = v.sections.iter().flat_map(|s| s.rows.iter()).find(|r| r.label == "Address").cloned().expect("an Address row");
     assert!(row.value.starts_with("I0."), "{}", row.value);
-    // A station's modules come from the index (design 072 §3): no walk to count.
+    // A station's modules come from the index: no walk to count.
     h.check();
 }
 
@@ -173,7 +173,7 @@ fn review_3_the_io_sheet_count_comes_from_kept_row_counts() {
         let (kept, laid) = h.cfg(|p| {
             p.reports();
             let o = p.kept_reports().unwrap();
-            // Brief 051 (design 051 §4.1): the packing of the rows as made.
+            // The packing of the rows as made.
             let d = p.ledger.document();
             let made: Vec<usize> = ecad_electrical::plc::iolist::cards_in_order(&o.plc)
                 .iter()

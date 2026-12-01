@@ -233,7 +233,7 @@ fn opening_a_non_project_read_only_reports_why() {
     assert!(e.contains("could not open") && e.contains("not an ECAD project file"), "{e}");
 }
 
-/// A strip `-X01` of four terminals on four wires, saved as `name` in `d` (brief 030, AC 8).
+/// A strip `-X01` of four terminals on four wires, saved as `name` in `d`.
 fn strip_project(d: &TempDir, name: &str, seed: u64) -> (H, String, String) {
     let mut h = H::new(seed);
     h.cfg(|p| p.storage.persistence = Persistence::File);
@@ -256,8 +256,8 @@ fn reopen(h: &mut H, path: &str, seed: u64) -> H {
     H { s, project, trail: Vec::new() }
 }
 
-/// Brief 030, AC 8: accessories, parts and links save and reopen with the same document and log;
-/// the plan and BOM read the same.
+/// Accessories, parts and links save and reopen with the same document and log; the plan and BOM
+/// read the same.
 #[test]
 fn accessories_and_links_survive_save_and_reopen() {
     let d = TempDir::new("acc-reopen");
@@ -282,8 +282,8 @@ fn accessories_and_links_survive_save_and_reopen() {
     h2.check();
 }
 
-/// Brief 030, AC 8: a project as 028 wrote it (a strip, no 030 keys) opens with no new
-/// transaction and the same document, and shows no accessories or links.
+/// A strip project with no accessory, part or link keys opens with no new transaction and the same
+/// document, and shows no accessories or links.
 #[test]
 fn a_strip_project_without_accessory_keys_opens_unchanged() {
     let d = TempDir::new("acc-028");
@@ -304,8 +304,8 @@ fn a_strip_project_without_accessory_keys_opens_unchanged() {
     // and document are what must not.
 }
 
-/// Brief 031 (FP4, design §6.6): a justified text is recorded, saved and reopened centred, and
-/// draws centred; a plain text keeps no alignment fields.
+/// A justified text is recorded, saved and reopened centred, and draws centred; a plain text keeps
+/// no alignment fields.
 #[test]
 fn a_justified_text_saves_and_reopens_aligned() {
     let d = TempDir::new("justify");

@@ -23,8 +23,8 @@ fn project(dir: &TempDir) -> (Client, String) {
         c.exec("wire", json!({"points": [[60, y], [120, y]]}));
     }
     let cable = c.exec("cableslash", json!({"from": [88, -3], "to": [92, 18], "tag": "C1"}));
-    // Brief 057 (owner rule): the cores run over loose wires on purpose; ticked Not used, they
-    // are no open-core errors, so the release gate reads only this fixture's own.
+    // The cores run over loose wires on purpose; ticked Not used, they are no open-core errors, so
+    // the release gate reads only this fixture's own.
     for l in ["1", "2", "3"] {
         c.exec("setprop", json!({"cable": cable["cable"], "key": format!("unused.{l}"), "value": "yes"}));
     }
@@ -60,7 +60,8 @@ fn release_records_the_issue_as_the_agent_and_prerelease_reads() {
     let m = c.refused("execute", json!({"command": "release", "params": {"folder": "elsewhere"}}));
     assert!(m.contains("`folder` names a file"), "{m}");
     assert_eq!(c.log().len(), before);
-    // Release: one transaction, as the agent, with FP1; the project is saved.
+    // Release: one transaction, as the agent, that records the release folder on the revision; the
+    // project is saved.
     let r = c.exec("release", json!({}));
     let log = c.log();
     assert_eq!(log.len(), before + 1, "{r}");
@@ -132,7 +133,7 @@ fn with_writes_off_release_of_the_pending_revision_is_refused_and_an_issued_one_
     assert_eq!(manifest(&a)["rev"], "A");
     // Again: the same CSVs, byte for byte.
     let csv = std::fs::read(a.join("D-1001 Rev A wires.csv")).unwrap();
-    // Replace moves a folder aside: a write, refused with writes off (review of PR #54, 1).
+    // Replace moves a folder aside: a write, refused with writes off.
     let m = r.refused("execute", json!({"command": "release", "params": {"rev": "A", "existing": "replace"}}));
     assert!(m.contains("read-only"), "{m}");
     let v = r.exec("release", json!({"rev": "A", "existing": "keep-both"}));
@@ -167,10 +168,10 @@ fn on_disk(dir: &TempDir, path: &str) -> (u64, std::time::SystemTime, Vec<String
     (meta.len(), meta.modified().unwrap(), versions, files)
 }
 
-/// Tester 027, 3: every way an agent's release is refused leaves the `.ecad` file and the release
-/// folder exactly as they were: an error without `accept`, provisional items without a choice, an
-/// existing folder without `existing`, a release after another write on the same request line,
-/// and Finalise with the issue after another write (over the cap before anything is written).
+/// Every way an agent's release is refused leaves the `.ecad` file and the release folder exactly
+/// as they were: an error without `accept`, provisional items without a choice, an existing folder
+/// without `existing`, a release after another write on the same request line, and Finalise with
+/// the issue after another write (over the cap before anything is written).
 #[test]
 fn every_refused_release_leaves_the_file_and_the_folder_untouched() {
     let dir = TempDir::new("027-refusals");

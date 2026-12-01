@@ -98,7 +98,7 @@ fn fixture_with(deltas: Option<crate::canvas::mouse::Deltas>) -> F {
         Vec2::new(p.x, p.y)
     };
     let (a1, a2) = (pos("A1"), pos("A2"));
-    // A wire runs between two connection points (design 072): a terminal at its far end.
+    // A wire runs between two connection points: a terminal at its far end.
     h.state_mut().cad.run("place", json!({"symbol": "terminal_block", "at": [a1.x + 60.0, a1.y]})).unwrap();
     let w = h.state_mut().cad.run("wire", json!({"points": [[a1.x, a1.y], [a1.x + 60.0, a1.y]]})).unwrap();
     let wire = WireId(u128::from_str_radix(w["wire"].as_str().unwrap(), 16).unwrap());
@@ -249,7 +249,7 @@ fn every_tool_key_starts_its_groups_first_tool() {
     let main = h.state().shell.slots.unwrap().main.center();
     h.event(Event::PointerMoved(main));
     h.run_steps(2);
-    // V D T W C (UI rev 3 dropped P and B): each group's first tool; Select ends the running one.
+    // V D T W C: each group's first tool; Select ends the running one.
     for (k, want) in [(Key::W, "wire"), (Key::C, "cableslash"), (Key::D, "line"), (Key::T, "text")] {
         cancel(&mut h);
         keys(&mut h, Modifiers::NONE, k);
@@ -380,7 +380,7 @@ fn a_page_row_opens_its_wheel() {
     assert!(h.state().dialogs.name_box.is_some(), "Rename opens the name box");
 }
 
-/// The wheel, the intent line, a flyout and Ctrl+K at 1920 × 1080, for the owner's check (written
+/// The wheel, the intent line, a flyout and Ctrl+K at 1920 × 1080, for a person to look at (written
 /// only when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted
 /// about the pictures).
 #[test]
@@ -437,7 +437,7 @@ fn screenshots_for_the_owner() {
     shot(&h, "041-search.png");
 }
 
-/// Review of #79: Ctrl+Shift+Z is redo, not undo; Ctrl+Z undoes and Ctrl+Y redoes. A chord with
+/// Ctrl+Shift+Z is redo, not undo; Ctrl+Z undoes and Ctrl+Y redoes. A chord with
 /// an extra Shift is not taken by the plain key's action (Ctrl+Shift+C, Shift+R).
 #[test]
 fn ctrl_z_undoes_and_ctrl_shift_z_and_ctrl_y_redo() {

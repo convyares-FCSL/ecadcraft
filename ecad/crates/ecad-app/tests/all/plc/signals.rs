@@ -33,8 +33,8 @@ fn harness(deltas: Deltas) -> H {
     h
 }
 
-/// Fixture P56 (design 056 §13), as `ecad-engine`'s lane test builds it. The first rack brings
-/// the `plcrack` page into the book (tester F1), so the fixture adds none of its own.
+/// Fixture P56, as `ecad-engine`'s PLC signal tests build it. The first rack brings the `plcrack` page into the
+/// book, so the fixture adds none of its own.
 fn p56(h: &mut H) {
     ok(h, r#"place {"symbol":"plccpu","at":[30,250]}"#);
     for (i, key) in ["plcdi", "plcdq", "plcai", "plcao", "plcrtd"].iter().enumerate() {
@@ -180,7 +180,7 @@ fn importing_an_io_list_from_the_path_row_is_one_transaction_and_refusals_stay_i
     let err = view(&h).path_row.as_ref().and_then(|r| r.error.clone());
     assert_eq!(err.as_deref(), Some(ecad_electrical::plc::tagtable::UNKNOWN));
     assert_eq!(head_of(&mut h), before);
-    // The path row, filled in (a screenshot for the owner), then the import: one transaction, and
+    // The path row, filled in (a screenshot), then the import: one transaction, and
     // the row closes.
     act(&mut h, ListAction::ImportTags);
     h.state_mut().dialogs.reports.as_mut().unwrap().io.path_row.as_mut().unwrap().path = r"C:\Projects\Pump station\P56-tags.csv".into();

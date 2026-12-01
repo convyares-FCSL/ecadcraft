@@ -8,8 +8,8 @@ use ecad_model::document::view::PageSet;
 use ecad_model::naming::keys::{self, Area};
 use ecad_model::{DeviceId, Document, ObjectRef, Op, PageId};
 
-/// C3: every fixed key and every defaults entry classifies to an area other than `Free`, and the
-/// registry's area words, in order, are the 17 written out before design 064.
+/// Every fixed key and every defaults entry classifies to an area other than `Free`, and the
+/// registry's area words, in order, are the 17 of the written-out list.
 #[test]
 fn areas_cover_the_keys() {
     for k in keys::KEYS {
@@ -19,8 +19,8 @@ fn areas_cover_the_keys() {
     for e in ecad_drawing_style::REGISTRY.entries() {
         assert_ne!(keys::area_of(e.key), Area::Free, "{}", e.key);
     }
-    // The registry's words as they were written out before design 064 (`ecad_model::registry::AREAS` is now
-    // derived from `Area::REGISTRY`, so compare both with the old list).
+    // The registry's words written out (`ecad_model::registry::AREAS` is derived from
+    // `Area::REGISTRY`, so compare both with this list).
     let old = [
         "text",
         "wiring",
@@ -45,8 +45,8 @@ fn areas_cover_the_keys() {
     assert_eq!(ecad_model::registry::AREAS, old, "ecad_model::registry::AREAS");
 }
 
-/// Step 3, `TreeFeed`'s update map (design 064 §4.1): which ops make the Pages tree read again,
-/// through `Views::begin` and `finish` (both phases).
+/// `TreeFeed`'s update map: which ops make the Pages tree read again, through `Views::begin` and
+/// `finish` (both phases).
 #[test]
 fn the_tree_feed_follows_its_update_map() {
     use ecad_electrical::views::{EngineInputs, Views};
@@ -103,8 +103,8 @@ fn the_tree_feed_follows_its_update_map() {
     }
 }
 
-/// Step 3: a page renamed through the command path still moves the Pages list's version, now
-/// through the tree feed; an edit that leaves the tree alone does not.
+/// A page renamed through the command path moves the Pages list's version through the tree feed; an
+/// edit that leaves the tree alone does not.
 #[test]
 fn the_tree_feed_reaches_the_change_log() {
     let b = ecad_engine::dev::test_support::ProjectBuilder::new(64).page().coil("K1", (20.0, 20.0)).build();
@@ -119,8 +119,8 @@ fn the_tree_feed_reaches_the_change_log() {
     assert_eq!(h.p(|p| p.page_list_version()), v1, "a device note leaves the list");
 }
 
-/// Step 3, `DevicesFeed`'s update map (design 064 §4.1): which ops reach the Devices list,
-/// through `Views::begin` and `finish` on a project with K1 on its second page.
+/// `DevicesFeed`'s update map: which ops reach the Devices list, through `Views::begin` and
+/// `finish` on a project with K1 on its second page.
 #[test]
 fn the_devices_feed_follows_its_update_map() {
     use crate::common::{applied, devices_touched};
@@ -179,8 +179,8 @@ fn the_devices_feed_follows_its_update_map() {
     }
 }
 
-/// Step 3: a device edit through the command path still reaches the Devices list's change log,
-/// now through the Devices feed; a page retitled does not.
+/// A device edit through the command path reaches the Devices list's change log through the Devices
+/// feed; a page retitled does not.
 #[test]
 fn the_devices_feed_reaches_the_change_log() {
     let b = ecad_engine::dev::test_support::ProjectBuilder::new(642).page().coil("K1", (20.0, 20.0)).build();
@@ -268,13 +268,13 @@ fn the_props_feed_reaches_the_change_log() {
     assert!(t.contains(&ObjectRef::Device(k1)), "{t:?}");
 }
 
-// ---------------------------------------------------------------- step 5: the connector index
+// ---------------------------------------------------------------- the connector index
 
-/// Step 5, `ConnectorsView` (design 064 §4.1): over every transaction of a project built with
-/// connector commands (two connectors, a connector-level and a project naming key, a description
-/// default, a half's maker, then undos past the second connector and redos), the view's index
-/// equals a fresh build, and it names exactly the pages of the connectors that inherit a project
-/// key the transaction set (none for any other transaction).
+/// `ConnectorsView`: over every transaction of a project built with connector commands (two
+/// connectors, a connector-level and a project naming key, a description default, a half's maker,
+/// then undos past the second connector and redos), the view's index equals a fresh build, and it
+/// names exactly the pages of the connectors that inherit a project key the transaction set (none
+/// for any other transaction).
 #[test]
 fn the_connectors_view_follows_the_document() {
     use serde_json::json;
@@ -338,8 +338,8 @@ fn the_connectors_view_follows_the_document() {
     assert!(named > 0, "a project naming default named pages");
 }
 
-/// Step 5: the project's connector index is the view's, and a project naming default still
-/// reaches the change log with the inheriting connector's page.
+/// The project's connector index is the view's, and a project naming default still reaches the
+/// change log with the inheriting connector's page.
 #[test]
 fn the_connectors_view_reaches_the_change_log() {
     use serde_json::json;
@@ -356,10 +356,10 @@ fn the_connectors_view_reaches_the_change_log() {
     assert!(inh.contains(&a));
 }
 
-/// Step 5 (tester note 1): in verify mode, a kept view out of step with the document (forced here
-/// by emptying the views) is reported as an `IndexRebuilt` event through `Changes.problems` and
-/// rebuilt in the same commit; the next commit finds nothing wrong. The connector index is built
-/// again after every commit (no update map since 0.2.3), so only the reference index is reported.
+/// In verify mode, a kept view out of step with the document (forced here by emptying the views) is
+/// reported as an `IndexRebuilt` event through `Changes.problems` and rebuilt in the same commit;
+/// the next commit finds nothing wrong. The connector index is built again after every commit, so
+/// only the reference index is reported.
 #[test]
 fn a_view_out_of_step_is_reported_and_rebuilt() {
     use ecad_engine::history::event_log::EventKind;
@@ -380,10 +380,10 @@ fn a_view_out_of_step_is_reported_and_rebuilt() {
     assert_eq!(h.p(|p| p.events.count(EventKind::IndexRebuilt)), 1, "nothing more to repair");
 }
 
-// ---------------------------------------------------------------- step 4: the frame
+// ---------------------------------------------------------------- the frame
 
-/// Step 4, `FrameView`'s update map (design 064 §4.1): which ops make the kept frame of the first
-/// of three pages stale, through `Views::begin` and `finish`; with no frame shown, none does.
+/// `FrameView`'s update map: which ops make the kept frame of the first of three pages stale,
+/// through `Views::begin` and `finish`; with no frame shown, none does.
 #[test]
 fn the_frame_view_follows_its_update_map() {
     use ecad_electrical::pages::frames::FrameInput;
@@ -462,8 +462,8 @@ fn frame_stale_after(doc: &Document, page: PageId, ops: &[Op]) -> bool {
     views.finish(&after, ops, pending).frame_stale
 }
 
-/// Step 4 (tester note 4), the rest of `FrameView`'s map: style records, the standard, the next
-/// page's number, and the Contents and Revisions pages' own maps (a schematic frame ignores both).
+/// The rest of `FrameView`'s map: style records, the standard, the next page's number, and the
+/// Contents and Revisions pages' own maps (a schematic frame ignores both).
 #[test]
 fn the_frame_view_follows_the_rest_of_its_map() {
     use ecad_model::{Page, PageNo, PageTitle, StandardHeader, StandardId, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
@@ -510,8 +510,8 @@ fn the_frame_view_follows_the_rest_of_its_map() {
     }
 }
 
-/// Step 4 (tester note 4): a commit refused after `begin` drops its `Pending`, which carries
-/// nothing into the next commit; nothing is set before `finish`.
+/// A commit refused after `begin` drops its `Pending`, which carries nothing into the next commit;
+/// nothing is set before `finish`.
 #[test]
 fn a_dropped_pending_leaves_the_frame_alone() {
     use ecad_electrical::pages::frames::FrameInput;
@@ -540,9 +540,9 @@ fn a_dropped_pending_leaves_the_frame_alone() {
     assert!(!views.finish(&doc, &[], pending).frame_stale);
 }
 
-/// Step 4, D1: a drawing commit now runs the frame's map too; a drawn line is not on it, so the
-/// frame is not worked out again (today's drawing commits never reach the map: items,
-/// representations and the numbering pass's wire numbers only).
+/// A drawing commit runs the frame's map too; a drawn line is not on it, so the frame is not worked
+/// out again (a drawing commit holds only items, representations and the numbering pass's wire
+/// numbers, none of them on the map).
 #[test]
 fn a_drawing_commit_runs_the_frame_map_and_leaves_the_frame() {
     let b = ecad_engine::dev::test_support::ProjectBuilder::new(647).page().build();
@@ -554,9 +554,8 @@ fn a_drawing_commit_runs_the_frame_map_and_leaves_the_frame() {
     assert_eq!(h.p(|p| p.counts.frame_builds), builds, "a line is not on the frame's map");
 }
 
-/// Step 4: a command refused by the ledger at commit (its op's `before` is stale) leaves the
-/// kept frame and its flag as they were, and records nothing; the same op made valid then
-/// reaches the frame's map.
+/// A command refused by the ledger at commit (its op's `before` is stale) leaves the kept frame and
+/// its flag as they were, and records nothing; the same op made valid then reaches the frame's map.
 #[test]
 fn a_refused_commit_leaves_the_frame_and_its_flag() {
     let b = ecad_engine::dev::test_support::ProjectBuilder::new(648).page().build();
@@ -589,9 +588,8 @@ fn a_refused_commit_leaves_the_frame_and_its_flag() {
     assert_eq!(h.p(|p| p.counts.frame_builds), builds + 1, "a title change is on the frame's map");
 }
 
-/// Step 9 (the R9 revisions probe, 2026-11-18): a revision records only the project's data, and
-/// the Revisions page behind the active page is in the change log (every page is too: the Rev box
-/// is in every frame).
+/// A revision records only the project's data, and the Revisions page behind the active page is in
+/// the change log (every page is too: the Rev box is in every frame).
 #[test]
 fn a_revision_marks_the_revisions_page_behind() {
     use serde_json::json;
@@ -605,8 +603,8 @@ fn a_revision_marks_the_revisions_page_behind() {
     assert!(pages.as_ref().is_none_or(|p| p.contains(&r)), "{pages:?}");
 }
 
-/// Step 9 (C8 for the cover and contents): each kind's trigger puts its page in the change log,
-/// and an edit that leaves it does not.
+/// Each front kind's trigger (the cover and contents included) puts its page in the change log, and
+/// an edit that leaves it does not.
 #[test]
 fn every_front_kind_redraws_after_its_trigger() {
     use serde_json::json;
@@ -639,9 +637,8 @@ fn page_type_rows(h: &mut crate::common::H) -> Vec<String> {
     h.cfg(|p| p.checks().rows().filter(|c| c.kind == ecad_electrical::checks::Kind::PageTypeUnknown).map(|c| c.what()).collect())
 }
 
-/// Step 8b's fix: a page's number changed on its own works out the page type rows again (their
-/// words name the page's number), as `page_types::touches_checks` says; the style rows' map used
-/// to hide it.
+/// A page's number changed on its own works out the page type rows again (their words name the
+/// page's number), as `page_types::touches_checks` says; the style rows' map does not hide it.
 #[test]
 fn a_page_number_change_rewords_its_page_type_row() {
     let mut h = crate::common::H::new(64_081);

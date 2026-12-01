@@ -62,8 +62,8 @@ fn page_commands_through_mcp_record_modify_page_by_the_agent() {
     }
 }
 
-/// Step 2 (design 072 §5.3): the list commands and a page's or the project's location record
-/// `ModifyProject` (and `ModifyPage`) by the agent, and are refused with writes off.
+/// The list commands and a page's or the project's location record `ModifyProject` (and
+/// `ModifyPage`) by the agent, and are refused with writes off.
 #[test]
 fn list_commands_through_mcp_record_modify_project_by_the_agent() {
     let mut c = Client::new(EcadMcp::in_memory("lane072e2", 72, Options { write: true, agent: None }).unwrap());
@@ -100,7 +100,7 @@ fn list_commands_through_mcp_record_modify_project_by_the_agent() {
     assert_eq!(d.project().function.and_then(|f| d.project().function(f)).map(|e| e.code.to_string()).as_deref(), Some("=F1"));
     assert!(!d.display().contains_key("function"));
 
-    // Step 2c: the title and the site are the project's info.
+    // The title and the site are the project's info.
     c.exec("projectprops", json!({"title": "Plant", "props": {"site": "North"}}));
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.author, agent);

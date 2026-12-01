@@ -120,7 +120,7 @@ empty.
 `history_guards.rs`. It prevents comments and docs that say where something came from instead of what it does. It
 reads every comment and every string literal (a message or a `#[doc = …]` carries history as easily; a file's own
 `#[cfg(test)]` module is left out) in every `src/` of the workspace, the comments of each crate's `tests/` (their
-strings are fixtures and expected words; the tests of `ecad-engine`, `ecad-app`, `ecad-mcp` and `ecad-desktop` are not read yet),
+strings are fixtures and expected words),
 the `#` comments of the built-in data under
 each crate's `defaults/` (`.toml`) and of each crate's `Cargo.toml`, and every line of the current docs (the
 Markdown under `ecad/docs` outside `archive/` and `briefs/`, fenced code blocks left out). It refuses a section

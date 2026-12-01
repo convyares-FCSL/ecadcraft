@@ -55,7 +55,7 @@ fn symbol_commands_by_the_agent() {
     assert_eq!(ops.iter().filter(|o| matches!(o, Op::SetDeviceDefinition { .. })).count(), 1);
     assert_eq!(ops.iter().filter(|o| matches!(o, Op::ModifyItem { .. })).count(), 1);
 
-    // The other copy is brought up to date: v1 is then unused and removed (FP8).
+    // The other copy is brought up to date: v1 is then unused and removed.
     let n = c.log().len();
     let u = c.exec("symbolupdate", json!({"lineage": v2["lineage"]}));
     let ops = assert_one_by_agent(&mut c, n, "write").ops;

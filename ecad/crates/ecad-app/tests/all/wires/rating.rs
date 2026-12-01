@@ -112,7 +112,7 @@ fn the_wire_and_cable_rating_sections_show_their_rows() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Board 2.06's drawn cable (owner, added to 057): each core in its cable type's colour, the
+/// Board 2.06's drawn cable: each core in its cable type's colour, the
 /// Colour column filled, Cores only hides the drawing, Swap ends mirrors it.
 #[test]
 fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
@@ -129,7 +129,7 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     let k = h.state().dialogs.reports.as_ref().unwrap().cables.ids.iter().position(|c| *c == w01).unwrap();
     h.state_mut().dialogs.reports.as_mut().unwrap().cables.table.selection.set([k]);
     h.run_steps(8);
-    // Owner: a plain list until Details opens the selected cable below it.
+    // A plain list until Details opens the selected cable below it.
     assert!(h.query_by_label_contains("drawn end to end").is_none(), "a plain list");
     if let Some(out) = crate::pages::project_panel::shots() {
         let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("057-cable-view-v2-list.png"));
@@ -142,7 +142,7 @@ fn the_cable_is_drawn_end_to_end_in_its_core_colours() {
     assert_eq!(colours, ["BN", "BK", "GY", "GNYE"].map(|c| Some(c.to_string())).to_vec());
     let drawing = r.cables.drawing(k);
     assert_eq!(drawing.cores.iter().map(|c| c.colour.clone().unwrap_or_default()).collect::<Vec<_>>(), ["BN", "BK", "GY", "GNYE"]);
-    // Owner rule: the demo's unwired GNYE core is an open end, an error, until ticked Not used.
+    // The demo's unwired GNYE core is an open end, an error, until ticked Not used.
     let r = h.state().dialogs.reports.as_ref().unwrap();
     let gnye = r.cables.cores.rows.keys.iter().copied().find(|i| r.cables.cores.rows.text(*i, "Core") == "GNYE").unwrap();
     assert!(r.cables.cores.is_open(gnye));

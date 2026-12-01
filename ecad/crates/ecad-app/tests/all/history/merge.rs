@@ -32,7 +32,7 @@ fn save_shot(h: &H, deltas: &Deltas, name: &str) {
 }
 
 fn click(h: &mut H, label: &str) {
-    // UI rev 3: the panels' tabs are reached through the strip and the inspector.
+    // The panels' tabs are reached through the strip and the inspector.
     crate::pages::project_panel::click(h, label);
 }
 
@@ -263,7 +263,7 @@ fn now_row_right_click_f2_rename_and_graph_paging() {
     assert!(dlg.starts_with("Some(Rename"), "{dlg}");
     h.state_mut().panel.history.dialog = None;
     h.run_steps(2);
-    // Right-click on main's row in Branches (UI rev 3): Switch to "main"; on the branch's own
+    // Right-click on main's row in Branches: Switch to "main"; on the branch's own
     // row: Merge into main…, Update from main…, Rename, Archive.
     h.get_by_label("Branch main").click_secondary();
     h.run_steps(3);
@@ -291,7 +291,7 @@ fn now_row_right_click_f2_rename_and_graph_paging() {
     eprintln!("paging: {} rows, more = {}", g.nodes.len(), g.more);
     assert!(g.more && g.nodes.len() <= 210, "the first page: {} rows, more {}", g.nodes.len(), g.more);
     let first = g.nodes.len();
-    // UI rev 3: scroll History to its end, where Versions' "Show older versions" reads the next
+    // Scroll History to its end, where Versions' "Show older versions" reads the next
     // page.
     h.state_mut().panel.history.folded.insert("changes");
     h.run_steps(2);

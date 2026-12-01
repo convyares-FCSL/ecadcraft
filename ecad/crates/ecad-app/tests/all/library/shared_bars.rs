@@ -66,7 +66,7 @@ fn settings_sit_between_the_bars_and_a_workspace_leaves_them() {
     assert!(h.query_by_label(ecad_app::shell::top_bar::PROJECT_MENU).is_some(), "the top bar is still there");
     let draw = h.get_by_label("Draw").accesskit_node().is_selected();
     assert_ne!(draw, Some(true), "no workspace is lit while Settings is open");
-    // Pages and sheets keeps 031's text styles on its second tab.
+    // Pages and sheets holds the text styles on its second tab.
     h.state_mut().open_settings(Section::TextStyles);
     h.run_steps(2);
     assert_eq!(h.state().settings.section.item(), Section::Pages);
@@ -77,7 +77,7 @@ fn settings_sit_between_the_bars_and_a_workspace_leaves_them() {
     assert_eq!(h.state().shell.state.workspace, Workspace::Library);
 }
 
-/// Library (board 3.01): five tabs, only Symbols with data; the Source filter; no inspector rail.
+/// Library: five tabs, only Symbols with data; the Source filter; no inspector rail.
 #[test]
 fn the_library_has_its_tabs_its_source_filter_and_no_rail() {
     use egui_kittest::kittest::Queryable;
@@ -101,7 +101,7 @@ fn the_library_has_its_tabs_its_source_filter_and_no_rail() {
     assert!(h.query_by_label(browser::NEW).is_some(), "New symbol stays on every tab");
 }
 
-/// Publish (board 4.01): its own right column, no rail; unticking a page leaves it out of Print
+/// Publish: its own right column, no rail; unticking a page leaves it out of Print
 /// Book's pages and the count follows.
 #[test]
 fn publish_ticks_choose_the_pages_print_book_prints() {
@@ -119,7 +119,7 @@ fn publish_ticks_choose_the_pages_print_book_prints() {
     assert!(h.state().dialogs.release.is_none(), "Release opens only from its button");
     let all = h.state().dialogs.print_book.as_ref().map(|d| d.sheets).unwrap_or(0);
     assert!(all > 1, "{all} sheets");
-    // Review of #95: the book is worked out once, not every frame, until a tick changes it.
+    // The book is worked out once, not every frame, until a tick changes it.
     let books = h.state().publish.books;
     h.run_steps(10);
     assert_eq!(h.state().publish.books, books, "no rebuild at rest");
@@ -192,7 +192,7 @@ fn screenshots_of_section_f() {
     };
     demo(&mut h, &dir);
 
-    // 3.01: Library ▸ Symbols, a tile selected.
+    // Library ▸ Symbols, a tile selected.
     h.state_mut().set_workspace(Workspace::Library);
     h.run_steps(3);
     h.state_mut().library.browser.selected = Some(browser::Tile::Builtin(ecad_electrical::symbols::StarterKey::Coil));
@@ -200,14 +200,14 @@ fn screenshots_of_section_f() {
     h.run_steps(4);
     shot(&h, "3.01");
 
-    // 3.02: New symbol, with a line drawn.
+    // New symbol, with a line drawn.
     h.state_mut().new_symbol();
     h.run_steps(4);
     shot(&h, "3.02");
     h.state_mut().close_builder(true);
     h.run_steps(2);
 
-    // 3.03: Make symbol from lines and a text on the page.
+    // Make symbol from lines and a text on the page.
     h.state_mut().set_workspace(Workspace::Draw);
     h.run_steps(2);
     let mut hs = Vec::new();
@@ -238,7 +238,7 @@ fn screenshots_of_section_f() {
         h.run_steps(2);
     }
 
-    // 3.04: Edit symbol with its review ("Before saving").
+    // Edit symbol with its review ("Before saving").
     h.state_mut().set_workspace(Workspace::Draw);
     h.run_steps(2);
     let reps = three_copies(&mut h);
@@ -257,12 +257,12 @@ fn screenshots_of_section_f() {
     }
     let _ = symbols::catalogue::STARTERS.len();
 
-    // 4.01: Publish.
+    // Publish.
     h.state_mut().set_workspace(Workspace::Publish);
     h.run_steps(6);
     shot(&h, "4.01");
 
-    // 5.01 and 5.02: Settings.
+    // Settings.
     h.state_mut().set_workspace(Workspace::Draw);
     h.run_steps(2);
     h.state_mut().open_settings(ecad_app::settings::Section::Project);

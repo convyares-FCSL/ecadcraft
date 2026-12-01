@@ -38,7 +38,7 @@ fn present(h: &H, name: &str) -> bool {
     h.query_by_label(name).is_some()
 }
 
-/// AC1: each state's text and controls, found by 035's element names on the styled strip.
+/// Each state's text and controls, found by the banner's element names on the styled strip.
 #[test]
 fn the_styled_banner_keeps_the_contract_through_every_state() {
     let mut h = plain();
@@ -87,9 +87,9 @@ fn the_styled_banner_keeps_the_contract_through_every_state() {
     assert!(!present(&h, b::PAUSE) && !present(&h, b::DISCONNECT) && !present(&h, b::LAST));
 }
 
-/// AC2 and AC6: the banner takes the 32 px slot on hello, Pause refuses the next write, the
-/// last write's go-to opens History and keeps the page's view, the pill hides and shows the
-/// banner, and Undo session takes back exactly the session's steps; Dismiss gives the 32 px back.
+/// The banner takes the 32 px slot on hello, Pause refuses the next write, the last write's go-to
+/// opens History and keeps the page's view, the pill hides and shows the banner, and Undo session
+/// takes back exactly the session's steps; Dismiss gives the 32 px back.
 #[test]
 fn the_banner_takes_its_slot_and_its_controls_work() {
     let (mut h, port) = live_app();
@@ -116,7 +116,7 @@ fn the_banner_takes_its_slot_and_its_controls_work() {
     h.run_steps(3);
     assert_eq!(h.state().panel.tab, ecad_app::pages::project_panel::Tab::History);
     assert_eq!(h.state().cad.canvas.xf.map(|x| (x.center, x.scale)), view, "the stored page view does not overwrite it");
-    // Pause refuses the next agent write with 035's message.
+    // Pause refuses the next agent write with the paused message.
     h.get_by_label(b::PAUSE).click();
     h.run_steps(2);
     assert_eq!(a.exec_refused(&mut h, "wire", wire(10.0)), ecad_app::agent::PAUSED);
@@ -135,9 +135,9 @@ fn the_banner_takes_its_slot_and_its_controls_work() {
     assert_eq!(main_height(&h), before, "the 32 px are given back");
 }
 
-/// AC3: 3 person edits, 14 agent writes, 2 person edits: one group with its count and span,
-/// expanding shows 14 rows with the agent's chip, the person's rows say "You", and Undo session
-/// is offered on the group only while the session is live.
+/// 3 person edits, 14 agent writes, 2 person edits: one group with its count and span, expanding
+/// shows 14 rows with the agent's chip, the person's rows say "You", and Undo session is offered on
+/// the group only while the session is live.
 #[test]
 fn history_groups_an_agent_session_and_names_every_author() {
     let (mut h, port) = live_app();
@@ -176,8 +176,8 @@ fn history_groups_an_agent_session_and_names_every_author() {
     assert!(!present(&h, hp::UNDO_SESSION), "the session ended: its steps undo one by one");
 }
 
-/// AC4 and AC5: the agent's last write is outlined with its chip, stays after the person's edit,
-/// is not an entity of the page, is gone over Lists; idle frames read nothing for it.
+/// The agent's last write is outlined with its chip, stays after the person's edit, is not an
+/// entity of the page, is gone over Lists; idle frames read nothing for it.
 #[test]
 fn the_last_write_is_outlined_on_the_page_and_costs_nothing_idle() {
     let (mut h, port) = live_app();
@@ -211,9 +211,9 @@ fn the_last_write_is_outlined_on_the_page_and_costs_nothing_idle() {
     assert!(!present(&h, &format!("{}: tester", last_write::CHIP)));
 }
 
-/// Screenshots for the owner's check (written only when `ECAD_TESTER_SHOTS` names a folder and a
-/// wgpu adapter exists; nothing is asserted about the pictures): the banner with the last write
-/// outlined, History's session group open, and the finished banner.
+/// Screenshots to look at (written only when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter
+/// exists; nothing is asserted about the pictures): the banner with the last write outlined,
+/// History's session group open, and the finished banner.
 #[test]
 fn screenshots_of_the_banner_history_and_outline() {
     let Some(out) = crate::window::common::shots() else { return };
@@ -257,8 +257,8 @@ fn screenshots_of_the_banner_history_and_outline() {
     let _ = crate::window::common::shot(&h, &deltas, &out.join("043-finished.png"));
 }
 
-/// Review of PR #77: two bridge sessions under one name, back to back, are two groups; Undo
-/// session is offered on the live one only.
+/// Two bridge sessions under one name, back to back, are two groups; Undo session is offered on the
+/// live one only.
 #[test]
 fn back_to_back_sessions_of_one_agent_are_two_groups() {
     let (mut h, port) = live_app();

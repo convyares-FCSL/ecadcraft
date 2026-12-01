@@ -59,8 +59,8 @@ fn ops_that_read_no_reference_touch_no_cable() {
 
 /// A cable slashed on page Supply with a reference there, and its other end on page Field:
 /// (harness, cable, Supply, Field). The other end is written as `cablecontinue` writes it
-/// ([`H::reference_end`]): a continuation needs wires leaving the page through the reference,
-/// which form only with lane F step F4, and these tests are about the references, not the wires.
+/// ([`H::reference_end`]): these tests are about the references, not the wires that would leave
+/// the page through them.
 fn paired_cable(seed: u64) -> (H, ecad_model::CableId, ecad_model::PageId, ecad_model::PageId) {
     let mut h = H::new(seed);
     let supply = h.first_page();
@@ -75,8 +75,8 @@ fn paired_cable(seed: u64) -> (H, ecad_model::CableId, ecad_model::PageId, ecad_
     (h, c1, supply, field)
 }
 
-/// Review of #109, 1: a change of the project's standard re-traces every cable's references, and
-/// each reference's zone afterwards is the one a fresh derivation gives.
+/// A change of the project's standard re-traces every cable's references, and each reference's zone
+/// afterwards is the one a fresh derivation gives.
 #[test]
 fn a_standard_change_retraces_every_cable_reference() {
     let (mut h, c1, supply, _) = paired_cable(0x53_03);

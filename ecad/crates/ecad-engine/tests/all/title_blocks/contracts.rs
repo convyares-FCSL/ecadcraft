@@ -195,8 +195,8 @@ fn sheets_resolve_frame_then_page_then_project() {
     assert_eq!(sheet::own_sheet(&h.doc(), page).width, 594);
 }
 
-/// Checks: a binding its source does not have is refused (design 072 §5.4: it does not read); a
-/// value too long for its box is cut and listed.
+/// Checks: a binding its source does not have is refused; a value too long for its box is cut and
+/// listed.
 #[test]
 fn unknown_bindings_and_cut_values_are_listed() {
     let mut h = H::new(0x0556);
@@ -357,7 +357,7 @@ fn drawn_texts(h: &mut H, page: PageId) -> Vec<String> {
         .collect()
 }
 
-/// The texts a fresh derivation puts on `page` (contact references and tables, brief 025).
+/// The texts a fresh derivation puts on `page`.
 fn fresh_reference_texts(h: &mut H, page: PageId) -> Vec<String> {
     let doc = h.doc();
     ecad_engine::references::draw::devices::parts_on_page(&doc, page)
@@ -369,9 +369,9 @@ fn fresh_reference_texts(h: &mut H, page: PageId) -> Vec<String> {
         .collect()
 }
 
-/// Review of #110, 1: a frame decides its pages' grids (FP4), so changing the project's frame to
-/// an A2 frame, or a frame's own sheet, re-traces the contact references through the update map:
-/// each page shows what a fresh derivation says.
+/// A frame decides its pages' grids, so changing the project's frame to an A2 frame, or a frame's
+/// own sheet, re-traces the contact references through the update map: each page shows what a fresh
+/// derivation says.
 #[test]
 fn references_follow_the_frames_sheet() {
     let mut h = H::new(0x055A);
@@ -403,7 +403,7 @@ fn references_follow_the_frames_sheet() {
     h.check();
 }
 
-/// Review of #110, 2: switching one standard for another redraws the frame.
+/// Switching one standard for another redraws the frame.
 #[test]
 fn a_standard_switch_redraws_the_frame() {
     let page = PageId(0);
@@ -425,8 +425,8 @@ fn a_standard_switch_redraws_the_frame() {
     assert!(ecad_electrical::pages::frames::touches(&[op], page, &shown));
 }
 
-/// Review of #110, 1: the update maps of the cable references and the Devices list follow a
-/// frame choice and a frame's sheet, margins or block height; a frame's weight changes none.
+/// The update maps of the cable references and the Devices list follow a frame choice and a frame's
+/// sheet, margins or block height; a frame's weight changes none.
 #[test]
 fn the_update_maps_follow_frame_choices_and_frame_geometry() {
     use crate::common::{applied, devices_touched};
@@ -480,8 +480,8 @@ fn the_update_maps_follow_frame_choices_and_frame_geometry() {
     assert!(crate::common::cables_touched(&used, &[set(a1)]).is_some_and(|s| s.contains(&c1)), "its pages' cables");
 }
 
-/// Tester 055 (§12.1 J, §1.3): a title block whose size is past the bounds opens, keeps the
-/// built-in's strip, and is reported in Checks.
+/// A title block whose size is past the bounds opens, keeps the built-in's strip, and is reported
+/// in Checks.
 #[test]
 fn an_out_of_bounds_block_size_is_reported() {
     let mut doc = ecad_model::Document::default();

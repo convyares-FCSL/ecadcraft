@@ -1,6 +1,6 @@
-//! Probes of routes: wires point to point on routes,
-//! drawing order, the T-join rule, junctions not stored, and CADCraft edits (erase, undo, save)
-//! becoming the right transaction. Driven through the commands' JSON forms.
+//! Probes of routes: wires point to point on routes, drawing order, the T-join rule, junctions not
+//! stored, and CADCraft edits (erase, undo, save) becoming the right transaction. Driven through
+//! the commands' JSON forms.
 
 use std::collections::BTreeSet;
 
@@ -32,7 +32,7 @@ fn wire(h: &mut H, pts: &[(f64, f64)]) -> Value {
     h.run("wire", json!({"points": crate::common::pts(pts)})).unwrap_or_else(|e| panic!("wire {pts:?}: {e}"))
 }
 
-/// P1. Drawing order: B–C, then A→B, then C→D give 1 = B–C, 2 = B–A, 3 = C–D on one net; every
+/// Drawing order: B–C, then A→B, then C→D give 1 = B–C, 2 = B–A, 3 = C–D on one net; every
 /// wire has its own conductor id and runs between two connection points.
 #[test]
 fn wires_follow_drawing_order_point_to_point() {
@@ -56,8 +56,8 @@ fn wires_follow_drawing_order_point_to_point() {
     h.check();
 }
 
-/// P2. T-join (overseer ruling 2026-11-17): onto A–B near A → A–C; near A again with A full → the
-/// far end, B–D; with both full → the nearer end anyway, A–E. No junction device is made.
+/// T-join: onto A–B near A → A–C; near A again with A full → the far end, B–D; with both full → the
+/// nearer end anyway, A–E. No junction device is made.
 #[test]
 fn tee_joins_nearer_end_then_far_end_then_nearer_anyway() {
     let mut h = H::new(SEED + 1);
@@ -79,7 +79,7 @@ fn tee_joins_nearer_end_then_far_end_then_nearer_anyway() {
     h.check();
 }
 
-/// P3. A point that leaves is cut out: routes A–X, X–B and B–A (a loop is allowed); erasing both of
+/// A point that leaves is cut out: routes A–X, X–B and B–A (a loop is allowed); erasing both of
 /// X's lines in CADCraft leaves one wire A–B, net_order 1, same net id. One undo puts both back.
 #[test]
 fn erasing_a_points_lines_cuts_it_out_and_undo_restores() {
@@ -107,7 +107,7 @@ fn erasing_a_points_lines_cuts_it_out_and_undo_restores() {
     h.check();
 }
 
-/// P4. Two nets joined by a line keep the id of the one with more wires; erasing the line splits
+/// Two nets joined by a line keep the id of the one with more wires; erasing the line splits
 /// them again and the bigger keeps it.
 #[test]
 fn net_ids_follow_join_and_split() {
@@ -135,7 +135,7 @@ fn net_ids_follow_join_and_split() {
     h.check();
 }
 
-/// P5. A T onto a line of another potential is refused, nothing written.
+/// A T onto a line of another potential is refused, nothing written.
 #[test]
 fn a_tee_onto_another_potential_is_refused() {
     let mut h = H::new(SEED + 4);
@@ -147,7 +147,7 @@ fn a_tee_onto_another_potential_is_refused() {
     assert_eq!(h.head(), head, "nothing written");
 }
 
-/// P6. Save, reopen: the wires (net, conductor, order, ends) and routes come back the same.
+/// Save, reopen: the wires (net, conductor, order, ends) and routes come back the same.
 #[test]
 fn save_and_reopen_keep_wires_and_routes() {
     ecad_engine::install();

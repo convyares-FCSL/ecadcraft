@@ -1,7 +1,6 @@
-//! The PLC signal list (no
-//! sync, export and a one-way import): tags and safe states, Drives, Make tags, the generic CSV tag
-//! table, Import an I/O list, Export tags, the card type, the rack page in the book, Checks, and
-//! hostile files.
+//! The PLC signal list (no live sync with a PLC tool: export and a one-way import): tags and safe
+//! states, Drives, Make tags, the generic CSV tag table, Import an I/O list, Export tags, the card
+//! type, the rack page in the book, Checks, and hostile files.
 
 use ecad_electrical::plc::tagtable::{self, Caps, TagFormat};
 use ecad_electrical::reports::kept::ReportModels;
@@ -10,8 +9,8 @@ use serde_json::{Value, json};
 
 use crate::common::H;
 
-/// The generic tag table of fixture P56 (design 056 §13): `%Q2.2` is `Valve_In`, `%Q3.0` is
-/// missing, `%Q3.4` is `Spare_Out4`, `%I8.0` is `Door_Sw`, and 300 memory tags.
+/// The generic tag table of fixture P56: `%Q2.2` is `Valve_In`, `%Q3.0` is missing, `%Q3.4` is
+/// `Spare_Out4`, `%I8.0` is `Door_Sw`, and 300 memory tags.
 pub(crate) const P56_TAGS: &str = include_str!("../../../../../tests/fixtures/plc/P56-tags.csv");
 /// The same as a spreadsheet saves it: `;`, a BOM, capitalised headers.
 pub(crate) const P56_TAGS_B: &str = include_str!("../../../../../tests/fixtures/plc/P56-tags-b.csv");
@@ -29,10 +28,10 @@ pub(crate) const A03: [(&str, &str); 9] = [
     ("Dosing_On", "Dosing pump on"),
 ];
 
-/// Fixture P56's command lines (design 056 §13): a CPU `-A01` with a DI card `-A02` in slot 1, the
-/// DQ card `-A03` in slot 2 with channels 0–8 wired to lamps (channel 2 through terminal `-X01`),
-/// an AI, an AO and an RTD card; the rack in the `percent` style with outputs from byte 2, so
-/// `-A03` is `%Q2.0–%Q3.7`; -A03's tags and descriptions as the board.
+/// Fixture P56's command lines: a CPU `-A01` with a DI card `-A02` in slot 1, the DQ card `-A03` in
+/// slot 2 with channels 0–8 wired to lamps (channel 2 through terminal `-X01`), an AI, an AO and an
+/// RTD card; the rack in the `percent` style with outputs from byte 2, so `-A03` is `%Q2.0–%Q3.7`;
+/// -A03's tags and descriptions as the board.
 pub(crate) fn p56_lines() -> Vec<String> {
     let mut v = vec![r#"place {"symbol":"plccpu","at":[30,250]}"#.to_string()];
     for (i, key) in ["plcdi", "plcdq", "plcai", "plcao", "plcrtd"].iter().enumerate() {
@@ -90,7 +89,7 @@ fn import(h: &mut H, text: &str, extra: Value) -> Result<Value, String> {
     h.run("plcimport", p)
 }
 
-// ---------------------------------------------------------------- A, B: the rows
+// ---------------------------------------------------------------- the rows
 
 #[test]
 fn a_b_rows_carry_tag_safe_drives_and_test() {
@@ -113,7 +112,7 @@ fn a_b_rows_carry_tag_safe_drives_and_test() {
     assert_eq!(a03["in_use"], 9);
 }
 
-// ---------------------------------------------------------------- C: tags
+// ---------------------------------------------------------------- tags
 
 #[test]
 fn a_tag_is_one_transaction_and_a_duplicate_is_refused_in_words() {
@@ -136,7 +135,7 @@ fn a_tag_is_one_transaction_and_a_duplicate_is_refused_in_words() {
     same_as_built(&mut h);
 }
 
-// ---------------------------------------------------------------- D: safe states
+// ---------------------------------------------------------------- safe states
 
 #[test]
 fn safe_states_default_and_follow_setdefault() {
@@ -165,7 +164,7 @@ fn safe_states_default_and_follow_setdefault() {
     same_as_built(&mut h);
 }
 
-// ---------------------------------------------------------------- E: Drives
+// ---------------------------------------------------------------- Drives
 
 #[test]
 fn drives_reaches_the_end_device_through_a_connection_point() {
@@ -179,7 +178,7 @@ fn drives_reaches_the_end_device_through_a_connection_point() {
     assert_eq!(r[0]["drives"][0]["device"], "-H01");
 }
 
-// ---------------------------------------------------------------- F, G: import
+// ---------------------------------------------------------------- import
 
 #[test]
 fn export_then_import_round_trips_and_counts_untagged() {
@@ -274,7 +273,7 @@ fn other_files_and_a_missing_column_are_refused_in_words() {
     assert_eq!(e, "The file has no \"address\" column.", "tester 056, F2");
     let e = h.run("plcimport", json!({"text": "name,address\n", "format": "tia"})).unwrap_err();
     assert!(e.contains("No tag table format \"tia\""), "{e}");
-    // The review of #112, 1: `name` is bounded.
+    // `name` is bounded.
     let e = h.run("plcimport", json!({"text": P56_TAGS, "name": "x".repeat(256)})).unwrap_err();
     assert!(e.contains("1 to 255 characters"), "{e}");
     let e = h.run("plcimport", json!({"text": P56_TAGS, "name": "a\u{7}b"})).unwrap_err();
@@ -310,8 +309,8 @@ fn the_first_rack_brings_the_rack_page_into_the_book() {
     line(&mut h, r#"place {"symbol":"plccpu","at":[30,250]}"#).unwrap();
     assert_eq!(h.head(), head + 1, "the rack and its page in one transaction");
     assert_eq!(racks(&mut h), 1, "tester 056, F1");
-    // Brief 054: a generated page's type comes from its kind; the rack page is a Report, with no
-    // `page.type` written (FP2: only a type that differs from the kind's is stored).
+    // A generated page's type comes from its kind; the rack page is a Report, with no `page.type`
+    // written (only a type that differs from the kind's is stored).
     {
         let d = h.doc();
         let pg = d.page_order().iter().copied().find(|p| ecad_electrical::pages::generated::kind_of(&d, *p) == Some(ecad_model::GenKind::PlcRack));
@@ -412,7 +411,7 @@ fn make_tags_fills_empty_tags_from_descriptions_uniquely() {
     assert_eq!(v["changed"], false, "{v}");
 }
 
-// ---------------------------------------------------------------- Checks (§9)
+// ---------------------------------------------------------------- Checks
 
 #[test]
 fn the_percent_style_writes_percent_addresses() {
@@ -424,7 +423,7 @@ fn the_percent_style_writes_percent_addresses() {
     assert_eq!(tagtable::key_of("%IX0.0"), tagtable::key_of("I0.0"), "every style matches");
 }
 
-// ---------------------------------------------------------------- O: hostile
+// ---------------------------------------------------------------- hostile input
 
 #[test]
 fn hostile_files_are_refused_skipped_or_counted_never_a_panic() {

@@ -347,7 +347,7 @@ fn editing_a_built_in_from_the_browser_saves_a_copy_that_remembers_it() {
     assert_eq!(from.definition, symbols::catalogue::by_key("coil").unwrap().id);
 }
 
-/// Tester 048b/c: Ctrl+Z and Ctrl+Y in the builder step the draft only, never the project.
+/// Ctrl+Z and Ctrl+Y in the builder step the draft only, never the project.
 #[test]
 fn ctrl_z_in_the_builder_undoes_the_draft_step_not_the_project() {
     let mut h = shell(None);
@@ -373,7 +373,7 @@ fn ctrl_z_in_the_builder_undoes_the_draft_step_not_the_project() {
     assert_eq!(head(&mut h), before);
 }
 
-/// Tester 048b/c: Make symbol on a selection holding a wire refuses naming the wire, as
+/// Make symbol on a selection holding a wire refuses naming the wire, as
 /// `makesymbol` does, and opens no builder.
 #[test]
 fn make_symbol_on_a_wire_refuses_naming_it() {
@@ -429,8 +429,8 @@ fn update_from_properties_and_compare_show_the_copy_in_the_drawer() {
 }
 
 /// The builder (empty and with a symbol), the review with one clash, Make symbol's offers and the
-/// browser at 1920 × 1080, for the owner's side-by-side check with the spec's screens g, i, j and
-/// k. Nothing is asserted about the pictures.
+/// browser at 1920 × 1080, for a person to compare with the mock-up's screens. Nothing is asserted about the
+/// pictures.
 #[test]
 fn screenshots_for_the_owner() {
     let Some(out) = crate::pages::project_panel::shots() else { return };

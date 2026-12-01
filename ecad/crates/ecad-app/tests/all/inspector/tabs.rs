@@ -167,8 +167,7 @@ fn the_checks_tab_switches_between_this_page_and_the_project() {
     // This page: the cards of this page's checks, the rest under Elsewhere.
     for r in &rows {
         let label = ecad_app::checks::panel::row_label(r);
-        // `query_all`: until lane F step F4 the demo's three -W01 lines ending loose at its reference
-        // give three cards with the same words.
+        // `query_all`: more than one card can carry the same words.
         assert!(h.query_all_by_label(&label).next().is_some(), "{label} (on this page: {})", r.check.page == page);
     }
     if rows.iter().any(|r| r.check.page != page) {
@@ -247,7 +246,7 @@ fn placing_a_coil_shows_the_device_about_to_be_placed() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Review of #91, 1: while an old revision is shown read-only, a check's fix would write the live
+/// While an old revision is shown read-only, a check's fix would write the live
 /// project behind it, so the fix buttons are off (the guard the drawer's list had).
 #[test]
 fn check_fixes_are_off_while_an_old_revision_is_shown() {

@@ -49,7 +49,7 @@ fn other_value(e: &Entry) -> Option<String> {
                 "rev@12, description",
                 "Plex",
                 "-",
-                // Brief 057: a bundling factor.
+                // A bundling factor.
                 "0.8",
                 // The BOM's rating columns.
                 "current, power",
@@ -58,7 +58,7 @@ fn other_value(e: &Entry) -> Option<String> {
             .map(|s| s.to_string())
             .collect()
         }
-        // Brief 050a: a style choice takes another built-in style of its catalogue.
+        // A style choice takes another built-in style of its catalogue.
         Kind::Style(cat) => cat.builtins.iter().map(|b| b.id.to_string()).collect(),
     };
     candidates.into_iter().find(|c| e.parse(c).is_some() && !c.eq_ignore_ascii_case(&builtin))
@@ -118,9 +118,9 @@ fn every_allowed_level_of_every_entry_writes_reads_back_and_resets() {
     let mut written = 0;
     for e in ecad_drawing_style::REGISTRY.entries() {
         let Some(value) = other_value(e) else {
-            // A one-word choice, or a style choice whose catalogue has one built-in style (050a):
+            // A one-word choice, or a style choice whose catalogue has one built-in style:
             // only its built-in exists.
-            // Brief 057: a catalogue with no built-in styles (rating tables) has none to choose.
+            // A catalogue with no built-in styles (rating tables) has none to choose.
             let single = |c: &ecad_model::registry::styles::Catalogue| c.builtins.len() <= 1;
             let one_field = template_group(e.key).is_some_and(|g| g.rating_fields().len() == 1);
             assert!(
@@ -193,8 +193,7 @@ fn setdefault_is_one_undoable_transaction() {
 fn refusals_say_why_and_name_the_allowed_levels() {
     let (mut h, _, _, _) = fixture();
     let head = h.head();
-    // Run gaps: project only (owner answer 4: page level for show and hide only). Brief 050a: the
-    // standard level needs a standard.
+    // Run gaps: project only; the standard level needs a standard.
     let m = h.run("setdefault", json!({"key": "text.run.gap", "level": "page", "value": 3})).unwrap_err();
     assert!(m.contains("cannot be set at page level") && m.contains("It can be set at: project"), "{m}");
     let m = h.run("setdefault", json!({"key": "text.run.gap", "level": "standard", "value": 3})).unwrap_err();
@@ -253,7 +252,7 @@ fn the_chain_shows_a_level_that_holds_a_value_or_is_allowed() {
     let at = Scope::symbol(&doc, rep);
     let levels = |e: &Entry, d: &ecad_model::Document| ecad_model::registry::chain(d, e, at).iter().map(|(s, _)| *s).collect::<Vec<_>>();
     assert_eq!(levels(show, &doc), vec![Source::Builtin, Source::Standard, Source::Project, Source::Page, Source::Object, Source::Symbol]);
-    // A height has no page level (owner answer 4).
+    // A height has no page level.
     assert!(!levels(height, &doc).contains(&Source::Page));
     let _ = c;
     h.run("setdefault", json!({"key": show.key, "level": "page", "page": page.hex(), "value": "no"})).unwrap();

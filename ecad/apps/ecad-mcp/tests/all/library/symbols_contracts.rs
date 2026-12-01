@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::common::assert_one_by_agent;
 use crate::mcp_contracts::{Client, TempDir};
 
-/// (key, prefix, labels in order) for every new key of design 034 §3–§6.
+/// (key, prefix, labels in order) for each of the symbol keys placed below.
 fn table() -> Vec<(String, &'static str, Vec<String>)> {
     let l = |v: &[&str]| v.iter().map(|x| (*x).to_string()).collect::<Vec<String>>();
     let n = |k: usize| (1..=k).map(|i| i.to_string()).collect::<Vec<String>>();
@@ -85,7 +85,8 @@ fn embeds(ops: &[Op]) -> Vec<&Op> {
     ops.iter().filter(|o| matches!(o, Op::EmbedDefinition { .. })).collect()
 }
 
-/// AC 7, §12 items 1–4.
+/// Every family's keys place by the agent, then change-over joins, ratings and hostile input; with
+/// writes off the writes are refused.
 #[test]
 fn every_family_places_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t034 Bibliothek mit Leerzeichen");
@@ -119,7 +120,7 @@ fn every_family_places_by_the_agent_then_refused_with_writes_off() {
                 assert_eq!(v["tag"], json!(tag), "{key}: {v}");
                 assert_eq!(&labels(&v), want, "{key}: labels");
                 let device = c.doc().devices()[&cid(&v)].clone();
-                // Brief 044 (design 044 §4.6): a connector half's device is described `Connector`.
+                // A connector half's device is described `Connector`.
                 let want = if matches!(s.kind, ecad_electrical::symbols::Kind::ConnectorHalf { .. }) { "Connector" } else { s.name };
                 assert_eq!(device.get("description"), Some(want), "{key}: default description");
                 assert_eq!(c.doc().devices()[&cid(&v)].tag(), Some(tag.as_str()), "{key}: tag");
@@ -134,7 +135,7 @@ fn every_family_places_by_the_agent_then_refused_with_writes_off() {
         let (fb, rcbo) = (fb.unwrap(), rcbo.unwrap());
         let fb_tag = c.doc().devices()[&fb].tag_shown().unwrap();
 
-        // §12 item 2: change-over join, each by the agent.
+        // Change-over join, each by the agent.
         let kv = c.exec("place", json!({"symbol": "coil", "at": [0, 2000]}));
         let k1 = cid(&kv);
         for (key, x, want) in [("co", 30, vec!["11", "12", "14"]), ("no", 60, vec!["23", "24"]), ("co", 90, vec!["31", "32", "34"])] {
@@ -144,7 +145,7 @@ fn every_family_places_by_the_agent_then_refused_with_writes_off() {
             assert_eq!(labels(&v), want, "{key}");
         }
 
-        // §12 item 3: ratings.
+        // Ratings.
         let n = c.log().len();
         c.exec("setprop", json!({"device": fb.hex(), "key": "rating.3", "value": "2A"}));
         assert!(
@@ -166,7 +167,7 @@ fn every_family_places_by_the_agent_then_refused_with_writes_off() {
                 .any(|o| matches!(o, Op::ModifyDevice { after, .. } if after.value("rating").as_deref() == Some("curve C, 13 A, 30 mA")))
         );
 
-        // §12 item 5: hostile input, each an error, nothing recorded.
+        // Hostile input, each an error, nothing recorded.
         let n = c.log().len();
         for params in [
             json!({"command": "place", "params": {"symbol": "nosuchsymbol", "at": [0, 0]}}),
@@ -184,7 +185,7 @@ fn every_family_places_by_the_agent_then_refused_with_writes_off() {
         (fb, rcbo, k1)
     };
 
-    // §12 item 4: writes off.
+    // Writes off.
     let (s, _) = EcadMcp::open(&path, Options::default()).unwrap();
     let mut c = Client::new(s);
     assert!(!c.s.writes());

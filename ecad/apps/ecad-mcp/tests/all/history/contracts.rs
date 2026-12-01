@@ -38,7 +38,7 @@ fn version_restore_and_branches_through_execute_record_the_agents_steps() {
     );
     let m = c.refused("execute", json!({"command": "version", "params": {"name": "before CHANGE"}}));
     assert!(m.contains("already a version"), "{m}");
-    // S4: versions and revisions are keyed by kind, so there is no refusal of a version spelled `Rev B`.
+    // Versions and revisions are keyed by kind, so there is no refusal of a version spelled `Rev B`.
     // Two more wires, then Restore: one step back to the version's state, undoable.
     c.wire_pp(json!({"points": [[0, 20], [60, 20]]}));
     c.wire_pp(json!({"points": [[0, 40], [60, 40]]}));

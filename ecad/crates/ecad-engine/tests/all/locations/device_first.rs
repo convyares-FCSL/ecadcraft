@@ -1,5 +1,5 @@
-//! Representation types and relations. Every symbol of
-//! a device is equal; its type is the part its definition declares, stored as its role.
+//! Representation types and relations. Every symbol of a device is equal; its type is the part its
+//! definition declares, stored as its role.
 
 use crate::common::{H, id};
 
@@ -34,7 +34,7 @@ fn parts_stored(d: &Document) {
     assert!(not_parts.is_empty(), "every device symbol stores its part: {not_parts:?}");
 }
 
-/// §10.1, design 072 §4.4: a coil and a joined contact store their parts as roles.
+/// A coil and a joined contact store their parts as roles.
 #[test]
 fn every_symbol_stores_its_part() {
     let mut h = H::new(SEED);
@@ -59,7 +59,7 @@ fn every_symbol_stores_its_part() {
     assert_eq!(reps::rep_type(&d, &d.representations()[&rep(&no)]), PartRole::Contact);
 }
 
-/// §3.1: the type is the part the definition declares, never order.
+/// The type is the part the definition declares, never order.
 #[test]
 fn types_follow_the_definition() {
     let mut h = H::new(SEED);
@@ -87,8 +87,8 @@ fn types_follow_the_definition() {
     assert_eq!(PartRole::Other.numbering_rank(), 1);
 }
 
-/// §10.2: three contacts joined first, the coil last on another page: each contact points at the
-/// coil, the coil is the head and the parent, and joining a second coil is refused.
+/// Three contacts joined first, the coil last on another page: each contact points at the coil, the
+/// coil is the head and the parent, and joining a second coil is refused.
 #[test]
 fn a_coil_placed_after_its_contacts_is_the_head() {
     let mut h = H::new(SEED);
@@ -119,12 +119,12 @@ fn a_coil_placed_after_its_contacts_is_the_head() {
     assert_eq!(reps::children(&d, coil), contacts.to_vec());
     assert!(reps::children(&d, contacts[0]).is_empty(), "a contact has no children");
     let _ = p3;
-    // 018: the head is the coil, whichever was placed first.
+    // The head is the coil, whichever was placed first.
     let e = h.run("place", json!({"symbol": "coil", "at": [150, 180], "device": k.hex()})).unwrap_err();
     assert!(e.contains("already has a coil"), "{e}");
 }
 
-/// §10.2, Q5: renumbering orders a device by its head's position, not by its first symbol.
+/// Renumbering orders a device by its head's position, not by its first symbol.
 #[test]
 fn renumber_orders_a_device_by_its_head() {
     let mut h = H::new(SEED);
@@ -177,7 +177,7 @@ fn of_two_heads_the_first_in_book_order_is_the_head() {
     assert!(reps::children(&d, a).is_empty(), "a second head has no children");
 }
 
-/// §10.4, Q4: a pin-only connector half has no half anchor; each pin shows its mate.
+/// A pin-only connector half has no half anchor; each pin shows its mate.
 #[test]
 fn a_pin_only_half_has_no_half_member() {
     let mut h = H::new(SEED);
@@ -199,9 +199,9 @@ fn a_pin_only_half_has_no_half_member() {
     let _ = (p1, p2);
 }
 
-/// Review of #105, 2: go-to, the head and numbering share one drawing order (book, zone column
-/// and row, then top-left). A headless device with A high on the right and B low on the left is
-/// anchored at B by all of them.
+/// Go-to, the head and numbering share one drawing order (book, zone column and row, then
+/// top-left). A headless device with A high on the right and B low on the left is anchored at B by
+/// all of them.
 #[test]
 fn go_to_and_numbering_share_one_drawing_order() {
     let mut h = H::new(SEED);

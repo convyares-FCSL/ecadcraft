@@ -1,10 +1,10 @@
-//! Function and location stored on
-//! the device, overrides, tag prefixes, the project's list (rename, merge, remove) and its Checks.
+//! Function and location stored on the device, overrides, tag prefixes, the project's list (rename,
+//! merge, remove) and its Checks.
 //!
-//! Old projects, the format round trip,
-//! atomic refusals and exact inverses, update maps, rename and merge, bounded input, and the
-//! BOM-by-location `?` heading. The harness checks after every command that replay equals the
-//! document and the shown page equals a fresh projection.
+//! Projects holding ids with no entry in the list, the format round trip, atomic refusals and exact
+//! inverses, update maps, rename and merge, bounded input, and the BOM-by-location `?` heading. The
+//! harness checks after every command that replay equals the document and the shown page equals a
+//! fresh projection.
 
 use crate::common::close_all;
 use crate::common::{H, id};
@@ -50,8 +50,8 @@ fn k01(h: &mut H) -> (DeviceId, PageId, PageId) {
     (k, p105, p110)
 }
 
-/// §10.6, §5.1: a box around a contact proposes; it never changes the device's stored location.
-/// The contact shows the device's location as a prefix.
+/// A box around a contact proposes; it never changes the device's stored location. The contact
+/// shows the device's location as a prefix.
 #[test]
 fn a_box_never_changes_a_stored_location() {
     let mut h = H::new(SEED);
@@ -63,7 +63,7 @@ fn a_box_never_changes_a_stored_location() {
     let d = h.doc();
     assert_eq!(code(&d, k).as_deref(), Some("+CP1"));
     assert!(texts(&d, p110).contains(&"+CP1-K01".to_string()), "{:?}", texts(&d, p110));
-    // The stored value is the entry's key, not its code (FP8).
+    // The stored value is the entry's key, not its code.
     let stored = d.devices()[&k].value("location").unwrap_or_default();
     assert_ne!(stored, "+CP1");
     assert_eq!(designations::code_of(&d, Aspect::Location, &stored).as_deref(), Some("+CP1"));
@@ -72,7 +72,7 @@ fn a_box_never_changes_a_stored_location() {
     assert!(rows.iter().any(|r| r.kind == Kind::LocationUnused && r.which.contains("-K01 is +CP1")), "{rows:?}");
 }
 
-/// §10.11, §5.8: function stored like location; prefixes `=F1-K01` and `=F1+CP1-K01`.
+/// Function stored like location; prefixes `=F1-K01` and `=F1+CP1-K01`.
 #[test]
 fn function_is_stored_and_prefixed_like_location() {
     let mut h = H::new(SEED);
@@ -100,8 +100,8 @@ fn function_is_stored_and_prefixed_like_location() {
     assert!(e.contains("no overrides"), "{e}");
 }
 
-/// §10.8, §5.2: a connector's halves take `location.socket` / `location.plug`; the retired
-/// `half.<s>.location` key is read as the override; the BOM rows follow.
+/// A connector's halves take `location.socket` / `location.plug`; `setprop half.<s>.location`
+/// writes the override; the BOM rows follow.
 #[test]
 fn connector_halves_have_their_own_locations() {
     let mut h = H::new(SEED);
@@ -114,7 +114,7 @@ fn connector_halves_have_their_own_locations() {
     let by_side: Vec<(String, Option<String>)> = rows.iter().map(|r| (r.tag.clone(), r.location.value.clone())).collect();
     assert!(by_side.iter().any(|(t, l)| t.ends_with(".S") && l.as_deref() == Some("+CP1")), "{by_side:?}");
     assert!(by_side.iter().any(|(t, l)| t.ends_with(".P") && l.as_deref() == Some("+FIELD")), "{by_side:?}");
-    // The old key routes to the override.
+    // The `half.s.location` key routes to the override.
     h.run("setprop", json!({"device": x.hex(), "key": "half.s.location", "value": "+CP2"})).unwrap();
     let d = h.doc();
     assert!(d.devices()[&x].properties.contains_key("location.socket"));
@@ -124,7 +124,7 @@ fn connector_halves_have_their_own_locations() {
     assert!(e.contains("The head is the device"), "{e}");
 }
 
-/// §10.10, Q6: a strip's terminal in another box keeps the strip's location.
+/// A strip's terminal in another box keeps the strip's location.
 #[test]
 fn a_strip_terminal_block_keeps_the_strip_location() {
     let mut h = H::new(SEED);
@@ -140,8 +140,8 @@ fn a_strip_terminal_block_keeps_the_strip_location() {
     assert!(e.contains("split strip is two strips"), "{e}");
 }
 
-/// §10.12: a rename is one transaction; every tag and box label follows; undo restores; a rename
-/// onto an existing code is refused and writes nothing.
+/// A rename is one transaction; every tag and box label follows; undo restores; a rename onto an
+/// existing code is refused and writes nothing.
 #[test]
 fn renaming_an_entry_renames_it_everywhere() {
     let mut h = H::new(SEED);
@@ -166,8 +166,8 @@ fn renaming_an_entry_renames_it_everywhere() {
     assert_eq!(h.head(), head, "nothing written");
 }
 
-/// §10.13, §10.14, §10.14a: remove only when unused; merge moves every user in one transaction
-/// and undo restores both; a typed unknown code adds its entry in the same transaction.
+/// Remove only when unused; merge moves every user in one transaction and undo restores both; a
+/// typed unknown code adds its entry in the same transaction.
 #[test]
 fn remove_merge_and_typed_codes() {
     let mut h = H::new(SEED);
@@ -193,7 +193,7 @@ fn remove_merge_and_typed_codes() {
     assert!(designations::find(&d, Aspect::Location, "+CP1").is_some());
     // Unused now? +CP1 is: removing it works.
     h.run("designationremove", json!({"aspect": "location", "code": "+CP1"})).unwrap();
-    // §10.14a: a typed code not in the list adds its entry, and one undo removes both.
+    // A typed code not in the list adds its entry, and one undo removes both.
     let head = h.head();
     set(&mut h, k, "location", json!("+CP4"));
     assert_eq!(h.head(), head + 1);
@@ -207,8 +207,8 @@ fn remove_merge_and_typed_codes() {
     assert!(e.contains("designationadd"), "{e}");
 }
 
-/// §6, §7: a stored value naming no entry (a v0.2.0 code) shows `?` and raises
-/// `designation-missing`; two entries with one code raise `designation-duplicate`.
+/// A stored value naming no entry shows `?` and raises `designation-missing`; two entries with one
+/// code raise `designation-duplicate`.
 #[test]
 fn missing_and_duplicate_entries_are_listed() {
     let mut h = H::new(SEED);
@@ -219,7 +219,7 @@ fn missing_and_duplicate_entries_are_listed() {
             c.location = ecad_model::document::book::Place::Manual(ecad_model::LocationId(0xdead)); // an id the list has no entry for
         }
     });
-    // Design 072 §5.3: the ops refuse a code twice (I22); a hand-built document still shows it.
+    // The ops refuse a code twice; a hand-built document still shows it.
     for (id, code) in [(0xaa, "=F1"), (0xbb, "=f1")] {
         d.edit_parts(|parts| {
             parts.project.functions.push(ecad_model::Function::new(ecad_model::FunctionId(id), ecad_model::ListCode::new(code).unwrap()));
@@ -232,7 +232,7 @@ fn missing_and_duplicate_entries_are_listed() {
     assert!(rows.iter().any(|r| r.kind == Kind::DesignationDuplicate && r.which == "Two functions are called =F1"), "{rows:?}");
 }
 
-/// §6: `two-heads` names both places and points at the second.
+/// `two-heads` names both places and points at the second.
 #[test]
 fn two_heads_are_listed() {
     let mut h = H::new(SEED);
@@ -312,7 +312,7 @@ fn save_and_reopen(h: &mut H, dir: &TempDir, name: &str, seed: u64) -> H {
     H { s, project, trail: Vec::new() }
 }
 
-/// Place with proposals off (`keep`, brief 052d): these fixtures set every value themselves.
+/// Place with proposals off: these fixtures set every value themselves.
 fn place(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
     id(&h.run("place", json!({"symbol": symbol, "at": [at.0, at.1], "location": "keep", "function": "keep"})).unwrap(), "device")
 }
@@ -345,23 +345,21 @@ fn same_as_built(h: &mut H, what: &str) {
     assert_eq!(a, b, "{what}: checks");
 }
 
-/// The `designations` answer with the kept use index equals the answer after a rebuild (a
-/// reopen).
+/// The `designations` answer with the kept use index equals the answer after a rebuild (a reopen).
 fn designations_now(h: &mut H) -> Value {
     h.run("designations", json!({})).unwrap()
 }
 
-// ------------------------------------------------------------------------------------ focus 1
+// ------------------------------------------------------------------------------------ ids with no entry
 
-/// A project as v0.2.0 wrote it: a coil with `location +CP1` and `function =F1` stored as codes, a
-/// contact, a connector with the retired `half.s.location` and a box `+FIELD`
-/// (a page's and the project's location are ids since design 072 §5.3). Built with raw ops, saved
-/// and reopened.
-/// List ids an old project's devices hold with no entry in the list.
+/// List ids the fixture's devices and box hold with no entry in the list.
 const OLD_CP1: u128 = 0xc1;
 const OLD_F1: u128 = 0xf1;
 const OLD_FIELD: u128 = 0xfe;
 
+/// A project whose coil's location and function and whose box's location are ids naming no entry in
+/// the list, with a contact and a connector carrying a `half.s.location` property. Built with raw
+/// ops, saved and reopened.
 fn old_project(dir: &TempDir) -> (H, DeviceId, DeviceId, AidId, PageId, Document) {
     let mut h = H::new(0x52_7001);
     let p1 = h.first_page();
@@ -377,7 +375,7 @@ fn old_project(dir: &TempDir) -> (H, DeviceId, DeviceId, AidId, PageId, Document
     );
     h.cfg(|p| {
         let d = p.ledger.document();
-        // Design 072 §6.3: a device stores list ids; these name no entry (a removed one).
+        // A device stores list ids; these name no entry (a removed one).
         let gone = |d: &ecad_model::Device, l: u128, f: Option<u128>| ecad_model::Device {
             location: ecad_model::document::book::Place::Proposed(ecad_model::LocationId(l)),
             function: ecad_model::document::book::Place::proposed(f.map(ecad_model::FunctionId).or(d.function.id())),
@@ -401,8 +399,8 @@ fn old_project(dir: &TempDir) -> (H, DeviceId, DeviceId, AidId, PageId, Document
     (h2, k, x, bx, p1, doc)
 }
 
-/// §7, §10.5, §10.9: opening writes nothing; every old code shows `?` (never a wrong value) and is
-/// listed; tags and the head are kept.
+/// Opening writes nothing; every id naming no entry shows `?` (never a wrong value) and is listed;
+/// tags and the head are kept.
 #[test]
 fn an_old_project_opens_unchanged_and_flags_its_old_codes() {
     let dir = TempDir::new("old");
@@ -414,7 +412,7 @@ fn an_old_project_opens_unchanged_and_flags_its_old_codes() {
     assert_eq!(code(&d, k), None);
     assert!(ecad_electrical::locations::resolve(&d, k).missing());
     assert!(ecad_electrical::locations::resolve_function(&d, k).missing());
-    // The retired half key is not read (FP4, Q9), and the property is still in the file.
+    // The retired half key is not read, and the property is still in the file.
     let rows = ecad_electrical::connectors::half_rows(&d, x, &mut ecad_electrical::locations::BoxCache::default());
     assert!(rows.iter().all(|r| r.location.value.is_none()), "half.s.location is not read");
     assert!(d.devices()[&x].properties.keys().all(|k| !k.starts_with("half.")), "a half's keys are never in the bag");
@@ -444,7 +442,7 @@ fn an_old_project_opens_unchanged_and_flags_its_old_codes() {
     let _ = bx;
 }
 
-// ------------------------------------------------------------------------------------ focus 2, 4
+// ------------------------------------------------------------------------------------ rename and merge
 
 /// A project using one entry everywhere: a device, a connector half override, a box, a page and
 /// the project default, all `+CP01`; and an entry `+CP1` with a description.
@@ -482,9 +480,9 @@ fn users(seed: u64) -> Users {
     Users { h, k, x, bx, p1, p2, p3 }
 }
 
-/// §10.14, Q11: a merge moves every kind of user in one transaction, the BOM has one group, undo
-/// gives back exactly the document before, redo exactly the one after; the shown page (with the
-/// box, the page value and the device) is redrawn.
+/// A merge moves every kind of user in one transaction, the BOM has one group, undo gives back
+/// exactly the document before, redo exactly the one after; the shown page (with the box, the page
+/// value and the device) is redrawn.
 #[test]
 fn a_merge_moves_every_user_and_undo_redo_are_exact() {
     let mut u = users(0x52_7101);
@@ -566,8 +564,8 @@ fn the_use_index_follows_undo_redo_and_equals_a_reopen() {
     assert_eq!(code(&h2.doc(), u.k).as_deref(), Some("+CP10"));
 }
 
-/// §10.12, §8.2a: a rename with the BOM-by-location page shown redraws it (the harness compares
-/// the shown page with a fresh projection); the rename names the pages of its users and no other.
+/// A rename with the BOM-by-location page shown redraws it (the harness compares the shown page
+/// with a fresh projection); the rename names the pages of its users and no other.
 #[test]
 fn a_rename_redraws_its_users_pages_and_no_other() {
     let mut u = users(0x52_7103);
@@ -611,8 +609,8 @@ fn a_rename_redraws_its_users_pages_and_no_other() {
     assert!(designations::find(&h.doc(), Aspect::Location, "+CP01").is_some());
 }
 
-/// §8.2a: renaming the entry that is the project's default, with a page shown, redraws that page
-/// (the harness compares the shown page with a fresh projection after the command).
+/// Renaming the entry that is the project's default, with a page shown, redraws that page (the
+/// harness compares the shown page with a fresh projection after the command).
 #[test]
 fn renaming_the_project_default_redraws_the_shown_page() {
     let mut h = H::new(0x52_7104);
@@ -624,10 +622,10 @@ fn renaming_the_project_default_redraws_the_shown_page() {
     h.cmdline("u");
 }
 
-// ------------------------------------------------------------------------------------ focus 3
+// ------------------------------------------------------------------------------------ update maps
 
-/// §10.7, §8.1–§8.2: a device's location names its symbols' pages and no other; a box or a page
-/// value names its own page only; adding an unused entry names none.
+/// A device's location names its symbols' pages and no other; a box or a page value names its own
+/// page only; adding an unused entry names none.
 #[test]
 fn device_box_and_page_values_name_only_their_pages() {
     let mut h = H::new(0x52_7201);
@@ -656,9 +654,9 @@ fn device_box_and_page_values_name_only_their_pages() {
     same_as_built(&mut h, "after");
 }
 
-// ------------------------------------------------------------------------------------ focus 2, 5
+// ------------------------------------------------------------------------------------ refusals and bounded input
 
-/// New ops are atomic on refusal: a list with an unknown device, a strip override in a list, the
+/// The list ops are atomic on refusal: a list with an unknown device, a strip override in a list, the
 /// same entry twice, an entry of the other aspect, codes too long or with control characters;
 /// nothing is written and no entry is added.
 #[test]
@@ -722,8 +720,8 @@ fn a_device_named_twice_is_set_once() {
     assert_eq!(code(&h.doc(), k).as_deref(), Some("+CP1"));
 }
 
-/// §5.9: "Code rules are 024's `location_value`: trimmed, `+` or `=` added". A code typed without
-/// its sign names the entry in the list's own commands as it does in `setlocation`.
+/// A code is trimmed and gets its `+` or `=` (`location_value`): a code typed without its sign
+/// names the entry in the list's own commands as it does in `setlocation`.
 #[test]
 fn a_code_without_its_sign_names_the_entry_in_the_list_commands() {
     let mut h = H::new(0x52_7303);
@@ -763,9 +761,8 @@ fn oversized_input_is_refused() {
 
 // ------------------------------------------------------------------------------------ format keys
 
-/// The location style (`location.style`, brief 050a) is a style ID, not a list entry: it raises no
-/// `designation-missing` row and is not listed as a missing location. A box's own style is its
-/// aid's field (design 072 §6.2).
+/// The location style is a style ID, not a list entry: it raises no `designation-missing` row and
+/// is not listed as a missing location. A box's own style is its aid's field.
 #[test]
 fn a_box_location_style_is_not_a_missing_location() {
     let mut h = H::new(0x52_7401);
@@ -791,10 +788,10 @@ fn a_box_location_style_is_not_a_missing_location() {
     assert_eq!(v["locations"]["missing"], json!([]), "{v}");
 }
 
-// ------------------------------------------------------------------------------------ focus 6
+// ------------------------------------------------------------------------------------ the BOM-by-location `?` heading
 
-/// Known open item: on the BOM-by-location page, the group of devices with no location is headed
-/// `?`, and that heading is flagged (ACI 2 with its box) like every other `?` on the page.
+/// On the BOM-by-location page, the group of devices with no location is headed `?`, and that
+/// heading is flagged (ACI 2 with its box) like every other `?` on the page.
 #[test]
 fn the_bom_page_flags_its_question_mark_heading() {
     let mut h = H::new(0x52_7601);

@@ -6,19 +6,19 @@
 //!
 //! Contracts for the traditional and fan cable views.
 //!
-//! - AC1: ten mixed switches (JSON toggle, JSON explicit, typed + click, pickfirst selection, the
+//! - Ten mixed switches (JSON toggle, JSON explicit, typed + click, pickfirst selection, the
 //!   trunk clicked) leave the document, the log, the head, the ID allocator, `derive::nets`, the
 //!   change count and every tab's unsaved marker as they were.
-//! - AC2: switching writes nothing to the `.ecad` file and never marks the project unsaved; save and
+//! - Switching writes nothing to the `.ecad` file and never marks the project unsaved; save and
 //!   reopen restore each cable's own view through `ECAD_SETTINGS_DIR` (child process, so the env var
 //!   never races another test and a real settings folder is never read); a read-only second
 //!   window reads the views; a hostile settings file (missing, garbage, truncated, wrong types,
 //!   another format, over 1 MiB, CRLF, BOM, a folder, read-only, a folder path that is a file)
 //!   never fails open or save and never panics.
-//! - AC3: fans of 1, 2, 3 and 20 wires, a capped fan (spread above 0.4·L), a right-to-left
+//! - Fans of 1, 2, 3 and 20 wires, a widely spread fan (no length cap), a right-to-left
 //!   reference, a bent reference, loose ends, hostile coordinates.
-//! - AC4: undo / redo after a switch act on the last real edit.
-//! - AC6: edits of the fan (move, erase, copy, rotate, scale, mirror, stretch, grips, properties,
+//! - Undo / redo after a switch act on the last real edit.
+//! - Edits of the fan (move, erase, copy, rotate, scale, mirror, stretch, grips, properties,
 //!   offset, explode, cut, mixed selections, new geometry on `ECAD-CABLES`) are refused with the
 //!   refusal message and leave the head and the drawing unchanged.
 
@@ -38,8 +38,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-/// `wire` point to point (design 072: a wire runs between two connection points): a connection
-/// point at each end that has none first ([`H::wire_pp`]).
+/// `wire` point to point: a connection point at each end that has none first ([`H::wire_pp`]).
 fn wire_pp(h: &mut H, points: Value) -> Result<Value, String> {
     let p: Vec<(f64, f64)> = points.as_array().into_iter().flatten().filter_map(|q| Some((q[0].as_f64()?, q[1].as_f64()?))).collect();
     h.wire_pp(&p)
@@ -145,8 +144,7 @@ fn entities(h: &mut H, page: PageId) -> Vec<Entity> {
     h.pv(|p, pg| pg.entities_of(p, page)).iter().map(|e| (**e).clone()).collect()
 }
 
-/// The paths of the entities on the reserved cable layer (brief 009 adds arcs and texts there,
-/// which are not paths).
+/// The paths of the entities on the reserved cable layer (the arcs and texts there are not paths).
 fn fan_paths(h: &mut H, page: PageId) -> Vec<Vec<Pt>> {
     entities(h, page)
         .into_iter()
@@ -160,7 +158,7 @@ fn fan_paths(h: &mut H, page: PageId) -> Vec<Vec<Pt>> {
         .collect()
 }
 
-/// The tails of a cable's fan on a page (brief 009: one per member and fanned end).
+/// The tails of a cable's fan on a page.
 fn tails(fan: &views::Fan) -> Vec<Vec<Pt>> {
     fan.parts
         .iter()
@@ -177,8 +175,8 @@ fn fan_handles(h: &mut H, page: PageId) -> Vec<Handle> {
     h.p(|p| p.pages[&page].map.fan_handles().collect())
 }
 
-/// Design check B (AC1, AC2): ten switches, by the JSON form and by clicks, leave the document,
-/// the log, the head, every ID and the nets as they were, and never mark the project unsaved.
+/// Ten switches, by the JSON form and by clicks, leave the document, the log, the head, every ID
+/// and the nets as they were, and never mark the project unsaved.
 #[test]
 fn ten_switches_change_nothing_in_the_project() {
     let mut g = fixture();
@@ -193,7 +191,7 @@ fn ten_switches_change_nothing_in_the_project() {
         } else {
             g.h.s.start("cableview").unwrap();
             assert_eq!(prompt(&g.h), "Select a cable to switch its view:");
-            // The slash in traditional view, the trunk in fan view (brief 009: joining the middle
+            // The slash in traditional view, the trunk in fan view (it joins the middle
             // of the spine at y = 5, left of the label box).
             if fan_before {
                 click(&mut g.h, 24.0, 5.0)
@@ -216,8 +214,8 @@ fn ten_switches_change_nothing_in_the_project() {
     assert_eq!(now, tabs);
 }
 
-/// Design check C (AC3, AC5): the fan of G is §5's worked example, on the reserved layer; the
-/// routes and the slash are not drawn; terminal rings and attached dots stay where they were.
+/// The fan of G is the worked example, on the reserved layer; the routes and the slash are not
+/// drawn; terminal rings and attached dots stay where they were.
 #[test]
 fn the_fan_of_g_is_the_worked_example() {
     let mut g = fixture();
@@ -236,8 +234,7 @@ fn the_fan_of_g_is_the_worked_example() {
     assert_eq!((rings.len(), dots.len()), (6, 6));
     let r = view(&mut g.h, g.c1, "fan");
     assert_eq!(r["view"], "fan");
-    // Brief 009 replaces §5's geometry (design 009 §4): a tail ends at every wire end; the
-    // spines stand 22.5 in from each end (tail-min 20 + bend radius 2.5).
+    // A tail ends at every wire end; the spines stand 22.5 in from each end (tail-min 20 + bend radius 2.5).
     let doc = g.h.doc();
     let FanOnPage::Drawn(fan) = views::fan_on_page(&doc, g.page, g.c1, 1e-6) else { panic!("drawn") };
     let tails: Vec<Vec<Pt>> = fan
@@ -280,7 +277,7 @@ fn the_fan_of_g_is_the_worked_example() {
     assert!(g.h.p(|p| p.pages[&g.page].map.item(g.slash)).is_some());
 }
 
-/// Design check D (AC4): undo and redo act on the last real edit, never on the switch, and the
+/// Undo and redo act on the last real edit, never on the switch, and the
 /// view survives them.
 #[test]
 fn undo_and_redo_skip_the_switch() {
@@ -297,8 +294,8 @@ fn undo_and_redo_skip_the_switch() {
     assert!(!fan_paths(&mut g.h, g.page).is_empty(), "drawn as a fan");
 }
 
-/// Design check E (AC6): edits of the fan are refused with the spec's message and change
-/// nothing; JSON forms are never refused because of a view (§6.3).
+/// Edits of the fan are refused with the refusal message and change nothing; JSON forms are never
+/// refused because of a view.
 #[test]
 fn edits_on_the_fan_are_refused_and_json_forms_still_work() {
     let mut g = fixture();
@@ -318,7 +315,7 @@ fn edits_on_the_fan_are_refused_and_json_forms_still_work() {
     }
     // An ECAD pick on a fan line: the message, the prompt repeats.
     g.h.s.start("connect").unwrap();
-    // A tail (brief 009: along the wire near its end).
+    // A tail, along the wire near its end.
     click(&mut g.h, 10.0, 0.0);
     assert_eq!(last_echo(&g.h), FAN_REFUSED);
     assert_eq!(prompt(&g.h), "Select wire near the end to connect:");
@@ -354,7 +351,7 @@ fn edits_on_the_fan_are_refused_and_json_forms_still_work() {
     assert!(!fan_paths(&mut g.h, g.page).is_empty(), "drawn as a fan");
 }
 
-/// Design §6.2 (owner answer O3): moving a component with fan-view wires attached is allowed;
+/// Moving a component with fan-view wires attached is allowed;
 /// the hidden route ends follow, and the fan is recomputed.
 #[test]
 fn moving_equipment_beside_a_fan_moves_the_hidden_routes() {
@@ -382,7 +379,7 @@ fn moving_equipment_beside_a_fan_moves_the_hidden_routes() {
     assert_eq!(events, 0, "the recomputed fan is not a fidelity mismatch");
 }
 
-/// Design check F (AC2): two cables in different views keep their own views across save, close
+/// Two cables in different views keep their own views across save, close
 /// and reopen; the settings file lists exactly the fan cable under the project ID.
 #[test]
 fn views_are_remembered_per_cable_across_reopen() {
@@ -428,7 +425,7 @@ fn views_are_remembered_per_cable_across_reopen() {
     h.check();
 }
 
-/// Design check G: an unreadable settings file opens every cable traditional with one message,
+/// An unreadable settings file opens every cable traditional with one message,
 /// never fails the open, and is replaced at the next switch.
 #[test]
 fn an_unreadable_settings_file_starts_traditional() {
@@ -480,9 +477,9 @@ fn parallel_cable(h: &mut H, y0: f64, n: usize) -> CableId {
     id(&r, "cable")
 }
 
-/// Design check H (AC3): fans of 2 and 20 wires, of wires on different routes (a bend, one drawn
+/// Fans of 2 and 20 wires, of wires on different routes (a bend, one drawn
 /// right to left) and with loose ends draw without panic; a cable left with one wire draws its
-/// trunk; a one-wire cable is not offered fan view (owner answer Q4).
+/// trunk; a one-wire cable is not offered fan view.
 #[test]
 fn fans_of_many_shapes_draw_sensibly() {
     let mut h = H::new(SEED);
@@ -492,7 +489,7 @@ fn fans_of_many_shapes_draw_sensibly() {
     view(&mut h, two, "fan");
     view(&mut h, twenty, "fan");
     let paths = fan_paths(&mut h, page);
-    // Brief 009: one tail per member and end (the old fan's one line per member and end).
+    // One tail per member and end (the old fan's one line per member and end).
     let doc = h.doc();
     let tail_count: usize = [two, twenty]
         .iter()
@@ -502,7 +499,7 @@ fn fans_of_many_shapes_draw_sensibly() {
         })
         .sum();
     assert_eq!(tail_count, 2 * 2 + 2 * 20, "{paths:?}");
-    // Design 072: every wire runs between two connection points, so no end is loose: no grey
+    // Every wire runs between two connection points, so no end is loose: no grey
     // squares at the fan lines' ends.
     let uid = uid(&mut h, page);
     let squares: Vec<Pt> =
@@ -517,13 +514,13 @@ fn fans_of_many_shapes_draw_sensibly() {
     view(&mut h, odd, "fan");
     let doc = h.doc();
     let FanOnPage::Drawn(fan) = views::fan_on_page(&doc, page, odd, 1e-6) else { panic!("drawn") };
-    // Brief 009: every wire end, on both sides, is the end of a tail, whatever the route.
+    // Every wire end, on both sides, is the end of a tail, whatever the route.
     let tails = tails(&fan);
     for e in [(0.0, 300.0), (60.0, 300.0), (60.0, 305.0), (0.0, 305.0), (0.0, 310.0), (60.0, 320.0)] {
         let e = Pt::new(e.0, e.1);
         assert!(tails.iter().any(|t| t.last().is_some_and(|q| q.near(e, 1e-9))), "{e:?} in {tails:?}");
     }
-    // A cable left with one wire is drawn traditional on the page (design 009 §4.1).
+    // A cable left with one wire is drawn traditional on the page.
     let members: Vec<WireId> = h.doc().cables()[&two].cores.iter().filter_map(|m| m.wire()).collect();
     h.run("ecaddelete", json!({"wire": members[0].hex()})).unwrap();
     let doc = h.doc();
@@ -537,7 +534,7 @@ fn fans_of_many_shapes_draw_sensibly() {
     h.check();
 }
 
-/// Design check I: hostile geometry never panics; a reference route of no length draws the cable
+/// Hostile geometry never panics; a reference route of no length draws the cable
 /// traditional.
 #[test]
 fn hostile_geometry_falls_back_to_traditional() {
@@ -570,7 +567,7 @@ fn hostile_geometry_falls_back_to_traditional() {
     h.check();
 }
 
-/// Design check J: hovering a fan line names the cable, its view and its wires in order.
+/// Hovering a fan line names the cable, its view and its wires in order.
 #[test]
 fn hovering_a_fan_line_shows_the_cable() {
     let mut g = fixture();
@@ -584,7 +581,7 @@ fn hovering_a_fan_line_shows_the_cable() {
     );
 }
 
-/// Design check K and §3.2: a selection switches every cable it names (all fan → traditional,
+/// A selection switches every cable it names (all fan → traditional,
 /// otherwise all → fan) and is cleared; clicks that name no cable say why.
 #[test]
 fn the_selection_and_clicks_switch_cables() {
@@ -635,7 +632,7 @@ fn the_selection_and_clicks_switch_cables() {
     assert!(g.h.s.running.is_none());
 }
 
-/// Design §3.4: the JSON form's errors, its listing, an unchanged view, and the one-time notice
+/// The JSON form's errors, its listing, an unchanged view, and the one-time notice
 /// when no settings folder exists; it works on an unavailable page's project.
 #[test]
 fn the_json_form() {
@@ -675,7 +672,7 @@ fn crowded(n: usize, used: u64) -> Value {
     json!({"format": views::FORMAT, "projects": projects})
 }
 
-/// Review M1: only a missing file or one that is not JSON is rewritten; a file of another format
+/// Only a missing file or one that is not JSON is rewritten; a file of another format
 /// or over 1 MiB is left alone and the switch is "not remembered", with the reason.
 #[test]
 fn store_rewrites_only_a_missing_or_non_json_file() {
@@ -713,7 +710,7 @@ fn store_rewrites_only_a_missing_or_non_json_file() {
     assert!(!fan_paths(&mut g.h, g.page).is_empty(), "drawn as a fan");
 }
 
-/// Review M2: a project with no fan cables has no entry; the file never grows past what the reader
+/// A project with no fan cables has no entry; the file never grows past what the reader
 /// accepts (the least recently used projects go first); too many cables for one project are not
 /// remembered and the file is left alone.
 #[test]
@@ -765,7 +762,7 @@ fn store_keeps_the_file_readable() {
     assert_eq!(settings.load(project).fan, at_cap);
 }
 
-/// Review M5: switching a selection of cables reports each cable's result and carries on past
+/// Switching a selection of cables reports each cable's result and carries on past
 /// one that fails.
 #[test]
 fn a_failed_switch_does_not_stop_the_others() {
@@ -847,7 +844,7 @@ struct GViews {
     wires: Vec<WireId>,
 }
 
-/// Design §9 fixture GViews on `h`.
+/// Fixture GViews on `h`.
 fn fixture_on(mut h: H) -> GViews {
     h.s.viewport_px = (1280.0, 800.0);
     let page = h.first_page();
@@ -879,7 +876,7 @@ fn path_of(e: &Entity) -> Vec<Pt> {
     match &e.kind {
         EntityKind::Line(l) => vec![Pt::new(l.a.x, l.a.y), Pt::new(l.b.x, l.b.y)],
         EntityKind::LwPolyline(p) => p.vertices.iter().map(|v| Pt::new(v.p.x, v.p.y)).collect(),
-        // Brief 009: bends (arcs) and labels (texts) are drawn on the cable layer too.
+        // Bends (arcs) and labels (texts) are drawn on the cable layer too.
         EntityKind::Arc(_) | EntityKind::Text(_) => Vec::new(),
         other => panic!("unexpected entity on the cable layer: {other:?}"),
     }
@@ -904,7 +901,7 @@ fn fan_handles_views(h: &mut H, page: PageId) -> Vec<Handle> {
     h.p(|p| p.pages[&page].map.fan_handles().collect())
 }
 
-/// The tails of `k`'s fan on `page` (brief 009: one per member and fanned end, ending at the
+/// The tails of `k`'s fan on `page` (one per member and fanned end, ending at the
 /// wire's own end), each from its start at the bend to the wire end.
 fn tails_views(h: &mut H, page: PageId, k: CableId) -> Vec<Vec<Pt>> {
     let doc = h.doc();
@@ -934,7 +931,7 @@ fn click_views(h: &mut H, x: f64, y: f64) {
     h.check();
 }
 
-/// Everything AC1 says a switch must not change.
+/// Everything a switch must not change.
 #[derive(Debug, PartialEq)]
 struct Snap {
     doc: String,
@@ -979,9 +976,9 @@ fn magenta_marks(h: &mut H, page: PageId) -> usize {
     h.p(|p| overlay_marks(p, uid)).iter().filter(|m| (m.color.0, m.color.1, m.color.2) == (0x7a, 0x3f, 0xe0)).count()
 }
 
-// --------------------------------------------------------------------------------------- AC1
+// --------------------------------------------------------------------------------------- Switching changes nothing
 
-/// AC1 / design check B: ten switches by five different paths change nothing in the project.
+/// Ten switches by five different paths change nothing in the project.
 #[test]
 fn ten_mixed_switches_leave_document_log_head_ids_and_nets_unchanged() {
     let mut g = fixture_views();
@@ -1032,7 +1029,7 @@ fn ten_mixed_switches_leave_document_log_head_ids_and_nets_unchanged() {
     assert!(g.h.p(|p| p.pages[&g.page].map.item(g.slash)).is_some());
 }
 
-/// Design §3.4: the JSON form's results and errors, none of which writes anything.
+/// The JSON form's results and errors, none of which writes anything.
 #[test]
 fn json_form_results_and_errors_table() {
     let mut g = fixture_views();
@@ -1066,9 +1063,9 @@ fn json_form_results_and_errors_table() {
     }
 }
 
-// --------------------------------------------------------------------------------------- AC2
+// --------------------------------------------------------------------------------------- Remembering views
 
-/// AC2: switching never writes the `.ecad` file; a save in fan view writes the same project as one
+/// Switching never writes the `.ecad` file; a save in fan view writes the same project as one
 /// in traditional view.
 #[test]
 fn switching_never_touches_the_ecad_file_and_saves_are_view_independent() {
@@ -1116,7 +1113,7 @@ fn switching_never_touches_the_ecad_file_and_saves_are_view_independent() {
     }
 }
 
-/// AC2 through the real lookup (`ECAD_SETTINGS_DIR`, read by `Settings::for_user` from the
+/// Views remembered through the real lookup (`ECAD_SETTINGS_DIR`, read by `Settings::for_user` from the
 /// process's environment, as the programs do): run in a child process with its own environment. `APPDATA`, `HOME`
 /// and `XDG_CONFIG_HOME` point at an empty folder that must stay empty.
 #[test]
@@ -1159,7 +1156,7 @@ fn child_reopen_through_env() {
     let handle = Project::create_with(&mut s, "Env", SEED_VIEWS, Persistence::File).unwrap();
     handle.configure(&mut s, |p| p.display.view_settings = user()).unwrap();
     let mut g = fixture_on(H { s, project: handle, trail: Vec::new() });
-    // C2: three more wires, slashed.
+    // Three more wires, slashed.
     for y in [30, 35, 40] {
         wire_pp(&mut g.h, json!([[0, y], [60, y]])).unwrap();
     }
@@ -1174,7 +1171,7 @@ fn child_reopen_through_env() {
     let doc = g.h.doc();
     let log = g.h.p(|p| p.ledger.full_log().unwrap());
 
-    // A second, read-only window of the same file reads the views too (design §7 "Read").
+    // A second, read-only window of the same file reads the views too.
     let mut s2 = Session::empty();
     let (h2, summary) = ProjectHandle::open_file_in(&mut s2, &path, 7, user()).unwrap();
     assert!(summary.contains("read-only"), "{summary}");
@@ -1213,7 +1210,7 @@ fn child_reopen_through_env() {
     h.check();
 }
 
-/// Design §7: with no settings folder at all the switch still works and says once that views will
+/// With no settings folder at all the switch still works and says once that views will
 /// not be remembered (child process: `ECAD_SETTINGS_DIR`, `APPDATA`, `HOME`, `XDG_CONFIG_HOME` unset).
 #[test]
 fn no_settings_folder_switches_and_says_so_once() {
@@ -1278,7 +1275,7 @@ fn valid(project: &str, c1: &str) -> String {
     format!("{{\"format\":\"ecad-cable-views/1\",\"projects\":{{\"{project}\":{{\"fan\":[\"{c1}\"]}}}}}}\n")
 }
 
-/// AC2, design §7 and check G: hostile settings files never fail open or save and never panic.
+/// Hostile settings files never fail open or save and never panic.
 #[test]
 fn hostile_settings_files_never_fail_open_or_save() {
     let cases: Vec<Hostile> = vec![
@@ -1418,7 +1415,7 @@ fn hostile_settings_files_never_fail_open_or_save() {
     eprintln!("hostile settings outcomes:\n{}", observed.join("\n"));
 }
 
-/// Design §7: a UTF-8 byte order mark (Notepad's "UTF-8 with BOM") and a folder path that is a
+/// A UTF-8 byte order mark (Notepad's "UTF-8 with BOM") and a folder path that is a
 /// file: never a failure; what happens is printed for the report.
 #[test]
 fn bom_and_folder_that_is_a_file() {
@@ -1463,7 +1460,7 @@ fn bom_and_folder_that_is_a_file() {
     h.run("qsave", Value::Null).unwrap();
 }
 
-/// Design §7 "Written": a write changes only this project's entry; IDs not at the head are dropped
+/// A write changes only this project's entry; IDs not at the head are dropped
 /// at the next write for that project.
 #[test]
 fn writes_keep_other_projects_and_drop_unknown_cables() {
@@ -1489,7 +1486,7 @@ fn writes_keep_other_projects_and_drop_unknown_cables() {
     assert_eq!(v["projects"][other], json!({"fan": [stale]}));
 }
 
-// --------------------------------------------------------------------------------------- AC3
+// --------------------------------------------------------------------------------------- Fan geometry
 
 /// `n` parallel wires (x 0..60, 1 apart from `y0`), slashed into one cable.
 fn parallel_cable_views(h: &mut H, y0: f64, n: usize, gap: f64) -> CableId {
@@ -1502,7 +1499,7 @@ fn parallel_cable_views(h: &mut H, y0: f64, n: usize, gap: f64) -> CableId {
     id(&r, "cable")
 }
 
-/// AC3: 1, 2 and 20 wires; a one-wire cable is not offered fan (owner Q4) and a cable reduced to one
+/// 1, 2 and 20 wires; a one-wire cable is not offered fan and a cable reduced to one
 /// wire while in fan draws its single trunk.
 #[test]
 fn fans_of_one_two_and_twenty_wires() {
@@ -1525,8 +1522,7 @@ fn fans_of_one_two_and_twenty_wires() {
 
     let two = parallel_cable_views(&mut h, 10.0, 2, 4.0);
     set(&mut h, two, "fan");
-    // Brief 009 (design 009 §4, replacing 005 §5): one tail per member and end, each ending at the
-    // wire's own end.
+    // One tail per member and end, each ending at the wire's own end.
     let t = tails_views(&mut h, page, two);
     assert_eq!(t.len(), 4, "{t:?}");
     assert_tails_end_at(&t, &[(0.0, 10.0), (60.0, 10.0), (0.0, 14.0), (60.0, 14.0)]);
@@ -1534,8 +1530,7 @@ fn fans_of_one_two_and_twenty_wires() {
     set(&mut h, twenty, "fan");
     h.check();
     assert_eq!(tails_views(&mut h, page, twenty).len(), 40);
-    // A fan cable left with one wire is drawn traditional on the page (design 009 §4.1): its
-    // route is drawn, no panic.
+    // A fan cable left with one wire is drawn traditional on the page: its route is drawn, no panic.
     let members: Vec<WireId> = h.doc().cables()[&two].cores.iter().filter_map(|m| m.wire()).collect();
     h.run("ecaddelete", json!({"wire": members[1].hex()})).unwrap();
     h.check();
@@ -1546,7 +1541,7 @@ fn fans_of_one_two_and_twenty_wires() {
     assert!(h.p(|p| p.pages[&page].map.item(route)).is_some(), "the remaining wire is drawn");
     h.run("u", Value::Null).unwrap();
     h.check();
-    // An emptied cable in fan view (owner Q4 of 004: it stays): nothing drawn, no panic.
+    // An emptied cable in fan view: nothing drawn, no panic.
     h.run("ecaddelete", json!({"wire": members[0].hex()})).unwrap();
     h.run("ecaddelete", json!({"wire": members[1].hex()})).unwrap();
     h.check();
@@ -1555,9 +1550,8 @@ fn fans_of_one_two_and_twenty_wires() {
     h.check();
 }
 
-/// AC3, restated for brief 009: design 005 §5 rule 3 (the fan capped at 0.4·L) is replaced by
-/// design 009 §4.2. Widely spread ends still fan: every tail is horizontal, `ecad.tail-min` long,
-/// and ends at its wire's end.
+/// Widely spread ends still fan, with no cap at 0.4·L: every tail is horizontal, at least
+/// `ecad.tail-min` long, and ends at its wire's end.
 #[test]
 fn fan_lengths_are_capped_at_forty_percent() {
     let mut h = H::new(SEED_VIEWS + 2);
@@ -1570,13 +1564,13 @@ fn fan_lengths_are_capped_at_forty_percent() {
     for tail in &t {
         assert!((tail[0].y - tail[1].y).abs() < 1e-9, "horizontal: {tail:?}");
         // At least tail-min; the core level with the join leaves the spine straight, so its tail
-        // also runs the bend radius (owner request of 2026-11-07).
+        // also runs the bend radius.
         assert!(tail[0].dist(tail[1]) >= ecad_electrical::cables::layout::TAIL_MIN - 1e-9, "{tail:?}");
     }
     h.check();
 }
 
-/// AC3 / design check H: a right-to-left reference fans to the correct sides; a bent reference's
+/// A right-to-left reference fans to the correct sides; a bent reference's
 /// trunk follows its bends; loose-end squares stay at the fan line ends.
 #[test]
 fn right_to_left_and_bent_references_and_loose_ends() {
@@ -1587,10 +1581,10 @@ fn right_to_left_and_bent_references_and_loose_ends() {
     }
     let k: CableId = id(&h.run("cableslash", json!({"from": [28, -3], "to": [32, 18]})).unwrap(), "cable");
     let before = marks(&mut h, page);
-    // Design 072: the wires run between connection points, so no end is loose (no square).
+    // The wires run between connection points, so no end is loose (no square).
     assert!(!before.is_empty() && before.iter().all(|m| m.0 != "Square"), "no loose-end squares: {before:?}");
     set(&mut h, k, "fan");
-    // Brief 009: a tail ends at every wire end, on the correct side, whatever the route direction.
+    // A tail ends at every wire end, on the correct side, whatever the route direction.
     let t = tails_views(&mut h, page, k);
     assert_eq!(t.len(), 6, "{t:?}");
     assert_tails_end_at(&t, &[(0.0, 0.0), (0.0, 5.0), (0.0, 10.0), (60.0, 0.0), (60.0, 5.0), (60.0, 10.0)]);
@@ -1607,15 +1601,14 @@ fn right_to_left_and_bent_references_and_loose_ends() {
     let k: CableId = id(&h.run("cableslash", json!({"from": [10, 17], "to": [10, 33]})).unwrap(), "cable");
     set(&mut h, k, "fan");
     h.check();
-    // Brief 009 (design 009 §4.2): the bent reference sets each end's direction from its first
-    // segment there; every wire end, including the reference's (0,25) and (60,40), ends a tail.
+    // The bent reference sets each end's direction from its first segment there; every wire end,
+    // including the reference's (0,25) and (60,40), ends a tail.
     let t = tails_views(&mut h, page, k);
     assert_eq!(t.len(), 6, "{t:?}");
     assert_tails_end_at(&t, &[(0.0, 20.0), (0.0, 25.0), (0.0, 30.0), (60.0, 20.0), (60.0, 40.0), (60.0, 30.0)]);
 }
 
-/// AC3 / design check I: hostile coordinates never panic; a fan that cannot be drawn stays
-/// traditional and says so on hover.
+/// Hostile coordinates never panic; a fan that cannot be drawn stays traditional and says so on hover.
 #[test]
 fn hostile_coordinates_never_panic() {
     let mut h = H::new(SEED_VIEWS + 5);
@@ -1654,8 +1647,7 @@ fn hostile_coordinates_never_panic() {
     }
 }
 
-/// Design §5 "L = 0, or any value not finite": a reference route whose length overflows to infinity
-/// draws traditional and hovers `View: fan (cannot be drawn on this page)`.
+/// A reference route whose length overflows to infinity draws traditional and hovers `View: fan (cannot be drawn on this page)`.
 #[test]
 fn a_fan_that_cannot_be_drawn_stays_traditional_and_says_so() {
     let mut h = H::new(SEED_VIEWS + 7);
@@ -1686,7 +1678,7 @@ fn a_fan_that_cannot_be_drawn_stays_traditional_and_says_so() {
     assert!(lines.iter().any(|l| l == "View: fan (cannot be drawn on this page)"), "{lines:?}");
 }
 
-/// Design §5 degenerate rows, on a copy of fixture GViews's document whose reference route (W5) is
+/// Degenerate reference routes, on a copy of fixture GViews's document whose reference route, wire W5, is
 /// replaced: zero length, a NaN point, an infinite point, a huge but finite route. `fan_on_page`
 /// never panics, and gives up (traditional) exactly when L is 0 or a value is not finite.
 #[test]
@@ -1698,8 +1690,8 @@ fn degenerate_reference_routes_fall_back_without_panic() {
         ("zero length", ecad_model::Primitive::Line { a: Pt::new(0.0, 5.0), b: Pt::new(0.0, 5.0) }, true),
         ("NaN", ecad_model::Primitive::Line { a: Pt::new(0.0, 5.0), b: Pt::new(f64::NAN, 5.0) }, true),
         ("infinite", ecad_model::Primitive::Line { a: Pt::new(0.0, 5.0), b: Pt::new(f64::INFINITY, 5.0) }, true),
-        // Brief 009: the fan uses the route's ends and its first segments only, all finite here,
-        // so this route now draws (design 009 §4.2; 005 §5's total length L is gone).
+        // The fan uses the route's ends and its first segments only, all finite here,
+        // so this route draws.
         (
             "overflowing sum",
             ecad_model::Primitive::Polyline {
@@ -1742,9 +1734,9 @@ fn degenerate_reference_routes_fall_back_without_panic() {
     }
 }
 
-// --------------------------------------------------------------------------------------- AC4
+// --------------------------------------------------------------------------------------- Undo and redo
 
-/// AC4 / design check D, and the stricter case: a real edit made in fan view, then a switch, then
+/// Undo and redo act on the last real edit, and the stricter case: a real edit made in fan view, then a switch, then
 /// `u` undoes the edit, not the switch.
 #[test]
 fn undo_and_redo_act_on_the_last_real_edit() {
@@ -1757,8 +1749,8 @@ fn undo_and_redo_act_on_the_last_real_edit() {
     assert_eq!(g.h.doc(), after_slash);
     assert_eq!(view_of(&mut g.h, g.c1), "fan", "still fan after redo");
     assert_eq!(tails_views(&mut g.h, g.page, g.c1).len(), 6, "the fan is drawn again");
-    // A real edit in fan view (owner O3: moving equipment is allowed): a new wire.
-    // (Its connection points first, design 072, so the wire is one edit of its own.)
+    // A real edit in fan view (moving equipment is allowed): a new wire. Its connection points
+    // come first, so the wire is one edit of its own.
     g.h.points_at(&[(0.0, 30.0), (60.0, 30.0)]);
     let before_wire = g.h.doc();
     wire_pp(&mut g.h, json!([[0, 30], [60, 30]])).unwrap();
@@ -1807,9 +1799,9 @@ fn switching_during_an_interactive_slash() {
     g.h.check();
 }
 
-// --------------------------------------------------------------------------------------- AC6
+// --------------------------------------------------------------------------------------- Editing the fan
 
-/// AC6 / design check E: every way of editing the fan is refused with the spec's message, and
+/// Every way of editing the fan is refused with the refusal message, and
 /// leaves the head and the drawing as they were.
 #[test]
 fn edits_of_the_fan_are_refused_and_change_nothing() {
@@ -1817,7 +1809,7 @@ fn edits_of_the_fan_are_refused_and_change_nothing() {
     set(&mut g.h, g.c1, "fan");
     let fans = fan_handles_views(&mut g.h, g.page);
     assert!(!fans.is_empty());
-    // Brief 009: a trunk piece (thick, not a member's) and a tail (a member's).
+    // A trunk piece (thick, not a member's) and a tail (a member's).
     let es = entities(&mut g.h, g.page);
     let map = g.h.p(|p| p.pages[&g.page].map.clone());
     let trunk = *fans
@@ -1851,7 +1843,7 @@ fn edits_of_the_fan_are_refused_and_change_nothing() {
         ("scale", json!({"handles": [f], "base": [0, 0], "factor": 2})),
         ("mirror", json!({"handles": [t], "p1": [0, 20], "p2": [60, 20], "erase": true})),
         ("stretch", json!({"window": [[25, 3], [35, 7]], "delta": [0, 10]})),
-        // A window round a tail start and its bend (brief 009: (20,0) on the left).
+        // A window round a tail start and its bend ((20,0) on the left).
         ("stretch", json!({"window": [[18, -2], [23, 3]], "delta": [0, 10]})),
         ("grip.stretch", json!({"handle": t, "index": 0, "to": [5, 20]})),
         ("grip.move", json!({"handles": [t], "index": 0, "to": [5, 20], "mode": "move"})),
@@ -1878,7 +1870,7 @@ fn edits_of_the_fan_are_refused_and_change_nothing() {
         assert_eq!(view_of(&mut g.h, g.c1), "fan");
     }
     eprintln!("refusals:\n{}", outcomes.join("\n"));
-    // Selecting fan lines is allowed (design §6.1).
+    // Selecting fan lines is allowed.
     g.h.s.set_selection(fans.clone());
     assert_eq!(g.h.s.selection().len(), fans.len());
     g.h.s.set_selection(Vec::new());
@@ -1900,7 +1892,7 @@ fn edits_of_the_fan_are_refused_and_change_nothing() {
     for cmd in ["disconnect", "connect"] {
         g.h.s.start(cmd).unwrap();
         let p0 = prompt(&g.h);
-        // A tail (brief 009: the tails run along the wires near their ends).
+        // A tail, along the wire near its end.
         click_views(&mut g.h, 10.0, 0.0);
         assert_eq!(g.h.s.log.last().map(String::as_str), Some(FAN_REFUSED), "{cmd}");
         assert_eq!(prompt(&g.h), p0, "{cmd}: the prompt repeats");
@@ -1913,21 +1905,21 @@ fn edits_of_the_fan_are_refused_and_change_nothing() {
     assert!(lines.first().is_some_and(|l| l == "Cable -C01"), "{lines:?}");
     let at = lines.iter().position(|l| l == "View: fan").expect("View: fan");
     assert!(lines.get(at - 1).is_some_and(|l| l.starts_with("id ")), "after the id line: {lines:?}");
-    // Programmatic calls ignore the view (O4).
+    // Programmatic calls ignore the view.
     let line = g.h.route_of(g.page, g.wires[1]);
     g.h.run("disconnect", json!({"route": line.hex(), "end": "B"})).unwrap();
     assert_eq!(g.h.head(), head + 1);
     g.h.check();
 }
 
-/// Design §2 rule 3: edit a route in traditional view, switch to fan, and the fan follows.
+/// Edit a route in traditional view, switch to fan, and the fan follows.
 #[test]
 fn the_fan_follows_route_edits_made_in_traditional_view() {
     let mut g = fixture_views();
     let r = g.h.route_handle(g.page, g.wires[1]);
     let set_ = BTreeSet::from([r]);
-    // Moving a whole attached wire is refused by 008's rules; disconnect and move the B end instead.
-    // Design 072: a wire runs between two points, so the end lands on a point at its new place.
+    // Moving a whole attached wire is refused; disconnect and move the B end instead.
+    // A wire runs between two points, so the end lands on a point at its new place.
     let line = g.h.route_of(g.page, g.wires[1]);
     let to = g.h.points_at(&[(60.0, 6.0)])[0];
     g.h.run("disconnect", json!({"route": line.hex(), "end": "B"})).unwrap();
@@ -1945,7 +1937,7 @@ fn the_fan_follows_route_edits_made_in_traditional_view() {
     g.h.check();
 }
 
-// ------------------------------------------------------------------- round 2 (review M1-M5)
+// ------------------------------------------------------------------- Settings file limits
 
 fn ids(range: std::ops::RangeInclusive<u128>) -> BTreeSet<CableId> {
     range.map(CableId).collect()
@@ -1955,7 +1947,7 @@ fn stamp(path: &std::path::Path) -> (Vec<u8>, std::time::SystemTime) {
     (std::fs::read(path).unwrap(), std::fs::metadata(path).unwrap().modified().unwrap())
 }
 
-/// M1: which settings files a write replaces and which it leaves alone (same bytes, same mtime).
+/// Which settings files a write replaces and which it leaves alone (same bytes, same mtime).
 /// Every case goes through the command: the switch happens; a left-alone file says "not
 /// remembered" with the reason.
 #[test]
@@ -2007,7 +1999,7 @@ fn round2_m1_only_missing_or_non_json_files_are_rewritten() {
     eprintln!("M1 outcomes:\n{}", out.join("\n"));
 }
 
-/// M1 on Windows: a file held open by another program with no sharing is left alone; the switch
+/// On Windows, a file held open by another program with no sharing is left alone; the switch
 /// still happens and is "not remembered"; an open at that moment never fails.
 #[cfg(windows)]
 #[test]
@@ -2045,7 +2037,7 @@ fn round2_m1_a_locked_file_is_left_alone() {
     eprintln!("locked: {r}\n{line}");
 }
 
-/// M2: a project's entry goes when its last fan cable goes back to traditional.
+/// A project's entry goes when its last fan cable goes back to traditional.
 #[test]
 fn round2_m2_no_entry_without_fan_cables() {
     let mut g = fixture_views();
@@ -2057,7 +2049,7 @@ fn round2_m2_no_entry_without_fan_cables() {
     assert_eq!(v["projects"], json!({}), "{v}");
 }
 
-/// M2: the per-project limits and the round trip. The largest set the writer accepts reads back
+/// The per-project limits and the round trip. The largest set the writer accepts reads back
 /// exactly; one more is refused and leaves the file alone; the declared cap and cap+1 are refused
 /// without a write; the file is never one the reader refuses.
 #[test]
@@ -2086,13 +2078,13 @@ fn round2_m2_caps_and_round_trip() {
     let e = st.store(project, &ids(1..=max + 1)).unwrap_err();
     assert_eq!(stamp(&file), before, "max+1 left the file alone: {e}");
     eprintln!("store of {} ids: {e}", max + 1);
-    // Round 2 decision: the cap (25 000) is reachable, so the largest accepted set is the cap.
+    // The cap (25 000) is reachable, so the largest accepted set is the cap.
     assert_eq!(max, views::MAX_CABLES_PER_PROJECT as u128, "the per-project cap is reachable");
     // max + 1 above is the cap + 1: refused without a write.
     eprintln!("largest per-project set that is remembered: {max} cables (file {} bytes)", bytes.len());
 }
 
-/// M2: many projects written in turn with pseudo-random fan sets: every file written reads back,
+/// Many projects written in turn with pseudo-random fan sets: every file written reads back,
 /// holds the writing project's set exactly and stays within 1 MiB.
 #[test]
 #[ignore = "slow: 600 rounds of settings files, about 47 s"]
@@ -2133,7 +2125,7 @@ fn round2_m2_many_projects_always_readable() {
     eprintln!("projects kept in the file at the end: {kept} of {}", last.len());
 }
 
-/// M3: the two-writer limitation in the quick start. Two different projects written one after the
+/// The two-writer limitation in the quick start. Two different projects written one after the
 /// other: both kept. The same project in a read-only second window: what happens to window 2's
 /// earlier switch when window 1 switches later (printed for the report).
 #[test]
@@ -2170,7 +2162,7 @@ fn round2_m3_two_windows() {
     assert!(Settings::at(&settings.0).load(other.h.p(|pr| pr.id)).fan.contains(&other.c1), "another project kept");
 }
 
-/// M5: a selection of four cables (one of one wire) with one switch failing: each cable reports
+/// A selection of four cables (one of one wire) with one switch failing: each cable reports
 /// its outcome, the others switch, nothing is recorded. Then every switch failing.
 #[test]
 fn round2_m5_selection_with_a_failure_carries_on() {

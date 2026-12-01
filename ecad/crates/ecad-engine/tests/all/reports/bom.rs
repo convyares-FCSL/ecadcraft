@@ -1,7 +1,6 @@
-//! BOM completeness. Part lines, items and article numbers through
-//! `partline`, `bomitem`, `article` and `setprop`; the flat and nested layouts; the Checks rows;
-//! the update map (the kept model equals a rebuild after every step); hostile input; save and
-//! reopen.
+//! BOM completeness. Part lines, items and article numbers through `partline`, `bomitem`, `article`
+//! and `setprop`; the flat and nested layouts; the Checks rows; the update map (the kept model
+//! equals a rebuild after every step); hostile input; save and reopen.
 
 use std::path::PathBuf;
 
@@ -13,8 +12,8 @@ use ecad_model::DeviceId;
 use serde_json::{Value, json};
 use {ecad_electrical::reports::BomView, ecad_electrical::reports::Group, ecad_electrical::reports::kept::ReportModels};
 
-/// The fixture of design 047 §12: contactors -K03…-K06, an 8-way fuse bank -F01, a strip -X05
-/// with six positions (fuse positions 1, 5 and 6), project location +CP1, every device set to +CP1.
+/// The fixture: contactors -K03…-K06, an 8-way fuse bank -F01, a strip -X05 with six positions
+/// (fuse positions 1, 5 and 6), project location +CP1, every device set to +CP1.
 struct F {
     h: H,
     k: Vec<DeviceId>,
@@ -42,7 +41,7 @@ fn fixture(seed: u64) -> F {
     for (i, sym) in ["terminal_block", "terminal_block", "terminal_block", "terminal_block_fuse", "terminal_block_fuse"].iter().enumerate() {
         place(&mut h, json!({"symbol": sym, "at": [270.0 + 20.0 * i as f64, 200], "device": x05.hex()}));
     }
-    // Brief 052: the project's location only proposes; the devices store +CP1.
+    // The project's location only proposes; the devices store +CP1.
     let all: Vec<String> = k.iter().chain([&f01, &x05]).map(|c| c.hex()).collect();
     h.run("setlocation", json!({"devices": all, "value": "+CP1"})).unwrap();
     F { h, k, f01, x05 }
@@ -90,7 +89,8 @@ fn hexes(cs: &[DeviceId]) -> Vec<String> {
     cs.iter().map(|c| c.hex()).collect()
 }
 
-/// §12 1: with nothing new, 024's rows; `qty` numbers, `unit` pcs, no article field.
+/// With no part lines, items or article numbers, one row per device; `qty` numbers, `unit` pcs, no
+/// article field.
 #[test]
 fn a_plain_bom_reads_as_before_with_a_unit() {
     let mut f = fixture(0x47_01);
@@ -103,8 +103,8 @@ fn a_plain_bom_reads_as_before_with_a_unit() {
     same_as_built(&mut f.h);
 }
 
-/// §12 2: two items of one part in one location add up in metres; the location is the
-/// project's; each is one transaction; undo takes the second away.
+/// Two items of one part in one location add up in metres; the location is the project's; each is
+/// one transaction; undo takes the second away.
 #[test]
 fn items_add_up_in_metres_and_undo() {
     let mut f = fixture(0x47_02);
@@ -139,8 +139,8 @@ fn items_add_up_in_metres_and_undo() {
     same_as_built(&mut f.h);
 }
 
-/// §3, design 072 §6.4: an item is a loose part, not a device: device commands do not reach it,
-/// it keeps its description; edit and delete are one transaction each.
+/// An item is a loose part, not a device: device commands do not reach it, it keeps its
+/// description; edit and delete are one transaction each.
 #[test]
 fn items_refuse_tags_and_lines_and_edit_and_delete() {
     let mut f = fixture(0x47_03);
@@ -172,7 +172,7 @@ fn items_refuse_tags_and_lines_and_edit_and_delete() {
     same_as_built(&mut f.h);
 }
 
-/// §12 3: the same line on four contactors in one transaction is one row of four.
+/// The same line on four contactors in one transaction is one row of four.
 #[test]
 fn one_line_on_four_devices_is_one_row() {
     let mut f = fixture(0x47_04);
@@ -203,7 +203,7 @@ fn one_line_on_four_devices_is_one_row() {
     assert!(f.h.doc().devices()[&f.k[3]].properties.keys().all(|k| !k.starts_with("part.")));
     assert_eq!(row(&bom(&mut f.h, json!({})), "AB-1NO")["tags"], "-K03, -K04, -K05");
     same_as_built(&mut f.h);
-    // A device's own part merges with another device's line of that part (Q6).
+    // A device's own part merges with another device's line of that part.
     f.h.run("setprop", json!({"device": f.k[3].hex(), "key": "part_number", "value": "AB-1NO"})).unwrap();
     f.h.run("setprop", json!({"device": f.k[3].hex(), "key": "description", "value": "Aux block 1NO"})).unwrap();
     let rows = bom(&mut f.h, json!({}));
@@ -211,8 +211,8 @@ fn one_line_on_four_devices_is_one_row() {
     same_as_built(&mut f.h);
 }
 
-/// §12 4 and 5, §9: a fuse insert line for three fuses; uncovered fuses counted once any insert
-/// is listed; a fuse the bank lacks is refused in words.
+/// A fuse insert line for three fuses; uncovered fuses counted once any insert is listed; a fuse
+/// the bank lacks is refused in words.
 #[test]
 fn fuse_inserts_count_per_fuse_and_uncovered_fuses_are_checked() {
     let mut f = fixture(0x47_05);
@@ -242,7 +242,7 @@ fn fuse_inserts_count_per_fuse_and_uncovered_fuses_are_checked() {
     assert_eq!(c.len(), 1);
     assert_eq!(c[0]["which"], "8 fuses have no insert");
     same_as_built(&mut f.h);
-    // A strip's line names its positions (FP5 landed); a position the strip lacks is refused.
+    // A strip's line names its positions; a position the strip lacks is refused.
     let head = f.h.head();
     let e = f.h.run("partline", json!({"device": f.x05.hex(), "add": {"part_number": "FU-6T", "for": "9"}})).unwrap_err();
     assert!(e.contains("-X05 has no position 9."), "{e}");
@@ -265,8 +265,8 @@ fn fuse_inserts_count_per_fuse_and_uncovered_fuses_are_checked() {
     same_as_built(&mut f.h);
 }
 
-/// §12 10 (FP5): renumbering a strip's terminals rewrites the `for` of its part lines in the same
-/// transaction; nothing goes missing; `u` restores it.
+/// Renumbering a strip's terminals rewrites the `for` of its part lines in the same transaction;
+/// nothing goes missing; `u` restores it.
 #[test]
 fn renumbering_a_strip_keeps_its_part_lines_for() {
     let mut f = fixture(0x47_0a);
@@ -286,8 +286,8 @@ fn renumbering_a_strip_keeps_its_part_lines_for() {
     same_as_built(&mut f.h);
 }
 
-/// §12 14 (FP5, design §5): strip parts take article numbers at the level their part number comes
-/// from; `article` writes there; the project's never shows on a strip's own part.
+/// Strip parts take article numbers at the level their part number comes from; `article` writes
+/// there; the project's never shows on a strip's own part.
 #[test]
 fn strip_parts_take_article_numbers_from_their_own_level() {
     let mut f = fixture(0x47_0e);
@@ -324,7 +324,7 @@ fn strip_parts_take_article_numbers_from_their_own_level() {
     assert_eq!(row(&rows, "JB-1")["article_number"], "A-0300");
     let e = f.h.run("setprop", json!({"device": f.x05.hex(), "key": "jumper_bar.1.article_number", "value": "x".repeat(65)})).unwrap_err();
     assert!(e.contains("at most 64 characters"), "{e}");
-    // A terminal type's article number is checked as every other, at both levels (review of PR #87).
+    // A terminal type's article number is checked as every other, at both levels.
     let head = f.h.head();
     let e = f.h.run("setprop", json!({"device": f.x05.hex(), "key": "article_number.terminal_block_fuse", "value": "x".repeat(65)})).unwrap_err();
     assert!(e.contains("at most 64 characters"), "{e}");
@@ -349,9 +349,9 @@ fn strip_parts_take_article_numbers_from_their_own_level() {
     same_as_built(&mut f.h);
 }
 
-/// §12 6 and 7, §4.3: the article column off by default, on by the registry; `article` sets
-/// every entry of a part; two article numbers leave the cell `?`, flagged with who has which, and
-/// are fixed in one transaction.
+/// The article column off by default, on by the registry; `article` sets every entry of a part; two
+/// article numbers leave the cell `?`, flagged with who has which, and are fixed in one
+/// transaction.
 #[test]
 fn article_numbers_column_command_and_conflict() {
     let mut f = fixture(0x47_06);
@@ -419,8 +419,8 @@ fn article_numbers_column_command_and_conflict() {
     same_as_built(&mut f.h);
 }
 
-/// §12 8 and 9: a kit is one transaction; the nested layout lists a device's lines under it,
-/// unmerged, with `↳` and the kit; By part ignores it; the BOM page's sheet count follows.
+/// A kit is one transaction; the nested layout lists a device's lines under it, unmerged, with `↳`
+/// and the kit; By part ignores it; the BOM page's sheet count follows.
 #[test]
 fn kits_and_the_nested_layout() {
     let mut f = fixture(0x47_08);
@@ -462,7 +462,7 @@ fn kits_and_the_nested_layout() {
     same_as_built(&mut f.h);
 }
 
-/// §9: a `for` name the device stopped having is kept, counted 0, checked and removed by the fix;
+/// A `for` name the device stopped having is kept, counted 0, checked and removed by the fix;
 /// unread `part.` keys from a file made elsewhere are listed.
 #[test]
 fn missing_for_names_and_bad_keys_are_checked() {
@@ -505,8 +505,7 @@ fn missing_for_names_and_bad_keys_are_checked() {
     assert!(checks(&mut f.h, "part-for-missing").is_empty());
 }
 
-/// §12 11 (update map, §10): a part line edit recomputes only its device; an unrelated edit
-/// leaves the BOM entries alone.
+/// A part line edit recomputes only its device; an unrelated edit leaves the BOM entries alone.
 #[test]
 fn a_part_line_edit_recomputes_one_device() {
     let mut f = fixture(0x47_0b);
@@ -528,7 +527,7 @@ fn a_part_line_edit_recomputes_one_device() {
     same_as_built(&mut f.h);
 }
 
-/// §12 12 (§7.5 4): hostile values are refused in words, never a panic, and write nothing.
+/// Hostile values are refused in words, never a panic, and write nothing.
 #[test]
 fn hostile_values_are_refused_in_words() {
     let mut f = fixture(0x47_0c);
@@ -575,8 +574,7 @@ impl Drop for TempDir {
     }
 }
 
-/// §12 13: items, lines, kits, `for`, article numbers and the two report settings survive save
-/// and reopen.
+/// Items, lines, kits, `for`, article numbers and the two report settings survive save and reopen.
 #[test]
 fn everything_survives_save_and_reopen() {
     let mut f = fixture(0x47_0d);
@@ -613,8 +611,8 @@ fn everything_survives_save_and_reopen() {
     assert!(after.iter().any(|r| r["article_number"] == "A-0301" && r["qty"] == json!(2.5)));
 }
 
-/// Design 047 §6.3: the BOM-by-location page shows Qty with its unit, the Article column when it
-/// is on, and nested lines indented; its sheet count follows the layout from kept counts.
+/// The BOM-by-location page shows Qty with its unit, the Article column when it is on, and nested
+/// lines indented; its sheet count follows the layout from kept counts.
 #[test]
 fn the_bom_page_shows_units_articles_and_nested_lines() {
     let mut f = fixture(0x47_0e);
@@ -645,9 +643,9 @@ fn the_bom_page_shows_units_articles_and_nested_lines() {
     same_as_built(&mut f.h);
 }
 
-/// Review of #83, 1, since design 072 §6.4: an item's quantity is typed, so a value that does
-/// not read cannot be stored. A fractional count of pieces written straight through an op (as a
-/// merge would) breaks invariant I26 and is not committed; the item is unchanged.
+/// An item's quantity is typed, so a value that does not read cannot be stored. A fractional count
+/// of pieces written straight through an op (as a merge would) breaks invariant I26 and is not
+/// committed; the item is unchanged.
 #[test]
 fn an_item_value_that_does_not_parse_is_checked() {
     let mut f = fixture(0x47_0f);

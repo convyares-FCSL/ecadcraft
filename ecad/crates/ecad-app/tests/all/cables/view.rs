@@ -90,7 +90,7 @@ fn component(h: &mut Harness<'static, App>, rectangle: &str, x: f64) {
     h.run_steps(1);
 }
 
-/// Fixture G (design §9); the view shows -20..80 × -30..50.
+/// Fixture G; the view shows -20..80 × -30..50.
 fn fixture(h: &mut Harness<'static, App>) {
     component(h, "line -10,-5 0,-5 0,15 -10,15 c", 0.0);
     component(h, "line 60,-5 70,-5 70,15 60,15 c", 60.0);
@@ -123,14 +123,14 @@ fn the_cable_view_button_switches_a_cable_both_ways() {
     let slash = screen(&h, 30.0, 7.5);
     click(&mut h, slash);
     assert_eq!(views_of(&mut h)[&cable], "fan");
-    // Brief 009: the restyled fan (label box, trunk, spines, bends, tails) is drawn.
-    // Brief 009, joining the middle of each spine: 2 trunk pieces, the label box and its text
+    // The restyled fan (label box, trunk, spines, bends, tails) is drawn.
+    // 2 trunk pieces, the label box and its text
     // `C1`, 2 spines, 4 bends (the middle wire leaves straight), 6 tails.
     assert_eq!(fan_lines(&mut h), 16, "the fan is drawn");
     assert!(h.state().cad.session.log.iter().any(|l| l == "Cable -C01 now shown in fan view."));
     assert_eq!(prompt(&h), "Select a cable to switch its view:", "the prompt repeats");
     // Click the trunk: back to traditional.
-    // Brief 009: the trunk joins the middle of the spine, at y = 5, left of the label box.
+    // The trunk joins the middle of the spine, at y = 5, left of the label box.
     let trunk = screen(&h, 24.0, 5.0);
     click(&mut h, trunk);
     assert_eq!(views_of(&mut h)[&cable], "traditional");
@@ -157,7 +157,8 @@ fn ok(h: &mut Harness<'static, App>, line: &str) {
     h.run_steps(2);
 }
 
-/// Design §9 fixture G, then `zoom e`.
+/// Fixture G: wires at y = 0, 5 and 10 between two components 60 mm apart, cut by cable C1's slash; then
+/// `zoom e`.
 fn fixture_zoomed_to_drawing(h: &mut Harness<'static, App>) {
     component(h, "line -10,-5 0,-5 0,15 -10,15 c", 0.0);
     component(h, "line 60,-5 70,-5 70,15 60,15 c", 60.0);
@@ -169,7 +170,7 @@ fn fixture_zoomed_to_drawing(h: &mut Harness<'static, App>) {
     ] {
         ok(h, line);
     }
-    // The drawing, not the whole sheet (Zoom Extents fits the sheet, brief 019).
+    // The drawing, not the whole sheet.
     assert!(h.state_mut().zoom_to_drawing(), "zoom to the drawing");
     h.state_mut().cad.session.set_selection(Vec::new());
     h.run_steps(3);
@@ -309,7 +310,7 @@ fn drawn_near(img: &egui::ColorImage, at: Pos2, r: i32) -> bool {
     })
 }
 
-/// Design §3.1: the entry's id, label, group, tooltip and place.
+/// The entry's id, label, group, tooltip and place.
 #[test]
 fn the_cable_view_entry_is_in_wiring_after_cable_slash() {
     let tool = tools::TOOLS.iter().find(|t| t.id == "ecad.cableview").expect("ecad.cableview");
@@ -324,7 +325,7 @@ fn the_cable_view_entry_is_in_wiring_after_cable_slash() {
     assert_eq!(at("ecad.cableview"), at("ecad.cableslash") + 1, "{ids:?}");
 }
 
-/// AC5 and design checks A, C, D, K: by label, both ways, banner unchanged, `u` undoes the slash,
+/// By label, both ways, banner unchanged, `u` undoes the slash,
 /// the reference screenshots.
 #[test]
 fn cable_view_by_label_with_screenshots() {
@@ -384,8 +385,8 @@ fn cable_view_by_label_with_screenshots() {
     h.run_steps(2);
     assert!(h.state().cad.session.running.is_none());
     assert_eq!(views_of(&mut h)[&cable], "fan", "Esc keeps the switch");
-    // Hover on the trunk (design §4.2): the cable, `View: fan`.
-    // Brief 009: the trunk joins the middle of the spine, at y = 5, left of the label box.
+    // Hover on the trunk: the cable, `View: fan`.
+    // The trunk joins the middle of the spine, at y = 5, left of the label box.
     let trunk = screen(&h, 24.0, 5.0);
     pointer_to(&mut h, trunk);
     h.run_steps(5);
@@ -396,7 +397,7 @@ fn cable_view_by_label_with_screenshots() {
     assert_eq!(head(&mut h), before);
     let now = h.state_mut().status().unwrap();
     assert_eq!((now.unsaved, now.pages), (status.unsaved, status.pages), "banner unchanged");
-    // AC4 / check D: `u` undoes the slash, not the switch; redo restores it, still fan.
+    // `u` undoes the slash, not the switch; redo restores it, still fan.
     ok(&mut h, "u");
     assert!(views_of(&mut h).as_object().unwrap().is_empty(), "the cable is gone with the undo");
     assert_eq!(fan_lines(&mut h), 0);
@@ -419,7 +420,7 @@ fn cable_view_by_label_with_screenshots() {
     }
     assert!(drawn_near(&trad, screen(&h, 40.0, 0.0), 1), "W0 drawn in traditional");
     assert!(!magenta_near(&trad, screen(&h, 24.0, 5.0), 1), "no magenta trunk in traditional");
-    // Fan (brief 009's look, joining the middle): magenta trunk at (24,5) and tails at (10,0) and
+    // Fan: magenta trunk at (24,5) and tails at (10,0) and
     // (50,10); the routes not drawn between the spines (x = 30); no crossing dots at the slash.
     assert!(magenta_near(&fan, screen(&h, 24.0, 5.0), 1), "trunk in 005-fan.png");
     assert!(magenta_near(&fan, screen(&h, 10.0, 0.0), 1), "tail in 005-fan.png");
@@ -431,7 +432,7 @@ fn cable_view_by_label_with_screenshots() {
     assert!(!magenta_near(&fan, crossing(0.0), 2), "no crossing dot in fan view");
 }
 
-/// AC2 through the app's open path, in a child process (see the module docs).
+/// Each cable reopens in its view through the app's open path, in a child process (see the module docs).
 #[test]
 fn the_app_reopens_each_cable_in_its_view() {
     let settings = Tmp::new("reopen-settings");

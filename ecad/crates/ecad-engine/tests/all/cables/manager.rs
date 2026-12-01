@@ -1,24 +1,19 @@
-//! The cable manager, run through the commands.
-//!
-//! Cable types here are synthetic (made-up names and values).
-//!
-//! The
-//! cable manager's model, commands and checks, run through the JSON forms and the command line.
+//! The cable manager's model, commands and checks, run through the JSON forms and the command line.
 //!
 //! Cable types, makers and part numbers here are synthetic (made-up names and values).
 //!
-//! - r1: `cablenew` makes a cable not drawn, the next free -W, editable; type, cores, length, maker
+//! - `cablenew` makes a cable not drawn, the next free -W, editable; type, cores, length, maker
 //!   and part come from the cable type and are overridden per cable.
-//! - r2: `cableremove` refuses a drawn cable with its pages (the Go to); removes one not drawn in
+//! - `cableremove` refuses a drawn cable with its pages (the Go to); removes one not drawn in
 //!   one transaction; undo and redo are exact.
-//! - r3: reducing cores below those assigned is refused, naming the cores in use.
-//! - r4: each end's plan is checked against that same end only; ends differing is normal.
-//! - r5: not drawn is Info, Warning in the release check.
-//! - r6: the assign rule (crossing order, core labels, no `core-open` while not drawn, "not
+//! - Reducing cores below those assigned is refused, naming the cores in use.
+//! - Each end's plan is checked against that same end only; ends differing is normal.
+//! - Not drawn is Info, Warning in the release check.
+//! - The assign rule (crossing order, core labels, no `core-open` while not drawn, "not
 //!   assigned").
-//! - r7: typed params and bounded words, hostile and oversized input (JSON forms and the command
+//! - Typed params and bounded words, hostile and oversized input (JSON forms and the command
 //!   line).
-//! - r8: atomic, exact undo and redo, replay; update maps touch only that cable.
+//! - Atomic, exact undo and redo, replay; update maps touch only that cable.
 
 use crate::common::{H, id, pts};
 use ecad_electrical::cables::CableField;
@@ -75,7 +70,7 @@ fn cablenew_makes_a_cable_that_is_not_drawn_in_one_transaction() {
     assert_eq!(r["tag"], json!("-W01"), "{r}");
     let (label, ops) = last_tx(&mut h);
     assert_eq!(label, "Create cable");
-    // Design 072 §4.5: the offered cores are stored, on no line yet.
+    // The offered cores are stored, on no line yet.
     assert!(
         matches!(ops.as_slice(), [Op::CreateCable { cable, .. }]
         if cable.cores.len() == 4 && cable.cores.iter().all(|m| m.position == ecad_model::CorePosition::Unplaced)),
@@ -89,7 +84,7 @@ fn cablenew_makes_a_cable_that_is_not_drawn_in_one_transaction() {
     assert!(rows[0]["text"].as_str().unwrap().contains("-W01 is not in the drawing yet."), "{rows:?}");
     assert!(checks_of(&mut h, "core-open").is_empty(), "no core-open for a cable not drawn");
     assert!(checks_of(&mut h, "no-core-count").is_empty());
-    // Q2: Warning in the release check.
+    // Warning in the release check.
     let c =
         ecad_electrical::checks::cables::cable_checks(&doc, k).into_iter().find(|c| c.kind == ecad_electrical::checks::Kind::CableNotDrawn).unwrap();
     assert_eq!(c.severity(), Severity::Info);
@@ -121,7 +116,7 @@ fn cableedit_sets_fields_in_one_transaction_and_refuses_bad_values() {
     h.run("cableedit", json!({"cable": k.hex(), "set": {"length": 12, "to": {"gland": "M20", "location": "+FIELD"}, "shield": "overall"}})).unwrap();
     let (label, ops) = last_tx(&mut h);
     assert_eq!(label, "Edit cable");
-    // Design 072 §4.5: one ModifyCable for every field, never a SetProperty on the cable.
+    // One ModifyCable for every field, never a SetProperty on the cable.
     let on_cable = ops.iter().filter(|o| matches!(o, Op::ModifyCable { .. })).count();
     assert_eq!(on_cable, 1, "{ops:?}");
     assert!(!ops.iter().any(|o| matches!(o, Op::SetProperty { object: ecad_model::ObjectRef::Cable(_), .. })), "{ops:?}");
@@ -177,7 +172,7 @@ fn a_cable_type_fills_type_only_when_empty_or_its_own() {
     h.run("cableedit", json!({"cable": k.hex(), "set": {"type": "Hand typed"}})).unwrap();
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cable_type": a["id"]}})).unwrap();
     assert_eq!(h.doc().cables()[&k].properties.get("type").map(String::as_str), Some("Hand typed"), "a hand-typed type stays");
-    // The cable type's cores are the offer (design 059 §2.2).
+    // The cable type's cores are the offer.
     let doc = h.doc();
     assert_eq!(cables::cores_shown(&doc, k).map(|c| c.0).as_deref(), Some("4G"));
 }
@@ -295,7 +290,7 @@ fn hostile_cable_values_are_ignored_and_reported() {
     for (key, v) in [("length", "abc".to_string()), ("gland.to", "x".repeat(300)), ("end.from.location", "nokey".to_string())] {
         h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
     }
-    // Design 072 §4.5: the shield is a typed field; no property can hold a word it does not read.
+    // The shield is a typed field; no property can hold a word it does not read.
     assert!(h.run("setprop", json!({"cable": k.hex(), "key": "shield", "value": "lead"})).is_err());
     let doc = h.doc();
     assert!(cables::read(&doc, k, cables::CableField::Length).is_none());
@@ -318,7 +313,7 @@ fn a_cable_not_drawn_survives_join_and_the_report_lists_it() {
         assert_eq!(r.planned[1].as_deref(), Some("+FIELD"));
         assert_eq!(r.glands[1].as_deref(), Some("M20"));
     }
-    // FD1: joining keeps the other cable; an empty cable is a valid source.
+    // Joining keeps the other cable; an empty cable is a valid source.
     wires(&mut h, 1);
     let w: CableId = id(&slash(&mut h, None).unwrap(), "cable");
     let doc2 = h.doc();
@@ -341,7 +336,7 @@ fn the_cable_report_lists_cables_not_drawn_unless_told_not_to() {
     assert_eq!(drawn["total"], json!(1), "{drawn}");
 }
 
-/// 059c (design 059 §5.6): the slash tool's `Cable` keyword picks a cable not drawn; the slash
+/// The slash tool's `Cable` keyword picks a cable not drawn; the slash
 /// assigns its cores; Esc after picking writes nothing.
 #[test]
 fn the_slash_tool_picks_a_cable_by_its_cable_keyword() {
@@ -384,7 +379,7 @@ fn wires_at(h: &mut H, x0: f64, n: usize) {
     }
 }
 
-/// 059c: the picker lists cables not drawn first, those planned on this page's location before the
+/// The picker lists cables not drawn first, those planned on this page's location before the
 /// rest, then drawn cables not slashed on this page; a cable slashed here is left out.
 #[test]
 fn the_picker_lists_cables_not_drawn_first_and_leaves_out_those_slashed_here() {
@@ -406,8 +401,8 @@ fn the_picker_lists_cables_not_drawn_first_and_leaves_out_those_slashed_here() {
     }
 }
 
-/// 059d (design 059 §2.2, §6, Q5): glands default from the cable type at both ends and are
-/// overridden per end; a drawn end with none raises `no-gland` (Info); a cable not drawn raises none.
+/// Glands default from the cable type at both ends and are overridden per end; a drawn end with
+/// none raises `no-gland` (Info); a cable not drawn raises none.
 #[test]
 fn glands_default_from_the_cable_type_and_a_drawn_end_without_one_is_noted() {
     let mut h = H::new(5916);
@@ -512,7 +507,7 @@ fn tag_of(doc: &Document, k: CableId) -> Option<String> {
     doc.cables().get(&k).and_then(|c| c.tag_shown())
 }
 
-// ---------------------------------------------------------------- r1: cablenew
+// ---------------------------------------------------------------- cablenew
 
 #[test]
 fn cablenew_takes_the_next_free_w_after_a_drawn_cable_and_the_tag_is_editable() {
@@ -603,7 +598,7 @@ fn clearing_the_tag_never_leaves_a_cable_without_one() {
     assert!(tag_of(&doc, k).is_some_and(|t| !t.trim().is_empty()), "tag \"\": {r:?}; the cable has no tag now");
 }
 
-// ---------------------------------------------------------------- r2: cableremove
+// ---------------------------------------------------------------- cableremove
 
 #[test]
 fn removing_a_drawn_cable_is_refused_with_its_pages_and_an_undrawn_one_is_removed_exactly() {
@@ -662,11 +657,11 @@ fn a_cable_drawn_on_two_pages_names_both() {
     let p2 = ecad_model::PageId::parse(p2["page"].as_str().or(p2["id"].as_str()).unwrap_or_default());
     let Some(p2) = p2 else { return };
     h.activate(p2);
-    // A representation of the cable on page 2 (a continuation slash), if 032 makes one here.
+    // A representation of the cable on page 2 (a continuation slash), if one can be made here.
     wires(&mut h, 2);
     if slash_across(&mut h, (-5.0, 25.0), (15.0, 25.0), Some(w)).is_err() {
-        // Continuing needs a continuation (032); without one this case is not reached here and
-        // the two-page Go to stays unexercised by this file (single page: r2 above).
+        // Continuing needs a continuation; without one this case is not reached here and
+        // the two-page Go to stays unexercised by this test (the single page is tested above).
         return;
     }
     let e = refused(&mut h, "cableremove", json!({"cable": w.hex()}));
@@ -677,7 +672,7 @@ fn a_cable_drawn_on_two_pages_names_both() {
     }
 }
 
-// ---------------------------------------------------------------- r3: cores in use
+// ---------------------------------------------------------------- cores in use
 
 #[test]
 fn reducing_cores_below_those_assigned_is_refused_naming_them() {
@@ -687,7 +682,7 @@ fn reducing_cores_below_those_assigned_is_refused_naming_them() {
     slash_across(&mut h, (-5.0, 25.0), (25.0, 25.0), Some(k)).unwrap();
     let doc = h.doc();
     let labels: Vec<Option<String>> = doc.cables()[&k].cores.iter().map(|m| m.label_str().map(str::to_string)).collect();
-    // Design 072 §4.5: GNYE, offered and on no line, is stored too.
+    // GNYE, offered and on no line, is stored too.
     assert_eq!(labels, vec![Some("BN".into()), Some("BK".into()), Some("GY".into()), Some("GNYE".into())]);
     // A list without GY, or with too few: refused, naming the cores in use.
     for (cores, words) in
@@ -713,7 +708,7 @@ fn a_cable_not_drawn_may_take_any_offer() {
     h.run("cableedit", json!({"cable": k.hex(), "set": {"cores": null}})).unwrap();
 }
 
-// ---------------------------------------------------------------- r4: planned ends
+// ---------------------------------------------------------------- planned ends
 
 #[test]
 fn ends_planned_and_drawn_in_different_places_raise_nothing() {
@@ -747,7 +742,7 @@ fn an_end_drawn_off_its_own_plan_warns_even_when_the_other_end_matches_that_plan
     assert!(text(&rows[0]).contains("field end"), "{rows:?}");
 }
 
-/// Each end's plan has a function too (Q4): a drawn end whose device's function differs from that
+/// Each end's plan has a function too: a drawn end whose device's function differs from that
 /// end's planned function is off its plan.
 #[test]
 fn an_end_drawn_off_its_planned_function_warns() {
@@ -762,7 +757,7 @@ fn an_end_drawn_off_its_planned_function_warns() {
     assert!(text(&rows[0]).contains("field end"), "{rows:?}");
 }
 
-// ---------------------------------------------------------------- r5: not drawn severity
+// ---------------------------------------------------------------- not drawn severity
 
 #[test]
 fn not_drawn_is_info_and_a_warning_in_the_release_check() {
@@ -790,7 +785,7 @@ fn not_drawn_is_info_and_a_warning_in_the_release_check() {
     assert!(checks_of(&mut h, "cable-not-drawn").is_empty());
 }
 
-// ---------------------------------------------------------------- r6: assign
+// ---------------------------------------------------------------- assign
 
 #[test]
 fn assign_follows_the_crossing_order_and_the_core_labels() {
@@ -828,7 +823,7 @@ fn cableadd_onto_a_cable_not_drawn_takes_its_free_cores_in_order() {
     h.run("cableadd", json!({"wires": [ws[0].hex(), ws[1].hex()], "cable": k.hex()})).unwrap();
     let doc = h.doc();
     let labels: Vec<Option<String>> = doc.cables()[&k].cores.iter().map(|m| m.label_str().map(str::to_string)).collect();
-    // Design 072 §4.5: the stored cores 1 and 2 are placed; GNYE stays stored, on no line.
+    // The stored cores 1 and 2 are placed; GNYE stays stored, on no line.
     assert_eq!(labels, vec![Some("1".into()), Some("2".into()), Some("GNYE".into())]);
     assert_eq!(doc.cables()[&k].cores[2].position, ecad_model::CorePosition::Unplaced);
     assert!(checks_of(&mut h, "cable-not-drawn").is_empty());
@@ -845,12 +840,12 @@ fn a_cable_not_drawn_skips_core_open_and_a_drawn_cable_slashed_twice_here_is_ref
     let open = checks_of(&mut h, "core-open");
     let spare = open.iter().filter(|c| text(c).contains("is not assigned")).count();
     assert_eq!(spare, 3, "3 spare cores read not assigned (the 2 wired ones are open at their loose ends): {open:?}");
-    // Now drawn: a second slash on this page is continue mode, refused here (032).
+    // Now drawn: a second slash on this page is continue mode, refused here.
     let e = refused(&mut h, "cableslash", json!({"from": [-5, 40], "to": [15, 40], "cable": k.hex()}));
     bounded(&e, "slash again");
 }
 
-// ---------------------------------------------------------------- r7: typed params, hostile input
+// ---------------------------------------------------------------- typed params, hostile input
 
 fn hostile_new() -> Vec<(Value, &'static str)> {
     let big = "x".repeat(100_000);
@@ -1041,7 +1036,7 @@ fn a_file_with_hostile_cable_values_reads_as_absent_without_a_panic() {
     ] {
         h.run("setprop", json!({"cable": k.hex(), "key": key, "value": v})).unwrap();
     }
-    // Design 072 §4.5: the shield is a typed field, never a property; a word it is not is refused.
+    // The shield is a typed field, never a property; a word it is not is refused.
     assert!(h.run("setprop", json!({"cable": k.hex(), "key": "shield", "value": "tartan"})).is_err());
     assert!(!h.doc().cables()[&k].properties.contains_key("shield"));
     let doc = h.doc();
@@ -1085,7 +1080,7 @@ fn format_characters_are_refused_like_control_characters() {
     }
 }
 
-// ---------------------------------------------------------------- r8: ops, undo, update maps
+// ---------------------------------------------------------------- ops, undo, update maps
 
 #[test]
 fn every_command_is_one_transaction_with_exact_undo_and_redo() {
@@ -1227,12 +1222,12 @@ fn kept_rows_follow_new_remove_assign_and_undo() {
     assert!(rows == fresh, "kept cable rows equal a rebuild");
 }
 
-// ================================================================ 059 full (059b, 059c, 059d)
+// ================================================================ cables on two pages, the picker, glands
 
 /// A cable slashed on page 1 with a reference there, and its other reference end on page 2:
 /// drawn on two pages. Returns (cable, page 1, page 2). The end on page 2 is written as
 /// `cablecontinue` writes it ([`H::reference_end`]): a continuation needs wires leaving the page
-/// through the reference, which form only with lane F step F4.
+/// through the reference, which this helper does not draw.
 fn on_two_pages(h: &mut H) -> (CableId, ecad_model::PageId, ecad_model::PageId) {
     let p1 = h.first_page();
     for y in [0.0, 5.0, 10.0] {
@@ -1371,7 +1366,7 @@ fn esc_after_picking_writes_nothing_and_a_cable_slashed_here_is_refused_at_the_p
     assert!(h.s.running.is_none());
     assert_eq!(h.head(), head, "Esc writes nothing");
     assert!(h.doc() == before);
-    // Slashed here: the pick is refused (032: one slash per page), nothing written.
+    // Slashed here: the pick is refused (one slash per page), nothing written.
     typed(&mut h, &["cableslash", "Cable", "-W05", "-5,25", "15,25"]);
     let head = h.head();
     h.cmdline("cableslash");
@@ -1396,7 +1391,7 @@ fn more_wires_than_free_cores_at_the_tool_is_refused_and_writes_nothing() {
     assert_eq!(h.head(), head, "refused: nothing written");
 }
 
-// ---------------------------------------------------------------- 059d glands
+// ---------------------------------------------------------------- glands
 
 #[test]
 fn glands_default_from_the_cable_type_and_are_overridden_per_end() {

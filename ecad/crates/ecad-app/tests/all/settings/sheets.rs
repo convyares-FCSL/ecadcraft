@@ -46,8 +46,8 @@ fn last_label(h: &mut Harness<'static, App>) -> String {
 
 /// The Properties palette is shown with the ECAD section on top of it.
 fn show_properties(h: &mut Harness<'static, App>) {
-    // Brief 038: the section is the shell's right panel, which a 1280 px window shows as its
-    // rail (design §5.2), so the window is widened.
+    // The section is the shell's right panel, which a 1280 px window shows as its
+    // rail, so the window is widened.
     if h.state().props.lock().unwrap().frames == 0 {
         h.set_size(eframe::egui::vec2(1920.0, 800.0));
         h.run_steps(3);
@@ -91,7 +91,7 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     ok(&mut h, r#"wire {"points":[[0,100],[30,100]]}"#);
     h.run_steps(2);
     assert_eq!(h.state().seen.props_rebuilds, builds, "a wire touches neither the page's nor the project's rows");
-    // Nor the Pages tree (design 019 §9): no rebuild on an unrelated commit.
+    // Nor the Pages tree: no rebuild on an unrelated commit.
     let tree_builds = h.state().panel.rebuilds;
     ok(&mut h, r#"line {"points":[[0,110],[30,110]]}"#);
     h.run_steps(5);
@@ -251,9 +251,9 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     let _ = sheets::ISSUE_UNDO_ID;
 }
 
-/// The demo project (`cargo xtask demo <file>`) on its A3 sheets, for the owner's look: run with
-/// `ECAD_DEMO_FILE` set to the file and `ECAD_TESTER_SHOTS` to a folder (`019-demo-p1.png` …
-/// `019-demo-p3.png`). Does nothing without `ECAD_DEMO_FILE`.
+/// The demo project (`cargo xtask demo <file>`) on its A3 sheets, for a person to look at: run with
+/// `ECAD_DEMO_FILE` set to the file and `ECAD_TESTER_SHOTS` to a folder (one screenshot per page).
+/// Does nothing without `ECAD_DEMO_FILE`.
 #[test]
 fn the_demo_on_its_sheets() {
     let Some(file) = std::env::var_os("ECAD_DEMO_FILE") else { return };
@@ -271,7 +271,7 @@ fn the_demo_on_its_sheets() {
     }
 }
 
-/// Review W3: the open Revisions dialog follows changes made elsewhere (a typed command, undo and
+/// The open Revisions dialog follows changes made elsewhere (a typed command, undo and
 /// redo), keeping what the user typed and has not sent.
 #[test]
 fn the_revisions_dialog_follows_undo_and_redo() {
@@ -294,8 +294,8 @@ fn the_revisions_dialog_follows_undo_and_redo() {
 }
 
 /// The Project info and Project settings popouts size to their content: they reach their size in
-/// a few frames and keep it (they used to grow a row a frame down to the window's bottom, which a
-/// tall window shows). Since brief 042 they are Settings ▸ Project's tabs: their OK row stays put.
+/// a few frames and keep it, never growing a row a frame down to the window's bottom (which a tall
+/// window would show). They are Settings ▸ Project's tabs: their OK row stays put.
 #[test]
 fn the_project_popouts_keep_their_size() {
     let mut h = build(new_app(), None);
@@ -316,7 +316,7 @@ fn the_project_popouts_keep_their_size() {
             rects.push(rect(&h));
         }
         assert!(rects.iter().all(|x| *x == Some(settled)), "{label}: {settled:?} then {rects:?}");
-        // UI rev 3 (board 5.01): Project info's Save sits at the foot of Settings, inside the
+        // Project info's Save sits at the foot of Settings, inside the
         // window; the settings' OK row stays under their fields.
         assert!(settled.bottom() < tall - 32.0, "{label} ends above the bottom bar: {settled:?}");
         click(&mut h, "ecad.projectprops.cancel");

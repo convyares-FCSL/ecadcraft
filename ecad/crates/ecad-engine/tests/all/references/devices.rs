@@ -75,7 +75,7 @@ fn fixture() -> X {
     X { p100, p105, k1, coil: rep(&coil), power: rep(&power), no: rep(&no), nc: rep(&nc), q1, mcb: rep(&mcb), q_nc: rep(&q_nc), h }
 }
 
-/// The texts drawn on `page` by brief 025, by representation and part index.
+/// The device reference texts drawn on `page`, by representation and part index.
 fn drawn(h: &mut H, page: PageId) -> Vec<(RepresentationId, u32, String)> {
     h.p(|p| {
         ecad_engine::references::draw::devices::parts_on_page(p.ledger.document(), page)
@@ -113,7 +113,7 @@ fn index_matches(h: &mut H) {
     h.p(|p| p.reference().verify(p.ledger.document())).unwrap();
 }
 
-/// Check A: each contact shows the coil's place; the coil's table lists its five poles with their
+/// Each contact shows the coil's place; the coil's table lists its five poles with their
 /// places, under the rail; `references` lists ten edges.
 #[test]
 fn a_contacts_show_the_coil_and_the_coil_shows_its_contacts() {
@@ -147,7 +147,7 @@ fn a_contacts_show_the_coil_and_the_coil_shows_its_contacts() {
     assert!(!drawn(&mut x.h, x.p105).iter().any(|(r, _, _)| *r == x.coil));
 }
 
-/// Check B: renumbering 105 changes only the texts that name it, in the same commit, and `u`
+/// Renumbering 105 changes only the texts that name it, in the same commit, and `u`
 /// brings them back.
 #[test]
 fn renumbering_a_page_changes_the_rows_that_name_it() {
@@ -171,7 +171,7 @@ fn renumbering_a_page_changes_the_rows_that_name_it() {
     assert_eq!(drawn(&mut x.h, x.p105), before_105);
 }
 
-/// Check C: the offer adds spares, joins take its labels, one too many is listed in Checks with
+/// The offer adds spares, joins take its labels, one too many is listed in Checks with
 /// go-to, nothing is refused; an unreadable offer is refused with a way forward.
 #[test]
 fn the_offer_spares_join_labels_and_too_many() {
@@ -217,7 +217,7 @@ fn the_offer_spares_join_labels_and_too_many() {
     index_matches(&mut x.h);
 }
 
-/// Check D: Move Mirror Table, off and back, and moving the coil are each one transaction; the
+/// Move Mirror Table, off and back, and moving the coil are each one transaction; the
 /// table follows the coil.
 #[test]
 fn moving_hiding_and_following_the_table() {
@@ -262,7 +262,7 @@ fn moving_hiding_and_following_the_table() {
     assert!(e.contains("`at`"), "{e}");
 }
 
-/// Check F: an MCB with an auxiliary NC: the NC shows the MCB's place, the MCB a one-row table.
+/// An MCB with an auxiliary NC: the NC shows the MCB's place, the MCB a one-row table.
 #[test]
 fn parent_and_child_mcb_with_an_auxiliary_contact() {
     let mut x = fixture();
@@ -277,7 +277,7 @@ fn parent_and_child_mcb_with_an_auxiliary_contact() {
     assert_eq!((r[0].0.as_str(), r[0].1.as_str()), ("11/12", "NC"));
 }
 
-/// Check G: hover lines both ways, Properties rows, and Go to Reference both ways.
+/// Hover lines both ways, Properties rows, and Go to Reference both ways.
 #[test]
 fn hover_properties_and_go_to() {
     let mut x = fixture();
@@ -349,7 +349,7 @@ fn drawn_references_cannot_be_edited_alone() {
     assert!(e.contains(ecad_electrical::references::devices::read::TABLE_DERIVED), "{e}");
 }
 
-/// Check J: save and reopen keep the offer and the placement; the project default is written
+/// Save and reopen keep the offer and the placement; the project default is written
 /// only when it is not `auto`.
 #[test]
 fn save_and_reopen_keep_contacts_and_mirror() {
@@ -385,7 +385,7 @@ fn save_and_reopen_keep_contacts_and_mirror() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Check K: hostile values never panic: a long offer, too many poles, a bad offset, two heads, a
+/// Hostile values never panic: a long offer, too many poles, a bad offset, two heads, a
 /// stored value that cannot be read.
 #[test]
 fn hostile_values() {
@@ -395,7 +395,7 @@ fn hostile_values() {
         assert!(x.h.run("setprop", json!({"device": x.k1.hex(), "key": key, "value": v})).is_err(), "{key} {v:.20}");
     }
     // A hostile file cannot store them: they are typed fields, never in a bag, and a bad typed
-    // value is refused by the model (design 072 §9.4).
+    // value is refused by the model.
     let before = x.h.doc().devices()[&x.k1].clone();
     let mut bagged = before.clone();
     bagged.properties.insert("contacts".into(), "3X".into());
@@ -417,8 +417,8 @@ fn hostile_values() {
     assert!(groups.contains(&Group::Device(x.k1)) && groups.contains(&Group::Device(x.q1)));
 }
 
-/// Check E: cable reference commits are scoped per cable, cable ops included (brief 025 made
-/// them per cable); the index's cable groups follow.
+/// Cable reference commits are scoped per cable, cable ops included; the index's cable groups
+/// follow.
 #[test]
 fn cable_groups_are_kept_on_the_index() {
     let (mut h, _, _, _) = common::small_project(SEED);
@@ -430,7 +430,7 @@ fn cable_groups_are_kept_on_the_index() {
     h.run("cablereference", json!({"cable": k.hex(), "at": [60, 52]})).unwrap();
     let p2: PageId = id(&h.run("newpage", json!({"title": "2"})).unwrap(), "page");
     // The other end on page 2, written as `cablecontinue` writes it (`H::reference_end`): a
-    // continuation needs wires leaving the page through the reference (lane F step F4).
+    // continuation needs wires leaving the page through the reference.
     h.reference_end(k, p2, (10.0, 50.0));
     let _ = (p1, p2);
     let members: Vec<RepresentationId> = h.p(|p| p.reference().members(Group::Cable(k)).collect());
@@ -447,7 +447,7 @@ fn cable_groups_are_kept_on_the_index() {
     assert_eq!(h.p(|p| RefIndex::build(p.ledger.document()).members(Group::Cable(k)).count()), 1);
 }
 
-/// Review finding 2: a kept index out of step with the document (a bug, forced here by emptying
+/// A kept index out of step with the document (a bug, forced here by emptying
 /// it) is reported as an `IndexRebuilt` event and rebuilt in the same commit; the command still
 /// succeeds, nothing panics, and the next commit finds nothing wrong.
 #[test]
@@ -491,7 +491,7 @@ struct XProbe {
     a2: WireId,
 }
 
-/// Design 025 §10 fixture XProbe, plus a third page "Field" (110) with one more `-K1` contact.
+/// Fixture XProbe: fixture X plus a third page "Field" (110) with one more `-K1` contact.
 fn fixture_probe(seed: u64) -> XProbe {
     let mut h = H::new(seed);
     h.s.viewport_px = (1280.0, 800.0);
@@ -499,7 +499,7 @@ fn fixture_probe(seed: u64) -> XProbe {
     h.run("pageprops", json!({"page": p100.hex(), "number": "100", "title": "Supply"})).unwrap();
     let coil = h.run("place", json!({"symbol": "coil", "at": [75, 180]})).unwrap();
     let k1: DeviceId = id(&coil, "device");
-    // Design 072: the bus first, point to point; A2's wire tees onto it.
+    // The bus first, point to point; A2's wire tees onto it.
     h.wire_pp(&[(40.0, 150.0), (200.0, 150.0)]).unwrap();
     let a2: WireId = id(&h.run("wire", json!({"points": pts(&[(75.0, 170.0), (75.0, 150.0)])})).unwrap(), "wire");
     h.run("place", json!({"symbol": "power3", "at": [125, 180], "device": k1.hex()})).unwrap();
@@ -723,7 +723,7 @@ fn step(x: &mut XProbe, rng: &mut Rng, n: usize) -> Option<&'static str> {
     })
 }
 
-/// Probe 1: seeded random edits; the kept index is a rebuild and the update map names every page
+/// Seeded random edits; the kept index is a rebuild and the update map names every page
 /// whose drawn references changed.
 #[test]
 #[ignore = "slow: random-edit index probe, about a minute in a debug build"]
@@ -785,7 +785,7 @@ impl Drop for TempDir {
     }
 }
 
-/// Probe 1b: branch switch, merge and update-from-main keep the index a rebuild.
+/// Branch switch, merge and update-from-main keep the index a rebuild.
 #[test]
 #[ignore = "slow: branch round trips on a saved fixture"]
 fn branch_switch_merge_and_update_keep_the_index() {
@@ -836,8 +836,8 @@ fn branch_switch_merge_and_update_keep_the_index() {
 
 // ------------------------------------------------------------------ save and reopen
 
-/// Probe 2: save and reopen keep the index and every drawn reference part; a project without
-/// the 025 properties saves back byte-identical, and opening adds no transaction.
+/// Save and reopen keep the index and every drawn reference part; a project without
+/// the reference properties saves back byte-identical, and opening adds no transaction.
 #[test]
 fn save_reopen_keeps_index_and_texts() {
     let dir = TempDir::new("reopen");
@@ -859,9 +859,9 @@ fn save_reopen_keeps_index_and_texts() {
         h2.activate(*p);
         h2.check();
     }
-    // Nothing of 025 is written on its own: no offer, no placement, and the project default
-    // (`auto`) is left out of the settings. (A qsave always writes a new session record, so the
-    // file bytes are not compared.)
+    // Nothing of the device references is written on its own: no offer, no placement, and the
+    // project default (`auto`) is left out of the settings. (A qsave always writes a new session
+    // record, so the file bytes are not compared.)
     let doc = h2.doc();
     assert!(doc.devices().keys().all(|c| ecad_electrical::references::devices::parse::offer_of(&doc, *c).is_none()
         && !ecad_electrical::references::devices::parse::placement_of(&doc, *c).1));
@@ -890,7 +890,7 @@ fn save_reopen_keeps_index_and_texts() {
     close_all(&mut h3.s);
 }
 
-/// Probe 2b: the golden project (its records from before 025) opens with no transaction and no error.
+/// The golden project (records without the reference properties) opens with no transaction and no error.
 #[test]
 fn old_v1_golden_opens_with_an_index_and_no_transaction() {
     let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecad");
@@ -924,7 +924,7 @@ fn rows_probe(h: &mut H, c: DeviceId) -> Vec<(String, String, String)> {
         .collect()
 }
 
-/// Probe 3a: the offer grammar's IEC labels and the join labels that follow from them.
+/// The offer grammar's IEC labels and the join labels that follow from them.
 #[test]
 fn offer_labels() {
     let labels = |t: &str| {
@@ -952,7 +952,7 @@ fn bug_explicit_then_counted_offer_duplicates_labels() {
     assert_eq!(pairs.len(), o.len(), "duplicate power labels offered: {o:?}");
 }
 
-/// Probe 3b: too many contacts, contacts with no coil, a coil with no contacts, duplicate tags.
+/// Too many contacts, contacts with no coil, a coil with no contacts, duplicate tags.
 #[test]
 fn counts_orphans_and_duplicate_tags() {
     let mut x = fixture_probe(2503);
@@ -962,7 +962,7 @@ fn counts_orphans_and_duplicate_tags() {
     assert_eq!(r.iter().filter(|r| r.2 == "over").count(), 3, "two power poles and the 110 NO are over: {r:?}");
     let checks = x.h.run("checks", json!({"kinds": ["too-many-contacts"]})).unwrap();
     let list = checks["checks"].as_array().unwrap();
-    // One row per kind over its offer (design 025 §4.3).
+    // One row per kind over its offer.
     let which: Vec<&str> = list.iter().map(|c| c["which"].as_str().unwrap()).collect();
     assert_eq!(which.len(), 2, "{checks}");
     assert!(which.iter().any(|w| w.contains("3 power NO drawn, part offers 1")), "{which:?}");
@@ -999,7 +999,7 @@ fn counts_orphans_and_duplicate_tags() {
 
 // ------------------------------------------------------------------ translate.rs
 
-/// Probe 4: texts and tables are refused alone (move, rotate, mirror, erase, copy); they follow
+/// Texts and tables are refused alone (move, rotate, mirror, erase, copy); they follow
 /// a rotated or mirrored coil; a copy of a coil with its table copies no derived parts.
 #[test]
 fn parts_follow_their_owner_and_are_refused_alone() {
@@ -1071,7 +1071,7 @@ fn parts_follow_their_owner_and_are_refused_alone() {
 /// Bug: moving a coil (or a contact) through a drawing command records a `FidelityMismatch`
 /// event: the commit path's amended set leaves out the reference parts (`refresh_page` adds fan,
 /// reference text, tag and label handles, not `Mapped::DeviceReference` ones), so every moved table or
-/// contact text is reported as the engine's drawing differing from the projection (016 H2).
+/// contact text is reported as the engine's drawing differing from the projection.
 #[test]
 fn bug_moving_a_coil_records_fidelity_mismatches() {
     let mut x = fixture_probe(2505);
@@ -1103,8 +1103,7 @@ fn bug_copying_a_table_alone_says_text_not_table() {
 }
 
 /// Bug: a device with no head (a lone contact, a push button) still gets a `too-many-contacts`
-/// warning when it has an offer, though design 025 §12 Q2 (accepted) says a device without a head
-/// shows no references and no check.
+/// warning when it has an offer, though a device without a head shows no references and no check.
 #[test]
 fn bug_headless_device_with_an_offer_is_checked() {
     let mut x = fixture_probe(2507);

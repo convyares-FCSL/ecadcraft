@@ -29,12 +29,12 @@ fn place_connection_point(c: &mut Client, at: (f64, f64), tag: &str) -> (f64, f6
     (pos.x, pos.y)
 }
 
-/// The §3.1 case through MCP: page 1 `-X1…3` → arrows A1…A3 slashed `-W04`; page 2 arrows → `-X51…53`.
+/// A cable across two pages through MCP: page 1 `-X1…3` → arrows A1…A3 slashed `-W04`; page 2 arrows → `-X51…53`.
 fn w04(c: &mut Client) -> (String, String) {
     for i in 0..3 {
         let x = 100.0 + 20.0 * f64::from(i);
         let tp = place_connection_point(c, (x, 100.0), &format!("X{}", i + 1));
-        // The continuation first, so the line lands on its point (design 072 §4.4, F5).
+        // The continuation first, so the line lands on its point.
         c.exec("place", json!({"symbol": "continuation", "at": [tp.0, 40.0], "name": format!("A{}", i + 1)}));
         c.exec("wire", json!({"points": [[tp.0, tp.1], [tp.0, 40.0]]}));
     }
@@ -57,8 +57,8 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
     let (survivor, cable, p2) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
 
-        // `wire` merging (case 1): one transaction labelled Wire that grows the line (design 072:
-        // routes draw, wires connect), no new route.
+        // `wire` merging: one transaction labelled Wire that grows the line (routes draw, wires
+        // connect), no new route.
         let a = c.exec("wire", json!({"points": [[0, 0], [50, 0]]}));
         let first = hex(&a, "route");
         let n = c.log().len();
@@ -70,8 +70,8 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
         assert_eq!(hex(&b, "route"), first, "{b}");
         assert_eq!(b["joined"][0]["how"], "merged", "{b}");
 
-        // Case 3 through execute: `removed` names the folded line, which no longer exists; with
-        // both ends on terminals the line now carries a wire.
+        // A line between two open ends through execute: `removed` names the folded line, which is
+        // gone; with both ends on terminals the line now carries a wire.
         let l = place_connection_point(&mut c, (0.0, 200.0), "X7");
         let r = place_connection_point(&mut c, (150.0, 200.0), "X8");
         let left = hex(&c.exec("wire", json!({"points": [[l.0, l.1], [50, 200]]})), "route");
@@ -88,7 +88,7 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
         assert!(!c.doc().routes().contains_key(&ecad_model::RouteId::parse(&right).unwrap()), "the folded line is gone");
 
         // A refused join records nothing: a 24V line landing on a 0V wire (a T; a line with a free
-        // end carries no wire, so no potential, design 072).
+        // end carries no wire, so no potential).
         c.points_at(&[(0.0, 300.0), (50.0, 300.0), (25.0, 340.0)]);
         c.exec("wire", json!({"points": [[0, 300], [50, 300]], "potential": "0V"}));
         let n = c.log().len();
@@ -114,7 +114,7 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
         assert_eq!(s["label_rule"], "each", "{s}");
         assert_eq!(s["label_min_length"], json!(10.0), "{s}");
 
-        // `cablecontinue` on cores that are each one wire through the continuation pairs (F5):
+        // `cablecontinue` on cores that are each one wire through the continuation pairs:
         // refused, naming the cable, no transaction.
         let (cable, p2) = w04(&mut c);
         let n = c.log().len();
@@ -122,7 +122,7 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
         assert!(m.contains("-W04"), "{m}");
         assert_eq!(c.log().len(), n);
 
-        // `cableslash` with -W04's tag on page 2 (F5): one transaction "Cable slash", a
+        // `cableslash` with -W04's tag on page 2: one transaction "Cable slash", a
         // LinkRepresentation, no CreateCable and no new member.
         let n = c.log().len();
         let v = c.exec("cableslash", json!({"from": [90, 70], "to": [150, 70], "tag": "-W04"}));
@@ -159,8 +159,8 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
         assert_eq!(m, policy::WRITES_OFF, "{cmd} {params}");
     }
     // Reads still work and record nothing.
-    // `wiresettings {}` is not a read-only form in the MCP policy (true since brief 022, not 032),
-    // so the stored settings are read from the document.
+    // `wiresettings {}` is not a read-only form in the MCP policy, so the stored settings are read
+    // from the document.
     let w = serde_json::to_value(&c.doc().settings().wiring).unwrap();
     assert_eq!(w["label_rule"], "each", "{w}");
     assert_eq!(w["label_min_length"], json!(10.0), "{w}");

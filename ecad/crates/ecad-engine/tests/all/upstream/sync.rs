@@ -1,19 +1,17 @@
-//! Contract tests for the upstream sync to CADCraft 0.15.1. It brought command paths the previous base (0.6.2) did not have: LISP
-//! (`entmake`, `entdel`, `(command …)`, its own undo grouping), the Block Editor (BEDIT, BSAVE,
-//! BCLOSE, which swap the drawing and write into the host drawing directly) and new clipboard
-//! commands (COPYBASE, PASTEBLOCK). On an ECAD page every one of them must either be recorded by
-//! the owner or refused, and leave the project consistent. The engine must push no
-//! undo step of its own for an owned page: the owner keeps the history.
+//! Contract tests for CADCraft command paths beyond the plain commands: LISP (`entmake`, `entdel`,
+//! `(command …)`, its own undo grouping), the Block Editor (BEDIT, BSAVE, BCLOSE, which swap the
+//! drawing and write into the host drawing directly) and the clipboard commands COPYBASE and
+//! PASTEBLOCK. On an ECAD page every one of them must either be recorded by the owner or refused,
+//! and leave the project consistent. The engine must push no undo step of its own for an owned
+//! page: the owner keeps the history.
 //!
 //! The LISP entity-list functions (`entmake`, `entmod`) are not available in this build; their
 //! tests pass only because nothing changes, and become meaningful when upstream adds them.
 //!
-//! Contract tests for the upstream sync to CADCraft 0.19.0: what the merge could
-//! break at the owner seams. Undo and redo on an ECAD page mixed with plain drawing after upstream's
-//! LISP-`U` change, a transparent command inside an owned command, autosave, the new
-//! emergency save and crash recovery never writing an ECAD page as a drawing, every editing
-//! command upstream added in 0.16 to 0.19 on an ECAD page, and picking after edits (the `rstar`
-//! fix).
+//! Also what upstream changes could break at the owner seams: undo and redo on an ECAD page mixed
+//! with plain drawing and LISP `U`, a transparent command inside an owned command, autosave,
+//! emergency save and crash recovery never writing an ECAD page as a drawing, upstream's recent
+//! editing commands on an ECAD page, and picking after edits (the `rstar` spatial index).
 
 use crate::common;
 use cadcraft_engine::Input;
@@ -41,7 +39,7 @@ fn fixture() -> H {
     h
 }
 
-/// The §17.4 checks, as a result rather than a panic, so a table can report every row.
+/// The harness checks (`H::check`), as a result rather than a panic, so a table can report every row.
 fn consistent(h: &mut H) -> Result<(), String> {
     catch_unwind(AssertUnwindSafe(|| h.check()))
         .map_err(|p| p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default())
@@ -220,8 +218,8 @@ fn a_plain_drawing_keeps_upstream_lisp_undo_grouping() {
     assert_eq!(s.doc().unwrap().model.len(), 0, "undo removes both objects of the routine");
 }
 
-// ---- Round 2: owner decision 2026-10-31. On ECAD pages the Block Editor, REFEDIT and LISP are
-// refused before anything changes; plain drawings keep upstream behaviour.
+// ---- On ECAD pages the Block Editor, REFEDIT and LISP are refused before anything changes; plain
+// drawings keep upstream behaviour.
 
 /// The message every refusal carries.
 const REFUSED: &str = "not available on ECAD pages";
@@ -264,7 +262,7 @@ fn assert_refused(h: &mut H, b: &Before, what: &str, result: Result<(), String>)
     consistent(h).map_err(|e| format!("{e}\n  {ctx}")).unwrap();
 }
 
-/// The commands the owner decision covers, with every alias the engine knows.
+/// The refused commands, with every alias the engine knows.
 fn refused_names() -> Vec<String> {
     ecad_engine::install();
     let ids = ["bedit", "bsave", "bsaveas", "bclose", "refedit", "refset", "refclose", "appload", "lisp"];
@@ -657,7 +655,7 @@ struct OutcomeSeams {
 }
 
 /// Run one probe on a fresh project: either refused with nothing changed, or recorded with the
-/// project consistent (§17.4), at most one transaction, no engine undo step, and one UNDO taking
+/// project consistent, at most one transaction, no engine undo step, and one UNDO taking
 /// the project back.
 fn run_probe(seed: u64, p: &Probe, dir: &str) -> OutcomeSeams {
     let (mut h, plain, w) = fixture_seams(seed);
@@ -697,11 +695,11 @@ fn run_probe(seed: u64, p: &Probe, dir: &str) -> OutcomeSeams {
     OutcomeSeams { name: p.name, result: r, appended, problem }
 }
 
-/// Every editing command upstream added or changed in 0.16 to 0.19 (`change`, `xclip`,
-/// `xclipframe`, `imageattach`, `dview`, `-units`, `-wblock`, the Find and Replace and TEXTEDIT
-/// windows' commands, EXTEND, EXPLODE, the multi-select Properties palette's `properties.set`) on
-/// an ECAD page is refused with nothing changed, or recorded so that the drawing is the
-/// document's projection and UNDO takes it back. Never a silent change of the drawing alone.
+/// Each of upstream's recent editing commands (`change`, `xclip`, `xclipframe`, `imageattach`,
+/// `dview`, `-units`, `-wblock`, the Find and Replace and TEXTEDIT windows' commands, EXTEND,
+/// EXPLODE, the multi-select Properties palette's `properties.set`) on an ECAD page is refused with
+/// nothing changed, or recorded so that the drawing is the document's projection and UNDO takes it
+/// back. Never a silent change of the drawing alone.
 #[test]
 fn upstream_editing_commands_on_an_ecad_page_are_recorded_or_refused() {
     let dir = std::env::temp_dir().join(format!("ecad-t023-{}", ecad_store::disk::unique()));
@@ -716,8 +714,8 @@ fn upstream_editing_commands_on_an_ecad_page_are_recorded_or_refused() {
 }
 
 /// Undo and redo on an ECAD page, mixed with plain drawing, typed `U`, `UNDO n`, `REDO`, `MREDO n`:
-/// each step returns exactly the document after the matching earlier edit, and the engine keeps
-/// no undo history of its own (X3 after the LISP-`U` merge in `undo()`/`redo()`).
+/// each step returns exactly the document after the matching earlier edit, and the engine keeps no
+/// undo history of its own (LISP `U` included, which goes through `undo()`/`redo()`).
 #[test]
 fn undo_and_redo_on_an_ecad_page_mixed_with_plain_drawing_walk_the_ledger() {
     let (mut h, _, w) = fixture_seams(2350);
@@ -844,7 +842,7 @@ fn transparent_zoom_and_pan_inside_wire_and_place_leave_one_transaction() {
         assert_eq!(h.head(), head + 1, "{tool} {transparent}: one transaction");
         let d = h.doc();
         match tool {
-            // A line to nowhere is a route without a wire (design 072 §4.3).
+            // A line to nowhere is a route without a wire.
             "wire" => assert_eq!(d.routes().len(), lines + 1, "{tool} {transparent}"),
             _ => assert_eq!(d.devices().len(), devices + 1, "{tool} {transparent}"),
         }
@@ -856,10 +854,10 @@ fn transparent_zoom_and_pan_inside_wire_and_place_leave_one_transaction() {
     }
 }
 
-/// Autosave (X5) after 0.18's changes: the planner, `save_now` (GPU error) and `emergency_save`
-/// (a UI panic) never plan a drawing write of an ECAD page, while a plain drawing open beside it
-/// is written. Without file formats in this build each write fails, so a planned write shows up in
-/// `failures()`: the plain drawing is there, no page is.
+/// Autosave: the planner, `save_now` (GPU error) and `emergency_save` (a UI panic) never plan a
+/// drawing write of an ECAD page, while a plain drawing open beside it is written. Without file
+/// formats in this build each write fails, so a planned write shows up in `failures()`: the plain
+/// drawing is there, no page is.
 #[test]
 fn autosave_save_now_and_emergency_save_never_write_an_ecad_page() {
     use cadcraft_engine::autosave::{self, Autosaver, Job};
@@ -925,8 +923,8 @@ fn autosave_save_now_and_emergency_save_never_write_an_ecad_page() {
 }
 
 /// Picking on an ECAD page after a run of edits, undos and redos (the spatial index is patched
-/// after each, #2539): the wire, the symbol and the plain line are found where they are drawn, and
-/// the connection point is offered as an endpoint snap.
+/// after each): the wire, the symbol and the plain line are found where they are drawn, and the
+/// connection point is offered as an endpoint snap.
 #[test]
 fn picking_and_snapping_on_an_ecad_page_after_edits_find_what_is_drawn() {
     let (mut h, plain, w) = fixture_seams(2380);
@@ -966,10 +964,10 @@ fn picking_and_snapping_on_an_ecad_page_after_edits_find_what_is_drawn() {
     h.check();
 }
 
-/// OOPS edge cases the worker named: OOPS twice brings nothing back the second time and records
-/// nothing; the Delete key (`erase.selection`) counts as an erase; a plain erase followed by an
-/// erase of a wire leaves OOPS refused (the stash now holds the wire), never the plain line back
-/// in the wire's place; and after any of them the project stays consistent.
+/// OOPS edge cases: OOPS twice brings nothing back the second time and records nothing; the Delete
+/// key (`erase.selection`) counts as an erase; a plain erase followed by an erase of a wire leaves
+/// OOPS refused (the stash now holds the wire), never the plain line back in the wire's place; and
+/// after any of them the project stays consistent.
 #[test]
 fn oops_twice_after_the_delete_key_and_after_a_later_erase_of_a_wire() {
     // OOPS twice.
@@ -1014,7 +1012,7 @@ fn oops_twice_after_the_delete_key_and_after_a_later_erase_of_a_wire() {
 }
 
 /// With file formats installed (as an app that adopts upstream's DWG worker or `cadcraft-io` would
-/// have them; ECAD's apps install none today, so -WBLOCK and autosave writes stop at "file formats
+/// have them; ECAD's apps install none, so -WBLOCK and autosave writes stop at "file formats
 /// are not available"): -WBLOCK and WBLOCK of a wire, a symbol and plain drawing on an ECAD page
 /// are recorded or refused like any edit, and `emergency_save` writes the plain drawing beside the
 /// project but no file for any page. Run in a child process, because the hooks are process-wide.

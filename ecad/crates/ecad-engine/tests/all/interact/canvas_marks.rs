@@ -217,21 +217,21 @@ fn each_project_keeps_its_own_sheet() {
 
 #[test]
 fn an_unknown_code_draws_in_ink_and_raises_one_information_check() {
-    // Design 072 §4.6: a wire's own colours are IEC 60757 colours; anything else is refused.
+    // A wire's own colours are IEC 60757 colours; anything else is refused.
     let (mut h, w) = colour_page(0x40_0003, "BU");
     let e = h.run("setprop", json!({"wire": w.hex(), "key": "colours", "value": "PURPLISH"})).unwrap_err();
     assert!(e.contains("not a colour list"), "{e}");
     h.run("setprop", json!({"wire": w.hex(), "key": "colours", "value": null})).unwrap();
-    // Design 072 §8: a wire type's colours are typed too, so an unknown one is refused there as
-    // well, and no wire can hold an unknown colour.
+    // A wire type's colours are typed too, so an unknown one is refused there as well, and no wire
+    // can hold an unknown colour.
     let e = h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "PURPLISH"}})).unwrap_err();
     assert!(e.contains("colours"), "{e}");
     let doc = h.doc();
     assert!(ecad_engine::checks::all(&doc, 0.01).iter().all(|c| c.kind != Kind::UnknownColour));
 }
 
-/// AC 3: with every marker kind the page can show, neither print (mono or colour) nor the raster
-/// export holds an overlay colour: the marks and painted markers are never entities.
+/// With every marker kind the page can show, neither print (mono or colour) nor the raster export
+/// holds an overlay colour: the marks and painted markers are never entities.
 #[test]
 fn overlay_never_prints() {
     let (mut h, _) = colour_page(0x40_0004, "GNYE");
@@ -273,9 +273,8 @@ fn overlay_never_prints() {
     assert!(found.is_empty(), "overlay colours in the raster export: {found:?}");
 }
 
-/// AC 5: a tag at `text.tag.height` 2.5 is 2.5 mm from the baseline to the top of `K` in the
-/// sheet font's SemiBold. `ecad_engine::install` registers the sheet font (fix round of PR
-/// #80), so every project here draws in it.
+/// A tag at `text.tag.height` 2.5 is 2.5 mm from the baseline to the top of `K` in the sheet font's
+/// SemiBold. `ecad_engine::install` registers the sheet font, so every project here draws in it.
 #[test]
 fn a_tag_is_its_height_from_baseline_to_cap_in_the_sheet_font() {
     use cadcraft_engine::fonts::ttf;
@@ -301,10 +300,10 @@ fn a_tag_is_its_height_from_baseline_to_cap_in_the_sheet_font() {
     assert_eq!(own["drawn_with"], "Barlow Semi Condensed", "a missing family falls back to the sheet font");
 }
 
-/// Fix round of PR #80, 1: a hostile page asking for millions of dashes (a 100 km two-colour wire,
-/// and more two-colour wires than the page budget covers) draws at most
-/// [`draw::MAX_PAGE_DASHES`] dashes, the wires left out keep their first colour, nothing panics,
-/// and Checks has one row for the page; it goes when the colours do.
+/// A hostile page asking for millions of dashes (a 100 km two-colour wire, and more two-colour
+/// wires than the page budget covers) draws at most [`draw::MAX_PAGE_DASHES`] dashes, the wires
+/// left out keep their first colour, nothing panics, and Checks has one row for the page; it goes
+/// when the colours do.
 #[test]
 fn a_hostile_page_draws_a_bounded_number_of_dashes_and_says_so() {
     let mut h = H::new(0x40_0006);
@@ -345,8 +344,8 @@ fn a_hostile_page_draws_a_bounded_number_of_dashes_and_says_so() {
     assert_eq!(h.cfg(|p| p.checks().rows().filter(|r| r.kind == Kind::DashesLeftOut).count()), 0, "the live Checks dropped it too");
 }
 
-/// Fix round of PR #80, 2: a headless print (no window: the commands installed as `ecad-mcp`
-/// does) draws its text in the sheet font.
+/// A headless print (no window: the commands installed as `ecad-mcp` does) draws its text in the
+/// sheet font.
 #[test]
 fn a_headless_print_draws_in_the_sheet_font() {
     ecad_engine::install();

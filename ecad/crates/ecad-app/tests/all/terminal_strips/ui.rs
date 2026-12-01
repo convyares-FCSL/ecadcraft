@@ -39,7 +39,7 @@ fn terminal_strips_in_the_app() {
     let deltas: Deltas = Arc::default();
     let mut h = harness_with(Some(deltas.clone()));
     h.state_mut().cad.session.viewport_px = (1280.0, 800.0);
-    // Fixture T (design 028 §12).
+    // Fixture T.
     ok(&mut h, r#"locationbox {"location":"+CP1","corners":[[20,150],[400,280]]}"#);
     ok(&mut h, r#"locationbox {"location":"+FIELD","corners":[[20,20],[400,140]]}"#);
     ok(&mut h, r#"place {"symbol":"coil","at":[100,220]}"#);
@@ -87,8 +87,7 @@ fn terminal_strips_in_the_app() {
     assert_eq!(t.rows[0][1].text, "-K01:A2");
     assert_eq!(t.rows[0][8].text, "-M01:U1");
     save(&h, &deltas, "028-reports-terminals.png");
-    // Review of PR #55, finding 2: the Terminals tab copies again only when a strip it shows
-    // changed, for one strip and for All.
+    // The Terminals tab copies again only when a strip it shows changed, for one strip and for All.
     for strip in [Some(x1), None] {
         h.state_mut().show_plan(strip);
         h.run_steps(3);
@@ -101,7 +100,7 @@ fn terminal_strips_in_the_app() {
         h.run_steps(3);
         assert_eq!(h.state().dialogs.reports.as_ref().unwrap().copies, copies + 1, "the strip's own edit copies once");
     }
-    // Brief 052: locations are stored, never inherited: accept each device's proposal (its go-to
+    // Locations are stored, never inherited: accept each device's proposal (its go-to
     // symbol's context), as a person does from the inspector's Use link.
     let d = doc(&mut h);
     let proposals: Vec<(ecad_model::DeviceId, String)> = d

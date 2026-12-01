@@ -6,7 +6,7 @@
 //! y 10 to its top line at y 50, the frame from x 10 to 410 and up to y 280, so the free area of
 //! the sheet starts at y 52.
 //!
-//! The missing-data mark of generated tables (AC4).
+//! Also the missing-data mark of generated tables.
 
 use crate::common::place;
 use crate::common::{H, id, pts};
@@ -118,12 +118,11 @@ fn pdf_plain(d: &Drawing, sheets: &[&Sheet]) -> Vec<u8> {
     cadcraft_io::plot(d, &Space::Model, &json!({"layout": "Model", "pages": pages, "margins": [0, 0, 0, 0], "compress": false})).unwrap()
 }
 
-// ------------------------------------------------------------------------------------ AC1–AC3
+// ------------------------------------------------------------------------------------ page windows and PDF size
 
-/// AC2 (design §2.3): the visible result of a printed page does not depend on what the other
-/// pages hold. The middle sheet of [dense, P, dense] renders pixel for pixel as the middle sheet of
-/// [blank, P, blank] (all A3, so the windows coincide); the same for the first sheet of [P, dense]
-/// and [P, blank]. Runs now (clipping) and must still hold with culling.
+/// The visible result of a printed page does not depend on what the other pages hold. The middle
+/// sheet of [dense, P, dense] renders pixel for pixel as the middle sheet of [blank, P, blank] (all
+/// A3, so the windows coincide); the same for the first sheet of [P, dense] and [P, blank].
 #[test]
 fn a_printed_page_looks_the_same_whatever_its_neighbours_hold() {
     let mut h = H::new(0x33_02);
@@ -143,9 +142,8 @@ fn a_printed_page_looks_the_same_whatever_its_neighbours_hold() {
     assert!(png(&a, &sa[1]) != png(&b, &sb[1]), "the dense page shows its own content");
 }
 
-/// AC1 (design §2.1, brief "each PDF page holds only what lies in its window"): the PDF page of a
-/// light page next to a dense page is about as large as the same page next to a blank page
-/// (content streams uncompressed). Today it carries the dense page's geometry, clipped.
+/// The PDF page of a light page next to a dense page is about as large as the same page next to a
+/// blank page (content streams uncompressed): it never carries the dense page's geometry, clipped.
 #[test]
 #[ignore = "slow: prints books of dense pages through the PDF plotter (about 7 s in debug)"]
 fn each_pdf_page_holds_only_its_own_content() {
@@ -164,8 +162,8 @@ fn each_pdf_page_holds_only_its_own_content() {
     assert!(dense_alone > 2 * with_blank, "dense page {dense_alone} bytes vs light {with_blank}");
 }
 
-/// AC1 (design §2.2): a book of 20 copies of one dense page is at most 2.2 × a book of 10 (today
-/// about 4×). The copies are made on the scratch drawing, as Print Book places sheets.
+/// A book of 20 copies of one dense page is at most 2.2 × a book of 10. The copies are made on the
+/// scratch drawing, as Print Book places sheets.
 #[test]
 #[ignore = "slow: prints a 10- and a 20-page book (about 4 s in debug)"]
 fn pdf_bytes_grow_linearly_with_sheets() {
@@ -202,18 +200,18 @@ fn pdf_bytes_grow_linearly_with_sheets() {
     assert!(b20 as f64 <= 2.2 * b10 as f64, "20 sheets {b20} bytes vs 10 sheets {b10}: not linear");
 }
 
-// ------------------------------------------------------------------------------------ AC4
+// ------------------------------------------------------------------------------------ missing values
 
-/// AC4 (design §3): a missing value in a generated table is a `?` in a closed box, both ACI 2 on
-/// screen; the Print Book scratch drawing has them in ACI 7; the dialog's `flagged` is unchanged.
+/// A missing value in a generated table is a `?` in a closed box, both ACI 2 on screen; the Print
+/// Book scratch drawing has them in ACI 7; the dialog's `flagged` is unchanged.
 #[test]
 fn a_missing_value_is_boxed_and_prints_black() {
     printbook::install_io();
     let mut h = H::new(0x33_04);
     h.run("projectprops", json!({"location": "+CP1"})).unwrap();
     let k: DeviceId = id(&place(&mut h, "coil", (100.0, 150.0)), "device"); // no maker, no part number: missing cells
-    // Brief 052: the project's location only proposes; the coil stores it, so the only `?` are
-    // the missing maker and part number.
+    // The project's location only proposes; the coil stores it, so the only `?` are the missing
+    // maker and part number.
     h.run("setlocation", json!({"device": k.hex(), "value": "+CP1"})).unwrap();
     let bom: PageId = id(&h.run("newpage", json!({"generated": "bom-location"})).unwrap(), "page");
     let doc = h.doc();
@@ -250,7 +248,7 @@ fn a_missing_value_is_boxed_and_prints_black() {
     assert_eq!(v["flagged"].as_u64(), Some(marks.len() as u64), "{v}");
 }
 
-// ------------------------------------------------------------------------------------ AC5, AC6
+// ------------------------------------------------------------------------------------ tables and the title block
 
 /// A coil `-K01` on page 1 at `at` with four NO contacts on page 2.
 fn coil_low(seed: u64, at: (f64, f64)) -> (H, PageId, DeviceId) {
@@ -283,8 +281,8 @@ fn table_box(h: &mut H, page: PageId, coil: DeviceId) -> (f64, f64, f64, f64) {
     b
 }
 
-/// AC5 (design §4.1, §4.2): an automatic table that would cross the title block moves right of
-/// the coil; with no room on the right it is lifted (and pulled left). Never over the title block.
+/// An automatic table that would cross the title block moves right of the coil; with no room on the
+/// right it is lifted (and pulled left). Never over the title block.
 #[test]
 fn an_automatic_table_clears_the_title_block() {
     // Room on the right: moved right.
@@ -304,7 +302,7 @@ fn an_automatic_table_clears_the_title_block() {
     assert!(bottom >= 52.0 - 1e-6, "{v}");
     let b = table_box(&mut h, p1, k1);
     assert!(b.1 >= 50.0 && b.2 <= 410.0 + 1e-6, "lifted and pulled left inside the frame: {b:?}");
-    // A coil high on the page: the table stays where 025 put it.
+    // A coil high on the page: the table stays in its default place, neither moved nor lifted.
     let (mut h, p1, k1) = coil_low(0x33_25, (100.0, 180.0));
     let v = h.run("contacts", json!({"device": k1.hex()})).unwrap();
     let shown = v["table"]["shown"].as_str().unwrap_or_default().to_string();
@@ -323,8 +321,8 @@ fn an_automatic_table_clears_the_title_block() {
     h.check();
 }
 
-/// AC6 (design §4.1): a table the user placed into the title block stays there (`as placed`), and
-/// Checks warns with the tag and page.
+/// A table the user placed into the title block stays there (`as placed`), and Checks warns with
+/// the tag and page.
 #[test]
 fn a_user_placed_table_stays_and_checks_warn() {
     let (mut h, p1, k1) = coil_low(0x33_06, (100.0, 120.0));
@@ -345,7 +343,7 @@ fn a_user_placed_table_stays_and_checks_warn() {
     assert!(!checks.contains("overlaps the title block"), "{checks}");
 }
 
-// ------------------------------------------------------------------------------------ AC7, AC8
+// ------------------------------------------------------------------------------------ continuation sheets
 
 /// A terminal plan page numbered `number` that runs to three or more sheets: one strip of 120
 /// terminals. Returns the page and its sheet count.
@@ -373,7 +371,7 @@ fn sheet_numbers(h: &mut H, page: PageId) -> Vec<String> {
         .collect()
 }
 
-/// AC7 (design §5.1, §5.2): continuation sheets are numbered in sequence on every place they show.
+/// Continuation sheets are numbered in sequence on every place they show.
 #[test]
 fn continuation_sheets_are_numbered_in_sequence() {
     printbook::install_io();
@@ -392,7 +390,7 @@ fn continuation_sheets_are_numbered_in_sequence() {
     let contents: PageId = id(&h.run("newpage", json!({"generated": "contents"})).unwrap(), "page");
     let range = format!("400\u{2013}{}", 400 + n - 1);
     assert!(gen_texts(&h.doc(), contents).iter().any(|t| t.contains(&range)), "contents shows {range}");
-    // Project panel range: deferred to the UI redesign (accepted deviation); not checked.
+    // The Project panel's range is not checked here.
     // Print Book's Pages field: 401 selects page 400, all its sheets, and says so.
     let v = h.run("printbook", json!({"scope": {"pages": "401"}})).unwrap();
     assert_eq!(v["sheets"].as_u64(), Some(n as u64), "{v}");
@@ -411,8 +409,8 @@ fn continuation_sheets_are_numbered_in_sequence() {
     assert_eq!(sheet_numbers(&mut h, cover), ["900"]);
 }
 
-/// AC8 (design §5.3): a continuation number counts as taken when typed; `newpage` without a
-/// number skips it; a table that grows onto another page's number is a Checks warning.
+/// A continuation number counts as taken when typed; `newpage` without a number skips it; a table
+/// that grows onto another page's number is a Checks warning.
 #[test]
 fn continuation_numbers_are_taken_and_a_clash_is_a_warning() {
     let mut h = H::new(0x33_08);
@@ -442,7 +440,7 @@ fn continuation_numbers_are_taken_and_a_clash_is_a_warning() {
     assert!(h.run("printbook", json!({})).is_ok());
 }
 
-// ------------------------------------------------------------------------------------ AC9
+// ------------------------------------------------------------------------------------ the pending marker
 
 fn issue(h: &mut H, desc: &str, date: &str) {
     h.run("revision", json!({"description": desc, "drawn": "T"})).unwrap();
@@ -453,7 +451,7 @@ fn rev_box(h: &mut H, page: PageId) -> Vec<String> {
     frame_texts(h, page).into_iter().filter(|t| t.starts_with('A') || t.starts_with('B') || t == "-").collect()
 }
 
-/// AC9 (design §6): the pending marker follows the undo stack after the newest issue.
+/// The pending marker follows the undo stack after the newest issue.
 #[test]
 fn the_pending_marker_follows_the_undo_stack() {
     printbook::install_io();
@@ -468,8 +466,7 @@ fn the_pending_marker_follows_the_undo_stack() {
     let cover: PageId = id(&h.run("newpage", json!({"generated": "cover"})).unwrap(), "page");
     // The cover as drawn (the project's pending flag; `ecad_engine::pages::generated::parts_of` alone has none).
     let shown = page_texts(&mut h, cover);
-    // Brief 054b (design 054 §6): the cover draws blocks; its revisions are the issued rows, and it
-    // no longer counts sheets.
+    // The cover draws blocks; its revisions are the issued rows, and it counts no sheets.
     assert!(shown.iter().any(|t| t == "2026-11-10"), "the issued row, no pending row: {shown:?}");
     assert!(shown.iter().any(|t| t == "A*"), "the cover page's Rev box: {shown:?}");
     let v = h.run("printbook", json!({})).unwrap();
@@ -516,10 +513,10 @@ fn the_pending_marker_follows_the_undo_stack() {
     h.run("closerevision", json!({})).unwrap();
 }
 
-// ------------------------------------------------------------------------------------ AC10
+// ------------------------------------------------------------------------------------ revision columns and custom fields
 
-/// AC10 (design §7): custom revision columns in the title block and the revision list; custom
-/// fields follow the built-ins' rules; refusals write nothing.
+/// Custom revision columns in the title block and the revision list; custom fields follow the
+/// built-ins' rules; refusals write nothing.
 #[test]
 fn revision_columns_and_custom_fields() {
     let mut h = H::new(0x33_10);
@@ -560,14 +557,14 @@ fn revision_columns_and_custom_fields() {
     assert_eq!(ecad_electrical::releases::revisions::field_of(h.doc().project(), 1, "ecr").as_deref(), Some("ECR-1"));
     h.activate(page);
     let texts = frame_texts(&mut h, page);
-    // Brief 055 (FP5): the built-in columns now hold ECR, so its value shows again.
+    // The built-in columns now hold ECR, so its value shows again.
     assert!(texts.iter().any(|t| t == "Checked") && texts.iter().any(|t| t == "ECR-1"), "back to the built-in columns: {texts:?}");
 }
 
-// ------------------------------------------------------------------------------------ AC11, AC12
+// ------------------------------------------------------------------------------------ tag style
 
-/// AC11 (design §8): tag style is a writing rule; changing the dash rewrites every tag in one
-/// transaction that one undo takes back; identity ignores case and the dash.
+/// Tag style is a writing rule; changing the dash rewrites every tag in one transaction that one
+/// undo takes back; identity ignores case and the dash.
 #[test]
 fn tag_style_rewrites_in_one_undoable_step() {
     let mut h = H::new(0x0003_3111);
@@ -616,7 +613,7 @@ fn tag_style_rewrites_in_one_undoable_step() {
     assert!(v.get("tag_padding").is_some() && v.get("tag_case").is_some() && v.get("tag_dash").is_some(), "{v}");
 }
 
-/// AC12 (design §8.3): with `typed`, renumber keeps each tag's own letters.
+/// With `typed`, renumber keeps each tag's own letters.
 #[test]
 fn renumber_keeps_typed_letters() {
     let mut h = H::new(0x33_12);
@@ -625,7 +622,7 @@ fn renumber_keeps_typed_letters() {
     let b: DeviceId = id(&place(&mut h, "coil", (100.0, 150.0)), "device");
     for (c, t) in [(a, "k05"), (b, "k07")] {
         h.run("setprop", json!({"device": c.hex(), "key": "tag", "value": t})).unwrap();
-        // Typed tags are fixed (026); free them for renumber.
+        // Typed tags are fixed; free them for renumber.
         let _ = crate::common::set_tag_state(&mut h, &c.hex(), "automatic");
     }
     assert_eq!([tag(&mut h, a), tag(&mut h, b)], ["k05", "k07"]);
@@ -633,10 +630,10 @@ fn renumber_keeps_typed_letters() {
     assert_eq!([tag(&mut h, a), tag(&mut h, b)], ["k01", "k02"]);
 }
 
-// ------------------------------------------------------------------------------------ AC13
+// ------------------------------------------------------------------------------------ refused entity kinds
 
-/// AC13 (design §11): `table` is refused before anything is written, in the design's words; the
-/// plural is fixed for every refused kind.
+/// `table` is refused before anything is written, in clean words; the plural is fixed for every
+/// refused kind.
 #[test]
 fn table_and_hatch_are_refused_in_clean_words() {
     let mut h = H::new(0x33_13);
@@ -651,10 +648,10 @@ fn table_and_hatch_are_refused_in_clean_words() {
     h.check();
 }
 
-// ------------------------------------------------------------------------------------ AC14
+// ------------------------------------------------------------------------------------ projects without these settings
 
-/// AC14, the part that runs now: a project without any 033 setting shows the six revision
-/// columns and `-` tags, and opens with no transaction. Must still hold after 033.
+/// A project without any revision or tag setting shows the six revision columns and `-` tags, and
+/// opens with no transaction.
 #[test]
 fn a_project_without_revision_settings_shows_the_default_columns() {
     let mut h = H::new(0x33_14);
@@ -677,8 +674,8 @@ fn a_project_without_revision_settings_shows_the_default_columns() {
     assert!(!doc2.display().keys().any(|k| k.starts_with("tags.") || k.starts_with("revisions.")), "no 033 key appears by itself");
 }
 
-/// AC14 after the build: the old project above shows the pending marker only by the pending rule
-/// (an edit after the issue), and its new keys stay absent until set.
+/// A project without these settings shows the pending marker only by the pending rule (an edit
+/// after the issue), and the settings' keys stay absent until set.
 #[test]
 fn an_old_project_shows_the_marker_only_by_the_pending_rule() {
     let mut h = H::new(0x0003_3141);
@@ -690,10 +687,9 @@ fn an_old_project_shows_the_marker_only_by_the_pending_rule() {
     assert!(!h.doc().display().keys().any(|k| k.starts_with("tags.") || k.starts_with("revisions.")));
 }
 
-// ------------------------------------------------------------------------------------ AC15
+// ------------------------------------------------------------------------------------ hostile settings
 
-/// AC15 (design §15): hostile settings are refused or read as absent; nothing panics; the frame
-/// still draws.
+/// Hostile settings are refused or read as absent; nothing panics; the frame still draws.
 #[test]
 fn hostile_settings_never_panic() {
     let mut h = H::new(0x0003_3151);

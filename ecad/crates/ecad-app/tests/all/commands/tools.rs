@@ -68,7 +68,7 @@ fn the_group_lists_only_implemented_commands_with_namespaced_ids() {
             Kind::Template => tools::template(t.id, &tools::Picked::default()).unwrap().0,
             // App tools (Preview Reference, the ECAD Dev tab) run no command.
             Kind::App => continue,
-            // The symbol search window starts `place` with the row chosen (brief 018).
+            // The symbol search window starts `place` with the row chosen.
             Kind::Search => "place".to_string(),
         };
         let command = line.split_whitespace().next().unwrap();
@@ -124,7 +124,7 @@ fn convert_with_nothing_selected_asks_to_select_objects() {
     assert_eq!(head(&mut t), before, "Esc records nothing");
 }
 
-/// Design 008 check A: each interactive button starts its form at its first prompt, with nothing
+/// Each interactive button starts its form at its first prompt, with nothing
 /// left in the Command field and no template note, even when a template was waiting there.
 #[test]
 fn the_interactive_buttons_start_their_prompts() {
@@ -133,7 +133,7 @@ fn the_interactive_buttons_start_their_prompts() {
     h.run_steps(3);
     let firsts = [
         ("Convert to Device", "convertcomponent", "Select objects to convert to a component:"),
-        // No component on the page: no number is promised (fix round 2, N3).
+        // No component on the page: no number is promised.
         ("Add Connection Point", "addconnectionpoint", "Specify point for a connection point on a component or [Name]:"),
         ("Place Symbol", "place", "Enter symbol or [List/Rotate/Mirror] <coil>:"),
         ("Wire", "wire", "Specify first point of wire or [Potential/Category/Join] <auto>:"),
@@ -188,7 +188,7 @@ fn a_template_fills_the_command_field_and_its_placeholders_never_run() {
 #[test]
 fn templates_take_ids_from_the_selection() {
     let mut t = new_app();
-    // A wire runs between two connection points (design 072).
+    // A wire runs between two connection points.
     crate::common::points_at(&mut t, &[(0.0, 0.0), (40.0, 0.0)]);
     assert!(t.submit_command(r#"wire {"points":[[0,0],[40,0]]}"#).is_none());
     let d = doc(&mut t);

@@ -83,8 +83,8 @@ fn a_type_that_is_not_text_is_refused_not_ignored() {
     }
 }
 
-/// Brief 052d over MCP: hostile proposal parameters are refused and write nothing; with writes off
-/// the answers that write are refused, and the list still reads.
+/// Hostile proposal parameters are refused and write nothing; with writes off the answers that
+/// write are refused, and the list still reads.
 #[test]
 fn hostile_proposals_and_answers_over_mcp() {
     let mut c = writer(WRITER_SEED);

@@ -180,7 +180,7 @@ fn switching_with_unsaved_edits_and_no_save_is_refused_and_keeps_them() {
 // ------------------------------------------------------------------ second opener
 
 /// A second session (read-only: the first holds the lock) opened before a branch was created
-/// sees it, can show it, and writes nothing (design 020 §3.5, §13 L).
+/// sees it, can show it, and writes nothing.
 #[test]
 fn a_second_opener_sees_a_branch_created_after_it_opened_and_writes_nothing() {
     let d = TempDir::new("second");
@@ -214,8 +214,8 @@ fn a_second_opener_sees_a_branch_created_after_it_opened_and_writes_nothing() {
     verify(&path);
 }
 
-/// Design 020 §3.3: on an unwritable file with unsaved changes, switching asks for Save As; the
-/// typed command must not drop the read-only session's unsaved edits by switching anyway.
+/// On an unwritable file with unsaved changes, switching asks for Save As; the typed command must
+/// not drop the read-only session's unsaved edits by switching anyway.
 #[test]
 fn a_read_only_session_with_unsaved_edits_is_not_switched_away_from_them() {
     let d = TempDir::new("rounsaved");
@@ -328,9 +328,9 @@ fn revisions_are_refused_off_main_with_a_way_forward() {
     assert_eq!(h.head(), head, "nothing recorded");
 }
 
-/// Review of PR #48: Save As from a read-only session that switched branch keeps the work on that
-/// branch. A read-only switch writes no `meta.active`, so the copy used to open on `main` and
-/// save the branch's pending steps there.
+/// Save As from a read-only session that switched branch keeps the work on that branch: a
+/// read-only switch writes no `meta.active`, yet the copy opens on that branch with its edits, not
+/// on `main`.
 #[test]
 fn save_as_after_a_read_only_switch_keeps_the_branch() {
     let d = TempDir::new("rosaveas");

@@ -53,9 +53,8 @@ fn location_and_list_commands_through_execute() {
     assert_eq!(v["functions"]["entries"][0]["devices"], 1, "{v}");
 }
 
-/// Brief 052d (design 052 §10.22): `place` with `location` / `function` modes, `locationbox` and
-/// `functionbox` returning `conflicts` with their aspect, and `conflicts {answer: "move"}`; `place`
-/// never prompts.
+/// `place` with `location` / `function` modes, `locationbox` and `functionbox` returning
+/// `conflicts` with their aspect, and `conflicts {answer: "move"}`; `place` never prompts.
 #[test]
 fn proposals_through_execute() {
     let mut c = writer(WRITER_SEED);

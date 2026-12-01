@@ -113,7 +113,7 @@ fn the_inspector_chooses_a_text_style_for_the_device() {
     let style = rows.iter().find(|r| r.key == "text.tag.style").expect("a Tag style row").clone();
     assert!(style.styles.iter().any(|(_, n)| n == "Tag large"), "{:?}", style.styles);
     assert_eq!(style.value, "Tag");
-    // UI rev 3: the size list is on the Layout tab, under Text on the sheet.
+    // The size list is on the Layout tab, under Text on the sheet.
     h.state_mut().open_inspector(ecad_app::shell::RightTab::Layout);
     h.run_steps(3);
     assert!(h.query_by_label("ecad.inspector.style.text.tag.style").is_some());
@@ -133,7 +133,7 @@ fn the_inspector_chooses_a_text_style_for_the_device() {
     assert!(h.query_by_label("ecad.inspector.reset.text.tag.style").is_some(), "Reset clears it");
 }
 
-/// Screenshots for the owner's look check (written when `ECAD_TESTER_SHOTS` names a folder and a
+/// Screenshots for a person to look at (written when `ECAD_TESTER_SHOTS` names a folder and a
 /// wgpu adapter exists; never committed): Settings ▸ Standards on the text and wire catalogues
 /// with a style's detail, a 24 V wire's Category row in the inspector, and one page printed mono
 /// and in colour (PDF, beside the PNGs).
@@ -265,7 +265,7 @@ fn shown_standards() -> H {
     let mut h = harness_with(None);
     h.state_mut().set_cad_chrome(false);
     ok(&mut h, r#"place {"symbol":"coil","at":[100,100]}"#);
-    // A wire runs between two connection points (design 072).
+    // A wire runs between two connection points.
     crate::common::points_at(h.state_mut(), &[(0.0, 50.0), (60.0, 50.0)]);
     ok(&mut h, r#"wire {"points":[[0,50],[60,50]],"potential":"24V"}"#);
     h.state_mut().open_standards(None);
@@ -273,7 +273,7 @@ fn shown_standards() -> H {
     h
 }
 
-/// §12.9: `style` on `tag` patches (`patches +1`, `rebuilds +0`); an unrelated commit touches
+/// `style` on `tag` patches (`patches +1`, `rebuilds +0`); an unrelated commit touches
 /// nothing; a standard value and `SetStandard` patch, never rebuild.
 #[test]
 fn style_changes_patch_the_standards_tables_and_rebuild_none() {
@@ -297,7 +297,7 @@ fn style_changes_patch_the_standards_tables_and_rebuild_none() {
     assert_eq!(counters(&h).0, rebuilds, "undo patches too");
 }
 
-/// Brief 050b AC 6: a category change patches, rebuilds nothing.
+/// A category change patches, rebuilds nothing.
 #[test]
 fn a_wire_category_change_patches_and_rebuilds_none() {
     let mut h = shown_standards();
@@ -311,9 +311,8 @@ fn a_wire_category_change_patches_and_rebuilds_none() {
     assert_eq!(counters(&h).0, rebuilds);
 }
 
-/// §9: the catalogue strip names each catalogue `ecad.standards.catalogue.<word>` (042's
-/// `ecad.standards.defaults` and `.text_styles` stay as aliases); the standard header and its Make
-/// button are named.
+/// The catalogue strip names each catalogue `ecad.standards.catalogue.<word>` (`ecad.standards.defaults` and
+/// `.text_styles` stay as aliases); the standard header and its Make button are named.
 #[test]
 fn the_catalogue_strip_and_the_header_are_named() {
     let h = shown_standards();
@@ -327,7 +326,7 @@ fn the_catalogue_strip_and_the_header_are_named() {
     assert!(missing.is_empty(), "§9 tab names missing: {missing:?}");
 }
 
-/// §9 (050b): the Wire categories tab.
+/// The Wire categories tab.
 #[test]
 fn the_wire_categories_tab_is_named() {
     let h = shown_standards();

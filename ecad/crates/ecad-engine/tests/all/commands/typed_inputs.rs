@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use crate::common::H;
 
-/// Registered commands still reading their JSON by hand. Brief 070 converts them module by
-/// module: remove ids as they are typed, never add one.
+/// Registered commands still reading their JSON by hand: remove ids as they are typed, never add
+/// one.
 const UNTYPED: &[&str] = &[];
 
 #[test]
@@ -628,7 +628,7 @@ fn the_typed_designation_commands_still_work() {
     assert_eq!(none, json!({"changed": false, "removed": []}));
 }
 
-/// A float switch as `symbolnew` takes it (design 048 §9.1's example), with `extra` on top.
+/// A float switch as `symbolnew` takes it, with `extra` on top.
 fn float_switch(extra: Value) -> Value {
     let mut p = json!({
         "name": "Float switch", "key": "float1",
@@ -2029,7 +2029,7 @@ fn the_typed_device_commands_still_work() {
     assert_eq!(gone, json!({"how": "deleted"}), "{gone}");
 }
 
-/// `setdefault` of a symbol's family entry (brief 048, FP6) keeps its rule words and still writes.
+/// `setdefault` of a symbol's family entry keeps its rule words and still writes.
 #[test]
 fn setdefault_of_a_family_entry_keeps_its_rule_words() {
     let mut h = H::new(7081);

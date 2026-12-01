@@ -39,7 +39,7 @@ fn text(r: &Value) -> String {
     r["content"][0]["text"].as_str().unwrap_or_default().to_string()
 }
 
-// ---------- §9.1 command line ----------
+// ---------- command line ----------
 
 #[test]
 fn connect_and_launch_parse_and_launch_needs_connect() {
@@ -65,7 +65,7 @@ fn connect_and_launch_parse_and_launch_needs_connect() {
     assert!(USAGE.contains("--connect") && USAGE.contains("--launch"), "{USAGE}");
 }
 
-// ---------- §3.3: an agent never touches agent access ----------
+// ---------- an agent never touches agent access ----------
 
 #[test]
 fn agentaccess_is_refused_to_agents_headless() {
@@ -82,7 +82,7 @@ fn agentaccess_is_refused_to_agents_headless() {
     assert!(m.contains("set by the person"), "{m}");
 }
 
-// ---------- §9.2: no window answers → headless, and it says so ----------
+// ---------- no window answers → headless, and it says so ----------
 
 #[test]
 fn with_no_window_the_connect_server_is_headless_and_says_so() {
@@ -93,7 +93,7 @@ fn with_no_window_the_connect_server_is_headless_and_says_so() {
     assert_eq!(conn["mode"], json!("headless"), "{conn}");
     assert_eq!(conn["port"], json!(port), "{conn}");
     assert_eq!(conn["agent"], json!(AGENT), "{conn}");
-    // A headless change records as the agent's (011 unchanged).
+    // A headless change records as the agent's.
     c.exec("wire", json!({"points": [[0, 0], [60, 0]]}));
     assert_eq!(c.log().last().unwrap().author, Author::Agent(AGENT.into()));
     // screenshot is always listed; headless answers in words.
@@ -175,7 +175,7 @@ fn an_oversized_line_is_capped_in_connect_mode_too() {
     assert_eq!(c.log(), before);
 }
 
-// ---------- §9.3: --launch (unit) ----------
+// ---------- --launch (unit) ----------
 
 #[test]
 fn launch_finds_the_desktop_in_order_and_starts_it_with_the_port() {

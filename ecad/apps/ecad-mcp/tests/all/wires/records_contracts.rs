@@ -56,10 +56,9 @@ fn a_wires_values_set_through_mcp_record_one_modify_wire() {
     assert_eq!(c.log().len(), before, "a refusal records nothing");
 }
 
-/// Brief 011's contract for lane 072 D (design 072 §4): `wire` from one connection point to
-/// another through `execute` records one transaction by the agent holding the route drawn
-/// (`AddRoute`) and the wire the commit's rewrite made (`CreateWire`); with writes off it is
-/// refused and records nothing.
+/// `wire` from one connection point to another through `execute` records one transaction by the
+/// agent holding the route drawn (`AddRoute`) and the wire the commit's rewrite made
+/// (`CreateWire`); with writes off it is refused and records nothing.
 #[test]
 fn wire_point_to_point_through_mcp_records_the_route_and_its_wire_as_the_agent() {
     let mut c = Client::new(EcadMcp::in_memory("lane072d-wire", 721, Options { write: true, agent: None }).unwrap());
@@ -99,9 +98,9 @@ fn wire_point_to_point_through_mcp_records_the_route_and_its_wire_as_the_agent()
     assert_eq!(r.log(), before, "nothing recorded with writes off");
 }
 
-/// Lane 072 D (owner ruling, 2026-11-18): `cableslash` across a loose line through `execute` puts
-/// the core on the line (`CorePosition::Route`, no wire yet) in one transaction by the agent; the
-/// result names the line under `lines` and no conductor; with writes off it is refused.
+/// `cableslash` across a loose line through `execute` puts the core on the line
+/// (`CorePosition::Route`, no wire yet) in one transaction by the agent; the result names the line
+/// under `lines` and no conductor; with writes off it is refused.
 #[test]
 fn cableslash_across_a_loose_line_puts_the_core_on_the_line() {
     let mut c = Client::new(EcadMcp::in_memory("lane072d-slash", 722, Options { write: true, agent: None }).unwrap());
@@ -138,9 +137,9 @@ fn cableslash_across_a_loose_line_puts_the_core_on_the_line() {
     assert_eq!(r.log(), before, "nothing recorded with writes off");
 }
 
-/// Brief 011's contract for design 072 F40: `wiresettings {number_by}` through `execute` records
-/// one transaction by the agent holding the settings change and the renumbered wires; each wire
-/// then shows its own number; a word it does not know is refused.
+/// `wiresettings {number_by}` through `execute` records one transaction by the agent holding the
+/// settings change and the renumbered wires; each wire then shows its own number; a word it does
+/// not know is refused.
 #[test]
 fn number_by_through_mcp_renumbers_in_the_settings_edit_as_the_agent() {
     let mut c = Client::new(EcadMcp::in_memory("lane072d-number-by", 722, Options { write: true, agent: None }).unwrap());
@@ -192,11 +191,10 @@ fn last_cable(c: &mut Client) -> (Author, ecad_model::Cable) {
     (last.author.clone(), after)
 }
 
-/// Brief 011's contract for lane 072 D c3 (design 072 §4.5): a cable is written whole. `cableedit`,
-/// `cablecore`, `rating` and `setprop` on a cable (its offer, a core's Not used, its shield, its
-/// design current, its tag) through `execute` each record one transaction by the agent holding one
-/// `ModifyCable` and no `SetProperty`; the offer stores the cores it offers; with writes off
-/// `cablecore` is refused.
+/// A cable is written whole. `cableedit`, `cablecore`, `rating` and `setprop` on a cable (its
+/// offer, a core's Not used, its shield, its design current, its tag) through `execute` each record
+/// one transaction by the agent holding one `ModifyCable` and no `SetProperty`; the offer stores
+/// the cores it offers; with writes off `cablecore` is refused.
 #[test]
 fn a_cables_values_set_through_mcp_record_one_modify_cable() {
     use ecad_model::{CorePosition, Purpose};
@@ -247,10 +245,9 @@ fn a_cables_values_set_through_mcp_record_one_modify_cable() {
     assert_eq!(r.log(), before, "nothing recorded with writes off");
 }
 
-/// Lane 072 D step d (overseer ruling, 2026-11-18): `rating {protected_by}` through `execute`
-/// records one `ModifyWire` by the agent holding the device itself; deleting that device clears it
-/// in the same transaction and says so, and undo brings it back; a name that is no device is
-/// refused and records nothing.
+/// `rating {protected_by}` through `execute` records one `ModifyWire` by the agent holding the
+/// device itself; deleting that device clears it in the same transaction and says so, and undo
+/// brings it back; a name that is no device is refused and records nothing.
 #[test]
 fn protected_by_through_mcp_is_the_device_and_deleting_it_clears_it() {
     let mut c = Client::new(EcadMcp::in_memory("lane072d-protect", 723, Options { write: true, agent: None }).unwrap());
@@ -282,9 +279,8 @@ fn protected_by_through_mcp_is_the_device_and_deleting_it_clears_it() {
     assert_eq!(c.doc().wires()[&wid].protected_by.map(|p| p.device), Some(q_id), "undo brings it back");
 }
 
-/// Brief 011's contract for lane 072 D e2/e4 (design 072 §4.5, §4.6): `setprop wire.category`
-/// records one `ModifyWire` writing `wire_type`, and `cableedit` / `setprop cable_type` one
-/// `ModifyCable` writing `cable_type`, each by the agent.
+/// `setprop wire.category` records one `ModifyWire` writing `wire_type`, and `cableedit` /
+/// `setprop cable_type` one `ModifyCable` writing `cable_type`, each by the agent.
 #[test]
 fn wire_and_cable_types_set_through_mcp_record_typed_fields_as_the_agent() {
     let mut c = Client::new(EcadMcp::in_memory("lane072d-types", 724, Options { write: true, agent: None }).unwrap());
@@ -325,9 +321,9 @@ fn wire_and_cable_types_set_through_mcp_record_typed_fields_as_the_agent() {
     }
 }
 
-/// Lane 072 D step F3: the junction is gone for agents too. `place {"symbol": "junction"}`
-/// through `execute` is refused and records nothing; no listed ECAD command offers a junction (a T is
-/// a line drawn onto a line, its dot drawn with the page).
+/// There is no junction for agents either. `place {"symbol": "junction"}` through `execute` is
+/// refused and records nothing; no listed ECAD command offers a junction (a T is a line drawn onto
+/// a line, its dot drawn with the page).
 #[test]
 fn place_junction_through_mcp_is_refused_and_no_command_offers_one() {
     let mut c = Client::new(EcadMcp::in_memory("lane072d-junction", 724, Options { write: true, agent: None }).unwrap());

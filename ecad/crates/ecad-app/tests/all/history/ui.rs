@@ -33,7 +33,7 @@ fn save(h: &H, deltas: &Deltas, name: &str) {
 }
 
 fn click(h: &mut H, label: &str) {
-    // UI rev 3: the panels' tabs are reached through the strip and the inspector.
+    // The panels' tabs are reached through the strip and the inspector.
     crate::pages::project_panel::click(h, label);
 }
 
@@ -143,7 +143,7 @@ fn the_history_tab_makes_a_version_shows_it_and_branches_from_it() {
     assert_eq!(doc(&mut h).wires().len(), wires);
     ok(&mut h, "u");
     assert_eq!(doc(&mut h).wires().len(), wires + 1);
-    // A typed switch refreshes the title, bar and History as a click does (reviewer finding 1).
+    // A typed switch refreshes the title, bar and History as a click does.
     ok(&mut h, r#"switchbranch {"branch":"Option B","save":true}"#);
     h.run_steps(3);
     let info = h.state_mut().branch_info().unwrap();

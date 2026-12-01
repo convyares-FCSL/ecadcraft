@@ -14,7 +14,7 @@ fn rect() -> Value {
     json!({"kind": "polyline", "vertices": [[-2.5, -7.5], [2.5, -7.5], [2.5, 7.5], [-2.5, 7.5]], "closed": true})
 }
 
-/// Design §9.1's example: a float switch with points 1 (BN) and 2 (BU) and a tag slot.
+/// A float switch with points 1 (BN) and 2 (BU) and a tag slot.
 fn float(extra: Value) -> Value {
     let mut p = json!({
         "name": "Float switch", "key": "float1", "graphics": [rect()],
@@ -124,7 +124,7 @@ fn row_3_refusals_write_nothing() {
         assert!(e.contains(want), "{extra}: {e}");
         assert_eq!(h.head(), before, "{extra}: nothing written");
     }
-    // Hostile sizes (brief criterion 11): refused before anything is collected or built.
+    // Hostile sizes: refused before anything is collected or built.
     let many: Vec<Value> = (0..10_000).map(|i| json!({"key": i.to_string(), "at": [0, i * 5]})).collect();
     assert!(h.run("symbolnew", float(json!({"key": "f3", "points": many}))).unwrap_err().contains("`points` takes at most 512 entries"));
     let shapes: Vec<Value> = (0..100_000).map(|_| rect()).collect();
@@ -221,7 +221,7 @@ fn row_6_a_moved_wired_point_takes_its_wire_end_and_keeps_ids() {
     assert!(a2.near(ecad_model::Pt::new(a.x, a.y - 5.0), 1e-9) || b2.near(ecad_model::Pt::new(a.x, a.y - 5.0), 1e-9), "{a:?} → {a2:?} {b2:?}");
     assert_eq!(h.connection_point_pos(page, t2), ecad_model::Pt::new(100.0, 90.0));
     assert_eq!(d.connectivity().net_of_connection_point(t2), net, "the net is unchanged");
-    // FP8: version 1 is gone, the transaction has no delete of a component.
+    // Version 1 is gone; the transaction has no delete of a component.
     let ops = last_ops(&mut h);
     assert!(ops.iter().any(|o| matches!(o, Op::RemoveDefinition { id, .. } if *id == def)), "v1 removed");
     assert!(ops.iter().filter(|o| matches!(o, Op::SetDeviceDefinition { .. })).count() == 3);
@@ -240,7 +240,7 @@ fn row_7_relabels_follow_unless_set_by_hand() {
     let (def, _, copies, _) = three(&mut h);
     let d = h.doc();
     let t = term(&d, copies[2].0, "1");
-    // Relabel copy 3's point 1 by hand (036's pattern).
+    // Relabel copy 3's point 1 by hand: remove and add its connection point with a label.
     let terminal_block3 = d.connection_points()[&t].clone();
     h.cfg(|p| {
         let ops = vec![
@@ -470,8 +470,8 @@ fn marked(h: &mut H, cmd: &str, params: Value) -> Option<std::collections::BTree
     h.p(|p| p.changes_since(n))
 }
 
-/// Review of PR #86, finding 1: Update all removes the superseded version in its own transaction,
-/// and that marks only the pages holding copies (not every page), and so do undo and redo.
+/// Update all removes the superseded version in its own transaction, and that marks only the pages
+/// holding copies (not every page), and so do undo and redo.
 #[test]
 fn update_all_marks_only_the_pages_with_copies_and_so_do_undo_and_redo() {
     let mut h = H::new(4818);
@@ -495,8 +495,8 @@ fn update_all_marks_only_the_pages_with_copies_and_so_do_undo_and_redo() {
     h.check();
 }
 
-/// Review of PR #86, finding 2: each impact row names its copy's place (page and zone, in the
-/// project's reference style), so copies on one page can be told apart.
+/// Each impact row names its copy's place (page and zone, in the project's reference style), so
+/// copies on one page can be told apart.
 #[test]
 fn impact_rows_name_each_copys_page_and_zone() {
     let mut h = H::new(4819);

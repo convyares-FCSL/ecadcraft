@@ -172,8 +172,8 @@ fn cablecontinue_across_two_pages_gives_one_wire_and_one_net() {
     c.h.check();
 }
 
-/// Design 072 §4.4 (F38, A17): a connection point with more wires than it accepts is an error row
-/// naming the point and both counts; it goes when a wire is taken away.
+/// A connection point with more wires than it accepts is an error row naming the point and both
+/// counts; it goes when a wire is taken away.
 #[test]
 fn a_point_with_more_wires_than_it_accepts_is_an_error() {
     let mut h = H::new(SEED ^ 0x0c);
@@ -199,10 +199,10 @@ fn a_point_with_more_wires_than_it_accepts_is_an_error() {
 
 // ---------------------------------------------------------------- symbol tied to multiple locations
 
-/// Design 072 §6.3 (A13): a device whose location was typed (fixed) with a symbol inside a box of
-/// another location gets "Symbol tied to multiple locations" on every placed symbol, one message;
-/// an unfixed device, or a box of its own location, gets none. The kept Checks agree with a
-/// rebuild after each step (the update map).
+/// A device whose location was typed (fixed) with a symbol inside a box of another location gets
+/// "Symbol tied to multiple locations" on every placed symbol, one message; an unfixed device, or a
+/// box of its own location, gets none. The kept Checks agree with a rebuild after each step (the
+/// update map).
 #[test]
 fn a_fixed_device_in_a_box_of_another_location_is_tied_to_multiple_locations() {
     use ecad_electrical::checks::Kind;
@@ -239,7 +239,7 @@ fn a_fixed_device_in_a_box_of_another_location_is_tied_to_multiple_locations() {
     assert!(tied(&mut h).is_empty());
 }
 
-// ---------------------------------------------------------------- F5: continuations as named points
+// ---------------------------------------------------------------- continuations as named points
 
 /// Continuation `name` at `at` on the active page: its device.
 fn continuation(h: &mut H, at: (f64, f64), name: &str) -> ecad_model::AidId {
@@ -262,9 +262,9 @@ fn wire_ends(h: &mut H) -> Vec<[ConnectionPointId; 2]> {
     out
 }
 
-/// Design 072 §4.4 (F5): a continuation is a named point. A line from a device point to a
-/// continuation and a line from its partner (same name, another page) to a device point make one
-/// wire between the two device points; neither line ends a wire at the continuation.
+/// A continuation is a named point. A line from a device point to a continuation and a line from
+/// its partner (same name, another page) to a device point make one wire between the two device
+/// points; neither line ends a wire at the continuation.
 #[test]
 fn a_wire_runs_through_a_continuation_pair_from_device_point_to_device_point() {
     let mut h = H::new(SEED + 0x50);
@@ -293,7 +293,7 @@ fn a_wire_runs_through_a_continuation_pair_from_device_point_to_device_point() {
     h.check();
 }
 
-/// F5: renaming one of the pair takes the wire away in the same transaction (both continuations
+/// Renaming one of the pair takes the wire away in the same transaction (both continuations
 /// are lonely then); undo brings it back with the same ends; renaming back joins them again.
 #[test]
 fn renaming_a_continuation_re_forms_the_wires_through_it() {

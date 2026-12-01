@@ -83,7 +83,7 @@ fn with_writes_off_the_writes_are_refused_and_the_reads_work() {
     assert_eq!(c.log(), before, "nothing recorded");
 }
 
-/// What device `d` offers, as written (design 072 §2.2: a switching device's typed contacts).
+/// What device `d` offers, as written.
 fn offered(d: &ecad_model::Device) -> Option<String> {
     match &d.device_type {
         ecad_model::DeviceType::Switching(s) => Some(s.contacts.to_string()),
