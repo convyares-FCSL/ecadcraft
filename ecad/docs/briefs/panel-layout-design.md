@@ -1,7 +1,7 @@
 # Panel layout page: design
 
-Status: Draft, waiting for the owner's answers (section 14) and the overseer's yes on the format proposals
-(section 12)
+Status: Approved 2026-12-01. The owner accepted every recommendation in section 14, with question 4 changed
+as below; the overseer approved FP1–FP5 (section 12).
 Brief: [release-0.2.5.md](release-0.2.5.md), item 4. Feature branch `feature/0.2.5-panel`.
 
 **The user's goal:** I draw the enclosure's mounting plate and door at scale, place every device of that
@@ -627,6 +627,17 @@ Background: today you add DIN rail and trunking as loose parts in metres by hand
 Recommendation: **A**.
 
 ---
+
+### Owner answers (2026-12-01)
+
+All ten as recommended, with question 4 changed: **no built-in wire outer diameters.** They are table data from
+a maker or a standard, which the repository does not ship. The Standards registry entry
+`panel.wire.outer_diameter` is empty by default; the user types outer diameters per cross-section in Standards
+(as rating tables are user-supplied). While a wire's cross-section has no diameter, the run's fill shows
+`no data` with the tooltip `Type outer diameters in Standards ▸ Panel`, and the Checks row
+`trunking-fill-no-data` (info) says which cross-sections are missing. The default fill limit is 50 %, and the
+trunking size list is the common width × depth combinations from 25 to 120 mm (sizes, not table data).
+No separate tester: the worker writes the model and movement-form tests.
 
 ## 15. Out of scope
 
