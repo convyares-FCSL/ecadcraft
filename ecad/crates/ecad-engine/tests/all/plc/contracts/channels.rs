@@ -441,7 +441,7 @@ fn fence_makes_channels_0_to_7_in_one_transaction() {
     let want: Vec<(String, String)> = (0..8).map(|i| (format!(".{i}.in"), format!("{}", i + 1))).collect();
     let mut got_sorted = got.clone();
     got_sorted.sort_by_key(|(k, _)| k.split('.').nth(1).and_then(|x| x.parse::<u32>().ok()));
-    assert_eq!(got_sorted, want, "FP2: key .<i>.in, label = pin (role layout)");
+    assert_eq!(got_sorted, want, "key .<i>.in, label = pin (role layout)");
     let e = echo(&p.h, 3);
     assert!(e.contains("Placed -A03 channels 0\u{2013}7 on 8 wires (pins 1\u{2013}8)."), "{e}");
     // Each channel point sits on its own drop, left to right.

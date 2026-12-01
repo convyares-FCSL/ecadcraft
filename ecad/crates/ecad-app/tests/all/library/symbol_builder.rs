@@ -343,7 +343,7 @@ fn editing_a_built_in_from_the_browser_saves_a_copy_that_remembers_it() {
     h.run_steps(4);
     let d = doc(&mut h);
     let v = symbols::project::project_by_key(&d, "coil2").expect("saved");
-    let from = v.def.derived_from.clone().expect("derived_from (FP4)");
+    let from = v.def.derived_from.clone().expect("derived_from");
     assert_eq!(from.definition, symbols::catalogue::by_key("coil").unwrap().id);
 }
 

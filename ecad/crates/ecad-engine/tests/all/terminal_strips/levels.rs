@@ -764,7 +764,7 @@ fn a_lnpe_fences_fill_positions_one_transaction_each() {
     let pos = positions(&d, x1);
     assert_eq!(pos.keys().cloned().collect::<Vec<_>>(), ["1", "2", "3"], "{pos:?}");
     for (p, levels) in &pos {
-        assert_eq!(levels.keys().cloned().collect::<Vec<_>>(), [".1", ".2", ".3"], "position {p}: level keys (FP2)");
+        assert_eq!(levels.keys().cloned().collect::<Vec<_>>(), [".1", ".2", ".3"], "position {p}: level keys");
     }
     // Each level's terminal sits on its own wire: the L fence made the `.1` terminals.
     let plan_levels = plan_levels(&mut m.h, x1);
@@ -778,10 +778,10 @@ fn a_lnpe_fences_fill_positions_one_transaction_each() {
         assert!(r["label_overridden"] != true, "{r}");
         let ed: Vec<String> = r["editable"].as_array().map(|a| a.iter().map(s).collect()).unwrap_or_default();
         for f in ["position", "label"] {
-            assert!(ed.contains(&f.to_string()), "§9: {f} is editable: {r}");
+            assert!(ed.contains(&f.to_string()), "{f} is editable: {r}");
         }
         for f in ["level", "level_name", "type", "state", "breaks"] {
-            assert!(!ed.contains(&f.to_string()), "§9: {f} is derived: {r}");
+            assert!(!ed.contains(&f.to_string()), "{f} is derived: {r}");
         }
     }
     let names: Vec<String> = rows.iter().take(3).map(|r| s(&r["level_name"])).collect();
@@ -828,7 +828,7 @@ fn level_on_another_page_joins_its_position() {
         positions(&d, x1)["3"][".2"]
     });
     let d = m.h.doc();
-    assert_eq!((label(&d, t), key(&d, t)), ("3".to_string(), ".2".to_string()), "free level first (§3.3 rule 1)");
+    assert_eq!((label(&d, t), key(&d, t)), ("3".to_string(), ".2".to_string()), "free level first");
     // Now every N is drawn: the next one makes position 4.
     drops(&mut m.h, &[520.0]);
     let v = m.h.run("place", json!({"symbol": "terminal_block_lnpe.2", "at": [520, 200], "device": x1.hex()})).unwrap();
@@ -978,7 +978,7 @@ fn internal_bridge_per_position() {
         (net(&mut m.h, pos["1"][".1"]), net(&mut m.h, pos["1"][".2"]), net(&mut m.h, pos["2"][".1"]), net(&mut m.h, pos["2"][".2"]));
     assert!(a1.is_some() && a1 == a2, "bridged position 1 one net");
     assert!(b1.is_some() && b1 == b2, "bridged position 2 one net");
-    assert_ne!(a1, b1, "two positions stay two nets (§6)");
+    assert_ne!(a1, b1, "two positions stay two nets");
     let p = plan_levels(&mut m.h, xb);
     assert!(level_rows(&p).iter().all(|r| !r["internal_bridge"].is_null()), "{p}");
     // Unbridged x2 on another strip: two nets.
@@ -1049,7 +1049,7 @@ fn toposition_converts_a_fuse_device() {
     assert!(!d.devices().contains_key(&m.fuse_dev), "-F gone: {v}");
     let pos = positions(&d, x2);
     let (p, l) = pos.iter().find(|(_, l)| l.contains_key(".1i")).map(|(p, l)| (p.clone(), l.clone())).unwrap_or_else(|| panic!("{pos:?}"));
-    assert_eq!(p, "5", "§3.3 new position");
+    assert_eq!(p, "5", "new position");
     // Nets unchanged: each net has as many wires as before, with the same numbers. The wires now
     // end on the position's points, so they are new wires carrying the old ones' values.
     let numbers = |doc: &Document, ws: &[ecad_model::WireId]| -> Vec<String> {
@@ -1141,7 +1141,7 @@ fn offer_type_codes_spares_and_bom() {
     assert_eq!(bom_qty(&mut m.h, "X3-1"), 4);
     m.h.run("setprop", json!({"device": x3.hex(), "key": "part_number.terminal_block3", "value": null})).unwrap();
     step(&mut m.h, "projectprops", json!({"props": {"strip_terminal_block3_part_number": "X3-P"}}));
-    assert_eq!(bom_qty(&mut m.h, "X3-P"), 4, "project part per type (FP6)");
+    assert_eq!(bom_qty(&mut m.h, "X3-P"), 4, "project part per type");
     m.h.run("setprop", json!({"device": x3.hex(), "key": "terminal_blocks", "value": "12+2PE"})).unwrap();
     assert_eq!((bom_qty(&mut m.h, "FT-1"), bom_qty(&mut m.h, "PE-1")), (12, 2));
     let e = refused(&mut m.h, "setprop", json!({"device": x3.hex(), "key": "terminal_blocks", "value": "6Q3"}), "\"6Q3\" is not a terminal count.");
@@ -1188,7 +1188,7 @@ fn terminalblocklabel_position_and_level_text() {
         "
 ",
     );
-    assert!(echo.contains("-X01:2 is now -X01:2.1"), "§4.2 echo: {echo}");
+    assert!(echo.contains("-X01:2 is now -X01:2.1"), "echo: {echo}");
     let rows = level_rows(&plan_levels(&mut m.h, x2));
     let labels: Vec<String> = rows.iter().filter(|r| s(&r["position"]) == "2.1").map(|r| s(&r["label"])).collect();
     assert_eq!(labels[0], "2.1.S", "{labels:?}");
@@ -1391,7 +1391,7 @@ fn registry_defaults_recompute_inheriting_strips() {
     assert_eq!(s(&level_rows(&plan_levels(&mut m.h, x2))[0]["label"]), "1/S");
     m.h.run("projectprops", json!({"props": {"terminal_block.level.separator": "none"}})).unwrap();
     same_as_built_levels(&mut m.h);
-    assert_eq!(s(&level_rows(&plan_levels(&mut m.h, x1))[0]["label"]), "1L", "§13 N (worker: the word `none`): no separator gives 1L");
+    assert_eq!(s(&level_rows(&plan_levels(&mut m.h, x1))[0]["label"]), "1L", "separator `none`: no separator gives 1L");
     assert_eq!(s(&level_rows(&plan_levels(&mut m.h, x2))[0]["label"]), "1/S", "own value kept");
     m.h.run("projectprops", json!({"props": {"terminal_block.level.separator": "-"}})).unwrap();
     same_as_built_levels(&mut m.h);

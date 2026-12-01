@@ -485,7 +485,7 @@ fn the_pending_marker_follows_the_undo_stack() {
     assert!(has(&mut h, "A") && !has(&mut h, "A*") && !has(&mut h, "B (draft)"));
     h.run("projectprops", json!({"revision_pending": "star"})).unwrap();
     assert!(has(&mut h, "A*"));
-    assert_eq!(h.doc().display().get("revisions.pending").map(String::as_str), Some("star"), "FP3 key");
+    assert_eq!(h.doc().display().get("revisions.pending").map(String::as_str), Some("star"), "the pending-revision mark");
     // Save and reopen: the same state, computed on open.
     h.run("qsave", Value::Null).unwrap();
     let medium = h.p(|p| p.storage.store.bytes());

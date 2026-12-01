@@ -782,7 +782,7 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
         .filter(|k| !matches!(k.word(), "pinpair" | "pins" | "pinp"))
         .map(|k| k.word())
         .collect();
-    assert!(extra.is_empty(), "keys not in design 034: {extra:?}");
+    assert!(extra.is_empty(), "starter keys in no family or listed group: {extra:?}");
     assert_eq!(STARTERS.len(), 20 + cat.len() + 20 + 3 + STARTERS.iter().filter(|s| PLC_CARD_STARTERS.contains(&s.key.word())).count());
 }
 

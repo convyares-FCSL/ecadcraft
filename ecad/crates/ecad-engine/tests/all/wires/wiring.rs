@@ -935,7 +935,7 @@ fn join_false_and_junction_false_and_their_disagreement() {
         let draws = checks(&mut h, &["looks-connected"]);
         assert_eq!(draws.len(), 1, "{key}: {draws:?}");
         assert_eq!(draws[0]["at"], json!([50.0, 0.0]), "{key}");
-        assert_eq!(draws[0]["text"], "Looks connected", "renamed (design §2.7): {draws:?}");
+        assert_eq!(draws[0]["text"], "Looks connected", "the looks-connected mark's words: {draws:?}");
         let fixes = fix_names(&mut h, Kind::LooksConnected);
         assert!(fixes.iter().all(|f| f.starts_with("Some(Join(")), "{key}: {fixes:?}");
     }

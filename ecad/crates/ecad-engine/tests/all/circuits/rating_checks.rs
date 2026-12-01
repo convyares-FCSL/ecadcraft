@@ -684,7 +684,7 @@ fn conductor_at(h: &mut H, component: DeviceId, label: &str) -> WireId {
     d.wires().iter().find(|(_, c)| c.ends.contains(&t)).map(|(i, _)| *i).unwrap_or_else(|| panic!("no conductor at {label}"))
 }
 
-/// Board 2.05's shape, made up: location +CAB1 over the panel; -Q01 (mcb1, pins 1 above, 2
+/// A distribution board's shape, made up: location +CAB1 over the panel; -Q01 (mcb1, pins 1 above, 2
 /// below) at (100, 300) rated `4A C`; a wire from -Q01:2 down to lamp -H01:X1; terminal -X01 on it
 /// at y 250, so the rated wire (-X01 → -H01) is traced through a terminal. Category `Synth power`:
 /// 2.5 mm², rated 33 A at 20 °C, conductor 80 °C (all made up).

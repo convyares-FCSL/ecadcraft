@@ -483,13 +483,13 @@ fn a_release_never_lands_on_the_project_or_a_foreign_folder() {
             }
         });
         let pre = f.h.run("prerelease", json!({"rev": "A"})).unwrap();
-        assert_eq!(pre["folder"], json!(folder(&f, "A").to_string_lossy()), "FP1 {v:?}");
+        assert_eq!(pre["folder"], json!(folder(&f, "A").to_string_lossy()), "{v:?}");
         let r = f.h.run("release", json!({"rev": "A", "existing": if i == 0 { "keep-both" } else { "replace" }}));
-        let r = r.unwrap_or_else(|e| panic!("FP1 {v:?}: {e}"));
-        assert_eq!(r["folder"].as_str().map(|s| s.contains("Rev A")), Some(true), "FP1 {v:?}: {r}");
-        assert_eq!(std::fs::read_to_string(&project_file).unwrap(), "stands in for the project file", "FP1 {v:?}");
-        assert_eq!(std::fs::read_to_string(foreign.join("keep.txt")).unwrap(), "mine", "FP1 {v:?}");
-        assert!(!foreign.join("release.json").exists(), "FP1 {v:?}");
+        let r = r.unwrap_or_else(|e| panic!("{v:?}: {e}"));
+        assert_eq!(r["folder"].as_str().map(|s| s.contains("Rev A")), Some(true), "{v:?}: {r}");
+        assert_eq!(std::fs::read_to_string(&project_file).unwrap(), "stands in for the project file", "{v:?}");
+        assert_eq!(std::fs::read_to_string(foreign.join("keep.txt")).unwrap(), "mine", "{v:?}");
+        assert!(!foreign.join("release.json").exists(), "{v:?}");
     }
     // `folder` naming the project's folder, a folder above it, or release/ itself: refused.
     let above = f.dir.parent().unwrap().to_string_lossy().into_owned();

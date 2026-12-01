@@ -461,7 +461,7 @@ fn a_six_cards_take_the_rack_and_the_next_free_slot() {
         let c: DeviceId = id(&v, "device");
         let d = p.h.doc();
         assert_eq!(doc_tag(&d, c), *t);
-        assert_eq!(doc_prop(&d, c, "plc.rack").as_deref(), Some(rack_hex.as_str()), "FP1: the rack's 32-hex ID");
+        assert_eq!(doc_prop(&d, c, "plc.rack").as_deref(), Some(rack_hex.as_str()), "the rack's 32-hex ID");
         assert_eq!(doc_prop(&d, c, "plc.slot"), Some(slot.to_string()), "{t}");
         let e = echo(&p.h, 3);
         assert!(e.contains(&format!("in -A01 slot {slot}")), "echo names the rack by tag: {e}");
@@ -473,7 +473,7 @@ fn a_six_cards_take_the_rack_and_the_next_free_slot() {
     let types: Vec<String> = rows.iter().filter(|r| !r["tag"].is_null()).map(|r| s(&r["type"]).to_uppercase()).collect();
     assert_eq!(types, ["CM", "DI", "DI", "AI", "IOL", "DQ"]);
     let ch: Vec<Option<u64>> = rows.iter().filter(|r| !r["tag"].is_null()).map(|r| num(&r["channels"])).collect();
-    assert_eq!(ch, [Some(0), Some(16), Some(16), Some(4), Some(4), Some(16)], "channel counts from the registry (§2.3)");
+    assert_eq!(ch, [Some(0), Some(16), Some(16), Some(4), Some(4), Some(16)], "channel counts from the registry");
     p.h.check();
 }
 
@@ -731,7 +731,7 @@ fn round_trip_and_retag() {
     let props_before: Vec<_> = c.values().map(|x| after.devices()[x].properties.clone()).collect();
     h.activate(cpu_page);
     let caps: Vec<String> = text_values(&mut h, cpu_page).into_iter().filter(|t| t.starts_with("-A01 slot ")).collect();
-    assert_eq!(caps.len(), 6, "a caption per card in a rack (§7.2): {caps:?}");
+    assert_eq!(caps.len(), 6, "a caption per card in a rack: {caps:?}");
     step(&mut h, "setprop", json!({"device": rack.hex(), "key": "tag", "value": "-A10"}));
     let d = h.doc();
     let props_after: Vec<_> = c.values().map(|x| d.devices()[x].properties.clone()).collect();

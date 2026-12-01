@@ -570,7 +570,7 @@ fn type_of(h: &mut H, page: PageId) -> String {
 
 fn new_page(h: &mut H, params: Value) -> PageId {
     let (v, tx) = one_tx(h, "newpage", params.clone());
-    assert_eq!(tx.ops.iter().map(ecad_model::Op::name).collect::<Vec<_>>(), ["AddPage"], "§4.2: one AddPage for {params}");
+    assert_eq!(tx.ops.iter().map(ecad_model::Op::name).collect::<Vec<_>>(), ["AddPage"], "one AddPage for {params}");
     id(&v, "page")
 }
 
@@ -648,7 +648,7 @@ fn the_page_catalogue_lists_six_built_ins_with_their_fields() {
     let mut h = H::new(0x54_0101);
     let rows = styles(&mut h, "page");
     let ids: Vec<String> = rows.iter().map(|r| s(&r["id"])).collect();
-    assert_eq!(ids.len(), 7, "{ids:?}: the six of board 5.02 and Plain (owner, fix round)");
+    assert_eq!(ids.len(), 7, "{ids:?}: the six built-in page types and Plain");
     for (id, name, holds, zones) in [
         ("front", "Cover sheet", "front", "no"),
         ("schematic", "Schematic", "none", "yes"),
@@ -694,7 +694,7 @@ fn old_pages_resolve_their_type_and_keep_numbers_folders_and_sheets() {
     let before_sheets: Vec<String> = order(&mut h).into_iter().map(|p| sheet_text(&mut h, p)).collect();
     let d = h.doc();
     for p in d.page_order().iter() {
-        assert!(d.pages()[p].page_type.is_none(), "plain newpage writes no page.type (§4.2)");
+        assert!(d.pages()[p].page_type.is_none(), "plain newpage writes no page.type");
     }
     let head = h.head();
     for (p, want) in [(p1, "schematic"), (p2, "schematic"), (cover, "front"), (revs, "front"), (bom, "report")] {
@@ -735,7 +735,7 @@ fn plus_inserts_after_the_current_page_with_the_next_free_number() {
     assert!(!["1", "2", "3", "4", "5"].contains(&n.as_str()), "a free number: {n}");
     assert_eq!(n, "6", "the next available number after 3 (4 and 5 are taken)");
     assert_eq!(type_of(&mut h, net), "network");
-    assert_eq!(h.doc().pages()[&net].page_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("network"), "§4.2: written when it differs");
+    assert_eq!(h.doc().pages()[&net].page_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("network"), "written when it differs");
     // Back and front types do not force placement.
     let rep = new_page(&mut h, json!({"type": "report", "generated": "bom-location", "after": p[0].hex()}));
     assert_eq!(order(&mut h).iter().position(|x| *x == rep), Some(1), "a Report page goes where it is asked, not to the back");
@@ -743,7 +743,7 @@ fn plus_inserts_after_the_current_page_with_the_next_free_number() {
     assert_eq!(order(&mut h).last(), Some(&cov), "a cover after the last page stays last");
     // A schematic `newpage {type}` writes no page.type (the derived type).
     let sch = new_page(&mut h, json!({"type": "schematic", "after": p[1].hex()}));
-    assert!(h.doc().pages()[&sch].page_type.is_none(), "§4.2: as small as today");
+    assert!(h.doc().pages()[&sch].page_type.is_none(), "a schematic page stores no type");
     // In a folder: after a page in a folder lands in that folder.
     let f = folder(&mut h, "Motors");
     move_into(&mut h, p[3], f);
@@ -774,7 +774,7 @@ fn a_folder_start_numbers_its_first_page() {
     let (mut h, _) = pages(0x54_0304, 2);
     let f = folder(&mut h, "Schematic");
     one_tx(&mut h, "folderprops", json!({"folder": f.hex(), "start": "100"}));
-    assert_eq!(h.doc().folders()[&f].start.as_ref().map(ecad_model::PageNo::as_str), Some("100"), "Folder.start (design 072 §5.2)");
+    assert_eq!(h.doc().folders()[&f].start.as_ref().map(ecad_model::PageNo::as_str), Some("100"), "Folder.start");
     let a = new_page(&mut h, json!({"type": "schematic", "folder": f.hex()}));
     assert_eq!(number_json(&mut h, a), "100");
     let b = new_page(&mut h, json!({"type": "schematic", "after": a.hex()}));
@@ -783,7 +783,7 @@ fn a_folder_start_numbers_its_first_page() {
     let g = folder(&mut h, "Front");
     h.run("folderprops", json!({"folder": g.hex(), "start": "01"})).unwrap();
     let c = new_page(&mut h, json!({"folder": g.hex()}));
-    assert_eq!(number_json(&mut h, c), "01", "§4.3: leading zeros set the width");
+    assert_eq!(number_json(&mut h, c), "01", "leading zeros set the width");
     let d = new_page(&mut h, json!({"after": c.hex()}));
     assert_eq!(number_json(&mut h, d), "02");
     // A start already used: next free after it.
@@ -794,7 +794,7 @@ fn a_folder_start_numbers_its_first_page() {
     // Setting a start renumbers nothing.
     let before = numbers(&mut h);
     h.run("folderprops", json!({"folder": f.hex(), "start": "500"})).unwrap();
-    assert_eq!(numbers(&mut h), before, "§4.3: setting a start renumbers nothing");
+    assert_eq!(numbers(&mut h), before, "setting a start renumbers nothing");
 }
 
 /// `folderprops` refuses a start that is not 1–6 digits with the words, recording
@@ -843,7 +843,7 @@ fn renumber_pages_numbers_fifty_pages_by_folder_in_one_undoable_step() {
     assert_eq!(tx.ops.len(), 50, "every page's number changes");
     let want: Vec<String> = (100..140).chain(300..310).map(|n| n.to_string()).collect();
     assert_eq!(numbers(&mut h), want);
-    assert!(s(&v["message"]).contains("Renumbered 50 pages."), "§4.4 status words: {v}");
+    assert!(s(&v["message"]).contains("Renumbered 50 pages."), "status words: {v}");
     // References follow (their update map): the contact's page names the coil's new number.
     let d = h.doc();
     let references: Vec<String> =
@@ -913,7 +913,7 @@ fn overlapping_runs_skip_and_warn() {
     let rows = checks_of(&mut h, "folder-runs-overlap");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let w = s(&rows[0]["which"]) + &s(&rows[0]["text"]);
-    assert!(w.contains("Schematic") && w.contains("Terminal") && w.contains("110"), "§4.4 words: {w}");
+    assert!(w.contains("Schematic") && w.contains("Terminal") && w.contains("110"), "words: {w}");
     assert_eq!(s(&rows[0]["severity"]).to_lowercase(), "warning");
 }
 
@@ -955,7 +955,7 @@ fn front_pages_after_the_cover_and_their_refusals() {
     assert_eq!(number_json(&mut h, cover), "1");
     let revs = new_page(&mut h, json!({"type": "front", "generated": "revisions", "after": cover.hex()}));
     assert_eq!(order(&mut h).iter().position(|x| *x == revs), Some(1));
-    assert_eq!(h.doc().pages()[&revs].title, "Revision history", "§7 default title");
+    assert_eq!(h.doc().pages()[&revs].title, "Revision history", "default title");
     let n = number_json(&mut h, revs);
     assert!(n == "2" || n == "3", "the next free after the cover: {n}");
     let m = refused(&mut h, "newpage", json!({"type": "front"}));
@@ -1068,7 +1068,7 @@ fn type_sheets_round_trip_through_save_and_open() {
     let before: Vec<(String, String)> = p.iter().map(|x| (sheet_text(&mut h, *x), type_of(&mut h, *x))).collect();
     let doc = h.doc();
     let dir = tmp_dir("054 fp3");
-    let mut h = save_and_reopen(h, &dir, "Projekt 054 (FP3).ecad", 0x54_0605);
+    let mut h = save_and_reopen(h, &dir, "Projekt Seitentypen.ecad", 0x54_0605);
     assert!(h.doc() == doc, "the document reads back equal");
     let after: Vec<(String, String)> = p.iter().map(|x| (sheet_text(&mut h, *x), type_of(&mut h, *x))).collect();
     assert_eq!(after, before);
@@ -1134,10 +1134,10 @@ fn the_cover_draws_every_block() {
         "Revisions",
         "First issue",
     ] {
-        assert!(t.iter().any(|x| x == want), "§6.1: {want} in {t:?}");
+        assert!(t.iter().any(|x| x == want), "{want} in {t:?}");
     }
     assert!(t.iter().any(|x| x.contains("mm²") || x.contains("blue")), "a wire-colour line: {t:?}");
-    assert!(!t.iter().any(|x| x.contains("sheets")), "§10.2: the old sheet-count line is gone");
+    assert!(!t.iter().any(|x| x.contains("sheets")), "the old sheet-count line is gone");
     assert!(!t.iter().any(|x| x == "Structure codes"), "structure codes are off by default");
 }
 
@@ -1310,7 +1310,7 @@ fn map_the_cover_follows_only_its_keys() {
     h.activate(cover);
     let before = h.p(|pr| pr.counts.projections);
     h.run("projectprops", json!({"props": {"site_contact": "J. Smith"}})).unwrap();
-    assert_eq!(h.p(|pr| pr.counts.projections) - before, plain, "§10.2: an unread key costs the cover no more than a plain page");
+    assert_eq!(h.p(|pr| pr.counts.projections) - before, plain, "an unread key costs the cover no more than a plain page");
     h.run("projectprops", json!({"customer": "Northfield"})).unwrap();
     assert!(h.p(|pr| pr.counts.projections) > before, "customer re-projects it");
     assert!(gen_texts(&mut h, cover).iter().any(|x| x.contains("Northfield")));

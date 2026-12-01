@@ -112,7 +112,7 @@ fn the_wire_and_cable_rating_sections_show_their_rows() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Board 2.06's drawn cable: each core in its cable type's colour, the
+/// A drawn cable: each core in its cable type's colour, the
 /// Colour column filled, Cores only hides the drawing, Swap ends mirrors it.
 #[test]
 fn the_cable_is_drawn_end_to_end_in_its_core_colours() {

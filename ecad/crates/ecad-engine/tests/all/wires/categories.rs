@@ -133,8 +133,8 @@ fn twelve_built_in_wire_types_and_a_24v_wire_is_dc24() {
     assert_eq!(draw_category(&mut h, plain), None);
     assert_eq!(route_colour(&mut h, page, plain), None, "ink");
     assert!(thin(route_entity(&mut h, page, plain).common.lineweight), "today's 0.25");
-    assert!(part_numbers.is_empty(), "§5.3: empty text fields read empty: {part_numbers:?}");
-    assert!(n.contains("dc24") || n.contains("24 V DC"), "§5.6: nets carries the category: {n:.400}");
+    assert!(part_numbers.is_empty(), "empty text fields read empty: {part_numbers:?}");
+    assert!(n.contains("dc24") || n.contains("24 V DC"), "nets carries the category: {n:.400}");
 }
 
 /// The plain wire weight: 0.25 mm, drawn ByLayer (the wire layer's weight) when nothing changes it.
@@ -375,7 +375,7 @@ fn bom_wire_rows_and_the_allowance() {
     for bad in [json!(-1), json!(101), json!("NaN"), json!(1e308)] {
         refused(&mut h, "setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"allowance": bad}}));
     }
-    assert_eq!(s(&zero["qty"]), "", "§5.6: allowance 0 gives an empty Qty: {zero}");
+    assert_eq!(s(&zero["qty"]), "", "allowance 0 gives an empty Qty: {zero}");
 }
 
 // --------------------------------------------------------- the potentials table

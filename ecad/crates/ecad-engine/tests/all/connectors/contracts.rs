@@ -884,7 +884,7 @@ fn row_pair_is_one_device_with_two_halves_one_transaction() {
         let n = name(&mut c.h, *t);
         let term = &d.connection_points()[t];
         let side = if term.key.as_ref().map(ToString::to_string).as_deref() == Some(".s") { "S" } else { "P" };
-        assert_eq!(n, format!("-X01.{side}:{}", term.label.as_ref().map(ToString::to_string).unwrap_or_default()), "pin name (§5.1)");
+        assert_eq!(n, format!("-X01.{side}:{}", term.label.as_ref().map(ToString::to_string).unwrap_or_default()), "pin name");
     }
     // The ops.
     let ops = last_ops(&mut c.h);
@@ -894,11 +894,11 @@ fn row_pair_is_one_device_with_two_halves_one_transaction() {
     for (k, def) in ["socket4", "plug4"].map(|k| (k, ecad_electrical::symbols::catalogue::by_key(k).expect(k))) {
         let built = def.definition().expect(k);
         let o = built.origin.as_ref().expect("starter origin");
-        assert_eq!(o.library_seq, 2, "{k}: version 2 (FP3)");
+        assert_eq!(o.library_seq, 2, "{k}: version 2");
         assert_eq!(
             built.bridges,
             vec![vec![".s".parse::<ecad_model::PointKey>().unwrap(), ".p".parse::<ecad_model::PointKey>().unwrap()]],
-            "{k}: bridge (FP2)"
+            "{k}: bridge"
         );
         assert!(
             embeds.iter().any(|e| e.origin.as_ref().is_some_and(|eo| eo.definition == o.definition && eo.library_seq == 2)),
@@ -1062,7 +1062,7 @@ fn pin_pairs_across_wires_split_and_keep_the_number() {
     assert_eq!(tag(&d, x), "-X02", "{v}");
     assert_eq!(side_labels(&d, x, ".s"), ["1", "2", "3"], "{v}");
     assert_eq!(side_labels(&d, x, ".p"), ["1", "2", "3"], "{v}");
-    assert_eq!(d.devices()[&x].value("pins").as_deref(), Some("4"), "pins = 4 (FP4)");
+    assert_eq!(d.devices()[&x].value("pins").as_deref(), Some("4"), "pins = 4");
     assert_eq!(reps_on(&d, x, c.p100).len(), 3, "one pin pair per wire");
     let mut nets = Vec::new();
     for (i, label) in ["1", "2", "3"].iter().enumerate() {

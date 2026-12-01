@@ -85,7 +85,7 @@ fn byte_bit_addresses() {
     has_all(&t, &words("IW", &[12, 14, 16, 18]), "-A06 inputs");
     has_all(&t, &digital("Q", 8..=9), "-A07");
     assert!(!t.contains("IW20") && !t.contains("Q10.0") && !t.contains("I4.0"), "nothing beyond the blocks");
-    assert_eq!(block_start(&mut p, "-A06", "outputs"), Some(0), "IO-Link outputs QW0 (§5.1 IOL in and out)");
+    assert_eq!(block_start(&mut p, "-A06", "outputs"), Some(0), "IO-Link outputs QW0");
     assert_eq!(block_start(&mut p, "-A07", "outputs"), Some(8));
     assert_eq!(block_start(&mut p, "-A05", "inputs"), Some(4));
     p.h.check();
@@ -144,7 +144,7 @@ fn size_override() {
     step(&mut p.h, "plcaddress", json!({"card": c["-A03"].hex(), "size": 4}));
     let t = all_texts(&mut p);
     has_all(&t, &digital("I", 4..=5), "-A04 after a 4-byte -A03");
-    assert_eq!(doc_prop(&p.h.doc(), c["-A03"], "plc.addr.size").as_deref(), Some("4"), "FP3");
+    assert_eq!(doc_prop(&p.h.doc(), c["-A03"], "plc.addr.size").as_deref(), Some("4"), "the address size");
 }
 
 // ------------------------------------------------------------------------------- slot moves

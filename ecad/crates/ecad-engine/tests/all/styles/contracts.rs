@@ -754,7 +754,7 @@ fn a_new_project_is_iec_with_the_twenty_built_in_text_styles() {
     let v = h.run("standard", json!({})).unwrap();
     assert_eq!((s(&v["name"]), v["id"].clone()), ("IEC (built in)".to_string(), Value::Null), "{v}");
     let d = h.doc();
-    assert!(d.standard().is_none() && d.styles().is_empty(), "FP1/FP2: nothing stored for a new project");
+    assert!(d.standard().is_none() && d.styles().is_empty(), "nothing stored for a new project");
     let rows = styles(&mut h, "text");
     assert_eq!(rows.len(), 23, "{rows:?}");
     for (word, height, weight) in BUILTIN_TEXT {
@@ -858,7 +858,7 @@ after only {new:#?}"
 #[test]
 fn registry_choice_entries_and_their_levels() {
     let mut h = H::new(0x50a_0201);
-    assert!(ecad_model::registry::AREAS.contains(&"location"), "FP5: the new area");
+    assert!(ecad_model::registry::AREAS.contains(&"location"), "the new area");
     let builtin_ids = |h: &mut H, cat: &str| styles(h, cat).iter().filter(|r| s(&r["layer"]) == "builtin").map(|r| s(&r["id"])).collect::<Vec<_>>();
     let text_ids = builtin_ids(&mut h, "text");
     let mut checked = 0;
@@ -886,11 +886,7 @@ fn registry_choice_entries_and_their_levels() {
     assert_eq!(checked, 2 + TextKind::ALL.len(), "23 text kinds since 049's continuation caption and 051's two");
     for k in TextKind::ALL {
         for old in ["height", "weight", "font"] {
-            assert!(
-                ecad_drawing_style::REGISTRY.find(&format!("text.{}.{old}", k.word())).is_none(),
-                "FP4: text.{}.{old} left the registry",
-                k.word()
-            );
+            assert!(ecad_drawing_style::REGISTRY.find(&format!("text.{}.{old}", k.word())).is_none(), "text.{}.{old} left the registry", k.word());
         }
     }
     for k in ["tag", "point_label", "description", "part_number", "continuation_name", "reference", "location", "wire_label"] {
@@ -911,7 +907,7 @@ fn standard_level_values_resolve_between_built_in_and_project() {
     let r = h.run("standard", json!({})).unwrap();
     assert_eq!(s(&r["name"]), "House");
     assert_eq!(s(&r["based_on"]).to_lowercase(), "iec");
-    assert!(r["origin"].is_null(), "FP1: origin is reserved, null in 050");
+    assert!(r["origin"].is_null(), "origin is reserved, null");
     assert!(!s(&r["id"]).is_empty(), "a fresh StandardId");
     let e = ecad_drawing_style::REGISTRY.find("symbol.coil.prefix").unwrap();
     let (_, tx) = one_tx(&mut h, "setdefault", json!({"key": e.key, "level": "standard", "value": "Q"}));
@@ -1061,7 +1057,7 @@ fn ids_a_dangling_reference_falls_through_and_is_reported() {
     let rows = checks_of(&mut h, "style-unknown");
     assert_eq!(rows.len(), 3, "one Info row per dangling reference: {rows:?}");
     assert!(rows.iter().all(|r| r.to_string().to_lowercase().contains("info")), "{rows:?}");
-    assert!(h.doc().check().is_ok(), "§3.3: a dangling reference is not an invariant breach");
+    assert!(h.doc().check().is_ok(), "a dangling reference is not an invariant breach");
 }
 
 // ------------------------------------------------------------------ a style changes
@@ -1131,7 +1127,7 @@ fn textstyle_writes_the_kinds_style_record() {
     let row = v["kinds"].as_array().and_then(|a| a.iter().find(|k| k["kind"] == json!("tag")).cloned()).unwrap_or_default();
     assert_eq!(s(&row["style"]), "tag", "{v}");
     assert!(op_names(&tx).contains(&"SetStyle"), "{:?}", op_names(&tx));
-    assert!(!h.doc().display().contains_key("text.tag.height"), "FP4: no old property written");
+    assert!(!h.doc().display().contains_key("text.tag.height"), "no old property written");
     let r = style_row(&mut h, "text", "tag");
     assert!(near(field_num(&r, "height"), 3.0) && field(&r, "height").1 == "project", "the project record: {r}");
     let (_, tx) = one_tx(&mut h, "textstyle", json!({"kind": "wire_label", "height": 2}));

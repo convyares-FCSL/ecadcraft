@@ -1407,7 +1407,7 @@ fn justified_text_is_recorded_and_reopens_centred() {
     let mid = json_of("MIDDLE");
     assert!(mid.contains("halign") && mid.contains("valign"), "{mid}");
     let plain = json_of("PLAIN");
-    assert!(!plain.contains("halign") && !plain.contains("valign"), "FP4: left/baseline left out: {plain}");
+    assert!(!plain.contains("halign") && !plain.contains("valign"), "left/baseline left out: {plain}");
     h.check();
     let dir = tmp_dir("justify");
     let mut h2 = save_and_reopen(h, &dir, "justify.ecad", 0x7031_1102);

@@ -15,7 +15,7 @@ pub(crate) const P56_TAGS: &str = include_str!("../../../../../tests/fixtures/pl
 /// The same as a spreadsheet saves it: `;`, a BOM, capitalised headers.
 pub(crate) const P56_TAGS_B: &str = include_str!("../../../../../tests/fixtures/plc/P56-tags-b.csv");
 
-/// -A03's channels 0–8 as board 2.03: (tag, description).
+/// -A03's channels 0–8: (tag, description).
 pub(crate) const A03: [(&str, &str); 9] = [
     ("Fan_On", "Fan contactor on"),
     ("Heater_On", "Heater relay on"),
@@ -108,7 +108,7 @@ fn a_b_rows_carry_tag_safe_drives_and_test() {
     assert_eq!(di[0]["safe"], Value::Null, "inputs have no safe state");
     let racks = h.run("plcracks", json!({})).unwrap();
     let a03 = racks["racks"][0]["cards"].as_array().unwrap().iter().find(|c| c["tag"] == "-A03").cloned().unwrap();
-    assert_eq!(a03["kind_words"], "16 outputs, 24 V", "design 072 §3: the signal");
+    assert_eq!(a03["kind_words"], "16 outputs, 24 V", "the signal");
     assert_eq!(a03["in_use"], 9);
 }
 

@@ -22,7 +22,7 @@ fn scenario_s1_to_s16() {
     let lines = h.lines_on(p1);
     assert_eq!(lines.len(), 4, "LINE drew the rectangle");
     assert_eq!(h.doc().items().len(), 5);
-    assert!(h.doc().representations().is_empty(), "plain geometry has no meaning (DOC-03)");
+    assert!(h.doc().representations().is_empty(), "plain geometry has no meaning");
 
     // Convert to a component, add three terminals.
     let r = h.run("convertcomponent", json!({"handles": lines.iter().map(|x| x.hex()).collect::<Vec<_>>()})).unwrap();

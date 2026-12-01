@@ -201,7 +201,7 @@ fn closing_flow_prompts_for_the_project_not_for_page_tabs() {
     app.session.active = 0;
     app.run("saveas", json!({"path": "demo.ecad"})).unwrap();
     app.run("setprop", json!({"device": c1.hex(), "key": "tag", "value": "-K9"})).unwrap();
-    assert_eq!(app.session.docs.len(), 1, "one page window (brief 016)");
+    assert_eq!(app.session.docs.len(), 1, "one page window");
     assert_eq!(app.session.docs[0].path.as_deref(), Some("demo.ecad"), "the page window carries the project path");
     // The desktop app's `keep_open`: closing the page window asks nothing and the project stays open,
     // unsaved, with no page shown; showing a page opens the window again.

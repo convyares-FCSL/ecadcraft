@@ -323,7 +323,7 @@ fn the_catalogue_strip_and_the_header_are_named() {
         .collect();
     assert!(h.query_by_label("ecad.standards.header").is_some(), "header");
     assert!(h.query_by_label("ecad.standards.header.make").is_some(), "Make a standard");
-    assert!(missing.is_empty(), "§9 tab names missing: {missing:?}");
+    assert!(missing.is_empty(), "tab names missing: {missing:?}");
 }
 
 /// The Wire categories tab.

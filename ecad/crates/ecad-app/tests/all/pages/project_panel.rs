@@ -606,7 +606,7 @@ fn preview_reference_shows_the_other_end_and_records_nothing() {
     assert_eq!(h.state().dialogs.preview.as_ref().unwrap().projections, n, "an edit on Supply does not touch Field");
     ok(&mut h, &format!(r#"movepage {{"page":"{}","index":1}}"#, field.hex()));
     h.run_steps(2);
-    assert_eq!(h.state().dialogs.preview.as_ref().unwrap().title, "page 2: Field", "the number stays with the page (brief 019)");
+    assert_eq!(h.state().dialogs.preview.as_ref().unwrap().title, "page 2: Field", "the number stays with the page");
     ok(&mut h, &format!(r#"renamepage {{"page":"{}","title":"Field X"}}"#, field.hex()));
     h.run_steps(2);
     assert_eq!(h.state().dialogs.preview.as_ref().unwrap().title, "page 2: Field X");

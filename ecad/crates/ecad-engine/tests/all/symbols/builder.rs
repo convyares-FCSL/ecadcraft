@@ -54,7 +54,7 @@ fn wire_from(h: &mut H, page: PageId, c: DeviceId, key: &str) -> WireId {
 }
 
 #[test]
-fn row_1_symbolnew_embeds_version_1_in_one_transaction() {
+fn symbolnew_embeds_version_1_in_one_transaction() {
     let mut h = H::new(4801);
     let before = h.head();
     let v = h.run("symbolnew", float(json!({}))).unwrap();
@@ -75,7 +75,7 @@ fn row_1_symbolnew_embeds_version_1_in_one_transaction() {
 }
 
 #[test]
-fn row_2_place_makes_a_device_with_its_prefix_description_and_points() {
+fn place_makes_a_device_with_its_prefix_description_and_points() {
     let mut h = H::new(4802);
     h.run("symbolnew", float(json!({}))).unwrap();
     let v = place(&mut h, 100.0, 100.0);
@@ -100,7 +100,7 @@ fn row_2_place_makes_a_device_with_its_prefix_description_and_points() {
 }
 
 #[test]
-fn row_3_refusals_write_nothing() {
+fn refusals_write_nothing() {
     let mut h = H::new(4803);
     h.run("symbolnew", float(json!({}))).unwrap();
     let cases: Vec<(Value, &str)> = vec![
@@ -137,7 +137,7 @@ fn row_3_refusals_write_nothing() {
 }
 
 #[test]
-fn row_4_family_entries_resolve_and_a_project_override_wins() {
+fn family_entries_resolve_and_a_project_override_wins() {
     let mut h = H::new(4804);
     h.run("symbolnew", float(json!({}))).unwrap();
     let v = h.run("defaults", json!({"key": "symbol.float1.description"})).unwrap();
@@ -172,7 +172,7 @@ fn three(h: &mut H) -> (DefinitionId, PageId, Vec<(DeviceId, RepresentationId)>,
 }
 
 #[test]
-fn row_5_impact_clashes_and_selected_updates() {
+fn impact_clashes_and_selected_updates() {
     let mut h = H::new(4805);
     let (def, _, copies, _) = three(&mut h);
     let only_1 = json!([{"key": "1", "label": "BN", "at": [0, 5]}]);
@@ -204,7 +204,7 @@ fn row_5_impact_clashes_and_selected_updates() {
 }
 
 #[test]
-fn row_6_a_moved_wired_point_takes_its_wire_end_and_keeps_ids() {
+fn a_moved_wired_point_takes_its_wire_end_and_keeps_ids() {
     let mut h = H::new(4806);
     let (def, page, copies, w) = three(&mut h);
     let d = h.doc();
@@ -235,7 +235,7 @@ fn row_6_a_moved_wired_point_takes_its_wire_end_and_keeps_ids() {
 }
 
 #[test]
-fn row_7_relabels_follow_unless_set_by_hand() {
+fn point_labels_follow_an_edit_unless_set_by_hand() {
     let mut h = H::new(4807);
     let (def, _, copies, _) = three(&mut h);
     let d = h.doc();
@@ -260,7 +260,7 @@ fn row_7_relabels_follow_unless_set_by_hand() {
 }
 
 #[test]
-fn row_8_editing_a_built_in_makes_a_project_copy() {
+fn editing_a_built_in_makes_a_project_copy() {
     let mut h = H::new(4808);
     let coil = h.run("place", json!({"symbol": "coil", "at": [100, 100]})).unwrap();
     let rep: RepresentationId = id(&coil, "representation");
@@ -290,7 +290,7 @@ fn row_8_editing_a_built_in_makes_a_project_copy() {
 }
 
 #[test]
-fn row_9_saving_unchanged_content_is_refused() {
+fn saving_unchanged_content_is_refused() {
     let mut h = H::new(4809);
     let def: DefinitionId = id(&h.run("symbolnew", float(json!({}))).unwrap(), "definition");
     let before = h.head();
@@ -306,7 +306,7 @@ fn row_9_saving_unchanged_content_is_refused() {
 }
 
 #[test]
-fn row_11_makesymbol_from_lines_replaces_the_drawing() {
+fn makesymbol_from_lines_replaces_the_drawing() {
     let mut h = H::new(4811);
     let page = h.first_page();
     for (a, b) in [((0.0, 0.0), (10.0, 0.0)), ((10.0, 0.0), (10.0, 10.0)), ((10.0, 10.0), (0.0, 10.0)), ((0.0, 10.0), (0.0, 0.0))] {
@@ -334,7 +334,7 @@ fn row_11_makesymbol_from_lines_replaces_the_drawing() {
 }
 
 #[test]
-fn row_12_promotion_keeps_ids_and_wires() {
+fn promotion_keeps_ids_and_wires() {
     let mut h = H::new(4812);
     let page = h.first_page();
     for (a, b) in [((0.0, 0.0), (10.0, 0.0)), ((10.0, 0.0), (10.0, 10.0))] {
@@ -376,7 +376,7 @@ fn row_12_promotion_keeps_ids_and_wires() {
 }
 
 #[test]
-fn row_13_state_before_the_edit_still_has_v1() {
+fn state_before_the_edit_still_has_v1() {
     let mut h = H::new(4813);
     let (def, _, _, _) = three(&mut h);
     let at = h.head();
@@ -488,7 +488,7 @@ fn update_all_marks_only_the_pages_with_copies_and_so_do_undo_and_redo() {
     let wider = json!({"kind": "polyline", "vertices": [[-5, -7.5], [5, -7.5], [5, 7.5], [-5, 7.5]], "closed": true});
     let touched = marked(&mut h, "symboledit", float(json!({"definition": v1.hex(), "graphics": [wider], "update": "all"})));
     let both: std::collections::BTreeSet<PageId> = [a, b].into_iter().collect();
-    assert!(!h.doc().definitions().contains_key(&v1), "v1 removed in the update (FP8)");
+    assert!(!h.doc().definitions().contains_key(&v1), "v1 removed in the update");
     assert_eq!(touched.as_ref(), Some(&both), "Update all marks the two pages with copies");
     assert_eq!(marked(&mut h, "undo", Value::Null).as_ref(), Some(&both), "undo");
     assert_eq!(marked(&mut h, "redo", Value::Null).as_ref(), Some(&both), "redo");

@@ -278,11 +278,7 @@ fn the_page_picker_adds_102_right_after_101() {
     let new = b.order[at + 1];
     assert_eq!(number_of(&mut h, new), "102", "right after 101 with the next available number");
     let log = &h.state().cad.session.log;
-    assert!(
-        log.iter().any(|l| l == "Added page 102 (Schematic) after 101."),
-        "§4.1 status words: {:?}",
-        log.iter().rev().take(3).collect::<Vec<_>>()
-    );
+    assert!(log.iter().any(|l| l == "Added page 102 (Schematic) after 101."), "status words: {:?}", log.iter().rev().take(3).collect::<Vec<_>>());
 }
 
 /// Esc closes the picker and writes nothing; Panel layout is disabled with its tooltip;
@@ -336,7 +332,7 @@ fn each_page_settings_control_writes_one_setstyle() {
     );
     run(&mut h, "u", json!({}));
     assert_eq!(doc(&mut h).styles().get(&ecad_model::StyleCatalogue::Page).map(|m| m.len()).unwrap_or(0), 0, "one u");
-    assert!(missing.is_empty(), "§5.2 element names missing: {missing:?}");
+    assert!(missing.is_empty(), "element names missing: {missing:?}");
 }
 
 /// Read only (a revision open) disables every control.

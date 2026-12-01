@@ -30,10 +30,7 @@ fn location_and_list_commands_through_execute() {
     assert_eq!(v["location"], "+CP1");
     let (label, ops) = last_by_agent(&mut c);
     assert_eq!(label, "Set location +CP1");
-    assert!(
-        ops.iter().any(|o| matches!(o, Op::ModifyProject { after, .. } if after.locations.iter().any(|e| e.code == "+CP1"))),
-        "entry added (design 072 §5.3)"
-    );
+    assert!(ops.iter().any(|o| matches!(o, Op::ModifyProject { after, .. } if after.locations.iter().any(|e| e.code == "+CP1"))), "entry added");
     assert!(
         ops.iter().any(|o| matches!(o, Op::ModifyDevice { after, .. } if matches!(after.location, ecad_model::document::book::Place::Manual(_))))
     );

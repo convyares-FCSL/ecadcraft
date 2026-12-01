@@ -72,7 +72,7 @@ fn channels_on_several_plain_devices_stays_free_text() {
 
 /// The persisted check kinds: JSON name (persisted in files, filters and agents' calls), Show-list
 /// words and severity. New kinds need no line here; these may never change.
-const KINDS_AT_060: &[(&str, &str, Severity)] = &[
+const PERSISTED_KINDS: &[(&str, &str, Severity)] = &[
     ("joins-potentials", "Net joins two potentials", Severity::Error),
     ("shared-number", "Two nets share a number", Severity::Error),
     ("two-fixed", "One net, two fixed numbers", Severity::Error),
@@ -195,12 +195,12 @@ fn every_check_kind_is_in_the_table_once_and_keeps_its_words() {
         assert!(!k.words().is_empty(), "{k:?}");
     }
     assert!(Kind::ALL.windows(2).all(|w| w[0] < w[1]), "Kind::ALL is in declaration order");
-    for (name, words, severity) in KINDS_AT_060 {
+    for (name, words, severity) in PERSISTED_KINDS {
         let k = Kind::parse(name).unwrap_or_else(|| panic!("kind {name} is gone: persisted names never change"));
         assert_eq!((k.words(), k.severity()), (*words, *severity), "{name}");
     }
     // The table's length, so a row removed by mistake fails here.
-    assert_eq!(KINDS_AT_060.len(), 107);
+    assert_eq!(PERSISTED_KINDS.len(), 107);
 }
 
 /// Each whole-project check source keeps its rows under a key of its own.

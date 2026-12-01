@@ -360,7 +360,7 @@ fn cable_view_by_label_with_screenshots() {
     let slash = screen(&h, 30.0, 7.5);
     click(&mut h, slash);
     assert_eq!(views_of(&mut h)[&cable], "fan");
-    assert_eq!(fan_lines(&mut h), 16, "brief 009: trunk 2, box 2, spines 2, bends 4, tails 6");
+    assert_eq!(fan_lines(&mut h), 16, "trunk 2, box 2, spines 2, bends 4, tails 6");
     assert!(h.state().cad.session.log.iter().any(|l| l == "Cable -C01 now shown in fan view."), "echo");
     assert_eq!(prompt(&h), "Select a cable to switch its view:", "the prompt repeats");
     pointer_to(&mut h, away);
@@ -403,7 +403,7 @@ fn cable_view_by_label_with_screenshots() {
     assert_eq!(fan_lines(&mut h), 0);
     ok(&mut h, "redo");
     assert_eq!(views_of(&mut h)[&cable], "fan");
-    assert_eq!(fan_lines(&mut h), 16, "brief 009: trunk 2, box 2, spines 2, bends 4, tails 6");
+    assert_eq!(fan_lines(&mut h), 16, "trunk 2, box 2, spines 2, bends 4, tails 6");
     // The setting was remembered in the temporary folder only.
     let text = std::fs::read_to_string(settings.0.join(views::FILE_NAME)).unwrap();
     assert!(text.contains(&cable), "{text}");
@@ -499,7 +499,7 @@ fn child_app_reopen() {
     assert!(h.state().notice().is_none_or(|n| !n.contains("could not be read")), "{:?}", h.state().notice());
     let vs = views_of(&mut h);
     assert_eq!((vs[&fan_id].as_str(), vs[&trad_id].as_str()), (Some("fan"), Some("traditional")), "{vs}");
-    assert_eq!(fan_lines(&mut h), 16, "brief 009: trunk 2, box 2, spines 2, bends 4, tails 6");
+    assert_eq!(fan_lines(&mut h), 16, "trunk 2, box 2, spines 2, bends 4, tails 6");
     assert_eq!(h.state_mut().status().unwrap().unsaved, 0);
     drop(h);
     // Garbage settings: all traditional, the message once, the open works.

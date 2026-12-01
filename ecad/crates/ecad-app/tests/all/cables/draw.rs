@@ -418,7 +418,7 @@ fn check_a_core_label_by_label_and_reference_screenshots() {
     });
     let small = small_zoom(&mut h);
     assert!(small.is_some(), "009-fan-small-zoom.png");
-    assert!(differs, "W3 is not highlighted in 009-core-prompt.png (design 009 §5.1 step 2)");
+    assert!(differs, "W3 is not highlighted in 009-core-prompt.png");
 }
 
 /// Fixture H1 (no right-hand component) in fan view with a reference end on the right.

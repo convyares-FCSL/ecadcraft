@@ -706,7 +706,7 @@ fn one_transaction_with_members_in_crossing_order_and_conductors_unchanged() {
         // The plain line is reported, not taken.
         assert_eq!(hexes(&r, "ignored"), vec![f.plain.hex()]);
         assert!(hexes(&r, "touched").is_empty());
-        assert_eq!(conductors_snapshot(&d), conductors_snapshot(&before), "DOC-04: conductors unchanged");
+        assert_eq!(conductors_snapshot(&d), conductors_snapshot(&before), "conductors unchanged");
         // The op list, in order.
         let tx = last_tx(&mut f.h);
         assert_eq!(tx.label, "Cable slash");

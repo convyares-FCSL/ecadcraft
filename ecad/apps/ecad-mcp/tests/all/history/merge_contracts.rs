@@ -153,7 +153,7 @@ fn update_from_main_is_a_merge_on_the_branch_and_the_next_merge_back_starts_from
     c.ok("save", json!({}));
     let pv = c.exec("merge", json!({"from": "Option D", "preview": true}));
     assert_eq!(pv["conflicts"], json!([]), "the update is the ancestor: {pv}");
-    assert!(pv["ancestor"].as_str().unwrap().starts_with("main, step"), "the update's main head (design 020 §6.1): {pv}");
+    assert!(pv["ancestor"].as_str().unwrap().starts_with("main, step"), "the update's main head: {pv}");
     let r = c.exec("merge", json!({"from": "Option D"}));
     assert_eq!(r["merged"], json!(true));
     assert_eq!(description(&mut c, &coil).as_deref(), Some("Branch pump"));

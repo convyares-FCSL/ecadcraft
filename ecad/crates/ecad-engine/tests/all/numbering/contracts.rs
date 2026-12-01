@@ -301,7 +301,7 @@ fn oracle_random_numbering_sequences_keep_tags_unique_and_fixed_tags_still() {
 }
 
 /// [`oracle_random_numbering_sequences_keep_tags_unique_and_fixed_tags_still`] with the
-/// high-water check after undone renumbers too (fails at seed 4, step 93: `-K16` given again).
+/// high-water check after undone renumbers too: a number once given, such as `-K16`, is never given again.
 #[test]
 #[ignore = "slow: 24 seeds of 120 random numbering steps, strict high-water check"]
 fn oracle_strict_high_water_after_undone_renumbers() {
@@ -548,7 +548,7 @@ fn a_second_renumber_to_the_same_top_still_resets_the_mark() {
     let r = h.run("renumber", json!({"kind": "devices", "scope": "all"})).unwrap();
     assert_eq!(r["renumbered"], json!(2), "{r}");
     let e = coil_json(&mut h, at[4], None).unwrap();
-    assert_eq!(tag_of(&mut h, e).as_deref(), Some("-K04"), "the renumber reset the mark to 3 (design §2.3)");
+    assert_eq!(tag_of(&mut h, e).as_deref(), Some("-K04"), "the renumber reset the mark to 3");
 }
 
 /// Without a renumber, a deleted tag is never given again, also after undo and redo of the

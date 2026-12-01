@@ -488,7 +488,7 @@ pub fn too_many() -> CmdError {
     said(crate::cables::slash::too_many())
 }
 
-/// Board 2.06's **Add a core**: cable `k`'s offer plus one core (`4G` → `5G`,
+/// The offer **Add a core** sets: cable `k`'s offer plus one core (`4G` → `5G`,
 /// `7X` → `8X`; a list gains the next number), or its member count plus one with no offer.
 pub fn next_offer(doc: &Document, k: CableId) -> String {
     let members = doc.cables().get(&k).map_or(0, |c| c.cores.len());

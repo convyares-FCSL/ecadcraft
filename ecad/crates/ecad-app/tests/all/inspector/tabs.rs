@@ -223,7 +223,7 @@ fn screenshots_of_the_device_layout_and_checks_tabs() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Board 1.11: while Place Symbol runs, Device describes the device about to be placed: its next
+/// While Place Symbol runs, Device describes the device about to be placed: its next
 /// tag in the header, its symbol, and what the click changes. Placing it ends that.
 #[test]
 fn placing_a_coil_shows_the_device_about_to_be_placed() {
