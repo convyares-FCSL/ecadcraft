@@ -103,15 +103,15 @@ fn the_trail_leads_from_a_selected_wire_to_its_saved_record() {
     let touching: Vec<u64> = panel.log.iter().filter(|t| touches(t, &ids)).map(|t| t.seq).collect();
     let wire_seq = panel.log.iter().find(|t| t.ops.iter().any(|o| matches!(o, ecad_model::Op::CreateWire { id, .. } if *id == w))).unwrap().seq;
     assert!(touching.contains(&wire_seq), "{touching:?}");
-    // The wire transaction draws its route landing on both points (design 072 §4.3).
+    // The wire transaction draws its route landing on both points.
     let route = panel.tx(wire_seq).ops.iter().map(op_view).find(|v| v.name == "AddRoute").expect("the wire transaction draws its route");
     assert!(route.before.is_none());
     assert_eq!(route.after.as_ref().unwrap()["ends"].as_array().map(Vec::len), Some(2));
     let made = panel.tx(wire_seq).ops.iter().map(op_view).find(|v| v.name == "CreateWire").expect("and makes the wire");
     assert_eq!(made.targets[0], ObjectId::Wire(w));
 
-    // → the saved row (brief 021: a row of the version 2 file's transactions table), read from
-    // the file, decodes to exactly that transaction.
+    // → the saved row (a row of the version 2 file's transactions table), read from the file,
+    // decodes to exactly that transaction.
     assert_eq!(snap.record_state(wire_seq), RecordState::Saved);
     let store = snap.store_arc().expect("a version 2 file");
     let rec = read_row(&store, wire_seq, Some(panel.tx(wire_seq))).unwrap();
@@ -312,7 +312,7 @@ fn exported_snapshots_carry_the_persistence_facts() {
     assert_eq!(snap["format"], "ecad-inspect/2");
     let f = &snap["persistence"];
     assert_eq!(f["path"], path);
-    // A version 2 file (brief 021): its storage facts, not version 1 record positions.
+    // A version 2 file: its storage facts, not version 1 record positions.
     assert_eq!(f["storage"]["head"], h.head());
     assert_eq!(f["storage"]["snapshot_every"], 2000);
     let historical = h.project.snapshot(&mut h.s, Some(1)).unwrap();

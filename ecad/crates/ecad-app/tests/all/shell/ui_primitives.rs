@@ -32,7 +32,7 @@ fn the_app_uses_ecad_fonts_and_shows_the_primitives_page() {
     assert_eq!(body.map(|f| f.family), Some(FontFamily::Name(ecad_widgets::fonts::UI.into())));
     assert_eq!(ctx.global_style().visuals.panel_fill, ecad_widgets::color(ecad_widgets::SHELL.panel));
     // The page: Developer ▸ ui.primitives.
-    // Brief 038: the Developer section is the Text panel's Commands tab (Ctrl+/).
+    // The Developer section is the Text panel's Commands tab (Ctrl+/).
     h.state_mut().toggle_text_panel();
     h.run_steps(3);
     h.get_by_label(developer::PRIMITIVES).click();
@@ -53,7 +53,7 @@ fn the_app_uses_ecad_fonts_and_shows_the_primitives_page() {
 }
 
 /// The showcase alone, at a size where every state is visible, with the app's fonts (ECAD's
-/// over CADCraft's set for English) and style: the owner's screenshot beside the spec's Tokens
+/// over CADCraft's set for English) and style: a screenshot to compare with the spec's Tokens
 /// board. Written only when `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists.
 #[test]
 fn the_showcase_screenshot_for_the_owner() {

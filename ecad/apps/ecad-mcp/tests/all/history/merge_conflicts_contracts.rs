@@ -138,7 +138,7 @@ fn merging_an_already_merged_branch_is_never_a_second_copy_of_its_changes() {
     assert_eq!(r["merged"], json!(true), "{r}");
     assert_eq!(current(&mut c), "main");
     assert_eq!(prop(&mut c, &coil, "description").as_deref(), Some("Main pump"));
-    // Brief 052: the stored key, and the list entry the branch added, both merged: it shows +A1.
+    // The stored key, and the list entry the branch added, both merged: it shows +A1.
     let stored = prop(&mut c, &coil, "location").unwrap_or_default();
     assert_eq!(ecad_electrical::locations::designations::display(&c.doc(), "location", &stored), "+A1");
     c.ok("save", json!({}));
@@ -278,7 +278,7 @@ fn a_line_end_attached_differently_on_both_sides_offers_main_or_branch() {
     let t: Vec<String> =
         placed["connection_points"].as_array().unwrap().iter().map(|t| t["connection_point"].as_str().unwrap().to_string()).collect();
     assert!(t.len() >= 2, "{placed}");
-    // Design 072: a line with a free end (a route, no wire yet); `connect` lands its end B.
+    // A line with a free end (a route, no wire yet); `connect` lands its end B.
     let w = c.exec("wire", json!({"points": [[100, 40], [160, 40]]}))["route"].as_str().unwrap().to_string();
     c.ok("save", json!({}));
     c.exec("branch", json!({"name": "Option W"}));
@@ -294,8 +294,8 @@ fn a_line_end_attached_differently_on_both_sides_offers_main_or_branch() {
         .cloned()
         .unwrap_or_else(|| panic!("{pv}"));
     eprintln!("end conflict: {k}");
-    // Design 072 (lead, 2026-11-18): a route drawn differently on both sides offers main or
-    // branch, each landing end B where that side put it.
+    // A route drawn differently on both sides offers main or branch, each landing end B where that
+    // side put it.
     let choices: Vec<&str> = k["choices"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     assert_eq!(choices, ["main", "branch"], "{k}");
     let rid = ecad_model::RouteId::parse(&w).unwrap();

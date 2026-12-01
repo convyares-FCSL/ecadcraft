@@ -31,12 +31,12 @@ fn textstyle_writes_one_transaction_by_the_agent_and_reads_with_writes_off() {
     let last = c.log().last().cloned().unwrap();
     assert_eq!(last.label, "Text styles");
     assert!(
-        // Brief 050a: the tag text style's record, at project level.
+        // The tag text style's record, at project level.
         matches!(last.ops.as_slice(), [Op::SetStyle { catalogue, id, after: Some(r), .. }] if *catalogue == ecad_model::StyleCatalogue::Text && id.text() == "tag" && r.body.entry("height").as_deref() == Some("3")),
         "{:?}",
         last.ops
     );
-    // The font, and the wire label height in the wiring setting (one stored value, §3.4).
+    // The font, and the wire label height in the wiring setting.
     one_by_agent(&mut c, "textstyle", json!({"font": "X"}));
     assert_eq!(c.doc().display().get("text.font").map(String::as_str), Some("X"));
     one_by_agent(&mut c, "textstyle", json!({"kind": "wire_label", "height": 2}));
@@ -48,7 +48,7 @@ fn textstyle_writes_one_transaction_by_the_agent_and_reads_with_writes_off() {
     // Several kinds (the Text section's OK): one transaction.
     one_by_agent(&mut c, "textstyle", json!({"kinds": [{"kind": "point_label", "height": 2}, {"kind": "location", "weight": "bold"}]}));
     let d = c.doc();
-    // Brief 050a: each kind's text style record.
+    // Each kind's text style record.
     let field = |kind: &str, f: &str| {
         d.styles()
             .get(&ecad_model::StyleCatalogue::Text)
@@ -130,7 +130,7 @@ fn defaults_lists_the_registry_with_writes_off() {
         assert_eq!(d["from"], json!("builtin"), "{d}");
         assert_eq!(d["value"], d["builtin"], "{d}");
     }
-    // Brief 050a: the tag's entry is its text style choice (S P O, a style of the text catalogue).
+    // The tag's entry is its text style choice (S P O, a style of the text catalogue).
     let one = r.exec("defaults", json!({"key": "text.tag.style"}));
     assert_eq!(
         one["defaults"],

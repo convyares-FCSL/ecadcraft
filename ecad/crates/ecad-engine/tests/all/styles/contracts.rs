@@ -2,7 +2,7 @@
 //! commands, what the page draws from them, the style rows of Checks, the update map, and a
 //! hostile document.
 //!
-//! Acceptance checks for standards and styles, from outside.
+//! Standards and styles, checked from outside.
 //!
 //! The checks drive the JSON commands (`standard`, `style`, `deletestyle`,
 //! `promote`, `styles`, `setdefault`, `textstyle`, `checks`) and read the document, so they depend
@@ -12,8 +12,8 @@
 //! `text_style` / `text_style_at`. Result field names of the commands are read
 //! tolerantly where they are not fixed.
 //!
-//! Each test name starts with its check (`a01`…`a09`) or the focus item it checks (`fp1`…,
-//! `res` for resolution order, `ids` for stable IDs, `map` for the update map).
+//! Some test names start with what they focus on: `res` for resolution order, `ids` for stable
+//! IDs, `map` for the update map.
 
 use crate::common::pts;
 use crate::common::{H, id};
@@ -63,7 +63,7 @@ fn a_new_project_uses_iec_and_lists_the_built_in_styles() {
     let (mut h, ..) = fixture();
     assert_eq!(h.run("standard", json!({})).unwrap(), json!({"name": "IEC (built in)", "id": null}));
     let text = h.run("styles", json!({"catalogue": "text"})).unwrap();
-    // Brief 051 (FP1): two more, `channel_text` and `address`.
+    // The PLC kinds `channel_text` and `address` are among them.
     assert_eq!(text["styles"].as_array().unwrap().len(), 23, "one built-in style per 031/049 kind and 051's two");
     let tag = &text["styles"][0];
     assert_eq!((tag["id"].as_str(), tag["layer"].as_str()), (Some("tag"), Some("builtin")));
@@ -74,7 +74,7 @@ fn a_new_project_uses_iec_and_lists_the_built_in_styles() {
         let v = h.run("styles", json!({"catalogue": cat})).unwrap();
         assert_eq!(v["styles"][0]["id"], json!(id), "{cat}");
     }
-    // 031's drift test, kept: an empty project's text styles are the built-ins (text_style).
+    // An empty project's text styles are the built-ins (`text_style`).
     let doc = h.doc();
     assert_eq!(text_style(&doc, TextKind::Tag).height, 2.5);
     assert_eq!(text_style(&doc, TextKind::Cover).height, 10.0);
@@ -299,8 +299,8 @@ fn a_style_change_marks_only_the_pages_of_its_users() {
     assert_eq!(styles::pages_touched(&doc, &ecad_drawing_style::REGISTRY, &Op::SetStandard { before: None, after: None }), Some(Default::default()));
 }
 
-/// Design 050 §12 check 8 (hostile): 2,000 styles, 100 fields, a 10,000-character name, a
-/// dangling reference and an unknown catalogue open, draw and report, with no panic.
+/// Hostile styles: 2,000 styles, 100 fields, a 10,000-character name, a dangling reference and an
+/// unknown catalogue open, draw and report, with no panic.
 #[test]
 fn a_hostile_style_document_opens_draws_and_reports() {
     let (mut h, page, k1) = fixture();
@@ -316,7 +316,7 @@ fn a_hostile_style_document_opens_draws_and_reports() {
                 after: Some(StyleRecord::new(format!("S{i}"), ecad_model::objects::styles::StyleBody::empty(ecad_model::StyleCatalogue::Text))),
             });
         }
-        // Design 072 §8: a record holds only its catalogue's fields; a long name is still possible.
+        // A record holds only its catalogue's fields; a long name is still possible.
         ops.push(Op::SetStyle {
             layer: StyleLayer::Project,
             catalogue: ecad_model::StyleCatalogue::Location,
@@ -348,7 +348,7 @@ fn a_hostile_style_document_opens_draws_and_reports() {
     assert_eq!(text_style(&doc, TextKind::Tag).height, 2.5);
 }
 
-// ------------------------------------------------------------------------- 050b: wire categories
+// ------------------------------------------------------------------------- wire categories
 
 fn wire(h: &mut H, y: f64, potential: Option<&str>) -> ecad_model::WireId {
     h.points_at(&[(10.0, y), (60.0, y)]);
@@ -496,7 +496,7 @@ pub(crate) fn num(v: &Value) -> Option<f64> {
     v.as_f64().or_else(|| v.as_str().and_then(|x| x.trim().trim_end_matches("mm").trim().parse().ok()))
 }
 
-/// `styles {catalogue}` rows (design §6.7: a list; tolerated inside `{styles: [...]}`).
+/// `styles {catalogue}` rows.
 pub(crate) fn styles(h: &mut H, catalogue: &str) -> Vec<Value> {
     rows_of(h.run("styles", json!({"catalogue": catalogue})).unwrap_or_else(|e| panic!("styles {catalogue}: {e}")))
 }
@@ -514,7 +514,7 @@ pub(crate) fn style_row(h: &mut H, catalogue: &str, which: &str) -> Value {
     rows.iter().find(|r| s(&r["id"]) == which || s(&r["name"]) == which).cloned().unwrap_or_else(|| panic!("{catalogue} {which} not in {rows:?}"))
 }
 
-/// A field's resolved value and source in a `styles` row (§6.7: `fields: {key: {value, from}}`).
+/// A field's resolved value and source in a `styles` row.
 pub(crate) fn field(row: &Value, key: &str) -> (Value, String) {
     let f = &row["fields"][key];
     assert!(!f.is_null(), "no field {key} in {row}");
@@ -530,7 +530,7 @@ pub(crate) fn field_text(row: &Value, key: &str) -> String {
     s(&field(row, key).0)
 }
 
-/// The ID a `style {new}` result gives (§2.2: `#` + 32 hex digits).
+/// The ID a `style {new}` result gives.
 pub(crate) fn own_id(v: &Value) -> String {
     let i = ["id", "style"].iter().map(|k| s(&v[*k])).find(|x| !x.is_empty()).unwrap_or_else(|| panic!("no style ID in {v}"));
     assert!(i.len() == 33 && i.starts_with('#') && i[1..].chars().all(|c| c.is_ascii_hexdigit()), "an own style ID is # + 32 hex: {i}");
@@ -605,7 +605,7 @@ pub(crate) fn rgb(c: ecad_model::palette::Color) -> Rgb {
     Rgb(c.r, c.g, c.b)
 }
 
-/// The paper colour an IEC code draws in (040's table).
+/// The paper colour an IEC code draws in.
 pub(crate) fn code_colour(code: &str) -> Color {
     Color::True(rgb(ecad_model::objects::wire::Colours::parse(code)
         .and_then(|c| ecad_electrical::cables::words::wire_colours(&c, &PAPER))
@@ -643,7 +643,7 @@ pub(crate) fn save_and_reopen(mut h: H, dir: &std::path::Path, name: &str, seed:
     reopen(&path, seed)
 }
 
-/// Every transaction in the log goes through the file's record form and back unchanged (FP3: the
+/// Every transaction in the log goes through the file's record form and back unchanged (the
 /// `record.rs` / `v1.rs` arms).
 pub(crate) fn records_round_trip(h: &mut H) {
     let log = h.p(|p| p.ledger.full_log().unwrap());
@@ -654,7 +654,7 @@ pub(crate) fn records_round_trip(h: &mut H) {
     }
 }
 
-/// Every op of the new kinds applies and its inverse restores the document exactly (FP3).
+/// Every style and standard op applies and its inverse restores the document exactly.
 pub(crate) fn inverses_restore(h: &mut H) -> usize {
     let log = h.p(|p| p.ledger.full_log().unwrap());
     let mut doc = ecad_model::Ledger::new(0).document().clone();
@@ -702,8 +702,8 @@ pub(crate) fn find_obj_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut serd
     }
 }
 
-/// The 031/040 built-in text sizes (cap height, weight) of every kind, from `dev` before 050a
-/// (`defaults/text.rs`); the built-in text styles must carry them exactly (design §4.1).
+/// The built-in text sizes (cap height, weight) of every kind; the built-in text styles must carry
+/// them exactly.
 pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 23] = [
     ("tag", 2.5, "bold"),
     ("point_label", 1.5, "regular"),
@@ -711,7 +711,7 @@ pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 23] = [
     ("part_number", 1.6, "regular"),
     ("continuation_name", 2.0, "regular"),
     ("reference", 2.5, "regular"),
-    // Brief 049's continuation caption (merged after 050a).
+    // The continuation caption.
     ("continuation_caption", 2.5, "regular"),
     ("wire_label", 2.5, "regular"),
     ("cable_text", 1.6, "regular"),
@@ -727,7 +727,7 @@ pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 23] = [
     ("table_heading", 3.5, "regular"),
     ("cover", 10.0, "regular"),
     ("free", 2.5, "regular"),
-    // Brief 051's PLC channel text and address (FP1).
+    // The PLC channel text and address.
     ("channel_text", 2.5, "regular"),
     ("address", 2.0, "regular"),
 ];
@@ -743,10 +743,10 @@ fn with_standard(seed: u64) -> H {
     h
 }
 
-// ------------------------------------------------------------- a01: IEC and the built-ins
+// ------------------------------------------------------------- IEC and the built-ins
 
-/// §12.1, AC 4: a new project reads IEC (built in), and `styles` lists the 20 built-in text styles
-/// with 031/040's heights and weights; `text_style(doc, kind)` keeps its signature and gives them.
+/// A new project reads IEC (built in), and `styles` lists the built-in text styles with their
+/// heights and weights; `text_style(doc, kind)` keeps its signature and gives them.
 #[test]
 fn a_new_project_is_iec_with_the_twenty_built_in_text_styles() {
     let mut h = H::new(0x50a_0101);
@@ -754,7 +754,7 @@ fn a_new_project_is_iec_with_the_twenty_built_in_text_styles() {
     let v = h.run("standard", json!({})).unwrap();
     assert_eq!((s(&v["name"]), v["id"].clone()), ("IEC (built in)".to_string(), Value::Null), "{v}");
     let d = h.doc();
-    assert!(d.standard().is_none() && d.styles().is_empty(), "FP1/FP2: nothing stored for a new project");
+    assert!(d.standard().is_none() && d.styles().is_empty(), "nothing stored for a new project");
     let rows = styles(&mut h, "text");
     assert_eq!(rows.len(), 23, "{rows:?}");
     for (word, height, weight) in BUILTIN_TEXT {
@@ -766,7 +766,7 @@ fn a_new_project_is_iec_with_the_twenty_built_in_text_styles() {
         assert_eq!(field_text(r, "colour"), "none", "{word}: colour is new, built-in none (ink)");
         assert_eq!(field_text(r, "font"), "project", "{word}");
         let kind = TextKind::ALL.into_iter().find(|k| k.word() == word).unwrap();
-        // 031's drift test: the shared contract's signature, unchanged.
+        // The shared contract's signature, unchanged.
         let st: ecad_model::look::TextStyle = ecad_drawing_style::text::text_style(&d, kind);
         assert!(near(st.height, height), "{word}: text_style height {}", st.height);
         assert_eq!(st.weight == ecad_model::objects::styles::text::Weight::Bold, weight == "bold", "{word}: text_style weight");
@@ -774,7 +774,7 @@ fn a_new_project_is_iec_with_the_twenty_built_in_text_styles() {
     assert_eq!(h.head(), head, "reads record nothing");
 }
 
-/// §4.2, §4.3: the location catalogue ships `box` (today's look) and the frame catalogue `sheet`.
+/// The location catalogue ships `box` and the frame catalogue `sheet`.
 #[test]
 fn location_and_frame_catalogues_ship_box_and_sheet() {
     let mut h = H::new(0x50a_0102);
@@ -793,20 +793,18 @@ fn location_and_frame_catalogues_ship_box_and_sheet() {
     assert!(near(field_num(f, "inner_weight"), 0.25));
     assert_eq!(field_text(f, "line_colour"), "none");
     assert_eq!(field_text(f, "grid_labels"), "yes");
-    // Brief 055 (FP2, FP3): `title_block` is retired; the frame says its sheet and centre marks.
+    // `title_block` is retired; the frame says its sheet and centre marks.
     assert!(f["fields"]["title_block"].is_null(), "{f}");
     assert_eq!(field_text(f, "sheet"), "page");
     assert_eq!(field_text(f, "centre_marks"), "yes");
-    // Every catalogue at once: text + location + frame (050b adds wire).
+    // Every catalogue at once: text + location + frame + wire.
     let all = rows_of(h.run("styles", json!({})).unwrap());
     for cat in ["text", "location", "frame"] {
         assert!(all.iter().any(|r| s(&r["catalogue"]) == cat), "{cat} listed without a filter");
     }
 }
 
-/// §12.1 / AC 2 by entities: writing a project record equal to each built-in value moves nothing
-/// on the page (the built-ins carry today's values; the screenshot compare against `dev` runs in
-/// phase 2 with `cadcraft-cli`). The frame's weights and the box's linetype are 019/024's.
+/// Writing a project record equal to each built-in value moves nothing on the page.
 #[test]
 fn built_in_styles_draw_todays_page() {
     let mut h = H::new(0x50a_0103);
@@ -852,15 +850,15 @@ after only {new:#?}"
     );
 }
 
-// ---------------------------------------------------------------- a02: registry and levels
+// ---------------------------------------------------------------- registry and levels
 
-/// AC 3, §4, question 26: every choice entry is `Kind::Style` of its catalogue, its built-in names
-/// a built-in style, and it allows exactly the levels the design gives (text S P O, location
-/// S P O, frame S P G). The old height/weight/font entries leave; `text.font` and `.show` stay.
+/// Every choice entry is `Kind::Style` of its catalogue, its built-in names a built-in style, and
+/// it allows exactly its levels (text S P O, location S P O, frame S P G). There are no
+/// height/weight/font entries per kind; `text.font` and `.show` are entries.
 #[test]
 fn registry_choice_entries_and_their_levels() {
     let mut h = H::new(0x50a_0201);
-    assert!(ecad_model::registry::AREAS.contains(&"location"), "FP5: the new area");
+    assert!(ecad_model::registry::AREAS.contains(&"location"), "the new area");
     let builtin_ids = |h: &mut H, cat: &str| styles(h, cat).iter().filter(|r| s(&r["layer"]) == "builtin").map(|r| s(&r["id"])).collect::<Vec<_>>();
     let text_ids = builtin_ids(&mut h, "text");
     let mut checked = 0;
@@ -888,11 +886,7 @@ fn registry_choice_entries_and_their_levels() {
     assert_eq!(checked, 2 + TextKind::ALL.len(), "23 text kinds since 049's continuation caption and 051's two");
     for k in TextKind::ALL {
         for old in ["height", "weight", "font"] {
-            assert!(
-                ecad_drawing_style::REGISTRY.find(&format!("text.{}.{old}", k.word())).is_none(),
-                "FP4: text.{}.{old} left the registry",
-                k.word()
-            );
+            assert!(ecad_drawing_style::REGISTRY.find(&format!("text.{}.{old}", k.word())).is_none(), "text.{}.{old} left the registry", k.word());
         }
     }
     for k in ["tag", "point_label", "description", "part_number", "continuation_name", "reference", "location", "wire_label"] {
@@ -901,9 +895,9 @@ fn registry_choice_entries_and_their_levels() {
     assert!(ecad_drawing_style::REGISTRY.find("text.font").is_some(), "the project font stays");
 }
 
-/// §12.2: a standard holds registry values at the Standard level; the chain shows them; a project
-/// value wins over it; undo twice is IEC again. (The design's example has the coil prefix built-in
-/// `Q`; the registry's built-in is `K`, so the standard writes `Q`.)
+/// A standard holds registry values at the Standard level; the chain shows them; a project
+/// value wins over it; undo twice is IEC again. (The registry's coil prefix built-in is `K`, so the
+/// standard writes `Q`.)
 #[test]
 fn standard_level_values_resolve_between_built_in_and_project() {
     let mut h = H::new(0x50a_0202);
@@ -913,7 +907,7 @@ fn standard_level_values_resolve_between_built_in_and_project() {
     let r = h.run("standard", json!({})).unwrap();
     assert_eq!(s(&r["name"]), "House");
     assert_eq!(s(&r["based_on"]).to_lowercase(), "iec");
-    assert!(r["origin"].is_null(), "FP1: origin is reserved, null in 050");
+    assert!(r["origin"].is_null(), "origin is reserved, null");
     assert!(!s(&r["id"]).is_empty(), "a fresh StandardId");
     let e = ecad_drawing_style::REGISTRY.find("symbol.coil.prefix").unwrap();
     let (_, tx) = one_tx(&mut h, "setdefault", json!({"key": e.key, "level": "standard", "value": "Q"}));
@@ -939,7 +933,7 @@ fn standard_level_values_resolve_between_built_in_and_project() {
     assert_eq!(s(&h.run("standard", json!({})).unwrap()["name"]), "IEC (built in)");
 }
 
-/// §2.4, question 26: a field resolves object (wire only, 050b) → project → standard → built-in
+/// A field resolves object (wire only) → project → standard → built-in
 /// style → field built-in; a choice resolves object → page (frame only) → project → standard →
 /// built-in. Each level is shown by `styles`' `from`.
 #[test]
@@ -987,7 +981,7 @@ fn res_field_and_choice_resolution_order() {
     assert_eq!(ecad_model::registry::resolve(&h.doc(), f, Scope::page(page)).from, Source::Page);
 }
 
-/// AC 3 (031's hostile table, one row more): hostile values stored at the Standard level and in
+/// Hostile values stored at the Standard level and in
 /// style records resolve as absent, falling through to the built-in; nothing panics.
 #[test]
 fn hostile_standard_level_values_resolve_to_the_built_in() {
@@ -1016,8 +1010,8 @@ fn hostile_standard_level_values_resolve_to_the_built_in() {
     h.run("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": 3}})).unwrap();
     let template = last_tx_json(&mut h);
     h.run("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": null}})).unwrap();
-    // Design 072 §8: a value of the wrong form does not read (the record is damaged); a number
-    // outside the field's range reads and counts as absent.
+    // A value of the wrong form does not read (the record is damaged); a number outside the field's
+    // range reads and counts as absent.
     for (k, v) in [("height", json!("NaN")), ("weight", json!("heavy")), ("colour", json!("PURPLISH\u{7}")), ("height", json!("3"))] {
         let mut tx = template.clone();
         find_obj_mut(&mut tx, "body").expect("a record with a body").insert("body".into(), json!({"text": {k: v}}));
@@ -1035,14 +1029,14 @@ fn hostile_standard_level_values_resolve_to_the_built_in() {
     }
 }
 
-/// §2.2, §5.7: a dangling style reference (a hostile file, or a merge) falls through to the next
-/// level and draws; Checks reports `style-unknown` (Info) for text, location and frame.
+/// A dangling style reference (a hostile file, or a merge) falls through to the next level and
+/// draws; Checks reports `style-unknown` (Info) for text, location and frame.
 #[test]
 fn ids_a_dangling_reference_falls_through_and_is_reported() {
     let mut h = H::new(0x50a_0205);
     let page = h.first_page();
     let k = coil(&mut h, 100.0);
-    // A box's own style is its aid's field (design 072 §6.2).
+    // A box's own style is its aid's field.
     let b: ecad_model::AidId = id(&h.run("locationbox", json!({"location": "+CP1", "corners": [[80, 80], [140, 140]]})).unwrap(), "aid");
     let ghost = format!("#{}", "a".repeat(32));
     let before = h.doc().aids()[&b].clone();
@@ -1063,12 +1057,12 @@ fn ids_a_dangling_reference_falls_through_and_is_reported() {
     let rows = checks_of(&mut h, "style-unknown");
     assert_eq!(rows.len(), 3, "one Info row per dangling reference: {rows:?}");
     assert!(rows.iter().all(|r| r.to_string().to_lowercase().contains("info")), "{rows:?}");
-    assert!(h.doc().check().is_ok(), "§3.3: a dangling reference is not an invariant breach");
+    assert!(h.doc().check().is_ok(), "a dangling reference is not an invariant breach");
 }
 
-// ------------------------------------------------------------------ a03: a style changes
+// ------------------------------------------------------------------ a style changes
 
-/// §12.3: one `style` call sets the tag colour and height; tags are red on screen and in colour
+/// One `style` call sets the tag colour and height; tags are red on screen and in colour
 /// print, ink in mono print, at 3 mm; one transaction of one `SetStyle`, one undo.
 #[test]
 fn tag_colour_and_height_in_one_transaction() {
@@ -1097,7 +1091,7 @@ fn tag_colour_and_height_in_one_transaction() {
     assert!(texts_on(&mut h, page, &t).iter().all(|e| e.common.color != red));
 }
 
-/// §6.2: refusals name the field and its allowed values; nothing is recorded.
+/// Refusals name the field and its allowed values; nothing is recorded.
 #[test]
 fn style_refusals_say_why() {
     let mut h = H::new(0x50a_0302);
@@ -1124,8 +1118,8 @@ fn style_refusals_say_why() {
     refused(&mut h, "setstyle", json!({"catalogue": "text", "new": true, "name": "Tag large", "copy_of": "tag"}));
 }
 
-/// §6.6: `textstyle` keeps its JSON form and now writes the kind's style record at project level;
-/// the wire label height still writes `settings.wiring`.
+/// `textstyle` writes the kind's style record at project level; the wire label height writes
+/// `settings.wiring`.
 #[test]
 fn textstyle_writes_the_kinds_style_record() {
     let mut h = H::new(0x50a_0303);
@@ -1133,7 +1127,7 @@ fn textstyle_writes_the_kinds_style_record() {
     let row = v["kinds"].as_array().and_then(|a| a.iter().find(|k| k["kind"] == json!("tag")).cloned()).unwrap_or_default();
     assert_eq!(s(&row["style"]), "tag", "{v}");
     assert!(op_names(&tx).contains(&"SetStyle"), "{:?}", op_names(&tx));
-    assert!(!h.doc().display().contains_key("text.tag.height"), "FP4: no old property written");
+    assert!(!h.doc().display().contains_key("text.tag.height"), "no old property written");
     let r = style_row(&mut h, "text", "tag");
     assert!(near(field_num(&r, "height"), 3.0) && field(&r, "height").1 == "project", "the project record: {r}");
     let (_, tx) = one_tx(&mut h, "textstyle", json!({"kind": "wire_label", "height": 2}));
@@ -1143,10 +1137,10 @@ fn textstyle_writes_the_kinds_style_record() {
     assert!(near(field_num(&r, "height"), 2.0) && field(&r, "height").1 == "project", "read as the project field: {r}");
 }
 
-// --------------------------------------------- a04: own styles, object choices, delete
+// --------------------------------------------- own styles, object choices, delete
 
-/// §12.4, §6.3, question 28: an own style with a stable ID; an object chooses it; deleting it is
-/// refused without `replace_with` (with the user count) and with one rewrites the user in the
+/// An own style with a stable ID; an object chooses it; deleting it is refused
+/// without `replace_with` (with the user count) and with one rewrites the user in the
 /// same transaction; built-ins cannot be deleted.
 #[test]
 fn own_style_object_choice_and_delete_with_a_replacement() {
@@ -1218,10 +1212,10 @@ fn ids_rename_keeps_the_id_and_the_users() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-// --------------------------------------------------------------------- a05: promote
+// --------------------------------------------------------------------- promote
 
-/// §12.5, §6.4, question 29: a project-only style moves to the standard with the same ID and no
-/// reference changes; a project value moves to the standard; the refusals.
+/// A project-only style moves to the standard with the same ID and no reference changes;
+/// a project value moves to the standard; the refusals.
 #[test]
 fn promote_a_style_and_a_value() {
     let mut h = H::new(0x50a_0501);
@@ -1261,10 +1255,10 @@ fn promote_a_style_and_a_value() {
     assert!(m.contains("use setdefault level standard"), "{m}");
 }
 
-// ------------------------------------------------------------- a06: standards by copy
+// ------------------------------------------------------------- standards by copy
 
-/// §12.6, §6.1, questions 6 and 25: a second project copies the first's standard (same ID,
-/// values, styles); the first file is unchanged on disk; refused when it has none.
+/// A second project copies the first's standard (same ID, values, styles);
+/// the first file is unchanged on disk; refused when it has none.
 #[test]
 fn a_standard_is_taken_by_copy_and_keeps_its_id() {
     let dir = tmp_dir("from");
@@ -1307,7 +1301,7 @@ fn a_standard_is_taken_by_copy_and_keeps_its_id() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// §6.1 `remove`: back to IEC in one transaction whose value and record ops come before
+/// `standard {remove}`: back to IEC in one transaction whose value and record ops come before
 /// `SetStandard { after: None }`; undo restores everything; explicit users of a standard-only
 /// own style need `replace_with`.
 #[test]
@@ -1341,7 +1335,7 @@ fn back_to_iec_is_one_transaction_and_undo_restores_it() {
     assert!(h.doc().standard().is_none());
 }
 
-/// §6.1: `new` is refused when a standard exists; `name` renames it; names are 1–64 characters.
+/// `new` is refused when a standard exists; `name` renames it; names are 1–64 characters.
 #[test]
 fn standard_new_and_rename_refusals() {
     let mut h = with_standard(0x50a_0605);
@@ -1359,9 +1353,9 @@ fn standard_new_and_rename_refusals() {
     refused(&mut g, "setdefault", json!({"key": "symbol.coil.prefix", "level": "standard", "value": "Q"}));
 }
 
-// ------------------------------------------------------- a07: location boxes and frames
+// ------------------------------------------------------- location boxes and frames
 
-/// §12.7: the `box` style changes every location box; a frame style chosen at page level changes
+/// The `box` style changes every location box; a frame style chosen at page level changes
 /// only that page.
 #[test]
 fn box_style_changes_every_box_and_a_page_frame_style_one_page() {
@@ -1404,9 +1398,9 @@ fn box_style_changes_every_box_and_a_page_frame_style_one_page() {
     h.check();
 }
 
-// ---------------------------------------------------------------- a08: the file format
+// ---------------------------------------------------------------- the file format
 
-/// A session exercising every new op: standard new/rename, Standard-level values, standard and
+/// A session exercising every style and standard op: standard new/rename, Standard-level values, standard and
 /// project records (built-in overrides and own styles), object/page choices, delete, promote.
 fn exercised(seed: u64) -> (H, DeviceId) {
     let mut h = with_standard(seed);
@@ -1429,8 +1423,8 @@ fn exercised(seed: u64) -> (H, DeviceId) {
     (h, k)
 }
 
-/// FP1–FP3 (overseer ruling: full arms): every new op applies, its inverse restores the document,
-/// and every transaction's record reads back as written. (Replay equals the live document after
+/// Every style and standard op applies, its inverse restores the document, and every
+/// transaction's record reads back as written. (Replay equals the live document after
 /// every step: the harness checks it.)
 #[test]
 fn new_ops_apply_invert_and_round_trip_through_records() {
@@ -1446,7 +1440,7 @@ fn new_ops_apply_invert_and_round_trip_through_records() {
     assert!(*replayed.document() == h.doc(), "replay from the log");
 }
 
-/// §3.1: a Standard-layer `SetStyle` while there is no standard is refused by `apply`, never by a
+/// A Standard-layer `SetStyle` while there is no standard is refused by `apply`, never by a
 /// panic; `SetStandard { after: None }` removes header, values and records.
 #[test]
 fn a_standard_layer_record_without_a_standard_is_refused_by_apply() {
@@ -1469,7 +1463,7 @@ fn a_standard_layer_record_without_a_standard_is_refused_by_apply() {
     }
 }
 
-/// §12.8: save, close and reopen keep the standard, the records and every choice; undo and redo
+/// Save, close and reopen keep the standard, the records and every choice; undo and redo
 /// step exactly across `SetStyle`, `SetStandard` and `ObjectRef::Standard`.
 #[test]
 fn save_reopen_and_undo_redo_across_the_new_ops() {
@@ -1494,7 +1488,7 @@ fn save_reopen_and_undo_redo_across_the_new_ops() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// §3.5: the diff names the style and the fields that changed; history rows use these words.
+/// The diff names the style and the fields that changed; history rows use these words.
 #[test]
 fn diff_and_history_name_the_style_and_fields() {
     let mut h = H::new(0x50a_0806);
@@ -1511,9 +1505,9 @@ fn diff_and_history_name_the_style_and_fields() {
     assert!(hist.to_lowercase().contains("colour"), "history names the field: {hist:.600}");
 }
 
-/// §12.8 (hostile file): 2,000 styles, 100 fields per style, a 10,000-character name, a dangling
-/// reference and an unknown catalogue: the file reads, the page draws, `styles` lists (bounded),
-/// Checks reports rows, and nothing panics. A regression test per bound (AC 5).
+/// A hostile file: 2,000 styles, 100 fields per style, a 10,000-character name, a dangling reference
+/// and an unknown catalogue: the file reads, the page draws, `styles` lists (bounded), Checks
+/// reports rows, and nothing panics. A regression test per bound.
 #[test]
 fn a_hostile_style_file_opens_draws_and_reports() {
     let mut h = H::new(0x50a_0807);
@@ -1536,9 +1530,9 @@ fn a_hostile_style_file_opens_draws_and_reports() {
         ops.extend(decoded_ops(&make(format!("#{:032x}", 0xbad0_0000u64 + u64::from(i)), "text", format!("S{i}"), json!({"height": 3.0}))));
     }
     ops.extend(decoded_ops(&make(format!("#{:032x}", 0xfeed_0002u64), "text", "Huge".into(), json!({"height": 1e308}))));
-    // Design 072 §9.4: a name past 64 characters does not read.
+    // A name past 64 characters does not read.
     assert!(ecad_file::record::decode_tx(&make(format!("#{:032x}", 0xfeed_0003u64), "text", "N".repeat(10_000), json!({}))).is_err());
-    // Design 072 §8 (strict words): unknown fields are a read error, not kept and listed.
+    // Unknown fields are a read error, not kept and listed.
     let many: serde_json::Map<String, Value> = (0..100).map(|i| (format!("f{i}"), json!("x"))).collect();
     assert!(ecad_file::record::decode_tx(&make(format!("#{:032x}", 0xfeed_0001u64), "text", "Many".into(), Value::Object(many))).is_err());
     let wobble = make(format!("#{:032x}", 0xfeed_0004u64), "text", "Unknown field".into(), json!({"height": 3.0, "wobble": "on"}));
@@ -1575,12 +1569,12 @@ fn a_hostile_style_file_opens_draws_and_reports() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-// --------------------------------------------- fp4: old text keys are reported, not read
+// --------------------------------------------- old text keys are reported, not read
 
 // ------------------------------------------------------------- users and the update map
 
-/// §2.5: `styles {users}` counts explicit users (objects naming the style) and implicit ones
-/// (objects using the page's, project's, standard's or built-in choice).
+/// `styles {users}` counts explicit users (objects naming the style) and implicit ones (objects
+/// using the page's, project's, standard's or built-in choice).
 #[test]
 fn map_users_counts_explicit_and_implicit() {
     let mut h = H::new(0x50a_0901);
@@ -1598,9 +1592,9 @@ fn map_users_counts_explicit_and_implicit() {
     assert!(plain.iter().all(|r| r.get("users").is_none_or(Value::is_null)), "users only on demand");
 }
 
-/// §10: a `SetStyle` on `tag` marks the pages using it stale and redraws only the shown page; a
-/// commit touching no style changes no page drawing. (The table counters are in the desktop app's lane
-/// test; here the page drawings are compared.)
+/// A `SetStyle` on `tag` marks the pages using it stale and redraws only the shown page; a
+/// commit touching no style changes no page drawing. (The table counters are in the desktop app's
+/// tests; here the page drawings are compared.)
 #[test]
 fn map_a_style_change_reaches_the_pages_that_use_it() {
     let mut h = H::new(0x50a_0902);
@@ -1616,8 +1610,7 @@ fn map_a_style_change_reaches_the_pages_that_use_it() {
     h.check();
 }
 
-/// §4.1, question 1: an object's own text style is the whole style: height, weight, colour and
-/// the font (`font` is a text-style field).
+/// An object's own text style is the whole style: height, weight, colour and the font (`font` is a text-style field).
 #[test]
 fn an_objects_own_text_style_sets_its_font_too() {
     let mut h = H::new(0x50a_0412);
@@ -1641,8 +1634,8 @@ fn an_objects_own_text_style_sets_its_font_too() {
     assert_ne!(a, b, "K1's tag is drawn in its own style's font, K2's in the project font ({a} / {b})");
 }
 
-/// §4.1: `text.<kind>.style` has an object level on conductors too: a conductor's own
-/// `text.wire_label.style` draws its label in that style.
+/// `text.<kind>.style` has an object level on conductors too: a conductor's own `text.wire_label.style`
+/// draws its label in that style.
 #[test]
 fn a_conductors_own_wire_label_style_draws() {
     let mut h = H::new(0x50a_0413);

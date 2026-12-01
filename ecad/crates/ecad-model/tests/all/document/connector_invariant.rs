@@ -30,7 +30,7 @@ fn embed(bridges: &[&[&str]]) -> Result<(), String> {
 fn a_bridge_names_only_keys_a_placement_can_write() {
     assert!(embed(&[]).is_ok());
     assert!(embed(&[&["1", ".s"]]).is_ok(), "own key and a side key");
-    assert!(embed(&[&[".s", ".p"]]).is_ok(), "the connector halves' bridge (FP2)");
+    assert!(embed(&[&[".s", ".p"]]).is_ok(), "the connector halves' bridge");
     assert!(embed(&[&[".1", ".2"]]).is_ok(), "036's level keys");
     assert!(embed(&[&[".1i", ".1o"]]).is_ok(), "036's in and out points");
     let e = embed(&[&[".s", ".in"]]).unwrap_err();

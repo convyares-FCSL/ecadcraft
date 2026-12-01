@@ -30,10 +30,7 @@ fn location_and_list_commands_through_execute() {
     assert_eq!(v["location"], "+CP1");
     let (label, ops) = last_by_agent(&mut c);
     assert_eq!(label, "Set location +CP1");
-    assert!(
-        ops.iter().any(|o| matches!(o, Op::ModifyProject { after, .. } if after.locations.iter().any(|e| e.code == "+CP1"))),
-        "entry added (design 072 §5.3)"
-    );
+    assert!(ops.iter().any(|o| matches!(o, Op::ModifyProject { after, .. } if after.locations.iter().any(|e| e.code == "+CP1"))), "entry added");
     assert!(
         ops.iter().any(|o| matches!(o, Op::ModifyDevice { after, .. } if matches!(after.location, ecad_model::document::book::Place::Manual(_))))
     );
@@ -53,9 +50,8 @@ fn location_and_list_commands_through_execute() {
     assert_eq!(v["functions"]["entries"][0]["devices"], 1, "{v}");
 }
 
-/// Brief 052d (design 052 §10.22): `place` with `location` / `function` modes, `locationbox` and
-/// `functionbox` returning `conflicts` with their aspect, and `conflicts {answer: "move"}`; `place`
-/// never prompts.
+/// `place` with `location` / `function` modes, `locationbox` and `functionbox` returning
+/// `conflicts` with their aspect, and `conflicts {answer: "move"}`; `place` never prompts.
 #[test]
 fn proposals_through_execute() {
     let mut c = writer(WRITER_SEED);

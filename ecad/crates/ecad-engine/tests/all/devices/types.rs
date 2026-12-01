@@ -1,5 +1,4 @@
-//! A device's type comes from its symbol and
-//! agrees with what today's predicates say it is.
+//! A device's type comes from its symbol and agrees with what the predicates say it is.
 
 use ecad_electrical::symbols::StarterKey;
 
@@ -10,17 +9,16 @@ use serde_json::json;
 
 use crate::common::{H, id};
 
-/// The group today's predicates imply for device `c`, where one of them speaks (design 072 A7).
+/// The group the predicates imply for device `c`, where one of them speaks.
 ///
-/// B step 6 deleted the strip, fuse terminal and connector predicates: those rows now read the
-/// stored type (as their callers do) and only keep the `spoke` count. The checks that are still
-/// independent are the PLC card body; lane F replaced the `kind` predicates (continuation, box,
-/// item) with `Aid` and `LoosePart`, which are not devices.
+/// The strip, fuse terminal and connector rows read the stored type (as their callers do) and only
+/// keep the `spoke` count. The check that is still independent is the PLC card body; continuations,
+/// boxes and items are `Aid` and `LoosePart`, which are not devices.
 fn predicates_say(doc: &Document, c: DeviceId) -> Option<DeviceGroup> {
     use {ecad_electrical::connectors, ecad_electrical::terminal_strips};
     if terminal_strips::fuse_terminal_block_of(doc, c).is_some() {
-        // The owner's answer (design 072 §2.2): a fuse terminal device is Protection; a fuse
-        // position in a strip (`terminal_block_fuse`) is the strip's.
+        // A fuse terminal device is Protection; a fuse position in a strip (`terminal_block_fuse`)
+        // is the strip's.
         return Some(DeviceGroup::Protection);
     }
     if terminal_strips::strip_of(doc, c).is_some() {
@@ -29,7 +27,7 @@ fn predicates_say(doc: &Document, c: DeviceId) -> Option<DeviceGroup> {
     if connectors::connector_of(doc, c).is_some_and(|x| x.mating) {
         return Some(DeviceGroup::Connector);
     }
-    // Lane C (design 072 §3) removed the PLC predicates; the oracle reads the card body drawn.
+    // No PLC predicate: the oracle reads the card body drawn.
     let body = doc
         .representations_of(ecad_model::Subject::Device(c))
         .find_map(|(_, r)| ecad_electrical::devices::tags::rep_starter(doc, r).and_then(ecad_electrical::plc::rack::CardType::of_symbol));
@@ -41,8 +39,8 @@ fn predicates_say(doc: &Document, c: DeviceId) -> Option<DeviceGroup> {
     None
 }
 
-/// A7: one device per starter that places on its own; each has the group its starter declares,
-/// and wherever a predicate speaks, the predicate's group.
+/// One device per starter that places on its own; each has the group its starter declares, and
+/// wherever a predicate speaks, the predicate's group.
 #[test]
 fn types_match_the_old_predicates() {
     let mut h = H::new(0x72_b7);
@@ -69,7 +67,7 @@ fn types_match_the_old_predicates() {
     assert!(spoke >= 40, "the predicates spoke for {spoke} devices");
 }
 
-/// A8: placing a symbol as a new device gives the symbol's type; adding another kind of symbol to
+/// Placing a symbol as a new device gives the symbol's type; adding another kind of symbol to
 /// that device keeps it.
 #[test]
 fn the_symbol_declares_the_type_and_joining_keeps_it() {
@@ -124,8 +122,8 @@ fn a_project_prefix_and_overrides_stay_with_a_renamed_symbol() {
     assert!(ecad_electrical::checks::words_check::check(&h.doc(), &ecad_drawing_style::REGISTRY).is_empty());
 }
 
-/// Step 2b (design 072 §2.1): a device's description, part number, maker, article number and type
-/// text are written as one `ModifyDevice` (`setprop`, `article`, `bomitem`), never into its bag.
+/// A device's description, part number, maker, article number and type text are written as one
+/// `ModifyDevice` (`setprop`, `article`, `bomitem`), never into its bag.
 #[test]
 fn text_fields_are_written_as_modify_device() {
     use ecad_model::{Op, TextField};
@@ -143,8 +141,7 @@ fn text_fields_are_written_as_modify_device() {
     // `article` writes the device's article number on every part with that part number.
     h.run("article", json!({"part_number": "v-part_number", "article_number": "A-77"})).unwrap();
     assert_eq!(h.doc().devices()[&c].text(TextField::ArticleNumber), Some("A-77"));
-    // An item (a loose part, design 072 §6.4) keeps its texts as fields, and its description
-    // can't be cleared.
+    // An item keeps its texts as fields, and its description can't be cleared.
     let item: ecad_model::LoosePartId = id(&h.run("bomitem", json!({"description": "Trunking", "qty": "2"})).unwrap(), "item");
     assert_eq!(h.doc().loose_parts()[&item].description.as_str(), "Trunking");
     h.run("bomitem", json!({"item": item.hex(), "set": {"maker": "Lapp"}})).unwrap();
@@ -155,8 +152,8 @@ fn text_fields_are_written_as_modify_device() {
     assert!(e.contains("at most 64"), "{e}");
 }
 
-/// Step 2c (design 072 §6.3): a typed location or function is written as one `ModifyDevice`
-/// with `fixed` set; a box's proposal for an unset device writes it unfixed; the bag holds neither.
+/// A typed location or function is written as one `ModifyDevice` with `fixed` set; a box's proposal
+/// for an unset device writes it unfixed; the bag holds neither.
 #[test]
 fn location_and_function_are_written_as_modify_device() {
     use ecad_model::Op;
@@ -188,9 +185,8 @@ fn location_and_function_are_written_as_modify_device() {
     assert_ne!(h.doc().devices()[&c].location, o.location);
 }
 
-/// Step 3, Connector (design 072 §2.2): placing a connector stores its symbol's family; `setprop`
-/// of its pins, pin names, a half's part and an ignored row writes one `ModifyDevice` each; a bad
-/// value is refused with words.
+/// Placing a connector stores its symbol's family; `setprop` of its pins, pin names, a half's part
+/// and an ignored row writes one `ModifyDevice` each; a bad value is refused with words.
 #[test]
 fn connector_fields_are_written_as_modify_device() {
     use ecad_model::Op;
@@ -229,9 +225,9 @@ fn connector_fields_are_written_as_modify_device() {
     assert!(h.run("setprop", json!({"device": k.hex(), "key": "pins", "value": "4"})).is_err());
 }
 
-/// Step 3, Protection (design 072 §2.2, "Ratings"): `setprop rating` reads the text into the
-/// group's typed fields and says what it read; ambiguous text is asked, never guessed; text that is
-/// no rating is the note, and the device then has the Checks row `no-rating`.
+/// `setprop rating` reads the text into the group's typed fields and says what it read; ambiguous
+/// text is asked, never guessed; text that is no rating is the note, and the device then has the
+/// Checks row `no-rating`.
 #[test]
 fn a_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
@@ -270,9 +266,9 @@ fn a_rating_is_read_into_typed_fields() {
     assert!(h.run("setprop", json!({"device": f.hex(), "key": "rating", "value": "4 A"})).is_err());
 }
 
-/// Step 3, Switching (design 072 §2.2, "Ratings"): the symbol says what operates the device;
-/// `setprop rating` reads a coil's voltage and power and the AC-3 rating into typed fields; a
-/// voltage without AC or DC, or a current without AC-3, is asked; a manual switch has no coil.
+/// The symbol says what operates the device; `setprop rating` reads a coil's voltage and power and
+/// the AC-3 rating into typed fields; a voltage without AC or DC, or a current without AC-3, is
+/// asked; a manual switch has no coil.
 #[test]
 fn a_switching_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
@@ -319,9 +315,9 @@ fn a_switching_rating_is_read_into_typed_fields() {
     assert_eq!(r["value"], json!("input 24 V DC"), "{r}");
 }
 
-/// Step 3, Sensor (design 072 §2.2 row 4, "Ratings"): the symbol says what a sensor senses and
-/// outputs; `setprop rating` reads a PNP sensor's supply into a typed field; a voltage without AC
-/// or DC is asked; a contact or a thermocouple keeps its text as the note and is not warned about.
+/// The symbol says what a sensor senses and outputs; `setprop rating` reads a PNP sensor's supply
+/// into a typed field; a voltage without AC or DC is asked; a contact or a thermocouple keeps its
+/// text as the note and is not warned about.
 #[test]
 fn a_sensor_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
@@ -373,10 +369,9 @@ fn a_sensor_rating_is_read_into_typed_fields() {
     assert!(e.contains("a unit for 24"), "{e}");
 }
 
-/// Step 3, TerminalStrip (design 072 §2.5): `setprop rating.<p>` reads a fuse position's rating
-/// into the strip's typed field (one `ModifyDevice`, nothing in its properties); text that is no
-/// fuse rating, or a position that is no fuse position, is refused; the Checks row reads the
-/// field; clearing works.
+/// `setprop rating.<p>` reads a fuse position's rating into the strip's typed field (one
+/// `ModifyDevice`, nothing in its properties); text that is no fuse rating, or a position that is
+/// no fuse position, is refused; the Checks row reads the field; clearing works.
 #[test]
 fn a_strip_fuse_position_rating_is_typed() {
     use ecad_model::Op;
@@ -419,9 +414,9 @@ fn a_strip_fuse_position_rating_is_typed() {
     assert!(no_fuse_rating(&mut h));
 }
 
-/// Step 3, Motor (design 072 §2.2 row 5, "Ratings"): the symbol says a motor's phases;
-/// `setprop rating` reads its nameplate into typed fields; a bare number is asked, a DC voltage
-/// refused, and other text kept as the note; an unrated motor is warned about.
+/// The symbol says a motor's phases; `setprop rating` reads its nameplate into typed fields; a bare
+/// number is asked, a DC voltage refused, and other text kept as the note; an unrated motor is
+/// warned about.
 #[test]
 fn a_motor_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
@@ -461,9 +456,9 @@ fn a_motor_rating_is_read_into_typed_fields() {
     assert!(no_rating(&mut h));
 }
 
-/// Step 3, Load (design 072 §2.2 row 6, "Ratings"): heaters and valves are loads; `setprop rating`
-/// reads the rated power into its typed field; a bare number is asked, a voltage refused, and other
-/// text kept as the note; an unrated load is warned about.
+/// Heaters and valves are loads; `setprop rating` reads the rated power into its typed field; a
+/// bare number is asked, a voltage refused, and other text kept as the note; an unrated load is
+/// warned about.
 #[test]
 fn a_load_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
@@ -496,10 +491,9 @@ fn a_load_rating_is_read_into_typed_fields() {
     assert!(no_rating(&mut h));
 }
 
-/// Step 3, Indicator (design 072 §2.2 row 7, "Ratings"): a lamp is created steady with no colour;
-/// `setprop rating` reads its colour, signal, rated voltage and power into typed fields; a voltage
-/// without AC or DC is asked, a current refused, and other text kept as the note; an unrated lamp
-/// is warned about.
+/// A lamp is created steady with no colour; `setprop rating` reads its colour, signal, rated
+/// voltage and power into typed fields; a voltage without AC or DC is asked, a current refused, and
+/// other text kept as the note; an unrated lamp is warned about.
 #[test]
 fn an_indicator_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
@@ -538,10 +532,9 @@ fn an_indicator_rating_is_read_into_typed_fields() {
     assert!(no_rating(&mut h));
 }
 
-/// Step 3, PowerSupply (design 072 §2.2 row 1, "Ratings"): `psu` creates a power supply and `trafo`
-/// a transformer; `setprop rating` reads input / output, current and VA into typed fields; a
-/// voltage whose side is unclear is asked, W on a transformer refused, other text kept as the note;
-/// an unrated supply is warned about.
+/// `psu` creates a power supply and `trafo` a transformer; `setprop rating` reads input / output,
+/// current and VA into typed fields; a voltage whose side is unclear is asked, W on a transformer
+/// refused, other text kept as the note; an unrated supply is warned about.
 #[test]
 fn a_power_supply_rating_is_read_into_typed_fields() {
     use ecad_model::Op;
@@ -579,8 +572,8 @@ fn a_power_supply_rating_is_read_into_typed_fields() {
     assert!(err.contains("AC on both sides"), "{err}");
 }
 
-/// Step 4 (design 072 §2.2 row 9): a half's or pin's starter stores `mating`; a bulkhead (`rj45`)
-/// is Connector-typed and one piece; a pin's side follows the stored field, not the symbol.
+/// A half's or pin's starter stores `mating`; a bulkhead (`rj45`) is Connector-typed and one piece;
+/// a pin's side follows the stored field, not the symbol.
 #[test]
 fn a_connector_s_mating_is_stored_by_its_starter() {
     use ecad_electrical::connectors;
@@ -611,9 +604,9 @@ fn a_connector_s_mating_is_stored_by_its_starter() {
     assert!(connectors::side_of(&cleared, pin).is_none());
 }
 
-/// Step 4 (design 072 §2.2, design 025): `setprop`'s `contacts` and `mirror` write the typed fields
-/// as one `ModifyDevice`; a breaker's auxiliaries are its own; a group without contacts, and a
-/// table on anything but a switching device, are refused; a rating edit keeps the contacts.
+/// `setprop`'s `contacts` and `mirror` write the typed fields as one `ModifyDevice`; a breaker's
+/// auxiliaries are its own; a group without contacts, and a table on anything but a switching
+/// device, are refused; a rating edit keeps the contacts.
 #[test]
 fn contacts_and_the_table_are_written_as_modify_device() {
     use ecad_model::Op;
@@ -649,9 +642,9 @@ fn contacts_and_the_table_are_written_as_modify_device() {
     assert!(!ecad_electrical::references::devices::parse::placement_of(&h.doc(), k).1);
 }
 
-/// Step 5 (design 072 §2.8): `userfield` adds a project field, `setprop user.<name>` sets a
-/// device's value read as the field's kind (refusing one that does not read), and removing the
-/// field clears the values in the same transaction.
+/// `userfield` adds a project field, `setprop user.<name>` sets a device's value read as the
+/// field's kind (refusing one that does not read), and removing the field clears the values in the
+/// same transaction.
 #[test]
 fn user_fields_are_added_set_and_removed() {
     use ecad_model::UserValue;
@@ -681,8 +674,8 @@ fn user_fields_are_added_set_and_removed() {
     assert_eq!(h.doc().devices()[&k].user.get(&row), Some(&UserValue::Number(12.5)), "undo brings field and value back");
 }
 
-/// Step 5 (design 072 §2.6): `linkdevices` links two devices once; deleting one removes its
-/// links in the same transaction and undo restores them; `unlinkdevices` removes a link.
+/// `linkdevices` links two devices once; deleting one removes its links in the same transaction and
+/// undo restores them; `unlinkdevices` removes a link.
 #[test]
 fn devices_are_linked_and_deleting_one_removes_its_links() {
     use ecad_model::{LinkId, LinkKind};

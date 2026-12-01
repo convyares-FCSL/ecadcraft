@@ -35,7 +35,7 @@ fn harness(deltas: Deltas) -> H {
     h
 }
 
-/// The demo project, plus a PLC rack on a page of its own (051's fixture P51 in short).
+/// The demo project, plus a PLC rack on a page of its own: a CPU and five cards, six lamps wired to the DI card's channels.
 fn project(h: &mut H, dir: &std::path::Path) {
     let path = crate::checks::ui::demo_file(dir);
     h.state_mut().close_project();
@@ -226,7 +226,7 @@ fn screenshots_of_each_project_tab_with_a_row_selected() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Review of #97, finding 1: with an issued revision open (read-only), the right panel's device
+/// With an issued revision open (read-only), the right panel's device
 /// editor offers no edits; with none open it does.
 #[test]
 fn the_device_editor_is_read_only_while_a_revision_is_open() {

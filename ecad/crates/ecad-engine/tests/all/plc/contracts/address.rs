@@ -65,15 +65,15 @@ fn first_number(v: &Value) -> Option<u64> {
     d.parse().ok()
 }
 
-/// The byte where a card's inputs or outputs start, per `plcracks` (design §2.5).
+/// The byte where a card's inputs or outputs start, per `plcracks`.
 fn block_start(p: &mut P, card: &str, dir: &str) -> Option<u64> {
     let r = slot_row(&mut p.h, card)?;
     first_number(&r[dir][0])
 }
 
-// ------------------------------------------------------------------------------- I (AC 3)
+// ------------------------------------------------------------------------------- addresses by style
 
-/// I: `byte.bit` (built-in): `-A03` I0.0–I1.7, `-A04` I2.0–I3.7, `-A05` IW4…IW10, `-A06` inputs
+/// `byte.bit` (built-in): `-A03` I0.0–I1.7, `-A04` I2.0–I3.7, `-A05` IW4…IW10, `-A06` inputs
 /// IW12…IW18 and outputs from QW0, `-A07` Q8.0–Q9.7; the CM takes no address.
 #[test]
 fn byte_bit_addresses() {
@@ -85,13 +85,13 @@ fn byte_bit_addresses() {
     has_all(&t, &words("IW", &[12, 14, 16, 18]), "-A06 inputs");
     has_all(&t, &digital("Q", 8..=9), "-A07");
     assert!(!t.contains("IW20") && !t.contains("Q10.0") && !t.contains("I4.0"), "nothing beyond the blocks");
-    assert_eq!(block_start(&mut p, "-A06", "outputs"), Some(0), "IO-Link outputs QW0 (§5.1 IOL in and out)");
+    assert_eq!(block_start(&mut p, "-A06", "outputs"), Some(0), "IO-Link outputs QW0");
     assert_eq!(block_start(&mut p, "-A07", "outputs"), Some(8));
     assert_eq!(block_start(&mut p, "-A05", "inputs"), Some(4));
     p.h.check();
 }
 
-/// I: `iec` and `slot` styles, then `none`, each one transaction by `plcaddress {rack, style}`;
+/// `iec` and `slot` styles, then `none`, each one transaction by `plcaddress {rack, style}`;
 /// every drawn address follows (live, never stored).
 #[test]
 fn each_address_style() {
@@ -119,13 +119,13 @@ fn each_address_style() {
     step(&mut p.h, "plcaddress", json!({"rack": rack, "style": "none"}));
     let t = all_texts(&mut p);
     assert!(!t.iter().any(|x| x.starts_with("I:") || x.starts_with("%I") || x == "I0.0"), "style none: typed addresses only");
-    // Design 072 §3: the style is the station's own field.
+    // The style is the station's own field.
     let st = crate::common::plc_station(&p.h.doc(), p.rack).address_style;
     assert_eq!(st, Some(ecad_model::objects::plc::AddressStyle::None));
     p.h.check();
 }
 
-/// I: the rack's input and output starts move every block (`plcaddress {rack, input_start,
+/// The rack's input and output starts move every block (`plcaddress {rack, input_start,
 /// output_start}`).
 #[test]
 fn rack_starts() {
@@ -137,19 +137,19 @@ fn rack_starts() {
     has_all(&t, &digital("Q", 208..=209), "-A07 after the IOL outputs from 200");
 }
 
-/// I: a card's size override (`plcaddress {card, size}`) moves the cards after it.
+/// A card's size override (`plcaddress {card, size}`) moves the cards after it.
 #[test]
 fn size_override() {
     let (mut p, c) = all_drawn(0x7045_3e004);
     step(&mut p.h, "plcaddress", json!({"card": c["-A03"].hex(), "size": 4}));
     let t = all_texts(&mut p);
     has_all(&t, &digital("I", 4..=5), "-A04 after a 4-byte -A03");
-    assert_eq!(doc_prop(&p.h.doc(), c["-A03"], "plc.addr.size").as_deref(), Some("4"), "FP3");
+    assert_eq!(doc_prop(&p.h.doc(), c["-A03"], "plc.addr.size").as_deref(), Some("4"), "the address size");
 }
 
-// ------------------------------------------------------------------------------- J (AC 3)
+// ------------------------------------------------------------------------------- slot moves
 
-/// J: moving `-A03` to slot 9 shifts every later input card and the echo counts the 4 cards whose
+/// Moving `-A03` to slot 9 shifts every later input card and the echo counts the 4 cards whose
 /// addresses change; after `plcaddress fix` the same move changes no address; `clear` makes them
 /// automatic again.
 #[test]
@@ -184,13 +184,13 @@ fn live_addresses_fix_and_clear() {
     p.h.check();
 }
 
-/// §5.1: a pinned start keeps a card's addresses and the cards after it follow it; `null` unpins.
+/// A pinned start keeps a card's addresses and the cards after it follow it; `null` unpins.
 #[test]
 fn pinned_start_on_one_card() {
     let (mut p, c) = all_drawn(0x7045_4e002);
     step(&mut p.h, "plcaddress", json!({"card": c["-A05"].hex(), "start": 20}));
     let e = echo(&p.h, 3);
-    // As built the echo reads "-A05: addresses of n cards change." (design: "-A05 pinned at I8; …").
+    // The echo reads "-A05: addresses of n cards change.".
     assert!(e.contains("-A05") && e.contains("cards change"), "{e}");
     let t = all_texts(&mut p);
     has_all(&t, &words("IW", &[20, 22, 24, 26]), "-A05 at 20");
@@ -203,11 +203,11 @@ fn pinned_start_on_one_card() {
     assert_eq!(doc_prop(&p.h.doc(), c["-A05"], "plc.addr.start"), None);
 }
 
-// ------------------------------------------------------------------------------- K, M (AC 4, 6)
+// ------------------------------------------------------------------------------- typed and pinned addresses, address rows
 
-/// K / M: a typed address equal to another channel's automatic address in the same rack is
-/// `address-twice` (go-to the typed one); **Clear the typed address** clears it; the same address in
-/// another rack raises nothing (Q8).
+/// A typed address equal to another channel's automatic address in the same rack is `address-twice`
+/// (go-to the typed one); **Clear the typed address** clears it; the same address in another rack
+/// raises nothing.
 #[test]
 fn address_twice_within_a_rack_only() {
     let (mut p, c) = all_drawn(0x7045_5e101);
@@ -228,7 +228,7 @@ fn address_twice_within_a_rack_only() {
     assert!(checks_of(&mut p.h, "address-twice").is_empty(), "racks are separate stations");
 }
 
-/// M: `address-overlap`: `-A05` pinned at 0 overlaps `-A03`; **Unpin -A05** clears it.
+/// `address-overlap`: `-A05` pinned at 0 overlaps `-A03`; **Unpin -A05** clears it.
 #[test]
 fn address_overlap_and_unpin() {
     let (mut p, c) = all_drawn(0x7045_7e401);
@@ -242,8 +242,8 @@ fn address_overlap_and_unpin() {
     assert!(checks_of(&mut p.h, "address-overlap").is_empty());
 }
 
-/// M / §5.5: a block passing byte 65535 gets no address and an `address-overflow` row; **Unpin**
-/// clears it; never a panic.
+/// A block passing byte 65535 gets no address and an `address-overflow` row; **Unpin** clears it;
+/// never a panic.
 #[test]
 fn address_overflow() {
     let (mut p, c) = all_drawn(0x7045_7e402);
@@ -260,7 +260,7 @@ fn address_overflow() {
     p.h.check();
 }
 
-/// M: `no-address`: style `none` with used channels: one Info count row.
+/// `no-address`: style `none` with used channels: one Info count row.
 #[test]
 fn no_address_count_row() {
     let (mut p, _) = all_drawn(0x7045_7e403);
@@ -273,9 +273,9 @@ fn no_address_count_row() {
     assert!(checks_of(&mut p.h, "address-twice").is_empty() && checks_of(&mut p.h, "address-overlap").is_empty());
 }
 
-// ------------------------------------------------------------------------------- T (b): addresses
+// ------------------------------------------------------------------------------- hostile addresses
 
-/// T: hostile address params and stored values: refusal or row, never a panic.
+/// Hostile address params and stored values: refusal or row, never a panic.
 #[test]
 fn hostile_addresses() {
     let (mut p, c) = all_drawn(0x7045_ae401);

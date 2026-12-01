@@ -16,11 +16,11 @@ fn hex(v: &Value, key: &str) -> String {
 }
 
 fn sets(ops: &[Op], key: &str) -> bool {
-    // Design 072 §5.3: a revision row's field (`rev.<n>.<field>`) is set through `ModifyProject`.
+    // A revision row's field (`rev.<n>.<field>`) is set through `ModifyProject`.
     if let Some((n, field)) = key.strip_prefix("rev.").and_then(|r| r.split_once('.')) {
         let n: u32 = n.parse().unwrap_or(0);
         if field == "issued" {
-            // S4: issuing marks the row issued (a flag, not a name).
+            // Issuing marks the row issued (a flag, not a name).
             let at = usize::try_from(n).ok().and_then(|n| n.checked_sub(1)).unwrap_or(usize::MAX);
             return ops.iter().any(|o| {
                 matches!(o, Op::ModifyProject { before, after }
@@ -60,7 +60,8 @@ fn build(c: &mut Client) -> (String, String) {
     (k1, bom)
 }
 
-/// AC5, AC7–AC11, AC13 through MCP, then writes off.
+/// The contacts table, BOM sheet numbers, a taken continuation number, `table` not offered, the
+/// revision scheme and every new print and project write through MCP, then writes off.
 #[test]
 fn print_and_project_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t033 Schaltpl\u{e4}ne mit Leerzeichen");
@@ -68,26 +69,26 @@ fn print_and_project_writes_by_the_agent_then_refused_with_writes_off() {
     let (k1, bom, before) = {
         let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
         let (k1, bom) = build(&mut c);
-        // AC5: the contacts reply's table.
+        // The contacts reply's table.
         let v = c.exec("contacts", json!({"device": k1}));
         assert_eq!(v["table"]["shown"], json!("right"), "{v}");
         assert!(v["table"]["bottom"].as_f64().unwrap() >= 52.0 - 1e-9, "{v}");
         assert!(v["table"]["top"].as_array().is_some_and(|a| a.len() == 2), "{v}");
-        // AC7: sheet numbers of the BOM.
+        // Sheet numbers of the BOM.
         let v = c.exec("pageprops", json!({"page": bom}));
         let nums: Vec<&str> = v["sheet_numbers"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
         assert!(nums.len() >= 3, "{v}");
         assert_eq!(nums[..3], ["400", "401", "402"]);
-        // AC8: a continuation number is taken.
+        // A continuation number is taken.
         let m = refused(&mut c, "newpage", json!({"title": "X", "number": "401"}));
         assert_eq!(m, "Number 401 is sheet 2 of page 400 (BOM by location).");
         let other = hex(&c.exec("newpage", json!({"title": "Other"})), "page");
         let m = refused(&mut c, "pageprops", json!({"page": other, "number": "402"}));
         assert_eq!(m, "Number 402 is sheet 3 of page 400 (BOM by location).");
-        // AC13: `table` is not offered to agents (a person typing it is refused in its own words).
+        // `table` is not offered to agents (a person typing it is refused in its own words).
         let m = refused(&mut c, "table", json!({"at": [50, 50], "rows": 2, "cols": 2}));
         assert_eq!(m, ecad_engine::agent::policy::not_offered("table"));
-        // S4: the revision scheme is the project's; the agent changes it in one transaction.
+        // The revision scheme is the project's; the agent changes it in one transaction.
         let n = c.log().len();
         let v = c.exec("projectprops", json!({"rev_scheme": {"kind": "letters_dash"}}));
         let ops = assert_one_by_agent(&mut c, n, &format!("rev_scheme → {v}")).ops;

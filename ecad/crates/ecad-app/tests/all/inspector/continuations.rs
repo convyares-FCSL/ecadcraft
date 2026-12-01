@@ -39,7 +39,7 @@ fn box_row(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, ke
     s.rows.iter().find(|r| r.key == key).map(|r| r.value.clone())
 }
 
-/// F1c: a selected location box shows its own section, and a new location (`setprop {aids}`, one
+/// A selected location box shows its own section, and a new location (`setprop {aids}`, one
 /// `ModifyAid`) refreshes it at once.
 #[test]
 fn a_new_location_on_a_shown_box_refreshes_its_section() {
@@ -59,7 +59,7 @@ fn a_new_location_on_a_shown_box_refreshes_its_section() {
     assert_eq!(box_row(&mut h, "location").as_deref(), Some("+CP2"), "a new location shows at once");
 }
 
-/// F1c-2: a shown box's Panel temperature (°C, editable) and Style rows show the project's until
+/// A shown box's Panel temperature (°C, editable) and Style rows show the project's until
 /// set, and a `setprop {aids}` edit of either refreshes the section at once.
 #[test]
 fn a_shown_boxs_panel_temperature_and_style_rows_refresh() {

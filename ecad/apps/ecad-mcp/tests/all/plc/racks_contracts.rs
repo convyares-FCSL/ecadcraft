@@ -18,7 +18,7 @@ fn hex(v: &Value, key: &str) -> String {
 }
 
 fn sets_key(ops: &[Op], key: &str) -> bool {
-    // Design 072 §3: a module's station and slot are fields, set on the device it creates.
+    // A module's station and slot are fields, set on the device it creates.
     let has = |d: &ecad_model::Device| {
         let ecad_model::DeviceType::PlcModule(m) = &d.device_type else { return false };
         match key {
@@ -46,7 +46,7 @@ fn sets_key(ops: &[Op], key: &str) -> bool {
 const KINDS_A: [&str; 4] = ["slot-twice", "rack-missing", "slot-range", "unracked"];
 const KINDS_B: [&str; 7] = ["channel-twice", "channel-over", "channel-type", "address-overlap", "address-twice", "address-overflow", "no-address"];
 
-/// The PLC reads; `b`: with 045b's Checks kinds too.
+/// The PLC reads; `b`: with the channel and address Checks kinds too.
 fn reads(c: &mut Client, b: bool) -> Value {
     let mut kinds: Vec<&str> = KINDS_A.to_vec();
     if b {
@@ -59,7 +59,8 @@ fn reads(c: &mut Client, b: bool) -> Value {
     })
 }
 
-/// The writes of 045a, each checked as one agent transaction. Returns the IDs used.
+/// The rack writes (cards placed in a rack, slots, channel count, the project's slot count), each
+/// checked as one agent transaction. Returns the IDs used.
 struct Ids {
     rack: String,
     di: String,
@@ -71,7 +72,7 @@ fn writes_a(c: &mut Client) -> Ids {
     let rack = c.exec("place", json!({"symbol": "plccpu", "at": [100, 200]}));
     assert_one_by_agent(c, n, "place plccpu");
     let rack = hex(&rack, "device");
-    // Brief 051: the pack's 20 mm pitch.
+    // The pack's 20 mm pitch.
     for x in [100, 120, 140, 160] {
         c.exec("wire", json!({"points": [[x, 450], [x, 350]]}));
     }
@@ -99,7 +100,7 @@ fn writes_a(c: &mut Client) -> Ids {
     Ids { rack, di, ai }
 }
 
-/// The writes of 045b, each checked as one agent transaction.
+/// The channel and address writes, each checked as one agent transaction.
 fn writes_b(c: &mut Client, ids: &Ids) {
     let (rack, di, ai) = (&ids.rack, &ids.di, &ids.ai);
     let n = c.log().len();
@@ -131,13 +132,13 @@ fn writes_b(c: &mut Client, ids: &Ids) {
         assert_one_by_agent(c, n, what);
     }
     let n = c.log().len();
-    // Design 072 §3: the station's own address style is its field.
+    // The station's own address style is its field.
     c.exec("setprop", json!({"device": rack, "key": "plc.address.style", "value": "slot"}));
     assert_one_by_agent(c, n, "setprop plc.address.style");
 }
 
-/// 045a AC 7: the a-writes by the agent; reopened with writes off they are refused, and
-/// `plcracks`, `checks` and `defaults {group: "PLC"}` read and record nothing.
+/// The rack writes by the agent; reopened with writes off they are refused, and `plcracks`,
+/// `checks` and `defaults {group: "PLC"}` read and record nothing.
 #[test]
 fn plc_rack_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t045a Schaltpl\u{e4}ne mit Leerzeichen");
@@ -232,9 +233,9 @@ fn hostile_plc_params_are_refused_and_record_nothing() {
     assert_eq!(c.log().len(), n, "a refusal records nothing");
 }
 
-/// FP1 condition 1 (merge and diff): two branches move one card to two different racks; the merge
-/// preview's changes and its conflict name the racks by tag, never by hex ID; the merge records
-/// `plc.rack` as an ID and the card ends in the chosen rack.
+/// Two branches move one card to two different racks; the merge preview's changes and its conflict
+/// name the racks by tag, never by hex ID; the merge records `plc.rack` as an ID and the card ends
+/// in the chosen rack.
 #[test]
 fn merge_preview_names_racks_by_tag() {
     let dir = TempDir::new("t045 merge");

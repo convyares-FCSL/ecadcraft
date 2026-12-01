@@ -1,16 +1,15 @@
 //! Contract tests by part.
 //!
-//! Acceptance checks for PLC racks and channels, from outside. They drive the JSON forms (`place` with `rack` and
-//! `slot`, `plcslot`, `plcracks`, `plcchannels`, `plcchannel`, `plcaddress`, `setdefault`,
-//! `setprop`, `checks`, `pagetexts`) and the ledger. The in-process tests are `plc_contracts`; these are kept
-//! apart.
+//! Acceptance checks for PLC racks and channels, from outside. They drive the JSON forms (`place`
+//! with `rack` and `slot`, `plcslot`, `plcracks`, `plcchannels`, `plcchannel`, `plcaddress`,
+//! `setdefault`, `setprop`, `checks`, `pagetexts`) and the ledger. The in-process tests are
+//! `plc_contracts`; these are kept apart.
 //!
-//! Fixture P is simplified: plain vertical drops stand in for the contacts,
-//! sensors and lamps; a terminal strip across the input drops gives each fenced
-//! channel a connection on its net, so those channels are `used`.
+//! Fixture P is simplified: plain vertical drops stand in for the contacts, sensors and lamps; a
+//! terminal strip across the input drops gives each fenced channel a connection on its net, so
+//! those channels are `used`.
 //!
-//! IDs are passed as hex (as every ECAD command takes them). Every test name starts with the
-//! letter of the case it checks.
+//! IDs are passed as hex (as every ECAD command takes them).
 
 mod address;
 mod channels;
@@ -55,7 +54,7 @@ pub(crate) fn tag(h: &mut H, c: DeviceId) -> String {
     prop(h, c, "tag").unwrap_or_default()
 }
 
-/// The kept PLC model equals a rebuild (verify-mode equality, design 045 §11.2).
+/// The kept PLC model equals a rebuild.
 pub(crate) fn same_as_built(h: &mut H) {
     let (kept, built) = h.cfg(|p| {
         let kept = p.reports().plc.clone();
@@ -119,7 +118,7 @@ pub(crate) fn drawn_channels(d: &Document, card: DeviceId) -> Vec<u32> {
     v
 }
 
-/// Every row of `kind` has a fix or a go-to (design §9: every row has a way out).
+/// Every row of `kind` has a fix or a go-to.
 pub(crate) fn rows_have_a_way_out(h: &mut H, kind: &str) {
     let rows = ecad_engine::checks::all(&h.doc(), 1e-6);
     let mine: Vec<_> = rows.iter().filter(|c| c.kind.name() == kind).collect();
@@ -198,7 +197,7 @@ pub(crate) fn page_texts(h: &mut H, page: PageId) -> Vec<Value> {
 
 pub(crate) fn text_values(h: &mut H, page: PageId) -> Vec<String> {
     let mut v: Vec<String> = page_texts(h, page).iter().map(|r| s(&r["value"])).collect();
-    // Brief 051 (design 051 §2.6): a framed card's tag and caption are in its frame's name block.
+    // A framed card's tag and caption are in its frame's name block.
     let d = h.doc();
     v.extend(ecad_engine::plc::draw::card::parts_on_page(&d, page).into_iter().filter_map(|p| match p.shape {
         ecad_electrical::references::devices::table::Shape::Text { value, .. } => Some(value),
@@ -227,8 +226,8 @@ pub(crate) fn rack_entry(h: &mut H, t: &str) -> Value {
     v["racks"].as_array().and_then(|a| a.iter().find(|r| r["tag"] == t).cloned()).unwrap_or_else(|| panic!("plcracks has no rack {t}: {v}"))
 }
 
-/// The slot rows of rack `t` (`{slot, card, tag_json, type, channels, …}`, design §2.5; the build calls
-/// the list `cards` and gives the slot count as `slots`; a free slot is `{slot, free: true}`).
+/// The slot rows of rack `t`: `plcracks`' `cards` list, each `{slot, card, tag_json, type, channels,
+/// …}`, with the slot count as `slots`; a free slot is `{slot, free: true}`.
 pub(crate) fn slots(h: &mut H, t: &str) -> Vec<Value> {
     rack_entry(h, t)["cards"].as_array().cloned().unwrap_or_default()
 }
@@ -289,14 +288,14 @@ pub(crate) fn drops(h: &mut H, xs: &[f64]) {
 
 // ------------------------------------------------------------------------------- fixture P
 
-// Brief 051 (design 051 §2.2, FP3): the pack's 20 mm pitch; a fence across closer wires is refused.
+// The pack's 20 mm pitch; a fence across closer wires is refused.
 pub(crate) const IN_XS: [f64; 8] = [100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 220.0, 240.0];
 pub(crate) const OUT_XS: [f64; 6] = [100.0, 120.0, 140.0, 160.0, 180.0, 200.0];
 
-/// Fixture P (design §13), simplified. Page 1 "PLC CPU": `plccpu` `-A01` at (100, 200). Page 2
-/// "Inputs": eight drops 10 mm apart (x 100…170, y 250→150) through a terminal strip `-X01` at
-/// y 160. Page 3 "Analogue": empty (cells go in space). Page 4 "ReportModels": six drops with a strip at
-/// y 160. Page 5 "IO-Link": empty.
+/// Fixture P, simplified. Page 1 "PLC CPU": `plccpu` `-A01` at (100, 200). Page 2 "Inputs": eight
+/// drops 10 mm apart (x 100…170, y 250→150) through a terminal strip `-X01` at y 160. Page 3
+/// "Analogue": empty (cells go in space). Page 4 "ReportModels": six drops with a strip at y 160.
+/// Page 5 "IO-Link": empty.
 pub(crate) struct P {
     pub(crate) h: H,
     pub(crate) cpu_page: PageId,

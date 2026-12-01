@@ -28,7 +28,7 @@ fn last_by_agent(c: &mut Client) -> (String, Vec<Op>) {
 fn set(ops: &[Op], key: &str) -> Option<String> {
     ops.iter().find_map(|o| match o {
         Op::SetProperty { object: ObjectRef::Device(_) | ObjectRef::Project, key: k, after, .. } if k == key => after.clone(),
-        // Design 072 §2.5: a fuse position's rating is the strip's typed field.
+        // A fuse position's rating is the strip's typed field.
         Op::ModifyDevice { before, after, .. } if before.value(key) != after.value(key) => after.value(key),
         _ => None,
     })

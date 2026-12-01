@@ -111,15 +111,15 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         ("di", "-A01"),
         ("do", "-A02"),
     ];
-    // Every starter but the tagless continuation (brief 022); brief 034's families
-    // are covered by `library_contracts`.
+    // Every basic starter but the tagless continuation; the other families are covered by
+    // `library_contracts`.
     assert_eq!(
         want.len(),
         STARTERS
             .iter()
             .filter(|s| s.kind != ecad_electrical::symbols::Kind::Tagless
                 && s.family == ecad_electrical::symbols::Family::Basic
-                // Brief 036's level starters join strips as positions (`levels_contracts`).
+                // Level starters join strips as positions (`levels_contracts`).
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(s.key))
             .count()
     );
@@ -130,7 +130,7 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         assert_eq!(r["tag"], json!(t), "{key}");
         assert_eq!(r["joined"], json!(false));
         let s = symbols::catalogue::by_key(key).unwrap();
-        // Brief 045 (FP7): a channel's labels are pins (1…), not its definition's names.
+        // A channel's labels are pins (1…), not its definition's names.
         if ecad_electrical::plc::channels::cell_type(s).is_some() {
             assert_eq!(labels(&r), ["1"], "{key}: its first pin");
         } else {
@@ -188,7 +188,7 @@ fn renaming_the_tag_updates_every_symbol_in_one_undoable_transaction() {
     let r = f.h.run("setprop", json!({"device": f.k1.hex(), "key": "tag", "value": "k5"})).unwrap();
     assert_eq!(r["value"], json!("-K05"));
     let ops = last_ops(&mut f.h);
-    // Brief 026: typing a tag fixes it, in the same transaction (one ModifyDevice, design 072).
+    // Typing a tag fixes it, in the same transaction.
     assert!(
         matches!(ops.as_slice(), [Op::ModifyDevice { before, after, .. }] if before.tag() == Some("-K01") && after.tag() == Some("-K05") && after.is_fixed()),
         "{ops:?}"
@@ -251,7 +251,7 @@ fn a_duplicate_tag_names_the_device_and_offers_the_ways_forward() {
     let head = f.h.head();
     for typed in ["-K1", "K01", "k001"] {
         let e = f.h.run("setprop", json!({"device": k2.hex(), "key": "tag", "value": typed})).unwrap_err();
-        // Brief 026 (design §7.1): all three ways, Swap first.
+        // All three ways, Swap first.
         assert!(e.contains("-K01 is used by -K01 (Contactor / relay coil, page 1"), "{e}");
         assert!(e.contains("\"swap\"") && e.contains("\"merge\"") && e.contains("\"next\" (use -K03)"), "{e}");
     }
@@ -344,9 +344,9 @@ fn save_and_reopen_keep_tags_devices_and_embedded_definitions() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Review of PR #41 (S2): the project reads its history for tag numbers once when it opens and
-/// then only what each change adds, so the prompt's preview, which never reads the log, already
-/// knows a deleted tag after reopening.
+/// The project reads its history for tag numbers once when it opens and then only what each change
+/// adds, so the prompt's preview, which never reads the log, already knows a deleted tag after
+/// reopening.
 #[test]
 fn a_reopened_project_previews_the_next_tag_from_its_history() {
     let mut h = new_h();
@@ -373,9 +373,8 @@ fn a_reopened_project_previews_the_next_tag_from_its_history() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Review of PR #41 (W3): a symbol that is linked to none of its device's connection points (an
-/// old or hand-edited file) is refused before merging, with words that say what to do, not with
-/// a model invariant.
+/// A symbol that is linked to none of its device's connection points (a hand-edited file) is
+/// refused before merging, with words that say what to do, not with a model invariant.
 #[test]
 fn merging_a_device_whose_symbol_shows_no_connection_points_is_refused_clearly() {
     let mut f = k1();
@@ -624,7 +623,7 @@ fn hover_lens_names_the_device_its_symbols_and_wires() {
     let _ = Vec2::ZERO;
 }
 
-// ---------------------------------------------------------------- project settings (owner, 2026-11-08)
+// ---------------------------------------------------------------- project settings
 
 #[test]
 fn tag_settings_change_padding_and_prefixes_and_survive_reopening() {
@@ -662,9 +661,9 @@ fn tag_settings_change_padding_and_prefixes_and_survive_reopening() {
     h.check();
 }
 
-/// Brief 021 (overseer answer C): the tag high-water mark travels with the snapshot. Delete -K05,
-/// save (the save writes a snapshot at the head), reopen from that snapshot: the next tag is -K06,
-/// never -K05, although the history before the snapshot is not read.
+/// The tag high-water mark travels with the snapshot. Delete -K05, save (the save writes a snapshot
+/// at the head), reopen from that snapshot: the next tag is -K06, never -K05, although the history
+/// before the snapshot is not read.
 #[test]
 fn a_tag_deleted_before_the_snapshot_is_not_given_again_after_reopening() {
     let mut h = new_h();

@@ -1,9 +1,8 @@
-//! Wiring: nets on the page, labels, stable numbers, the Checks
-//! list and its incremental upkeep. Driven through the commands' JSON forms.
+//! Wiring: nets on the page, labels, stable numbers, the Checks list and its incremental upkeep.
+//! Driven through the commands' JSON forms.
 //!
-//! Acceptance checks for wires and nets, from outside. Numbers in test names are the checks' items
-//! (wire join 1–12, cable across pages 13–14, labels 15–16, update maps 17, the
-//! Wire tool 18, defaults 21). They read result fields and fix variants by name.
+//! Acceptance checks for wires and nets, from outside: wire join, a cable across pages, labels,
+//! update maps, the Wire tool and defaults. They read result fields and fix variants by name.
 
 use crate::common::{H, id, pts};
 use crate::common::{reopen, tmp_dir};
@@ -28,8 +27,8 @@ fn number(doc: &Document, c: WireId) -> Option<String> {
     doc.wires().get(&c)?.number_text().map(str::to_string)
 }
 
-/// A wire through `points`, first putting a connection point at each end that has none (design
-/// 072: a wire runs between two connection points), as `H::wire_pp` does, with `extra` params.
+/// A wire through `points`, first putting a connection point at each end that has none (a wire runs
+/// between two connection points), as `H::wire_pp` does, with `extra` params.
 fn wire(h: &mut H, points: &[(f64, f64)], extra: Value) -> WireId {
     let doc = h.doc();
     let page = h.p(|p| p.active_page()).unwrap_or(doc.page_order()[0]);
@@ -53,7 +52,7 @@ fn wire(h: &mut H, points: &[(f64, f64)], extra: Value) -> WireId {
     id(&h.run("wire", params).unwrap(), "wire")
 }
 
-/// A drawn line (its route, design 072 §4.3), wire or not.
+/// A drawn line, wire or not.
 fn line(h: &mut H, points: &[(f64, f64)], extra: Value) -> ecad_model::RouteId {
     let mut params = json!({"points": pts(points)});
     if let (Some(o), Some(e)) = (params.as_object_mut(), extra.as_object()) {
@@ -73,9 +72,8 @@ fn rows(doc: &Document, ch: &Checks) -> Vec<String> {
     ch.sorted(doc).iter().map(|c| format!("{:?} {:?} {} {}", c.kind, c.object, c.which, c.locator(doc))).collect()
 }
 
-/// §15 B (design 072 §4.3): a T drawn with join off is a line with a free end and a Checks row
-/// with Join; joined (the row's fix), it lands on the line: one net with one number; a crossing
-/// joins nothing.
+/// A T drawn with join off is a line with a free end and a Checks row with Join; joined (the row's
+/// fix), it lands on the line: one net with one number; a crossing joins nothing.
 #[test]
 fn a_tee_needs_a_junction_and_a_crossing_never_connects() {
     let mut h = H::new(0x22_01);
@@ -119,8 +117,8 @@ fn a_tee_needs_a_junction_and_a_crossing_never_connects() {
     assert!(doc.routes()[&v].ends.iter().all(|e| *e == ecad_model::RouteEnd::Free));
 }
 
-/// §15 C: every route shows its label; a net's conductors share the number; the text is never
-/// upside down at 0, 90, 180, 270, 45 and 135°.
+/// Every route shows its label; a net's conductors share the number; the text is never upside down
+/// at 0, 90, 180, 270, 45 and 135°.
 #[test]
 fn every_wire_shows_its_number_cross_section_and_colour_never_upside_down() {
     let mut h = H::new(0x22_02);
@@ -157,8 +155,8 @@ fn every_wire_shows_its_number_cross_section_and_colour_never_upside_down() {
     assert!(m.contains("use potential"), "{m}");
 }
 
-/// §15 D and E: adding a wire never renumbers another net; a wire added into a net gets its
-/// number; a fixed number survives adds, deletes, merges and undo; a used number is refused.
+/// Adding a wire never renumbers another net; a wire added into a net gets its number; a fixed
+/// number survives adds, deletes, merges and undo; a used number is refused.
 #[test]
 fn adding_a_wire_never_renumbers_and_a_fixed_number_survives() {
     let mut h = H::new(0x22_03);
@@ -196,7 +194,7 @@ fn adding_a_wire_never_renumbers_and_a_fixed_number_survives() {
     // A used number is offered choices, never written silently.
     let m = h.run("wirenumber", json!({"wire": c.hex(), "value": "24V-99"})).unwrap_err();
     assert!(m.contains("24V-99 is used by another net"), "{m}");
-    // Delete a middle conductor: the bigger part keeps the number (§5.2, split rules).
+    // Delete a middle conductor: the bigger part keeps the number.
     let mid = wire(&mut h, &[(80.0, 0.0), (100.0, 0.0)], json!({}));
     let tail = wire(&mut h, &[(100.0, 0.0), (100.0, -30.0)], json!({}));
     let n = number(&h.doc(), c);
@@ -206,8 +204,8 @@ fn adding_a_wire_never_renumbers_and_a_fixed_number_survives() {
     assert_ne!(number(&doc, tail), n);
 }
 
-/// §15 F: one seeded fault per Checks kind appears once, at the right page and point; Number
-/// them works, and `u` undoes it.
+/// One seeded fault per Checks kind appears once, at the right page and point; Number them works,
+/// and `u` undoes it.
 #[test]
 fn each_seeded_fault_appears_once_where_it_is() {
     use ecad_electrical::checks::Object;
@@ -244,8 +242,8 @@ fn each_seeded_fault_appears_once_where_it_is() {
     h.run("place", json!({"symbol": "continuation", "at": [700, 0], "name": "24V"})).unwrap();
     h.run("place", json!({"symbol": "continuation", "at": [700, 40], "rotation": 180, "name": "0V"})).unwrap();
     h.run("place", json!({"symbol": "continuation", "at": [300, 0], "name": "24V"})).unwrap();
-    // F5: a continuation is a named point, so a wire runs between device points: each
-    // continuation's line lands on a point of -X7, and a wire joins the two.
+    // A continuation is a named point, so a wire runs between device points: each continuation's
+    // line lands on a point of -X7, and a wire joins the two.
     connection_point(&mut h, (720.0, 0.0), "X7");
     connection_point(&mut h, (720.0, 40.0), "X7");
     line(&mut h, &[(700.0, 0.0), (720.0, 0.0)], json!({}));
@@ -260,8 +258,8 @@ fn each_seeded_fault_appears_once_where_it_is() {
     h.run("wirenumber", json!({"wire": fa.hex(), "value": "A-1"})).unwrap();
     h.run("wirenumber", json!({"wire": fb.hex(), "value": "A-2"})).unwrap();
     wire(&mut h, &[(800.0, 0.0), (840.0, 0.0)], json!({}));
-    // Unnumbered: a conductor committed without the pass (a project older than 022); and an end
-    // drawn away from its connection point. Both are written past the commands.
+    // Unnumbered: a conductor committed without the numbering pass (as a hand-written file holds
+    // it); and an end drawn away from its connection point. Both are written past the commands.
     let (old, fa_route) = h.cfg(|p| {
         let w: WireId = p.ids.fresh();
         let wire = ecad_model::Wire::new(p.ids.fresh(), p.ids.fresh(), o1, o2);
@@ -295,8 +293,8 @@ fn each_seeded_fault_appears_once_where_it_is() {
     let _ = old;
     assert_eq!(count(Kind::LooksConnected), 1, "{listing:#?}");
     assert!(has(Kind::LooksConnected, Object::Route(tee)));
-    // Design 072: a line with a free end carries no wire, so X1 and X4 are in no net (no
-    // single-point rows); each such line is a no-wire-yet row instead.
+    // A line with a free end carries no wire, so X1 and X4 are in no net (no single-point rows);
+    // each such line is a no-wire-yet row instead.
     assert_eq!(count(Kind::SinglePoint), 0, "{listing:#?}");
     let _ = x;
     assert_eq!(count(Kind::NoWireYet), 3, "{listing:#?}");
@@ -314,7 +312,7 @@ fn each_seeded_fault_appears_once_where_it_is() {
     // Rows point at their page and point, in book order (errors first).
     let lamp = all.iter().find(|c| c.kind == Kind::Unconnected).unwrap();
     assert_eq!(lamp.page, Some(page));
-    // Brief 019: places read page-column-row on the page's sheet.
+    // Places read page-column-row on the page's sheet.
     assert_eq!(lamp.locator(&doc), "1/D4");
     assert_eq!(all.first().map(|c| c.severity()), Some(ecad_electrical::checks::Severity::Error));
     // Put the drawn-away end back (written past the commands, it is undone the same way).
@@ -328,10 +326,10 @@ fn each_seeded_fault_appears_once_where_it_is() {
     assert!(ecad_engine::checks::all(&h.doc(), 1e-6).iter().any(|c| c.kind == Kind::Unnumbered));
 }
 
-/// Owner, 2026-11-09 (potential rule 2): only names in the potentials table give a net its
-/// potential. A continuation with any other name is placed (never refused) and shows on the Checks
-/// tab as a warning; a pair named for the net's own number (Merge the nets) does not; adding the
-/// name to the table clears the row. The kept list equals a fresh build at each step.
+/// Only names in the potentials table give a net its potential. A continuation with any other name
+/// is placed (never refused) and shows on the Checks tab as a warning; a pair named for the net's
+/// own number (Merge the nets) does not; adding the name to the table clears the row. The kept list
+/// equals a fresh build at each step.
 #[test]
 fn an_unknown_continuation_name_is_a_warning_never_a_refusal() {
     let mut h = H::new(0x22_09);
@@ -348,7 +346,7 @@ fn an_unknown_continuation_name_is_a_warning_never_a_refusal() {
     };
     connection_point(&mut h, (0.0, 0.0), "X1");
     let r = h.run("place", json!({"symbol": "continuation", "at": [0, 30], "name": "Motor-run"})).unwrap();
-    // F5: a continuation is a named point, an aid: a line to a lonely one carries no wire.
+    // A continuation is a named point, an aid: a line to a lonely one carries no wire.
     line(&mut h, &[(0.0, 0.0), (0.0, 30.0)], json!({}));
     assert!(kept(&mut h).iter().any(|c| c.which == "Motor-run"), "the name is not in the table");
     let row = kept(&mut h).into_iter().find(|c| c.which == "Motor-run").unwrap();
@@ -362,8 +360,8 @@ fn an_unknown_continuation_name_is_a_warning_never_a_refusal() {
     assert_eq!(kept(&mut h).len(), 1);
     // A continuation named for its net's own number (as Merge the nets places) is not a row.
     connection_point(&mut h, (200.0, 0.0), "X3");
-    // Design 072: the continuations first, so the lines land on their points; F5: the wire runs
-    // through the pair, from -X3 to -X4.
+    // The continuations first, so the lines land on their points; the wire runs through the pair,
+    // from -X3 to -X4.
     h.run("place", json!({"symbol": "continuation", "at": [200, 30], "name": "W-7"})).unwrap();
     line(&mut h, &[(200.0, 0.0), (200.0, 30.0)], json!({}));
     connection_point(&mut h, (300.0, 0.0), "X4");
@@ -380,8 +378,8 @@ fn an_unknown_continuation_name_is_a_warning_never_a_refusal() {
     assert_eq!(kept(&mut h).len(), 1);
 }
 
-/// Design 022 §11: the kept Checks list equals a fresh build after every step, and an edit that
-/// touches no connectivity leaves every row untouched.
+/// The kept Checks list equals a fresh build after every step, and an edit that touches no
+/// connectivity leaves every row untouched.
 #[test]
 fn the_kept_checks_list_follows_every_edit_and_equals_a_fresh_build() {
     let mut h = H::new(0x22_05);
@@ -451,10 +449,10 @@ fn the_kept_checks_list_follows_every_edit_and_equals_a_fresh_build() {
     let _ = ObjectRef::Wire(w);
 }
 
-/// Design 022 §9 on brief 019's Properties panel: a wire's section shows its net's number, Fixed,
-/// Potential (from a continuation when it comes from one), Cross-section and Colour (the
-/// potential's defaults when unset) and the Net block; each edit is the command the panel sends;
-/// the view depends on the whole net, so a change elsewhere on it reaches it.
+/// A wire's section shows its net's number, Fixed, Potential (from a continuation when it comes
+/// from one), Cross-section and Colour (the potential's defaults when unset) and the Net block;
+/// each edit is the command the panel sends; the view depends on the whole net, so a change
+/// elsewhere on it reaches it.
 #[test]
 fn a_wires_properties_show_and_edit_its_net() {
     use ecad_electrical::properties::{PropsView, edit_line};
@@ -463,12 +461,12 @@ fn a_wires_properties_show_and_edit_its_net() {
     let page = h.first_page();
     h.run("place", json!({"symbol": "continuation", "at": [0, 0], "name": "24V"})).unwrap();
     connection_point(&mut h, (60.0, 0.0), "X1");
-    // F5: a continuation is a named point, so wire a runs through a pair of them, from -X0.
+    // A continuation is a named point, so wire a runs through a pair of them, from -X0.
     h.run("place", json!({"symbol": "continuation", "at": [0, 100], "name": "24V"})).unwrap();
     connection_point(&mut h, (30.0, 100.0), "X0");
     line(&mut h, &[(0.0, 100.0), (30.0, 100.0)], json!({}));
     let a = wire(&mut h, &[(0.0, 0.0), (30.0, 0.0)], json!({}));
-    // Design 072: two wires apart, joined later by a third between their points.
+    // Two wires apart, joined later by a third between their points.
     let b = wire(&mut h, &[(40.0, 0.0), (60.0, 0.0)], json!({}));
     let view = |h: &mut H, w: WireId| {
         let route = h.route_handle(page, w);
@@ -483,7 +481,7 @@ fn a_wires_properties_show_and_edit_its_net() {
     let pot = row(&v, "potential");
     assert!(pot.value == "24V (continuation)" && pot.inherited, "{pot:?}");
     let cs = row(&v, "size");
-    // Brief 050b: the defaults are the 24 V DC category's.
+    // The defaults are the 24 V DC category's.
     assert!(cs.value == "0.5 (24 V DC)" && cs.inherited, "{cs:?}");
     assert_eq!(row(&v, "colours").value, "BU (24 V DC)");
     assert!(row(&v, "net").value.starts_with("1 wire"), "{v:?}");
@@ -520,8 +518,8 @@ fn a_wires_properties_show_and_edit_its_net() {
     let _ = b;
 }
 
-/// Owner, 2026-11-09: colours are IEC 60757 codes by default (`BU`, `BN`, `GNYE`), the project may
-/// write them three-letter (`BLU`, `BRN`, `GRN/YEL`), and free text stays as typed.
+/// Colours are IEC 60757 codes by default (`BU`, `BN`, `GNYE`), the project may write them
+/// three-letter (`BLU`, `BRN`, `GRN/YEL`), and free text stays as typed.
 #[test]
 fn colours_are_iec_codes_or_three_letter_and_free_text_stays() {
     let mut h = H::new(0x22_08);
@@ -539,14 +537,14 @@ fn colours_are_iec_codes_or_three_letter_and_free_text_stays() {
     let r = h.run("wiresettings", json!({"colour_style": "code3"})).unwrap();
     assert_eq!(r["colour_style"], json!("code3"));
     assert_eq!(texts(&mut h), ["24V-01 0.5 BLU", "PE 2.5 GRN/YEL", "L-01 2.5 BRN"]);
-    // Design 072 §4.6: a wire's own colours are IEC 60757 colours; free text is refused.
+    // A wire's own colours are IEC 60757 colours; free text is refused.
     let e = h.run("setprop", json!({"wire": a.hex(), "key": "colours", "value": "Violet stripe"})).unwrap_err();
     assert!(e.contains("not a colour list"), "{e}");
     assert!(h.run("wiresettings", json!({"colour_style": "words"})).is_err());
 }
 
-/// Owner, 2026-11-09: the label height is a wiring setting with a smaller default, and labels keep
-/// clear of their wire, of other wires and of each other.
+/// The label height is a wiring setting with a smaller default, and labels keep clear of their
+/// wire, of other wires and of each other.
 #[test]
 fn labels_are_small_and_never_touch() {
     let mut h = H::new(0x22_09);
@@ -578,8 +576,8 @@ fn labels_are_small_and_never_touch() {
     assert!(h.run("wiresettings", json!({"label_height": 50})).is_err());
 }
 
-/// Owner, 2026-11-09: a cable in fan view hides its members' labels with their routes; back in
-/// traditional view they return. Display only: nothing is recorded.
+/// A cable in fan view hides its members' labels with their routes; back in traditional view they
+/// return. Display only: nothing is recorded.
 #[test]
 fn a_fan_view_hides_its_members_labels() {
     let mut h = H::new(0x22_0a);
@@ -729,10 +727,10 @@ fn undo_is_one_step(h: &mut H, before: &Document) {
     h.cmdline("redo");
 }
 
-// ---------- Q6: wire join (design 072 §4.3: the drawn lines are routes) ----------
+// ---------- wire join ----------
 
-/// §12 1 (the regression; fails on `6729c8f1`): a line started on another's free end joins it:
-/// one route; with points at both ends, one wire and one net.
+/// A line started on another's free end joins it: one route; with points at both ends, one wire and
+/// one net.
 #[test]
 fn end_to_end_is_one_conductor_one_net() {
     let mut h = H::new(0x7032_0001);
@@ -765,7 +763,7 @@ fn end_to_end_is_one_conductor_one_net() {
     undo_is_one_step(&mut h, &before);
 }
 
-/// §12 2: collinear ends join into one straight route (the middle vertex dropped).
+/// Collinear ends join into one straight route (the middle vertex dropped).
 #[test]
 fn collinear_join_drops_the_middle_vertex() {
     let mut h = H::new(0x7032_0002);
@@ -777,8 +775,7 @@ fn collinear_join_drops_the_middle_vertex() {
     assert!(same_pts(&vertices(&doc, a), &[(0.0, 0.0), (80.0, 0.0)]), "{:?}", vertices(&doc, a));
 }
 
-/// §12 2 (drawn the other way): a line ending on another's start also merges, and C keeps its
-/// ends (design §2.2: the merged route is oriented so the existing route's ends keep A and B).
+/// A line ending on another's start also merges, and C keeps its ends.
 #[test]
 fn ending_on_a_start_merges_and_keeps_end_letters() {
     let mut h = H::new(0x7032_0021);
@@ -797,7 +794,7 @@ fn ending_on_a_start_merges_and_keeps_end_letters() {
     assert!(v.last().is_some_and(|p| p.near(Pt::new(50.0, -30.0), 1e-6)), "end B moved to W's far end: {v:?}");
 }
 
-/// §12 3: both ends of the new line land on free ends of two routes: one route; `removed` lists
+/// Both ends of the new line land on free ends of two routes: one route; `removed` lists
 /// the folded one; its far landing is kept on the survivor, and the two points get their wire.
 #[test]
 fn both_ends_fold_into_one_wire() {
@@ -839,8 +836,7 @@ fn fixed_pair(h: &mut H, y: f64) -> (WireId, WireId) {
     (x, z)
 }
 
-/// §12 4: two different fixed numbers on the wires being joined are refused and nothing is
-/// written.
+/// Two different fixed numbers on the wires being joined are refused and nothing is written.
 #[test]
 fn fixed_number_survives_and_two_fixed_are_refused() {
     let mut h = H::new(0x7032_0004);
@@ -855,7 +851,7 @@ fn fixed_number_survives_and_two_fixed_are_refused() {
     assert_eq!(h.doc(), before);
 }
 
-/// §12 5: potentials 0V and 24V are refused with the design's words.
+/// Potentials 0V and 24V are refused in words.
 #[test]
 fn different_potentials_are_refused() {
     let mut h = H::new(0x7032_0005);
@@ -873,8 +869,8 @@ fn different_potentials_are_refused() {
     assert_eq!(r["created"], json!(true), "{r}");
 }
 
-/// §12 6 (design 072 §4.3): a line's two ends meeting at one place cannot be joined into one
-/// route: that would close a loop. (Drawing onto a route's two ends lands on it there, a T.)
+/// A line's two ends meeting at one place cannot be joined into one route: that would close a loop.
+/// (Drawing onto a route's two ends lands on it there, a T.)
 #[test]
 fn a_loop_is_refused() {
     let mut h = H::new(0x7032_0006);
@@ -886,8 +882,7 @@ fn a_loop_is_refused() {
     assert_eq!(h.head(), head);
 }
 
-/// §12 7 (design 072 §4.3): three ends at one point: the third lands on a route there (a T); no
-/// junction component.
+/// Three ends at one point: the third lands on a route there (a T); no junction component.
 #[test]
 fn three_ends_meet_at_one_junction() {
     let mut h = H::new(0x7032_0007);
@@ -905,7 +900,7 @@ fn three_ends_meet_at_one_junction() {
     undo_is_one_step(&mut h, &before);
 }
 
-/// §12 8 (reverse T, owner Q2): an existing free end on the new line's interior lands on it.
+/// An existing free end on the new line's interior lands on it.
 #[test]
 fn reverse_tee_splits_the_new_wire() {
     let mut h = H::new(0x7032_0008);
@@ -921,8 +916,8 @@ fn reverse_tee_splits_the_new_wire() {
     undo_is_one_step(&mut h, &before);
 }
 
-/// §12 9: `join: false` leaves both ends free; Checks lists Looks connected with the Join fix;
-/// the old name `junction` is gone (lane 072 D) and refused.
+/// `join: false` leaves both ends free; Checks lists Looks connected with the Join fix;
+/// a `junction` parameter is refused.
 #[test]
 fn join_false_and_junction_false_and_their_disagreement() {
     {
@@ -940,7 +935,7 @@ fn join_false_and_junction_false_and_their_disagreement() {
         let draws = checks(&mut h, &["looks-connected"]);
         assert_eq!(draws.len(), 1, "{key}: {draws:?}");
         assert_eq!(draws[0]["at"], json!([50.0, 0.0]), "{key}");
-        assert_eq!(draws[0]["text"], "Looks connected", "renamed (design §2.7): {draws:?}");
+        assert_eq!(draws[0]["text"], "Looks connected", "the looks-connected mark's words: {draws:?}");
         let fixes = fix_names(&mut h, Kind::LooksConnected);
         assert!(fixes.iter().all(|f| f.starts_with("Some(Join(")), "{key}: {fixes:?}");
     }
@@ -955,7 +950,7 @@ fn join_false_and_junction_false_and_their_disagreement() {
     assert!(!m.is_empty());
 }
 
-/// §12 11: `joinwires` repairs ends that meet; Checks rows go; nothing to join is refused.
+/// `joinwires` repairs ends that meet; Checks rows go; nothing to join is refused.
 #[test]
 fn joinwires_repairs_and_refuses_nothing_to_join() {
     let mut h = H::new(0x7032_0011);
@@ -988,8 +983,7 @@ fn joinwires_repairs_and_refuses_nothing_to_join() {
     assert_eq!(h.doc().routes()[&tee].ends[1].route(), Some(on), "{r}");
 }
 
-/// Owner Q9 and brief "not in scope": an older file with ends that meet is not rewritten on open;
-/// Checks and `joinwires` repair it.
+/// A file with ends that meet is not rewritten on open; Checks and `joinwires` repair it.
 #[test]
 fn a_file_with_ends_that_meet_opens_unchanged() {
     let dir = tmp_dir("old");
@@ -1014,7 +1008,8 @@ fn a_file_with_ends_that_meet_opens_unchanged() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// §12 12 covered inside 1, 3, 7, 8 and 11 (`undo_is_one_step`); here a redo gives the same IDs.
+/// Undo of each join is checked by `undo_is_one_step` in the tests above; here a redo gives the same
+/// IDs.
 #[test]
 fn redo_of_a_fold_gives_the_same_document() {
     let mut h = H::new(0x7032_0014);
@@ -1029,7 +1024,7 @@ fn redo_of_a_fold_gives_the_same_document() {
     assert_eq!(h.doc(), after);
 }
 
-// ---------- Q8: a cable across pages ----------
+// ---------- a cable across pages ----------
 
 struct W04 {
     h: H,
@@ -1037,13 +1032,13 @@ struct W04 {
     p2: PageId,
     cable: CableId,
     /// The cable's three cores: each one wire from `-X0n` on page 1 to `-X5n` on page 2, through
-    /// the continuation pair An (design 072 §4.4, F5).
+    /// the continuation pair An.
     w: Vec<WireId>,
 }
 
-/// Design §3.1, as design 072 §4.4 (F5) has it: page 1 `-X1…3` → arrows A1…A3, slashed `-W04`
-/// (the lines carry no wire yet, the cores sit on them); page 2 arrows A1…A3 → `-X51…53`, which
-/// makes each core one wire across the pages. The second slash is not drawn yet.
+/// Page 1 `-X1…3` → arrows A1…A3, slashed `-W04` (the lines carry no wire yet, the cores sit on
+/// them); page 2 arrows A1…A3 → `-X51…53`, which makes each core one wire across the pages. The
+/// second slash is not drawn yet.
 fn w04(seed: u64) -> W04 {
     let mut h = H::new(seed);
     let p1 = h.first_page();
@@ -1088,8 +1083,8 @@ fn same_reports_as_built(h: &mut H) {
     assert_eq!(kept_checks, built_checks, "Checks from kept outputs = from a rebuild");
 }
 
-/// §12 14, as F5 has it: each core is one wire connected at both ends, so `cablecontinue` has
-/// nothing to continue and is refused, naming the cable; nothing is written.
+/// Each core is one wire connected at both ends, so `cablecontinue` has nothing to continue and is
+/// refused, naming the cable; nothing is written.
 #[test]
 fn cablecontinue_on_cores_connected_at_both_ends_is_refused() {
     let mut f = w04(0x7032_0140);
@@ -1099,9 +1094,9 @@ fn cablecontinue_on_cores_connected_at_both_ends_is_refused() {
     assert_eq!(f.h.head(), head);
 }
 
-/// §12 13, as design 072 §4.4 (F5) has it: `cableslash {tag: "-W04"}` on page 2 shows the cable
-/// there: one cable, three members (each one wire from `-X1…3` to `-X51…53`), no core-twice or
-/// too-many-cores rows; erasing either slash leaves the three members.
+/// `cableslash {tag: "-W04"}` on page 2 shows the cable there: one cable, three members (each one
+/// wire from `-X1…3` to `-X51…53`), no core-twice or too-many-cores rows; erasing either slash
+/// leaves the three members.
 #[test]
 fn a_cable_continued_on_a_second_page() {
     let mut f = w04(0x7032_0130);
@@ -1111,8 +1106,8 @@ fn a_cable_continued_on_a_second_page() {
     // Offer exactly three cores, the page-1 labels (or 1,2,3 when the slash gave none).
     let offer: Vec<String> = labels.iter().enumerate().map(|(i, l)| l.clone().unwrap_or_else(|| (i + 1).to_string())).collect();
     f.h.run("setprop", json!({"cable": f.cable.hex(), "key": "cores", "value": offer.join(",")})).unwrap();
-    // Locations, so the cable list's from and to have something to name (design §3.5). Brief 052:
-    // set on the devices (a box would only propose).
+    // Locations, so the cable list's from and to have something to name, set on the devices (a box
+    // would only propose).
     let doc = f.h.doc();
     let tagged = |pre: &str| -> Vec<String> {
         doc.devices()
@@ -1130,7 +1125,7 @@ fn a_cable_continued_on_a_second_page() {
     let r = f.h.run("cableslash", json!({"from": [90, 70], "to": [150, 70], "tag": "-W04"})).unwrap();
     assert_eq!(r["how"], json!("continued"), "{r}");
     assert_eq!(id::<CableId>(&r, "cable"), f.cable, "{r}");
-    // F5: each core is already one wire through its continuation pair; the slash names them.
+    // Each core is already one wire through its continuation pair; the slash names them.
     let cores = r["cores"].as_array().cloned().unwrap_or_default();
     assert_eq!(cores.len(), 3, "{r}");
     for (i, w) in f.w.iter().enumerate() {
@@ -1148,7 +1143,7 @@ fn a_cable_continued_on_a_second_page() {
     assert_eq!(k.cores.len(), 3);
     for (i, w) in f.w.iter().enumerate() {
         let m = k.cores.iter().find(|m| m.wire() == Some(*w)).expect("member");
-        // Design 072 §4.5: setting the offer gave the cores its labels.
+        // Setting the offer gave the cores its labels.
         assert_eq!(m.label_str(), offer.get(i).map(String::as_str));
     }
     let pages: Vec<PageId> = slash_reps(&doc, f.cable).into_iter().map(|(_, p)| p).collect();
@@ -1189,8 +1184,7 @@ fn a_cable_continued_on_a_second_page() {
     assert_eq!(members, f.w, "the three members stay");
     assert_eq!(slash_reps(&doc, f.cable).len(), 1);
     same_reports_as_built(&mut f.h);
-    // Erasing the last slash keeps the cable, as today (009 AC6; design §3.5's table says
-    // "deletes the cable", which is not what `6729c8f1` does).
+    // Erasing the last slash keeps the cable.
     f.h.activate(f.p1);
     let (rep, _) = slash_reps(&doc, f.cable)[0];
     let item = doc.representations()[&rep].items[0];
@@ -1202,7 +1196,7 @@ fn a_cable_continued_on_a_second_page() {
     assert_eq!(members, f.w, "the cable and its members stay");
 }
 
-/// §12 13 (by ID): `cable` instead of `tag` continues it too.
+/// `cable` instead of `tag` continues it too.
 #[test]
 fn continue_by_cable_id() {
     let mut f = w04(0x7032_0131);
@@ -1211,7 +1205,7 @@ fn continue_by_cable_id() {
     assert_eq!(f.h.doc().cables()[&f.cable].cores.len(), 3, "F5: no new member");
 }
 
-/// §3.3 refusals, each tested; nothing written.
+/// The refusals of continuing a cable, each tested; nothing written.
 #[test]
 fn continue_refusals() {
     // A second slash on the same page.
@@ -1248,17 +1242,17 @@ fn continue_refusals() {
     let m = f.h.run("cableslash", json!({"from": [tp.x - 5.0, tp.y + 20.0], "to": [tp.x + 5.0, tp.y + 20.0], "tag": "-W04"})).unwrap_err();
     assert!(m.contains("is not a core of -W04"), "{m}");
 
-    // A new cable over a wire already in -W04 is refused as today.
+    // A new cable over a wire already in -W04 is refused.
     let mut f = w04(0x7032_0136);
     let m = f.h.run("cableslash", json!({"from": [95, 60], "to": [105, 60], "tag": "-W09"})).unwrap_err();
     assert!(!m.is_empty());
 
-    // A tag used by a device is refused as today.
+    // A tag used by a device is refused.
     let mut f = w04(0x7032_0137);
     let m = f.h.run("cableslash", json!({"from": [90, 70], "to": [150, 70], "tag": "-X51"})).unwrap_err();
     assert!(!m.is_empty());
 
-    // F5 (overseer, 2026-11-20): a page where none of -W04's wires runs gets no empty slash.
+    // A page where none of -W04's wires runs gets no empty slash.
     let mut f = w04(0x7032_0135);
     let p3: PageId = id(&f.h.run("newpage", json!({"title": "Three"})).unwrap(), "page");
     f.h.activate(p3);
@@ -1270,9 +1264,9 @@ fn continue_refusals() {
     assert_eq!(f.h.head(), head);
 }
 
-/// Design §10, as F5 has it: lines that run only between continuations make a loop of named
-/// points with no device point (L–L and R–R pairs); finding its net ends (visited sets), forms no
-/// wire, and the cable commands, Checks and outputs still answer.
+/// Lines that run only between continuations make a loop of named points with no device point (L–L
+/// and R–R pairs); finding its net ends (visited sets), forms no wire, and the cable commands,
+/// Checks and outputs still answer.
 #[test]
 fn chain_cycles_and_three_member_groups_end() {
     let mut h = H::new(0x7032_0138);
@@ -1296,7 +1290,7 @@ fn chain_cycles_and_three_member_groups_end() {
     let _ = p1;
 }
 
-// ---------- Q4: labels ----------
+// ---------- labels ----------
 
 /// A 24V bus with four 5 mm drops to `-X1…4`; returns the page and the drops.
 fn bus(seed: u64) -> (H, PageId, Vec<WireId>) {
@@ -1335,9 +1329,9 @@ fn label_entities(h: &mut H, page: PageId) -> usize {
     h.pv(|p, pg| pg.entities_of(p, page)).iter().filter(|e| e.common.layer == LABEL_LAYER).count()
 }
 
-/// §12 15: one label per net per page by default; `"each"` labels every route at least
-/// `label_min_length` long; a wire with its own cross-section is labelled too; the page shows what
-/// the label pass computes.
+/// One label per net per page by default; `"each"` labels every route at least `label_min_length`
+/// long; a wire with its own cross-section is labelled too; the page shows what the label pass
+/// computes.
 #[test]
 fn label_rule_on_a_bus_with_short_drops() {
     let (mut h, page, drops) = bus(0x7032_0150);
@@ -1367,7 +1361,7 @@ fn label_rule_on_a_bus_with_short_drops() {
     let doc = h.doc();
     assert_eq!(ecad_engine::wires::draw::labels_on_page(&doc, page).len(), 1, "every net drawn on a page is labelled at least once");
 
-    // "net" again; one drop with its own cross-section is labelled too (owner Q7).
+    // "net" again; one drop with its own cross-section is labelled too.
     h.run("wiresettings", json!({"label_rule": "net"})).unwrap();
     h.run("setprop", json!({"wire": drops[2].hex(), "key": "size", "value": "2.5"})).unwrap();
     let doc = h.doc();
@@ -1380,12 +1374,12 @@ fn label_rule_on_a_bus_with_short_drops() {
     assert_eq!(label_entities(&mut h, page), 1);
 }
 
-/// §4.2: a net drawn on two pages is labelled on each.
+/// A net drawn on two pages is labelled on each.
 #[test]
 fn a_net_on_two_pages_is_labelled_on_each() {
     let mut h = H::new(0x7032_0151);
     let p1 = h.first_page();
-    // Design 072: a wire runs between two connection points.
+    // A wire runs between two connection points.
     h.points_at(&[(0.0, 0.0)]);
     continuation(&mut h, (100.0, 0.0), "S1", 0.0);
     wire_answer(&mut h, &[(0.0, 0.0), (100.0, 0.0)], json!({}));
@@ -1399,14 +1393,14 @@ fn a_net_on_two_pages_is_labelled_on_each() {
     assert_eq!(ecad_engine::wires::draw::labels_on_page(&doc, p2).len(), 1);
 }
 
-/// §8.1: with `"net"`, joining two nets on page 2 changes page 1's labels (two nets, one label
+/// With `"net"`, joining two nets on page 2 changes page 1's labels (two nets, one label
 /// each → one net, one label), and page 1 shows it when it is opened (the projection check of
 /// `H::check` compares against a fresh projection).
 #[test]
 fn update_map_nets_joined_on_another_page_reproject_labels() {
     let mut h = H::new(0x7032_0170);
     let p1 = h.first_page();
-    // Design 072: a wire runs between two connection points.
+    // A wire runs between two connection points.
     h.points_at(&[(0.0, 0.0), (0.0, 50.0)]);
     continuation(&mut h, (100.0, 0.0), "S1", 0.0);
     wire_answer(&mut h, &[(0.0, 0.0), (100.0, 0.0)], json!({}));
@@ -1416,7 +1410,7 @@ fn update_map_nets_joined_on_another_page_reproject_labels() {
     h.activate(p2);
     continuation(&mut h, (0.0, 0.0), "S1", 180.0);
     continuation(&mut h, (0.0, 50.0), "S2", 180.0);
-    // F5: continuations are named points, so each net is one wire from page 1's point to page
+    // Continuations are named points, so each net is one wire from page 1's point to page
     // 2's, and page 1 shows its labels once page 2's lines land.
     h.points_at(&[(50.0, 0.0), (50.0, 50.0)]);
     wire_answer(&mut h, &[(0.0, 0.0), (50.0, 0.0)], json!({}));
@@ -1442,9 +1436,9 @@ fn update_map_nets_joined_on_another_page_reproject_labels() {
     h.check();
 }
 
-/// §8.3/§8.4, as F5 has it: renaming a continuation breaks its pair; the core's wire goes and the
-/// core stays on its lines, still used. Checks and the cable outputs stay equal to a rebuild, and
-/// undo puts the core back on its wire.
+/// Renaming a continuation breaks its pair; the core's wire goes and the core stays on its lines,
+/// still used. Checks and the cable outputs stay equal to a rebuild, and undo puts the core back on
+/// its wire.
 #[test]
 fn update_map_follows_continuation_names() {
     let mut f = w04(0x7032_0171);
@@ -1475,8 +1469,7 @@ fn update_map_follows_continuation_names() {
     let _ = f.p1;
 }
 
-/// §12 16 (FP-W1): the two settings survive save and reopen; a settings value without them reads
-/// `"net"` and 0.
+/// The two settings survive save and reopen; a settings value without them reads `"net"` and 0.
 #[test]
 fn label_settings_round_trip_and_default_when_absent() {
     let dir = tmp_dir("fpw1");
@@ -1494,8 +1487,8 @@ fn label_settings_round_trip_and_default_when_absent() {
     h2.close_all();
     drop(h2);
     let _ = std::fs::remove_dir_all(&dir);
-    // Serde: unset, the two fields are left out (brief 066, F2) and read back unset, which
-    // resolves as the built-ins `net` and 0.
+    // Serde: unset, the two fields are left out and read back unset, which resolves as the
+    // built-ins `net` and 0.
     let v = serde_json::to_value(ecad_model::connectivity::wiring::WiringSettings::default()).unwrap();
     assert!(v.get("label_rule").is_none() && v.get("label_min_length").is_none(), "{v}");
     let back: ecad_model::connectivity::wiring::WiringSettings = serde_json::from_value(v).unwrap();
@@ -1532,7 +1525,7 @@ fn wiresettings_refuses_bad_label_values() {
     h.run("wiresettings", json!({"label_min_length": 0})).unwrap();
 }
 
-// ---------- the Wire tool (§2.4, §12 18) ----------
+// ---------- the Wire tool ----------
 
 fn prompt(h: &H) -> String {
     h.s.current_prompt().map(|p| p.display()).unwrap_or_default()
@@ -1550,8 +1543,8 @@ fn log_since(h: &H, n: usize) -> String {
     h.s.log.get(n..).unwrap_or_default().join("\n")
 }
 
-/// §12 18: the Join keyword turns joining off for the tool session; the prompt says so; a new
-/// tool session starts with joining on.
+/// The Join keyword turns joining off for the tool session; the prompt says so; a new tool session
+/// starts with joining on.
 #[test]
 fn wire_tool_join_keyword() {
     let mut h = H::new(0x7032_0180);
@@ -1586,7 +1579,7 @@ fn wire_tool_join_keyword() {
     h.s.input(Input::Cancel).unwrap();
 }
 
-/// §2.4: a refused merge in the tool is echoed and nothing is drawn; the tool keeps its points.
+/// A refused merge in the tool is echoed and nothing is drawn; the tool keeps its points.
 #[test]
 fn wire_tool_refusal_keeps_points() {
     let mut h = H::new(0x7032_0181);
@@ -1606,10 +1599,9 @@ fn wire_tool_refusal_keeps_points() {
     }
 }
 
-// ---------- defaults (§4.5, §12 21) ----------
+// ---------- defaults ----------
 
-/// §12 21: lane T's registry lists lane W's three defaults (needs 031's `defaults` command on the
-/// build; reported as not testable if 031 has not landed).
+/// The defaults registry lists the three wire defaults with their built-in values.
 #[test]
 fn defaults_registry_lists_the_wire_defaults() {
     let mut h = H::new(0x7032_0210);
@@ -1623,7 +1615,7 @@ fn defaults_registry_lists_the_wire_defaults() {
     }
 }
 
-// ---------- hostile input (design §10) ----------
+// ---------- hostile input ----------
 
 /// Hostile `wire`, `joinwires` and `cableslash` input is refused in words, writes nothing and never
 /// panics.
@@ -1673,4 +1665,4 @@ fn hostile_input_refused_without_panic() {
     assert_eq!(h.head(), head);
 }
 
-// ---------- save helpers (as tester 028/030) ----------
+// ---------- save helpers ----------

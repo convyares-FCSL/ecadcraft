@@ -53,7 +53,7 @@ fn reads(c: &mut Client) -> Value {
     })
 }
 
-/// AC16: every writing form by the agent, one transaction, one undo; then writes off.
+/// Every page type writing form by the agent, one transaction, one undo; then writes off.
 #[test]
 fn page_type_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t054 Seitentypen mit Leerzeichen \u{e4}");
@@ -159,8 +159,8 @@ fn the_new_commands_are_listed() {
     assert!(p.contains("type") && p.contains("after"), "{p}");
 }
 
-/// AC16 (054b): the cover's block toggle `setdefault front.cover.notes` at project level by the
-/// agent, one transaction, one undo; refused with writes off.
+/// The cover's block toggle `setdefault front.cover.notes` at project level by the agent, one
+/// transaction, one undo; refused with writes off.
 #[test]
 fn the_cover_toggle_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t054b Deckblatt \u{e4}");

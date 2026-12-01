@@ -42,7 +42,7 @@ struct S {
     field: PageId,
 }
 
-/// The pages and C1 (design 072: its lines end loose at the reference, so they carry no wires
+/// The pages and C1 (its lines end loose at the reference, so they carry no wires
 /// yet and C1's cores sit on them); C1 is not continued on Field.
 fn fixture() -> S {
     let (mut h, supply, field, _) = pages_and_cable();
@@ -51,10 +51,9 @@ fn fixture() -> S {
 }
 
 /// [`fixture`] with C1's second reference end on Field at (20,5), so the two ends name each other.
-/// Not `cablecontinue`: a continuation needs wires leaving the page through the reference, which
-/// form only with lane F step F4; these tests are about the frame, the pages and what the
-/// reference texts say, so the end is written as the continuation will write it
-/// ([`H::reference_end`]).
+/// Not `cablecontinue`: a continuation needs wires leaving the page through the reference. These
+/// tests are about the frame, the pages and what the reference texts say, so the end is written as
+/// the continuation writes it ([`H::reference_end`]).
 fn fixture_paired() -> S {
     let (mut h, supply, field, c1) = pages_and_cable();
     h.reference_end(c1, field, (20.0, 5.0));
@@ -75,7 +74,7 @@ fn pages_and_cable() -> (H, PageId, PageId, CableId) {
     (h, supply, field, c1)
 }
 
-/// Check A: an A3 frame at true scale with A–H and 1–6, a filled title block; zoom extents shows
+/// An A3 frame at true scale with A–H and 1–6, a filled title block; zoom extents shows
 /// the sheet; the frame is refused alone and left out of other edits.
 #[test]
 fn a_new_page_has_an_a3_frame_and_a_filled_title_block() {
@@ -96,7 +95,7 @@ fn a_new_page_has_an_a3_frame_and_a_filled_title_block() {
             _ => None,
         })
         .collect();
-    // The paper's bottom-left corner is the model origin (owner, fix round of 2026-11-08).
+    // The paper's bottom-left corner is the model origin.
     assert!(rects.iter().any(|r| r.first() == Some(&(0.0, 0.0)) && r.get(2) == Some(&(420.0, 297.0))), "{rects:?}");
     assert!(rects.iter().any(|r| r.first() == Some(&(10.0, 10.0)) && r.get(2) == Some(&(410.0, 290.0))), "{rects:?}");
     // Zoom extents fits the sheet edge.
@@ -105,11 +104,11 @@ fn a_new_page_has_an_a3_frame_and_a_filled_title_block() {
     assert!(v.height >= 297.0 - 1e-6, "{v:?}");
     // The layer is locked.
     assert!(h.s.doc().unwrap().layer(ecad_electrical::pages::frames::LAYER).is_some_and(|l| l.locked));
-    // Erasing a frame line alone is refused with the design's words; nothing recorded.
+    // Erasing a frame line alone is refused with its words; nothing recorded.
     let head = h.head();
     let line = ents.iter().find(|e| matches!(e.kind, EntityKind::Line(_))).unwrap().handle;
     // CADCraft leaves objects on a locked layer out of ERASE; were one changed anyway, the
-    // translation refuses it with the design's words.
+    // translation refuses it with its words.
     match h.run("erase", json!({"handles": [line.hex()]})) {
         Ok(v) => assert_eq!(v["erased"], 0, "{v}"),
         Err(e) => assert!(e.contains(ecad_electrical::pages::frames::DERIVED), "{e}"),
@@ -118,7 +117,7 @@ fn a_new_page_has_an_a3_frame_and_a_filled_title_block() {
     h.check();
 }
 
-/// Check B: a reference's column and row are the frame's (zones over the whole frame, counted
+/// A reference's column and row are the frame's (zones over the whole frame, counted
 /// from the top-left), on both ends; moving the point moves the other end's text.
 #[test]
 fn references_name_the_frames_column_and_row() {
@@ -133,7 +132,7 @@ fn references_name_the_frames_column_and_row() {
     assert_eq!(text_on(&mut s.h, s.field), "1/D4", "x = 160, y = 105");
 }
 
-/// Check C: page number, title and function from `pageprops`: one transaction and one `u` each;
+/// Page number, title and function from `pageprops`: one transaction and one `u` each;
 /// the title block and the texts naming the page follow; refusals leave the head.
 #[test]
 fn page_properties_are_one_transaction_each_and_the_title_block_follows() {
@@ -189,7 +188,7 @@ fn the_frame_is_recomputed_only_after_an_op_of_its_update_map() {
     s.h.check();
 }
 
-/// Check D: Project Properties in one transaction; `u` undoes all of it; the free properties.
+/// Project Properties in one transaction; `u` undoes all of it; the free properties.
 #[test]
 fn project_properties_are_one_transaction() {
     let mut s = fixture();
@@ -220,7 +219,7 @@ fn project_properties_are_one_transaction() {
     s.h.check();
 }
 
-/// Check E: folders nest; moving a page into a folder is one transaction; book order and Next
+/// Folders nest; moving a page into a folder is one transaction; book order and Next
 /// follow; a folder cannot go inside itself; deleting a folder moves its contents up.
 #[test]
 fn folders_nest_and_move_pages_in_one_transaction_each() {
@@ -267,13 +266,12 @@ fn folders_nest_and_move_pages_in_one_transaction_each() {
     s.h.check();
 }
 
-/// Check F (and the owner's answer Q7): the pending revision, issuing, the title block, opening
-/// an issued revision as it was, refusing edits of issued rows, and undoing an issue only after
-/// confirming.
+/// The pending revision, issuing, the title block, opening an issued revision as it was, refusing
+/// edits of issued rows, and undoing an issue only after confirming.
 #[test]
 fn issuing_a_revision_names_the_log_point_and_reopens_as_it_was() {
     let mut s = fixture();
-    // Two coils, for the wire drawn after the issue (design 072: a wire runs between two
+    // Two coils, for the wire drawn after the issue (a wire runs between two
     // connection points): each coil's first point.
     let ends: Vec<ecad_model::Pt> = [0.0, 40.0]
         .into_iter()
@@ -334,7 +332,7 @@ fn issuing_a_revision_names_the_log_point_and_reopens_as_it_was() {
     s.h.check();
 }
 
-/// Check G: save and reopen keep numbers, folders, a page's sheet, project properties and
+/// Save and reopen keep numbers, folders, a page's sheet, project properties and
 /// revisions; Rev A still opens.
 #[test]
 fn save_and_reopen_keep_everything() {
@@ -357,13 +355,13 @@ fn save_and_reopen_keep_everything() {
     assert_eq!(v["rev"], "A");
 }
 
-/// An old project (no numbers, no folders, no properties) opens with defaults: A3 frames, page
+/// A project with no numbers, no folders and no properties opens with defaults: A3 frames, page
 /// numbers by position.
 #[test]
 fn an_old_project_shows_positions_and_the_default_sheet() {
     let mut h = H::new(0x01D);
     let first = h.first_page();
-    // Forget the stored number, as in a file written before brief 019.
+    // Forget the stored number, as in a file with no page numbers.
     h.run("pageprops", json!({"number": null})).unwrap();
     let p2: PageId = id(&h.run("newpage", json!({"title": "Two"})).unwrap(), "page");
     h.run("pageprops", json!({"page": p2.hex(), "number": null})).unwrap();
@@ -374,7 +372,7 @@ fn an_old_project_shows_positions_and_the_default_sheet() {
     assert_eq!(h.doc().settings().sheet(), ecad_model::SheetSpec::default());
 }
 
-/// Check J: a read-only project refuses every write and still opens a revision.
+/// A read-only project refuses every write and still opens a revision.
 #[test]
 fn a_read_only_project_refuses_writes() {
     let mut s = fixture();
@@ -398,7 +396,7 @@ fn row(v: &ecad_electrical::properties::PropsView, key: &str) -> String {
     v.sections.iter().flat_map(|s| s.rows.iter()).find(|r| r.key == key).map(|r| r.value.clone()).unwrap_or_default()
 }
 
-/// Review S1: a wire's From and To follow a rename of the device at its end (the update map names
+/// A wire's From and To follow a rename of the device at its end (the update map names
 /// the end devices), and a reference's Other ends follow a renumber of the partner's page.
 #[test]
 fn wire_and_reference_properties_follow_the_objects_they_name() {
@@ -434,9 +432,8 @@ fn wire_and_reference_properties_follow_the_objects_they_name() {
     assert_eq!(row(&props_of(&mut s.h, s.supply, &[hd]), "others"), "105/F1");
 }
 
-/// Review W1: in a project whose pages have no stored numbers (files from before 019), a rename in
-/// place or an appended page re-derives no reference and touches no device; a move touches only
-/// the pages whose position changed.
+/// In a project whose pages have no stored numbers, a rename in place or an appended page re-derives
+/// no reference and touches no device; a move touches only the pages whose position changed.
 #[test]
 fn old_projects_touch_only_pages_whose_position_changed() {
     let mut s = fixture();
@@ -452,7 +449,7 @@ fn old_projects_touch_only_pages_whose_position_changed() {
     assert!(crate::common::devices_touched(&doc, &crate::common::applied(&doc, &rename), &rename).is_empty());
 }
 
-/// Review W2: an invalid project sheet (only from a hostile file) is read as A3 everywhere, so the
+/// An invalid project sheet (only from a hostile file) is read as A3 everywhere, so the
 /// frame and the references agree.
 #[test]
 fn an_invalid_sheet_falls_back_to_a3_everywhere() {
@@ -468,8 +465,8 @@ fn an_invalid_sheet_falls_back_to_a3_everywhere() {
     assert_eq!(input.sheet, ecad_model::SheetSpec::default());
 }
 
-/// Review W5: each new command undone and redone: the document after redo equals the document
-/// after the command, and redoing an issue asks nothing and names Rev A again.
+/// Each sheet, folder and revision command undone and redone: the document after redo equals the
+/// document after the command, and redoing an issue asks nothing and names Rev A again.
 #[test]
 fn every_sheet_command_redoes_exactly() {
     let mut s = fixture();

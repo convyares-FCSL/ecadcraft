@@ -153,7 +153,7 @@ fn update_from_main_is_a_merge_on_the_branch_and_the_next_merge_back_starts_from
     c.ok("save", json!({}));
     let pv = c.exec("merge", json!({"from": "Option D", "preview": true}));
     assert_eq!(pv["conflicts"], json!([]), "the update is the ancestor: {pv}");
-    assert!(pv["ancestor"].as_str().unwrap().starts_with("main, step"), "the update's main head (design 020 §6.1): {pv}");
+    assert!(pv["ancestor"].as_str().unwrap().starts_with("main, step"), "the update's main head: {pv}");
     let r = c.exec("merge", json!({"from": "Option D"}));
     assert_eq!(r["merged"], json!(true));
     assert_eq!(description(&mut c, &coil).as_deref(), Some("Branch pump"));
@@ -188,9 +188,9 @@ fn exec_call(id: u64, command: &str, params: Value) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {"name": "execute", "arguments": {"command": command, "params": params}}})
 }
 
-/// Reviewer 020b: a merge as the second transaction of a request line is taken back by
-/// `undomerge` (a plain undo of a merge asks first); `close: false` undone says nothing about
-/// reopening; an Edit value goes through the property's rules; Verify checks the merge rows.
+/// A merge as the second transaction of a request line is taken back by `undomerge` (a plain undo
+/// of a merge asks first); `close: false` undone says nothing about reopening; an Edit value goes
+/// through the property's rules; Verify checks the merge rows.
 #[test]
 fn a_merge_over_the_cap_is_taken_back_close_false_undo_and_edit_rules() {
     let dir = TempDir::new("merge-review");

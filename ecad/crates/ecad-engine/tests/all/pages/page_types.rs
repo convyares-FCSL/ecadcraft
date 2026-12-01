@@ -14,9 +14,8 @@
 //! only `ecad_model::document::sheet::sheet_of` and the existing book and frame accessors. Result field
 //! names that are not fixed are read tolerantly.
 //!
-//! Test names start with the acceptance check (`ac1`…`ac15`) or the focus item (`num` numbering,
-//! `fp3` sheet resolution, `map` update maps). The cover checks (`ac8`–`ac12`) are in this file
-//! too.
+//! Test names say what they check; `num_` marks numbering and `map_` update maps. The cover checks
+//! are in this file too.
 
 use crate::common::tmp_dir;
 use crate::common::{H, id};
@@ -76,7 +75,7 @@ fn old_pages_resolve_their_type_without_a_property() {
         assert!(d.pages()[&p].page_type.is_none(), "nothing written for the derived type");
     }
     assert_eq!((ty(&mut h, first), ty(&mut h, cover), ty(&mut h, bom)), ("schematic".into(), "front".into(), "report".into()));
-    // The sheet is the project's, as before.
+    // The sheet is the project's.
     let d = h.doc();
     assert_eq!(sheet_of(&d, first), d.settings().sheet());
 }
@@ -95,7 +94,7 @@ fn newpage_type_after_inserts_after_the_page_with_the_next_number() {
     assert_eq!(number(&mut h, n), "4");
     assert_eq!(d.pages()[&n].title, "Network");
     assert_eq!(d.pages()[&n].page_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("network"));
-    // A plain schematic page stays as small as today.
+    // A plain schematic page stores no page.type.
     let s = page(&mut h, json!({"type": "schematic", "after": p3.hex()}));
     assert!(h.doc().pages()[&s].page_type.is_none());
     // An empty folder with start 100: its first page is 100, the next 101.
@@ -229,12 +228,12 @@ fn folder_start_numbers_are_checked_and_go_with_their_folder() {
         let e = h.run("folderprops", json!({"folder": f.hex(), "start": bad})).unwrap_err();
         assert!(e.contains("A start number is 1 to 6 digits."), "{e}");
     }
-    // Brief 070: a number is not text, so the input is refused in the uniform wording.
+    // A number is not text, so the input is refused in the uniform wording.
     let e = h.run("folderprops", json!({"folder": f.hex(), "start": 12})).unwrap_err();
     assert_eq!(e, "`start` must be text, or null");
     h.run("folderprops", json!({"folder": f.hex(), "start": "300"})).unwrap();
     assert_eq!(h.run("folderprops", json!({"folder": f.hex()})).unwrap()["start"], "300");
-    // Design 072 §5.2: the start is the folder's own field, so it goes with the folder.
+    // The start is the folder's own field, so it goes with the folder.
     let start = |h: &mut H| ecad_electrical::pages::page_types::start_of(&h.doc(), f);
     let head = h.head();
     h.run("deletefolder", json!({"folder": f.hex()})).unwrap();
@@ -280,7 +279,7 @@ fn hostile_types_and_starts_read_as_absent_with_their_rows() {
     });
     assert_eq!(ty(&mut h, p1), "schematic");
     h.run("setstyle", json!({"catalogue": "page", "id": "schematic", "fields": {"holds": "x", "sheet": "A0 999x999"}})).unwrap_err();
-    // Design 072 §8: a type record holds typed values, so a file cannot hold these (a read error).
+    // A type record holds typed values, so a file cannot hold these (a read error).
     let hostile = json!({"name": "", "body": {"page": {"holds": "x", "sheet": "A0 999x999", "zones": "maybe"}}});
     assert!(serde_json::from_value::<ecad_model::StyleRecord>(hostile).is_err());
     let d = h.doc();
@@ -288,8 +287,8 @@ fn hostile_types_and_starts_read_as_absent_with_their_rows() {
     assert_eq!((draw.holds, draw.zones, draw.sheet), (ecad_model::objects::styles::page::Holds::None, true, None));
     assert_eq!(sheet_of(&d, p1), d.settings().sheet());
     let rows = kinds(&mut h);
-    // A hostile folder start: lane_054_tester's AC15 (a start naming no folder cannot be stored).
-    // Design 072 §8: a page type record holds typed values, so only the unknown type is reported.
+    // A folder start naming no folder cannot be stored, so only the type record is hostile here.
+    // A page type record holds typed values, so only the unknown type is reported.
     assert!(rows.iter().any(|(x, _)| *x == Kind::PageTypeUnknown), "{rows:?}");
     assert!(h.run("renumberpages", json!({})).is_ok());
     let _ = NUMBER_KEY;
@@ -310,7 +309,7 @@ fn cover_notes_are_written_one_per_line_and_bounded() {
     assert_eq!(h.head(), head + 1, "nothing written");
 }
 
-// ---------------------------------------------------------------- 054b: the cover
+// ---------------------------------------------------------------- the cover
 
 fn cover_texts(h: &mut H, cover: PageId) -> Vec<String> {
     let d = h.doc();
@@ -391,7 +390,7 @@ fn wire_colour_lines_merge_equal_categories() {
     assert_eq!(ecad_electrical::pages::front::colour_words(&gnye), "green / yellow");
 }
 
-/// Review of #111, 1 and 2: several new copies of a definition in one transaction, and a
+/// Several new copies of a definition in one transaction, and a
 /// definition in use redrawn or renamed, change the cover's legend.
 #[test]
 fn the_legend_sees_several_new_copies_at_once_and_a_redrawn_definition() {
@@ -410,13 +409,12 @@ fn the_legend_sees_several_new_copies_at_once_and_a_redrawn_definition() {
     assert!(ecad_electrical::pages::front::touches(&d, &copies));
     // One of two copies alone is not.
     assert!(!ecad_electrical::pages::front::touches(&d, &copies[..1]));
-    // A definition in use redrawn or renamed (048's Edit symbol embeds it again).
+    // A definition in use redrawn or renamed (Edit symbol embeds it again).
     let (def_id, def) = d.definitions().iter().next().map(|(i, x)| (*i, x.clone())).unwrap();
     assert!(ecad_electrical::pages::front::touches(&d, &[Op::EmbedDefinition { id: def_id, definition: def }]));
 }
 
-/// Design 054 §10.1: a second wire of a category in use leaves the cover; the first of a new
-/// category redraws it.
+/// A second wire of a category in use leaves the cover; the first of a new category redraws it.
 #[test]
 fn wire_categories_in_use_cross_zero_only() {
     let mut h = H::new(5423);
@@ -440,7 +438,7 @@ fn wire_categories_in_use_cross_zero_only() {
     assert!(!uses.update(&h.doc(), &ops), "a second 24 V DC wire changes nothing on the cover");
 }
 
-/// Fix round (owner): the built-in Plain type has Checks and references off. Its pages get no
+/// The built-in Plain type has Checks and references off. Its pages get no
 /// electrical Checks rows, no wire numbers and no cross-references; turning the switch on brings
 /// them back.
 #[test]
@@ -485,8 +483,8 @@ fn a_plain_page_gets_no_checks_numbering_or_references() {
     h.check();
 }
 
-/// Fix round (owner): the cover's table editor rows hide, reorder and relabel the generated
-/// legend, as one bounded project property; a stale key is dropped.
+/// The cover's table editor rows hide, reorder and relabel the generated legend, as one bounded
+/// project property; a stale key is dropped.
 #[test]
 fn cover_rows_hide_reorder_and_relabel_the_generated_legend() {
     let mut h = H::new(5425);
@@ -523,8 +521,8 @@ fn cover_rows_hide_reorder_and_relabel_the_generated_legend() {
     assert!(!h.doc().display().contains_key("cover.symbol_legend"), "one u");
 }
 
-/// Design 054 §6.6 under 052 (FP8): the cover's structure codes show each stored entry key as its
-/// code, never the key, and follow a rename of the entry.
+/// The cover's structure codes show each stored entry key as its code, never the key, and follow a
+/// rename of the entry.
 #[test]
 fn structure_codes_show_each_entrys_code_and_follow_a_rename() {
     let mut h = H::new(5466);
@@ -563,7 +561,7 @@ fn order(h: &mut H) -> Vec<PageId> {
     Book::of(&h.doc()).order
 }
 
-/// The page's resolved type (§2.3: its own `page.type`, else its generated kind's, else Schematic),
+/// The page's resolved type (its own `page.type`, else its generated kind's, else Schematic),
 /// through the shared read the frame and Settings use.
 fn type_of(h: &mut H, page: PageId) -> String {
     let d = h.doc();
@@ -572,7 +570,7 @@ fn type_of(h: &mut H, page: PageId) -> String {
 
 fn new_page(h: &mut H, params: Value) -> PageId {
     let (v, tx) = one_tx(h, "newpage", params.clone());
-    assert_eq!(tx.ops.iter().map(ecad_model::Op::name).collect::<Vec<_>>(), ["AddPage"], "§4.2: one AddPage for {params}");
+    assert_eq!(tx.ops.iter().map(ecad_model::Op::name).collect::<Vec<_>>(), ["AddPage"], "one AddPage for {params}");
     id(&v, "page")
 }
 
@@ -640,17 +638,17 @@ fn with_cover(seed: u64) -> (H, PageId, PageId) {
     (h, cover, schematic)
 }
 
-// ---------------------------------------------------------------- AC1: the catalogue
+// ---------------------------------------------------------------- the catalogue
 
-/// AC1, §2.1, §2.2: `styles {catalogue: page}` lists the six built-ins with their fields: sheet and
+/// `styles {catalogue: page}` lists the six built-ins with their fields: sheet and
 /// frame `project`, title block `frame`, zones per the table, and the generated kinds each holds
-/// (fix round: the owner dropped `position`; `holds` is hidden and copied with a type).
+/// (no `position` field; `holds` is hidden and copied with a type).
 #[test]
 fn the_page_catalogue_lists_six_built_ins_with_their_fields() {
     let mut h = H::new(0x54_0101);
     let rows = styles(&mut h, "page");
     let ids: Vec<String> = rows.iter().map(|r| s(&r["id"])).collect();
-    assert_eq!(ids.len(), 7, "{ids:?}: the six of board 5.02 and Plain (owner, fix round)");
+    assert_eq!(ids.len(), 7, "{ids:?}: the six built-in page types and Plain");
     for (id, name, holds, zones) in [
         ("front", "Cover sheet", "front", "no"),
         ("schematic", "Schematic", "none", "yes"),
@@ -674,9 +672,9 @@ fn the_page_catalogue_lists_six_built_ins_with_their_fields() {
     }
 }
 
-// ------------------------------------------------------------------ AC2: old projects
+// ------------------------------------------------------------------ projects without page types
 
-/// AC2, §2.3, §2.4: a project made the old way (no `page.type`) keeps every number, folder, sheet
+/// A project with no `page.type` stored keeps every number, folder, sheet
 /// and reference text; front pages resolve `front`, a BOM page `report`, the rest `schematic`;
 /// nothing is written.
 #[test]
@@ -696,7 +694,7 @@ fn old_pages_resolve_their_type_and_keep_numbers_folders_and_sheets() {
     let before_sheets: Vec<String> = order(&mut h).into_iter().map(|p| sheet_text(&mut h, p)).collect();
     let d = h.doc();
     for p in d.page_order().iter() {
-        assert!(d.pages()[p].page_type.is_none(), "plain newpage writes no page.type (§4.2)");
+        assert!(d.pages()[p].page_type.is_none(), "plain newpage writes no page.type");
     }
     let head = h.head();
     for (p, want) in [(p1, "schematic"), (p2, "schematic"), (cover, "front"), (revs, "front"), (bom, "report")] {
@@ -707,7 +705,7 @@ fn old_pages_resolve_their_type_and_keep_numbers_folders_and_sheets() {
     let after_sheets: Vec<String> = order(&mut h).into_iter().map(|p| sheet_text(&mut h, p)).collect();
     assert_eq!(after_sheets, before_sheets);
     assert_eq!(ecad_model::document::book::folder_of(&h.doc(), p2), Some(f));
-    // §2.4: front pages lose their zone labels; schematic pages keep them.
+    // Front pages lose their zone labels; schematic pages keep them.
     let a3_cols: Vec<String> = (1..=8).map(|n| n.to_string()).collect();
     let cover_frame = frame_texts(&mut h, revs);
     assert!(!a3_cols.iter().all(|c| cover_frame.contains(c)), "a front page draws no zone labels: {cover_frame:?}");
@@ -717,14 +715,14 @@ fn old_pages_resolve_their_type_and_keep_numbers_folders_and_sheets() {
 
 // --------------------------------------------------------------- numbering and placement
 
-/// Owner Q13, §4.3: pages start at 1; each new page takes the next available number.
+/// Pages start at 1; each new page takes the next available number.
 #[test]
 fn num_pages_start_at_one_and_count_up() {
     let (mut h, _) = pages(0x54_0301, 4);
     assert_eq!(numbers(&mut h), ["1", "2", "3", "4"]);
 }
 
-/// AC3, owner Q1, §4.1, §4.2: `newpage {type, after}` puts the page right after `after`, in its
+/// `newpage {type, after}` puts the page right after `after`, in its
 /// folder, with the next free number; the type never moves it (a Report or Front page added in the
 /// middle of the body stays where it was asked to go).
 #[test]
@@ -737,15 +735,15 @@ fn plus_inserts_after_the_current_page_with_the_next_free_number() {
     assert!(!["1", "2", "3", "4", "5"].contains(&n.as_str()), "a free number: {n}");
     assert_eq!(n, "6", "the next available number after 3 (4 and 5 are taken)");
     assert_eq!(type_of(&mut h, net), "network");
-    assert_eq!(h.doc().pages()[&net].page_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("network"), "§4.2: written when it differs");
-    // Back and front types do not force placement (Q1).
+    assert_eq!(h.doc().pages()[&net].page_type.as_ref().map(ecad_model::StyleRef::text).as_deref(), Some("network"), "written when it differs");
+    // Back and front types do not force placement.
     let rep = new_page(&mut h, json!({"type": "report", "generated": "bom-location", "after": p[0].hex()}));
     assert_eq!(order(&mut h).iter().position(|x| *x == rep), Some(1), "a Report page goes where it is asked, not to the back");
     let cov = new_page(&mut h, json!({"type": "front", "generated": "cover", "after": p[4].hex()}));
     assert_eq!(order(&mut h).last(), Some(&cov), "a cover after the last page stays last");
     // A schematic `newpage {type}` writes no page.type (the derived type).
     let sch = new_page(&mut h, json!({"type": "schematic", "after": p[1].hex()}));
-    assert!(h.doc().pages()[&sch].page_type.is_none(), "§4.2: as small as today");
+    assert!(h.doc().pages()[&sch].page_type.is_none(), "a schematic page stores no type");
     // In a folder: after a page in a folder lands in that folder.
     let f = folder(&mut h, "Motors");
     move_into(&mut h, p[3], f);
@@ -754,7 +752,7 @@ fn plus_inserts_after_the_current_page_with_the_next_free_number() {
     h.check();
 }
 
-/// §4.2: no `type` and no `generated` is exactly today's newpage (last in the book, 019's number);
+/// No `type` and no `generated` is a plain newpage (last in the book, the next number);
 /// `after` naming no page is refused; the title defaults to the kind's or the type's name.
 #[test]
 fn num_newpage_defaults_and_refusals() {
@@ -769,14 +767,14 @@ fn num_newpage_defaults_and_refusals() {
     let _ = p;
 }
 
-/// AC3, §4.3: in an empty folder with start `100` the first new page is `100`, the next `101`;
+/// In an empty folder with start `100` the first new page is `100`, the next `101`;
 /// a start already in use gives the next free after it; leading zeros set the width.
 #[test]
 fn a_folder_start_numbers_its_first_page() {
     let (mut h, _) = pages(0x54_0304, 2);
     let f = folder(&mut h, "Schematic");
     one_tx(&mut h, "folderprops", json!({"folder": f.hex(), "start": "100"}));
-    assert_eq!(h.doc().folders()[&f].start.as_ref().map(ecad_model::PageNo::as_str), Some("100"), "Folder.start (design 072 §5.2)");
+    assert_eq!(h.doc().folders()[&f].start.as_ref().map(ecad_model::PageNo::as_str), Some("100"), "Folder.start");
     let a = new_page(&mut h, json!({"type": "schematic", "folder": f.hex()}));
     assert_eq!(number_json(&mut h, a), "100");
     let b = new_page(&mut h, json!({"type": "schematic", "after": a.hex()}));
@@ -785,7 +783,7 @@ fn a_folder_start_numbers_its_first_page() {
     let g = folder(&mut h, "Front");
     h.run("folderprops", json!({"folder": g.hex(), "start": "01"})).unwrap();
     let c = new_page(&mut h, json!({"folder": g.hex()}));
-    assert_eq!(number_json(&mut h, c), "01", "§4.3: leading zeros set the width");
+    assert_eq!(number_json(&mut h, c), "01", "leading zeros set the width");
     let d = new_page(&mut h, json!({"after": c.hex()}));
     assert_eq!(number_json(&mut h, d), "02");
     // A start already used: next free after it.
@@ -796,10 +794,10 @@ fn a_folder_start_numbers_its_first_page() {
     // Setting a start renumbers nothing.
     let before = numbers(&mut h);
     h.run("folderprops", json!({"folder": f.hex(), "start": "500"})).unwrap();
-    assert_eq!(numbers(&mut h), before, "§4.3: setting a start renumbers nothing");
+    assert_eq!(numbers(&mut h), before, "setting a start renumbers nothing");
 }
 
-/// AC5, §4.3: `folderprops` refuses a start that is not 1–6 digits with the words, recording
+/// `folderprops` refuses a start that is not 1–6 digits with the words, recording
 /// nothing; `start: null` clears; `deletefolder` clears the start in the same transaction.
 #[test]
 fn folder_start_refusals_clear_and_delete() {
@@ -820,7 +818,7 @@ fn folder_start_refusals_clear_and_delete() {
     assert_eq!(h.doc().folders()[&f].start.as_ref().map(ecad_model::PageNo::as_str), Some("100"), "one u brings folder and start back");
 }
 
-/// AC5 (the owner's flow), §4.4: pages 1–50; folders Schematic (100) and Terminal (300); 40 pages
+/// Pages 1–50; folders Schematic (100) and Terminal (300); 40 pages
 /// into Schematic, 10 into Terminal; `renumberpages` gives 100–139 and 300–309 in one transaction
 /// of page-number SetProperty ops; references follow; one `u` restores every number; a second run
 /// writes nothing.
@@ -845,8 +843,8 @@ fn renumber_pages_numbers_fifty_pages_by_folder_in_one_undoable_step() {
     assert_eq!(tx.ops.len(), 50, "every page's number changes");
     let want: Vec<String> = (100..140).chain(300..310).map(|n| n.to_string()).collect();
     assert_eq!(numbers(&mut h), want);
-    assert!(s(&v["message"]).contains("Renumbered 50 pages."), "§4.4 status words: {v}");
-    // References follow (019's update map): the contact's page names the coil's new number.
+    assert!(s(&v["message"]).contains("Renumbered 50 pages."), "status words: {v}");
+    // References follow (their update map): the contact's page names the coil's new number.
     let d = h.doc();
     let references: Vec<String> =
         ecad_electrical::references::cables::markers_on_page(&d, p[44], &ecad_engine::styles::draw::LOOK).into_iter().map(|m| m.text).collect();
@@ -860,9 +858,9 @@ fn renumber_pages_numbers_fifty_pages_by_folder_in_one_undoable_step() {
     assert_eq!(numbers(&mut h), before, "one u restores every number");
 }
 
-/// §4.4: `renumberpages {folder}` renumbers that folder (and sub-folders) alone; a page in a
+/// `renumberpages {folder}` renumbers that folder (and sub-folders) alone; a page in a
 /// folder without a start counts in the run of the nearest folder containing it that has one, else
-/// in the book's run from 1 (the worker's reading of "the nearest folder above it"; plan Q3).
+/// in the book's run from 1.
 #[test]
 fn num_renumber_one_folder_and_runs_without_a_start() {
     let (mut h, p) = pages(0x54_0307, 8);
@@ -894,7 +892,7 @@ fn num_renumber_one_folder_and_runs_without_a_start() {
     assert!(n[4..6].iter().all(|x| x.parse::<u32>().is_ok_and(|v| v < 100)), "B in the book's run: {n:?}");
 }
 
-/// AC5, §4.4, §9: Schematic holding more pages than fit before Terminal's start skips Terminal's
+/// Schematic holding more pages than fit before Terminal's start skips Terminal's
 /// numbers, and Checks has one `folder-runs-overlap` warning naming both folders; never a refusal.
 #[test]
 fn overlapping_runs_skip_and_warn() {
@@ -915,11 +913,11 @@ fn overlapping_runs_skip_and_warn() {
     let rows = checks_of(&mut h, "folder-runs-overlap");
     assert_eq!(rows.len(), 1, "{rows:?}");
     let w = s(&rows[0]["which"]) + &s(&rows[0]["text"]);
-    assert!(w.contains("Schematic") && w.contains("Terminal") && w.contains("110"), "§4.4 words: {w}");
+    assert!(w.contains("Schematic") && w.contains("Terminal") && w.contains("110"), "words: {w}");
     assert_eq!(s(&rows[0]["severity"]).to_lowercase(), "warning");
 }
 
-/// §4.4: continuation numbers of a generated page's sheets (033) are skipped by Renumber.
+/// Continuation numbers of a generated page's sheets are skipped by Renumber.
 #[test]
 fn num_renumber_skips_continuation_numbers() {
     let (mut h, p) = pages(0x54_0309, 3);
@@ -941,11 +939,11 @@ fn num_renumber_skips_continuation_numbers() {
     let _ = bom;
 }
 
-// ------------------------------------------------------------------- AC4: front pages
+// ------------------------------------------------------------------- front pages
 
-/// AC4, §2.3, §4.2, §7: `newpage {type: front, generated: revisions, after: cover}` lands right
-/// after the cover with number 2 and title `Revision history`; `type: front` with no generated is
-/// refused with §4.2's words; `generated: cover, type: report` with §2.3's.
+/// `newpage {type: front, generated: revisions, after: cover}` lands right after the cover with
+/// number 2 and title `Revision history`; `type: front` with no generated and `generated: cover,
+/// type: report` are refused with their words.
 #[test]
 fn front_pages_after_the_cover_and_their_refusals() {
     let mut h = H::new(0x54_0401);
@@ -957,7 +955,7 @@ fn front_pages_after_the_cover_and_their_refusals() {
     assert_eq!(number_json(&mut h, cover), "1");
     let revs = new_page(&mut h, json!({"type": "front", "generated": "revisions", "after": cover.hex()}));
     assert_eq!(order(&mut h).iter().position(|x| *x == revs), Some(1));
-    assert_eq!(h.doc().pages()[&revs].title, "Revision history", "§7 default title");
+    assert_eq!(h.doc().pages()[&revs].title, "Revision history", "default title");
     let n = number_json(&mut h, revs);
     assert!(n == "2" || n == "3", "the next free after the cover: {n}");
     let m = refused(&mut h, "newpage", json!({"type": "front"}));
@@ -966,16 +964,16 @@ fn front_pages_after_the_cover_and_their_refusals() {
     assert!(m.contains("A cover page is a Cover sheet page; choose a Cover sheet type."), "{m}");
     let m = refused(&mut h, "newpage", json!({"generated": "bom-location", "type": "front"}));
     assert!(!m.is_empty());
-    // `generated` with no `type`: rule 2's type, and no page.type stored.
+    // `generated` with no `type`: the generated kind's type, and no page.type stored.
     let c = new_page(&mut h, json!({"generated": "contents", "after": revs.hex()}));
     assert_eq!(type_of(&mut h, c), "front");
     assert!(h.doc().pages()[&c].page_type.is_none());
-    // An own type copied from Cover sheet may hold a cover (§2.3).
+    // An own type copied from Cover sheet may hold a cover.
     let own = s(&h.run("setstyle", json!({"catalogue": "page", "new": true, "name": "Cover A4", "copy_of": "front"})).unwrap()["id"]);
     new_page(&mut h, json!({"type": own, "generated": "cover", "after": sch.hex()}));
 }
 
-/// §2.3: `setdefault page.type` at page level (G only) moves one page's type; a generated page
+/// `setdefault page.type` at page level (G only) moves one page's type; a generated page
 /// refuses a type that does not hold its kind; project level is refused.
 #[test]
 fn setdefault_page_type_is_page_level_only() {
@@ -993,11 +991,11 @@ fn setdefault_page_type_is_page_level_only() {
     assert_eq!(type_of(&mut h, p[1]), "schematic", "undo");
 }
 
-// --------------------------------------------------------------- AC6 / FP3: sheet by type
+// --------------------------------------------------------------- sheet by type
 
-/// AC6, FP3, §3.1: Schematic's sheet A2 makes every schematic page without its own sheet A2 (model
-/// `sheet_of`, the grid and the drawn zones), a page with its own sheet keeps it, other types keep
-/// the project's; one `u` restores all.
+/// Schematic's sheet A2 makes every schematic page without its own sheet A2 (model `sheet_of`, the
+/// grid and the drawn zones), a page with its own sheet keeps it, other types keep the project's;
+/// one `u` restores all.
 #[test]
 fn a_types_sheet_reaches_its_pages_and_undo_restores() {
     let (mut h, p) = pages(0x54_0601, 3);
@@ -1016,8 +1014,8 @@ fn a_types_sheet_reaches_its_pages_and_undo_restores() {
     }
 }
 
-/// FP3, §3.1: the chain page `sheet` → type's stored sheet (project record, then standard record)
-/// → `settings.sheet()` → A3; a malformed stored sheet does not read (design 072 §8).
+/// The chain page `sheet` → type's stored sheet (project record, then standard record) →
+/// `settings.sheet()` → A3; a malformed stored sheet does not read.
 #[test]
 fn sheet_of_reads_the_type_record_then_falls_through() {
     let (mut h, p) = pages(0x54_0602, 2);
@@ -1032,20 +1030,20 @@ fn sheet_of_reads_the_type_record_then_falls_through() {
     h.run("pageprops", json!({"page": p[0].hex(), "sheet": "A3"})).unwrap();
     assert!(sheet_text(&mut h, p[0]).starts_with("A3"), "the page's own sheet wins");
     assert!(sheet_text(&mut h, p[1]).starts_with("A2"));
-    // `project` in the project's record means the project's sheet (§2.1), not the standard's
-    // record below it (question 2 in the tester's plan).
+    // `project` in the project's record means the project's sheet, not the standard's
+    // record below it.
     h.run("setstyle", json!({"catalogue": "page", "id": "schematic", "fields": {"sheet": "project"}})).unwrap();
     assert!(sheet_text(&mut h, p[1]).starts_with("A1"), "`project`: settings.sheet()");
 }
 
-/// FP3, design 072 §8: a type record whose `sheet` does not parse or is out of limits (`A0
-/// 999x999`, a 10 000-character text) does not read; commands refuse writing it.
+/// A type record whose `sheet` does not parse or is out of limits (`A0 999x999`, a 10 000-character
+/// text) does not read; commands refuse writing it.
 #[test]
 fn a_malformed_type_sheet_reads_as_absent() {
     let (mut h, p) = pages(0x54_0603, 1);
     refused(&mut h, "setstyle", json!({"catalogue": "page", "id": "schematic", "fields": {"sheet": "A0 999x999"}}));
     refused(&mut h, "setstyle", json!({"catalogue": "page", "id": "schematic", "fields": {"holds": "x"}}));
-    // Design 072 §8: a malformed value in a file is a read error (the project opens read-only),
+    // A malformed value in a file is a read error (the project opens read-only),
     // so the pages keep their sheet.
     for bad in ["A0 999x999", "A9", &"x".repeat(10_000), "-1x-1", "nan"] {
         let hostile = json!({"name": "", "body": {"page": {"sheet": bad, "holds": "x"}}});
@@ -1054,8 +1052,8 @@ fn a_malformed_type_sheet_reads_as_absent() {
     assert!(sheet_text(&mut h, p[0]).starts_with("A3"));
 }
 
-/// FP3 round trip: a type's sheet survives save and reopen (v2 file), and every page resolves the
-/// same sheet, grid and type after reopen; replay gives the same document.
+/// A type's sheet survives save and reopen, and every page resolves the same sheet, grid and type
+/// after reopen; replay gives the same document.
 #[test]
 fn type_sheets_round_trip_through_save_and_open() {
     let (mut h, p) = pages(0x54_0604, 3);
@@ -1070,7 +1068,7 @@ fn type_sheets_round_trip_through_save_and_open() {
     let before: Vec<(String, String)> = p.iter().map(|x| (sheet_text(&mut h, *x), type_of(&mut h, *x))).collect();
     let doc = h.doc();
     let dir = tmp_dir("054 fp3");
-    let mut h = save_and_reopen(h, &dir, "Projekt 054 (FP3).ecad", 0x54_0605);
+    let mut h = save_and_reopen(h, &dir, "Projekt Seitentypen.ecad", 0x54_0605);
     assert!(h.doc() == doc, "the document reads back equal");
     let after: Vec<(String, String)> = p.iter().map(|x| (sheet_text(&mut h, *x), type_of(&mut h, *x))).collect();
     assert_eq!(after, before);
@@ -1078,9 +1076,9 @@ fn type_sheets_round_trip_through_save_and_open() {
     assert!(h.p(|pr| pr.ledger.replay_matches().unwrap()));
 }
 
-// ---------------------------------------------------------------------- AC7: zones off
+// ---------------------------------------------------------------------- zones off
 
-/// AC7, FP6, §3.3: `zones: off` on Schematic: its pages draw no zone labels; references keep their
+/// `zones: off` on Schematic: its pages draw no zone labels; references keep their
 /// zones; the frame style's `grid_labels off` also hides them (both must be on).
 #[test]
 fn zones_off_hides_zone_labels_and_references_keep_zones() {
@@ -1105,11 +1103,11 @@ fn zones_off_hides_zone_labels_and_references_keep_zones() {
     assert!(!["A", "B", "C", "D", "E", "F"].iter().all(|r| t.iter().any(|x| x == r)), "grid_labels off hides them too");
 }
 
-// ------------------------------------------------------------- AC8–AC11: the cover (054b)
+// ------------------------------------------------------------- the cover
 
-/// AC8, §6: a cover with every block: heading, customer and site, notes, wire colours (one line
-/// per category in use), symbol legend, revisions and the title block. (The no-overlap geometry
-/// check is phase 2 against the worker's part boxes.)
+/// A cover with every block: heading, customer and site, notes, wire colours (one line
+/// per category in use), symbol legend, revisions and the title block. The no-overlap geometry is
+/// not checked here.
 #[test]
 fn the_cover_draws_every_block() {
     let (mut h, cover, sch) = with_cover(0x54_0801);
@@ -1136,14 +1134,14 @@ fn the_cover_draws_every_block() {
         "Revisions",
         "First issue",
     ] {
-        assert!(t.iter().any(|x| x == want), "§6.1: {want} in {t:?}");
+        assert!(t.iter().any(|x| x == want), "{want} in {t:?}");
     }
     assert!(t.iter().any(|x| x.contains("mm²") || x.contains("blue")), "a wire-colour line: {t:?}");
-    assert!(!t.iter().any(|x| x.contains("sheets")), "§10.2: the old sheet-count line is gone");
+    assert!(!t.iter().any(|x| x.contains("sheets")), "the old sheet-count line is gone");
     assert!(!t.iter().any(|x| x == "Structure codes"), "structure codes are off by default");
 }
 
-/// §6.2, Q5: wire colours list only categories in use; equal colour and cross-section share a line;
+/// Wire colours list only categories in use; equal colour and cross-section share a line;
 /// none in use says `No wires yet.`; deleting the last wire of a category removes its line.
 #[test]
 fn wire_colours_show_only_categories_in_use() {
@@ -1168,7 +1166,7 @@ fn wire_colours_show_only_categories_in_use() {
     assert!(t.iter().any(|x| x == "No wires yet."), "a count crossing 0 removes the line: {t:?}");
 }
 
-/// AC9, §6.3: the symbol legend shows only symbols used on drawn pages: the first coil adds a cell,
+/// The symbol legend shows only symbols used on drawn pages: the first coil adds a cell,
 /// deleting it removes it; a second coil adds no second cell; `No symbols yet.` when none.
 #[test]
 fn the_symbol_legend_shows_only_symbols_used() {
@@ -1191,7 +1189,7 @@ fn the_symbol_legend_shows_only_symbols_used() {
     let _ = defs_before;
 }
 
-/// AC9, §6.3, Q6: a legend that does not fit says `and N more` and Checks has `cover-legend-cut`.
+/// A legend that does not fit says `and N more` and Checks has `cover-legend-cut`.
 #[test]
 fn a_legend_that_does_not_fit_says_and_n_more() {
     let (mut h, cover, sch) = with_cover(0x54_0902);
@@ -1211,7 +1209,7 @@ fn a_legend_that_does_not_fit_says_and_n_more() {
     }
 }
 
-/// AC10, §6.4: each block toggle through `setdefault` (project level) changes the cover, one
+/// Each block toggle through `setdefault` (project level) changes the cover, one
 /// transaction each, one `u` each; the heading text and empty heading.
 #[test]
 fn block_toggles_change_the_cover_one_transaction_each() {
@@ -1234,7 +1232,7 @@ fn block_toggles_change_the_cover_one_transaction_each() {
     refused(&mut h, "setdefault", json!({"key": "front.cover.notes", "level": "page", "page": cover.hex(), "value": "off"}));
 }
 
-/// AC11, §6.4, FP4: notes `a\nb` draw `1. a`, `2. b`; 41 notes or a 401-character note are refused
+/// Notes `a\nb` draw `1. a`, `2. b`; 41 notes or a 401-character note are refused
 /// with the words; the notes survive deleting and re-adding the cover.
 #[test]
 fn notes_are_numbered_and_bounded() {
@@ -1257,9 +1255,9 @@ fn notes_are_numbered_and_bounded() {
     assert!(gen_texts(&mut h, again).iter().any(|x| x == "1. c"), "Q7: notes outlive the cover");
 }
 
-// --------------------------------------------------------------------- AC12: deletepage
+// --------------------------------------------------------------------- deletepage
 
-/// AC12, §8.3: `deletepage` on a generated page is one RemovePage; `u` restores it with the same
+/// `deletepage` on a generated page is one RemovePage; `u` restores it with the same
 /// id, number and title; a drawn page is refused with the words, recording nothing.
 #[test]
 fn deletepage_removes_generated_pages_only() {
@@ -1279,9 +1277,9 @@ fn deletepage_removes_generated_pages_only() {
     refused(&mut h, "deletepage", json!({"page": "0000000000000000000000000000beef"}));
 }
 
-// ----------------------------------------------------------------- update maps (§10)
+// ----------------------------------------------------------------- update maps
 
-/// §10.2: an ordinary edit on a schematic page leaves the cover's parts alone and the frame of the
+/// An ordinary edit on a schematic page leaves the cover's parts alone and the frame of the
 /// active page unbuilt; a type change of the active page rebuilds its frame once.
 #[test]
 fn map_ordinary_edits_touch_no_type_view() {
@@ -1299,12 +1297,12 @@ fn map_ordinary_edits_touch_no_type_view() {
     assert_eq!(h.p(|pr| pr.counts.frame_builds), b + 2, "this page's type (zones off → on): its frame once");
 }
 
-/// §10.2: the cover follows its keys only: a project property no cover block reads (`site_contact`)
+/// The cover follows its keys only: a project property no cover block reads (`site_contact`)
 /// leaves the cover as drawn; `customer`, `site` and `cover.notes` change it.
 #[test]
 fn map_the_cover_follows_only_its_keys() {
     let (mut h, cover, sch) = with_cover(0x54_1302);
-    // Baseline: what an unread key costs on a plain schematic page (019's path, not 054's).
+    // Baseline: what an unread key costs on a plain schematic page, which has no cover.
     h.activate(sch);
     let b0 = h.p(|pr| pr.counts.projections);
     h.run("projectprops", json!({"props": {"site_contact": "A"}})).unwrap();
@@ -1312,17 +1310,17 @@ fn map_the_cover_follows_only_its_keys() {
     h.activate(cover);
     let before = h.p(|pr| pr.counts.projections);
     h.run("projectprops", json!({"props": {"site_contact": "J. Smith"}})).unwrap();
-    assert_eq!(h.p(|pr| pr.counts.projections) - before, plain, "§10.2: an unread key costs the cover no more than a plain page");
+    assert_eq!(h.p(|pr| pr.counts.projections) - before, plain, "an unread key costs the cover no more than a plain page");
     h.run("projectprops", json!({"customer": "Northfield"})).unwrap();
     assert!(h.p(|pr| pr.counts.projections) > before, "customer re-projects it");
     assert!(gen_texts(&mut h, cover).iter().any(|x| x.contains("Northfield")));
 }
 
-// ------------------------------------------------------------------------ AC15: hostile
+// ------------------------------------------------------------------------ hostile values
 
-/// AC15, §9: hostile stored values read as absent or cut, each with its Checks row, never a panic:
-/// a type record with `holds: x` and `sheet: A0 999x999`; a folder start of `99999999999` (a start
-/// naming no folder cannot be stored since design 072 §5.2); a `page.type` naming nothing (1 MB of notes: the 054b test below).
+/// Hostile stored values read as absent or cut, each with its Checks row, never a panic: a type
+/// record with `holds: x` and `sheet: A0 999x999`; a folder start of `99999999999` (a start naming
+/// no folder cannot be stored); a `page.type` naming nothing. Too many notes: the test below.
 #[test]
 fn hostile_values_read_as_absent_with_checks_rows() {
     use ecad_model::Op;
@@ -1355,8 +1353,8 @@ fn hostile_values_read_as_absent_with_checks_rows() {
     }
 }
 
-/// AC15 (054b): more stored notes than the cover holds read cut at 40 with a `cover-notes-cut`
-/// row (design 072 §5.3: a stored text longer than the notes' bound is a read error instead).
+/// More stored notes than the cover holds read cut at 40 with a `cover-notes-cut` row (a stored text
+/// longer than the notes' bound is a read error instead).
 #[test]
 fn hostile_notes_read_cut_with_a_checks_row() {
     use ecad_model::Op;
@@ -1381,7 +1379,7 @@ fn hostile_notes_read_cut_with_a_checks_row() {
     assert!(!checks_of(&mut h, "cover-notes-cut").is_empty());
 }
 
-/// §6.4, FP4 (054a: the bounded write): `cover.notes` of 40 notes of 400 characters is one
+/// The bounded write: `cover.notes` of 40 notes of 400 characters is one
 /// transaction; 41 notes or a 401-character note is refused with the words, recording nothing.
 #[test]
 fn cover_notes_writes_are_bounded() {
@@ -1405,7 +1403,7 @@ fn cover_notes_writes_are_bounded() {
     assert!(m.contains("The cover takes up to 40 notes of 400 characters."), "{m}");
 }
 
-/// AC15: hundreds of wire categories in use on the cover never panic, and the wire-colour legend and
+/// Hundreds of wire categories in use on the cover never panic, and the wire-colour legend and
 /// the cover stay bounded.
 ///
 /// Each category is its own wire style with its own cross-section, so each is its own legend line;

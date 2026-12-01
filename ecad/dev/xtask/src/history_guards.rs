@@ -432,9 +432,6 @@ fn finished_briefs(dir: &std::path::Path) -> Vec<PathBuf> {
     out
 }
 
-/// The crates whose tests the guard does not read yet: their tests are still being renamed.
-const TESTS_NOT_READ: &[&str] = &["ecad-engine", "ecad-app", "ecad-mcp", "ecad-desktop"];
-
 /// The guard's problems, if any.
 pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);
@@ -447,11 +444,9 @@ pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
         let strings = !dir.ends_with("xtask");
         let mut paths: Vec<(PathBuf, &str, bool)> = paths.into_iter().map(|p| (p, "//", strings)).collect();
         // Tests are read for their comments only: their strings are fixtures and expected words.
-        if !TESTS_NOT_READ.iter().any(|c| dir.ends_with(c)) {
-            let mut tests = Vec::new();
-            super::rust_files(&dir.join("tests"), &mut tests);
-            paths.extend(tests.into_iter().map(|p| (p, "//", false)));
-        }
+        let mut tests = Vec::new();
+        super::rust_files(&dir.join("tests"), &mut tests);
+        paths.extend(tests.into_iter().map(|p| (p, "//", false)));
         paths.extend(toml_files(&dir.join("defaults")).into_iter().map(|p| (p, "#", false)));
         paths.push((dir.join("Cargo.toml"), "#", false));
         paths.sort();

@@ -75,7 +75,7 @@ impl Client {
     }
 
     /// Give device `component` (hex id) the tag state `state`, keeping its bare tag: the `tag` key takes the
-    /// state and the tag as one value (S6, #3).
+    /// state and the tag as one value.
     pub(crate) fn set_tag_state(&mut self, component: &Value, state: &str) -> Value {
         let props = self.exec("deviceprops", json!({"device": component}));
         let value = json!({"state": state, "tag": props["tag"]["tag"]}).to_string();
@@ -94,9 +94,9 @@ impl Client {
         self.s.with_session(|s, p| p.read(s, |p, _| p.ledger.document().clone()).unwrap()).unwrap()
     }
 
-    /// Connection points at `at` on the active page (design 072: a wire runs between two
-    /// connection points): one drawn device holding one point per place, committed straight to
-    /// the ledger by the person. Returns the points, in the order given.
+    /// Connection points at `at` on the active page (a wire runs between two connection points):
+    /// one drawn device holding one point per place, committed straight to the ledger by the
+    /// person. Returns the points, in the order given.
     pub(crate) fn points_at(&mut self, at: &[(f64, f64)]) -> Vec<ecad_model::ConnectionPointId> {
         use ecad_model::{ConnectionPoint, ConnectionPointId, Device, DeviceId, Form, Op, Pt, Representation, RepresentationId, Subject};
         let at = at.to_vec();
@@ -144,7 +144,7 @@ impl Client {
     }
 
     /// `wire` with `params` through `execute`, first putting a connection point at each end of its
-    /// `points` that has none (design 072: a line with a free end carries no wire).
+    /// `points` that has none (a line with a free end carries no wire).
     pub(crate) fn wire_pp(&mut self, params: Value) -> Value {
         let pts: Vec<(f64, f64)> = params["points"].as_array().unwrap().iter().map(|p| (p[0].as_f64().unwrap(), p[1].as_f64().unwrap())).collect();
         let doc = self.doc();
@@ -207,7 +207,7 @@ impl Drop for TempDir {
     }
 }
 
-// ---------- criterion 1 ----------
+// ---------- the commands and tools a client lists ----------
 
 #[test]
 fn a_client_lists_the_ecad_commands_with_their_docs_and_the_ecad_tools() {
@@ -261,10 +261,10 @@ fn a_client_lists_the_ecad_commands_with_their_docs_and_the_ecad_tools() {
     assert!(init["result"]["instructions"].as_str().unwrap().contains("Writes are OFF"));
 }
 
-// ---------- criterion 2 ----------
+// ---------- the cable examples and the agent's name ----------
 
-/// The brief 004 and 005 examples (quick start 5A and 5B), as JSON forms. `None` marks where the
-/// cable's ID is filled in.
+/// The cable examples as JSON forms: three wires and a plain line, a cable slashed across them,
+/// then its view switched. `None` marks where the cable's ID is filled in.
 fn examples(cable: Option<&str>) -> Vec<(&'static str, Value)> {
     let cable = cable.unwrap_or_default();
     vec![
@@ -367,7 +367,7 @@ fn the_agent_name_comes_from_the_client_or_from_the_agent_option() {
     assert_eq!(c.log().last().unwrap().author, Author::Agent(ecad_engine::agent::UNNAMED_AGENT.into()));
 }
 
-// ---------- criterion 3 ----------
+// ---------- writes off and read-only projects ----------
 
 #[test]
 fn with_writes_off_every_write_is_refused_and_the_head_is_unchanged() {
@@ -444,7 +444,7 @@ fn a_project_opened_read_only_refuses_writes_even_with_the_write_flag() {
     assert_eq!(second.ok("ecad_project", json!({}))["writes"], json!(false));
 }
 
-// ---------- criterion 4 ----------
+// ---------- raw CADCraft commands ----------
 
 #[test]
 fn raw_cadcraft_commands_cannot_get_round_ecads_refusals() {
@@ -485,7 +485,7 @@ fn raw_cadcraft_commands_cannot_get_round_ecads_refusals() {
     assert!(r["error"]["message"].as_str().unwrap().contains("`execute` only"), "{r}");
 }
 
-// ---------- criterion 5 ----------
+// ---------- saving ----------
 
 #[test]
 fn save_works_only_with_the_write_flag_and_reopening_shows_the_agents_edits() {
@@ -518,7 +518,7 @@ fn save_works_only_with_the_write_flag_and_reopening_shows_the_agents_edits() {
     assert!(m.contains("no file yet") && m.contains("Save As"), "{m}");
 }
 
-// ---------- criterion 6 ----------
+// ---------- hostile input ----------
 
 #[test]
 fn hostile_input_never_panics_and_gets_json_rpc_errors() {
@@ -616,7 +616,7 @@ fn an_oversized_or_non_utf8_line_is_answered_and_skipped() {
     assert!(replies[2].get("result").is_some());
 }
 
-// ---------- criterion 7 ----------
+// ---------- the stdio binary ----------
 
 fn spawn(args: &[&str], settings: &TempDir) -> std::process::Child {
     Command::new(env!("CARGO_BIN_EXE_ecad-mcp"))
@@ -693,7 +693,7 @@ fn stdio_usage_errors_exit_with_a_message() {
     assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).contains("--write"));
 }
 
-// ---------- fix round 1 (review of PR #27) ----------
+// ---------- the transaction cap, the author and the writer lock ----------
 
 fn wire_call(id: u64, y: f64) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "method": "tools/call",
@@ -788,12 +788,11 @@ fn stdio_a_clean_exit_releases_the_writer_lock() {
     drop(s);
 }
 
-// ---------- brief 016: one active page ----------
+// ---------- one active page ----------
 
-/// Design 016 check K: through `execute`, `openpage` switches the session's one active page and
-/// an edit after it is recorded on that page as the agent; `u` of an edit made on another page
-/// brings that page back to the front of the session; with writes off `openpage` still works and
-/// edits are refused.
+/// Through `execute`, `openpage` switches the session's one active page and an edit after it is
+/// recorded on that page as the agent; `u` of an edit made on another page brings that page back to
+/// the front of the session; with writes off `openpage` still works and edits are refused.
 #[test]
 fn openpage_switches_the_one_active_page_and_undo_brings_back_the_page_it_changes() {
     let mut c = writer(SEED);
@@ -857,11 +856,11 @@ fn openpage_with_a_sheet_shows_that_sheet_and_records_nothing() {
     assert_eq!(r.log(), before);
 }
 
-// ---------- brief 018: devices, tags and starter symbols ----------
+// ---------- devices, tags and starter symbols ----------
 
-/// Brief 018 (design 018 §8): `place` (a new device and a join) and `setprop` on a tag record the
-/// JSON forms' transactions as the agent; a duplicate tag is refused with the way forward;
-/// `symbols` and `devices` read; with writes off every device write is refused.
+/// `place` (a new device and a join) and `setprop` on a tag record the JSON forms' transactions as
+/// the agent; a duplicate tag is refused with the way forward; `symbols` and `devices` read; with
+/// writes off every device write is refused.
 #[test]
 fn devices_through_mcp_record_the_json_forms_transactions_as_the_agent() {
     let steps = |coil: &str| -> Vec<(&'static str, Value)> {
@@ -901,7 +900,7 @@ fn devices_through_mcp_record_the_json_forms_transactions_as_the_agent() {
     let other = c.exec("place", json!({"symbol": "coil", "at": [0, 60]}));
     let before = c.log();
     let m = c.refused("execute", json!({"command": "setprop", "params": {"device": other["device"], "key": "tag", "value": "-K05"}}));
-    // Brief 026 (design 026 §7.1): the three ways, Swap first.
+    // The three ways, Swap first.
     assert!(m.contains("-K05 is used by -K05") && m.contains(r#""swap""#) && m.contains(r#""merge""#), "{m}");
     assert_eq!(c.log(), before);
 
@@ -937,11 +936,11 @@ fn devices_through_mcp_record_the_json_forms_transactions_as_the_agent() {
     r.exec("devices", json!({}));
 }
 
-// ---------- brief 019: sheets, properties, folders, revisions ----------
+// ---------- sheets, properties, folders, revisions ----------
 
-/// Brief 019 (design 019 §12, check I): every new or changed write command through `execute`
-/// records one transaction as the agent and is refused with writes off; `openrevision` and the
-/// no-field forms of `pageprops` and `projectprops` read with writes off and record nothing.
+/// Every new or changed write command through `execute` records one transaction as the agent and is
+/// refused with writes off; `openrevision` and the no-field forms of `pageprops` and `projectprops`
+/// read with writes off and record nothing.
 #[test]
 fn sheets_through_mcp_record_as_the_agent_and_read_with_writes_off() {
     let mut c = writer(SEED);
@@ -949,7 +948,7 @@ fn sheets_through_mcp_record_as_the_agent_and_read_with_writes_off() {
     let steps: Vec<(&str, Value)> = vec![
         ("pageprops", json!({"number": "100", "title": "Supply"})),
         ("projectprops", json!({"title": "Panel 7", "customer": "ACME", "props": {"site": "Leeds"}})),
-        // Project settings (fix round): sheet, reference style, page-number step and tag settings.
+        // Project settings: sheet, reference style, page-number step and tag settings.
         ("projectprops", json!({"sheet": "A2", "reference_style": "page-column", "page_number_step": 5, "tag_padding": 3})),
         ("newfolder", json!({"name": "Schematic layouts"})),
     ];
@@ -1036,10 +1035,11 @@ fn sheets_through_mcp_record_as_the_agent_and_read_with_writes_off() {
     assert_eq!(r.log(), before, "reads record nothing");
 }
 
-// ---------- brief 022: connectivity and wire numbers ----------
+// ---------- connectivity and wire numbers ----------
 
-/// Every brief 022 command through `execute`: each write is one transaction of the agent, the
-/// numbering pass inside it; with writes off every write is refused and the reads answer.
+/// Every wiring command (wires, wire numbers, potentials, wiring settings, continuations, nets and
+/// checks) through `execute`: each write is one transaction of the agent, the numbering pass inside
+/// it; with writes off every write is refused and the reads answer.
 #[test]
 fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
     use ecad_model::Op;
@@ -1069,7 +1069,7 @@ fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
             .count()
     };
 
-    // Design 072: a wire runs between two connection points; terminals give the lines their ends.
+    // A wire runs between two connection points; terminals give the lines their ends.
     for at in [[0, 0], [60, 0], [45, 30], [100, 40], [200, 40]] {
         c.exec("place", json!({"symbol": "terminal_block", "at": at}));
     }
@@ -1103,7 +1103,7 @@ fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
     let (r, t) = one(&mut c, "place", json!({"symbol": "continuation", "at": [100, 0], "name": "0V"}));
     assert_eq!(r["name"], json!("0V"));
     assert!(t.ops.iter().any(|op| matches!(op, Op::CreateAid { aid, .. } if aid.continuation_name().map(|n| n.as_str()) == Some("0V"))));
-    // F5: a continuation is a named point, so the wire runs through a pair of them, from one
+    // A continuation is a named point, so the wire runs through a pair of them, from one
     // terminal to the other; its partner's line is drawn first and carries no wire yet.
     one(&mut c, "place", json!({"symbol": "continuation", "at": [200, 0], "name": "0V"}));
     let (r, _) = one(&mut c, "wire", json!({"points": [[200, 0], [200, 40]]}));
@@ -1151,12 +1151,12 @@ fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
     assert_eq!(project["nets"]["count"], json!(2), "{project}");
     assert!(project["nets"]["items"].as_array().unwrap().iter().any(|n| n["continuations"].as_array().is_some_and(|a| !a.is_empty())), "{project}");
     let checks = c.exec("checks", json!({}));
-    // F5: the 0V continuation has its partner now, so no lonely-continuation row; the list answers.
+    // The 0V continuation has its partner now, so no lonely-continuation row; the list answers.
     let rows = checks["checks"].as_array().unwrap();
     assert!(rows.iter().all(|x| x["kind"] != json!("lonely-continuation")), "{checks}");
     assert!(rows.iter().any(|x| x["kind"] == json!("no-part-number")), "{checks}");
 
-    // Writes off: every brief 022 write is refused; nets, net and checks answer.
+    // Writes off: every wiring write is refused; nets, net and checks answer.
     let mut r = reader();
     let before = r.log();
     for (cmd, params) in [
@@ -1178,7 +1178,7 @@ fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
     assert_eq!(r.log(), before);
 }
 
-// ---------- brief 023: CADCraft 0.19.0 commands on ECAD pages ----------
+// ---------- CADCraft's OOPS, TRIM and -ARRAY on ECAD pages ----------
 
 /// The handles of the lines and polylines on the active page (the sheet frame's included).
 fn page_handles(c: &mut Client) -> Vec<String> {

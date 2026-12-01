@@ -22,7 +22,7 @@ pub(crate) fn applied(doc: &Document, ops: &[ecad_model::Op]) -> Document {
 }
 
 /// What `ops`, taking `before` to `after`, could change in the Devices list: the Devices feed's
-/// touch through the views' pipeline (design 064 §4.1).
+/// touch through the views' pipeline.
 pub(crate) fn devices_touched(before: &Document, after: &Document, ops: &[ecad_model::Op]) -> ecad_electrical::devices::device_list::DeviceTouch {
     let metrics = std::sync::Arc::new(ecad_drawing_style::text::fonts::FontLook(ecad_model::look::FixedWidth));
     let mut views =
@@ -61,7 +61,7 @@ pub(crate) struct H {
     pub s: Session,
     /// The project, reachable only through the handle's lock boundary.
     pub project: ProjectHandle,
-    /// The document after each effective edit, for undo/redo comparisons (S14).
+    /// The document after each effective edit, for undo/redo comparisons.
     pub trail: Vec<Document>,
 }
 
@@ -136,10 +136,9 @@ impl H {
 
     fn after(&mut self, before: u64) {
         let head = self.head();
-        // One command, one transaction (008 §2). The one exception is brief 052d's move
-        // follow-up (design 052 §5.4, owner answer Q3): a move, then `Set location …` (or
-        // function) as its own transaction, so `u` undoes the location first. The state between
-        // the two goes on the trail too, so undo is checked step by step.
+        // One command, one transaction. The one exception is the move follow-up: a move, then
+        // `Set location …` (or function) as its own transaction, so `u` undoes the location first. The
+        // state between the two goes on the trail too, so undo is checked step by step.
         let follow_up = head == before + 2
             && self.p(|p| p.ledger.log().last().is_some_and(|t| t.label.starts_with("Set location") || t.label.starts_with("Set function")));
         assert!(head <= before + 1 || follow_up, "one command appends at most one transaction");
@@ -173,7 +172,7 @@ impl H {
     }
 
     /// Make `page` the active page, as a click on its row in the desktop app's Project panel does
-    /// (brief 016: one page window, the page projected into it).
+    /// (one page window, the page projected into it).
     pub(crate) fn activate(&mut self, page: PageId) {
         self.project.open_page(&mut self.s, page).expect("page shown");
     }
@@ -246,7 +245,7 @@ impl H {
             .collect()
     }
 
-    /// Proposal §17.4, checks 1-6 (6 with `allow_mismatch` false).
+    /// The project consistency checks 1-6 of `check_project` (6 with `allow_mismatch` false).
     pub(crate) fn check(&mut self) {
         self.check_with(false);
     }
@@ -355,9 +354,9 @@ pub(crate) fn reopen(path: &str, seed: u64) -> H {
 }
 
 impl H {
-    /// Connection points at `at` on the active page (design 072: a wire runs between two
-    /// connection points): one drawn device holding one point per place, committed straight to the
-    /// ledger. Returns the points, in the order given.
+    /// Connection points at `at` on the active page (a wire runs between two connection points):
+    /// one drawn device holding one point per place, committed straight to the ledger. Returns the
+    /// points, in the order given.
     pub(crate) fn points_at(&mut self, at: &[(f64, f64)]) -> Vec<ConnectionPointId> {
         use ecad_model::{Author, ConnectionPoint, Device, Form, Op, Representation, Subject};
         self.cfg(|p| {
@@ -398,8 +397,8 @@ impl H {
         })
     }
 
-    /// `wire` through `points`, first putting a connection point at each end that has none (design
-    /// 072: a line with a free end carries no wire). The command's JSON result.
+    /// `wire` through `points`, first putting a connection point at each end that has none (a line
+    /// with a free end carries no wire). The command's JSON result.
     pub(crate) fn wire_pp(&mut self, points: &[(f64, f64)]) -> Result<Value, String> {
         let doc = self.doc();
         let page = self.p(|p| p.active_page()).unwrap_or(doc.page_order()[0]);
@@ -418,9 +417,9 @@ impl H {
 
     /// A reference end of `cable` on `page` at `at` (its Point and its `reference` representation,
     /// styled like the cable's first reference), applied to the project as one edit: the end a
-    /// cable gains when it is continued on another page. Until lane F step F4 no command draws a
-    /// cable on two pages (`cablecontinue` needs wires leaving the page through the reference), so
-    /// tests about what two ends say of each other (texts, zones, markers, checks) pair them so.
+    /// cable gains when it is continued on another page. Tests about what two ends say of each
+    /// other (texts, zones, markers, checks) pair them so, without drawing wires that leave the
+    /// page through the reference.
     pub(crate) fn reference_end(&mut self, cable: ecad_model::CableId, page: PageId, at: (f64, f64)) -> ecad_model::RepresentationId {
         use ecad_model::{Form, Item, Op, Primitive, Representation, Subject};
         let doc = self.doc();
@@ -450,7 +449,7 @@ impl H {
 }
 
 /// Give device `c` (hex id) the tag state `state` (`automatic`, `fixed` or `provisional`), keeping its
-/// bare tag: the `tag` key takes the state and the tag as one value (S6, #3).
+/// bare tag: the `tag` key takes the state and the tag as one value.
 pub(crate) fn set_tag_state(h: &mut H, c: &str, state: &str) -> Result<Value, String> {
     let props = h.run("deviceprops", json!({"device": c}))?;
     let value = json!({"state": state, "tag": props["tag"]["tag"]}).to_string();
@@ -492,10 +491,10 @@ pub(crate) fn small_project(seed: u64) -> (H, DeviceId, DeviceId, WireId) {
     (h, c1, c2, w)
 }
 
-/// Ops drawing `n` wires on `page` straight to the ledger (fixtures too large to draw one by
-/// one): one drawn device holding two connection points per wire, a route between them landing
-/// on both (design 072 §4.3) with its line, and the wire. `line(i)` gives wire `i`'s two end
-/// points. Returns the ops and, in order, each wire with its route and its line's item.
+/// Ops drawing `n` wires on `page` straight to the ledger (fixtures too large to draw one by one):
+/// one drawn device holding two connection points per wire, a route between them landing on both
+/// with its line, and the wire. `line(i)` gives wire `i`'s two end points. Returns the ops and, in
+/// order, each wire with its route and its line's item.
 pub(crate) fn wired_lines(
     ids: &mut ecad_model::IdAllocator, page: PageId, style: ecad_model::Style, n: usize, line: impl Fn(usize) -> (Pt, Pt),
 ) -> (Vec<ecad_model::Op>, Vec<(WireId, ecad_model::RouteId, ecad_model::ItemId)>) {
@@ -588,7 +587,7 @@ pub(crate) fn loose_lines(
 }
 
 /// Wire `w`'s line on `page`: the item drawing its route there (`wires::routes::route_of_wire_on`) and
-/// the item's path (design 072 §4.3; what `derive::route_on_page` gave before routes).
+/// the item's path.
 pub(crate) fn wire_line(doc: &Document, w: WireId, page: PageId) -> Option<(ecad_model::ItemId, ecad_model::Primitive)> {
     let r = ecad_electrical::wires::routes::route_of_wire_on(doc, w, page)?;
     let (_, item, it) = ecad_electrical::wires::routes::route_item(doc, r)?;
@@ -598,8 +597,8 @@ pub(crate) fn wire_line(doc: &Document, w: WireId, page: PageId) -> Option<(ecad
     }
 }
 
-/// A device's values as the `setprop` keys name them (design 072 §3): its property bag, with a PLC
-/// module's and station's typed fields under their keys (`plc.rack` as the station's ID, `plc.slot`,
+/// A device's values as the `setprop` keys name them: its property bag, with a PLC module's and
+/// station's typed fields under their keys (`plc.rack` as the station's ID, `plc.slot`,
 /// `plc.addr.start`, `plc.addr.size`, `plc.ch.<i>.text|address|tag|safe`).
 pub(crate) fn plc_view(doc: &Document, c: DeviceId) -> std::collections::BTreeMap<String, String> {
     let Some(d) = doc.devices().get(&c) else { return Default::default() };
@@ -665,7 +664,7 @@ pub(crate) fn plc_raw(doc: &Document, c: DeviceId, k: &str, value: Option<&str>)
     ecad_model::Op::ModifyDevice { id: c, before, after }
 }
 
-/// Device `c`'s station data (design 072 §3); panics when it is not a station.
+/// Device `c`'s station data; panics when it is not a station.
 pub(crate) fn plc_station(doc: &Document, c: DeviceId) -> ecad_model::objects::plc::PlcRack {
     match &doc.devices()[&c].device_type {
         ecad_model::DeviceType::PlcRack(r) => r.clone(),

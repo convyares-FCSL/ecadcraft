@@ -33,7 +33,7 @@ fn any_text(_: &str) -> bool {
 
 const TEXT64: Kind = Kind::Parsed { max_chars: 64, parse: any_text };
 
-/// The field naming the cores' colours, in core order (`BN,BK,GY,GN/YE`): board 2.06's drawn cable.
+/// The field naming the cores' colours, in core order (`BN,BK,GY,GN/YE`), each core drawn in its colour.
 pub(crate) const CORE_COLOURS: &str = "core_colours";
 
 fn is_colour_list(s: &str) -> bool {

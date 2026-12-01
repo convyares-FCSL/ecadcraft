@@ -44,8 +44,7 @@ fn loc(doc: &Document, c: DeviceId) -> (Option<String>, &'static str) {
     (l.value, l.source.word())
 }
 
-/// What device `c`'s go-to symbol's context proposes (design 052 §5.3): a box, the page, the
-/// project, or none.
+/// What device `c`'s go-to symbol's context proposes: a box, the page, the project, or none.
 fn ctx(doc: &Document, c: DeviceId) -> (Option<String>, &'static str) {
     let r = ecad_electrical::symbols::reps::goto(doc, c, None).unwrap();
     let l = ecad_electrical::locations::rep_context(doc, &doc.representations()[&r], &mut ecad_electrical::locations::BoxCache::default());
@@ -73,10 +72,9 @@ fn same_as_built(h: &mut H) {
     assert_eq!(a, b);
 }
 
-/// §13 A, brief 052 (design 052 §5.1, §5.6): a device's location is its own stored value; a new
-/// project location is proposed to the unset devices and taken in the same transaction; a new page
-/// location never changes a stored value (it is only the context); one transaction for several;
-/// clear back to none.
+/// A device's location is its own stored value; a new project location is proposed to the unset
+/// devices and taken in the same transaction; a new page location never changes a stored value (it
+/// is only the context); one transaction for several; clear back to none.
 #[test]
 fn a_device_stores_its_location_and_unset_devices_take_a_new_project_location() {
     let mut h = H::new(0x24_01);
@@ -110,10 +108,10 @@ fn a_device_stores_its_location_and_unset_devices_take_a_new_project_location() 
     same_as_built(&mut h);
 }
 
-/// §13 B, brief 052 (design 052 §5.1, §5.3, §5.5): a box is the live context of the symbols inside
-/// and, when drawn, gives its location to the unset devices inside in the same transaction; moving
-/// it updates the context at once and changes no stored value; nested boxes: the inner wins and a
-/// device with a value keeps it; a stored value none of the symbols' contexts has is flagged.
+/// A box is the live context of the symbols inside and, when drawn, gives its location to the unset
+/// devices inside in the same transaction; moving it updates the context at once and changes no
+/// stored value; nested boxes: the inner wins and a device with a value keeps it; a stored value
+/// none of the symbols' contexts has is flagged.
 #[test]
 fn location_boxes_propose_to_unset_devices_and_the_innermost_wins() {
     let mut h = H::new(0x24_02);
@@ -162,7 +160,7 @@ fn location_boxes_propose_to_unset_devices_and_the_innermost_wins() {
     assert_eq!(ctx(&doc, x).0, s("+JB1"));
     assert_eq!((loc(&doc, m).0, loc(&doc, x).0), (s("+JB1"), s("+JB1")), "a device with a value keeps it");
     same_as_built(&mut h);
-    // Brief 052: a stored value none of its symbols' contexts has: flagged, one-click fix.
+    // A stored value none of its symbols' contexts has: flagged, one-click fix.
     h.run("setprop", json!({"device": x.hex(), "key": "location", "value": "+CP9"})).unwrap();
     assert_eq!(loc(&h.doc(), x), (s("+CP9"), "device"));
     let checks = ecad_engine::checks::all(&h.doc(), 1e-6);
@@ -184,7 +182,7 @@ fn location_boxes_propose_to_unset_devices_and_the_innermost_wins() {
     same_as_built(&mut h);
 }
 
-/// §3.5: refusals keep the way on.
+/// Refusals keep the way on.
 #[test]
 fn a_box_needs_room_and_a_closed_polyline() {
     let mut h = H::new(0x24_03);
@@ -212,8 +210,8 @@ fn a_box_needs_room_and_a_closed_polyline() {
     assert!(e.contains("Pick a closed polyline"), "{e}");
 }
 
-/// §13 C: a symbol drawn away from its device's location shows the prefix; the device keeps its
-/// stored location (brief 052: set on the device, not taken from the coil's context).
+/// A symbol drawn away from its device's location shows the prefix; the device keeps its
+/// stored location.
 #[test]
 fn a_contact_away_from_its_coil_shows_the_location_prefix() {
     let mut h = H::new(0x24_04);
@@ -239,8 +237,8 @@ fn wire(h: &mut H, points: &[(f64, f64)]) -> WireId {
     id(&h.run("wire", json!({"points": pts(points)})).unwrap(), "wire")
 }
 
-/// §13 E, F: the BOM holds devices only; the wire report names both ends; flags are counted;
-/// CSV is Excel-safe.
+/// The BOM holds devices only; the wire report names both ends; flags are counted; CSV is
+/// Excel-safe.
 #[test]
 fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     let mut h = H::new(0x24_05);
@@ -251,7 +249,7 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     let a = h.run("place", json!({"symbol": "terminal_block", "at": [0, 0], "tag": "X1"})).unwrap();
     let b = h.run("place", json!({"symbol": "terminal_block", "at": [60, 0], "tag": "X2"})).unwrap();
     let (a, b): (DeviceId, DeviceId) = (id(&a, "device"), id(&b, "device"));
-    // Brief 052: the project's location proposes; the devices store theirs.
+    // The project's location proposes; the devices store theirs.
     h.run("setlocation", json!({"devices": [a.hex(), b.hex()], "value": "+CP1"})).unwrap();
     let w = wire(&mut h, &[(0.0, 0.0), (60.0, 0.0)]);
     h.run("setprop", json!({"device": a.hex(), "key": "maker", "value": "Phoenix"})).unwrap();
@@ -285,7 +283,7 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     assert_eq!(c["cores"], 1, "{cables}");
     assert_eq!(c["from_location"], "+CP1");
     assert_eq!(c["to_location"], "+FIELD");
-    // Brief 028: Used counts the members; with no core offer, Spare is unknown.
+    // Used counts the members; with no core offer, Spare is unknown.
     assert_eq!(c["used"], 1);
     assert!(c["spare"].is_null());
     assert_eq!(c["spare_text"], Value::Null, "flagged ?: {c}");
@@ -297,7 +295,7 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     assert_eq!(r["rows"], 2);
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.starts_with('\u{feff}'));
-    // Brief 047 (design 047 §6.4): a Unit column after Qty.
+    // A Unit column after Qty.
     assert!(text.contains(&format!("'+CP1,1,pcs,'{ta},")), "{text}");
     assert!(text.contains("\r\n"));
     let _ = std::fs::remove_dir_all(&dir);
@@ -311,8 +309,8 @@ fn the_reports_keep_wires_off_the_bom_and_flag_missing_values() {
     assert_eq!(h.head(), head);
 }
 
-/// §13 D, E: generated pages are added in one transaction, refuse drawing with a way on, follow
-/// edits, overflow onto more sheets and count in Total; Print Book prints them.
+/// Generated pages are added in one transaction, refuse drawing with a way on, follow edits,
+/// overflow onto more sheets and count in Total; Print Book prints them.
 #[test]
 fn generated_pages_follow_the_project_and_print() {
     ecad_engine::export::printbook::install_io();
@@ -335,7 +333,7 @@ fn generated_pages_follow_the_project_and_print() {
     for i in 0..60 {
         coils.push(place(&mut h, "coil", (20.0 + f64::from(i % 10) * 35.0, 60.0 + f64::from(i / 10) * 30.0)));
     }
-    // Brief 052: the project's location proposes; the devices store theirs.
+    // The project's location proposes; the devices store theirs.
     let hexes: Vec<String> = coils.iter().map(|c| c.hex()).collect();
     h.run("setlocation", json!({"devices": hexes, "value": "+CP1"})).unwrap();
     let doc = h.doc();
@@ -388,8 +386,7 @@ fn cover_contents_and_revision_list_show_the_project() {
             .collect()
     };
     let c = text(cover);
-    // Brief 054b (design 054 §6): the cover draws blocks; its revisions are the issued rows, and it
-    // no longer counts sheets.
+    // The cover draws blocks; its revisions are the issued rows, and it counts no sheets.
     assert!(c.contains(&"Pump panel · Electrical documentation".to_string()) && c.contains(&"D-100".to_string()), "{c:?}");
     assert!(c.contains(&"No revisions issued yet.".to_string()), "{c:?}");
     let t = text(contents);
@@ -401,9 +398,8 @@ fn cover_contents_and_revision_list_show_the_project() {
 #[allow(dead_code)]
 fn _unused(_: Value) {}
 
-/// Tester 024, bug 2 (owner ruling): PEDIT Open of a box outline is refused with the way out, and
-/// the box stays the context of the device inside (brief 052: which took +JB1 when the box was
-/// drawn).
+/// PEDIT Open of a box outline is refused with the way out, and the box stays the context of the
+/// device inside (which took +JB1 when the box was drawn).
 #[test]
 fn opening_a_box_outline_is_refused_with_the_way_out() {
     let mut h = H::new(0x24_08);
@@ -420,10 +416,9 @@ fn opening_a_box_outline_is_refused_with_the_way_out() {
     assert_eq!(loc(&h.doc(), k), (s("+JB1"), "device"));
 }
 
-/// Review of PR #51, finding 1: project settings changes go through the update map. A potential's
-/// default reaches only its wires; colour and reference style re-format, recompute nothing; the
-/// sheet reaches the wires of pages using the project's sheet. The kept models always equal a
-/// fresh build.
+/// Project settings changes go through the update map. A potential's default reaches only its
+/// wires; colour and reference style re-format, recompute nothing; the sheet reaches the wires of
+/// pages using the project's sheet. The kept models always equal a fresh build.
 #[test]
 fn settings_changes_update_only_the_rows_they_reach() {
     let mut h = H::new(0x24_09);
@@ -439,7 +434,7 @@ fn settings_changes_update_only_the_rows_they_reach() {
     }
     same_as_built(&mut h);
     let work = |h: &mut H| h.p(|p| p.kept_reports().map_or(0, |o| o.last_work));
-    // The 24V wires' colour default changes (brief 050b: the 24 V DC category's): only the 24V wire.
+    // The 24V wires' colour default changes: only the 24V wire.
     h.run("setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"colours": "RD"}})).unwrap();
     assert_eq!(work(&mut h), 1, "only the one 24V wire");
     same_as_built(&mut h);
@@ -503,8 +498,7 @@ fn page_of(doc: &Document, c: DeviceId) -> Option<PageId> {
     doc.representations_of(Subject::Device(c)).next().map(|(_, r)| r.page)
 }
 
-/// What device `c`'s go-to symbol's context proposes (design 052 §5.3): a box, the page, the
-/// project, or none.
+/// What device `c`'s go-to symbol's context proposes: a box, the page, the project, or none.
 fn context(doc: &Document, c: DeviceId) -> ecad_electrical::locations::Located {
     let r = ecad_electrical::symbols::reps::goto(doc, c, None).unwrap();
     ecad_electrical::locations::rep_context(doc, &doc.representations()[&r], &mut ecad_electrical::locations::BoxCache::default())
@@ -782,9 +776,9 @@ fn run_random(seed: u64, steps: usize) {
         }
         let what = format!("seed {seed:#x} step {i} {act:?} -> {}", res.as_ref().map_or_else(|e| format!("Err({e})"), |_| "ok".into()));
         verify(&mut f.h, &what);
-        // Brief 052d: outside setprop, undo and redo, a device's own location changes only from
-        // none to a value (a proposal taken: place, box, page, project, the move follow-up); a
-        // device that had a value keeps it.
+        // Outside setprop, undo and redo, a device's own location changes only from none to a value
+        // (a proposal taken: place, box, page, project, the move follow-up); a device that had a
+        // value keeps it.
         if !matches!(act, Act::OwnLoc | Act::Undo | Act::Redo) {
             let after = own(&f.h.doc());
             for (c, v) in &before {
@@ -817,9 +811,9 @@ fn random_edits_keep_locations_and_reports_equal_to_a_rebuild_long() {
 
 // ---------------------------------------------------------------- targeted update-map probes
 
-/// Brief 052d (design 052 §5.6): setting the project's location reaches a device that had none:
-/// the device, whose symbol's context is the project, takes it in the same transaction; clearing
-/// the project's location changes no stored value. The kept models stay equal to a rebuild.
+/// Setting the project's location reaches a device that had none: the device, whose symbol's
+/// context is the project, takes it in the same transaction; clearing the project's location
+/// changes no stored value. The kept models stay equal to a rebuild.
 #[test]
 fn setting_the_project_location_gives_it_to_devices_that_had_none() {
     let mut h = H::new(0x24_7101);
@@ -856,15 +850,15 @@ fn a_page_location_set_reaches_devices_on_that_page_with_none() {
     verify(&mut h, "undo");
 }
 
-// ------------------------------------------------- located tags on a device's other pages (QA gate)
+// ------------------------------------------------- located tags on a device's other pages
 //
 // A device's location comes from its main symbol's context, and its symbols on other pages show it
-// as a tag prefix (design 024 §3.3). O1 (#75) redraws the shown page only when a commit touches
-// it, so each route that changes a device's location must touch the device's other pages too
-// (`project::located_tag_pages`). The harness compares the shown page with a fresh projection
-// after each command; a page not shown is projected again when it is shown. So the routes that
-// can leave a stale tag are those made while another page is shown (a page's location, a box
-// relabelled by `setprop`); the tests of the others guard the same rule.
+// as a tag prefix. The shown page is redrawn only when a commit touches it, so each route that
+// changes a device's location must touch the device's other pages too
+// (`project::located_tag_pages`). The harness compares the shown page with a fresh projection after
+// each command; a page not shown is projected again when it is shown. So the routes that can leave
+// a stale tag are those made while another page is shown (a page's location, a box relabelled by
+// `setprop`); the tests of the others guard the same rule.
 
 /// A coil on page 1 (its main symbol) and its contact on page 2: (harness, page 1, page 2, coil).
 fn two_page_device(seed: u64) -> (H, PageId, PageId, DeviceId) {
@@ -877,8 +871,8 @@ fn two_page_device(seed: u64) -> (H, PageId, PageId, DeviceId) {
     (h, p1, p2, k)
 }
 
-/// The long probe's failing step (seed 0x240002, step 179): a device drawn on two pages with no
-/// main symbol goes to its first symbol in page order, so moving the second page first moves its
+/// The case the long random probe found (seed 0x240002, step 179): a device drawn on two pages with
+/// no main symbol goes to its first symbol in page order, so moving the second page first moves its
 /// go-to there.
 #[test]
 fn moving_a_page_moves_the_go_to_of_the_devices_drawn_on_it() {
@@ -1002,8 +996,8 @@ fn outline(doc: &Document, item: ItemId) -> (Vec<Pt>, bool) {
 }
 
 /// Rotating, mirroring and scaling a box together with the devices inside keeps it a box, keeps
-/// them inside (the box is still their context, design 052 §5.3), and changes no stored location
-/// (brief 052d: the context does not change, so no move proposal).
+/// them inside (the box is still their context), and changes no stored location (the context does
+/// not change, so no move proposal).
 #[test]
 fn rotating_mirroring_and_scaling_a_box_with_its_devices_keeps_them_inside() {
     let mut h = H::new(0x24_7201);
@@ -1097,7 +1091,7 @@ fn erasing_the_box_label_alone_leaves_no_half_box() {
 }
 
 /// Opening a box outline (PEDIT Open) leaves an open polyline. A location box is a closed
-/// polyline (brief scope 1): an open one must either be refused or stop giving its location.
+/// polyline: an open one must either be refused or stop giving its location.
 #[test]
 fn opening_a_box_outline_is_refused_or_ends_the_box() {
     let mut h = H::new(0x24_7204);
@@ -1315,8 +1309,7 @@ fn contents_follow_pages_and_overflow() {
     let t = texts(&doc, c);
     assert!(t.iter().any(|x| x == "Contents (2/2)"), "{t:?}");
     assert!(t.iter().any(|x| x == "P42"), "the last page is listed: {t:?}");
-    // Brief 054b (design 054 §6): the cover draws blocks; its revisions are the issued rows, and it
-    // no longer counts sheets.
+    // The cover draws blocks; its revisions are the issued rows, and it counts no sheets.
     let t = texts(&doc, cover);
     assert!(t.contains(&"Symbol legend".to_string()), "{t:?}");
 }
@@ -1336,8 +1329,7 @@ fn revision_list_follows_issuerevision_and_undo() {
     let b = t.iter().position(|x| x == "2026-11-12");
     assert!(a.is_some() && b.is_some() && b < a, "newest first: {t:?}");
     assert!(t.iter().any(|x| x.starts_with("First, \"issue\"")), "{t:?}");
-    // Brief 054b (design 054 §6): the cover draws blocks; its revisions are the issued rows, and it
-    // no longer counts sheets.
+    // The cover draws blocks; its revisions are the issued rows, and it counts no sheets.
     assert!(texts(&doc, cover).contains(&"2026-11-12".to_string()), "{:?}", texts(&doc, cover));
     h.run("undoissue", json!({})).unwrap();
     let doc = h.doc();
@@ -1383,8 +1375,8 @@ fn raw(h: &mut H, cmd: &str, params: Value) -> Result<Value, String> {
 }
 
 /// Boxes, own locations, page and project locations and generated pages survive save and reopen;
-/// the reports are the same after reopening. Brief 052: k1 took the project's +CP1 when placed and
-/// keeps it inside the +JB1 box drawn later (its context).
+/// the reports are the same after reopening. k1 took the project's +CP1 when placed and keeps it
+/// inside the +JB1 box drawn later (its context).
 #[test]
 fn save_and_reopen_keep_boxes_locations_and_generated_pages() {
     let d = TempDir::new("reopen");
@@ -1429,7 +1421,7 @@ fn save_and_reopen_keep_boxes_locations_and_generated_pages() {
     assert_eq!(context(&h2.doc(), k1).value, s("+CP1"), "the project's location proposes once the box has gone");
 }
 
-/// A project with nothing of 024 in it opens with no change: nothing written, no unsaved mark, no
+/// A project with no location data opens with no change: nothing written, no unsaved mark, no
 /// warning rows; devices show inherited locations only.
 #[test]
 fn a_project_without_location_data_opens_unchanged() {
@@ -1463,7 +1455,7 @@ fn a_project_without_location_data_opens_unchanged() {
     assert!(!h2.p(|p| p.unsaved()), "showing the reports writes nothing");
 }
 
-/// The golden project file (its records from before 024) opens and its reports build without error.
+/// The golden project file (no location records) opens and its reports build without error.
 #[test]
 fn the_golden_project_opens_and_reports_build() {
     let d = TempDir::new("golden");
@@ -1484,8 +1476,8 @@ fn the_golden_project_opens_and_reports_build() {
 }
 
 /// A box edited on a branch and on main: merging gives a valid box, consistent models and the
-/// devices' contexts from the merged outline (brief 052d: a device's stored value, if any, is one
-/// a box proposed on one side).
+/// devices' contexts from the merged outline (a device's stored value, if any, is one a box proposed
+/// on one side).
 #[test]
 fn merging_a_branch_with_a_box_edited_on_both_sides() {
     let d = TempDir::new("merge");

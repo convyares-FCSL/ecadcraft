@@ -91,8 +91,8 @@ fn known_words_open_writable() {
     assert!(!summary.contains("read-only"), "{summary}");
 }
 
-/// Lane 072 A2 (design 072 F5): a project symbol with the project's own prefix
-/// (`tag_prefixes[project:<key>]`) and a starter's opens writable, and keeps both.
+/// A project symbol with the project's own prefix (`tag_prefixes[project:<key>]`) and a starter's
+/// opens writable, and keeps both.
 #[test]
 fn a_project_symbol_with_its_own_prefix_opens_writable() {
     let dir = TempDir(std::env::temp_dir().join(format!("ecad-072a2-prefix-{}", ecad_store::disk::unique())));
@@ -123,8 +123,8 @@ fn a_project_symbol_with_its_own_prefix_opens_writable() {
     assert_eq!(float, "BL");
 }
 
-/// Lane 072 A2 (design 072 F6, F7): a symbol's text slot takes its rotation in degrees, like every
-/// other command, and stores it in radians.
+/// A symbol's text slot takes its rotation in degrees, like every other command, and stores it in
+/// radians.
 #[test]
 fn a_slot_rotation_is_given_in_degrees_and_stored_in_radians() {
     let mut h = H::new(0x72_aa);

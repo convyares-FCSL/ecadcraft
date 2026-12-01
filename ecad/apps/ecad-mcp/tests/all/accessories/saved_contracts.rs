@@ -46,7 +46,7 @@ fn accessory_and_jumper_writes_by_the_agent_then_refused_with_writes_off() {
         let terms: Vec<String> = f["connection_points"].as_array().unwrap().iter().map(|x| hex(x, "connection_point")).collect();
         assert_eq!(terms.len(), 8, "{f}");
 
-        // Every write of AC 6, each one transaction by the agent.
+        // Every strip accessory write, each one transaction by the agent.
         let writes: Vec<(&str, Value, &[&str])> = vec![
             ("projectprops", json!({"props": {"strip_end_stop_part_number": "ES-1"}}), &["strip_end_stop_part_number"]),
             ("projectprops", json!({"props": {"strip_jumper_bar": "6"}}), &["strip_jumper_bar"]),

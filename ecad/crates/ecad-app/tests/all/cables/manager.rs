@@ -80,7 +80,7 @@ fn plus_cable_builds_a_cable_not_drawn_and_its_details_edit_it() {
     assert!(h.query_all_by_label_contains("not drawn").next().is_some(), "the not drawn badge");
     assert!(h.query_all_by_label_contains("1 not drawn").next().is_some(), "the footer counts it");
     assert!(h.query_by_label("ecad.project.detail.cable.tag").is_some(), "the Tag box");
-    // Owner review of the side-by-sides: the rail says Cable; Cable | Checks tabs; the Rating
+    // The rail says Cable; Cable | Checks tabs; the Rating
     // section is shown with its note when there is nothing to rate.
     assert_eq!(ecad_app::inspector::shows_word(h.state_mut()), "Cable");
     assert!(h.query_all_by_label_contains(ecad_app::workspace::detail::CABLE_TABS).next().is_some(), "the Cable / Checks tabs");
@@ -170,7 +170,7 @@ fn removing_a_drawn_cable_is_refused_with_a_go_to_per_page() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 059c (design 059 §5.6): Assign in the drawing starts Cable slash with the cable picked; the
+/// Assign in the drawing starts Cable slash with the cable picked; the
 /// right panel's Cable picker lists New cable, then the cables not drawn; Esc writes nothing.
 #[test]
 fn assign_in_the_drawing_starts_the_slash_with_the_cable_picked() {

@@ -48,8 +48,8 @@ impl Drop for TempDir {
 }
 
 fn edit(t: &mut App) {
-    // Brief 032: the same line again stays a line of its own (else its ends would close a loop);
-    // its ends are free, so it carries no wire (design 072).
+    // The same line again stays a line of its own (else its ends would close a loop);
+    // its ends are free, so it carries no wire.
     t.cad.run("wire", json!({"points": [[0, 0], [40, 0]], "join": false})).unwrap();
 }
 
@@ -213,7 +213,7 @@ fn cancelling_the_save_as_of_a_close_keeps_the_project_open() {
     assert!(t.cad.session.log.iter().any(|l| l.contains("Close cancelled")));
 }
 
-/// Design 016 §4.1: closing the one page window's tab only hides the page (no question, the
+/// Closing the one page window's tab only hides the page (no question, the
 /// project and its unsaved edits stay); a click shows a page again; closing the project asks.
 #[test]
 fn the_page_tab_closes_quietly_and_closing_the_project_asks() {
@@ -471,8 +471,8 @@ fn the_quick_start_runs_headless() {
     assert!(t.pending_close().is_none() && t.cad.session.docs.is_empty() && t.project_open());
     t.show_page(p2).unwrap();
     assert_eq!(t.cad.session.docs.len(), 1);
-    // The line, not counting the sheet frame (brief 019); its ends are free, so it carries no
-    // wire and shows no label (design 072).
+    // The line, not counting the sheet frame; its ends are free, so it carries no
+    // wire and shows no label.
     assert_eq!(
         t.cad.session.doc().unwrap().model.iter().filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER).count(),
         1,

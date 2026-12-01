@@ -26,7 +26,7 @@ fn module(doc: &Document, c: DeviceId) -> &PlcModule {
     }
 }
 
-/// A11: a CPU card is a station with a CPU head, a head module a station with a coupler; neither
+/// A CPU card is a station with a CPU head, a head module a station with a coupler; neither
 /// is a module.
 #[test]
 fn cpu_and_head_module_cards_are_stations() {
@@ -39,8 +39,7 @@ fn cpu_and_head_module_cards_are_stations() {
     assert_eq!(ecad_electrical::plc::rack::racks(&doc).len(), 2);
 }
 
-/// A19: each of today's PLC starters gives its module function (design 072 §3 mapping), with no
-/// attribute set.
+/// Each PLC starter gives its module function, with no attribute set.
 #[test]
 fn each_plc_starter_gives_its_function() {
     let mut h = H::new(0x72_c2);
@@ -80,7 +79,7 @@ fn a_new_card_takes_the_project_channel_count() {
     assert_eq!(module(&h.doc(), c).channel_count(), 8, "a made card keeps its own count");
 }
 
-/// A9: `setprop` on a module's and a station's keys changes the typed fields; a value that does not
+/// `setprop` on a module's and a station's keys changes the typed fields; a value that does not
 /// read is refused and changes nothing.
 #[test]
 fn setprop_writes_the_fields() {
@@ -180,7 +179,7 @@ fn a_card_type_change_keeps_channel_data() {
     assert_eq!(m.channel(1).and_then(|c| c.text.as_ref()).map(|t| t.as_str()), Some("Spare lamp"));
 }
 
-/// A10: a module's address block is its own method and agrees with the kept model the Checks and
+/// A module's address block is its own method and agrees with the kept model the Checks and
 /// lists read; a station's modules and I/O count come from the index.
 #[test]
 fn address_blocks_and_station_reads_are_methods() {

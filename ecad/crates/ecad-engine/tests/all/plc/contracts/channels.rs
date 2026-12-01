@@ -12,8 +12,8 @@ use ecad_electrical::reports::accessory_fix_commands;
 use ecad_model::{Author, ConnectionPoint, ConnectionPointId, DeviceId, Op, Subject};
 use serde_json::{Value, json};
 
-/// Fixture P, reduced (design 045 §13): a CPU `-A01` with DI `-A02` (slot 1), DI `-A03` (2), AI
-/// `-A04` (3), IOL `-A05` (4) and DQ `-A06` (5), and eight vertical drops 10 mm apart.
+/// Fixture P, reduced: a CPU `-A01` with DI `-A02` (slot 1), DI `-A03` (2), AI `-A04` (3), IOL
+/// `-A05` (4) and DQ `-A06` (5), and eight vertical drops 10 mm apart.
 struct P {
     h: H,
     cpu: DeviceId,
@@ -126,7 +126,7 @@ fn a_fence_across_eight_wires_makes_channels_0_to_7_and_rest_draws_the_spares() 
     assert_eq!(points(&mut h, di).len(), 0);
 }
 
-/// A channel cell has one point, not a way through (screenshot 045-schematic-cells: the half
+/// A channel cell has one point, not a way through (the schematic cells screenshot: the half
 /// below each point ran on through the cell box and its number covered the channel number). A
 /// fence keeps only the half of each wire that reaches something; a wire attached at both ends
 /// keeps both halves.
@@ -135,7 +135,7 @@ fn a_cell_ends_a_loose_wire_at_its_point() {
     let mut h = H::new(4532);
     let di = placed(&mut h, "plcdi", 100.0, 400.0);
     // A lamp's X2 is 10 mm below its origin, its X1 10 mm above.
-    // Brief 051: the pack's 20 mm pitch.
+    // The pack's 20 mm pitch.
     for x in [100.0, 120.0, 140.0] {
         placed(&mut h, "lamp", x, 260.0);
     }
@@ -148,8 +148,8 @@ fn a_cell_ends_a_loose_wire_at_its_point() {
     let v = h.run("plcchannels", json!({"card": di.hex(), "from": [95.0, 200.0], "to": [155.0, 200.0]})).unwrap();
     assert_eq!(v["message"], "Placed -A01 channels 0–2 on 3 wires (pins 1–3).", "{v}");
     let d = h.doc();
-    // Design 072: a loose line carries no wire until both its ends land; each cell lands one, so
-    // the two loose lines get their wire (lamp to cell) and the lamp-to-lamp wire splits in two.
+    // A loose line carries no wire until both its ends land; each cell lands one, so the two loose
+    // lines get their wire (lamp to cell) and the lamp-to-lamp wire splits in two.
     assert_eq!(d.wires().len(), wires + 3, "two loose lines get their wire, the lamp-to-lamp wire splits in two");
     let page = d.page_order()[0];
     let mut cells: Vec<(String, ConnectionPointId)> =
@@ -425,9 +425,9 @@ fn reload(mut h: H, seed: u64) -> H {
     h
 }
 
-// ------------------------------------------------------------------------------- F (AC 1)
+// ------------------------------------------------------------------------------- fences and remaining channels
 
-/// F: a fence across the eight input drops makes `-A03` channels 0–7, pins 1–8, keys `.<i>.in`, in
+/// A fence across the eight input drops makes `-A03` channels 0–7, pins 1–8, keys `.<i>.in`, in
 /// one transaction; `u`/redo exact; the echo names card, channels, wires and pins.
 #[test]
 fn fence_makes_channels_0_to_7_in_one_transaction() {
@@ -441,7 +441,7 @@ fn fence_makes_channels_0_to_7_in_one_transaction() {
     let want: Vec<(String, String)> = (0..8).map(|i| (format!(".{i}.in"), format!("{}", i + 1))).collect();
     let mut got_sorted = got.clone();
     got_sorted.sort_by_key(|(k, _)| k.split('.').nth(1).and_then(|x| x.parse::<u32>().ok()));
-    assert_eq!(got_sorted, want, "FP2: key .<i>.in, label = pin (role layout)");
+    assert_eq!(got_sorted, want, "key .<i>.in, label = pin (role layout)");
     let e = echo(&p.h, 3);
     assert!(e.contains("Placed -A03 channels 0\u{2013}7 on 8 wires (pins 1\u{2013}8)."), "{e}");
     // Each channel point sits on its own drop, left to right.
@@ -456,7 +456,7 @@ fn fence_makes_channels_0_to_7_in_one_transaction() {
     p.h.check();
 }
 
-/// F: Draw remaining channels (`rest`) draws 8–15 to the right as `Spare` cells, no wires, one
+/// Draw remaining channels (`rest`) draws 8–15 to the right as `Spare` cells, no wires, one
 /// transaction; `u` undoes it alone.
 #[test]
 fn rest_draws_the_remaining_channels_as_spare() {
@@ -487,7 +487,7 @@ fn rest_draws_the_remaining_channels_as_spare() {
     p.h.check();
 }
 
-/// F (rest with `at`): the cells go where asked, on another page too.
+/// `rest` with `at`: the cells go where asked, on another page too.
 #[test]
 fn rest_at_a_point() {
     let (mut p, c) = with_cards(0x7045_f103);
@@ -496,7 +496,7 @@ fn rest_at_a_point() {
     assert_eq!(drawn_channels(&p.h.doc(), c["-A07"]).len(), 16);
 }
 
-/// F: a fence with Card New and a type makes a new card (prefix A), no rack (design §4.4 rule 2).
+/// A fence with Card New and a type makes a new card (prefix A), no rack.
 #[test]
 fn fence_new_card() {
     let mut p = fixture_p(0x7045_f104);
@@ -509,9 +509,9 @@ fn fence_new_card() {
     assert_eq!(doc_prop(&d, card, "plc.rack"), None);
 }
 
-// ------------------------------------------------------------------------------- G (AC 2)
+// ------------------------------------------------------------------------------- analogue pins and roles
 
-/// G: `chai` twice with Device `-A05`: channels 0 and 1, pins `+` 1, 2 and `-` 5, 6 (role layout).
+/// `chai` twice with Device `-A05`: channels 0 and 1, pins `+` 1, 2 and `-` 5, 6 (role layout).
 #[test]
 fn ai_pins_role_layout() {
     let (mut p, c) = with_cards(0x7045_1e001);
@@ -527,8 +527,8 @@ fn ai_pins_role_layout() {
     p.h.check();
 }
 
-/// G: with `plc.pins channel` on `-A05` first: 1, 2 / 3, 4. A drawn pin is never recomputed when
-/// the layout changes afterwards (Q4).
+/// With `plc.pins channel` on `-A05` first: 1, 2 / 3, 4. A drawn pin is never recomputed when
+/// the layout changes afterwards.
 #[test]
 fn ai_pins_channel_layout_and_never_rewritten() {
     let (mut p, c) = with_cards(0x7045_1e002);
@@ -548,7 +548,7 @@ fn ai_pins_channel_layout_and_never_rewritten() {
     assert_eq!(channel_points(&p.h.doc(), a05), before, "drawn pins stay");
 }
 
-/// G: RTD and IO-Link cells carry their four and three roles (design §4.1), role layout pins.
+/// RTD and IO-Link cells carry their four and three roles, role layout pins.
 #[test]
 fn rtd_and_iolink_roles() {
     let (mut p, c) = with_cards(0x7045_1e003);
@@ -574,9 +574,9 @@ fn rtd_and_iolink_roles() {
     }
 }
 
-// ------------------------------------------------------------------------------- H (AC 2)
+// ------------------------------------------------------------------------------- refusals and compact symbols
 
-/// H: wrong type, a taken channel, a full card and a rack are each refused with their sentence; a
+/// Wrong type, a taken channel, a full card and a rack are each refused with their sentence; a
 /// compact `di` on `-A03` (0–7 drawn) joins as channel 8 with pin 9.
 #[test]
 fn refusals_and_compact_di_joins_as_next_channel() {
@@ -615,8 +615,8 @@ fn refusals_and_compact_di_joins_as_next_channel() {
     p.h.check();
 }
 
-/// H: a compact `do` on a DQ card joins as its next channel, role `out`; a lone `di` makes a new
-/// DI card (`-A` prefix) with channel 0, pin 1, key `.0.in` (FP7: not `I0.0`).
+/// A compact `do` on a DQ card joins as its next channel, role `out`; a lone `di` makes a new
+/// DI card (`-A` prefix) with channel 0, pin 1, key `.0.in`.
 #[test]
 fn compact_channel_symbols_join_their_card_or_make_one() {
     let (mut p, c) = with_cards(0x7045_2e002);
@@ -631,12 +631,12 @@ fn compact_channel_symbols_join_their_card_or_make_one() {
     assert_eq!(pin(&d, card, 0, "in").as_deref(), Some("1"));
 }
 
-// ------------------------------------------------------------------------------- FP2: di and do
+// ------------------------------------------------------------------------------- di and do
 
-/// Design 072 §3: `di` and `do` key their point by role (`.in`, `.out`) and join a card as
-/// channels (`.0.in`). Design 045 FP2 is withdrawn (no compatibility before v1): an old `I1.3`
-/// key on a card is unknown, so writing one is refused (ecad-model's `objects::plc::an_old_channel_key_on_a_module_is_a_read_error` shows a file
-/// holding one opens read-only).
+/// `di` and `do` key their point by role (`.in`, `.out`) and join a card as channels (`.0.in`). An
+/// `I1.3` key on a card is unknown, so writing one is refused (ecad-model's
+/// `objects::plc::an_old_channel_key_on_a_module_is_a_read_error` shows a file holding one opens
+/// read-only).
 #[test]
 fn di_and_do_are_channels_and_an_old_key_is_refused() {
     let (mut p, c) = with_cards(0x7045_5e001);
@@ -666,10 +666,10 @@ fn di_and_do_are_channels_and_an_old_key_is_refused() {
     p.h.check();
 }
 
-// ------------------------------------------------------------------------------- K, §4.6 (AC 4)
+// ------------------------------------------------------------------------------- channel text, typed address and pins
 
-/// K: `plcchannel` text and typed address: one transaction each, both shown on the cell; the
-/// description reads upwards (rotation 90) by default; `null` clears; FP3 keys on the card.
+/// `plcchannel` text and typed address: one transaction each, both shown on the cell; the
+/// description reads upwards (rotation 90) by default; `null` clears; the texts are keyed on the card (`plc.ch.<i>.text`).
 #[test]
 fn plcchannel_text_and_typed_address() {
     let (mut p, c) = with_cards(0x7045_5e003);
@@ -697,8 +697,8 @@ fn plcchannel_text_and_typed_address() {
     p.h.check();
 }
 
-/// §4.6 pins: relabel a channel point (Remove + Add of the same ID and key, FP6); a duplicate,
-/// a space or 17 characters is refused with its sentence.
+/// `plcchannel {pins}` relabels a channel point (a Remove and an Add of the same ID and key); a
+/// duplicate, a space or 17 characters is refused with its sentence.
 #[test]
 fn plcchannel_relabels_pins() {
     let (mut p, c) = with_cards(0x7045_5e004);
@@ -727,9 +727,9 @@ fn plcchannel_relabels_pins() {
     refused(&mut p.h, "plcchannel", json!({"card": a05.hex(), "channel": 0, "pins": {"nope": "20"}}), &[]);
 }
 
-// ------------------------------------------------------------------------------- §6 spare and reserved
+// ------------------------------------------------------------------------------- spare and reserved
 
-/// §6: state is derived: a fenced channel on a net with the strip is `used`; an undrawn or bare
+/// State is derived: a fenced channel on a net with the strip is `used`; an undrawn or bare
 /// channel is `spare`; one with a description and no wire is `reserved` and shows its description,
 /// not `Spare`.
 #[test]
@@ -744,7 +744,7 @@ fn spare_and_reserved_are_derived() {
     let texts = text_values(&mut p.h, p.inputs);
     assert_eq!(texts.iter().filter(|t| *t == "Spare").count(), 7);
     assert!(texts.iter().any(|t| t == "Spare sensor"));
-    // An undrawn card's channels count too (what is bought, §2.3).
+    // An undrawn card's channels count too.
     let row = slot_row(&mut p.h, "-A04").unwrap();
     assert_eq!((num(&row["used"]), num(&row["spare"])), (Some(0), Some(16)), "{row}");
     // No stored state: no `plc.ch.*.state` or similar key appears.
@@ -755,9 +755,9 @@ fn spare_and_reserved_are_derived() {
     assert_eq!(text_values(&mut p.h, p.inputs).iter().filter(|t| *t == "Reserve").count(), 7);
 }
 
-// ------------------------------------------------------------------------------- M (b-rows, channels)
+// ------------------------------------------------------------------------------- channel rows
 
-/// M: `channel-over`: channels drawn beyond `plc.channels`; **Raise to n** (`setprop`) clears it.
+/// `channel-over`: channels drawn beyond `plc.channels`; **Raise to n** (`setprop`) clears it.
 #[test]
 fn channel_over_and_raise() {
     let (mut p, c) = with_cards(0x7045_7e201);
@@ -772,7 +772,7 @@ fn channel_over_and_raise() {
     assert!(checks_of(&mut p.h, "channel-over").is_empty());
 }
 
-/// M: `channel-twice` (a merge or a hand-made file draws channel 3 twice): an Error naming both
+/// `channel-twice` (a merge or a hand-made file draws channel 3 twice): an Error naming both
 /// places; go-to on the second cell; moving one to a free channel clears it.
 #[test]
 fn channel_twice_from_a_hand_made_file() {
@@ -790,8 +790,8 @@ fn channel_twice_from_a_hand_made_file() {
     read_everything(&mut h);
 }
 
-/// M: `channel-type` is a known kind (constructing it needs a hand-made file whose ops the design
-/// does not name; phase 2 adds a case if the build gives a simple one).
+/// `channel-type` is a known kind (constructing a case needs a hand-made file with ops no command
+/// writes).
 #[test]
 fn channel_type_kind_is_known() {
     let (mut p, _) = with_cards(0x7045_7e203);
@@ -799,9 +799,9 @@ fn channel_type_kind_is_known() {
     assert!(checks_of(&mut p.h, "channel-type").is_empty());
 }
 
-// ------------------------------------------------------------------------------- L (AC 5): texts
+// ------------------------------------------------------------------------------- texts
 
-/// L: `plc.text.address.show off` on the project hides every address; a card with its own `on`
+/// `plc.text.address.show off` on the project hides every address; a card with its own `on`
 /// keeps them; `plc.text.channel.rotation 0` lays descriptions flat; the caption pattern
 /// `{rack} Slot{slot:02}` gives `-A01 Slot02`; `plc.text.caption.show off` on a card hides its
 /// caption only.
@@ -830,7 +830,7 @@ fn registry_switches_change_only_inheriting_cards() {
     p.h.check();
 }
 
-/// L: `plc.channel.first 1` on a card shifts the shown channel number, never a terminal key.
+/// `plc.channel.first 1` on a card shifts the shown channel number, never a terminal key.
 #[test]
 fn channel_first_changes_no_connection_point() {
     let (mut p, c) = with_cards(0x7045_6e002);
@@ -847,9 +847,9 @@ fn channel_first_changes_no_connection_point() {
     );
 }
 
-// ------------------------------------------------------------------------------- T (b)
+// ------------------------------------------------------------------------------- hostile input
 
-/// T (b): hostile channel keys in a hand-made file, hostile counts and texts, a fence across 300
+/// Hostile channel keys in a hand-made file, hostile counts and texts, a fence across 300
 /// wires (more than 256 crossings): a refusal in words or a Checks row, never a panic.
 #[test]
 fn hostile_channel_keys_and_texts() {
@@ -862,7 +862,7 @@ fn hostile_channel_keys_and_texts() {
             rekey_raw(&mut p.h, *t, None, Some(k));
         }
     }
-    // Design 072 §3: the longest text a channel holds, on the highest channel index there is.
+    // The longest text a channel holds, on the highest channel index there is.
     raw_setprop(&mut p.h, a03, "plc.ch.0.text", Some(&"x".repeat(80)));
     raw_setprop(&mut p.h, a03, "plc.ch.65535.text", Some("far"));
     let mut h = crate::plc::contracts::reload(p.h, "hostile b", 0x7045_ae301);
@@ -879,8 +879,8 @@ fn hostile_channel_keys_and_texts() {
     h.check();
 }
 
-/// T (b): a fence across 300 wires is refused like 028's Place Terminals (at most 256 crossings)
-/// and writes nothing.
+/// A fence across 300 wires is refused like Place Terminals (at most 256 crossings) and writes
+/// nothing.
 #[test]
 fn fence_across_300_wires_is_refused() {
     let mut p = fixture_p(0x7045_ae202);

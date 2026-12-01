@@ -49,8 +49,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-/// `wire` point to point (design 072: a wire runs between two connection points): a connection
-/// point at each end that has none first ([`H::wire_pp`]).
+/// `wire` point to point, a wire running between two connection points: a connection point at each
+/// end that has none first ([`H::wire_pp`]).
 fn wire_pp(h: &mut H, points: Value) -> Result<Value, String> {
     let p: Vec<(f64, f64)> = points.as_array().into_iter().flatten().filter_map(|q| Some((q[0].as_f64()?, q[1].as_f64()?))).collect();
     h.wire_pp(&p)
@@ -68,7 +68,7 @@ struct R {
 }
 
 fn tag(h: &mut H, key: &str, id: &str, value: &str) {
-    // A wire has no tag (design 072 §4.2): it is named by its wire number.
+    // A wire has no tag: it is named by its wire number.
     if key == "wire" {
         h.run("wirenumber", json!({"wire": id, "value": value})).unwrap();
     } else {
@@ -94,8 +94,8 @@ fn before_reference() -> R {
     h.run("renamepage", json!({"page": supply.hex(), "title": "Supply"})).unwrap();
     component(&mut h, supply, "line -10,-5 0,-5 0,15 -10,15 c", [(0.0, 0.0), (0.0, 5.0), (0.0, 10.0)], "K1");
     let mut w = Vec::new();
-    // Loose lines leaving the page (design 072 §4.4, F4): no wire until each is continued through
-    // the cable's references and lands on K2; until then a core is named by its line.
+    // Loose lines leaving the page: no wire until each is continued through the cable's references
+    // and lands on K2; until then a core is named by its line.
     for y in [0.0, 5.0, 10.0] {
         let v = h.run("wire", json!({"points": [[0.0, y], [60.0, y]]})).unwrap();
         let line: ecad_model::RouteId = id(&v, "route");
@@ -120,7 +120,7 @@ fn continued() -> (R, Value) {
 
 /// Fixture R with the reference on Supply and C1's other reference end on Field at (20,5), written
 /// as `cablecontinue` writes it but without its stubs ([`H::reference_end`]): a continuation needs
-/// wires leaving the page through the reference, which form only with lane F step F4. For tests
+/// wires leaving the page through the reference, which only `cablecontinue` draws. For tests
 /// about the two ends' texts, flags and pages, not the wires.
 fn paired() -> R {
     let mut r = before_reference();
@@ -133,7 +133,7 @@ fn paired() -> R {
 /// Fixture R complete: the continued wires connected to K2.
 fn connected() -> R {
     let (mut r, v) = continued();
-    // Each stub's free end onto K2 (design 072 §4.3: the stubs are routes).
+    // Each stub's free end onto K2.
     for (s, t) in v["routes"].as_array().cloned().unwrap_or_default().iter().zip(r.k2) {
         r.h.run("connect", json!({"route": s["route"], "end": s["free_end"], "connection_point": t.hex()})).unwrap();
     }
@@ -161,7 +161,7 @@ fn last_ops(h: &mut H) -> Vec<Op> {
     h.p(|p| p.ledger.log().last().map(|t| t.ops.clone()).unwrap_or_default())
 }
 
-/// The page window's document, with `page` made the active page (brief 016).
+/// The page window's document, with `page` made the active page.
 fn uid(h: &mut H, page: PageId) -> u64 {
     h.activate(page);
     h.p(|p| p.pages[&page].uid).expect("page open")
@@ -192,10 +192,10 @@ fn shape(ops: &[Op]) -> Vec<String> {
         .collect()
 }
 
-// ---------------------------------------------------------------- AC1 (check A, B)
+// ---------------------------------------------------------------- continuing a cable
 
-/// Check A: `cablecontinue` is one transaction with the §2.2 ops in order; the stubs and slash are
-/// §5.3's; the cable's ID, members, conductors and nets are unchanged.
+/// `cablecontinue` is one transaction with its ops in order: the reference and its named points,
+/// the stubs and the slash; the cable's ID, members, conductors and nets are unchanged.
 #[test]
 fn continuing_a_cable_adds_routes_of_the_same_conductors_in_one_transaction() {
     let mut r = before_reference();
@@ -207,9 +207,9 @@ fn continuing_a_cable_adds_routes_of_the_same_conductors_in_one_transaction() {
     assert_eq!(r.h.head(), head + 1, "one transaction");
     let ops = last_ops(&mut r.h);
     let names: Vec<&str> = ops.iter().map(Op::name).collect();
-    // Design 072 §4.4 (F4): the reference here with a named point per core, the cores listing
-    // their points, Supply's reference placing its points, Supply's lines landing on them, the
-    // stubs from the points here, the slash.
+    // The reference here with a named point per core, the cores listing their points, Supply's
+    // reference placing its points, Supply's lines landing on them, the stubs from the points here,
+    // the slash.
     assert_eq!(
         names,
         [
@@ -233,7 +233,7 @@ fn continuing_a_cable_adds_routes_of_the_same_conductors_in_one_transaction() {
             "LinkRepresentation"
         ]
     );
-    // The stubs are routes (design 072 §4.3): their points, then the slash's line.
+    // The stubs are routes: their points, then the slash's line.
     let lines: Vec<(Pt, Pt)> = ops
         .iter()
         .filter_map(|op| match op {
@@ -255,7 +255,7 @@ fn continuing_a_cable_adds_routes_of_the_same_conductors_in_one_transaction() {
         })
         .collect();
     let k = Subject::Cable(r.c1);
-    // The stubs are new routes (design 072 §4.3).
+    // The stubs are new routes.
     let stub = |s: &Subject| if matches!(s, Subject::Route(_)) { Subject::Route(ecad_model::RouteId::from(0u128)) } else { *s };
     let roles: Vec<(ecad_model::Role, Subject)> = roles.iter().map(|(role, s)| (*role, stub(s))).collect();
     let any = Subject::Route(ecad_model::RouteId::from(0u128));
@@ -274,7 +274,7 @@ fn continuing_a_cable_adds_routes_of_the_same_conductors_in_one_transaction() {
     assert_eq!(v["skipped"], json!([]));
 }
 
-/// Check B: after connecting, each net is {K1 terminal i, Wi, K2 terminal i}: the same structure
+/// After connecting, each net is {K1 terminal i, Wi, K2 terminal i}: the same structure
 /// as the circuit drawn on one page; `cablereferences` lists two partners with three wires each.
 #[test]
 fn a_cable_on_two_pages_gives_the_nets_of_one_page() {
@@ -295,9 +295,9 @@ fn a_cable_on_two_pages_gives_the_nets_of_one_page() {
     assert!(list.iter().all(|x| x["wires_here"] == 3 && x["orphan"] == false));
 }
 
-// ---------------------------------------------------------------- AC2 (checks C, D)
+// ---------------------------------------------------------------- reference texts
 
-/// Check C: each end shows the other's page and column, placed beyond it away from the wires; no
+/// Each end shows the other's page and column, placed beyond it away from the wires; no
 /// end mark where a continued wire leaves toward a reference.
 #[test]
 fn each_reference_shows_the_other_end_away_from_its_wires() {
@@ -331,7 +331,7 @@ fn each_reference_shows_the_other_end_away_from_its_wires() {
     assert_eq!(rings[0].at, Vec2::new(65.0, 5.0));
 }
 
-/// Check D: moving and renaming pages are one transaction each; the texts follow with none of
+/// Moving and renaming pages are one transaction each; the texts follow with none of
 /// their own; moving the point changes the other end's column.
 #[test]
 fn texts_follow_page_moves_renames_and_point_moves_live() {
@@ -339,7 +339,7 @@ fn texts_follow_page_moves_renames_and_point_moves_live() {
     let head = r.h.head();
     r.h.run("movepage", json!({"page": r.field.hex(), "index": 1})).unwrap();
     assert_eq!(r.h.head(), head + 1, "exactly the move");
-    // Page numbers are stored (brief 019): a move changes no number, so no text.
+    // Page numbers are stored: a move changes no number, so no text.
     assert_eq!(text_of(&mut r.h, r.supply), "2/F1");
     assert_eq!(text_of(&mut r.h, r.field), "1/F2");
     assert_eq!(r.h.head(), head + 1, "no transaction of the texts' own");
@@ -360,12 +360,11 @@ fn texts_follow_page_moves_renames_and_point_moves_live() {
     assert_eq!(text_of(&mut r.h, r.supply), "2/F2");
 }
 
-// ---------------------------------------------------------------- AC3 (check E)
+// ---------------------------------------------------------------- erasing an end
 
-/// Check E: erasing the whole Field drawing makes Supply's end an orphan (red, diagnostic, echo);
-/// Supply's lines and the cable's cores stay, but the wires through Field's points go with
-/// Field's lines (design 072 §4.4, F4: a wire runs only from device point to device point); undo
-/// restores the link with the same IDs.
+/// Erasing the whole Field drawing makes Supply's end an orphan (red, diagnostic, echo); Supply's
+/// lines and the cable's cores stay, but the wires through Field's points go with Field's lines (a
+/// wire runs only from device point to device point); undo restores the link with the same IDs.
 #[test]
 fn erasing_one_drawing_makes_the_other_end_an_orphan_and_undo_restores_it() {
     let mut r = connected();
@@ -397,8 +396,8 @@ fn erasing_one_drawing_makes_the_other_end_an_orphan_and_undo_restores_it() {
     assert_eq!(text_of(&mut r.h, r.supply), "?");
     let doc = r.h.doc();
     assert!(markers_on_page(&doc, r.supply, &ecad_engine::styles::draw::LOOK)[0].orphan);
-    // Red: the painted error disc (brief 040; was a red ring) and the text (ACI 1).
-    // Only the active page is drawn (brief 016): Supply shows the new text once it is active.
+    // Red: the painted error disc and the text (ACI 1).
+    // Only the active page is drawn: Supply shows the new text once it is active.
     r.h.activate(r.supply);
     let su = uid(&mut r.h, r.supply);
     assert!(r.h.p(|p| overlay_marks(p, su)).into_iter().all(|m| m.at != Vec2::new(65.0, 5.0)), "no ring mark");
@@ -421,7 +420,7 @@ fn erasing_one_drawing_makes_the_other_end_an_orphan_and_undo_restores_it() {
     assert_eq!(text_of(&mut r.h, r.supply), "2/F1");
 }
 
-/// Erasing only the reference text erases its reference (design §9); moving it is refused.
+/// Erasing only the reference text erases its reference; moving it is refused.
 #[test]
 fn the_text_is_derived_erasing_it_erases_the_reference_and_moving_it_is_refused() {
     let mut r = paired();
@@ -439,9 +438,9 @@ fn the_text_is_derived_erasing_it_erases_the_reference_and_moving_it_is_refused(
     assert_eq!(text_of(&mut r.h, r.field), "?", "the other end is an orphan");
 }
 
-// ---------------------------------------------------------------- AC4 (check F)
+// ---------------------------------------------------------------- save and reopen
 
-/// Check F: save, reopen and replay give the same cable, drawings and references.
+/// Save, reopen and replay give the same cable, drawings and references.
 #[test]
 fn save_reopen_and_replay_keep_cable_drawings_and_references() {
     let mut r = connected();
@@ -458,9 +457,9 @@ fn save_reopen_and_replay_keep_cable_drawings_and_references() {
     h.check();
 }
 
-// ---------------------------------------------------------------- AC5 (check G)
+// ---------------------------------------------------------------- hover and go to
 
-/// Check G: the hover lens names the other end and its terminals; `cablegoto` opens it centred
+/// The hover lens names the other end and its terminals; `cablegoto` opens it centred
 /// with its point selected, and back; an orphan is refused.
 #[test]
 fn hover_previews_the_target_and_cablegoto_jumps_there_and_back() {
@@ -490,9 +489,9 @@ fn hover_previews_the_target_and_cablegoto_jumps_there_and_back() {
     assert_eq!(r.h.s.state().unwrap().uid, want, "jumped back");
 }
 
-// ---------------------------------------------------------------- AC6 (checks H, I, J)
+// ---------------------------------------------------------------- forms, refusals and hostile input
 
-/// Check H: the interactive forms commit exactly the JSON forms' transactions (apart from IDs).
+/// The interactive forms commit exactly the JSON forms' transactions (apart from IDs).
 #[test]
 fn interactive_forms_record_the_json_forms_transactions() {
     // JSON forms.
@@ -530,7 +529,7 @@ fn interactive_forms_record_the_json_forms_transactions() {
     assert_eq!(shape(&last_ops(&mut r.h)), json_continue);
 }
 
-/// Check I: refusals R1 to R6, each with its words and the head unchanged.
+/// Every refusal of `cablereference` and `cablecontinue`, each with its words and the head unchanged.
 #[test]
 fn refusals_say_why_and_change_nothing() {
     let (mut r, _) = continued();
@@ -566,11 +565,12 @@ fn refusals_say_why_and_change_nothing() {
         r.h.activate(page);
         let head = r.h.head();
         let e = r.h.run(cmd, params.clone()).unwrap_err();
-        // R1 on Third reads as R2 when the cable already has its two references elsewhere.
+        // "Already has a reference" on Third reads as "already continues" when the cable already
+        // has its two references elsewhere.
         assert!(e.contains(want) || (page == third && cmd == "cablereference" && e.contains("already continues")), "{cmd} {params}: {e}");
         assert_eq!(r.h.head(), head, "{cmd}: nothing recorded");
     }
-    // R5: continuing on the reference's own page; R6: every wire connected at both ends.
+    // Continuing on the reference's own page is refused.
     let mut f = before_reference();
     f.h.run("cablereference", json!({"cable": f.c1.hex(), "at": [65, 5]})).unwrap();
     let head = f.h.head();
@@ -579,7 +579,7 @@ fn refusals_say_why_and_change_nothing() {
     assert_eq!(f.h.head(), head);
 }
 
-/// The JSON forms of every new or changed command, as an agent drives them (brief 011 rule):
+/// The JSON forms of every new or changed command, as an agent drives them:
 /// result or refusal, and whether a transaction was recorded.
 #[test]
 fn json_forms_of_the_reference_and_page_commands() {
@@ -600,7 +600,7 @@ fn json_forms_of_the_reference_and_page_commands() {
         (r.field, "renamepage", json!({"page": supply, "title": "Source"}), Ok(r#""changed":true"#), 1),
         (r.field, "movepage", json!({"page": field, "index": 2}), Ok(r#""changed":false"#), 0),
         (r.field, "movepage", json!({"page": field, "index": 1}), Ok(r#""index":1"#), 1),
-        // Page numbers are stored (brief 019): the move changes no text.
+        // Page numbers are stored: the move changes no text.
         (r.field, "cablereferences", json!({"cable": c1}), Ok(r#""text":"2/F1""#), 0),
     ];
     for (page, cmd, mut params, want, added) in rows {
@@ -628,7 +628,7 @@ fn reference_hex(h: &mut H, page: PageId) -> String {
     reference_on(h, page).hex()
 }
 
-/// Check J: hostile input never panics; each refusal is in words and records nothing.
+/// Hostile input never panics; each refusal is in words and records nothing.
 #[test]
 fn hostile_input_is_refused_in_words() {
     let (mut r, _) = continued();
@@ -720,8 +720,8 @@ fn hostile_documents_derive_without_panicking() {
             );
         }
     });
-    // As a file's document on open: the maps were set directly, so the index is built (brief
-    // 053: a page's markers read the page index).
+    // As a file's document on open: the maps were set directly, so the index is built (a page's
+    // markers read the page index).
     let references = cable_references(&doc);
     assert_eq!(references.len(), 5);
     assert_eq!(references[0].text, "1/F1 1/F2 1/F3 +1");
@@ -780,7 +780,7 @@ fn hostile_documents_derive_without_panicking() {
     let _ = ecad_electrical::references::cables::hover_lines(&two, on_lost.reference);
 }
 
-/// B1 (never-crash): a hostile file with 20 000 references of one cable derives in bounded time
+/// Never-crash: a hostile file with 20 000 references of one cable derives in bounded time
 /// and memory: each reference keeps at most three partner IDs and a count, and the text ends `+N`.
 #[test]
 #[ignore = "slow: 20,000 references of one cable"]
@@ -829,9 +829,9 @@ fn twenty_thousand_references_of_one_cable_stay_bounded_and_fast() {
     assert!(references[0].text.ends_with(&format!("+{}", n - 1 - 3)), "{}", references[0].text);
     assert!(took < std::time::Duration::from_secs(10), "one derivation took {took:?}");
     let _ = ecad_electrical::references::cables::diagnostics(&doc);
-    // Combined trial of 009 and 010: 010's leaving ends are folded into 009's drawing (`quiet`).
-    // Drawing is quadratic in the references of one cable once the page index exists (a loaded
-    // file always has it; this fixture used to have none), so it runs on a smaller document.
+    // The references' leaving ends are folded into the cable's drawing (`quiet`). Drawing is
+    // quadratic in the references of one cable once the page index exists (a loaded file always
+    // has it), so it runs on a smaller document.
     let mut small = doc.clone();
     small.edit_parts(|parts| {
         parts.items.clear();
@@ -841,11 +841,10 @@ fn twenty_thousand_references_of_one_cable_stay_bounded_and_fast() {
     let _ = ecad_engine::cables::views::drawings_on_page(&small, page, &Default::default(), 1e-6);
 }
 
-/// The per-page movement rule (design 010 §0, translate M3) with named points (design 072 §4.4,
-/// F4): each page's line lands on the core's point on that page's reference, so moving the stub
-/// on the continuation page never touches the line on the first page, which stays on its point
-/// there. The stub's own end leaves Field's point when moved away and lands on it again when
-/// moved back.
+/// The per-page movement rule with named points: each page's line lands on the core's point on
+/// that page's reference, so moving the stub on the continuation page never touches the line on
+/// the first page, which stays on its point there. The stub's own end leaves Field's point when
+/// moved away and lands on it again when moved back.
 #[test]
 fn moving_a_stub_never_detaches_the_end_connected_on_the_other_page() {
     let (mut r, v) = continued();
@@ -872,9 +871,9 @@ fn moving_a_stub_never_detaches_the_end_connected_on_the_other_page() {
     assert_eq!(doc.wires(), before.wires());
 }
 
-// ---------------------------------------------------------------- scope 5 (check M), fan (check L)
+// ---------------------------------------------------------------- debugger trail and fan view
 
-/// Check M: the trail from a reference reaches its cable and partner; a cable lists its
+/// The trail from a reference reaches its cable and partner; a cable lists its
 /// representations by page; a conductor its route on each page.
 #[test]
 fn the_debugger_trail_follows_references_across_pages() {
@@ -893,7 +892,7 @@ fn the_debugger_trail_follows_references_across_pages() {
         })
         .collect();
     assert_eq!(reps, vec![r.supply, r.supply, r.field, r.field], "grouped by page in page order");
-    // A route is an object of its own (design 072 §4.3), not a representation of the wire.
+    // A route is an object of its own, not a representation of the wire.
     let pages: std::collections::BTreeSet<PageId> = used_by(&doc, ObjectId::Wire(r.w[0]))
         .into_iter()
         .filter_map(|o| match o {
@@ -907,7 +906,7 @@ fn the_debugger_trail_follows_references_across_pages() {
     assert_eq!(snap["checks"]["orphan_references"], json!([]));
 }
 
-/// Check L: fan view of C1 draws on both pages with the reference marker and text still shown.
+/// Fan view of C1 draws on both pages with the reference marker and text still shown.
 #[test]
 fn fan_view_keeps_the_reference_drawn() {
     let mut r = connected();
@@ -922,7 +921,7 @@ fn fan_view_keeps_the_reference_drawn() {
     r.h.check();
 }
 
-/// Design check J: a cable of `MAX_CABLE_MEMBERS` (10 000) loose lines with a reference is
+/// A cable of `MAX_CABLE_MEMBERS` (10 000) loose lines with a reference is
 /// continued on another page in one transaction, in bounded time, with a stub per line.
 #[test]
 #[ignore = "slow: ten-thousand-wire cable, about 7 s"]
@@ -959,7 +958,7 @@ fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
     });
     let (cable, ops) = ops;
     // The page is not reprojected after this direct commit: save and reopen, and use the reopened
-    // project (as the 004 bulk tests do).
+    // project (as other bulk tests do).
     h.cfg(|p| p.ledger.commit(Author::User, "bulk cable", ops)).unwrap();
     h.s.execute("qsave", &Value::Null).unwrap();
     let medium = h.p(|p| p.storage.store.bytes());
@@ -977,7 +976,7 @@ fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
     assert!(took < std::time::Duration::from_secs(120), "continuing {n} wires took {took:?}");
 }
 
-// ---------------------------------------------------------------- the flag's side (fix round 1)
+// ---------------------------------------------------------------- the flag's side
 
 /// The drawn flag outline and text anchor of `page`'s reference end of `cable` (traditional view).
 fn drawn_flag(h: &mut H, page: PageId, cable: CableId) -> (Vec<Pt>, Pt) {
@@ -996,17 +995,16 @@ fn drawn_flag(h: &mut H, page: PageId, cable: CableId) -> (Vec<Pt>, Pt) {
     (flag.expect("a flag"), text.expect("a reference text"))
 }
 
-/// Design 009 §7.2 with design 010 §6.2: the flag of `page`'s reference end points along `u`, away
-/// from the wires; only its flat side's margin (h/2) is behind the point, the text is wholly on
-/// the far side, and the pick box follows the flag (its mirror image, among the wires, picks
-/// nothing).
+/// The flag of `page`'s reference end points along `u`, away from the wires; only its flat side's
+/// margin (h/2) is behind the point, the text is wholly on the far side, and the pick box follows
+/// the flag (its mirror image, among the wires, picks nothing).
 fn assert_flag_away(h: &mut H, page: PageId, cable: CableId, u: Pt) {
     let doc = h.doc();
     let m = markers_on_page(&doc, page, &ecad_engine::styles::draw::LOOK).into_iter().find(|m| m.cable == cable).expect("a marker");
     let along = |p: Pt| (p.x - m.at.x) * u.x + (p.y - m.at.y) * u.y;
     // The wires leave the point the other way.
     // Each core's line on the page: its wire's, its loose line, or the line from its named point
-    // on this page's reference (design 072 §4.4, F4).
+    // on this page's reference.
     let routes: Vec<Pt> = doc.cables()[&cable]
         .cores
         .iter()
@@ -1081,7 +1079,7 @@ fn the_flag_points_down_when_the_wires_come_from_above() {
     assert_flag_away(&mut h, page, c1, Pt::new(0.0, -1.0));
 }
 
-// ---------------------------------------------------------------- stale pages (brief 014 fix round)
+// ---------------------------------------------------------------- stale pages
 
 /// The reference texts drawn on `page` (the drawing as it is, not a fresh derivation).
 fn drawn_texts(h: &mut H, page: PageId) -> Vec<String> {
@@ -1092,7 +1090,7 @@ fn drawn_texts(h: &mut H, page: PageId) -> Vec<String> {
     })
 }
 
-/// Brief 016: only the active page is drawn. A commit on Field that changes Supply's reference
+/// Only the active page is drawn. A commit on Field that changes Supply's reference
 /// text draws nothing of Supply (it has no drawing); Supply shows the new text once it is made
 /// active. A commit that changes nothing Supply shows logs a change that leaves Supply out.
 #[test]
@@ -1135,7 +1133,7 @@ fn only_the_active_page_is_drawn_and_another_page_shows_the_new_text_when_made_a
     r.h.check();
 }
 
-/// Brief 016: undo on the active page of an edit made there stays on that page; another page
+/// Undo on the active page of an edit made there stays on that page; another page
 /// shows the reverted reference text when it is made active.
 #[test]
 fn undo_on_the_page_of_the_edit_stays_and_other_pages_show_the_reverted_text_when_active() {
@@ -1163,10 +1161,9 @@ fn undo_on_the_page_of_the_edit_stays_and_other_pages_show_the_reverted_text_whe
     r.h.check();
 }
 
-/// Owner's two-page trial (brief 014 fix round), with one page window (brief 016, AC8): page 2's
-/// cable end is erased (page 1 shows `?`), then page 1 is made active and the erase is undone
-/// from there. The undone edit was on page 2, so page 2 comes to the front with its end back, and
-/// page 1 shows `2/F1` when it is active again.
+/// Two pages, one page window: page 2's cable end is erased (page 1 shows `?`), then page 1 is
+/// made active and the erase is undone from there. The undone edit was on page 2, so page 2 comes
+/// to the front with its end back, and page 1 shows `2/F1` when it is active again.
 #[test]
 fn undo_from_another_page_brings_the_page_of_the_edit_to_the_front() {
     let mut r = paired();
@@ -1202,7 +1199,7 @@ fn undo_from_another_page_brings_the_page_of_the_edit_to_the_front() {
     assert!(r.h.s.log.iter().any(|l| l == "Page 2 \"Field\" brought to the front."), "{:?}", r.h.s.log);
     assert_eq!(text_of(&mut r.h, r.supply), "2/F1");
     r.h.check();
-    // Redo (typed, as the owner did) stays on Field, where the change is.
+    // Redo, typed, stays on Field, where the change is.
     r.h.cmdline("redo");
     assert_eq!(r.h.p(|p| p.active_page()), Some(r.field));
     r.h.activate(r.supply);
@@ -1214,13 +1211,13 @@ fn undo_from_another_page_brings_the_page_of_the_edit_to_the_front() {
     r.h.check();
 }
 
-/// The cable look's text height in a project with the built-in styles (brief 066d: the
-/// `CableText` text style's).
+/// The cable look's text height in a project with the built-in styles (the `CableText` text
+/// style's).
 fn hh() -> f64 {
     ecad_electrical::cables::words::label_height(&ecad_model::Document::default(), &ecad_engine::styles::draw::LOOK)
 }
 
-// ---------------------------------------------------------------- D2: which cables an effect reaches
+// ---------------------------------------------------------------- which cables an effect reaches
 
 /// The cables whose derived references differ between two states of the document.
 fn cables_changed(before: &Document, after: &Document) -> std::collections::BTreeSet<CableId> {
@@ -1236,7 +1233,7 @@ fn cables_changed(before: &Document, after: &Document) -> std::collections::BTre
     b.keys().chain(a.keys()).copied().filter(|k| b.get(k) != a.get(k)).collect()
 }
 
-/// D2 (issue 63): what `cables_touched_by` names is never narrower than a full recompute shows. Each row
+/// What `cables_touched_by` names is never narrower than a full recompute shows. Each row
 /// does one thing, then compares the cables whose references really changed (every reference
 /// derived again, before and after) with the cables the transaction's effects name. A device,
 /// strip or connector rename changes no cable reference (a reference says the other end's page
@@ -1361,7 +1358,7 @@ fn the_cables_an_effect_names_cover_every_cable_whose_references_change() {
 
 const SEED_PAGES: u64 = 10_910;
 
-// ---------------------------------------------------------------- fixture RPages (design §11)
+// ---------------------------------------------------------------- fixture RPages
 
 struct RPages {
     h: H,
@@ -1370,12 +1367,12 @@ struct RPages {
     c1: CableId,
     w: [WireId; 3],
     k2: [ConnectionPointId; 3],
-    /// The continued stubs on Field (design 072 §4.3: routes), with the free end of each.
+    /// The continued stubs on Field, with the free end of each.
     stubs: Vec<(ecad_model::RouteId, String)>,
 }
 
 fn set_tag(h: &mut H, key: &str, id: &str, value: &str) {
-    // A wire has no tag (design 072 §4.2): it is named by its wire number.
+    // A wire has no tag: it is named by its wire number.
     if key == "wire" {
         h.run("wirenumber", json!({"wire": id, "value": value})).unwrap();
     } else {
@@ -1402,8 +1399,8 @@ fn fixture(seed: u64, attached: bool) -> RPages {
     component_pages(&mut h, supply, "line -10,-5 0,-5 0,15 -10,15 c", [(0.0, 0.0), (0.0, 5.0), (0.0, 10.0)], "K1");
     let x0 = if attached { 0.0 } else { 5.0 };
     let mut w = Vec::new();
-    // Loose lines leaving the page (design 072 §4.4, F4): no wire until each is continued through
-    // the cable's references and lands on K2; until then a core is named by its line.
+    // Loose lines leaving the page: no wire until each is continued through the cable's references
+    // and lands on K2; until then a core is named by its line.
     for y in [0.0, 5.0, 10.0] {
         let v = h.run("wire", json!({"points": [[x0, y], [60.0, y]]})).unwrap();
         let line: ecad_model::RouteId = id(&v, "route");
@@ -1424,7 +1421,7 @@ fn referenced(seed: u64) -> RPages {
 
 /// [`referenced`] with C1's other reference end on Field at (20,5), written as `cablecontinue`
 /// writes it ([`H::reference_end`]) but without its stubs: a continuation needs wires leaving the
-/// page through the reference, which form only with lane F step F4. For tests about the
+/// page through the reference, which only `cablecontinue` draws. For tests about the
 /// references themselves (texts, orphans, hostile documents, bounded derivation), not the wires.
 fn paired_pages(seed: u64) -> RPages {
     let mut r = referenced(seed);
@@ -1471,8 +1468,8 @@ fn ref_on(h: &mut H, page: PageId) -> Option<RepresentationId> {
 
 /// The text the page drawing actually shows for its reference (the Text entity mapped to it).
 fn drawn_text(h: &mut H, page: PageId) -> Option<String> {
-    // What `page` shows once it is the active page (brief 016: one page window). The page that
-    // was active is made active again afterwards.
+    // What `page` shows once it is the active page (one page window). The page that was active is
+    // made active again afterwards.
     let prev = h.p(|p| p.active_page());
     h.activate(page);
     let rid = ref_on(h, page);
@@ -1543,9 +1540,9 @@ fn no_internal_error(e: &str, what: &str) {
     assert!(!e.to_lowercase().contains("internal error"), "{what}: a panic was caught by the guard: {e}");
 }
 
-// ---------------------------------------------------------------- AC1
+// ---------------------------------------------------------------- splitting a cable between pages
 
-/// AC1: one cable, members split between its drawings, `derive::nets` unchanged by splitting it.
+/// One cable, members split between its drawings, `derive::nets` unchanged by splitting it.
 /// Table over how the wires are attached and which members are listed; undo returns the exact
 /// document before, redo the exact document after.
 #[test]
@@ -1587,8 +1584,7 @@ fn splitting_a_cable_keeps_its_id_members_conductors_and_nets() {
             let order: Vec<String> = m.iter().map(|i| r.w[*i].hex()).collect();
             assert_eq!(got, order, "{row}: routes in the order given");
         }
-        // Every continued core now has a line on both pages, joined through its two named points
-        // (design 072 §4.4, F4).
+        // Every continued core now has a line on both pages, joined through its two named points.
         for x in routes {
             let stub: ecad_model::RouteId = id(x, "route");
             assert_eq!(after.routes()[&stub].page, r.field, "{row}");
@@ -1601,9 +1597,9 @@ fn splitting_a_cable_keeps_its_id_members_conductors_and_nets() {
         if !attached {
             assert!(routes.iter().all(|x| x["free_end"] == "B"), "{row}: {routes:?}");
         }
-        // New items, representations and stubs; besides them only the named points (design 072
-        // §4.4, F4): this cable's cores listing them, Supply's reference placing them, and the
-        // continued cores' Supply lines landing on them, their points unchanged.
+        // New items, representations and stubs; besides them only the named points: this cable's
+        // cores listing them, Supply's reference placing them, and the continued cores' Supply
+        // lines landing on them, their points unchanged.
         let ops = last_ops(&mut r.h);
         let source = ref_on(&mut r.h, r.supply).unwrap();
         for o in &ops {
@@ -1626,7 +1622,7 @@ fn splitting_a_cable_keeps_its_id_members_conductors_and_nets() {
     }
 }
 
-/// AC1 after Connect: the cable drawn on two pages gives one net per wire, K1 to K2, and the
+/// After Connect, the cable drawn on two pages gives one net per wire, K1 to K2, and the
 /// same net structure as the same circuit drawn on one page.
 #[test]
 fn two_page_cable_has_the_nets_of_the_one_page_circuit() {
@@ -1656,9 +1652,9 @@ fn two_page_cable_has_the_nets_of_the_one_page_circuit() {
     assert_eq!(members, r.w.to_vec());
 }
 
-// ---------------------------------------------------------------- AC2
+// ---------------------------------------------------------------- page moves, renames and point moves
 
-/// AC2: page moves and renames, by JSON and typed at the command line, are one transaction each;
+/// Page moves and renames, by JSON and typed at the command line, are one transaction each;
 /// both drawn texts, the derivation and `cablereferences` follow with no transaction of their own; undo
 /// of a move puts the texts back.
 #[test]
@@ -1668,7 +1664,7 @@ fn page_moves_and_renames_update_drawn_texts_with_no_transaction_of_their_own() 
     r.h.activate(r.supply);
     let (s, f, x) = (r.supply.hex(), r.field.hex(), spare.hex());
     // (step, how: JSON command | typed line, expected Supply text, expected Field text). Page
-    // numbers are stored (brief 019), so moving or renaming pages changes no text.
+    // numbers are stored, so moving or renaming pages changes no text.
     let rows: Vec<(&str, Result<(&str, Value), String>, &str, &str)> = vec![
         ("start", Ok(("cablereferences", json!({}))), "2/F1", "1/F2"),
         ("Spare first", Ok(("movepage", json!({"page": x, "index": 1}))), "2/F1", "1/F2"),
@@ -1703,7 +1699,7 @@ fn page_moves_and_renames_update_drawn_texts_with_no_transaction_of_their_own() 
         }
         assert_eq!(r.h.head(), head, "{step}: the texts recorded nothing");
     }
-    // Renames show in the hover (the title), not in the marker text (design Q4).
+    // Renames show in the hover (the title), not in the marker text.
     let rid = ref_on(&mut r.h, r.field).unwrap();
     let lines = ecad_electrical::references::cables::hover_lines(&r.h.doc(), rid).unwrap();
     assert!(lines.iter().any(|l| l.contains("\"Fält ⚡ 電源\"")), "{lines:?}");
@@ -1717,7 +1713,7 @@ fn page_moves_and_renames_update_drawn_texts_with_no_transaction_of_their_own() 
     assert_eq!(r.h.head(), head);
 }
 
-/// AC2: moving one end's point (MOVE) changes the other end's column; the moved end's own text
+/// Moving one end's point (MOVE) changes the other end's column; the moved end's own text
 /// keeps naming its partner.
 #[test]
 fn moving_a_reference_point_changes_the_other_ends_column() {
@@ -1736,9 +1732,9 @@ fn moving_a_reference_point_changes_the_other_ends_column() {
     }
 }
 
-// ---------------------------------------------------------------- AC3
+// ---------------------------------------------------------------- erase and delete
 
-/// AC3: erasing only the other end's reference point makes this end an orphan (red ring, red
+/// Erasing only the other end's reference point makes this end an orphan (red ring, red
 /// `?`, diagnostic); undo restores the link with the same IDs; redo orphans it again.
 #[test]
 fn erasing_the_other_end_orphans_this_one_and_undo_redo_round_trip() {
@@ -1757,7 +1753,7 @@ fn erasing_the_other_end_orphans_this_one_and_undo_redo_round_trip() {
     let orphaned = r.h.doc();
     assert!(ref_on(&mut r.h, r.field).is_none(), "Field's reference is gone");
     assert_eq!(drawn_text(&mut r.h, r.supply).as_deref(), Some("?"));
-    // Brief 040: an orphan is the painted error disc, not a ring in another colour.
+    // An orphan is the painted error disc, not a ring in another colour.
     assert!(ring(&mut r.h, r.supply).is_empty(), "no linked ring");
     let su = uid(&mut r.h, r.supply);
     let painted = r.h.p(|p| ecad_engine::cables::draw::painted_marks(p, su));
@@ -1779,9 +1775,9 @@ fn erasing_the_other_end_orphans_this_one_and_undo_redo_round_trip() {
     assert_eq!(r.h.doc(), orphaned, "redo orphans it again");
 }
 
-/// AC3 / design §9 with named points (design 072 §4.4, F4): window-erasing the whole Field
-/// drawing orphans Supply and keeps Supply's lines and the cable's cores, but the wires through
-/// Field's points go with Field's stubs (a wire runs only from device point to device point);
+/// With named points: window-erasing the whole Field drawing orphans Supply and keeps Supply's
+/// lines and the cable's cores, but the wires through Field's points go with Field's stubs (a wire
+/// runs only from device point to device point);
 /// `ecaddelete` of the cable removes both references and keeps every line on both pages;
 /// `ecaddelete` of a continued conductor removes its route on every page.
 #[test]
@@ -1812,9 +1808,9 @@ fn erase_and_delete_of_cable_drawings_follow_the_section_9_table() {
     }
     r.h.cmdline("u");
     assert_eq!(r.h.doc(), linked);
-    // A continued wire runs as a line on each page (design 072 §4.4, F4): `ecaddelete {conductor}`
-    // refuses it as any wire drawn as more than one line; erasing its line on each page removes
-    // it, and the references stay linked.
+    // A continued wire runs as a line on each page: `ecaddelete {conductor}` refuses it as any wire
+    // drawn as more than one line; erasing its line on each page removes it, and the references
+    // stay linked.
     let head = r.h.head();
     let e = r.h.run("ecaddelete", json!({"wire": r.w[1].hex()}));
     assert_eq!(e, Err("This wire is not drawn as one line between its two points; erase the lines it runs along instead.".to_string()));
@@ -1832,9 +1828,9 @@ fn erase_and_delete_of_cable_drawings_follow_the_section_9_table() {
     assert!(v["references"].as_array().unwrap().iter().all(|x| x["wires_here"] == 2), "{v}");
 }
 
-// ---------------------------------------------------------------- AC4
+// ---------------------------------------------------------------- save, close and reopen
 
-/// AC4: save to disk (a folder with a space and non-ASCII letters), close, reopen: the same
+/// Save to disk (a folder with a space and non-ASCII letters), close, reopen: the same
 /// document, the same `cablereferences`, the same drawn texts on both pages; replay equals live; the
 /// snapshot at every earlier sequence number replays without error.
 #[test]
@@ -1875,10 +1871,10 @@ fn save_close_reopen_and_replay_give_the_same_cable_drawings_and_references() {
     h.check();
 }
 
-// ---------------------------------------------------------------- AC5
+// ---------------------------------------------------------------- go to and hover
 
-/// AC5: `cablegoto` never records, never prompts, opens a closed target page and selects the other
-/// end; it works on a read-only project, where `cablereference`/`cablecontinue` are refused (R8).
+/// `cablegoto` never records, never prompts, opens a closed target page and selects the other
+/// end; it works on a read-only project, where `cablereference`/`cablecontinue` are refused.
 #[test]
 fn cablegoto_opens_a_closed_page_and_works_read_only() {
     let dir = TempDir::new("goto");
@@ -1919,8 +1915,8 @@ fn cablegoto_opens_a_closed_page_and_works_read_only() {
     assert_eq!(v["reference"], json!(f_ref.hex()));
     assert_eq!(h.head(), head);
     assert!(h.run("cablereferences", json!({})).is_ok());
-    // Editing commands follow `wire` on a read-only project (as brief 004's slash): refused, or
-    // edits in memory only; never a crash, and never the file.
+    // Editing commands follow `wire` on a read-only project: refused, or edits in memory only;
+    // never a crash, and never the file.
     let file = std::fs::read(&path).unwrap();
     let w = h.run("wire", json!({"points": [[0, 40], [60, 40]]})).is_ok();
     let cr = h.run("cablereference", json!({"cable": references[0].cable.hex(), "at": [80, 5]}));
@@ -1931,7 +1927,7 @@ fn cablegoto_opens_a_closed_page_and_works_read_only() {
     assert_eq!(std::fs::read(&path).unwrap(), file, "the other session's file is untouched");
 }
 
-/// AC5: the hover lens on a reference and on member wires names every drawing of the cable.
+/// The hover lens on a reference and on member wires names every drawing of the cable.
 #[test]
 fn hover_on_member_wires_names_the_other_drawing() {
     let mut r = connected_pages(SEED_PAGES + 10);
@@ -1955,15 +1951,15 @@ fn hover_on_member_wires_names_the_other_drawing() {
 
 // ---------------------------------------------------------------- one route per conductor per page
 
-/// Design §0: code must work per page now a conductor has a route on two pages. Disconnect and
-/// Connect on Field act on Field only; moving K2 drags only the Field stub ends (the harness
+/// Edits work per page when a conductor has a route on two pages. Disconnect and Connect on Field
+/// act on Field only; moving K2 drags only the Field stub ends (the harness
 /// asserts no mismatch on any page after each step); a slash across the stubs is refused.
 #[test]
 fn per_page_edits_touch_only_the_page_they_are_made_on() {
     let mut r = connected_pages(SEED_PAGES + 11);
     r.h.activate(r.field);
-    // Disconnecting the stub ends the wire through it and connecting makes it again (design 072
-    // §4.3: a wire is its lines'), so Supply's line is followed by its route ID.
+    // Disconnecting the stub ends the wire through it and connecting makes it again (a wire is
+    // made of its lines), so Supply's line is followed by its route ID.
     let line = r.h.route_of(r.supply, r.w[0]);
     let supply_route = r.h.doc().routes()[&line].clone();
     let (stub, end) = r.stubs[0].clone();
@@ -1987,9 +1983,9 @@ fn per_page_edits_touch_only_the_page_they_are_made_on() {
     assert_eq!(n.iter().filter(|x| !x.wires.is_empty()).count(), 3);
 }
 
-// ---------------------------------------------------------------- AC6
+// ---------------------------------------------------------------- forms and hostile input
 
-/// AC6: Esc or Enter at every step of the interactive forms writes nothing; `U` steps back.
+/// Esc or Enter at every step of the interactive forms writes nothing; `U` steps back.
 #[test]
 fn escape_and_undo_steps_of_the_interactive_forms_write_nothing() {
     let mut r = referenced(SEED_PAGES + 12);
@@ -2024,7 +2020,7 @@ fn escape_and_undo_steps_of_the_interactive_forms_write_nothing() {
     assert_eq!(r.h.head(), head, "Esc in cablereference writes nothing");
 }
 
-/// AC6: every JSON form, given hostile values in each parameter (and as a whole), either refuses
+/// Every JSON form, given hostile values in each parameter (and as a whole), either refuses
 /// in words or records at most one transaction; it never prompts and never panics (a panic
 /// caught by the engine's guard shows as an internal error and fails here). The harness checks
 /// replay, projection and handle maps after every call.
@@ -2132,7 +2128,7 @@ fn add_refs(doc: &mut Document, refs: impl IntoIterator<Item = (u128, Pt)>, page
     });
 }
 
-/// AC6: hand-built (hostile) documents, as a file could hold, derive, draw, hover, diagnose and
+/// Hand-built (hostile) documents, as a file could hold, derive, draw, hover, diagnose and
 /// inspect without panicking: references with no item, a Line item, a non-finite or huge point,
 /// a missing cable, a missing member conductor, several on one page, a page in no page order,
 /// one item shared by two references, and many references of one cable (bounded time).
@@ -2212,7 +2208,7 @@ fn hostile_documents_never_panic() {
         (
             "reference of a conductor, not a cable",
             Box::new(move |d| {
-                // The paired fixture's lines are loose (no wire until continued, F4): a wire ID
+                // The paired fixture's lines are loose (no wire until continued): a wire ID
                 // that names nothing is as hostile.
                 let w = d.wires().keys().next().copied().unwrap_or(WireId::from(0xbad_0012));
                 add_ref(d, 12, Pt::new(3.0, 3.0), page, Subject::Wire(w));
@@ -2257,7 +2253,7 @@ fn hostile_documents_never_panic() {
             let pages: Vec<PageId> = doc.pages().keys().copied().collect();
             for p in &pages {
                 let _ = markers_on_page(&doc, *p, &ecad_engine::styles::draw::LOOK);
-                // Combined trial of 009 and 010: 010's leaving ends are folded into 009's drawing.
+                // The references' leaving ends are folded into the cable's drawing.
                 let _ = ecad_engine::cables::views::drawings_on_page(&doc, *p, &Default::default(), 1e-6);
                 let _ = project_page(
                     &doc,
@@ -2282,8 +2278,8 @@ fn hostile_documents_never_panic() {
     }
 }
 
-/// Design §4.4 R9 / check J: a large cable continues in bounded time, and the hover on its
-/// reference stays capped at 12 lines.
+/// A large cable continues in bounded time, and the hover on its reference stays capped at 12
+/// lines.
 #[test]
 #[ignore = "slow: a 1,000-wire cable, about 16 s"]
 fn a_large_cable_continues_in_bounded_time() {
@@ -2319,9 +2315,9 @@ fn a_large_cable_continues_in_bounded_time() {
     assert!(started.elapsed() < Duration::from_secs(5), "hover took {:?}", started.elapsed());
 }
 
-/// Design §9 and §0 (at most two references, made only by the commands): COPY of a reference
-/// point, of its text, or of the whole Field drawing never gives a cable a third reference or a
-/// second reference on one page; every such call is refused or leaves the references as they were.
+/// At most two references, made only by the commands: COPY of a reference point, of its text, or
+/// of the whole Field drawing never gives a cable a third reference or a second reference on one
+/// page; every such call is refused or leaves the references as they were.
 #[test]
 fn copying_reference_drawings_never_makes_a_third_reference() {
     // (row, page, what to select)
@@ -2363,15 +2359,15 @@ fn copying_reference_drawings_never_makes_a_third_reference() {
     }
 }
 
-/// Design §4.5 step 1 / AC5: "Picking a reference's point or text jumps". On the continued end
-/// the middle stub starts exactly at the reference point (design §5.2, odd k), so a click on the
-/// point must still pick the reference, not the stub. Also a click on the text jumps.
+/// Picking a reference's point or text jumps. On the continued end the middle stub starts exactly
+/// at the reference point, so a click on the point must still pick the reference, not the stub.
+/// A click on the text jumps too.
 #[test]
 fn clicking_the_continued_ends_point_or_text_jumps() {
     // (row, page the click is on, where)
     let rows: Vec<(&str, bool, (f64, f64))> = vec![
         ("Field's point, where the middle stub starts", true, (20.0, 5.0)),
-        // Combined trial with 009: the text sits in 009's flag, just right of and above the point.
+        // The text sits in the cable's flag, just right of and above the point.
         ("Field's text", true, (21.5, 6.0)),
         ("Supply's point", false, (65.0, 5.0)),
         ("Supply's text", false, (66.5, 6.0)),
@@ -2399,9 +2395,9 @@ fn clicking_the_continued_ends_point_or_text_jumps() {
 }
 
 /// Never-crash (input-sized work is bounded): a hostile file whose one cable has many references.
-/// Round 1 measured the derivation growing with the square of the count (20 000 references: 3.9 s
-/// and 400 million partner entries, about 6.4 GB, on every draw). Round 2: each reference keeps at
-/// most 3 partner IDs and a count, so time and memory are linear; the debugger's diagnostics stay
+/// Keeping every partner would grow with the square of the count (20 000 references: 400 million
+/// partner entries, about 6.4 GB, on every draw); each reference keeps at most 3 partner IDs and a
+/// count, so time and memory are linear; the debugger's diagnostics stay
 /// quick too.
 #[test]
 #[ignore = "slow: up to 20,000 references of one cable"]
@@ -2427,8 +2423,8 @@ fn many_references_of_one_cable_derive_in_bounded_time() {
     }
 }
 
-/// Round 2 nit, with named points (design 072 §4.4, F4): a stub's end lands on its core's point on
-/// this page's reference, never on a terminal of another page. Erasing the reference takes the
+/// With named points, a stub's end lands on its core's point on this page's reference, never on a
+/// connection point of another page. Erasing the reference takes the
 /// points, so those ends are free here: grey "loose" squares, no green dot where nothing is
 /// connected; the ends on K2 keep their dots.
 #[test]

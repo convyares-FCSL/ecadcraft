@@ -63,7 +63,8 @@ fn connector_writes_by_the_agent_then_refused_with_writes_off() {
             c.wire_pp(json!({"points": [[x, 250], [x, 150]]}));
         }
 
-        // (1) The row form: one transaction, §4.6's ops.
+        // (1) The row form: one transaction holding one device, the socket and plug definitions and a
+        // connection point per pin per side.
         let n = c.log().len();
         let v = c.exec("connector", json!({"halves": "both", "family": "plain", "pins": 4, "layout": "row", "at": [250, 100]}));
         let ops = assert_one_by_agent(&mut c, n, &format!("connector row → {v}")).ops;
@@ -103,7 +104,8 @@ fn connector_writes_by_the_agent_then_refused_with_writes_off() {
         assert_eq!(got, [(".p".to_string(), "4".to_string()), (".s".to_string(), "4".to_string())], "next free pin");
         assert!(!ops.iter().any(|o| matches!(o, Op::CreateDevice { .. })), "joins, no new device");
 
-        // (3) pinlabel, setprop of FP4 keys, setdefault of the connector area: one each.
+        // (3) pinlabel, setprop of a half's keys and the pin count, setdefault of the connector
+        // area: one each.
         let s3 = pin(&mut c, &x1, ".s", "3");
         let writes: Vec<(&str, Value)> = vec![
             ("pinlabel", json!({"device": x1, "pin": "3", "to": "PE"})),
@@ -124,7 +126,7 @@ fn connector_writes_by_the_agent_then_refused_with_writes_off() {
         let t = d.connection_points().iter().find(|(id, _)| id.hex() == s3).map(|(_, t)| t.clone()).expect("S:3 kept its ID");
         assert_eq!(t.label.as_deref(), Some("GND"), "pinlabel keeps the terminal's ID");
 
-        // (4) §6.1's refusals and hostile input: nothing recorded.
+        // (4) The connector refusals and hostile input: nothing recorded.
         let k = conn(&c.exec("place", json!({"symbol": "coil", "at": [350, 100]})));
         let n = c.log().len();
         for (cmd, params, words) in [
@@ -186,7 +188,7 @@ fn connector_writes_by_the_agent_then_refused_with_writes_off() {
 }
 
 /// `connector` and `pinlabel` are listed with their docs (every ECAD command reaches MCP through
-/// `execute`, design §0: no ecad-mcp code change).
+/// `execute`, with no code of its own in ecad-mcp).
 #[test]
 fn connector_and_pinlabel_are_listed() {
     let mut c = crate::mcp_contracts::reader();

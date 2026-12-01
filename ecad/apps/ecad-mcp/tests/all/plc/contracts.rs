@@ -68,7 +68,7 @@ fn channel_and_address_writes_by_the_agent_and_refused_with_writes_off() {
     by_agent(&mut c, "place", json!({"symbol": "plccpu", "at": [50, 300]}));
     let card = by_agent(&mut c, "place", json!({"symbol": "plcdi", "at": [100, 300]}));
     let card = card["device"].as_str().unwrap().to_string();
-    // Brief 051: the pack's 20 mm pitch.
+    // The pack's 20 mm pitch.
     for i in 0..4 {
         let x = 100 + 20 * i;
         by_agent(&mut c, "wire", json!({"points": [[x, 250], [x, 150]]}));

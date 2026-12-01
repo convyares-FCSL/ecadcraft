@@ -5,10 +5,10 @@ use ecad_electrical::devices::kinds::ObjectKind;
 use ecad_widgets::tokens::Icon;
 use std::collections::{BTreeSet, HashSet};
 
-/// ECAD's command ids before this lane (the registry MCP's `list_commands` reads): the lane adds
-/// none, removes none (acceptance 1).
+/// ECAD's command ids (the registry MCP's `list_commands` reads); the action table adds none and
+/// removes none.
 const ECAD_COMMANDS: &[&str] = &[
-    // Brief 044.
+    // Devices, connection points, wires, cables and settings.
     "connector",
     "pinlabel",
     "convertcomponent",
@@ -104,48 +104,48 @@ const ECAD_COMMANDS: &[&str] = &[
     "toposition",
     "setdefault",
     "canvassheet",
-    // Brief 045.
+    // PLC racks, channels and the I/O list.
     "plcslot",
     "plcracks",
     "plcchannels",
     "plcchannel",
     "plcaddress",
     "iolist",
-    // Brief 047.
+    // Parts and the bill of materials.
     "partline",
     "bomitem",
     "article",
-    // Brief 051.
+    // PLC pages.
     "plcpage",
-    // Brief 050a.
+    // Standards and styles.
     "standard",
     "setstyle",
     "deletestyle",
     "promote",
     "styles",
-    // Brief 050b.
+    // Wire categories.
     "category",
-    // Brief 048.
+    // Symbols.
     "symbolnew",
     "symboledit",
     "symbolimpact",
     "symbolupdate",
     "makesymbol",
-    // Brief 049.
+    // Continuation captions.
     "contcaption",
-    // Brief 054.
+    // Folders and pages.
     "folderprops",
     "renumberpages",
     "deletepage",
-    // Brief 057.
+    // Ratings.
     "rating",
     "ratingtable",
     "ratings",
-    // Brief 059.
+    // Cable records.
     "cablenew",
     "cableedit",
     "cableremove",
-    // Brief 052.
+    // Locations, functions and designations.
     "setlocation",
     "setfunction",
     "designations",
@@ -155,16 +155,16 @@ const ECAD_COMMANDS: &[&str] = &[
     "designationremove",
     "conflicts",
     "functionbox",
-    // Brief 056.
+    // PLC tags, export and import, card types.
     "plcmaketags",
     "plcexport",
     "plcimport",
     "plccardtype",
-    // Brief 055.
+    // Title blocks.
     "titleblocks",
     "titleblock",
     "titleblockimport",
-    // Lane 072 B step 5.
+    // User fields and linked devices.
     "userfield",
     "linkdevices",
     "unlinkdevices",
@@ -243,7 +243,7 @@ fn a_kind_with_fewer_actions_leaves_its_slots_empty() {
     let d: Vec<&str> = actions::wheel(ObjectKind::Device).iter().map(|a| a.map_or("-", |a| a.id)).collect();
     assert_eq!(
         d,
-        // Brief 048 (Q1): Edit symbol took TopLeft; Mirror keeps X and the selection wheel.
+        // Edit symbol took TopLeft; Mirror keeps X and the selection wheel.
         ["device.edittag", "device.properties", "device.goto", "device.row", "device.delete", "edit.duplicate", "edit.rotate", "symbol.edit"]
     );
     for k in ObjectKind::ALL {
@@ -282,7 +282,7 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
             assert_eq!(placeholder, matches!((a.enabled)(&cx), actions::Enabled::Greyed { .. }), "{}: only a placeholder is greyed", a.id);
         }
     }
-    // Rev 3 keeps a key only where a group of 041's survives.
+    // Only these groups have a key.
     let letters: String = ToolGroup::ALL.iter().filter_map(|g| g.letter()).collect();
     assert_eq!(letters, "VDTWC");
 }
@@ -296,18 +296,17 @@ fn search_finds_actions_by_label_and_words_but_not_undo() {
     assert!(ids("").is_empty());
 }
 
-// ------------------------------------------------------------------------------- Place group (041)
-// Moved from ecad-engine's `tester_044_connectors` with the table.
+// ------------------------------------------------------------------------------- Device group
 
-/// §4.1: Place ▸ Connector is one action in the Place group, slot 2, starting `connector`, found by
-/// its search words; the device wheel and the terminal wheel gain §9.3's slots.
+/// Place ▸ Connector is one action in the Device group, slot 2, starting `connector`, found by its
+/// search words; Rename pin (`pinlabel`) is an action, on the terminal wheel.
 #[test]
 fn place_connector_action_row() {
     use ecad_app::commands::actions::{self, ACTIONS, ToolGroup};
     let a = ACTIONS.iter().find(|a| a.id == "place.connector").expect("place.connector");
     assert_eq!(a.command, "connector");
     assert_eq!(a.label, "Connector");
-    // UI rev 3: Place became the Device group (Symbol, Connector); Terminal is its own group.
+    // The Device group holds Symbol and Connector; Terminal is its own group.
     assert!(matches!(a.group, Some((ToolGroup::Device, 1))), "{:?}", a.group);
     let place: Vec<&str> = ToolGroup::Device.tools().iter().map(|a| a.label).collect();
     assert_eq!(place, ["Symbol", "Connector"]);

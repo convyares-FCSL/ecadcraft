@@ -12,8 +12,8 @@ use ecad_model::{Author, DeviceId, Op};
 use serde_json::{Value, json};
 use {ecad_electrical::checks::Fix, ecad_electrical::checks::Kind};
 
-/// A CPU and six cards (fixture P's rack, design 045 §13 A): `plccm`, `plcdi`, `plcdi`, `plcai`,
-/// `plciol`, `plcdq`, each placed with Enter's defaults.
+/// A CPU and six cards: `plccm`, `plcdi`, `plcdi`, `plcai`, `plciol`, `plcdq`, each placed with
+/// Enter's defaults.
 struct Rack {
     h: H,
     cpu: DeviceId,
@@ -234,7 +234,7 @@ fn save_and_reopen_keep_racks_slots_and_the_rack_reference() {
         assert_eq!(now, p, "a retag changes no card property");
     }
     let page = h.first_page();
-    // Brief 051 (design 051 §2.6): captions are in the cards' name blocks.
+    // Captions are in the cards' name blocks.
     let captions: Vec<String> = ecad_engine::plc::draw::card::parts_on_page(&d, page)
         .into_iter()
         .filter_map(|p| match p.shape {
@@ -252,7 +252,7 @@ fn save_and_reopen_keep_racks_slots_and_the_rack_reference() {
 fn the_caption_pattern_and_show_rule_come_from_the_registry() {
     let Rack { mut h, cards, .. } = rack(4506);
     let page = h.first_page();
-    // Brief 051 (design 051 §2.6): the caption is the second line of the card's name block.
+    // The caption is the second line of the card's name block.
     let caption = |h: &mut H, c: DeviceId| {
         let d = h.doc();
         let rep = d.representations_of(ecad_model::Subject::Device(c)).next().map(|(r, _)| r);
@@ -273,7 +273,7 @@ fn the_caption_pattern_and_show_rule_come_from_the_registry() {
     let e = h.run("setdefault", json!({"key": "plc.card.caption", "level": "project", "value": "x".repeat(10_000)})).unwrap_err();
     assert!(!e.is_empty());
     h.run("setdefault", json!({"key": "plc.text.caption.show", "level": "object", "device": cards[1].hex(), "value": "off"})).unwrap();
-    // Brief 051: a hidden caption is not in the name block.
+    // A hidden caption is not in the name block.
     assert_eq!(caption(&mut h, cards[1]), None);
     // A card in no rack has no caption.
     h.run("plcslot", json!({"card": cards[2].hex(), "rack": null})).unwrap();
@@ -331,7 +331,7 @@ fn an_unrelated_op_changes_nothing_in_the_plc_model() {
     h.cfg(|p| {
         p.reports();
     });
-    // A wire, a coil: nothing PLC reads differently (the model is rebuilt, design 064 bar).
+    // A wire, a coil: nothing PLC reads differently.
     h.run("wire", json!({"points": [[0.0, 0.0], [0.0, 50.0]]})).unwrap();
     placed(&mut h, "coil", 300.0, 300.0);
     assert!(h.cfg(|p| p.reports().plc.last_changed.is_empty()), "no PLC change for unrelated edits");
@@ -447,9 +447,9 @@ fn place_symbol_asks_rack_and_slot_for_a_card_and_enter_takes_both() {
     );
 }
 
-// ------------------------------------------------------------------------------- A (AC 1)
+// ------------------------------------------------------------------------------- placing cards and racks
 
-/// A: six card bodies by JSON form take `-A01` and slots 1…6 by default, one transaction each;
+/// Six card bodies by JSON form take `-A01` and slots 1…6 by default, one transaction each;
 /// `plcracks` lists them in slot order with their types; the card keys hold the rack's ID.
 #[test]
 fn a_six_cards_take_the_rack_and_the_next_free_slot() {
@@ -461,7 +461,7 @@ fn a_six_cards_take_the_rack_and_the_next_free_slot() {
         let c: DeviceId = id(&v, "device");
         let d = p.h.doc();
         assert_eq!(doc_tag(&d, c), *t);
-        assert_eq!(doc_prop(&d, c, "plc.rack").as_deref(), Some(rack_hex.as_str()), "FP1: the rack's 32-hex ID");
+        assert_eq!(doc_prop(&d, c, "plc.rack").as_deref(), Some(rack_hex.as_str()), "the rack's 32-hex ID");
         assert_eq!(doc_prop(&d, c, "plc.slot"), Some(slot.to_string()), "{t}");
         let e = echo(&p.h, 3);
         assert!(e.contains(&format!("in -A01 slot {slot}")), "echo names the rack by tag: {e}");
@@ -473,12 +473,12 @@ fn a_six_cards_take_the_rack_and_the_next_free_slot() {
     let types: Vec<String> = rows.iter().filter(|r| !r["tag"].is_null()).map(|r| s(&r["type"]).to_uppercase()).collect();
     assert_eq!(types, ["CM", "DI", "DI", "AI", "IOL", "DQ"]);
     let ch: Vec<Option<u64>> = rows.iter().filter(|r| !r["tag"].is_null()).map(|r| num(&r["channels"])).collect();
-    assert_eq!(ch, [Some(0), Some(16), Some(16), Some(4), Some(4), Some(16)], "channel counts from the registry (§2.3)");
+    assert_eq!(ch, [Some(0), Some(16), Some(16), Some(4), Some(4), Some(16)], "channel counts from the registry");
     p.h.check();
 }
 
-/// A: placing a `plccpu` or `plcim` makes a rack, no prompt; `plcim`, `plcpm`, `plccm` exist as
-/// starters (design §3.1).
+/// Placing a `plccpu` or `plcim` makes a rack, no prompt; `plcim`, `plcpm`, `plccm` exist as
+/// starters.
 #[test]
 fn a_new_bodies_exist_and_a_head_module_is_a_rack() {
     let mut h = H::new(0x7045_a002);
@@ -494,9 +494,9 @@ fn a_new_bodies_exist_and_a_head_module_is_a_rack() {
     h.check();
 }
 
-/// A (interactive, design §2.4 and Q17): typed at the command line, Place Symbol of a card body
-/// asks Rack (default the only rack) and Slot (default the next free); Enter takes both; Esc writes
-/// nothing; `None` places it out of any rack.
+/// Typed at the command line, Place Symbol of a card body asks Rack (default the only rack) and
+/// Slot (default the next free); Enter takes both; Esc writes nothing; `None` places it out of any
+/// rack.
 #[test]
 fn a_place_prompts_rack_then_slot() {
     let mut p = fixture_p(0x7045_a003);
@@ -542,7 +542,7 @@ fn a_place_prompts_rack_then_slot() {
     p.h.check();
 }
 
-/// A: placing a card body when the project has no rack asks nothing and leaves it in no rack.
+/// Placing a card body when the project has no rack asks nothing and leaves it in no rack.
 #[test]
 fn a_no_rack_no_prompt() {
     let mut h = H::new(0x7045_a004);
@@ -554,9 +554,9 @@ fn a_no_rack_no_prompt() {
     assert!(v["unracked"].to_string().contains("-A01"), "cards in no rack in a last group: {v}");
 }
 
-// ------------------------------------------------------------------------------- B (AC 2)
+// ------------------------------------------------------------------------------- slots
 
-/// B: a taken slot is refused naming the holder and the next free slot; `swap: true` swaps the two
+/// A taken slot is refused naming the holder and the next free slot; `swap: true` swaps the two
 /// in one transaction; `rack: null` takes a card out; `u` undoes each.
 #[test]
 fn plcslot_refuses_swaps_and_takes_out() {
@@ -582,8 +582,8 @@ fn plcslot_refuses_swaps_and_takes_out() {
     p.h.check();
 }
 
-/// B (design §2.5: "`slot` absent: the next free slot"): `plcslot {card}` on a card already in a
-/// slot moves it to the next free slot (7 in fixture P after the swap).
+/// `plcslot {card}` on a card already in a slot moves it to the next free slot (7 in fixture P
+/// after the swap).
 #[test]
 fn plcslot_without_slot_takes_the_next_free_one() {
     let (mut p, c) = with_cards(0x7045_b004);
@@ -592,7 +592,7 @@ fn plcslot_without_slot_takes_the_next_free_one() {
     assert_eq!(doc_prop(&p.h.doc(), a03, "plc.slot").as_deref(), Some("7"), "{v}");
 }
 
-/// B: with two racks, `plcslot` without `rack` on a card in no rack is refused naming both.
+/// With two racks, `plcslot` without `rack` on a card in no rack is refused naming both.
 #[test]
 fn two_racks_need_a_name() {
     let mut p = fixture_p(0x7045_b002);
@@ -603,20 +603,20 @@ fn two_racks_need_a_name() {
     refused(&mut p.h, "plcslot", json!({"card": card.hex()}), &["Name a rack: the project has 2 (-A01, -A20)."]);
 }
 
-/// B: the echo of a move counts the cards whose automatic addresses change (design §2.5).
+/// The echo of a move counts the cards whose automatic addresses change.
 #[test]
 fn plcslot_echo_names_tags_and_counts() {
     let (mut p, c) = with_cards(0x7045_b003);
     p.h.run("plcslot", json!({"card": c["-A07"].hex(), "slot": 9})).unwrap();
     let e = echo(&p.h, 3);
     assert!(e.contains("-A07: -A01 slot 6 \u{2192}") && e.contains("slot 9"), "{e}");
-    // -A07 is the last card: no automatic address moves, so no count (045b's J checks the count).
+    // -A07 is the last card: no automatic address moves, so no count (`live_addresses_fix_and_clear` checks the count).
     assert!(!e.contains(&p.rack.hex()), "{e}");
 }
 
-// ------------------------------------------------------------------------------- C, E, M (AC 3, 5)
+// ------------------------------------------------------------------------------- slot and rack rows
 
-/// C: `slot-range`: a card in slot 40 of a 32-slot rack; **Raise -A01 to 40 slots** (object-level
+/// `slot-range`: a card in slot 40 of a 32-slot rack; **Raise -A01 to 40 slots** (object-level
 /// `plc.slots`) clears it; **Move to slot 5** (`plcslot`) clears it too.
 #[test]
 fn slot_range_row_and_both_fixes() {
@@ -637,15 +637,15 @@ fn slot_range_row_and_both_fixes() {
     assert!(checks_of(&mut p.h, "slot-range").is_empty());
 }
 
-/// C / FP1 (3): a `plc.rack` that is random hex, a deleted rack's ID or a DI card's ID is a
-/// `rack-missing` row (never a refusal on open, never a crash); **Put in rack…** and **Take out of
-/// rack** both clear it.
+/// A `plc.rack` that is random hex, a deleted rack's ID or a DI card's ID is a `rack-missing` row
+/// (never a refusal on open, never a crash); **Put in rack…** and **Take out of rack** both clear
+/// it.
 #[test]
 fn rack_missing_from_a_hand_made_file() {
     let (mut p, c) = with_cards(0x7045_c002);
     raw_setprop(&mut p.h, c["-A03"], "plc.rack", Some("0123456789abcdef0123456789abcdef"));
     raw_setprop(&mut p.h, c["-A04"], "plc.rack", Some(&c["-A05"].hex())); // a card, not a rack
-    // Design 072 §3: a station that is no longer one (a device retyped by hand).
+    // A station that is no longer one (a device retyped by hand).
     let d = p.h.doc();
     let gone = c["-A06"];
     let mut was = d.devices()[&gone].clone();
@@ -673,7 +673,7 @@ fn rack_missing_from_a_hand_made_file() {
     h.check();
 }
 
-/// M: `slot-twice` (two cards in one slot, as a merge leaves it): an Error with the second card's
+/// `slot-twice` (two cards in one slot, as a merge leaves it): an Error with the second card's
 /// go-to; **Move -A07 to slot n** (next free) clears it.
 #[test]
 fn slot_twice_row_and_fix() {
@@ -691,8 +691,8 @@ fn slot_twice_row_and_fix() {
     assert!(checks_of(&mut h, "slot-twice").is_empty());
 }
 
-/// E (AC 5): 034-era card bodies (placed with no rack keys) open as cards in no rack: one `unracked`
-/// Info count row; **Put in rack…** (`plcslot`) works.
+/// Card bodies with no rack keys open as cards in no rack: one `unracked` Info count row;
+/// **Put in rack…** (`plcslot`) works.
 #[test]
 fn card_bodies_with_no_rack_keys_open_as_cards_in_no_rack() {
     let (mut p, c) = with_cards(0x7045_e001);
@@ -712,10 +712,10 @@ fn card_bodies_with_no_rack_keys_open_as_cards_in_no_rack() {
     assert!(checks_of(&mut h, "unracked")[0].to_string().contains("2 PLC cards"));
 }
 
-// ------------------------------------------------------------------------------- D, FP1 (AC 4, 6, 10)
+// ------------------------------------------------------------------------------- save, reopen and deleting a rack
 
-/// D / FP1 (4): save, reopen, compare: racks, slots, channel counts and `plc.rack` survive exactly;
-/// retagging the rack changes no card property and every caption follows.
+/// Save, reopen, compare: racks, slots, channel counts and `plc.rack` survive exactly; retagging
+/// the rack changes no card property and every caption follows.
 #[test]
 fn round_trip_and_retag() {
     let (mut p, c) = with_cards(0x7045_d001);
@@ -731,7 +731,7 @@ fn round_trip_and_retag() {
     let props_before: Vec<_> = c.values().map(|x| after.devices()[x].properties.clone()).collect();
     h.activate(cpu_page);
     let caps: Vec<String> = text_values(&mut h, cpu_page).into_iter().filter(|t| t.starts_with("-A01 slot ")).collect();
-    assert_eq!(caps.len(), 6, "a caption per card in a rack (§7.2): {caps:?}");
+    assert_eq!(caps.len(), 6, "a caption per card in a rack: {caps:?}");
     step(&mut h, "setprop", json!({"device": rack.hex(), "key": "tag", "value": "-A10"}));
     let d = h.doc();
     let props_after: Vec<_> = c.values().map(|x| d.devices()[x].properties.clone()).collect();
@@ -744,8 +744,8 @@ fn round_trip_and_retag() {
     h.check();
 }
 
-/// FP1 (2) / AC 6: deleting a rack clears `plc.rack` and `plc.slot` on its cards in the same
-/// transaction, says so, and `u` restores both.
+/// Deleting a rack clears `plc.rack` and `plc.slot` on its cards in the same transaction, says so,
+/// and `u` restores both.
 #[test]
 fn deleting_a_rack_takes_its_cards_out_in_one_transaction() {
     let (mut p, c) = with_cards(0x7045_f001);
@@ -775,7 +775,7 @@ fn deleting_a_rack_takes_its_cards_out_in_one_transaction() {
     p.h.check();
 }
 
-/// FP1 (2): erasing the rack's last symbol (018's delete) also clears the keys when the device goes.
+/// Erasing the rack's last symbol also clears the keys when the device goes.
 #[test]
 fn erasing_the_rack_body_never_leaves_a_dangling_id() {
     let (mut p, c) = with_cards(0x7045_f002);
@@ -793,8 +793,8 @@ fn erasing_the_rack_body_never_leaves_a_dangling_id() {
     assert!(checks_of(&mut p.h, "rack-missing").is_empty());
 }
 
-/// FP1 (1), inspector: Properties on a card body shows the rack's tag, never the hex ID; on a
-/// rack body the Rack section's rows.
+/// Properties on a card body shows the rack's tag, never the hex ID; on a rack body the Rack
+/// section's rows.
 #[test]
 fn inspector_shows_the_rack_tag() {
     let (mut p, c) = with_cards(0x7045_f003);
@@ -808,7 +808,7 @@ fn inspector_shows_the_rack_tag() {
         assert!(!r.value.to_lowercase().contains(&hex.to_lowercase()), "the inspector shows hex: {r:?}");
         assert!(r.choices.iter().all(|c| !c.to_lowercase().contains(&hex.to_lowercase())), "choices show hex: {r:?}");
     }
-    // As built the Card rows join the device's section (design §2.6 names a "Card" section).
+    // As built the Card rows join the device's section.
     let card: Vec<_> = rows.iter().filter(|(_, r)| r.key.starts_with("plc.")).map(|(_, r)| r).collect();
     let rack_row = card.iter().find(|r| r.label == "Rack").unwrap_or_else(|| panic!("Properties: Rack row: {rows:?}"));
     assert_eq!(rack_row.value, "-A01");
@@ -825,7 +825,7 @@ fn inspector_shows_the_rack_tag() {
     }
 }
 
-/// FP1 (1), the history: each `plcslot` transaction's label never holds the hex ID.
+/// Each `plcslot` transaction's label never holds the hex ID.
 #[test]
 fn history_labels_name_the_tag() {
     let (mut p, c) = with_cards(0x7045_f004);
@@ -838,9 +838,9 @@ fn history_labels_name_the_tag() {
     }
 }
 
-// ------------------------------------------------------------------------------- registry (§12 a)
+// ------------------------------------------------------------------------------- registry
 
-/// §12: `defaults {group: "PLC"}` lists the a-entries; `plc.slots` and `plc.slot.first` at rack
+/// `defaults {group: "PLC"}` lists the a-entries; `plc.slots` and `plc.slot.first` at rack
 /// level change `plcracks` and the next free slot; a `plc.di.channels` project value changes the
 /// count of cards with no own value only.
 #[test]
@@ -864,7 +864,7 @@ fn registry_a_entries() {
     }
     p.h.run("setprop", json!({"device": c["-A04"].hex(), "key": "plc.channels", "value": "8"})).unwrap();
     step(&mut p.h, "setdefault", json!({"key": "plc.di.channels", "level": "project", "value": 32}));
-    // Design 072 §3: a placed card keeps its count; a new one takes the project's.
+    // A placed card keeps its count; a new one takes the project's.
     assert_eq!(slot_row(&mut p.h, "-A03").and_then(|r| num(&r["channels"])), Some(16));
     let v = place_card(&mut p.h, "plcdi", 460.0, json!({}));
     assert_eq!(doc_prop(&p.h.doc(), id(&v, "device"), "plc.channels").as_deref(), Some("32"));
@@ -874,9 +874,9 @@ fn registry_a_entries() {
     assert_eq!(doc_prop(&p.h.doc(), id(&v, "device"), "plc.slot").as_deref(), Some("0"), "slot 0 is free once slots start at 0");
 }
 
-// ------------------------------------------------------------------------------- T (a)
+// ------------------------------------------------------------------------------- hostile input
 
-/// T (a): hostile slots, counts, racks and captions: a refusal in words or a Checks row, never a
+/// Hostile slots, counts, racks and captions: a refusal in words or a Checks row, never a
 /// panic; every read still works.
 #[test]
 fn hostile_slots_racks_and_captions() {

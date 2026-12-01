@@ -67,8 +67,7 @@ fn the_reference_buttons_sit_in_wiring_and_start_their_prompts() {
     let wiring = tab.groups.iter().find(|g| g.name == "Wiring").expect("Wiring group");
     let ids: Vec<&str> = wiring.tools.iter().map(|t| t.id.as_str()).collect();
     let at = |id: &str| ids.iter().position(|x| *x == id).unwrap_or_else(|| panic!("{id} in {ids:?}"));
-    // Combined trial of briefs 009 and 010 (overseer decision): 009's Core Label and Cable Join come
-    // first, after Cable View.
+    // Core Label and Cable Join come first, after Cable View.
     assert_eq!(at("ecad.cablereference"), at("ecad.cablefan") + 1);
     assert_eq!(at("ecad.cablecontinue"), at("ecad.cablereference") + 1);
     assert_eq!(at("ecad.cablegoto"), at("ecad.cablecontinue") + 1);
@@ -101,8 +100,8 @@ fn the_page_menu_renames_in_a_name_box_and_adds_a_page() {
     let mut h = harness_for(new_app());
     h.run_steps(3);
     let before = app_head(h.state_mut());
-    // The row's right-click (brief 041: its wheel): Rename asks the new title in a name box,
-    // prefilled with the current one (owner, 2026-11-08): OK renames, one transaction.
+    // The row's right-click: Rename asks the new title in a name box,
+    // prefilled with the current one: OK renames, one transaction.
     h.get_by_label("Page 1: 1").click_secondary();
     h.run_steps(3);
     h.get_by_label("Rename").click();
@@ -122,7 +121,7 @@ fn the_page_menu_renames_in_a_name_box_and_adds_a_page() {
     h.get_by_label("Page 1: Supply").click_secondary();
     h.run_steps(3);
     {
-        // Brief 041: the slot inside the wheel (the Pages tab has a New page button too).
+        // The slot inside the wheel (the Pages tab has a New page button too).
         let c = h.state().shell.tools.wheel.as_ref().map(|w| w.widget.center).expect("the row's wheel");
         h.get_all_by_label("New page")
             .find(|n| (n.rect().center() - c).length() <= ecad_widgets::tokens::wheel::OUTER_RADIUS)
@@ -138,7 +137,7 @@ fn the_page_menu_renames_in_a_name_box_and_adds_a_page() {
     assert_eq!(app_doc(t).page_order().len(), 2);
 }
 
-/// The quick start's click-only path (design 010 §12): reference, continue on a new page, go back.
+/// The quick start's click-only path: reference, continue on a new page, go back.
 #[test]
 fn the_click_only_path_continues_a_cable_and_jumps_between_its_ends() {
     let mut h = harness_for(new_app());
@@ -190,7 +189,7 @@ fn the_click_only_path_continues_a_cable_and_jumps_between_its_ends() {
     h.run_steps(3);
     let t = h.state_mut();
     assert!(t.cad.session.running.is_none(), "{:?}", t.cad.session.log.last());
-    // One page window (brief 016): the same document now shows the other page.
+    // One page window: the same document now shows the other page.
     let p = t.project().unwrap().clone();
     let shown = p.read(&mut t.cad.session, |p, _| p.active_page()).unwrap();
     assert_eq!(shown, Some(app_doc(t).page_order()[0]), "the other page is current");
@@ -219,9 +218,8 @@ fn drawn_ref_texts(t: &mut App) -> (Option<ecad_model::PageId>, Vec<String>) {
     .unwrap()
 }
 
-/// Owner's two-page trial (brief 014 fix round) with one page window (brief 016): page 2's cable
-/// end is erased (page 1's marker becomes `?`), the owner clicks page 1 in the Project panel and
-/// types `u`: page 2, where the erase was, comes to the front with its end back (AC8), and page 1
+/// Page 2's cable end is erased (page 1's marker becomes `?`), a person clicks page 1 in the Project panel and
+/// types `u`: page 2, where the erase was, comes to the front with its end back, and page 1
 /// shows `2/F1` when it is clicked again. Through undo and redo, the page shown always draws what
 /// the document says.
 #[test]
@@ -570,7 +568,8 @@ fn tag_page(h: &mut Harness<'static, App>, page: PageId, name: &str) {
     }
 }
 
-/// Design §11 fixture R built by clicks, the reference screenshots, AC2, AC3 and AC5 in the UI.
+/// Fixture R built by clicks (a cable C1 of three wires on Supply, continued on Field to K2), with the reference
+/// screenshots: a page move keeps the reference text, an erased end leaves the other showing `?`, and `u` restores it.
 #[test]
 fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     let out = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from);
@@ -638,9 +637,8 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     assert!(h.state().cad.session.running.is_none(), "{}", said(&h));
     assert_eq!(head(&mut h), before + 1, "one transaction");
     assert!(said(&h).contains("Cable -C01 continued on page 2 with 3 wires"), "{}", said(&h));
-    // Connect each stub's free end to K2 (JSON form; Connect's clicks are brief 008's). The stubs
-    // are lines on Field from the cores' named points to a free end (design 072 §4.4, F4): no
-    // wire until they land on K2.
+    // Connect each stub's free end to K2. The stubs are lines on Field from the cores' named points to a
+    // free end: no wire until they land on K2.
     let d = doc(&mut h);
     // K2's points (the reference's named points are shown on Field too).
     let k2: Vec<_> = ecad_model::connectivity::derive::connection_point_positions(&d, field)
@@ -722,14 +720,13 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
         soft.push(format!("hover on Field's reference point shows {lines:?}, not the reference lens"));
     }
     park(&mut h);
-    // AC2 in the UI: Move Page puts Field first, one change recorded; page numbers are stored
-    // (brief 019), so the text stays.
+    // Move Page puts Field first, one change recorded; page numbers are stored, so the text stays.
     ok(&mut h, &format!(r#"movepage {{"page":"{}","index":1}}"#, field.hex()));
     assert_eq!(head(&mut h), before + 1);
     assert_eq!(shown_text(&mut h), "1/F2");
     ok(&mut h, "u");
     assert_eq!(shown_text(&mut h), "1/F2");
-    // AC3 in the UI: erase Field's reference point; Supply turns red; `u` restores.
+    // Erase Field's reference point; Supply turns red; `u` restores.
     let fp = reference_point(&mut h, field);
     ok(&mut h, &format!(r#"erase {{"handles":["{}"]}}"#, fp.hex()));
     assert!(said(&h).contains("Cable -C01's reference on page 1 now has no other end."), "{}", said(&h));
@@ -740,12 +737,12 @@ fn fixture_r_by_label_and_canvas_clicks_with_reference_screenshots() {
     park(&mut h);
     let orphan = take(&h, &deltas, "010-ref-orphan.png");
     let orphan_ring = screen(&h, 65.0, 5.0);
-    // On the `?`, half a text height up: in brief 009's marker the text starts at the point and
+    // On the `?`, half a text height up: in the marker the text starts at the point and
     // `?` ends near x = 70, so (71, 5) sampled just past it, and only the `?` dot reaches the
     // baseline.
     let orphan_text = screen(&h, 68.0, 6.25);
     ok(&mut h, "u");
-    // Brief 016 (AC8): the undo brings Field, where the erase was, to the front.
+    // The undo brings Field, where the erase was, to the front.
     assert_eq!(current_page(&mut h), field, "the undo shows the page it changed");
     assert_eq!(shown_text(&mut h), "1/F2");
     ok(&mut h, &format!(r#"openpage {{"page":"{}"}}"#, supply.hex()));

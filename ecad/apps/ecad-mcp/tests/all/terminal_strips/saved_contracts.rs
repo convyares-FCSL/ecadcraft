@@ -22,7 +22,7 @@ fn by_agent(c: &mut Client) -> (String, Vec<Op>) {
 }
 
 fn reads(c: &mut Client, cable: &str) -> Value {
-    // `change_count` is the session's edit counter (026), not part of the plan.
+    // `change_count` is the session's edit counter, not part of the plan.
     let mut preview = c.exec("renumber", json!({"kind": "terminal_blocks", "preview": true, "start": 3}));
     preview.as_object_mut().map(|o| o.remove("change_count"));
     json!({
@@ -51,7 +51,7 @@ fn strip_writes_by_the_agent_then_refused_with_writes_off_on_the_saved_project()
         assert_eq!(terms.len(), 4, "{f}");
         c.exec("bridge", json!({"from": terms[2], "to": terms[3]}));
         assert!(by_agent(&mut c).0.starts_with("Bridge -X01:3"));
-        // PE keys of the BOM (FP4) by the agent.
+        // PE keys of the BOM by the agent.
         for (k, v) in [("part_number.terminal_block_pe", "PE-4"), ("maker.terminal_block_pe", "Acme")] {
             c.exec("setprop", json!({"device": strip, "key": k, "value": v}));
             let (_, ops) = by_agent(&mut c);

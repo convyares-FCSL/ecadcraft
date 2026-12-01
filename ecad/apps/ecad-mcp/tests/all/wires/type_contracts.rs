@@ -35,7 +35,7 @@ fn a_value_the_field_does_not_take_is_refused() {
     assert_eq!(c.log().len(), before, "nothing recorded");
 }
 
-/// Design 072 F37: a cable type takes a core colour scheme; recorded typed, as the agent.
+/// A cable type takes a core colour scheme; recorded typed, as the agent.
 #[test]
 fn setstyle_records_a_cable_type_with_a_core_scheme() {
     use ecad_model::objects::styles::cable::CoreScheme;

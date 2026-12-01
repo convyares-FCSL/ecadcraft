@@ -56,7 +56,7 @@ fn bug_1_an_unlabelled_point_never_prints_its_id_after_a_merge() {
         assert!(!is_hex_id(&t), "a text prints a 32-digit ID: {t}");
     }
     // Both points are unlabelled, with two different names: the moved one is renamed, never the
-    // same name twice on one device (review of #92, 1).
+    // same name twice on one device.
     let mut terms: Vec<_> = d.connection_points_of(a).map(|(_, t)| (t.key.as_ref().map(ToString::to_string), t.label.clone())).collect();
     terms.sort();
     assert_eq!(terms, [(Some("PE".to_string()), None), (Some("PE2".to_string()), None)]);
@@ -165,7 +165,7 @@ fn bug_4_tables_of_coils_drawn_close_together_do_not_overlap() {
     }
     let boxes = table_boxes(&mut h, page);
     assert_eq!(boxes.len(), 4, "one table per coil");
-    // The `contacts` reply reports each table where it is drawn (review of #92, 2).
+    // The `contacts` reply reports each table where it is drawn.
     for k in &coils {
         let top = h.p(|p| ecad_engine::references::draw::devices::contacts(p.ledger.document(), *k)).unwrap().table.unwrap().top[0];
         assert!(boxes.iter().any(|b| (b.0.x - (top - 10.0)).abs() < 1e-6), "reply top {top} matches no drawn table: {boxes:?}");

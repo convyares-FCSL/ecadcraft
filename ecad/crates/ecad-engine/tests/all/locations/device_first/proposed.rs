@@ -1,11 +1,10 @@
-//! Placements, moves, boxes, pages and the
-//! project propose a function and a location. Unset devices take them; a device with another
-//! value is listed (Leave by default) and never changed silently.
+//! Placements, moves, boxes, pages and the project propose a function and a location. Unset devices
+//! take them; a device with another value is listed (Leave by default) and never changed silently.
 //!
-//! Every place path proposes in its own
-//! transaction (the project-symbol path included), the conflict answers (Move, Move per row, Half,
-//! Leave) and their undo, stale conflicts, page, project and box-move proposals, and hostile
-//! proposal parameters. The harness checks replay and the shown page after every command.
+//! Every place path proposes in its own transaction (the project-symbol path included), the
+//! conflict answers (Move, Move per row, Half, Leave) and their undo, stale conflicts, page,
+//! project and box-move proposals, and hostile proposal parameters. The harness checks replay and
+//! the shown page after every command.
 
 use crate::common::{H, id};
 use ecad_electrical::checks::Kind;
@@ -32,8 +31,7 @@ fn place(h: &mut H, symbol: &str, at: [i32; 2]) -> (DeviceId, Value) {
     (id(&v, "device"), v)
 }
 
-/// §10.17: a new device placed in a box takes its location in the same transaction; one undo
-/// removes both.
+/// A new device placed in a box takes its location in the same transaction; one undo removes both.
 #[test]
 fn a_new_device_in_a_box_takes_its_location_in_one_step() {
     let mut h = H::new(SEED);
@@ -55,9 +53,9 @@ fn a_new_device_in_a_box_takes_its_location_in_one_step() {
     assert_eq!(loc(&h.doc(), id(&v, "device")).as_deref(), Some("+CP7"));
 }
 
-/// §10.18, §10.19: moving an unset device's symbol into a box sets it in a follow-up transaction
-/// (`u` clears it, `u` again moves back); a device with another value is listed, defaulting to
-/// Leave, and Move sets it.
+/// Moving an unset device's symbol into a box sets it in a follow-up transaction (`u` clears it,
+/// `u` again moves back); a device with another value is listed, defaulting to Leave, and Move sets
+/// it.
 #[test]
 fn a_move_into_a_box_proposes_its_location() {
     let mut h = H::new(SEED);
@@ -109,8 +107,8 @@ fn a_move_into_a_box_proposes_its_location() {
     assert_eq!(loc(&h.doc(), k5).as_deref(), Some("+CP1"));
 }
 
-/// §10.20, §5.6: a box drawn around devices sets the unset ones and lists the others; a box given
-/// another entry lists the devices at its old value only.
+/// A box drawn around devices sets the unset ones and lists the others; a box given another entry
+/// lists the devices at its old value only.
 #[test]
 fn a_box_proposes_when_drawn_and_when_given_another_entry() {
     let mut h = H::new(SEED);
@@ -138,8 +136,8 @@ fn a_box_proposes_when_drawn_and_when_given_another_entry() {
     assert_eq!(loc(&h.doc(), e).as_deref(), Some("+CP9"));
 }
 
-/// §10.21, §5.8: a function box around a location box: a new device inside takes both in one
-/// transaction; a device with another function is listed for its function only.
+/// A function box around a location box: a new device inside takes both in one transaction; a
+/// device with another function is listed for its function only.
 #[test]
 fn a_function_box_around_a_location_box_proposes_both() {
     let mut h = H::new(SEED);
@@ -167,8 +165,8 @@ fn a_function_box_around_a_location_box_proposes_both() {
     assert_eq!(func(&h.doc(), m).as_deref(), Some("=F1"), "{v}");
 }
 
-/// §5.3: a connector half placed where the connector has another location is asked about with
-/// Half, which sets only that half's `location.<side>`; JSON `location: "half"` answers it.
+/// A connector half placed where the connector has another location is asked about with Half, which
+/// sets only that half's `location.<side>`; JSON `location: "half"` answers it.
 #[test]
 fn a_connector_half_answers_half() {
     let mut h = H::new(SEED);
@@ -194,8 +192,8 @@ fn a_connector_half_answers_half() {
     assert_eq!(loc(&d, y).as_deref(), Some("+CP1"));
 }
 
-/// §5.3: the other place paths propose too: a level terminal (its strip), a PLC channel (its
-/// card) and a connector placed in a box take the box's location.
+/// The other place paths propose too: a level terminal (its strip), a PLC channel (its card) and a
+/// connector placed in a box take the box's location.
 #[test]
 fn levels_channels_and_connectors_propose_too() {
     let mut h = H::new(SEED);
@@ -225,7 +223,7 @@ fn undo_to(h: &mut H, n: u64, before: &Document, what: &str) {
     assert_eq!(&h.doc(), before, "{what}: undo restores the document exactly");
 }
 
-/// The float switch of design 048 §9.1, a project symbol (key `float1`).
+/// The float switch, a project symbol (key `float1`).
 fn float_symbol(h: &mut H) {
     h.run(
         "symbolnew",
@@ -245,9 +243,9 @@ fn boxes(h: &mut H) {
     h.run("locationbox", json!({"location": "+CP1", "corners": [[20, 70], [380, 250]]})).unwrap();
 }
 
-/// §10.17, §10.21 for every place path: a coil, a terminal level (its strip), a PLC channel (its
-/// card), a connector pin (its connector) and a **project symbol** placed inside both boxes take
-/// `=F1` and `+CP1` in the placement's own transaction, and one undo removes everything.
+/// A coil, a terminal level (its strip), a PLC channel (its card), a connector pin (its connector)
+/// and a **project symbol** placed inside both boxes take `=F1` and `+CP1` in the placement's own
+/// transaction, and one undo removes everything.
 #[test]
 fn every_place_path_proposes_in_one_transaction_and_one_undo() {
     for (symbol, project) in [("coil", false), ("terminal_block_lnpe.1", false), ("di", false), ("pins", false), ("float1", true)] {
@@ -268,9 +266,9 @@ fn every_place_path_proposes_in_one_transaction_and_one_undo() {
     }
 }
 
-/// §5.6, §5.3 on a project symbol: a box drawn round a project-symbol device at another location
-/// lists it and never changes it; Move all is one step and undoes exactly; a project symbol
-/// placed with a code takes it in its own transaction.
+/// A box drawn round a project-symbol device at another location lists it and never changes it;
+/// Move all is one step and undoes exactly; a project symbol placed with a code takes it in its own
+/// transaction.
 #[test]
 fn a_project_symbol_device_is_listed_and_moved_like_any_other() {
     let mut h = H::new(0x52_d002);
@@ -293,8 +291,8 @@ fn a_project_symbol_device_is_listed_and_moved_like_any_other() {
     assert_eq!(loc(&h.doc(), id(&v, "device")).as_deref(), Some("+CP7"));
 }
 
-/// §5.5: each answer is one transaction (Move all, Move per row, Half) or none (Leave), and undo
-/// and redo of it are exact.
+/// Each answer is one transaction (Move all, Move per row, Half) or none (Leave), and undo and redo
+/// of it are exact.
 #[test]
 fn every_conflict_answer_is_one_step_and_undoes_exactly() {
     let mut h = H::new(0x52_d003);
@@ -326,9 +324,9 @@ fn every_conflict_answer_is_one_step_and_undoes_exactly() {
     assert_eq!(h.doc(), after, "redo is exact");
 }
 
-/// §10.21, §5.8: "Choose lets it take =F1 and keep its location": a device with both aspects in
-/// conflict can move one aspect's row and keep the other. The desktop app's per-row Move says
-/// "Set -K01's function to =F1" but sends only `devices`.
+/// A device with both aspects in conflict can take =F1 and keep its location: it moves one aspect's
+/// row and keeps the other. The desktop app's per-row Move says "Set -K01's function to =F1" but
+/// sends only `devices`.
 #[test]
 fn a_per_row_move_moves_only_that_aspect() {
     let mut h = H::new(0x52_d004);
@@ -347,8 +345,8 @@ fn a_per_row_move_moves_only_that_aspect() {
     assert_eq!(loc(&d, m).as_deref(), Some("+CP2"), "the location row was not answered: it keeps +CP2");
 }
 
-/// §5.3 Half: only `location.<side>` of the connector changes, in one transaction; undo is exact.
-/// Half with nothing waiting is refused and writes nothing.
+/// Only `location.<side>` of the connector changes, in one transaction; undo is exact. Half with
+/// nothing waiting is refused and writes nothing.
 #[test]
 fn half_sets_only_that_half_and_undoes_exactly() {
     let mut h = H::new(0x52_d005);
@@ -371,9 +369,9 @@ fn half_sets_only_that_half_and_undoes_exactly() {
     undo_to(&mut h, 1, &before, "Half");
 }
 
-/// §5.5 "Esc (or any other edit) leaves them": a conflict list never outlives the edit that made
-/// it. After the placement is undone, the list is empty and Move writes nothing; after a box with
-/// a new entry is undone, Move cannot store a key the list no longer has.
+/// A conflict list never outlives the edit that made it. After the placement is undone, the list is
+/// empty and Move writes nothing; after a box with a new entry is undone, Move cannot store a key
+/// the list no longer has.
 #[test]
 fn an_undone_proposal_leaves_no_conflict_to_answer() {
     let mut h = H::new(0x52_d006);
@@ -392,8 +390,8 @@ fn an_undone_proposal_leaves_no_conflict_to_answer() {
     assert!(missing.is_empty(), "{missing:?}");
 }
 
-/// §5.4, §5.6: moving a box over an unset device sets it in a follow-up transaction; `u` clears
-/// it, `u` again moves the box back; both exact.
+/// Moving a box over an unset device sets it in a follow-up transaction; `u` clears it, `u` again
+/// moves the box back; both exact.
 #[test]
 fn moving_a_box_over_a_device_sets_it_in_a_follow_up() {
     let mut h = H::new(0x52_d007);
@@ -414,9 +412,9 @@ fn moving_a_box_over_a_device_sets_it_in_a_follow_up() {
     assert_eq!(h.doc(), before, "u again moves the box back, exactly");
 }
 
-/// §5.6: a page value sets the unset devices outside every box in the same transaction and lists
-/// one at another value; the project value does the same project-wide; `move` moves them; each is
-/// undone exactly.
+/// A page value sets the unset devices outside every box in the same transaction and lists one at
+/// another value; the project value does the same project-wide; `move` moves them; each is undone
+/// exactly.
 #[test]
 fn page_and_project_values_propose_and_undo_exactly() {
     let mut h = H::new(0x52_d008);
@@ -495,9 +493,9 @@ fn hostile_proposal_parameters_are_refused() {
     let _ = k;
 }
 
-/// Merge of 055 (title blocks): the block shows a page's and the project's location and function
-/// as codes, never keys; a rename in the list redraws the block on the page shown (the harness
-/// compares it with a fresh projection) and the new code is drawn; undo brings the old one back.
+/// The title block shows a page's and the project's location and function as codes, never keys; a
+/// rename in the list redraws the block on the page shown (the harness compares it with a fresh
+/// projection) and the new code is drawn; undo brings the old one back.
 #[test]
 fn the_title_block_shows_codes_and_follows_a_rename() {
     use cadcraft_engine::doc::EntityKind;

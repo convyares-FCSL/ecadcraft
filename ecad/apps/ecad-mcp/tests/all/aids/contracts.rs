@@ -53,9 +53,9 @@ fn continuations_through_mcp_are_aids() {
     r.refused("execute", json!({"command": "place", "params": {"symbol": "continuation", "at": [20, 20], "name": "24V"}}));
 }
 
-/// F1c: a location box is a drawing aid. Placed through `execute` it records `CreateAid` (no
-/// device); `setprop {aids}` with its location records one `ModifyAid`; both by the agent. A key
-/// a box does not have is refused with nothing recorded.
+/// A location box is a drawing aid. Placed through `execute` it records `CreateAid` (no device);
+/// `setprop {aids}` with its location records one `ModifyAid`; both by the agent. A key a box does
+/// not have is refused with nothing recorded.
 #[test]
 fn location_boxes_through_mcp_are_aids() {
     let mut c = Client::new(EcadMcp::in_memory("lane072f-box", 0x72fb, Options { write: true, agent: None }).unwrap());
@@ -92,9 +92,9 @@ fn location_boxes_through_mcp_are_aids() {
     assert_eq!(c.log(), before, "nothing recorded");
 }
 
-/// F1c-2: a box keeps its own location style. `setprop {aids, key: "style"}` records one
-/// `ModifyAid` with the style's ID, by the agent, and null clears it; an unknown style is refused;
-/// `setlocation` on a box names it as a box.
+/// A box keeps its own location style. `setprop {aids, key: "style"}` records one `ModifyAid` with
+/// the style's ID, by the agent, and null clears it; an unknown style is refused; `setlocation` on
+/// a box names it as a box.
 #[test]
 fn a_location_boxs_own_style_through_mcp() {
     let mut c = Client::new(EcadMcp::in_memory("lane072f-box-style", 0x72fc, Options { write: true, agent: None }).unwrap());
@@ -125,10 +125,10 @@ fn a_location_boxs_own_style_through_mcp() {
     assert_eq!(c.log(), before, "nothing recorded");
 }
 
-/// F2b: a BOM item is a loose part (design 072 §6.4). `bomitem` through `execute` records one
-/// `CreateLoosePart` (no device), `{item, set}` one `ModifyLoosePart` and `{item, delete}` one
-/// `DeleteLoosePart`, all by the agent; `bom` names the item by its own id. A description longer
-/// than 200 characters is refused in words, never cut, with nothing recorded.
+/// A BOM item is a loose part. `bomitem` through `execute` records one `CreateLoosePart` (no
+/// device), `{item, set}` one `ModifyLoosePart` and `{item, delete}` one `DeleteLoosePart`, all by
+/// the agent; `bom` names the item by its own id. A description longer than 200 characters is
+/// refused in words, never cut, with nothing recorded.
 #[test]
 fn bom_items_through_mcp_are_loose_parts() {
     let mut c = Client::new(EcadMcp::in_memory("lane072f-loose", 0x72f2, Options { write: true, agent: None }).unwrap());

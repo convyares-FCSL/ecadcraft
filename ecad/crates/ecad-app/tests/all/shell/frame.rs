@@ -248,7 +248,7 @@ fn the_page_well_opens_the_shown_pages_group_and_folds_the_others() {
     assert_eq!(t.page, Some(order[4]));
 }
 
-/// Board 1.01 at 1920 × 1080 for the side-by-side (written only when `ECAD_TESTER_SHOTS` names a
+/// The main window at 1920 × 1080 (written only when `ECAD_TESTER_SHOTS` names a
 /// folder and a wgpu adapter exists; nothing is asserted about the pictures): the start, then the
 /// demo project with a page open in the well.
 #[test]
@@ -285,7 +285,7 @@ fn screenshots_of_the_window_on_start_and_with_the_inspector() {
     h.state_mut().fit_sheet();
     h.run_steps(4);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("uiv3-1.01-ours.png"));
-    // Round 2: the inspector open beside its rail, on Device.
+    // The inspector open beside its rail, on Device.
     h.state_mut().open_inspector(RightTab::Device);
     h.run_steps(4);
     h.state_mut().fit_sheet();

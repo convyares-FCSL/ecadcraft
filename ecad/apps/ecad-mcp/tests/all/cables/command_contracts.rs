@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 const AGENT: &str = "cable-agent";
 const SEED: u64 = 0x0E_CAD0_0910;
 
-/// The commands of briefs 009 and 010.
+/// The cable core, fan, reference and continuation commands, and the page commands they use.
 const COMMANDS: &[&str] = &["cablecore", "cablefan", "cablereference", "cablecontinue", "cablegoto", "cablereferences", "renamepage", "movepage"];
 
 struct Client {
@@ -180,7 +180,7 @@ fn fill(doc: &Document, v: &Value) -> Value {
 }
 
 /// (command, params, a substring of the result, transactions it records). Fixture R of
-/// `cable_reference_contracts.rs` without its components, plus brief 009's core labels and join.
+/// `cable_reference_contracts.rs` without its components, plus core labels and the fan join.
 fn rows() -> Vec<(&'static str, Value, &'static str, usize)> {
     vec![
         ("renamepage", json!({"page": "<supply>", "title": "Supply"}), r#""changed":true"#, 1),
@@ -188,16 +188,16 @@ fn rows() -> Vec<(&'static str, Value, &'static str, usize)> {
         ("wire", json!({"points": [[0, 5], [60, 5]]}), "wire", 1),
         ("wire", json!({"points": [[0, 10], [60, 10]]}), "wire", 1),
         ("cableslash", json!({"from": [28, -3], "to": [32, 18], "tag": "C1"}), "cable", 1),
-        // Brief 009: core labels, one or all; the same label again records nothing.
+        // Core labels, one or all; the same label again records nothing.
         ("cablecore", json!({"cable": "<c1>", "cores": ["L1", "L2", null]}), "", 1),
-        // The lines are loose until continued (design 072 §4.4, F4): cores named through the cable.
+        // The lines are loose until continued: cores named through the cable.
         ("cablecore", json!({"cable": "<c1>", "cores": ["N", "L2", null]}), "", 1),
         ("cablecore", json!({"cable": "<c1>", "cores": ["N", "L2", null]}), "", 0),
-        // Brief 009: the fan join, as a fraction; the same value again records nothing.
+        // The fan join, as a fraction; the same value again records nothing.
         ("cablefan", json!({"cable": "<c1>", "end": "A", "at": 0.25}), r#""changed":true"#, 1),
         ("cablefan", json!({"cable": "<c1>", "end": "A", "at": 0.25}), r#""changed":false"#, 0),
         ("cablefan", json!({"cable": "<c1>", "end": "A", "at": null}), "", 1),
-        // Brief 010: a reference on Supply (an orphan until continued), then the continuation.
+        // A reference on Supply (an orphan until continued), then the continuation.
         ("cablereferences", json!({}), r#"{"references":[]}"#, 0),
         ("cablereference", json!({"cable": "<c1>", "at": [65, 5]}), r#""orphan":true"#, 1),
         ("cablereferences", json!({"cable": "<c1>"}), r#""text":"?""#, 0),
@@ -282,9 +282,9 @@ fn each_change_through_mcp_records_the_json_forms_transaction_as_the_agent_and_u
             assert_eq!(b.author, Author::User);
         }
     }
-    // Every changing command of the two briefs took part in the comparison.
+    // Every changing cable and page command took part in the comparison.
     let labels: Vec<&str> = agent.iter().map(|t| t.label.as_str()).collect();
-    // (A single core by its wire, "Core label", needs a wire: the lines here stay loose, F4.)
+    // (A single core by its wire, "Core label", needs a wire: the lines here stay loose.)
     for label in ["Core labels", "Cable join", "Cable reference", "Continue cable", "Rename page", "Move page"] {
         assert!(labels.contains(&label), "{label} missing from {labels:?}");
     }
@@ -365,7 +365,7 @@ fn with_writes_off_the_changes_are_refused_and_cablereferences_and_cablegoto_onl
     let log = c.log();
     let doc = c.doc();
 
-    // Every changing command of the two briefs is refused before it reaches the engine.
+    // Every changing cable and page command is refused before it reaches the engine.
     for (cmd, params) in [
         ("cablecore", json!({"cable": "<c1>", "cores": ["L1", "L2", "L3"]})),
         ("cablefan", json!({"cable": "<c1>", "end": "A", "at": 0.5})),

@@ -33,7 +33,7 @@ struct F {
     dir: PathBuf,
 }
 
-/// The fixture of design 027 §14: drawing number `D-1001`, three loose wires and cable `C1` with
+/// The fixture: drawing number `D-1001`, three loose wires and cable `C1` with
 /// one reference end on Supply (an orphan until continued), an issued Rev A, a pending Rev B
 /// (`Terminals added`, drawn `CVA`), and a project file in a folder of its own.
 fn fixture(name: &str) -> F {
@@ -42,12 +42,12 @@ fn fixture(name: &str) -> F {
     let supply = h.first_page();
     h.run("renamepage", json!({"page": supply.hex(), "title": "Supply"})).unwrap();
     for y in [0.0, 5.0, 10.0] {
-        // Design 072: a line with a free end carries no wire; the cable's cores sit on the lines.
+        // A line with a free end carries no wire; the cable's cores sit on the lines.
         h.run("wire", json!({"points": [[60.0, y], [120.0, y]]})).unwrap();
     }
     let c1: CableId = id(&h.run("cableslash", json!({"from": [88, -3], "to": [92, 18], "tag": "C1"})).unwrap(), "cable");
-    // Brief 057 (owner rule): the fixture's cores run over loose wires on purpose; ticked Not
-    // used, they are no open-core errors, and the release gate reads only this fixture's own.
+    // The fixture's cores run over loose wires on purpose; ticked Not used, they are no open-core
+    // errors, and the release gate reads only this fixture's own.
     not_used(&mut h, c1, &["1", "2", "3"]);
     h.run("cablereference", json!({"cable": c1.hex(), "at": [120, 5]})).unwrap();
     h.run("projectprops", json!({"title": "Pump panel", "drawing_number": "D-1001"})).unwrap();
@@ -60,7 +60,7 @@ fn fixture(name: &str) -> F {
     F { h, supply, c1, dir }
 }
 
-/// Tick cores `labels` of cable `k` Not used (brief 057).
+/// Tick cores `labels` of cable `k` Not used.
 fn not_used(h: &mut H, k: CableId, labels: &[&str]) {
     for l in labels {
         h.run("setprop", json!({"cable": k.hex(), "key": format!("unused.{l}"), "value": "yes"})).unwrap();
@@ -97,8 +97,8 @@ fn orphans(h: &mut H) -> Vec<String> {
     h.cfg(|p| p.checks().rows().filter(|c| c.kind == Kind::OrphanReference).map(|c| c.which.clone()).collect())
 }
 
-/// §14 A: an orphan reference end is a Checks row of its own, kept from each commit's ops: it
-/// comes with the end, goes when the cable is continued, and comes back on undo.
+/// An orphan reference end is a Checks row of its own, kept from each commit's ops: it comes with
+/// the end, goes when the cable is continued, and comes back on undo.
 #[test]
 fn an_orphan_reference_is_a_check_kept_by_its_update_map() {
     let mut h = H::new(0x0271);
@@ -121,7 +121,7 @@ fn an_orphan_reference_is_a_check_kept_by_its_update_map() {
     assert!(v["checks"][0]["object"]["reference"].is_string(), "{v}");
     // Its other end on another page: the end has a partner. Written as `cablecontinue` writes
     // it (`H::reference_end`): a continuation needs wires leaving the page through the reference,
-    // which form only with lane F step F4.
+    // which this test does not draw.
     let field: ecad_model::PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.reference_end(c1, field, (20.0, 5.0));
     assert!(orphans(&mut h).is_empty());
@@ -135,8 +135,8 @@ fn an_orphan_reference_is_a_check_kept_by_its_update_map() {
     kept_is_built(&mut h);
 }
 
-/// §14 A, §10: `prerelease` groups the check, says what would be written and what `release` would
-/// refuse, and records nothing.
+/// `prerelease` groups the check, says what would be written and what `release` would refuse, and
+/// records nothing.
 #[test]
 fn prerelease_groups_the_check_and_records_nothing() {
     let mut f = fixture("pre");
@@ -165,8 +165,8 @@ fn prerelease_groups_the_check_and_records_nothing() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// §14 D: releasing writes the folder from the state as issued, issues with FP1, saves, and the
-/// manifest's hashes match the files.
+/// Releasing writes the folder from the state as issued, issues with the revision's `released`
+/// folder, saves, and the manifest's hashes match the files.
 #[test]
 fn release_issues_saves_and_writes_a_stamped_folder() {
     let mut f = fixture("go");
@@ -192,7 +192,7 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
         ]
     );
     assert!(!release::partial_of(&out).exists());
-    // The issue transaction carries FP1.
+    // The issue transaction carries the `released` folder.
     let (label, ops) = f.h.p(|p| {
         let t = p.ledger.log().last().unwrap();
         (t.label.clone(), t.ops.clone())
@@ -214,8 +214,7 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     assert_eq!(m["issued"]["point"], head);
     assert_eq!(m["checks"]["accepted_errors"], false);
     assert!(m["written"].as_str().unwrap().ends_with('Z'));
-    // No strips: no terminal plan (brief 028); no PLC cards: no I/O list (brief 045) and no PLC racks
-    // (brief 051).
+    // No strips: no terminal plan; no PLC cards: no I/O list and no PLC racks.
     assert_eq!(m["not_included"].as_array().unwrap().len(), 3, "no strips, no PLC cards");
     for file in m["files"].as_array().unwrap() {
         let bytes = std::fs::read(out.join(file["name"].as_str().unwrap())).unwrap();
@@ -234,7 +233,7 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     // The Revisions table knows where it went.
     let row = f.h.p(|p| ecad_electrical::releases::revisions::issued(p.ledger.document()).into_iter().next().unwrap());
     assert_eq!(row.released.as_deref(), Some("release/Rev B"));
-    // Undo asks first, saying the folder stays; it removes the issue with FP1's key, not the folder.
+    // Undo asks first, saying the folder stays; it removes the issue with its `released` key, not the folder.
     let e = f.h.run("u", Value::Null).unwrap_err();
     assert!(e.contains("Undo the issue? This removes the release mark. Its release folder stays on disk."), "{e}");
     f.h.run("undoissue", json!({})).unwrap();
@@ -243,8 +242,8 @@ fn release_issues_saves_and_writes_a_stamped_folder() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// §14 B: errors stop a release until accepted, with the way out; accepted, the manifest and
-/// `checks.csv` say so.
+/// Errors stop a release until accepted, with the way out; accepted, the manifest and `checks.csv`
+/// say so.
 #[test]
 fn errors_need_release_anyway() {
     let mut f = fixture("err");
@@ -268,8 +267,8 @@ fn errors_need_release_anyway() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// §14 C (brief 026 in `dev`): provisional items refuse a release without a choice, with both
-/// ways forward; `"finalise"` records Finalise numbering, then the issue; `"issue"` only the issue.
+/// Provisional items refuse a release without a choice, with both ways forward;
+/// `"finalise"` records Finalise numbering, then the issue; `"issue"` only the issue.
 #[test]
 fn provisional_items_need_a_release_choice() {
     for way in ["finalise", "issue"] {
@@ -284,7 +283,7 @@ fn provisional_items_need_a_release_choice() {
         let e = f.h.run("release", json!({})).unwrap_err();
         assert_eq!(e, refusal);
         assert_eq!(f.h.head(), head, "nothing recorded");
-        // `"finalise"` records Finalise and the issue as one transaction (S4).
+        // `"finalise"` records Finalise and the issue as one transaction.
         let v = f.h.s.execute("release", &json!({"provisional": way})).unwrap();
         let log: Vec<String> = f.h.p(|p| p.ledger.log().iter().skip(head as usize).map(|t| t.label.to_string()).collect());
         match way {
@@ -301,8 +300,8 @@ fn provisional_items_need_a_release_choice() {
     }
 }
 
-/// §5.2, AC 3: a failure injected at each step. Before the issue (staging, the issue itself):
-/// nothing recorded, nothing on disk. After it (save, manifest, rename): the issue stays, the
+/// A failure injected at each step. Before the issue (staging, the issue itself): nothing recorded,
+/// nothing on disk. After it (save, manifest, rename): the issue stays, the
 /// message says how to finish, and releasing the issued revision again finishes the folder.
 #[test]
 fn a_failure_at_each_step_leaves_nothing_half_done() {
@@ -373,8 +372,8 @@ fn a_foreign_partial_folder_is_never_deleted() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// §14 F, §8, §9: writing an issued revision's folder records nothing and gives the same files;
-/// an existing folder is never overwritten silently.
+/// Writing an issued revision's folder records nothing and gives the same files; an existing folder
+/// is never overwritten silently.
 #[test]
 fn an_issued_revision_is_written_again_and_existing_folders_are_kept() {
     let mut f = fixture("again");
@@ -427,7 +426,7 @@ fn an_issued_revision_is_written_again_and_existing_folders_are_kept() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// Design 027 §6, Q11: nothing changed since the last issue is a warning, never a refusal.
+/// Nothing changed since the last issue is a warning, never a refusal.
 #[test]
 fn nothing_changed_since_the_last_issue_is_a_warning() {
     let mut f = fixture("same");
@@ -438,8 +437,8 @@ fn nothing_changed_since_the_last_issue_is_a_warning() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// Design 027 §16 (019 follow-up): Reopen Revision and the History point of a revision show it as
-/// issued: the title block's Rev box reads that revision, not the one before.
+/// Reopen Revision and the History point of a revision show it as issued:
+/// the title block's Rev box reads that revision, not the one before.
 #[test]
 fn reopening_a_revision_shows_it_in_its_title_block() {
     let mut f = fixture("reopen");
@@ -459,8 +458,8 @@ fn reopening_a_revision_shows_it_in_its_title_block() {
     let _ = (f.c1, std::fs::remove_dir_all(&f.dir));
 }
 
-/// Review of PR #54, 1: a hostile or odd FP1 value (`""`, `"."`, `"release"`, `".."`, an
-/// absolute folder that no release wrote) is never used as the folder: re-writing falls back to
+/// A hostile or odd `released` value (`""`, `"."`, `"release"`, `".."`, an absolute folder
+/// that no release wrote) is never used as the folder: re-writing falls back to
 /// `release/Rev A`, so Replace and Keep both can never move or write beside the project's own
 /// folder or a foreign one. A `folder` that is the project's folder, holds it or lies above it is
 /// refused before anything is written.
@@ -474,7 +473,7 @@ fn a_release_never_lands_on_the_project_or_a_foreign_folder() {
     let foreign_text = foreign.to_string_lossy().into_owned();
     let head = f.h.head();
     for (i, v) in ["", ".", "release", "..", "release/replaced", foreign_text.as_str()].into_iter().enumerate() {
-        // Write FP1 past the commands, as a hostile file could hold it.
+        // Write `released` past the commands, as a hostile file could hold it.
         f.h.cfg(|p| {
             let doc = p.ledger.document();
             let after = ecad_electrical::releases::revisions::with_field(doc.project(), 1, "released", Some(v)).unwrap();
@@ -484,13 +483,13 @@ fn a_release_never_lands_on_the_project_or_a_foreign_folder() {
             }
         });
         let pre = f.h.run("prerelease", json!({"rev": "A"})).unwrap();
-        assert_eq!(pre["folder"], json!(folder(&f, "A").to_string_lossy()), "FP1 {v:?}");
+        assert_eq!(pre["folder"], json!(folder(&f, "A").to_string_lossy()), "{v:?}");
         let r = f.h.run("release", json!({"rev": "A", "existing": if i == 0 { "keep-both" } else { "replace" }}));
-        let r = r.unwrap_or_else(|e| panic!("FP1 {v:?}: {e}"));
-        assert_eq!(r["folder"].as_str().map(|s| s.contains("Rev A")), Some(true), "FP1 {v:?}: {r}");
-        assert_eq!(std::fs::read_to_string(&project_file).unwrap(), "stands in for the project file", "FP1 {v:?}");
-        assert_eq!(std::fs::read_to_string(foreign.join("keep.txt")).unwrap(), "mine", "FP1 {v:?}");
-        assert!(!foreign.join("release.json").exists(), "FP1 {v:?}");
+        let r = r.unwrap_or_else(|e| panic!("{v:?}: {e}"));
+        assert_eq!(r["folder"].as_str().map(|s| s.contains("Rev A")), Some(true), "{v:?}: {r}");
+        assert_eq!(std::fs::read_to_string(&project_file).unwrap(), "stands in for the project file", "{v:?}");
+        assert_eq!(std::fs::read_to_string(foreign.join("keep.txt")).unwrap(), "mine", "{v:?}");
+        assert!(!foreign.join("release.json").exists(), "{v:?}");
     }
     // `folder` naming the project's folder, a folder above it, or release/ itself: refused.
     let above = f.dir.parent().unwrap().to_string_lossy().into_owned();
@@ -517,8 +516,8 @@ fn a_release_never_lands_on_the_project_or_a_foreign_folder() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// Review of PR #54, 2: with Finalise chosen, the Release anyway gate looks at the rows the
-/// folder ships, those after Finalise. Two cables holding one provisional tag are an error before
+/// With Finalise chosen, the Release anyway gate looks at the rows the folder ships,
+/// those after Finalise. Two cables holding one provisional tag are an error before
 /// Finalise and none after: the release goes on without `accept`, and `checks.csv` has no error.
 #[test]
 fn with_finalise_the_errors_gate_reads_the_finalised_rows() {
@@ -554,8 +553,8 @@ fn with_finalise_the_errors_gate_reads_the_finalised_rows() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// Review of PR #54, 3: the badge's counts are kept by the update map, never recounted: after
-/// each edit they equal a count of the rows; an edit that changes no row (a page renamed, the
+/// The badge's counts are kept by the update map, never recounted: after each edit
+/// they equal a count of the rows; an edit that changes no row (a page renamed, the
 /// project's title) moves neither `Checks::changed`, the report models' check key nor the
 /// Release dialog's key, so nothing is recounted or rebuilt.
 #[test]
@@ -606,18 +605,17 @@ fn the_badge_counts_are_kept_and_an_unrelated_edit_recounts_nothing() {
     let _ = std::fs::remove_dir_all(&f.dir);
 }
 
-/// Brief 028 fills 027's two slots: with a terminal strip and a cable, the folder holds the
-/// terminal plan and the cable schedule, their columns named by 028's JSON keys (design 028 §10);
-/// a spare core has no `from`.
+/// With a terminal strip and a cable, the folder holds the terminal plan and the cable schedule,
+/// their columns named by their JSON keys; a spare core has no `from`.
 #[test]
 fn a_release_writes_the_terminal_block_plan_and_cable_schedule() {
     let mut f = fixture("strips");
     f.h.run("terminalblocks", json!({"from": [70, -2], "to": [70, 12]})).unwrap();
     f.h.run("setprop", json!({"cable": f.c1.hex(), "key": "cores", "value": "4G"})).unwrap();
-    // Brief 057: the spare core is a spare by tick (owner rule).
+    // The spare core is a spare by tick.
     not_used(&mut f.h, f.c1, &["GNYE"]);
     let pre = f.h.run("prerelease", json!({})).unwrap();
-    // Only the PLC lists are left out (no PLC cards): 045's I/O list and 051's PLC racks.
+    // Only the PLC lists are left out (no PLC cards): the I/O list and the PLC racks.
     assert!(
         pre.get("not_included").is_none_or(|n| n.as_array().is_some_and(|a| a.iter().all(|x| x["slot"] == "io-list" || x["slot"] == "plc-racks"))),
         "{pre}"
@@ -708,8 +706,8 @@ fn tmp_json(name: &str) -> PathBuf {
     d
 }
 
-/// Design 027 §14's fixture, saved for real (`Persistence::File`) as `<dir>/demo.ecad`: three
-/// loose wires, cable C1 with an orphan reference end, drawing number `D-1001`, Rev A issued,
+/// The release fixture, saved for real (`Persistence::File`) as `<dir>/demo.ecad`: three loose wires,
+/// cable C1 with an orphan reference end, drawing number `D-1001`, Rev A issued,
 /// Rev B pending.
 fn project_in(dir: &Path, drawing_number: &str) -> (H, String) {
     ecad_engine::export::printbook::install_io();
@@ -718,8 +716,8 @@ fn project_in(dir: &Path, drawing_number: &str) -> (H, String) {
         h.run("wire", json!({"points": [[60.0, y], [120.0, y]]})).unwrap();
     }
     let c1 = h.run("cableslash", json!({"from": [88, -3], "to": [92, 18], "tag": "C1"})).unwrap()["cable"].clone();
-    // Brief 057 (owner rule): the fixture's cores run over loose wires on purpose; ticked Not
-    // used, they are no open-core errors, and the release gate reads only this fixture's own.
+    // The fixture's cores run over loose wires on purpose; ticked Not used, they are no open-core
+    // errors, and the release gate reads only this fixture's own.
     for l in ["1", "2", "3"] {
         h.run("setprop", json!({"cable": c1, "key": format!("unused.{l}"), "value": "yes"})).unwrap();
     }
@@ -788,9 +786,9 @@ fn labels_since(h: &mut H, head: u64) -> Vec<String> {
     h.p(|p| p.ledger.log().iter().skip(head as usize).map(|t| t.label.to_string()).collect())
 }
 
-// ---------------------------------------------------------------- AC 4: folder, hashes, checks.csv
+// ---------------------------------------------------------------- folder, hashes, checks.csv
 
-/// AC 4: the six files, every hash equal to the OS tool's; `checks.csv` has one row per
+/// The six files, every hash equal to the OS tool's; `checks.csv` has one row per
 /// pre-release check row (all groups, no row limit) and the manifest's counts agree.
 #[test]
 fn hashes_match_an_independent_sha256_and_checks_csv_matches_prerelease() {
@@ -833,9 +831,9 @@ fn hashes_match_an_independent_sha256_and_checks_csv_matches_prerelease() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// ---------------------------------------------------------------- AC 3: real failures
+// ---------------------------------------------------------------- real failures
 
-/// AC 3, design §6 "Folder not writable": `release` sits where a file is, so the folder cannot
+/// Folder not writable: `release` sits where a file is, so the folder cannot
 /// be made. Refused before the issue; the project and the disk are as before.
 #[test]
 fn an_unwritable_folder_refuses_before_the_issue() {
@@ -854,7 +852,7 @@ fn an_unwritable_folder_refuses_before_the_issue() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// AC 3: a `.partial` left by a crashed release (it carries the staging mark) is cleared by the
+/// A `.partial` left by a crashed release (it carries the staging mark) is cleared by the
 /// next release; nothing of it reaches the folder.
 #[test]
 fn a_partial_left_by_a_crash_is_cleared_by_the_next_release() {
@@ -875,8 +873,8 @@ fn a_partial_left_by_a_crash_is_cleared_by_the_next_release() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// AC 3 step 5 with a real file: the project file has the read-only attribute. Either the release
-/// is refused up front with nothing recorded, or (as on Windows today, where the save still
+/// A save failure with a real file: the project file has the read-only attribute. Either the
+/// release is refused up front with nothing recorded, or (as on Windows, where the save still
 /// succeeds) the folder is finished; a failed save keeps the issue and says to save.
 #[test]
 // Clears the attribute this test set on its own temporary file, so the folder can be removed.
@@ -915,9 +913,9 @@ fn a_real_save_failure_keeps_the_issue_and_finishes_the_folder() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// ---------------------------------------------------------------- AC 2/3: 026's choice
+// ---------------------------------------------------------------- the provisional-items choice
 
-/// S4: `release` with Finalise records Finalise and the issue as ONE transaction (one history
+/// `release` with Finalise records Finalise and the issue as ONE transaction (one history
 /// entry), and one undo takes back both: the revision, its point, and the numbering. A release
 /// refused for its fields writes nothing.
 #[test]
@@ -940,7 +938,7 @@ fn release_with_finalise_is_one_transaction_and_one_undo_takes_back_both() {
     assert_eq!(undone.project().revisions, before.project().revisions, "and the issued row");
 }
 
-/// AC 2: with provisional items, no choice is refused before anything is recorded; `"finalise"`
+/// With provisional items, no choice is refused before anything is recorded; `"finalise"`
 /// records Finalise then the issue, and the folder is built from the finalised state (no
 /// provisional row in `checks.csv`, no `?` tag in the BOM).
 #[test]
@@ -966,7 +964,7 @@ fn finalise_then_issue_and_the_folder_shows_the_finalised_tags() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// AC 3: "A failure before the issue leaves the project and disk unchanged." With
+/// A failure before the issue leaves the project and disk unchanged. With
 /// `provisional: "finalise"`, a failure while staging must not leave `Finalise numbering`
 /// recorded either.
 #[test]
@@ -998,8 +996,8 @@ fn an_unwritable_folder_after_finalise_leaves_the_project_unchanged() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Design §10: "an existing folder without `existing` refuses before any transaction", also
-/// with `provisional: "finalise"`.
+/// An existing folder without `existing` refuses before any transaction, also with
+/// `provisional: "finalise"`.
 #[test]
 fn an_existing_folder_with_finalise_refuses_before_any_transaction() {
     let dir = tmp_json("finexists");
@@ -1014,10 +1012,10 @@ fn an_existing_folder_with_finalise_refuses_before_any_transaction() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// ---------------------------------------------------------------- FP1: undo, redo, reopen
+// ---------------------------------------------------------------- the released folder: undo, redo, reopen
 
-/// AC 7, design §12: undo of a release removes FP1 with the issue, redo brings it back, the
-/// folder stays on disk throughout; save and reopen keep FP1; releasing the pending revision
+/// Undo of a release removes the `released` folder with the issue, redo brings it back, the
+/// folder stays on disk throughout; save and reopen keep it; releasing the pending revision
 /// again after the undo asks about the existing folder before recording anything.
 #[test]
 fn follows_undo_redo_and_survives_save_and_reopen() {
@@ -1063,9 +1061,9 @@ fn follows_undo_redo_and_survives_save_and_reopen() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// ---------------------------------------------------------------- AC 5: re-release
+// ---------------------------------------------------------------- re-release
 
-/// AC 5: an issued revision is written from its issued state, whatever was drawn since; the
+/// An issued revision is written from its issued state, whatever was drawn since; the
 /// CSVs are byte-equal; Replace twice and Keep both twice never lose a folder.
 #[test]
 fn rewriting_ignores_later_edits_and_repeated_choices_lose_nothing() {
@@ -1145,7 +1143,7 @@ fn spaces_and_long_paths() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// Design §7.1: characters a Windows file name cannot hold become `-`; trailing dots go.
+/// Characters a Windows file name cannot hold become `-`; trailing dots go.
 #[test]
 fn a_drawing_number_with_reserved_characters_gives_clean_names() {
     let dir = tmp_json("chars");

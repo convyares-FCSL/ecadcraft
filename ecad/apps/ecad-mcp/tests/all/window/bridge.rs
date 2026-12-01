@@ -164,8 +164,8 @@ pub(crate) fn log_len(h: &mut H) -> usize {
     authors(h).len()
 }
 
-/// The lines drawn: [`wire`]'s lines end free, so each is a route and carries no wire (design
-/// 072: a wire runs between two connection points).
+/// The lines drawn: [`wire`]'s lines end free, so each is a route and carries no wire (a wire runs
+/// between two connection points).
 pub(crate) fn conductors(h: &mut H) -> usize {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
@@ -184,7 +184,7 @@ fn agent(name: &str) -> Author {
     Author::Agent(name.into())
 }
 
-// ---------- 1, 2: one transaction per call, by the agent; the person's edits are the person's ----------
+// ---------- one transaction per call, by the agent; the person's edits are the person's ----------
 
 #[test]
 fn agent_wires_are_the_agents_and_a_persons_edit_between_them_is_the_persons() {
@@ -230,7 +230,7 @@ fn refusals_read_the_same_over_the_bridge_as_headless() {
     }
 }
 
-// ---------- 3: the person is the author again after every agent call ----------
+// ---------- the person is the author again after every agent call ----------
 
 #[test]
 fn the_person_is_the_author_after_a_refused_a_failing_and_a_panicking_agent_call() {
@@ -258,7 +258,7 @@ fn the_person_is_the_author_after_a_refused_a_failing_and_a_panicking_agent_call
     assert_eq!(h.state().agent.frame_fixes, 0, "the author never had to be reset between frames");
 }
 
-// ---------- 4: the cap per call, a batch is one call ----------
+// ---------- the cap per call, a batch is one call ----------
 
 #[test]
 fn a_batch_of_two_executes_on_one_line_records_at_most_one() {
@@ -276,7 +276,7 @@ fn a_batch_of_two_executes_on_one_line_records_at_most_one() {
     assert_eq!(conductors(&mut h), before + 1);
 }
 
-// ---------- 5: writes off ----------
+// ---------- writes off ----------
 
 #[test]
 fn read_only_access_or_a_server_without_write_refuses_every_change_and_save() {
@@ -297,7 +297,7 @@ fn read_only_access_or_a_server_without_write_refuses_every_change_and_save() {
     assert_eq!(log_len(&mut h), before);
 }
 
-// ---------- 6: the busy rule ----------
+// ---------- the busy rule ----------
 
 #[test]
 fn a_write_waits_while_the_person_is_in_the_middle_of_wire_then_is_refused_unrun() {
@@ -326,7 +326,7 @@ fn a_write_waits_while_the_person_is_in_the_middle_of_wire_then_is_refused_unrun
     a.exec(&mut h, "wire", wire(0.0));
 }
 
-// ---------- 7: raw methods ----------
+// ---------- raw methods ----------
 
 /// Send raw JSON lines with (or without) the token on one connection while the app runs.
 fn raw(h: &mut H, port: u16, lines: Vec<Value>) -> Vec<Value> {
@@ -388,7 +388,7 @@ fn raw_methods_are_refused_and_change_nothing_and_a_request_without_the_token_is
     assert!(r[0]["error"].as_str().unwrap().starts_with("unauthorized"), "{r:?}");
 }
 
-// ---------- 8: an agent undoes only its own steps ----------
+// ---------- an agent undoes only its own steps ----------
 
 #[test]
 fn an_agent_undo_of_the_persons_step_is_refused_and_of_its_own_works() {
@@ -408,7 +408,7 @@ fn an_agent_undo_of_the_persons_step_is_refused_and_of_its_own_works() {
     assert_eq!(conductors(&mut h), 3);
 }
 
-// ---------- 9: one writer ----------
+// ---------- one writer ----------
 
 #[test]
 fn a_second_writer_reads_until_the_first_says_bye() {
@@ -424,7 +424,7 @@ fn a_second_writer_reads_until_the_first_says_bye() {
     assert_eq!(conductors(&mut h), 2);
 }
 
-// ---------- 10: modes ----------
+// ---------- modes ----------
 
 #[test]
 fn headless_until_a_window_answers_then_bridged_and_headless_sticks_after_a_change() {
@@ -473,7 +473,7 @@ fn headless_until_a_window_answers_then_bridged_and_headless_sticks_after_a_chan
     assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("\"headless\""), "{r}");
 }
 
-// ---------- 11: off by default ----------
+// ---------- off by default ----------
 
 #[test]
 fn with_no_preference_and_no_control_flag_nothing_listens() {
@@ -520,7 +520,7 @@ fn the_banner_follows_hello_writes_refusals_and_bye() {
     assert_eq!(h.state().agent_banner().unwrap().state, BannerState::Finished);
 }
 
-// ---------- the frame check resets a stray author and keeps access on (M1 risk 1) ----------
+// ---------- the frame check resets a stray author and keeps access on ----------
 
 #[test]
 fn an_agent_author_found_between_frames_is_reset_and_access_stays_on() {
@@ -541,7 +541,7 @@ fn an_agent_author_found_between_frames_is_reset_and_access_stays_on() {
     a.exec(&mut h, "wire", wire(10.0));
 }
 
-// ---------- review of PR #69, 1: a headless read does not keep the file locked ----------
+// ---------- a headless read does not keep the file locked ----------
 
 #[test]
 fn a_headless_read_leaves_the_file_for_the_window_and_the_bridged_write_is_recorded() {
@@ -590,7 +590,7 @@ fn a_headless_read_leaves_the_file_for_the_window_and_the_bridged_write_is_recor
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// ---------- review of PR #69, 2: `restore` keeps to the agent's own steps ----------
+// ---------- `restore` keeps to the agent's own steps ----------
 
 #[test]
 fn an_agent_restore_over_the_persons_steps_is_refused_and_over_its_own_works() {
@@ -649,8 +649,8 @@ fn app_in(dir: &std::path::Path) -> H {
     h
 }
 
-/// The `agentaccess` command (design §3.3), run as the person does: `{}` reads, `{mode?, port?}`
-/// sets; replies `{mode, port, listening, status}` (read again after the frame applied it).
+/// The `agentaccess` command, run as the person does: `{}` reads, `{mode?, port?}` sets; replies
+/// `{mode, port, listening, status}` (read again after the frame applied it).
 fn agentaccess(h: &mut H, params: Value) -> Value {
     let r = h.state_mut().cad.run("agentaccess", params.clone()).unwrap_or_else(|e| panic!("agentaccess {params}: {e}"));
     h.run_steps(3);
@@ -660,12 +660,12 @@ fn agentaccess(h: &mut H, params: Value) -> Value {
     r
 }
 
-/// The frame-invariant diagnostic counter (§5.2).
+/// The frame-invariant diagnostic counter.
 fn author_resets(h: &H) -> u64 {
     h.state().agent.frame_fixes
 }
 
-/// The banner's data (§7.1), when one is shown.
+/// The banner's data, when one is shown.
 fn banner(h: &H) -> Option<ecad_app::agent::AgentBanner> {
     h.state().agent_banner().cloned()
 }
@@ -719,12 +719,12 @@ impl Live {
         p.read(&mut t.cad.session, |p, _| p.ledger.full_log().unwrap()).unwrap()
     }
 
-    /// The lines drawn (the tests' lines end free: routes that carry no wire, design 072).
+    /// The lines drawn (the tests' lines end free: routes that carry no wire).
     fn wires(&mut self) -> usize {
         document(&mut self.h).routes().len()
     }
 
-    /// The project's author and transaction budget now (the frame invariant, §5.2).
+    /// The project's author and transaction budget now.
     fn author(&mut self) -> (Author, Option<usize>) {
         let t = self.h.state_mut();
         let p = t.project().unwrap().clone();
@@ -746,7 +746,7 @@ impl Live {
         self.h.state().cad.session.log.clone()
     }
 
-    /// The banner's middle text now (§7.2).
+    /// The banner's middle text now.
     fn state_text(&self) -> String {
         banner(&self.h).map(|b| b.state_text(b.shown_state(Instant::now()))).unwrap_or_default()
     }
@@ -1006,7 +1006,7 @@ fn agent_author() -> Author {
 }
 
 // ============================================================================================
-// AC 1, 13: off by default; the token is required
+// Off by default; the token is required
 // ============================================================================================
 
 #[test]
@@ -1060,7 +1060,7 @@ fn a_request_without_the_token_is_refused() {
 }
 
 // ============================================================================================
-// AC 2: three wires by the agent, one transaction each, the banner shows the last one
+// Three wires by the agent, one transaction each, the banner shows the last one
 // ============================================================================================
 
 #[test]
@@ -1089,7 +1089,7 @@ fn three_wires_by_the_agent_appear_with_the_banner() {
     }
     assert_eq!(live.log().len(), start + 3);
     assert_eq!(live.wires(), wires_before + 3, "the wires are on the app's project");
-    // The banner (§7.1, §7.2).
+    // The banner.
     let b = banner(&live.h).expect("a banner while an agent is connected");
     assert_eq!(b.agent, AGENT);
     assert_eq!(b.steps, 3);
@@ -1101,7 +1101,7 @@ fn three_wires_by_the_agent_appear_with_the_banner() {
     let last = b.last_text().unwrap_or_default();
     assert!(last.contains(&format!("#{last_seq}")) && last.contains("Wire"), "{last}");
     assert!(live.h.query_by_label("agent.banner").is_some());
-    // The echo line in the command history (§5.1).
+    // The echo line in the command history.
     let echoes = live.echoes();
     assert!(
         echoes.iter().any(|e| e.starts_with(&format!("Agent {AGENT}: WIRE")) && e.contains(&format!("#{last_seq}"))),
@@ -1117,7 +1117,7 @@ fn three_wires_by_the_agent_appear_with_the_banner() {
 #[test]
 fn bridged_replies_and_refusals_match_headless_byte_for_byte() {
     lock();
-    // The 011 refusal table and an engine failure: the same words over the bridge and headless.
+    // The agent refusals and an engine failure: the same words over the bridge and headless.
     let calls: Vec<(&str, Value)> = vec![
         ("open", json!({"path": "x.ecad"})),
         ("saveas", json!({"path": "y.ecad"})),
@@ -1153,7 +1153,7 @@ fn bridged_replies_and_refusals_match_headless_byte_for_byte() {
 }
 
 // ============================================================================================
-// AC 3: a person's edit is the person's, also after failed, refused and panicking agent calls
+// A person's edit is the person's, also after failed, refused and panicking agent calls
 // ============================================================================================
 
 #[test]
@@ -1201,7 +1201,7 @@ fn refused_failed_and_panicking_agent_calls_leave_the_person_as_author() {
     let _ = a.wait(Some(&mut live), GUARD);
     assert_eq!(live.author(), (Author::User, None));
     assert_eq!(live.person_wire(40.0).author, Author::User, "after a rolled-back call");
-    // Panicking inside the command (fault injection, design §12 check 3).
+    // Panicking inside the command.
     {
         let t = live.h.state_mut();
         let p = t.project().unwrap().clone();
@@ -1221,7 +1221,7 @@ fn refused_failed_and_panicking_agent_calls_leave_the_person_as_author() {
 }
 
 // ============================================================================================
-// AC 4: caps over the bridge
+// Caps over the bridge
 // ============================================================================================
 
 #[test]
@@ -1245,14 +1245,14 @@ fn a_batch_is_one_call_and_records_at_most_one() {
     // The next line is a new call.
     a.wire(&mut live, 10.0);
     assert_eq!(live.wires(), wires + 2);
-    // Several steps in one call are refused before anything runs (011).
+    // Several steps in one call are refused before anything runs.
     let before = live.log();
     for (cmd, params) in [("undo", json!({"count": 2})), ("redo", json!({"count": 3}))] {
         let m = a.exec_refused(&mut live, cmd, params);
         assert_eq!(m, ecad_engine::agent::policy::one_step(cmd), "{cmd}");
     }
     assert_eq!(live.log(), before);
-    // The banner shows the refusal of the call, cleared by the next accepted one (§7.1).
+    // The banner shows the refusal of the call, cleared by the next accepted one.
     let b = banner(&live.h).unwrap();
     assert!(b.last_refusal.as_deref().is_some_and(|r| !r.is_empty()), "{:?}", b.last_refusal);
     a.wire(&mut live, 15.0);
@@ -1294,7 +1294,7 @@ fn a_burst_is_answered_at_most_eight_per_frame() {
 }
 
 // ============================================================================================
-// AC 5: busy rule
+// Busy rule
 // ============================================================================================
 
 #[test]
@@ -1371,7 +1371,7 @@ fn held_over_the_wire_carries_not_run() {
 }
 
 // ============================================================================================
-// AC 6: raw methods refused over the port
+// Raw methods refused over the port
 // ============================================================================================
 
 #[test]
@@ -1434,7 +1434,7 @@ fn raw_methods_are_refused_and_change_nothing() {
 }
 
 // ============================================================================================
-// AC 7: Read only preference, or a server without --write
+// Read only preference, or a server without --write
 // ============================================================================================
 
 #[test]
@@ -1504,7 +1504,7 @@ fn turning_access_off_refuses_and_ends_the_session() {
 }
 
 // ============================================================================================
-// AC 8: an agent's u/redo act only on its own steps
+// An agent's u/redo act only on its own steps
 // ============================================================================================
 
 #[test]
@@ -1541,7 +1541,7 @@ fn an_agent_undoes_only_its_own_steps() {
 }
 
 // ============================================================================================
-// AC 9: Undo session
+// Undo session
 // ============================================================================================
 
 #[test]
@@ -1613,7 +1613,7 @@ fn undo_session_asks_first_when_the_persons_steps_are_on_top() {
 }
 
 // ============================================================================================
-// AC 10, Disconnect, one writer
+// Disconnect, one writer
 // ============================================================================================
 
 #[test]
@@ -1679,7 +1679,7 @@ fn one_writer_at_a_time_the_second_reads_until_the_first_says_bye() {
 }
 
 // ============================================================================================
-// AC 11: mode
+// Mode
 // ============================================================================================
 
 #[test]
@@ -1824,7 +1824,7 @@ fn hostile_ecad_requests_are_refused_without_running() {
     // unknown tool. A `line` that is not a number counts as line 0 (the cap still applies), so
     // those wires (and the 1e308 one) may run, as the hello's agent.
     for i in [1, 2, 3, 7, 8, 9] {
-        // `ecad.tool` answers with the tool's own MCP result (design §4.2): `isError` there.
+        // `ecad.tool` answers with the tool's own MCP result: `isError` there.
         assert!(
             r[i]["ok"] == json!(false) || r[i]["result"]["isError"] == json!(true) || r[i]["result"]["protocolError"].is_string(),
             "line {i}: {}",
@@ -1837,7 +1837,7 @@ fn hostile_ecad_requests_are_refused_without_running() {
         "only the hello's name records: {:?}",
         logged_authors(&log[before.len()..])
     );
-    // A name with invisible characters is recorded cleaned (011's agent_name).
+    // A name with invisible characters is recorded cleaned.
     let s2 = session_id(0x5EC0);
     let r = raw_live(
         &mut live,
@@ -1862,7 +1862,7 @@ fn hostile_ecad_requests_are_refused_without_running() {
 }
 
 // ============================================================================================
-// Update maps (design §7.5): no rebuild per agent write beyond what a person's write costs
+// Update maps: no rebuild per agent write beyond what a person's write costs
 // ============================================================================================
 
 #[test]
@@ -1914,7 +1914,7 @@ fn an_agent_write_costs_the_panels_no_more_than_a_persons_and_a_person_edit_leav
 }
 
 // ============================================================================================
-// The preference (design §3) and the ECAD Dev row
+// The preference and the ECAD Dev row
 // ============================================================================================
 
 #[test]
@@ -1967,7 +1967,7 @@ fn the_ecad_dev_row_shows_mode_port_and_status() {
     use ecad_app::developer;
     let dir = settings_dir("row");
     let mut h = app_in(&dir);
-    // Brief 042: the row is in Settings ▸ Agent access.
+    // The row is in Settings ▸ Agent access.
     h.state_mut().open_settings(ecad_app::settings::Section::AgentAccess);
     h.run_steps(3);
     assert!(h.query_by_label(developer::AGENT_MODE).is_some());

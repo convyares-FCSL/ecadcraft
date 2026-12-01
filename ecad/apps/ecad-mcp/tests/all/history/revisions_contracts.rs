@@ -106,8 +106,8 @@ fn the_pending_marker_follows_the_undo_stack() {
             .unwrap()
         })
         .unwrap();
-    // Brief 054b (design 054 §6.5): the cover's revisions block lists issued rows; the pending
-    // marker is the title block's Rev box.
+    // The cover's revisions block lists issued rows; the pending marker is the title block's Rev
+    // box.
     assert!(texts.iter().any(|t| t == "A*"), "{texts:?}");
     // Issuing ends it.
     c.exec("revision", json!({"drawn": "CVA"}));
@@ -140,7 +140,7 @@ fn revision_columns_and_custom_fields() {
     let head = c.log().len();
     let m = c.refused("execute", json!({"command": "revision", "params": {"n": 1, "fields": {"ecr": "X"}}}));
     assert!(m.contains("Rev A is issued and cannot change."), "{m}");
-    // The refusals of design 033 §7.1, each leaving the head where it was.
+    // Revision column refusals, each leaving the head where it was.
     for (cols, words) in [
         ("rev, ecr!, description", "\"ecr!\" is not a field name. Use 1 to 20 letters, digits or _."),
         ("rev, date", "Rev and Description must be columns."),
@@ -154,8 +154,8 @@ fn revision_columns_and_custom_fields() {
     // Wide columns are narrowed, never refused.
     let v = c.exec("projectprops", json!({"revision_columns": "rev@100, description, date@100"}));
     assert_eq!(v["narrowed"], json!(ecad_electrical::releases::revisions::NARROWED), "{v}");
-    // Cleared: the built-in columns again (brief 055, FP5: they hold ECR, so its value shows);
-    // the custom value is kept in the file.
+    // Cleared: the built-in columns again (they hold ECR, so its value shows); the custom value is
+    // kept in the file.
     c.exec("projectprops", json!({"revision_columns": null}));
     let (texts, _) = frame_texts(&mut c);
     assert!(texts.contains(&"Checked".to_string()) && texts.contains(&"ECR-1".to_string()), "{texts:?}");

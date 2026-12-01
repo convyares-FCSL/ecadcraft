@@ -75,8 +75,8 @@ fn a_rebuilt_page_is_verified_by_content_not_handles() {
 #[cfg(feature = "fault-injection")]
 #[test]
 fn owner_recovery_rebuilds_every_open_page_and_keeps_the_document() {
-    // One page window (brief 016): the shown page is rebuilt and verified; another page is
-    // projected from the same document when it is shown again.
+    // One page window: the shown page is rebuilt and verified; another page is projected from the
+    // same document when it is shown again.
     let (mut h, ..) = small_project(32);
     let p1 = h.first_page();
     h.run("newpage", json!({"title": "2"})).unwrap();

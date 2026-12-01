@@ -24,7 +24,7 @@ use std::collections::BTreeMap;
 use {ecad_electrical::reports::Group, ecad_electrical::reports::kept::ReportModels};
 
 /// A strip `-X01` of six drawn terminals (1…6, left to right) on six wires, offering `12+2PE`,
-/// with fixture A's project parts (design 030 §12).
+/// with fixture A's project parts.
 struct F {
     h: H,
     strip: DeviceId,
@@ -119,7 +119,7 @@ fn kinds(plan: &Value) -> Vec<String> {
         .collect()
 }
 
-/// A–D: nothing placed shows nothing; ends, a partition and markers each one transaction, in
+/// Nothing placed shows nothing; ends, a partition and markers each one transaction, in
 /// position order, on the BOM per part; `u` removes them.
 #[test]
 fn placed_accessories_in_the_plan_and_on_the_bom() {
@@ -131,7 +131,7 @@ fn placed_accessories_in_the_plan_and_on_the_bom() {
     let row = &off["strips"][0]["rows"][0];
     assert_eq!(row["kind"], json!("terminal_block"), "without accessories, only terminal block rows: {row}");
     assert!(row.get("marker").is_none() && row.get("jumper_bars").is_none(), "no accessory fields: {row}");
-    // B
+    // End stops and end plates.
     let head = f.h.head();
     f.acc(json!({"at": "start", "items": ["end_stop"]}));
     f.acc(json!({"at": "end", "items": ["end_plate", "end_stop"]}));
@@ -146,7 +146,7 @@ fn placed_accessories_in_the_plan_and_on_the_bom() {
     f.h.cmdline("u");
     assert_eq!(f.prop("acc.end"), None, "u removes the last");
     assert_eq!(f.bom_row("end_stop").unwrap()["qty"], 1);
-    // C
+    // A partition.
     let v = f.acc(json!({"at": "4", "add": ["partition"]}));
     assert_eq!(v["message"], "Partition after -X01:4.", "{v}");
     let k = kinds(&f.plan());
@@ -155,7 +155,7 @@ fn placed_accessories_in_the_plan_and_on_the_bom() {
     assert_eq!(f.bom_row("partition").unwrap()["part_number"], "TP-1");
     f.acc(json!({"at": "4", "items": null}));
     assert_eq!(f.prop("acc.after.4"), None);
-    // D: markers on 1…12 in one transaction; cards of 10.
+    // Markers on 1…12 in one transaction; cards of 10.
     let head = f.h.head();
     let at: Vec<String> = (1..=12).map(|n| n.to_string()).collect();
     let v = f.acc(json!({"at": at, "on": true, "items": ["marker"]}));
@@ -174,8 +174,8 @@ fn placed_accessories_in_the_plan_and_on_the_bom() {
     f.same_as_built();
 }
 
-/// E (FP4, FP7): renumbering moves `acc.after.*`, `acc.on.*` and rewrites jumper bars, in the same
-/// transaction; the preview lists them; `u` restores all.
+/// Renumbering moves `acc.after.*`, `acc.on.*` and rewrites jumper bars, in the same transaction;
+/// the preview lists them; `u` restores all.
 #[test]
 fn renumbering_moves_accessory_keys_and_jumper_bars() {
     let mut f = fixture(0x30_02);
@@ -200,7 +200,7 @@ fn renumbering_moves_accessory_keys_and_jumper_bars() {
     assert_eq!(f.prop("jumper_bar.1").as_deref(), Some("1-4"));
 }
 
-/// F, P: orphans and jumper bar checks have working fixes.
+/// Orphans and jumper bar checks have working fixes.
 #[test]
 fn checks_rows_have_working_fixes() {
     let mut f = fixture(0x30_03);
@@ -220,7 +220,7 @@ fn checks_rows_have_working_fixes() {
     assert_eq!(f.h.head(), head + 1, "Move to end is one transaction");
     assert_eq!(f.prop("acc.after.11"), None);
     assert_eq!(f.prop("acc.end").as_deref(), Some("partition"));
-    // P: a jumper bar across a partition; split it there.
+    // A jumper bar across a partition; split it there.
     f.acc(json!({"at": "4", "add": ["partition"]}));
     f.jumper(json!({"strip": f.strip.hex(), "positions": "3-5"}));
     let v = f.h.run("checks", json!({"kinds": ["jumper-bar-across-partition"]})).unwrap();
@@ -246,7 +246,7 @@ fn checks_rows_have_working_fixes() {
     f.same_as_built();
 }
 
-/// L, N, O: jumper bars join nets with one wire number in one transaction; extend, shorten, split and
+/// Jumper bars join nets with one wire number in one transaction; extend, shorten, split and
 /// delete are one transaction each; bars per jumper bar.
 #[test]
 fn jumper_bars_make_one_net_and_count_bars() {
@@ -265,7 +265,7 @@ fn jumper_bars_make_one_net_and_count_bars() {
     let plan = f.plan();
     let jumper_bars = plan["jumper_bars"].as_array().unwrap();
     assert_eq!(jumper_bars.len(), 2);
-    // N: extend, shorten (an inner position makes a skip), split, delete.
+    // Extend, shorten (an inner position makes a skip), split, delete.
     let n1 = json!({"strip": f.strip.hex(), "n": 1});
     for (params, want) in [
         (json!({"jumper_bar": n1, "add": "5-8"}), Some("1-8")),
@@ -281,7 +281,7 @@ fn jumper_bars_make_one_net_and_count_bars() {
     f.h.cmdline("u");
     assert_eq!(f.prop("jumper_bar.1").as_deref(), Some("1-4, 6-8"));
     assert_eq!(f.prop("jumper_bar.3"), None);
-    // O: bars. Jumper bar 1-12 is 12 positions: 2 bars of 10; jumper.bar 4 → 3.
+    // Bars. Jumper bar 1-12 is 12 positions: 2 bars of 10; jumper.bar 4 → 3.
     f.h.run("setprop", json!({"device": f.strip.hex(), "key": "jumper_bar.1", "value": "1-12"})).unwrap();
     let bars = |f: &mut F| f.plan()["jumper_bars"].as_array().unwrap().iter().find(|l| l["jumper_bar"] == 1).unwrap()["bars"].clone();
     assert_eq!(bars(&mut f), 2);
@@ -296,7 +296,7 @@ fn jumper_bars_make_one_net_and_count_bars() {
     f.same_as_built();
 }
 
-/// G: update maps. A strip property recomputes only that strip; a project default only the
+/// Update maps. A strip property recomputes only that strip; a project default only the
 /// strips inheriting it; a wire edit elsewhere none.
 #[test]
 fn accessory_edits_recompute_only_what_they_touch() {
@@ -329,7 +329,7 @@ fn accessory_edits_recompute_only_what_they_touch() {
     f.same_as_built();
 }
 
-/// K: hostile values are refused in words or listed by Checks, never a panic.
+/// Hostile values are refused in words or listed by Checks, never a panic.
 #[test]
 fn hostile_accessory_and_jumper_bar_values_are_refused_in_words() {
     let mut f = fixture(0x30_06);
@@ -356,7 +356,7 @@ fn hostile_accessory_and_jumper_bar_values_are_refused_in_words() {
     let v = f.h.run("checks", json!({"kinds": ["jumper-bar-orphan"]})).unwrap();
     assert!(v.to_string().contains("99999"), "{v}");
     // Keys on a device that is not a strip.
-    // Design 072: terminal 1 splits its line's wire in two; the device at the far end of either.
+    // Terminal 1 splits its line's wire in two; the device at the far end of either.
     let doc = f.h.doc();
     let far = doc.ends_at(f.terms[0]).into_iter().find_map(|(w, _)| {
         doc.wires()[&w].ends.iter().find_map(|t| {
@@ -366,7 +366,7 @@ fn hostile_accessory_and_jumper_bar_values_are_refused_in_words() {
     });
     assert!(far.is_some(), "a wire from terminal 1 to another device");
     if let Some(c) = far {
-        // The fixture's far end is a point of a plain device (design 072): name it, as a drawn one is.
+        // The fixture's far end is a point of a plain device: name it, as a drawn one is.
         f.h.run("setprop", json!({"device": c.hex(), "key": "tag", "value": "-A9"})).unwrap();
         refused(&mut f, "setprop", json!({"device": c.hex(), "key": "acc.start", "value": "end_stop"}));
     }
@@ -377,7 +377,7 @@ fn hostile_accessory_and_jumper_bar_values_are_refused_in_words() {
     f.same_as_built();
 }
 
-/// M: the jumper bar line is drawn from the jumper bar on the page: through the terminals shown, with a
+/// The jumper bar line is drawn from the jumper bar on the page: through the terminals shown, with a
 /// stub where the jumper bar goes on to positions not shown here; a jumper bar edit redraws it.
 #[test]
 fn jumper_bar_lines_are_drawn_from_the_jumper_bar() {
@@ -406,8 +406,8 @@ fn jumper_bar_lines_are_drawn_from_the_jumper_bar() {
     assert!(lines.is_some());
 }
 
-/// Review of PR #57, 1: drawn 1, 2 and 5, offer 6, `jumper_bar.1 = 2-3`; renumbering 5 to 3 must not
-/// let the moved terminal join jumper bar 1 silently, and colliding places merge.
+/// Drawn 1, 2 and 5, offer 6, `jumper_bar.1 = 2-3`; renumbering 5 to 3 must not let the moved
+/// terminal join jumper bar 1 silently, and colliding places merge.
 #[test]
 fn renumbering_onto_a_spare_position_in_a_jumper_bar() {
     let mut h = H::new(0x30_08);
@@ -451,8 +451,7 @@ fn renumbering_onto_a_spare_position_in_a_jumper_bar() {
     f.same_as_built();
 }
 
-/// Review of PR #57, 3: both halves keep the jumper bar's own part; a side of one position is refused
-/// in words.
+/// Both halves keep the jumper bar's own part; a side of one position is refused in words.
 #[test]
 fn split_keeps_the_part_and_never_drops_a_side() {
     let mut f = fixture(0x30_09);
@@ -479,8 +478,8 @@ struct A {
     coil: DeviceId,
 }
 
-/// 028's fixture T after its checks B, C and G (design 030 §12): `-X01:1…4` on the first page, a
-/// wire bridge 3–4, `terminals 12+2PE`, one PE terminal. `parts` adds fixture A's project defaults.
+/// Fixture T with its strip, bridge and offer: `-X01:1…4` on the first page, a wire bridge 3–4,
+/// `terminals 12+2PE`, one PE terminal. `parts` adds fixture A's project defaults.
 fn fixture_json(seed: u64, parts: bool) -> A {
     let mut h = H::new(seed);
     let page = h.first_page();
@@ -661,7 +660,7 @@ fn last_echo(h: &H) -> String {
     h.s.log.last().cloned().unwrap_or_default()
 }
 
-/// `Mapped` variants that existed before 030; anything else on a page is new derived drawing.
+/// `Mapped` variants of the ordinary drawing; any other variant on a page is accessory or jumper bar drawing.
 const OLD_MAPPED: [&str; 8] = ["Item(", "Marker(", "Fan(", "RefText(", "Tag(", "Label(", "Frame(", "DeviceReference("];
 
 struct Drawn {
@@ -706,7 +705,7 @@ fn has_acc_or_jumper_bar_key(d: &Document) -> bool {
 
 // ---------------------------------------------------------------------------------------------
 
-/// Design A (AC 1, AC 8): fixture A as loaded shows no accessories: no gap rows in the plan, no
+/// Fixture A as loaded shows no accessories: no gap rows in the plan, no
 /// accessory rows on the BOM, no accessory or jumper bar keys stored.
 #[test]
 fn a_fixture_a_shows_no_accessories() {
@@ -721,7 +720,7 @@ fn a_fixture_a_shows_no_accessories() {
     a.h.check();
 }
 
-/// Design B, C, D (AC 1, AC 3): end stops and end plates at the ends, a partition after 4, markers
+/// End stops and end plates at the ends, a partition after 4, markers
 /// on 1…12 in one call. Plan rows in position order, BOM rows per part, each write one
 /// transaction that `u` takes back exactly.
 #[test]
@@ -731,7 +730,7 @@ fn placing_accessories_plan_bom_undo_redo() {
         p.reports();
     });
     let s = a.x1.hex();
-    // B
+    // End stops and end plates.
     let v = step(&mut a.h, "accessory", json!({"strip": s, "at": "start", "items": ["end_stop"]}));
     assert_eq!(v["changed"], true, "{v}");
     step(&mut a.h, "accessory", json!({"strip": s, "at": "end", "items": ["end_plate", "end_stop"]}));
@@ -747,13 +746,13 @@ fn placing_accessories_plan_bom_undo_redo() {
     for r in bom_rows(&mut a.h, "ES-1") {
         assert_eq!(r["tags"], "-X01", "{r}");
     }
-    // C
+    // A partition.
     step(&mut a.h, "accessory", json!({"strip": s, "at": "4", "add": ["partition"]}));
     let seq = row_seq(&plan(&mut a.h, a.x1));
     let i4 = seq.iter().position(|x| x == "T:4").unwrap();
     assert_eq!(seq[i4 + 1], "A:partition", "{seq:?}");
     assert_eq!(bom_qty(&mut a.h, "TP-1"), 1);
-    // D: markers on every position, one call, one transaction.
+    // Markers on every position, one call, one transaction.
     let labels: Vec<String> = (1..=12).map(|n| n.to_string()).collect();
     let v = step(&mut a.h, "accessory", json!({"strip": s, "at": labels, "on": true, "items": ["marker"]}));
     let _ = v;
@@ -789,7 +788,7 @@ fn placing_accessories_plan_bom_undo_redo() {
     a.h.check();
 }
 
-/// AC 3: marker cards use the strip's `marker.per_card` before the project's; with no card size
+/// Marker cards use the strip's `marker.per_card` before the project's; with no card size
 /// markers are counted singly.
 #[test]
 fn marker_cards_follow_per_card_strip_then_project() {
@@ -811,7 +810,7 @@ fn marker_cards_follow_per_card_strip_then_project() {
     a.h.check();
 }
 
-/// Design E (AC 2, AC 10): swapping 1 and 2 in drawing order, `renumber {kind: "terminal_blocks"}`
+/// Swapping 1 and 2 in drawing order, `renumber {kind: "terminal_blocks"}`
 /// moves `acc.after.*` and `acc.on.*` with their terminals and rewrites `jumper_bar.<n>` in the same
 /// transaction; the preview lists the moves and writes nothing; `u` restores all.
 #[test]
@@ -826,7 +825,7 @@ fn renumber_moves_acc_and_jumper_bar_keys_in_one_transaction() {
     // Swap 1 and 2 by moving (wires follow).
     let doc = a.h.doc();
     // The strip's first symbol is of its own definition: its terminal is matched by key and its
-    // `connection_points` is empty (doc.rs, brief 018); the other terminals are mapped.
+    // `connection_points` is empty; the other terminals are mapped.
     let item_of = |d: &Document, term: ConnectionPointId| {
         let mut reps = d.representations_of(ecad_model::Subject::Device(a.x1));
         let mapped =
@@ -863,7 +862,7 @@ fn renumber_moves_acc_and_jumper_bar_keys_in_one_transaction() {
     a.h.check();
 }
 
-/// Design F and P, jumper bar-orphan (AC 4): every Checks row has a way out, and the fixes' effects
+/// Orphan and jumper bar rows: every Checks row has a way out, and the fixes' effects
 /// clear the row.
 #[test]
 fn orphans_and_their_fixes() {
@@ -906,8 +905,8 @@ fn orphans_and_their_fixes() {
     a.h.check();
 }
 
-/// Design P (AC 4, brief: a jumper bar across a partition is a warning, never a refusal): Split jumper bar at
-/// 4 and Remove partition each clear the row in one transaction.
+/// A jumper bar across a partition is a warning, never a refusal: Split jumper bar at 4 and Remove
+/// partition each clear the row in one transaction.
 #[test]
 fn jumper_bar_across_partition_is_a_warning_with_fixes() {
     let mut a = fixture_json(0x7030_0006, true);
@@ -939,7 +938,7 @@ fn jumper_bar_across_partition_is_a_warning_with_fixes() {
     a.h.check();
 }
 
-/// Design G (AC 5): an accessory key recomputes only its strip; a project default recomputes only
+/// An accessory key recomputes only its strip; a project default recomputes only
 /// the strips that inherit it; an unrelated edit recomputes none; kept = rebuilt throughout.
 #[test]
 fn update_maps_recompute_only_what_changed() {
@@ -966,7 +965,7 @@ fn update_maps_recompute_only_what_changed() {
     // A strip part key recomputes that strip.
     a.h.run("setprop", json!({"device": x2.hex(), "key": "partition.maker", "value": "Acme"})).unwrap();
     assert!(work(&mut a.h) <= 1);
-    // Unrelated: a coil wired to no strip (028's map recomputes the strips whose rows end on a
+    // Unrelated: a coil wired to no strip (the strips' map recomputes the strips whose rows end on a
     // device, so the fixture's coils, wired to -X01, are not unrelated): its part number, a move.
     let free: DeviceId = id(&place(&mut a.h, "coil", (330.0, 60.0)), "device");
     a.h.run("setprop", json!({"device": free.hex(), "key": "part_number", "value": "K-99"})).unwrap();
@@ -981,7 +980,7 @@ fn update_maps_recompute_only_what_changed() {
     a.h.check();
 }
 
-/// Design L (AC 10): the Jumper tool picks 1, then 4, Enter: `jumper_bar.1 = 1-4` in one transaction,
+/// The Jumper tool picks 1, then 4, Enter: `jumper_bar.1 = 1-4` in one transaction,
 /// the same as the JSON form; 1–4 share one wire number; Skip makes a skip jumper bar; Esc writes
 /// nothing; a terminal of another strip is refused and the tool carries on. The line is dashed,
 /// through 1–4, with no stub; a skip jumper bar runs in its own lane.
@@ -1004,7 +1003,7 @@ fn jumper_tool_range_skip_and_wire_numbers() {
     // Esc writes nothing.
     let head = a.h.head();
     a.h.s.start("jumper").unwrap();
-    // Design §7.2 shows "Select first terminal:"; the build also offers Skip here (reported).
+    // The prompt asks for the first terminal; the build also offers Skip here.
     assert!(prompt(&a.h).starts_with("Select first terminal"), "{}", prompt(&a.h));
     click(&mut a.h, at[0]).unwrap();
     assert!(prompt(&a.h).starts_with("Next terminal of -X01"), "{}", prompt(&a.h));
@@ -1071,7 +1070,7 @@ fn jumper_tool_range_skip_and_wire_numbers() {
     a.h.check();
 }
 
-/// Design M (AC 10): a jumper bar whose last terminal is drawn on another page: the first page draws the
+/// A jumper bar whose last terminal is drawn on another page: the first page draws the
 /// line with a 4 mm stub past its last shown terminal; the other page draws only the stub; a
 /// change of the jumper bar updates both pages.
 #[test]
@@ -1093,8 +1092,7 @@ fn jumper_bar_line_on_every_page_with_stub() {
     let at3 = a.h.connection_point_pos(a.page, a.t[2]);
     let at4 = a.h.connection_point_pos(a.page, a.t[3]);
     // The fixture's PE terminal (label 5, drawn on page 1 at 360,250) lies between 4 and the far
-    // terminal, so page 1 draws 3, 4, 5 and the stub runs past 5 (design M: "through 3–5 with a
-    // stub past 5").
+    // terminal, so page 1 draws 3, 4, 5 and the stub runs past 5.
     let last = ecad_model::connectivity::derive::connection_point_positions(&a.h.doc(), a.page)
         .into_iter()
         .find(|(x, _, _)| !a.t.contains(x) && doc.connection_points().get(x).is_some_and(|t| t.device() == Some(a.x1)))
@@ -1121,7 +1119,7 @@ fn jumper_bar_line_on_every_page_with_stub() {
     a.h.check();
 }
 
-/// Design N (AC 10): Extend, Shorten (inner position → a skip), Split, Delete are one transaction
+/// Extend, Shorten (inner position → a skip), Split, Delete are one transaction
 /// and one `u` each; Erase on the selected line deletes the jumper bar and says so.
 #[test]
 fn extend_shorten_split_delete_each_one_transaction() {
@@ -1166,7 +1164,7 @@ fn extend_shorten_split_delete_each_one_transaction() {
     a.h.check();
 }
 
-/// Design O (AC 11): bars per jumper bar = ceil(span / bar size); bar size from the strip, else the
+/// Bars per jumper bar = ceil(span / bar size); bar size from the strip, else the
 /// project, else 10; a jumper bar's own part number gives its own row.
 #[test]
 fn jumper_bars_on_the_bom() {
@@ -1212,7 +1210,7 @@ fn reads(h: &mut H) -> Value {
     })
 }
 
-/// Design J (AC 8): every accessory, part and jumper bar key, the plan, the BOM and the checks are the
+/// Every accessory, part and jumper bar key, the plan, the BOM and the checks are the
 /// same after save, close and reopen at a Windows-style path; open adds no transaction.
 #[test]
 fn save_reopen_keeps_everything() {
@@ -1252,8 +1250,8 @@ fn save_reopen_keeps_everything() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Design J, second half (AC 8): a 028 file (strip, offer, PE, bridge, no 030 key) reopens with no
-/// transaction, shows no accessories or jumper bars, and its log is unchanged by open, read and close.
+/// A strip file without accessory keys (strip, offer, PE, bridge) reopens with no transaction, shows
+/// no accessories or jumper bars, and its log is unchanged by open, read and close.
 #[test]
 fn a_strip_file_without_accessory_keys_reopens_unchanged() {
     let dir = tmp_dir("old");
@@ -1283,7 +1281,7 @@ fn a_strip_file_without_accessory_keys_reopens_unchanged() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Design K: hostile input is refused in words (or listed by Checks where the design says so),
+/// Hostile input is refused in words (or listed by Checks where a Checks row is the answer),
 /// writes nothing when refused, and never panics.
 #[test]
 fn hostile_input_refused_without_panic() {
@@ -1335,7 +1333,7 @@ fn hostile_input_refused_without_panic() {
         assert!(!r.unwrap_err().trim().is_empty(), "{cmd} {shown}: refused in words");
         assert_eq!(a.h.head(), head, "{cmd} {shown}: nothing written");
     }
-    // The design's exact sentences for two of them.
+    // The exact sentences for two of them.
     let e = a.h.run("accessory", json!({"strip": s, "at": "4", "items": ["plate"]})).unwrap_err();
     assert!(e.contains("\"plate\" is not an accessory"), "{e}");
     let e = a.h.run("accessory", json!({"strip": coil, "at": "start", "items": ["end_stop"]})).unwrap_err();
@@ -1379,7 +1377,7 @@ fn hostile_input_refused_without_panic() {
     a.h.check();
 }
 
-/// Design §7.4: "Erase on a selected jumper bar deletes the jumper bar, saying so (`Deleted jumper bar -X01 1-4.`)".
+/// Erase on a selected jumper bar deletes the jumper bar, saying so (`Deleted jumper bar -X01 1-4.`).
 /// Defect: the erase deletes the jumper bar's keys (translate.rs) but echoes no note.
 #[test]
 fn erase_on_a_jumper_bar_line_says_deleted_jumper_bar() {

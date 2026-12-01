@@ -22,9 +22,8 @@ fn hex(v: &Value, key: &str) -> String {
     v[key].as_str().unwrap().to_string()
 }
 
-/// FP-W3 (design 072: routes draw, wires connect): `wire` that merges records one `Wire`
-/// transaction that grows the existing line (no new route), and says `created: false` with that
-/// line; a line between two open ends removes the folded line.
+/// `wire` that merges records one `Wire` transaction that grows the existing line (no new route),
+/// and says `created: false` with that line; a line between two open ends removes the folded line.
 #[test]
 fn wire_merging_through_execute() {
     let mut c = writer(WRITER_SEED);
@@ -68,9 +67,9 @@ fn with_writes_off_the_wire_commands_are_refused() {
     assert_eq!(c.log(), before, "nothing recorded");
 }
 
-/// Design 032 §3.1 through `execute`, as design 072 §4.4 (F5) has it: `-W04` slashed on the first
-/// page over lines to continuations; the second page's lines from their partners make each core
-/// one wire across the pages. Returns the cable.
+/// A cable across two pages through `execute`: `-W04` slashed on the first page over lines to
+/// continuations; the second page's lines from their partners make each core one wire across the
+/// pages. Returns the cable.
 fn pack(c: &mut Client) -> String {
     for (i, y) in [0, 10, 20].into_iter().enumerate() {
         c.exec("place", json!({"symbol": "terminal_block", "at": [0, y], "tag": "X01"}));
@@ -88,7 +87,7 @@ fn pack(c: &mut Client) -> String {
     k
 }
 
-/// `cableslash` with an existing cable's tag (F5): one `Cable slash` transaction with a
+/// `cableslash` with an existing cable's tag: one `Cable slash` transaction with a
 /// `LinkRepresentation`, no `CreateCable` and no `ModifyCable` (each core is already one wire
 /// through the continuations); `cablecontinue` on such a cable is refused and records nothing.
 #[test]

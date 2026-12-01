@@ -218,8 +218,9 @@ fn component(h: &mut Harness<'static, App>, rectangle: &str, x: f64) {
     h.run_steps(1);
 }
 
-/// Fixture H of design §10 (H1 without the right-hand component), then `zoom e`. Returns the
-/// cable's hex id and the wires' hex ids by y.
+/// Fixture H: wires W1 to W4 (y = 0, 5, 10, 15) from a component at x = 0 to x = 120, where they land on a second
+/// component when `right` and on bare connection points otherwise, cut by cable C1's slash; then `zoom e`.
+/// Returns the cable's hex id and the wires' hex ids by y.
 fn fixture(h: &mut Harness<'static, App>, right: bool) -> (String, Vec<String>) {
     component(h, "line -10,-5 0,-5 0,20 -10,20 c", 0.0);
     if right {
@@ -227,7 +228,7 @@ fn fixture(h: &mut Harness<'static, App>, right: bool) -> (String, Vec<String>) 
     }
     let mut wires = Vec::new();
     for (i, y) in [0, 5, 10, 15].into_iter().enumerate() {
-        // Without the right-hand component its ends land on bare connection points (design 072).
+        // Without the right-hand component its ends land on bare connection points.
         let r = crate::common::wire_pp(h.state_mut(), &[(0.0, f64::from(y)), (120.0, f64::from(y))]);
         let w = r["wire"].as_str().unwrap().to_string();
         let tag = format!("W{}", i + 1);
@@ -245,13 +246,11 @@ fn fixture(h: &mut Harness<'static, App>, right: bool) -> (String, Vec<String>) 
     (cable, wires)
 }
 
-/// A reference end of the cable at `at` with brief 010's ops (one Point item in a `reference`
-/// representation), one transaction.
+/// A reference end of the cable at `at` (one Point item in a `reference` representation), one transaction.
 fn reference_end(h: &mut Harness<'static, App>, cable: &str, at: (f64, f64)) {
     use ecad_model::{CableId, Color, Form, Item, ItemId, ItemKind, Op, Primitive, Pt, Representation, RepresentationId, Style, Subject};
-    // Combined trial of 009 and 010: the first reference end of a cable on a page is placed with
-    // 010's `cablereference`; a second one there (010 refuses it; only a hand-edited file has one) is still
-    // built with the ops.
+    // The first reference end of a cable on a page is placed with `cablereference`; a second one there
+    // (`cablereference` refuses it; only a hand-edited file has one) is built with the ops.
     if h.state_mut().cad.run("cablereference", json!({"cable": cable, "at": [at.0, at.1]})).is_ok() {
         h.run_steps(2);
         return;
@@ -292,7 +291,7 @@ fn magenta_run(img: &egui::ColorImage, x: f32, y0: f32, y1: f32) -> usize {
         .count()
 }
 
-/// Check P / design §9: a project opened in the app shows lineweights.
+/// A project opened in the app shows lineweights.
 #[test]
 fn lineweights_are_shown_when_the_app_opens_a_project() {
     let settings = Tmp::new("lw");
@@ -300,7 +299,7 @@ fn lineweights_are_shown_when_the_app_opens_a_project() {
     assert!(h.state().cad.session.settings.lwdisplay, "LWDISPLAY on after opening a project");
 }
 
-/// Design §3: the entry's id, label, group, tooltip and place.
+/// The entry's id, label, group, tooltip and place.
 #[test]
 fn the_core_label_entry_is_in_wiring_after_cable_view() {
     let tool = tools::TOOLS.iter().find(|t| t.id == "ecad.cablecore").expect("ecad.cablecore");
@@ -313,15 +312,14 @@ fn the_core_label_entry_is_in_wiring_after_cable_view() {
     let ids: Vec<&str> = wiring.tools.iter().map(|t| t.id.as_str()).collect();
     let at = |id: &str| ids.iter().position(|x| *x == id).unwrap_or_else(|| panic!("{id} in {ids:?}"));
     assert_eq!(at("ecad.cablecore"), at("ecad.cableview") + 1, "{ids:?}");
-    // Combined trial of briefs 009 and 010 (overseer decision): Core Label, Cable Join, then 010's
-    // three buttons, then Add to Cable.
+    // Core Label, Cable Join, then Cable Reference, Continue Cable and Go to Reference, then Add to Cable.
     assert_eq!(at("ecad.cablefan"), at("ecad.cablecore") + 1, "{ids:?}");
-    // Brief 016 puts Preview Reference after Go to Reference.
+    // Preview Reference comes after Go to Reference.
     assert_eq!(at("ecad.cablepreview"), at("ecad.cablegoto") + 1, "{ids:?}");
     assert_eq!(at("ecad.cableadd"), at("ecad.cablepreview") + 1, "{ids:?}");
 }
 
-/// Check A and the reference screenshots of design §10 for fixture H.
+/// Core Label by its button on fixture H, with the reference screenshots.
 #[test]
 fn check_a_core_label_by_label_and_reference_screenshots() {
     let out = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from);
@@ -388,7 +386,7 @@ fn check_a_core_label_by_label_and_reference_screenshots() {
         h.run_steps(3);
         out.as_ref().and_then(|d| shot(h, &deltas, &d.join("009-fan-small-zoom.png")))
     };
-    // Traditional: magenta core labels just past the slash crossings (design §6).
+    // Traditional: magenta core labels just past the slash crossings.
     for y in [0.0, 5.0, 10.0, 15.0] {
         let x = 58.0 + 4.0 * (y + 3.0) / 21.0;
         assert!(magenta_near(&trad, screen(&h, x + 2.0, y + 2.0), 6), "core label at y {y}");
@@ -399,14 +397,14 @@ fn check_a_core_label_by_label_and_reference_screenshots() {
     for y in [0.0, 5.0, 10.0, 15.0] {
         assert!(!drawn_near(&fan, screen(&h, 80.0, y), 1), "route at y {y} hidden");
     }
-    // The trunk joins the middle of each spine (owner request of 2026-11-07): y = 7.5.
+    // The trunk joins the middle of each spine: y = 7.5.
     assert!(magenta_near(&fan, screen(&h, 35.0, 7.5), 1), "trunk");
     assert!(magenta_near(&fan, screen(&h, 22.5, 10.0), 1), "left spine");
     assert!(magenta_near(&fan, screen(&h, 97.5, 10.0), 1), "right spine");
     let thick = magenta_run(&fan, screen(&h, 35.0, 7.5).x, screen(&h, 35.0, 9.0).y, screen(&h, 35.0, 6.0).y);
     let thin = magenta_run(&fan, screen(&h, 10.0, 5.0).x, screen(&h, 10.0, 6.0).y, screen(&h, 10.0, 4.0).y);
     assert!(thin >= 1 && thick > thin, "thick trunk ({thick} px) and thin tail ({thin} px)");
-    // Design §5.1 step 2: "The picked wire is highlighted." W3 (y = 10) must look different from
+    // "The picked wire is highlighted." W3 (y = 10) must look different from
     // W2 (y = 5) somewhere between x = 20 and x = 50 while the prompt is shown.
     let brightest = |at: Pos2| {
         (-2..=2)
@@ -420,10 +418,10 @@ fn check_a_core_label_by_label_and_reference_screenshots() {
     });
     let small = small_zoom(&mut h);
     assert!(small.is_some(), "009-fan-small-zoom.png");
-    assert!(differs, "W3 is not highlighted in 009-core-prompt.png (design 009 §5.1 step 2)");
+    assert!(differs, "W3 is not highlighted in 009-core-prompt.png");
 }
 
-/// Design §10 screenshot 3: H1 in fan view with a reference end on the right.
+/// Fixture H1 (no right-hand component) in fan view with a reference end on the right.
 #[test]
 fn one_sided_fan_reference_screenshot() {
     let out = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from);
@@ -458,8 +456,8 @@ fn one_sided_fan_reference_screenshot() {
     }
 }
 
-/// Owner request of 2026-11-07: fixture H in fan view with each end's join moved by `cablefan`
-/// (left to the top core, right to the bottom core), screenshot `009-fan-moved-join.png`.
+/// Fixture H in fan view with each end's join moved by `cablefan` (left to the top core, right to the bottom core),
+/// with the moved-join screenshot.
 #[test]
 fn moved_join_reference_screenshot() {
     let out = std::env::var_os("ECAD_TESTER_SHOTS").map(PathBuf::from);
@@ -493,7 +491,7 @@ fn moved_join_reference_screenshot() {
     assert!(magenta_near(&img, screen(&h, 95.0, 0.0), 1), "right join at the bottom");
 }
 
-/// Round 2 (review nit): the app turns lineweights on at the first project it opens, but a user
+/// The app turns lineweights on at the first project it opens, but a user
 /// who turned them off with Show/Hide Lineweight keeps that choice when the next project opens.
 #[test]
 fn lineweight_display_keeps_the_users_choice_across_projects() {

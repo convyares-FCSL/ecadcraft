@@ -3,9 +3,9 @@
 //! the open one, Esc writes nothing, and Panel layout is disabled.
 //!
 //! Page settings in the app, headless (egui_kittest) at 1920 × 1080.
-//! The + Page picker from the page well on page 101 highlights Schematic and adds 102 right after it; Esc writes nothing; Panel layout is disabled with its
-//! tooltip; Settings ▸ Pages and sheets writes one `setstyle` per control, and read-only disables
-//! every control; the Book's Renumber pages and a folder's Start number are named.
+//! The + Page picker from the page well on page 101 highlights Schematic and adds 102 right after it; Esc writes
+//! nothing; Panel layout is disabled with its tooltip; Settings ▸ Pages and sheets writes one `setstyle` per control,
+//! and read-only disables every control; the Book's Renumber pages and a folder's Start number are named.
 
 use crate::pages::project_panel::{active, build, click, doc, head, new_app, ok};
 use ecad_app::settings::Section;
@@ -31,7 +31,7 @@ fn pages_and_sheets_lists_the_types_and_each_control_writes_one_setstyle() {
         assert!(h.query_by_label(&format!("ecad.settings.pages.row.{id}")).is_some(), "{id}");
     }
     assert!(h.query_by_label(pages::TABLE).is_some());
-    // Panel layout is selected on opening (board 5.02).
+    // Panel layout is selected on opening.
     assert_eq!(h.state().settings.pages.selected, Some(StyleRef::Builtin(ptype::PANEL.into())));
     let before = head(&mut h);
     click(&mut h, "ecad.settings.pages.zones.schematic");
@@ -88,10 +88,8 @@ fn the_new_page_picker_adds_a_typed_page_after_the_open_one() {
     assert!(d.pages().values().any(|p| p.kind.generated_kind() == Some(ecad_model::GenKind::Cover)));
 }
 
-/// Brief 054b: the board 1.16 project (a pump station's cover) and the screenshots of design 054
-/// §12.2 when `$ECAD_TESTER_SHOTS` is set: `054-cover.png` beside board 1.16 (and
-/// `054-cover-editor.png` with the notes in the table editor),
-/// and `054-pages-and-sheets.png` (Panel layout selected) beside board 5.02.
+/// A pump station project's cover, with screenshots (when `$ECAD_TESTER_SHOTS` is set) of the cover, the cover with
+/// its notes in the table editor, and Settings ▸ Pages and sheets with Panel layout selected.
 #[test]
 fn the_cover_and_its_page_tab_with_screenshots() {
     use crate::pages::project_panel::{Deltas, take};
@@ -133,7 +131,7 @@ fn the_cover_and_its_page_tab_with_screenshots() {
     assert!(h.query_by_label("ecad.page.block.notes").is_some(), "the Page tab on the cover");
     assert!(h.query_by_label("ecad.page.front.contents").is_some());
     assert!(h.query_by_label(ecad_app::inspector::page::NOTES).is_none(), "no inline notes box (owner, fix round)");
-    // The rail's first button names what the panel shows (owner, review of 054): a page here.
+    // The rail's first button names what the panel shows: a page here.
     assert_eq!(ecad_app::inspector::shows_word(h.state_mut()), "Page");
     take(&h, &deltas, "054-cover.png");
     // The font check at 100 % (96 px to 25.4 mm): the notes and the wire colours, top left.
@@ -199,7 +197,7 @@ fn the_cover_and_its_page_tab_with_screenshots() {
     click(&mut h, "ecad.page.block.structure_codes");
     assert_eq!(head(&mut h), before + 3);
     ok(&mut h, "u");
-    // Settings ▸ Pages and sheets with Panel layout selected (board 5.02).
+    // Settings ▸ Pages and sheets with Panel layout selected.
     h.state_mut().open_settings(Section::Pages);
     h.run_steps(6);
     take(&h, &deltas, "054-pages-and-sheets.png");
@@ -256,7 +254,7 @@ fn on_page_101() -> (H, ecad_model::PageId) {
     (h, p101)
 }
 
-/// AC14, §4.1: from the page well on page 101 the picker highlights Schematic, shows `102` at its
+/// From the page well on page 101 the picker highlights Schematic, shows `102` at its
 /// right, and Enter adds 102 right after 101 (one transaction); the status line says so.
 #[test]
 fn the_page_picker_adds_102_right_after_101() {
@@ -280,14 +278,10 @@ fn the_page_picker_adds_102_right_after_101() {
     let new = b.order[at + 1];
     assert_eq!(number_of(&mut h, new), "102", "right after 101 with the next available number");
     let log = &h.state().cad.session.log;
-    assert!(
-        log.iter().any(|l| l == "Added page 102 (Schematic) after 101."),
-        "§4.1 status words: {:?}",
-        log.iter().rev().take(3).collect::<Vec<_>>()
-    );
+    assert!(log.iter().any(|l| l == "Added page 102 (Schematic) after 101."), "status words: {:?}", log.iter().rev().take(3).collect::<Vec<_>>());
 }
 
-/// AC14, §4.1: Esc closes the picker and writes nothing; Panel layout is disabled with its tooltip;
+/// Esc closes the picker and writes nothing; Panel layout is disabled with its tooltip;
 /// Cover sheet opens its kinds.
 #[test]
 fn the_page_picker_esc_writes_nothing_and_panel_layout_is_disabled() {
@@ -308,7 +302,7 @@ fn the_page_picker_esc_writes_nothing_and_panel_layout_is_disabled() {
     assert_eq!(head(&mut h), head0, "Esc writes nothing");
 }
 
-/// AC13, §5.2: each control of Settings ▸ Pages and sheets writes one `setstyle`: the Zones toggle
+/// Each control of Settings ▸ Pages and sheets writes one `setstyle`: the Zones toggle
 /// and the Position segment of Schematic; the Pages count reads the types index.
 #[test]
 fn each_page_settings_control_writes_one_setstyle() {
@@ -316,7 +310,7 @@ fn each_page_settings_control_writes_one_setstyle() {
     h.state_mut().open_settings(Section::Pages);
     h.run_steps(4);
     assert!(has(&h, "ecad.settings.pages.table"));
-    // Every name of §5.2's table; the missing ones are reported together at the end.
+    // Every element name of the page types table; the missing ones are reported together at the end.
     let mut missing = Vec::new();
     for t in ["front", "schematic", "network", "singleline", "panel", "report", "plain"] {
         for col in ["row", "sheet", "frame", "titleblock", "zones", "count"] {
@@ -338,10 +332,10 @@ fn each_page_settings_control_writes_one_setstyle() {
     );
     run(&mut h, "u", json!({}));
     assert_eq!(doc(&mut h).styles().get(&ecad_model::StyleCatalogue::Page).map(|m| m.len()).unwrap_or(0), 0, "one u");
-    assert!(missing.is_empty(), "§5.2 element names missing: {missing:?}");
+    assert!(missing.is_empty(), "element names missing: {missing:?}");
 }
 
-/// AC13, §5.5: read only (a revision open) disables every control.
+/// Read only (a revision open) disables every control.
 #[test]
 fn read_only_disables_every_page_settings_control() {
     let mut h = shell();
@@ -356,7 +350,7 @@ fn read_only_disables_every_page_settings_control() {
     assert!(disabled(&h, "ecad.settings.pages.add"));
 }
 
-/// §4.3, §4.4: the Book's header menu has Renumber pages and a folder row offers Start number….
+/// The Book's header menu has Renumber pages and a folder row offers Start number….
 #[test]
 fn num_the_book_names_renumber_and_start_number() {
     let mut h = shell();

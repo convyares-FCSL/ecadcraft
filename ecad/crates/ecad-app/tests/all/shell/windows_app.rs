@@ -280,7 +280,7 @@ fn child_exports_a_snapshot_to_tilde() {
 }
 
 /// `--snapshots ~/snaps` typed in PowerShell or cmd arrives with the `~` unexpanded: the app must
-/// never make a folder literally named `~` (brief 003, part A item 1).
+/// never make a folder literally named `~`.
 #[test]
 fn snapshots_with_a_tilde_never_make_a_tilde_folder() {
     let cwd = TempDir::new("snap-cwd");
@@ -379,7 +379,7 @@ fn a_unc_path_saves_and_reopens_when_the_share_is_reachable() {
     assert_eq!(p.read(&mut t.cad.session, |p, _| p.ledger.head() as usize).unwrap(), history, "the same history");
 }
 
-// ---- Round 2 (fixes for F1-F3) ----
+// ---- Save As names and paths ----
 
 /// What the dialog shows for odd names: refused with words, never a panic.
 #[test]
@@ -499,7 +499,7 @@ fn snapshots_argument_with_a_tilde_goes_to_the_home_folder() {
     assert!(!home.0.join("~").exists());
 }
 
-// ---- Round 3 (component-by-component `~` expansion) ----
+// ---- `~` expansion, component by component ----
 
 /// `~/ecad-projects/demo` and `~\ecad-projects\demo` expand with the platform's separator only,
 /// and a mixed `~/a\b` is the folder `a` holding `b`.

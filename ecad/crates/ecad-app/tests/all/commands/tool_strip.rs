@@ -95,7 +95,7 @@ fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
     let cx = ecad_app::commands::actions::Context { target: None, writable: true };
     let greyed: Vec<&str> =
         ToolGroup::ALL.iter().flat_map(|g| g.tools()).filter(|a| matches!((a.enabled)(&cx), Enabled::Greyed { .. })).map(|a| a.id).collect();
-    // Brief 052d: Function box is a tool now.
+    // Function box is a tool now.
     assert_eq!(greyed, ["terminal_block.swap", "terminal_block.reorder", "box.both", "box.outline"]);
 
     let dir = temp("flyouts");
@@ -302,8 +302,7 @@ fn type_answer(h: &mut H, text: &str) {
     h.run_steps(2);
 }
 
-/// Review of #94, finding 1: P while a prompt takes text (a tag such as -P02) is that text, not
-/// the picker.
+/// P while a prompt takes text (a tag such as -P02) is that text, not the picker.
 #[test]
 fn the_p_key_does_not_open_the_picker_while_a_tag_is_being_typed() {
     use ecad_app::shell::placing::Shown;
@@ -324,7 +323,7 @@ fn the_p_key_does_not_open_the_picker_while_a_tag_is_being_typed() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Review of #94, finding 3: a symbol typed at the command line is the one the chip names.
+/// A symbol typed at the command line is the one the chip names.
 #[test]
 fn the_chip_names_a_symbol_typed_at_the_command_line() {
     let dir = temp("typedsym");
@@ -341,8 +340,8 @@ fn the_chip_names_a_symbol_typed_at_the_command_line() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Review of #94, finding 2: the maker's folded sections say what the form took, typed answers
-/// included, and never a default that was not taken.
+/// The maker's folded sections say what the form took, typed answers included, and never a default that was not
+/// taken.
 #[test]
 fn the_maker_records_answers_typed_at_the_command_line() {
     let dir = temp("makertyped");

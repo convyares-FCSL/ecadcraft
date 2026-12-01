@@ -139,8 +139,7 @@ fn pin_pairs_across_wires_split_them_and_keep_one_net() {
         let (s, p) = (pin(&d, c, ".s", n), pin(&d, c, ".p", n));
         assert_eq!(net(&d, s), net(&d, p), "pin {n} mates");
         // Both parts of the wire are on that net.
-        // The two parts of the line (design 072 §4.3: routes), each carrying its own wire in
-        // place of `w[i]`.
+        // The two parts of the line, each carrying its own wire in place of `w[i]`.
         let part = |key: &str| ecad_electrical::wires::routes::wire_of_route(&d, id(&v["split"][i], key));
         let (kept, new) = (part("route"), part("new"));
         assert!(kept.is_some() && new.is_some() && !d.wires().contains_key(&w[i]), "{v}");
@@ -243,7 +242,7 @@ fn typed_names_resolve_and_ambiguous_ones_are_refused() {
     let e = connectors::resolve(&d, &format!("{tag}:3")).unwrap().unwrap_err();
     assert_eq!(e.to_string(), format!("{tag} has pin 3 on both halves. Type {tag}.S:3 or {tag}.P:3."));
     assert_eq!(connectors::resolve(&d, "-K99"), None);
-    // Another device cannot take a half's tag (design 044 §5.1).
+    // Another device cannot take a half's tag.
     let k: DeviceId = id(&h.run("place", json!({"symbol": "coil", "at": [200, 200]})).unwrap(), "device");
     let e = h.run("setprop", json!({"device": k.hex(), "key": "tag", "value": format!("{tag}.S")})).unwrap_err();
     assert!(e.contains(&format!("is the socket half of {tag}")), "{e}");
@@ -347,7 +346,7 @@ fn a_connector_pin_is_never_read_as_a_strip_level() {
 #[test]
 fn version_one_halves_stay_separate_and_new_ones_embed_version_two() {
     let mut h = H::new(4414);
-    // A project holding 034's version-1 socket: the definition without bridges, seq 1.
+    // A project holding a version-1 socket: the definition without bridges, seq 1.
     let s = symbols::catalogue::by_key("socket4").unwrap();
     let mut old = s.definition().unwrap().clone();
     old.bridges.clear();
@@ -388,11 +387,11 @@ fn every_starter_bridges_only_keys_a_placement_writes() {
     assert!(!symbols::project::bridge_key_ok(&d, &".in".parse().unwrap()));
 }
 
-// ------------------------------------------------------------------------------- fix round 1
+// ------------------------------------------------------------------------------- half locations, indexes and checks
 
-/// Review of #81, 1, brief 052 (design 052 §5.2): a half's BOM location is its own override
-/// (`location.plug`), else the connector's; a box or a page `location` on the half's own page is
-/// only its context (proposals kept off here), also when that page is not the connector's first.
+/// A half's BOM location is its own override (`location.plug`), else the connector's; a box or a
+/// page `location` on the half's own page is only its context (proposals kept off here), also when
+/// that page is not the connector's first.
 #[test]
 fn a_half_location_is_its_override_else_the_connector_not_its_page() {
     let mut h = H::new(4420);
@@ -409,7 +408,7 @@ fn a_half_location_is_its_override_else_the_connector_not_its_page() {
         let r = ecad_electrical::symbols::reps::goto(&d, c, Some(Side::Plug)).unwrap();
         ecad_electrical::locations::rep_context(&d, &d.representations()[&r], &mut ecad_electrical::locations::BoxCache::default()).value
     };
-    // Brief 052d: `keep`, so the connector is not given the proposal (that is the outputs tests').
+    // `keep`, so the connector is not given the proposal (that is the outputs tests').
     h.run("pageprops", json!({"location": "+FIELD", "proposal": "keep"})).unwrap();
     assert_eq!(half_location(&mut h, ".P"), Value::Null, "a page location is not the plug's location");
     assert_eq!(plug_context(&mut h).as_deref(), Some("+FIELD"), "it proposes");
@@ -425,7 +424,7 @@ fn a_half_location_is_its_override_else_the_connector_not_its_page() {
     assert_eq!(half_location(&mut h, ".S"), "+CP1", "the socket keeps the connector's");
 }
 
-/// Review of #81, 2: the half rows' groups are kept; an unrelated edit groups nothing, and the
+/// The half rows' groups are kept; an unrelated edit groups nothing, and the
 /// kept counts equal a rebuild.
 #[test]
 fn half_row_groups_are_kept_not_regrouped() {
@@ -445,8 +444,7 @@ fn half_row_groups_are_kept_not_regrouped() {
     assert_eq!(count(&mut h), rebuilt);
 }
 
-/// Review of #81, 4 (design 044 §11.1, acceptance 8 and 11): the connector index is built again
-/// after each commit (no update map since 0.2.3) and equals a rebuild.
+/// The connector index is built again after each commit and equals a rebuild.
 #[test]
 fn the_connector_index_equals_a_rebuild_after_each_commit() {
     let mut h = H::new(4422);
@@ -470,8 +468,8 @@ fn the_connector_index_equals_a_rebuild_after_each_commit() {
     assert!(kept == built, "also after undo");
 }
 
-/// Fix round 1: a typed pin list is kept, in order; its undrawn names come next; pinlabel keeps
-/// the list in step (tester D7).
+/// A typed pin list is kept, in order; its undrawn names come next; `pinlabel` keeps the list in
+/// step.
 #[test]
 fn a_typed_pin_list_is_kept_in_order() {
     let mut h = H::new(4423);
@@ -490,7 +488,7 @@ fn a_typed_pin_list_is_kept_in_order() {
     assert_eq!(h.doc().devices()[&c].value("pin_names").as_deref(), Some("L,N,PE,S"));
 }
 
-/// Fix round 1: Ignore and Place mates on the Checks rows; Ctrl+K's device search finds a typed
+/// Ignore and Place mates on the Checks rows; Ctrl+K's device search finds a typed
 /// half or pin name.
 #[test]
 fn checks_fixes_and_typed_search() {
@@ -510,8 +508,7 @@ fn checks_fixes_and_typed_search() {
     assert_eq!(ecad_electrical::devices::json::devices(&d, Some(&format!("{tag}.P"))), vec![c]);
 }
 
-/// Overseer ruling (fix round 1): `pin_names` and `ignore.<check kind>` survive saving and
-/// opening, and still act after it (lane 072 B: fields of the connector's type).
+/// `pin_names` and `ignore.<check kind>` survive saving and opening, and still act after it.
 #[test]
 fn pin_names_and_ignore_keys_round_trip() {
     let mut h = H::new(4425);
@@ -540,7 +537,7 @@ fn pin_names_and_ignore_keys_round_trip() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Merge with 047 (design 044 §8.3): a connector's part line goes under the half `part.<n>.half`
+/// A connector's part line goes under the half `part.<n>.half`
 /// names (else its first drawn half), with that half's tag and location; nested, it follows that
 /// half's row.
 #[test]
@@ -580,7 +577,7 @@ fn qty(v: &Value) -> u64 {
     v.as_u64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())).unwrap_or(0)
 }
 
-/// The connector a `connector` result names (design §4.3: "the connector's ID and tag").
+/// The connector a `connector` result names.
 fn conn_of(v: &Value) -> DeviceId {
     for k in ["connector", "device"] {
         if v[k].is_string() {
@@ -846,14 +843,14 @@ fn fixture_c(seed: u64) -> C {
     C { h, p100, p101, p102, w }
 }
 
-/// Row 1's `-X01`: a plain 4-pin pair as rows on page 101.
+/// `-X01`: a plain 4-pin pair as rows on page 101.
 fn with_x01(c: &mut C) -> DeviceId {
     c.h.activate(c.p101);
     let v = c.h.run("connector", json!({"halves": "both", "family": "plain", "pins": 4, "layout": "row", "at": [100, 100], "page": c.p101.hex()}));
     conn_of(&v.unwrap_or_else(|e| panic!("connector row: {e}")))
 }
 
-/// Row 3's `-X02`: M12 4-pin pin pairs across page 100's three wires.
+/// `-X02`: M12 4-pin pin pairs across page 100's three wires.
 fn with_x02(c: &mut C) -> (DeviceId, Value) {
     c.h.activate(c.p100);
     let v = c
@@ -863,9 +860,9 @@ fn with_x02(c: &mut C) -> (DeviceId, Value) {
     (conn_of(&v), v)
 }
 
-// ------------------------------------------------------------------------------- row 1 (AC 1)
+// ------------------------------------------------------------------------------- pairs as rows
 
-/// Row 1: one device `-X01`, halves `-X01.S:1…4` and `-X01.P:1…4` (keys `.s`/`.p`, labels 1–4);
+/// One device `-X01`, halves `-X01.S:1…4` and `-X01.P:1…4` (keys `.s`/`.p`, labels 1–4);
 /// one transaction with one `EmbedDefinition` each for `socket4` and `plug4` at version 2 with
 /// the bridge `[".s", ".p"]`; explicit connection points; `u` removes it all, redo puts it back.
 #[test]
@@ -887,9 +884,9 @@ fn row_pair_is_one_device_with_two_halves_one_transaction() {
         let n = name(&mut c.h, *t);
         let term = &d.connection_points()[t];
         let side = if term.key.as_ref().map(ToString::to_string).as_deref() == Some(".s") { "S" } else { "P" };
-        assert_eq!(n, format!("-X01.{side}:{}", term.label.as_ref().map(ToString::to_string).unwrap_or_default()), "pin name (§5.1)");
+        assert_eq!(n, format!("-X01.{side}:{}", term.label.as_ref().map(ToString::to_string).unwrap_or_default()), "pin name");
     }
-    // The ops of §4.6.
+    // The ops.
     let ops = last_ops(&mut c.h);
     let embeds: Vec<&ecad_model::Definition> =
         ops.iter().filter_map(|o| if let Op::EmbedDefinition { definition, .. } = o { Some(definition) } else { None }).collect();
@@ -897,11 +894,11 @@ fn row_pair_is_one_device_with_two_halves_one_transaction() {
     for (k, def) in ["socket4", "plug4"].map(|k| (k, ecad_electrical::symbols::catalogue::by_key(k).expect(k))) {
         let built = def.definition().expect(k);
         let o = built.origin.as_ref().expect("starter origin");
-        assert_eq!(o.library_seq, 2, "{k}: version 2 (FP3)");
+        assert_eq!(o.library_seq, 2, "{k}: version 2");
         assert_eq!(
             built.bridges,
             vec![vec![".s".parse::<ecad_model::PointKey>().unwrap(), ".p".parse::<ecad_model::PointKey>().unwrap()]],
-            "{k}: bridge (FP2)"
+            "{k}: bridge"
         );
         assert!(
             embeds.iter().any(|e| e.origin.as_ref().is_some_and(|eo| eo.definition == o.definition && eo.library_seq == 2)),
@@ -926,13 +923,13 @@ fn row_pair_is_one_device_with_two_halves_one_transaction() {
         ops.iter().filter_map(|o| if let Op::LinkRepresentation { rep, .. } = o { Some(rep) } else { None }).collect();
     assert_eq!(links.len(), 2, "one symbol per half");
     assert!(links.iter().all(|r| r.connection_points.len() == 4), "explicit connection points, also for the first half: {links:?}");
-    // Echo (§4.2).
+    // Echo.
     let echo = c.h.s.log.iter().rev().take(4).cloned().collect::<Vec<_>>().join("\n");
     assert!(echo.contains("Placed -X01") && echo.contains("-X01.S:1") && echo.contains("-X01.P:1"), "{echo}");
     c.h.check();
 }
 
-/// Row 1, `swap` and `rotation`: the pair still has both halves with the same pins.
+/// `swap` and `rotation`: the pair still has both halves with the same pins.
 #[test]
 fn row_swap_and_rotation_keep_the_halves() {
     let mut c = fixture_c(0x7044_0002);
@@ -949,7 +946,7 @@ fn row_swap_and_rotation_keep_the_halves() {
     }
 }
 
-/// Row 1, one half: `halves: socket` gives one half and no plug pins; adding the plug later
+/// One half: `halves: socket` gives one half and no plug pins; adding the plug later
 /// (`connector {device}`) joins the same device.
 #[test]
 fn one_half_then_the_other_on_another_page() {
@@ -971,9 +968,9 @@ fn one_half_then_the_other_on_another_page() {
     assert_eq!(reps_on(&d, x, c.p102).len(), 1);
 }
 
-// ------------------------------------------------------------------------------- row 2 (AC 2)
+// ------------------------------------------------------------------------------- mating
 
-/// Row 2: a wire to `-X01.S:3` and one to `-X01.P:3` are one net and one wire number; `.S:3` and
+/// A wire to `-X01.S:3` and one to `-X01.P:3` are one net and one wire number; `.S:3` and
 /// `.S:4` are two nets; pins of one half never join each other.
 #[test]
 fn mated_pins_are_one_net_and_one_wire_number() {
@@ -994,7 +991,7 @@ fn mated_pins_are_one_net_and_one_wire_number() {
     c.h.check();
 }
 
-/// Row 2 across pages: socket on 101, plug on 102; wires on both pages are one net.
+/// Across pages: socket on 101, plug on 102; wires on both pages are one net.
 #[test]
 fn mating_joins_nets_across_pages() {
     let mut c = fixture_c(0x7044_0011);
@@ -1012,7 +1009,7 @@ fn mating_joins_nets_across_pages() {
     assert_eq!(net_json(&mut c.h, s2), net_json(&mut c.h, p2), "mated across pages");
     assert_ne!(net_json(&mut c.h, s1), net_json(&mut c.h, p2));
     assert_eq!(wire_number(&mut c.h, s2), wire_number(&mut c.h, p2));
-    // Deleting the plug half's symbol unmates: two nets again (036 FP8a's update rows).
+    // Deleting the plug half's symbol unmates: two nets again.
     let d = c.h.doc();
     let rep = rep_of(&d, p2);
     let item = d.representations()[&rep].items[0];
@@ -1029,7 +1026,7 @@ fn mating_joins_nets_across_pages() {
     same_as_built(&mut c.h);
 }
 
-/// Row 2: two connectors never join each other, even with the same pin names.
+/// Two connectors never join each other, even with the same pin names.
 #[test]
 fn halves_of_different_connectors_never_join() {
     let mut c = fixture_c(0x7044_0012);
@@ -1045,9 +1042,9 @@ fn halves_of_different_connectors_never_join() {
     assert_ne!(net_json(&mut c.h, a), net_json(&mut c.h, b));
 }
 
-// ------------------------------------------------------------------------------- row 3 (AC 3)
+// ------------------------------------------------------------------------------- pin pairs on wires
 
-/// Row 3: pin pairs across three wires: `-X02` with pins 1–3 mated, `pins_json = 4`; each wire split,
+/// Pin pairs across three wires: `-X02` with pins 1–3 mated, `pins_json = 4`; each wire split,
 /// both parts keep the wire's number and are one net; three wires, three nets; one transaction.
 #[test]
 fn pin_pairs_across_wires_split_and_keep_the_number() {
@@ -1065,7 +1062,7 @@ fn pin_pairs_across_wires_split_and_keep_the_number() {
     assert_eq!(tag(&d, x), "-X02", "{v}");
     assert_eq!(side_labels(&d, x, ".s"), ["1", "2", "3"], "{v}");
     assert_eq!(side_labels(&d, x, ".p"), ["1", "2", "3"], "{v}");
-    assert_eq!(d.devices()[&x].value("pins").as_deref(), Some("4"), "pins = 4 (FP4)");
+    assert_eq!(d.devices()[&x].value("pins").as_deref(), Some("4"), "pins = 4");
     assert_eq!(reps_on(&d, x, c.p100).len(), 3, "one pin pair per wire");
     let mut nets = Vec::new();
     for (i, label) in ["1", "2", "3"].iter().enumerate() {
@@ -1086,8 +1083,8 @@ fn pin_pairs_across_wires_split_and_keep_the_number() {
     c.h.check();
 }
 
-/// Row 3 / §4.4 (owner Q3): socket pins across three wires on one page and plug pins across
-/// three wires on another pair up 1–3 with 1–3; pins fill like 036's levels (mate first).
+/// Socket pins across three wires on one page and plug pins across three wires on another pair up
+/// 1–3 with 1–3; pins fill like terminal block levels (mate first).
 #[test]
 fn pins_fill_mate_first_across_pages() {
     let mut c = fixture_c(0x7044_0021);
@@ -1126,7 +1123,7 @@ fn pins_fill_mate_first_across_pages() {
     assert!(side_labels(&c.h.doc(), x, ".s").contains(&"4".to_string()));
 }
 
-/// Row 3, single wire: `wire: id` places one pin pair on that wire.
+/// Single wire: `wire: id` places one pin pair on that wire.
 #[test]
 fn pins_on_one_wire() {
     let mut c = fixture_c(0x7044_0022);
@@ -1142,8 +1139,8 @@ fn pins_on_one_wire() {
     assert_eq!(side_labels(&d, x, ".p"), ["1"]);
 }
 
-/// Row 3, a one-side pin on a wire: the wire lands on its one point, the cut-off part is left
-/// open (§4.5), so the two parts are two nets.
+/// A one-side pin on a wire: the wire lands on its one point, the cut-off part is left
+/// open, so the two parts are two nets.
 #[test]
 fn one_side_pin_on_a_wire_leaves_the_far_part_open() {
     let mut c = fixture_c(0x7044_0023);
@@ -1158,10 +1155,10 @@ fn one_side_pin_on_a_wire_leaves_the_far_part_open() {
     assert_eq!(on.len(), 1, "one point, one wire");
 }
 
-// ------------------------------------------------------------------------------- row 4 (AC 4)
+// ------------------------------------------------------------------------------- refusals
 
-/// Row 4: the plug half again as a row on `-X02`, a socket pin 2 that is drawn, and a half joined
-/// to a non-connector: each refused with §6.1's words; head unchanged.
+/// The plug half again as a row on `-X02`, a socket pin 2 that is drawn, and a half joined to a
+/// non-connector: each refused in its own words; head unchanged.
 #[test]
 fn refusals_name_a_way_forward() {
     let mut c = fixture_c(0x7044_0030);
@@ -1196,8 +1193,8 @@ fn refusals_name_a_way_forward() {
     c.h.check();
 }
 
-/// §6.1's other refusals: a row size the type does not have, a name list of the wrong count, a
-/// bad name, letters past 26, more than 64 pins, no `at`/`line`/`wire`.
+/// Argument refusals: a row size the type does not have, a name list of the wrong count, a bad
+/// name, letters past 26, more than 64 pins, no `at`/`line`/`wire`.
 #[test]
 fn argument_refusals() {
     let mut c = fixture_c(0x7044_0031);
@@ -1231,8 +1228,8 @@ fn argument_refusals() {
     );
 }
 
-/// §4.4 step 3: past the names of a list, a pin is refused with the way out; with numbers it is
-/// a new pin and a `connector-over` row.
+/// Past the names of a list, a pin is refused with the way out; with numbers it is a new pin and a
+/// `connector-over` row.
 #[test]
 fn pin_past_the_names_is_refused() {
     let mut c = fixture_c(0x7044_0032);
@@ -1247,14 +1244,14 @@ fn pin_past_the_names_is_refused() {
     );
 }
 
-// ------------------------------------------------------------------------------- row 5 (AC 4)
+// ------------------------------------------------------------------------------- family and size
 
-/// Row 5 and owner Q10: a whole half of another family or size is placed (not refused) and gives
+/// A whole half of another family or size is placed (not refused) and gives
 /// a `connector-family` / `connector-size` warning with a go-to.
 #[test]
 fn family_or_size_mismatch_is_a_warning_not_a_refusal() {
     let mut c = fixture_c(0x7044_0040);
-    // The design's literal row: -X02's pin pairs deleted, then a plain plug6 on it.
+    // -X02's pin pairs deleted, then a plain plug6 on it.
     let (x2, _) = with_x02(&mut c);
     let d = c.h.doc();
     let handles: Vec<String> = reps_on(&d, x2, c.p100).iter().map(|r| c.h.handle_of(c.p100, d.representations()[r].items[0]).hex()).collect();
@@ -1296,8 +1293,8 @@ fn family_or_size_mismatch_is_a_warning_not_a_refusal() {
     rows_have(&mut c.h, "connector-lone-pin", true);
 }
 
-/// §6.3 `connector-over` and `connector-lone-pin`: a plug pin past `pins` (numbers) is a new pin
-/// with an Info row and its fix (`Set pins_json to 5`); a lone half raises nothing.
+/// `connector-over` and `connector-lone-pin`: a plug pin past `pins` (numbers) is a new pin with
+/// an Info row and its fix (`Set pins_json to 5`); a lone half raises nothing.
 #[test]
 fn over_and_lone_pin_rows_and_quiet_lone_halves() {
     let mut c = fixture_c(0x7044_0041);
@@ -1319,7 +1316,7 @@ fn over_and_lone_pin_rows_and_quiet_lone_halves() {
     assert!(checks_of(&mut c.h, "connector-over").is_empty());
 }
 
-/// §6.3 `connector-pin_json-twice` on a hand-made file: S:4 relabelled `3` by raw ops gives an Error
+/// `connector-pin_json-twice` on a hand-made file: S:4 relabelled `3` by raw ops gives an Error
 /// row with the go-to and the fix **Move to next free**; nothing panics.
 #[test]
 fn pin_twice_in_a_hand_made_file() {
@@ -1345,9 +1342,9 @@ fn pin_twice_in_a_hand_made_file() {
     read_everything(&mut h);
 }
 
-// ------------------------------------------------------------------------------- row 6 (AC 5)
+// ------------------------------------------------------------------------------- pin names
 
-/// Row 6: hover, the wire list and the terminal plan's targets name a pin `-X01.S:3`; a typed
+/// Hover, the wire list and the terminal plan's targets name a pin `-X01.S:3`; a typed
 /// half tag finds the connector; `-X01:3` is never a name of a pin on both halves.
 #[test]
 fn pin_names_in_hover_wire_list_and_targets() {
@@ -1375,7 +1372,7 @@ fn pin_names_in_hover_wire_list_and_targets() {
     if !(text.contains("-X01.S:3") && text.contains("-X01.P:3")) {
         bad.push(format!("wire list: {rows:?}"));
     }
-    // A terminal strip on the socket wire: its plan's target names the half pin (046's targets).
+    // A terminal strip on the socket wire: its plan's target names the half pin.
     let d = c.h.doc();
     assert!(d.wires()[&ws].ends.contains(&s3));
     let at = shown_at(&d, c.p101, s3).unwrap();
@@ -1409,8 +1406,8 @@ fn pin_names_in_hover_wire_list_and_targets() {
     );
 }
 
-/// §5.1 typed: `place {tag: "-X01.P"}` adds a plug half to `-X01`; a device cannot take a half
-/// tag of a connector (`-X01.S is the socket half of -X01. Pick another tag.`).
+/// Typed half tags: `place {tag: "-X01.P"}` adds a plug half to `-X01`; a device cannot take a
+/// half tag of a connector (`-X01.S is the socket half of -X01. Pick another tag.`).
 #[test]
 fn typed_half_tags_and_the_tag_guard() {
     let mut c = fixture_c(0x7044_0051);
@@ -1427,7 +1424,7 @@ fn typed_half_tags_and_the_tag_guard() {
     assert_eq!(side_labels(&c.h.doc(), x, ".p").len(), 4);
 }
 
-/// FP6 (finding F1): a connector pin is never read as a strip level: its shown label is the pin
+/// A connector pin is never read as a strip level: its shown label is the pin
 /// name, never a derived level label; no strip plan lists it; no level check names it; renumber
 /// of terminals leaves it alone.
 #[test]
@@ -1476,9 +1473,9 @@ fn a_connector_pin_never_shows_a_strip_level_label() {
     }
 }
 
-// ------------------------------------------------------------------------------- row 7 (AC 5, 8)
+// ------------------------------------------------------------------------------- side names
 
-/// Row 7 and AC 8: project side names `F`/`M` show `-X01.F`/`-X01.M` everywhere at once (names,
+/// Project side names `F`/`M` show `-X01.F`/`-X01.M` everywhere at once (names,
 /// BOM, wire list, page texts); a connector-level side name beats the project's; the separator;
 /// reset gives the built-in back; a side name equal to the other's resolves to the next level.
 #[test]
@@ -1542,7 +1539,7 @@ fn side_names_and_separator_from_the_registry() {
     }
 }
 
-/// AC 8: the registry lists the `connector` area's keys; the description defaults reach the BOM
+/// The registry lists the `connector` area's keys; the description defaults reach the BOM
 /// rows that have no own description; the maker's first answers come from the registry.
 #[test]
 fn registry_area_and_description_defaults() {
@@ -1586,15 +1583,15 @@ fn registry_area_and_description_defaults() {
     assert_eq!(d.devices()[&y].get("description"), Some("Connector"), "connector.description");
 }
 
-// ------------------------------------------------------------------------------- row 8 (AC 6)
+// ------------------------------------------------------------------------------- BOM
 
-/// Row 8: one BOM row per drawn half with that half's description, maker, part and location;
+/// One BOM row per drawn half with that half's description, maker, part and location;
 /// a lone half one row; a bulkhead one row; the connector's own fields unused while it has a half.
 #[test]
 fn bom_one_row_per_drawn_half() {
     let mut c = fixture_c(0x7044_0070);
     let x1 = with_x01(&mut c);
-    // Brief 052: the +FIELD box on page 101 only proposes; the connector stores its location.
+    // The +FIELD box on page 101 only proposes; the connector stores its location.
     step(&mut c.h, "setlocation", json!({"device": x1.hex(), "value": "+FIELD"}));
     let (_x2, _) = with_x02(&mut c);
     step(&mut c.h, "setprop", json!({"device": x1.hex(), "key": "half.s.part_number", "value": "SKT-4"}));
@@ -1622,7 +1619,7 @@ fn bom_one_row_per_drawn_half() {
     assert!(bom_rows(&mut c.h, &format!("{lt}.S")).is_empty());
     assert_eq!(s(&bom_rows(&mut c.h, &format!("{lt}.P"))[0]["location"]), "+CP1");
     assert_eq!(s(&bom_rows(&mut c.h, &format!("{lt}.P"))[0]["description"]), "D-sub plug, 15-way");
-    // A bulkhead: one row, its own tag, as 034.
+    // A bulkhead: one row, its own tag.
     let b = conn_of(&c.h.run("connector", json!({"family": "rj45", "at": [250, 100], "page": c.p102.hex()})).unwrap());
     let bt = tag(&c.h.doc(), b);
     assert_eq!(bom_rows(&mut c.h, &bt).len(), 1, "bulkhead one row");
@@ -1630,9 +1627,9 @@ fn bom_one_row_per_drawn_half() {
     same_as_built(&mut c.h);
 }
 
-/// §8.2, brief 052 (design 052 §5.2): with nothing typed, both halves have no location, though the
-/// boxes around them propose `+FIELD` (socket) and `+CP1` (plug); `location` on the connector
-/// reaches both halves; `half.p.location` (the override `location.plug`) beats it for the plug.
+/// With nothing typed, both halves have no location, though the boxes around them propose
+/// `+FIELD` (socket) and `+CP1` (plug); `location` on the connector reaches both halves;
+/// `half.p.location` (the override `location.plug`) beats it for the plug.
 #[test]
 fn a_half_location_is_its_override_else_the_connector() {
     let mut c = fixture_c(0x7044_0071);
@@ -1659,9 +1656,9 @@ fn a_half_location_is_its_override_else_the_connector() {
     assert!(part.to_string().contains("-X01.S") && part.to_string().contains("-X01.P"), "{part}");
 }
 
-// ------------------------------------------------------------------------------- row 9 (AC 7)
+// ------------------------------------------------------------------------------- references
 
-/// Row 9: socket on 101, plug on 102: each half's reference names the other's page (`/102.…`,
+/// Socket on 101, plug on 102: each half's reference names the other's page (`/102.…`,
 /// `/101.…`); Go to Reference jumps to the other half; hover says which half it mates with; a pin
 /// pair's mate on its own page shows nothing extra; a lone half has none.
 #[test]
@@ -1678,7 +1675,7 @@ fn cross_references_between_the_halves() {
     let references = v["references"].as_array().cloned().unwrap_or_default();
     let from_s = references.iter().find(|r| s(&r["source"]) == srep.hex()).unwrap_or_else(|| panic!("socket half reference: {v}"));
     assert_eq!(s(&from_s["target_page"]), n102, "{from_s}");
-    // 025's style, as the project writes it (design 044 §7: `/102.C4`, or `102-C-4` per project).
+    // The project's reference style, as it writes it.
     let want = ecad_electrical::references::devices::places::Places::new(&d)
         .text(c.p102, ecad_electrical::references::devices::classify::anchor(&d, &d.representations()[&prep]));
     assert_eq!(s(&from_s["text"]), want, "025's style: {from_s}");
@@ -1688,7 +1685,7 @@ fn cross_references_between_the_halves() {
     let g = c.h.run("refgoto", json!({"source": srep.hex()})).unwrap();
     assert_eq!(s(&g["page"]), c.p102.hex(), "{g}");
     assert_eq!(s(&g["target"]), prep.hex(), "{g}");
-    // Hover (025 §5.1).
+    // Hover.
     let d = c.h.doc();
     let lines = ecad_engine::devices::draw::hover_lines(&d, x, srep).join("\n");
     assert!(lines.contains("-X01.S") && lines.contains("mates with -X01.P") && lines.contains(&n102), "{lines}");
@@ -1713,7 +1710,7 @@ fn cross_references_between_the_halves() {
     assert!(kept == built, "kept reference index differs from a rebuild");
 }
 
-/// Row 9: pin pairs on one page show nothing extra; a pin whose mate is only on another page
+/// Pin pairs on one page show nothing extra; a pin whose mate is only on another page
 /// shows that page.
 #[test]
 fn pin_references() {
@@ -1745,9 +1742,9 @@ fn pin_references() {
     }
 }
 
-// ------------------------------------------------------------------------------- row 10 (AC 5)
+// ------------------------------------------------------------------------------- pin labels
 
-/// Row 10: `pinlabel` renames pin 3 on both halves in one transaction; IDs, keys, nets and wires
+/// `pinlabel` renames pin 3 on both halves in one transaction; IDs, keys, nets and wires
 /// unchanged; `u` restores `3`; duplicates and bad names refused with the way out.
 #[test]
 fn pinlabel_renames_on_both_halves() {
@@ -1799,7 +1796,7 @@ fn pinlabel_renames_on_both_halves() {
     assert_eq!(labels, ["2", "A"].iter().map(|x| x.to_string()).collect());
 }
 
-/// Row 10: a list connector (`L,N,PE`) shares names on both halves and the names come back in
+/// A list connector (`L,N,PE`) shares names on both halves and the names come back in
 /// list order.
 #[test]
 fn pin_names_lists_and_letters() {
@@ -1815,9 +1812,9 @@ fn pin_names_lists_and_letters() {
     assert_eq!(labels, ["A", "B", "C", "D"].iter().map(|x| x.to_string()).collect());
 }
 
-// ------------------------------------------------------------------------------- bulkheads (Q4)
+// ------------------------------------------------------------------------------- bulkheads
 
-/// Owner Q4: bulkheads stay one piece: one point per pin (plain keys, no `.s`/`.p`), one BOM row,
+/// Bulkheads stay one piece: one point per pin (plain keys, no `.s`/`.p`), one BOM row,
 /// no halves, no half tags; `Halves` is not asked; their pins are `-X03:3`.
 #[test]
 fn bulkheads_stay_one_piece() {
@@ -1835,7 +1832,7 @@ fn bulkheads_stay_one_piece() {
             assert!(!n.contains(".S") && !n.contains(".P"), "{fam}: bulkhead pin {bt}:{n}");
         }
         assert_eq!(bom_rows(&mut c.h, &bt).len(), 1, "{fam}: one BOM row");
-        // The 034 definition, unchanged: version 1, no bridges, still `Fixed`.
+        // The bulkhead definition, unchanged: version 1, no bridges, still `Fixed`.
         let st = ecad_electrical::symbols::catalogue::by_key(fam).unwrap();
         let def = st.definition().unwrap();
         assert!(def.bridges.is_empty(), "{fam}: no bridges");
@@ -1846,10 +1843,10 @@ fn bulkheads_stay_one_piece() {
     refused(&mut c.h, "place", json!({"symbol": "plug4", "device": b.hex(), "at": [300, 200]}), &["is not a connector"]);
 }
 
-// ------------------------------------------------------------------------------- starters (FP2, FP3)
+// ------------------------------------------------------------------------------- starters
 
-/// FP3: the 24 mating half definitions are version 2 with the bridge; the three pin starters
-/// exist with `.s`/`.p` keys, the grid and bridges of §3.2; `symbols::catalogue::embedded` matches the content
+/// The 24 mating half definitions are version 2 with the bridge; the three pin starters exist with
+/// `.s`/`.p` keys, the grid and the bridges; `symbols::catalogue::embedded` matches the content
 /// hash, so a project holding version 1 embeds version 2 beside it.
 #[test]
 fn starter_definitions_are_versioned() {
@@ -1890,8 +1887,7 @@ fn starter_definitions_are_versioned() {
     }
 }
 
-/// FP2's condition: definition validation refuses a bridge naming a key that no placement writes
-/// (`.x`); a connector half definition bridging `.s`/`.p` is accepted.
+/// Definition validation refuses a bridge naming a key that no placement writes (`.x`); a connector half definition bridging `.s`/`.p` is accepted.
 #[test]
 fn a_bridge_to_an_unknown_key_is_refused() {
     let mut h = H::new(0x7044_00b0);
@@ -1923,10 +1919,10 @@ fn a_bridge_to_an_unknown_key_is_refused() {
     }
 }
 
-// ------------------------------------------------------------------------------- row 12 (AC 10)
+// ------------------------------------------------------------------------------- hostile input
 
-/// Row 12 and AC 10: hostile input never panics: 100 000 and 10 000 pins, a 10 000-name list, a
-/// 10 000-character name, control characters, `half.x.*`, hostile `pins`, coordinates, IDs.
+/// Hostile input never panics: 100 000 and 10 000 pins, a 10 000-name list, a 10 000-character name,
+/// control characters, `half.x.*`, hostile `pins`, coordinates, IDs.
 #[test]
 fn hostile_input_never_panics() {
     let mut c = fixture_c(0x7044_00c0);
@@ -1992,8 +1988,8 @@ fn hostile_input_never_panics() {
     c.h.check();
 }
 
-/// Row 12, hand-made files: a connector pin with a side key but no symbol, an unknown side key
-/// `.q`, a pin with no label (an empty one cannot be built), and 2 000 pins on one side: every reader survives.
+/// Hand-made files: a connector pin with a side key but no symbol, an unknown side key `.q`, a pin
+/// with no label (an empty one cannot be built), and 2 000 pins on one side: every reader survives.
 #[test]
 fn hand_made_connectors_never_panic() {
     let mut c = fixture_c(0x7044_00c1);
@@ -2044,9 +2040,9 @@ fn hand_made_connectors_never_panic() {
     survives(&mut h, "connector", json!({"device": x.hex(), "halves": "plug", "layout": "pins", "line": [[90, 200], [130, 200]]}));
 }
 
-// ------------------------------------------------------------------------------- row 13 (AC 11)
+// ------------------------------------------------------------------------------- save and reopen
 
-/// Row 13: save, close, reopen at a path with spaces and `ä`: the model, BOM, wire list, names,
+/// Save, close, reopen at a path with spaces and `ä`: the model, BOM, wire list, names,
 /// nets and references are unchanged; opening writes nothing.
 #[test]
 fn save_and_reopen_keep_everything() {
@@ -2079,7 +2075,7 @@ fn save_and_reopen_keep_everything() {
     h.check();
 }
 
-/// Row 13 and owner Q11: a file with 034 version-1 halves keeps them as separate devices with
+/// A file with version-1 halves keeps them as separate devices with
 /// plain keys; a new half in that project embeds version 2 beside version 1; an old half cannot
 /// be joined as a connector.
 #[test]
@@ -2087,7 +2083,7 @@ fn old_version_1_halves_stay_separate() {
     let mut h = H::new(0x7044_00d2);
     let page = h.first_page();
     h.activate(page);
-    // Version 1 of socket4 and plug4 as 034 shipped them: no bridges, library_seq 1.
+    // Version 1 of socket4 and plug4: no bridges, library_seq 1.
     let mut ops = Vec::new();
     let mut v1 = Vec::new();
     for (i, k) in ["socket4", "plug4"].iter().enumerate() {
@@ -2144,9 +2140,9 @@ fn old_version_1_halves_stay_separate() {
     read_everything(&mut h);
 }
 
-// ------------------------------------------------------------------------------- Place group (041)
+// ------------------------------------------------------------------------------- Place group
 
-/// Writes off (row 14) is in the MCP lane test; programmatic calls never open a dialog: the JSON
+/// Writes off is in the MCP contract tests; programmatic calls never open a dialog: the JSON
 /// form with only `at` uses the registry's answers.
 #[test]
 fn json_form_takes_the_registry_defaults() {

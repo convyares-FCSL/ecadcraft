@@ -58,9 +58,9 @@ fn embeds(ops: &[Op]) -> usize {
     ops.iter().filter(|o| matches!(o, Op::EmbedDefinition { .. })).count()
 }
 
-/// Brief 034's symbols, with the tag their first placement in a fresh project gets.
+/// The symbols beyond the basic starters, with the tag their first placement in a fresh project gets.
 fn new_keys() -> Vec<&'static symbols::Starter> {
-    // Brief 045's channel cells join cards (`plc_contracts`).
+    // PLC channel cells join cards (`plc_contracts`).
     STARTERS.iter().filter(|s| s.family != Family::Basic && ecad_electrical::plc::channels::cell_type(s).is_none()).collect()
 }
 
@@ -74,8 +74,8 @@ fn every_new_symbol_places_with_its_prefix_labels_and_description() {
         assert_eq!(r["tag"], json!(format!("-{}01", s.prefix())), "{}", s.key);
         assert_eq!(r["joined"], json!(false), "{}", s.key);
         let c: DeviceId = id(&r, "device");
-        // Brief 044 (design 044 §4.6): a connector's description is the registry's `Connector`
-        // (each half's BOM description is its own); a pin's label is its pin name.
+        // A connector's description is the registry's `Connector` (each half's BOM description is its
+        // own); a pin's label is its pin name.
         if let symbols::Kind::ConnectorHalf { .. } = s.kind {
             assert_eq!(prop(&mut h, c, "description").as_deref(), Some("Connector"), "{}", s.key);
             if !matches!(s.key.word(), "pinpair" | "pins" | "pinp") {
@@ -204,7 +204,7 @@ fn ratings_follow_the_rule() {
     // Several devices at once follow the same rule.
     let many = h.run("setprop", json!({"devices": [f.hex(), q.hex()], "key": "rating.1", "value": "1A"}));
     assert!(many.is_err());
-    // Design 072 §2.2: a fuse bank's ratings are per fuse; text that is no rating is a note.
+    // A fuse bank's ratings are per fuse; text that is no rating is a note.
     assert!(h.run("setprop", json!({"devices": [f.hex(), q.hex()], "key": "rating", "value": "x"})).is_err());
     let fuse: DeviceId = id(&place(&mut h, "fuse", [80.0, -80.0]), "device");
     h.run("setprop", json!({"devices": [fuse.hex(), q.hex()], "key": "rating", "value": "x"})).unwrap();
@@ -283,7 +283,7 @@ fn a_bulkhead_pin_is_one_net_from_both_sides_and_spare_pins_are_quiet() {
     for t in [p2, sh] {
         assert!(ecad_electrical::checks::nets::connection_point_checks(&doc, t).is_empty(), "spare pin flagged");
     }
-    // Plugs and sockets are separate devices with their own tags in v0.15.
+    // Plugs and sockets are separate devices with their own tags.
     assert_eq!(place(&mut h, "socket4", [0.0, -60.0])["tag"], "-X02");
     assert_eq!(place(&mut h, "plug4", [0.0, -80.0])["tag"], "-X03");
 }
@@ -294,7 +294,7 @@ fn a_card_body_takes_its_channels_as_one_device() {
     let card = place(&mut h, "plcdi", [0.0, 0.0]);
     assert_eq!((card["tag"].as_str(), labels(&card)), (Some("-A01"), vec!["L+".to_string(), "M".into()]));
     let a: DeviceId = id(&card, "device");
-    // Brief 045 (FP7): channels are labelled with pins.
+    // Channels are labelled with pins.
     assert_eq!(labels(&join(&mut h, "di", a, [40.0, 0.0]).unwrap()), ["1"]);
     assert_eq!(labels(&join(&mut h, "di", a, [50.0, 0.0]).unwrap()), ["2"]);
     let doc = h.doc();
@@ -309,9 +309,8 @@ fn a_card_body_takes_its_channels_as_one_device() {
     );
 }
 
-/// Brief 034 criterion 11: a symbol's prefix is a registered default (`symbol.<key>.prefix`),
-/// overridden at the project level through Tag Settings (`settings.tag_prefixes`), and a newly
-/// placed device follows it.
+/// A symbol's prefix is a registered default (`symbol.<key>.prefix`), overridden at the project level
+/// through Tag Settings (`settings.tag_prefixes`), and a newly placed device follows it.
 #[test]
 fn a_changed_registered_prefix_is_followed_by_the_next_device() {
     let mut h = new_h();
@@ -358,8 +357,8 @@ fn a_fuse_rating_can_be_cleared_after_the_bank_is_erased() {
     setprop(&mut h, g, "rating.13", Value::Null).unwrap();
 }
 
-/// Review of PR #63, 4 (design 034 §3): a fuse bank's outputs `11`/`12` are not contacts, so a
-/// fault contact joined to a 12-way bank is `13`/`14`; a contact never reuses an output's label.
+/// A fuse bank's outputs `11`/`12` are not contacts, so a fault contact joined to a 12-way bank is
+/// `13`/`14`; a contact never reuses an output's label.
 #[test]
 fn a_fault_contact_on_a_fuse_bank_ignores_its_outputs() {
     let mut h = new_h();
@@ -375,9 +374,8 @@ fn a_fault_contact_on_a_fuse_bank_ignores_its_outputs() {
     assert_eq!(labels(&join(&mut h, "nc", k, [100.0, -200.0]).unwrap()), ["11", "12"]);
 }
 
-/// Design 034 §13 check 11 (review of PR #63, 3): save, close and reopen keep every new device,
-/// its labels, its ratings and the embedded definitions, which still resolve to their catalogue
-/// entries by origin.
+/// Save, close and reopen keep every placed device, its labels, its ratings and the embedded
+/// definitions, which still resolve to their catalogue entries by origin.
 #[test]
 fn save_close_and_reopen_keep_the_library_devices() {
     let mut h = new_h();
@@ -421,10 +419,10 @@ fn save_close_and_reopen_keep_the_library_devices() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `def_id(0)` of the starter library (design 018 §4): definition IDs are this plus n.
+/// `def_id(0)` of the starter library: definition IDs are this plus n.
 const DEF_BASE: u128 = 0x0000_ecad_0018_5ea1_0000_0000_0001_0000;
 
-/// One new catalogue entry as design 034 §3–§6 gives it.
+/// One catalogue entry beyond the basic starters: its prefix, points, box and ID block.
 #[derive(Debug, Clone)]
 pub(crate) struct Sym {
     pub key: String,
@@ -433,12 +431,12 @@ pub(crate) struct Sym {
     pub word: &'static str,
     /// Connection points in definition order: (key/label, x, y) in the local frame.
     pub points: Vec<(String, f64, f64)>,
-    /// The box (width, height) when the design gives one.
+    /// The box (width, height) when the symbol has one.
     pub bx: Option<(f64, f64)>,
-    /// Points whose `Unconnected` check is not raised (§11, question 8).
+    /// Points whose `Unconnected` check is not raised.
     pub quiet: Vec<String>,
     /// The ID block: 0x100 contacts and protection, 0x200 sensors and actuators, 0x300 connectors,
-    /// 0x400 PLC card bodies (§2.2).
+    /// 0x400 PLC card bodies.
     pub block: u128,
 }
 
@@ -463,7 +461,8 @@ fn connector(key: String, word: &'static str, points: Vec<(String, f64, f64)>) -
     Sym { key, prefix: "X", word, points, bx: None, quiet, block: 0x300 }
 }
 
-/// Every new symbol of design 034 §3–§6 (60 keys).
+/// Every symbol beyond the basic starters, the PLC cards, the connector pins and the multi-level
+/// terminal blocks, by stage (60 keys).
 pub(crate) fn catalogue() -> Vec<Sym> {
     const S1: u128 = 0x100;
     const S2: u128 = 0x200;
@@ -472,7 +471,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
     let co = [("11", 0.0, 10.0), ("12", 5.0, -10.0), ("14", 0.0, -10.0)];
     let rcd = [("1", 0.0, 10.0), ("2", 0.0, -10.0), ("N1", 10.0, 10.0), ("N2", 10.0, -10.0)];
     let mut v = vec![
-        // Stage 1 (§3).
+        // Stage 1.
         sym("co", "K", "change-over", &co, Some((5.0, 20.0)), &[], S1),
         sym("swco", "S", "change-over", &co, Some((13.0, 20.0)), &[], S1),
         sym(
@@ -525,7 +524,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         quiet.extend((1..=n).map(|i| i.to_string()));
         v.push(Sym { key: format!("fusebank{n}"), prefix: "F", word: "fuse bank", points, bx: Some((xn + 20.0, 35.0)), quiet, block: S1 });
     }
-    // Stage 2 (§4).
+    // Stage 2.
     v.extend([
         sym("prox3", "B", "proximity", &[("1", -5.0, 10.0), ("3", -5.0, -10.0), ("4", 5.0, -10.0)], Some((20.0, 20.0)), &[], S2),
         sym("floatno", "B", "float", &NO, Some((9.5, 20.0)), &[], S2),
@@ -547,7 +546,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         sym("tc", "B", "thermocouple", &[("+", -5.0, 10.0), ("-", 5.0, 10.0)], Some((10.5, 15.5)), &[], S2),
         sym("heater", "E", "heater", &[("1", 0.0, 10.0), ("2", 0.0, -10.0)], Some((5.0, 20.0)), &[], S2),
     ]);
-    // Stage 3a (§5): pin i at x = 5(i−1); sockets at y 5, plugs at y −5, bulkheads at y 0.
+    // Stage 3a: pin i at x = 5(i−1); sockets at y 5, plugs at y −5, bulkheads at y 0.
     for n in [2usize, 3, 4, 6, 8, 12] {
         v.push(connector(format!("socket{n}"), "socket", row(n, 5.0)));
         v.push(connector(format!("plug{n}"), "plug", row(n, -5.0)));
@@ -568,7 +567,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         u.push(("SH".into(), 20.0, 0.0));
         v.push(connector(k.into(), "usb", u));
     }
-    // Stage 3b (§6).
+    // Stage 3b.
     let supply = [("L+", -5.0, 25.0), ("M", 5.0, 25.0)];
     v.push(sym("plccpu", "A", "plc", &supply, None, &[], 0x400));
     v.push(sym(
@@ -586,10 +585,10 @@ pub(crate) fn catalogue() -> Vec<Sym> {
     v
 }
 
-/// The 21 starters of 018/022/028 with their definition IDs and prefixes, as on `dev` `6729c8f1`.
-/// Brief 045's starters (design 045 §3.1, §4.1), not design 034's.
+/// The PLC card and channel starters, which [`catalogue`] does not list.
 pub(crate) const PLC_CARD_STARTERS: &[&str] = &["plcim", "plcpm", "plccm", "chdi", "chdq", "chai", "chao", "chrtd", "chiol"];
 
+/// The basic starters with their definition IDs and prefixes.
 const OLD: [(&str, u128, &str); 20] = [
     ("coil", 1, "K"),
     ("no", 2, "K"),
@@ -709,9 +708,9 @@ fn slot(i: usize) -> (f64, f64) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// AC 1: the catalogue
+// The catalogue
 
-/// AC 1 (runs now): the 21 starters keep their definition IDs and prefixes; IDs are never reused.
+/// The 21 starters keep their definition IDs and prefixes; IDs are never reused.
 #[test]
 fn the_21_old_starters_keep_their_ids_and_prefixes() {
     for (key, n, prefix) in OLD {
@@ -721,7 +720,7 @@ fn the_21_old_starters_keep_their_ids_and_prefixes() {
     }
 }
 
-/// AC 1: every new key is in the catalogue with the design's prefix, points in order, positions on
+/// Every key of [`catalogue`] is in the catalogue with its prefix, points in order, positions on
 /// the 5 mm grid, box, ID block, unique ID and content hash = its origin's.
 #[test]
 fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
@@ -733,7 +732,7 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
         assert_eq!(s.prefix(), e.prefix, "{}: prefix", e.key);
         assert!(s.name.to_lowercase().contains(e.word), "{}: name {:?} should contain {:?}", e.key, s.name, e.word);
         let d = s.definition().unwrap_or_else(|err| panic!("{}: {err}", e.key));
-        // Points: keys in definition order at the design's positions, on the grid.
+        // Points: keys in definition order at their listed positions, on the grid.
         let got: Vec<(String, f64, f64)> = d.connection_points.iter().map(|t| (t.key.to_string(), t.at.x, t.at.y)).collect();
         assert_eq!(got.len(), e.points.len(), "{}: points {got:?}", e.key);
         for ((gk, gx, gy), (wk, wx, wy)) in got.iter().zip(&e.points) {
@@ -749,7 +748,7 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
         assert_eq!(o.library, STARTER_LIBRARY, "{}", e.key);
         assert_eq!(o.definition, s.id, "{}", e.key);
         assert_eq!(Some(o.content_hash), ecad_file::definition_hash(d).ok(), "{}: content hash is its origin's", e.key);
-        // ID block (§2.2).
+        // ID block.
         let n = s.id.0.checked_sub(DEF_BASE).unwrap_or_else(|| panic!("{}: ID below the library base", e.key));
         assert!((e.block..e.block + 0x100).contains(&n), "{}: def_id({n:#x}) outside block {:#x}", e.key, e.block);
         // Box.
@@ -764,12 +763,12 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
         let want: Vec<&str> = e.points.iter().map(|p| p.0.as_str()).collect();
         assert_eq!(r["connection_points"], json!(want), "{}: labels", e.key);
     }
-    // IDs unique across the whole catalogue; the count is the old 21 plus the new ones.
+    // IDs unique across the whole catalogue; the count is the basic starters plus the others.
     let ids: BTreeSet<u128> = STARTERS.iter().map(|s| s.id.0).collect();
     assert_eq!(ids.len(), STARTERS.len(), "definition IDs unique");
     let keys: BTreeSet<&str> = STARTERS.iter().map(|s| s.key.word()).collect();
     assert_eq!(keys.len(), STARTERS.len(), "keys unique");
-    // Brief 036's multi-level terminal starters (20) are design 036's.
+    // The 20 multi-level terminal block starters are checked with the terminal strips.
     let extra: Vec<&str> = STARTERS
         .iter()
         .map(|s| s.key)
@@ -779,15 +778,15 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
                 && !ecad_electrical::terminal_strips::terminal_blocks::is_level_starter(*k)
                 && !PLC_CARD_STARTERS.contains(&k.word())
         })
-        // Brief 044's connector pins (design 044 §3.2).
+        // Connector pins.
         .filter(|k| !matches!(k.word(), "pinpair" | "pins" | "pinp"))
         .map(|k| k.word())
         .collect();
-    assert!(extra.is_empty(), "keys not in design 034: {extra:?}");
+    assert!(extra.is_empty(), "starter keys in no family or listed group: {extra:?}");
     assert_eq!(STARTERS.len(), 20 + cat.len() + 20 + 3 + STARTERS.iter().filter(|s| PLC_CARD_STARTERS.contains(&s.key.word())).count());
 }
 
-/// §13 check 1 and §7.1: Find Symbol finds by family word, prefix and alias.
+/// Find Symbol finds by family word, prefix and alias.
 #[test]
 fn find_symbol_by_family_prefix_and_alias() {
     let mut h = H::new(0x7034_0002);
@@ -828,12 +827,11 @@ fn find_symbol_by_family_prefix_and_alias() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// AC 2: placing makes a device
+// Placing makes a device
 
-/// AC 2, §12 item 1 in-process: every new key placed with `place` makes a new device with the
-/// family's prefix and the next number, the design's labels at the design's positions, the
-/// symbol's name as description, one transaction, and one embedded definition found by origin;
-/// a second placement reuses it.
+/// Every key of [`catalogue`] placed with `place` makes a new device with the family's prefix and
+/// the next number, the listed labels at the listed positions, the symbol's name as description, one
+/// transaction, and one embedded definition found by origin; a second placement reuses it.
 #[test]
 #[ignore = "slow: places all 60 new symbols in one project (about 20 s at opt-level 0); library_contracts covers placement fast"]
 fn each_new_symbol_places_as_a_numbered_device_and_embeds_once() {
@@ -857,8 +855,8 @@ fn each_new_symbol_places_as_a_numbered_device_and_embeds_once() {
             assert_eq!(labels_json(&v), want, "{}: labels in definition order", e.key);
             let c: DeviceId = id(&v, "device");
             // A connector half or pin makes a connector device, whose own description is the
-            // registry's `Connector` (design 044 §4.6); the half's BOM description is the half's
-            // own (§2.4), not the component's.
+            // registry's `Connector`; the half's BOM description is the half's
+            // own, not the component's.
             let want = if symbols::catalogue::by_key(&e.key).and_then(|s| s.side()).is_some() { "Connector" } else { name.as_str() };
             assert_eq!(prop_json(&mut h, c, "description").as_deref(), Some(want), "{}: default description", e.key);
             let d = h.doc();
@@ -874,7 +872,7 @@ fn each_new_symbol_places_as_a_numbered_device_and_embeds_once() {
     }
 }
 
-/// AC 2: the embed is undone with the first placement and made again (once) on the next.
+/// The embed is undone with the first placement and made again (once) on the next.
 #[test]
 fn undo_takes_the_embed_back_and_redo_restores_it() {
     let mut h = H::new(0x7034_0004);
@@ -891,9 +889,9 @@ fn undo_takes_the_embed_back_and_redo_restores_it() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// AC 3: change-over contacts
+// Change-over contacts
 
-/// AC 3, §13 check 3: `-K01` coil + `co` → 11/12/14; + `no` → 23/24; + `co` → 31/32/34, each one
+/// `-K01` coil + `co` → 11/12/14; + `no` → 23/24; + `co` → 31/32/34, each one
 /// transaction; `u` takes back one at a time.
 #[test]
 fn change_over_takes_the_next_sequence_digit() {
@@ -910,7 +908,7 @@ fn change_over_takes_the_next_sequence_digit() {
         docs.push(h.doc());
     }
     assert_eq!(device_labels(&h.doc(), k1), set(&["A1", "A2", "11", "12", "14", "23", "24", "31", "32", "34"]));
-    // Change-over positions: common on top, NC to the right below, NO below (§3).
+    // Change-over positions: common on top, NC to the right below, NO below.
     let page = h.first_page();
     let v = join_json(&mut h, "co", (170.0, 150.0), k1).unwrap();
     assert_eq!(labels_json(&v), ["41", "42", "44"]);
@@ -924,8 +922,8 @@ fn change_over_takes_the_next_sequence_digit() {
     }
 }
 
-/// §3 note: `-K01` after a `no` (13/14) gives a `co` 21/22/24; a manual change-over on `-S01`
-/// follows the same rule; a `co` placed alone makes a new `-K` device with 11/12/14.
+/// `-K01` after a `no` (13/14) gives a `co` 21/22/24; a manual change-over on `-S01` follows the same
+/// rule; a `co` placed alone makes a new `-K` device with 11/12/14.
 #[test]
 fn change_over_after_a_make_contact_and_on_a_switch() {
     let mut h = H::new(0x7034_0006);
@@ -944,8 +942,8 @@ fn change_over_after_a_make_contact_and_on_a_switch() {
     assert_eq!(labels_json(&sw), ["11", "12", "14"]);
 }
 
-/// AC 3, §13 check 4: a ninth contact as a `co` is 91/92/94; a tenth is refused with
-/// `-K01 already has 9 contacts.` and nothing is written.
+/// A ninth contact as a `co` is 91/92/94; a tenth is refused with `-K01 already has 9 contacts.` and
+/// nothing is written.
 #[test]
 fn after_the_ninth_contact_a_change_over_is_refused() {
     let mut h = H::new(0x7034_0007);
@@ -967,9 +965,9 @@ fn after_the_ninth_contact_a_change_over_is_refused() {
 // ---------------------------------------------------------------------------------------------
 // Joining fixed and contact symbols
 
-/// §2.3, §13 checks 5 and 8: SSR input + output is one `-K` device (A1, A2, 1, 2), a second
-/// output is refused; `power4` joins a coil (1…8) once; heads are exclusive; field contacts take
-/// the next sequence digit; a PLC card takes `di` channels.
+/// SSR input + output is one `-K` device (A1, A2, 1, 2), a second output is refused; `power4` joins a
+/// coil (1…8) once; heads are exclusive; field contacts take the next sequence digit; a PLC card
+/// takes `di` channels.
 #[test]
 fn fixed_and_contact_symbols_join_into_one_device() {
     let mut h = H::new(0x7034_0008);
@@ -987,16 +985,16 @@ fn fixed_and_contact_symbols_join_into_one_device() {
     refused(&mut h, "place", json!({"symbol": "power4", "at": [260, 150], "device": k2.hex()}), "already has connection point");
     refused(&mut h, "place", json!({"symbol": "power3", "at": [260, 150], "device": k2.hex()}), "already has connection point");
 
-    // Exclusive heads: a second head on the same device is refused with 018's words.
+    // Exclusive heads: a second head on the same device is refused with its words.
     let q1: DeviceId = id(&place_json(&mut h, "rcbo2", (50.0, 50.0)), "device");
     refused(&mut h, "place", json!({"symbol": "rcbo2", "at": [100, 50], "device": q1.hex()}), "-Q01 already has a");
     refused(&mut h, "place", json!({"symbol": "rcd2", "at": [100, 50], "device": q1.hex()}), "-Q01 already has");
     let f1: DeviceId = id(&place_json(&mut h, "fusebank4", (200.0, 50.0)), "device");
     refused(&mut h, "place", json!({"symbol": "fuse_terminal_block", "at": [300, 50], "device": f1.hex()}), "-F01 already has");
-    // A fault-signal contact on the bank is 13/14 (§3 notes).
+    // A fault-signal contact on the bank is 13/14.
     assert_eq!(labels_json(&join_json(&mut h, "no", (300.0, 50.0), f1).unwrap()), ["13", "14"]);
 
-    // Limit switch with NO and NC: one device, sequence digits (§4 notes).
+    // Limit switch with NO and NC: one device, sequence digits.
     let b = place_json(&mut h, "rollerno", (50.0, 250.0));
     assert_eq!(b["tag"], json!("-B01"));
     assert_eq!(labels_json(&b), ["13", "14"]);
@@ -1004,11 +1002,11 @@ fn fixed_and_contact_symbols_join_into_one_device() {
     assert_eq!(labels_json(&join_json(&mut h, "rollernc", (80.0, 250.0), b1).unwrap()), ["21", "22"]);
     assert_eq!(labels_json(&join_json(&mut h, "interlocknc", (110.0, 250.0), b1).unwrap()), ["31", "32"]);
 
-    // §13 check 8: a DI card takes two channels.
+    // A DI card takes two channels.
     let a = place_json(&mut h, "plcdi", (250.0, 250.0));
     assert_eq!(a["tag"], json!("-A01"));
     let a1: DeviceId = id(&a, "device");
-    // Brief 045 (FP7): channels are labelled with pins.
+    // Channels are labelled with pins.
     assert_eq!(labels_json(&join_json(&mut h, "di", (240.0, 200.0), a1).unwrap()), ["1"]);
     assert_eq!(labels_json(&join_json(&mut h, "di", (260.0, 200.0), a1).unwrap()), ["2"]);
     assert_eq!(device_labels(&h.doc(), a1), set(&["L+", "M", "1", "2"]));
@@ -1017,8 +1015,7 @@ fn fixed_and_contact_symbols_join_into_one_device() {
 // ---------------------------------------------------------------------------------------------
 // Nets
 
-/// §13 check 6: a fuse bank fed at `L+` with loads on outputs 1 and 2 gives three nets; the
-/// fuses break them.
+/// A fuse bank fed at `L+` with loads on outputs 1 and 2 gives three nets; the fuses break them.
 #[test]
 fn fuse_bank_breaks_the_net_per_fuse() {
     let mut h = H::new(0x7034_0009);
@@ -1037,7 +1034,7 @@ fn fuse_bank_breaks_the_net_per_fuse() {
     assert!(a != b && b != c && a != c, "supply, output 1 and output 2 are three nets: {a:?} {b:?} {c:?}");
 }
 
-/// §3 notes, question 1: a fuse terminal is two points, so the nets on either side differ.
+/// A fuse terminal is two points, so the nets on either side differ.
 #[test]
 fn fuse_terminal_block_breaks_the_net() {
     let mut h = H::new(0x7034_000a);
@@ -1049,12 +1046,12 @@ fn fuse_terminal_block_breaks_the_net() {
     let (a, b) = (term(&v, "1"), term(&v, "2"));
     assert!(d.has_ends(a) && d.has_ends(b));
     assert_ne!(net_of(&d, a), net_of(&d, b), "the fuse terminal breaks the net");
-    // And it is not a strip position (question 1): no strip appears for it.
+    // And it is not a strip position: no strip appears for it.
     let plan = h.run("stripplan", json!({})).unwrap();
     assert!(plan["strips"].as_array().is_none_or(|s| s.is_empty()), "{plan}");
 }
 
-/// §5, §13 check 7: a bulkhead pin is one point; wires from above and below are one net.
+/// A bulkhead pin is one point; wires from above and below are one net.
 #[test]
 fn bulkhead_pin_joins_both_sides() {
     let mut h = H::new(0x7034_000b);
@@ -1072,10 +1069,9 @@ fn bulkhead_pin_joins_both_sides() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// AC 4: ratings
+// Ratings
 
-/// AC 4, §7.3, §13 check 9: `rating` on any device; `rating.<n>` only on a fuse bank's fuse
-/// outputs. Design 072 §2.2: a protective device's or a load's rating is read into its typed fields
+/// `rating` on any device; `rating.<n>` only on a fuse bank's fuse outputs. A protective device's or a load's rating is read into its typed fields
 /// and shown from them; other groups keep the text as the note (at most 64 characters, one line).
 #[test]
 fn ratings_are_set_on_any_device_and_per_fuse_on_a_bank() {
@@ -1143,11 +1139,11 @@ fn ratings_are_set_on_any_device_and_per_fuse_on_a_bank() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Question 8: quiet spare points
+// Quiet spare points
 
-/// §11, question 8: an unwired connector pin, a fuse bank's `M` and outputs and a card's supply
-/// points are not flagged `Unconnected`; a fuse bank's `L+`, a CPU's and a power card's points and
-/// every non-quiet point still are.
+/// An unwired connector pin, a fuse bank's `M` and outputs and a card's supply points are not flagged
+/// `Unconnected`; a fuse bank's `L+`, a CPU's and a power card's points and every non-quiet point
+/// still are.
 #[test]
 #[ignore = "slow: places every quiet family in one project (about 4 s at opt-level 0); library_contracts covers quiet points fast"]
 fn quiet_spare_points_are_not_flagged() {
@@ -1179,9 +1175,9 @@ fn quiet_spare_points_are_not_flagged() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// AC 5: BOM rows
+// BOM rows
 
-/// AC 5, §9, §13 check 10: one BOM row entry per device; contacts, `power4` and `ssrout` add none;
+/// One BOM row entry per device; contacts, `power4` and `ssrout` add none;
 /// no new column; the rating is not in the BOM.
 #[test]
 fn bom_one_row_per_device() {
@@ -1191,7 +1187,7 @@ fn bom_one_row_per_device() {
     let bom = h.run("bom", json!({"limit": 5000})).unwrap();
     let rows = bom["rows"].as_array().unwrap().clone();
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-    // Brief 047 added `unit` and `entries`.
+    // The BOM's columns, `unit` and `entries` among them.
     let allowed = ["flags", "location", "qty", "unit", "tags", "description", "maker", "part_number", "devices", "accessory", "strip", "entries"];
     for r in &rows {
         for k in r.as_object().unwrap().keys() {
@@ -1254,10 +1250,10 @@ fn fixture_all(seed: u64) -> H {
 }
 
 // ---------------------------------------------------------------------------------------------
-// §13 check 11: save and reopen
+// Save and reopen
 
-/// §13 check 11: every device, label, rating and embedded definition is unchanged after save,
-/// close and reopen at a path with spaces and `ä`; opening adds no transaction.
+/// Every device, label, rating and embedded definition is unchanged after save, close and reopen at
+/// a path with spaces and `ä`; opening adds no transaction.
 #[test]
 fn save_and_reopen_keeps_everything() {
     let dir = tmp_dir("l");
@@ -1284,9 +1280,9 @@ fn save_and_reopen_keeps_everything() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// AC 11 (project side) and question 5: prefixes
+// Prefixes
 
-/// Question 5, AC 11: the new keys list their built-in prefixes in Tag Settings, and a project's
+/// The keys of [`catalogue`] list their built-in prefixes in Tag Settings, and a project's
 /// own prefix still wins over the built-in one for a newly placed device.
 #[test]
 fn default_prefixes_and_a_project_override() {
@@ -1304,9 +1300,9 @@ fn default_prefixes_and_a_project_override() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// AC 9: hostile input
+// Hostile input
 
-/// AC 9, §12 item 5: unknown keys, oversized or control-character ratings, `rating.<n>` with a huge
+/// Unknown keys, oversized or control-character ratings, `rating.<n>` with a huge
 /// or non-numeric `<n>`: each an error, never a panic, nothing written.
 #[test]
 fn hostile_input_never_panics() {
@@ -1356,12 +1352,11 @@ fn hostile_input_never_panics() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// §13 check 12: the 21 starters are unchanged
+// The 21 starters are unchanged
 
-/// §13 check 12: no content hash of an existing starter changes unless its definition does. The
-/// hashes were the ones the starters had on `daeb0652`; design 072 (F15) added each starter's
-/// declared `device_type` to its definition, and they are re-pinned to that; lane C (F41) gave `di` and
-/// `do` their module function.
+/// No content hash of an existing starter changes unless its definition does. The pinned hashes
+/// cover each starter's declared `device_type` in its definition, and `di` and `do` carry their
+/// module function.
 #[test]
 fn old_starters_keep_their_content_hash() {
     const PINNED: &[(&str, &str)] = &[

@@ -59,7 +59,7 @@ fn the_style_commands_record_one_transaction_by_the_agent() {
     // The reads record nothing.
     let n = c.log().len();
     assert_eq!(c.exec("standard", json!({}))["name"], json!("IEC (built in)"));
-    // Brief 051 (FP1): two more, `channel_text` and `address`.
+    // Two more, `channel_text` and `address`.
     assert!(c.exec("styles", json!({"catalogue": "text", "users": true}))["styles"].as_array().is_some_and(|a| a.len() == 23));
     assert_eq!(c.log().len(), n);
     // Another project file is not the agent's to read.
@@ -77,7 +77,7 @@ fn the_reads_answer_with_writes_off() {
     assert_eq!(r.log(), log, "nothing recorded with writes off");
 }
 
-/// Brief 050b (design 050 §6.8): `category` and `wire {category}` by the agent.
+/// `category` and `wire {category}` by the agent.
 #[test]
 fn category_and_wire_with_a_category_by_the_agent() {
     let mut c = writer(WRITER_SEED);

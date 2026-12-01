@@ -58,7 +58,7 @@ struct R {
     k2: [ConnectionPointId; 3],
 }
 
-/// Fixture R of design 010 §11, connected on both pages.
+/// Fixture R, connected on both pages.
 fn connected(seed: u64) -> R {
     let mut h = H::new(seed);
     h.s.viewport_px = (1280.0, 800.0);
@@ -78,7 +78,7 @@ fn connected(seed: u64) -> R {
     h.run("cablereference", json!({"cable": c1.hex(), "at": [65, 5]})).unwrap();
     h.activate(field);
     let v = h.run("cablecontinue", json!({"cable": c1.hex(), "at": [20, 5], "toward": [40, 5]})).unwrap();
-    // Each stub's free end onto K2 (design 072 §4.3: the stubs are routes).
+    // Each stub's free end onto K2.
     for (s, t) in v["routes"].as_array().cloned().unwrap_or_default().iter().zip(k2) {
         h.run("connect", json!({"route": s["route"], "end": s["free_end"], "connection_point": t.hex()})).unwrap();
     }
@@ -107,8 +107,8 @@ fn connection_points_on(h: &mut H, page: PageId) -> Vec<Pt> {
     connection_point_positions(&h.doc(), page).into_iter().map(|(_, _, p)| p).collect()
 }
 
-/// `page/zone` (the default since UI rev 3 D, e.g. `2/F1`), `page-column-row` (019's, e.g.
-/// `2-A-6`), `/page.column` (e.g. `/105.C`), or `?` / `/?` for an orphan.
+/// `page/zone` (the default, e.g. `2/F1`), `page-column-row` (e.g. `2-A-6`), `/page.column` (e.g.
+/// `/105.C`), or `?` / `/?` for an orphan.
 fn well_formed(text: &str) -> bool {
     let digits = |s: &str| !s.is_empty() && s.chars().all(|x| x.is_ascii_digit());
     let column = |s: &str| !s.is_empty() && s.chars().all(|x| x.is_ascii_alphanumeric());
@@ -246,8 +246,8 @@ fn random_edits_across_two_pages_keep_ends_and_references() {
             }
         }
         assert!(r.h.p(|p| p.ledger.replay_matches().unwrap()), "step {step}: replay");
-        // One page window (brief 016): the active page must equal a fresh projection now, and
-        // each page must once it is made active.
+        // One page window: the active page must equal a fresh projection now, and each page must
+        // once it is made active.
         r.h.check_with(true);
         for p in [r.supply, r.field] {
             r.h.activate(p);

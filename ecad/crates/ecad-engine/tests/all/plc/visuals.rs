@@ -11,7 +11,7 @@ use crate::common::{H, id, pts};
 use crate::plc::contracts::placed;
 
 /// A CPU with a DI card in slot 1 wired to eight lamps through a fence, an AI card in slot 2 and a
-/// DQ card in slot 3, none of the AI's or DQ's channels drawn (045's I/O fixture).
+/// DQ card in slot 3, none of the AI's or DQ's channels drawn (the I/O fixture).
 struct F {
     h: H,
     cpu: DeviceId,
@@ -59,7 +59,7 @@ fn sheets_of(h: &mut H, page: PageId) -> usize {
     })
 }
 
-// ---------------------------------------------------------------- packing (§4.1)
+// ---------------------------------------------------------------- packing
 
 #[test]
 fn groups_pack_on_sheets_and_a_long_one_splits_continued() {
@@ -89,7 +89,7 @@ fn the_io_sheet_is_a_ruled_table_per_card_with_its_heading_above() {
     let F { mut h, di, .. } = fixture(5101);
     h.run("plcchannel", json!({"card": di.hex(), "channel": 3, "address": "I9.9"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "iolist"})).unwrap(), "page");
-    // 16 + 4 + 16 rows, three headings and header rows, two gaps: 44 lines, one sheet (W7: was 3).
+    // 16 + 4 + 16 rows, three headings and header rows, two gaps: 44 lines, one sheet.
     assert_eq!(sheets_of(&mut h, page), 1);
     let t = texts(&mut h, page);
     let heads: Vec<&String> = t.iter().filter(|x| x.contains(" used, ")).collect();
@@ -120,7 +120,7 @@ fn the_io_sheet_count_is_the_drawn_count() {
     assert!(t.iter().any(|x| x.ends_with("(continued)")), "{t:?}");
 }
 
-// ---------------------------------------------------------------- tiles (§3.3, §3.4)
+// ---------------------------------------------------------------- tiles
 
 #[test]
 fn tiles_of_a_rack_slots_squares_and_totals() {
@@ -182,7 +182,7 @@ fn plcracks_returns_the_tile_data_and_records_nothing() {
     assert!(dq["range"]["outputs"].is_string(), "{dq}");
 }
 
-// ---------------------------------------------------------------- plcpage (§3.6)
+// ---------------------------------------------------------------- plcpage
 
 #[test]
 fn make_its_page_draws_every_channel_and_undo_removes_it() {
@@ -256,7 +256,7 @@ fn the_page_title_pattern_is_bounded() {
     assert_eq!(v["title"], "-A01 slot 02 AI");
 }
 
-// ---------------------------------------------------------------- the rack sheet (§4.2)
+// ---------------------------------------------------------------- the rack sheet
 
 #[test]
 fn the_rack_sheet_draws_a_heading_and_tiles_per_rack() {
@@ -298,7 +298,7 @@ fn a_rack_of_many_tiles_wraps_and_continues_on_sheets() {
     let _: Value = h.run("plcracks", json!({})).unwrap();
 }
 
-// ---------------------------------------------------------------- the card on the page (§2)
+// ---------------------------------------------------------------- the card on the page
 
 /// The frame parts of `page`: (lines, texts).
 fn frame(h: &mut H, page: PageId) -> (Vec<(ecad_model::Pt, ecad_model::Pt)>, Vec<String>) {
@@ -413,9 +413,9 @@ fn text_styles_and_name_block_lines() {
     assert!(!t.iter().any(|x| x == "-A02"), "no frame: {t:?}");
 }
 
-// ---------------------------------------------------------------- review of #89
+// ---------------------------------------------------------------- card bodies, name blocks and places
 
-/// Finding 1: a card body turned 90° makes no run, so it keeps its own tag.
+/// A card body turned 90° makes no run, so it keeps its own tag.
 #[test]
 fn review_1_a_body_with_no_frame_keeps_its_tag() {
     let mut h = H::new(5130);
@@ -433,8 +433,8 @@ fn review_1_a_body_with_no_frame_keeps_its_tag() {
     assert!(tags.iter().any(|t| t == "-A02"), "{tags:?}");
 }
 
-/// Finding 2: a click on the name block is the card's device; editing a frame part alone is
-/// refused in the card's words.
+/// A click on the name block is the card's device; editing a frame part alone is refused in the
+/// card's words.
 #[test]
 fn review_2_the_frame_stands_for_the_card() {
     let F { mut h, di, .. } = fixture(5131);
@@ -453,7 +453,7 @@ fn review_2_the_frame_stands_for_the_card() {
     assert_eq!(words, ecad_electrical::plc::draw::FRAME_DERIVED);
 }
 
-/// Finding 3: a card's symbol moved or its page renumbered rewrites the rack sheet's places.
+/// A card's symbol moved or its page renumbered rewrites the rack sheet's places.
 #[test]
 fn review_3_the_rack_sheet_follows_a_moved_card_and_a_renumbered_page() {
     let F { mut h, ai, .. } = fixture(5132);

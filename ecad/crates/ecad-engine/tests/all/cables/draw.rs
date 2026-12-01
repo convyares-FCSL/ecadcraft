@@ -11,17 +11,17 @@
 //! `reference` representation of the cable holding one Point item, built directly here (the
 //! `cablecore` tests do not need the `cablereference` command).
 //!
-//! - AC2: one-sided fans at either end (fixture H1 and its mirror H1′), both ends at references, a
+//! - One-sided fans at either end (fixture H1 and its mirror H1′), both ends at references, a
 //!   third reference that stops nothing.
-//! - AC3: `cablecore` undo, redo, save and reopen, replay equal to the live state, also in fan view.
-//! - AC4: core labels at the slash for vertical and right-to-left wires; labels at the tail start
+//! - `cablecore` undo, redo, save and reopen, replay equal to the live state, also in fan view.
+//! - Core labels at the slash for vertical and right-to-left wires; labels at the tail start
 //!   on both sides of fixture H.
-//! - AC5: the interactive and JSON forms record identical transactions for a table of inputs,
+//! - The interactive and JSON forms record identical transactions for a table of inputs,
 //!   including picks of a fan tail and of a traditional core label.
-//! - AC6: a `cablecore` JSON contract table (valid, missing, invalid, wrong types, out of range);
+//! - A `cablecore` JSON contract table (valid, missing, invalid, wrong types, out of range);
 //!   long and empty labels stored by another route; NaN, infinite and overflowing geometry; a
 //!   20-core cable at a tight pitch, horizontal and vertical.
-//! - AC7: the cable view criteria (switching, nothing written, fan geometry) with cores and a reference
+//! - The cable view behaviour (switching, nothing written, fan geometry) with cores and a reference
 //!   end present.
 
 use crate::common;
@@ -45,8 +45,8 @@ use ecad_model::{
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
-/// `wire` point to point (design 072: a wire runs between two connection points): a connection
-/// point at each end that has none first ([`H::wire_pp`]).
+/// `wire` point to point (a wire runs between two connection points): a connection point at each
+/// end that has none first ([`H::wire_pp`]).
 fn wire_pp(h: &mut H, points: Value) -> Result<Value, String> {
     let p: Vec<(f64, f64)> = points.as_array().into_iter().flatten().filter_map(|q| Some((q[0].as_f64()?, q[1].as_f64()?))).collect();
     h.wire_pp(&p)
@@ -160,12 +160,11 @@ fn last_echo(h: &H) -> String {
     h.s.log.last().cloned().unwrap_or_default()
 }
 
-/// Add a reference end of `cable` at `at` on `page` with brief 010's ops: a Point item and a
+/// Add a reference end of `cable` at `at` on `page`: a Point item and a
 /// `reference` representation holding it (one transaction).
 fn reference_end(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128) -> (ItemId, RepresentationId) {
-    // Combined trial of 009 and 010: the first reference end of a cable on a page is placed with
-    // 010's `cablereference`; a second one there (010 refuses it; only a hand-edited file has one) is still
-    // built with the ops.
+    // The first reference end of a cable on a page is placed with `cablereference`; a second one
+    // there (`cablereference` refuses it; only a hand-edited file has one) is built with the ops.
     if let Ok(r) = h.run("cablereference", json!({"cable": cable.hex(), "at": [at.x, at.y]})) {
         h.check();
         return (id(&r, "item"), id(&r, "reference"));
@@ -195,9 +194,9 @@ fn reference_end(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128) -> (I
     (item, rep)
 }
 
-// --------------------------------------------------------------------------- §5 cablecore
+// --------------------------------------------------------------------------- cablecore
 
-/// Check B (AC3): the JSON form records exactly the remove/add pair at the member's index, and
+/// The JSON form records exactly the remove/add pair at the member's index, and
 /// nothing else changes.
 #[test]
 fn json_core_label_is_one_transaction_of_one_modify_cable() {
@@ -222,7 +221,7 @@ fn json_core_label_is_one_transaction_of_one_modify_cable() {
     f.h.check();
 }
 
-/// Check C (AC5): the interactive form records the same transaction as the JSON form.
+/// The interactive form records the same transaction as the JSON form.
 #[test]
 fn interactive_and_json_forms_record_identical_transactions() {
     let mut a = fixture(true);
@@ -243,7 +242,7 @@ fn interactive_and_json_forms_record_identical_transactions() {
     b.h.check();
 }
 
-/// Check A and §5.1 step 2x: the prompts, the picked wire named, and picks that are not a member.
+/// The prompts, the picked wire named, and picks that are not a member.
 #[test]
 fn a_interactive_prompts_and_refusals() {
     let mut f = fixture(true);
@@ -288,7 +287,7 @@ fn a_interactive_prompts_and_refusals() {
     f.h.check();
 }
 
-/// Check D (AC3): undo and redo restore the label in one step; replay equals the live state.
+/// Undo and redo restore the label in one step; replay equals the live state.
 #[test]
 fn undo_redo_and_replay() {
     let mut f = fixture(true);
@@ -304,8 +303,8 @@ fn undo_redo_and_replay() {
     f.h.check();
 }
 
-/// Check E (AC3, AC6): `null`, `""` and spaces clear with the same transaction; clearing an unset
-/// label writes nothing; labels are trimmed.
+/// `null`, `""` and spaces clear with the same transaction; clearing an unset label writes nothing;
+/// labels are trimmed.
 #[test]
 fn every_clear_is_the_same_transaction() {
     let mut txs = Vec::new();
@@ -324,7 +323,7 @@ fn every_clear_is_the_same_transaction() {
     assert!(txs.windows(2).all(|w| w[0] == w[1]));
 }
 
-/// Check M (AC6) for `cablecore`: hostile input never panics and is refused with nothing written.
+/// For `cablecore`, hostile input never panics and is refused with nothing written.
 #[test]
 fn hostile_core_input_is_refused() {
     let mut f = fixture(true);
@@ -355,8 +354,7 @@ fn hostile_core_input_is_refused() {
     f.h.check();
 }
 
-/// Check N: the batch form records one transaction with a pair per changed member, in member
-/// order.
+/// The batch form records one transaction with a pair per changed member, in member order.
 #[test]
 fn batch_cores_are_one_transaction_in_member_order() {
     let mut f = fixture(true);
@@ -380,7 +378,7 @@ fn batch_cores_are_one_transaction_in_member_order() {
     f.h.check();
 }
 
-/// Check O: duplicate labels are accepted with a note.
+/// Duplicate labels are accepted with a note.
 #[test]
 fn duplicates_are_allowed_with_a_note() {
     let mut f = fixture(true);
@@ -394,10 +392,10 @@ fn duplicates_are_allowed_with_a_note() {
     assert!(log.iter().any(|l| l == "Note: core 1 is also used by W1, W2 in this cable."), "{log:?}");
 }
 
-// --------------------------------------------------------------------------- §6, §4 drawing
+// --------------------------------------------------------------------------- drawing
 
-/// Check F (AC4): core labels just past the slash crossings in traditional view, none for a
-/// member without a label.
+/// Core labels just past the slash crossings in traditional view, none for a member without a
+/// label.
 #[test]
 fn traditional_core_labels_at_the_slash() {
     let mut f = fixture(true);
@@ -421,8 +419,8 @@ fn traditional_core_labels_at_the_slash() {
     f.h.check();
 }
 
-/// Check G (AC1, AC4): the fan of H is §4.6's worked example, with the trunk joining the middle of
-/// each spine (owner request of 2026-11-07, replacing §4.2 step 6's end join).
+/// The fan of H with cores 1 to 4: spines, bends and tails in place, the trunk joining the middle of
+/// each spine through the centred label box, the labels at the tail start, and the lineweights.
 #[test]
 fn fan_is_the_worked_example() {
     let mut f = fixture(true);
@@ -502,7 +500,7 @@ fn fan_is_the_worked_example() {
     f.h.check();
 }
 
-/// Check H (AC2): one end stops at a reference end; erasing it fans that end again; undo brings
+/// One end stops at a reference end; erasing it fans that end again; undo brings
 /// it back.
 #[test]
 fn one_sided_fan_stops_at_the_reference_end() {
@@ -533,7 +531,7 @@ fn one_sided_fan_stops_at_the_reference_end() {
     // Hover of the reference point.
     let h_point = f.h.handle_of(f.page, point);
     let lines = f.h.p(|p| hover_lines(p, uid, h_point)).unwrap();
-    // Combined trial with 010: a reference end hovers with 010's lens (one source of hover text).
+    // A reference end hovers with the cable reference lens (one source of hover text).
     assert_eq!(lines.first().map(|l| l.text.as_str()), Some("Cable reference  ?"), "{lines:?}");
     // ERASE the reference point: both ends fan again; `u` brings it back.
     f.h.run("erase", json!({"handles": [h_point.hex()]})).unwrap();
@@ -550,8 +548,8 @@ fn fan_again(f: &mut Fx) -> views::Fan {
     fan(&mut f.h, page, k)
 }
 
-/// Check I (AC2): both ends at reference ends: a straight trunk between the attach points, no
-/// spines, bends or tails.
+/// Both ends at reference ends: a straight trunk between the attach points, no spines, bends or
+/// tails.
 #[test]
 fn both_ends_at_reference_ends() {
     let mut f = fixture(false);
@@ -562,17 +560,16 @@ fn both_ends_at_reference_ends() {
     assert!(of_role(&fan, Role::Spine).is_empty() && of_role(&fan, Role::Tail).is_empty());
     assert!(of_role(&fan, Role::Bend).is_empty());
     let trunk: Vec<Pt> = of_role(&fan, Role::Trunk).into_iter().flat_map(path).collect();
-    // Each flag points away from the wires (fix round 1 of the stack): the right one reaches right,
-    // the left one (wires to its right) reaches left, so both flat sides, where the trunk attaches,
-    // face the cable, h/2 from their points.
+    // Each flag points away from the wires: the right one reaches right, the left one (wires to its
+    // right) reaches left, so both flat sides, where the trunk attaches, face the cable, h/2 from
+    // their points.
     assert!(trunk.iter().any(|p| near(*p, Pt::new(125.0 - 0.5 * hh(), 21.25 + 0.5 * hh()))), "{trunk:?}");
     assert!(trunk.iter().any(|p| near(*p, Pt::new(-30.0 + 0.5 * hh(), 21.25 + 0.5 * hh()))), "{trunk:?}");
     assert_eq!(of_role(&fan, Role::Flag).len(), 2);
     f.h.check();
 }
 
-/// Check J (AC7): switching views with cores and a reference end present changes nothing in the
-/// project.
+/// Switching views with cores and a reference end present changes nothing in the project.
 #[test]
 fn switching_stays_presentation_only() {
     let mut f = fixture(false);
@@ -589,7 +586,7 @@ fn switching_stays_presentation_only() {
     assert_eq!(f.h.p(|p| p.unsaved_transactions()), unsaved);
 }
 
-/// Check K: hover names cores, designation, type and reference ends; the debugger trail labels a
+/// Hover names cores, designation, type and reference ends; the debugger trail labels a
 /// member with its core.
 #[test]
 fn hover_and_trail_show_cores() {
@@ -619,7 +616,7 @@ fn hover_and_trail_show_cores() {
     assert!(snap.to_string().contains("\"label\":\"3\""), "ecadinspect shows the core");
 }
 
-/// Check L: computed drawing cannot be edited; the reference point can be moved.
+/// Computed drawing cannot be edited; the reference point can be moved.
 #[test]
 fn edits_of_computed_parts_are_refused() {
     let mut f = fixture(true);
@@ -643,7 +640,7 @@ fn edits_of_computed_parts_are_refused() {
 
 // --------------------------------------------------------------------------- hostile geometry
 
-/// Check M (AC6): a 20-core cable fans with 20 bends and tails per end; long tags are drawn
+/// A 20-core cable fans with 20 bends and tails per end; long tags are drawn
 /// shortened; non-finite reference points and routes never panic.
 #[test]
 fn hostile_geometry_never_panics() {
@@ -661,7 +658,7 @@ fn hostile_geometry_never_panics() {
     view(&mut h, k, "fan");
     let f = fan(&mut h, page, k);
     assert_eq!((of_role(&f, Role::Bend).len(), of_role(&f, Role::Tail).len()), (40, 40));
-    // A wire number is at most 24 characters (design 072 §4.2): the longest is shown whole.
+    // A wire number is at most 24 characters: the longest is shown whole.
     let long = "x".repeat(24);
     assert!(f.parts.iter().any(|p| matches!(&p.shape, Shape::Text { value, .. } if *value == long)));
     // Spines lie beyond every tail.
@@ -708,10 +705,10 @@ fn hostile_geometry_never_panics() {
     let _ = layout::cable_on_page(&doc, page, k, true, 1e-6, &draw::font_width, &ecad_engine::styles::draw::LOOK);
 }
 
-// --------------------------------------------------------------------------- review S2
+// --------------------------------------------------------------------------- selections with core labels
 
-/// A labelled cable of three loose lines (design 072: no wires; its cores sit on the lines), its
-/// handles (lines, slash, core labels) and the labels'.
+/// A labelled cable of three loose lines (no wires; its cores sit on the lines), its handles
+/// (lines, slash, core labels) and the labels'.
 fn loose_labelled_cable(h: &mut H) -> (PageId, CableId, Vec<Handle>, Vec<Handle>) {
     let page = h.first_page();
     for y in [0.0, 5.0, 10.0] {
@@ -728,7 +725,7 @@ fn loose_labelled_cable(h: &mut H) -> (PageId, CableId, Vec<Handle>, Vec<Handle>
     (page, k, all, labels)
 }
 
-/// Review S2: a selection holding a labelled cable's core labels and its wires and slash moves,
+/// A selection holding a labelled cable's core labels and its wires and slash moves,
 /// copies or erases the wires and slash; the labels are left out and drawn again. Labels alone
 /// are still refused.
 #[test]
@@ -780,10 +777,10 @@ fn join_of(f: &views::Fan, left: bool) -> Pt {
     of_role(f, Role::Trunk).into_iter().flat_map(path).find(|p| (p.x - x).abs() < 1e-9).unwrap_or_else(|| panic!("no junction at x = {x}"))
 }
 
-/// Owner request (2026-11-07): the trunk joins the middle of each spine by default; `cablefan`
-/// moves one end's join along its spine (a point snapped and clamped onto the spine, a fraction
-/// from 0 to 1, or null for the middle), as one transaction of existing ops; undo, redo and replay
-/// work; hostile values are refused. JSON-form contract, ready for the MCP harness (brief 011).
+/// The trunk joins the middle of each spine by default; `cablefan` moves one end's join along its
+/// spine (a point snapped and clamped onto the spine, a fraction from 0 to 1, or null for the
+/// middle), as one transaction of existing ops; undo, redo and replay work; hostile values are
+/// refused. JSON-form contract, ready for the MCP harness.
 #[test]
 fn cablefan_moves_the_join_along_the_spine() {
     let mut f = fixture(true);
@@ -887,8 +884,8 @@ fn cablefan_interactive_equals_json_and_reference_ends_have_no_spine() {
     c.h.check();
 }
 
-/// The cable look's text height in a project with the built-in styles (brief 066d: the
-/// `CableText` text style's).
+/// The cable look's text height in a project with the built-in styles (the `CableText` text
+/// style's).
 fn hh() -> f64 {
     ecad_electrical::cables::words::label_height(&ecad_model::Document::default(), &ecad_engine::styles::draw::LOOK)
 }
@@ -934,7 +931,7 @@ fn component_cores(h: &mut H, page: PageId, line: &str, x: f64) {
     }
 }
 
-/// Fixture H of design §10 on `h`; `left` / `right`: draw the component on that side (H1 has no
+/// Fixture H on `h`; `left` / `right`: draw the component on that side (H1 has no
 /// right component, H1′ no left one).
 fn fixture_on(mut h: H, left: bool, right: bool) -> FxCores {
     h.s.viewport_px = (1280.0, 800.0);
@@ -992,12 +989,11 @@ fn style(h: &mut H) -> Style {
     Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 }
 }
 
-/// A reference end of `cable` at `at` (brief 010's model: one Point item in a `reference`
-/// representation), one transaction.
+/// A reference end of `cable` at `at` (one Point item in a `reference` representation), one
+/// transaction.
 fn reference_end_cores(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128) -> (ItemId, RepresentationId) {
-    // Combined trial of 009 and 010: the first reference end of a cable on a page is placed with
-    // 010's `cablereference`; a second one there (010 refuses it; only a hand-edited file has one) is still
-    // built with the ops.
+    // The first reference end of a cable on a page is placed with `cablereference`; a second one
+    // there (`cablereference` refuses it; only a hand-edited file has one) is built with the ops.
     if let Ok(r) = h.run("cablereference", json!({"cable": cable.hex(), "at": [at.x, at.y]})) {
         h.check();
         return (id(&r, "item"), id(&r, "reference"));
@@ -1027,7 +1023,7 @@ fn reference_end_cores(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128)
 }
 
 /// Store `core` on member `index` of `cable` with one ModifyCable, bypassing `cablecore`'s
-/// validation (a label stored "by another route", design §4.5).
+/// validation.
 fn store_core_raw(h: &mut H, cable: CableId, index: usize, core: Option<&str>) {
     let before = h.doc().cables()[&cable].clone();
     let mut after = before.clone();
@@ -1059,10 +1055,10 @@ fn layer_texts(h: &mut H, page: PageId) -> Vec<(Pt, f64, String)> {
         .collect()
 }
 
-// --------------------------------------------------------------------------- AC6 / JSON table
+// --------------------------------------------------------------------------- JSON table
 
-/// `cablecore` JSON form contract (design §5.2, §5.4): one row per input. `Ok(core)` rows write
-/// one transaction storing `core` at member 0; `Err(words)` rows write nothing.
+/// `cablecore` JSON form contract: one row per input. `Ok(core)` rows write one transaction storing
+/// `core` at member 0; `Err(words)` rows write nothing.
 #[test]
 fn cablecore_json_contract_table() {
     struct Row {
@@ -1176,7 +1172,7 @@ fn cablecore_json_contract_table() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// AC3: a core label survives save and reopen, also with a reference end and in fan view after the
+/// A core label survives save and reopen, also with a reference end and in fan view after the
 /// reopen; the reopened log and document equal the saved ones and replay equals the live state.
 #[test]
 fn save_and_reopen_keep_core_labels_and_replay_matches() {
@@ -1225,7 +1221,7 @@ fn save_and_reopen_keep_core_labels_and_replay_matches() {
     h.check();
 }
 
-/// AC3: undo and redo of a core label in fan view change the drawn tail label in the same step,
+/// Undo and redo of a core label in fan view change the drawn tail label in the same step,
 /// and the projection equals a fresh one each time (`check`).
 #[test]
 fn undo_redo_in_fan_view_redraws_the_label() {
@@ -1249,11 +1245,11 @@ fn undo_redo_in_fan_view_redraws_the_label() {
     f.h.check();
 }
 
-// --------------------------------------------------------------------------- AC5
+// --------------------------------------------------------------------------- interactive and JSON forms
 
-/// AC5: for each typed input, the interactive form records exactly the JSON form's transaction
-/// (ops and label), whether the wire is picked by its route, by its fan tail or by its
-/// traditional core label.
+/// For each typed input, the interactive form records exactly the JSON form's transaction (ops and
+/// label), whether the wire is picked by its route, by its fan tail or by its traditional core
+/// label.
 #[test]
 fn interactive_equals_json_for_a_table_of_inputs() {
     // (typed text, the JSON `core`, the wire's label before)
@@ -1309,8 +1305,8 @@ fn interactive_equals_json_for_a_table_of_inputs() {
     }
 }
 
-/// Design §5.1: typed through the command line exactly like a user: the bare command starts the
-/// interactive form; Esc at the text prompt writes nothing.
+/// Typed through the command line exactly like a user: the bare command starts the interactive
+/// form; Esc at the text prompt writes nothing.
 #[test]
 fn cablecore_typed_at_the_command_line() {
     let mut f = fixture_cores(true, true);
@@ -1333,9 +1329,9 @@ fn cablecore_typed_at_the_command_line() {
     f.h.check();
 }
 
-// --------------------------------------------------------------------------- AC4
+// --------------------------------------------------------------------------- label placement
 
-/// AC4 / design §4.5, check G: both ends of H, every core: the core label and the wire number at
+/// Both ends of H, every core: the core label and the wire number at
 /// the tail start, reading left to right; right side (r = +x) from S + (g, 0.3h), left side
 /// (r = −x) right-aligned at S − g.
 #[test]
@@ -1372,8 +1368,8 @@ fn fan_labels_at_the_tail_start_on_both_sides() {
     f.h.check();
 }
 
-/// AC4 / design §6: a vertical wire's label reads bottom to top (w = +y), a right-to-left wire's
-/// label reads left to right (w turned to +x); both just past the crossing.
+/// A vertical wire's label reads bottom to top (w = +y), a right-to-left wire's label reads left to
+/// right (w turned to +x); both just past the crossing.
 #[test]
 fn traditional_labels_on_vertical_and_reversed_wires() {
     let mut h = H::new(SEED_CORES + 1);
@@ -1407,9 +1403,9 @@ fn traditional_labels_on_vertical_and_reversed_wires() {
     h.check();
 }
 
-// --------------------------------------------------------------------------- AC2
+// --------------------------------------------------------------------------- one-sided fans
 
-/// AC2 / check H, mirror fixture H1′: the component on the right, the wires loose at x = 0, the
+/// Mirror fixture H1′: the component on the right, the wires loose at x = 0, the
 /// reference end on the left: the left end stops at the reference (flag pointing left), the right
 /// end fans; no loose-end squares at x = 0; the attached ends keep their marks.
 #[test]
@@ -1427,16 +1423,15 @@ fn mirror_one_sided_fan_stops_on_the_left() {
     assert!(tails.iter().all(|t| t.iter().all(|p| p.x >= 100.0 - 1e-9)), "{tails:?}");
     assert!(of_role_cores(&d, Role::CoreLabel).is_empty(), "no cores set");
     assert_eq!(of_role_cores(&d, Role::WireNumber).len(), 4, "wire numbers on the right only");
-    // The flag's flat side faces the cable (right); the point is on the left. Fix round 1 of the
-    // stack: the whole flag reaches left of the reference point, away from the wires, so M is h/2
-    // right of the point.
+    // The flag's flat side faces the cable (right); the point is on the left. The whole flag reaches
+    // left of the reference point, away from the wires, so M is h/2 right of the point.
     let m = Pt::new(-20.0 + 0.5 * hh(), 21.25 + 0.5 * hh());
     let flag = path(&of_role_cores(&d, Role::Flag)[0].shape);
     assert!(flag.iter().all(|p| p.x <= m.x + 1e-9), "the flag stays left of M: {flag:?}");
     let min_x = flag.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
     assert!(min_x < -20.0 - 0.5 * hh() - 1e-9, "the point is on the left: {flag:?}");
-    // The trunk runs from the junction, now the middle of the spine (97.5, 7.5; owner request of
-    // 2026-11-07), to M on the flag's flat (right) side, in axis-aligned steps.
+    // The trunk runs from the junction at the middle of the spine (97.5, 7.5) to M on the flag's
+    // flat (right) side, in axis-aligned steps.
     let trunk: Vec<Pt> = of_role_cores(&d, Role::Trunk).into_iter().flat_map(|p| path(&p.shape)).collect();
     assert!(trunk.iter().any(|p| near(*p, Pt::new(97.5, 7.5))), "{trunk:?}");
     assert!(trunk.iter().any(|p| near(*p, m)), "{m:?} in {trunk:?}");
@@ -1447,10 +1442,10 @@ fn mirror_one_sided_fan_stops_on_the_left() {
     let uid = f.h.p(|p| p.pages[&f.page].uid).unwrap();
     let hp = f.h.handle_of(f.page, point);
     let lines = f.h.p(|p| hover_lines(p, uid, hp)).unwrap();
-    // Combined trial with 010: 010's lens; the A side is checked through `markers` above.
+    // The cable reference lens; the A side is checked through `markers` above.
     assert!(lines.first().is_some_and(|l| l.starts_with("Cable reference")), "{lines:?}");
     // Traditional view: the reference end is drawn (flag) and nothing else changes; the wires end
-    // on connection points at x = 0 (design 072), so no loose-end squares there either.
+    // on connection points at x = 0, so no loose-end squares there either.
     view(&mut f.h, f.c1, "traditional");
     let t = drawing(&mut f.h, f.page, f.c1, false);
     assert!(!t.is_fan() && t.hidden.is_empty());
@@ -1460,7 +1455,7 @@ fn mirror_one_sided_fan_stops_on_the_left() {
     f.h.check();
 }
 
-/// AC2: the H1 marker moved (one `ModifyItem` of the stored point) from the right to the left
+/// The H1 marker moved (one `ModifyItem` of the stored point) from the right to the left
 /// changes which end stops; a third reference stops no end and says so in its hover; erasing the
 /// stopping reference and undoing it toggles the fan of that end. Everything stays consistent.
 #[test]
@@ -1489,11 +1484,11 @@ fn moving_and_extra_references() {
     let uid = f.h.p(|p| p.pages[&f.page].uid).unwrap();
     let h3 = f.h.handle_of(f.page, p3);
     let lines = f.h.p(|p| hover_lines(p, uid, h3)).unwrap();
-    // Combined trial with 010: a reference end hovers with 010's lens; that it stops no end is in
-    // `markers` above.
+    // A reference end hovers with the cable reference lens; that it stops no end is in `markers`
+    // above.
     assert!(lines.first().is_some_and(|l| l.starts_with("Cable reference")), "{lines:?}");
     // Erase the third: nothing changes at the ends. Then erase the right one: the right end fans
-    // again; undo: it stops again (design §7.1 "Editing and removing").
+    // again; undo: it stops again.
     let h3 = f.h.handle_of(f.page, p3);
     f.h.run("erase", json!({"handles": [h3.hex()]})).unwrap();
     let d = fan(&mut f.h, f.page, f.c1);
@@ -1509,12 +1504,12 @@ fn moving_and_extra_references() {
     f.h.check();
 }
 
-// --------------------------------------------------------------------------- AC6 hostile
+// --------------------------------------------------------------------------- hostile labels and geometry
 
-/// AC6: labels stored by another route (bypassing `cablecore`): the longest a core label holds
-/// (32 characters, design 072 §4.5: longer or control characters no longer store), only spaces,
-/// empty cable tag and wire tag, a 1000-character designation. Both views draw them whole,
-/// shortened or not at all, never panic, and the projection stays consistent.
+/// Labels stored by another route (bypassing `cablecore`): the longest a core label holds (32
+/// characters; longer labels or control characters do not store), only spaces, empty cable tag and
+/// wire tag, a 1000-character designation. Both views draw them whole, shortened or not at all,
+/// never panic, and the projection stays consistent.
 #[test]
 fn long_and_empty_labels_draw_safely_in_both_views() {
     let mut f = fixture_cores(true, true);
@@ -1544,11 +1539,11 @@ fn long_and_empty_labels_draw_safely_in_both_views() {
             assert!(texts.contains(&shown24("D")), "designation shortened to 24: {texts:?}");
             let d = fan(&mut f.h, f.page, f.c1);
             assert!(all_finite(&d));
-            // The tails are long enough for the longest labels on their side (design §4.2 step 4).
+            // The tails are long enough for the longest labels on their side.
             let wc = draw::font_width(&shown32) * hh();
             let ww = draw::font_width(&"T".repeat(24)) * hh();
-            // The gap between core label and wire number is one text height (overseer decision on
-            // the brief 009 review); the gaps at either end stay `ecad.label-gap`.
+            // The gap between core label and wire number is one text height; the gaps at either end
+            // stay `ecad.label-gap`.
             let need = 2.0 * layout::LABEL_GAP + layout::label_spacing(hh()) + wc + ww;
             for t in of_role_cores(&d, Role::Tail) {
                 let p = path(&t.shape);
@@ -1562,14 +1557,14 @@ fn long_and_empty_labels_draw_safely_in_both_views() {
     let slash = f.h.doc().representations().values().find(|r| r.subject == Subject::Cable(f.c1)).unwrap().items[0];
     let hs = f.h.handle_of(f.page, slash);
     let lines = f.h.p(|p| hover_lines(p, uid, hs)).unwrap();
-    // Design §8: the core part of each member line is shortened like the drawing; no control
-    // characters reach the hover. (Long wire tags in member lines predate brief 009.)
+    // The core part of each member line is shortened like the drawing; no control characters reach
+    // the hover.
     assert!(lines.iter().any(|l| l.ends_with(&format!("core {shown32}"))), "{lines:?}");
     assert!(lines.iter().all(|l| !l.chars().any(char::is_control)), "{lines:?}");
     f.h.check();
 }
 
-/// AC6: an empty cable tag shows `?` in the label box; a cable with no designation or type has a
+/// An empty cable tag shows `?` in the label box; a cable with no designation or type has a
 /// one-line box.
 #[test]
 fn unnamed_cable_box_shows_a_question_mark() {
@@ -1579,7 +1574,7 @@ fn unnamed_cable_box_shows_a_question_mark() {
         wire_pp(&mut h, json!([[0.0, y], [60.0, y]])).unwrap();
     }
     let k: CableId = id(&h.run("cableslash", json!({"from": [30, -3], "to": [30, 8]})).unwrap(), "cable");
-    // Brief 026: a new cable is tagged; clear the tag to see an unnamed one.
+    // A new cable is tagged; clear the tag to see an unnamed one.
     h.run("setprop", json!({"cable": k.hex(), "key": "tag", "value": null})).unwrap();
     view(&mut h, k, "fan");
     let d = fan(&mut h, page, k);
@@ -1588,7 +1583,7 @@ fn unnamed_cable_box_shows_a_question_mark() {
     h.check();
 }
 
-/// AC6: NaN, infinite and overflowing geometry. Committed edits refuse non-finite values (nothing
+/// NaN, infinite and overflowing geometry. Committed edits refuse non-finite values (nothing
 /// written); documents holding them (as a hand-edited file could) draw without panic: the fan
 /// falls back to traditional, every computed shape is finite, a non-finite reference is ignored.
 #[test]
@@ -1690,7 +1685,7 @@ fn nan_infinite_and_overflowing_geometry_never_panics() {
     }
 }
 
-/// AC6 / check M: a 20-core cable at a 1-unit pitch between two components with terminals, cores
+/// A 20-core cable at a 1-unit pitch between two components with terminals, cores
 /// `1`–`20` in one batch: 40 bends of radius 0.5 (half the pitch), 40 tails, no tail crossing the
 /// spine or another tail, labels on their own tails; undo and redo of the batch; save-free replay
 /// equals the live state. Then the same cable turned vertical (labels rotated 90°).
@@ -1760,12 +1755,11 @@ fn twenty_core_cable_at_a_tight_pitch() {
     }
 }
 
-// --------------------------------------------------------------------------- AC7 (005 AC1/2/4)
+// --------------------------------------------------------------------------- switching views
 
-/// AC7 = brief 005 criteria 1, 2 and 4 with brief 009's state present (cores, a reference end):
-/// ten switches, by JSON and interactively, leave head, log, IDs and nets unchanged and the
-/// project saved; undo after the switches takes back the last real edit (a core label), never a
-/// switch; redo restores it, still in the view last chosen.
+/// With cores and a reference end present, ten switches, by JSON and interactively, leave head,
+/// log, IDs and nets unchanged and the project saved; undo after the switches takes back the last
+/// real edit (a core label), never a switch; redo restores it, still in the view last chosen.
 #[test]
 fn switching_stays_presentation_only_with_cores_and_references() {
     let work = Tmp::new("ac7");
@@ -1815,7 +1809,7 @@ fn switching_stays_presentation_only_with_cores_and_references() {
     f.h.check();
 }
 
-/// AC6: a reference point that is finite but huge (1e308, as a hand-edited file or a future
+/// A reference point that is finite but huge (1e308, as a hand-edited file or a future
 /// command without a range check could store; the model accepts it) must not put non-finite
 /// geometry into the drawing: every computed entity on the reserved layer stays finite, in both
 /// views, and the page stays consistent.
@@ -1835,9 +1829,8 @@ fn huge_finite_reference_point_draws_only_finite_geometry() {
     }
 }
 
-/// Design §5.1 step 3b with §5.4 (only spaces clear, like `null`): typing only spaces at the
-/// prompt for a wire with no label writes nothing and says `W3 has no core label.`, as `.` does;
-/// for a wire with a label it records the same clear transaction as `.`.
+/// Typing only spaces at the prompt for a wire with no label writes nothing and says `W3 has no
+/// core label.`, as `.` does; for a wire with a label it records the same clear transaction as `.`.
 #[test]
 fn interactive_spaces_clear_like_a_dot() {
     let mut f = fixture_cores(true, true);
@@ -1865,7 +1858,7 @@ fn interactive_spaces_clear_like_a_dot() {
     assert_eq!(echo, "W3 has no core label.", "the echo for clearing an unset label");
 }
 
-// --------------------------------------------------------------------------- round 2: cablefan
+// --------------------------------------------------------------------------- cablefan
 
 /// The junction of the fan's trunk with the spine at x = `x` (22.5 left, 97.5 right in H).
 fn junction(d: &layout::CableDrawing, x: f64) -> Pt {
@@ -1876,8 +1869,8 @@ fn junction(d: &layout::CableDrawing, x: f64) -> Pt {
         .unwrap_or_else(|| panic!("no junction at x = {x}"))
 }
 
-/// `cablefan` JSON contract (owner request on brief 009): one row per input; `Ok(y)` rows write one
-/// transaction and put the left (A) join at `y`; `Err(words)` rows write nothing.
+/// `cablefan` JSON contract: one row per input; `Ok(y)` rows write one transaction and put the left
+/// (A) join at `y`; `Err(words)` rows write nothing.
 #[test]
 fn cablefan_json_contract_table() {
     struct Row {
@@ -1959,7 +1952,7 @@ fn cablefan_join_survives_save_and_reopen() {
     let saved = fan(&mut f.h, f.page, f.c1);
     let (left, right) = (junction(&saved, 22.5), junction(&saved, 97.5));
     assert!(near(left, Pt::new(22.5, 15.0)), "{left:?}");
-    // Note: fraction 0 on end B is the top core (y = 15), on end A the bottom one (see the report).
+    // Fraction 0 on end B is the top core (y = 15), on end A the bottom one.
     let path = work.path("join.ecad");
     f.h.run("saveas", json!({"path": path})).unwrap();
     let (doc, log) = (f.h.doc(), f.h.p(|p| p.ledger.full_log().unwrap()));
@@ -2100,7 +2093,7 @@ fn cablefan_interactive_middle_and_refusals() {
     b.h.check();
 }
 
-/// Review S2 through a crossing-window selection made the way a user makes it (every entity in a
+/// A crossing-window selection made the way a user makes it (every entity in a
 /// window round a labelled cable of attached wires, components included): MOVE, COPY and ERASE
 /// each record one transaction and leave the page consistent.
 #[test]
@@ -2124,8 +2117,8 @@ fn window_round_a_labelled_cable_with_components() {
     }
 }
 
-/// Round 2 (round-1 finding 3): a blank stored core (empty or spaces, by another route) is shown
-/// in the hover as no core at all: `  W4`, and `In cable -C01` on the wire.
+/// A blank stored core (empty or spaces, by another route) is shown in the hover as no core at all:
+/// `  W4`, and `In cable -C01` on the wire.
 #[test]
 fn hover_shows_blank_cores_as_unset() {
     let mut f = fixture_cores(true, true);

@@ -35,7 +35,7 @@ fn connector_row_and_pins_by_the_agent() {
     let v = c.exec("connector", json!({"halves": "both", "family": "m12", "pins": 4, "layout": "pins", "line": [[90, 200], [130, 200]]}));
     let ops = assert_one_by_agent(&mut c, n, "write").ops;
     assert_eq!(v["split"].as_array().map(Vec::len), Some(2));
-    // Design 072: each wire split by a pin is two new wires (the pair it joined is gone).
+    // Each wire split by a pin is two new wires (the pair it joined is gone).
     assert_eq!(ops.iter().filter(|o| matches!(o, Op::CreateWire { .. })).count(), 4, "{ops:?}");
     assert_eq!(ops.iter().filter(|o| matches!(o, Op::DeleteWire { .. })).count(), 2, "{ops:?}");
 
@@ -56,7 +56,8 @@ fn pinlabel_by_the_agent_and_refusals_record_nothing() {
     let r = c.exec("pinlabel", json!({"device": x.hex(), "pin": "3", "to": "PE"}));
     assert_one_by_agent(&mut c, n, "write");
     assert_eq!(r["to"], "PE");
-    // §6.1's refusals leave the head where it was.
+    // A second half of the same kind, a D-sub pin count it does not come in and a pin name
+    // already used are refused, leaving the head where it was.
     let n = c.log().len();
     let m = c.refused("execute", json!({"command": "connector", "params": {"halves": "socket", "device": x.hex(), "layout": "row", "at": [0, 0]}}));
     assert!(m.contains("already has a socket half"), "{m}");

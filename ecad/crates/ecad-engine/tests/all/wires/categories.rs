@@ -2,10 +2,8 @@
 //!
 //! The checks drive `style {catalogue: "wire"}`, `category`, `wire {category}`, `potential`,
 //! `wiresettings`, `setprop`, `bom`, `wirelist`, `checks` and read the document, the page drawing
-//! (`ecad_engine::wires::draw::labels_on_page`, `draw::coloured_routes`, the route's entity) and the prints. The one
-//! new Rust name used is `styles::wire::wire_draw`.
-//!
-//! Each test name starts with its check (`b11`…`b18`) or the focus item it checks.
+//! (`ecad_engine::wires::draw::labels_on_page`, `draw::coloured_routes`, the route's entity) and
+//! the prints, and use `styles::wire::wire_draw`.
 
 use cadcraft_engine::doc::color::Color;
 use cadcraft_engine::doc::{EntityKind, Lineweight};
@@ -22,8 +20,8 @@ use crate::styles::contracts::{
 
 // ------------------------------------------------------------------------------- helpers
 
-/// The ten built-in categories of §5.2: id, name, potential, colour, cross-section, line colour,
-/// line weight.
+/// The ten built-in categories: id, name, potential, colour, cross-section, line colour, line
+/// weight.
 const BUILTIN: [(&str, &str, &str, &str, &str, &str, f64); 12] = [
     ("l", "Power L", "L", "BN", "2.5", "ink", 0.6),
     ("l1", "Power L1", "L1", "BN", "2.5", "ink", 0.6),
@@ -89,10 +87,10 @@ fn draw_category(h: &mut H, c: WireId) -> Option<String> {
     ecad_electrical::styles::wire::wire_draw(&h.doc(), c).category.map(|r| r.to_string())
 }
 
-// ------------------------------------------------------------------ b11: the built-ins
+// ------------------------------------------------------------------ the built-ins
 
-/// §12.11, §5.2 (and design 072 F37's two 230 V types): the twelve wire types; a 24V wire is labelled `24V-01 0.5 BU`, drawn blue, and its
-/// wire-report row shows Category "24 V DC".
+/// The twelve wire types; a 24V wire is labelled `24V-01 0.5 BU`, drawn blue, and its wire-report
+/// row shows Category "24 V DC".
 #[test]
 fn twelve_built_in_wire_types_and_a_24v_wire_is_dc24() {
     let mut h = H::new(0x50b_1101);
@@ -130,21 +128,21 @@ fn twelve_built_in_wire_types_and_a_24v_wire_is_dc24() {
     let row = wire_row(&mut h, w);
     assert_eq!(s(&row["category"]), "24 V DC", "{row}");
     let n = h.run("nets", json!({})).unwrap().to_string();
-    // No potential: no category, today's look (ink, 0.25, continuous).
+    // No potential: no category, the plain look (ink, 0.25, continuous).
     let plain = wire_at(&mut h, 80.0, None);
     assert_eq!(draw_category(&mut h, plain), None);
     assert_eq!(route_colour(&mut h, page, plain), None, "ink");
     assert!(thin(route_entity(&mut h, page, plain).common.lineweight), "today's 0.25");
-    assert!(part_numbers.is_empty(), "§5.3: empty text fields read empty: {part_numbers:?}");
-    assert!(n.contains("dc24") || n.contains("24 V DC"), "§5.6: nets carries the category: {n:.400}");
+    assert!(part_numbers.is_empty(), "empty text fields read empty: {part_numbers:?}");
+    assert!(n.contains("dc24") || n.contains("24 V DC"), "nets carries the category: {n:.400}");
 }
 
-/// Today's wire weight: 0.25 mm, drawn ByLayer (the wire layer's weight) when nothing changes it.
+/// The plain wire weight: 0.25 mm, drawn ByLayer (the wire layer's weight) when nothing changes it.
 fn thin(w: Lineweight) -> bool {
     matches!(w, Lineweight::ByLayer | Lineweight::Mm100(25))
 }
 
-/// §5.2, AC 2: power categories draw in ink at 0.6 mm; PE keeps its GNYE look.
+/// Power categories draw in ink at 0.6 mm; PE keeps its GNYE look.
 #[test]
 fn power_is_ink_at_0_6_and_pe_is_green_yellow() {
     let mut h = H::new(0x50b_1102);
@@ -158,10 +156,10 @@ fn power_is_ink_at_0_6_and_pe_is_green_yellow() {
     assert!(thin(route_entity(&mut h, page, pe).common.lineweight), "PE at 0.25");
 }
 
-// ------------------------------------------------- b12: a category change, overrides
+// ------------------------------------------------- a category change, overrides
 
-/// §12.12, AC 3: changing `dc24`'s colour turns every 24V wire's label and line red, except a
-/// conductor with its own `colour`; Reset (clearing it) makes it follow the category again.
+/// Changing `dc24`'s colour turns every 24V wire's label and line red, except a conductor with its
+/// own `colour`; Reset (clearing it) makes it follow the category again.
 #[test]
 fn a_category_colour_reaches_every_user_but_an_overridden_one() {
     let mut h = H::new(0x50b_1201);
@@ -188,8 +186,8 @@ fn a_category_colour_reaches_every_user_but_an_overridden_one() {
     assert!(label(&mut h, page, a).is_some_and(|t| t.ends_with(" BU")), "undo is one step");
 }
 
-/// §5.6: the wire report shows the resolved colour and cross-section, the category name, and a
-/// marker on an overridden cell; 024's "No colour…" wording now names the category.
+/// The wire report shows the resolved colour and cross-section, the category name, and a
+/// marker on an overridden cell; the "No colour…" wording names the category.
 #[test]
 fn the_wire_report_shows_category_and_resolved_values() {
     let mut h = H::new(0x50b_1202);
@@ -204,11 +202,11 @@ fn the_wire_report_shows_category_and_resolved_values() {
     assert_eq!(s(&r["category"]), "", "no category: empty");
 }
 
-// ------------------------------------------ b13: categories, potentials and conductors
+// ------------------------------------------ categories, potentials and conductors
 
-/// §12.13, §5.4, question 4: a category on one conductor of a 24V net changes only it and the
-/// net keeps 24V; on a wire with no potential, `dc24` also sets potential 24V in one transaction;
-/// on a net with another potential, the potential is never changed and the result says so.
+/// A category on one conductor of a 24V net changes only it and the net keeps 24V; on a wire with
+/// no potential, `dc24` also sets potential 24V in one transaction; on a net with another
+/// potential, the potential is never changed and the result says so.
 #[test]
 fn category_on_a_conductor_and_the_potential_rule() {
     let mut h = H::new(0x50b_1301);
@@ -246,8 +244,8 @@ fn category_on_a_conductor_and_the_potential_rule() {
     assert_eq!((draw_category(&mut h, a).as_deref(), draw_category(&mut h, b).as_deref()), (Some("dc24"), Some("dc24")), "cleared: from potential");
 }
 
-/// AC 4, §5.4: a potential change on a net moves its unassigned conductors to the new potential's
-/// category, and leaves conductors with their own category alone.
+/// A potential change on a net moves its unassigned conductors to the new potential's category, and
+/// leaves conductors with their own category alone.
 #[test]
 fn a_potential_change_moves_only_unassigned_conductors() {
     let mut h = H::new(0x50b_1302);
@@ -263,8 +261,8 @@ fn a_potential_change_moves_only_unassigned_conductors() {
     assert!(label(&mut h, page, a).is_some_and(|t| t.starts_with("0V-")));
 }
 
-/// §6.9: `wire {category}` gives the new conductor its category in the same transaction; the
-/// prompt offers `[Potential/Category]`; a typed `C` asks for the category.
+/// `wire {category}` gives the new conductor its category in the same transaction; the prompt
+/// offers `[Potential/Category]`; a typed `C` asks for the category.
 #[test]
 fn wire_with_a_category_and_the_prompt_keyword() {
     let mut h = H::new(0x50b_1303);
@@ -291,30 +289,30 @@ fn wire_with_a_category_and_the_prompt_keyword() {
     assert!(last.is_some(), "the typed wire took the category");
 }
 
-// ------------------------------------------------------ b14: one default per potential
+// ------------------------------------------------------ one default per potential
 
-/// §12.14: a second category for a potential is refused when written; a file with two warns
+/// A second category for a potential is refused when written; a file with two warns
 /// `category-potential-twice` and the first by ID wins.
 #[test]
 fn two_defaults_for_one_potential() {
     let mut h = H::new(0x50b_1401);
     let m = refused(&mut h, "setstyle", json!({"catalogue": "wire", "id": "pe", "fields": {"potential": "24V"}}));
     assert!(m.contains("already the default for 24V"), "{m}");
-    // A copy of dc24 is no potential's default (the build drops `potential` on copy; §6.2 says
-    // "every field", which with §5.4 would refuse it); giving it 24V is refused.
+    // A copy of dc24 is no potential's default (a copy drops `potential`, which one default per
+    // potential would refuse); giving it 24V is refused.
     let other = own_id(&h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Other 24", "copy_of": "dc24"})).unwrap());
     let copied = field_text(&style_row(&mut h, "wire", &other), "potential");
     assert!(copied.is_empty() || copied == "none", "the copy names no potential: {copied}");
     let m = refused(&mut h, "setstyle", json!({"catalogue": "wire", "id": other, "fields": {"potential": "24V"}}));
     assert!(m.contains("already the default for 24V"), "{m}");
-    // A potential not in the table is allowed (§5.4).
+    // A potential not in the table is allowed.
     h.run(
         "setstyle",
         json!({"catalogue": "wire", "new": true, "name": "48 V AC", "copy_of": "signal", "fields": {"potential": "48V", "line_colour": "RD"}}),
     )
     .unwrap();
-    // Hostile: a file holding a second category for 24V. Built from a real new-style record
-    // (`before` empty), taken back, then injected with the potential changed.
+    // Hostile: a file holding a second category for 24V. Built from a real record (`before` empty),
+    // taken back, then injected with the potential changed.
     h.run("setstyle", json!({"catalogue": "wire", "new": true, "name": "Second 24", "copy_of": "signal", "fields": {"potential": "47V"}})).unwrap();
     let mut tx = last_tx_json(&mut h);
     undo(&mut h);
@@ -341,11 +339,11 @@ fn reproject_twice(h: &mut H) {
     crate::styles::contracts::reproject(h);
 }
 
-// ------------------------------------------------------------------------ b15: the BOM
+// ------------------------------------------------------------------------ the BOM
 
-/// §12.15, §5.6, question 5: a category with a part number and an allowance gives one `m` row,
-/// Qty = conductors × allowance rounded up to 0.5, noted "estimate"; with allowance 0 the row has
-/// no Qty and the BOM check fires. A conductor with its own colour joins its effective row.
+/// A category with a part number and an allowance gives one `m` row, Qty = conductors × allowance
+/// rounded up to 0.5, noted "estimate"; with allowance 0 the row has no Qty and the BOM check
+/// fires. A conductor with its own colour joins its effective row.
 #[test]
 fn bom_wire_rows_and_the_allowance() {
     let mut h = H::new(0x50b_1501);
@@ -377,13 +375,12 @@ fn bom_wire_rows_and_the_allowance() {
     for bad in [json!(-1), json!(101), json!("NaN"), json!(1e308)] {
         refused(&mut h, "setstyle", json!({"catalogue": "wire", "id": "dc24", "fields": {"allowance": bad}}));
     }
-    assert_eq!(s(&zero["qty"]), "", "§5.6: allowance 0 gives an empty Qty: {zero}");
+    assert_eq!(s(&zero["qty"]), "", "allowance 0 gives an empty Qty: {zero}");
 }
 
-// --------------------------------------------------------- b16: the potentials table
+// --------------------------------------------------------- the potentials table
 
-/// §12.16, FP6: `wiresettings` potentials no longer take a colour or cross-section; the read
-/// shows none.
+/// `wiresettings` potentials take no colour or cross-section; the read shows none.
 #[test]
 fn wiresettings_refuses_potential_colours() {
     let mut h = H::new(0x50b_1601);
@@ -399,10 +396,10 @@ fn wiresettings_refuses_potential_colours() {
     one_tx(&mut h, "wiresettings", json!({"potentials": [{"name": "24V", "prefix": "24V-", "numbered": true}]}));
 }
 
-// ------------------------------------------------------------- b17: mono and colour print
+// ------------------------------------------------------------- mono and colour print
 
-/// §12.17, §5.5: mono print draws every wire in ink with no dashes but keeps line type and weight;
-/// colour print draws line colours, with `line_colour ink` categories in ink.
+/// Mono print draws every wire in ink with no dashes but keeps line type and weight; colour print
+/// draws line colours, with `line_colour ink` categories in ink.
 #[test]
 fn mono_prints_ink_and_colour_prints_line_colours() {
     let mut h = H::new(0x50b_1701);
@@ -444,13 +441,13 @@ fn mono_prints_ink_and_colour_prints_line_colours() {
     assert!(cols.contains(&code_colour("BU")), "24 V in its insulation colour");
 }
 
-// -------------------------------------------------------------- b18: the file format
+// -------------------------------------------------------------- the file format
 
-/// §12.18: save, reopen, replay, records and undo across `wire.category` and category records.
+/// Save, reopen, replay, records and undo across `wire.category` and category records.
 #[test]
 fn category_records_and_choices_round_trip() {
     let mut h = H::new(0x50b_1803);
-    // The wire's two connection points (design 072), before the trail starts.
+    // The wire's two connection points, before the trail starts.
     h.points_at(&[(0.0, 20.0), (60.0, 20.0)]);
     h.trail = vec![h.doc()];
     let a: WireId = id(&h.run("wire", json!({"points": pts(&[(0.0, 20.0), (60.0, 20.0)]), "potential": "24V"})).unwrap(), "wire");
@@ -485,7 +482,7 @@ fn category_records_and_choices_round_trip() {
 
 // ------------------------------------------------------------- labels, checks, hostile
 
-/// §5.5: `label_rule none` draws no label; number, cross-section and colour stay in reports.
+/// `label_rule none` draws no label; number, cross-section and colour stay in reports.
 #[test]
 fn label_rule_none_draws_no_label() {
     let mut h = H::new(0x50b_1901);
@@ -497,8 +494,7 @@ fn label_rule_none_draws_no_label() {
     assert_eq!(s(&r["colour"]), "BU", "{r}");
 }
 
-/// §5.7: a `wire.category` naming no category draws without one and Checks says
-/// The op giving wire `w` its own wire type `v` (design 072 §4.6).
+/// The op giving wire `w` its own wire type `v`.
 fn typed(h: &mut H, w: WireId, v: &str) -> Op {
     let before = h.doc().wires()[&w].clone();
     let mut after = before.clone();
@@ -506,7 +502,8 @@ fn typed(h: &mut H, w: WireId, v: &str) -> Op {
     Op::ModifyWire { id: w, before, after }
 }
 
-/// `category-unknown` (Info) with a go-to the conductor.
+/// A `wire.category` naming no category draws without one and Checks says `category-unknown`
+/// (Info) with a go-to the conductor.
 #[test]
 fn an_unknown_category_draws_without_one_and_is_reported() {
     let mut h = H::new(0x50b_1902);
@@ -544,8 +541,8 @@ fn hostile_category_input_never_panics() {
     ] {
         refused(&mut h, cmd, params);
     }
-    // Hostile stored values fall through.
-    // Design 072 §4.6: a stored wire type is a style reference; only references to no type remain.
+    // Hostile stored values fall through. A stored wire type is a style reference; only references
+    // to no type remain.
     for v in ["box", "#eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"] {
         let op = typed(&mut h, w, v);
         inject(&mut h, vec![op]);
@@ -554,8 +551,8 @@ fn hostile_category_input_never_panics() {
     let _ = rows_of(h.run("styles", json!({"catalogue": "wire", "users": true})).unwrap());
 }
 
-/// §2.5, §7.2: `styles {users}` for a category counts explicit users (own `wire.category`) and
-/// implicit ones (by potential).
+/// `styles {users}` for a category counts explicit users (own `wire.category`) and implicit ones
+/// (by potential).
 #[test]
 fn users_of_a_category() {
     let mut h = H::new(0x50b_1904);

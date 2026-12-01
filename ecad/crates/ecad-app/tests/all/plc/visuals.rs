@@ -78,7 +78,7 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     assert_eq!(v.totals, "48 channels, 8 in use", "16 + 16 + 4 + 4 + 4 + 4 channels");
     // The first card is selected: its 16 rows, without Slot, Rack, Card and Type.
     assert_eq!(v.source.only(), Some(di));
-    // Brief 056 (design 056 §4.2): 8 used and the first free channel shown, 7 folded; the
+    // 8 used and the first free channel shown, 7 folded; the
     // signal columns.
     assert_eq!(v.source.keys().len(), 9);
     assert_eq!(v.source.folded, 7);
@@ -88,7 +88,7 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     assert_eq!(dq_tile.marks.iter().filter(|m| **m == ecad_widgets::table::strip::Mark::Soft).count(), 3);
     assert_eq!(v.strip[1].marks[3], ecad_widgets::table::strip::Mark::Alert);
     assert!(h.query_by_label("ecad.plc.tile.2.makepage").is_some(), "DQ has no channel drawn");
-    // Brief 056: the first rack brought the rack page (page 2), so the AI card's page is 3.
+    // The first rack brought the rack page (page 2), so the AI card's page is 3.
     assert!(h.query_by_label("ecad.plc.tile.3.page.3").is_some(), "AI on page 3");
 
     // K: a tile filters the table; a square selects its row.
@@ -109,7 +109,7 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
         let t = h.state_mut();
         let io = &mut t.dialogs.reports.as_mut().unwrap().io;
         io.table.cursor_col = Some(list::TEXT);
-        // Brief 056: channel 8 is the first free channel shown (9 to 15 are folded).
+        // Channel 8 is the first free channel shown (9 to 15 are folded).
         io.table.selection.click((di, 8));
     }
     h.state_mut().cad.session.cancel();
@@ -151,7 +151,7 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     assert!(view(&h).strip[2].links.iter().flatten().any(|l| l.name.starts_with("ecad.plc.tile.2.page.")));
 
     // Selecting a drawn card's tile selects its symbols, so the inspector shows the card; Lists
-    // stays on screen (overseer's look note on #89).
+    // stays on screen.
     h.state_mut().cad.session.set_selection(Vec::new());
     h.get_by_label("ecad.plc.tile.3").click();
     h.run_steps(4);
@@ -210,7 +210,7 @@ fn edit_lines_follow_the_column() {
     }
 }
 
-/// Edit the cell under the table's cursor: Enter, select all, type `text`, Enter (as 039's tests).
+/// Edit the cell under the table's cursor: Enter, select all, type `text`, Enter.
 fn edit(h: &mut H, label: &str, text: &str) {
     use eframe::egui::{Event, Key, Modifiers};
     // The table has the keyboard (a click in it gives it; here the strip was clicked last).
@@ -228,9 +228,8 @@ fn edit(h: &mut H, label: &str, text: &str) {
     h.run_steps(2);
 }
 
-/// Screenshots of the two sheets for the owner (only when `ECAD_TESTER_SHOTS` names a folder and a
-/// wgpu adapter exists; nothing is asserted about the pictures): `051-iolist-sheet.png`,
-/// `051-rack-sheet.png`.
+/// Screenshots of the I/O list sheet and the rack sheet, for a person to look at (only when `ECAD_TESTER_SHOTS` names
+/// a folder and a wgpu adapter exists; nothing is asserted about the pictures).
 #[test]
 fn screenshots_of_the_io_and_rack_sheets() {
     let Some(_) = crate::pages::project_panel::shots() else { return };
@@ -256,9 +255,8 @@ fn screenshots_of_the_io_and_rack_sheets() {
     take(&h, &deltas, "051-iolist-sheet-zoom.png");
 }
 
-/// Screenshots of the cards on the page (only with `ECAD_TESTER_SHOTS`): `051-di-card.png` (the DI
-/// card fenced on eight wires 20 mm apart, its body moved to the run's end) and `051-dq-card.png`
-/// (the DQ card's own page, at 180°).
+/// Screenshots of the cards on the page (only with `ECAD_TESTER_SHOTS`): the DI card fenced on eight wires 20 mm
+/// apart, its body moved to the run's end, and the DQ card's own page, at 180°.
 #[test]
 fn screenshots_of_the_cards_on_the_page() {
     let Some(_) = crate::pages::project_panel::shots() else { return };

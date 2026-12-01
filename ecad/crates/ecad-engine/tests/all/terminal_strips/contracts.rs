@@ -2,10 +2,10 @@
 //! cores, the terminal plan and cable schedule, the BOM per terminal type, the Checks rows, and
 //! the update maps. Driven through the commands' JSON forms on fixture T.
 //!
-//! Acceptance checks for terminal strips, from outside. Save, reopen and replay with every property (Windows
-//! path with spaces and non-ASCII letters), undo and redo of every new write, terminal numbering
-//! with fixed and provisional strip tags, the generated pages' update maps, an old file, and
-//! hostile input. A probe that finds a bug is marked `#[ignore]` with the bug named, and fails until it
+//! Acceptance checks for terminal strips, from outside. Save, reopen and replay with every property
+//! (Windows path with spaces and non-ASCII letters), undo and redo of every strip write, terminal
+//! numbering with fixed and provisional strip tags, the generated pages' update maps, a file without
+//! strip properties, and hostile input. A probe that finds a bug is marked `#[ignore]` with the bug named, and fails until it
 //! is fixed.
 
 use crate::common::place;
@@ -30,10 +30,10 @@ struct T {
     m1: DeviceId,
 }
 
-/// Fixture T (design 028 §12): `+CP1` over the top half, `+FIELD` over the bottom half; `-K01`
-/// and `-K02` with contacts in `+CP1`; four wires down to `-M01:U1`, `V1`, `W1` and `-S01:13` in
-/// `+FIELD`; `-W01` (`7G1.5`) slashed across them inside `+FIELD`. Each device stores the location
-/// of the box it is drawn in (brief 052: a box only proposes).
+/// Fixture T: `+CP1` over the top half, `+FIELD` over the bottom half; `-K01` and `-K02` with
+/// contacts in `+CP1`; four wires down to `-M01:U1`, `V1`, `W1` and `-S01:13` in `+FIELD`; `-W01`
+/// (`7G1.5`) slashed across them inside `+FIELD`. Each device stores the location of the box it is
+/// drawn in.
 fn fixture(seed: u64) -> T {
     let mut h = H::new(seed);
     let page = h.first_page();
@@ -45,7 +45,7 @@ fn fixture(seed: u64) -> T {
     h.run("place", json!({"symbol": "no", "at": [250, 220], "device": k2.hex()})).unwrap();
     let m1: DeviceId = id(&place(&mut h, "motor3", (110.0, 50.0)), "device");
     let s1: DeviceId = id(&place(&mut h, "pbno", (250.0, 60.0)), "device");
-    // Brief 052: the boxes only propose; the devices store their locations.
+    // The boxes only propose; the devices store their locations.
     h.run("setlocation", json!({"devices": [k1.hex(), k2.hex()], "value": "+CP1"})).unwrap();
     h.run("setlocation", json!({"devices": [m1.hex(), s1.hex()], "value": "+FIELD"})).unwrap();
     let routes = [
@@ -84,7 +84,7 @@ fn strip_plan(h: &mut H) -> Value {
     h.run("stripplan", json!({})).unwrap()
 }
 
-/// A: a terminal clicked on a wire splits it: two conductors on one net, one number; `u`
+/// A terminal clicked on a wire splits it: two conductors on one net, one number; `u`
 /// restores the single wire and no `-X01`.
 #[test]
 fn a_connection_point_on_a_wire_splits_it_and_undo_restores_it() {
@@ -104,11 +104,11 @@ fn a_connection_point_on_a_wire_splits_it_and_undo_restores_it() {
     let doc = t.h.doc();
     assert_eq!(doc.routes()[&kept].ends[1], RouteEnd::Point(term));
     assert_eq!(doc.routes()[&new].ends[0], RouteEnd::Point(term));
-    // One net (design 072 §4.4): the wire's two points and the terminal.
+    // One net: the wire's two points and the terminal.
     let [a, b] = before.wires()[&t.wires[0]].ends;
     let nets: std::collections::BTreeSet<_> = [a, b, term].iter().flat_map(|x| doc.ends_at(*x)).map(|(w, _)| doc.wires()[&w].net).collect();
     assert_eq!(nets.len(), 1, "one net");
-    // The cable keeps a member on the net (design 072 §4.4: the rewrite keeps memberships).
+    // The cable keeps a member on the net.
     assert!(!doc.cables()[&t.cable].cores.is_empty());
     assert_eq!(t.h.p(|p| p.ledger.log().last().unwrap().label.clone()), "Place terminal block");
     same_as_built(&mut t.h);
@@ -132,7 +132,7 @@ fn a_connection_point_on_a_wire_splits_it_and_undo_restores_it() {
     assert!(e.contains("is already there. Click elsewhere on the wire."), "{e}");
 }
 
-/// B, C, E, F: Place Terminals across the four wires, a bridge, the cores and the plan.
+/// Place Terminals across the four wires, a bridge, the cores and the plan.
 #[test]
 fn place_terminal_blocks_bridges_cores_and_the_plan() {
     let mut t = fixture(0x28_02);
@@ -143,21 +143,21 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     let v = t.h.run("terminalblocks", json!({"from": [90, 170], "to": [260, 170]})).unwrap();
     assert_eq!(t.h.head(), head + 1, "one transaction");
     assert_eq!(v["message"], "Placed -X01:1\u{2026}4 on 4 wires.", "{v}");
-    // Brief 052: the strip stores the location of the box it is drawn in.
+    // The strip stores the location of the box it is drawn in.
     let x1: DeviceId = id(&v, "strip");
     t.h.run("setlocation", json!({"device": x1.hex(), "value": "+CP1"})).unwrap();
     let terms: Vec<ConnectionPointId> = v["connection_points"].as_array().unwrap().iter().map(|x| id(x, "connection_point")).collect();
     let labels: Vec<&str> = v["connection_points"].as_array().unwrap().iter().map(|x| x["label"].as_str().unwrap()).collect();
     assert_eq!(labels, ["1", "2", "3", "4"]);
     let doc = t.h.doc();
-    // The cable's members are the field halves (§3.1).
+    // The cable's members are the field halves.
     for (i, x) in v["connection_points"].as_array().unwrap().iter().enumerate() {
-        // `new` is the route from the terminal on (design 072 §4.3); the wire it carries.
+        // `new` is the route from the terminal on; the wire it carries.
         let new = ecad_electrical::wires::routes::wire_of_route(&doc, id(x, "new"));
         assert!(new.is_some() && doc.cables()[&t.cable].cores.iter().any(|m| m.wire() == new), "member {i}");
     }
     same_as_built(&mut t.h);
-    // C: a bridge between 3 and 4.
+    // A bridge between 3 and 4.
     let head = t.h.head();
     let b = t.h.run("bridge", json!({"from": terms[2].hex(), "to": terms[3].hex()})).unwrap();
     assert_eq!(t.h.head(), head + 1);
@@ -174,14 +174,14 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     let conn = t.h.doc();
     let c = conn.connectivity();
     let n3 = c.net_of_conductor(bridge);
-    // The terminals' wires are new since the split (design 072 §4.4): their nets by point.
+    // The terminals' wires are new since the split: their nets by point.
     assert_eq!(n3, c.net_of_connection_point(terms[2]), "bridged terminals share a net");
     assert_eq!(n3, c.net_of_connection_point(terms[3]));
     let again = t.h.run("bridge", json!({"from": terms[2].hex(), "to": terms[3].hex()})).unwrap();
     assert_eq!(again["changed"], false);
     assert_eq!(again["message"], "-X01:3 and -X01:4 are already bridged.");
     same_as_built(&mut t.h);
-    // E: the cores.
+    // The cores.
     let cl = t.h.run("cablelist", json!({})).unwrap();
     let r = &cl["rows"][0];
     assert_eq!(r["cores"], 7, "{cl}");
@@ -213,7 +213,7 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     assert_eq!(rows.len(), 1, "{checks}");
     assert_eq!(rows[0]["which"], "-W01: 8 cores used, cable offers 7 (YSLY-JZ 7G1.5)");
     same_as_built(&mut t.h);
-    // F: inside on -K0x, outside -W01 cores to -M01/-S01.
+    // The plan: inside on -K0x, outside -W01 cores to -M01/-S01.
     let plan = strip_plan(&mut t.h);
     let rows = plan["strips"][0]["rows"].as_array().unwrap().clone();
     let inside: Vec<&str> = rows.iter().map(|r| r["inside"][0]["target"].as_str().unwrap_or("")).collect();
@@ -224,7 +224,7 @@ fn place_terminal_blocks_bridges_cores_and_the_plan() {
     assert_eq!(plan["strips"][0]["location"], "+CP1");
 }
 
-/// F (second half), brief 052: a field device wired without a cable is outside by its stored
+/// A field device wired without a cable is outside by its stored
 /// location; moving it into the `+CP1` box changes nothing (the box only proposes); setting it to
 /// `+CP1` flips only its row.
 #[test]
@@ -272,7 +272,7 @@ fn setting_a_field_device_to_the_strip_location_flips_only_its_rows() {
     assert_eq!(plan["strips"][0]["rows"].as_array().unwrap()[..4].to_vec(), others, "only row 5 changed");
 }
 
-/// G: the offer, a PE terminal, spares and the BOM per terminal type.
+/// The offer, a PE terminal, spares and the BOM per terminal type.
 #[test]
 fn the_offer_gives_spares_and_the_bom_counts_per_terminal_block_type() {
     let mut t = fixture(0x28_04);
@@ -282,7 +282,7 @@ fn the_offer_gives_spares_and_the_bom_counts_per_terminal_block_type() {
     let v = t.h.run("terminalblocks", json!({"from": [90, 170], "to": [260, 170]})).unwrap();
     let x1: DeviceId = id(&v, "strip");
     let e = t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "12X"})).unwrap_err();
-    // Brief 036 (FP1): the refusal names the type codes too.
+    // The refusal names the type codes too.
     assert!(e.contains("\"12X\" is not a terminal count. Write 12, 12+2PE or 12+4x3"), "{e}");
     t.h.run("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "12 + 2pe"})).unwrap();
     assert_eq!(t.h.doc().devices()[&x1].properties["terminal_blocks"], "12+2PE");
@@ -291,7 +291,7 @@ fn the_offer_gives_spares_and_the_bom_counts_per_terminal_block_type() {
     let bom = t.h.run("bom", json!({})).unwrap();
     let x_rows: Vec<&Value> = bom["rows"].as_array().unwrap().iter().filter(|r| r["tags"] == "-X01").collect();
     assert_eq!(x_rows.len(), 2, "{bom}");
-    // Owner decision 2026-11-12: 12+2PE is 12 feed-through and 2 PE, 14 positions.
+    // 12+2PE is 12 feed-through and 2 PE, 14 positions.
     assert_eq!(x_rows[0]["qty"], 12);
     assert_eq!(x_rows[1]["qty"], 2);
     assert_eq!(x_rows[1]["description"], "PE terminal");
@@ -319,7 +319,7 @@ fn the_offer_gives_spares_and_the_bom_counts_per_terminal_block_type() {
     same_as_built(&mut t.h);
 }
 
-/// H: core-twice and no-core-count rows, and their fixes' targets.
+/// The core-twice and no-core-count rows, and their fixes' targets.
 #[test]
 fn core_rows_of_the_checks_list() {
     let mut t = fixture(0x28_05);
@@ -338,8 +338,8 @@ fn core_rows_of_the_checks_list() {
     assert_eq!(twice[0].which, "-W01: core 1 is used by two wires");
     assert_eq!(twice[0].fix, Some(Fix::NextFreeCore(t.wires[1])));
     assert_eq!(ecad_electrical::cables::cores::next_free_label(&t.h.doc(), t.cable).as_deref(), Some("2"));
-    // Design 072 §4.5 (lane D c3): the offer labels the two unlabelled cores 2 and 3 and stores
-    // 4 and 5 on no line; the core used twice is over, so the first stored free core is 4.
+    // The offer labels the two unlabelled cores 2 and 3 and stores 4 and 5 on no line; the core used
+    // twice is over, so the first stored free core is 4.
     t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "5X"})).unwrap();
     assert_eq!(ecad_electrical::cables::cores::next_free_label(&t.h.doc(), t.cable).as_deref(), Some("4"));
     t.h.run("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "4X"})).unwrap();
@@ -405,9 +405,8 @@ fn no_ordinary_edit_rebuilds_the_strips() {
     let _ = t.k1;
 }
 
-/// FP5 finding (design 028 §9.5, decisions 2026-11-12): relabelling wired terminals by
-/// `RemoveConnectionPoint` + `AddConnectionPoint` of the same ID in one transaction is accepted, with or
-/// without detaching their wires first; the wires stay attached, and undo restores the labels.
+/// Relabelling wired terminals by `RemoveConnectionPoint` + `AddConnectionPoint` of the same ID in one
+/// transaction is accepted, with or without detaching their wires first; the wires stay attached, and undo restores the labels.
 /// So no `RelabelConnectionPoint` op is needed.
 #[test]
 fn relabelling_wired_connection_points_by_remove_and_add_needs_no_new_op() {
@@ -435,7 +434,7 @@ fn relabelling_wired_connection_points_by_remove_and_add_needs_no_new_op() {
     let inverse: Vec<Op> = ops.iter().rev().map(Op::inverse).collect();
     t.h.cfg(|p| p.ledger.commit(Author::User, "undo swap", inverse)).unwrap();
     assert_eq!(t.h.doc().connection_points(), doc.connection_points());
-    // Once more, alone: the routes landing on it stay on it (design 072 §4.3).
+    // Once more, alone: the routes landing on it stay on it.
     let ops: Vec<Op> = relabel(t3, "9").into();
     t.h.cfg(|p| p.ledger.commit(Author::User, "relabel", ops)).unwrap();
     let d = t.h.doc();
@@ -445,7 +444,7 @@ fn relabelling_wired_connection_points_by_remove_and_add_needs_no_new_op() {
     assert!(built.get(id(&v, "strip")).is_some());
 }
 
-/// Hostile input (design 028 §12 L): refusals with a way forward, no panic.
+/// Hostile input: refusals with a way forward, no panic.
 #[test]
 fn hostile_strip_and_core_input_is_refused_with_a_way_forward() {
     let mut t = fixture(0x28_09);
@@ -498,8 +497,8 @@ fn a_fence_across_too_many_wires_is_refused() {
     assert_eq!(h.head(), head);
 }
 
-/// D (design 028 §12): renumber `{kind: "terminal_blocks"}` labels each strip's terminals 1…n in
-/// drawing order; a preview lists the rows; one transaction, one `u`; the wires stay attached.
+/// Renumber `{kind: "terminal_blocks"}` labels each strip's terminals 1…n in drawing order; a preview
+/// lists the rows; one transaction, one `u`; the wires stay attached.
 #[test]
 fn renumbering_terminal_blocks_follows_drawing_order() {
     let mut t = fixture(0x28_0b);
@@ -551,9 +550,8 @@ fn renumbering_terminal_blocks_follows_drawing_order() {
     assert!(e.contains("not a terminal strip"), "{e}");
 }
 
-/// Review of PR #55, finding 1: with a cable schedule page and an all-strips terminal plan page in
-/// the project (shown or not), an edit that touches neither makes no sorted list and rebuilds no
-/// frame; the kept sheet counts equal a build.
+/// With a cable schedule page and an all-strips terminal plan page in the project (shown or not), an
+/// edit that touches neither makes no sorted list and rebuilds no frame; the kept sheet counts equal a build.
 #[test]
 fn generated_page_counts_need_no_walk_on_an_unrelated_edit() {
     let mut t = fixture(0x28_0c);
@@ -583,8 +581,8 @@ fn generated_page_counts_need_no_walk_on_an_unrelated_edit() {
     same_as_built(&mut t.h);
 }
 
-/// Review of PR #55, findings 3–5: `stripplan` pages by rows inside one strip and leaves absent
-/// keys out; a spare core has no `from`; `connection_points` on a device that is not a strip is free text.
+/// `stripplan` pages by rows inside one strip and leaves absent keys out; a spare core has no `from`;
+/// `connection_points` on a device that is not a strip is free text.
 #[test]
 fn json_forms_leave_absent_keys_out_and_page_inside_a_strip() {
     let mut t = fixture(0x28_0d);
@@ -629,7 +627,7 @@ struct TStrips {
     cable: CableId,
 }
 
-/// Fixture TStrips of design 028 §12 (the same geometry as the worker's, built here independently).
+/// Fixture TStrips (the same geometry as fixture T, built here independently).
 fn fixture_strips(seed: u64) -> TStrips {
     let mut h = H::new(seed);
     let page = h.first_page();
@@ -675,7 +673,7 @@ fn fence(h: &mut H, y: f64) -> (DeviceId, Vec<ConnectionPointId>) {
     (id(&v, "strip"), terms)
 }
 
-/// Every read the brief names, as one JSON value (the same before and after a reopen).
+/// Every strip read, as one JSON value (the same before and after a reopen).
 fn reads(h: &mut H, cable: CableId) -> Value {
     let mut checks = h.run("checks", json!({})).unwrap();
     // Checks rows carry no per-session IDs we compare on; keep them whole.
@@ -696,7 +694,7 @@ fn model_parts(d: &Document) -> impl PartialEq + std::fmt::Debug + '_ {
     (d.devices(), d.connection_points(), d.wires(), d.cables(), d.pages(), d.page_order(), d.representations(), d.items())
 }
 
-/// AC 10 (design K): every new property (`connection_points`, `cores`, `part_number.terminal_block_pe`, `maker.terminal_block_pe`, page
+/// Every strip property (`connection_points`, `cores`, `part_number.terminal_block_pe`, `maker.terminal_block_pe`, page
 /// `generated: terminals|cables` and `strip`), a bridge, a PE terminal and renumbered labels survive
 /// save, close and reopen at a Windows-style path; every read is the same; replay equals live.
 #[test]
@@ -757,7 +755,7 @@ fn save_reopen_and_replay_keep_every_new_property() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Every new write is one transaction; `u` gives back the document before it exactly and `redo`
+/// Every strip write is one transaction; `u` gives back the document before it exactly and `redo`
 /// the one after it, and the kept strips and schedule equal a rebuild after each step.
 #[test]
 fn undo_and_redo_of_every_strip_write_are_exact() {
@@ -816,7 +814,7 @@ fn labels(h: &mut H, terms: &[ConnectionPointId]) -> Vec<String> {
     terms.iter().map(|x| d.connection_points()[x].label.as_ref().map(ToString::to_string).unwrap_or_default()).collect()
 }
 
-/// AC 3 with 026's tag rules: a fixed strip tag stays and its terminals are still renumbered; a
+/// Terminal numbering with strip tags: a fixed strip tag stays and its terminals are still renumbered; a
 /// provisional strip's terminals renumber and Finalise leaves the labels alone; a renumber of
 /// devices or `all` never relabels terminals; one strip by selection leaves the other alone; a
 /// renumber that changes nothing records nothing.
@@ -851,7 +849,7 @@ fn terminal_block_renumber_with_fixed_and_provisional_strip_tags() {
     t.h.check();
 }
 
-/// AC 3 with 026's provisional tags: with provisional tags on, a new strip from Place Terminals
+/// With provisional tags on, a new strip from Place Terminals
 /// gets a provisional tag like any new device (Place on a wire does); its terminals renumber;
 /// Finalise gives the strip a final tag and leaves the labels alone; undo and redo of both.
 #[test]
@@ -888,7 +886,7 @@ fn provisional_strip_tags_from_place_terminal_blocks_and_finalise() {
     t.h.check();
 }
 
-/// AC 3: swapping two terminals in drawing order (3 ↔ 4 by moving), renumber exchanges their
+/// Swapping two terminals in drawing order (3 ↔ 4 by moving), renumber exchanges their
 /// labels; wires and cable cores stay with their conductors; the plan's rows follow.
 #[test]
 fn a_swap_by_renumber_keeps_wires_and_cores() {
@@ -917,8 +915,8 @@ fn a_swap_by_renumber_keeps_wires_and_cores() {
     t.h.check();
 }
 
-/// The update maps (AC 9, design §11): with a terminal plan page on screen, an edit that touches
-/// no strip (a coil's part number far away) neither recomputes a strip nor rebuilds the page; an
+/// The update maps: with a terminal plan page on screen, an edit that touches no strip (a coil's part
+/// number far away) neither recomputes a strip nor rebuilds the page; an
 /// edit to the strip (its offer) does both, once. A cable change touches only the strips its
 /// members land on.
 #[test]
@@ -991,8 +989,8 @@ fn the_cable_schedule_page_follows_only_cable_edits() {
     assert_eq!(unrelated, 0, "an unrelated edit rebuilt the cable schedule page {unrelated} time(s)");
 }
 
-/// AC 10, second half: a project written without any 028 property (an 018-style strip joined by
-/// clicking, no offer, no cores, no generated page) opens with no transaction, shows its strip in
+/// A project written without any strip property (a strip joined by clicking, no offer, no cores, no
+/// generated page) opens with no transaction, shows its strip in
 /// the plan with no spares, and leaves its log as it was.
 #[test]
 fn an_old_project_opens_unchanged_and_shows_its_strips() {
@@ -1033,7 +1031,7 @@ fn an_old_project_opens_unchanged_and_shows_its_strips() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Hostile input beyond the worker's: refusals with a way forward, never a panic, nothing written.
+/// More hostile input: refusals with a way forward, never a panic, nothing written.
 #[test]
 fn hostile_strip_input_is_refused_or_checked_without_panic() {
     let mut t = fixture_strips(0x7028_000b);
@@ -1043,7 +1041,7 @@ fn hostile_strip_input_is_refused_or_checked_without_panic() {
         ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "1000"})),
         ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "-1"})),
         ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "18446744073709551616"})),
-        // Brief 036 (FP1): `2PE+3` is an offer now (items in any order); an unknown code is not.
+        // `2PE+3` is an offer (items in any order); an unknown code is not.
         ("setprop", json!({"device": x1.hex(), "key": "terminal_blocks", "value": "2PE+3Q"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "101"})),
         ("setprop", json!({"cable": t.cable.hex(), "key": "cores", "value": "0"})),

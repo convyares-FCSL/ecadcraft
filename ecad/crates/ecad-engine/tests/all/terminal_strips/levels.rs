@@ -10,7 +10,7 @@
 //! wiring (loads, `prox3` sensors and a DI card); the levels, labels, jumper bars and
 //! nets the checks look at are the same.
 //!
-//! Every test name starts with the letter of the case it checks.
+//! Test names say what they check.
 
 use crate::common::{H, id};
 use crate::common::{reopen, tmp_dir};
@@ -153,7 +153,7 @@ fn bridged_two_level_positions_and_fuse_positions_break_the_net() {
     let x1: DeviceId = id(&f, "strip");
     let t_in: ConnectionPointId = id(&f["connection_points"][0], "connection_point");
     let doc = h.doc();
-    // The two parts of the line (design 072 §4.3: routes), each carrying its own wire.
+    // The two parts of the line, each carrying its own wire.
     let (kept, new) = (
         ecad_electrical::wires::routes::wire_of_route(&doc, id(&f["connection_points"][0], "route")),
         ecad_electrical::wires::routes::wire_of_route(&doc, id(&f["connection_points"][0], "new")),
@@ -195,7 +195,7 @@ fn terminalblocklabel_relabels_a_position_and_sets_a_level_label() {
     let s = plan(&mut h, x1);
     let row = s["rows"].as_array().unwrap().iter().find(|r| r["connection_point"] == json!(t2.hex())).cloned().unwrap();
     assert_eq!((row["label"].as_str(), row["label_overridden"].as_bool(), row["position"].as_str()), (Some("2.1S"), Some(true), Some("2.1")));
-    // The separator default reaches the strip (design 036 §13 N): `""` on the project is none.
+    // The separator default reaches the strip: `""` on the project is none.
     let t1 = connection_points(&s1)[0];
     h.run("projectprops", json!({"props": {"terminal_block.level.separator": ""}})).unwrap();
     assert_eq!(h.doc().display().get("terminal_block.level.separator").map(String::as_str), Some("none"));
@@ -233,8 +233,8 @@ fn toposition_turns_a_fuse_terminal_block_into_a_fuse_position() {
     assert!(!doc.devices().contains_key(&f5), "-F05 gone");
     assert_eq!(doc.devices()[&x1].value("rating.4").as_deref(), Some("4 A"));
     let c = doc.connectivity();
-    // Design 072 §4.4: the wires now end on the position's points, so they are new wires (the
-    // rewrite carries their values); their nets are as before: two, one on each point.
+    // The wires now end on the position's points, so they are new wires (the rewrite carries their
+    // values); their nets are unchanged: two, one on each point.
     let at4: Vec<ConnectionPointId> = doc.connection_points_of(x1).filter(|(_, x)| x.label.as_deref() == Some("4")).map(|(t, _)| t).collect();
     let wires4: Vec<WireId> = at4.iter().flat_map(|t| doc.ends_at(*t)).map(|(w, _)| w).collect();
     assert_eq!(wires4.len(), 2, "each wire on its point");
@@ -265,10 +265,10 @@ fn offers_by_type_give_spare_positions_and_bom_rows() {
     same_as_built(&mut h);
 }
 
-/// Review M1 (risk 2.1): the planner's empty-points branch takes the first terminal per definition
-/// key (FP8c). A 028 strip whose joined terminal's key collides with the first symbol's key (`1`:
-/// joined terminals got `key = label`) is numbered by each terminal's own symbol; a strip without
-/// a collision numbers exactly as before (drawing order).
+/// The planner's empty-points branch takes the first terminal per definition key. A strip whose
+/// joined terminal's key collides with the first symbol's key (`1`: a joined terminal keyed by its
+/// label) is numbered by each terminal's own symbol; a strip without a collision numbers in drawing
+/// order.
 #[test]
 fn renumber_numbers_colliding_joined_terminal_keys_by_their_own_symbol() {
     let mut h = H::new(0x0360_0008);
@@ -282,7 +282,7 @@ fn renumber_numbers_colliding_joined_terminal_keys_by_their_own_symbol() {
     let labels =
         |h: &mut H| ts.iter().map(|t| h.doc().connection_points()[t].label.as_ref().map(ToString::to_string).unwrap_or_default()).collect::<Vec<_>>();
     assert_eq!(labels(&mut h), ["1", "2", "3"]);
-    // No collision: renumbering numbers in drawing order (left to right), as 028 did.
+    // No collision: renumbering numbers in drawing order (left to right).
     h.run("renumber", json!({"kind": "terminal_blocks", "scope": "selection", "strips": [x1.hex()]})).unwrap();
     assert_eq!(labels(&mut h), ["3", "2", "1"]);
     h.run("undo", json!({})).unwrap();
@@ -304,7 +304,7 @@ fn renumber_numbers_colliding_joined_terminal_keys_by_their_own_symbol() {
     assert_eq!(labels(&mut h), ["3", "2", "1"], "each terminal numbered at its own symbol");
 }
 
-/// Review M1 (no silent data loss): a level's own label and a fuse position's rating go with the
+/// No silent data loss: a level's own label and a fuse position's rating go with the
 /// last terminal of their level or position (and come back with `u`); a two-point split reports a
 /// wire number its out half does not keep; `toposition` lists every property it does not carry.
 #[test]
@@ -340,7 +340,7 @@ fn nothing_is_lost_silently() {
     h.check();
 }
 
-/// Review M1: relabelling a position moves every position-keyed property (one shared list) and
+/// Relabelling a position moves every position-keyed property (one shared list) and
 /// rewrites the jumper bars naming it, in one transaction.
 #[test]
 fn relabel_moves_every_position_keyed_property() {
@@ -364,7 +364,7 @@ fn relabel_moves_every_position_keyed_property() {
     for prefix in ecad_electrical::terminal_strips::terminal_blocks::POSITION_KEYED {
         h.run("setprop", json!({"device": x1.hex(), "key": format!("{prefix}{}", suffix(prefix, "2")), "value": value(prefix)})).unwrap();
     }
-    // Design 072 §2.5: a fuse position's rating is the strip's field and moves too.
+    // A fuse position's rating is the strip's field and moves too.
     h.run("setprop", json!({"device": x1.hex(), "key": "rating.2", "value": "2A"})).unwrap();
     h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.1", "value": "1-2"})).unwrap();
     let head = h.head();
@@ -382,8 +382,8 @@ fn relabel_moves_every_position_keyed_property() {
     same_as_built(&mut h);
 }
 
-/// Review M1 (update maps, design 036 §11): an edit unrelated to strips recomputes none; the
-/// project separator recomputes only the strips with a multi-level position that inherit it.
+/// An edit unrelated to strips recomputes none; the project separator recomputes only the strips
+/// with a multi-level position that inherit it.
 #[test]
 fn update_map_counters() {
     let mut h = H::new(0x0360_000b);
@@ -403,7 +403,7 @@ fn update_map_counters() {
     same_as_built(&mut h);
 }
 
-/// Review 036, 1: a jumper bar on several levels, and a cross-level jumper bar holding a position range, keep
+/// A jumper bar on several levels, and a cross-level jumper bar holding a position range, keep
 /// every span's level, point and both range ends through `terminalblocklabel` and through `renumber`.
 #[test]
 fn relabel_and_renumber_keep_mixed_and_cross_level_jumper_bars() {
@@ -432,7 +432,7 @@ fn relabel_and_renumber_keep_mixed_and_cross_level_jumper_bars() {
     }
 }
 
-/// Review 036, 2: a jumper bar on the out points stays on the out points; the out cells share one wire
+/// A jumper bar on the out points stays on the out points; the out cells share one wire
 /// number and the in cells keep theirs.
 #[test]
 fn a_jumper_bar_on_out_points_keeps_its_point() {
@@ -454,7 +454,7 @@ fn a_jumper_bar_on_out_points_keeps_its_point() {
     same_as_built(&mut h);
 }
 
-/// Review 036, 3: a strip whose only multi-level positions are spares follows a project separator
+/// A strip whose only multi-level positions are spares follows a project separator
 /// change (it inherits the key), and only the inheriting strips are recomputed.
 #[test]
 fn spare_only_multi_level_strips_inherit_the_separator() {
@@ -471,8 +471,8 @@ fn spare_only_multi_level_strips_inherit_the_separator() {
     same_as_built(&mut h);
 }
 
-/// Open point 6 (§5.1, Q5): a typed `2.1` is position 2, level 1; when a position labelled `2.1`
-/// exists, the echo says so and how to write that position.
+/// A typed `2.1` is position 2, level 1; when a position labelled `2.1` exists, the echo says so and
+/// how to write that position.
 #[test]
 fn a_typed_dotted_end_says_which_position_it_is() {
     let mut h = H::new(0x0360_000f);
@@ -500,8 +500,8 @@ fn drops(h: &mut H, xs: &[f64]) {
     }
 }
 
-/// Place Terminals' JSON form with a type and a level (design §3.2), a fence at y 200 from `x0`
-/// to `x1`. Returns the strip and the new terminals.
+/// Place Terminals' JSON form with a type and a level, a fence at y 200 from `x0` to `x1`. Returns the
+/// strip and the new terminals.
 fn fence_levels(h: &mut H, strip: Option<DeviceId>, ty: &str, level: &str, x0: f64, x1: f64) -> (DeviceId, Vec<ConnectionPointId>) {
     let v = fence_v(h, strip, ty, level, x0, x1).unwrap_or_else(|e| panic!("terminals {ty} {level}: {e}"));
     (id(&v, "strip"), ids(&v))
@@ -591,8 +591,8 @@ fn same_as_built_levels(h: &mut H) {
     same_as_built_with(h, true);
 }
 
-/// As [`same_as_built_levels`]; `wires: false` skips the wire report (its stale-label defect is caught by
-/// `o_…`, so hostile and registry tests still check what they are for).
+/// As [`same_as_built_levels`]; `wires: false` skips the wire report (a stale label there is caught by
+/// `wire_report_follows_label_changes`, so hostile and registry tests still check what they are for).
 fn same_as_built_with(h: &mut H, wires: bool) {
     let (kept, built) = h.cfg(|p| {
         let kept = p.reports().clone();
@@ -728,7 +728,7 @@ fn fixture_m(seed: u64) -> M {
     M { h, p1, p2, fuse_dev }
 }
 
-/// Fixture M after check A: `-X01` L/N/PE positions 1…3 on page 1.
+/// Fixture M with the three L, N and PE fences: `-X01` L/N/PE positions 1…3 on page 1.
 fn with_lnpe(seed: u64) -> (M, DeviceId) {
     let mut m = fixture_m(seed);
     let (x1, _) = fence_levels(&mut m.h, None, "LNPE", "L", 90.0, 130.0);
@@ -746,9 +746,9 @@ fn with_sensor(m: &mut M) -> DeviceId {
     x2
 }
 
-// ------------------------------------------------------------------------------- A, B (AC 1, 2, 6)
+// ------------------------------------------------------------------------------- fences and levels
 
-/// A: three fences fill positions 1…3 with L, N and PE; each fence one transaction (`u`/redo
+/// Three fences fill positions 1…3 with L, N and PE; each fence one transaction (`u`/redo
 /// exact); labels `1.L…3.PE`; 9 level rows in 3 positions; one BOM row of 3 L/N/PE terminals; `u`
 /// undoes only the last fence.
 #[test]
@@ -764,7 +764,7 @@ fn a_lnpe_fences_fill_positions_one_transaction_each() {
     let pos = positions(&d, x1);
     assert_eq!(pos.keys().cloned().collect::<Vec<_>>(), ["1", "2", "3"], "{pos:?}");
     for (p, levels) in &pos {
-        assert_eq!(levels.keys().cloned().collect::<Vec<_>>(), [".1", ".2", ".3"], "position {p}: level keys (FP2)");
+        assert_eq!(levels.keys().cloned().collect::<Vec<_>>(), [".1", ".2", ".3"], "position {p}: level keys");
     }
     // Each level's terminal sits on its own wire: the L fence made the `.1` terminals.
     let plan_levels = plan_levels(&mut m.h, x1);
@@ -778,10 +778,10 @@ fn a_lnpe_fences_fill_positions_one_transaction_each() {
         assert!(r["label_overridden"] != true, "{r}");
         let ed: Vec<String> = r["editable"].as_array().map(|a| a.iter().map(s).collect()).unwrap_or_default();
         for f in ["position", "label"] {
-            assert!(ed.contains(&f.to_string()), "§9: {f} is editable: {r}");
+            assert!(ed.contains(&f.to_string()), "{f} is editable: {r}");
         }
         for f in ["level", "level_name", "type", "state", "breaks"] {
-            assert!(!ed.contains(&f.to_string()), "§9: {f} is derived: {r}");
+            assert!(!ed.contains(&f.to_string()), "{f} is derived: {r}");
         }
     }
     let names: Vec<String> = rows.iter().take(3).map(|r| s(&r["level_name"])).collect();
@@ -800,7 +800,7 @@ fn a_lnpe_fences_fill_positions_one_transaction_each() {
     m.h.check();
 }
 
-/// A: the echo of a level fence names positions and level (design §3.2).
+/// The echo of a level fence names positions and level.
 #[test]
 fn a_level_fence_echo() {
     let mut m = fixture_m(0x7036_0002);
@@ -810,9 +810,9 @@ fn a_level_fence_echo() {
     assert!(echo.contains("-X01:1.N") && echo.contains("3.N") && echo.contains("level N"), "{echo}");
 }
 
-/// B: a level placed on another page fills the lowest position whose level is free; when none is
-/// free it makes a new position; a named position whose level is drawn is refused with §3.3's
-/// sentence; the plan lists both pages' places.
+/// A level placed on another page fills the lowest position whose level is free; when none is free
+/// it makes a new position; a named position whose level is drawn is refused with its sentence; the
+/// plan lists both pages' places.
 #[test]
 fn level_on_another_page_joins_its_position() {
     let mut m = fixture_m(0x7036_0003);
@@ -828,7 +828,7 @@ fn level_on_another_page_joins_its_position() {
         positions(&d, x1)["3"][".2"]
     });
     let d = m.h.doc();
-    assert_eq!((label(&d, t), key(&d, t)), ("3".to_string(), ".2".to_string()), "free level first (§3.3 rule 1)");
+    assert_eq!((label(&d, t), key(&d, t)), ("3".to_string(), ".2".to_string()), "free level first");
     // Now every N is drawn: the next one makes position 4.
     drops(&mut m.h, &[520.0]);
     let v = m.h.run("place", json!({"symbol": "terminal_block_lnpe.2", "at": [520, 200], "device": x1.hex()})).unwrap();
@@ -857,7 +857,7 @@ fn level_on_another_page_joins_its_position() {
     m.h.check();
 }
 
-/// B (whole-terminal symbol): `terminal_block_lnpe` always makes a new position with all three levels.
+/// The whole-terminal symbol `terminal_block_lnpe` always makes a new position with all three levels.
 #[test]
 fn whole_terminal_block_symbol_makes_a_new_position() {
     let mut m = fixture_m(0x7036_0004);
@@ -869,9 +869,9 @@ fn whole_terminal_block_symbol_makes_a_new_position() {
     assert_eq!(pos["1"].len(), 1, "free levels of 1 are not filled by a whole symbol: {pos:?}");
 }
 
-// ------------------------------------------------------------------------------- C, D, E (AC 3)
+// ------------------------------------------------------------------------------- jumper bars
 
-/// C: a jumper bar on the `+` level made with the Jumper tool's JSON form is stored `1.2-4.2`; `+` and
+/// A jumper bar on the `+` level made with the Jumper tool's JSON form is stored `1.2-4.2`; `+` and
 /// `−` levels are one net each; the S levels stay four nets.
 #[test]
 fn sensor_jumper_bars_per_level() {
@@ -896,10 +896,10 @@ fn sensor_jumper_bars_per_level() {
     assert_ne!(plus[0], minus[0]);
     let distinct: std::collections::BTreeSet<_> = ss.iter().collect();
     assert_eq!(distinct.len(), 4, "S levels four nets: {ss:?}");
-    // Level names typed are stored as numbers (§5.1).
+    // Level names typed are stored as numbers.
     step(&mut m.h, "setprop", json!({"device": x2.hex(), "key": "jumper_bar.3", "value": "1.S-2.S"}));
     assert_eq!(squash(prop(&mut m.h, x2, "jumper_bar.3")).as_deref(), Some("1-2"), "level 1 canonical: no level written");
-    // A pick on another level of another position is not added (§5.3).
+    // A pick on another level of another position is not added.
     let head = m.h.head();
     let r = m.h.run("jumper", json!({"connection_points": [lvl("1", ".2").hex(), lvl("3", ".1").hex()]}));
     assert!(r.is_err() || m.h.head() == head || squash(prop(&mut m.h, x2, "jumper_bar.4")).is_some_and(|v| !v.contains("3.1")), "{r:?}");
@@ -909,7 +909,7 @@ fn sensor_jumper_bars_per_level() {
     m.h.check();
 }
 
-/// D: a 030 one-level strip with `jumper_bar.1 = 1-4` reads the same: keys unchanged, labels are
+/// A one-level strip with `jumper_bar.1 = 1-4` reads the same: keys unchanged, labels are
 /// positions, the four terminals one net, BOM one feed-through row of 4.
 #[test]
 fn old_one_level_strip_reads_the_same() {
@@ -933,12 +933,12 @@ fn old_one_level_strip_reads_the_same() {
         assert!(r["level"].as_u64() == Some(1) || r["level"].is_null(), "{r}");
     }
     assert_eq!(bom_qty(&mut h, "FT-1"), 4);
-    // Positions without a level mean level 1 (030's at-least-2-positions rule kept).
+    // Positions without a level mean level 1 (a jumper bar still spans at least 2 positions).
     h.run("setprop", json!({"device": x1.hex(), "key": "jumper_bar.2", "value": "1, 3"})).unwrap();
     h.check();
 }
 
-/// E: a cross-level jumper bar `1.1-1.3` joins L, N and PE of position 1 only.
+/// A cross-level jumper bar `1.1-1.3` joins L, N and PE of position 1 only.
 #[test]
 fn cross_level_jumper_bar_joins_one_positions_levels() {
     let (mut m, x1) = with_lnpe(0x7036_0007);
@@ -964,9 +964,9 @@ fn cross_level_jumper_bar_joins_one_positions_levels() {
     m.h.check();
 }
 
-// ------------------------------------------------------------------------------- F, G, H (AC 4, 5)
+// ------------------------------------------------------------------------------- bridges, fuse positions, toposition
 
-/// F: a bridged two-level position is one net; two bridged positions are two nets; an unbridged
+/// A bridged two-level position is one net; two bridged positions are two nets; an unbridged
 /// two-level position stays two nets.
 #[test]
 fn internal_bridge_per_position() {
@@ -978,7 +978,7 @@ fn internal_bridge_per_position() {
         (net(&mut m.h, pos["1"][".1"]), net(&mut m.h, pos["1"][".2"]), net(&mut m.h, pos["2"][".1"]), net(&mut m.h, pos["2"][".2"]));
     assert!(a1.is_some() && a1 == a2, "bridged position 1 one net");
     assert!(b1.is_some() && b1 == b2, "bridged position 2 one net");
-    assert_ne!(a1, b1, "two positions stay two nets (§6)");
+    assert_ne!(a1, b1, "two positions stay two nets");
     let p = plan_levels(&mut m.h, xb);
     assert!(level_rows(&p).iter().all(|r| !r["internal_bridge"].is_null()), "{p}");
     // Unbridged x2 on another strip: two nets.
@@ -990,7 +990,7 @@ fn internal_bridge_per_position() {
     m.h.check();
 }
 
-/// G: a fuse position on a wire: `.1i` and `.1o` on two nets with two wire numbers; `rating.<p>`
+/// A fuse position on a wire: `.1i` and `.1o` on two nets with two wire numbers; `rating.<p>`
 /// shows in the plan; the break mark is derived. Also a disconnect position.
 #[test]
 fn fuse_and_disconnect_positions_break_the_net() {
@@ -1016,7 +1016,7 @@ fn fuse_and_disconnect_positions_break_the_net() {
     if r.is_ok() {
         assert_ne!(net(&mut m.h, i), net(&mut m.h, o), "jumper bar across a fuse joined in and out");
     }
-    // Rating value check is 034's (`rating.<n>` rule).
+    // The rating value check is the `rating.<n>` rule of fuse banks.
     survives(&mut m.h, "setprop", json!({"device": x2.hex(), "key": "rating.5", "value": "x".repeat(10_000)}));
     // Disconnect.
     drops(&mut m.h, &[560.0]);
@@ -1028,7 +1028,7 @@ fn fuse_and_disconnect_positions_break_the_net() {
     m.h.check();
 }
 
-/// H: `toposition` turns 034's `fuse_terminal_block` device into a fuse position of `-X02` in one
+/// `toposition` turns a `fuse_terminal_block` device into a fuse position of `-X02` in one
 /// transaction: the device is gone, its wires are on `.1i`/`.1o`, the nets keep their members, the
 /// rating is carried; `u` restores the device exactly.
 #[test]
@@ -1049,10 +1049,9 @@ fn toposition_converts_a_fuse_device() {
     assert!(!d.devices().contains_key(&m.fuse_dev), "-F gone: {v}");
     let pos = positions(&d, x2);
     let (p, l) = pos.iter().find(|(_, l)| l.contains_key(".1i")).map(|(p, l)| (p.clone(), l.clone())).unwrap_or_else(|| panic!("{pos:?}"));
-    assert_eq!(p, "5", "§3.3 new position");
+    assert_eq!(p, "5", "new position");
     // Nets unchanged: each net has as many wires as before, with the same numbers. The wires now
-    // end on the position's points, so they are new wires carrying the old ones' values (design
-    // 072 §4.4).
+    // end on the position's points, so they are new wires carrying the old ones' values.
     let numbers = |doc: &Document, ws: &[ecad_model::WireId]| -> Vec<String> {
         let mut v: Vec<String> = ws.iter().map(|w| format!("{:?}", doc.wires().get(w).map(|x| &x.number))).collect();
         v.sort();
@@ -1075,8 +1074,8 @@ fn toposition_converts_a_fuse_device() {
     m.h.check();
 }
 
-/// H (refusals, §3.5): no strip on the page, a non-fuse device, a strip as the device, a device
-/// with other symbols; each in words, nothing written.
+/// `toposition` refuses no strip on the page, a non-fuse device, a strip as the device, a device with
+/// other symbols; each in words, nothing written.
 #[test]
 fn toposition_refusals() {
     let mut m = fixture_m(0x7036_000B);
@@ -1106,10 +1105,10 @@ fn toposition_refusals() {
     }
 }
 
-// ------------------------------------------------------------------------------- I (AC 6)
+// ------------------------------------------------------------------------------- offers
 
-/// I: offer `12+2PE+4x3`: spare positions by type, x3 spares with 3 level rows each; BOM one row
-/// per type, Qty in positions; 028's offers read the same; refusal names the codes.
+/// Offer `12+2PE+4x3`: spare positions by type, x3 spares with 3 level rows each; BOM one row
+/// per type, Qty in positions; one-level offers read the same; refusal names the codes.
 #[test]
 fn offer_type_codes_spares_and_bom() {
     let mut m = fixture_m(0x7036_000D);
@@ -1137,12 +1136,12 @@ fn offer_type_codes_spares_and_bom() {
     assert_eq!((bom_qty(&mut m.h, "FT-1"), bom_qty(&mut m.h, "PE-1"), bom_qty(&mut m.h, "X3-1")), (12, 2, 4));
     let header = p.to_string();
     assert!(header.contains("18"), "{header}");
-    // 028's offers unchanged; case-insensitive codes; a project part per type.
+    // One-level offers unchanged; case-insensitive codes; a project part per type.
     m.h.run("setprop", json!({"device": x3.hex(), "key": "terminal_blocks", "value": "12+2pe+4X3"})).unwrap();
     assert_eq!(bom_qty(&mut m.h, "X3-1"), 4);
     m.h.run("setprop", json!({"device": x3.hex(), "key": "part_number.terminal_block3", "value": null})).unwrap();
     step(&mut m.h, "projectprops", json!({"props": {"strip_terminal_block3_part_number": "X3-P"}}));
-    assert_eq!(bom_qty(&mut m.h, "X3-P"), 4, "project part per type (FP6)");
+    assert_eq!(bom_qty(&mut m.h, "X3-P"), 4, "project part per type");
     m.h.run("setprop", json!({"device": x3.hex(), "key": "terminal_blocks", "value": "12+2PE"})).unwrap();
     assert_eq!((bom_qty(&mut m.h, "FT-1"), bom_qty(&mut m.h, "PE-1")), (12, 2));
     let e = refused(&mut m.h, "setprop", json!({"device": x3.hex(), "key": "terminal_blocks", "value": "6Q3"}), "\"6Q3\" is not a terminal count.");
@@ -1156,9 +1155,9 @@ fn offer_type_codes_spares_and_bom() {
     m.h.check();
 }
 
-// ------------------------------------------------------------------------------- J, K (AC 7, 2)
+// ------------------------------------------------------------------------------- labels and renumbering
 
-/// J: `terminalblocklabel {position}` renames a position (all levels; keys moved; jumper bars keep their nets);
+/// `terminalblocklabel {position}` renames a position (all levels; keys moved; jumper bars keep their nets);
 /// `terminalblocklabel {text}` sets one level's label (`*` / `label_overridden` in the plan), `null` clears;
 /// a duplicate position is refused with the way out.
 #[test]
@@ -1189,7 +1188,7 @@ fn terminalblocklabel_position_and_level_text() {
         "
 ",
     );
-    assert!(echo.contains("-X01:2 is now -X01:2.1"), "§4.2 echo: {echo}");
+    assert!(echo.contains("-X01:2 is now -X01:2.1"), "echo: {echo}");
     let rows = level_rows(&plan_levels(&mut m.h, x2));
     let labels: Vec<String> = rows.iter().filter(|r| s(&r["position"]) == "2.1").map(|r| s(&r["label"])).collect();
     assert_eq!(labels[0], "2.1.S", "{labels:?}");
@@ -1224,7 +1223,7 @@ fn terminalblocklabel_position_and_level_text() {
     m.h.check();
 }
 
-/// K: moving position 3's L symbol left of position 1 and renumbering numbers positions by their
+/// Moving position 3's L symbol left of position 1 and renumbering numbers positions by their
 /// earliest symbol; all levels move together; `block_label`, `rating`, `acc.*` and `jumper_bar.*` follow;
 /// the preview lists them and writes nothing.
 #[test]
@@ -1282,7 +1281,7 @@ fn deleting_a_level_loses_nothing_silently() {
         assert_eq!(props_after.get(k), props_before.get(k), "{k} kept");
     }
     // `block_label.2.2` may stay (free level) but must not silently vanish without a row.
-    // Ruling (overseer, phase 2): erasing a level removes its label, with a note.
+    // Erasing a level removes its label, with a note.
     assert!(!props_after.contains_key("block_label.2.2"), "the erased level's label goes with it");
     let echo = m.h.s.log.iter().rev().take(4).cloned().collect::<Vec<_>>().join(
         "
@@ -1299,7 +1298,7 @@ fn deleting_a_level_loses_nothing_silently() {
     m.h.check();
 }
 
-// ------------------------------------------------------------------------------- L (AC 8)
+// ------------------------------------------------------------------------------- Checks rows
 
 /// Relabel a terminal by hand (a hostile file or a merge): Remove + Add with a new label.
 fn relabel_raw(h: &mut H, t: ConnectionPointId, new_label: Option<&str>, new_key: Option<&str>) {
@@ -1323,7 +1322,7 @@ fn relabel_raw(h: &mut H, t: ConnectionPointId, new_label: Option<&str>, new_key
     .unwrap();
 }
 
-/// L: each §8 row appears with its text and has a way out; the named fixes do what they say.
+/// Each terminal block level Checks row appears with its text and has a way out; the named fixes do what they say.
 #[test]
 fn checks_rows_and_their_fixes() {
     let (mut m, x1) = with_lnpe(0x7036_0011);
@@ -1364,7 +1363,7 @@ fn checks_rows_and_their_fixes() {
     m.h.check();
 }
 
-/// L: `position-mixed`: a three-level level-2 terminal relabelled into an L/N/PE position.
+/// `position-mixed`: a three-level level-2 terminal relabelled into an L/N/PE position.
 #[test]
 fn position_mixed_row() {
     let mut m = fixture_m(0x7036_0012);
@@ -1379,9 +1378,9 @@ fn position_mixed_row() {
     read_everything(&mut m.h);
 }
 
-// ------------------------------------------------------------------------------- N (AC 10)
+// ------------------------------------------------------------------------------- registry defaults
 
-/// N: a project separator changes every inheriting multi-level label; a strip with its own value
+/// A project separator changes every inheriting multi-level label; a strip with its own value
 /// keeps it; level names per type from the project; bad values resolve to the built-in; the kept
 /// strips equal a rebuild after each change.
 #[test]
@@ -1392,7 +1391,7 @@ fn registry_defaults_recompute_inheriting_strips() {
     assert_eq!(s(&level_rows(&plan_levels(&mut m.h, x2))[0]["label"]), "1/S");
     m.h.run("projectprops", json!({"props": {"terminal_block.level.separator": "none"}})).unwrap();
     same_as_built_levels(&mut m.h);
-    assert_eq!(s(&level_rows(&plan_levels(&mut m.h, x1))[0]["label"]), "1L", "§13 N (worker: the word `none`): no separator gives 1L");
+    assert_eq!(s(&level_rows(&plan_levels(&mut m.h, x1))[0]["label"]), "1L", "separator `none`: no separator gives 1L");
     assert_eq!(s(&level_rows(&plan_levels(&mut m.h, x2))[0]["label"]), "1/S", "own value kept");
     m.h.run("projectprops", json!({"props": {"terminal_block.level.separator": "-"}})).unwrap();
     same_as_built_levels(&mut m.h);
@@ -1428,9 +1427,9 @@ fn registry_defaults_recompute_inheriting_strips() {
     m.h.check();
 }
 
-// ------------------------------------------------------------------------------- P (AC 11)
+// ------------------------------------------------------------------------------- save and reopen
 
-/// P: save at a path with spaces and `ä`, close, reopen: levels, labels, overrides, jumper bars,
+/// Save at a path with spaces and `ä`, close, reopen: levels, labels, overrides, jumper bars,
 /// ratings, offers, plan and BOM equal; opening adds no transaction.
 #[test]
 fn save_and_reopen_keep_everything() {
@@ -1460,9 +1459,9 @@ fn save_and_reopen_keep_everything() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-// ------------------------------------------------------------------------------- Q (hostile)
+// ------------------------------------------------------------------------------- hostile input
 
-/// Q: hostile offers, keys, jumper bar values, labels, registry values and toposition targets: a
+/// Hostile offers, keys, jumper bar values, labels, registry values and toposition targets: a
 /// refusal in words or a Checks row, never a panic.
 #[test]
 fn hostile_input_never_panics() {
@@ -1536,10 +1535,10 @@ fn hostile_input_never_panics() {
     m.h.check_with(true);
 }
 
-// ------------------------------------------------------------------------------- O (AC 10)
+// ------------------------------------------------------------------------------- update maps
 
-/// O (part): no ordinary edit rebuilds the strips; a strip's level edit leaves other strips'
-/// kept rows equal to a rebuild. The bench rows themselves run with `cargo xtask bench` (phase 2).
+/// No ordinary edit rebuilds the strips; a strip's level edit leaves other strips' kept rows equal to
+/// a rebuild. The bench rows themselves run with `cargo xtask bench`.
 #[test]
 fn kept_strips_equal_a_rebuild_through_level_edits() {
     let (mut m, x1) = with_lnpe(0x7036_0017);
@@ -1564,8 +1563,7 @@ fn kept_strips_equal_a_rebuild_through_level_edits() {
     m.h.check();
 }
 
-/// C (§5.3: typed positions accept §5.1's grammar): the Jumper tool's typed `positions` keep their
-/// level.
+/// The Jumper tool's typed `positions` keep their level.
 #[test]
 fn jumper_typed_positions_keep_their_level() {
     let mut m = fixture_m(0x7036_0018);
@@ -1577,8 +1575,8 @@ fn jumper_typed_positions_keep_their_level() {
     assert_eq!(ss.iter().collect::<std::collections::BTreeSet<_>>().len(), 4, "S levels stay apart: {ss:?}");
 }
 
-/// J / AC 7 (the shown label everywhere) and AC 10 (update maps): after `terminalblocklabel {text}` and a
-/// project separator change, the kept wire report equals a rebuild.
+/// The shown label reaches the wire report through its update map: after `terminalblocklabel {text}`
+/// and a project separator change, the kept wire report equals a rebuild.
 #[test]
 fn wire_report_follows_label_changes() {
     let mut m = fixture_m(0x7036_0019);

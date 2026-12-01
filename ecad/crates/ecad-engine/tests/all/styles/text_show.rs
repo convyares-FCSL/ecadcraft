@@ -89,7 +89,7 @@ fn two_groups_on_a_line_and_another_device_between_split_runs() {
     let last = *b.last().unwrap();
     h.run("showtext", json!({"kind": "tag", "show": "on", "representation": last.hex()})).unwrap();
     assert_eq!(shown_tags(&mut h, page, x1).len(), 3);
-    // T16: a project run gap of 50 mm joins the two groups into one run.
+    // A project run gap of 50 mm joins the two groups into one run.
     let gap =
         ecad_model::Op::SetProperty { object: ecad_model::ObjectRef::Project, key: "text.run.gap".into(), before: None, after: Some("50".into()) };
     h.project.apply_ops(&mut h.s, "gap", vec![gap]).unwrap();
@@ -283,7 +283,7 @@ fn a_copied_symbol_carries_its_own_keys_under_the_new_representation() {
     h.check();
 }
 
-/// AC 5 / T14, counted (the counter-test pattern): a commit works texts out again only for the
+/// Counted (the counter-test pattern): a commit works texts out again only for the
 /// page on screen (which the window redraws after every commit, whatever it changed), never for
 /// another page; `changes_since` names exactly the pages a text change can alter, so other pages
 /// redraw when shown and never at the commit.

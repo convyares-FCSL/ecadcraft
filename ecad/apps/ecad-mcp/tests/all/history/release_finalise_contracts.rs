@@ -58,9 +58,8 @@ fn versions_on_disk(path: &str) -> Vec<ecad_model::PointName> {
     r.doc().versions().keys().cloned().collect()
 }
 
-/// AC 2 and AC 6 together: 026's finalise choice through MCP. `issuerevision {provisional:
-/// "finalise"}` records one transaction in one call (S4); `release` with the same choice records
-/// the same one, as the agent.
+/// The finalise choice through MCP: `issuerevision {provisional: "finalise"}` records one
+/// transaction in one call; `release` with the same choice records the same one, as the agent.
 #[test]
 fn release_with_finalise_records_one_transaction_as_the_agent() {
     let dir = TempDir::new("t027-fin");
@@ -102,8 +101,8 @@ fn a_release_with_finalise_is_never_left_half_taken_back() {
     assert_eq!(on_disk, in_memory, "file on disk vs memory: {r}");
 }
 
-/// AC 6: with writes off, `rev` as empty, padded or lower-case text never issues the pending
-/// revision; each is refused or writes an issued revision, recording nothing.
+/// With writes off, `rev` as empty, padded or lower-case text never issues the pending revision;
+/// each is refused or writes an issued revision, recording nothing.
 #[test]
 fn with_writes_off_odd_rev_text_records_nothing() {
     let dir = TempDir::new("t027-off");

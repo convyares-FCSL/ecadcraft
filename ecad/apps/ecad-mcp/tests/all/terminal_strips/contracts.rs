@@ -49,7 +49,7 @@ fn terminal_strip_commands_through_execute() {
     let b = c.exec("bridge", json!({"from": terms[0], "to": terms[1]}));
     assert_eq!(b["bridge"], true);
     assert_eq!(last_by_agent(&mut c).0, "Bridge -X01:2\u{2013}3");
-    // Terminal numbering through the planner (026's fourth kind): preview reads, apply records.
+    // Terminal numbering through the renumber planner: preview reads, apply records.
     let n = c.log().len();
     let pv = c.exec("renumber", json!({"kind": "terminal_blocks", "preview": true}));
     assert_eq!(pv["rows"].as_array().unwrap().len(), 3, "{pv}");

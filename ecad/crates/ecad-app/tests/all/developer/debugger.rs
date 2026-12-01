@@ -158,9 +158,9 @@ is not counted as a change until the project has a file."
     t.debugger.read_row();
     assert!(t.debugger.record().unwrap().as_ref().unwrap_err().to_string().contains("no file yet"));
 
-    // 2. Wire from the coil's A1 to its A2 (a wire runs between two connection points, design
-    //    072): the wire's trail shows the route drawn and the wire made, before (none) and after
-    //    (its two connection points).
+    // 2. Wire from the coil's A1 to its A2 (a wire runs between two connection points): the wire's
+    //    trail shows the route drawn and the wire made, before (none) and after (its two connection
+    //    points).
     ok(&mut t, r#"wire {"points":[[90,0],[110,0]]}"#);
     let route = |d: &ecad_model::Document| {
         let (c, _) = d.wires().iter().next().unwrap();
@@ -181,7 +181,7 @@ is not counted as a change until the project has a file."
     frame(&mut t, &ctx);
 
     // 3. Save As: everything is saved; the wire's row in the version 2 file decodes to exactly
-    //    that transaction (brief 021).
+    //    that transaction.
     let path = d.path("debug-demo.ecad");
     t.save_as(&path).unwrap();
     frame(&mut t, &ctx);
@@ -248,7 +248,7 @@ is not counted as a change until the project has a file."
     let _ = t.cad.run("qsave", Value::Null);
 }
 
-/// The Storage and Branches views (brief 021): the file's facts live, its table sizes on request.
+/// The Storage and Branches views: the file's facts live, its table sizes on request.
 #[test]
 fn the_storage_and_branches_views_show_the_version_2_file() {
     let d = TempDir::new("storage");

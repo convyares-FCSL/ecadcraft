@@ -111,7 +111,7 @@ fn selecting_a_placement_outlines_the_others_here_and_lists_the_rest() {
     assert_eq!(related.here.len(), 2, "both contacts on page 1 get an outline: {related:?}");
     assert_eq!(related.elsewhere.len(), 1, "the contact on page 2 is listed");
     assert_eq!(related.elsewhere[0].0, p2);
-    // The function itself, as 042's inspector calls it.
+    // The function itself, as the inspector calls it.
     let handle = h.state().project().cloned().unwrap();
     let again = handle.read(&mut h.state_mut().cad.session, |p, _| canvas::related(p, p1, &coil)).unwrap();
     assert_eq!(again, related);
@@ -149,8 +149,8 @@ fn nothing_is_painted_while_lists_library_or_publish_hide_the_page() {
 
 #[test]
 fn a_new_page_first_opens_with_its_sheet_fitted() {
-    // UI rev 3 replaced 040's readable first zoom (a tag `TAG_PX` tall) with the sheet fitted at
-    // a 24 px margin; `uiv3_frame` measures the margin.
+    // A new page first shows its whole sheet fitted at a 24 px margin (`uiv3_frame` measures the
+    // margin), not zoomed until a tag is `TAG_PX` tall.
     let mut h = harness();
     exec(&mut h, "newpage", json!({"title": "Fresh"}));
     h.run_steps(5);
@@ -163,7 +163,7 @@ fn a_new_page_first_opens_with_its_sheet_fitted() {
 }
 
 /// The demo page on paper and on the dark sheet, with a GNYE wire, a BU wire, a loose end that
-/// looks connected and the coil of `-K01` selected, for the owner's check (written only when
+/// looks connected and the coil of `-K01` selected, for a person to look at (written only when
 /// `ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists; nothing is asserted).
 /// It registers the sheet font, as the app does at start, so run it on its own.
 #[test]

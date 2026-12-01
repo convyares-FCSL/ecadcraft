@@ -1,11 +1,11 @@
-//! Numbering from outside, through the commands' JSON forms: folder
-//! and selection scopes, the drawn provisional colour and `24V-?` labels, the Checks rows kept
-//! from each transaction's ops, save and reopen (tags, `tag_fixed`, the setting, the high-water
-//! mark), and hostile requests. The MCP contract tests are in `ecad-mcp`'s `numbering_contracts`.
+//! Numbering from outside, through the commands' JSON forms: folder and selection scopes, the drawn
+//! provisional colour and `24V-?` labels, the Checks rows kept from each transaction's ops, save
+//! and reopen (tags, `tag_fixed`, the setting, the high-water mark), and hostile requests. The MCP
+//! contract tests are in `ecad-mcp`'s `numbering_contracts`.
 //!
-//! Probes that try to break tag uniqueness, fixed tags, the high-water
-//! mark, provisional tags and Finalise, Issue Revision, and save / reopen of old projects.
-//! A probe that found a bug is marked `#[ignore]` with the bug named, and fails until it is fixed.
+//! Probes that try to break tag uniqueness, fixed tags, the high-water mark, provisional tags and
+//! Finalise, Issue Revision, and save / reopen of tags stored as typed. A probe that found a bug is
+//! marked `#[ignore]` with the bug named, and fails until it is fixed.
 
 use crate::common;
 use cadcraft_engine::Session;
@@ -44,8 +44,8 @@ fn tag(h: &mut H, c: DeviceId) -> String {
     h.p(|p| ecad_electrical::devices::tags::tag_words(p.ledger.document(), c))
 }
 
-/// Fixture N (design §14): page 1 has `-K07` at column A and `-K01` at column C; page 2, in folder
-/// `Ctrl`, has `-K03` (fixed) at B, `-K02` at D and `-Q01`.
+/// Fixture N: page 1 has `-K07` at column A and `-K01` at column C; page 2, in folder `Ctrl`, has
+/// `-K03` (fixed) at B, `-K02` at D and `-Q01`.
 struct N {
     h: H,
     p1: PageId,
@@ -137,7 +137,7 @@ fn provisional_tags_are_drawn_orange_listed_in_checks_and_finalised() {
     };
     let kept = kinds(&mut f.h);
     assert!(kept.contains(&"provisional-tag".to_string()) && kept.contains(&"provisional-wires".to_string()), "{kept:?}");
-    // The kept Checks list against a fresh build of it (`checks::all` adds brief 024's report rows).
+    // The kept Checks list against a fresh build of it.
     let fresh = f.h.p(|p| {
         let doc = p.ledger.document();
         ecad_engine::project::engine_views().checks(doc, p.tolerance).sorted(doc).iter().map(|r| r.kind.name().to_string()).collect::<Vec<_>>()
@@ -248,7 +248,7 @@ fn erase_device(h: &mut H, page: PageId, c: DeviceId) {
     h.run("erase", json!({"handles": [hd.hex()]})).unwrap();
 }
 
-/// Every device and cable tag by its key; panics on a duplicate (the end-state rule, FP6).
+/// Every device and cable tag by its key; panics on a duplicate.
 fn assert_unique(h: &mut H, step: &str) -> BTreeMap<String, ObjectRef> {
     let doc = h.doc();
     let mut seen: BTreeMap<String, ObjectRef> = BTreeMap::new();
@@ -284,7 +284,7 @@ impl Rng {
     }
 }
 
-// ---------------------------------------------------------------- 1. oracle: random sequences
+// ---------------------------------------------------------------- oracle: random sequences
 
 /// Random renumber, swap, merge, next, `tag_fixed`, typed and automatic place, delete, undo and
 /// redo. After every step: no duplicate tag (devices and cables), replay equals live (the harness),
@@ -301,7 +301,7 @@ fn oracle_random_numbering_sequences_keep_tags_unique_and_fixed_tags_still() {
 }
 
 /// [`oracle_random_numbering_sequences_keep_tags_unique_and_fixed_tags_still`] with the
-/// high-water check after undone renumbers too (fails at seed 4, step 93: `-K16` given again).
+/// high-water check after undone renumbers too: a number once given, such as `-K16`, is never given again.
 #[test]
 #[ignore = "slow: 24 seeds of 120 random numbering steps, strict high-water check"]
 fn oracle_strict_high_water_after_undone_renumbers() {
@@ -466,7 +466,7 @@ fn oracle_run(seed: u64, steps: usize, strict: bool) {
     }
 }
 
-// ---------------------------------------------------------------- 1. high-water mark, targeted
+// ---------------------------------------------------------------- high-water mark, targeted
 
 /// Three automatic coils `-K01`…`-K03` in columns A, C, E of the first page, and `-K04` placed
 /// and deleted (the mark is 4).
@@ -491,9 +491,9 @@ fn scramble(h: &mut H, a: DeviceId, b: DeviceId) {
     crate::common::set_tag_state(h, &a.hex(), "automatic").unwrap();
 }
 
-/// FP4 and undo: the first renumber writes `numbering.high.K` (no value before). Undoing it gives
-/// back the tags, but the undo's inverse op clears the property, which `note_ops` ignores, so the
-/// mark stays at the reset value: the deleted `-K04` is given again although the reset is undone.
+/// The first renumber writes `numbering.high.K` (no value before). Undoing it gives back the tags,
+/// but the undo's inverse op clears the property, which `note_ops` ignores, so the mark stays at
+/// the reset value: the deleted `-K04` is given again although the reset is undone.
 #[test]
 fn undo_of_a_renumber_does_not_free_a_deleted_tag() {
     let (mut h, page, a, b, _c) = three_and_a_deleted_fourth(0x0260_0001);
@@ -528,7 +528,7 @@ fn undo_of_a_second_renumber_does_not_free_a_deleted_tag() {
     assert_eq!(tag_of(&mut h, e).as_deref(), Some("-K05"), "-K04 was held by a deleted device and the second reset is undone");
 }
 
-/// FP4: "the highest number now in use". A second renumber whose result equals the stored
+/// The mark is the highest number now in use. A second renumber whose result equals the stored
 /// `numbering.high.K` writes no reset op (before == after), so the mark stays at `-K04`, which a
 /// device took and gave up after the first renumber: the next coil is `-K05`, not `-K04`.
 #[test]
@@ -548,7 +548,7 @@ fn a_second_renumber_to_the_same_top_still_resets_the_mark() {
     let r = h.run("renumber", json!({"kind": "devices", "scope": "all"})).unwrap();
     assert_eq!(r["renumbered"], json!(2), "{r}");
     let e = coil_json(&mut h, at[4], None).unwrap();
-    assert_eq!(tag_of(&mut h, e).as_deref(), Some("-K04"), "the renumber reset the mark to 3 (design §2.3)");
+    assert_eq!(tag_of(&mut h, e).as_deref(), Some("-K04"), "the renumber reset the mark to 3");
 }
 
 /// Without a renumber, a deleted tag is never given again, also after undo and redo of the
@@ -602,7 +602,7 @@ fn renumber_with_a_start_around_fixed_tags_makes_no_duplicate() {
     h.check();
 }
 
-// ---------------------------------------------------------------- 2. provisional tags
+// ---------------------------------------------------------------- provisional tags
 
 fn provisional_left(h: &mut H) -> ecad_electrical::numbering::commands::Provisional {
     h.p(|p| ecad_electrical::numbering::commands::provisional_items(p.ledger.document()))
@@ -693,7 +693,7 @@ fn issue_with_unnumbered_nets_and_the_setting_off_does_not_stop() {
 
 /// `issuerevision {provisional: "finalise"}` from the command layer: refused before anything is
 /// written when the issue cannot go ahead (fields missing, a rev issued before); else ONE
-/// transaction (S4: Finalise and the issue together), the project as issued holds the finalised tag,
+/// transaction (Finalise and the issue together), the project as issued holds the finalised tag,
 /// and one undo gives the provisional tag back.
 #[test]
 fn issue_with_finalise_writes_nothing_when_the_issue_is_refused_and_undoes_in_one_step() {
@@ -746,10 +746,10 @@ fn issue_with_finalise_writes_nothing_when_the_issue_is_refused_and_undoes_in_on
     h.check();
 }
 
-// ---------------------------------------------------------------- 5, 6. save, reopen, old projects
+// ---------------------------------------------------------------- save, reopen, tags stored as typed
 
-/// A project written before 026 (the golden file) opens with no change, no transaction
-/// and nothing provisional, and the numbering read records nothing.
+/// The golden project file (no numbering records) opens with no change, no transaction and nothing
+/// provisional, and the numbering read records nothing.
 #[test]
 fn a_golden_project_from_before_numbering_opens_unchanged() {
     let dir = std::env::temp_dir().join(format!("ecad-t026-gold-{}", ecad_store::disk::unique()));
@@ -775,9 +775,9 @@ fn a_golden_project_from_before_numbering_opens_unchanged() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Old cable tags (`C1`, `W0`, stored as typed before 026) are kept at reopen, share the
-/// namespace with the new form (`-C01` is `C1`), and new cables continue after every W tag the
-/// history held. Two old cables sharing a tag open with a Checks error, not a refusal.
+/// Cable tags stored as typed (`C1`, `W0`) are kept at reopen, share the namespace with the written
+/// form (`-C01` is `C1`), and new cables continue after every W tag the history held. Two such
+/// cables sharing a tag open with a Checks error, not a refusal.
 #[test]
 fn old_cable_tags_are_kept_at_reopen_and_still_count() {
     let dir = std::env::temp_dir().join(format!("ecad-t026-cab-{}", ecad_store::disk::unique()));
@@ -790,7 +790,7 @@ fn old_cable_tags_are_kept_at_reopen_and_still_count() {
     let k1: CableId = id(&h.run("cableslash", json!({"from": [20, -3], "to": [20, 13]})).unwrap(), "cable");
     let k2: CableId = id(&h.run("cableslash", json!({"from": [20, 27], "to": [20, 43]})).unwrap(), "cable");
     let k3: CableId = id(&h.run("cableslash", json!({"from": [20, 57], "to": [20, 73]})).unwrap(), "cable");
-    // What a pre-026 build stored: tags as typed, two of them the same.
+    // Tags stored as typed, two of them the same.
     let old = [(k1, "C1"), (k2, "W0"), (k3, "W0")];
     h.cfg(|p| {
         let doc = p.ledger.document();

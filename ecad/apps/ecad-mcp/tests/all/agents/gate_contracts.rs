@@ -124,7 +124,7 @@ fn three_wires(c: &mut Client) {
     }
 }
 
-// ---------- criterion 2 / scope 4: caps on transactions per call ----------
+// ---------- caps on transactions per call ----------
 
 /// `undo {"count": n}` records n undo transactions in one call. The cap refuses it; the project
 /// must then be as it was before the call, not n further steps back.
@@ -153,7 +153,7 @@ fn a_redo_of_several_steps_in_one_call_is_refused_and_leaves_the_project_as_it_w
     assert_eq!(c.doc(), before, "the project is as before the refused call");
 }
 
-/// One `u` per call is one step, and is the agent's (criterion 2, from outside).
+/// One `u` per call is one step, and is the agent's (from outside).
 #[test]
 fn undo_and_redo_are_one_step_each_and_the_agents() {
     let mut c = writer();
@@ -299,7 +299,7 @@ fn a_batch_over_the_cap_is_taken_back_by_kind_and_spares_the_persons_work() {
     assert_ne!(r["isError"], json!(true), "{r}");
 }
 
-// ---------- criterion 3: writes off ----------
+// ---------- writes off ----------
 
 #[test]
 fn with_writes_off_every_catalogued_command_but_the_read_ones_is_refused_and_nothing_moves() {
@@ -310,7 +310,7 @@ fn with_writes_off_every_catalogued_command_but_the_read_ones_is_refused_and_not
     let mut checked = 0;
     for spec in cadcraft_engine::command_specs() {
         let id = spec.id;
-        // Brief 019: `pageprops {}` and `projectprops {}` only read.
+        // `pageprops {}` and `projectprops {}` only read.
         if policy::is_read_command(id) || policy::reads_only(id, &json!({})) {
             continue;
         }
@@ -381,7 +381,7 @@ fn with_writes_on_render_cannot_write_a_file() {
     assert_eq!(r["content"][0]["type"], json!("image"), "{r}");
 }
 
-// ---------- criterion 4: raw CADCraft edits ----------
+// ---------- raw CADCraft edits ----------
 
 /// Raw CADCraft edits on an ECAD page through MCP do exactly what the JSON form does for a person:
 /// the same transaction or the same refusal.
@@ -457,7 +457,7 @@ fn every_command_ecad_refuses_is_refused_by_the_gate_through_mcp() {
     }
 }
 
-// ---------- criterion 5: save and reopen ----------
+// ---------- save and reopen ----------
 
 #[test]
 fn saving_in_a_folder_with_spaces_and_reopening_without_ecad_mcp_shows_the_agent() {
@@ -514,7 +514,7 @@ fn without_write_the_save_tool_leaves_the_file_byte_for_byte() {
     assert!(!std::path::Path::new(&dir.file("q.ecad")).exists());
 }
 
-// ---------- criterion 6: hostile input ----------
+// ---------- hostile input ----------
 
 #[test]
 fn hostile_lines_get_json_rpc_errors_and_never_panic() {
@@ -619,7 +619,7 @@ fn the_framing_takes_crlf_blank_lines_and_the_size_cap() {
     assert!(!text.contains('\r'), "replies are LF-terminated");
 }
 
-// ---------- criterion 7: the binary on this platform ----------
+// ---------- the binary on this platform ----------
 
 fn rpc(id: u64, method: &str, params: Value) -> String {
     json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string()
@@ -784,7 +784,7 @@ fn stdio_a_backslash_path_and_a_second_server_on_a_held_file() {
     let out = first.wait_with_output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     // The first server opened the file for writing (redb updates its own bookkeeping on open and
-    // close, brief 021), so compare what the file holds: the same history, nothing saved.
+    // close), so compare what the file holds: the same history, nothing saved.
     let _ = bytes;
     assert_eq!(history_of(&path), history_before, "nobody saved");
 }

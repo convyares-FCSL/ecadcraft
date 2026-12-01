@@ -96,7 +96,7 @@ fn apply_on_a_stale_preview_is_refused_and_records_nothing() {
 fn setprop_tag_conflicts_and_tag_fixed_record_their_transactions() {
     let mut c = writer(SEED);
     let k4 = coil_at(&mut c, 0, 1, Some("-K04"));
-    // A contact, so that it can later join the coil (018: one coil per device).
+    // A contact, so that it can later join the coil (one coil per device).
     let at = cell(&mut c, 1, 1);
     let k2 = c.exec("place", json!({"symbol": "no", "at": at, "tag": "-K02"}))["device"].as_str().unwrap().to_string();
     // Without `conflict`: refused with all three ways, nothing recorded.
@@ -117,7 +117,7 @@ fn setprop_tag_conflicts_and_tag_fixed_record_their_transactions() {
     let r = c.exec("setprop", json!({"device": k2, "key": "tag", "value": "-K02", "conflict": "next"}));
     assert_eq!(r["value"], json!("-K05"), "{r}");
     last_is_agents(&mut c);
-    // Merge: the same device (018's path).
+    // Merge: the same device, as a join.
     let r = c.exec("setprop", json!({"device": k2, "key": "tag", "value": "-K02", "conflict": "merge"}));
     assert_eq!(r["merged"], json!(true), "{r}");
     last_is_agents(&mut c);

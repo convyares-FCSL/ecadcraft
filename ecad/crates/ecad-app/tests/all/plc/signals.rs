@@ -33,8 +33,8 @@ fn harness(deltas: Deltas) -> H {
     h
 }
 
-/// Fixture P56 (design 056 §13), as `ecad-engine`'s lane test builds it. The first rack brings
-/// the `plcrack` page into the book (tester F1), so the fixture adds none of its own.
+/// Fixture P56, as `ecad-engine`'s PLC signal tests build it. The first rack brings the `plcrack` page into the
+/// book, so the fixture adds none of its own.
 fn p56(h: &mut H) {
     ok(h, r#"place {"symbol":"plccpu","at":[30,250]}"#);
     for (i, key) in ["plcdi", "plcdq", "plcai", "plcao", "plcrtd"].iter().enumerate() {
@@ -66,7 +66,7 @@ fn p56(h: &mut H) {
     ok(h, &format!(r#"setprop {{"device":"{a03}","key":"description","value":"Outputs, pumps and valves"}}"#));
     ok(h, &format!(r#"setprop {{"device":"{a03}","key":"plc.signal","value":"relay"}}"#));
     ok(h, &format!(r#"setprop {{"device":"{a02}","key":"plc.signal","value":"dc24v"}}"#));
-    // Board 2.03's card: its main part and a front connector; the control function from the page
+    // A PLC card with its main part and a front connector; the control function from the page
     // and the cabinet from a location box drawn round the rack.
     ok(h, &format!(r#"setprop {{"device":"{a03}","key":"maker","value":"Generic"}}"#));
     ok(h, &format!(r#"setprop {{"device":"{a03}","key":"part_number","value":"DQ16-R-2A"}}"#));
@@ -180,7 +180,7 @@ fn importing_an_io_list_from_the_path_row_is_one_transaction_and_refusals_stay_i
     let err = view(&h).path_row.as_ref().and_then(|r| r.error.clone());
     assert_eq!(err.as_deref(), Some(ecad_electrical::plc::tagtable::UNKNOWN));
     assert_eq!(head_of(&mut h), before);
-    // The path row, filled in (a screenshot for the owner), then the import: one transaction, and
+    // The path row, filled in (a screenshot), then the import: one transaction, and
     // the row closes.
     act(&mut h, ListAction::ImportTags);
     h.state_mut().dialogs.reports.as_mut().unwrap().io.path_row.as_mut().unwrap().path = r"C:\Projects\Pump station\P56-tags.csv".into();
@@ -219,7 +219,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     for label in ["tag", "description", "rack", "slot", "function", "location", "start", "rule", "maker", "part_number"] {
         assert!(h.query_by_label(&format!("ecad.plc.card.editor.{label}")).is_some(), "{label}");
     }
-    // Board 2.03's Parts: the main part (what the card is, maker and part number, `main part`),
+    // The card's Parts: the main part (what the card is, maker and part number, `main part`),
     // then the front connector, each with its quantity; Function and Location with their source.
     let info = ecad_app::plc::card_editor::info(h.state_mut(), 2).unwrap();
     let rows: Vec<_> = info.parts.iter().map(|r| (r.description.clone().unwrap_or_default(), r.qty.clone(), r.note.clone())).collect();
@@ -243,7 +243,7 @@ fn the_card_editor_edits_type_id_rack_slot_parts_and_start() {
     let d = doc(&mut h);
     assert_eq!(d.devices()[&a03].get("part_number"), Some("DQ16-R-2B"));
     let ecad_model::DeviceType::PlcModule(m) = &d.devices()[&a03].device_type else { panic!("a module") };
-    assert_eq!(m.slot, Some(7), "design 072 §3: the slot is the module's field");
+    assert_eq!(m.slot, Some(7), "the slot is the module's field");
     // An accessory (the front connector) as a part line.
     ok(
         &mut h,

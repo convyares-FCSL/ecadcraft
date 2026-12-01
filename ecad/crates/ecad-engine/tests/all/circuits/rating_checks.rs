@@ -4,7 +4,7 @@
 //! arithmetic; none is a value from a standard. The expected numbers follow from them
 //! by the formulas in the rating checks.
 //!
-//! Acceptance checks for the rating checks: the Datasheet, Table and Manual bases, volt drop and its limit,
+//! What the rating checks cover: the Datasheet, Table and Manual bases, volt drop and its limit,
 //! rounding, the 40 °C panel and 30 °C field defaults, a missing bundling value, the protective
 //! device reader and trace, Checks rows with fixes, update maps, rating tables and hostile values.
 //!
@@ -30,7 +30,7 @@ use ecad_electrical::devices::ratings::dataset;
 use ecad_model::{CableId, DeviceId, WireId};
 use serde_json::{Value, json};
 
-/// The synthetic rating table of design 057 §11 (not from any standard).
+/// A synthetic rating table (not from any standard).
 pub(crate) const SYNTHETIC: &str = "kind,a,b,c,d,value\n\
 # synthetic values for tests; not from any standard\n\
 capacity,E,pvc,3,1.5,20\n\
@@ -71,7 +71,7 @@ fn ratings(h: &mut H, p: Value) -> Value {
     h.run("ratings", p.clone()).unwrap_or_else(|e| panic!("ratings {p}: {e}"))["ratings"][0].clone()
 }
 
-/// The fixture of design 057 §11 check 11, cut down: -Q01 (mcb1) → -K01 (power3, 3–4) → L2-03 →
+/// The trace fixture: -Q01 (mcb1) → -K01 (power3, 3–4) → L2-03 →
 /// -X01 (terminal) → -W01's core → -M01's terminal. -Q01 at (50, 100): pins 1 (50, 110), 2 (50, 90);
 /// -K01 at (50, 50): pins 3 (50, 60), 4 (50, 40); -X01 at (50, 0); -X02 at (150, 0).
 struct Fx {
@@ -149,7 +149,7 @@ fn table_basis_and_volt_drop_with_the_synthetic_table() {
     assert_eq!(r["voltdrop"]["shown"], json!("0.2 %"), "{r}");
     assert_eq!(r["voltdrop"]["why"], json!("-Q01 rating"));
     assert_eq!(checks_of(&mut f.h, "rating-assumed").len(), 1);
-    // Check 7: a typed load over the device.
+    // A typed load over the device.
     f.h.run("rating", json!({"cable": f.w01.hex(), "load": "5"})).unwrap();
     assert_eq!(checks_of(&mut f.h, "rating-load-over").len(), 1);
     let r = ratings(&mut f.h, json!({"cable": f.w01.hex()}));
@@ -213,8 +213,8 @@ fn protected_by() {
     rate_category(&mut f.h);
     let e = f.h.run("rating", json!({"wire": f.l2.hex(), "protected_by": "-Q09"})).unwrap_err();
     assert!(e.contains("-Q09"), "{e}");
-    // Design 072 step d: `protected_by` stores the device itself, so setprop refuses it too; a
-    // dangling one comes only from a file (ecad-electrical's protection tests).
+    // `protected_by` stores the device itself, so setprop refuses it too; a dangling one comes only
+    // from a file (ecad-electrical's protection tests).
     assert!(f.h.run("setprop", json!({"wire": f.l2.hex(), "key": "protected_by", "value": "-Q09"})).is_err());
     assert!(checks_of(&mut f.h, "rating-device-missing").is_empty());
 }
@@ -272,8 +272,8 @@ fn no_values_shipped() {
     let h = &mut H::new(1);
     let doc = h.doc();
     assert_eq!(ecad_electrical::styles::ratingtable::chosen(&doc), None);
-    // No source file of any ECAD crate, app or tool outside `tests/` holds a table row (review of
-    // #108: every crate, not only this one).
+    // No source file of any ECAD crate, app or tool outside `tests/` holds a table row (every
+    // crate, not only this one).
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
     let mut stack = vec![root];
     let mut scanned = 0;
@@ -338,7 +338,7 @@ fn update_map_rechecks_only_what_a_device_protects() {
     assert!(k.update(&after, &none).is_empty());
 }
 
-// ------------------------------------------------------------------------------- FP8 field cap
+// ------------------------------------------------------------------------------- rows field cap
 
 /// A synthetic table padded with a comment line to exactly `len` bytes.
 fn padded(len: usize) -> String {
@@ -362,7 +362,7 @@ fn rows_at_the_cap_are_kept_and_one_over_is_refused_or_ignored() {
     assert_eq!(t["rows"], json!(5));
     let id = StyleRef::parse(t["id"].as_str().unwrap()).unwrap();
     let doc = f.h.doc();
-    // Design 072 §8: the rows are stored as validated text, trimmed (the last line end goes).
+    // The rows are stored as validated text, trimmed (the last line end goes).
     assert_eq!(ratingtable::rows_text(&doc, &id), padded(cap).trim());
     assert_eq!(ratingtable::read(&doc, &id).data.rows.len(), 5);
     assert!(checks_of(&mut f.h, "style-limits").is_empty());
@@ -371,8 +371,8 @@ fn rows_at_the_cap_are_kept_and_one_over_is_refused_or_ignored() {
     let e = f.h.run("ratingtable", json!({"name": "Big (synthetic)", "csv": padded(cap + 1)})).unwrap_err();
     assert!(e.contains("KiB"), "{e}");
     assert_eq!(f.h.head(), head);
-    // One over in a file made elsewhere: the record does not read (design 072 §8, strict); the
-    // project opens read-only, so the rows are never used.
+    // One over in a file made elsewhere: the record does not read; the project opens read-only,
+    // so the rows are never used.
     let too_long = ecad_model::naming::text::LongText::<{ ecad_model::objects::styles::rating::MAX_ROWS }>::new(&padded(cap + 2));
     assert!(too_long.is_err());
     let doc = f.h.doc();
@@ -405,7 +405,7 @@ fn a_location_temperature_is_set_by_rating_and_rechecks_only_the_wires_there() {
     assert!(f.h.run("rating", json!({"location": "+CAB1", "temperature": 95})).is_err());
     assert!(f.h.run("rating", json!({"location": "+NONE", "temperature": 40})).is_err());
     assert_eq!(f.h.head(), head);
-    // D1: the change re-checks the wires at +CAB1 only, with no re-trace.
+    // The change re-checks the wires at +CAB1 only, with no re-trace.
     let before = f.h.doc();
     let mut k = circuits::kept::Kept::build(&before);
     f.h.run("rating", json!({"location": "+CAB1", "temperature": 45})).unwrap();
@@ -515,9 +515,9 @@ fn a_strip_fuse_position_protects_its_out_point_only() {
     assert!(r["device"].is_null(), "the supply side is not protected by the fuse: {r}");
 }
 
-/// Brief 052: a stored location is an entry key shown as its code. A box's panel temperature
-/// still reaches the wires there after the entry's code is renamed, the row shows the new code,
-/// and `rating {location}` takes the new code.
+/// A stored location is an entry key shown as its code. A box's panel temperature still reaches the
+/// wires there after the entry's code is renamed, the row shows the new code, and
+/// `rating {location}` takes the new code.
 #[test]
 fn a_location_temperature_follows_the_entry_when_its_code_is_renamed() {
     let mut f = fixture();
@@ -540,7 +540,7 @@ fn a_location_temperature_follows_the_entry_when_its_code_is_renamed() {
     assert!(f.h.run("rating", json!({"location": "+CAB1", "temperature": 45})).is_err());
 }
 
-/// The tester's synthetic rating table (made-up numbers; not from any standard).
+/// A second synthetic rating table (made-up numbers; not from any standard).
 const T1: &str = "kind,a,b,c,d,e
 # made-up values for ECAD tests; not from any standard
 capacity,E,pvc,3,1.5,21.0
@@ -684,7 +684,7 @@ fn conductor_at(h: &mut H, component: DeviceId, label: &str) -> WireId {
     d.wires().iter().find(|(_, c)| c.ends.contains(&t)).map(|(i, _)| *i).unwrap_or_else(|| panic!("no conductor at {label}"))
 }
 
-/// Board 2.05's shape, made up: location +CAB1 over the panel; -Q01 (mcb1, pins 1 above, 2
+/// A distribution board's shape, made up: location +CAB1 over the panel; -Q01 (mcb1, pins 1 above, 2
 /// below) at (100, 300) rated `4A C`; a wire from -Q01:2 down to lamp -H01:X1; terminal -X01 on it
 /// at y 250, so the rated wire (-X01 → -H01) is traced through a terminal. Category `Synth power`:
 /// 2.5 mm², rated 33 A at 20 °C, conductor 80 °C (all made up).
@@ -717,8 +717,8 @@ fn fixture_json(seed: u64) -> R {
     R { h, q01, cab, wire, category }
 }
 
-/// A location box's panel temperature (FP6): `setprop {aids, key: panel_temperature}` (design
-/// 072 §6.2). A value the command refuses (not a number, out of range) is written as a file made
+/// A location box's panel temperature: `setprop {aids, key: panel_temperature}`. A value the
+/// command refuses (not a number, out of range) is written as a file made
 /// elsewhere would carry it, when it is a number.
 fn box_temp(h: &mut H, cab: ecad_model::AidId, v: &str) {
     if h.run("setprop", json!({"aids": [cab.hex()], "key": "panel_temperature", "value": v})).is_ok() {
@@ -760,12 +760,12 @@ fn cable(h: &mut H, x: f64, tag: &str, dev_rating: &str, type_text: &str, len: &
     dev
 }
 
-// ---------------------------------------------------------------- Datasheet (§3.1, checks 1, 2, 9)
+// ---------------------------------------------------------------- Datasheet
 
 /// +CAB1 at 44 °C: k = round2(√((80 − 44)/(80 − 20))) = round2(√0.6) = round2(0.774597) = 0.77.
 /// Bundling 0.85 (set here). Iz = 33 × 0.77 × 0.85 = 21.5985 → 21.6 A ≥ 4 A: pass, no row.
 /// (Unrounded factors would give 33 × 0.774597 × 0.85 = 21.727 → 21.7: the 21.6 proves the
-/// factors are rounded before multiplying, §3.6.)
+/// factors are rounded before multiplying.)
 #[test]
 fn datasheet_basis_worked_example() {
     let R { mut h, cab, wire, .. } = fixture_json(5701);
@@ -803,7 +803,7 @@ fn underrated_wire_is_an_error_with_a_fix_and_undo_clears_it() {
     assert!(checks_of(&mut h, "rating-under").is_empty(), "undo: the row goes");
 }
 
-/// Display near In (§3.6): -Q01 `21.6 A`; Iz 21.5985 < 21.6 fails and must not read `21.6 A`
+/// Display near In: -Q01 `21.6 A`; Iz 21.5985 < 21.6 fails and must not read `21.6 A`
 /// against `21.6 A`: within 0.05 A the extra digit shows (`21.60`). -Q01 `21.55 A`: passes.
 #[test]
 fn rounding_near_the_device_rating_shows_the_extra_digit_and_compares_unrounded() {
@@ -845,7 +845,7 @@ fn panel_default_is_40_and_missing_bundling_warns_with_one() {
     assert!((fval(&wire_r(&mut h, wire), "panel") - 0.71).abs() < EPS);
 }
 
-/// Cap and limits (check 9): 14 °C: √(66/60) = 1.0488 → 1.05 → capped 1.00; Iz = 33 × 1.00 × 0.85
+/// Cap and limits: 14 °C: √(66/60) = 1.0488 → 1.05 → capped 1.00; Iz = 33 × 1.00 × 0.85
 /// = 28.05. 80 °C and 85 °C (θ ≥ θmax): k 0, Error `rating-too-hot`. 95 °C refused (−40 to 90).
 #[test]
 fn the_datasheet_factor_is_capped_and_too_hot_is_an_error() {
@@ -871,7 +871,7 @@ fn the_datasheet_factor_is_capped_and_too_hot_is_an_error() {
     assert!(e.is_err(), "θref ≥ θmax refused: {e:?}");
 }
 
-/// A wire between two locations takes the hotter one (§4.4).
+/// A wire between two locations takes the hotter one.
 #[test]
 fn a_wire_across_two_locations_takes_the_hotter() {
     let R { mut h, cab, wire, .. } = fixture_json(5706);
@@ -879,7 +879,7 @@ fn a_wire_across_two_locations_takes_the_hotter() {
     // +CAB2 over the lamp end only (the lamp's X1 is at y 210).
     let cab2: ecad_model::AidId = id(&h.run("locationbox", json!({"location": "+CAB2", "corners": [[60, 160], [140, 230]]})).unwrap(), "aid");
     box_temp(&mut h, cab2, "56");
-    // Brief 052: a box only proposes; the lamp, placed inside +CAB1, is moved to +CAB2 by hand.
+    // A box only proposes; the lamp, placed inside +CAB1, is moved to +CAB2 by hand.
     let lamp = h.doc().components_tagged("-H01")[0];
     h.run("setlocation", json!({"device": lamp.hex(), "value": "+CAB2"})).unwrap();
     // k = round2(√(24/60)) = round2(0.632456) = 0.63.
@@ -887,7 +887,7 @@ fn a_wire_across_two_locations_takes_the_hotter() {
     assert!((fval(&r, "panel") - 0.63).abs() < EPS, "the hotter end: {r}");
 }
 
-// ---------------------------------------------------------------- Table (§3.2, checks 3, 14)
+// ---------------------------------------------------------------- Table
 
 /// -W01 `H07RN-F 4G1.5` (no cable type: 1.5 mm², Cu, 70 °C, class 5 assumed), method E, ambient
 /// 37 °C, 3 circuits, ac3 (3 loaded). T1 has no ambient rows: computed, θref 30, uncapped:
@@ -924,7 +924,7 @@ fn table_basis_worked_example_with_computed_ambient() {
     assert!((iz(&cable_r(&mut h, "-W01")) - 19.53).abs() < 1e-9);
 }
 
-/// Field default 30 °C (Q9): no ambient set → 30 °C `project default`; computed k = 1.00.
+/// Field default 30 °C: no ambient set → 30 °C `project default`; computed k = 1.00.
 /// Grouping 2 → 0.95. Iz = 21.0 × 1.00 × 0.95 = 19.95 → 20.0 A (half up).
 #[test]
 fn field_ambient_default_is_30() {
@@ -940,7 +940,7 @@ fn field_ambient_default_is_30() {
     assert_eq!(r["iz_shown"], "20 A", "19.95 half up (not 19.9): {r}");
 }
 
-/// Check 14: no table chosen → "No rating table chosen" with Choose a table; 2.5 mm² ac1 (2
+/// No table chosen → "No rating table chosen" with Choose a table; 2.5 mm² ac1 (2
 /// loaded) has no row → names the missing key; 5 circuits → no grouping factor; class 2 → no
 /// resistance, no volt drop.
 #[test]
@@ -973,7 +973,7 @@ fn missing_table_data_says_what_is_missing() {
     assert_eq!(vd_percent(&cable_r(&mut h, "-W01")), None);
 }
 
-/// The Table basis on a panel wire uses B1 only (§2.1): T1 has no B1 rows → no result.
+/// The Table basis on a panel wire uses B1 only: T1 has no B1 rows → no result.
 #[test]
 fn a_panel_wire_on_the_table_basis_uses_b1_only() {
     let R { mut h, wire, .. } = fixture_json(5710);
@@ -991,7 +991,7 @@ fn a_panel_wire_on_the_table_basis_uses_b1_only() {
     assert!((iz(&r) - 26.7).abs() < 1e-9, "{r}");
 }
 
-// ---------------------------------------------------------------- Manual (§3.3, checks 6, 8)
+// ---------------------------------------------------------------- Manual
 
 #[test]
 fn manual_basis_and_its_hostile_values() {
@@ -1017,7 +1017,7 @@ fn manual_basis_and_its_hostile_values() {
     assert!(d.wires().get(&wire).is_some_and(|c| c.rating.basis == Some(ecad_model::objects::wire::Basis::Manual)));
 }
 
-/// Check 8: Manual Iz 3.5, -Q01 4 A, load 3 → `rating-under` only (3 ≤ 4: no load-over).
+/// Manual Iz 3.5, -Q01 4 A, load 3 → `rating-under` only (3 ≤ 4: no load-over).
 /// Then load 5 > 4 → `rating-load-over` too.
 #[test]
 fn ib_in_iz_at_once() {
@@ -1031,7 +1031,7 @@ fn ib_in_iz_at_once() {
     assert!(rows[0].contains("5 A") && rows[0].contains("-Q01") && rows[0].contains("4 A"), "{rows:?}");
 }
 
-// ---------------------------------------------------------------- volt drop (§3.5, checks 4, 5, 7)
+// ---------------------------------------------------------------- volt drop
 
 /// -W01 on T1 as t01, L 12 m, ac3, 400 V, θmax 70, no load → I = In = 4 A.
 /// R70 = 11.0 × (1 + 0.00393 × 50) = 11.0 × 1.1965 = 13.1615; mV/A/m = √3 × 13.1615 = 22.79640;
@@ -1122,7 +1122,7 @@ fn no_current_no_volt_drop() {
     assert_eq!(vd_percent(&cable_r(&mut h, "-W20")), None);
 }
 
-// ---------------------------------------------------------------- device rating reader (§4.1, check 10)
+// ---------------------------------------------------------------- device rating reader
 
 #[test]
 fn device_rating_text_is_read_or_reported_unread() {
@@ -1131,8 +1131,8 @@ fn device_rating_text_is_read_or_reported_unread() {
     // Longer than a rating note (64 characters) is refused on write.
     assert!(h.run("setprop", json!({"device": q01.hex(), "key": "rating", "value": "9".repeat(10_000)})).is_err());
     assert!(h.run("setprop", json!({"device": q01.hex(), "key": "rating", "value": "x".repeat(65)})).is_err());
-    // Design 072 §2.2: the MCB's text is read into its typed fields (In read from them), or kept
-    // as a note (no In: the unread row); ambiguous or wrong text is refused, the rating unchanged.
+    // The MCB's text is read into its typed fields (In read from them), or kept as a note (no In: the
+    // unread row); ambiguous or wrong text is refused, the rating unchanged.
     let cases: Vec<(&str, Option<Option<f64>>)> = vec![
         ("4A C", Some(Some(4.0))),
         ("C16", Some(Some(16.0))),
@@ -1171,7 +1171,7 @@ fn device_rating_text_is_read_or_reported_unread() {
     assert!(t[0].contains("-Q01's rating 'see datasheet' has no rated current"), "{t:?}");
 }
 
-/// Fuse bank position (check 12): `protected_by "-F01:3"` with `rating.3 "2 A"` → In 2 A.
+/// Fuse bank position: `protected_by "-F01:3"` with `rating.3 "2 A"` → In 2 A.
 #[test]
 fn protected_by_a_fuse_of_a_bank_and_by_hand() {
     let R { mut h, wire, .. } = fixture_json(5717);
@@ -1185,14 +1185,13 @@ fn protected_by_a_fuse_of_a_bank_and_by_hand() {
     let r = wire_r(&mut h, wire);
     assert_eq!(device_in(&r), Some(2.0), "{r}");
     assert!(r.to_string().contains("named"), "found by hand: {r}");
-    // Naming nothing is refused by `rating` and by setprop (design 072 step d: the device itself
-    // is stored; a dangling one comes only from a file, ecad-electrical's protection tests).
+    // Naming nothing is refused by `rating` and by setprop (the device itself is stored; a dangling
+    // one comes only from a file, ecad-electrical's protection tests).
     let e = refused(&mut h, "rating", json!({"wire": wire.hex(), "protected_by": "-Q09"}));
     assert!(e.contains("-Q09"), "{e}");
     refused(&mut h, "setprop", json!({"wire": wire.hex(), "key": "protected_by", "value": "-Q09"}));
-    // A non-protective device named by hand. Design 072 §2.2: a coil has no protective rating
-    // (its AC-3 current is a switching rating), so `rating` refuses it, and so does setprop
-    // (lane D stores `protected_by` typed, through the same rule).
+    // A non-protective device named by hand: a coil has no protective rating (its AC-3 current is
+    // a switching rating), so `rating` refuses it, and so does setprop.
     let k01 = placed(&mut h, "coil", 340.0, 300.0);
     h.run("setprop", json!({"device": k01.hex(), "key": "rating", "value": "AC-3 3 A"})).unwrap();
     let k = crate::plc::contracts::tag(&mut h, k01);
@@ -1203,7 +1202,7 @@ fn protected_by_a_fuse_of_a_bank_and_by_hand() {
     assert_eq!(device_in(&wire_r(&mut h, wire)), Some(2.0), "the fuse found by hand stays");
 }
 
-// ---------------------------------------------------------------- trace (§4.2, check 11)
+// ---------------------------------------------------------------- trace
 
 /// Line side, RCD crossed, two devices at one depth.
 #[test]
@@ -1280,7 +1279,7 @@ fn a_long_chain_stops_after_64_nets() {
     assert_eq!(device_in(&wire_r(&mut h, w)), Some(4.0));
 }
 
-// ---------------------------------------------------------------- no nagging (check 13, AC 2)
+// ---------------------------------------------------------------- no nagging
 
 #[test]
 fn no_rating_data_no_rows_then_rows_only_for_rated_wires() {
@@ -1304,7 +1303,7 @@ fn no_rating_data_no_rows_then_rows_only_for_rated_wires() {
     assert!(nd[0].contains('1'), "{nd:?}");
 }
 
-// ---------------------------------------------------------------- rating tables (§5, check 15, 18)
+// ---------------------------------------------------------------- rating tables
 
 #[test]
 fn import_refuses_the_whole_file_listing_bad_lines() {
@@ -1391,7 +1390,7 @@ fn export_then_import_gives_the_same_rows_and_import_writes_one_style() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Check 18 and AC 3: no built-in tables, `rating.table` none, and no source file outside `tests/`
+/// No built-in tables, `rating.table` none, and no source file outside `tests/`
 /// carries a rating row.
 #[test]
 fn no_table_values_are_shipped() {
@@ -1431,7 +1430,7 @@ fn no_table_values_are_shipped() {
     assert!(bad.is_empty(), "rating rows outside tests/: {bad:#?}");
 }
 
-// ---------------------------------------------------------------- update maps (§10, check 16, AC 5)
+// ---------------------------------------------------------------- update maps
 
 /// A device rating change re-checks only what it protects; an unrelated edit nothing. The counter
 /// is read through `ratings {stats: true}` or `checks`' `rechecked` (named in phase 2).
@@ -1445,7 +1444,7 @@ fn a_device_rating_change_rechecks_only_its_subjects() {
     h.run("wire", json!({"points": pts(&[(200.0, 290.0), (200.0, 210.0)])})).unwrap();
     let w2 = conductor_at(&mut h, l2, "X1");
     h.run("category", json!({"wire": w2.hex(), "value": category})).unwrap();
-    // (evaluated, retraced, re-checked subjects) of the last update (design 057 §10).
+    // (evaluated, retraced, re-checked subjects) of the last update.
     let last = |h: &mut H| {
         h.cfg(|p| {
             let k = p.rating();
@@ -1476,7 +1475,7 @@ fn a_device_rating_change_rechecks_only_its_subjects() {
     assert!(kept == built, "the kept results equal a rebuild");
 }
 
-// ---------------------------------------------------------------- hostile values (§6.1)
+// ---------------------------------------------------------------- hostile values
 
 #[test]
 fn hostile_values_are_refused_by_the_command_and_ignored_from_a_file() {
@@ -1510,8 +1509,7 @@ fn hostile_values_are_refused_by_the_command_and_ignored_from_a_file() {
     ] {
         refused(&mut h, "rating", json!({"cable": "-W01", k: v}));
     }
-    // Design 072 §4.5 (lane D c3): a cable's rating inputs are typed fields, so a file can no
-    // longer hold one that does not read.
+    // A cable's rating inputs are typed fields, so a file cannot hold one that does not read.
     for v in ["", "1e999", "NaN", "-273", "35 °F", &"9".repeat(10_000)] {
         box_temp(&mut h, cab, v);
         let _ = h.run("ratings", json!({}));
@@ -1529,10 +1527,10 @@ fn hostile_values_are_refused_by_the_command_and_ignored_from_a_file() {
     }
 }
 
-// ---------------------------------------------------------------- old files (§13)
+// ---------------------------------------------------------------- old files
 
-/// The golden project (its records written long before 057) opens with no new transaction, no rating rows,
-/// no rated subjects, `rating.table` none, and saves back to a file that reopens equal.
+/// The golden project (written with no rating data) opens with no new transaction, no rating rows, no
+/// rated subjects, `rating.table` none, and saves back to a file that reopens equal.
 #[test]
 fn an_old_file_opens_unchanged_with_no_rating_rows() {
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ecad-file/tests/golden/project.ecad");
@@ -1557,7 +1555,7 @@ fn an_old_file_opens_unchanged_with_no_rating_rows() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Design §10: a location's `rating.temperature` re-checks `at[location]` only.
+/// A location's `rating.temperature` re-checks `at[location]` only.
 #[test]
 fn a_location_temperature_rechecks_only_the_wires_there() {
     let R { mut h, cab, category, .. } = fixture_json(5728);
@@ -1581,8 +1579,8 @@ fn a_location_temperature_rechecks_only_the_wires_there() {
     assert_eq!((ev, re), (1, 0), "only the wire in +CAB1, no trace");
 }
 
-/// FP6 and §2.1: a location's panel temperature can be set by a command: `rating {location}` on
-/// the location's boxes, or `setprop {aids, key: panel_temperature}` on one box (design 072 §6.2).
+/// A location's panel temperature can be set by a command: `rating {location}` on the location's
+/// boxes, or `setprop {aids, key: panel_temperature}` on one box.
 #[test]
 fn a_location_temperature_can_be_set() {
     let R { mut h, cab, .. } = fixture_json(5729);
@@ -1594,7 +1592,7 @@ fn a_location_temperature_can_be_set() {
     assert_eq!(h.doc().aids()[&cab].as_box().and_then(|b| b.panel_temperature), Some(ecad_model::geometry::units::Celsius(45.0)));
 }
 
-/// The trace crosses connector pin pairs (§4.2): three pairs between -Q01 and the lamp.
+/// The trace crosses connector pin pairs: three pairs between -Q01 and the lamp.
 #[test]
 fn the_trace_crosses_connector_pin_pairs() {
     let mut h = H::new(5730);
@@ -1620,7 +1618,7 @@ fn the_trace_crosses_connector_pin_pairs() {
     assert_eq!(device_in(&r), Some(4.0), "{r}");
 }
 
-// ---------------------------------------------------------------- owner's core rule (cable view)
+// ---------------------------------------------------------------- spare cores (cable view)
 
 /// Three wires between lamp pairs (both ends attached), slashed as `tag` with type `type_text`.
 fn cored(h: &mut H, x0: f64, tag: &str, type_text: &str) -> ecad_model::CableId {
@@ -1642,7 +1640,7 @@ fn open_of(h: &mut H, k: ecad_model::CableId) -> Vec<ecad_electrical::styles::ca
     ecad_electrical::styles::cable::open_cores(&d, k)
 }
 
-/// Item 1: an unwired, unticked core is a `core-open` Error; `unused.<core>` clears it in one
+/// An unwired, unticked core is a `core-open` Error; `unused.<core>` clears it in one
 /// transaction; undo brings it back; redo clears it again.
 #[test]
 fn core01_an_unticked_spare_core_is_an_error_until_ticked_not_used() {
@@ -1669,9 +1667,8 @@ fn core01_an_unticked_spare_core_is_an_error_until_ticked_not_used() {
     assert_eq!(checks_of(&mut h, "core-open").len(), 1);
 }
 
-/// Item 2: a project saved with an automatic spare (no `unused.` key, as every project before the
-/// owner rule) opens without a crash and shows a clear `core-open` Error; the golden project
-/// converts and its checks run.
+/// A project saved with an automatic spare (no `unused.` key) opens without a crash and shows a
+/// clear `core-open` Error; the golden project converts and its checks run.
 #[test]
 fn core03_an_old_projects_spare_core_is_now_a_clear_error() {
     let mut h = H::new(5733);
@@ -1713,7 +1710,7 @@ fn core03_an_old_projects_spare_core_is_now_a_clear_error() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Item 4: `unused.<core>` with a core the cable does not have, malformed or oversized labels, and
+/// `unused.<core>` with a core the cable does not have, malformed or oversized labels, and
 /// junk values is refused in bounded words; nothing written; the core stays an error.
 #[test]
 fn core04_hostile_unused_keys_and_values_are_refused() {
