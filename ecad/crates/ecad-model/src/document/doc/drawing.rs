@@ -318,13 +318,26 @@ pub enum Subject {
     Aid(crate::naming::id::AidId),
 }
 
-/// The two representation forms.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// The representation forms.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Form {
     /// Page items in page coordinates; terminal positions stored as connection points.
     Drawn,
     /// One symbol-instance item; terminal positions derived from its placement.
     Symbol,
+    /// A device's footprint on a panel layout page: no items and no connection points; its outline is
+    /// computed from the device's datasheet values at this placement.
+    Footprint(crate::objects::panel::PanelPlacement),
+}
+
+impl Form {
+    /// The footprint's placement, if it is a footprint.
+    pub fn footprint(&self) -> Option<&crate::objects::panel::PanelPlacement> {
+        match self {
+            Form::Footprint(p) => Some(p),
+            Form::Drawn | Form::Symbol => None,
+        }
+    }
 }
 
 /// A depiction of a subject on one page.

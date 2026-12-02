@@ -633,6 +633,8 @@ impl Scope {
             Effect::LoosePart { id, .. } => {
                 self.loose.insert(*id);
             }
+            // No report reads an enclosure or a panel item yet.
+            Effect::Enclosure { .. } | Effect::PanelItem { .. } => {}
             Effect::Project { before, after } => {
                 use crate::locations::designations::{Aspect, changed_codes, default_key};
                 // An item without its own location shows the project's.

@@ -237,6 +237,8 @@ impl ReportModels {
             | Effect::Standard { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
+            | Effect::Enclosure { .. }
+            | Effect::PanelItem { .. }
             | Effect::DeviceLink { .. } => false,
         }
     }
@@ -267,6 +269,8 @@ impl ReportModels {
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
+            | Effect::Enclosure { .. }
+            | Effect::PanelItem { .. }
             | Effect::DeviceLink { .. } => None,
         }
     }

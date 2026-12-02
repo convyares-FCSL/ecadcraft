@@ -215,6 +215,8 @@ pub fn anchor(doc: &Document, r: &Representation) -> Option<Pt> {
             ItemKind::Primitive(_) => None,
         }),
         Form::Drawn => r.connection_points.values().next().copied().or_else(|| first.and_then(|i| first_point(&i.kind))),
+        // A footprint's centre is in face millimetres, not on the page: no box holds it.
+        Form::Footprint(_) => None,
     }
     .filter(|p| p.is_finite())
 }

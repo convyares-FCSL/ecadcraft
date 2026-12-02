@@ -210,7 +210,7 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         // A continuation renamed or captioned, a box's values changed: its own pages
         Effect::Aid { id, .. } => extend(out, subject_pages(doc, Subject::Aid(*id))),
         // A loose part is drawn on no page.
-        Effect::LoosePart { .. } => {}
+        Effect::LoosePart { .. } | Effect::Enclosure { .. } | Effect::PanelItem { .. } => {}
         Effect::Device { id, before: None, after: Some(_) } if !doc.devices().contains_key(id) => {}
         Effect::Wire { id, before: None, after: Some(_) } if !doc.wires().contains_key(id) => {}
         Effect::Wire { before: Some(w), after: None, .. } => extend(out, points_pages(doc, &w.ends)),
@@ -347,7 +347,9 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
         | Effect::Standard { .. }
         | Effect::Project { .. }
         | Effect::Aid { .. }
-        | Effect::LoosePart { .. } => {}
+        | Effect::LoosePart { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. } => {}
     }
 }
 

@@ -53,6 +53,8 @@ pub fn touches(effect: &Effect<'_>) -> bool {
         | Effect::Version { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }

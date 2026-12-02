@@ -987,6 +987,8 @@ impl Scope {
             // A loose part's checks (an item with no part number) are the BOM's,
             // kept by the report models (`ReportModels::bom_checks`); no drawing check reads one.
             Effect::LoosePart { .. } => {}
+            // No drawing check reads an enclosure or a panel item.
+            Effect::Enclosure { .. } | Effect::PanelItem { .. } => {}
             // The project's default context for every device (rare);
             // the list's codes for the objects storing that entry, and the duplicate rows.
             Effect::Project { before, after } => {

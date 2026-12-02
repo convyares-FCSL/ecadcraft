@@ -44,6 +44,12 @@ pub struct Document {
     /// The loose parts: panel-only material on the BOM.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) loose_parts: BTreeMap<crate::naming::id::LoosePartId, crate::objects::loose_part::LoosePart>,
+    /// The enclosures: one per location entry at most.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) enclosures: BTreeMap<crate::naming::id::EnclosureId, crate::objects::panel::Enclosure>,
+    /// The panel items: rails, trunking, cut-outs and dimensions on enclosures' faces.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) panel_items: BTreeMap<crate::naming::id::PanelItemId, crate::objects::panel::PanelItem>,
     /// The typed links between devices.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
@@ -98,6 +104,10 @@ pub(super) struct DocumentData {
     #[serde(default)]
     loose_parts: BTreeMap<crate::naming::id::LoosePartId, crate::objects::loose_part::LoosePart>,
     #[serde(default)]
+    enclosures: BTreeMap<crate::naming::id::EnclosureId, crate::objects::panel::Enclosure>,
+    #[serde(default)]
+    panel_items: BTreeMap<crate::naming::id::PanelItemId, crate::objects::panel::PanelItem>,
+    #[serde(default)]
     device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
     definitions: BTreeMap<DefinitionId, Definition>,
     settings: ProjectSettings,
@@ -132,6 +142,8 @@ impl From<DocumentData> for Document {
             routes,
             aids,
             loose_parts,
+            enclosures,
+            panel_items,
             device_links,
             definitions,
             settings,
@@ -156,6 +168,8 @@ impl From<DocumentData> for Document {
             routes,
             aids,
             loose_parts,
+            enclosures,
+            panel_items,
             device_links,
             definitions,
             settings,
@@ -190,6 +204,8 @@ impl PartialEq for Document {
             routes,
             aids,
             loose_parts,
+            enclosures,
+            panel_items,
             device_links,
             definitions,
             settings,
@@ -215,6 +231,8 @@ impl PartialEq for Document {
             && *routes == other.routes
             && *aids == other.aids
             && *loose_parts == other.loose_parts
+            && *enclosures == other.enclosures
+            && *panel_items == other.panel_items
             && *device_links == other.device_links
             && *definitions == other.definitions
             && *settings == other.settings
@@ -247,6 +265,10 @@ pub struct DocumentParts {
     pub aids: BTreeMap<crate::naming::id::AidId, crate::objects::aid::Aid>,
     /// The loose parts: panel-only material on the BOM.
     pub loose_parts: BTreeMap<crate::naming::id::LoosePartId, crate::objects::loose_part::LoosePart>,
+    /// The enclosures: one per location entry at most.
+    pub enclosures: BTreeMap<crate::naming::id::EnclosureId, crate::objects::panel::Enclosure>,
+    /// The panel items on enclosures' faces.
+    pub panel_items: BTreeMap<crate::naming::id::PanelItemId, crate::objects::panel::PanelItem>,
     /// The typed links between devices.
     pub device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
     pub definitions: BTreeMap<DefinitionId, Definition>,
@@ -290,6 +312,8 @@ impl Document {
             routes,
             aids,
             loose_parts,
+            enclosures,
+            panel_items,
             device_links,
             definitions,
             settings,
@@ -314,6 +338,8 @@ impl Document {
             routes,
             aids,
             loose_parts,
+            enclosures,
+            panel_items,
             device_links,
             definitions,
             settings,
@@ -347,6 +373,8 @@ impl Document {
             routes,
             aids,
             loose_parts,
+            enclosures,
+            panel_items,
             device_links,
             definitions,
             settings,
@@ -373,6 +401,8 @@ impl Document {
             routes,
             aids,
             loose_parts,
+            enclosures,
+            panel_items,
             device_links,
             definitions,
             settings,
@@ -469,6 +499,18 @@ impl Document {
     #[must_use]
     pub fn loose_parts(&self) -> &BTreeMap<crate::naming::id::LoosePartId, crate::objects::loose_part::LoosePart> {
         &self.loose_parts
+    }
+
+    /// The `enclosures` of the document.
+    #[must_use]
+    pub fn enclosures(&self) -> &BTreeMap<crate::naming::id::EnclosureId, crate::objects::panel::Enclosure> {
+        &self.enclosures
+    }
+
+    /// The `panel_items` of the document.
+    #[must_use]
+    pub fn panel_items(&self) -> &BTreeMap<crate::naming::id::PanelItemId, crate::objects::panel::PanelItem> {
+        &self.panel_items
     }
 
     /// The `device_links` of the document.

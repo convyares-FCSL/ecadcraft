@@ -483,11 +483,12 @@ pub(crate) const BUILTIN_PAGE_TYPES: [&str; 7] = ["front", "schematic", "network
 pub const PROJECT_SHEET: &str = "project";
 
 /// The type a page with no (usable) page type has (rules 2 and 3): a front
-/// kind is `front`, any other generated kind `report`, a drawn page `schematic`.
+/// kind is `front`, any other generated kind `report`, a panel layout page `panel`, a drawn page `schematic`.
 pub fn derived_page_type(kind: crate::PageKind) -> &'static str {
     match kind.generated_kind() {
         Some(g) if g.is_front() => "front",
         Some(_) => "report",
+        None if kind.enclosure().is_some() => "panel",
         None => "schematic",
     }
 }

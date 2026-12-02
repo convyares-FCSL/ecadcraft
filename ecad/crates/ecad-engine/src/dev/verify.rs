@@ -318,6 +318,8 @@ pub(crate) fn verify_page_pending(
     let mut expected_markers = Vec::new();
     for (rid, r) in doc.representations().iter().filter(|(_, r)| r.page == page) {
         match r.form {
+            // A footprint draws no items and shows no connection points.
+            Form::Footprint(_) => {}
             Form::Drawn => {
                 for (t, at) in &r.connection_points {
                     expected_markers.push(*at);

@@ -97,6 +97,8 @@ pub(crate) fn frame_reach_of(doc: &Document, effect: &ecad_model::document::effe
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. }
         | Effect::DeviceLink { .. } => Reach::NotFrame,
     }
 }
