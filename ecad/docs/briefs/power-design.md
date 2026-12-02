@@ -1,7 +1,7 @@
 # Power and the potentials editor: design
 
-Status: Draft, waiting for the owner's answers (section 16) and the overseer's yes on the model changes
-(section 1). Matched to the approved panel layout design.
+Status: Approved 2026-12-02. The owner accepted every recommendation in section 16; the overseer approved
+FP1–FP6 (section 1). Matched to the approved panel layout design.
 Brief: [release-0.2.5.md](release-0.2.5.md) items 5 (Power) and 6 ([potentials editor](potentials-editor.md)).
 Sources: the rev 4 build spec ("Power: current", "Power: heat", boards 2.07 and 2.08, the Project tabs;
 `docs/archive/discussions/ui-rev4-build-spec.md`), the rating checks design
