@@ -64,6 +64,8 @@ fn touches_own(effect: &Effect<'_>) -> bool {
         | Effect::Folder { .. }
         | Effect::Project { .. }
         | Effect::LoosePart { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }

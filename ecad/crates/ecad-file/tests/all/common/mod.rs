@@ -227,6 +227,8 @@ pub(crate) fn fixture() -> Fixture {
     );
     let ops = device_types(&mut f);
     f.commit("Device types", ops);
+    let ops = panel(&mut f);
+    f.commit("Panel layout", ops);
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);
@@ -494,4 +496,118 @@ fn supplied() -> ecad_model::connectivity::wiring::WiringSettings {
         };
     }
     w
+}
+
+/// An enclosure at a location entry with its panel layout page, one panel item of each kind, a datasheet on the
+/// first device and its footprint on the rail: every panel record with every field written out.
+fn panel(f: &mut Fixture) -> Vec<Op> {
+    use ecad_model::geometry::units::{Mm, Percent};
+    use ecad_model::objects::panel::*;
+    let (loc, e, page, rail, duct, cut, dim, fp): (
+        LocationId,
+        EnclosureId,
+        PageId,
+        PanelItemId,
+        PanelItemId,
+        PanelItemId,
+        PanelItemId,
+        RepresentationId,
+    ) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+    let part = || PartFields {
+        part_number: Some("NSYS3D8625".parse().unwrap()),
+        manufacturer: Some("Maker".parse().unwrap()),
+        article_number: Some("A-1".parse().unwrap()),
+    };
+    let doc = f.ledger.document();
+    let before = doc.project().clone();
+    let mut after = before.clone();
+    after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    // A device of the device-types commit: tests delete c1 and c2 with their drawings.
+    let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
+    let device = doc.devices()[&placed].clone();
+    let sized = Device {
+        datasheet: Box::new(Datasheet {
+            size: Some(Size3::new(45.0, 90.0, 75.0)),
+            mounting: Some(Mounting::Rail),
+            cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
+            pitch: None,
+        }),
+        ..device.clone()
+    };
+    let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind };
+    let index = doc.page_order().len();
+    vec![
+        Op::ModifyProject { before, after },
+        Op::CreateEnclosure {
+            id: e,
+            enclosure: Enclosure {
+                location: loc,
+                size: Size3::new(600.0, 800.0, 250.0),
+                plate: Size2::new(530.0, 730.0),
+                door: Some(Size2::new(600.0, 800.0)),
+                part: part(),
+            },
+        },
+        Op::AddPage {
+            id: page,
+            page: Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S4 }, ..Page::titled("Panel +CP1").unwrap() },
+            index,
+        },
+        Op::CreatePanelItem {
+            id: rail,
+            item: at(PanelItemKind::Rail {
+                from: FacePt::new(20.0, 600.0),
+                length: Mm(500.0),
+                axis: Axis::Horizontal,
+                profile: RailProfile::Ts35x15,
+                part: part(),
+            }),
+        },
+        Op::CreatePanelItem {
+            id: duct,
+            item: at(PanelItemKind::Trunking {
+                from: FacePt::new(20.0, 500.5),
+                length: Mm(640.0),
+                axis: Axis::Vertical,
+                width: Mm(60.0),
+                depth: Mm(80.0),
+                style: TrunkingStyle::Closed,
+                fill_limit: Some(Percent(50.0)),
+                part: part(),
+            }),
+        },
+        Op::CreatePanelItem {
+            id: cut,
+            item: PanelItem {
+                enclosure: e,
+                face: Face::Door,
+                kind: PanelItemKind::CutOut {
+                    at: FacePt::new(300.0, 400.0),
+                    shape: CutOutShape::Round { diameter: Mm(22.5) },
+                    note: Some(CutOutNote::new("Fan").unwrap()),
+                },
+            },
+        },
+        Op::CreatePanelItem {
+            id: dim,
+            item: at(PanelItemKind::Dimension {
+                a: Anchor::Face { face: Face::Plate, point: ItemPoint::BottomLeft },
+                b: Anchor::Footprint { rep: fp, point: ItemPoint::Centre },
+                axis: Axis::Horizontal,
+                offset: Mm(-15.0),
+            }),
+        },
+        Op::ModifyDevice { id: placed, before: device, after: sized },
+        Op::LinkRepresentation {
+            id: fp,
+            rep: Representation {
+                subject: Subject::Device(placed),
+                page,
+                form: Form::Footprint(PanelPlacement { face: Face::Plate, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R90, rail: Some(rail) }),
+                role: Role::Footprint,
+                items: Vec::new(),
+                connection_points: Default::default(),
+            },
+        },
+    ]
 }

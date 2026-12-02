@@ -50,6 +50,10 @@ pub struct Device {
     /// Its values of the project's user fields, by field; left out while empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub user: BTreeMap<crate::naming::id::UserFieldId, crate::objects::user::UserValue>,
+    /// Its datasheet values (size, mounting, door cut-out, a strip's pitch); left out while empty. Boxed:
+    /// most devices have none, and a device travels whole in every op that changes it.
+    #[serde(default, skip_serializing_if = "crate::objects::panel::Datasheet::is_empty")]
+    pub datasheet: Box<crate::objects::panel::Datasheet>,
 }
 
 impl Device {

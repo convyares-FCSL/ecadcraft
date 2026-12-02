@@ -108,6 +108,7 @@ pub fn connection_point_points(doc: &Document, c: DeviceId, r: &Representation) 
         (Form::Symbol, Some((_, pl))) if pl.is_valid() => shown.into_iter().map(|(t, p)| (t, pl.apply(p))).filter(|(_, p)| p.is_finite()).collect(),
         (Form::Symbol, _) => Vec::new(),
         (Form::Drawn, _) => shown,
+        (Form::Footprint(_), _) => Vec::new(),
     }
 }
 

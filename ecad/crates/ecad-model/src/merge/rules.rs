@@ -47,6 +47,9 @@ pub(super) fn references(m: &Document, obj: Obj) -> Vec<(Obj, Use)> {
                     Use::Whole,
                 ));
                 out.push((Obj::Page(r.page), Use::Whole));
+                if let Some(rail) = r.form.footprint().and_then(|p| p.rail) {
+                    out.push((Obj::PanelItem(rail), Use::FootprintRail));
+                }
                 out.extend(r.items.iter().map(|i| (Obj::Item(*i), Use::RepItem)));
                 out.extend(r.connection_points.keys().map(|t| (Obj::ConnectionPoint(*t), Use::ConnectionPoint)));
             }
@@ -71,6 +74,14 @@ pub(super) fn references(m: &Document, obj: Obj) -> Vec<(Obj, Use)> {
             if let Some(f) = crate::document::book::folder_of(m, p) {
                 out.push((Obj::Folder(f), Use::PageFolder));
             }
+            if let Some(e) = m.pages.get(&p).and_then(|p| p.kind.enclosure()) {
+                out.push((Obj::Enclosure(e), Use::Whole));
+            }
+        }
+        Obj::PanelItem(i) => {
+            if let Some(it) = m.panel_items.get(&i) {
+                out.push((Obj::Enclosure(it.enclosure), Use::Whole));
+            }
         }
         Obj::Folder(f) => {
             if let Some(p) = m.folders.get(&f).and_then(|f| f.parent) {
@@ -89,7 +100,7 @@ pub(super) fn references(m: &Document, obj: Obj) -> Vec<(Obj, Use)> {
                 }
             }
         }
-        Obj::Layer(_) | Obj::Definition(_) | Obj::Aid(_) | Obj::LoosePart(_) | Obj::Project => {}
+        Obj::Layer(_) | Obj::Definition(_) | Obj::Aid(_) | Obj::LoosePart(_) | Obj::Enclosure(_) | Obj::Project => {}
     }
     out
 }
@@ -124,6 +135,15 @@ pub(super) fn users_of(m: &Document, y: Obj) -> Vec<Obj> {
             all.extend(m.representations.iter().filter(|(_, r)| r.subject == Subject::Cable(c)).map(|(k, _)| Obj::Representation(*k)));
         }
         Obj::Representation(_) | Obj::LoosePart(_) | Obj::Project => {}
+        Obj::Enclosure(e) => {
+            all.extend(m.panel_items.iter().filter(|(_, x)| x.enclosure == e).map(|(k, _)| Obj::PanelItem(*k)));
+            all.extend(m.pages.iter().filter(|(_, p)| p.kind.enclosure() == Some(e)).map(|(k, _)| Obj::Page(*k)));
+        }
+        Obj::PanelItem(i) => {
+            all.extend(
+                m.representations.iter().filter(|(_, r)| r.form.footprint().is_some_and(|p| p.rail == Some(i))).map(|(k, _)| Obj::Representation(*k)),
+            );
+        }
         Obj::Item(i) => {
             all.extend(m.representations.iter().filter(|(_, r)| r.items.contains(&i)).map(|(k, _)| Obj::Representation(*k)));
         }
@@ -173,6 +193,11 @@ pub(super) fn drop_use(m: &mut Document, x: Obj, y: Obj, how: Use, check: &mut B
         (Obj::Folder(f), Use::FolderParent) => {
             if let Some(f) = m.folders.get_mut(&f) {
                 f.parent = None;
+            }
+        }
+        (Obj::Representation(r), Use::FootprintRail) => {
+            if let Some(Form::Footprint(p)) = m.representations.get_mut(&r).map(|r| &mut r.form) {
+                p.rail = None;
             }
         }
         (Obj::Device(c), Use::DeviceDefinition) => {

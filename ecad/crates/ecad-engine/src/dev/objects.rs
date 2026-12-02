@@ -54,6 +54,12 @@ pub fn op_view(op: &Op) -> OpView {
         Op::CreateLoosePart { part, .. } => (None, val(part)),
         Op::DeleteLoosePart { part, .. } => (val(part), None),
         Op::ModifyLoosePart { before, after, .. } => (val(before), val(after)),
+        Op::CreateEnclosure { enclosure, .. } => (None, val(enclosure)),
+        Op::DeleteEnclosure { enclosure, .. } => (val(enclosure), None),
+        Op::ModifyEnclosure { before, after, .. } => (val(before), val(after)),
+        Op::CreatePanelItem { item, .. } => (None, val(item)),
+        Op::DeletePanelItem { item, .. } => (val(item), None),
+        Op::ModifyPanelItem { before, after, .. } => (val(before), val(after)),
         Op::CreateCable { cable, .. } => (None, val(cable)),
         Op::DeleteCable { cable, .. } => (val(cable), None),
         Op::ModifyCable { before, after, .. } => (val(before), val(after)),
@@ -159,6 +165,12 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
         }
         Op::CreateAid { id, .. } | Op::DeleteAid { id, .. } | Op::ModifyAid { id, .. } => out.push(ObjectId::Aid(*id)),
         Op::CreateLoosePart { id, .. } | Op::DeleteLoosePart { id, .. } | Op::ModifyLoosePart { id, .. } => out.push(ObjectId::LoosePart(*id)),
+        Op::CreateEnclosure { id, .. } | Op::DeleteEnclosure { id, .. } | Op::ModifyEnclosure { id, .. } => out.push(ObjectId::Enclosure(*id)),
+        Op::CreatePanelItem { id, item } | Op::DeletePanelItem { id, item } => {
+            out.push(ObjectId::PanelItem(*id));
+            out.push(ObjectId::Enclosure(item.enclosure));
+        }
+        Op::ModifyPanelItem { id, .. } => out.push(ObjectId::PanelItem(*id)),
         Op::CreateCable { id, cable } | Op::DeleteCable { id, cable } => {
             out.push(ObjectId::Cable(*id));
             out.extend(cable.cores.iter().filter_map(member_object));
@@ -288,6 +300,8 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
         ObjectId::Route(i) => doc.routes().get(&i).and_then(val),
         ObjectId::Aid(i) => doc.aids().get(&i).and_then(val),
         ObjectId::LoosePart(i) => doc.loose_parts().get(&i).and_then(val),
+        ObjectId::Enclosure(i) => doc.enclosures().get(&i).and_then(val),
+        ObjectId::PanelItem(i) => doc.panel_items().get(&i).and_then(val),
         ObjectId::Definition(i) => doc.definitions().get(&i).and_then(val),
         ObjectId::Settings => val(&doc.settings()),
     }
@@ -370,8 +384,29 @@ pub fn used_by(doc: &Document, id: ObjectId) -> Vec<ObjectId> {
             }
             _ => Vec::new(),
         },
+        ObjectId::Enclosure(e) => doc.panel_items().iter().filter(|(_, it)| it.enclosure == e).map(|(k, _)| ObjectId::PanelItem(*k)).collect(),
+        ObjectId::PanelItem(i) => doc.panel_items().get(&i).map(|it| vec![ObjectId::Enclosure(it.enclosure)]).unwrap_or_default(),
         ObjectId::Layer(_) | ObjectId::Item(_) | ObjectId::LoosePart(_) | ObjectId::Settings => Vec::new(),
     }
+}
+
+/// An enclosure as the debugger lists it: `enclosure +CP1 600 × 800 × 250`.
+pub(crate) fn enclosure_label(doc: &Document, e: &ecad_model::Enclosure) -> String {
+    let at = doc.project().location(e.location).map_or_else(|| e.location.short(), |l| l.code.to_string());
+    format!("enclosure {at} {} × {} × {}", e.size.width.0, e.size.height.0, e.size.depth.0)
+}
+
+/// A panel item as the debugger lists it: `rail ts35x7.5 500 mm on the plate`.
+pub(crate) fn panel_item_label(it: &ecad_model::PanelItem) -> String {
+    use ecad_model::Word;
+    use ecad_model::objects::panel::PanelItemKind as K;
+    let what = match &it.kind {
+        K::Rail { length, profile, .. } => format!("rail {} {} mm", profile.word(), length.0),
+        K::Trunking { length, width, depth, .. } => format!("trunking {}x{} {} mm", width.0, depth.0, length.0),
+        K::CutOut { .. } => "cut-out".to_string(),
+        K::Dimension { axis, .. } => format!("dimension {}", axis.word()),
+    };
+    format!("{what} on the {}", it.face.word())
 }
 
 fn subject_label(doc: &Document, s: Subject) -> String {
@@ -417,6 +452,8 @@ pub fn object_label(doc: &Document, id: ObjectId) -> String {
         ObjectId::Route(r) => subject_label(doc, Subject::Route(r)),
         ObjectId::Aid(a) => subject_label(doc, Subject::Aid(a)),
         ObjectId::LoosePart(i) => doc.loose_parts().get(&i).map_or_else(String::new, |p| format!("loose part {}", p.description)),
+        ObjectId::Enclosure(i) => doc.enclosures().get(&i).map_or_else(String::new, |e| enclosure_label(doc, e)),
+        ObjectId::PanelItem(i) => doc.panel_items().get(&i).map_or_else(String::new, panel_item_label),
         ObjectId::ConnectionPoint(i) => doc.connection_points().get(&i).map_or_else(String::new, |t| {
             let name = t.label.as_ref().map(ToString::to_string).or_else(|| t.key.as_ref().map(ToString::to_string)).unwrap_or_else(|| i.short());
             format!("{}:{name}", subject_label(doc, t.owner.subject()))
@@ -446,6 +483,8 @@ pub fn objects(doc: &Document) -> Vec<ObjectId> {
     out.extend(doc.routes().keys().map(|i| ObjectId::Route(*i)));
     out.extend(doc.aids().keys().map(|i| ObjectId::Aid(*i)));
     out.extend(doc.loose_parts().keys().map(|i| ObjectId::LoosePart(*i)));
+    out.extend(doc.enclosures().keys().map(|i| ObjectId::Enclosure(*i)));
+    out.extend(doc.panel_items().keys().map(|i| ObjectId::PanelItem(*i)));
     out.extend(doc.representations().keys().map(|i| ObjectId::Representation(*i)));
     out.extend(doc.items().keys().map(|i| ObjectId::Item(*i)));
     out.extend(doc.definitions().keys().map(|i| ObjectId::Definition(*i)));

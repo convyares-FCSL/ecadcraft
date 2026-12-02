@@ -511,6 +511,8 @@ impl CoverNote {
             | Effect::Standard { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
+            | Effect::Enclosure { .. }
+            | Effect::PanelItem { .. }
             | Effect::DeviceLink { .. } => false,
         };
         self.changed |= changed;
@@ -597,6 +599,8 @@ impl UsesNote {
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
+            | Effect::Enclosure { .. }
+            | Effect::PanelItem { .. }
             | Effect::DeviceLink { .. } => {}
         }
     }
