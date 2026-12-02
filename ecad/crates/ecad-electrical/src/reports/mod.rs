@@ -8,6 +8,8 @@
 //!   recomputes only the rows a transaction's effects could change. Nothing here is stored or recorded.
 //! - Wires never appear on the BOM; cable cores are conductors and appear on the wire report with
 //!   their cable. Cables are not on the BOM. A terminal device counts once.
+//! - What a panel layout draws is on the BOM as items: each enclosure by its part (one piece), and
+//!   each rail and trunking run by its part in metres (its cut length; runs of one part add up).
 //! - A missing value is `None` and shown as `?`; it is flagged and counted, never refused.
 //!
 //! # Update map
@@ -27,6 +29,8 @@
 //! | `SetProperty(Device c, part.<n>.* / article_number)`, c a device or strip | c's entries (its main part and part lines) move between rows; the article index of their part keys; c's uncovered fuses |
 //! | `CreateDevice` / `DeleteDevice` / `SetProperty` of an item | that item's entry |
 //! | `SetProperty(Project, location)` | also the items whose location is the project's |
+//! | `CreateEnclosure` / `ModifyEnclosure` / `DeleteEnclosure` | that enclosure's entry and its runs' entries |
+//! | `CreatePanelItem` / `ModifyPanelItem` / `DeletePanelItem` | that run's entry (cut-outs and dimensions have none) |
 //! | `SetProperty(Project, bom.*)` | no row: the tables and page re-read the view (`BomView`); the sheet count switches to the other kept count |
 //! | anything else | nothing |
 //!
@@ -36,7 +40,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::document::effect::{Effect, Effects};
-use ecad_model::{CableId, DeviceId, Document, LoosePartId, ObjectRef, Op, PageId, Pt, RepresentationId, Subject, WireId};
+use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, ObjectRef, Op, PageId, PanelItemId, Pt, RepresentationId, Subject, WireId};
 
 use crate::checks::{Check, Fix, Kind, Object};
 use crate::error::CmdError;
@@ -119,14 +123,19 @@ fn tag_key(t: &str) -> (String, u64, String) {
     (p, n, t.to_string())
 }
 
-/// What a BOM entry belongs to: a device (or strip), or a loose part (an
-/// item). Devices sort first.
+/// What a BOM entry belongs to: a device (or strip), a loose part (an
+/// item), or what a panel layout draws (an enclosure, a rail or trunking run). Devices sort first;
+/// everything else is an item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Owner {
     /// A device's main part (line 0) or one of its part lines.
     Device(DeviceId),
     /// An item: a loose part, always line 0.
     Loose(LoosePartId),
+    /// An enclosure, by its own part, one piece.
+    Enclosure(EnclosureId),
+    /// A drawn rail or trunking run, by its part, its cut length in metres.
+    PanelItem(PanelItemId),
 }
 
 impl Owner {
@@ -134,7 +143,7 @@ impl Owner {
     pub fn device(self) -> Option<DeviceId> {
         match self {
             Owner::Device(c) => Some(c),
-            Owner::Loose(_) => None,
+            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) => None,
         }
     }
 
@@ -142,7 +151,7 @@ impl Owner {
     pub fn loose(self) -> Option<LoosePartId> {
         match self {
             Owner::Loose(l) => Some(l),
-            Owner::Device(_) => None,
+            Owner::Device(_) | Owner::Enclosure(_) | Owner::PanelItem(_) => None,
         }
     }
 }
@@ -190,15 +199,18 @@ pub struct Entry {
 type EntrySort = (bool, (String, u64, String), Owner, u8);
 
 impl Entry {
-    /// Whether it is an item (a loose part).
+    /// Whether it is an item (anything but a device: a loose part, an enclosure, a drawn run).
     pub fn is_item(&self) -> bool {
-        matches!(self.owner, Owner::Loose(_))
+        !matches!(self.owner, Owner::Device(_))
     }
+    /// Its grouping key. Drawn runs and enclosures with no part number group by their description
+    /// (`DIN rail TS35 × 7.5`), so their lengths still add up; any other entry with none is alone.
     fn part_key(&self) -> PartKey {
         let low = |v: &Option<String>| v.as_deref().unwrap_or("").to_lowercase();
-        match &self.part_number {
-            Some(_) => PartKey(low(&self.maker), low(&self.part_number), low(&self.description), None, self.metres),
-            None => PartKey(String::new(), String::new(), low(&self.description), Some((self.owner, self.line)), self.metres),
+        match (&self.part_number, self.owner) {
+            (Some(_), _) => PartKey(low(&self.maker), low(&self.part_number), low(&self.description), None, self.metres),
+            (None, Owner::Enclosure(_) | Owner::PanelItem(_)) => PartKey(String::new(), String::new(), low(&self.description), None, self.metres),
+            (None, _) => PartKey(String::new(), String::new(), low(&self.description), Some((self.owner, self.line)), self.metres),
         }
     }
     fn loc_key(&self) -> LocKey {
@@ -515,6 +527,10 @@ pub struct Scope {
     devices: BTreeSet<DeviceId>,
     /// Loose parts made, changed or removed (their BOM entries).
     loose: BTreeSet<LoosePartId>,
+    /// Enclosures made, changed or removed (their BOM entries).
+    enclosures: BTreeSet<EnclosureId>,
+    /// Rails and trunking runs made, changed or removed, or whose enclosure changed (their BOM entries).
+    panel_items: BTreeSet<PanelItemId>,
     pages: BTreeSet<PageId>,
     route_pages: BTreeSet<PageId>,
     wires: BTreeSet<WireId>,
@@ -546,6 +562,8 @@ impl Scope {
             && self.renamed.is_empty()
             && self.devices.is_empty()
             && self.loose.is_empty()
+            && self.enclosures.is_empty()
+            && self.panel_items.is_empty()
             && self.pages.is_empty()
             && self.route_pages.is_empty()
             && self.wires.is_empty()
@@ -633,8 +651,14 @@ impl Scope {
             Effect::LoosePart { id, .. } => {
                 self.loose.insert(*id);
             }
-            // No report reads an enclosure or a panel item yet.
-            Effect::Enclosure { .. } | Effect::PanelItem { .. } => {}
+            // An enclosure and its runs are BOM items; its location reaches its runs' rows.
+            Effect::Enclosure { id, .. } => {
+                self.enclosures.insert(*id);
+                self.panel_items.extend(doc.panel_items().iter().filter(|(_, it)| it.enclosure == *id).map(|(k, _)| *k));
+            }
+            Effect::PanelItem { id, .. } => {
+                self.panel_items.insert(*id);
+            }
             Effect::Project { before, after } => {
                 use crate::locations::designations::{Aspect, changed_codes, default_key};
                 // An item without its own location shows the project's.
@@ -815,6 +839,12 @@ impl Scope {
             for (id, p) in doc.loose_parts() {
                 if p.location.is_some_and(|l| self.renamed.contains(&l.hex())) {
                     self.loose.insert(*id);
+                }
+            }
+            for (id, e) in doc.enclosures() {
+                if self.renamed.contains(&e.location.hex()) {
+                    self.enclosures.insert(*id);
+                    self.panel_items.extend(doc.panel_items().iter().filter(|(_, it)| it.enclosure == *id).map(|(k, _)| *k));
                 }
             }
         }

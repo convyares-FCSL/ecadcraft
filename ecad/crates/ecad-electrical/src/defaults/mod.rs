@@ -15,6 +15,7 @@ pub mod connectors;
 pub(crate) mod continuations;
 pub mod data;
 pub mod pages;
+pub mod panel;
 pub mod plc;
 pub mod power;
 pub mod print;

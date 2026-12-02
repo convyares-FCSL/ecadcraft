@@ -74,6 +74,7 @@ fn words_are_the_stored_ones() {
             "page",
             "front",
             "rating",
+            "panel",
             "power"
         ]
     );

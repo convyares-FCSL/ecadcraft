@@ -169,6 +169,13 @@ impl ReportModels {
         for id in doc.loose_parts().keys() {
             o.set_loose(doc, *id);
         }
+        // What panel layouts draw: enclosures, rails and trunking runs.
+        for id in doc.enclosures().keys() {
+            o.set_enclosure(doc, *id);
+        }
+        for id in doc.panel_items().keys() {
+            o.set_panel_item(doc, *id);
+        }
         let cx = PageCx::of(doc);
         for w in doc.wires().keys() {
             o.set_wire(doc, *w, &cx);

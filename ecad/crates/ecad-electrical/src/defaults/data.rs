@@ -6,7 +6,7 @@ use ecad_model::registry::data::DataSet;
 use ecad_model::registry::{Entry, Kind};
 
 use crate::defaults::{
-    bom, connectors, continuations, pages, plc, power, print, rating, settings, strip_pages, styles, symbols, terminal_blocks, text, wires,
+    bom, connectors, continuations, pages, panel, plc, power, print, rating, settings, strip_pages, styles, symbols, terminal_blocks, text, wires,
 };
 
 /// The built-in files: one line per area.
@@ -25,6 +25,7 @@ pub static FILES: &[(&str, &str)] = &[
     ("plc.toml", include_str!("../../defaults/plc.toml")),
     ("pages.toml", include_str!("../../defaults/pages.toml")),
     ("rating.toml", include_str!("../../defaults/rating.toml")),
+    ("panel.toml", include_str!("../../defaults/panel.toml")),
     ("power.toml", include_str!("../../defaults/power.toml")),
 ];
 
@@ -48,6 +49,7 @@ pub static LISTS: &[&[&Entry]] = &[
     rating::TEMPLATE_ENTRIES,
     power::ENTRIES,
     settings::ENTRIES,
+    panel::ENTRIES,
 ];
 
 /// Built-in layout values no level overrides: `[layout]` keys of the files, with the

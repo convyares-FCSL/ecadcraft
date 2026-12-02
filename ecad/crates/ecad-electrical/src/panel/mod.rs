@@ -1,0 +1,200 @@
+//! The panel layout: enclosures, the devices placed in them and what their faces hold, read from the
+//! document. Each enclosure has one panel layout page; a device placed on it has one footprint, whose
+//! outline comes from the device's datasheet values when it is read, never stored.
+//!
+//! # Semantics
+//! - [`enclosures`], [`placed`] and [`unplaced`] are what other features (heat, the BOM) read; nothing here
+//!   keeps a copy or a list between commits.
+//! - A device's footprint size is its datasheet front size; a terminal strip's is its positions × pitch
+//!   wide and its size's height high. A device with no size is placed at the standard's placeholder size
+//!   (`panel.placeholder`) and [`FootprintSize::placeholder`] says so.
+//! - On the BOM an enclosure is `Enclosure 600 × 800 × 250` (one piece) and a run `DIN rail TS35 × 7.5` or
+//!   `Trunking 60 × 80 slotted`, in metres of its cut length ([`bom_description`], [`cut_length`]).
+//! - Rail use is the footprints on the rail measured along it, from the rail's start: the furthest end
+//!   reached and the sum of their widths.
+//!
+//! This module records nothing and draws nothing.
+
+pub mod checks;
+pub mod fill;
+pub mod geometry;
+pub mod layout;
+
+use ecad_model::Word;
+use ecad_model::geometry::units::number_text;
+use ecad_model::objects::devices::DeviceType;
+use ecad_model::objects::panel::{Axis, Face, Mounting, PanelItemKind, PanelPlacement, PartFields, RailProfile, Size2};
+use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PanelItemId, RepresentationId, Role, Subject};
+
+use crate::panel::geometry::{Rect, footprint_rect, item_rect};
+
+/// A rail profile as people write it: `TS35 × 7.5`.
+pub fn profile_text(p: RailProfile) -> &'static str {
+    match p {
+        RailProfile::Ts35x7_5 => "TS35 \u{d7} 7.5",
+        RailProfile::Ts35x15 => "TS35 \u{d7} 15",
+        RailProfile::Ts15 => "TS15",
+    }
+}
+
+/// What a rail or trunking run is, in words: `DIN rail TS35 × 7.5`, `Trunking 60 × 80 slotted`; `None`
+/// for cut-outs and dimensions.
+pub fn bom_description(kind: &PanelItemKind) -> Option<String> {
+    match kind {
+        PanelItemKind::Rail { profile, .. } => Some(format!("DIN rail {}", profile_text(*profile))),
+        PanelItemKind::Trunking { width, depth, style, .. } => {
+            Some(format!("Trunking {} \u{d7} {} {}", number_text(width.0, ""), number_text(depth.0, ""), style.word()))
+        }
+        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
+    }
+}
+
+/// A run's cut length in mm, as drawn; `None` for cut-outs and dimensions.
+pub fn cut_length(kind: &PanelItemKind) -> Option<f64> {
+    match kind {
+        PanelItemKind::Rail { length, .. } | PanelItemKind::Trunking { length, .. } => Some(length.0),
+        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
+    }
+}
+
+/// A run's part fields; `None` for cut-outs and dimensions.
+pub fn run_part(kind: &PanelItemKind) -> Option<&PartFields> {
+    match kind {
+        PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } => Some(part),
+        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
+    }
+}
+
+/// An enclosure in words: `Enclosure 600 × 800 × 250`.
+pub fn enclosure_description(e: &Enclosure) -> String {
+    let n = |v: ecad_model::geometry::units::Mm| number_text(v.0, "");
+    format!("Enclosure {} \u{d7} {} \u{d7} {}", n(e.size.width), n(e.size.height), n(e.size.depth))
+}
+
+/// Each enclosure, in ID order.
+pub fn enclosures(doc: &Document) -> impl Iterator<Item = (EnclosureId, &Enclosure)> {
+    doc.enclosures().iter().map(|(id, e)| (*id, e))
+}
+
+/// The enclosure at location entry `location`, if it has one.
+pub fn enclosure_at(doc: &Document, location: LocationId) -> Option<EnclosureId> {
+    enclosures(doc).find(|(_, e)| e.location == location).map(|(id, _)| id)
+}
+
+/// The panel layout page of enclosure `e`, if it has one.
+pub fn page_of(doc: &Document, e: EnclosureId) -> Option<PageId> {
+    doc.page_order().iter().copied().find(|p| doc.pages().get(p).is_some_and(|x| x.kind.enclosure() == Some(e)))
+}
+
+/// A device placed on a panel layout page.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Footprint {
+    pub rep: RepresentationId,
+    pub device: DeviceId,
+    pub place: PanelPlacement,
+}
+
+/// The footprints on enclosure `e`'s page, in ID order.
+pub fn footprints(doc: &Document, e: EnclosureId) -> Vec<Footprint> {
+    let Some(page) = page_of(doc, e) else { return Vec::new() };
+    doc.representations_on(page)
+        .filter_map(|(rep, r)| match (&r.form, r.subject) {
+            (Form::Footprint(place), Subject::Device(device)) => Some(Footprint { rep, device, place: *place }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Device `d`'s footprint, wherever it is placed.
+pub fn footprint_of(doc: &Document, d: DeviceId) -> Option<Footprint> {
+    doc.representations_of(Subject::Device(d)).find_map(|(rep, r)| match (&r.form, r.role) {
+        (Form::Footprint(place), Role::Footprint) => Some(Footprint { rep, device: d, place: *place }),
+        _ => None,
+    })
+}
+
+/// The devices with a footprint in enclosure `e`, and on which face.
+pub fn placed(doc: &Document, e: EnclosureId) -> Vec<(DeviceId, Face)> {
+    footprints(doc, e).into_iter().map(|f| (f.device, f.place.face)).collect()
+}
+
+/// The devices whose location is enclosure `e`'s location and that have no footprint, in ID order
+/// (devices mounted elsewhere included; [`to_place`] leaves them out).
+pub fn unplaced(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
+    let Some(enc) = doc.enclosures().get(&e) else { return Vec::new() };
+    doc.devices()
+        .iter()
+        .filter(|(_, d)| d.location.id() == Some(enc.location))
+        .map(|(id, _)| *id)
+        .filter(|id| footprint_of(doc, *id).is_none())
+        .collect()
+}
+
+/// The devices still to place in enclosure `e`: [`unplaced`] less those mounted elsewhere.
+pub fn to_place(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
+    unplaced(doc, e).into_iter().filter(|id| doc.devices().get(id).is_none_or(|d| d.datasheet.mounting != Some(Mounting::Elsewhere))).collect()
+}
+
+/// A footprint's front size, and whether it is the standard's placeholder.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FootprintSize {
+    pub size: Size2,
+    pub placeholder: bool,
+}
+
+/// Device `d`'s footprint size: its datasheet front size, a terminal strip's positions × pitch, or the
+/// standard's placeholder when it has none.
+pub fn footprint_size(doc: &Document, d: DeviceId) -> FootprintSize {
+    let placeholder = FootprintSize { size: crate::defaults::panel::placeholder(doc), placeholder: true };
+    let Some(dev) = doc.devices().get(&d) else { return placeholder };
+    let sheet = &*dev.datasheet;
+    match (&dev.device_type, sheet.pitch, sheet.size) {
+        (DeviceType::TerminalStrip(_), Some(pitch), Some(size)) => {
+            let n = crate::terminal_strips::terminal_blocks::positions(doc, d).len().max(1);
+            FootprintSize { size: Size2::new(n as f64 * pitch.0, size.height.0), placeholder: false }
+        }
+        (_, _, Some(size)) => FootprintSize { size: size.front(), placeholder: false },
+        (_, _, None) => placeholder,
+    }
+}
+
+/// The rectangle footprint `f` covers on its face.
+pub fn footprint_area(doc: &Document, f: &Footprint) -> Rect {
+    footprint_rect(footprint_size(doc, f.device).size, &f.place)
+}
+
+/// How much of a rail its footprints use.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RailUse {
+    /// The rail's length.
+    pub length: f64,
+    /// The footprints' widths along the rail, summed.
+    pub used: f64,
+    /// How far past the rail's ends the furthest footprint reaches (0 when none does).
+    pub past_end: f64,
+    /// How many footprints sit on it.
+    pub devices: usize,
+}
+
+impl RailUse {
+    /// Whether its footprints need more than it has.
+    pub fn is_full(&self) -> bool {
+        self.used > self.length + 1e-6 || self.past_end > 1e-6
+    }
+}
+
+/// The use of rail `rail`; `None` when it is not a rail.
+pub fn rail_use(doc: &Document, rail: PanelItemId) -> Option<RailUse> {
+    let item = doc.panel_items().get(&rail)?;
+    let PanelItemKind::Rail { length, axis, .. } = &item.kind else { return None };
+    let (start, end) = item_rect(&item.kind)?.along(*axis);
+    let on: Vec<Rect> = footprints(doc, item.enclosure).iter().filter(|f| f.place.rail == Some(rail)).map(|f| footprint_area(doc, f)).collect();
+    let used = on.iter().map(|r| along_len(r, *axis)).sum();
+    let past_end = on.iter().map(|r| r.along(*axis)).map(|(a, b)| (start - a).max(b - end).max(0.0)).fold(0.0, f64::max);
+    Some(RailUse { length: length.0, used, past_end, devices: on.len() })
+}
+
+fn along_len(r: &Rect, axis: Axis) -> f64 {
+    let (a, b) = r.along(axis);
+    b - a
+}

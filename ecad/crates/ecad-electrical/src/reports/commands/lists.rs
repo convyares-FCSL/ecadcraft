@@ -63,7 +63,7 @@ impl Paging {
     }
 }
 
-/// What a `bom` row counts: a device's part line, or an item.
+/// What a `bom` row counts: a device's part line, an item, or what a panel layout draws.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(untagged)]
 pub enum BomEntry {
@@ -84,6 +84,16 @@ pub enum BomEntry {
         /// Its kit's sub-parts, when it has any (or misses some).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sub: Option<Vec<String>>,
+    },
+    /// An enclosure, by its own part.
+    Enclosure {
+        /// The enclosure.
+        enclosure: ecad_model::EnclosureId,
+    },
+    /// A drawn rail or trunking run, in metres of its cut length.
+    Run {
+        /// The rail or trunking run.
+        panel_item: ecad_model::PanelItemId,
     },
 }
 
@@ -124,6 +134,8 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
                     match e.owner {
                         reports::Owner::Device(component) => BomEntry::Device { device: component, line: e.line, sub },
                         reports::Owner::Loose(item) => BomEntry::Item { item, sub },
+                        reports::Owner::Enclosure(enclosure) => BomEntry::Enclosure { enclosure },
+                        reports::Owner::PanelItem(panel_item) => BomEntry::Run { panel_item },
                     }
                 })
                 .collect();

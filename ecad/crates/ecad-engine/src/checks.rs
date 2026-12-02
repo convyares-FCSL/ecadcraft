@@ -52,7 +52,8 @@ pub fn handles_of(p: &crate::Project, page: PageId, object: Object) -> Vec<cadcr
             Some(x) => x.owner.subject(),
             None => return Vec::new(),
         },
-        Object::None => return Vec::new(),
+        // An enclosure and its runs are drawn computed on their page, with no items of their own.
+        Object::Enclosure(_) | Object::PanelItem(_) | Object::None => return Vec::new(),
     };
     doc.representations_of(subject).filter(|(_, r)| r.page == page).flat_map(|(_, r)| r.items.iter().filter_map(|i| map.item(*i))).collect()
 }
