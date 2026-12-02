@@ -47,7 +47,8 @@ Each of these is one step of undo.
 
 Every page has a type: **Cover sheet**, **Schematic**, **Network**, **Single-line**, **Panel layout**,
 **Report**, **Plain**, or one the project adds. A type brings the page's sheet, frame, title block and
-zones. A page's own sheet still wins.
+zones, and the scale a new panel layout page takes (built-in 1:4; `setstyle {catalogue: "page", id: "panel",
+fields: {scale: "1:5"}}`). A page's own sheet still wins.
 
 A page's type is its own, else its generated kind's (a cover, revision history or contents is a Cover
 sheet page; a BOM, terminal plan, cable schedule, PLC racks or I/O list page is a Report page), else
