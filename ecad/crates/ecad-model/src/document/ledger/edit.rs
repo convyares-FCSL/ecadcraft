@@ -86,21 +86,13 @@ impl Ledger {
     pub fn commit_extended(
         &mut self, author: Author, label: &str, ops: Vec<Op>, time_ms: Option<u64>, extend: impl FnOnce(&Document, &[Op]) -> Vec<Op>,
     ) -> Result<TxId> {
-        if ops.is_empty() {
-            return Err(ModelError::Empty);
-        }
-        let label = TxLabel::new(label).map_err(ModelError::Label)?;
-        if self.health.broken {
-            return Err(ModelError::CorruptLog("the document could not be restored after a failed rollback; reopen the project".into()));
-        }
-        let seq = self.next_seq()?;
+        let (label, seq) = self.admit_edit(label, &ops)?;
         crate::dev::note_commit(seq);
-        check_bookmarks(&ops, seq)?;
         let kind = TxKind::Edit;
         let stacks = &self.stacks;
         let committed = Committed { log: &self.log, base: self.base, history: self.history.as_ref() };
-        let admit = || stacks.admit_kind(kind, "the new transaction");
-        let more = apply_tx_extended(&mut self.doc, &ops, self.verify, Some(committed), &mut self.health, extend, admit)?;
+        let admit = |_: &Document, _: &[Op]| stacks.admit_kind(kind, "the new transaction");
+        let (more, ()) = apply_tx_extended(&mut self.doc, &ops, self.verify, Some(committed), &mut self.health, extend, admit, Finish::Keep)?;
         let mut ops = ops;
         ops.extend(more);
         let id: TxId = self.ids.fresh();
@@ -109,6 +101,52 @@ impl Ledger {
         self.log.push(tx);
         self.after_append();
         Ok(id)
+    }
+
+    /// What [`Ledger::commit_extended`] would record for `ops`, without recording it: every check
+    /// the commit makes, the same passes extending the transaction, and `read` on the document as
+    /// the transaction would leave it, given every op it would record (`ops`, then the passes').
+    /// Returns those ops and what `read` gave.
+    ///
+    /// # Semantics
+    /// The document, its indexes, the log and the undo stacks are left as they were, also when
+    /// `read` panics. A trial and the commit of the same `ops` on the same ledger record the same
+    /// ops and refuse alike, in the same words.
+    ///
+    /// # Errors
+    /// As [`Ledger::commit_extended`] (then `read` has not run). [`ModelError::CorruptLog`] when
+    /// reverting the trial failed and the document could not be rebuilt from the log either.
+    pub fn trial<R>(
+        &mut self, label: &str, ops: &[Op], extend: impl FnOnce(&Document, &[Op]) -> Vec<Op>, read: impl FnOnce(&Document, &[Op]) -> R,
+    ) -> Result<(Vec<Op>, R)> {
+        self.admit_edit(label, ops)?;
+        let kind = TxKind::Edit;
+        let stacks = &self.stacks;
+        let committed = Committed { log: &self.log, base: self.base, history: self.history.as_ref() };
+        let then = |doc: &Document, more: &[Op]| {
+            stacks.admit_kind(kind, "the new transaction")?;
+            let all: Vec<Op> = ops.iter().chain(more).cloned().collect();
+            let r = read(doc, &all);
+            Ok((all, r))
+        };
+        let (_, (all, r)) = apply_tx_extended(&mut self.doc, ops, self.verify, Some(committed), &mut self.health, extend, then, Finish::Revert)?;
+        Ok((all, r))
+    }
+
+    /// The checks every edit passes before its ops are applied: some ops, a valid label, a
+    /// ledger that can still record, and bookmarks that name earlier transactions. Returns the
+    /// label and the sequence number the edit would get.
+    fn admit_edit(&self, label: &str, ops: &[Op]) -> Result<(TxLabel, u64)> {
+        if ops.is_empty() {
+            return Err(ModelError::Empty);
+        }
+        let label = TxLabel::new(label).map_err(ModelError::Label)?;
+        if self.health.broken {
+            return Err(ModelError::CorruptLog("the document could not be restored after a failed rollback; reopen the project".into()));
+        }
+        let seq = self.next_seq()?;
+        check_bookmarks(ops, seq)?;
+        Ok((label, seq))
     }
 
     /// Commit a merge: `ops` as one transaction of kind [`TxKind::Merge`],

@@ -59,19 +59,71 @@ answering (closed?)…" until it is back.
 
 | Tool | Writes | What it does |
 | --- | --- | --- |
-| `execute` | with `--write` | runs one ECAD command with JSON parameters, through the gate |
-| `list_commands` | no | the commands the gate offers, with their parameters, each marked `"agent": "read"` or `"write"`; `filter` narrows it; `all: true` lists every command, the refused ones marked `"agent": "refused"` and `"enabled": false` with the reason (see [commands.md](commands.md)). The `cadcraft://commands` resource is the offered list too |
+| `execute` | with `--write` | runs one ECAD command with JSON parameters, through the gate; with `dry_run: true`, answers what a generic command would record and records nothing (see [Dry runs](#dry-runs)) |
+| `list_commands` | no | the commands the gate offers, with their parameters, each marked `"agent": "read"` or `"write"` and `"dry_run"` (whether `execute` can dry-run it); `filter` narrows it; `all: true` lists every command, the refused ones marked `"agent": "refused"` and `"enabled": false` with the reason (see [commands.md](commands.md)). The `cadcraft://commands` resource is the offered list too |
 | `inspect_drawing`, `query_entities`, `find_text`, `render` | no | CADCraft's drawing reads; `render` returns the image and refuses a `path` |
-| `ecad_project` | no | name, file, whether writes are on, head and unsaved changes, pages, devices with their connection points, wires with their ends and cable, cables with their members, and nets as the app, wire numbers and checks see them (joined by wire ends, definition bridges, jumper bars and continuations of one name; each with its connection points, wires, continuation names and wire numbers); each list paged by `limit` (default 500) |
+| `ecad_project` | no | what is not in the project's document, so no command reads it: name, file, why it opened read-only, whether this agent may write, the agent name, head, whether it is unsaved and how many transactions are. What is in the project is read with commands (see [Reading the project](#reading-the-project)) |
 | `ecad_history` | no | the transactions in order: seq, id, label, kind, author (`user` or `agent <name>`), time, op count; paged by `offset` and `limit` (default the last 100) |
 | `ecad_inspect` | no | `ecadinspect`'s read-only JSON snapshot of the project, live or at transaction `seq` |
-| `describe_command` | no | one offered command (`id`): its parameters text (`help`), the JSON Schema of its parameters (`params`) and of its reply (`reply`), and `agent` (`read` or `write`) |
+| `describe_command` | no | one offered command (`id`): its parameters text (`help`), the JSON Schema of its parameters (`params`) and of its reply (`reply`), `agent` (`read` or `write`) and `dry_run` |
 | `save` | with `--write` | saves the project to its own file; a `path` is refused |
 | `ecad_connection` | no | where calls go: `mode` (`headless` or `bridged`), the port, the window's project and whether it lets this agent write, the agent name, the session and whether it is the window's writer |
 | `screenshot` | no | a PNG of the ECAD window; listed by a `--connect` server, answered only when bridged (headless, use `render`) |
 
 CADCraft's `command_line`, `script`, `cancel`, `new_drawing` and `open` are not offered: typed lines could reach
 file commands and several commands per call. Asking for one gives "unknown tool `…`" with the reason.
+
+## Reading the project
+
+Everything in the project is read with read commands through `execute`, which run with writes off and record
+nothing:
+
+| Command | Answers |
+| --- | --- |
+| `project {}` | the title and drawing number, the pages in book order (ID, number, title, whether generated, folder), the folders, how many devices, wires, cables and nets (with a wire) there are, and the head transaction |
+| `devices {tag?}` | the devices, each with its properties, its symbols and the pages they are on, and its connection points (`connection_points`: ID and label) |
+| `nets {page?, number?, wire?, connection_point?, all?, limit?, after?}`, `net {…}` | the nets as the app, wire numbers and checks see them (joined by wire ends, definition bridges, jumper bars and continuations of one name): wires, connection points with their labels, continuation names, number, potential, category, pages |
+| `references {…}` | the cross references between a device's symbols |
+| `cablelist`, `wirelist`, `bom` | the report rows ([commands.md](commands.md)) |
+
+## Connecting two points
+
+`connectpoints {from, to, page?, via?}` draws one wire between two connection points by their IDs (from
+`devices` or `nets`), with no coordinates: the route runs from one to the other, through `via` when given, else
+straight when they line up, else with one bend (across first). Both points must be shown on one page (`page`
+says which when they are shown on several). It is refused, with nothing changed, when the points are the same,
+are already joined by a wire, or are not shown on one page, and when joining their nets is not electrically
+sensible:
+
+- different potentials: ``-K1:A1 carries L1 and -K3:A1 carries N; joining them would short them. Nothing was
+  changed. Connect points of one potential, or change a potential first (`potential`).``
+- two fixed wire numbers: ``… have fixed wire numbers of their own (12 and 14). Nothing was changed. Change one
+  net's number first (`wirenumber`).``
+
+## Dry runs
+
+`execute {command, params, dry_run: true}` runs a generic command (one `list_commands` and `describe_command` mark
+`"dry_run": true`) up to its commit and stops. It answers:
+
+| Field | Holds |
+| --- | --- |
+| `dry_run` | `true`: nothing was recorded |
+| `label` | the transaction's label in the history (`null`: the command would record nothing) |
+| `ops` | every op the transaction would record, the commit's own passes included (the wire rewrite, wire numbers), each in its `.ecad` form ([../reference/file-format.md](../reference/file-format.md)) |
+| `diff` | what they would change: `added`, `changed`, `removed` (each `{kind, id, text, page?}`) and `nets`: `joined` (nets becoming one: `before`, `after`), `split` (one net coming apart) and `renumbered` (`points`, `from`, `to`); a net is shown as `{number, points}` |
+| `reply` | the command's own reply, as it would be |
+
+- **The same path as the commit.** A dry run works out the ops exactly as the command does and has the history try
+  the transaction without recording it, so it refuses what the command would refuse, in the same words, and the
+  command run afterwards on the same project records exactly the ops the dry run showed.
+- **Nothing changes:** not the history, the head, the unsaved count, the drawing or the conflicts waiting; no file
+  is written.
+- **Writes off:** a dry run records nothing, so it runs without `--write` and on a project that opened read-only.
+  The allowlist and the file refusals still apply.
+- **Session commands** (`wire`, `place`, `newpage`, the drawing commands) need the drawing session and refuse it:
+  ``Refused: `wire` needs the drawing session and cannot be dry-run; generic commands can (describe_command marks
+  them `dry_run: true`). Nothing was changed.`` A read command answers its reply with no ops.
+- `dry_run` must be `true` or `false`.
 
 ## The gate
 
@@ -131,6 +183,7 @@ Every refusal says what happened and that nothing changed, in words an agent can
 | A file parameter | ``Refused: `<key>` names a file; agents cannot read or write files through <COMMAND> …`` |
 | Several undo steps | `Refused: UNDO takes one step per call here …` |
 | The project is busy | `Refused: the project could not be checked just now (it is busy). Nothing was changed; try again.` |
+| `dry_run` on a session command | ``Refused: `<command>` needs the drawing session and cannot be dry-run; generic commands can (describe_command marks them `dry_run: true`). Nothing was changed.`` |
 
 Live, the window adds its own: Read only, paused by the designer, another agent is the writer, the designer is in
 the middle of a command (after a 5 s wait), and an agent undoing a step that is not its own.

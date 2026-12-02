@@ -1,6 +1,6 @@
 # Agent tool set: design
 
-Status: Draft, for the overseer's yes (release 0.2.5, item 2)
+Status: Approved by the overseer 2026-12-01 (all four points); built on `feature/0.2.5-agenttools`, in review
 Brief: [release-0.2.5.md](release-0.2.5.md), item 2. Builds on the agent gate and `list_commands` in
 [../agents/mcp.md](../agents/mcp.md) and [../agents/commands.md](../agents/commands.md).
 
@@ -62,7 +62,7 @@ that exist.
 
 1. The declaration runs as now on a `Cx` (the indexes it touches are put back afterwards, as for a refusal).
 2. The ops go through everything a commit adds (the generated-page refusal, the rack page, the numbering pass)
-   and are checked by the ledger without recording, `Ledger::with_applied_and_rewrite`, so a dry run refuses
+   and are tried by the ledger without recording (`Ledger::trial`: the commit's own checks and passes, then reverted), so a dry run refuses
    exactly what the commit would refuse, in the same words.
 3. The reply is read from the document as it would be (`Answer::Committed` sees the applied document).
 
@@ -75,17 +75,18 @@ It answers:
   "ops": [ ... each op in its `.ecad` form ... ],
   "diff": {
     "added":   [{"kind": "wire", "id": "…", "text": "W-K1:A1 → -X1:3", "page": "…"}],
-    "changed": [{"kind": "device", "id": "…", "text": "-K1", "fields": ["location"]}],
+    "changed": [{"kind": "device", "id": "…", "text": "-K1"}],
     "removed": [],
-    "nets":    {"joined": [...], "split": [...], "renumbered": [{"from": "12", "to": "13"}]}
+    "nets":    {"joined": [{"before": [{"number": null, "points": ["-K1:A1"]}, …], "after": {…}}],
+                "split": [], "renumbered": [{"points": [...], "from": "12", "to": "13"}]}
   },
   "reply": { ... the command's own reply, as it would be ... }
 }
 ```
 
-The diff is read from the ops once (`ecad_model::document::effect::Effects`, which every op is classified in,
-and `merge::state::name_of` for the words); the net part compares the nets the touched wires and connection
-points belong to before and after. The project, its head, its unsaved count, its indexes, its conflicts and the
+The diff reads the ops as objects once (`ecad_model::merge::state::objects_of`, named with `name_of` as the merge
+preview names them); the net part compares the nets of the connection points those objects reach, before and
+after. The document before is copied once per dry run. The project, its head, its unsaved count, its indexes, its conflicts and the
 drawing are unchanged; `ecad_history` shows nothing.
 
 Rules:
@@ -94,15 +95,17 @@ Rules:
   apply.
 - A read command with `dry_run` answers its reply with `ops: []`.
 - A session command (`wire`, `place`, `newpage`, a CADCraft drawing command) refuses `dry_run`: "Refused:
-  `<command>` draws on the page and cannot be dry-run; generic commands can (`list_commands` marks them
-  `dry_run: true`). Nothing was changed." `list_commands` and `describe_command` gain a `dry_run` flag.
+  `<command>` needs the drawing session and cannot be dry-run; generic commands can (describe_command marks
+  them `dry_run: true`). Nothing was changed." `list_commands` and `describe_command` gain a `dry_run` flag.
 - A command that writes a file (`bom` with `path`, `plcexport`) dry-runs without writing it.
 
 ## Where the code goes
 
-- `ecad-electrical::commands::plan`: the engine-free step: run a declaration against a ledger and its inputs,
-  return `Planned { label, ops, diff, reply }` without committing. Both the generic runner's commit and `dry_run`
-  go through it, so there is one path from params to ops.
+- `ecad_engine::generic::plan`: the one path from a generic command's params to its ops, for the commit and the
+  dry run alike. The transaction is then committed (`Project::apply_edit`) or tried (`Project::trial_edit`), which
+  share the commit's refusals and added ops; the ledger's `trial` shares `commit_extended`'s checks and passes and
+  reverts instead of keeping.
+- `ecad-electrical::commands::dry_run`: the engine-free diff and the dry run's answer.
 - `ecad-electrical`: `project` (read), `connectpoints` (intent), the `devices` row; each one `Entry` in
   `GENERIC`.
 - `ecad-engine::generic`: commit = plan, then `apply_edit`; dry run = plan, put the indexes back, answer.
@@ -111,9 +114,9 @@ Rules:
 
 ## Tests
 
-- **Without CADCraft** (`ecad-electrical/tests/all/agents/`): build a document from ops, run `plan` for
-  `connectpoints`, `setprop`, `cablenew` and a refusal; check the ops, the diff, the reply, and that the ledger's
-  head, log and document are byte-for-byte unchanged. Table-driven, one row per intent.
+- **Without CADCraft** (`ecad-electrical/tests/all/wires/connect_points.rs`): a ledger built from ops with placed
+  coils; `connectpoints`' plan, the ledger's trial and the diff; the document, log and head unchanged; the commit
+  then recording exactly the tried ops; the refusals (short, one point, already joined) in their words.
 - **MCP contracts** (`ecad-mcp/tests/all/agents/`): per tool and command, through `execute`: `project`, `nets`,
   `devices`, `references` with writes off; `connectpoints` recording one transaction by `Author::Agent`, and
   refused with writes off; `dry_run` of `connectpoints` with writes off and on: ops and diff returned,

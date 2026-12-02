@@ -173,10 +173,21 @@ pub struct DeviceProps {
     pub location_from: String,
     /// Its symbols, in page order.
     pub representations: Vec<DeviceSymbol>,
+    /// Its connection points, each with its ID and label: what `connectpoints` and `nets` take.
+    pub connection_points: Vec<DevicePoint>,
     /// The rating fields of its group.
     pub rating_fields: Vec<RatingFieldRow>,
 }
 impl crate::commands::run::Reply for DeviceProps {}
+
+/// One connection point of a device.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct DevicePoint {
+    /// The connection point.
+    pub connection_point: ecad_model::ConnectionPointId,
+    /// Its label (`A1`).
+    pub label: String,
+}
 
 /// One symbol of a device.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
@@ -277,6 +288,7 @@ pub(crate) fn device_props(doc: &Document, c: DeviceId) -> DeviceProps {
         location_shown: loc.value,
         location_from: loc.source.word().to_string(),
         representations: reps.into_iter().map(|(_, _, x)| x).collect(),
+        connection_points: doc.connection_points_of(c).map(|(t, _)| DevicePoint { connection_point: t, label: label_of(doc, t) }).collect(),
         rating_fields: rating_fields(&comp.device_type),
         tag: comp.tag,
     }

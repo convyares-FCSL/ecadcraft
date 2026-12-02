@@ -17,7 +17,7 @@ checked transactions a person gets, recorded as `Author::Agent(<client name>)`.
 
 The gate itself is `ecad_engine::agent`, shared with the desktop app's live bridge: `policy` (what is read-only,
 what is never offered), `gate` (one `execute` call, its transaction cap `MAX_TRANSACTIONS_PER_CALL` and the agent
-as author), `tools` (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`) and `agent_name`.
+as author, and dry runs), `tools` (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`) and `agent_name`.
 
 ## Must not depend on
 Programs rule: no `cadcraft-engine` directly (it uses `ecad-engine` and `cadcraft-mcp`), and no

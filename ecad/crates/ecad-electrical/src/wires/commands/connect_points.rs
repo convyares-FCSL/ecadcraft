@@ -1,0 +1,193 @@
+//! `connectpoints`: one wire between two connection points, from their IDs alone. The route is
+//! worked out from where the points are shown (straight, or one bend), drawn as `wire` draws a
+//! line whose ends land on connection points, and refused where joining the two nets would not
+//! be electrically sensible.
+//!
+//! Excludes: drawing by clicks (the `wire` command and its tool), joining other wires' ends.
+
+use std::collections::BTreeSet;
+
+use ecad_model::connectivity::derive::connection_point_position;
+use ecad_model::connectivity::wiring::{net_fixed, net_number, net_potential};
+use ecad_model::{ConnectionPointId, Document, End, Op, PageId, Pt, RouteId, WireId};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::commands::input::Point;
+use crate::commands::run::{Cx, Generic, Outcome, Pages, Reply, Request};
+use crate::error::CmdError;
+use crate::wires::joining::{WireInput, plan_wire};
+use crate::wires::routes::wire_between;
+use crate::wires::words::point_words;
+
+/// The way out of a join that would short two potentials.
+pub const SHORT_WAY_OUT: &str = "Nothing was changed. Connect points of one potential, or change a potential first (`potential`).";
+
+/// The way out of a join of two fixed wire numbers.
+pub const FIXED_WAY_OUT: &str = "Nothing was changed. Change one net's number first (`wirenumber`).";
+
+/// One wire between two connection points shown on one page. The route runs from `from` to
+/// `to`: through the `via` points when given, else straight when they line up, else with one
+/// bend (across first, then up or down). Refused when the points are the same, are already
+/// joined by a wire, are not shown on one page, or carry different potentials or fixed numbers.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConnectpointsParams {
+    /// The connection point the wire starts at.
+    pub from: ConnectionPointId,
+    /// The connection point it ends at.
+    pub to: ConnectionPointId,
+    /// The page to draw it on, when both points are shown on more than one page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
+    /// The points the route passes through, in order, between the two ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<Vec<Point>>,
+}
+
+/// What `connectpoints` drew.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct ConnectpointsReply {
+    /// The new route (the drawn line).
+    pub route: RouteId,
+    /// The page it is drawn on.
+    pub page: PageId,
+    /// The wire it carries.
+    pub wire: Option<WireId>,
+    /// The wire number of its net (none: not numbered).
+    pub number: Option<String>,
+}
+impl Reply for ConnectpointsReply {}
+
+/// `connectpoints`: one wire between two connection points.
+pub enum Connectpoints {}
+impl Request for Connectpoints {
+    const ID: &'static str = "connectpoints";
+    type Params = ConnectpointsParams;
+    type Reply = ConnectpointsReply;
+}
+
+impl Generic for Connectpoints {
+    const TITLE: &'static str = "Connect Points";
+    const PAGES: Pages = Pages::Any;
+
+    fn run(p: ConnectpointsParams, cx: &mut Cx<'_>) -> Result<Outcome<ConnectpointsReply>, CmdError> {
+        let via: Vec<Pt> = p.via.unwrap_or_default().into_iter().map(|v| v.0).collect();
+        let doc = cx.doc;
+        let drawn = Drawn { style: cx.plain.clone(), tol: cx.tolerance };
+        let (page, ops, route) = plan(doc, cx.ids, &drawn, Ask { from: p.from, to: p.to, page: p.page, via })?;
+        let label = format!("Connect {} to {}", point_words(cx.doc, p.from), point_words(cx.doc, p.to));
+        let (from, to) = (p.from, p.to);
+        Ok(Outcome::edit_then(label, ops, move |doc| {
+            let wire = wire_between(doc, from, to);
+            let number =
+                wire.and_then(|w| doc.connectivity().net_of_conductor(w)).and_then(|n| doc.connectivity().net(n)).and_then(|n| net_number(doc, n));
+            ConnectpointsReply { route, page, wire, number }
+        }))
+    }
+}
+
+/// What to connect: the two points, the page when given, and the points the route passes through.
+#[derive(Debug, Clone)]
+pub struct Ask {
+    pub from: ConnectionPointId,
+    pub to: ConnectionPointId,
+    pub page: Option<PageId>,
+    pub via: Vec<Pt>,
+}
+
+/// What a drawn line takes from the project: the style of new items and the snap tolerance.
+#[derive(Debug, Clone)]
+pub struct Drawn {
+    pub style: ecad_model::Style,
+    pub tol: f64,
+}
+
+/// The page, the ops and the new route of a wire between `ask.from` and `ask.to`, from the
+/// document and new IDs alone.
+///
+/// # Errors
+/// The refusals listed on [`ConnectpointsParams`], in words; nothing is planned then.
+pub fn plan(doc: &Document, ids: &mut ecad_model::IdAllocator, drawn: &Drawn, ask: Ask) -> Result<(PageId, Vec<Op>, RouteId), CmdError> {
+    let Ask { from, to, page, via } = ask;
+    for t in [from, to] {
+        if !doc.connection_points().contains_key(&t) {
+            return Err(CmdError::refused(format!("There is no connection point {}. Nothing was changed.", t.hex())));
+        }
+    }
+    let (a, b) = (point_words(doc, from), point_words(doc, to));
+    if from == to {
+        return Err(CmdError::refused(format!("{a} is one connection point; a wire needs two. Nothing was changed.")));
+    }
+    if wire_between(doc, from, to).is_some() {
+        return Err(CmdError::refused(format!("{a} and {b} are already joined by a wire. Nothing was changed.")));
+    }
+    join_sense(doc, from, to, &a, &b)?;
+    let page = page_of(doc, from, to, page, &a, &b)?;
+    let (Some(pa), Some(pb)) = (connection_point_position(doc, page, from), connection_point_position(doc, page, to)) else {
+        return Err(CmdError::refused(format!("{a} and {b} are not both shown on that page. Nothing was changed.")));
+    };
+    let mut points = vec![pa];
+    if via.is_empty() {
+        let lined_up = (pa.x - pb.x).abs() <= drawn.tol || (pa.y - pb.y).abs() <= drawn.tol;
+        if !lined_up {
+            points.push(Pt::new(pb.x, pa.y));
+        }
+    } else {
+        points.extend(via);
+    }
+    points.push(pb);
+    let max_points = ecad_model::objects::route::MAX_POINTS;
+    let input = WireInput { page, style: drawn.style.clone(), points, potential: None, join: false, tol: drawn.tol, quiet: &[], max_points };
+    let plan = plan_wire(doc, ids, input)?;
+    let landed: BTreeSet<(End, ConnectionPointId)> = plan.attached.iter().copied().collect();
+    if !landed.contains(&(End::A, from)) || !landed.contains(&(End::B, to)) {
+        return Err(CmdError::refused(format!(
+            "The wire's ends would not land on {a} and {b} (another point is shown at the same place). Nothing was changed."
+        )));
+    }
+    Ok((page, plan.ops, plan.route))
+}
+
+/// The page to draw on: `page` when given and both points are shown there, else the one page
+/// both are shown on.
+fn page_of(doc: &Document, from: ConnectionPointId, to: ConnectionPointId, page: Option<PageId>, a: &str, b: &str) -> Result<PageId, CmdError> {
+    let shown = |t: ConnectionPointId| -> BTreeSet<PageId> {
+        doc.page_order().iter().copied().filter(|pg| connection_point_position(doc, *pg, t).is_some()).collect()
+    };
+    let both: Vec<PageId> = shown(from).intersection(&shown(to)).copied().collect();
+    match (page, both.as_slice()) {
+        (Some(p), _) if both.contains(&p) => Ok(p),
+        (Some(_), _) => Err(CmdError::refused(format!("{a} and {b} are not both shown on that page. Nothing was changed."))),
+        (None, [p]) => Ok(*p),
+        (None, []) => Err(CmdError::refused(format!(
+            "{a} and {b} are not shown on one page; a wire is drawn on one page. Join pages with a continuation. Nothing was changed."
+        ))),
+        (None, _) => {
+            Err(CmdError::refused(format!("{a} and {b} are both shown on {} pages; say which with `page`. Nothing was changed.", both.len())))
+        }
+    }
+}
+
+/// Refuse joining the nets of `from` and `to` when they carry different potentials or both have
+/// fixed numbers that differ.
+fn join_sense(doc: &Document, from: ConnectionPointId, to: ConnectionPointId, a: &str, b: &str) -> Result<(), CmdError> {
+    let conn = doc.connectivity();
+    let (Some(ka), Some(kb)) = (conn.net_of_connection_point(from), conn.net_of_connection_point(to)) else { return Ok(()) };
+    if ka == kb {
+        return Ok(());
+    }
+    let (Some(x), Some(y)) = (conn.net(ka), conn.net(kb)) else { return Ok(()) };
+    if let (Some(px), Some(py)) = (net_potential(doc, x).name, net_potential(doc, y).name)
+        && !px.eq_ignore_ascii_case(&py)
+    {
+        return Err(CmdError::refused(format!("{a} carries {px} and {b} carries {py}; joining them would short them. {SHORT_WAY_OUT}")));
+    }
+    if net_fixed(x) && net_fixed(y) {
+        let (fx, fy) = (net_number(doc, x).unwrap_or_default(), net_number(doc, y).unwrap_or_default());
+        if fx != fy {
+            return Err(CmdError::refused(format!("{a} and {b} have fixed wire numbers of their own ({fx} and {fy}). {FIXED_WAY_OUT}")));
+        }
+    }
+    Ok(())
+}

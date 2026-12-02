@@ -10,6 +10,9 @@
 //! - [`execute`] runs one command through `Session::execute` (never `CadApp::run`, so UI-only
 //!   commands stay unknown) after [`crate::agent::policy::check`], with the project told how many
 //!   transactions the call may still record; a call that records more is taken back and refused.
+//! - With `dry_run`, [`execute`] runs a generic command as a dry run: it answers what the command
+//!   would record and records nothing, so it runs with writes off too (the allowlist and the file
+//!   refusals still apply). A session command refuses it ([`dry_run_refused`]).
 //! - [`Call::refusal`] replaces [`crate::agent::policy::WRITES_OFF`] when the host refuses writes for a
 //!   reason of its own (the desktop app's Read only, Pause, another writer).
 //! - With [`Call::owned`] (the bridge), `u` and `redo` act only on the session's own steps, and
@@ -255,8 +258,30 @@ pub(crate) fn tx_summary(t: &Transaction) -> Value {
     })
 }
 
-/// `engine.execute` through the gate (`{command, params}`), with the caps and the transactions it
-/// recorded (`ecadTransactions`).
+/// Said when `dry_run` is asked of a command that is not generic.
+pub fn dry_run_refused(id: &str) -> String {
+    format!(
+        "Refused: `{id}` needs the drawing session and cannot be dry-run; generic commands can (describe_command marks          them `dry_run: true`). Nothing was changed."
+    )
+}
+
+/// The `dry_run` argument of an `execute` request (absent or `null`: false).
+fn dry_run_of(req: &Value) -> Result<bool, ProjectError> {
+    match req.get("dry_run") {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(_) => Err(ProjectError::refused("`dry_run` must be true or false")),
+    }
+}
+
+/// Tell the project whether the call about to run is a dry run.
+fn set_dry_run(s: &mut Session, p: &ProjectHandle, dry: bool) -> Result<(), ProjectError> {
+    p.configure(s, |p| p.caller.dry_run = dry)
+}
+
+/// `engine.execute` through the gate (`{command, params, dry_run?}`), with the caps and the
+/// transactions it recorded (`ecadTransactions`). With `dry_run`, a generic command answers what it
+/// would record and records nothing.
 ///
 /// # Errors
 /// The refusal or the command's error, in words.
@@ -264,10 +289,19 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
     let given = req.get("command").and_then(Value::as_str).ok_or(ProjectError::refused("missing `command`"))?.to_string();
     let params = req.get("params").cloned().filter(|v| !v.is_null()).unwrap_or_else(|| json!({}));
     let id = crate::cad::find_command(&given).map_or_else(|| given.to_ascii_lowercase(), |c| c.id.to_string());
+    let dry = dry_run_of(req)?;
+    if dry && policy::offered(&id).is_some() && !crate::commands::is_generic(&id) {
+        return Err(ProjectError::refused(dry_run_refused(&id)));
+    }
     let ro = read_only(s, p)?;
     let writes_off = call.writes_off();
-    policy::check(&id, &params, call.write, ro.as_deref())
+    // A dry run records nothing: it runs with writes off and on a read-only project.
+    let (write, ro) = if dry { (true, None) } else { (call.write, ro) };
+    policy::check(&id, &params, write, ro.as_deref())
         .map_err(|e| if e == policy::Refusal::WritesOff { ProjectError::refused(writes_off) } else { e.into() })?;
+    if dry {
+        return dry_run(s, p, &given, &params);
+    }
     if let Some(owned) = call.owned.as_deref() {
         check_own_step(s, p, &id, &params, owned)?;
     }
@@ -331,6 +365,22 @@ pub fn execute(s: &mut Session, p: &ProjectHandle, call: &mut Call<'_>, req: &Va
     })
 }
 
+/// Run generic command `given` as a dry run. A dry run that recorded anything (never expected) is
+/// taken back and refused.
+fn dry_run(s: &mut Session, p: &ProjectHandle, given: &str, params: &Value) -> Result<Value, ProjectError> {
+    let before = log_len(s, p)?;
+    set_dry_run(s, p, true)?;
+    let r = s.execute(given, params).map_err(|e| e.to_string());
+    set_dry_run(s, p, false)?;
+    let new = log_since(s, p, &before)?;
+    if !new.is_empty() {
+        let back =
+            roll_back(s, &new).map_or_else(|(_, e)| format!("Taking it back failed: {e}; check ecad_history."), |_| "It was taken back.".into());
+        return Err(ProjectError::refused(format!("Refused: the dry run of {} recorded a transaction. {back}", given.to_ascii_uppercase())));
+    }
+    r.map_err(ProjectError::refused)
+}
+
 /// What [`as_agent`] found.
 #[derive(Debug)]
 pub struct Scoped<R> {
@@ -360,6 +410,7 @@ pub fn restore_user(s: &mut Session, p: &ProjectHandle) -> bool {
     p.configure(s, |p| {
         p.caller.author = Author::User;
         p.caller.tx_budget = None;
+        p.caller.dry_run = false;
     })
     .is_ok()
 }
@@ -380,8 +431,8 @@ pub fn restore_user_retrying(s: &mut Session, p: &ProjectHandle) -> bool {
     false
 }
 
-/// Whether the project records the person as the author with no budget (the desktop app checks it at
+/// Whether the project records the person as the author with no budget and no dry run (the desktop app checks it at
 /// the top of every frame). `None` when the project cannot be read just now.
 pub fn author_is_user(s: &mut Session, p: &ProjectHandle) -> Option<bool> {
-    p.read(s, |p, _| p.caller.author == Author::User && p.caller.tx_budget.is_none()).ok()
+    p.read(s, |p, _| p.caller.author == Author::User && p.caller.tx_budget.is_none() && !p.caller.dry_run).ok()
 }
