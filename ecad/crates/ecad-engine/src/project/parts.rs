@@ -26,6 +26,10 @@ pub struct Storage {
     pub(super) baseline: u64,
     /// Points `DocState::saved` away from the drawing while the project is unsaved.
     pub(super) unsaved_marker: Arc<Drawing>,
+    /// The recovery journal's writer thread.
+    pub(super) journal: super::journal::Link,
+    /// Unsaved work found on open, waiting for Recover or Discard.
+    pub(super) recovery: Option<Box<super::journal::Offer>>,
 }
 
 /// What this session shows: never in the ledger or the file, never a transaction, never the

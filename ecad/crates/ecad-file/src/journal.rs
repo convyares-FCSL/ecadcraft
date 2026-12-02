@@ -1,0 +1,459 @@
+//! The recovery journal: a side file that holds a project's unsaved transactions until Save writes
+//! them to the `.ecad` file, so a session that ends without saving can be recovered on the next open.
+//!
+//! # Semantics
+//! - **Where.** Beside the project file, `<name>.ecad.journal` ([`beside`]); for a project with no
+//!   file yet, `<settings folder>/recovery/<project ID>.journal` ([`untitled`]). Only the session
+//!   holding the project's writer lock writes or reads it.
+//! - **Header.** One line: `ecad-journal/1`, the project ID, the branch ID, and the base (the
+//!   `seq` and chain value of the file's head when the journal started; seq 0 and the project's
+//!   chain seed with no file).
+//! - **Frames.** One per transaction after the base, in order: the record's length (`u32`, little
+//!   endian), the canonical transaction record exactly as Save writes it to the file, its chain
+//!   value (32 bytes), and CRC-32C over the three (`u32`, little endian). No record type, field or
+//!   op of its own: a journal holds `.ecad` transaction records and nothing else.
+//! - **Reading** ([`read`]) checks the header against the file, then each frame: its size, its
+//!   CRC, its chain value over the record and the record's `seq` and `prev`, and the record's own
+//!   decoding limits. The first frame that fails ends the read; what came before it is the valid
+//!   prefix. A torn last frame (the session ended in the middle of a write) is the normal crash
+//!   case and is not called damage.
+//! - **Caps.** Header [`MAX_HEADER`] bytes, one record [`MAX_RECORD`] bytes, [`MAX_FRAMES`] frames,
+//!   the whole journal [`MAX_JOURNAL`] bytes; a larger journal is refused without being read.
+//!
+//! The chain is the file's unkeyed SHA-256: it catches damage, mix-ups and journals of another
+//! project, branch or base, not deliberate forgery. What a journal offers is checked again by the
+//! ledger when it is recovered, as any commit is.
+//!
+//! Excludes: when to write (the caller batches), and the offer to recover (the engine and app).
+
+use std::path::{Path, PathBuf};
+
+use ecad_store::disk::{self, AppendFile};
+
+use ecad_model::{ProjectId, Transaction};
+use serde_json::Value;
+
+use crate::chain::{self, Hash};
+use crate::record;
+
+/// The header's first word, naming the journal's format.
+pub const MAGIC: &str = "ecad-journal/1";
+/// Appended to the project file's name for its journal.
+pub const SUFFIX: &str = ".journal";
+/// Appended to a journal's name when the person discards it (one is kept, replaced next time).
+pub const DISCARDED: &str = ".discarded";
+/// Appended to a journal's name when it cannot be read; the open says why.
+pub const REFUSED: &str = ".refused";
+/// Most bytes of the header line, its line feed included.
+pub const MAX_HEADER: usize = 4096;
+/// Most bytes of one transaction record.
+pub const MAX_RECORD: u32 = 16 << 20;
+/// Most frames a journal holds.
+pub const MAX_FRAMES: u64 = 1_000_000;
+/// Most bytes of a whole journal.
+pub const MAX_JOURNAL: u64 = 256 << 20;
+
+/// Bytes of a frame around its record: length, chain value, CRC.
+const FRAME_OVERHEAD: usize = 4 + 32 + 4;
+
+/// The journal beside the project file at `file`.
+pub fn beside(file: &Path) -> PathBuf {
+    disk::sibling(file, SUFFIX)
+}
+
+/// The folder in the settings folder that holds the journals of projects with no file yet. It is
+/// made with the first such journal and removed when its last file goes.
+pub const RECOVERY_FOLDER: &str = "recovery";
+
+/// The journal of a project with no file yet, in the settings folder `settings`.
+pub fn untitled(settings: &Path, project: ProjectId) -> PathBuf {
+    settings.join(RECOVERY_FOLDER).join(format!("{:032x}{SUFFIX}", project.0))
+}
+
+/// What a journal continues: the project, the branch, and the step of the branch it starts after.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Header {
+    pub project: ProjectId,
+    pub branch: [u8; 16],
+    pub base_seq: u64,
+    pub base_chain: Hash,
+}
+
+impl Header {
+    /// The header a journal of project `id` with no file yet starts from: its main branch, before
+    /// any transaction, at the project's chain seed.
+    pub fn untitled(id: ProjectId) -> Self {
+        Header {
+            project: id,
+            branch: crate::schema::BranchId::main_of(id.0).0,
+            base_seq: 0,
+            base_chain: chain::seed(chain::ChainKind::Project, id.0),
+        }
+    }
+
+    fn line(&self) -> String {
+        let branch: String = self.branch.iter().map(|b| format!("{b:02x}")).collect();
+        format!("{MAGIC} {:032x} {branch} {} {}\n", self.project.0, self.base_seq, chain::hex(&self.base_chain))
+    }
+
+    fn parse(line: &str) -> Option<Header> {
+        let mut words = line.split(' ');
+        if words.next()? != MAGIC {
+            return None;
+        }
+        let project = ProjectId(ecad_model::hex_id(words.next()?)?);
+        let branch = ecad_model::hex_id(words.next()?)?.to_be_bytes();
+        let base_seq: u64 = words.next()?.parse().ok()?;
+        let base_chain = chain::parse_hex(words.next()?)?;
+        if words.next().is_some() || base_seq > crate::canonical::MAX_SAFE_INTEGER {
+            return None;
+        }
+        Some(Header { project, branch, base_seq, base_chain })
+    }
+}
+
+/// The file's side of the check: what a journal must continue to be recovered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileHead {
+    pub project: ProjectId,
+    pub branch: [u8; 16],
+    pub seq: u64,
+    pub chain: Hash,
+}
+
+/// Why a journal could not be written or is refused.
+///
+/// # Semantics
+/// The `Display` text is what a person reads. Nothing in the project file was changed.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum JournalError {
+    /// The system refused a read or write.
+    #[error("the journal could not be read or written: {0}")]
+    Io(String),
+    /// Larger than [`MAX_JOURNAL`]; not read.
+    #[error("the journal is larger than {MAX_JOURNAL} bytes")]
+    TooLarge,
+    /// The journal is full (frames or bytes); Save empties it.
+    #[error("the journal is full; save the project to go on keeping unsaved work safe")]
+    Full,
+    /// No valid header line.
+    #[error("the journal does not start with an {MAGIC} header")]
+    Header,
+    /// Another project's journal.
+    #[error("the journal belongs to another project")]
+    OtherProject,
+    /// Another branch's journal.
+    #[error("the journal belongs to another branch of the project")]
+    OtherBranch,
+    /// The journal starts after the file's head: the file is older than the work it holds.
+    #[error("the journal starts at transaction {base}, after the file's last saved transaction {head}")]
+    Ahead { base: u64, head: u64 },
+    /// The journal and the file differ at this transaction.
+    #[error("the journal does not continue the file at transaction {0}")]
+    Diverged(u64),
+    /// A transaction that does not follow the last one written.
+    #[error("transaction {got} does not follow transaction {after} in the journal")]
+    Gap { after: u64, got: u64 },
+    /// A transaction that could not be encoded.
+    #[error("a transaction could not be written to the journal: {0}")]
+    Encode(String),
+}
+
+impl From<std::io::Error> for JournalError {
+    fn from(e: std::io::Error) -> Self {
+        JournalError::Io(e.to_string())
+    }
+}
+
+/// Writes a journal: the header when created, then frames appended in batches.
+#[derive(Debug)]
+pub struct Writer {
+    file: AppendFile,
+    path: PathBuf,
+    prev: Hash,
+    head: u64,
+    frames: u64,
+    bytes: u64,
+}
+
+impl Writer {
+    /// Create (or replace) the journal at `path` with `header` and no frames, making its folder
+    /// if needed.
+    ///
+    /// # Errors
+    /// [`JournalError::Io`].
+    pub fn create(path: &Path, header: &Header) -> Result<Writer, JournalError> {
+        let mut file = AppendFile::create(path)?;
+        let line = header.line();
+        file.append(line.as_bytes())?;
+        Ok(Writer { file, path: path.to_path_buf(), prev: header.base_chain, head: header.base_seq, frames: 0, bytes: line.len() as u64 })
+    }
+
+    /// The journal's path.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The last transaction written (the base when none).
+    pub fn head(&self) -> u64 {
+        self.head
+    }
+
+    /// Append the transactions of `txs` after [`Writer::head`] (those at or before it are skipped),
+    /// in one write, then flush it to disk. Returns how many were written.
+    ///
+    /// # Errors
+    /// A gap in `seq`, a record that does not encode, [`JournalError::Full`], or a failed write.
+    /// After a failed write the journal's end is unknown: the caller creates it again.
+    pub fn append(&mut self, txs: &[Transaction]) -> Result<usize, JournalError> {
+        let mut buf = Vec::new();
+        let (mut prev, mut head, mut frames) = (self.prev, self.head, self.frames);
+        for tx in txs.iter().filter(|t| t.seq > self.head) {
+            if Some(tx.seq) != head.checked_add(1) {
+                return Err(JournalError::Gap { after: head, got: tx.seq });
+            }
+            let value = record::tx_value(tx, &prev).map_err(|e| JournalError::Encode(e.to_string()))?;
+            let rec = crate::canonical::canonical(&value).map_err(|e| JournalError::Encode(e.to_string()))?;
+            let len = u32::try_from(rec.len()).ok().filter(|n| *n <= MAX_RECORD).ok_or(JournalError::Full)?;
+            let hash = chain::tx_hash(&rec);
+            let start = buf.len();
+            buf.extend_from_slice(&len.to_le_bytes());
+            buf.extend_from_slice(&rec);
+            buf.extend_from_slice(&hash);
+            let crc = crate::crc32c(buf.get(start..).unwrap_or_default());
+            buf.extend_from_slice(&crc.to_le_bytes());
+            prev = hash;
+            head = tx.seq;
+            frames += 1;
+        }
+        let written = usize::try_from(frames - self.frames).unwrap_or(usize::MAX);
+        if written == 0 {
+            return Ok(0);
+        }
+        let bytes = self.bytes.saturating_add(buf.len() as u64);
+        if frames > MAX_FRAMES || bytes > MAX_JOURNAL {
+            return Err(JournalError::Full);
+        }
+        self.file.append(&buf)?;
+        (self.prev, self.head, self.frames, self.bytes) = (prev, head, frames, bytes);
+        Ok(written)
+    }
+}
+
+/// What a journal holds that the file does not: the transactions to recover, and where each
+/// ends in the journal, so writing can resume after the ones kept ([`Writer::resume`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Recoverable {
+    pub header: Header,
+    /// The transactions after the file's head, in order (the valid prefix).
+    pub txs: Vec<Transaction>,
+    /// Why reading stopped before the journal's end, when a frame was damaged; `None` when the
+    /// journal read to its end or ended in a torn frame.
+    pub cut: Option<String>,
+    /// Where the journal stands at the file's head: byte offset, chain value and frames before.
+    start: Mark,
+    /// Where the journal stands after each of [`Recoverable::txs`].
+    marks: Vec<Mark>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Mark {
+    end: u64,
+    seq: u64,
+    chain: Hash,
+    frames: u64,
+}
+
+/// Read and check the journal at `path` against the file's head `file`. `Ok(None)` when there is
+/// no journal there.
+///
+/// # Errors
+/// [`JournalError`] when nothing can be offered: the journal cannot be read, is too large, has no
+/// valid header, belongs to another project or branch, starts after the file's head, or does not
+/// continue the file. Damage after a valid prefix is not an error: [`Recoverable::cut`] says why
+/// the prefix ends.
+pub fn read(path: &Path, file: &FileHead) -> Result<Option<Recoverable>, JournalError> {
+    let len = match disk::len(path) {
+        Ok(n) => n,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    if len > MAX_JOURNAL {
+        return Err(JournalError::TooLarge);
+    }
+    // Read through the cap, so a journal that grew since is refused, never read whole.
+    let bytes = disk::read_all(path, MAX_JOURNAL).map_err(|_| JournalError::TooLarge)?;
+    check(&bytes, file).map(Some)
+}
+
+/// The header of the journal at `path`, read alone (at most [`MAX_HEADER`] bytes): what a journal of
+/// a project with no file continues.
+///
+/// # Errors
+/// The journal cannot be read or has no valid header.
+pub fn read_header(path: &Path) -> Result<Header, JournalError> {
+    let buf = disk::read_up_to(path, MAX_HEADER as u64)?;
+    let end = buf.iter().position(|b| *b == b'\n').ok_or(JournalError::Header)?;
+    let line = std::str::from_utf8(buf.get(..end).unwrap_or_default()).map_err(|_| JournalError::Header)?;
+    Header::parse(line).ok_or(JournalError::Header)
+}
+
+/// [`read`] on a journal's bytes.
+///
+/// # Errors
+/// As [`read`].
+pub fn check(bytes: &[u8], file: &FileHead) -> Result<Recoverable, JournalError> {
+    let head_end = bytes.iter().take(MAX_HEADER).position(|b| *b == b'\n').ok_or(JournalError::Header)?;
+    let line = std::str::from_utf8(bytes.get(..head_end).unwrap_or_default()).map_err(|_| JournalError::Header)?;
+    let header = Header::parse(line).ok_or(JournalError::Header)?;
+    if header.project != file.project {
+        return Err(JournalError::OtherProject);
+    }
+    if header.branch != file.branch {
+        return Err(JournalError::OtherBranch);
+    }
+    if header.base_seq > file.seq {
+        return Err(JournalError::Ahead { base: header.base_seq, head: file.seq });
+    }
+    if header.base_seq == file.seq && header.base_chain != file.chain {
+        return Err(JournalError::Diverged(file.seq));
+    }
+    let mut at = head_end + 1;
+    let mut mark = Mark { end: at as u64, seq: header.base_seq, chain: header.base_chain, frames: 0 };
+    let mut start = mark;
+    let mut txs = Vec::new();
+    let mut marks = Vec::new();
+    let mut cut = None;
+    while let Some(rest) = bytes.get(at..).filter(|r| !r.is_empty()) {
+        match frame(rest, &mark.chain, mark.seq) {
+            Frame::Torn => break,
+            Frame::Bad(why) => {
+                cut = Some(format!("the journal is damaged at transaction {}: {why}", mark.seq.saturating_add(1)));
+                break;
+            }
+            Frame::Good { tx, chain: hash, used } => {
+                if mark.frames >= MAX_FRAMES {
+                    cut = Some(format!("the journal holds more than {MAX_FRAMES} transactions"));
+                    break;
+                }
+                at = at.saturating_add(used);
+                mark = Mark { end: at as u64, seq: tx.seq, chain: hash, frames: mark.frames + 1 };
+                if mark.seq == file.seq && hash != file.chain {
+                    return Err(JournalError::Diverged(mark.seq));
+                }
+                if mark.seq > file.seq {
+                    txs.push(*tx);
+                    marks.push(mark);
+                } else {
+                    start = mark;
+                }
+            }
+        }
+    }
+    // Work saved after the journal started that the journal never reached: nothing to recover.
+    if mark.seq < file.seq {
+        txs.clear();
+        marks.clear();
+    }
+    Ok(Recoverable { header, txs, cut, start, marks })
+}
+
+impl Writer {
+    /// Go on writing the journal at `path` that `r` was read from, after its first `kept`
+    /// transactions (those the ledger accepted): what follows them is cut off first.
+    ///
+    /// # Errors
+    /// [`JournalError::Io`].
+    pub fn resume(path: &Path, r: &Recoverable, kept: usize) -> Result<Writer, JournalError> {
+        let m = match kept.checked_sub(1) {
+            Some(i) => r.marks.get(i).copied().unwrap_or(r.start),
+            None => r.start,
+        };
+        let file = AppendFile::resume(path, m.end)?;
+        Ok(Writer { file, path: path.to_path_buf(), prev: m.chain, head: m.seq, frames: m.frames, bytes: m.end })
+    }
+}
+
+enum Frame {
+    Good {
+        tx: Box<Transaction>,
+        chain: Hash,
+        used: usize,
+    },
+    /// Shorter than its own length says: the session ended while writing it.
+    Torn,
+    Bad(String),
+}
+
+fn le32(bytes: &[u8], at: usize) -> Option<u32> {
+    let b: [u8; 4] = bytes.get(at..at.checked_add(4)?)?.try_into().ok()?;
+    Some(u32::from_le_bytes(b))
+}
+
+fn frame(rest: &[u8], prev: &Hash, seq: u64) -> Frame {
+    let Some(len) = le32(rest, 0) else { return Frame::Torn };
+    if len > MAX_RECORD {
+        return Frame::Bad(format!("a record is longer than {MAX_RECORD} bytes"));
+    }
+    let len = len as usize;
+    let Some(used) = len.checked_add(FRAME_OVERHEAD) else { return Frame::Bad("a record's length does not fit".into()) };
+    if rest.len() < used {
+        return Frame::Torn;
+    }
+    let body_end = 4 + len + 32;
+    let (Some(body), Some(crc)) = (rest.get(..body_end), le32(rest, body_end)) else { return Frame::Torn };
+    if crate::crc32c(body) != crc {
+        return Frame::Bad("its checksum does not match".into());
+    }
+    let (Some(rec), Some(stored)) = (body.get(4..4 + len), body.get(4 + len..).and_then(|c| <Hash>::try_from(c).ok())) else {
+        return Frame::Torn;
+    };
+    if chain::tx_hash(rec) != stored {
+        return Frame::Bad("its chain value does not match its record".into());
+    }
+    let value: Value = match serde_json::from_slice(rec) {
+        Ok(v) => v,
+        Err(e) => return Frame::Bad(format!("its record is not JSON ({e})")),
+    };
+    if let Err(e) = record::check_limits(&value) {
+        return Frame::Bad(e.to_string());
+    }
+    let (rseq, rprev) = record::seq_and_prev(&value);
+    if rseq != seq.checked_add(1) {
+        return Frame::Bad("it does not follow the transaction before".into());
+    }
+    if rprev.and_then(chain::parse_hex) != Some(*prev) {
+        return Frame::Bad("it does not link to the transaction before".into());
+    }
+    match record::decode_tx(&value) {
+        Ok(tx) => Frame::Good { tx: Box::new(tx), chain: stored, used },
+        Err(e) => Frame::Bad(crate::FileError::Decode(e).to_string()),
+    }
+}
+
+/// Set the journal at `path` aside by appending `suffix` ([`DISCARDED`] or [`REFUSED`]) to its
+/// name, replacing an earlier one. Returns the new path.
+///
+/// # Errors
+/// The rename failed; the journal is where it was.
+pub fn set_aside(path: &Path, suffix: &str) -> std::io::Result<PathBuf> {
+    let to = disk::sibling(path, suffix);
+    disk::replace(path, &to)?;
+    Ok(to)
+}
+
+/// Delete the journal (or its lock file) at `path`; nothing there is not an error. When it was the
+/// last file in the settings folder's [`RECOVERY_FOLDER`], that folder goes too.
+///
+/// # Errors
+/// The journal could not be removed.
+pub fn remove(path: &Path) -> std::io::Result<()> {
+    match disk::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    if let Some(dir) = path.parent().filter(|d| d.file_name().is_some_and(|n| n == RECOVERY_FOLDER)) {
+        disk::remove_dir_if_empty(dir);
+    }
+    Ok(())
+}

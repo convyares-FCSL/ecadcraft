@@ -344,6 +344,9 @@ impl Project {
         if pg.command_running() {
             return Err(ProjectError::refused("finish or cancel the current command first"));
         }
+        if let Some(m) = self.recovery_refusal() {
+            return Err(ProjectError::refused(m));
+        }
         // Any other edit is a Leave of the conflicts waiting.
         self.conflicts.clear();
         // Nothing is drawn on a generated page.
@@ -396,6 +399,8 @@ impl Project {
     /// What follows every commit, on all three paths: the change log entry, the
     /// redraw the path calls for, and the lines for the command line.
     pub(super) fn apply_changes(&mut self, pg: &mut Pages<'_>, command: &str, changes: Changes, path: Path<'_>) {
+        // The transaction goes to the recovery journal's thread (a copy over a channel; written there).
+        self.journal_sync();
         let Changes { mut pages, named, devices, props, list, frame_stale, echo, problems } = changes;
         // Verify mode: a kept view that differed from a fresh build (it was rebuilt).
         let head = self.ledger.head();

@@ -145,6 +145,9 @@ const ECAD_COMMANDS: &[&str] = &[
     "cablenew",
     "cableedit",
     "cableremove",
+    // The Recover unsaved work? dialog.
+    "recoverjournal",
+    "discardjournal",
     // Locations, functions and designations.
     "setlocation",
     "setfunction",

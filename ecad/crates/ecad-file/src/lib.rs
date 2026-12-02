@@ -29,6 +29,9 @@
 //! - **Binding** ([`binding`]): a project bound to its file (open, Save, Save As, status) and the checks on a
 //!   path typed for one; the caller passes the home folder.
 //!
+//! - **Recovery journal** ([`journal`]): a side file beside the project file holding the transactions not
+//!   saved yet, as the transaction records Save writes, checked against the file before they are offered.
+//!
 //! Not here: library files and checkpoints (neither exists yet; a checkpoint record is refused), and other
 //! codecs.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
@@ -43,6 +46,7 @@ mod crc;
 pub mod disk;
 mod error;
 pub mod history;
+pub mod journal;
 pub mod pack;
 pub mod project;
 pub mod record;

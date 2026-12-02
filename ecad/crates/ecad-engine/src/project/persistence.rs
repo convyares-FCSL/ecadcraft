@@ -11,6 +11,8 @@ pub struct Faults {
     pub fail_projections: u32,
     /// The next `n` cable view switches (`cableview` with a cable) fail before changing anything.
     pub fail_view_switches: u32,
+    /// No recovery journal is written (benches compare commits with and without it).
+    pub no_journal: bool,
     /// The next release fails at this step (for failure-injection tests): the step's own
     /// failure path runs, as when the disk or the save fails there.
     pub fail_release_at: Option<crate::releases::release::Step>,
@@ -159,6 +161,20 @@ impl Project {
     pub(crate) fn adopt_branch(
         &mut self, pg: &mut Pages<'_>, ledger: Ledger, tag_high: ecad_model::naming::tag::HighWater,
     ) -> Result<(), ProjectError> {
+        self.show_ledger(pg, ledger, tag_high)?;
+        let head = self.ledger.head();
+        self.events.record(EventKind::ProjectOpened, Some("switchbranch"), head, None, "another branch shown");
+        self.counts.branch_gen += 1;
+        self.journal_rebase();
+        Ok(())
+    }
+
+    /// Show `ledger` in place of the project's: every view rebuilds once as on open, the active
+    /// page stays if it still exists (else the first page in book order), and a read-only point
+    /// view closes. Not a step.
+    pub(crate) fn show_ledger(
+        &mut self, pg: &mut Pages<'_>, ledger: Ledger, tag_high: ecad_model::naming::tag::HighWater,
+    ) -> Result<(), ProjectError> {
         let seed = session_seed();
         let window = self.window();
         let doc = ledger.document();
@@ -227,9 +243,6 @@ impl Project {
             self.pages = views;
         }
         self.sync_saved(pg);
-        let head = self.ledger.head();
-        self.events.record(EventKind::ProjectOpened, Some("switchbranch"), head, None, "another branch shown");
-        self.counts.branch_gen += 1;
         Ok(())
     }
 
@@ -302,6 +315,8 @@ impl Project {
         let shown = self.path.clone().unwrap_or_default();
         let result = match r {
             Ok(()) => {
+                // The journal now continues the saved file: it is deleted, later commits start a new one.
+                self.journal_rebase();
                 let n = self.ledger.persisted();
                 self.events.record(EventKind::Saved, Some(what), head, None, format!("{shown} through transaction {n}"));
                 Ok(json!({"saved": true, "persisted": n, "path": shown}))

@@ -1,0 +1,206 @@
+//! The recovery journal's format: what is written reads back as the file's own transaction records,
+//! a torn last frame is the normal crash case, and a damaged, foreign, oversized or diverging
+//! journal is refused or cut to its valid prefix, never a panic.
+
+use ecad_file::chain::{self, ChainKind, Hash};
+use ecad_file::journal::{self, FileHead, Header, JournalError, Writer};
+use ecad_file::schema::BranchId;
+use ecad_model::*;
+
+use crate::common::*;
+use crate::container::files::TempDir;
+
+/// A ledger of the fixture with `n` more lines, one transaction each.
+fn ledger(n: usize) -> Ledger {
+    let mut f = fixture();
+    for i in 0..n {
+        let id: ItemId = f.ids.fresh();
+        f.commit(
+            "LINE",
+            vec![Op::AddItem {
+                id,
+                item: Item {
+                    page: f.page,
+                    style: style(f.layer),
+                    kind: ItemKind::Primitive(Primitive::Line { a: Pt::new(i as f64, 0.0), b: Pt::new(i as f64, 5.0) }),
+                },
+            }],
+        );
+    }
+    f.ledger
+}
+
+fn branch() -> [u8; 16] {
+    BranchId::main_of(PROJECT.0).0
+}
+
+/// The chain value after transaction `seq` of `ledger` (from the project's seed).
+fn chain_at(ledger: &Ledger, seq: u64) -> Hash {
+    let mut prev = chain::seed(ChainKind::Project, PROJECT.0);
+    for tx in ledger.log().iter().take_while(|t| t.seq <= seq) {
+        let canonical = ecad_file::canonical::canonical(&ecad_file::record::tx_value(tx, &prev).unwrap()).unwrap();
+        prev = chain::tx_hash(&canonical);
+    }
+    prev
+}
+
+fn head_at(ledger: &Ledger, seq: u64) -> FileHead {
+    FileHead { project: PROJECT, branch: branch(), seq, chain: chain_at(ledger, seq) }
+}
+
+/// A journal at `path` continuing `ledger` at `base`, holding every transaction after it.
+fn write(path: &std::path::Path, ledger: &Ledger, base: u64) -> Writer {
+    let header = Header { project: PROJECT, branch: branch(), base_seq: base, base_chain: chain_at(ledger, base) };
+    let mut w = Writer::create(path, &header).unwrap();
+    w.append(ledger.log()).unwrap();
+    w
+}
+
+#[test]
+fn what_is_written_reads_back_after_the_files_head() {
+    let dir = TempDir::new("journal-roundtrip");
+    let path = dir.path("a.ecad.journal");
+    let l = ledger(6);
+    let head = l.head();
+    let w = write(&path, &l, 2);
+    assert_eq!(w.head(), head);
+    // Saved through 4 after the journal started: only 5.. are offered.
+    let r = journal::read(&path, &head_at(&l, 4)).unwrap().unwrap();
+    assert_eq!(r.txs, l.log().iter().filter(|t| t.seq > 4).cloned().collect::<Vec<_>>());
+    assert_eq!(r.cut, None);
+    // No journal: nothing.
+    assert_eq!(journal::read(&dir.path("none.journal"), &head_at(&l, 4)).unwrap(), None);
+}
+
+#[test]
+fn appending_skips_what_is_written_and_refuses_a_gap() {
+    let dir = TempDir::new("journal-append");
+    let path = dir.path("a.ecad.journal");
+    let l = ledger(4);
+    let mut w = write(&path, &l, 0);
+    assert_eq!(w.append(l.log()).unwrap(), 0, "the transactions written already are skipped");
+    let more = ledger(6);
+    let gap: Vec<Transaction> = more.log().iter().filter(|t| t.seq > l.head() + 1).cloned().collect();
+    assert!(matches!(w.append(&gap), Err(JournalError::Gap { .. })));
+}
+
+#[test]
+fn a_torn_last_frame_ends_the_prefix_without_being_called_damage() {
+    let dir = TempDir::new("journal-torn");
+    let path = dir.path("a.ecad.journal");
+    let l = ledger(5);
+    write(&path, &l, 0);
+    let full = std::fs::read(&path).unwrap();
+    // Every cut inside the last frame keeps the transactions before it, and never panics.
+    let last_start = {
+        let shorter = dir.path("b.ecad.journal");
+        let mut minus: Vec<Transaction> = l.log().to_vec();
+        minus.pop();
+        let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
+        Writer::create(&shorter, &header).unwrap().append(&minus).unwrap();
+        std::fs::read(&shorter).unwrap().len()
+    };
+    let head = head_at(&l, 0);
+    for end in (last_start..full.len()).step_by(((full.len() - last_start) / 40).max(1)) {
+        let r = journal::check(&full[..end], &head).unwrap();
+        assert_eq!(r.txs.len() as u64, l.head() - 1, "cut at {end}");
+        assert_eq!(r.cut, None, "cut at {end}");
+    }
+}
+
+#[test]
+fn a_damaged_frame_is_cut_with_its_reason() {
+    let dir = TempDir::new("journal-flip");
+    let path = dir.path("a.ecad.journal");
+    let l = ledger(3);
+    write(&path, &l, 0);
+    let bytes = std::fs::read(&path).unwrap();
+    let header_end = bytes.iter().position(|b| *b == b'\n').unwrap() + 1;
+    let head = head_at(&l, 0);
+    // A flipped byte anywhere in the frames: a shorter valid prefix with a reason, or the same
+    // prefix as torn; never a panic and never a transaction that was not written.
+    // About 60 places spread over the frames: every part of a frame is hit.
+    for at in (header_end..bytes.len()).step_by(((bytes.len() - header_end) / 60).max(1)) {
+        let mut b = bytes.clone();
+        b[at] ^= 0x5a;
+        let r = journal::check(&b, &head).unwrap();
+        assert!((r.txs.len() as u64) < l.head(), "flip at {at}");
+        assert_eq!(r.txs[..], l.log()[..r.txs.len()], "flip at {at}");
+    }
+}
+
+#[test]
+fn a_record_longer_than_the_cap_is_damage() {
+    let dir = TempDir::new("journal-long");
+    let path = dir.path("a.ecad.journal");
+    let l = ledger(2);
+    write(&path, &l, 0);
+    let mut b = std::fs::read(&path).unwrap();
+    let header_end = b.iter().position(|x| *x == b'\n').unwrap() + 1;
+    b[header_end..header_end + 4].copy_from_slice(&(journal::MAX_RECORD + 1).to_le_bytes());
+    let r = journal::check(&b, &head_at(&l, 0)).unwrap();
+    assert!(r.txs.is_empty());
+    assert!(r.cut.unwrap().contains("longer than"));
+}
+
+#[test]
+fn a_journal_that_does_not_belong_is_refused() {
+    let dir = TempDir::new("journal-foreign");
+    let path = dir.path("a.ecad.journal");
+    let l = ledger(3);
+    write(&path, &l, 1);
+    let bytes = std::fs::read(&path).unwrap();
+    let head = head_at(&l, 1);
+    let cases: Vec<(&str, FileHead, JournalError)> = vec![
+        ("another project", FileHead { project: ProjectId(7), ..head }, JournalError::OtherProject),
+        ("another branch", FileHead { branch: [9; 16], ..head }, JournalError::OtherBranch),
+        ("a file older than the journal", FileHead { seq: 0, chain: chain_at(&l, 0), ..head }, JournalError::Ahead { base: 1, head: 0 }),
+        ("another history at the base", FileHead { chain: [3; 32], ..head }, JournalError::Diverged(1)),
+        ("another history later", FileHead { seq: 2, chain: [3; 32], ..head }, JournalError::Diverged(2)),
+    ];
+    for (what, file, expected) in cases {
+        assert_eq!(journal::check(&bytes, &file).unwrap_err(), expected, "{what}");
+    }
+    for bad in [&b""[..], b"no header at all", b"ecad-journal/2 x\n", &[0xff; 5000][..]] {
+        assert_eq!(journal::check(bad, &head).unwrap_err(), JournalError::Header);
+    }
+}
+
+#[test]
+fn a_journal_larger_than_the_cap_is_refused_unread() {
+    let dir = TempDir::new("journal-huge");
+    let path = dir.path("a.ecad.journal");
+    let f = std::fs::File::create(&path).unwrap();
+    f.set_len(journal::MAX_JOURNAL + 1).unwrap();
+    drop(f);
+    let l = ledger(0);
+    assert_eq!(journal::read(&path, &head_at(&l, 0)).unwrap_err(), JournalError::TooLarge);
+}
+
+#[test]
+fn a_journal_whose_work_was_saved_offers_nothing() {
+    let dir = TempDir::new("journal-saved");
+    let path = dir.path("a.ecad.journal");
+    let l = ledger(3);
+    write(&path, &l, 0);
+    let r = journal::read(&path, &head_at(&l, l.head())).unwrap().unwrap();
+    assert!(r.txs.is_empty());
+}
+
+#[test]
+fn writing_resumes_after_the_transactions_kept() {
+    let dir = TempDir::new("journal-resume");
+    let path = dir.path("a.ecad.journal");
+    let l = ledger(5);
+    let short: Vec<Transaction> = l.log().iter().filter(|t| t.seq <= 3).cloned().collect();
+    let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
+    Writer::create(&path, &header).unwrap().append(&short).unwrap();
+    let r = journal::read(&path, &head_at(&l, 1)).unwrap().unwrap();
+    assert_eq!(r.txs.len(), 2);
+    // Keep the first of the two, then go on: the second is cut off and written again with the rest.
+    let mut w = Writer::resume(&path, &r, 1).unwrap();
+    assert_eq!(w.head(), 2);
+    w.append(l.log()).unwrap();
+    let again = journal::read(&path, &head_at(&l, 1)).unwrap().unwrap();
+    assert_eq!(again.txs, l.log().iter().filter(|t| t.seq > 1).cloned().collect::<Vec<_>>());
+}

@@ -278,6 +278,48 @@ pub fn write_new_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     r
 }
 
+/// A file written only by appending, each append flushed to disk before it returns: a side file such
+/// as a project's recovery journal.
+#[derive(Debug)]
+pub struct AppendFile {
+    file: File,
+}
+
+impl AppendFile {
+    /// Create the file at `path`, or empty it if it exists, making its folder first.
+    ///
+    /// # Errors
+    /// The folder or the file cannot be created.
+    pub fn create(path: &Path) -> io::Result<Self> {
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir)?;
+        }
+        Ok(AppendFile { file: File::create(path)? })
+    }
+
+    /// Open the existing file at `path` to append after its first `keep` bytes; anything after
+    /// them is cut off first, and the cut is flushed.
+    ///
+    /// # Errors
+    /// The file cannot be opened, cut or flushed.
+    pub fn resume(path: &Path, keep: u64) -> io::Result<Self> {
+        let mut file = OpenOptions::new().write(true).open(path)?;
+        file.set_len(keep)?;
+        file.seek(SeekFrom::End(0))?;
+        file.sync_data()?;
+        Ok(AppendFile { file })
+    }
+
+    /// Append `bytes` and flush them to disk.
+    ///
+    /// # Errors
+    /// Writing or flushing failed; how much of `bytes` reached the file is then unknown.
+    pub fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.file.write_all(bytes)?;
+        self.file.sync_data()
+    }
+}
+
 /// An existing file opened for reading, for redb's `FileBackend`.
 ///
 /// # Errors
@@ -475,6 +517,27 @@ pub fn read_up_to(path: &Path, n: u64) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     File::open(path)?.take(n).read_to_end(&mut bytes)?;
     Ok(bytes)
+}
+
+/// The files in folder `dir` whose names end with `suffix`, the most recently changed first (a file
+/// whose time cannot be read counts as oldest).
+///
+/// # Errors
+/// The folder cannot be listed.
+pub fn files_newest_first(dir: &Path, suffix: &str) -> io::Result<Vec<PathBuf>> {
+    let mut found: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(dir)?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().ends_with(suffix)))
+        .map(|p| (std::fs::metadata(&p).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), p))
+        .collect();
+    found.sort_by_key(|f| std::cmp::Reverse(f.0));
+    Ok(found.into_iter().map(|(_, p)| p).collect())
+}
+
+/// Remove folder `dir` if it is empty; a folder that still holds anything, or is gone, stays as it is.
+pub fn remove_dir_if_empty(dir: &Path) {
+    let _ = std::fs::remove_dir(dir);
 }
 
 /// The length of the file at `path`, in bytes.

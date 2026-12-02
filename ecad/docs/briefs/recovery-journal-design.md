@@ -1,6 +1,7 @@
 # Recovery journal: design
 
-Status: Draft, for the overseer's yes. Item 1 of [release 0.2.5](release-0.2.5.md).
+Status: Approved (overseer, 2026-12-01), in review. Item 1 of [release 0.2.5](release-0.2.5.md). The user guide is
+[Recovering unsaved work](../user/recovery.md).
 
 Unsaved transactions live only in the ledger in memory until Save writes them to the `.ecad` file, so a crash
 loses everything since the last save. The journal is a side file that holds those transactions until Save
@@ -13,7 +14,8 @@ write (`record::tx_value`, canonical form, `chain::tx_hash`), byte for byte.
   session holding the writer lock writes or reads it; a read-only open (another session editing, writes off,
   damaged file) never touches it.
 - A project with no file yet: `<settings folder>/recovery/<project id>.journal` (the per-user folder cable
-  views use). With no settings folder there is no journal, and opening says so once.
+  views use), held under a lock file of its own so a second running ECAD never offers it. With no settings
+  folder there is no journal.
 
 ## What is written, and when
 
@@ -39,13 +41,16 @@ When a journal exists and the session holds the lock, the open checks it before 
 3. The first frame that fails ends the check: the **valid prefix** is what can be recovered. A torn last
    frame is the normal crash case and is not called damage.
 
-The project opens at the file's head, then the app asks: *"This project has unsaved work from a session that
-ended without saving: 37 changes, the last at 14:32 (Insert -K12). Recover it?"* **Recover** applies the
+The project opens at the file's head, then the app asks **Recover unsaved work?**, with the number of changes
+and the last one's label. **Recover** applies the
 prefix through the ledger like any commit (its checks run; a transaction they refuse ends the recovery there),
-leaves the project unsaved, and keeps the journal until the next Save. **Discard** renames the journal to
+leaves the project unsaved, and writing resumes in the same journal after what was kept (anything after it is
+cut off first). **Discard** renames the journal to
 `<name>.ecad.journal.discarded` (one kept, replaced next time) and opens the file as saved. Headless, the open
 summary says what was found, and two session commands, `recoverjournal` and `discardjournal`, do the same
-(edit access, with their MCP contract tests); no other edit is allowed until one is chosen.
+(edit access, with their MCP contract tests); no other edit is allowed until one is chosen. Each recovered
+change is a transaction, so an agent (one transaction per call) recovers a single change; with more,
+`recoverjournal` is refused before anything is applied and the offer stays for the person to answer.
 
 ## Clean save, close, Save As
 
@@ -71,7 +76,8 @@ Refused, never a crash, never applied in part beyond the valid prefix:
 
 ## Where the code goes
 
-- `ecad-file::journal`: the format, the frame writer and the checked reader (Core, no threads).
+- `ecad-file::journal`: the format, the frame writer and the checked reader (Core, no threads; its file
+  calls go through `ecad_store::disk`, including the new `AppendFile`).
 - `ecad-engine` `project/journal.rs`: the thread, the channel from commit and save, `recoverjournal` and
   `discardjournal`.
 - `ecad-app`: the Recover / Discard dialog. User guide: `docs/user/recovery.md`.
@@ -79,7 +85,8 @@ Refused, never a crash, never applied in part beyond the valid prefix:
   oversized and foreign journal each refused or cut to their valid prefix; a clean save leaves no journal. A
   medium bench of commits with the journal on and off.
 
-## For the overseer
+## Decided
 
-1. A new side-file format (`ecad-journal/1`) holding unchanged `.ecad` transaction records: yes?
-2. Two new session commands, `recoverjournal` and `discardjournal` (no new op): yes?
+1. The side-file format `ecad-journal/1`, holding unchanged `.ecad` transaction records: yes (overseer).
+2. The session commands `recoverjournal` and `discardjournal`, no new op: yes (overseer), with a test of a
+   commit landing between Save and the journal thread taking the new base.
