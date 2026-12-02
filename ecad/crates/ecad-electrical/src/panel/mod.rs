@@ -8,6 +8,8 @@
 //! - A device's footprint size is its datasheet front size; a terminal strip's is its positions × pitch
 //!   wide and its size's height high. A device with no size is placed at the standard's placeholder size
 //!   (`panel.placeholder`) and [`FootprintSize::placeholder`] says so.
+//! - On the BOM an enclosure is `Enclosure 600 × 800 × 250` (one piece) and a run `DIN rail TS35 × 7.5` or
+//!   `Trunking 60 × 80 slotted`, in metres of its cut length ([`bom_description`], [`cut_length`]).
 //! - Rail use is the footprints on the rail measured along it, from the rail's start: the furthest end
 //!   reached and the sum of their widths.
 //!
@@ -18,11 +20,56 @@ pub mod fill;
 pub mod geometry;
 pub mod layout;
 
+use ecad_model::Word;
+use ecad_model::geometry::units::number_text;
 use ecad_model::objects::devices::DeviceType;
-use ecad_model::objects::panel::{Axis, Face, Mounting, PanelItemKind, PanelPlacement, Size2};
+use ecad_model::objects::panel::{Axis, Face, Mounting, PanelItemKind, PanelPlacement, PartFields, RailProfile, Size2};
 use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, Form, LocationId, PageId, PanelItemId, RepresentationId, Role, Subject};
 
 use crate::panel::geometry::{Rect, footprint_rect, item_rect};
+
+/// A rail profile as people write it: `TS35 × 7.5`.
+pub fn profile_text(p: RailProfile) -> &'static str {
+    match p {
+        RailProfile::Ts35x7_5 => "TS35 \u{d7} 7.5",
+        RailProfile::Ts35x15 => "TS35 \u{d7} 15",
+        RailProfile::Ts15 => "TS15",
+    }
+}
+
+/// What a rail or trunking run is, in words: `DIN rail TS35 × 7.5`, `Trunking 60 × 80 slotted`; `None`
+/// for cut-outs and dimensions.
+pub fn bom_description(kind: &PanelItemKind) -> Option<String> {
+    match kind {
+        PanelItemKind::Rail { profile, .. } => Some(format!("DIN rail {}", profile_text(*profile))),
+        PanelItemKind::Trunking { width, depth, style, .. } => {
+            Some(format!("Trunking {} \u{d7} {} {}", number_text(width.0, ""), number_text(depth.0, ""), style.word()))
+        }
+        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
+    }
+}
+
+/// A run's cut length in mm, as drawn; `None` for cut-outs and dimensions.
+pub fn cut_length(kind: &PanelItemKind) -> Option<f64> {
+    match kind {
+        PanelItemKind::Rail { length, .. } | PanelItemKind::Trunking { length, .. } => Some(length.0),
+        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
+    }
+}
+
+/// A run's part fields; `None` for cut-outs and dimensions.
+pub fn run_part(kind: &PanelItemKind) -> Option<&PartFields> {
+    match kind {
+        PanelItemKind::Rail { part, .. } | PanelItemKind::Trunking { part, .. } => Some(part),
+        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
+    }
+}
+
+/// An enclosure in words: `Enclosure 600 × 800 × 250`.
+pub fn enclosure_description(e: &Enclosure) -> String {
+    let n = |v: ecad_model::geometry::units::Mm| number_text(v.0, "");
+    format!("Enclosure {} \u{d7} {} \u{d7} {}", n(e.size.width), n(e.size.height), n(e.size.depth))
+}
 
 /// Each enclosure, in ID order.
 pub fn enclosures(doc: &Document) -> impl Iterator<Item = (EnclosureId, &Enclosure)> {

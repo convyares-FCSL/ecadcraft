@@ -85,6 +85,14 @@ impl ReportModels {
             self.set_loose(doc, *id);
             work += 1;
         }
+        for id in &scope.enclosures {
+            self.set_enclosure(doc, *id);
+            work += 1;
+        }
+        for id in &scope.panel_items {
+            self.set_panel_item(doc, *id);
+            work += 1;
+        }
         let mut cache = BoxCache::default();
         for c in &scope.devices {
             let before = self.devices.get(c).map(|d| (d.tag.clone(), d.location.value.clone()));
@@ -397,6 +405,31 @@ impl ReportModels {
                 missing: Vec::new(),
             });
         }
+    }
+
+    /// An enclosure's entry: its own part, one piece, at its location.
+    pub(super) fn set_enclosure(&mut self, doc: &Document, id: ecad_model::EnclosureId) {
+        use crate::locations::designations::{Aspect, code_of};
+        self.remove_entries(Owner::Enclosure(id));
+        let Some(e) = doc.enclosures().get(&id) else { return };
+        let location = code_of(doc, Aspect::Location, &e.location.hex());
+        self.add_entry(panel_entry(Owner::Enclosure(id), location, crate::panel::enclosure_description(e), &e.part, Qty::ONE, false));
+    }
+
+    /// A rail's or trunking run's entry: its part, in metres of its cut length, at its enclosure's
+    /// location. Cut-outs and dimensions have none.
+    pub(super) fn set_panel_item(&mut self, doc: &Document, id: ecad_model::PanelItemId) {
+        use crate::locations::designations::{Aspect, code_of};
+        self.remove_entries(Owner::PanelItem(id));
+        let Some(it) = doc.panel_items().get(&id) else { return };
+        let (Some(description), Some(length), Some(part)) =
+            (crate::panel::bom_description(&it.kind), crate::panel::cut_length(&it.kind), crate::panel::run_part(&it.kind))
+        else {
+            return;
+        };
+        let location = doc.enclosures().get(&it.enclosure).and_then(|e| code_of(doc, Aspect::Location, &e.location.hex()));
+        let qty = Qty(length.max(0.0).round().min(bom::MAX_QTY_MILLI as f64) as u64);
+        self.add_entry(panel_entry(Owner::PanelItem(id), location, description, part, qty, true));
     }
 
     pub(super) fn set_device(&mut self, doc: &Document, c: DeviceId, cache: &mut BoxCache) {
@@ -748,5 +781,27 @@ impl ReportModels {
                 }
             }
         }
+    }
+}
+
+/// The entry of something a panel layout draws.
+fn panel_entry(
+    owner: Owner, location: Option<String>, description: String, part: &ecad_model::objects::panel::PartFields, qty: Qty, metres: bool,
+) -> Entry {
+    Entry {
+        owner,
+        line: 0,
+        tag: String::new(),
+        location,
+        description: Some(description),
+        maker: clean(part.manufacturer.as_ref().map(|t| t.as_str())),
+        part_number: clean(part.part_number.as_ref().map(|t| t.as_str())),
+        article_number: clean(part.article_number.as_ref().map(|t| t.as_str())),
+        ratings: Vec::new(),
+        qty,
+        metres,
+        kit: None,
+        subs: Vec::new(),
+        missing: Vec::new(),
     }
 }

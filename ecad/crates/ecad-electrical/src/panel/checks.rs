@@ -1,8 +1,8 @@
 //! The panel layout's Checks rows, worked out from scratch for every enclosure: rails too full or with
 //! footprints overlapping, trunking fill over its limit or with no data, anything off its face,
 //! footprints overlapping each other or a run, a footprint whose device has another location, a placed
-//! device with no size, devices still to place, faces too big for the sheet, and dimensions that lost
-//! an end.
+//! device with no size, devices still to place, faces too big for the sheet, dimensions that lost an
+//! end, and loose parts that carry the part number of something drawn (counted twice on the BOM).
 //!
 //! # Semantics
 //! - Rails and trunking runs are named by their number on their enclosure (`Rail 2 on +CP1`): their
@@ -10,6 +10,9 @@
 //! - Two footprints on one rail that overlap are `rail-overlap`; any other overlap of two footprints,
 //!   or of a footprint and a run other than its own rail, is `footprint-overlap`.
 //! - A row points at the footprint, run or face on the enclosure's page.
+//! - Devices still to place are one row per enclosure; the release check counts it as a warning.
+//! - A loose part's part number is compared with drawn runs' and enclosures' without case, one row per
+//!   loose part, naming the first drawn thing that shares it.
 
 use ecad_model::Pt;
 use ecad_model::geometry::units::number_text;
@@ -72,8 +75,8 @@ impl CheckSource for PanelRows {
 }
 
 /// Whether `effect` may change the panel rows: an enclosure or panel item, a page, a representation, a
-/// device (its size, mounting, location), a wire or connection point (fill), the project's lists, or a
-/// standard or project value. Nothing else does. A project with no enclosure has no rows, so any of
+/// device (its size, mounting, location), a wire or connection point (fill), the project's lists, a
+/// standard or project value, or a loose part (its part number). Nothing else does. A project with no enclosure has no rows, so any of
 /// these costs nothing there.
 pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
     if doc.enclosures().is_empty() && !matches!(effect, Effect::Enclosure { .. }) {
@@ -91,7 +94,8 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::Prop { .. }
         | Effect::Settings { .. }
         | Effect::Standard { .. }
-        | Effect::Style { .. } => true,
+        | Effect::Style { .. }
+        | Effect::LoosePart { .. } => true,
         Effect::Layer { .. }
         | Effect::Item { .. }
         | Effect::DeviceDefinition { .. }
@@ -101,7 +105,6 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::Version { .. }
         | Effect::Folder { .. }
         | Effect::Aid { .. }
-        | Effect::LoosePart { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }
@@ -112,7 +115,47 @@ pub fn checks(doc: &Document) -> Vec<Check> {
     for (e, enc) in doc.enclosures() {
         enclosure_checks(doc, *e, enc, &mut out);
     }
+    loose_and_drawn(doc, &mut out);
     out
+}
+
+/// One row per loose part whose part number a drawn run or an enclosure also carries.
+fn loose_and_drawn(doc: &Document, out: &mut Vec<Check>) {
+    use ecad_model::objects::loose_part::Bom;
+    let low = |t: Option<&ecad_model::objects::devices::PartText>| t.map(|t| t.as_str().trim().to_lowercase()).filter(|t| !t.is_empty());
+    let mut drawn: Vec<(String, Object, String, Option<ecad_model::PageId>)> = Vec::new();
+    for (e, enc) in doc.enclosures() {
+        let cp = code(doc, enc);
+        let page = page_of(doc, *e);
+        if let Some(pn) = low(enc.part.part_number.as_ref()) {
+            drawn.push((pn, Object::Enclosure(*e), format!("{cp}'s enclosure"), page));
+        }
+        let names = run_numbers(doc, *e);
+        for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == *e) {
+            let Some(pn) = crate::panel::run_part(&it.kind).and_then(|p| low(p.part_number.as_ref())) else { continue };
+            let name = names.iter().find(|(i, _)| i == id).map_or_else(|| "a run".to_string(), |(_, n)| n.to_lowercase());
+            drawn.push((pn, Object::PanelItem(*id), format!("{name} on {cp}"), page));
+        }
+    }
+    if drawn.is_empty() {
+        return;
+    }
+    for p in doc.loose_parts().values() {
+        for line in p.bom_lines() {
+            let Some(pn) = line.part_number.as_deref().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()) else { continue };
+            if let Some((_, object, what, page)) = drawn.iter().find(|(d, ..)| *d == pn) {
+                let shown = line.part_number.as_deref().map_or_else(String::new, |t| t.trim().to_string());
+                out.push(Check {
+                    kind: Kind::LooseAndDrawn,
+                    page: *page,
+                    at: None,
+                    object: *object,
+                    which: format!("Item {shown} is also drawn as {what}; the BOM counts both"),
+                    fix: None,
+                });
+            }
+        }
+    }
 }
 
 fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut Vec<Check>) {

@@ -395,6 +395,9 @@ check_kinds! {
     PanelTooBig = "panel-too-big", Warning, "Panel does not fit the sheet at its scale";
     /// A dimension whose anchor is gone.
     DimensionOrphan = "dimension-orphan", Info, "A dimension lost its end";
+    /// A loose part with the part number of a drawn rail, trunking run or enclosure: counted twice on
+    /// the BOM.
+    LooseAndDrawn = "loose-and-drawn", Info, "Loose part also drawn on a panel";
 }
 
 impl Kind {
@@ -546,11 +549,11 @@ impl Check {
         self.kind.severity()
     }
 
-    /// The severity in the release check: a cable not drawn yet is a Warning
-    /// there, Info elsewhere.
+    /// The severity in the release check: a cable not drawn yet and devices not in their panel yet
+    /// are Warnings there, Info elsewhere.
     pub fn release_severity(&self) -> Severity {
         match self.kind {
-            Kind::CableNotDrawn => Severity::Warning,
+            Kind::CableNotDrawn | Kind::NotInPanel => Severity::Warning,
             _ => self.severity(),
         }
     }
@@ -581,6 +584,18 @@ impl Check {
             | Kind::NoGland
             | Kind::CableBadValue
             | Kind::DefaultsDamaged
+            | Kind::RailFull
+            | Kind::RailOverlap
+            | Kind::TrunkingFill
+            | Kind::TrunkingFillNoData
+            | Kind::OffFace
+            | Kind::FootprintOverlap
+            | Kind::FootprintLocation
+            | Kind::NoSize
+            | Kind::NotInPanel
+            | Kind::PanelTooBig
+            | Kind::DimensionOrphan
+            | Kind::LooseAndDrawn
                 if !self.which.is_empty() =>
             {
                 self.which.clone()

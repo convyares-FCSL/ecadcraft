@@ -210,7 +210,8 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 
 The panel rows are worked out again for every enclosure after each change that can reach them. Fill is an
 estimate: a wire counts for a trunking run when a device at either end is placed within the reach
-(`panel.trunking.reach`, 100 mm) of the run, on the same face.
+(`panel.trunking.reach`, 100 mm) of the run, on the same face. `loose-and-drawn` names an item whose part number
+a drawn rail, trunking run or enclosure also carries, since the BOM then counts both.
 
 | Check | Kind | Severity |
 | --- | --- | --- |
@@ -222,9 +223,10 @@ estimate: a wire counts for a trunking run when a device at either end is placed
 | Footprints overlap | `footprint-overlap` | Warning |
 | Placed in another location's panel | `footprint-location` | Warning |
 | Placed device with no size | `no-size` | Note |
-| Devices not in the panel yet | `not-in-panel` | Note |
+| Devices not in the panel yet | `not-in-panel` | Note (a warning in the release check) |
 | Panel does not fit the sheet at its scale | `panel-too-big` | Warning |
 | A dimension lost its end | `dimension-orphan` | Note |
+| Loose part also drawn on a panel | `loose-and-drawn` | Note |
 
 ## Typed
 

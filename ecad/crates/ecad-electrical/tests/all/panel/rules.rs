@@ -1,7 +1,7 @@
 //! One enclosure with a rail, a trunking run and placed devices, built as parts, then read through
 //! `ecad_electrical::panel`.
 
-use ecad_electrical::checks::Kind;
+use ecad_electrical::checks::{Kind, Severity};
 use ecad_electrical::panel::{self, fill, layout};
 use ecad_model::geometry::units::{Mm, Mm2};
 use ecad_model::objects::panel::{
@@ -133,6 +133,10 @@ fn power_reads_the_enclosure_and_what_is_placed_in_it() {
     assert_eq!(panel::to_place(&doc, ENC), vec![DeviceId(2)], "a device mounted elsewhere is not to place");
     let rows = kinds(&doc);
     assert!(rows.contains(&(Kind::NotInPanel, "+CP1: 1 device not in panel yet".into())), "{rows:?}");
+    // A release gap: info in Checks, a warning in the release check.
+    let row = panel::checks::checks(&doc).into_iter().find(|c| c.kind == Kind::NotInPanel).unwrap();
+    assert_eq!((row.severity(), row.release_severity()), (Severity::Info, Severity::Warning));
+    assert_eq!(row.what(), "+CP1: 1 device not in panel yet");
 }
 
 #[test]
