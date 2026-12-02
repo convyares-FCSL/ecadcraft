@@ -373,6 +373,28 @@ check_kinds! {
     /// A built-in default failed to load (not reachable in a tested
     /// build); the affected entries use their kind's safe value.
     DefaultsDamaged = "defaults-damaged", Warning, "Built-in defaults damaged: safe values used";
+    /// The footprints on a rail need more than its length, or reach past its end.
+    RailFull = "rail-full", Warning, "Rail too full";
+    /// Two footprints on one rail overlap.
+    RailOverlap = "rail-overlap", Warning, "Devices overlap on a rail";
+    /// A trunking run's estimated fill is over its limit.
+    TrunkingFill = "trunking-fill", Warning, "Trunking fill over its limit (estimated)";
+    /// A wire beside a trunking run has a cross-section with no outer diameter in the standard.
+    TrunkingFillNoData = "trunking-fill-no-data", Info, "Trunking fill not known: type outer diameters in Standards \u{25b8} Panel";
+    /// A footprint, run or cut-out not wholly on its face.
+    OffFace = "off-face", Warning, "Off the plate or door";
+    /// Two footprints overlap off a shared rail, or a footprint overlaps a run.
+    FootprintOverlap = "footprint-overlap", Warning, "Footprints overlap";
+    /// A footprint whose device has another location than its enclosure.
+    FootprintLocation = "footprint-location", Warning, "Placed in another location's panel";
+    /// A placed device with no size: drawn at the placeholder size.
+    NoSize = "no-size", Info, "Placed device with no size";
+    /// Devices of an enclosure's location still to place (one row per enclosure).
+    NotInPanel = "not-in-panel", Info, "Devices not in the panel yet";
+    /// An enclosure's faces do not fit the sheet at its page's scale.
+    PanelTooBig = "panel-too-big", Warning, "Panel does not fit the sheet at its scale";
+    /// A dimension whose anchor is gone.
+    DimensionOrphan = "dimension-orphan", Info, "A dimension lost its end";
 }
 
 impl Kind {
@@ -395,6 +417,9 @@ pub enum Object {
     /// A cable reference end.
     Reference(ecad_model::RepresentationId),
     Cable(ecad_model::CableId),
+    Enclosure(ecad_model::EnclosureId),
+    /// A rail, trunking run, cut-out or dimension.
+    PanelItem(ecad_model::PanelItemId),
     None,
 }
 
@@ -593,6 +618,8 @@ impl Check {
             Object::Aid(a) => Some(RowObject::Aid(a)),
             Object::Reference(r) => Some(RowObject::Reference(r)),
             Object::Cable(k) => Some(RowObject::Cable(k)),
+            Object::Enclosure(e) => Some(RowObject::Enclosure(e)),
+            Object::PanelItem(i) => Some(RowObject::PanelItem(i)),
             Object::None => None,
         };
         let place = self.page.zip(self.at).and_then(|(p, a)| ecad_model::connectivity::wiring::place(doc, p, a));
@@ -669,6 +696,10 @@ pub enum RowObject {
     Reference(ecad_model::RepresentationId),
     /// A cable.
     Cable(CableId),
+    /// An enclosure.
+    Enclosure(ecad_model::EnclosureId),
+    /// A rail, trunking run, cut-out or dimension.
+    PanelItem(ecad_model::PanelItemId),
 }
 
 /// The fix a page type or folder start row offers: a command and its parameters.
@@ -711,6 +742,8 @@ pub enum Key {
     Designations,
     /// The title block rows (cut values, unknown fields, sheets that differ).
     TitleBlocks,
+    /// The panel layout rows (rails, trunking fill, footprints, devices still to place).
+    Panel,
 }
 
 /// An area that keeps whole-project rows under one [`Key`]: it emits them from its
@@ -731,8 +764,13 @@ pub trait CheckSource: Sync {
 }
 
 /// The whole-project sources, in the order `Checks::build` asks them.
-pub const PROJECT_SOURCES: [&dyn CheckSource; 4] =
-    [&crate::styles::checks::StyleRows, &crate::pages::front::CoverRows, &devices::DesignationRows, &crate::title_blocks::checks::TitleBlockRows];
+pub const PROJECT_SOURCES: [&dyn CheckSource; 5] = [
+    &crate::styles::checks::StyleRows,
+    &crate::pages::front::CoverRows,
+    &devices::DesignationRows,
+    &crate::title_blocks::checks::TitleBlockRows,
+    &crate::panel::checks::PanelRows,
+];
 
 /// The subjects a transaction could change (see the module's update map).
 #[derive(Debug, Clone, Default)]
@@ -761,6 +799,8 @@ pub struct Scope {
     pub(crate) designations: bool,
     /// The title block rows (`crate::title_blocks::checks::touches`).
     pub(crate) title_blocks: bool,
+    /// The panel layout rows (`crate::panel::checks::touches`).
+    pub(crate) panel: bool,
 }
 
 impl Scope {
@@ -785,6 +825,7 @@ impl Scope {
         };
         self.styles |= crate::styles::checks::touches(effect);
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
+        self.panel |= crate::panel::checks::touches(doc, effect);
         // The set of pages with checks off may change (then everything is checked
         // again).
         self.all |= crate::pages::page_types::checks_changed(doc, effect);
@@ -987,7 +1028,7 @@ impl Scope {
             // A loose part's checks (an item with no part number) are the BOM's,
             // kept by the report models (`ReportModels::bom_checks`); no drawing check reads one.
             Effect::LoosePart { .. } => {}
-            // No drawing check reads an enclosure or a panel item.
+            // The panel rows are their own source (`panel` above).
             Effect::Enclosure { .. } | Effect::PanelItem { .. } => {}
             // The project's default context for every device (rare);
             // the list's codes for the objects storing that entry, and the duplicate rows.

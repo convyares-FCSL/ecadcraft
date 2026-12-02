@@ -206,6 +206,26 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Style records past the limits are ignored | `style-limits` | Note |
 | Built-in defaults damaged: safe values used | `defaults-damaged` | Warning |
 
+### Panel layout
+
+The panel rows are worked out again for every enclosure after each change that can reach them. Fill is an
+estimate: a wire counts for a trunking run when a device at either end is placed within the reach
+(`panel.trunking.reach`, 100 mm) of the run, on the same face.
+
+| Check | Kind | Severity |
+| --- | --- | --- |
+| Rail too full | `rail-full` | Warning |
+| Devices overlap on a rail | `rail-overlap` | Warning |
+| Trunking fill over its limit (estimated) | `trunking-fill` | Warning |
+| Trunking fill not known: type outer diameters in Standards ▸ Panel | `trunking-fill-no-data` | Note |
+| Off the plate or door | `off-face` | Warning |
+| Footprints overlap | `footprint-overlap` | Warning |
+| Placed in another location's panel | `footprint-location` | Warning |
+| Placed device with no size | `no-size` | Note |
+| Devices not in the panel yet | `not-in-panel` | Note |
+| Panel does not fit the sheet at its scale | `panel-too-big` | Warning |
+| A dimension lost its end | `dimension-orphan` | Note |
+
 ## Typed
 
 `checks {}` returns the rows, 200 at a time (`"limit"` up to 2000; `"after"` with the `next` a
