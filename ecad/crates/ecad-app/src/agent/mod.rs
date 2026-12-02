@@ -478,7 +478,7 @@ fn failed(e: &str) -> Value {
 fn methods() -> Value {
     json!([
         {"method": "ecad.hello", "params": "{session, name, write, client_version}", "description": "Start a bridge session."},
-        {"method": "ecad.execute", "params": "{session, name, line, command, params}", "description": "One command through ECAD's gate."},
+        {"method": "ecad.execute", "params": "{session, name, line, command, params, dry_run?}", "description": "One command through ECAD's gate; with dry_run, a generic command answers what it would record and records nothing."},
         {"method": "ecad.tool", "params": "{session, name, line, tool, arguments}", "description": "ecad_project, ecad_history, ecad_inspect, describe_command or save."},
         {"method": "ecad.bye", "params": "{session}", "description": "End the bridge session."},
         {"method": "drawing.inspect", "params": "{entities?, limit?}", "description": "The active page's drawing."},

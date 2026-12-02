@@ -181,9 +181,14 @@ pub fn roll_back(s: &mut Session, txs: &[Transaction]) -> Result<usize, (usize, 
     Ok(txs.len())
 }
 
-/// Tell the project how many transactions the call about to run may record (`None` after it).
+/// Tell the project how many transactions the call about to run may record (`None` after it). The
+/// call records for real: a dry-run flag left on by a dry run that could not reset it is cleared
+/// here, so a write never answers without recording.
 fn set_budget(s: &mut Session, p: &ProjectHandle, budget: Option<usize>) -> Result<(), ProjectError> {
-    p.configure(s, |p| p.caller.tx_budget = budget)
+    p.configure(s, |p| {
+        p.caller.tx_budget = budget;
+        p.caller.dry_run = false;
+    })
 }
 
 /// Said when an agent on the bridge would undo or redo a step that is not its own.
@@ -261,7 +266,7 @@ pub(crate) fn tx_summary(t: &Transaction) -> Value {
 /// Said when `dry_run` is asked of a command that is not generic.
 pub fn dry_run_refused(id: &str) -> String {
     format!(
-        "Refused: `{id}` needs the drawing session and cannot be dry-run; generic commands can (describe_command marks          them `dry_run: true`). Nothing was changed."
+        "Refused: `{id}` needs the drawing session and cannot be dry-run; generic commands can (describe_command marks them `dry_run: true`). Nothing was changed."
     )
 }
 
@@ -371,6 +376,7 @@ fn dry_run(s: &mut Session, p: &ProjectHandle, given: &str, params: &Value) -> R
     let before = log_len(s, p)?;
     set_dry_run(s, p, true)?;
     let r = s.execute(given, params).map_err(|e| e.to_string());
+    // Reset whatever the result; should the reset fail, the next real call clears it (`set_budget`).
     set_dry_run(s, p, false)?;
     let new = log_since(s, p, &before)?;
     if !new.is_empty() {

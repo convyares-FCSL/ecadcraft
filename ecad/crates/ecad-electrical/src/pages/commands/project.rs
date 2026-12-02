@@ -4,8 +4,8 @@
 //! Excludes: what is not in the document (its file, whether it is saved, who may write it: the
 //! `ecad_project` tool of `ecad-mcp`), and the lists themselves (`devices`, `nets`, `cablelist`).
 
-use ecad_model::document::page::PageKind;
-use ecad_model::{Document, FolderId, PageId};
+use ecad_model::document::page::{GenKind, PageKind};
+use ecad_model::{DeviceId, Document, FolderId, PageId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -53,10 +53,60 @@ pub struct ProjectPage {
     pub number: String,
     /// Its title.
     pub title: String,
-    /// Whether ECAD draws it from the project (nothing can be drawn on it).
-    pub generated: bool,
+    /// What it is: a schematic page, or what ECAD draws on it from the project (nothing can be drawn
+    /// on those). The words are `newpage`'s `generated` words.
+    pub kind: ProjectPageKind,
+    /// The one terminal strip a terminal plan shows (none: a plan of every strip, or another page).
+    pub strip: Option<DeviceId>,
     /// The folder it is in (none: the top level).
     pub folder: Option<FolderId>,
+}
+
+/// What a page is, as `project` lists it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectPageKind {
+    /// A page a person draws on.
+    Schematic,
+    /// The cover.
+    Cover,
+    /// The table of contents.
+    Contents,
+    /// The revision list.
+    Revisions,
+    /// The bill of materials by location.
+    #[serde(rename = "bom-location")]
+    BomLocation,
+    /// A terminal plan.
+    TerminalBlocks,
+    /// The cable schedule.
+    Cables,
+    /// The PLC racks.
+    #[serde(rename = "plcrack")]
+    PlcRack,
+    /// The I/O list.
+    #[serde(rename = "iolist")]
+    IoList,
+}
+
+impl ProjectPageKind {
+    /// The kind of a page of kind `kind`.
+    pub fn of(kind: PageKind) -> ProjectPageKind {
+        match kind {
+            PageKind::Schematic => ProjectPageKind::Schematic,
+            PageKind::TerminalStrip { .. } => ProjectPageKind::TerminalBlocks,
+            PageKind::Generated(what) => match what {
+                GenKind::Cover => ProjectPageKind::Cover,
+                GenKind::Contents => ProjectPageKind::Contents,
+                GenKind::Revisions => ProjectPageKind::Revisions,
+                GenKind::BomLocation => ProjectPageKind::BomLocation,
+                GenKind::TerminalBlocks => ProjectPageKind::TerminalBlocks,
+                GenKind::Cables => ProjectPageKind::Cables,
+                GenKind::PlcRack => ProjectPageKind::PlcRack,
+                GenKind::IoList => ProjectPageKind::IoList,
+            },
+        }
+    }
 }
 
 /// A folder as `project` lists it.
@@ -99,7 +149,8 @@ pub fn overview(doc: &Document, head: u64) -> ProjectOverview {
                 page: *id,
                 number: ecad_model::document::book::page_number(doc, *id),
                 title: pg.title.to_string(),
-                generated: !matches!(pg.kind, PageKind::Schematic),
+                kind: ProjectPageKind::of(pg.kind),
+                strip: pg.kind.strip(),
                 folder: pg.folder,
             })
         })

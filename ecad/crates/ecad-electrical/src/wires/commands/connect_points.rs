@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use crate::commands::input::Point;
 use crate::commands::run::{Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
+use crate::wires::commands::nets::NetReply;
+use crate::wires::commands::wires::net_view;
 use crate::wires::joining::{WireInput, plan_wire};
 use crate::wires::routes::wire_between;
 use crate::wires::words::point_words;
@@ -56,6 +58,8 @@ pub struct ConnectpointsReply {
     pub wire: Option<WireId>,
     /// The wire number of its net (none: not numbered).
     pub number: Option<String>,
+    /// Its net, as `net` reads it (none: the wire could not be found).
+    pub net: Option<NetReply>,
 }
 impl Reply for ConnectpointsReply {}
 
@@ -80,9 +84,10 @@ impl Generic for Connectpoints {
         let (from, to) = (p.from, p.to);
         Ok(Outcome::edit_then(label, ops, move |doc| {
             let wire = wire_between(doc, from, to);
-            let number =
-                wire.and_then(|w| doc.connectivity().net_of_conductor(w)).and_then(|n| doc.connectivity().net(n)).and_then(|n| net_number(doc, n));
-            ConnectpointsReply { route, page, wire, number }
+            let conn = doc.connectivity();
+            let net = wire.and_then(|w| conn.net_of_conductor(w)).and_then(|n| conn.net(n));
+            let number = net.and_then(|n| net_number(doc, n));
+            ConnectpointsReply { route, page, wire, number, net: net.map(|n| net_view(doc, n)) }
         }))
     }
 }

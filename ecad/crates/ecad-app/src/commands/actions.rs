@@ -948,6 +948,9 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("userfield", "None yet: commands and agents set user fields"),
     ("linkdevices", "None yet: commands and agents link devices"),
     ("unlinkdevices", "None yet: commands and agents link devices"),
+    // What an agent reads first and how it wires two points without drawing; a person draws with Wire.
+    ("project", "None: agents and commands read the project at a glance"),
+    ("connectpoints", "None: agents and commands wire two connection points; a person draws with Wire"),
     // The inspector's Location and Function rows, and
     // Settings ▸ Project info's Functions and locations card.
     ("setlocation", "Inspector ▸ Device: Location rows"),

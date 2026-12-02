@@ -87,6 +87,8 @@ fn connectpoints_records_one_wire_by_the_agent_and_is_refused_with_writes_off() 
     let net = c.exec("net", json!({"wire": wire}));
     let on_net: Vec<&str> = net["points"].as_array().unwrap().iter().map(|p| p["connection_point"].as_str().unwrap()).collect();
     assert!(on_net.contains(&k1.points[0].0.as_str()) && on_net.contains(&k2.points[0].0.as_str()), "{net}");
+    assert_eq!(r["net"], net, "the reply carries the net as `net` reads it");
+    assert_eq!(r["number"], net["number"]);
     // Already joined: refused, nothing recorded.
     let before = c.log();
     let m = c.refused("execute", json!({"command": "connectpoints", "params": connect(&k2, &k1)}));
@@ -173,6 +175,10 @@ fn dry_run_is_offered_for_generic_commands_only() {
     // A session command draws on the page: refused, nothing recorded.
     let before = r.log();
     let m = r.refused("execute", json!({"command": "wire", "params": {"points": [[0, 0], [10, 0]]}, "dry_run": true}));
+    assert_eq!(
+        m,
+        "Refused: `wire` needs the drawing session and cannot be dry-run; generic commands can (describe_command marks them `dry_run: true`). Nothing was changed."
+    );
     assert_eq!(m, gate::dry_run_refused("wire"));
     let m = r.refused("execute", json!({"command": "project", "params": {}, "dry_run": "yes"}));
     assert_eq!(m, "`dry_run` must be true or false");
@@ -188,4 +194,46 @@ fn dry_run_is_offered_for_generic_commands_only() {
     let tools = r.request("tools/list", json!({}));
     let execute = tools["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "execute").unwrap().clone();
     assert_eq!(execute["inputSchema"]["properties"]["dry_run"], json!({"type": "boolean"}), "{execute}");
+}
+
+#[test]
+fn a_dry_run_leaves_the_conflicts_waiting_and_the_next_tag_as_they_were() {
+    let mut c = writer(SEED);
+    let k1 = coil(&mut c, [30, 65]);
+    let device: ecad_model::DeviceId = serde_json::from_value(json!(k1.device)).unwrap();
+    let waiting = vec![ecad_electrical::symbols::proposals::Conflict {
+        component: device,
+        aspect: ecad_electrical::locations::designations::Aspect::Location,
+        from: "?".into(),
+        to: "+A1".into(),
+        to_key: "A1".into(),
+        all_symbols: true,
+        half: None,
+    }];
+    let conflicts = |c: &mut Client| c.s.with_session(|s, p| p.read(s, |p, _| p.conflicts.clone()).unwrap()).unwrap();
+    c.s.with_session(|s, p| p.configure(s, |p| p.conflicts = waiting.clone()).unwrap()).unwrap();
+
+    // A dry run of a command that takes the next free tag: the real command then takes the same one.
+    let d = dry(&mut c, "cablenew", json!({}));
+    assert!(d["ops"].as_array().is_some_and(|o| !o.is_empty()), "{d}");
+    assert_eq!(conflicts(&mut c), waiting, "a dry run leaves the conflicts waiting");
+    let d2 = dry(&mut c, "cablenew", json!({}));
+    assert_eq!(d2["reply"]["tag"], d["reply"]["tag"], "a second dry run is offered the same tag");
+    let r = c.exec("cablenew", json!({}));
+    assert_eq!(r["tag"], d["reply"]["tag"], "the command takes the tag its dry run showed: {r}");
+    assert_eq!(r["cable"], d["reply"]["cable"]);
+    assert!(conflicts(&mut c).is_empty(), "the real edit leaves the conflicts waiting, as any edit does");
+}
+
+#[test]
+fn a_dry_run_flag_left_on_never_stops_a_real_write() {
+    let mut c = writer(SEED);
+    let (k1, k2) = (coil(&mut c, [30, 65]), coil(&mut c, [90, 65]));
+    // As if a dry run could not reset it.
+    c.s.with_session(|s, p| p.configure(s, |p| p.caller.dry_run = true).unwrap()).unwrap();
+    let before = c.log().len();
+    let r = c.exec("connectpoints", connect(&k1, &k2));
+    assert!(r.get("dry_run").is_none(), "a real write answers for real: {r}");
+    assert_one_by_agent(&mut c, before, "connectpoints");
+    assert!(!c.s.with_session(|s, p| p.read(s, |p, _| p.caller.dry_run).unwrap()).unwrap());
 }

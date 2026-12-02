@@ -12,36 +12,35 @@ use ecad_electrical::wires::joining::{WireInput, plan_wire};
 use ecad_model::connectivity::wiring::assign;
 use ecad_model::{Author, Color, ConnectionPointId, DeviceId, IdAllocator, Layer, LayerId, Ledger, Op, Page, PageId, Placement, Pt, Style};
 
-/// A project with one page and the coils placed at `at`, each with its connection points.
+/// A project with two pages and the coils placed at `at` on the first, each with its connection
+/// points.
 struct Fx {
     ledger: Ledger,
     ids: IdAllocator,
+    high: TagHigh,
     page: PageId,
+    page2: PageId,
     drawn: Drawn,
     coils: Vec<(DeviceId, Vec<ConnectionPointId>)>,
 }
 
 fn fixture(at: &[(f64, f64)]) -> Fx {
     let mut ledger = Ledger::new(7);
-    let (page, layer) = (PageId::from(1u128), LayerId::from(2u128));
+    let (page, page2, layer) = (PageId::from(1u128), PageId::from(3u128), LayerId::from(2u128));
     let setup = vec![
         Op::AddLayer { id: layer, layer: Layer { name: "0".parse().unwrap() } },
         Op::AddPage { id: page, page: Page::titled("1").unwrap(), index: 0 },
+        Op::AddPage { id: page2, page: Page::titled("2").unwrap(), index: 1 },
     ];
     ledger.commit(Author::User, "Set up", setup).expect("setup");
     let style = Style { layer, color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
-    let mut ids = IdAllocator::seeded(11);
-    let mut high = TagHigh::default();
-    let mut coils = Vec::new();
+    let mut f =
+        Fx { ledger, ids: IdAllocator::seeded(11), high: TagHigh::default(), page, page2, drawn: Drawn { style, tol: 0.1 }, coils: Vec::new() };
     for (x, y) in at {
-        let placement = Placement { origin: Pt::new(*x, *y), ..Placement::default() };
-        let placed =
-            plan_place(&ledger, &mut ids, &mut high, page, style.clone(), starter(StarterKey::Coil), placement, Target::New(None)).expect("place");
-        ledger.commit(Author::User, &placed.label, placed.ops).expect("place");
-        let points = placed.connection_points.iter().map(|(_, _, t)| *t).collect();
-        coils.push((placed.component, points));
+        let placed = f.place(page, (*x, *y), Target::New(None));
+        f.coils.push(placed);
     }
-    Fx { ledger, ids, page, drawn: Drawn { style, tol: 0.1 }, coils }
+    f
 }
 
 fn ask(from: ConnectionPointId, to: ConnectionPointId) -> Ask {
@@ -49,6 +48,17 @@ fn ask(from: ConnectionPointId, to: ConnectionPointId) -> Ask {
 }
 
 impl Fx {
+    /// A coil placed on `page` at `at`, as a new device or as another symbol of one: its device and
+    /// connection points.
+    fn place(&mut self, page: PageId, (x, y): (f64, f64), target: Target) -> (DeviceId, Vec<ConnectionPointId>) {
+        let placement = Placement { origin: Pt::new(x, y), ..Placement::default() };
+        let placed =
+            plan_place(&self.ledger, &mut self.ids, &mut self.high, page, self.drawn.style.clone(), starter(StarterKey::Coil), placement, target)
+                .expect("place");
+        self.ledger.commit(Author::User, &placed.label, placed.ops).expect("place");
+        (placed.component, placed.connection_points.iter().map(|(_, _, t)| *t).collect())
+    }
+
     /// A wire of potential `potential` drawn straight between two points, committed.
     fn wire_with_potential(&mut self, from: ConnectionPointId, to: ConnectionPointId, potential: &str) {
         let doc = self.ledger.document();
@@ -140,4 +150,77 @@ fn connectpoints_refuses_one_point_and_points_already_joined() {
     f.wire_with_potential(a, b, "24V");
     let e = plan(f.ledger.document(), &mut f.ids, &f.drawn, ask(b, a)).expect_err("joined").to_string();
     assert!(e.ends_with("are already joined by a wire. Nothing was changed."), "{e}");
+}
+
+#[test]
+fn connectpoints_refuses_what_cannot_be_one_wire_on_one_page() {
+    let mut f = fixture(&[(0.0, 0.0), (60.0, 0.0), (0.0, 60.0), (60.0, 60.0)]);
+    let (k1, k2, k3, k4) = (f.coils[0].1[0], f.coils[1].1[0], f.coils[2].1[0], f.coils[3].1[0]);
+    // A coil on the second page.
+    let (_, other) = f.place(f.page2, (0.0, 0.0), Target::New(None));
+    // The first coil drawn on the second page too: its two points are shown on both pages.
+    let (coil, points) = f.coils[0].clone();
+    let (_, shown) = f.ledger.document().representations_of(ecad_model::Subject::Device(coil)).next().expect("shown");
+    let mut drawn = shown.clone();
+    drawn.page = f.page2;
+    drawn.form = ecad_model::Form::Drawn;
+    drawn.items = Vec::new();
+    drawn.connection_points = points.iter().zip([30.0, 40.0]).map(|(t, y)| (*t, Pt::new(60.0, y))).collect();
+    let link = Op::LinkRepresentation { id: ecad_model::RepresentationId::from(900u128), rep: drawn };
+    f.ledger.commit(Author::User, "Show the coil on page 2", vec![link]).expect("shown twice");
+    // Two nets with fixed numbers of their own.
+    f.wire_with_potential(k1, k2, "24V");
+    f.wire_with_potential(k3, k4, "24V");
+    for (point, number) in [(k1, "101"), (k3, "102")] {
+        let doc = f.ledger.document();
+        let conn = doc.connectivity();
+        let net = conn.net(conn.net_of_connection_point(point).expect("a net")).expect("a net");
+        let ops = ecad_model::connectivity::wiring::write_ops(doc, net, number, true);
+        f.ledger.commit(Author::User, "Fix", ops).expect("fix");
+    }
+    let (a1, a2) = (f.coils[0].1[0], f.coils[0].1[1]);
+    let free = f.coils[1].1[1];
+    let page2 = f.page2;
+    let cases: Vec<(&str, Ask, String)> = vec![
+        (
+            "different pages",
+            ask(free, other[0]),
+            "are not shown on one page; a wire is drawn on one page. Join pages with a continuation. Nothing was changed.".into(),
+        ),
+        (
+            "`page` not showing both",
+            Ask { page: Some(page2), ..ask(free, f.coils[2].1[1]) },
+            "are not both shown on that page. Nothing was changed.".into(),
+        ),
+        ("shown on several pages", ask(a1, a2), "are both shown on 2 pages; say which with `page`. Nothing was changed.".into()),
+        ("fixed numbers", ask(k1, k3), format!("have fixed wire numbers of their own (101 and 102). {FIXED_WAY_OUT}")),
+    ];
+    let before = f.ledger.document().clone();
+    for (what, asked, words) in cases {
+        let e = plan(f.ledger.document(), &mut f.ids, &f.drawn, asked).expect_err(what).to_string();
+        assert!(e.ends_with(&words), "{what}: {e}");
+    }
+    assert_eq!(f.ledger.document(), &before, "the refusals change nothing");
+    // Naming the page settles it.
+    let (page, _, _) = plan(f.ledger.document(), &mut f.ids, &f.drawn, Ask { page: Some(page2), ..ask(a1, a2) }).expect("on the named page");
+    assert_eq!(page, page2);
+}
+
+#[test]
+fn the_route_runs_through_the_via_points() {
+    let mut f = fixture(&[(0.0, 0.0), (60.0, 0.0)]);
+    let (a, b) = (f.coils[0].1[0], f.coils[1].1[0]);
+    let doc = f.ledger.document();
+    let at = |t| ecad_model::connectivity::derive::connection_point_position(doc, f.page, t).expect("shown");
+    let (pa, pb) = (at(a), at(b));
+    let via = vec![Pt::new(pa.x, pa.y - 20.0), Pt::new(pb.x, pa.y - 20.0)];
+    let (_, ops, route) = plan(doc, &mut f.ids, &f.drawn, Ask { via: via.clone(), ..ask(a, b) }).expect("plan");
+    let drawn = ops
+        .iter()
+        .find_map(|op| match op {
+            Op::AddRoute { id, route: r } if *id == route => Some(r.points.clone()),
+            _ => None,
+        })
+        .expect("a new route");
+    assert_eq!(drawn, vec![pa, via[0], via[1], pb], "from, the via points in order, to");
 }
