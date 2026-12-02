@@ -28,6 +28,7 @@ use crate::access::{Pages, owner_of_active, try_lock};
 use crate::generic::Entry;
 use crate::project::Project;
 use ecad_electrical::circuits::commands as rating;
+use ecad_electrical::circuits::power_command as power;
 use ecad_electrical::continuations::commands as continuation;
 use ecad_electrical::numbering::commands as numbering;
 use ecad_electrical::properties::commands as prop;
@@ -36,7 +37,7 @@ use ecad_electrical::{
     locations::commands::designations as designation, locations::commands::locations as location, reports::commands::bom, reports::commands::boxes,
     reports::commands::lists, styles::commands::defaults as default, styles::commands::styles as style, styles::commands::text,
     terminal_strips::commands::accessories as accessory, terminal_strips::commands::levels as level, wires::commands::connect,
-    wires::commands::nets as net,
+    wires::commands::nets as net, wires::commands::potentials,
 };
 
 /// The commands this crate adds, each with its parameters text made from its schema ([`help_of`]).
@@ -158,6 +159,8 @@ const GENERIC: &[Entry] = &[
     Entry::of::<net::Potential>(),
     Entry::of::<net::Category>(),
     Entry::of::<net::Wiresettings>(),
+    Entry::of::<potentials::Renamepotential>(),
+    Entry::of::<power::Power>(),
     Entry::of::<net::Renumberwires>().interactive(crate::wires::interact::renumberwires),
     Entry::of::<net::Checks>(),
     Entry::of::<ecad_electrical::symbols::builder::Symbolnew>(),

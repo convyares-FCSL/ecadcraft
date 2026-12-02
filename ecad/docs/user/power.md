@@ -1,0 +1,64 @@
+# Power
+
+Power shows whether every supply in the panel is big enough for what it feeds, and whether every
+enclosure can lose the heat its devices make. It works from values you type from datasheets and from
+your enclosure maker's data: ECAD ships no table values from any standard or catalogue. Every number
+on this page is made up to show the arithmetic.
+
+## What Power reads
+
+- **Potentials** ([Wires](wires.md), "The potentials table"): each potential's supply (`24 V DC`), its
+  kind (line, return or earth) and, where a potential has more than one supply, the device that feeds
+  it.
+- **A device's power values**, part of its datasheet values: dissipation (W), supply current (A, for
+  a device whose group has no current of its own), peak current (A), peak limit (A, a power supply's
+  boost), derating (from a temperature, % per kelvin), a fan's airflow (m³/h) or a
+  heater's power (W), and its diversity group. Each is left empty until typed. Allowed: dissipation
+  0–10 000 W; currents 0.001–6 300 A; derating from −40–90 °C at 0–20 %/K;
+  airflow 0.1–10 000 m³/h; heater 0.1–10 000 W.
+- **Diversity groups**: the project's table of groups of loads that are not all on at once, each with
+  a count on at once (`4`) or a factor (`70 %`). It starts empty.
+- **An enclosure's heat conditions** (the panel layout makes the enclosure): how it is
+  installed (on a wall or free-standing, each side free or against a neighbour), its ambient and
+  inside limit (°C), its heat transfer (an entry of your heat-transfer table, or W/K for the whole
+  enclosure) and, when heated, its minimum ambient and minimum inside temperature.
+
+A PLC card's heat loss is its dissipation, like every other device's.
+
+## Current
+
+Each **source** (a fuse, MCB or RCBO, each output of a fuse bank, a fuse position of a terminal strip, a
+power supply, a transformer, a PLC station's backplane) is traced from the drawing to what it feeds:
+
+- From its outputs, through terminal blocks, connector pins, contacts and RCDs, to every **load** it
+  reaches (a load, motor, indicator, sensor, coil, PLC station, or any device with a supply current
+  typed). A source it reaches on its supply side (an MCB feeding a power supply) is a **branch**: its
+  own loads are under it, and its input current is a load of the source above.
+- Return and earth potentials (`0V`, `N`, `PE`) are never walked.
+- A potential drawn on another page with no continuation arrow to its supply is fed by the potential's
+  **Fed by** device; with none, by the one source that feeds that potential elsewhere.
+
+A load's running current is, in order: its typed current; its power over the supply of its potential
+(`2 W` at `24 V DC` is 0.083 A; power factor 1; three-phase loads `P / (√3 × U)`); a coil's control power
+over its voltage; a PLC station's power over its supply; its datasheet supply current. A motor's power
+is mechanical, so a motor needs its rated current typed. A power supply's input current is scaled by
+how loaded its output is (1.1 A at 31 % load counts 0.34 A).
+
+**Diversity:** a group with a count takes its largest members (`4` of six 0.5 A valves: 2 A); a factor
+multiplies their sum. **Peak** is running plus the largest single start (a load's peak current minus its
+running); with the project's starts set to `all`, every start adds. A peak is only compared with a typed
+peak limit.
+
+**Capacity** is the rated current: a protective device's or fuse position's, a power supply's output
+current, a transformer's power over its secondary voltage, a PLC station's backplane current supplied.
+
+Typed: `power {}` lists every source in tree order with its capacity, running, peak, used share and
+check; `power {"source": "-G01"}` adds its loads (each with where its current came from), its branches
+and its diversity groups. `"diversity": false` counts every group all on; `"peak": false` leaves the
+peak out.
+
+## Limits
+
+- No trip curves, selectivity or short-circuit currents.
+- Fans and heaters only: no air conditioners or heat exchangers.
+- No built-in heat-transfer coefficients, fan curves or diversity defaults: you supply them.

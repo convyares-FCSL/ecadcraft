@@ -61,6 +61,7 @@ fn panel_records_are_shown_raw_and_readable() {
                         mounting: Some(Mounting::Door),
                         cut_out: Some(CutOutShape::Round { diameter: Mm(22.5) }),
                         pitch: None,
+                        power: Default::default(),
                     }),
                     ..Device::default()
                 },

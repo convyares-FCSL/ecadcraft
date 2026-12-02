@@ -289,7 +289,6 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 address: AddressPin { start: Some(4), size: Some(8) },
                 supply: v(24.0, Current::Dc),
                 backplane_current: None,
-                power_loss: None,
             }),
         ),
         (
@@ -501,7 +500,7 @@ fn supplied() -> ecad_model::connectivity::wiring::WiringSettings {
 /// An enclosure at a location entry with its panel layout page, one panel item of each kind, a datasheet on the
 /// first device and its footprint on the rail: every panel record with every field written out.
 fn panel(f: &mut Fixture) -> Vec<Op> {
-    use ecad_model::geometry::units::{Mm, Percent};
+    use ecad_model::geometry::units::{Amps, Celsius, Mm, Percent, Watts};
     use ecad_model::objects::panel::*;
     let (loc, e, page, rail, duct, cut, dim, fp): (
         LocationId,
@@ -525,12 +524,30 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     // A device of the device-types commit: tests delete c1 and c2 with their drawings.
     let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
     let device = doc.devices()[&placed].clone();
+    // A diversity group and the 24V potential fed by that device: every power field of the project.
+    let settings_before = doc.settings().clone();
+    let mut settings = settings_before.clone();
+    settings
+        .power
+        .groups
+        .push(ecad_model::objects::power::DiversityGroup { name: "Valves".parse().unwrap(), on: ecad_model::objects::power::OnAtOnce::Count(4) });
+    if let Some(p) = settings.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "24V") {
+        p.fed_by = Some(placed);
+    }
     let sized = Device {
         datasheet: Box::new(Datasheet {
             size: Some(Size3::new(45.0, 90.0, 75.0)),
             mounting: Some(Mounting::Rail),
             cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
             pitch: None,
+            power: ecad_model::objects::power::PowerValues {
+                dissipation: Some(Watts(12.0)),
+                peak_current: Some(Amps(1.2)),
+                derating: Some(ecad_model::objects::power::Derating { from: Celsius(40.0), slope: Percent(2.5) }),
+                climate: Some(ecad_model::objects::power::Climate::Fan { airflow: 100.0 }),
+                diversity_group: Some("Valves".parse().unwrap()),
+                ..Default::default()
+            },
         }),
         ..device.clone()
     };
@@ -538,6 +555,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let index = doc.page_order().len();
     vec![
         Op::ModifyProject { before, after },
+        Op::SetProjectSettings { before: settings_before, after: settings },
         Op::CreateEnclosure {
             id: e,
             enclosure: Enclosure {
@@ -546,6 +564,12 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 plate: Size2::new(530.0, 730.0),
                 door: Some(Size2::new(600.0, 800.0)),
                 part: part(),
+                heat: Some(ecad_model::objects::power::EnclosureHeat {
+                    ambient: Some(Celsius(35.0)),
+                    transfer: Some(ecad_model::objects::power::HeatTransfer::Typed(11.9)),
+                    heater: Some(ecad_model::objects::power::HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) }),
+                    ..Default::default()
+                }),
             },
         },
         Op::AddPage {

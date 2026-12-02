@@ -34,12 +34,18 @@
 //! (`Protects`); this module keeps the shared words, the update map and the Checks rows. The
 //! project keeps [`kept::Kept`] in a view of its own ([`view::RatingView`]), which the Checks list reads.
 //!
+//! Power's load tree ([`load_tree`]) and its sums ([`budget`]) live here too: each source, what it
+//! feeds, and its running, peak and capacity.
+//!
 //! This module reads the document; it changes nothing.
 
+pub mod budget;
 pub mod circuit;
 pub mod commands;
 pub mod kept;
 pub mod load;
+pub mod load_tree;
+pub mod power_command;
 pub(crate) mod protection;
 pub mod rows;
 pub mod trace;

@@ -45,8 +45,6 @@ const MAX_BACKPLANE_MILLIAMPS: f64 = 100_000.0;
 const MAX_HEAD_WATTS: f64 = 10_000.0;
 /// The largest backplane current a module draws, in milliamperes (10 A).
 const MAX_MODULE_MILLIAMPS: f64 = 10_000.0;
-/// The largest power a module loses as heat, in watts.
-const MAX_MODULE_WATTS: f64 = 10_000.0;
 
 /// A channel description.
 pub type ChannelText = Text<80>;
@@ -280,9 +278,6 @@ pub struct PlcModule {
     /// station's supplied current.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backplane_current: Option<MilliAmps>,
-    /// The power it loses as heat, from its datasheet.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub power_loss: Option<Watts>,
 }
 
 impl Default for PlcModule {
@@ -728,7 +723,6 @@ impl PlcModule {
             address: AddressPin::default(),
             supply: None,
             backplane_current: None,
-            power_loss: None,
         }
     }
 
@@ -736,8 +730,7 @@ impl PlcModule {
     /// number.
     pub fn problem(&self) -> Option<String> {
         let within = |x: f64, max: f64| x.is_finite() && x > 0.0 && x <= max;
-        let bad = self.backplane_current.is_some_and(|a| !within(a.0, MAX_MODULE_MILLIAMPS))
-            || self.power_loss.is_some_and(|w| !within(w.0, MAX_MODULE_WATTS));
+        let bad = self.backplane_current.is_some_and(|a| !within(a.0, MAX_MODULE_MILLIAMPS));
         bad.then(|| "a datasheet value of a PLC module is out of range".to_string())
     }
 

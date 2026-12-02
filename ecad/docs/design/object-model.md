@@ -55,9 +55,11 @@ materials) is answered from stored data, so it is in ecad-model.
 | Project | `Project` | the location and function lists, revisions, user fields, the revision scheme |
 | Drawing aid | `Aid`: a continuation or a location box | drawn by a representation; a continuation has a connection point |
 | Loose part | `LoosePart` | its location and function; on the BOM, not drawn |
-| Enclosure | `Enclosure` | one location entry; its outer size, plate and door; its panel layout page (`PageKind::PanelLayout`) |
+| Enclosure | `Enclosure` | one location entry; its outer size, plate and door; its panel layout page (`PageKind::PanelLayout`); its heat conditions (`EnclosureHeat`) |
 | Panel item | `PanelItem`: a rail, trunking run, cut-out or dimension | its enclosure and face; a footprint may sit on a rail |
-| Datasheet values | `Datasheet` on the device | size, mounting, door cut-out, a strip's pitch; a footprint's outline comes from them |
+| Datasheet values | `Datasheet` on the device | size, mounting, door cut-out, a strip's pitch; a footprint's outline comes from them; its power values (`PowerValues`): dissipation, currents, derating, fan or heater, diversity group |
+| Potential | `PotentialDef` in the project settings | its prefix, numbering, supply, kind and the device that feeds it |
+| Diversity group | `DiversityGroup` in the project settings | its name and how many members are on at once; members name it in their power values |
 | Connection point | `ConnectionPoint` | its owner (a device or an aid), its key in the symbol |
 | Representation | a subject, a page, items, a `Role` | what draws a device, wire, cable or aid on one page; a device's footprint (`Form::Footprint`) is one on its enclosure's panel layout page |
 | Symbol | `Definition` | declares the device type and the part a placed symbol plays |

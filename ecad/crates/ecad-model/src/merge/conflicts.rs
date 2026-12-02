@@ -132,9 +132,6 @@ pub(super) fn merge_device_type(
                     &s.backplane_current,
                     &|x| words(&|| x.map(|v| v.to_string())),
                 ),
-                power_loss: field(ctx, obj, "plc.power_loss", format!("{what} · power loss"), &a.power_loss, &t.power_loss, &s.power_loss, &|x| {
-                    words(&|| x.map(|v| v.to_string()))
-                }),
             })
         }
         (T::PlcRack(a), T::PlcRack(t), T::PlcRack(s)) => T::PlcRack(crate::objects::plc::PlcRack {

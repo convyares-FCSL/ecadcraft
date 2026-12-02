@@ -523,6 +523,9 @@ pub struct ProjectSettings {
     /// Left out at the default `auto`.
     #[serde(default, skip_serializing_if = "ContactMirror::is_auto")]
     pub contact_mirror: ContactMirror,
+    /// The diversity groups, the model's strict record; left out while empty.
+    #[serde(default, skip_serializing_if = "m::objects::power::PowerSettings::is_empty")]
+    pub power: m::objects::power::PowerSettings,
 }
 
 /// Where contact mirror tables go by default.
@@ -568,6 +571,12 @@ pub struct PotentialDef {
     pub numbered: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<m::connectivity::supply::Supply>,
+    /// Left out when not typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<m::connectivity::wiring::PotentialKind>,
+    /// Left out when not typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fed_by: Option<DeviceId>,
 }
 
 /// Wiring settings. `colour_style` is left out at its default; the label height, rule
@@ -619,7 +628,14 @@ impl From<&m::connectivity::wiring::WiringSettings> for WiringSettings {
             potentials: w
                 .potentials
                 .iter()
-                .map(|p| PotentialDef { name: p.name.clone(), prefix: p.prefix.clone(), numbered: p.numbered, supply: p.supply })
+                .map(|p| PotentialDef {
+                    name: p.name.clone(),
+                    prefix: p.prefix.clone(),
+                    numbered: p.numbered,
+                    supply: p.supply,
+                    kind: p.kind,
+                    fed_by: p.fed_by,
+                })
                 .collect(),
             colour_style: w.colour_style,
             label_height: w.label_height,
@@ -670,7 +686,14 @@ impl From<WiringSettings> for m::connectivity::wiring::WiringSettings {
             potentials: w
                 .potentials
                 .into_iter()
-                .map(|p| m::connectivity::wiring::PotentialDef { name: p.name, prefix: p.prefix, numbered: p.numbered, supply: p.supply })
+                .map(|p| m::connectivity::wiring::PotentialDef {
+                    name: p.name,
+                    prefix: p.prefix,
+                    numbered: p.numbered,
+                    supply: p.supply,
+                    kind: p.kind,
+                    fed_by: p.fed_by,
+                })
                 .collect(),
             colour_style: w.colour_style,
             label_height: w.label_height,
@@ -1324,6 +1347,7 @@ impl From<&m::ProjectSettings> for ProjectSettings {
                 m::ContactMirror::Right => ContactMirror::Right,
                 m::ContactMirror::Off => ContactMirror::Off,
             },
+            power: s.power.clone(),
         }
     }
 }
@@ -1623,6 +1647,7 @@ impl From<ProjectSettings> for m::ProjectSettings {
                 ContactMirror::Right => m::ContactMirror::Right,
                 ContactMirror::Off => m::ContactMirror::Off,
             },
+            power: s.power,
         }
     }
 }

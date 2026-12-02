@@ -334,25 +334,12 @@ pub(crate) fn released_words(n: usize) -> String {
     if n == 1 { "1 card is now in no rack.".into() } else { format!("{n} cards are now in no rack.") }
 }
 
-/// A device named by `t`: a hex ID (32 digits) of a device, else a tag.
-///
-/// # Errors
-/// No device of that name ("No device -A9.").
-fn device_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
-    let t = t.trim();
-    if let Some(c) = DeviceId::parse(t).filter(|c| t.len() == 32 && doc.devices().contains_key(c)) {
-        return Ok(c);
-    }
-    let tag = ecad_model::naming::tag::normalise(t, crate::defaults::print::tag_style(doc)).unwrap_or_else(|_| t.to_string());
-    doc.components_tagged(&tag).first().copied().ok_or_else(|| CmdError::refused(format!("No device {tag}.")))
-}
-
 /// A rack named by `t`: a hex ID or a tag.
 ///
 /// # Errors
 /// Nothing of that name, or it is not a rack.
 pub fn rack_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
-    let c = device_named(doc, t)?;
+    let c = crate::devices::tags::device_named(doc, t)?;
     if !edit::station_of(doc, c).is_some() {
         return Err(CmdError::refused(format!("{} is not a rack; a rack is a CPU or a head module.", crate::devices::tags::tag_words(doc, c))));
     }
@@ -364,7 +351,7 @@ pub fn rack_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
 /// # Errors
 /// Nothing of that name, a rack, or a device that is not a PLC card.
 pub(crate) fn card_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
-    let c = device_named(doc, t)?;
+    let c = crate::devices::tags::device_named(doc, t)?;
     match crate::plc::card_type_of(doc, c) {
         Some(t) if t.is_rack() => {
             Err(CmdError::refused(format!("{} is a {}: it is a rack, not a card in a slot.", crate::devices::tags::tag_words(doc, c), t.noun())))

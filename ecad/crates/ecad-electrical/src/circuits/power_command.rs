@@ -1,0 +1,266 @@
+//! `power`: Power ▸ Current as a command. Every source in tree order, or one source with its loads, each
+//! load's current and where it came from, its diversity groups, peak and capacity. Reads only.
+
+use std::collections::BTreeSet;
+
+use ecad_model::Document;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use super::budget::{Budget, Options, SourceBudget, budget};
+use super::load_tree::{LoadTree, SourceKey, tree};
+use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
+use crate::error::CmdError;
+
+/// Most rows one answer holds.
+const PAGE: usize = 200;
+
+/// The project's power budget: every source with what it gives and what its loads draw, in tree order
+/// (a source under the source that feeds it), a page of 200 at a time; or one source with its loads.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PowerParams {
+    /// One source: a tag (`-G01`), a fuse-bank output or strip fuse position (`-F11:3`), or a device ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// Apply diversity groups (default true). False counts every group all on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diversity: Option<bool>,
+    /// Answer the peak (default true).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peak: Option<bool>,
+    /// Skip this many rows (from the last answer's `next`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<usize>,
+}
+
+/// One source row.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct SourceRow {
+    /// `-Q01`, `-F11:3`.
+    pub source: String,
+    /// How deep it is under the sources that feed it (0: fed by none).
+    pub depth: usize,
+    /// `MCB`, `Power supply`…
+    pub r#type: String,
+    /// The potential of its output, if any.
+    pub potential: Option<String>,
+    /// What it may deliver, amperes (derated where typed).
+    pub capacity: Option<f64>,
+    /// Its rated current, amperes, when derated.
+    pub rated: Option<f64>,
+    /// What its loads draw together, amperes.
+    pub running: f64,
+    /// Running plus the largest start, amperes (absent with `peak: false`).
+    pub peak: Option<f64>,
+    /// Its peak limit, amperes, when typed.
+    pub peak_limit: Option<f64>,
+    /// Running over capacity, percent.
+    pub used: Option<f64>,
+    /// `ok`, `above <n> %`, `over`, `peak over`, `no capacity`, `no load data`.
+    pub check: String,
+}
+
+/// One load under a source.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct LoadRow {
+    pub device: String,
+    /// Its running current, amperes.
+    pub amps: f64,
+    /// Its peak, amperes.
+    pub peak: f64,
+    /// Where the current came from (`typed`, `from 2 W at 24 V`, `no data`).
+    pub from: String,
+    pub group: Option<String>,
+    /// Reached through this potential, not by a wire from the source.
+    pub through: Option<String>,
+    /// A source it feeds (a branch), drawing `amps`.
+    pub branch: bool,
+}
+
+/// One diversity group under a source.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct GroupRow {
+    pub name: String,
+    /// `4` or `70 %`; none when the project has no such group (it counts all on).
+    pub on_at_once: Option<String>,
+    pub members: usize,
+    /// What diversity saves, amperes.
+    pub saves: f64,
+}
+
+/// What `power` answers.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct PowerReply {
+    pub sources: Vec<SourceRow>,
+    /// With `source`: its loads and branches.
+    pub loads: Vec<LoadRow>,
+    /// With `source`: its diversity groups.
+    pub groups: Vec<GroupRow>,
+    /// The project's warn level, percent.
+    pub warn_level: f64,
+    /// Every source.
+    pub total: usize,
+    /// Pass as `after` for the next page.
+    pub next: Option<usize>,
+}
+impl Reply for PowerReply {}
+
+/// `power`: the power budget.
+pub enum Power {}
+impl Request for Power {
+    const ID: &'static str = "power";
+    type Params = PowerParams;
+    type Reply = PowerReply;
+}
+
+/// The sources in tree order with their depth: those fed by none first, each followed by what it feeds,
+/// in tag order within a level.
+pub fn ordered(doc: &Document, t: &LoadTree) -> Vec<(SourceKey, usize)> {
+    let words = |k: &SourceKey| super::trace::device_words(doc, k.device, k.output.as_deref());
+    let fed: BTreeSet<&SourceKey> = t.sources.values().flat_map(|(_, w)| w.branches.iter()).collect();
+    let mut roots: Vec<&SourceKey> = t.sources.keys().filter(|k| !fed.contains(k)).collect();
+    roots.sort_by_key(|k| words(k));
+    let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut stack: Vec<(SourceKey, usize)> = roots.into_iter().rev().map(|k| (k.clone(), 0)).collect();
+    while let Some((k, depth)) = stack.pop() {
+        if !seen.insert(k.clone()) {
+            continue;
+        }
+        if let Some((_, w)) = t.sources.get(&k) {
+            let mut kids: Vec<&SourceKey> = w.branches.iter().collect();
+            kids.sort_by_key(|k| words(k));
+            stack.extend(kids.into_iter().rev().map(|c| (c.clone(), depth + 1)));
+        }
+        out.push((k, depth));
+    }
+    // A loop of branches has no root: its sources follow, flat.
+    let mut rest: Vec<&SourceKey> = t.sources.keys().filter(|k| !seen.contains(*k)).collect();
+    rest.sort_by_key(|k| words(k));
+    out.extend(rest.into_iter().map(|k| (k.clone(), 0)));
+    out
+}
+
+/// The Check column's word for a source.
+pub fn check_word(b: &SourceBudget, warn: f64, peak: bool) -> String {
+    match (b.capacity, b.used()) {
+        (None, _) if b.running > 0.0 || !b.loads.is_empty() => "no capacity".into(),
+        (Some(_), Some(u)) if u > 1.0 => "over".into(),
+        (Some(_), Some(u)) if u > warn => format!("above {} %", (warn * 100.0).round()),
+        _ if peak && b.peak_limit.is_some_and(|l| b.peak > l) => "peak over".into(),
+        _ if b.no_data > 0 => "no load data".into(),
+        _ => "ok".into(),
+    }
+}
+
+/// The project's tree and budget, with `opts`.
+pub fn current(doc: &Document, opts: Options) -> (LoadTree, Budget) {
+    let t = tree(doc);
+    let b = budget(doc, &t, opts, &|_| None);
+    (t, b)
+}
+
+fn row(doc: &Document, k: &SourceKey, depth: usize, b: &SourceBudget, warn: f64, peak: bool) -> SourceRow {
+    SourceRow {
+        source: super::trace::device_words(doc, k.device, k.output.as_deref()),
+        depth,
+        r#type: b.ty.label().into(),
+        potential: b.potential.clone(),
+        capacity: b.capacity,
+        rated: b.derate.and(b.rated),
+        running: b.running,
+        peak: peak.then_some(b.peak),
+        peak_limit: b.peak_limit,
+        used: b.used().map(|u| u * 100.0),
+        check: check_word(b, warn, peak),
+    }
+}
+
+/// The source `text` names.
+fn named(doc: &Document, t: &LoadTree, text: &str) -> Result<SourceKey, CmdError> {
+    let (device, output) = match text.trim().rsplit_once(':') {
+        Some((a, b)) if !b.is_empty() => (a, Some(b.to_string())),
+        _ => (text.trim(), None),
+    };
+    let c = crate::devices::tags::device_named(doc, device)?;
+    let key = SourceKey { device: c, output };
+    if t.sources.contains_key(&key) {
+        return Ok(key);
+    }
+    t.sources
+        .keys()
+        .find(|k| k.device == c && key.output.is_none())
+        .cloned()
+        .ok_or_else(|| CmdError::refused(format!("{} is not a source.", text.trim())))
+}
+
+impl Generic for Power {
+    const TITLE: &'static str = "Power";
+    const PAGES: Pages = Pages::Any;
+    const ACCESS: Access = Access::Reads;
+
+    fn run(p: PowerParams, cx: &mut Cx<'_>) -> Result<Outcome<PowerReply>, CmdError> {
+        let doc = cx.doc;
+        let opts = Options { diversity: p.diversity.unwrap_or(true), all_start: crate::defaults::power::all_start(doc) };
+        let peak = p.peak.unwrap_or(true);
+        let warn = crate::defaults::power::warn_level(doc);
+        let (t, b) = current(doc, opts);
+        let order = ordered(doc, &t);
+        let total = order.len();
+        let rows_of = |list: &[(SourceKey, usize)]| -> Vec<SourceRow> {
+            list.iter().filter_map(|(k, d)| b.sources.get(k).map(|s| row(doc, k, *d, s, warn, peak))).collect()
+        };
+        let Some(text) = p.source else {
+            let after = p.after.unwrap_or(0);
+            let page: Vec<(SourceKey, usize)> = order.iter().skip(after).take(PAGE).cloned().collect();
+            let next = (total > after + PAGE).then_some(after + PAGE);
+            return Ok(Outcome::answer(PowerReply {
+                sources: rows_of(&page),
+                loads: Vec::new(),
+                groups: Vec::new(),
+                warn_level: warn * 100.0,
+                total,
+                next,
+            }));
+        };
+        let key = named(doc, &t, &text)?;
+        let depth = order.iter().find(|(k, _)| *k == key).map_or(0, |(_, d)| *d);
+        let Some(s) = b.sources.get(&key) else { return Err(CmdError::refused(format!("{} is not a source.", text.trim()))) };
+        let mut loads: Vec<LoadRow> = s
+            .loads
+            .iter()
+            .map(|l| LoadRow {
+                device: crate::devices::tags::tag_words(doc, l.device),
+                amps: l.amps,
+                peak: l.peak,
+                from: l.from.words(),
+                group: l.group.clone(),
+                through: l.through.clone(),
+                branch: false,
+            })
+            .collect();
+        loads.extend(s.branches.iter().map(|d| LoadRow {
+            device: super::trace::device_words(doc, d.key.device, d.key.output.as_deref()),
+            amps: d.amps,
+            peak: d.peak,
+            from: d.from.words(),
+            group: None,
+            through: None,
+            branch: true,
+        }));
+        let groups = s
+            .groups
+            .iter()
+            .map(|g| GroupRow { name: g.name.clone(), on_at_once: g.on.map(|o| o.shown()), members: g.members, saves: g.all_on - g.running })
+            .collect();
+        Ok(Outcome::answer(PowerReply {
+            sources: vec![row(doc, &key, depth, s, warn, peak)],
+            loads,
+            groups,
+            warn_level: warn * 100.0,
+            total,
+            next: None,
+        }))
+    }
+}

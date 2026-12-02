@@ -62,6 +62,28 @@ tool's first prompt and give a potential; it stays for new wires in this session
 it). `C` at the same prompt picks a wire type for new wires ([Styles](styles.md)). Typed:
 `potential {"wire":"<id>","value":"24V"}` sets the whole net.
 
+### The potentials table
+
+The project keeps one table of potentials. Each row has a name, a wire-number prefix, whether its
+nets are numbered, and, when typed:
+
+- **Supply**: what feeds it, as people write it (`400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`).
+- **Kind**: **line** (it carries current out to loads: `L1`, `24V`), **return** (`N`, `0V`) or
+  **earth** (`PE`). [Power](power.md) walks only line potentials and those with no kind, so a `0V`
+  shared by two power supplies never puts one supply's loads under the other. A new project's table
+  has `L`, `L1`–`L3` and `24V` as line, `N` and `0V` as return and `PE` as earth.
+- **Fed by**: the device that feeds it, for a potential drawn on several pages without continuation
+  arrows to its source and with more than one supply. Empty: Power finds the source from the wires.
+
+Typed: `wiresettings {"potentials": [...]}` writes the whole table; each row is
+`{"name", "prefix", "numbered"?, "supply"?, "kind"?, "fed_by"?}` (`fed_by` is a tag such as `-G01`).
+A row that wires carry cannot be left out: `L1 is on 38 wires. Rename it into another potential, or
+set those wires first.` A wire type naming a row that goes is cleared in the same step.
+
+`renamepotential {"from": "24V", "to": "24VDC"}` renames a potential, every wire carrying it and the
+wire type that names it, in one undo step; the reply says how many wires changed. Renaming to a name
+already in the table merges the two, and is refused unless `"merge": true`: the existing row stays.
+
 ## Wire numbers
 
 Every wire shows a label with its net's number, cross-section and colour, for example

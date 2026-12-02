@@ -115,9 +115,9 @@ This is a one-way exchange: nothing of an imported table is kept, and nothing is
 
 ## Datasheet fields
 
-A rack takes **Supply**, **Backplane current supplied** and **Power**; a card takes **Backplane current**
-and **Power loss**. They show in the inspector's Device tab and a BOM rating column; there is no rating
-line. A rack also takes a CPU family, a network and network address (`192.168.0.10`), and a card a
+A rack takes **Supply**, **Backplane current supplied** and **Power**; a card takes **Backplane current**.
+They show in the inspector's Device tab and a BOM rating column; there is no rating line. A card's heat
+loss is its **Dissipation** in the device's datasheet values, as for every device (see [Power](power.md)). A rack also takes a CPU family, a network and network address (`192.168.0.10`), and a card a
 signal, a protocol (communication modules) and yes/no attributes: safety-rated, Ex i, calibration
 certificate.
 

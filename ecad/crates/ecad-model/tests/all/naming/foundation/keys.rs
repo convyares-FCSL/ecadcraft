@@ -67,11 +67,12 @@ fn areas_classify_by_first_word() {
         ("text", Area::Free),
         ("my_own_field", Area::Free),
         ("printer.name", Area::Free),
+        ("power.warn_level", Area::Power),
     ];
     for (key, want) in table {
         assert_eq!(area_of(key), *want, "area_of({key:?})");
     }
-    assert_eq!(Area::REGISTRY.len(), 17);
+    assert_eq!(Area::REGISTRY.len(), 18);
     assert!(Area::REGISTRY.iter().all(|a| a.is_registry()));
     assert!(!Area::Free.is_registry());
     assert_eq!(Area::StripPage.word(), "strippage");
