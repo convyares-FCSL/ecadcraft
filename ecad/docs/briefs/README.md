@@ -26,6 +26,7 @@ by topic; a brief gets a number when it is approved.
 | [Potentials editor](potentials-editor.md) | The potentials table in project settings | 0.2.5 | Approved |
 | [Small code follow-ups](code-follow-ups.md) | Definition hash into the model, an explicit branch seed | not placed | Draft |
 | [DXF export](dxf-export.md) | Pages as DXF | 0.2.5 | Approved |
+| [SolidCraft link design](solidcraft-link-design.md) | Panel exchange file out, a linked DXF underlay with a device map back | 0.2.5 (not yet in the release brief) | Draft |
 | [Ratings from parts](ratings-from-parts.md) | A part's library entry sets a device's rating | with the parts catalogue | Draft |
 | [Company standard file](company-standard-file.md) | A house standard from a file, and more defaults as data | with libraries | Draft |
 | [Checkpoints and Save a Copy As](checkpoints.md) | Faster opening of long histories; a copy with a new project ID | on hold | Draft |
