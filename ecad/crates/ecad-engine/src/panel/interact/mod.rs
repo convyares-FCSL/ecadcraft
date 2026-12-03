@@ -63,6 +63,14 @@ impl PanelPage {
         Some(PanelPage { page, id, enclosure, layout, code, snap: ecad_electrical::defaults::panel::snap(doc) })
     }
 
+    /// `face`, when the enclosure has it; else the refusal `+CP1 has no door.`
+    pub(crate) fn has(&self, face: Face) -> R<Face> {
+        match self.enclosure.face(face) {
+            Some(_) => Ok(face),
+            None => Err(other(format!("{} has no {}.", self.code, ecad_model::Word::word(face)))),
+        }
+    }
+
     /// The face and face point an input point means: a click on the face under it (snapped while Snap is on),
     /// a typed point on `typed` face. `None` when it is on neither face.
     pub(crate) fn point(&self, s: &Session, p: Vec2, typed: Face) -> Option<(Face, FacePt)> {

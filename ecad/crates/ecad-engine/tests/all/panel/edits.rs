@@ -1,0 +1,134 @@
+//! Edits on the panel layout that must keep it whole: a vertical rail turned keeps its devices on it, a run's
+//! face changes only by `panelmove`, and nothing is placed on a face the enclosure does not have (an enclosure
+//! with no door), while what was already there shows in Checks.
+
+use crate::common::{H, id, place};
+
+use ecad_electrical::panel::{footprint_area, footprint_of};
+use ecad_model::objects::panel::{Axis, PanelItemKind};
+use ecad_model::{DeviceId, PageId, PanelItemId};
+use serde_json::json;
+
+const SEED: u64 = 0x25_0407;
+
+fn device(h: &mut H, at: (f64, f64)) -> DeviceId {
+    let v = place(h, "coil", at);
+    let d = v["device"].as_str().unwrap().to_string();
+    h.run("setprop", json!({"device": d, "key": "location", "value": "+CP1"})).unwrap();
+    h.run("setprop", json!({"device": d, "key": "size", "value": "45x90x75"})).unwrap();
+    h.run("setprop", json!({"device": d, "key": "mounting", "value": "rail"})).unwrap();
+    id(&v, "device")
+}
+
+/// Two devices of +CP1 and its panel layout page.
+fn panel() -> (H, PageId, Vec<DeviceId>) {
+    let mut h = H::new(SEED);
+    let k = vec![device(&mut h, (100.0, 100.0)), device(&mut h, (150.0, 100.0))];
+    let v = h.run("newpage", json!({"location": "+CP1"})).unwrap();
+    let page: PageId = id(&v, "page");
+    (h, page, k)
+}
+
+fn checks_of(h: &mut H, kind: &str) -> Vec<String> {
+    let v = h.run("checks", json!({})).unwrap();
+    let rows = v["rows"].as_array().or_else(|| v["checks"].as_array()).cloned().unwrap_or_default();
+    rows.into_iter().filter(|r| r["kind"] == kind).map(|r| r.to_string()).collect()
+}
+
+/// A vertical rail turned a quarter lies along x on the side its devices turn to, so they stay on it.
+#[test]
+fn a_vertical_rail_turned_keeps_its_devices_on_it() {
+    let (mut h, page, k) = panel();
+    let v = h.run("rail", json!({"location": "+CP1", "from": [400, 100], "length": 300, "axis": "vertical"})).unwrap();
+    let rail: PanelItemId = id(&v, "item");
+    h.run("placefootprint", json!({"device": k[0].hex(), "page": page, "at": [400, 150], "rail": rail})).unwrap();
+    h.run("placefootprint", json!({"device": k[1].hex(), "page": page, "at": [400, 300], "rail": rail})).unwrap();
+    h.run("panelrotate", json!({"item": rail})).unwrap();
+
+    let doc = h.doc();
+    let PanelItemKind::Rail { from, length, axis, .. } = doc.panel_items()[&rail].kind else { panic!("a rail") };
+    assert_eq!(axis, Axis::Horizontal);
+    for d in &k {
+        let f = footprint_of(&doc, *d).unwrap();
+        let r = footprint_area(&doc, &f);
+        let mid = (r.x0 + r.x1) / 2.0;
+        assert!(mid >= from.x.0 - 1e-6 && mid <= from.x.0 + length.0 + 1e-6, "{d:?} at {r:?} is off the rail {from:?} + {}", length.0);
+    }
+}
+
+/// `rail {item, face}` does not move a rail to the other face: that is `panelmove`'s, with its devices.
+#[test]
+fn a_run_changes_face_only_by_panelmove() {
+    let (mut h, page, k) = panel();
+    let v = h.run("rail", json!({"location": "+CP1", "from": [20, 600], "length": 300})).unwrap();
+    let rail: PanelItemId = id(&v, "item");
+    h.run("placefootprint", json!({"device": k[0].hex(), "page": page, "at": [100, 600], "rail": rail})).unwrap();
+    let err = h.run("rail", json!({"item": rail, "face": "door"})).unwrap_err();
+    assert!(err.contains("panelmove"), "{err}");
+    let err = h.run("trunking", json!({"location": "+CP1", "from": [20, 500], "length": 300})).and_then(|v| {
+        let t: PanelItemId = id(&v, "item");
+        h.run("trunking", json!({"item": t, "face": "door"}))
+    });
+    assert!(err.is_err(), "{err:?}");
+}
+
+/// With the door taken away, nothing new goes on the door, and what is still there is a Checks row.
+#[test]
+fn nothing_goes_on_a_door_the_enclosure_does_not_have() {
+    let (mut h, page, k) = panel();
+    let v = h.run("cutout", json!({"location": "+CP1", "face": "door", "at": [100, 100], "size": "22.5"})).unwrap();
+    let cut: PanelItemId = id(&v, "item");
+    h.run("enclosure", json!({"location": "+CP1", "door": "none"})).unwrap();
+
+    let err = h.run("placefootprint", json!({"device": k[0].hex(), "page": page, "face": "door", "at": [100, 300]})).unwrap_err();
+    assert!(err.contains("has no door"), "{err}");
+    let err = h.run("cutout", json!({"location": "+CP1", "face": "door", "at": [200, 200], "size": "22.5"})).unwrap_err();
+    assert!(err.contains("has no door"), "{err}");
+    let err = h.run("rail", json!({"location": "+CP1", "face": "door", "from": [20, 600], "length": 300})).unwrap_err();
+    assert!(err.contains("has no door"), "{err}");
+
+    let rows = checks_of(&mut h, "off-face");
+    assert!(rows.iter().any(|r| r.contains("no longer has")), "{rows:#?} (cut-out {cut:?})");
+}
+
+/// A location with an enclosure is in use: it is not removed, by name or as unused, nor merged away.
+#[test]
+fn a_location_with_an_enclosure_stays() {
+    let mut h = H::new(SEED);
+    h.run("designationadd", json!({"aspect": "location", "code": "+CP1"})).unwrap();
+    h.run("designationadd", json!({"aspect": "location", "code": "+CP2"})).unwrap();
+    h.run("enclosure", json!({"location": "+CP1"})).unwrap();
+
+    let err = h.run("designationremove", json!({"aspect": "location", "code": "+CP1"})).unwrap_err();
+    assert!(err.contains("has an enclosure"), "{err}");
+    let err = h.run("designationmerge", json!({"aspect": "location", "from": "+CP1", "into": "+CP2"})).unwrap_err();
+    assert!(err.contains("has an enclosure"), "{err}");
+    h.run("designationremove", json!({"aspect": "location", "unused": true})).unwrap();
+    let codes: Vec<String> = h.doc().project().locations.iter().map(|l| l.code.to_string()).collect();
+    assert_eq!(codes, vec!["+CP1".to_string()], "+CP2 was unused, +CP1 has the enclosure");
+}
+
+/// `deleteenclosure` with drawing on the panel layout page refuses in words, writes nothing and leaves the page
+/// shown; with only the layout on it, it goes in one transaction and the page before it is shown.
+#[test]
+fn deleteenclosure_keeps_drawing_on_its_page() {
+    let (mut h, page, k) = panel();
+    h.activate(page);
+    h.run("placefootprint", json!({"device": k[0].hex(), "page": page, "at": [100, 300]})).unwrap();
+    h.run("line", json!({"points": [[0, 15], [60, 15]]})).unwrap();
+    let before = h.doc().clone();
+    let err = h.run("deleteenclosure", json!({"location": "+CP1"})).unwrap_err();
+    assert!(err.contains("has drawing on it"), "{err}");
+    assert!(h.doc() == before, "nothing written");
+    assert_eq!(h.p(|p| p.active_page()), Some(page), "the page stays shown");
+}
+
+/// A panel layout page is made by location; the type alone makes no page with no enclosure.
+#[test]
+fn a_panel_layout_page_is_made_by_location() {
+    let mut h = H::new(SEED);
+    let pages = h.doc().page_order().len();
+    let err = h.run("newpage", json!({"type": "panel"})).unwrap_err();
+    assert!(err.contains("made by location"), "{err}");
+    assert_eq!(h.doc().page_order().len(), pages);
+}

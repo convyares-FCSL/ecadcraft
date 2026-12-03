@@ -38,6 +38,8 @@ marks the project's default.
 - The row's menu: **Make default**, **Merge into…** (moves every user, then removes the entry),
   **Remove** (only when nothing uses it).
 - **Remove unused (n)** removes every entry nothing uses, in one step.
+- A location with an enclosure (see [Panel layout](panel-layout.md)) is in use: it is not removed, and it is not
+  merged into another location (merge the other way, or delete the enclosure first).
 
 ## Location boxes and function boxes
 

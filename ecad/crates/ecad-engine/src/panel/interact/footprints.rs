@@ -176,7 +176,7 @@ impl PlaceForm {
             (None, Input::Enter) => Ok(Step::Done),
             (None, Input::Keyword(k) | Input::Text(k)) => {
                 if let Some(face) = face_keyword(&k) {
-                    self.typed = face;
+                    self.typed = self.page.has(face)?;
                     return Ok(Step::Continue);
                 }
                 // A keyword, or any start of one (`r`, `ro`, `rotate`).

@@ -53,13 +53,20 @@ fn target(doc: &Document, ids: &mut IdAllocator, item: Option<PanelItemId>, loca
         (Some(_), Some(_)) => Err(CmdError::refused("Give `item` or `location`, not both.")),
         (Some(id), None) => {
             let before = doc.panel_items().get(&id).cloned().ok_or(CmdError::NotFound(Noun::Object))?;
-            Ok(Target { id, enclosure: before.enclosure, face: face.unwrap_or(before.face), before: Some(before) })
+            // Another face is a move: `panelmove` carries a rail's devices with it.
+            if let Some(f) = face.filter(|f| *f != before.face) {
+                let name = item_name(doc, id, &before);
+                return Err(CmdError::refused(format!("Use `panelmove` to move the {name} to the {}.", face_text(f))));
+            }
+            Ok(Target { id, enclosure: before.enclosure, face: before.face, before: Some(before) })
         }
         (None, Some(code)) => {
             let location = location_of_code(doc, code)?;
             let enclosure = enclosure_at(doc, location)
                 .ok_or_else(|| CmdError::refused(format!("{} has no enclosure; make one with `enclosure`.", code.trim())))?;
-            Ok(Target { id: ids.fresh(), before: None, enclosure, face: face.unwrap_or_default() })
+            let face = face.unwrap_or_default();
+            super::has_face(doc, enclosure, face)?;
+            Ok(Target { id: ids.fresh(), before: None, enclosure, face })
         }
         (None, None) => Err(CmdError::refused(ITEM_OR_LOCATION)),
     }

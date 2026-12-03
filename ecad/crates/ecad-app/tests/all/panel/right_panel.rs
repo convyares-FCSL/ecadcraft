@@ -130,3 +130,19 @@ fn a_device_shows_its_datasheet_values_as_setprop_takes_them() {
         .collect();
     assert_eq!(sheet, [("size", "45x90x75"), ("mounting", "rail"), ("cut_out", "")]);
 }
+
+/// A value that is not a number is refused in words and writes nothing; it is never taken as 0.
+#[test]
+fn a_rail_start_that_is_not_a_number_is_refused_not_taken_as_zero() {
+    let (mut h, _) = panel_page();
+    let rail = run(&mut h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}))["item"].as_str().unwrap().to_string();
+    select_item(&mut h, &rail);
+    let before = head(&mut h);
+    type_into(&mut h, "ecad.panel.rail.from.0", "abc");
+    assert_eq!(head(&mut h), before, "nothing written");
+    let error = h.state().settings.panel_tab.error.clone().unwrap_or_default();
+    assert!(error.contains("is a number in mm"), "{error}");
+    let d = doc(&mut h);
+    let it = &d.panel_items()[&ecad_model::PanelItemId::parse(&rail).unwrap()];
+    assert!(matches!(it.kind, ecad_model::objects::panel::PanelItemKind::Rail { from, .. } if from.x.0 == 20.0 && from.y.0 == 600.0));
+}

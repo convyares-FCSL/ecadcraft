@@ -179,7 +179,10 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
     let items: Vec<(PanelItemId, &ecad_model::PanelItem)> =
         doc.panel_items().iter().filter(|(_, it)| it.enclosure == e).map(|(k, v)| (*k, v)).collect();
     for (id, it) in &items {
-        let Some(face) = enc.face(it.face) else { continue };
+        let Some(face) = enc.face(it.face) else {
+            row(Kind::OffFace, None, Object::PanelItem(*id), format!("{} is on the {}, which {cp} no longer has", name(*id), face_word(it.face)));
+            continue;
+        };
         if let Some(r) = item_rect(&it.kind) {
             let past = r.past(face);
             if past > 1e-6 {
@@ -249,6 +252,8 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                     format!("{tag} is off {} by {}", face_word(f.place.face), number_text(past, "mm")),
                 );
             }
+        } else {
+            row(Kind::OffFace, None, Object::Device(f.device), format!("{tag} is on the {}, which {cp} no longer has", face_word(f.place.face)));
         }
         let size = footprint_size(doc, f.device);
         if size.placeholder {

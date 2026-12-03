@@ -174,6 +174,8 @@ type Do = (&'static str, Value);
 struct Ed<'a> {
     edits: &'a mut BTreeMap<String, String>,
     writable: bool,
+    /// A typed value that does not read, in words: shown, and nothing runs.
+    bad: Option<String>,
 }
 
 impl Ed<'_> {
@@ -194,14 +196,42 @@ impl Ed<'_> {
         done.then_some(typed)
     }
 
-    /// Several entries in one row, committed together: `Some(texts)` when any of them was.
-    fn entries(&mut self, ui: &mut egui::Ui, name: &str, current: &[String], unit: &str) -> Option<Vec<String>> {
+    /// Several entries in one row, committed together: `Some(texts)` when any of them was. An entry left as shown
+    /// gives its exact value, not the rounded one it shows.
+    fn entries(&mut self, ui: &mut egui::Ui, name: &str, current: &[f64], unit: &str) -> Option<Vec<String>> {
+        let shown: Vec<String> = current.iter().map(|v| num(*v)).collect();
         let width = ((ui.available_width() - space::S * (current.len() as f32 - 1.0)) / current.len() as f32).max(40.0);
         let mut any = false;
-        for (k, c) in current.iter().enumerate() {
+        for (k, c) in shown.iter().enumerate() {
             any |= self.entry(ui, &format!("{name}.{k}"), c, Some(unit), width).is_some();
         }
-        any.then(|| (0..current.len()).map(|k| self.edits.get(&format!("{name}.{k}")).cloned().unwrap_or_else(|| current[k].clone())).collect())
+        any.then(|| {
+            (0..current.len())
+                .map(|k| match self.edits.get(&format!("{name}.{k}")) {
+                    Some(t) if t.trim() != shown[k] => t.trim().to_string(),
+                    _ => current[k].to_string(),
+                })
+                .collect()
+        })
+    }
+
+    /// `text` read as a number in mm for the row `what`; a refusal in words when it does not read.
+    fn mm(&mut self, what: &str, text: &str) -> Option<f64> {
+        self.number(what, i18n::t("mm"), text)
+    }
+
+    /// `text` read as a number in `unit` for the row `what`; a refusal in words when it does not read.
+    fn number(&mut self, what: &str, unit: &str, text: &str) -> Option<f64> {
+        let v = text.trim().parse::<f64>().ok().filter(|v| v.is_finite());
+        if v.is_none() {
+            self.bad = Some(i18n::format("{what} is a number in {unit}.", &[("what", what.to_string()), ("unit", unit.to_string())]));
+        }
+        v
+    }
+
+    /// Each of `texts` read by [`Ed::mm`]; `None` when any does not read.
+    fn mms(&mut self, what: &str, texts: &[String]) -> Option<Vec<f64>> {
+        texts.iter().map(|t| self.mm(what, t)).collect()
     }
 
     /// The three part rows (part number, maker, article number); `Some((field, text))` for the one changed.
@@ -227,10 +257,16 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
     let tab = &mut t.settings.panel_tab;
     let mut folded = std::mem::take(&mut tab.folded);
     let error = tab.error.clone();
-    let mut ed = Ed { edits: &mut tab.edits, writable };
+    let mut ed = Ed { edits: &mut tab.edits, writable, bad: None };
     match &v.item {
         None => enclosure(ui, &mut ed, &mut folded, full, v, &mut todo),
         Some(i) => item(ui, &mut ed, &mut folded, full, i, &mut todo),
+    }
+    if let Some(bad) = ed.bad.take() {
+        let tab = &mut t.settings.panel_tab;
+        tab.error = Some(bad);
+        tab.edits.clear();
+        todo.clear();
     }
     if let Some(e) = &error {
         ui.add_space(space::S);
@@ -257,11 +293,11 @@ fn enclosure(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, 
     };
     w::section(ui, folded, full, ENCLOSURE, i18n::t("Enclosure"), &summary, false, |ui| {
         w::read(ui, i18n::t("Location"), &v.code, LOCATION);
-        let size = [num(e.size.width.0), num(e.size.height.0), num(e.size.depth.0)];
+        let size = [e.size.width.0, e.size.height.0, e.size.depth.0];
         if let Some(t) = w::row(ui, i18n::t("W \u{d7} H \u{d7} D"), |ui| ed.entries(ui, SIZE, &size, "mm")) {
             todo.push(("enclosure", with("size", json!(t.join("x")))));
         }
-        let plate = [num(e.plate.width.0), num(e.plate.height.0)];
+        let plate = [e.plate.width.0, e.plate.height.0];
         if let Some(t) = w::row(ui, i18n::t("Plate W \u{d7} H"), |ui| ed.entries(ui, PLATE, &plate, "mm")) {
             todo.push(("enclosure", with("plate", json!(t.join("x")))));
         }
@@ -272,7 +308,7 @@ fn enclosure(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, 
             todo.push(("enclosure", with("door", json!(door))));
         }
         if let Some(d) = e.door {
-            let door = [num(d.width.0), num(d.height.0)];
+            let door = [d.width.0, d.height.0];
             if let Some(t) = w::row(ui, i18n::t("Door W \u{d7} H"), |ui| ed.entries(ui, &format!("{DOOR}.size"), &door, "mm")) {
                 todo.push(("enclosure", with("door", json!(t.join("x")))));
             }
@@ -321,7 +357,7 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
         PanelItemKind::Trunking { from, length, axis, width, depth, style, fill_limit, part } => {
             let summary = i.fill.as_ref().and_then(|f| f.percent).map(|p| format!("{p} %")).unwrap_or_default();
             w::section(ui, folded, full, TRUNKING, &i.name, &summary, false, |ui| {
-                let size = [num(width.0), num(depth.0)];
+                let size = [width.0, depth.0];
                 if let Some(t) = w::row(ui, i18n::t("Size W \u{d7} D"), |ui| ed.entries(ui, &format!("ecad.{TRUNKING}.size"), &size, "mm")) {
                     todo.push(("trunking", with("size", json!(t.join("x")))));
                 }
@@ -361,8 +397,11 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
                 if let Some(t) =
                     w::row(ui, i18n::t("Fill limit"), |ui| ed.entry(ui, &format!("ecad.{TRUNKING}.limit"), &limit, Some("%"), ui.available_width()))
                 {
-                    let v: f64 = t.parse().unwrap_or(0.0);
-                    todo.push(("trunking", with("fill_limit", json!(v))));
+                    // Empty takes the standard's (0).
+                    let v = if t.is_empty() { Some(0.0) } else { ed.number(i18n::t("Fill limit"), i18n::t("per cent"), &t) };
+                    if let Some(v) = v {
+                        todo.push(("trunking", with("fill_limit", json!(v))));
+                    }
                 }
                 if let Some((field, t)) = ed.part(ui, &format!("ecad.{TRUNKING}.part"), part) {
                     todo.push(("trunking", with(field, json!(t))));
@@ -378,10 +417,11 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
                 if let Some(t) = w::row(ui, i18n::t("Size"), |ui| ed.entry(ui, &format!("ecad.{CUTOUT}.size"), &size, None, ui.available_width())) {
                     todo.push(("cutout", with("size", json!(t))));
                 }
-                let centre = [num(at.x.0), num(at.y.0)];
+                let centre = [at.x.0, at.y.0];
                 if let Some(t) = w::row(ui, i18n::t("Centre X, Y"), |ui| ed.entries(ui, &format!("ecad.{CUTOUT}.at"), &centre, "mm")) {
-                    let xy: Vec<f64> = t.iter().map(|s| s.parse().unwrap_or(0.0)).collect();
-                    todo.push(("cutout", with("at", json!(xy))));
+                    if let Some(xy) = ed.mms(i18n::t("Centre X, Y"), &t) {
+                        todo.push(("cutout", with("at", json!(xy))));
+                    }
                 }
                 let n = note.as_ref().map(|x| x.as_str().to_string()).unwrap_or_default();
                 if let Some(t) = w::row(ui, i18n::t("Note"), |ui| ed.entry(ui, &format!("ecad.{CUTOUT}.note"), &n, None, ui.available_width())) {
@@ -401,12 +441,15 @@ fn run_rows(
     axis_of: impl Fn(usize) -> &'static str, with: &dyn Fn(&str, Value) -> Value, todo: &mut Vec<Do>,
 ) {
     if let Some(t) = w::row(ui, i18n::t("Length"), |ui| ed.entry(ui, &format!("{name}.length"), &num(length.0), Some("mm"), ui.available_width())) {
-        todo.push((cmd, with("length", json!(t.parse::<f64>().unwrap_or(0.0)))));
+        if let Some(v) = ed.mm(i18n::t("Length"), &t) {
+            todo.push((cmd, with("length", json!(v))));
+        }
     }
-    let start = [num(from.x.0), num(from.y.0)];
+    let start = [from.x.0, from.y.0];
     if let Some(t) = w::row(ui, i18n::t("Start X, Y"), |ui| ed.entries(ui, &format!("{name}.from"), &start, "mm")) {
-        let xy: Vec<f64> = t.iter().map(|s| s.parse().unwrap_or(0.0)).collect();
-        todo.push((cmd, with("from", json!(xy))));
+        if let Some(xy) = ed.mms(i18n::t("Start X, Y"), &t) {
+            todo.push((cmd, with("from", json!(xy))));
+        }
     }
     let at = axis_index(axis);
     if let Some(k) = w::row(ui, i18n::t("Axis"), |ui| w::segmented(ui, axis_words, Some(at), ed.writable, &format!("{name}.axis"), ""))

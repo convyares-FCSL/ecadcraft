@@ -160,6 +160,12 @@ pub fn plan_merge(doc: &Document, uses: &Uses, a: Aspect, from: &str, into: &str
     if from.key == into.key {
         return Err(CmdError::refused(format!("{} and {} are the same entry.", from.code, into.code)));
     }
+    if has_enclosure(doc, a, &from.key) {
+        return Err(CmdError::refused(format!(
+            "{} has an enclosure. Merge {} into {} instead, or delete the enclosure first (`deleteenclosure`).",
+            from.code, into.code, from.code
+        )));
+    }
     let counts = uses.counts(a, &from.key);
     let mut ops = Vec::new();
     let mut project = doc.project().clone();
@@ -216,6 +222,12 @@ pub fn plan_merge(doc: &Document, uses: &Uses, a: Aspect, from: &str, into: &str
     Ok(Merged { ops, label, from: from.code, into: into.code, key: into.key, moved: counts.words() })
 }
 
+/// Whether entry `key` is a location with an enclosure: the enclosure and its panel layout page hold it, so it
+/// is neither unused nor merged away.
+fn has_enclosure(doc: &Document, a: Aspect, key: &str) -> bool {
+    a == Aspect::Location && doc.enclosures().values().any(|e| e.location.hex() == key)
+}
+
 /// `designationremove {aspect?, unused: true}` (**Remove unused**): the ops
 /// removing every entry nothing uses (of `only`, else of both lists), and their codes.
 pub(crate) fn plan_remove_unused(doc: &Document, uses: &Uses, only: Option<Aspect>) -> (Vec<Op>, Vec<String>) {
@@ -223,7 +235,7 @@ pub(crate) fn plan_remove_unused(doc: &Document, uses: &Uses, only: Option<Aspec
     let mut codes = Vec::new();
     for a in Aspect::ALL.into_iter().filter(|a| only.is_none_or(|o| o == *a)) {
         for e in designations::entries(doc, a) {
-            if uses.counts(a, &e.key).unused() {
+            if uses.counts(a, &e.key).unused() && !has_enclosure(doc, a, &e.key) {
                 project = designations::without_entry(&project, a, &e.key);
                 codes.push(e.code);
             }
@@ -238,6 +250,9 @@ pub(crate) fn plan_remove_unused(doc: &Document, uses: &Uses, only: Option<Aspec
 /// No entry named, or one something uses.
 pub(crate) fn plan_remove(doc: &Document, uses: &Uses, a: Aspect, key: Option<&str>, code: Option<&str>) -> Result<(Vec<Op>, String), CmdError> {
     let e = named_key_or_code(doc, a, key, code)?;
+    if has_enclosure(doc, a, &e.key) {
+        return Err(CmdError::refused(format!("{} has an enclosure. Delete it first (`deleteenclosure`).", e.code)));
+    }
     let counts = uses.counts(a, &e.key);
     if !counts.unused() {
         return Err(CmdError::refused(format!("{} is used by {}. Give them another {} first.", e.code, counts.words(), a.word())));
