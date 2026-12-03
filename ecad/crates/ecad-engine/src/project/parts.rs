@@ -175,4 +175,7 @@ pub struct Caller {
     /// agent's call through MCP); `None` for no cap. Commands that write files check it before
     /// they write (a release), so nothing reaches the disk that the cap would take back.
     pub tx_budget: Option<usize>,
+    /// Whether the generic command now running is a dry run: it answers what it would record and
+    /// records nothing (an agent's `execute` with `dry_run`). Off by default.
+    pub dry_run: bool,
 }

@@ -19,7 +19,7 @@ docs below and the brief moves to the archive.
   [versioned built-in defaults](briefs/versioned-defaults.md),
   [forward compatibility of stored words](briefs/forward-compatibility.md),
   [potentials editor](briefs/potentials-editor.md), [small code follow-ups](briefs/code-follow-ups.md),
-  [DXF export](briefs/dxf-export.md), [recovery journal design](briefs/recovery-journal-design.md), [ratings from parts](briefs/ratings-from-parts.md),
+  [DXF export](briefs/dxf-export.md), [recovery journal design](briefs/recovery-journal-design.md), [agent tool set](briefs/agent-tools-design.md), [ratings from parts](briefs/ratings-from-parts.md),
   [company standard file](briefs/company-standard-file.md), [checkpoints](briefs/checkpoints.md). The
   [index](briefs/README.md) gives each one's release and status.
 

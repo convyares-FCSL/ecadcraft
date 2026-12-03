@@ -1,8 +1,11 @@
-//! The ECAD tools: `ecad_project`, `ecad_history` and `ecad_inspect` (read), and `save` (write); and
-//! the command list as an agent sees it ([`agent_commands`]).
+//! The ECAD tools: `ecad_project` (the file facts no command reads), `ecad_history` and
+//! `ecad_inspect` (read), and `save` (write); and the command list as an agent sees it
+//! ([`agent_commands`]), each command marked read or write and whether it can be dry-run.
 
 use crate::ProjectError;
 use ecad_model::Author;
+use schemars::JsonSchema;
+use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::ProjectHandle;
@@ -33,9 +36,7 @@ pub fn is_write_tool(name: &str) -> bool {
     name == "save"
 }
 
-/// Default and largest `limit` of the list tools.
-const DEFAULT_LIMIT: u64 = 500;
-const MAX_LIMIT: u64 = 10_000;
+/// Default and largest `limit` of `ecad_history`.
 const DEFAULT_HISTORY: u64 = 100;
 const MAX_HISTORY: u64 = 1_000;
 
@@ -53,13 +54,14 @@ pub fn instructions(writes: bool, agent: &str, live: bool) -> String {
     };
     let where_ = if live { " ECAD may be headless (no window) or live (the person watches). Call ecad_connection to know which." } else { "" };
     format!(
-        "ECAD electrical design project (headless; CADCraft drawing engine).{where_} Read it with ecad_project (pages, \
-         devices, terminals, conductors, cables, nets), ecad_history (transactions and their authors) and \
-         ecad_inspect, and look at the active page with render, query_entities and inspect_drawing. Change it only with \
-         `execute` and an ECAD command (list_commands shows them with their parameters: wire, place, \
-         convertcomponent, addconnectionpoint, connect, disconnect, cableslash, cableview, newpage, openpage, setprop, \
-         ecaddelete, ...). Each change is one transaction recorded as `agent {agent}`, and `execute u` undoes it in one \
-         step. {mode}"
+        "ECAD electrical design project (headless; CADCraft drawing engine).{where_} Read it with read commands through \
+         `execute`: project (pages, folders, counts), devices (with their connection points), nets and net (wires, \
+         connection points, numbers, potentials), references, cablelist; ecad_project gives the file facts, \
+         ecad_history the transactions and their authors, and render, query_entities and inspect_drawing the active page. \
+         Change it only with `execute` and an ECAD command (list_commands shows them with their parameters: \
+         connectpoints, wire, place, setprop, connect, cablenew, newpage, ecaddelete, ...). `execute` with \
+         `dry_run: true` answers what a command marked `dry_run` would record (its ops and what they change) and records \
+         nothing. Each change is one transaction recorded as `agent {agent}`, and `execute u` undoes it in one step. {mode}"
     )
 }
 
@@ -73,15 +75,17 @@ pub fn execute_description(writes: bool) -> String {
          transaction authored by this agent and one step of `u` (undo) / `redo`. Read-only commands (ecadinspect, \
          entities, texts, openpage, nets, ...) run with writes off. Every other command is refused, and so are file \
          and document commands (open, new, close, saveas, export, lisp, ...); save with the `save` tool. At most \
-         {MAX_TRANSACTIONS_PER_CALL} transaction per call. {mode} Examples: wire {{points:[[0,0],[60,0]]}}, \
-         cableslash {{from:[28,-3], to:[32,18]}}, cableview {{cable:\"<id>\", view:\"fan\"}}, u {{}}."
+         {MAX_TRANSACTIONS_PER_CALL} transaction per call. {mode} With `dry_run: true`, a command marked `dry_run` \
+         answers what it would record (`label`, `ops`, `diff`, `reply`) and records nothing; it runs with writes off \
+         too. Examples: connectpoints {{from:\"<id>\", to:\"<id>\"}}, wire {{points:[[0,0],[60,0]]}}, \
+         cableview {{cable:\"<id>\", view:\"fan\"}}, u {{}}."
     )
 }
 
 /// The `list_commands` description in ECAD's server.
 pub const LIST_COMMANDS: &str = "List the commands this agent may run, with ids, labels, aliases and parameter docs; each is \
-     marked `agent`: `read` (runs with writes off) or `write` (only with writes on). Optional `filter`: a substring of the \
-     id, label or an alias. `all: true` lists every command of the engine instead, the refused ones marked `agent: \
+     marked `agent`: `read` (runs with writes off) or `write` (only with writes on), and `dry_run`: whether execute can \
+     dry-run it. Optional `filter`: a substring of the id, label or an alias. `all: true` lists every command of the engine instead, the refused ones marked `agent: \
      \"refused\"` and `enabled: false` with the reason.";
 
 /// Why a refused command is disabled in the full list (the refusal itself says more).
@@ -104,6 +108,7 @@ pub fn agent_commands(list: Value, all: bool) -> Value {
             match offer {
                 Some(offer) => {
                     o.insert("agent".into(), json!(offer.word()));
+                    o.insert("dry_run".into(), json!(crate::commands::is_generic(&id)));
                 }
                 None => {
                     let why = if policy::NEVER_COMMANDS.contains(&id.as_str()) { NEVER_REASON } else { NOT_OFFERED_REASON };
@@ -126,13 +131,13 @@ pub fn definitions(writes: bool, live: bool) -> Vec<Value> {
         "Save the project to its .ecad file. Refused now: writes are off (start the server with --write)."
     };
     let mut v = vec![
-        json!({"name": "ecad_project", "description": "The ECAD project: name, file, whether writes are on, head and unsaved changes, pages, components with their connection points (`connection_points`), conductors with their ends and cable, cables with their members in order, and nets as the app, wire numbers and checks see them (joined by conductor ends, definition bridges, jumper bars and continuations of one name; each with its connection points, conductors, continuation names and wire numbers). Each list has `count` and at most `limit` entries (default 500).",
-            "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 0}}}}),
+        json!({"name": "ecad_project", "description": "The open project's file facts: name, file, why it is read-only, whether this agent may write, the agent name, head and unsaved changes. What is in the project is read with commands through execute: project (pages, folders, counts), devices (with their connection points), nets, references, cablelist.",
+            "inputSchema": {"type": "object", "properties": {}}}),
         json!({"name": "ecad_history", "description": "The project's transactions in order: seq, id, label, kind (edit, undo of #n, redo of #n), author (`user` or `agent <name>`), time and op count. Page with offset and limit (default: the last 100).",
             "inputSchema": {"type": "object", "properties": {"offset": {"type": "integer", "minimum": 0}, "limit": {"type": "integer", "minimum": 0}}}}),
         json!({"name": "ecad_inspect", "description": "ecadinspect's read-only JSON snapshot of the project (live, or at transaction `seq`).",
             "inputSchema": {"type": "object", "properties": {"seq": {"type": "integer", "minimum": 0}}}}),
-        json!({"name": "describe_command", "description": "One command offered to agents: its parameters text, the JSON Schema of its parameters (`params`) and of its reply (`reply`), and whether it reads or writes (`agent`).",
+        json!({"name": "describe_command", "description": "One command offered to agents: its parameters text, the JSON Schema of its parameters (`params`) and of its reply (`reply`), whether it reads or writes (`agent`), and whether execute can dry-run it (`dry_run`).",
             "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}}),
         json!({"name": "save", "description": save, "inputSchema": {"type": "object", "properties": {}}}),
         json!({"name": "ecad_connection", "description": "Where this server's calls go: `mode` headless (no window) or bridged (the ECAD window, the person watches), the port, the window's project and whether it lets this agent write (`app.writes`, `app.why`), the agent name, the session id and whether this session is the window's writer.",
@@ -182,9 +187,8 @@ fn int(o: &Map<String, Value>, k: &str) -> Option<u64> {
 pub fn call(st: &mut Host<'_>, name: &str, args: &Value) -> Result<Value, ProjectError> {
     match name {
         "ecad_project" => {
-            let o = object(name, args, &["limit"])?;
-            let limit = int(&o, "limit").unwrap_or(DEFAULT_LIMIT).min(MAX_LIMIT);
-            Ok(match project(st, limit) {
+            object(name, args, &[])?;
+            Ok(match project(st) {
                 Ok(v) => text(&v),
                 Err(e) => err_text(&e.to_string()),
             })
@@ -229,8 +233,8 @@ pub fn call(st: &mut Host<'_>, name: &str, args: &Value) -> Result<Value, Projec
     }
 }
 
-/// `describe_command`: an offered typed command's parameters text, params schema, reply schema and
-/// access.
+/// `describe_command`: an offered typed command's parameters text, params schema, reply schema,
+/// access and whether it can be dry-run.
 ///
 /// # Errors
 /// A command that is not offered to agents, or whose input is not typed.
@@ -245,6 +249,7 @@ fn describe(id: &str) -> Result<Value, ProjectError> {
         "help": crate::commands::help_of(id),
         "params": params,
         "reply": crate::commands::reply_schema_of(id),
+        "dry_run": crate::commands::is_generic(id),
     }))
 }
 
@@ -262,79 +267,45 @@ fn save(st: &mut Host<'_>) -> Result<Value, ProjectError> {
     })
 }
 
-/// At most `limit` entries of `items`, with the full count.
-fn listed(items: impl Iterator<Item = Value>, count: usize, limit: u64) -> Value {
-    let take = usize::try_from(limit).unwrap_or(usize::MAX);
-    let items: Vec<Value> = items.take(take).collect();
-    json!({ "count": count, "truncated": items.len() < count, "items": items })
+/// What `ecad_project` answers: the facts about the open project that are not in its document, so
+/// no command reads them. What is in the document is read with commands (`project`, `devices`,
+/// `nets`, `references`, `cablelist`).
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSession {
+    /// The project's name.
+    pub name: String,
+    /// Its file (none: a project in memory that cannot be saved).
+    pub path: Option<String>,
+    /// Why it opened read-only (none: it did not).
+    pub read_only: Option<String>,
+    /// Whether this agent may change it now.
+    pub writes: bool,
+    /// The name its changes are recorded under.
+    pub agent: String,
+    /// The sequence number of the last transaction (0: none yet).
+    pub head: u64,
+    /// Whether it has changes not saved to its file.
+    pub unsaved: bool,
+    /// How many transactions are not saved.
+    pub unsaved_transactions: u64,
 }
 
-fn project(st: &mut Host<'_>, limit: u64) -> Result<Value, ProjectError> {
+fn project(st: &mut Host<'_>) -> Result<Value, ProjectError> {
     let write = st.call.write;
     let read_only = gate::read_only(st.session, st.project)?;
     let agent = st.agent.to_string();
-    st.project.read(st.session, |p, _| {
-        let doc = p.ledger.document();
-        let pages = doc.page_order().iter().map(|id| {
-            json!({
-                "id": id.hex(),
-                "title": doc.pages().get(id).map(|pg| pg.title.clone()),
-                "open": p.pages.get(id).is_some_and(|v| v.uid.is_some()),
-            })
-        });
-        let devices = doc.devices().iter().map(|(id, c)| {
-            let connection_points: Vec<Value> = doc.connection_points_of(*id).map(|(t, term)| json!({"id": t.hex(), "label": term.label})).collect();
-            json!({"id": id.hex(), "properties": c.properties, "connection_points": connection_points})
-        });
-        let cable_of = |c| doc.cables().iter().find(|(_, k)| k.cores.iter().any(|m| m.wire() == Some(c))).map(|(id, _)| id.hex());
-        let conductors = doc.wires().iter().map(|(id, c)| {
-            json!({
-                "id": id.hex(),
-                "values": c.values().into_iter().map(|(k, v)| (k.to_string(), Value::String(v))).collect::<serde_json::Map<_, _>>(),
-                "display": c.display,
-                "ends": {"A": c.end(ecad_model::End::A).hex(), "B": c.end(ecad_model::End::B).hex()},
-                "cable": cable_of(*id),
-            })
-        });
-        let cables = doc.cables().iter().map(|(id, c)| {
-            let members: Vec<Value> = c
-                .cores
-                .iter()
-                .map(|m| json!({"wire": m.wire().map(|w| w.hex()), "line": m.route().map(|r| r.hex()), "core": m.label_str(), "spare": m.is_spare()}))
-                .collect();
-            json!({"id": id.hex(), "tag": c.tag_shown(), "tag_state": c.tag.state().map(ecad_model::naming::words::Word::word), "description": c.description(), "properties": c.properties, "members": members})
-        });
-        // The nets the app, wire numbers and checks use: every net with at least one conductor,
-        // ordered by its lowest conductor ID (as the `nets` command lists them).
-        let conn = doc.connectivity();
-        let mut nets: Vec<_> = conn.nets().map(|(_, n)| n).filter(|n| !n.wires.is_empty()).collect();
-        nets.sort_by_key(|n| n.first_conductor());
-        let net_count = nets.len();
-        let nets = nets.into_iter().map(|n| {
-            json!({
-                "connection_points": n.connection_points.iter().map(|t| t.hex()).collect::<Vec<_>>(),
-                "wires": n.wires.iter().map(|c| c.hex()).collect::<Vec<_>>(),
-                "continuations": n.names,
-                "numbers": n.numbers.keys().collect::<Vec<_>>(),
-            })
-        });
-        let status = p.file_status();
-        json!({
-            "name": p.name,
-            "path": status.path,
-            "readOnly": read_only,
-            "writes": write && read_only.is_none(),
-            "agent": agent,
-            "head": p.ledger.head(),
-            "unsaved": p.unsaved(),
-            "unsavedTransactions": p.unsaved_transactions(),
-            "pages": listed(pages, doc.page_order().len(), limit),
-            "devices": listed(devices, doc.devices().len(), limit),
-            "wires": listed(conductors, doc.wires().len(), limit),
-            "cables": listed(cables, doc.cables().len(), limit),
-            "nets": listed(nets, net_count, limit),
-        })
-    })
+    let v = st.project.read(st.session, |p, _| ProjectSession {
+        name: p.name.clone(),
+        path: p.file_status().path,
+        writes: write && read_only.is_none(),
+        read_only,
+        agent,
+        head: p.ledger.head(),
+        unsaved: p.unsaved(),
+        unsaved_transactions: p.unsaved_transactions(),
+    })?;
+    serde_json::to_value(v).map_err(|e| ProjectError::refused(format!("the project could not be written: {e}")))
 }
 
 fn history(st: &mut Host<'_>, offset: Option<u64>, limit: Option<u64>) -> Result<Value, ProjectError> {
