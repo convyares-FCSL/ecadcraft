@@ -16,10 +16,10 @@
 
 use ecad_model::Pt;
 use ecad_model::geometry::units::number_text;
-use ecad_model::objects::panel::{Anchor, Face, PanelItemKind};
-use ecad_model::{Document, Enclosure, EnclosureId, PanelItemId, Word};
+use ecad_model::objects::panel::{Anchor, Face, PanelItemKind, Scale};
+use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, PageId, PanelItemId, Word};
 
-use crate::checks::{Check, CheckSource, Key, Kind, Object, Scope};
+use crate::checks::{Check, CheckSource, Fix, Key, Kind, Object, Scope};
 use crate::devices::tags::tag_words;
 use crate::panel::geometry::{Rect, item_rect};
 use crate::panel::layout::{FaceLayout, layout, scale_that_fits};
@@ -159,6 +159,7 @@ fn loose_and_drawn(doc: &Document, out: &mut Vec<Check>) {
 }
 
 fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut Vec<Check>) {
+    let first = out.len();
     let page = page_of(doc, e);
     let at_page = page.and_then(|p| layout(doc, p, enc));
     let at = |face: Face, r: &Rect| at_page.as_ref().and_then(|l: &FaceLayout| l.to_page(face, r.centre()));
@@ -214,6 +215,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
         }
     }
 
+    let mut suggested: Vec<(PanelItemId, (f64, f64))> = Vec::new();
     for f in crate::panel::fill::fills(doc, e) {
         let r = items.iter().find(|(i, _)| *i == f.run).and_then(|(_, it)| item_rect(&it.kind).and_then(|r| at(it.face, &r)));
         if !f.missing.is_empty() {
@@ -227,6 +229,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
         } else if f.is_over()
             && let Some(p) = f.percent
         {
+            suggested.extend(f.suggested.map(|wd| (f.run, wd)));
             let use_ = f.suggested.map_or_else(String::new, |(w, d)| format!("; use {} \u{d7} {}", number_text(w, ""), number_text(d, "")));
             row(Kind::TrunkingFill, r, Object::PanelItem(f.run), format!("{} on {cp}: {p} % of {} %{use_}", name(f.run), number_text(f.limit, "")));
         }
@@ -289,6 +292,69 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
     if left > 0 {
         let devices = if left == 1 { "device" } else { "devices" };
         row(Kind::NotInPanel, None, Object::Enclosure(e), format!("{cp}: {left} {devices} not in panel yet"));
+    }
+    for c in out.iter_mut().skip(first) {
+        c.fix = fix_of(doc, c, page, enc, &suggested).map(Fix::Panel);
+    }
+}
+
+/// The fix of panel row `c` on enclosure `enc`'s `page`, if it has one.
+fn fix_of(doc: &Document, c: &Check, page: Option<PageId>, enc: &Enclosure, suggested: &[(PanelItemId, (f64, f64))]) -> Option<PanelFix> {
+    match (c.kind, c.object) {
+        (Kind::PanelTooBig, _) => page.and_then(|p| scale_that_fits(doc, p, enc).map(|s| PanelFix::UseScale(p, s))),
+        (Kind::DimensionOrphan, Object::PanelItem(id)) => Some(PanelFix::Delete(id)),
+        (Kind::TrunkingFill, Object::PanelItem(id)) => suggested.iter().find(|(r, _)| *r == id).map(|(_, (w, d))| PanelFix::UseSize(id, *w, *d)),
+        (Kind::FootprintLocation, Object::Device(d)) => Some(PanelFix::FootprintLocation(d)),
+        (Kind::RailOverlap, Object::Device(d)) => crate::panel::footprint_of(doc, d).and_then(|f| f.place.rail).map(PanelFix::CloseUp),
+        _ => None,
+    }
+}
+
+/// A panel row's fix: each button runs one command, one transaction.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PanelFix {
+    /// **Close up** the footprints on a rail (`closeup`).
+    CloseUp(PanelItemId),
+    /// **Use 60 × 100**: the trunking run's suggested size (`trunking size`).
+    UseSize(PanelItemId, f64, f64),
+    /// **Use 1:5**: the page's scale that fits (`pageprops scale`).
+    UseScale(PageId, Scale),
+    /// **Move to this panel** (the enclosure's location: `panelmove` by nothing with `location: move`) or
+    /// **Remove from panel** (`removefootprint`).
+    FootprintLocation(DeviceId),
+    /// **Delete** the dimension (`deletepanelitem`).
+    Delete(PanelItemId),
+}
+
+impl PanelFix {
+    /// The buttons' words.
+    pub fn labels(self) -> Vec<String> {
+        match self {
+            PanelFix::CloseUp(_) => vec!["Close up".into()],
+            PanelFix::UseSize(_, w, d) => vec![format!("Use {} \u{d7} {}", number_text(w, ""), number_text(d, ""))],
+            PanelFix::UseScale(_, s) => vec![format!("Use {}", s.word())],
+            PanelFix::FootprintLocation(_) => vec!["Move to this panel".into(), "Remove from panel".into()],
+            PanelFix::Delete(_) => vec!["Delete".into()],
+        }
+    }
+
+    /// The command and parameters of button `k` (one transaction); `None` past the last button.
+    pub fn command(self, k: usize) -> Option<(&'static str, serde_json::Value)> {
+        use serde_json::json;
+        Some(match (self, k) {
+            (PanelFix::CloseUp(r), 0) => ("closeup", json!({"item": r.hex()})),
+            (PanelFix::UseSize(r, w, d), 0) => ("trunking", json!({"item": r.hex(), "size": format!("{w}x{d}")})),
+            (PanelFix::UseScale(p, s), 0) => ("pageprops", json!({"page": p.hex(), "scale": s.word()})),
+            (PanelFix::FootprintLocation(d), 0) => ("panelmove", json!({"device": d.hex(), "by": [0, 0], "location": "move"})),
+            (PanelFix::FootprintLocation(d), 1) => ("removefootprint", json!({"device": d.hex()})),
+            (PanelFix::Delete(r), 0) => ("deletepanelitem", json!({"item": r.hex()})),
+            _ => return None,
+        })
+    }
+
+    /// Button `k` as one command line (the Checks panel runs it through the command path).
+    pub fn line(self, k: usize) -> Option<String> {
+        self.command(k).map(|(c, p)| format!("{c} {p}"))
     }
 }
 

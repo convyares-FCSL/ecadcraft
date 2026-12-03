@@ -92,3 +92,31 @@ mod items {
         assert!(plan_delete_panel_item(&doc, PanelItemId(0x99)).is_err());
     }
 }
+
+mod fixes {
+    use ecad_electrical::checks::{Fix, Kind};
+    use ecad_electrical::panel::checks::PanelFix;
+
+    #[test]
+    fn each_panel_fix_runs_one_command_per_button() {
+        let rail = ecad_model::PanelItemId(0x40);
+        let d = ecad_model::DeviceId(0x50);
+        let page = ecad_model::PageId(0x30);
+        let cases = [
+            (PanelFix::CloseUp(rail), vec!["closeup"]),
+            (PanelFix::UseSize(rail, 60.0, 100.0), vec!["trunking"]),
+            (PanelFix::UseScale(page, ecad_model::Scale::S5), vec!["pageprops"]),
+            (PanelFix::FootprintLocation(d), vec!["panelmove", "removefootprint"]),
+            (PanelFix::Delete(rail), vec!["deletepanelitem"]),
+        ];
+        for (f, commands) in cases {
+            assert_eq!(f.labels().len(), commands.len(), "{f:?}");
+            for (k, c) in commands.iter().enumerate() {
+                assert_eq!(f.command(k).map(|x| x.0), Some(*c), "{f:?} button {k}");
+            }
+            assert!(f.command(commands.len()).is_none());
+        }
+        assert_eq!(PanelFix::UseSize(rail, 60.0, 100.0).labels(), vec!["Use 60 \u{d7} 100".to_string()]);
+        let _ = (Fix::Panel(PanelFix::Delete(rail)), Kind::DimensionOrphan);
+    }
+}

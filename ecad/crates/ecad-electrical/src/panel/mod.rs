@@ -16,6 +16,9 @@
 //! - A dimension's anchor is found where it is now ([`anchor_point`]), so a dimension follows what it
 //!   measures; an anchor whose object is gone has no point.
 //!
+//! - What the panel layout forms find under the cursor (a footprint, an item, an anchor, a rail to butt on) is
+//!   [`pick`]'s.
+//!
 //! This module records nothing and draws nothing; the engine draws the page on [`LAYER`].
 
 pub mod checks;
@@ -23,6 +26,7 @@ pub mod commands;
 pub mod fill;
 pub mod geometry;
 pub mod layout;
+pub mod pick;
 
 use ecad_model::Word;
 use ecad_model::geometry::units::number_text;
@@ -201,6 +205,14 @@ pub fn rail_use(doc: &Document, rail: PanelItemId) -> Option<RailUse> {
 fn along_len(r: &Rect, axis: Axis) -> f64 {
     let (a, b) = r.along(axis);
     b - a
+}
+
+/// A cut-out's size as the commands take it: `120x120`, or a diameter `22.5`.
+pub fn cut_out_text(shape: &ecad_model::objects::panel::CutOutShape) -> String {
+    match shape {
+        ecad_model::objects::panel::CutOutShape::Rect { width, height } => format!("{}x{}", width.0, height.0),
+        ecad_model::objects::panel::CutOutShape::Round { diameter } => format!("{}", diameter.0),
+    }
 }
 
 /// The locked layer a panel layout page is drawn on.

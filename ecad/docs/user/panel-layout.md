@@ -25,13 +25,50 @@ A device's footprint comes from its datasheet values, set with `setprop` (see
 
 ## Add the page
 
-`newpage {"location":"+CP1"}` opens the location's panel layout page, making it first when it has none: a
+**+** ▸ **Panel layout** lists the locations; pick one. `newpage {"location":"+CP1"}` opens the location's panel layout page, making it first when it has none: a
 location with no enclosure gets one of the standard's sizes, and the page is added at its page type's scale
 (`panel`, 1:4), in one transaction (`Added page 301 (Panel layout +CP1, 1:4).`). A second time opens the
 same page and records nothing.
 
 `deleteenclosure {"location":"+CP1"}` deletes the enclosure with its footprints, rails, trunking, cut-outs,
 dimensions and page, in one transaction; the devices and their locations stay.
+
+## Draw by clicks
+
+On a panel layout page the tool strip has **Select**, **Draw** and **Text**, then **Device** (Place from list,
+Place by tag…), **Rail** (TS35 × 7.5, TS35 × 15, TS15), **Trunking** (Slotted, Closed, Tray), **Cut-out**
+(Rectangle, Round) and **Dimension** (Horizontal, Vertical); each item starts its form with that choice. The
+wheel of a footprint has Move, Rotate, Other view, Show row and Remove from panel; the wheel of a rail,
+trunking run, cut-out or dimension has Move, Rotate and Delete.
+
+Typing a command's name with no parameters (`rail`, `trunking`, `cutout`,
+`dimension`, `placefootprint`, `panelmove`, `panelrotate`, `removefootprint`, `deletepanelitem`) starts its
+click-based form. A click is read on the face under it, in face millimetres, snapped to the standard's step
+(5 mm) while Snap is on. A typed point (`120,300`) is face millimetres on the plate, or on the door after the
+keyword **Door** (**Plate** switches back). A point off both faces is refused: `That point is off the plate and
+the door.` Each form writes one transaction per object, repeats until Enter or Esc, and Esc writes nothing.
+On another page the forms refuse to start: `Panel items go on a panel layout page.`
+
+- **Rail:** `Rail TS35 × 7.5: first end (on the plate or door)`, then `Second end, or type a length`: click the
+  second end, or type `500` and Enter; the run follows the axis nearer the cursor and the length so far shows
+  beside it. **PRofile** changes the profile (`ts35x15`, `ts15`).
+- **Trunking:** the same, with **Size** (`60x80`) and **Type** (`slotted`, `closed`, `tray`). It starts with
+  the size and type of the last run on this panel.
+- **Cut-out:** its centre; **Rectangle** or **Round** asks for its size (`120x120`, or a diameter `22.5`).
+- **Dimension:** click the first point (a face's corner, edge midpoint or centre, an item's end or point, a
+  footprint's point; the one the click would take is ringed), the second, then where the dimension line goes.
+  **Horizontal** or **Vertical** sets what it measures.
+- **Place a footprint:** `Place -K01 (45 × 90 mm): click on the plate or door.` The outline follows the cursor
+  at real size; over a rail a rail device sits on its centre line and butts against the devices already on it
+  (the rail is ringed); a door device on the door shows its cut-out. When it would be off the face,
+  overlapping or past the rail's end, the outline turns the warning colour and the prompt says why (`Past
+  the end of the rail by 12 mm.`); it is still placed. The form goes on with the next device still to place,
+  in tag order, until `All devices of +CP1 are on the panel.` **Rotate** turns it 90°, **Next** skips to the
+  next device, **Tag** places a device by its tag. A device at another location asks
+  `Location: -K01 is +CP2. Move it to +CP1? [Move/Leave] <Leave>`; Leave keeps its location.
+- **Move:** pick a footprint, run or cut-out, a base point and a second point; over the other face it moves
+  there. A rail carries its devices.
+- **Rotate**, **Remove from panel** and **Delete:** pick what they act on.
 
 ## Typed forms
 
@@ -58,6 +95,11 @@ the fields it gives. Each command is one transaction.
 
 ## Place devices
 
+On a panel layout page the **Devices** panel starts with **Not in panel yet**: the devices of the page's
+location with no footprint that do not mount elsewhere, in tag order. **No location** follows, with the devices
+whose location is unset. Each row shows the tag, the description and the size (`45 × 90`), or `size?` in the
+warning colour when the device has none. Click a row to start placing that device; placed, it leaves the group.
+
 - `placefootprint {"device":"-K01","at":[100,610]}` places a device's footprint by its centre, on the page of
   its location's enclosure (or `page`); `face`, `turn` (`0`, `90`, `180`, `270`) and `rail` are optional. A
   device that mounts on a rail goes on the rail under its centre, centred on the rail's line. A device already
@@ -71,10 +113,35 @@ the fields it gives. Each command is one transaction.
 - `panelrotate {"device":"-K01"}` turns a footprint 90° about its centre; `{"item":"<id>"}` turns a rail or
   trunking run about its start, a rail with its devices.
 - `removefootprint {"device":"-K01"}` takes a device off the panel; its location stays.
+- `closeup {"item":"<rail id>"}` butts the devices on a rail: the first against the rail's start, each next
+  against the one before it.
+- `pageprops {"page":"<id>","scale":"1:5"}` changes a panel layout page's scale. Nothing stored moves: every
+  position is in face millimetres, so the page redraws at the new scale.
+
+The panel rows in [Checks](checks.md) offer these as fixes: **Close up**, **Use 60 × 100**, **Use 1:5**,
+**Move to this panel**, **Remove from panel** and **Delete**.
 
 Nothing is refused for being off a face, over a run or past a rail's end: Checks lists it.
 
+## The right panel
+
+With nothing selected on a panel layout page the right panel shows the **Enclosure** section: the location, the
+enclosure's W × H × D, the plate's W × H, **Door** (on or off, and its W × H), the page's **Scale** and the
+enclosure's part number, maker and article number. Select a rail, trunking run or cut-out to see its section:
+
+- **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
+- **Trunking:** Size W × D, Type (Slotted, Closed, Tray), Length, Start, Axis, Cut length, **Fill** (`58 % of
+  50 %`, in the warning colour over the limit; `no data` while a wire's cross-section has no outer diameter),
+  the wires counted, **Use 60 × 100** when over the limit and a standard size fits, Fill limit and its part.
+- **Cut-out:** Size (`120x120` or a diameter `22.5`), Centre X, Y and Note.
+
+Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunking` or `cutout` with `item`); a
+value that does not read is refused under the section in the command's words and writes nothing.
+
+A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (`45x90x75`), Mounting, Cut-out
+and, on a terminal strip, Pitch: each the `setprop` key of the same name.
+
 ## Limits
 
-- Everything is a command for now: there is no panel layout tool strip, form, Devices panel group or right
-  panel section yet.
+- Deleting an enclosure has no control yet: `deleteenclosure` only.
+- A dimension has no right panel section.

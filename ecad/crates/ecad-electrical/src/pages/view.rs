@@ -15,6 +15,7 @@
 //!   through the document's index). A continuation made or removed: nothing (its own symbol
 //!   ops and the reference index name its pages). A name or kind written on a device that is
 //!   not a continuation: every page.
+//! - An enclosure or a panel item added, removed or changed: its enclosure's panel layout page.
 //! - A new device, connection point, wire or definition: nothing (it is drawn through the objects
 //!   that show it). A connection point removed or relabelled: its device's symbols' pages.
 //! - A wire removed: the pages of the routes at its ends; changed, or a property of it written:
@@ -210,7 +211,12 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         // A continuation renamed or captioned, a box's values changed: its own pages
         Effect::Aid { id, .. } => extend(out, subject_pages(doc, Subject::Aid(*id))),
         // A loose part is drawn on no page.
-        Effect::LoosePart { .. } | Effect::Enclosure { .. } | Effect::PanelItem { .. } => {}
+        Effect::LoosePart { .. } => {}
+        // An enclosure or a panel item is drawn on its enclosure's panel layout page.
+        Effect::Enclosure { id, .. } => extend(out, crate::panel::page_of(doc, *id)),
+        Effect::PanelItem { before, after, .. } => {
+            extend(out, before.iter().chain(after.iter()).filter_map(|it| crate::panel::page_of(doc, it.enclosure)));
+        }
         Effect::Device { id, before: None, after: Some(_) } if !doc.devices().contains_key(id) => {}
         Effect::Wire { id, before: None, after: Some(_) } if !doc.wires().contains_key(id) => {}
         Effect::Wire { before: Some(w), after: None, .. } => extend(out, points_pages(doc, &w.ends)),

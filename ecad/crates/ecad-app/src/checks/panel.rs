@@ -295,6 +295,8 @@ impl ChecksPanel {
             (Fix::RenumberPage(page), _) => Action::RenumberPage(page),
             // Use its usual type, Reset, Remove.
             (Fix::Page(f), _) => Action::RunLine(f.line()),
+            // Close up, Use W × D, Use 1:n, Move to this panel, Remove from panel, Delete.
+            (Fix::Panel(f), _) => Action::RunLine(f.line(k)?),
             (Fix::EditTitleBlock(page, item), _) => Action::EditTitleBlock(page, item),
             (Fix::ClearPageSheet(page), _) => Action::ClearPageSheet(page),
             (Fix::Join(_), None) => return None,

@@ -542,3 +542,67 @@ impl Generic for RemoveFootprintCmd {
         Ok(Outcome::edit(format!("Remove {t} from panel"), vec![Op::UnlinkRepresentation { id: f.rep, rep }], reply).echo_message())
     }
 }
+
+/// Closes up the footprints on a rail: the one nearest the rail's start butts against the start, each next one
+/// against the one before it (`{item}`). One transaction.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CloseUpParams {
+    /// The rail.
+    pub item: PanelItemId,
+}
+
+/// `closeup`: butts the footprints on a rail.
+pub enum CloseUpCmd {}
+impl Request for CloseUpCmd {
+    const ID: &'static str = "closeup";
+    type Params = CloseUpParams;
+    type Reply = PanelMoveReply;
+}
+
+/// The ops that butt the footprints on rail `rail` against its start and each other, nearest its start first.
+///
+/// # Errors
+/// No such item, or an item that is not a rail.
+pub fn plan_close_up(doc: &Document, rail: PanelItemId) -> Result<Vec<Op>, CmdError> {
+    let it = doc.panel_items().get(&rail).ok_or(CmdError::NotFound(Noun::Object))?;
+    let PanelItemKind::Rail { axis, .. } = it.kind else { return Err(CmdError::refused("Only a rail closes up.")) };
+    let mut on: Vec<(Footprint, crate::panel::geometry::Rect)> =
+        on_rail(doc, rail).into_iter().map(|f| (f, crate::panel::footprint_area(doc, &f))).collect();
+    on.sort_by(|a, b| a.1.along(axis).0.total_cmp(&b.1.along(axis).0));
+    let mut ops = Vec::new();
+    let mut end: Option<f64> = item_rect(&it.kind).map(|r| r.along(axis).0);
+    for (f, r) in on {
+        let (lo, hi) = r.along(axis);
+        let shift = end.map_or(0.0, |e| e - lo);
+        end = Some(hi + shift);
+        let at = match axis {
+            Axis::Horizontal => FacePt::new(f.place.at.x.0 + shift, f.place.at.y.0),
+            Axis::Vertical => FacePt::new(f.place.at.x.0, f.place.at.y.0 + shift),
+        };
+        ops.extend(place_op(doc, &f, PanelPlacement { at, ..f.place }));
+    }
+    Ok(ops)
+}
+
+impl Generic for CloseUpCmd {
+    const TITLE: &'static str = "Close Up";
+
+    fn run(p: CloseUpParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelMoveReply>, CmdError> {
+        let doc = cx.doc;
+        let ops = plan_close_up(doc, p.item)?;
+        let it = doc.panel_items().get(&p.item).ok_or(CmdError::NotFound(Noun::Object))?;
+        let cp = doc.enclosures().get(&it.enclosure).map_or_else(String::new, |e| code(doc, e));
+        let name = super::items::item_name(doc, p.item, it);
+        if ops.is_empty() {
+            return Ok(Outcome::answer(PanelMoveReply {
+                device: None,
+                item: Some(p.item),
+                changed: false,
+                message: format!("The {name} on {cp} is already closed up."),
+                proposed: None,
+            }));
+        }
+        Ok(Outcome::edit(format!("Close up {name} on {cp}"), ops, item_reply(p.item, format!("Closed up the {name} on {cp}."))).echo_message())
+    }
+}
