@@ -68,6 +68,8 @@ pub enum ObjectId {
     Enclosure(ecad_model::EnclosureId),
     /// A panel item.
     PanelItem(ecad_model::PanelItemId),
+    /// An underlay.
+    Underlay(ecad_model::UnderlayId),
     Definition(DefinitionId),
     /// The project settings (one per project).
     Settings,
@@ -90,6 +92,7 @@ impl ObjectId {
             ObjectId::LoosePart(_) => "loose part",
             ObjectId::Enclosure(_) => "enclosure",
             ObjectId::PanelItem(_) => "panel item",
+            ObjectId::Underlay(_) => "underlay",
             ObjectId::Definition(_) => "definition",
             ObjectId::Settings => "settings",
         }
@@ -111,6 +114,7 @@ impl ObjectId {
             ObjectId::LoosePart(i) => i.short(),
             ObjectId::Enclosure(i) => i.short(),
             ObjectId::PanelItem(i) => i.short(),
+            ObjectId::Underlay(i) => i.short(),
             ObjectId::Definition(i) => i.short(),
             ObjectId::Settings => "settings".into(),
         }
@@ -132,6 +136,7 @@ impl ObjectId {
             ObjectId::LoosePart(i) => i.hex(),
             ObjectId::Enclosure(i) => i.hex(),
             ObjectId::PanelItem(i) => i.hex(),
+            ObjectId::Underlay(i) => i.hex(),
             ObjectId::Definition(i) => i.hex(),
             ObjectId::Settings => String::new(),
         }

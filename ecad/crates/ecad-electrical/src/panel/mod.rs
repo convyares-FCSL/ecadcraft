@@ -16,6 +16,8 @@
 //! - A dimension's anchor is found where it is now ([`anchor_point`]), so a dimension follows what it
 //!   measures; an anchor whose object is gone has no point.
 //!
+//! - The panel exchange file, one enclosure written for a 3D program, is [`exchange`]'s.
+//!
 //! - What the panel layout forms find under the cursor (a footprint, an item, an anchor, a rail to butt on) is
 //!   [`pick`]'s.
 //!
@@ -23,6 +25,7 @@
 
 pub mod checks;
 pub mod commands;
+pub mod exchange;
 pub mod fill;
 pub mod geometry;
 pub mod layout;

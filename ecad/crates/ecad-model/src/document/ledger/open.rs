@@ -24,6 +24,7 @@ impl Ledger {
             health: Health::default(),
             stack_rebuilds: 0,
             stack_read: STACK_READ,
+            assets: BTreeMap::new(),
         }
     }
 
@@ -118,6 +119,7 @@ impl Ledger {
             health: Health::default(),
             stack_rebuilds: 0,
             stack_read: if stack_cap == 0 { STACK_READ } else { stack_cap },
+            assets: BTreeMap::new(),
         };
         me.load_tops()?;
         let failure = me.extend_prefix(tail);
@@ -300,6 +302,7 @@ impl Ledger {
             health,
             stack_rebuilds: 0,
             stack_read: STACK_READ,
+            assets: BTreeMap::new(),
         })
     }
 }

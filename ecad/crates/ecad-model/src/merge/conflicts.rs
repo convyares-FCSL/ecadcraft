@@ -407,6 +407,12 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                 });
                 set(&mut m.panel_items, id, v);
             }
+            Obj::Underlay(id) => {
+                let v = object(ctx, obj, &what, a.underlays.get(&id), t.underlays.get(&id), s.underlays.get(&id), |ctx, a, t, s| {
+                    field(ctx, obj, "underlay", format!("{what} · changed on both"), a, t, s, &|x| format!("{x:?}"))
+                });
+                set(&mut m.underlays, id, v);
+            }
             Obj::Route(id) => {
                 let v = object(ctx, obj, &what, a.routes.get(&id), t.routes.get(&id), s.routes.get(&id), |ctx, a, t, s| Route {
                     page: field(ctx, obj, "page", format!("{what} · page"), &a.page, &t.page, &s.page, &|p| name_of(&docs, Obj::Page(*p))),

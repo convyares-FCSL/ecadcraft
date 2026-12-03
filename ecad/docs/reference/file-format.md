@@ -32,7 +32,7 @@ far:
 | 2 | Typed revisions, point names. |
 | 3 | A terminal strip level's own label is the property `block_label.<p>.<n>`. |
 | 4 | Device data: a potential's supply, a motor's rated voltage and the new rating fields. |
-| 5 | A version row has no `tag_rule`: a snapshot's `model:meta` tag marks are always counted as this build counts them. Free text is bounded and strict: a folder, layer, linetype or definition name, a connection point's label, a potential's name and a transaction's label are trimmed, non-empty and within their length (folder 100, layer and linetype 255, definition 128, connection point 64, potential 24, transaction 200 characters), with no hidden character; a potential's `prefix` and the wiring `unclassified_prefix` (24 characters) are left out when empty; `label_rule` is `net` or `each`. Project settings name a symbol by identity, never by its word or key: `tag_prefixes` is a list of `{library, definition, prefix}` rows, one per symbol (a built-in starter is its fixed ID in the starter library, a project symbol its lineage in the project-symbol library), and a symbol named twice is a read error; a project's override of a symbol's description or rating is the project property `symbol.<library>/<definition>.description` (or `.rating`), each ID 32 lower-case hex digits. The terminal-block starters' words are named in full (`terminal_block2`, `terminal_block2_bridged`, `terminal_block3`, `terminal_block_lnpe`, `terminal_block_sensor`, their levels `.1`, `.2`, `.3`, and `terminal_block_disconnect`), and the fuse starters are `terminal_block_fuse` (a strip's fuse level, also its role word) and `fuse_terminal_block` (the fuse terminal device); words are names only and never stored. A terminal type is named by its starter's word in every key: `terminal_block.<word>.levels` and `.description`, a strip's `part_number.<word>`, `maker.<word>` and `article_number.<word>`, and the project's `strip_<word>_<field>`. A value that breaks the rule is a read error. Panel layout: enclosures (`CreateEnclosure`, `DeleteEnclosure`, `ModifyEnclosure`) and panel items (`CreatePanelItem`, `DeletePanelItem`, `ModifyPanelItem`), kept in `model:enclosure:` and `model:panel_item:` chunks; the page kind `panel_layout` with its enclosure and scale; the representation form `Footprint` (face, centre, quarter turn, rail) with the role `footprint`; a device's `datasheet` (size, mounting, cut-out, pitch), left out while empty. A page type's `scale` (`1:4`), the scale its new panel layout pages take. |
+| 5 | A version row has no `tag_rule`: a snapshot's `model:meta` tag marks are always counted as this build counts them. Free text is bounded and strict: a folder, layer, linetype or definition name, a connection point's label, a potential's name and a transaction's label are trimmed, non-empty and within their length (folder 100, layer and linetype 255, definition 128, connection point 64, potential 24, transaction 200 characters), with no hidden character; a potential's `prefix` and the wiring `unclassified_prefix` (24 characters) are left out when empty; `label_rule` is `net` or `each`. Project settings name a symbol by identity, never by its word or key: `tag_prefixes` is a list of `{library, definition, prefix}` rows, one per symbol (a built-in starter is its fixed ID in the starter library, a project symbol its lineage in the project-symbol library), and a symbol named twice is a read error; a project's override of a symbol's description or rating is the project property `symbol.<library>/<definition>.description` (or `.rating`), each ID 32 lower-case hex digits. The terminal-block starters' words are named in full (`terminal_block2`, `terminal_block2_bridged`, `terminal_block3`, `terminal_block_lnpe`, `terminal_block_sensor`, their levels `.1`, `.2`, `.3`, and `terminal_block_disconnect`), and the fuse starters are `terminal_block_fuse` (a strip's fuse level, also its role word) and `fuse_terminal_block` (the fuse terminal device); words are names only and never stored. A terminal type is named by its starter's word in every key: `terminal_block.<word>.levels` and `.description`, a strip's `part_number.<word>`, `maker.<word>` and `article_number.<word>`, and the project's `strip_<word>_<field>`. A value that breaks the rule is a read error. Panel layout: enclosures (`CreateEnclosure`, `DeleteEnclosure`, `ModifyEnclosure`) and panel items (`CreatePanelItem`, `DeletePanelItem`, `ModifyPanelItem`), kept in `model:enclosure:` and `model:panel_item:` chunks; the page kind `panel_layout` with its enclosure and scale; the representation form `Footprint` (face, centre, quarter turn, rail) with the role `footprint`; a device's `datasheet` (size, mounting, cut-out, pitch), left out while empty. A page type's `scale` (`1:4`), the scale its new panel layout pages take. Underlays (`CreateUnderlay`, `DeleteUnderlay`, `ModifyUnderlay`), kept in `model:underlay:` chunks: a drawing from 3D on a drawn page with its drawing map, its DXF kept in `assets`. |
 
 There are no upcasts and no converters: a build reads the record version it writes, and opens other versions
 read-only when it can read them to their head. A file of another version that this build cannot read to its head
@@ -172,7 +172,7 @@ content.
 | --- | --- |
 | `page:<PageId>` | the page, the items on it and the representations on it |
 | `model:project` | page order, settings, named versions, the display values, folders and folder order; the standard, the project's style records and the device links (each left out while empty) |
-| `model:<kind>:<b>` | the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure` and `panel_item` |
+| `model:<kind>:<b>` | the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item` and `underlay` |
 | `model:meta` | `{"tag_high": {<prefix>: <highest number>}}`: the highest number each tag prefix has had up to the snapshot's point, deleted and undone tags included |
 
 - **Buckets.** A kind with *n* objects has *B* buckets, the smallest power of two with *B* × 1,024 ≥ *n* (at least
@@ -196,8 +196,12 @@ content.
 ### `assets`
 
 Images, PDFs and other binary files, keyed by SHA-256 of their bytes, stored as they are (not recompressed), with
-a media type of at most 255 bytes. They are referenced by hash, never embedded in transactions. No product path
-stores an asset yet.
+a media type of at most 255 bytes. They are referenced by hash, never embedded in transactions. An underlay's
+DXF is the one asset stored today (media type `image/vnd.dxf`): its ops name the hash, and a save writes the bytes
+with the transaction that first names them. Open keeps in memory the assets that the document's underlays and the
+loaded transactions name, so a copy made from the open project carries them. A file that lacks an underlay's DXF
+opens read-only, naming the page and the hash. Assets are stored uncompressed, since no other row has a flag for
+them; compressing large assets (a DXF of many megabytes) is planned for 0.2.7.
 
 ### Compression
 
@@ -268,6 +272,7 @@ Each element of `ops` is a flat object:
 | Cables | `CreateCable`, `DeleteCable`, `ModifyCable` |
 | Drawing aids and loose parts | `CreateAid`, `DeleteAid`, `ModifyAid`, `CreateLoosePart`, `DeleteLoosePart`, `ModifyLoosePart` |
 | Panel layout | `CreateEnclosure`, `DeleteEnclosure`, `ModifyEnclosure`, `CreatePanelItem`, `DeletePanelItem`, `ModifyPanelItem` |
+| Underlays | `CreateUnderlay`, `DeleteUnderlay`, `ModifyUnderlay` |
 | Properties | `SetProperty` |
 | Definitions | `EmbedDefinition`, `RemoveDefinition` |
 | Project, styles and standard | `SetProjectSettings`, `ModifyProject`, `SetStyle`, `SetStandard` |
@@ -414,7 +419,7 @@ Open reads only what it needs:
 4. The transactions after the snapshot, each checked against its chain value and replayed with every check.
 
 It never reads other branches (beyond the ancestry it needs), older versions, transactions before the snapshot,
-or assets. Older transactions are read on demand: when undo or redo reaches past the snapshot (the tops of both
+or assets other than the DXFs of the underlays shown and of the loaded transactions. Older transactions are read on demand: when undo or redo reaches past the snapshot (the tops of both
 stacks are read at once, so labels never wait), or when an earlier state is asked for (the nearest snapshot, then
 the rows after it). Open time therefore follows the active branch's tail, not the file's size, the number of
 branches or the history's length.
@@ -432,7 +437,8 @@ branches or the history's length.
 
 **Save** writes, in **one redb write transaction** committed before Save reports success:
 
-- the pending transactions of the active branch;
+- the pending transactions of the active branch, and the assets they name that the file does not hold yet (a save
+  whose asset was never kept is refused);
 - for each `NameVersion` in them, a `versions` row with its snapshot (the row's kind is the kind of the point the
   op names; a revision's row carries the revision record as `release`), built at the version's point by undoing
   the later transactions on the live document;

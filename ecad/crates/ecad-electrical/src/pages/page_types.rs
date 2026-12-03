@@ -303,6 +303,7 @@ pub(crate) fn checks_changed(doc: &Document, effect: &ecad_model::document::effe
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }
@@ -336,6 +337,7 @@ pub(crate) fn touches_checks(effect: &ecad_model::document::effect::Effect<'_>) 
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }

@@ -43,6 +43,7 @@ docs below and the brief moves to the archive.
 - [Styles](user/styles.md): text styles, wire types, catalogues and project defaults.
 - [Properties](user/properties.md): the Properties panel.
 - [Panel layout](user/panel-layout.md): enclosures, rails, trunking, cut-outs, dimensions and footprints.
+- [Panel layout in 3D](user/panel-3d.md): the panel exchange file for a 3D program, and its drawing back.
 - [Checks](user/checks.md): the Checks tab and what each check means.
 - [Reports](user/reports.md): the BOM, lists and report pages.
 - [History](user/history.md): history, versions, branches and merge.
@@ -71,6 +72,7 @@ docs below and the brief moves to the archive.
 
 - [Glossary](reference/glossary.md): the words used in everything a person sees, with their code names.
 - [File format](reference/file-format.md): the `.ecad` file as built.
+- [Panel exchange file](reference/panel-exchange.md): the enclosure file ECAD writes for a 3D program.
 - [Design tokens](reference/tokens.md): every colour, size and line weight (read by the doc-sync tests).
 
 ## Design: decisions and why

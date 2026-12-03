@@ -296,6 +296,9 @@ pub enum FileError {
     /// `meta.cache` with a snapshot interval out of range.
     #[error("meta cache: snapshot interval {0} is out of range")]
     CacheEvery(u64),
+    /// A transaction names an asset whose bytes are neither kept in the session nor in the file.
+    #[error("the kept copy {0} is not in the session or the file")]
+    MissingAsset(String),
     /// A new file written from a ledger that does not start at the project root.
     #[error("a new file needs the whole history in memory")]
     WholeHistory,

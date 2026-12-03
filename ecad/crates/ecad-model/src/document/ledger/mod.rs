@@ -82,6 +82,9 @@ pub struct Ledger {
     stack_rebuilds: u32,
     /// Stack entries read from the history at a time ([`Base::stack_cap`]).
     stack_read: u64,
+    /// The bytes of assets added this session (an underlay's DXF), by hash: what the next save writes to the
+    /// file's `assets` table. Never part of the document or of a transaction, which name an asset by hash.
+    assets: BTreeMap<crate::objects::underlay::AssetHash, crate::objects::underlay::Asset>,
 }
 
 pub use crate::dev::{set_verify_every, set_verify_invariants, switch_on as verify_switch_on, verify_mode};

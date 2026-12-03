@@ -1046,7 +1046,7 @@ impl Scope {
             // kept by the report models (`ReportModels::bom_checks`); no drawing check reads one.
             Effect::LoosePart { .. } => {}
             // The panel rows are their own source (`panel` above).
-            Effect::Enclosure { .. } | Effect::PanelItem { .. } => {}
+            Effect::Enclosure { .. } | Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
             // The project's default context for every device (rare);
             // the list's codes for the objects storing that entry, and the duplicate rows.
             Effect::Project { before, after } => {

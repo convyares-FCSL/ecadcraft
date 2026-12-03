@@ -62,6 +62,7 @@ pub mod symbols;
 pub mod terminal_strips;
 pub mod title_blocks;
 mod translate;
+pub mod underlay;
 pub mod warm;
 pub mod wires;
 pub use crate::access::{PagesRef, ProjectHandle};

@@ -85,6 +85,7 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
     match effect {
         Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
         | Effect::Page { .. }
         | Effect::Rep { .. }
         | Effect::Device { .. }

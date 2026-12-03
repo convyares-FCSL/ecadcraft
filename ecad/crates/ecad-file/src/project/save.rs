@@ -17,6 +17,26 @@ use crate::schema::{
 use crate::store::Reader;
 use ecad_model::naming::tag::HighWater;
 
+/// Write the assets `txs` name that the file does not hold yet, from the bytes the ledger kept this session;
+/// the bytes written.
+///
+/// # Errors
+/// An asset neither kept nor stored ([`FileError::MissingAsset`]); the engine failed.
+pub(crate) fn write_assets(w: &mut crate::store::Writer, ledger: &Ledger, txs: &[Transaction]) -> Result<u64, SaveError> {
+    let mut written = 0;
+    for hash in txs.iter().flat_map(|t| t.ops.iter()).flat_map(Op::assets) {
+        if w.has_asset(&hash.0)? {
+            continue;
+        }
+        let a = ledger.kept_asset(&hash).ok_or_else(|| SaveError::Encode(FileError::MissingAsset(hash.hex())))?;
+        if w.put_asset(&a.media, &a.bytes)? != hash.0 {
+            return Err(SaveError::Encode(FileError::MissingAsset(hash.hex())));
+        }
+        written += a.bytes.len() as u64;
+    }
+    Ok(written)
+}
+
 impl Project {
     /// Save the transactions after the file's head, with the snapshots of any
     /// versions they name and an automatic snapshot when due, in one write transaction. On
@@ -59,6 +79,7 @@ impl Project {
             chains.insert(tx.seq, hash);
             prev = hash;
         }
+        saved.bytes += write_assets(&mut w, ledger, &pending)?;
         // Versions named or unnamed by these transactions, in order; then an automatic snapshot.
         let mut snap = self.snap.clone();
         let mut cache = self.cache.clone();

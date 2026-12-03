@@ -163,6 +163,9 @@ pub fn plan_deletepage(doc: &Document, pages: &[PageId], active: PageId) -> Resu
     for (index, page) in &placed {
         let Some(x) = doc.pages().get(page) else { continue };
         words.push(format!("{} ({})", x.title, book.number(doc, *page)));
+        if let Some((u, under)) = doc.underlay_on(*page) {
+            ops.push(Op::DeleteUnderlay { id: u, underlay: Box::new(under.clone()) });
+        }
         ops.push(Op::RemovePage { id: *page, page: x.clone(), index: *index });
     }
     words.reverse();

@@ -1024,6 +1024,20 @@ pub enum Op {
         before: m::PanelItem,
         after: m::PanelItem,
     },
+    /// An underlay made, removed or changed, the model's strict record.
+    CreateUnderlay {
+        id: m::UnderlayId,
+        underlay: Box<m::Underlay>,
+    },
+    DeleteUnderlay {
+        id: m::UnderlayId,
+        underlay: Box<m::Underlay>,
+    },
+    ModifyUnderlay {
+        id: m::UnderlayId,
+        before: Box<m::Underlay>,
+        after: Box<m::Underlay>,
+    },
 }
 
 /// Where a style record lives.
@@ -1399,6 +1413,9 @@ impl From<&m::Op> for Op {
             m::Op::CreatePanelItem { id, item } => Op::CreatePanelItem { id: *id, item: item.clone() },
             m::Op::DeletePanelItem { id, item } => Op::DeletePanelItem { id: *id, item: item.clone() },
             m::Op::ModifyPanelItem { id, before, after } => Op::ModifyPanelItem { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::CreateUnderlay { id, underlay } => Op::CreateUnderlay { id: *id, underlay: underlay.clone() },
+            m::Op::DeleteUnderlay { id, underlay } => Op::DeleteUnderlay { id: *id, underlay: underlay.clone() },
+            m::Op::ModifyUnderlay { id, before, after } => Op::ModifyUnderlay { id: *id, before: before.clone(), after: after.clone() },
         }
     }
 }
@@ -1694,6 +1711,9 @@ impl TryFrom<Op> for m::Op {
             Op::CreatePanelItem { id, item } => m::Op::CreatePanelItem { id, item },
             Op::DeletePanelItem { id, item } => m::Op::DeletePanelItem { id, item },
             Op::ModifyPanelItem { id, before, after } => m::Op::ModifyPanelItem { id, before, after },
+            Op::CreateUnderlay { id, underlay } => m::Op::CreateUnderlay { id, underlay },
+            Op::DeleteUnderlay { id, underlay } => m::Op::DeleteUnderlay { id, underlay },
+            Op::ModifyUnderlay { id, before, after } => m::Op::ModifyUnderlay { id, before, after },
         })
     }
 }

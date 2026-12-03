@@ -83,6 +83,14 @@ pub(super) fn references(m: &Document, obj: Obj) -> Vec<(Obj, Use)> {
                 out.push((Obj::Enclosure(it.enclosure), Use::Whole));
             }
         }
+        Obj::Underlay(u) => {
+            if let Some(u) = m.underlays.get(&u) {
+                out.push((Obj::Page(u.page), Use::Whole));
+                if let Some(e) = u.enclosure {
+                    out.push((Obj::Enclosure(e), Use::Whole));
+                }
+            }
+        }
         Obj::Folder(f) => {
             if let Some(p) = m.folders.get(&f).and_then(|f| f.parent) {
                 out.push((Obj::Folder(p), Use::FolderParent));
@@ -135,8 +143,10 @@ pub(super) fn users_of(m: &Document, y: Obj) -> Vec<Obj> {
             all.extend(m.representations.iter().filter(|(_, r)| r.subject == Subject::Cable(c)).map(|(k, _)| Obj::Representation(*k)));
         }
         Obj::Representation(_) | Obj::LoosePart(_) | Obj::Project => {}
+        Obj::Underlay(_) => {}
         Obj::Enclosure(e) => {
             all.extend(m.panel_items.iter().filter(|(_, x)| x.enclosure == e).map(|(k, _)| Obj::PanelItem(*k)));
+            all.extend(m.underlays.iter().filter(|(_, x)| x.enclosure == Some(e)).map(|(k, _)| Obj::Underlay(*k)));
             all.extend(m.pages.iter().filter(|(_, p)| p.kind.enclosure() == Some(e)).map(|(k, _)| Obj::Page(*k)));
         }
         Obj::PanelItem(i) => {
@@ -151,6 +161,7 @@ pub(super) fn users_of(m: &Document, y: Obj) -> Vec<Obj> {
             all.extend(m.items.iter().filter(|(_, x)| x.page == p).map(|(k, _)| Obj::Item(*k)));
             all.extend(m.representations.iter().filter(|(_, r)| r.page == p).map(|(k, _)| Obj::Representation(*k)));
             all.extend(m.routes.iter().filter(|(_, r)| r.page == p).map(|(k, _)| Obj::Route(*k)));
+            all.extend(m.underlays.iter().filter(|(_, u)| u.page == p).map(|(k, _)| Obj::Underlay(*k)));
         }
         Obj::Layer(l) => all.extend(m.items.iter().filter(|(_, x)| x.style.layer == l).map(|(k, _)| Obj::Item(*k))),
         Obj::Definition(d) => {

@@ -72,7 +72,7 @@ ecad-model/src/
                    journal, open, read, edit)
   merge/           three-way merge of branches: state, conflicts, rules, apply
   objects/         devices/ (device.rs + devices/: device types and their fields, TerminalStrip),
-                   plc, wire, route, aid, loose_part, panel, title_block, user, role, styles/
+                   plc, wire, route, aid, loose_part, panel, underlay, title_block, user, role, styles/
   connectivity/    connectivity, jumper_bars, wire_order, wiring, supply, derive
   naming/          id, tag, prefix, numbering, keys, words, text (Text<N>), builtins
   geometry/        geom, point (connection point names), units, colour
@@ -176,6 +176,7 @@ ecad-engine/src/
   pages/           draw (frame, cover, generated pages), preview, session commands: newpage, openpage,
                    ecadinspect, deletepage, openrevision, closerevision, undoissue
   title_blocks/    draw (layout, dxf), session command: titleblockimport
+  underlay/        drawings from 3D: session command panelexport
   releases/        session commands: prerelease, release (renders through export/)
   reports/         draws report pages (device list, tables); session commands: printbook, reports
   styles/          draw (text styles), interact (text tools), session commands: showtext, hiddentext

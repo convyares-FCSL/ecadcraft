@@ -1,0 +1,150 @@
+# Panel exchange file
+
+The file ECAD writes for a 3D program: one enclosure, its faces, rails, trunking and cut-outs, and every device
+of its location with its stable id. A 3D program builds the panel from it and names the devices back by id in
+its drawing map. ECAD writes it with **Export for 3D** or the `panelexport` command; the steps are in the user
+guide [Panel layout in 3D](../user/panel-3d.md).
+
+## The file (`ecad.panel-exchange`, version 1)
+
+- JSON, UTF-8, written in canonical form: keys sorted, no space outside text, one newline at the end. Exporting
+  the same enclosure twice with nothing changed gives the same bytes.
+- Lengths are millimetres, as numbers, finite and within ±100,000.
+- Ids are a prefix and all 32 hex digits: `enc-…` (the enclosure), `pni-…` (a rail, trunking run or cut-out),
+  `cmp-…` (a device). They never change; a device's `tag` can.
+- Words are ECAD's own: faces `plate` and `door`; axes `horizontal` and `vertical`; rail profiles `ts35x7.5`,
+  `ts35x15`, `ts15`; trunking styles `slotted`, `closed`, `tray`; mountings `rail`, `plate`, `door`.
+- Every key is always written; a value that is not set is `null`.
+
+| Key | Holds |
+| --- | --- |
+| `format`, `version` | `ecad.panel-exchange` and `1`. |
+| `fingerprint` | The SHA-256, as 64 lower-case hex digits, of the file's canonical JSON with `fingerprint` left out. |
+| `project.name` | The project's title. |
+| `enclosure` | `id`; `location` (its code, `+CP1`) and `description` (the location's description 1); `size` (width, height, depth); `plate` and `door` (width, height; `door` is `null` for an enclosure without one); `part`. |
+| `frame` | The plate frame in words (below). |
+| `runs` | Rails (`kind: "rail"`, `profile`) and trunking runs (`kind: "trunking"`, `width`, `depth`, `style`): `id`, `face`, `from` (the run's left or bottom end, on its centre line), `length`, `axis`, `part`. |
+| `cut_outs` | Holes drawn on a face: `id`, `face`, `at` (the centre), `shape`, `note`. |
+| `devices` | `id`, `tag`, `description`, `part`, `type_text`, `size` (width, height, depth), `mounting`, `cut_out`, `pitch` (a terminal strip's width per position), `placement`. |
+| `part` | `part_number`, `manufacturer`, `article_number`. |
+| `shape`, `cut_out` | `{"round": diameter}` or `{"rect": [width, height]}`. |
+| `placement` | `face`, `at` (the footprint's centre), `turn` (0, 90, 180 or 270 degrees anticlockwise), `rail` (the rail's `pni-…` id, or `null`). |
+
+**Which devices.** Every device whose location is the enclosure's, except those mounted `elsewhere`, in natural
+tag order (`-K2` before `-K10`), untagged devices last by id. `placement: null` is a device not in panel yet; a
+3D program sets it aside. `size: null` is a device with no datasheet size; a 3D program draws a placeholder and
+says so.
+
+**The frame and the door.** Positions are face millimetres from the face's bottom-left corner, as on ECAD's panel
+layout page. On the plate: x right, y up, z out of the plate towards the door, origin the plate's bottom-left
+corner. The door is given as seen from outside, as the operator sees it: x right and y up seen from in front of
+the enclosure, so its directions are the plate's. With the plate and door centred on the enclosure's front, a
+door point (x, y) is at plate x = x − (door width − plate width) / 2 and plate y = y − (door height − plate height) / 2,
+at the door. Seen from inside the door (its back, where a door device's body is), x mirrors: x from the
+back's bottom-left = door width − x.
+
+**Limits.** At most 10,000 devices, 10,000 runs and 10,000 cut-outs; an enclosure with more is refused in words
+and no partial file is written. A reader of the file refuses an unknown `format`, any other `version`, an unknown
+key, a length that is not a finite number within ±100,000 mm, and a fingerprint that does not match the content.
+Any change of shape is a new version.
+
+### Example
+
+The enclosure of ECAD's own test (`ecad-electrical`, `panel::exchange`): `-K01` on the rail, `-S01` in the door
+with a 22.5 mm hole, `-F01` with no size and not in panel yet. A test reads this example with ECAD's reader, so it
+stays exact.
+
+<!-- exchange example -->
+```json
+{
+  "cut_outs": [],
+  "devices": [
+    {
+      "cut_out": null,
+      "description": null,
+      "id": "cmp-00000000000000000000000000000053",
+      "mounting": null,
+      "part": { "article_number": null, "manufacturer": null, "part_number": null },
+      "pitch": null,
+      "placement": null,
+      "size": null,
+      "tag": "-F01",
+      "type_text": null
+    },
+    {
+      "cut_out": null,
+      "description": null,
+      "id": "cmp-00000000000000000000000000000051",
+      "mounting": "rail",
+      "part": { "article_number": null, "manufacturer": null, "part_number": "3RT2016-1BB41" },
+      "pitch": null,
+      "placement": {
+        "at": [62.5, 600.0],
+        "face": "plate",
+        "rail": "pni-00000000000000000000000000000040",
+        "turn": 0
+      },
+      "size": [45.0, 90.0, 75.0],
+      "tag": "-K01",
+      "type_text": null
+    },
+    {
+      "cut_out": { "round": 22.5 },
+      "description": null,
+      "id": "cmp-00000000000000000000000000000052",
+      "mounting": "door",
+      "part": { "article_number": null, "manufacturer": null, "part_number": null },
+      "pitch": null,
+      "placement": {
+        "at": [300.0, 500.0],
+        "face": "door",
+        "rail": null,
+        "turn": 0
+      },
+      "size": null,
+      "tag": "-S01",
+      "type_text": null
+    }
+  ],
+  "enclosure": {
+    "description": null,
+    "door": [600.0, 800.0],
+    "id": "enc-00000000000000000000000000000020",
+    "location": "+CP1",
+    "part": { "article_number": null, "manufacturer": null, "part_number": null },
+    "plate": [530.0, 730.0],
+    "size": [600.0, 800.0, 250.0]
+  },
+  "fingerprint": "523e46f09d9b449d5a34d99f8bccc3e43c2ca427673fa4c448778d87daf8656a",
+  "format": "ecad.panel-exchange",
+  "frame": "x right, y up, z out of the plate towards the door; origin: the plate's bottom-left corner",
+  "project": {
+    "name": null
+  },
+  "runs": [
+    {
+      "axis": "horizontal",
+      "face": "plate",
+      "from": [40.0, 600.0],
+      "id": "pni-00000000000000000000000000000040",
+      "kind": "rail",
+      "length": 450.0,
+      "part": { "article_number": null, "manufacturer": null, "part_number": null },
+      "profile": "ts35x7.5"
+    },
+    {
+      "axis": "horizontal",
+      "depth": 80.0,
+      "face": "plate",
+      "from": [40.0, 660.0],
+      "id": "pni-00000000000000000000000000000041",
+      "kind": "trunking",
+      "length": 450.0,
+      "part": { "article_number": null, "manufacturer": null, "part_number": null },
+      "style": "slotted",
+      "width": 60.0
+    }
+  ],
+  "version": 1
+}
+```

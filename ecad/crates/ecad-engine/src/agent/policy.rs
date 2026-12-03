@@ -78,6 +78,9 @@ pub(crate) const READ_COMMANDS: &[&str] = &[
     "prerelease",
     // Show Hidden Text is a display state (like a cable view) and records nothing.
     "hiddentext",
+    // The panel exchange file for a 3D program reads one enclosure and records nothing (a `path` is
+    // refused in every mode: the reply then holds the file as data).
+    "panelexport",
 ];
 
 /// Commands whose form with no fields only reads: `pageprops {page?}` and

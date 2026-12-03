@@ -141,6 +141,10 @@ value that does not read is refused under the section in the command's words and
 A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (`45x90x75`), Mounting, Cut-out
 and, on a terminal strip, Pitch: each the `setprop` key of the same name.
 
+## In 3D
+
+To lay the panel out in a 3D program, export it: see [Panel layout in 3D](panel-3d.md).
+
 ## Limits
 
 - Deleting an enclosure has no control yet: `deleteenclosure` only.

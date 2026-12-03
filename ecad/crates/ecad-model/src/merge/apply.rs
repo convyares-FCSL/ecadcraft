@@ -295,6 +295,9 @@ pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
                 Obj::PanelItem(i) => {
                     scope.panel_items.insert(i);
                 }
+                Obj::Underlay(i) => {
+                    scope.underlays.insert(i);
+                }
                 Obj::Project => {}
             }
         }

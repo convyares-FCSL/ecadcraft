@@ -132,8 +132,8 @@ fn record_and_definition_hashes_are_pinned() {
         // and manual too); a potential's supply (L1 and 24V), a motor's rated voltage and frequency,
         // a fuse bank's ways (always stored); bounded free text with an empty number prefix left out; an
         // enclosure, its panel layout page, a rail, trunking, a cut-out, a dimension, datasheet values and
-        // a footprint.
-        ("head", "e83a46bd701acf89871d325dee2725d3e76c9d05c7c8709f564155ac47ee94d0"),
+        // a footprint; an underlay with its drawing map.
+        ("head", "7a30f61adfa11d77319bc72e6fe953302e1a3e5db2c338d1ed3441d83dfd0756"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -151,7 +151,7 @@ fn record_and_definition_hashes_are_pinned() {
 // field. Version 3: the fixture's device types. Version 4: each device type's data, with the
 // fixture holding every switching kind. Version 5: no `tag_rule` in the version row (neither hash
 // covers it) and bounded free text with an empty number prefix left out (which moves both);
-// format changes not yet released (the panel layout records among them) join version 5 and move its hashes.
+// format changes not yet released (the panel layout and underlay records among them) join version 5 and move its hashes.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -162,8 +162,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 5,
-        records: "e83a46bd701acf89871d325dee2725d3e76c9d05c7c8709f564155ac47ee94d0",
-        snapshot: Some("0cddd24ec6fa85abfb40a33d0e5bedf3e1c4565456d1a6d11901f9fd73628b39"),
+        records: "7a30f61adfa11d77319bc72e6fe953302e1a3e5db2c338d1ed3441d83dfd0756",
+        snapshot: Some("6713c6a65019e695051e0f45621766411e8d6aae98a69e2589e0d680ad6eda68"),
     },
 ];
 
