@@ -1,7 +1,7 @@
 # Agent panel and status: design
 
-Status: Draft, for the overseer
-Brief: [release-0.2.5.md](release-0.2.5.md), item 8 (agent panel and status). Builds on the agent tool set
+Status: Approved 2026-12-03 (all twelve recommendations; owner answers below)
+Brief: [release-0.2.5.md](release-0.2.5.md), item 8. Builds on the agent tool set
 ([agent-tools-design.md](agent-tools-design.md)) and the live bridge as the user guide describes it
 ([../user/agent-access.md](../user/agent-access.md)).
 
@@ -380,7 +380,7 @@ The chat itself and its API key handling; an ask-first mode; several writing age
 keeping later ones (a new op); notifications outside the window; any change to the gate, the busy rule or the
 policy beyond adding `agentsession` to the never-list.
 
-## For the overseer
+## Questions put to the overseer
 
 1. **The chat has no roadmap line, and decision 17 says "no built-in chat".** I found no chat line in
    `docs/roadmap.md` or the release briefs to link; the only written trace is decision 17's "Agents connect
@@ -417,3 +417,22 @@ policy beyond adding `agentsession` to the never-list.
     of calls reads as one green spell. *Recommendation:* 3 s; the owner can tune it after trying it.
 12. **Release brief.** `release-0.2.5.md` lists items 1–7 on this branch; item 8 is not in it yet.
     *Recommendation:* the overseer adds the item line when approving this design.
+
+## Owner answers (2026-12-03)
+
+All twelve recommendations are accepted.
+
+1. The chat is wanted later, calling a model through an API, with MCP staying the way agents connect. The
+   roadmap's "Later" has the line, and decision 17 now reads "no built-in chat yet". The panel reserves its
+   bottom for it and draws nothing now.
+2. The owner asked for this side panel himself: it is the shell's right-rail slot, noted against decision 18.
+3. Undo back to here. A selective revert is its own brief.
+4. `agentsession` takes `agentaccess`'s route; with no project open, both get the same fix if needed.
+5. Agents may not run `agentsession`, not even its read.
+6. Remember off writes `mode: off`; the preference format stays `ecad-agent-access/1`.
+7. A small live-region helper in `ecad_widgets` if it is a few lines; otherwise the PR says so.
+8. In Library and Publish the panel is drawn over their right column.
+9. History's agent card goes.
+10. A finished session's record is kept until Dismiss, a new session or the app closing.
+11. Changing lasts 3 s after the last accepted write.
+12. Item 8 is in `release-0.2.5.md`.

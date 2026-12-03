@@ -145,6 +145,9 @@ Features planned before the tidy-up releases, waiting for their place in the fea
 
 ## Later (headlines)
 
+- **An in-app agent chat:** a chat section in the Agent panel that calls a model through an API. MCP stays
+  the way agents connect.
+
 ### v0.4.0: libraries, parts and standards as data
 
 - **The `.ecadlib` library format:** readable text (a folder of small TOML files, CSV for large tables),
