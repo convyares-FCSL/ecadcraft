@@ -174,7 +174,8 @@ Features planned before the tidy-up releases, waiting for their place in the fea
 - PLC exchange formats beyond CSV (for example TIA Portal and TwinCAT tag tables).
 - Manufacturer part data and device templates.
 
-Out of scope on purpose: hazardous areas, functional-safety calculations, 3D and automatic wire routing.
+Out of scope on purpose: hazardous areas, functional-safety calculations, 3D and automatic wire routing. 3D panel
+layout is done in SolidCraft, through the panel exchange file.
 
 ## Deferred
 

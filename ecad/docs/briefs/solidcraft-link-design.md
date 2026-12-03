@@ -1,7 +1,8 @@
 # Panel link to SolidCraft: design
 
-Status: Draft, for the overseer (2026-12-03). Format and op calls in section 12; questions in section 14.
-Brief: none yet; this note is the first step of a new 0.2.5 item (section 14, question 9). Feature branch
+Status: Approved 2026-12-03. The overseer approved FP-U1 and FP-U2 (section 12) and answered every question in
+section 14 (see "Owner and overseer answers" at its end).
+Brief: [release-0.2.5.md](release-0.2.5.md), item 9. Feature branch
 `feature/0.2.5-solidlink`, from the panel layout lane at b6bc95c86.
 
 **The user's goal:** I send an enclosure's devices, with their tags, part numbers and sizes, to SolidCraft, lay
@@ -522,6 +523,25 @@ line gains the clause in 1.2. Needs the owner.
 started after this lane's exchange reference doc is merged, so it builds to a fixed version 1. ECAD's tests use
 hand-made DXF and map fixtures, never SolidCraft output.
 
+### Owner and overseer answers (2026-12-03)
+
+- **FP-U1 approved:** the `underlays` collection, `UnderlayId` (prefix `ulay`) and `CreateUnderlay`,
+  `ModifyUnderlay`, `DeleteUnderlay`. It joins format version 5.
+- **FP-U2 approved:** the kept DXF copy in `assets`, the first product writer of an asset.
+- **1.** A. **2.** A.
+- **3.** Compress (A) only if the `assets` table already has the bodies' compression flag; otherwise store as
+  they are (B) in 0.2.5, with a note for the 0.2.7 format release. The worker checks which and records it in
+  [file-format.md](../reference/file-format.md).
+- **4.** A: agents pass data; no reload from a stored path.
+- **5.** Accepted as recommended. **6.** A. **7.** Accepted, with the large-tier measurement of a 200,000-shape page.
+- **8.** A: the UI says "3D"; only the map's `made_by` names the product (so `Changed in SolidCraft` reads
+  `Changed in <made_by>`, and `Changed in the 3D program` when the map has none).
+- **9.** The owner asked for this in 0.2.5: it is item 9 of [release-0.2.5.md](release-0.2.5.md), "First link
+  with SolidCraft: panel exchange file out, drawing underlay back", and the roadmap carries the clause of 1.2.
+- **10.** The plugin repository is the owner's call later; this lane does not need it.
+- **Testing:** no separate tester for slice 2. The worker gives the format change its round-trip,
+  missing-asset and hostile-input tests (section 15).
+
 ---
 
 ## 15. Tests
@@ -595,8 +615,7 @@ Each lands as commits on `feature/0.2.5-solidlink`. Slices 2 and 3 wait for the 
 | 6 | Docs not already landed with their slice; medium-tier checks while building, large-tier bench once at the end | 0.5 |
 
 About **7 worker days** for ECAD's side. The plugin (section 10) is 3 to 5 days more, in its own repository. No
-separate tester under the 0.2.5 process, but slice 2 is a `.ecad` format change: the overseer decides whether it
-gets one.
+separate tester: the worker writes slice 2's round-trip, missing-asset and hostile-input tests.
 
 ## 18. Out of scope
 

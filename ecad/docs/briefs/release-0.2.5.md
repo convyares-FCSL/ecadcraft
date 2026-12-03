@@ -42,6 +42,10 @@ afterwards (A3). Existing tools are not rewritten for it.
 6. **[Potentials editor](potentials-editor.md).** The potentials table in project settings. Power's load tree
    traces supplies through potentials, so it lands with item 5.
 7. **[DXF export](dxf-export.md).** Pages as DXF beside PDF and Print Book, through CADCraft's DXF writer.
+9. **First link with SolidCraft: panel exchange file out, drawing underlay back.** An enclosure's devices (ids,
+   tags, parts, sizes, placements) go to SolidCraft as a panel exchange file; a sheet's DXF and its drawing map
+   come back as an underlay linked to its file, with a kept copy, Reload and device picks. ECAD itself still does
+   no 3D. Design: [solidcraft-link-design.md](solidcraft-link-design.md).
 
 Also in this release: the 60 s limit of the hostile-documents cable test is raised, since it ran out of time
 under build load in the 0.2.4 end gate; `cargo deny` in `xtask lint` once storytold/craft-contrib#91 settles
