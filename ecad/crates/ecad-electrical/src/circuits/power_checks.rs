@@ -164,7 +164,7 @@ fn power_rows(doc: &Document, out: &mut Vec<Check>) {
     }
     let loads: BTreeSet<DeviceId> = tree.sources.values().flat_map(|(_, w)| w.loads.keys().copied()).collect();
     for d in loads {
-        let mut feeding: Vec<String> = tree.sources_of(d).into_iter().map(|k| words(k)).collect();
+        let mut feeding: Vec<String> = tree.sources_of(d).into_iter().map(&words).collect();
         feeding.dedup();
         if let [first @ .., last] = feeding.as_slice()
             && !first.is_empty()
@@ -184,7 +184,7 @@ fn power_rows(doc: &Document, out: &mut Vec<Check>) {
             fix: None,
         });
     }
-    let fed: BTreeSet<String> = budget.sources.values().filter_map(|b| b.potential.clone()).collect();
+    let fed: BTreeSet<String> = budget.sources.values().flat_map(|b| b.potentials.iter().cloned()).collect();
     for p in doc
         .settings()
         .wiring

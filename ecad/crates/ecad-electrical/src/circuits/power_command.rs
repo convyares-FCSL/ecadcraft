@@ -43,7 +43,7 @@ pub struct SourceRow {
     pub depth: usize,
     /// `MCB`, `Power supply`…
     pub r#type: String,
-    /// The potential of its output, if any.
+    /// The line potential it gives (the first of its outputs' in the potentials table), if any.
     pub potential: Option<String>,
     /// What it may deliver, amperes (derated where typed).
     pub capacity: Option<f64>,
@@ -166,7 +166,7 @@ fn row(doc: &Document, k: &SourceKey, depth: usize, b: &SourceBudget, warn: f64,
         source: super::trace::device_words(doc, k.device, k.output.as_deref()),
         depth,
         r#type: b.ty.label().into(),
-        potential: b.potential.clone(),
+        potential: b.potential().map(str::to_string),
         capacity: b.capacity,
         rated: b.derate.and(b.rated),
         running: b.running,

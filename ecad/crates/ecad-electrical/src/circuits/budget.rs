@@ -143,15 +143,43 @@ pub struct SourceBudget {
     pub groups: Vec<GroupUse>,
     /// Its loads with no data.
     pub no_data: usize,
-    /// The potential of its first output net.
-    pub potential: Option<String>,
+    /// The line potentials of its output nets, in the potentials table's order (names not in the
+    /// table after them, by name); a return or earth potential is never one.
+    pub potentials: Vec<String>,
 }
 
 impl SourceBudget {
+    /// The potential it gives: the first of [`Self::potentials`].
+    pub fn potential(&self) -> Option<&str> {
+        self.potentials.first().map(String::as_str)
+    }
+
     /// Running over capacity.
     pub fn used(&self) -> Option<f64> {
         self.capacity.filter(|c| *c > 0.0).map(|c| self.running / c)
     }
+}
+
+/// The line potentials on the output nets of source `key`, in the potentials table's order, then by name.
+fn output_potentials(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<String> {
+    use ecad_model::connectivity::wiring::PotentialKind;
+    let conn = doc.connectivity();
+    let table = &doc.settings().wiring.potentials;
+    let mut found: BTreeSet<(usize, String)> = BTreeSet::new();
+    for n in super::load_tree::outputs(doc, key, ty).into_iter().filter_map(|p| conn.net_of(&ecad_model::Node::ConnectionPoint(p))) {
+        let Some(name) = supply_on(doc, Some(n)).0 else { continue };
+        let row = table.iter().enumerate().find(|(_, p)| p.name.as_str().eq_ignore_ascii_case(name.trim()));
+        match row {
+            Some((_, p)) if matches!(p.kind, Some(PotentialKind::Return | PotentialKind::Earth)) => {}
+            Some((i, p)) => {
+                found.insert((i, p.name.to_string()));
+            }
+            None => {
+                found.insert((usize::MAX, name));
+            }
+        }
+    }
+    found.into_iter().map(|(_, n)| n).collect()
 }
 
 /// The supply of the potential on net `n`.
@@ -343,13 +371,9 @@ fn sum(
     let capacity = rated.map(|r| r * derate.map_or(1.0, |(f, _)| f));
     let peak_limit = doc.devices().get(&key.device).and_then(|d| d.datasheet.power.peak_limit).map(|a| a.0);
     let no_data = loads.iter().filter(|l| l.from.is_missing()).count();
-    let conn = doc.connectivity();
-    let potential = super::load_tree::outputs(doc, key, *ty)
-        .into_iter()
-        .filter_map(|p| conn.net_of(&ecad_model::Node::ConnectionPoint(p)))
-        .find_map(|n| supply_on(doc, Some(n)).0);
+    let potentials = output_potentials(doc, key, *ty);
     b.sources.insert(
         key.clone(),
-        SourceBudget { ty: *ty, rated, derate, capacity, peak_limit, running, peak, loads, branches, groups, no_data, potential },
+        SourceBudget { ty: *ty, rated, derate, capacity, peak_limit, running, peak, loads, branches, groups, no_data, potentials },
     );
 }
