@@ -947,6 +947,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     // Project ▸ Power and the Settings potentials table are not built yet: commands and agents only.
     ("power", "None yet: commands and agents read the load tree"),
     ("heat", "None yet: commands and agents read the enclosures' heat budgets"),
+    ("powergroup", "None yet: commands and agents set diversity groups"),
     ("renamepotential", "None yet: commands and agents rename potentials"),
     ("pointrole", "None yet: commands and agents set a point's role"),
     // No panel shows user fields or device links yet; until the device inspector does, commands and MCP only.

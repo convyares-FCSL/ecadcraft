@@ -50,6 +50,7 @@ pub mod load_tree;
 pub mod power_checks;
 pub mod power_command;
 pub mod power_view;
+pub mod powergroup_command;
 pub(crate) mod protection;
 pub mod rows;
 pub mod trace;

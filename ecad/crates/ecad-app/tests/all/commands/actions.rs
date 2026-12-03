@@ -171,6 +171,7 @@ const ECAD_COMMANDS: &[&str] = &[
     // Power and the potentials table.
     "power",
     "heat",
+    "powergroup",
     "renamepotential",
     "pointrole",
     // Panel layout.

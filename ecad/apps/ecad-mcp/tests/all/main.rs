@@ -18,6 +18,7 @@ mod locations;
 mod pages;
 mod panel;
 mod plc;
+mod power;
 mod printing;
 mod ratings;
 mod references;

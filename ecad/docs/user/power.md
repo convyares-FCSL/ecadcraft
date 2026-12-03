@@ -17,7 +17,11 @@ on this page is made up to show the arithmetic.
   0–10 000 W; currents 0.001–6 300 A; derating from −40–90 °C at 0–20 %/K;
   airflow 0.1–10 000 m³/h; heater 0.1–10 000 W.
 - **Diversity groups**: the project's table of groups of loads that are not all on at once, each with
-  a count on at once (`4`) or a factor (`70 %`). It starts empty.
+  a count on at once (`4`, 1 to 10 000) or a factor (`70 %`, more than 0 to 100). It starts empty. Typed:
+  `powergroup {"name": "Valves", "on_at_once": 4}` (or `"factor": 70`) makes or changes one;
+  `powergroup {"devices": ["-Y01", "-Y02"], "group": "Valves"}` puts devices in it (`"group": null` takes
+  them out); `{"rename": "Valves", "to": "Solenoids"}` renames it and its members follow;
+  `{"remove": "Valves"}` removes it and its members leave it. Each is one step to undo.
 - **An enclosure's heat conditions** (the panel layout makes the enclosure): how it is
   installed (on a wall or free-standing, each side free or against a neighbour), its ambient and
   inside limit (°C), its heat transfer (an entry of your heat-transfer table, or W/K for the whole

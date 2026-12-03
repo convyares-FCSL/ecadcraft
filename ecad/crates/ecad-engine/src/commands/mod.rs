@@ -173,6 +173,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<net::Wiresettings>(),
     Entry::of::<potentials::Renamepotential>(),
     Entry::of::<power::Power>(),
+    Entry::of::<ecad_electrical::circuits::powergroup_command::Powergroup>(),
     Entry::of::<heat::Heat>(),
     Entry::of::<net::Renumberwires>().interactive(crate::wires::interact::renumberwires),
     Entry::of::<net::Checks>(),

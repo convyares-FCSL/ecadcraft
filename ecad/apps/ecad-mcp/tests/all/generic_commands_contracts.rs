@@ -167,6 +167,7 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         json!({"route": f.route, "end": "B"})
     }),
     ("potential", |_, f| json!({"wire": f.conductor, "value": "L1"})),
+    ("powergroup", |_, _| json!({"name": "Valves", "on_at_once": 4})),
     ("rating", |_, f| json!({"wire": f.conductor, "manual": "12 A"})),
     ("renamepotential", |_, _| json!({"from": "24V", "to": "24VDC"})),
     ("ratingtable", |_, _| json!({"name": "Synthetic", "source": "made up for tests", "csv": RATING_CSV})),
