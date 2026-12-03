@@ -685,7 +685,7 @@ pub(crate) fn style_words(catalogue: crate::objects::styles::StyleCatalogue, id:
         C::Location => "Location box style",
         C::Frame => "Frame style",
         C::Wire => "Wire type",
-        C::Page | C::Cable | C::RatingTable => "Style",
+        C::Page | C::Cable | C::RatingTable | C::HeatTransfer => "Style",
     };
     match record.and_then(|r| r.name.as_ref()).map(|n| n.as_str()) {
         Some(n) => format!("{kind} \"{n}\""),

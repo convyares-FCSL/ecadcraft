@@ -170,6 +170,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "unlinkdevices",
     // Power and the potentials table.
     "power",
+    "heat",
     "renamepotential",
     "pointrole",
 ];

@@ -63,6 +63,36 @@ check; `power {"source": "-G01"}` adds its loads (each with where its current ca
 and its diversity groups. `"diversity": false` counts every group all on; `"peak": false` leaves the
 peak out.
 
+## Heat
+
+Each enclosure's heat in is weighed against what it can lose at its inside limit. **Every device whose
+location is the enclosure's location counts**, placed on the layout or not, so Heat works before the
+layout is drawn.
+
+- A device's heat is its dissipation at rated load, scaled by how loaded it is: a power supply's
+  **linear** (`× load`); a protective device's, a contact's or a terminal block's **square**
+  (`× load²`); everything else **fixed**. A power supply with no dissipation and an efficiency typed
+  loses `P_out × (1/η − 1)` at its present load. A device with neither gives 0 W and is counted as
+  having no dissipation typed.
+- The **free surface** is the faces in free air: every face, less the back when on a wall, less the
+  floor when free-standing, less each side against a neighbour. An 800 × 1200 × 300 enclosure on a wall
+  with both sides free has 2.16 m².
+- **Heat transfer** is an entry of the **heat-transfer** table (W/m²K times the free surface) or W/K
+  typed for the whole enclosure. The table starts empty: add entries from your enclosure maker's data,
+  `setstyle {"catalogue": "heattransfer", "id": "steel", "fields": {"name": "Test steel (made up)", "k":
+  "5.5", "source": "made up"}}`. A 5.5 W/m²K entry on 2.16 m² gives 11.88 W/K.
+- Each **fan** (a device with an airflow typed) removes 0.335 W/K per m³/h, the heat capacity of air near
+  20 °C: 100 m³/h removes 33.5 W/K.
+- The enclosure **can lose** its W/K together times (inside limit − ambient): (11.88 + 33.5) × (40 − 35)
+  = 226.9 W. Its mean inside air is ambient + heat in ÷ W/K; the top of a cabinet runs warmer.
+- When heated, the **heater needed** is its surface's W/K times (minimum inside − minimum ambient), with
+  devices and fans off: 11.88 × (5 − (−10)) = 178.2 W, against the power of the heaters located there.
+
+Typed: `heat {}` lists every enclosure with its heat in, what it can lose, the share used, its inside
+temperature and its check (`ok`, `above 80 %`, `over`, `no heat transfer`, `limit not above ambient`,
+`heater short`); `heat {"enclosure": "+CAB1"}` adds its heat sources (placed, loss, load, scaling,
+heat), the faces counted, its fans and its heaters.
+
 ## Limits
 
 - No trip curves, selectivity or short-circuit currents.

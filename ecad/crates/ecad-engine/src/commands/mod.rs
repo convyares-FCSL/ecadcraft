@@ -28,6 +28,7 @@ use crate::access::{Pages, owner_of_active, try_lock};
 use crate::generic::Entry;
 use crate::project::Project;
 use ecad_electrical::circuits::commands as rating;
+use ecad_electrical::circuits::heat_command as heat;
 use ecad_electrical::circuits::power_command as power;
 use ecad_electrical::continuations::commands as continuation;
 use ecad_electrical::numbering::commands as numbering;
@@ -162,6 +163,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<net::Wiresettings>(),
     Entry::of::<potentials::Renamepotential>(),
     Entry::of::<power::Power>(),
+    Entry::of::<heat::Heat>(),
     Entry::of::<net::Renumberwires>().interactive(crate::wires::interact::renumberwires),
     Entry::of::<net::Checks>(),
     Entry::of::<ecad_electrical::symbols::builder::Symbolnew>(),

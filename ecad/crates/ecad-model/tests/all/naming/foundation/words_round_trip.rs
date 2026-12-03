@@ -48,7 +48,7 @@ fn words_round_trip() -> Result<(), serde_json::Error> {
 
 #[test]
 fn words_are_the_stored_ones() {
-    assert_eq!(StyleCatalogue::WORDS, ["cable", "frame", "location", "page", "ratingtable", "text", "wire"]);
+    assert_eq!(StyleCatalogue::WORDS, ["cable", "frame", "heattransfer", "location", "page", "ratingtable", "text", "wire"]);
     // In word order, so maps keyed by catalogue keep the file's order.
     assert!(StyleCatalogue::WORDS.is_sorted());
     assert_eq!(Side::WORDS, ["socket", "plug"]);

@@ -18,6 +18,7 @@
 pub mod checks;
 pub mod fill;
 pub mod geometry;
+pub mod heat;
 pub mod layout;
 
 use ecad_model::Word;

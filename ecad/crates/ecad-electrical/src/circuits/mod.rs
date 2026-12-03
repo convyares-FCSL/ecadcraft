@@ -42,6 +42,7 @@
 pub mod budget;
 pub mod circuit;
 pub mod commands;
+pub mod heat_command;
 pub mod kept;
 pub mod load;
 pub mod load_tree;

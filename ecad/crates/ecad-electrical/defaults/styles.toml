@@ -58,3 +58,7 @@ outer_diameter = ""
 [fields.ratingtable]
 source = ""
 rows = ""
+
+[fields.heattransfer]
+k = ""
+source = ""

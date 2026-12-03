@@ -1,0 +1,272 @@
+//! Power ▸ Heat: what each enclosure's devices give off against what the enclosure can lose, worked
+//! from first principles on values the user typed.
+//!
+//! # Semantics
+//! - **Free surface** `A` (m²): every face of the outer size, less the back when on a wall, less the
+//!   floor when free-standing, less each side against a neighbour or a wall. Faces count whole.
+//! - **UA** (W/K): the typed W/K, else the chosen heat-transfer entry's W/m²K × `A`; none without either.
+//! - A **fan** removes `1.2 kg/m³ × 1005 J/(kg·K) × airflow / 3600` W/K (about 0.335 W/K per m³/h):
+//!   constants of air near 20 °C, not a standard's values. `G = UA + Σ fans`.
+//! - **Heat in** `P` is the sum over every device whose location is the enclosure's, placed or not. A
+//!   device's heat is its datasheet dissipation scaled by how loaded it is: **linear** for power
+//!   supplies and transformers (`loss × load`), **square** for protective devices, switching devices and
+//!   terminal strips (`loss × load²`), **fixed** for every other device. The load is a source's running
+//!   current over its capacity from Power ▸ Current; where no load is known the loss counts at rated. A
+//!   power supply with no dissipation and an efficiency gives `P_out × (1/η − 1)`, its output power at
+//!   its present load. A device with neither gives 0 W and is counted as having no loss typed.
+//! - **Inside** `T = T_ambient + P / G`; **can lose** `G × (T_limit − T_ambient)`; a limit not above the
+//!   ambient has no budget. **Heater needed** `UA × (T_min_inside − T_min_ambient)`, the worst case
+//!   with devices and fans off. The temperatures are the enclosure's own, else the project's `power`
+//!   defaults. The result is the mean air temperature, not the top of the cabinet.
+//!
+//! This module computes; it stores nothing and changes nothing.
+
+use ecad_model::objects::panel::{Enclosure, Face};
+use ecad_model::objects::power::{Climate, HeatTransfer, SideFit, Stand};
+use ecad_model::{DeviceId, DeviceType, Document, EnclosureId};
+
+use crate::circuits::budget::{self, Budget};
+
+/// Watts per kelvin one m³/h of fan airflow removes: air's density (1.2 kg/m³) times its heat capacity
+/// (1005 J/(kg·K)), per hour.
+pub const FAN_W_PER_K_PER_M3H: f64 = 1.2 * 1005.0 / 3600.0;
+
+/// How a device's typed loss follows its load.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scaling {
+    /// The typed loss whatever the load.
+    Fixed,
+    /// `loss × load`: a power supply's or transformer's.
+    Linear,
+    /// `loss × load²`: a loss in the conducting path.
+    Square,
+}
+
+impl Scaling {
+    /// How Heat shows it: `fixed`, `× load`, `× load²`.
+    pub fn words(self) -> &'static str {
+        match self {
+            Scaling::Fixed => "fixed",
+            Scaling::Linear => "\u{d7} load",
+            Scaling::Square => "\u{d7} load\u{b2}",
+        }
+    }
+}
+
+/// One device's heat in an enclosure.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeatSource {
+    pub device: DeviceId,
+    /// The face it is placed on; `None` while it has no footprint.
+    pub placed: Option<Face>,
+    /// Its typed dissipation at its rated load, W.
+    pub loss: Option<f64>,
+    /// Its running over its capacity, when it is a source with both.
+    pub load: Option<f64>,
+    pub scaling: Scaling,
+    /// What it gives off now, W.
+    pub heat: f64,
+    /// Whether the heat came from its efficiency, no loss being typed.
+    pub from_efficiency: bool,
+}
+
+impl HeatSource {
+    /// Whether it gives off nothing for want of a typed loss.
+    pub fn no_loss(&self) -> bool {
+        self.loss.is_none() && !self.from_efficiency
+    }
+}
+
+/// Where an enclosure's UA came from.
+#[derive(Debug, Clone, PartialEq)]
+pub enum UaFrom {
+    /// Typed for the whole enclosure.
+    Typed,
+    /// A heat-transfer entry: its name and W/m²K.
+    Entry { name: String, k: f64 },
+}
+
+/// An enclosure's heat budget.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EnclosureBudget {
+    pub enclosure: EnclosureId,
+    /// Its free surface, m², and the faces counted with their m².
+    pub area: f64,
+    pub faces: Vec<(&'static str, f64)>,
+    /// What its surface loses per kelvin, W/K, and from where.
+    pub ua: Option<(f64, UaFrom)>,
+    /// Each fan's device, airflow (m³/h) and what it removes (W/K).
+    pub fans: Vec<(DeviceId, f64, f64)>,
+    /// Each heater's device and power, W.
+    pub heaters: Vec<(DeviceId, f64)>,
+    pub sources: Vec<HeatSource>,
+    /// Heat in, W.
+    pub heat_in: f64,
+    pub ambient: f64,
+    pub limit: f64,
+    /// Whether it has heat conditions of its own (otherwise every value is the project's).
+    pub has_heat_data: bool,
+    /// The heater conditions, when it is heated: the minimum ambient and minimum inside, °C.
+    pub heater_need: Option<(f64, f64)>,
+}
+
+impl EnclosureBudget {
+    /// What it loses per kelvin with its fans, W/K; `None` without a UA.
+    pub fn conductance(&self) -> Option<f64> {
+        self.ua.as_ref().map(|(ua, _)| ua + self.fans.iter().map(|f| f.2).sum::<f64>())
+    }
+
+    /// Its inside temperature, °C; `None` without a UA.
+    pub fn inside(&self) -> Option<f64> {
+        self.conductance().filter(|g| *g > 0.0).map(|g| self.ambient + self.heat_in / g)
+    }
+
+    /// What it can lose at its limit, W; `None` without a UA or with a limit not above its ambient.
+    pub fn can_lose(&self) -> Option<f64> {
+        let rise = self.limit - self.ambient;
+        self.conductance().filter(|_| rise > 0.0).map(|g| g * rise)
+    }
+
+    /// Its heat in as a share of what it can lose.
+    pub fn used(&self) -> Option<f64> {
+        self.can_lose().filter(|c| *c > 0.0).map(|c| self.heat_in / c)
+    }
+
+    /// The heating it needs, W; `None` when not heated or without a UA.
+    pub fn heater_needed(&self) -> Option<f64> {
+        let (min_ambient, min_inside) = self.heater_need?;
+        self.ua.as_ref().map(|(ua, _)| (ua * (min_inside - min_ambient)).max(0.0))
+    }
+
+    /// The heaters' power together, W.
+    pub fn heating(&self) -> f64 {
+        self.heaters.iter().map(|h| h.1).sum()
+    }
+
+    /// How many of its devices have no loss typed.
+    pub fn no_loss(&self) -> usize {
+        self.sources.iter().filter(|s| s.no_loss()).count()
+    }
+
+    /// How many of its devices are not placed yet.
+    pub fn not_placed(&self) -> usize {
+        self.sources.iter().filter(|s| s.placed.is_none()).count()
+    }
+}
+
+/// The free faces of `e` and their areas, m².
+pub fn free_faces(e: &Enclosure) -> Vec<(&'static str, f64)> {
+    let m2 = |a: f64, b: f64| a * b / 1.0e6;
+    let (w, h, d) = (e.size.width.0, e.size.height.0, e.size.depth.0);
+    let inst = e.heat.as_ref().map(|x| x.installation).unwrap_or_default();
+    let mut out = vec![("front", m2(w, h)), ("top", m2(w, d))];
+    if inst.stand != Stand::Wall {
+        out.push(("back", m2(w, h)));
+    }
+    if inst.stand != Stand::FreeStanding {
+        out.push(("bottom", m2(w, d)));
+    }
+    if inst.left == SideFit::Free {
+        out.push(("left", m2(h, d)));
+    }
+    if inst.right == SideFit::Free {
+        out.push(("right", m2(h, d)));
+    }
+    out
+}
+
+/// How device type `ty`'s loss follows its load.
+pub fn scaling_of(ty: &DeviceType) -> Scaling {
+    match ty {
+        DeviceType::PowerSupply(_) => Scaling::Linear,
+        DeviceType::Protection(_) | DeviceType::Switching(_) | DeviceType::TerminalStrip(_) => Scaling::Square,
+        DeviceType::Sensor(_)
+        | DeviceType::Motor(_)
+        | DeviceType::Load(_)
+        | DeviceType::Indicator(_)
+        | DeviceType::Connector(_)
+        | DeviceType::PlcRack(_)
+        | DeviceType::PlcModule(_)
+        | DeviceType::General => Scaling::Fixed,
+    }
+}
+
+/// Device `c`'s load from `b`: the most loaded of the sources it is, running over capacity.
+fn load_of(b: &Budget, c: DeviceId) -> Option<f64> {
+    b.sources.iter().filter(|(k, _)| k.device == c).filter_map(|(_, s)| s.used()).reduce(f64::max)
+}
+
+/// A power supply's loss from its efficiency at its present load: its output power over η, less it.
+fn efficiency_loss(doc: &Document, b: &Budget, c: DeviceId) -> Option<f64> {
+    let DeviceType::PowerSupply(ecad_model::objects::devices::PowerSupply::Psu(p)) = &doc.devices().get(&c)?.device_type else { return None };
+    let eta = p.efficiency.map(|e| e.0 / 100.0).filter(|e| *e > 0.0 && *e <= 1.0)?;
+    let volts = p.output.map(|v| v.volts.0)?;
+    let running = b.sources.iter().filter(|(k, _)| k.device == c).map(|(_, s)| s.running).sum::<f64>();
+    Some(running * volts * (1.0 / eta - 1.0))
+}
+
+/// The heat budget of enclosure `e`, with the loads of `b`.
+pub fn enclosure_budget(doc: &Document, e: EnclosureId, b: &Budget) -> Option<EnclosureBudget> {
+    let enc = doc.enclosures().get(&e)?;
+    let faces = free_faces(enc);
+    let area = faces.iter().map(|f| f.1).sum::<f64>();
+    let heat = enc.heat.clone().unwrap_or_default();
+    let ua = match &heat.transfer {
+        Some(HeatTransfer::Typed(w)) => Some((*w, UaFrom::Typed)),
+        Some(HeatTransfer::Entry(id)) => crate::styles::heattransfer::coefficient(doc, id)
+            .map(|k| (k * area, UaFrom::Entry { name: crate::styles::heattransfer::shown(doc, id).0, k })),
+        None => None,
+    };
+    let (default_ambient, default_limit) = crate::defaults::power::heat_defaults(doc);
+    let mut out = EnclosureBudget {
+        enclosure: e,
+        area,
+        faces,
+        ua,
+        fans: Vec::new(),
+        heaters: Vec::new(),
+        sources: Vec::new(),
+        heat_in: 0.0,
+        ambient: heat.ambient.map_or(default_ambient, |c| c.0),
+        limit: heat.inside_limit.map_or(default_limit, |c| c.0),
+        has_heat_data: enc.heat.is_some(),
+        heater_need: heat.heater.map(|h| (h.min_ambient.0, h.min_inside.0)),
+    };
+    for (c, d) in doc.devices().iter().filter(|(_, d)| d.location.id() == Some(enc.location)) {
+        match d.datasheet.power.climate {
+            Some(Climate::Fan { airflow }) => out.fans.push((*c, airflow, airflow * FAN_W_PER_K_PER_M3H)),
+            Some(Climate::Heater { power }) => out.heaters.push((*c, power.0)),
+            None => {}
+        }
+        let scaling = scaling_of(&d.device_type);
+        let load = load_of(b, *c);
+        let loss = d.datasheet.power.dissipation.map(|w| w.0);
+        let (heat, from_efficiency) = match (loss, scaling) {
+            (Some(l), Scaling::Fixed) => (l, false),
+            (Some(l), Scaling::Linear) => (l * load.unwrap_or(1.0), false),
+            (Some(l), Scaling::Square) => (l * load.map_or(1.0, |x| x * x), false),
+            (None, _) => efficiency_loss(doc, b, *c).map_or((0.0, false), |w| (w, true)),
+        };
+        let placed = super::footprint_of(doc, *c).map(|f| f.place.face);
+        out.heat_in += heat;
+        out.sources.push(HeatSource { device: *c, placed, loss, load, scaling, heat, from_efficiency });
+    }
+    Some(out)
+}
+
+/// Every enclosure's heat budget, in location order, with the loads of Power ▸ Current.
+pub fn budgets(doc: &Document) -> Vec<EnclosureBudget> {
+    if doc.enclosures().is_empty() {
+        return Vec::new();
+    }
+    let tree = crate::circuits::load_tree::tree(doc);
+    let opts = budget::Options { diversity: true, all_start: crate::defaults::power::all_start(doc) };
+    let b = budget::budget(doc, &tree, opts, &|_| None);
+    let mut out: Vec<EnclosureBudget> = super::enclosures(doc).filter_map(|(e, _)| enclosure_budget(doc, e, &b)).collect();
+    let order = |x: &EnclosureBudget| {
+        let loc = doc.enclosures().get(&x.enclosure).map(|e| e.location);
+        doc.project().locations.iter().position(|l| Some(l.id) == loc).unwrap_or(usize::MAX)
+    };
+    out.sort_by_key(order);
+    out
+}
