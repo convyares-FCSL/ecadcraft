@@ -1050,8 +1050,8 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("userfield", "None yet: commands and agents set user fields"),
     ("linkdevices", "None yet: commands and agents link devices"),
     ("unlinkdevices", "None yet: commands and agents link devices"),
-    ("enclosure", "None yet: commands and agents make enclosures; the panel layout form comes later"),
-    ("deleteenclosure", "None yet: commands and agents delete enclosures; the panel layout wheel comes later"),
+    ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
+    ("deleteenclosure", "None yet: commands and agents delete an enclosure with its page"),
     ("closeup", "The Checks row's Close up runs it; commands and agents too"),
     // The inspector's Location and Function rows, and
     // Settings ▸ Project info's Functions and locations card.

@@ -123,6 +123,25 @@ The panel rows in [Checks](checks.md) offer these as fixes: **Close up**, **Use 
 
 Nothing is refused for being off a face, over a run or past a rail's end: Checks lists it.
 
+## The right panel
+
+With nothing selected on a panel layout page the right panel shows the **Enclosure** section: the location, the
+enclosure's W × H × D, the plate's W × H, **Door** (on or off, and its W × H), the page's **Scale** and the
+enclosure's part number, maker and article number. Select a rail, trunking run or cut-out to see its section:
+
+- **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
+- **Trunking:** Size W × D, Type (Slotted, Closed, Tray), Length, Start, Axis, Cut length, **Fill** (`58 % of
+  50 %`, in the warning colour over the limit; `no data` while a wire's cross-section has no outer diameter),
+  the wires counted, **Use 60 × 100** when over the limit and a standard size fits, Fill limit and its part.
+- **Cut-out:** Size (`120x120` or a diameter `22.5`), Centre X, Y and Note.
+
+Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunking` or `cutout` with `item`); a
+value that does not read is refused under the section in the command's words and writes nothing.
+
+A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (`45x90x75`), Mounting, Cut-out
+and, on a terminal strip, Pitch: each the `setprop` key of the same name.
+
 ## Limits
 
-- There is no right panel section for the panel layout yet.
+- Deleting an enclosure has no control yet: `deleteenclosure` only.
+- A dimension has no right panel section.
