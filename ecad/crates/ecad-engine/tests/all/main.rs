@@ -32,6 +32,7 @@ mod symbols;
 mod terminal_strips;
 mod title_blocks;
 mod translate;
+mod underlay;
 mod upstream;
 mod views;
 mod wires;

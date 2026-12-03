@@ -148,3 +148,45 @@ stays exact.
   "version": 1
 }
 ```
+
+## The drawing map (`ecad.panel-drawing`, version 1)
+
+A 3D program writes one beside each sheet's DXF (`<sheet>.dxf` and `<sheet>.map.json`): where each device's
+outline lies on the sheet, view by view. ECAD reads it with the DXF when it places or reloads a drawing from 3D,
+and uses it to pick devices on the drawing and to tell whether the drawing is out of date. A drawing with no map
+is shown as lines only.
+
+| Key | Holds |
+| --- | --- |
+| `format`, `version` | `ecad.panel-drawing` and `1`. |
+| `made_by` | The program that made it (`SolidCraft 0.4`); optional. ECAD names it when the drawing changed. |
+| `built_from` | The `fingerprint` of the panel exchange file the drawing was built from. |
+| `enclosure` | The enclosure's `enc-…` id. |
+| `sheet` | `name`; `size` (width, height); `drawing_area`, optional: the bottom-left and top-right corners of the space inside the border and outside the title block, which ECAD can crop to. |
+| `views` | Each with `name`, `looks_at` (`plate`, `door` or `other`) and `devices`: `id` (`cmp-…`), `tag` (optional, as it was), `outline` (a closed polygon of 3 to 64 points). A device may be in several views. |
+
+Coordinates are sheet millimetres, the DXF's own, from the sheet's bottom-left corner.
+
+**Limits.** The file at most 4 MiB; at most 64 views, 10,000 devices in a view and 100,000 in all; texts at most
+256 characters; every number finite and within ±10,000 mm; a device at most once in a view. Anything else is
+refused in words (`The drawing map is not one ECAD can read: view 3 has a point outside the sheet.`). An unknown
+key or another version is refused.
+
+### Example
+
+```json
+{
+  "format": "ecad.panel-drawing",
+  "version": 1,
+  "made_by": "A 3D program 1.0",
+  "built_from": "9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c",
+  "enclosure": "enc-00000000000000000000000000000020",
+  "sheet": { "name": "Panel +CP1", "size": [420, 297], "drawing_area": [[10, 10], [410, 240]] },
+  "views": [
+    { "name": "Front", "looks_at": "plate",
+      "devices": [ { "id": "cmp-00000000000000000000000000000051", "tag": "-K01",
+                     "outline": [[112, 140], [123, 140], [123, 162], [112, 162]] } ] },
+    { "name": "Door", "looks_at": "door", "devices": [] }
+  ]
+}
+```

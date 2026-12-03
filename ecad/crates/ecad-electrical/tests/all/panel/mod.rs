@@ -2,5 +2,6 @@
 //! the queries other features read, the faces on the sheet, the Checks rows, and the panel exchange file.
 
 mod commands;
+mod drawing_map;
 mod exchange;
 mod rules;
