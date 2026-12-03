@@ -26,6 +26,8 @@ pub(crate) fn is_rating_kind(k: CheckKind) -> bool {
             | CheckKind::RatingAssumed
             | CheckKind::RatingNoCurrent
             | CheckKind::RatingBadValue
+            | CheckKind::RatingSupplyMixed
+            | CheckKind::RatingSupplyNoVoltage
     )
 }
 
@@ -130,6 +132,12 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
                 row(CheckKind::RatingNoTable, format!("{who}: {why}"), fix);
             }
             Issue::BadValue(key, v) => row(CheckKind::RatingBadValue, format!("{who} has {key} '{v}', which ECAD does not read"), show),
+            Issue::SupplyMixed(what) => row(CheckKind::RatingSupplyMixed, format!("{who}'s cores carry {what}"), None),
+            Issue::SupplyNoVoltage(what) => row(
+                CheckKind::RatingSupplyNoVoltage,
+                format!("{who} is on {what} with a neutral; type its line-to-neutral voltage for a volt drop"),
+                None,
+            ),
             _ => {}
         }
     }

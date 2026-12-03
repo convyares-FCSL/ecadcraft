@@ -12,6 +12,8 @@
 //!   project's **rating table** (user-supplied, [`crate::devices::ratings::dataset`]; ECAD ships no values) or a typed value.
 //!   Factors are rounded to 2 dp before multiplying; comparisons use the unrounded product.
 //! - In comes from the protective device ([`trace`]), Ib from a [`load::LoadSource`].
+//! - A cable's supply for its volt drop is its own voltage and system, else what its cores'
+//!   potentials give ([`supply`]), else the project's defaults.
 //!
 //! # Update map
 //! [`kept::Kept`] holds every subject's result and three indexes: `protects` (device → subjects),
@@ -53,6 +55,7 @@ pub mod power_view;
 pub mod powergroup_command;
 pub(crate) mod protection;
 pub mod rows;
+pub mod supply;
 pub mod trace;
 pub(crate) mod view;
 
@@ -297,4 +300,9 @@ pub enum Issue {
     Assumed,
     NoCurrent,
     BadValue(&'static str, String),
+    /// The cores' line potentials are on different supplies: `L1 (400/230 V 3~) and 24V (24 V DC)`.
+    SupplyMixed(String),
+    /// One line of a three-phase supply with a neutral core, and the supply has no line-to-neutral
+    /// voltage typed: `L1 of 400 V 3~`.
+    SupplyNoVoltage(String),
 }

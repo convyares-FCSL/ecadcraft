@@ -181,6 +181,9 @@ fn carries(r: &Rating) -> Row {
 fn after(r: &Rating) -> Vec<Row> {
     let mut v = Vec::new();
     if let Some(vd) = &r.voltdrop {
+        let mut x = row(i18n::t("Supply"), vd.supply.clone(), vd.supply_from.words());
+        x.tip = i18n::t("The cable's own voltage and system, else its cores' potentials, else the project's default.").to_string();
+        v.push(x);
         let ok = vd.percent <= vd.limit;
         let mut x = row(
             i18n::t("Volt drop"),

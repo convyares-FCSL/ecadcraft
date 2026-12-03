@@ -504,6 +504,10 @@ pub struct VoltdropRow {
     pub why: String,
     /// The limit (%).
     pub limit: f64,
+    /// The supply it is worked out on (`400 V 3~`, `24 V DC`).
+    pub supply: String,
+    /// Where its voltage came from: `set here`, `from L1–L3` (the cores' potentials), `project default`.
+    pub supply_from: String,
 }
 
 /// One result as `rating` and `ratings` return it: what the Rating section shows.
@@ -588,6 +592,8 @@ pub(crate) fn rating_row(doc: &Document, r: &circuits::circuit::Rating) -> Ratin
             amps: v.amps,
             why: v.why.clone(),
             limit: v.limit,
+            supply: v.supply.clone(),
+            supply_from: v.supply_from.words(),
         }),
         size: r.size,
         checks: circuits::rows::rows(doc, r).iter().map(|c| c.kind).collect(),

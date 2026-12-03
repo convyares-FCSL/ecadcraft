@@ -341,6 +341,10 @@ check_kinds! {
     RatingTableOdd = "rating-table-odd", Info, "Rating table values out of order";
     RatingAssumed = "rating-assumed", Info, "Cables with no cable type (values assumed)";
     RatingNoCurrent = "rating-no-current", Info, "Cables with no load and no device (no volt drop)";
+    /// A cable whose cores' line potentials are on different supplies.
+    RatingSupplyMixed = "rating-supply-mixed", Info, "Cable cores on different supplies";
+    /// A cable on one line of a three-phase supply with no line-to-neutral voltage typed (no volt drop).
+    RatingSupplyNoVoltage = "rating-supply-no-voltage", Info, "Cable supply with no line-to-neutral voltage";
     RatingBadValue = "rating-bad-value", Info, "Rating value ECAD does not read";
     /// A cable core not connected at both ends, not ticked
     /// Not used.

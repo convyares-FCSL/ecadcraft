@@ -47,8 +47,9 @@ Each subject uses one of three bases (**Basis** in its Rating section):
 
 The project defaults are Settings ▸ Standards ▸ **Defaults ▸ Rating**: **Panel wire basis**, **Field
 cable basis**, **Panel temperature (°C)** (40), **Field ambient (°C)** (30), **Rating table** (none),
-**Bundling**, **Installation method** (E), **Supply voltage (V)** (400), **Supply system** (ac1, ac3 or
-dc), **Volt-drop limit (%)** (5) and **Motor voltage tolerance (%)** (5).
+**Bundling**, **Installation method** (E), **Supply voltage when the potentials give none (V)** (400),
+**Supply system when the potentials give none** (ac1, ac3 or dc), **Volt-drop limit (%)** (5) and **Motor
+voltage tolerance (%)** (5).
 
 Correction factors:
 
@@ -81,16 +82,30 @@ More about device ratings: [Devices](devices.md).
 ## Volt drop
 
 For a cable with a length, a size the table has a resistance for, and a current: the drop at the load
-(or, with no load, at the protective device's In), single-phase or three-phase from the cable's supply
-system, against the cable's limit (5 % unless the project or the cable says otherwise). The resistance is
+(or, with no load, at the protective device's In), single-phase or three-phase from the cable's supply,
+against the cable's limit (5 % unless the project or the cable says otherwise). The resistance is
 the table's value at 20 °C corrected to the conductor's maximum temperature.
+
+The supply is, in order:
+
+1. the cable's own **voltage** and **system** (`rating`), each when typed;
+2. what the potentials of its cores' wires give, from the supplies typed in the potentials table
+   ([Wires](wires.md)): three lines of a three-phase supply (`L1`, `L2`, `L3` on `400/230 V 3~`) give
+   three-phase at 400 V; one line and a neutral core give single-phase at 230 V (with no line-to-neutral
+   voltage typed there is no volt drop, and Checks says to type it); a single-phase or DC potential gives
+   its own voltage. Lines on different supplies give nothing, and Checks notes **Cable cores on different
+   supplies**;
+3. the project's defaults.
+
+The Rating section's **Supply** row shows the supply used and where it came from: `set here`, `from
+L1–L3`, `project default`.
 
 ## The Rating section
 
 **Project ▸ Wires** and **Project ▸ Cables** show a **Rating** section in the right panel for the
 selected wire or cable: **Basis**, the rated or table value, the temperature and bundling or grouping
 factors (an unset factor shows `not set: × 1.00 assumed`), **Carries** with the protective device and a
-tick or a warning, **Load**, and for cables **Method** and **Volt drop**. Each value you type there is one
+tick or a warning, **Load**, and for cables **Method**, **Supply** and **Volt drop**. Each value you type there is one
 step of undo. A Checks row's **Show rating** fix selects the subject.
 
 ## Rating tables
