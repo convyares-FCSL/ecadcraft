@@ -313,7 +313,7 @@ impl crate::shell::app::App {
         Some(r.map_err(|e| AppError::refused(e.to_string())))
     }
 
-    fn start_command(&mut self, command: &str) -> Result<(), AppError> {
+    pub(crate) fn start_command(&mut self, command: &str) -> Result<(), AppError> {
         self.command.focus_drawing = true;
         let r = self.cad.session.start(command).map_err(|e| e.to_string());
         if let Err(e) = &r {

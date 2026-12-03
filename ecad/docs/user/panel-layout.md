@@ -95,6 +95,11 @@ the fields it gives. Each command is one transaction.
 
 ## Place devices
 
+On a panel layout page the **Devices** panel starts with **Not in panel yet**: the devices of the page's
+location with no footprint that do not mount elsewhere, in tag order. **No location** follows, with the devices
+whose location is unset. Each row shows the tag, the description and the size (`45 × 90`), or `size?` in the
+warning colour when the device has none. Click a row to start placing that device; placed, it leaves the group.
+
 - `placefootprint {"device":"-K01","at":[100,610]}` places a device's footprint by its centre, on the page of
   its location's enclosure (or `page`); `face`, `turn` (`0`, `90`, `180`, `270`) and `rail` are optional. A
   device that mounts on a rail goes on the rail under its centre, centred on the rail's line. A device already
@@ -120,4 +125,4 @@ Nothing is refused for being off a face, over a run or past a rail's end: Checks
 
 ## Limits
 
-- There is no Devices panel group or right panel section for the panel layout yet.
+- There is no right panel section for the panel layout yet.

@@ -9,6 +9,10 @@
 //! touched, and selecting symbols on the page selects their rows. This tab is its host until the
 //! shell places it.
 //!
+//! On a panel layout page the list starts with **Not in panel yet** (the devices of the page's location still to
+//! place, in tag order) and **No location** (devices with an unset location), each row with its size (`45 × 90`,
+//! or `size?` in the flagged colour); a click on one of those rows starts placing its footprint.
+//!
 //! Excluded: cables, terminals, creating or deleting devices.
 
 use cadcraft_ui_egui::i18n;
@@ -54,6 +58,13 @@ pub const PLACE_LATER: &str = "Placing from this list is not available yet.";
 pub(crate) const FOOTER: &str = "Click goes to it. Edit many at once in Project.";
 pub const PROJECT: &str = "Project →";
 const NO_LOCATION: &str = "No location";
+/// A panel layout page's first group.
+pub const NOT_IN_PANEL: &str = "Not in panel yet";
+/// Accessible names of a panel layout page's two groups.
+pub const NOT_IN_PANEL_GROUP: &str = "ecad.devices.group.not_in_panel";
+pub const NO_LOCATION_GROUP: &str = "ecad.devices.group.no_location";
+/// A device with no size, in the size column.
+pub const NO_SIZE: &str = "size?";
 /// A device's function is read from the device only (no page or box gives one yet), so the group
 /// says where the value is missing.
 const NO_FUNCTION: &str = "Function not set on the device";
@@ -96,6 +107,13 @@ enum Line {
         name: String,
         count: usize,
         unplaced: bool,
+        /// Its accessible name, when it is not `Group <name>: <count>`.
+        access: Option<&'static str>,
+    },
+    /// A device still to place on the open panel layout page, with its size (`None`: none yet).
+    ToPlace {
+        at: usize,
+        size: Option<String>,
     },
     /// A device, by its index in the list's entries.
     Device {
@@ -109,7 +127,57 @@ enum Line {
 }
 
 /// What the lines were laid out from.
-type LaidOut = (Option<(u64, u64)>, String, Grouping, BTreeSet<String>, BTreeSet<String>);
+type LaidOut = (Option<(u64, u64)>, String, Grouping, BTreeSet<String>, BTreeSet<String>, Option<PanelGroups>);
+
+/// A device row of a panel layout page's groups: the device and its size text (`None`: no size).
+pub type PanelRow = (DeviceId, Option<String>);
+
+/// The groups the Devices list starts with on a panel layout page.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PanelGroups {
+    /// The page's location (`+CP1`).
+    pub code: String,
+    /// **Not in panel yet**: the location's devices with no footprint and not mounted elsewhere, in tag order.
+    pub to_place: Vec<PanelRow>,
+    /// **No location**: devices with an unset location, no footprint and not mounted elsewhere, in tag order.
+    pub no_location: Vec<PanelRow>,
+}
+
+impl PanelGroups {
+    /// The groups for page `page`, when it is a panel layout page.
+    pub fn of(doc: &ecad_model::Document, page: ecad_model::PageId) -> Option<PanelGroups> {
+        use ecad_electrical::panel;
+        let ecad_model::PageKind::PanelLayout { enclosure, .. } = doc.pages().get(&page)?.kind else { return None };
+        let enc = doc.enclosures().get(&enclosure)?;
+        let rows = |ids: Vec<DeviceId>| -> Vec<PanelRow> {
+            let mut v: Vec<(String, PanelRow)> =
+                ids.into_iter().map(|d| (ecad_electrical::devices::tags::tag_words(doc, d), (d, size_text(doc, d)))).collect();
+            v.sort_by(|a, b| a.0.cmp(&b.0));
+            v.into_iter().map(|(_, r)| r).collect()
+        };
+        let unset: Vec<DeviceId> = doc
+            .devices()
+            .iter()
+            .filter(|(id, d)| {
+                matches!(d.location, ecad_model::document::book::Place::Unset)
+                    && d.datasheet.mounting != Some(ecad_model::objects::panel::Mounting::Elsewhere)
+                    && panel::footprint_of(doc, **id).is_none()
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        Some(PanelGroups { code: panel::checks::code(doc, enc), to_place: rows(panel::to_place(doc, enclosure)), no_location: rows(unset) })
+    }
+}
+
+/// A device's front size as the list shows it (`45 × 90`), `None` when it has none.
+fn size_text(doc: &ecad_model::Document, d: DeviceId) -> Option<String> {
+    let f = ecad_electrical::panel::footprint_size(doc, d);
+    let n = |v: f64| {
+        let r = (v * 10.0).round() / 10.0;
+        if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }
+    };
+    (!f.placeholder).then(|| format!("{} \u{d7} {}", n(f.size.width.0), n(f.size.height.0)))
+}
 
 /// The clash box's ways for a taken tag.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -151,6 +219,10 @@ pub struct DevicesPanel {
     pub clash: Option<Clash>,
     /// Rows laid out on the last frame (tests: virtualised).
     pub rows_drawn: usize,
+    /// On a panel layout page, the groups the list starts with; and the (project serial, change count, page)
+    /// they were made from.
+    pub panel: Option<PanelGroups>,
+    panel_seen: Option<(u64, u64, Option<ecad_model::PageId>)>,
 }
 
 impl Default for DevicesPanel {
@@ -175,6 +247,8 @@ impl Default for DevicesPanel {
             error: None,
             clash: None,
             rows_drawn: 0,
+            panel: None,
+            panel_seen: None,
         }
     }
 }
@@ -210,6 +284,17 @@ impl DevicesPanel {
             self.selected = None;
         }
         self.seen = Some((serial, count));
+    }
+
+    /// Bring the panel layout page's groups up to date: made again after a change or when another page opens,
+    /// `None` on any other page.
+    pub fn sync_panel(&mut self, serial: u64, p: &ecad_engine::Project) {
+        let key = (serial, p.change_count(), p.active_page());
+        if self.panel_seen == Some(key) {
+            return;
+        }
+        self.panel = p.active_page().and_then(|pg| PanelGroups::of(p.ledger.document(), pg));
+        self.panel_seen = Some(key);
     }
 
     /// The page's selection changed: select the devices it holds symbols of, and scroll to the
@@ -249,6 +334,7 @@ impl DevicesPanel {
         self.list.invalidate();
         self.table.reset();
         self.seen = None;
+        self.panel_seen = None;
     }
 
     /// The panel's contents: search, the grouping, "Not on a page yet"
@@ -296,6 +382,7 @@ impl DevicesPanel {
         let mut toggle: Option<String> = None;
         let mut more: Option<String> = None;
         let mut goto: Option<DeviceId> = None;
+        let mut place: Option<DeviceId> = None;
         ui.spacing_mut().item_spacing.y = 0.0;
         let mut drawn = 0;
         egui::ScrollArea::vertical().id_salt("ecad.devices.list").max_height(list_h).auto_shrink([false, false]).show_rows(
@@ -313,7 +400,7 @@ impl DevicesPanel {
                     let body = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY);
                     let bold = crate::shell::bar::font(ui, ecad_widgets::tokens::ui_type::BODY_EMPHASIS);
                     match line {
-                        Line::Group { key, name, count, unplaced } => {
+                        Line::Group { key, name, count, unplaced, access } => {
                             let folded = self.folded.contains(key);
                             let chev = Rect::from_center_size(pos2(rect.left() + ecad_widgets::tokens::space::M, y), egui::Vec2::splat(CHEVRON));
                             let icon = if folded { ecad_widgets::tokens::Icon::ChevronRight } else { ecad_widgets::tokens::Icon::ChevronDown };
@@ -325,7 +412,10 @@ impl DevicesPanel {
                             if resp.hovered() {
                                 p.rect_filled(rect, 0.0, c(s.hover).gamma_multiply(0.4));
                             }
-                            let label = i18n::format("Group {name}: {count}", &[("name", name.to_string()), ("count", count.to_string())]);
+                            let label = access.map_or_else(
+                                || i18n::format("Group {name}: {count}", &[("name", name.to_string()), ("count", count.to_string())]),
+                                str::to_string,
+                            );
                             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
                             if resp.clicked() {
                                 toggle = Some(key.clone());
@@ -360,6 +450,32 @@ impl DevicesPanel {
                                 goto = Some(e.id);
                             }
                         }
+                        Line::ToPlace { at, size } => {
+                            let Some(e) = self.list.entries.get(*at) else { continue };
+                            let picked = self.selected == Some(e.id);
+                            if picked {
+                                p.rect_filled(rect, 0.0, c(s.accent_soft));
+                            } else if resp.hovered() {
+                                p.rect_filled(rect, 0.0, c(s.hover));
+                            }
+                            let x = rect.left() + 20.0;
+                            let tag = e.shown().unwrap_or_else(|| i18n::t("(no tag)").to_string());
+                            p.text(pos2(x, y), egui::Align2::LEFT_CENTER, tag, bold.clone(), c(s.text));
+                            let (text, ink) = match size {
+                                Some(t) => (t.clone(), c(s.text_3)),
+                                None => (i18n::t(NO_SIZE).to_string(), c(s.warning)),
+                            };
+                            let pr = p.text(pos2(rect.right() - 6.0, y), egui::Align2::RIGHT_CENTER, text, body.clone(), ink);
+                            let dx = x + 52.0;
+                            let room = (pr.left() - dx - 6.0).max(0.0);
+                            let desc = crate::pages::project_panel::cut_text(ui, &e.description, &body, room);
+                            p.text(pos2(dx, y), egui::Align2::LEFT_CENTER, desc, body, c(s.text_2));
+                            let label = i18n::format("Place {device}", &[("device", device_label(e))]);
+                            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, writable, picked, &label));
+                            if resp.clicked() && writable {
+                                place = Some(e.id);
+                            }
+                        }
                         Line::More { key, n } => {
                             let label = i18n::format("{n} more", &[("n", n.to_string())]);
                             p.text(pos2(rect.left() + 72.0, y), egui::Align2::LEFT_CENTER, &label, body, c(s.text_3));
@@ -391,6 +507,10 @@ impl DevicesPanel {
         if let Some(k) = more {
             self.unfolded.insert(k);
         }
+        if let Some(id) = place {
+            self.selected = Some(id);
+            out.push(Action::PlaceFootprint(id));
+        }
         if let Some(id) = goto {
             if self.selected != Some(id) {
                 self.editing = None;
@@ -421,7 +541,7 @@ impl DevicesPanel {
 
     /// Lay the lines out again when the list, the search or the grouping changed (not per frame).
     fn relayout(&mut self) {
-        let key = (self.seen, self.filter.clone(), self.grouping, self.folded.clone(), self.unfolded.clone());
+        let key = (self.seen, self.filter.clone(), self.grouping, self.folded.clone(), self.unfolded.clone(), self.panel.clone());
         if self.laid_out.as_ref() == Some(&key) {
             return;
         }
@@ -436,9 +556,27 @@ impl DevicesPanel {
         let (unplaced, placed): (Vec<usize>, Vec<usize>) =
             shown.into_iter().partition(|i| self.list.entries.get(*i).is_some_and(|e| e.symbols.is_empty()));
         let mut lines = Vec::new();
+        if let Some(g) = &self.panel {
+            let index: std::collections::HashMap<DeviceId, usize> = self.list.entries.iter().enumerate().map(|(i, e)| (e.id, i)).collect();
+            for (name, access, rows) in [(NOT_IN_PANEL, NOT_IN_PANEL_GROUP, &g.to_place), (NO_LOCATION, NO_LOCATION_GROUP, &g.no_location)] {
+                let rows: Vec<(usize, Option<String>)> = rows
+                    .iter()
+                    .filter_map(|(d, size)| index.get(d).map(|at| (*at, size.clone())))
+                    .filter(|(at, _)| self.list.entries.get(*at).is_some_and(|e| ecad_electrical::devices::device_list::matches(e, &self.filter)))
+                    .collect();
+                if rows.is_empty() {
+                    continue;
+                }
+                let k = access.to_string();
+                lines.push(Line::Group { key: k.clone(), name: i18n::t(name).to_string(), count: rows.len(), unplaced: true, access: Some(access) });
+                if !self.folded.contains(&k) {
+                    lines.extend(rows.into_iter().map(|(at, size)| Line::ToPlace { at, size }));
+                }
+            }
+        }
         if !unplaced.is_empty() {
             let k = i18n::t(NOT_PLACED).to_string();
-            lines.push(Line::Group { key: k.clone(), name: i18n::t(NOT_PLACED).to_string(), count: unplaced.len(), unplaced: true });
+            lines.push(Line::Group { key: k.clone(), name: i18n::t(NOT_PLACED).to_string(), count: unplaced.len(), unplaced: true, access: None });
             if !self.folded.contains(&k) {
                 lines.extend(unplaced.iter().map(|at| Line::Device { at: *at }));
                 lines.push(Line::Hint);
@@ -466,7 +604,7 @@ impl DevicesPanel {
         for (name, ats) in groups {
             let flat = self.grouping == Grouping::None;
             if !flat {
-                lines.push(Line::Group { key: name.clone(), name: name.clone(), count: ats.len(), unplaced: false });
+                lines.push(Line::Group { key: name.clone(), name: name.clone(), count: ats.len(), unplaced: false, access: None });
                 if self.folded.contains(&name) {
                     continue;
                 }

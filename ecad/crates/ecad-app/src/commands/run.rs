@@ -384,6 +384,16 @@ impl App {
             A::GotoSymbols(reps) => {
                 let _ = self.goto_symbols(&reps);
             }
+            A::PlaceFootprint(device) => {
+                let started = self.start_command("placefootprint").and_then(|()| {
+                    ["Tag".to_string(), device.hex()]
+                        .iter()
+                        .try_for_each(|x| self.cad.session.cmdline(x).map_err(|e| crate::AppError::refused(e.to_string())))
+                });
+                if let Err(e) = started {
+                    self.cad.session.echo(e.to_string());
+                }
+            }
             A::GotoCheck(check) => {
                 let _ = self.goto_check(&check);
             }

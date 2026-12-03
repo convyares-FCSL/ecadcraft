@@ -749,6 +749,7 @@ impl App {
             // the devices a change touched.
             if devices_shown {
                 panel.devices.sync(serial, p);
+                panel.devices.sync_panel(serial, p);
                 // Symbols selected on the page select their rows.
                 panel.devices.follow(p, &selection);
             }
