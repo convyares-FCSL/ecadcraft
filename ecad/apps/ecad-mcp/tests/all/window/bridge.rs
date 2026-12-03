@@ -286,7 +286,7 @@ fn read_only_access_or_a_server_without_write_refuses_every_change_and_save() {
     let before = log_len(&mut h);
     assert_eq!(a.exec_refused(&mut h, "wire", wire(0.0)), agent::READ_ONLY);
     assert!(a.refused(&mut h, "save", json!({})).contains("Read only"));
-    assert!(a.ok(&mut h, "ecad_project", json!({}))["pages"]["count"].as_u64().unwrap() >= 1);
+    assert!(a.ok(&mut h, "ecad_project", json!({}))["head"].is_number());
     assert_eq!(log_len(&mut h), before);
 
     h.state_mut().agent.pref.mode = ecad_engine::agent::access::Mode::Write;
@@ -418,7 +418,7 @@ fn a_second_writer_reads_until_the_first_says_bye() {
     let mut b = server(port, true, "second");
     let e = b.exec_refused(&mut h, "wire", wire(5.0));
     assert_eq!(e, agent::not_writer("first"));
-    assert!(b.ok(&mut h, "ecad_project", json!({}))["devices"]["count"].is_number());
+    assert!(b.ok(&mut h, "ecad_project", json!({}))["head"].is_number());
     a.bye(&mut h);
     b.exec(&mut h, "wire", wire(5.0));
     assert_eq!(conductors(&mut h), 2);

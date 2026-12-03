@@ -70,6 +70,8 @@ pub fn specs() -> Vec<CommandSpec> {
 const GENERIC: &[Entry] = &[
     Entry::of::<connect::Connect>().interactive(crate::properties::forms::connect::connect),
     Entry::of::<connect::Disconnect>().interactive(crate::properties::forms::connect::disconnect),
+    Entry::of::<ecad_electrical::wires::commands::connect_points::Connectpoints>(),
+    Entry::of::<ecad_electrical::pages::commands::project::Project>(),
     Entry::of::<default::Setdefault>(),
     Entry::of::<default::Defaults>(),
     Entry::of::<ecad_drawing_style::text::commands::Textstyle>(),
@@ -356,6 +358,12 @@ pub fn typed_commands() -> Vec<input::Typed> {
 /// Whether generic command `id` declares that it only reads ([`ecad_electrical::commands::run::Access`]).
 pub(crate) fn declared_read(id: &str) -> bool {
     GENERIC.iter().map(|e| &e.typed).any(|t| t.id == id && t.access == Some(ecad_electrical::commands::run::Access::Reads))
+}
+
+/// Whether `id` is a generic command: one that can be dry-run, as it needs no session to work out
+/// its ops.
+pub fn is_generic(id: &str) -> bool {
+    GENERIC.iter().any(|e| e.typed.id == id)
 }
 
 /// The ids of the generic commands that declare that they only read.
