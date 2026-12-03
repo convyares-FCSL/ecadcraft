@@ -340,28 +340,35 @@ fn cards_of(doc: &Document, rack: DeviceId) -> Vec<DeviceId> {
     doc.devices().iter().filter(|(_, d)| matches!(&d.device_type, DeviceType::PlcModule(m) if m.rack == Some(rack))).map(|(c, _)| *c).collect()
 }
 
+/// Source `key`'s own walk, from its outputs (no potential attached through yet).
+pub fn walk_source(doc: &Document, key: &SourceKey, ty: SourceType) -> Walk {
+    let mut walk = Walk::default();
+    if ty == SourceType::PlcBackplane {
+        for c in cards_of(doc, key.device) {
+            walk.loads.insert(c, None);
+        }
+    } else {
+        let conn = doc.connectivity();
+        let start: Vec<NetKey> = outputs(doc, key, ty).into_iter().filter_map(|p| conn.net_of(&Node::ConnectionPoint(p))).collect();
+        walk_from(doc, key.device, start, &mut walk);
+    }
+    walk
+}
+
 /// The project's load tree.
 pub fn tree(doc: &Document) -> LoadTree {
-    let conn = doc.connectivity();
     let mut t = LoadTree::default();
     for (key, ty) in sources(doc) {
-        let mut walk = Walk::default();
-        if ty == SourceType::PlcBackplane {
-            for c in cards_of(doc, key.device) {
-                walk.loads.insert(c, None);
-            }
-        } else {
-            let start: Vec<NetKey> = outputs(doc, &key, ty).into_iter().filter_map(|p| conn.net_of(&Node::ConnectionPoint(p))).collect();
-            walk_from(doc, key.device, start, &mut walk);
-        }
+        let walk = walk_source(doc, &key, ty);
         t.sources.insert(key, (ty, walk));
     }
-    through_potentials(doc, &mut t);
+    attach_through(doc, &mut t);
     t
 }
 
-/// Attach the nets of each line potential that no walk reached (4.3 of the design).
-fn through_potentials(doc: &Document, t: &mut LoadTree) {
+/// Attach the nets of each line potential that no walk reached to the walks of `t`, which hold
+/// only what each source reached from its outputs.
+pub(crate) fn attach_through(doc: &Document, t: &mut LoadTree) {
     let conn = doc.connectivity();
     let walked: BTreeSet<NetKey> = t.sources.values().flat_map(|(_, w)| w.nets.iter().copied()).collect();
     let mut loose: BTreeMap<String, Vec<NetKey>> = BTreeMap::new();

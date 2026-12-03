@@ -261,8 +261,16 @@ pub fn budgets(doc: &Document) -> Vec<EnclosureBudget> {
     }
     let tree = crate::circuits::load_tree::tree(doc);
     let opts = budget::Options { diversity: true, all_start: crate::defaults::power::all_start(doc) };
-    let b = budget::budget(doc, &tree, opts, &|_| None);
-    let mut out: Vec<EnclosureBudget> = super::enclosures(doc).filter_map(|(e, _)| enclosure_budget(doc, e, &b)).collect();
+    budgets_with(doc, &budget::budget(doc, &tree, opts, &|_| None))
+}
+
+/// Every enclosure's heat budget, in location order, with the sums `b` of Power ▸ Current (diversity on,
+/// the project's starts rule).
+pub fn budgets_with(doc: &Document, b: &budget::Budget) -> Vec<EnclosureBudget> {
+    if doc.enclosures().is_empty() {
+        return Vec::new();
+    }
+    let mut out: Vec<EnclosureBudget> = super::enclosures(doc).filter_map(|(e, _)| enclosure_budget(doc, e, b)).collect();
     let order = |x: &EnclosureBudget| {
         let loc = doc.enclosures().get(&x.enclosure).map(|e| e.location);
         doc.project().locations.iter().position(|l| Some(l.id) == loc).unwrap_or(usize::MAX)

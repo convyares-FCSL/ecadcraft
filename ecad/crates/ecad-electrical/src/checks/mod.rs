@@ -813,7 +813,7 @@ pub enum Key {
     TitleBlocks,
     /// The panel layout rows (rails, trunking fill, footprints, devices still to place).
     Panel,
-    /// The Power and Heat rows (supplies, potentials, enclosures' heat).
+    /// The Power and Heat rows (supplies, potentials, enclosures' heat), from the kept load tree.
     Power,
 }
 
@@ -835,13 +835,12 @@ pub trait CheckSource: Sync {
 }
 
 /// The whole-project sources, in the order `Checks::build` asks them.
-pub const PROJECT_SOURCES: [&dyn CheckSource; 6] = [
+pub const PROJECT_SOURCES: [&dyn CheckSource; 5] = [
     &crate::styles::checks::StyleRows,
     &crate::pages::front::CoverRows,
     &devices::DesignationRows,
     &crate::title_blocks::checks::TitleBlockRows,
     &crate::panel::checks::PanelRows,
-    &crate::circuits::power_checks::PowerRows,
 ];
 
 /// The subjects a transaction could change (see the module's update map).
@@ -1246,7 +1245,8 @@ pub fn all_measured(
     doc: &Document, tol: f64, reports: &crate::reports::kept::ReportModels, m: &dyn Look, registry: &ecad_model::registry::data::Registry,
 ) -> Vec<Check> {
     let rating = crate::circuits::kept::Kept::build(doc);
-    let mut rows: Vec<Check> = kept::Checks::build_with(doc, tol, m, registry, &rating).rows().cloned().collect();
+    let tree = crate::circuits::load_tree::tree(doc);
+    let mut rows: Vec<Check> = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree).rows().cloned().collect();
     rows.extend(reports.checks());
     sort(doc, rows)
 }

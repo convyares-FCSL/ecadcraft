@@ -324,11 +324,12 @@ fn edit_and_save(path: &Path, copy: &Path, runs: usize) -> Result<(Vec<f64>, Vec
     result
 }
 
-/// The kept Checks list as the project keeps it: the rating results and the list, built whole and
-/// updated by their own views for each commit, noted on the state before and after it (the other
-/// views are not kept here, so only the two stages of the Checks list are timed).
+/// The kept Checks list as the project keeps it: the rating results, the load tree and the list,
+/// built whole and updated by their own views for each commit, noted on the state before and after
+/// it (the other views are not kept here, so only the stages of the Checks list are timed).
 struct KeptChecks {
     rating: ecad_electrical::views::RatingView,
+    power: ecad_electrical::views::PowerView,
     checks: ecad_electrical::views::ChecksView,
     engine: ecad_electrical::views::EngineInputs,
 }
@@ -338,39 +339,45 @@ impl KeptChecks {
     fn new(doc: &Document, tol: f64) -> Self {
         let engine = ecad_engine::project::engine_views().inputs().clone();
         let rating = ecad_electrical::views::RatingView::build(doc);
-        let checks = ecad_electrical::views::ChecksView::build(doc, tol, &*engine.look, engine.registry, rating.kept());
-        KeptChecks { rating, checks, engine }
+        let power = ecad_electrical::views::PowerView::build(doc);
+        let checks = ecad_electrical::views::ChecksView::build(doc, tol, &*engine.look, engine.registry, rating.kept(), power.tree());
+        KeptChecks { rating, power, checks, engine }
     }
 
     /// The Before phase: what `ops` name on `before`, the state before them.
-    fn before(&self, before: &Document, ops: &[ecad_model::Op]) -> (ecad_electrical::views::RatingScope, ecad_electrical::views::ChecksScope) {
+    fn before(&self, before: &Document, ops: &[ecad_model::Op]) -> Scopes {
         use ecad_electrical::views::{Inputs, note_view};
-        let (mut rating, mut checks) = Default::default();
+        let (mut rating, mut power, mut checks) = Default::default();
         let effects = ecad_model::document::effect::Effects::of(ops);
         let cx = ecad_model::document::view::NoteCx { doc: before, phase: ecad_model::document::view::Phase::Before, effects: &effects };
         note_view::<_, Inputs<'_>>(&self.rating, &cx, &mut rating);
         self.rating.close_before(&mut rating);
+        note_view::<_, Inputs<'_>>(&self.power, &cx, &mut power);
+        self.power.close_before(&mut power);
         note_view::<_, Inputs<'_>>(&self.checks, &cx, &mut checks);
         self.checks.close_before(&mut checks);
-        (rating, checks)
+        (rating, power, checks)
     }
 
     /// The After phase on the committed transaction's ops on `after`, then the updates.
-    fn after(
-        &mut self, after: &Document, tx_ops: &[ecad_model::Op], scope: (ecad_electrical::views::RatingScope, ecad_electrical::views::ChecksScope),
-    ) {
+    fn after(&mut self, after: &Document, tx_ops: &[ecad_model::Op], scope: Scopes) {
         use ecad_electrical::views::{Inputs, note_view};
         use ecad_model::document::view::DerivedView;
-        let (mut rating, mut checks) = scope;
+        let (mut rating, mut power, mut checks) = scope;
         let effects = ecad_model::document::effect::Effects::of(tx_ops);
         let cx = ecad_model::document::view::NoteCx { doc: after, phase: ecad_model::document::view::Phase::After, effects: &effects };
         note_view::<_, Inputs<'_>>(&self.rating, &cx, &mut rating);
+        note_view::<_, Inputs<'_>>(&self.power, &cx, &mut power);
         note_view::<_, Inputs<'_>>(&self.checks, &cx, &mut checks);
-        let inputs = Inputs { engine: &self.engine, frame_page: None, rating: None };
+        let inputs = Inputs { engine: &self.engine, frame_page: None, rating: None, power: None };
         self.rating.update(after, rating, &inputs);
-        self.checks.update(after, checks, &Inputs { rating: Some(&self.rating), ..inputs });
+        self.power.update(after, power, &inputs);
+        self.checks.update(after, checks, &Inputs { rating: Some(&self.rating), power: Some(&self.power), ..inputs });
     }
 }
+
+/// The kept Checks list's scopes for one commit: the rating results', the load tree's and its own.
+type Scopes = (ecad_electrical::views::RatingScope, ecad_electrical::views::PowerScope, ecad_electrical::views::ChecksScope);
 
 /// Conductors of the synthetic rail net of [`Measured::rail_ms`].
 pub const RAIL_WIRES: usize = 25_000;

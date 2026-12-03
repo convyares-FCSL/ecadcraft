@@ -10,10 +10,12 @@
 //! for a power supply with no supply side and a `fed_by` that is gone.
 //!
 //! # Update map
-//! The rows are worked out from scratch after a commit that may reach them ([`touches`]): a page,
-//! representation, device, connection point, wire, route, continuation, symbol, property, setting,
-//! standard, style, the project's lists or an enclosure. Every other effect (a layer, a drawn item, a
-//! cable's own fields, a version, a folder, a loose part, a panel item, a device link) does nothing.
+//! The rows are worked out again, from the load tree the project keeps
+//! ([`crate::circuits::power_view::PowerView`], updated in the stage before), after a commit that may
+//! reach them ([`touches`]): a page, representation, device, connection point, wire, route,
+//! continuation, symbol, property, setting, standard, style, the project's lists or an enclosure.
+//! Every other effect (a layer, a drawn item, a cable's own fields, a version, a folder, a loose part, a
+//! panel item, a device link) does nothing. The sums over the kept tree are cheap: only the tree is kept.
 
 use std::collections::BTreeSet;
 
@@ -21,25 +23,10 @@ use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::document::effect::Effect;
 use ecad_model::{DeviceId, Document};
 
-use crate::checks::{Check, CheckSource, Key, Kind, Object, Scope};
-use crate::circuits::budget::{CurrentFrom, Options};
-use crate::circuits::load_tree::{self, SourceKey};
-use crate::panel::heat::{EnclosureBudget, budgets};
-
-/// The Power and Heat rows as a whole-project source of the Checks list.
-pub(crate) struct PowerRows;
-
-impl CheckSource for PowerRows {
-    fn key(&self) -> Key {
-        Key::Power
-    }
-    fn touched(&self, scope: &Scope) -> bool {
-        scope.power
-    }
-    fn checks(&self, doc: &Document, _registry: &ecad_model::registry::data::Registry, _look: &dyn ecad_model::look::Look) -> Vec<Check> {
-        checks(doc)
-    }
-}
+use crate::checks::{Check, Kind, Object};
+use crate::circuits::budget::{Budget, CurrentFrom, Options};
+use crate::circuits::load_tree::{self, LoadTree, SourceKey};
+use crate::panel::heat::{EnclosureBudget, budgets_with};
 
 /// Whether `effect` may change the Power or Heat rows (the module's update map).
 pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
@@ -77,12 +64,27 @@ fn n(v: f64) -> String {
     ecad_model::geometry::units::number_text((v * 100.0).round() / 100.0, "")
 }
 
-/// Every Power and Heat row of the project.
+/// Every Power and Heat row of the project, its load tree traced from scratch.
 pub fn checks(doc: &Document) -> Vec<Check> {
+    checks_with(doc, &load_tree::tree(doc))
+}
+
+/// Every Power and Heat row of the project, with its load tree `tree`.
+pub fn checks_with(doc: &Document, tree: &LoadTree) -> Vec<Check> {
     let mut out = Vec::new();
-    power_rows(doc, &mut out);
+    power_lacks_supply_side(doc, &mut out);
+    let has_heat = !doc.enclosures().is_empty();
+    if tree.sources.is_empty() && !has_heat {
+        potential_rows(doc, &mut out);
+        return out;
+    }
+    let opts = Options { all_start: crate::defaults::power::all_start(doc), ..Options::default() };
+    let budget = crate::circuits::budget::budget(doc, tree, opts, &|_| None);
+    if !tree.sources.is_empty() {
+        power_rows(doc, tree, &budget, &mut out);
+    }
     potential_rows(doc, &mut out);
-    for b in budgets(doc).iter().filter(|b| b.has_heat_data) {
+    for b in budgets_with(doc, &budget).iter().filter(|b| b.has_heat_data) {
         heat_rows(doc, b, &mut out);
     }
     out
@@ -94,16 +96,14 @@ fn device_row(doc: &Document, kind: Kind, c: DeviceId, which: String) -> Check {
     Check { kind, page, at, object: Object::Device(c), which, fix: None }
 }
 
-fn power_rows(doc: &Document, out: &mut Vec<Check>) {
+fn power_lacks_supply_side(doc: &Document, out: &mut Vec<Check>) {
     for c in doc.devices().keys().copied().filter(|c| load_tree::lacks_supply_side(doc, *c)) {
         let tag = crate::devices::tags::tag_words(doc, c);
         out.push(device_row(doc, Kind::PowerNoSupplySide, c, format!("{tag} has no supply side: set its points' roles (pointrole)")));
     }
-    if load_tree::sources(doc).is_empty() {
-        return;
-    }
-    let (tree, budget) =
-        crate::circuits::power_command::current(doc, Options { all_start: crate::defaults::power::all_start(doc), ..Options::default() });
+}
+
+fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Check>) {
     if budget.sources.values().all(|b| b.capacity.is_none()) {
         return;
     }

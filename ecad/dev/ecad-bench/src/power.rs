@@ -7,7 +7,11 @@
 //! - **heat**: every enclosure's heat budget.
 //! - **rows**: the Power and Heat Checks rows from scratch (tree, sums and heat together).
 //! - **load_current**: `setprop dissipation` on a device (a datasheet value), Checks kept: the commit with
-//!   the rows rebuilt.
+//!   the rows worked out again from the kept load tree (no source walked again).
+//! - **net**: `pointrole` on a point of the first source, set and cleared, Checks kept: the commit with
+//!   that source and the sources that walked the point's net walked again, and the rows worked out again.
+//! - **location**: `setprop location` on a load, switching between two of the project's locations (two
+//!   new ones when it has fewer), Checks kept (no source walked again).
 //!
 //! Each full build is the evidence for whether a piece keeps an update map: one is kept only where it
 //! costs more than about 5 ms per edit on the large project.
@@ -33,6 +37,8 @@ pub struct MeasuredPower {
     pub heat_ms: f64,
     pub rows_ms: f64,
     pub load_current_ms: f64,
+    pub net_ms: f64,
+    pub location_ms: f64,
 }
 
 fn ms(t: Instant) -> f64 {
@@ -76,11 +82,20 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPower
                 out.loads = b.sources.values().map(|x| x.loads.len()).sum();
             }
             let load = doc.devices().keys().copied().find(|c| ecad_electrical::circuits::load_tree::is_load(doc, *c));
+            // A point of the first source: a role set and cleared walks that source again.
+            let point = ecad_electrical::circuits::load_tree::sources(doc)
+                .first()
+                .and_then(|(k, _)| doc.connection_points_of(k.device).find_map(|(_, x)| x.label.as_ref().map(|l| (k.device, l.to_string(), x.role))));
+            let mut codes: Vec<String> = doc.project().locations.iter().take(2).map(|l| l.code.to_string()).collect();
+            if codes.len() < 2 {
+                codes = vec!["BENCH1".into(), "BENCH2".into()];
+            }
             // The Checks list kept, as when it is shown.
             let _ = p.checks().rows().count();
-            load
+            (load, point, codes)
         })
         .map_err(|e| e.to_string())?;
+    let (device, point, codes) = device;
     out.tree_ms = median(&mut tree);
     out.budget_ms = median(&mut budget);
     out.heat_ms = median(&mut heat);
@@ -95,6 +110,31 @@ pub fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<MeasuredPower
         }
     }
     out.load_current_ms = median(&mut edits);
+    let mut edits = Vec::new();
+    if let Some((g, label, role)) = &point {
+        for i in 0..runs.max(1) {
+            let mut params = json!({"device": g.hex(), "point": label});
+            if i % 2 == 0 {
+                params["role"] = json!("supply");
+            } else if let Some(r) = role {
+                params["role"] = json!(r);
+            }
+            let t = Instant::now();
+            s.execute("pointrole", &params).map_err(|e| format!("pointrole: {e}"))?;
+            edits.push(ms(t));
+        }
+    }
+    out.net_ms = median(&mut edits);
+    let mut edits = Vec::new();
+    if let (Some(c), [a, b]) = (device, codes.as_slice()) {
+        for i in 0..runs.max(1) {
+            let value = if i % 2 == 0 { a } else { b };
+            let t = Instant::now();
+            s.execute("setprop", &json!({"device": c.hex(), "key": "location", "value": value})).map_err(|e| format!("setprop location: {e}"))?;
+            edits.push(ms(t));
+        }
+    }
+    out.location_ms = median(&mut edits);
     drop(project);
     crate::measure::release_lock_file(&copy);
     Ok(out)
