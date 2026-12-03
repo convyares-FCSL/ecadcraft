@@ -54,5 +54,8 @@ is refused without running:
   reports the first that applies as `why`.
 - **One writer:** the first session whose hello may write, while access is Read and change. It is released by
   `ecad.bye`, 10 minutes without a call, access turned off, or Disconnect in the ECAD window (the agent popup or the Agent panel).
+- **A finished session says hello again:** a call of a session that ended by idle or by access turned off is
+  answered `not-run` with "say hello", and the bridge sends `ecad.hello` and the call once more, so the window
+  shows the agent connected again before the call runs.
 - **An agent undoes only its own steps:** `u` and `redo` act only on the session's own steps.
 - **A burst cannot freeze the window:** at most 8 agent requests are answered per frame.

@@ -44,6 +44,12 @@ pub fn choice_cards(ui: &mut Ui, chosen: usize, cards: &[ChoiceCard<'_>], disabl
     let mut draw = |ui: &mut Ui| {
         for (i, c) in cards.iter().enumerate() {
             let r = card(ui, w, c, i == chosen, disabled);
+            // The cards answer the arrow keys themselves; egui's own arrow navigation would move
+            // focus a second time.
+            if r.has_focus() {
+                let arrows = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() };
+                ui.memory_mut(|m| m.set_focus_lock_filter(r.id, arrows));
+            }
             if r.clicked() && disabled.is_none() {
                 out = Some(i);
             }

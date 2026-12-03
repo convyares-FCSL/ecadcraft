@@ -97,7 +97,8 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, icon: &egui::Response) {
     ecad_widgets::popover::Popover::new(id(), icon).width(280.0).show(ctx, |ui, focus| {
         ui.spacing_mut().item_spacing.y = space::S;
         ui.horizontal(|ui| {
-            prim::mark(ui, state.mark(), state.color(), &state.words());
+            // The heading says the state; the mark is named by its shape only.
+            prim::mark(ui, state.mark(), state.color(), i18n::t(state.mark().name()));
             let h = ui.label(egui::RichText::new(state.words()).font(ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS)));
             h.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, state.words()));
         });

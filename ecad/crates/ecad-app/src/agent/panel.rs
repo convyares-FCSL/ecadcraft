@@ -30,8 +30,6 @@ use crate::shell::app::App;
 
 /// The panel's title.
 pub const TITLE: &str = "Agent";
-/// The header's state pill's accessible name.
-pub const STATE: &str = "agent.panel.state";
 /// The close cross's label.
 pub const CLOSE: &str = "Close the Agent panel";
 /// Section titles.
@@ -45,10 +43,8 @@ pub const DISMISS_REFUSAL: &str = "Dismiss the refusal";
 pub const UNDO_TO_HERE: &str = "Undo to here";
 pub const HOW_TO: &str = "How to connect an agent";
 pub const OLDER: &str = "Older changes are in History";
-/// Where the guide is: said in the command history by the help link.
+/// Where the guide is: shown in a notice (and said in the command history) by the help link.
 pub const GUIDE: &str = "How to connect an agent: the user guide Agent access (docs/user/agent-access.md).";
-/// The Now line's accessible name.
-pub const NOW_LINE: &str = "agent.panel.now";
 
 /// The Now line for `state` and `v`: from the live state only, never from the last refusal.
 pub fn now_line(state: &AgentState, v: &AgentView) -> String {
@@ -136,7 +132,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     crate::shell::in_rect(ui, head.shrink2(vec2(space::L, 0.0)), "ecad.agent.panel.head", |ui| {
         ui.horizontal_centered(|ui| {
             prim::heading(ui, i18n::t(TITLE));
-            ecad_widgets::panel::state_pill(ui, state.mark(), state.color(), &state.short(), &format!("{STATE}: {}", state.words()));
+            ecad_widgets::panel::state_pill(ui, state.mark(), state.color(), &state.short(), &state.words());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(prim::IconButton::new(Icon::Close, i18n::t(CLOSE))).clicked() {
                     acts.push(Act::Close);
@@ -153,8 +149,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             connection(ui, &state, view.as_ref(), paused, &port, writes.as_deref(), &mut acts);
             if let Some(v) = &view {
                 if section(ui, "now", i18n::t(NOW), "") {
-                    let r = prim::body(ui, &now_line(&state, v), false);
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, NOW_LINE));
+                    prim::body(ui, &now_line(&state, v), false);
                 }
                 if let Some(r) = &v.refusal
                     && section(ui, "refusal", i18n::t(REFUSAL), "")
@@ -184,7 +179,10 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             Act::Show(seq) => t.agent_panel_command(&format!("{} {{\"show\":{seq}}}", crate::shell::AGENT_PANEL_COMMAND)),
             Act::DismissRefusal => t.agent_dismiss_refusal(),
             Act::Close => t.set_agent_panel(false),
-            Act::Help => t.cad.session.echo(i18n::t(GUIDE).to_string()),
+            Act::Help => {
+                t.cad.session.echo(i18n::t(GUIDE).to_string());
+                t.dialogs.notice = Some(i18n::t(GUIDE).to_string());
+            }
             Act::Settings => t.open_settings(crate::settings::Section::AgentAccess),
             Act::History(seq) => t.open_history_at(seq),
         }
@@ -206,7 +204,10 @@ fn connection(ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentView>, paus
         }
         (_, Some(v)) if v.live() => {
             prim::property_row(ui, i18n::t("Agent"), |ui| prim::pill(ui, &v.agent, Tone::Agent));
-            let mins = v.last_call_ms.unwrap_or(v.since_ms).saturating_sub(v.since_ms) / 60_000;
+            // How long it has been connected, in whole minutes; the panel redraws at the next one.
+            let elapsed = (crate::shell::host::host().now_ms)().saturating_sub(v.since_ms);
+            let mins = elapsed / 60_000;
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(60_000 - elapsed % 60_000));
             prim::property_row(ui, i18n::t("Since"), |ui| {
                 prim::read_value(ui, &i18n::format("{t} ({m} min)", &[("t", status::clock_short(v.since_ms)), ("m", mins.to_string())]))
             });

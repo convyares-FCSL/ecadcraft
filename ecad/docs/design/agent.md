@@ -116,7 +116,15 @@ person finishes; any other stays until the agent's next accepted call or until t
 Every control is a command: `agentsession` (read the session; `{"do": "pause" | "resume" | "disconnect" |
 "dismiss" | "undo"}`, `from` with `undo` for Undo to here) and `ui.agentpanel` (on, off, `{"show": seq}`).
 `agentsession` is the person's only: it is on the policy's never-list beside `agentaccess`, so no agent
-can pause, disconnect or undo a session.
+can pause, disconnect or undo a session. It refuses in words what the window would refuse, judged on the
+session as the window last reported it (Pause with no agent connected, Dismiss while connected, Undo to a
+change that is not the session's or is already undone); the window checks again when it applies it.
+
+The state never says less than what is happening. The panel shows the writer, else the newest connected
+session; when the session shown ends while another is still connected, it shows that one. A session that
+ended by idle (10 minutes without a call) is asked to say hello again before its next call runs, so it reads
+Connected again before it writes. Its Writes are worked out again whenever the preference, the writer or the
+sessions change, and a session's changes are only shown and undone in the project they were made in.
 
 The objects of the selected change (the newest unless the person picked another) on the page shown get a
 dashed outline with a name chip. It is painted over the page, never as a drawing entity, so it is never
@@ -126,7 +134,10 @@ The panel draws from a copy the app keeps up to date (`ecad-app` `agent/status.r
 changes only on agent events (hello, a call, the changing mark ending, hold start and end, Pause,
 Disconnect, bye, the idle mark, access off, Undo session); its rows are read again on those and on any undo,
 redo or branch switch. A person's ordinary edit changes nothing in it, and drawing it reads no project
-state. State changes and refusals are announced through a polite live region.
+state. Checking for that undo, redo or branch switch reads the ledger's length and branch once a frame
+while a record is kept, alongside the frame's author check. State changes and refusals are announced
+through a polite live region: once when the state's kind changes (not once per write while Changing), and
+once per new refusal.
 
 ## Undo: an agent undoes only its own steps
 

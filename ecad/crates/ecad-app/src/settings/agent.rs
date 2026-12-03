@@ -19,13 +19,12 @@ use ecad_widgets::tokens::space;
 
 use crate::shell::app::App;
 
-/// Accessible names of the page's controls.
-pub const AGENT_MODE: &str = "agent.access.mode";
-pub const AGENT_PORT: &str = "agent.access.port";
-pub const AGENT_STATUS: &str = "agent.access.status";
-pub const AGENT_REMEMBER: &str = "agent.access.remember";
-/// The Remember toggle's visible words.
-const REMEMBER: &str = "Remember this choice";
+/// The cards' group: its heading, and the radio group's accessible name.
+pub const AGENT_MODE: &str = "What an agent may do";
+/// The port field's label and accessible name.
+pub const AGENT_PORT: &str = "Port";
+/// The Remember toggle's visible words and accessible name.
+pub const AGENT_REMEMBER: &str = "Remember this choice";
 /// The cards' names, by mode.
 pub const MODE_CARDS: [&str; 3] = ["agent.access.mode.off", "agent.access.mode.read", "agent.access.mode.write"];
 /// The port field's tooltip and warning.
@@ -52,17 +51,19 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     let mark_state = t.agent.state();
     prim::property_row(ui, i18n::t("Status"), |ui| {
         ui.horizontal(|ui| {
-            prim::mark(ui, mark_state.mark(), mark_state.color(), &mark_state.words());
-            let r = prim::read_value(ui, &t.agent.status_text());
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, AGENT_STATUS));
+            prim::mark(ui, mark_state.mark(), mark_state.color(), i18n::t(mark_state.mark().name()));
+            prim::read_value(ui, &t.agent.status_text());
             if t.agent.author_pending {
                 prim::note(ui, i18n::t(crate::agent::RESETTING_LOG), Tone::Warning);
             }
         });
     });
     let locked = t.agent.this_run;
-    let port = prim::property_row(ui, i18n::t("Port"), |ui| {
-        ui.add_enabled_ui(!locked, |ui| TextEntry::new(&mut t.agent.port_text, AGENT_PORT).number("").width(PORT_WIDTH).char_limit(5).show(ui)).inner
+    let port = prim::property_row(ui, i18n::t(AGENT_PORT), |ui| {
+        ui.add_enabled_ui(!locked, |ui| {
+            TextEntry::new(&mut t.agent.port_text, i18n::t(AGENT_PORT)).number("").width(PORT_WIDTH).char_limit(5).show(ui)
+        })
+        .inner
     });
     if port.changed() {
         t.agent.port_text.retain(|c| c.is_ascii_digit());
@@ -77,13 +78,15 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         prim::note(ui, i18n::t(AGENT_RESTART), Tone::Neutral);
     }
     let mut remember = t.agent.remember;
-    prim::property_row(ui, i18n::t(REMEMBER), |ui| ui.add_enabled_ui(!locked, |ui| Toggle::new(&mut remember, AGENT_REMEMBER).show(ui)));
+    prim::property_row(ui, i18n::t(AGENT_REMEMBER), |ui| {
+        ui.add_enabled_ui(!locked, |ui| Toggle::new(&mut remember, i18n::t(AGENT_REMEMBER)).show(ui))
+    });
     if remember != t.agent.remember {
         t.agent_set_remember(remember);
     }
     ui.add_space(space::M);
     // What an agent may do.
-    prim::caption(ui, i18n::t("What an agent may do"));
+    prim::caption(ui, i18n::t(AGENT_MODE));
     let words: Vec<(&str, &str)> = CARD_WORDS.iter().map(|(a, b)| (i18n::t(a), i18n::t(b))).collect();
     let cards: Vec<ChoiceCard<'_>> = words.iter().zip(MODE_CARDS).map(|((title, line), name)| ChoiceCard { title, line, name }).collect();
     let chosen = Mode::ALL.iter().position(|m| *m == t.agent.pref.mode).unwrap_or(0);
@@ -92,7 +95,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         let r = prim::choice_cards(ui, chosen, &cards, reason);
         // The group's own name, so the radio group is found as one.
         let g = ui.interact(ui.min_rect(), egui::Id::unique(AGENT_MODE), egui::Sense::hover());
-        g.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, AGENT_MODE));
+        g.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, i18n::t(AGENT_MODE)));
         r
     });
     if let Some(mode) = picked.inner.and_then(|i| Mode::ALL.get(i).copied()) {

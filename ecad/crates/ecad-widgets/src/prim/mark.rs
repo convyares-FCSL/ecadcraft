@@ -80,10 +80,11 @@ pub fn paint(p: &Painter, c: Pos2, d: f32, mark: Mark, ink: Color) {
         Mark::Alert => {
             let tri = vec![pos2(c.x, c.y - r), pos2(c.x + r, c.y + r), pos2(c.x - r, c.y + r)];
             p.add(Shape::convex_polygon(tri, ink, Stroke::NONE));
-            // The `!` cut out of the triangle in the ground's absence: a thin dark stroke.
-            let cut = Stroke::new((d / 8.0).max(0.75), Color32::BLACK.gamma_multiply(0.7));
+            // The `!` cut out of the triangle in the panel's ground, so it reads in both themes.
+            let ground = color(crate::SHELL.panel);
+            let cut = Stroke::new((d / 8.0).max(0.75), ground);
             p.line_segment([pos2(c.x, c.y - r * 0.2), pos2(c.x, c.y + r * 0.45)], cut);
-            p.circle_filled(pos2(c.x, c.y + r * 0.75), (d / 16.0).max(0.4), Color32::BLACK.gamma_multiply(0.7));
+            p.circle_filled(pos2(c.x, c.y + r * 0.75), (d / 16.0).max(0.4), ground);
         }
     }
 }

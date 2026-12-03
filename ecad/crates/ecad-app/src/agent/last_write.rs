@@ -123,6 +123,12 @@ impl App {
         let agent = self.agent.view.as_ref().and_then(|v| v.outlined().map(|c| (c.seq, v.agent.clone())));
         let selected = self.panel.history.selected_step();
         if agent.is_none() && selected.is_none() {
+            // Nothing to outline (the session ended, or its change was undone): drop the kept
+            // boxes, so what is kept is what is shown.
+            let ctx = ui.ctx();
+            if let Some(k) = ctx.data(|d| d.get_temp::<Kept>(kept_id())).filter(|k| k.key.is_some()) {
+                ctx.data_mut(|d| d.insert_temp(kept_id(), Kept { key: None, outlines: Vec::new(), reads: k.reads }));
+            }
             return;
         }
         let page_id = self.panel.active;

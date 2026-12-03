@@ -100,8 +100,10 @@ pub struct BridgeSession {
     line_used: usize,
     pub disconnected: bool,
     pub finished: bool,
-    /// When the session said hello (the panel shows the latest).
-    pub since: Instant,
+    /// When the session said hello, wall clock ms (the panel shows the latest).
+    pub since_ms: u64,
+    /// The project its `owned` steps belong to (the app's project serial when it last called).
+    serial: u64,
 }
 
 /// A request waiting in the app: not begun yet, so the client's own wait still applies.
@@ -208,11 +210,12 @@ pub struct Agent {
     pub restart_note: bool,
     /// Undo session's confirmation, when open.
     pub undo_confirm: Option<undo_session::Confirm>,
-    /// The (branch, log length) last seen, to read the view's rows again only after an undo,
-    /// redo or branch switch.
-    seen_log: Option<(String, usize)>,
-    /// The state and view last reported to `agentsession` (reported again only when they change).
-    synced: Option<(AgentState, Option<AgentView>)>,
+    /// The (project serial, branch, log length) last seen, to read the view's rows again only
+    /// after an undo, redo, branch switch or another project.
+    seen_log: Option<(u64, String, usize)>,
+    /// The project serial, state and view last reported to `agentsession` (reported again only
+    /// when one of them changes).
+    synced: Option<(u64, AgentState, Option<AgentView>)>,
     /// Words to announce at the next frame (the result of Undo session or Undo to here).
     pub(crate) say: Option<String>,
     /// A warning about the preference file, said once.
@@ -458,12 +461,13 @@ impl Agent {
         }
     }
 
-    /// Sessions idle for [`SESSION_IDLE`] are finished; the oldest finished ones are forgotten.
+    /// Sessions idle for [`SESSION_IDLE`] (on [`Agent::clock`]) are finished; the oldest finished
+    /// ones are forgotten, never the one shown (its record still offers Undo session).
     fn expire_sessions(&mut self) {
-        let now = Instant::now();
+        let now = self.clock.now();
         let mut finished_writer = false;
         for (id, s) in &mut self.sessions {
-            if !s.finished && now.duration_since(s.last_call) >= SESSION_IDLE {
+            if !s.finished && now.saturating_duration_since(s.last_call) >= SESSION_IDLE {
                 s.finished = true;
                 finished_writer |= self.writer.as_deref() == Some(id.as_str());
             }
@@ -476,8 +480,14 @@ impl Agent {
         {
             self.finish_view(Some(&id));
         }
+        let shown = self.view.as_ref().map(|v| v.session.clone());
         while self.sessions.len() > MAX_SESSIONS {
-            let oldest = self.sessions.iter().filter(|(_, s)| s.finished).min_by_key(|(_, s)| s.last_call).map(|(k, _)| k.clone());
+            let oldest = self
+                .sessions
+                .iter()
+                .filter(|(k, s)| s.finished && shown.as_deref() != Some(k.as_str()))
+                .min_by_key(|(_, s)| s.last_call)
+                .map(|(k, _)| k.clone());
             match oldest {
                 Some(k) => {
                     self.sessions.remove(&k);
@@ -525,6 +535,53 @@ impl Agent {
     fn others(&self, session: &str) -> usize {
         self.sessions.iter().filter(|(k, s)| k.as_str() != session && !s.finished && !s.disconnected).count()
     }
+
+    /// Why `session` may not write now, apart from Pause (which has a state of its own): Read
+    /// only, a server without `--write`, or another writer. `None` when it may write, or may take
+    /// the free writer role with its first change.
+    fn writes_off(&self, session: &str) -> Option<String> {
+        if self.pref.mode != Mode::Write {
+            return Some(i18n::t(READ_ONLY).into());
+        }
+        let s = self.sessions.get(session)?;
+        if !s.write {
+            return Some(policy::WRITES_OFF.to_string());
+        }
+        match &self.writer {
+            Some(w) if w != session => Some(not_writer(&self.sessions.get(w).map_or_else(|| w.clone(), |o| o.name.clone()))),
+            _ => None,
+        }
+    }
+
+    /// Work the shown session's Writes and its count of other readers out again (the
+    /// preference, the writer role or the sessions changed since).
+    fn refresh_view(&mut self) {
+        let Some(session) = self.view.as_ref().filter(|v| v.live()).map(|v| v.session.clone()) else { return };
+        let off = self.writes_off(&session);
+        let others = self.others(&session);
+        if let Some(v) = &mut self.view {
+            if v.writes_off != off {
+                v.writes_off = off;
+            }
+            v.others = others;
+        }
+    }
+
+    /// `session`'s own steps when they belong to the project open now (`serial`); `None` when the
+    /// session is forgotten or its steps are another project's.
+    pub(crate) fn owned_here(&self, session: &str, serial: u64) -> Option<OwnedSteps> {
+        self.sessions.get(session).filter(|s| s.serial == serial).map(|s| s.owned.clone())
+    }
+
+    /// The live session to show when the one shown has ended: the writer if it is live, else the
+    /// newest.
+    fn next_live(&self) -> Option<String> {
+        let live = |s: &BridgeSession| !s.finished && !s.disconnected;
+        if let Some(w) = self.writer.as_ref().filter(|w| self.sessions.get(w.as_str()).is_some_and(live)) {
+            return Some(w.clone());
+        }
+        self.sessions.iter().filter(|(_, s)| live(s)).max_by_key(|(_, s)| s.since_ms).map(|(k, _)| k.clone())
+    }
 }
 
 /// What `agentsession` reports for `agent` in `state`.
@@ -552,6 +609,16 @@ fn session_status(agent: &Agent, state: &AgentState) -> ecad_engine::agent::sess
 
 /// The key of what was last announced (egui's memory).
 const ANNOUNCED: &str = "ecad.agent.announced";
+
+/// What an announcement is keyed on: the state's kind (its short words, what a held write waits
+/// for, and whether the record is finished), not the Now line, which names each new change.
+fn announce_kind(state: &AgentState, v: &AgentView) -> String {
+    let busy = match state {
+        AgentState::Waiting { busy, .. } => busy.shown(),
+        _ => String::new(),
+    };
+    format!("{}{busy}{}", state.short(), if v.live() { "" } else { " ·" })
+}
 
 /// The page `ops` touched first, when one names a page.
 fn page_of(ops: &[ecad_model::Op]) -> Option<ecad_model::PageId> {
@@ -630,6 +697,8 @@ impl App {
         self.agent.take_arrivals();
         self.agent.finish_forwarded();
         self.agent.expire_sessions();
+        self.agent_show_next_live();
+        self.agent.refresh_view();
         self.agent_sync_status();
         self.agent_steps_after_change();
         let busy = self.agent_busy(ctx);
@@ -794,21 +863,39 @@ impl App {
         }
     }
 
-    /// Tell the project what `agentsession` reports (only when the view or state changed).
+    /// Tell the project what `agentsession` reports (only when the project, the view or the state
+    /// changed; compared in place, copied only when it changed).
     fn agent_sync_session(&mut self) {
         let Some(p) = self.project.clone() else { return };
         if !p.is_attached(&self.cad.session) {
             return;
         }
+        let serial = self.seen.project_serial;
         let state = self.agent.state();
-        let key = (state.clone(), self.agent.view.clone());
-        if self.agent.synced.as_ref() == Some(&key) {
+        let same = self.agent.synced.as_ref().is_some_and(|(n, s, v)| *n == serial && *s == state && v.as_ref() == self.agent.view.as_ref());
+        if same {
             return;
         }
         let st = session_status(&self.agent, &state);
         if p.configure(&mut self.cad.session, |p| p.asks.agent_session_status = Some(st)).is_ok() {
-            self.agent.synced = Some(key);
+            self.agent.synced = Some((serial, state, self.agent.view.clone()));
         }
+    }
+
+    /// The session shown has ended while another is still connected: show that one (the writer,
+    /// else the newest), so the state never reads Available while an agent is connected.
+    fn agent_show_next_live(&mut self) {
+        if self.agent.view.as_ref().is_some_and(AgentView::live) {
+            return;
+        }
+        let Some(session) = self.agent.next_live() else { return };
+        let Some(s) = self.agent.sessions.get(&session) else { return };
+        let mut v = AgentView::new(&session, &s.name, s.since_ms);
+        v.writes_off = self.agent.writes_off(&session);
+        // A pause stays: it holds every agent's writes until the person resumes.
+        self.agent.view = Some(v);
+        self.agent_refresh_others();
+        self.agent_rows();
     }
 
     /// Tell the project what `agentaccess` reports (only when it changed).
@@ -923,7 +1010,9 @@ impl App {
         }
         let name = agent_name(given);
         let write = params.get("write").and_then(Value::as_bool).unwrap_or(false);
-        let now = Instant::now();
+        let now = self.agent.clock.now();
+        let wall = (crate::shell::host::host().now_ms)();
+        let serial = self.seen.project_serial;
         let known = self.agent.sessions.get(&session).map(|s| (s.disconnected, s.name.clone()));
         match known {
             Some((true, _)) => return not_run(DISCONNECTED),
@@ -947,7 +1036,8 @@ impl App {
                         line_used: 0,
                         disconnected: false,
                         finished: false,
-                        since: now,
+                        since_ms: wall,
+                        serial,
                     },
                 );
             }
@@ -969,13 +1059,14 @@ impl App {
             if self.agent.view.as_ref().is_none_or(|v| !v.live()) {
                 self.agent.paused = false;
             }
-            self.agent.view = Some(AgentView::new(&session, &name, (crate::shell::host::host().now_ms)()));
+            self.agent.view = Some(AgentView::new(&session, &name, wall));
         }
+        let off = self.agent.writes_off(&session);
         if let Some(v) = &mut self.agent.view
             && v.session == session
         {
             v.finished_ms = None;
-            v.writes_off = why.clone();
+            v.writes_off = off;
         }
         self.agent_refresh_others();
         if replace {
@@ -1014,17 +1105,23 @@ impl App {
             self.agent.writer = None;
         }
         self.agent.finish_view(Some(&session));
+        self.agent_show_next_live();
         self.agent_refresh_others();
         ok(json!({}))
     }
 
     /// The session's checks for `ecad.execute` and `ecad.tool`: known, same name, not
-    /// disconnected. `Err` is the reply.
+    /// disconnected, not finished. `Err` is the reply. A finished session (idle, or access was
+    /// turned off and on) is asked to say hello again, which the bridge does and then sends the
+    /// call once more, so the window shows it connected again before anything is written.
     fn agent_session_check(&mut self, params: &Value) -> Result<(String, String), Value> {
         let Some(session) = session_of(params) else { return Err(not_run("`session` must be 16 hex digits")) };
         let Some(s) = self.agent.sessions.get_mut(&session) else { return Err(not_run(bridge::SAY_HELLO)) };
         if s.disconnected {
             return Err(not_run(DISCONNECTED));
+        }
+        if s.finished {
+            return Err(not_run(bridge::SAY_HELLO));
         }
         let given = params.get("name").and_then(Value::as_str).unwrap_or("");
         if given.len() > MAX_NAME_BYTES || agent_name(given) != s.name {
@@ -1033,8 +1130,12 @@ impl App {
         let Some(line) = params.get("line").and_then(Value::as_u64) else {
             return Err(not_run("`line` must be a whole number (the request line's counter)"));
         };
-        s.last_call = Instant::now();
-        s.finished = false;
+        s.last_call = self.agent.clock.now();
+        // Steps of another project than the one open now are not this project's to show or undo.
+        if s.serial != self.seen.project_serial {
+            s.serial = self.seen.project_serial;
+            s.owned = OwnedSteps::default();
+        }
         if line != s.line {
             s.line = line;
             s.line_used = 0;
@@ -1172,7 +1273,10 @@ impl App {
     pub(crate) fn agent_rows(&mut self) {
         let Some(session) = self.agent.view.as_ref().map(|v| v.session.clone()) else { return };
         let Some(p) = self.project.clone() else { return };
-        let owned = self.agent.sessions.get(&session).map(|s| s.owned.clone()).unwrap_or_default();
+        // Only steps recorded in the project open now: another project's are not on any of its
+        // branches.
+        let serial = self.seen.project_serial;
+        let owned = self.agent.owned_here(&session, serial).unwrap_or_default();
         let read = p.read(&mut self.cad.session, |p, _| {
             let stack: std::collections::BTreeSet<ecad_model::TxId> = p.ledger.undo_stack().iter().map(|(_, id)| *id).collect();
             let log = p.ledger.log();
@@ -1229,11 +1333,14 @@ impl App {
         }
         let Some(p) = self.project.clone() else { return };
         let seen = self.agent.seen_log.clone();
+        let serial = self.seen.project_serial;
         let Ok((now, step_changed)) = p.read(&mut self.cad.session, |p, _| {
             let log = p.ledger.log();
-            let now = (ecad_engine::history::current(p).hex(), log.len());
+            let now = (serial, ecad_engine::history::current(p).hex(), log.len());
             let changed = match &seen {
-                Some((b, n)) if *b == now.0 => log.get(*n..).is_some_and(|new| new.iter().any(|t| !matches!(t.kind, ecad_model::TxKind::Edit))),
+                Some((s, b, n)) if *s == now.0 && *b == now.1 => {
+                    log.get(*n..).is_some_and(|new| new.iter().any(|t| !matches!(t.kind, ecad_model::TxKind::Edit)))
+                }
                 _ => true,
             };
             (now, changed)
@@ -1264,7 +1371,7 @@ impl App {
         let live = self.agent.view.as_ref().is_some_and(AgentView::live);
         match what {
             SessionDo::Pause | SessionDo::Resume | SessionDo::Disconnect if !live => {
-                return Err(AppError::refused(i18n::t("No agent is connected.")));
+                return Err(AppError::refused(i18n::t(ecad_engine::agent::session::NO_AGENT)));
             }
             SessionDo::Pause => self.agent.paused = true,
             SessionDo::Resume => self.agent.paused = false,
@@ -1277,16 +1384,20 @@ impl App {
                 if self.agent.writer.as_deref() == Some(session.as_str()) {
                     self.agent.writer = None;
                 }
-                self.agent.paused = false;
                 self.agent.finish_view(Some(&session));
+                self.agent_show_next_live();
+                // The pause ends with the last connected agent; another still connected stays paused.
+                if !self.agent.view.as_ref().is_some_and(AgentView::live) {
+                    self.agent.paused = false;
+                }
                 self.agent_refresh_others();
             }
             SessionDo::Dismiss => {
                 if live {
-                    return Err(AppError::refused(i18n::t("The agent is still connected; disconnect it first.")));
+                    return Err(AppError::refused(i18n::t(ecad_engine::agent::session::STILL_CONNECTED)));
                 }
                 if self.agent.view.take().is_none() {
-                    return Err(AppError::refused(i18n::t("There is no finished agent session to dismiss.")));
+                    return Err(AppError::refused(i18n::t(ecad_engine::agent::session::NOTHING_TO_DISMISS)));
                 }
                 if !self.agent.on() {
                     self.set_agent_panel(false);
@@ -1294,7 +1405,7 @@ impl App {
             }
             SessionDo::Undo => {
                 if self.agent.view.is_none() {
-                    return Err(AppError::refused(i18n::t("No agent session to undo.")));
+                    return Err(AppError::refused(i18n::t(ecad_engine::agent::session::NO_SESSION)));
                 }
                 if self.cad.session.running.is_some() {
                     return Err(AppError::refused(i18n::t(status::FINISH_FIRST)));
@@ -1337,25 +1448,26 @@ impl App {
         }
     }
 
-    /// Say a change of the agent's state once, politely: a new Now line, or a refusal when it
-    /// arrives. The panel's live region says it while the panel is open, else the icon's.
+    /// Say a change of the agent's state once, politely: the Now line when the state's kind
+    /// changes (never once per write while Changing), or a refusal when it arrives. The panel's
+    /// live region says it while the panel is open, else the icon's.
     fn agent_announce(&mut self, ctx: &egui::Context) {
         if let Some(words) = self.agent.say.take() {
             ecad_widgets::live::announce(ctx, &words);
         }
         let state = self.agent.state();
-        let now = self.agent.view.as_ref().map(|v| (panel::now_line(&state, v), v.refusal.clone()));
+        let now = self.agent.view.as_ref().map(|v| (announce_kind(&state, v), v.refusal.clone()));
         let id = egui::Id::unique(ANNOUNCED);
         let said = ctx.data(|d| d.get_temp::<Option<(String, Option<Refusal>)>>(id));
         if said.as_ref() == Some(&now) {
             return;
         }
         ctx.data_mut(|d| d.insert_temp(id, now.clone()));
-        let (Some(said), Some((line, refusal))) = (said, now) else { return };
-        let (old_line, old_refusal) = said.map_or((None, None), |(l, r)| (Some(l), r));
+        let (Some(said), Some((kind, refusal)), Some(v)) = (said, now, self.agent.view.as_ref()) else { return };
+        let (old_kind, old_refusal) = said.map_or((None, None), |(k, r)| (Some(k), r));
         let text = match refusal.filter(|r| old_refusal.as_ref() != Some(r)) {
             Some(r) => r.shown(),
-            None if old_line.as_deref() != Some(line.as_str()) => line,
+            None if old_kind.as_deref() != Some(kind.as_str()) => panel::now_line(&state, v),
             None => return,
         };
         ecad_widgets::live::announce(ctx, &text);

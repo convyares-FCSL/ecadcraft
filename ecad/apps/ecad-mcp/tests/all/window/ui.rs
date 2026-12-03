@@ -1,4 +1,5 @@
-//! Headless in the app: Settings ▸ Agent access (status, port, Remember, the three cards), the
+//! Headless in the app: Settings ▸ Agent access (status, port, Remember, the three cards and their
+//! arrow keys), the
 //! settings file, the top-bar icon's popup (Pause writes, Resume, Disconnect) and Undo session with
 //! and without the person's steps on top, by element name.
 
@@ -57,8 +58,8 @@ fn click_icon(h: &mut H) {
 fn the_settings_page_shows_off_listening_and_this_run_and_saves_the_choice() {
     let d = dir("page");
     let mut h = app_with(&d);
-    assert!(h.query_by_label(sa::AGENT_MODE).is_some(), "the radio group");
-    assert!(h.query_by_label(sa::AGENT_PORT).is_some());
+    assert!(h.query_by_role_and_label(eframe::egui::accesskit::Role::RadioGroup, sa::AGENT_MODE).is_some(), "the radio group");
+    assert!(h.query_by_role_and_label(Role::TextInput, sa::AGENT_PORT).is_some());
     assert!(h.query_by_label(sa::AGENT_REMEMBER).is_some());
     assert_eq!(h.state().agent.status_text(), "Off: nothing listens");
     assert_eq!(format!("{:?}", h.get_by_label(&card(OFF.0, OFF.1)).accesskit_node().toggled()), "Some(True)", "Off is chosen");
@@ -70,7 +71,7 @@ fn the_settings_page_shows_off_listening_and_this_run_and_saves_the_choice() {
     assert_eq!(h.state().agent.pref.mode, Mode::Write);
     let port = h.state().agent.pref.port;
     assert_eq!(h.state().agent.status_text(), format!("Listening on 127.0.0.1:{port}"));
-    assert!(h.query_by_label(sa::AGENT_STATUS).is_some());
+    assert!(h.query_by_label(&h.state().agent.status_text()).is_some(), "the status, named by its words");
     assert_eq!(access::load(&Settings::at(&d)).preference, Preference { mode: Mode::Write, port });
     // Remember off: the mode holds for this run, Off is saved for the next start.
     h.run_steps(30);
@@ -218,4 +219,29 @@ fn undo_session_asks_first_when_the_persons_steps_are_on_top() {
     h.get_by_label(us::ALL).click();
     h.run_steps(2);
     assert_eq!(conductors(&mut h), base);
+}
+
+/// The cards are a radio group: the arrow keys move to the next card and choose it.
+#[test]
+fn the_cards_arrow_keys_choose() {
+    use eframe::egui::Key;
+    let d = dir("arrows");
+    let mut h = app_with(&d);
+    h.state_mut().agent.port_text = crate::common::free_port().to_string();
+    h.state_mut().agent_run_port();
+    h.run_steps(30);
+    h.get_by_label(&card(OFF.0, OFF.1)).focus();
+    h.run_steps(2);
+    h.key_press(Key::ArrowRight);
+    h.run_steps(3);
+    assert_eq!(h.state().agent.pref.mode, Mode::Read, "Right chose Read only");
+    h.key_press(Key::ArrowDown);
+    h.run_steps(3);
+    assert_eq!(h.state().agent.pref.mode, Mode::Write, "Down chose Read and change");
+    assert_eq!(format!("{:?}", h.get_by_label(&card(WRITE.0, WRITE.1)).accesskit_node().toggled()), "Some(True)");
+    h.key_press(Key::ArrowLeft);
+    h.run_steps(3);
+    assert_eq!(h.state().agent.pref.mode, Mode::Read, "Left went back");
+    assert_eq!(access::load(&Settings::at(&d)).preference.mode, Mode::Read, "saved as clicking saves");
+    let _ = std::fs::remove_dir_all(&d);
 }

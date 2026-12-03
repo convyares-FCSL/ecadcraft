@@ -11,8 +11,12 @@
 //! - The person only: agents are refused it in every form, its read included (`policy`'s
 //!   never-list), as for `agentaccess`.
 //!
-//! Excluded: the window's own checks of the request (a change that is not this session's, or is
-//! undone: the window says so), and drawing.
+//! - A request the window would refuse on the session as last reported (Pause, Resume or
+//!   Disconnect with no agent connected, Dismiss while connected or with nothing kept, Undo with
+//!   no session, `from` not one of its changes or already undone) is refused here in the same
+//!   words ([`refusal`]); the window checks again when it applies it.
+//!
+//! Excluded: drawing.
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
@@ -164,6 +168,35 @@ impl Request for Agentsession {
 
 /// Said when `from` comes without `do: undo`.
 pub const FROM_WITH_UNDO: &str = "`from` goes with `do: undo`";
+/// Said for Pause, Resume or Disconnect with no agent connected.
+pub const NO_AGENT: &str = "No agent is connected.";
+/// Said for Dismiss while the agent is connected.
+pub const STILL_CONNECTED: &str = "The agent is still connected; disconnect it first.";
+/// Said for Dismiss with no record kept.
+pub const NOTHING_TO_DISMISS: &str = "There is no finished agent session to dismiss.";
+/// Said for Undo with no session shown.
+pub const NO_SESSION: &str = "No agent session to undo.";
+
+/// Why the window would refuse `what` (with `from`) on the session as it last reported it, in
+/// words; `None` when it may go ahead.
+pub fn refusal(status: &SessionStatus, what: SessionDo, from: Option<u64>) -> Option<String> {
+    let shown = status.agent.is_some();
+    match what {
+        SessionDo::Pause | SessionDo::Resume | SessionDo::Disconnect if !status.live => Some(NO_AGENT.into()),
+        SessionDo::Dismiss if status.live => Some(STILL_CONNECTED.into()),
+        SessionDo::Dismiss if !shown => Some(NOTHING_TO_DISMISS.into()),
+        SessionDo::Undo if !shown => Some(NO_SESSION.into()),
+        SessionDo::Undo => {
+            let seq = from?;
+            match status.changes.iter().find(|c| c.seq == seq) {
+                None => Some(format!("#{seq} is not a change of this agent session on the branch shown.")),
+                Some(c) if c.undone => Some(format!("#{seq} is already undone.")),
+                Some(_) => None,
+            }
+        }
+        _ => None,
+    }
+}
 
 impl Command for Agentsession {
     fn run(p: AgentsessionParams, s: &mut Session) -> Result<AgentsessionReply, CmdError> {
@@ -174,6 +207,9 @@ impl Command for Agentsession {
         in_any_page(s, |pr: &mut Project, _| {
             let session = pr.asks.agent_session_status.clone().unwrap_or_default();
             if let Some(what) = what {
+                if let Some(why) = refusal(&session, what, p.from) {
+                    return Err(CmdError::refused(why));
+                }
                 pr.asks.agent_session_request = Some(SessionRequest { what, from: p.from });
             }
             Ok(AgentsessionReply { session, asked: what.map(Said) })
@@ -192,5 +228,24 @@ mod tests {
         }
         assert_eq!(<SessionDo as ecad_model::Word>::parse(" Pause "), Some(SessionDo::Pause));
         assert_eq!(<SessionDo as ecad_model::Word>::parse("stop"), None);
+    }
+
+    #[test]
+    fn a_request_the_window_would_refuse_is_refused_in_its_words() {
+        let none = SessionStatus::default();
+        assert_eq!(refusal(&none, SessionDo::Pause, None).as_deref(), Some(NO_AGENT));
+        assert_eq!(refusal(&none, SessionDo::Dismiss, None).as_deref(), Some(NOTHING_TO_DISMISS));
+        assert_eq!(refusal(&none, SessionDo::Undo, None).as_deref(), Some(NO_SESSION));
+        let change = |seq, undone| SessionChange { seq, label: "Wire".into(), page: None, undone };
+        let live =
+            SessionStatus { agent: Some("a".into()), live: true, changes: vec![change(5, false), change(4, true)], ..SessionStatus::default() };
+        assert_eq!(refusal(&live, SessionDo::Pause, None), None);
+        assert_eq!(refusal(&live, SessionDo::Dismiss, None).as_deref(), Some(STILL_CONNECTED));
+        assert_eq!(refusal(&live, SessionDo::Undo, Some(5)), None);
+        assert_eq!(refusal(&live, SessionDo::Undo, Some(4)).as_deref(), Some("#4 is already undone."));
+        assert_eq!(refusal(&live, SessionDo::Undo, Some(9)).as_deref(), Some("#9 is not a change of this agent session on the branch shown."));
+        let finished = SessionStatus { live: false, ..live };
+        assert_eq!(refusal(&finished, SessionDo::Disconnect, None).as_deref(), Some(NO_AGENT));
+        assert_eq!(refusal(&finished, SessionDo::Dismiss, None), None);
     }
 }

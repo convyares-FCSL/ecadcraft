@@ -73,6 +73,8 @@ a click elsewhere closes it. Nothing takes room from the drawing: there is no ba
 
 - **Pause writes** refuses the agent's changes until **Resume**; it can still read.
 - **Disconnect** ends this agent's session; restart its MCP server to connect again.
+- An agent that makes no call for 10 minutes is finished (its record is kept). When it calls again
+  it connects again first, so the icon says it is connected before it changes anything.
 
 ## The Agent panel
 
@@ -81,9 +83,11 @@ there while agent access is on, or while a finished session is kept, and never o
 open it from the popup, from the command wheel or Ctrl+K (**Agent panel**), or with
 `ui.agentpanel on`. Its header shows the state; its sections fold:
 
-- **Connection**: the agent, since when, whether it may write, other agents reading, the port;
-  **Pause writes** or **Resume** and **Disconnect** while it is connected; **Dismiss** for a
-  finished session; and **How to connect an agent**.
+- **Connection**: the agent, since when (and for how many minutes), whether it may write, other
+  agents reading, the port; **Pause writes** or **Resume** and **Disconnect** while it is connected;
+  **Dismiss** for a finished session; and **How to connect an agent**, which names the guide to read.
+  With several agents connected, the panel shows the one that may change the project; when it
+  leaves, the panel shows another one still connected.
 - **Now**: one line, such as `Changing · #57 Wire W12`, `Waiting for you to finish WIRE`,
   `Idle since 14:05` or `claude-code finished at 14:20 · 12 changes`.
 - **Last refusal**, only while there is one. A refusal because you were busy is worded in the past

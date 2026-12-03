@@ -1113,7 +1113,11 @@ fn three_wires_by_the_agent_appear_in_the_agent_panel() {
     assert!(state.contains("changing"), "{state}");
     live.h.state_mut().set_agent_panel(true);
     live.h.run_steps(2);
-    assert!(live.h.query_by_label_contains(ap::STATE).is_some(), "the panel's state pill");
+    let words = live.state_text();
+    assert!(
+        live.h.query_all_by_role_and_label(eframe::egui::accesskit::Role::Label, &words).next().is_some(),
+        "the panel's state pill, named by the state's words"
+    );
     let last = ap::change_text(b.newest().unwrap());
     assert!(last.contains(&format!("#{last_seq}")) && last.contains("Wire"), "{last}");
     assert!(live.h.query_all_by_label_contains(&last).next().is_some(), "the newest change's row");
@@ -1985,8 +1989,8 @@ fn the_settings_page_shows_mode_port_and_status() {
     // Settings ▸ Agent access.
     h.state_mut().open_settings(ecad_app::settings::Section::AgentAccess);
     h.run_steps(3);
-    assert!(h.query_by_label(sa::AGENT_MODE).is_some());
-    assert!(h.query_by_label(sa::AGENT_STATUS).is_some());
+    assert!(h.query_by_role_and_label(eframe::egui::accesskit::Role::RadioGroup, sa::AGENT_MODE).is_some());
+    assert!(h.query_by_label(&h.state().agent.status_text()).is_some(), "the status, named by its words");
     assert_eq!(h.state().agent.status_text(), "Off: nothing listens");
     let port = free_port();
     agentaccess(&mut h, json!({"mode": "write", "port": port}));

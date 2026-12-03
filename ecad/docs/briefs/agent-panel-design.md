@@ -17,7 +17,7 @@ pushing the drawing down.
 | --- | --- |
 | A 32 px banner under the top bar while an agent is connected | Gone. What it shows moves to the **Agent panel** on the right |
 | The top-bar agent icon hides or shows the banner; with no agent it opens the Text panel | The icon opens the **agent popup** |
-| The icon's colour is the only difference between "ready" and the active states | Five looks, each with its own mark and words as well as a colour |
+| The icon's colour is the only difference between "ready" and the active states | Seven looks, each with its own mark and words as well as a colour |
 | The last refusal stays until the agent's next accepted call | A refusal that came from you being busy leaves when you finish; others leave on the next accepted call or when dismissed |
 | The dashed last-write outline follows the banner's last change and lingers after the agent leaves | The outline follows the change selected in the panel's Changes list |
 | History has its own agent card (Pause, Resume, disconnect) | The card goes; History keeps the author chips and Undo session on a live agent's group of steps |
@@ -114,7 +114,6 @@ Connected:
 - Buttons: **Pause writes** / **Resume** (`agent.panel.pause`), **Disconnect** (`agent.panel.disconnect`,
   quiet). The same commands as the popup.
 
-`control::link` `How to connect an agent` that opens the user guide, [agent-access.md](../user/agent-access.md).
 `control::link` `How to connect an agent` that opens the user guide [agent-access.md](../user/agent-access.md) the way other help links do.
 Finished: `claude-code finished at 14:31 · 12 changes`, with
 **Dismiss** (`agent.panel.dismiss`, runs `agentsession {"do":"dismiss"}`), which clears the kept record and

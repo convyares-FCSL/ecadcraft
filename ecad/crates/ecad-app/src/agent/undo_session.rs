@@ -34,6 +34,9 @@ pub const AFTER: &str = "agent.undo.after";
 pub const CANCEL: &str = "agent.undo.cancel";
 /// The confirmation's title.
 pub const TITLE: &str = "Undo agent session";
+/// Said when the session's steps are no longer known here (another project is open, or the
+/// session was forgotten): History still has every step.
+pub const GONE: &str = "This agent session's steps are not in the project open now; undo them in History.";
 /// Most of the person's steps named in the confirmation.
 const MAX_NAMED: usize = 8;
 
@@ -143,7 +146,12 @@ impl App {
         if self.cad.session.running.is_some() {
             return;
         }
-        let Some(owned) = self.agent.sessions.get(&session).map(|s| s.owned.clone()) else { return };
+        let Some(owned) = self.agent.owned_here(&session, self.seen.project_serial) else {
+            let why = i18n::t(GONE).to_string();
+            self.agent.say = Some(why.clone());
+            self.cad.session.echo(why);
+            return;
+        };
         let plan = match plan(&mut self.cad.session, &p, &owned) {
             Ok(pl) => cut(pl, from),
             Err(e) => {
