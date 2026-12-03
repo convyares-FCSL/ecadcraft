@@ -1,7 +1,7 @@
 //! Power's stored values are shown in the Readable view of their transactions and the Raw view is the
 //! stored bytes: a potential's kind and fed by, the project's diversity groups, a device's power values
-//! (part of its datasheet values), an enclosure's heat conditions and a connection point's role, set and
-//! changed. Every number is made up.
+//! (part of its datasheet values), an enclosure's heat conditions, a heat-transfer entry and a connection
+//! point's role, set and changed. Every number is made up.
 
 use std::time::Duration;
 
@@ -13,8 +13,10 @@ use ecad_model::objects::panel::{Datasheet, Enclosure, Size2, Size3};
 use ecad_model::objects::power::{
     Climate, Derating, DiversityGroup, EnclosureHeat, HeatTransfer, HeaterNeed, Installation, OnAtOnce, PowerValues, SideFit, Stand,
 };
+use ecad_model::objects::styles::{HeatTransferEntry, StyleBody};
 use ecad_model::{
     Author, ConnectionPoint, ConnectionPointId, Device, DeviceId, EnclosureId, IdAllocator, ListCode, Location, LocationId, Op, PointRole,
+    StyleCatalogue, StyleLayer, StyleRecord, StyleRef,
 };
 
 use crate::common::*;
@@ -68,6 +70,16 @@ fn power_values_are_shown_raw_and_readable() {
             Op::CreateDevice { id: g, device: Device { datasheet: Box::new(Datasheet { power, ..Datasheet::default() }), ..Device::default() } },
             Op::SetProjectSettings { before: settings_before, after: settings_after },
             Op::CreateEnclosure { id: e, enclosure },
+            Op::SetStyle {
+                layer: StyleLayer::Project,
+                catalogue: StyleCatalogue::HeatTransfer,
+                id: StyleRef::builtin("steel").unwrap(),
+                before: None,
+                after: Some(StyleRecord::new(
+                    "Test steel (made up)",
+                    StyleBody::HeatTransfer(HeatTransferEntry { k: Some(5.5), source: Some(Text::new("made up").unwrap()) }),
+                )),
+            },
             Op::AddConnectionPoint { id: t, connection_point: point.clone() },
             Op::ModifyConnectionPoint { id: t, before: point.clone(), after: ConnectionPoint { role: Some(PointRole::Output), ..point } },
         ],
@@ -99,6 +111,9 @@ fn power_values_are_shown_raw_and_readable() {
         "\"inside_limit\":40",
         "\"transfer\":{\"typed\":11.88}",
         "\"min_ambient\":-10",
+        "\"heattransfer\"",
+        "\"k\":5.5",
+        "\"source\":\"made up\"",
         "\"role\":\"supply\"",
         "\"role\":\"output\"",
     ] {

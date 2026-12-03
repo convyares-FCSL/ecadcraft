@@ -162,6 +162,42 @@ pub const MAX_SLOPE: f64 = 20.0;
 /// The lowest airflow or heater power typed.
 pub const MIN_CLIMATE: f64 = 0.1;
 
+/// The number `s` gives, with or without `unit` after it (`12`, `12 W`, `12W`; without case).
+pub fn read_quantity(s: &str, unit: &str) -> Option<f64> {
+    let t = s.trim();
+    let cut = t.len().checked_sub(unit.len()).filter(|&i| t.get(i..).is_some_and(|end| end.eq_ignore_ascii_case(unit)));
+    let t = cut.and_then(|i| t.get(..i)).unwrap_or(t);
+    t.trim().parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
+impl Derating {
+    /// A derating as typed: the temperature it starts at and the share lost per kelvin above it
+    /// (`40C 2.5%/K`, `40 °C 2.5 %/K`).
+    pub fn read(s: &str) -> Option<Derating> {
+        let mut parts = s.split_whitespace().collect::<Vec<_>>();
+        // `40 °C 2.5 %/K`: join each number with its unit.
+        if parts.len() == 4 {
+            parts = vec![parts[0], parts[2]];
+        }
+        let [from, slope] = parts.as_slice() else { return None };
+        let from = read_quantity(from.trim_end_matches(['C', 'c']).trim_end_matches('°'), "")?;
+        let slope = read_quantity(slope, "%/K")?;
+        Some(Derating { from: Celsius(from), slope: Percent(slope) })
+    }
+}
+
+impl Climate {
+    /// A fan or heater as typed: `fan 100` (m³/h) or `heater 150` (W).
+    pub fn read(s: &str) -> Option<Climate> {
+        let (word, n) = s.trim().split_once(char::is_whitespace)?;
+        match word.to_lowercase().as_str() {
+            "fan" => read_quantity(n, "m³/h").map(|airflow| Climate::Fan { airflow }),
+            "heater" => read_quantity(n, "W").map(|w| Climate::Heater { power: Watts(w) }),
+            _ => None,
+        }
+    }
+}
+
 impl PowerValues {
     /// Whether nothing is typed.
     pub fn is_empty(&self) -> bool {

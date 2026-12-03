@@ -88,7 +88,13 @@ layout is drawn.
 - When heated, the **heater needed** is its surface's W/K times (minimum inside − minimum ambient), with
   devices and fans off: 11.88 × (5 − (−10)) = 178.2 W, against the power of the heaters located there.
 
-Typed: `heat {}` lists every enclosure with its heat in, what it can lose, the share used, its inside
+Typed: a device's values are `setprop` keys (`dissipation`, `climate` `fan 100` or `heater 150`, and the
+others in [properties](properties.md)). The enclosure's conditions are keys of `enclosure`:
+`enclosure {"location": "+CAB1", "installation": "wall", "left": "against", "ambient": 35, "inside_limit": 40,
+"transfer": "Test steel (made up)"}` (`installation` is `wall` or `free_standing`, each side `free` or
+`against`; `transfer` is an entry's name or ID, or `"11.9 W/K"` for the whole enclosure), and
+`"heater": {"min_ambient": -10, "min_inside": 5}` when it is heated. Null clears a value; an enclosure with
+none follows the project's defaults. `heat {}` lists every enclosure with its heat in, what it can lose, the share used, its inside
 temperature and its check (`ok`, `above 80 %`, `over`, `no heat transfer`, `limit not above ambient`,
 `heater short`); `heat {"enclosure": "+CAB1"}` adds its heat sources (placed, loss, load, scaling,
 heat), the faces counted, its fans and its heaters.

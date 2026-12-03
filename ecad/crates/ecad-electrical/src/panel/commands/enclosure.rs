@@ -6,13 +6,19 @@
 //! - Changing the outer size moves a plate or door that still has its size from the old outer size to the
 //!   new one's; a plate or door typed otherwise stays. Nothing placed moves: what ends up off a face is
 //!   listed by Checks.
+//! - Its heat conditions (installation, ambient, inside limit, heat transfer, heater minimums) are kept
+//!   while any is typed; clearing the last leaves the enclosure with none, following the project's `power`
+//!   defaults.
 
+use ecad_model::geometry::units::Celsius;
 use ecad_model::objects::devices::PartText;
 use ecad_model::objects::panel::{Size2, Size3};
+use ecad_model::objects::power::{EnclosureHeat, HeatTransfer, HeaterNeed, SideFit, Stand};
 use ecad_model::{Document, Enclosure, EnclosureId, LocationId, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::commands::input::{TextOrNumber, nullable};
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
@@ -27,7 +33,10 @@ pub const FACE_SIZE_WORDS: &str = "A plate or door size is width x height in mm,
 /// each side and a door of its outer width and height. One transaction.
 ///
 /// Sizes are typed like `600x800x250` (outer) and `530x730` (plate, door); `door: "none"` takes the door away.
-/// An empty part field clears it.
+/// An empty part field clears it. Its heat conditions: `installation` (`wall`, `free_standing`), `left` and
+/// `right` (`free`, `against`), `ambient` and `inside_limit` in °C, `transfer` (a heat-transfer entry by name
+/// or ID, or `"11.9 W/K"` for the whole enclosure) and `heater` (`{"min_ambient": -10, "min_inside": 5}`);
+/// null clears a value. Temperatures are -60 to 120 °C.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct EnclosureParams {
@@ -51,6 +60,115 @@ pub struct EnclosureParams {
     /// Its article number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub article_number: Option<String>,
+    /// How it stands: which of its back and floor lose heat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installation: Option<StandWord>,
+    /// Whether its left side is in free air.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<SideWord>,
+    /// Whether its right side is in free air.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right: Option<SideWord>,
+    /// The air around it, °C; null follows the project default.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub ambient: Option<Option<f64>>,
+    /// The warmest its inside air may be, °C; null follows the project default.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub inside_limit: Option<Option<f64>>,
+    /// Its heat transfer: a heat-transfer entry by name or ID, or W/K for the whole enclosure (`11.9 W/K`);
+    /// null chooses none.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<Option<TextOrNumber>>,
+    /// The coldest around it and the least its inside may fall to, when heated; null: not heated.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub heater: Option<Option<HeaterParams>>,
+}
+
+/// How an enclosure stands.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum StandWord {
+    /// On a wall: its back loses no heat.
+    Wall,
+    /// On the floor: its floor loses no heat.
+    FreeStanding,
+}
+
+/// Whether one side of an enclosure is in free air.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SideWord {
+    /// In free air.
+    Free,
+    /// Against a neighbour or a wall: it loses no heat.
+    Against,
+}
+
+/// What a heater must hold, °C.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct HeaterParams {
+    /// The coldest the air around it gets.
+    pub min_ambient: f64,
+    /// The least its inside may fall to.
+    pub min_inside: f64,
+}
+
+/// The heat transfer `text` names: W/K typed (`11.9 W/K`), or a heat-transfer entry by name or ID.
+///
+/// # Errors
+/// W/K that does not read; no entry of that name, or more than one.
+pub fn transfer_named(doc: &Document, text: &str) -> Result<HeatTransfer, CmdError> {
+    let t = text.trim();
+    if t.to_lowercase().ends_with("w/k") {
+        return ecad_model::objects::power::read_quantity(t, "W/K")
+            .map(HeatTransfer::Typed)
+            .ok_or_else(|| CmdError::refused(format!("transfer: {t:?} is not a number of W/K.")));
+    }
+    let cat = &crate::styles::heattransfer::CATALOGUE;
+    if let Some(id) = ecad_model::StyleRef::parse(t).filter(|id| ecad_model::registry::styles::exists(doc, cat, id)) {
+        return Ok(HeatTransfer::Entry(id));
+    }
+    match ecad_model::registry::styles::called(doc, cat, t).as_slice() {
+        [id] => Ok(HeatTransfer::Entry(id.clone())),
+        [] => Err(CmdError::refused(format!("No heat-transfer entry {t:?}. Add it in Standards ▸ Power, or give W/K (11.9 W/K)."))),
+        _ => Err(CmdError::refused(format!("More than one heat-transfer entry is called {t:?}: give its ID."))),
+    }
+}
+
+/// `e` with the heat conditions of `p` applied.
+fn with_heat(doc: &Document, e: &mut Enclosure, p: &EnclosureParams) -> Result<(), CmdError> {
+    let mut h = e.heat.clone().unwrap_or_default();
+    if let Some(s) = p.installation {
+        h.installation.stand = match s {
+            StandWord::Wall => Stand::Wall,
+            StandWord::FreeStanding => Stand::FreeStanding,
+        };
+    }
+    let side = |w: SideWord| match w {
+        SideWord::Free => SideFit::Free,
+        SideWord::Against => SideFit::Against,
+    };
+    if let Some(w) = p.left {
+        h.installation.left = side(w);
+    }
+    if let Some(w) = p.right {
+        h.installation.right = side(w);
+    }
+    if let Some(v) = p.ambient {
+        h.ambient = v.map(Celsius);
+    }
+    if let Some(v) = p.inside_limit {
+        h.inside_limit = v.map(Celsius);
+    }
+    if let Some(v) = &p.transfer {
+        h.transfer = v.as_ref().map(|t| transfer_named(doc, &t.text())).transpose()?;
+    }
+    if let Some(v) = p.heater {
+        h.heater = v.map(|x| HeaterNeed { min_ambient: Celsius(x.min_ambient), min_inside: Celsius(x.min_inside) });
+    }
+    e.heat = (h != EnclosureHeat::default()).then_some(h);
+    Ok(())
 }
 
 /// What `enclosure` answers.
@@ -141,6 +259,7 @@ pub fn plan_enclosure(doc: &Document, ids: &mut ecad_model::IdAllocator, p: &Enc
         part.article_number = part_text(v)?;
     }
     e.part = part;
+    with_heat(doc, &mut e, p)?;
     if let Some(why) = e.problem() {
         return Err(CmdError::refused(format!("The enclosure cannot be so: {why}.")));
     }

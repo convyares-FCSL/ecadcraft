@@ -42,7 +42,8 @@ the fields it gives. Each command is one transaction.
 - `enclosure {"location":"+CP1","size":"600x800x250"}` makes or changes the enclosure of a location. A new
   one takes the standard's size, a plate the plate margin smaller each side and a door of its width and
   height; `plate`, `door` (`none` takes it away), `part_number`, `maker` and `article_number` set the rest.
-  A plate or door still at its default size follows a new outer size.
+  A plate or door still at its default size follows a new outer size. Its heat conditions are keys of the
+  same command ([power](power.md), "Heat").
 - `rail {"location":"+CP1","from":[20,600],"length":500}` draws a DIN rail; `axis` (`horizontal`,
   `vertical`) and `profile` (`ts35x7.5`, `ts35x15`, `ts15`) are optional.
 - `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}` draws a trunking run; `style`

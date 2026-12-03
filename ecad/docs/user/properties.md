@@ -105,6 +105,9 @@ ID), `unlinkdevices {"link":"<id>"}` removes it.
   mm), `mounting` (`rail`, `plate`, `door` or `elsewhere`), `cut_out` (`22.5` for a round hole, `92x92` for a
   rectangle) and, on a terminal strip only, `pitch` (`5.2`). An empty value clears it. The
   [panel layout](panel-layout.md) draws a device's footprint from them.
+- Its [power](power.md) values are keys of the same kind: `dissipation` (`12`, W), `supply_current`,
+  `peak_current` and `peak_limit` (`1.1`, A), `derating` (`40C 2.5%/K`), `climate` (`fan 100` in m³/h or
+  `heater 150` in W) and `diversity_group` (a group's name). A value out of its range is refused in words.
 - `pageprops {"page":"<id>"}` reads a page's properties; add fields to set them.
 - `projectprops {}` reads the project's; add fields to set them.
 

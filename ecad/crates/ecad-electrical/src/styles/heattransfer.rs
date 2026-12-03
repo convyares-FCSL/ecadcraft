@@ -36,7 +36,7 @@ fn is_k(s: &str) -> bool {
     read_k(s).is_some()
 }
 
-static FIELDS: [Field; 2] = [
+pub(crate) static FIELDS: [Field; 2] = [
     Field { key: K, label: "W/m²K", kind: Kind::Parsed { max_chars: 16, parse: is_k }, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     Field {
         key: SOURCE,

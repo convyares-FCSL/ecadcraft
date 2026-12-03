@@ -104,6 +104,10 @@ pub(crate) fn field_rule(f: &ecad_model::registry::styles::Field) -> String {
         Kind::Parsed { .. } if matches!(f.key, "colour" | "line_colour" | "fill") => {
             format!("{} is none, one IEC 60757 colour code (RD, BU…) or #rrggbb", f.key)
         }
+        Kind::Parsed { .. } if std::ptr::eq(f, &crate::styles::heattransfer::FIELDS[0]) => {
+            let r = ecad_model::objects::styles::heat::COEFFICIENTS;
+            format!("{} is W/m²K from {} to {}", f.key, r.start(), r.end())
+        }
         Kind::Text { max_chars } | Kind::Parsed { max_chars, .. } => format!("{} is 1 to {max_chars} characters", f.key),
         Kind::Style(c) => format!("{} is a style of the {} catalogue (its ID or name)", f.key, c.catalogue),
     }
