@@ -143,6 +143,9 @@ fn the_demo_nets_and_wire_numbers() {
             "NoRating 3/E1 -H02 has no rating",
             // The demo's motor has no typed rating either.
             "NoRating 3/E3 -M01 has no rating",
+            // A source of the demo has a capacity, so Power's rows show: -Q02 feeds loads with no
+            // rated current of its own.
+            "PowerNoCapacity 2/C1 -Q02 has loads but no rated current",
             "LonelyContinuation 2/D3 L1",
             "LonelyContinuation 2/D3 L2",
             "LonelyContinuation 2/D3 L3",
@@ -150,7 +153,15 @@ fn the_demo_nets_and_wire_numbers() {
             "NoGland 2/E3 -W01 has no gland size at the field end.",
             "Unconnected 3/E3 -M01:PE",
             "NoFunction  10 devices have no function",
-            "NoPartNumber  7 devices have no part number"
+            "NoPartNumber  7 devices have no part number",
+            // Its loads have no current data, `L` and `24V` no supply typed, and the L continuations'
+            // nets on page 3 reach no source.
+            "PowerNoLoadData  3 loads under sources have no current, power or supply current",
+            "PowerNoSupply  L has no supply typed; power on its nets gives no current",
+            "PowerNoSupply  24V has no supply typed; power on its nets gives no current",
+            "PowerPotentialUnfed  L1: 2 nets reach no supply; set Fed by",
+            "PowerPotentialUnfed  L2: 2 nets reach no supply; set Fed by",
+            "PowerPotentialUnfed  L3: 2 nets reach no supply; set Fed by"
         ],
         "{checks:#?}"
     );

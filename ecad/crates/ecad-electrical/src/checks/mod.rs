@@ -398,6 +398,42 @@ check_kinds! {
     /// A loose part with the part number of a drawn rail, trunking run or enclosure: counted twice on
     /// the BOM.
     LooseAndDrawn = "loose-and-drawn", Info, "Loose part also drawn on a panel";
+    /// A source running more than its capacity.
+    PowerOver = "power-over", Error, "Supply runs over its capacity";
+    /// A source running above the warn level of its capacity.
+    PowerAboveWarn = "power-above-warn", Warning, "Supply above its warn level";
+    /// A source's peak past its peak limit.
+    PowerPeakOver = "power-peak-over", Warning, "Supply peak over its limit";
+    /// A load fed by more than one source.
+    PowerTwoSources = "power-two-sources", Warning, "Load fed by two sources";
+    /// A source with loads and no rated current.
+    PowerNoCapacity = "power-no-capacity", Info, "Supply with loads but no rated current";
+    /// Loads under sources with no current, power or supply current (one count row).
+    PowerNoLoadData = "power-no-load-data", Info, "Loads with no current data", count;
+    /// A motor with power and no rated current.
+    PowerMotorNoCurrent = "power-motor-no-current", Info, "Motor with no rated current";
+    /// A potential that sources feed with no supply typed.
+    PowerNoSupply = "power-no-supply", Info, "Potential with no supply typed";
+    /// A potential's loose nets reach no source.
+    PowerPotentialUnfed = "power-potential-unfed", Info, "Potential nets reach no supply";
+    /// A source's trace stopped at its bound.
+    PowerTraceBounded = "power-trace-bounded", Info, "Supply trace stopped at its bound";
+    /// A power supply or transformer with no connection point given a role.
+    PowerNoSupplySide = "power-no-supply-side", Info, "Power supply with no supply side";
+    /// A potential's Fed by names a device no longer in the project.
+    PowerFedByMissing = "power-fed-by-missing", Warning, "Potential fed by a device that is gone";
+    /// An enclosure making more heat than it can lose at its limit.
+    HeatOver = "heat-over", Error, "Enclosure makes more heat than it can lose";
+    /// An enclosure above the warn level of what it can lose.
+    HeatAboveWarn = "heat-above-warn", Warning, "Enclosure heat above its warn level";
+    /// A heated enclosure whose heaters give less than it needs.
+    HeatHeaterShort = "heat-heater-short", Warning, "Enclosure heater too small";
+    /// An enclosure whose inside limit is not above its ambient.
+    HeatLimitBelowAmbient = "heat-limit-below-ambient", Error, "Enclosure limit not above its ambient";
+    /// An enclosure with heat conditions and no heat transfer chosen.
+    HeatNoTransfer = "heat-no-transfer", Info, "Enclosure with no heat transfer chosen";
+    /// An enclosure's devices with no dissipation typed (one row per enclosure).
+    HeatNoLoss = "heat-no-loss", Info, "Devices with no dissipation typed";
 }
 
 impl Kind {
@@ -596,6 +632,24 @@ impl Check {
             | Kind::PanelTooBig
             | Kind::DimensionOrphan
             | Kind::LooseAndDrawn
+            | Kind::PowerOver
+            | Kind::PowerAboveWarn
+            | Kind::PowerPeakOver
+            | Kind::PowerTwoSources
+            | Kind::PowerNoCapacity
+            | Kind::PowerNoLoadData
+            | Kind::PowerMotorNoCurrent
+            | Kind::PowerNoSupply
+            | Kind::PowerPotentialUnfed
+            | Kind::PowerTraceBounded
+            | Kind::PowerNoSupplySide
+            | Kind::PowerFedByMissing
+            | Kind::HeatOver
+            | Kind::HeatAboveWarn
+            | Kind::HeatHeaterShort
+            | Kind::HeatLimitBelowAmbient
+            | Kind::HeatNoTransfer
+            | Kind::HeatNoLoss
                 if !self.which.is_empty() =>
             {
                 self.which.clone()
@@ -759,6 +813,8 @@ pub enum Key {
     TitleBlocks,
     /// The panel layout rows (rails, trunking fill, footprints, devices still to place).
     Panel,
+    /// The Power and Heat rows (supplies, potentials, enclosures' heat).
+    Power,
 }
 
 /// An area that keeps whole-project rows under one [`Key`]: it emits them from its
@@ -779,12 +835,13 @@ pub trait CheckSource: Sync {
 }
 
 /// The whole-project sources, in the order `Checks::build` asks them.
-pub const PROJECT_SOURCES: [&dyn CheckSource; 5] = [
+pub const PROJECT_SOURCES: [&dyn CheckSource; 6] = [
     &crate::styles::checks::StyleRows,
     &crate::pages::front::CoverRows,
     &devices::DesignationRows,
     &crate::title_blocks::checks::TitleBlockRows,
     &crate::panel::checks::PanelRows,
+    &crate::circuits::power_checks::PowerRows,
 ];
 
 /// The subjects a transaction could change (see the module's update map).
@@ -816,6 +873,8 @@ pub struct Scope {
     pub(crate) title_blocks: bool,
     /// The panel layout rows (`crate::panel::checks::touches`).
     pub(crate) panel: bool,
+    /// The Power and Heat rows (`crate::circuits::power_checks::touches`).
+    pub(crate) power: bool,
 }
 
 impl Scope {
@@ -841,6 +900,7 @@ impl Scope {
         self.styles |= crate::styles::checks::touches(effect);
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
         self.panel |= crate::panel::checks::touches(doc, effect);
+        self.power |= crate::circuits::power_checks::touches(doc, effect);
         // The set of pages with checks off may change (then everything is checked
         // again).
         self.all |= crate::pages::page_types::checks_changed(doc, effect);

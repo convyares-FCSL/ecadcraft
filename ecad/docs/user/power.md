@@ -99,6 +99,12 @@ temperature and its check (`ok`, `above 80 %`, `over`, `no heat transfer`, `limi
 `heater short`); `heat {"enclosure": "+CAB1"}` adds its heat sources (placed, loss, load, scaling,
 heat), the faces counted, its fans and its heaters.
 
+## Checks
+
+Supplies over or near their capacity or peak limit, loads fed twice, missing data, potentials no supply
+reaches, a power supply with no supply side, and enclosures over or near what they can lose are rows of the
+Checks list, each in its own words ([checks](checks.md), "Power and heat").
+
 ## Limits
 
 - No trip curves, selectivity or short-circuit currents.

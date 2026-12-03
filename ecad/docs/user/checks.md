@@ -228,6 +228,34 @@ a drawn rail, trunking run or enclosure also carries, since the BOM then counts 
 | A dimension lost its end | `dimension-orphan` | Note |
 | Loose part also drawn on a panel | `loose-and-drawn` | Note |
 
+### Power and heat
+
+[Power](power.md) adds rows for each supply and each enclosure with heat conditions, worked out again
+after each change that can reach them. A project with no supply that has loads and no enclosure with heat
+conditions has none. Each says its own sentence: `-G01 runs 10.6 A; it gives 10 A`, `+CAB1 makes 320 W; it
+can lose 226.9 W at 40 °C`.
+
+| Check | Kind | Severity |
+| --- | --- | --- |
+| Supply runs over its capacity | `power-over` | Error |
+| Supply above its warn level | `power-above-warn` | Warning |
+| Supply peak over its limit | `power-peak-over` | Warning |
+| Load fed by two sources | `power-two-sources` | Warning |
+| Supply with loads but no rated current | `power-no-capacity` | Note |
+| Loads with no current data | `power-no-load-data` | Note (one count row) |
+| Motor with no rated current | `power-motor-no-current` | Note |
+| Potential with no supply typed | `power-no-supply` | Note |
+| Potential nets reach no supply | `power-potential-unfed` | Note |
+| Supply trace stopped at its bound | `power-trace-bounded` | Note |
+| Power supply with no supply side | `power-no-supply-side` | Note |
+| Potential fed by a device that is gone | `power-fed-by-missing` | Warning |
+| Enclosure makes more heat than it can lose | `heat-over` | Error |
+| Enclosure heat above its warn level | `heat-above-warn` | Warning |
+| Enclosure heater too small | `heat-heater-short` | Warning |
+| Enclosure limit not above its ambient | `heat-limit-below-ambient` | Error |
+| Enclosure with no heat transfer chosen | `heat-no-transfer` | Note |
+| Devices with no dissipation typed | `heat-no-loss` | Note (one row per enclosure) |
+
 ## Typed
 
 `checks {}` returns the rows, 200 at a time (`"limit"` up to 2000; `"after"` with the `next` a

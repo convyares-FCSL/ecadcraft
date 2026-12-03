@@ -1,0 +1,249 @@
+//! The Power and Heat rows of the Checks list: a source over its capacity, above the warn level or past
+//! its peak limit; a load fed by two sources; a source with loads and no rated current; loads with no
+//! current data; a motor with power and no rated current; a potential with no supply typed or no source
+//! reaching it; a `fed_by` naming a device that is gone; a power supply or transformer with no supply side;
+//! a trace stopped at its bound; and each enclosure with heat conditions whose heat is over or near what it
+//! can lose, whose heater is short, whose limit is not above its ambient, with no heat transfer chosen, or
+//! with devices that have no dissipation typed.
+//!
+//! A project with no source that has a capacity and no enclosure with heat conditions has no rows, but
+//! for a power supply with no supply side and a `fed_by` that is gone.
+//!
+//! # Update map
+//! The rows are worked out from scratch after a commit that may reach them ([`touches`]): a page,
+//! representation, device, connection point, wire, route, continuation, symbol, property, setting,
+//! standard, style, the project's lists or an enclosure. Every other effect (a layer, a drawn item, a
+//! cable's own fields, a version, a folder, a loose part, a panel item, a device link) does nothing.
+
+use std::collections::BTreeSet;
+
+use ecad_model::connectivity::wiring::PotentialKind;
+use ecad_model::document::effect::Effect;
+use ecad_model::{DeviceId, Document};
+
+use crate::checks::{Check, CheckSource, Key, Kind, Object, Scope};
+use crate::circuits::budget::{CurrentFrom, Options};
+use crate::circuits::load_tree::{self, SourceKey};
+use crate::panel::heat::{EnclosureBudget, budgets};
+
+/// The Power and Heat rows as a whole-project source of the Checks list.
+pub(crate) struct PowerRows;
+
+impl CheckSource for PowerRows {
+    fn key(&self) -> Key {
+        Key::Power
+    }
+    fn touched(&self, scope: &Scope) -> bool {
+        scope.power
+    }
+    fn checks(&self, doc: &Document, _registry: &ecad_model::registry::data::Registry, _look: &dyn ecad_model::look::Look) -> Vec<Check> {
+        checks(doc)
+    }
+}
+
+/// Whether `effect` may change the Power or Heat rows (the module's update map).
+pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
+    if doc.devices().is_empty() && !matches!(effect, Effect::Device { .. }) {
+        return false;
+    }
+    match effect {
+        Effect::Page { .. }
+        | Effect::Rep { .. }
+        | Effect::Device { .. }
+        | Effect::DeviceDefinition { .. }
+        | Effect::ConnectionPoint { .. }
+        | Effect::Wire { .. }
+        | Effect::Route { .. }
+        | Effect::Aid { .. }
+        | Effect::Definition { .. }
+        | Effect::Prop { .. }
+        | Effect::Settings { .. }
+        | Effect::Standard { .. }
+        | Effect::Style { .. }
+        | Effect::Project { .. }
+        | Effect::Enclosure { .. } => true,
+        Effect::Layer { .. }
+        | Effect::Item { .. }
+        | Effect::Cable { .. }
+        | Effect::Version { .. }
+        | Effect::Folder { .. }
+        | Effect::LoosePart { .. }
+        | Effect::PanelItem { .. }
+        | Effect::DeviceLink { .. } => false,
+    }
+}
+
+fn n(v: f64) -> String {
+    ecad_model::geometry::units::number_text((v * 100.0).round() / 100.0, "")
+}
+
+/// Every Power and Heat row of the project.
+pub fn checks(doc: &Document) -> Vec<Check> {
+    let mut out = Vec::new();
+    power_rows(doc, &mut out);
+    potential_rows(doc, &mut out);
+    for b in budgets(doc).iter().filter(|b| b.has_heat_data) {
+        heat_rows(doc, b, &mut out);
+    }
+    out
+}
+
+/// A row on device `c`, at its first symbol.
+fn device_row(doc: &Document, kind: Kind, c: DeviceId, which: String) -> Check {
+    let (page, at) = crate::symbols::reps::goto_place(doc, c).map_or((None, None), |(p, a)| (Some(p), a));
+    Check { kind, page, at, object: Object::Device(c), which, fix: None }
+}
+
+fn power_rows(doc: &Document, out: &mut Vec<Check>) {
+    for c in doc.devices().keys().copied().filter(|c| load_tree::lacks_supply_side(doc, *c)) {
+        let tag = crate::devices::tags::tag_words(doc, c);
+        out.push(device_row(doc, Kind::PowerNoSupplySide, c, format!("{tag} has no supply side: set its points' roles (pointrole)")));
+    }
+    if load_tree::sources(doc).is_empty() {
+        return;
+    }
+    let (tree, budget) =
+        crate::circuits::power_command::current(doc, Options { all_start: crate::defaults::power::all_start(doc), ..Options::default() });
+    if budget.sources.values().all(|b| b.capacity.is_none()) {
+        return;
+    }
+    let warn = crate::defaults::power::warn_level(doc);
+    let words = |k: &SourceKey| crate::circuits::trace::device_words(doc, k.device, k.output.as_deref());
+    let mut motors = BTreeSet::new();
+    let mut no_data = BTreeSet::new();
+    for (k, b) in &budget.sources {
+        let src = words(k);
+        match (b.capacity, b.used()) {
+            (Some(cap), Some(u)) if u > 1.0 => {
+                out.push(device_row(doc, Kind::PowerOver, k.device, format!("{src} runs {} A; it gives {} A", n(b.running), n(cap))));
+            }
+            (Some(cap), Some(u)) if u > warn => out.push(device_row(
+                doc,
+                Kind::PowerAboveWarn,
+                k.device,
+                format!("{src} runs {} A, {} % of {} A (warn at {} %)", n(b.running), (u * 100.0).round(), n(cap), (warn * 100.0).round()),
+            )),
+            (None, _) if !b.loads.is_empty() => {
+                out.push(device_row(doc, Kind::PowerNoCapacity, k.device, format!("{src} has loads but no rated current")));
+            }
+            _ => {}
+        }
+        if let Some(limit) = b.peak_limit.filter(|l| b.peak > *l) {
+            out.push(device_row(doc, Kind::PowerPeakOver, k.device, format!("{src} peaks at {} A; its limit is {} A", n(b.peak), n(limit))));
+        }
+        for l in &b.loads {
+            match l.from {
+                CurrentFrom::MotorNoCurrent => {
+                    motors.insert(l.device);
+                }
+                CurrentFrom::NoData => {
+                    no_data.insert(l.device);
+                }
+                _ => {}
+            }
+        }
+        if let Some((_, walk)) = tree.sources.get(k).filter(|(_, w)| w.bounded) {
+            out.push(device_row(doc, Kind::PowerTraceBounded, k.device, format!("{src}'s trace stopped after {} nets", walk.nets.len())));
+        }
+    }
+    for m in motors {
+        let tag = crate::devices::tags::tag_words(doc, m);
+        out.push(device_row(doc, Kind::PowerMotorNoCurrent, m, format!("{tag} has power but no rated current; type the plate current")));
+    }
+    if !no_data.is_empty() {
+        let count = no_data.len();
+        let s = if count == 1 { "load under a source has" } else { "loads under sources have" };
+        out.push(Check {
+            kind: Kind::PowerNoLoadData,
+            page: None,
+            at: None,
+            object: Object::None,
+            which: format!("{count} {s} no current, power or supply current"),
+            fix: None,
+        });
+    }
+    let loads: BTreeSet<DeviceId> = tree.sources.values().flat_map(|(_, w)| w.loads.keys().copied()).collect();
+    for d in loads {
+        let mut feeding: Vec<String> = tree.sources_of(d).into_iter().map(|k| words(k)).collect();
+        feeding.dedup();
+        if let [first @ .., last] = feeding.as_slice()
+            && !first.is_empty()
+        {
+            let tag = crate::devices::tags::tag_words(doc, d);
+            out.push(device_row(doc, Kind::PowerTwoSources, d, format!("{tag} is fed by {} and {last}", first.join(", "))));
+        }
+    }
+    for (name, nets) in &tree.unfed {
+        let s = if *nets == 1 { "net reaches" } else { "nets reach" };
+        out.push(Check {
+            kind: Kind::PowerPotentialUnfed,
+            page: None,
+            at: None,
+            object: Object::None,
+            which: format!("{name}: {nets} {s} no supply; set Fed by"),
+            fix: None,
+        });
+    }
+    let fed: BTreeSet<String> = budget.sources.values().filter_map(|b| b.potential.clone()).collect();
+    for p in doc
+        .settings()
+        .wiring
+        .potentials
+        .iter()
+        .filter(|p| p.supply.is_none() && !matches!(p.kind, Some(PotentialKind::Return | PotentialKind::Earth)) && fed.contains(p.name.as_str()))
+    {
+        out.push(Check {
+            kind: Kind::PowerNoSupply,
+            page: None,
+            at: None,
+            object: Object::None,
+            which: format!("{} has no supply typed; power on its nets gives no current", p.name),
+            fix: None,
+        });
+    }
+}
+
+/// A potential's `fed_by` naming a device that is gone.
+fn potential_rows(doc: &Document, out: &mut Vec<Check>) {
+    for p in &doc.settings().wiring.potentials {
+        if p.fed_by.is_some_and(|c| !doc.devices().contains_key(&c)) {
+            out.push(Check {
+                kind: Kind::PowerFedByMissing,
+                page: None,
+                at: None,
+                object: Object::None,
+                which: format!("{} is fed by a device that is no longer in the project", p.name),
+                fix: None,
+            });
+        }
+    }
+}
+
+fn heat_rows(doc: &Document, b: &EnclosureBudget, out: &mut Vec<Check>) {
+    let code = crate::circuits::heat_command::enclosure_code(doc, b.enclosure);
+    let page = crate::panel::page_of(doc, b.enclosure);
+    let mut row = |kind: Kind, which: String| out.push(Check { kind, page, at: None, object: Object::Enclosure(b.enclosure), which, fix: None });
+    let warn = crate::defaults::power::warn_level(doc);
+    if b.limit <= b.ambient {
+        row(Kind::HeatLimitBelowAmbient, format!("{code}'s limit {} °C is not above its {} °C ambient", n(b.limit), n(b.ambient)));
+    } else if b.ua.is_none() {
+        row(Kind::HeatNoTransfer, format!("{code} has no heat transfer chosen"));
+    } else if let (Some(u), Some(lose)) = (b.used(), b.can_lose()) {
+        if u > 1.0 {
+            row(Kind::HeatOver, format!("{code} makes {} W; it can lose {} W at {} °C", n(b.heat_in), n(lose), n(b.limit)));
+        } else if u > warn {
+            row(Kind::HeatAboveWarn, format!("{code} at {} % of what it can lose", (u * 100.0).round()));
+        }
+    }
+    if let Some(need) = b.heater_needed().filter(|need| b.heating() < *need) {
+        let heaters: Vec<String> = b.heaters.iter().map(|(c, _)| crate::devices::tags::tag_words(doc, *c)).collect();
+        let gives =
+            if heaters.is_empty() { "no heater is located there".to_string() } else { format!("{} gives {} W", heaters.join(", "), n(b.heating())) };
+        row(Kind::HeatHeaterShort, format!("{code} needs {} W of heating; {gives}", n(need)));
+    }
+    let none = b.no_loss();
+    if none > 0 {
+        let s = if none == 1 { "device has" } else { "devices have" };
+        row(Kind::HeatNoLoss, format!("{code}: {none} {s} no dissipation typed"));
+    }
+}

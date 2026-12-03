@@ -46,6 +46,7 @@ pub mod heat_command;
 pub mod kept;
 pub mod load;
 pub mod load_tree;
+pub mod power_checks;
 pub mod power_command;
 pub(crate) mod protection;
 pub mod rows;

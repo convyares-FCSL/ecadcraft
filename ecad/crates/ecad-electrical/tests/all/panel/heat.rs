@@ -1,7 +1,8 @@
 //! An enclosure's heat budget, worked from made-up values: a heat-transfer entry, the enclosure's
 //! installation and conditions, a fan, a heater and devices with dissipations. Follows "Heat" in
-//! `docs/user/power.md`.
+//! `docs/user/power.md`. Its Checks rows.
 
+use ecad_electrical::checks::Kind;
 use ecad_electrical::circuits::heat_command::check_word;
 use ecad_electrical::panel::heat::budgets;
 use ecad_model::geometry::units::{Celsius, Watts};
@@ -122,4 +123,56 @@ fn no_heat_transfer_and_a_limit_not_above_ambient_have_no_budget() {
         }
     });
     assert_eq!(check_word(&budgets(&doc)[0], 0.8), "limit not above ambient");
+}
+
+/// The Checks rows of `doc` of kind `k`, in words.
+fn rows(doc: &Document, k: Kind) -> Vec<String> {
+    ecad_electrical::circuits::power_checks::checks(doc).into_iter().filter(|c| c.kind == k).map(|c| c.what()).collect()
+}
+
+#[test]
+fn the_heat_rows_name_the_enclosure_in_words() {
+    let mut doc = project();
+    assert!(rows(&doc, Kind::HeatOver).is_empty());
+    assert_eq!(rows(&doc, Kind::HeatNoLoss), vec!["+CAB1: 1 device has no dissipation typed".to_string()], "the fan");
+    // 220 W against 226.9 W it can lose: above the 80 % warn level.
+    device(&mut doc, DeviceId(3), PowerValues { dissipation: Some(Watts(200.0)), ..PowerValues::default() });
+    assert_eq!(rows(&doc, Kind::HeatAboveWarn), vec!["+CAB1 at 97 % of what it can lose".to_string()]);
+    device(&mut doc, DeviceId(3), PowerValues { dissipation: Some(Watts(300.0)), ..PowerValues::default() });
+    assert_eq!(rows(&doc, Kind::HeatOver), vec!["+CAB1 makes 320 W; it can lose 226.9 W at 40 °C".to_string()]);
+    doc.edit_parts(|p| {
+        if let Some(h) = p.enclosures.get_mut(&ENC).and_then(|e| e.heat.as_mut()) {
+            h.heater = Some(HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) });
+            h.inside_limit = Some(Celsius(35.0));
+        }
+    });
+    assert_eq!(rows(&doc, Kind::HeatLimitBelowAmbient), vec!["+CAB1's limit 35 °C is not above its 35 °C ambient".to_string()]);
+    assert!(rows(&doc, Kind::HeatOver).is_empty(), "no budget without a rise");
+    assert_eq!(rows(&doc, Kind::HeatHeaterShort), vec!["+CAB1 needs 178.2 W of heating; no heater is located there".to_string()]);
+}
+
+#[test]
+fn an_enclosure_with_no_heat_conditions_has_no_heat_rows() {
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        if let Some(e) = p.enclosures.get_mut(&ENC) {
+            e.heat = None;
+        }
+    });
+    let all = ecad_electrical::circuits::power_checks::checks(&doc);
+    assert!(all.iter().all(|c| !c.kind.name().starts_with("heat-")), "{all:?}");
+}
+
+#[test]
+fn a_power_supply_with_no_roles_and_a_fed_by_that_is_gone_are_rows() {
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        p.devices.insert(DeviceId(9), Device { device_type: ecad_model::DeviceType::PowerSupply(Default::default()), ..Device::default() });
+        if let Some(pot) = p.settings.wiring.potentials.first_mut() {
+            pot.fed_by = Some(DeviceId(0x77));
+        }
+    });
+    assert_eq!(rows(&doc, Kind::PowerNoSupplySide).len(), 1);
+    let gone = rows(&doc, Kind::PowerFedByMissing);
+    assert!(gone.len() == 1 && gone[0].ends_with("is fed by a device that is no longer in the project"), "{gone:?}");
 }
