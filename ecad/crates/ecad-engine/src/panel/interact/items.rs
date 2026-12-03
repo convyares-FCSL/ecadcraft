@@ -12,7 +12,7 @@ use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, PanelItemKind, RailProfile, Size2, TrunkingStyle};
 use serde_json::{Value, json};
 
-use super::{PanelPage, face_keyword, face_name, mm};
+use super::{PanelPage, face_keyword, mm};
 use crate::pointer::pick::{can_start, pixel, read};
 use crate::pointer::preview::{ATTACHED_ACI, RING_PX, preview_entity, ring_kind};
 use crate::properties::forms::{R, Safe, commit, other, paper_guard, safely};
@@ -82,17 +82,6 @@ struct RunForm {
 }
 
 impl RunForm {
-    /// The run from the first end towards `b`: its start (left or bottom end), length and axis.
-    fn span(a: FacePt, b: FacePt) -> (FacePt, f64, Axis) {
-        let (axis, d) = run_towards(a, b);
-        let start = match (axis, d < 0.0) {
-            (_, false) => a,
-            (Axis::Horizontal, true) => FacePt::new(a.x.0 + d, a.y.0),
-            (Axis::Vertical, true) => FacePt::new(a.x.0, a.y.0 + d),
-        };
-        (start, d.abs(), axis)
-    }
-
     fn commit_run(&mut self, s: &mut Session, face: Face, from: FacePt, length: f64, axis: Axis) -> R<Step> {
         let mut params = json!({
             "location": self.page.code,
@@ -192,7 +181,7 @@ impl RunForm {
                     Axis::Horizontal => FacePt::new(a.x.0 + unit, a.y.0),
                     Axis::Vertical => FacePt::new(a.x.0, a.y.0 + unit),
                 };
-                let (from, length, axis) = Self::span(a, b);
+                let (from, length, axis) = ecad_electrical::panel::pick::run_span(a, b);
                 self.commit_run(s, face, from, length, axis)
             }
             (Input::Text(t), None) => self.keyword(&t),
@@ -202,7 +191,7 @@ impl RunForm {
             }
             (Input::Point(p), Some((face, a))) => {
                 let b = self.page.on(s, p, face).ok_or_else(|| other(super::OFF_FACES))?;
-                let (from, length, axis) = Self::span(a, b);
+                let (from, length, axis) = ecad_electrical::panel::pick::run_span(a, b);
                 if length < 1.0 {
                     s.echo("A run needs two different ends.");
                     return Ok(Step::Continue);
@@ -222,7 +211,7 @@ impl RunForm {
             }
             Some((face, a)) => {
                 let b = self.page.cursor_on(cursor, face)?;
-                let (from, length, axis) = Self::span(a, b);
+                let (from, length, axis) = ecad_electrical::panel::pick::run_span(a, b);
                 let r = match axis {
                     Axis::Horizontal => Rect { x0: from.x.0, y0: from.y.0 - h, x1: from.x.0 + length, y1: from.y.0 + h },
                     Axis::Vertical => Rect { x0: from.x.0 - h, y0: from.y.0, x1: from.x.0 + h, y1: from.y.0 + length },
@@ -246,12 +235,12 @@ impl Interactive for RunForm {
             (Some(Asking::Size), ..) => Prompt::new("Size, width x depth in mm (60x80)", Accept::TEXT),
             (Some(Asking::Type), ..) => Prompt::new("Type [Slotted/Closed/Tray]", Accept::TEXT),
             (None, None, Run::Rail(_)) => Prompt::new(
-                format!("{}: first end (on the plate or door) or [PRofile/Door/Plate] <{}>", self.run.words(), face_name(self.typed)),
+                format!("{}: first end (on the plate or door) or [PRofile/Door/Plate] <{}>", self.run.words(), self.typed.word()),
                 Accept::POINT,
             )
             .kw(&["PRofile", "Door", "Plate"]),
             (None, None, Run::Trunking { .. }) => Prompt::new(
-                format!("{}: first end (on the plate or door) or [Size/Type/Door/Plate] <{}>", self.run.words(), face_name(self.typed)),
+                format!("{}: first end (on the plate or door) or [Size/Type/Door/Plate] <{}>", self.run.words(), self.typed.word()),
                 Accept::POINT,
             )
             .kw(&["Size", "Type", "Door", "Plate"]),
@@ -286,13 +275,6 @@ struct CutOutForm {
     typed: Face,
     /// The size prompt is showing.
     asking: bool,
-}
-
-fn shape_text(shape: &CutOutShape) -> String {
-    match shape {
-        CutOutShape::Rect { width, height } => format!("{}x{}", width.0, height.0),
-        CutOutShape::Round { diameter } => format!("{}", diameter.0),
-    }
 }
 
 impl CutOutForm {
@@ -347,7 +329,7 @@ impl CutOutForm {
                     "location": self.page.code,
                     "face": face.word(),
                     "at": [at.x.0, at.y.0],
-                    "size": shape_text(&self.shape),
+                    "size": ecad_electrical::panel::cut_out_text(&self.shape),
                 });
                 if let Err(e) = commit(s, "cutout", &params) {
                     s.echo(e.to_string());
@@ -364,13 +346,13 @@ impl Interactive for CutOutForm {
         "CUTOUT"
     }
     fn prompt(&self, _s: &Session) -> Prompt {
-        let size = shape_text(&self.shape);
+        let size = ecad_electrical::panel::cut_out_text(&self.shape);
         if self.asking {
             let what = if self.round() { "Diameter in mm" } else { "Size, width x height in mm" };
             return Prompt::new(format!("{what} <{size}>"), Accept::TEXT).default(size);
         }
         let shape = if self.round() { format!("{size} round") } else { size };
-        Prompt::new(format!("Cut-out {shape}: centre or [Rectangle/Round/Size/Door/Plate] <{}>", face_name(self.typed)), Accept::POINT).kw(&[
+        Prompt::new(format!("Cut-out {shape}: centre or [Rectangle/Round/Size/Door/Plate] <{}>", self.typed.word()), Accept::POINT).kw(&[
             "Rectangle",
             "ROund",
             "Size",
@@ -421,7 +403,7 @@ impl DimensionForm {
     /// The dimension line's offset from the first anchor to `at`, across the axis.
     fn offset(&self, face: Face, at: FacePt) -> Option<f64> {
         let (f, _, a) = self.a?;
-        (f == face).then(|| match self.axis {
+        (f == face).then_some(match self.axis {
             Axis::Horizontal => at.y.0 - a.y.0,
             Axis::Vertical => at.x.0 - a.x.0,
         })

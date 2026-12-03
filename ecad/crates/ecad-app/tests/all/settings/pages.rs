@@ -298,7 +298,7 @@ fn the_page_picker_esc_writes_nothing() {
     assert_eq!(head(&mut h), head0, "Esc writes nothing");
 }
 
-/// + Page ▸ Panel layout lists the locations; `+CP1` (no enclosure) adds its enclosure and page in one
+/// The page picker's Panel layout lists the locations; `+CP1` (no enclosure) adds its enclosure and page in one
 /// transaction, and a second time opens the same page with nothing recorded.
 #[test]
 fn panel_layout_in_the_page_picker_adds_a_locations_page_once() {

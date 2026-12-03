@@ -141,6 +141,17 @@ pub fn run_towards(a: FacePt, b: FacePt) -> (Axis, f64) {
     if dx.abs() >= dy.abs() { (Axis::Horizontal, dx) } else { (Axis::Vertical, dy) }
 }
 
+/// The run from `a` towards `b` along [`run_towards`]'s axis: its start (the left or bottom end), length and axis.
+pub fn run_span(a: FacePt, b: FacePt) -> (FacePt, f64, Axis) {
+    let (axis, d) = run_towards(a, b);
+    let start = match (axis, d < 0.0) {
+        (_, false) => a,
+        (Axis::Horizontal, true) => FacePt::new(a.x.0 + d, a.y.0),
+        (Axis::Vertical, true) => FacePt::new(a.x.0, a.y.0 + d),
+    };
+    (start, d.abs(), axis)
+}
+
 /// What would be wrong with device `device`'s footprint at `place` on enclosure `e`, in words for the intent
 /// line (`Past the end of the rail by 12 mm.`); `None` when nothing would.
 pub fn problem(doc: &Document, e: EnclosureId, device: DeviceId, size: Size2, place: &PanelPlacement) -> Option<String> {

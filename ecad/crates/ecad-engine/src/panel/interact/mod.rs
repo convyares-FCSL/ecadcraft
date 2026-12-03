@@ -129,14 +129,6 @@ pub(crate) fn face_keyword(k: &str) -> Option<Face> {
     }
 }
 
-/// A face's name in prompts.
-pub(crate) fn face_name(face: Face) -> &'static str {
-    match face {
-        Face::Plate => "plate",
-        Face::Door => "door",
-    }
-}
-
 /// Millimetres as the intent line shows them (`412 mm`).
 pub(crate) fn mm(v: f64) -> String {
     ecad_model::geometry::units::number_text(v.abs().round(), "mm")

@@ -21,7 +21,7 @@ use ecad_model::objects::panel::{Face, FacePt, Mounting, PanelPlacement, Quarter
 use ecad_model::{DeviceId, Document, PanelItemId};
 use serde_json::{Value, json};
 
-use super::{PanelPage, WARNING_ACI, face_keyword, face_name, mm};
+use super::{PanelPage, WARNING_ACI, face_keyword, mm};
 use crate::pointer::pick::{can_start, read};
 use crate::pointer::preview::ATTACHED_ACI;
 use crate::properties::forms::{R, Safe, commit, other, paper_guard, safely};
@@ -29,13 +29,9 @@ use crate::properties::forms::{R, Safe, commit, other, paper_guard, safely};
 /// Refusal of `placefootprint`'s form on another kind of page.
 pub(crate) const FOOTPRINTS_ON_PANEL: &str = "Panel footprints go on a panel layout page.";
 
-fn tag(doc: &Document, d: DeviceId) -> String {
-    ecad_electrical::devices::tags::tag_words(doc, d)
-}
-
 /// The devices still to place on `page`'s enclosure, in tag order.
 fn queue(doc: &Document, page: &PanelPage) -> Vec<DeviceId> {
-    let mut v: Vec<(String, DeviceId)> = to_place(doc, page.id).into_iter().map(|d| (tag(doc, d), d)).collect();
+    let mut v: Vec<(String, DeviceId)> = to_place(doc, page.id).into_iter().map(|d| (ecad_electrical::devices::tags::tag_words(doc, d), d)).collect();
     v.sort();
     v.into_iter().map(|(_, d)| d).collect()
 }
@@ -84,7 +80,7 @@ impl PlaceForm {
         let size = footprint_size(doc, device).size;
         let size = if self.turn.is_sideways() { Size2::new(size.height.0, size.width.0) } else { size };
         let rail_device = doc.devices().get(&device).is_some_and(|d| d.datasheet.mounting == Some(Mounting::Rail));
-        Some(Placing { device, tag: tag(doc, device), size, rail_device })
+        Some(Placing { device, tag: ecad_electrical::devices::tags::tag_words(doc, device), size, rail_device })
     }
 
     /// Where a footprint goes for a point on a face: on a rail's centre line, butted, for a rail device over one.
@@ -107,10 +103,10 @@ impl PlaceForm {
                 let rail = f.place.rail.and_then(|r| {
                     ecad_electrical::panel::checks::run_numbers(doc, self.page.id).into_iter().find(|(id, _)| *id == r).map(|(_, n)| n.to_lowercase())
                 });
-                let at = rail.map_or_else(|| face_name(f.place.face).to_string(), |r| format!("{}, {r}", face_name(f.place.face)));
-                Some(format!("{} is already on the panel ({at}); use Move.", tag(doc, d)))
+                let at = rail.map_or_else(|| f.place.face.word().to_string(), |r| format!("{}, {r}", f.place.face.word()));
+                Some(format!("{} is already on the panel ({at}); use Move.", ecad_electrical::devices::tags::tag_words(doc, d)))
             } else if dev.datasheet.mounting == Some(Mounting::Elsewhere) {
-                Some(format!("{} mounts elsewhere; change its mounting to place it.", tag(doc, d)))
+                Some(format!("{} mounts elsewhere; change its mounting to place it.", ecad_electrical::devices::tags::tag_words(doc, d)))
             } else {
                 None
             };
@@ -183,15 +179,20 @@ impl PlaceForm {
                     self.typed = face;
                     return Ok(Step::Continue);
                 }
-                match k.trim().to_ascii_lowercase().as_str() {
-                    "rotate" | "r" => self.turn = self.turn.next(),
-                    "next" | "n" => {
-                        self.current = None;
-                        self.skip += 1;
-                    }
-                    "list" | "l" => s.echo("The Devices panel lists them under Not in panel yet."),
-                    "tag" | "t" => self.asking = Some(Ask::Tag),
-                    word => return Err(other(format!("\"{word}\" is not an option here."))),
+                // A keyword, or any start of one (`r`, `ro`, `rotate`).
+                let word = k.trim().to_ascii_lowercase();
+                let is = |kw: &str| !word.is_empty() && kw.starts_with(word.as_str());
+                if is("rotate") {
+                    self.turn = self.turn.next();
+                } else if is("next") {
+                    self.current = None;
+                    self.skip += 1;
+                } else if is("list") {
+                    s.echo("The Devices panel lists them under Not in panel yet.");
+                } else if is("tag") {
+                    self.asking = Some(Ask::Tag);
+                } else {
+                    return Err(other(format!("\"{word}\" is not an option here.")));
                 }
                 Ok(Step::Continue)
             }

@@ -385,10 +385,17 @@ impl App {
                 let _ = self.goto_symbols(&reps);
             }
             A::PlaceFootprint(device) => {
+                // Place by tag…'s own answers, then the device.
+                let by_tag = match crate::commands::actions::find("panel.place_tag").map(|a| a.params) {
+                    Some(crate::commands::actions::Params::StartWith(a)) => a,
+                    _ => &[],
+                };
                 let started = self.start_command("placefootprint").and_then(|()| {
-                    ["Tag".to_string(), device.hex()]
+                    by_tag
                         .iter()
-                        .try_for_each(|x| self.cad.session.cmdline(x).map_err(|e| crate::AppError::refused(e.to_string())))
+                        .map(|x| x.to_string())
+                        .chain(std::iter::once(device.hex()))
+                        .try_for_each(|x| self.cad.session.cmdline(&x).map_err(|e| crate::AppError::refused(e.to_string())))
                 });
                 if let Err(e) = started {
                     self.cad.session.echo(e.to_string());

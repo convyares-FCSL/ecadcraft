@@ -558,7 +558,8 @@ impl DevicesPanel {
         let mut lines = Vec::new();
         if let Some(g) = &self.panel {
             let index: std::collections::HashMap<DeviceId, usize> = self.list.entries.iter().enumerate().map(|(i, e)| (e.id, i)).collect();
-            for (name, access, rows) in [(NOT_IN_PANEL, NOT_IN_PANEL_GROUP, &g.to_place), (NO_LOCATION, NO_LOCATION_GROUP, &g.no_location)] {
+            let groups = [(i18n::t(NOT_IN_PANEL), NOT_IN_PANEL_GROUP, &g.to_place), (i18n::t(NO_LOCATION), NO_LOCATION_GROUP, &g.no_location)];
+            for (name, access, rows) in groups {
                 let rows: Vec<(usize, Option<String>)> = rows
                     .iter()
                     .filter_map(|(d, size)| index.get(d).map(|at| (*at, size.clone())))
@@ -568,7 +569,7 @@ impl DevicesPanel {
                     continue;
                 }
                 let k = access.to_string();
-                lines.push(Line::Group { key: k.clone(), name: i18n::t(name).to_string(), count: rows.len(), unplaced: true, access: Some(access) });
+                lines.push(Line::Group { key: k.clone(), name: name.to_string(), count: rows.len(), unplaced: true, access: Some(access) });
                 if !self.folded.contains(&k) {
                     lines.extend(rows.into_iter().map(|(at, size)| Line::ToPlace { at, size }));
                 }

@@ -207,6 +207,14 @@ fn along_len(r: &Rect, axis: Axis) -> f64 {
     b - a
 }
 
+/// A cut-out's size as the commands take it: `120x120`, or a diameter `22.5`.
+pub fn cut_out_text(shape: &ecad_model::objects::panel::CutOutShape) -> String {
+    match shape {
+        ecad_model::objects::panel::CutOutShape::Rect { width, height } => format!("{}x{}", width.0, height.0),
+        ecad_model::objects::panel::CutOutShape::Round { diameter } => format!("{}", diameter.0),
+    }
+}
+
 /// The locked layer a panel layout page is drawn on.
 pub const LAYER: &str = "ECAD-PANEL";
 
