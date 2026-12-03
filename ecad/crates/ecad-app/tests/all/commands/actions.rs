@@ -180,6 +180,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "panelrotate",
     "removefootprint",
     "deleteenclosure",
+    "closeup",
 ];
 
 fn ecad_ids() -> BTreeSet<String> {

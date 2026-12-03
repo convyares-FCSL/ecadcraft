@@ -71,6 +71,13 @@ the fields it gives. Each command is one transaction.
 - `panelrotate {"device":"-K01"}` turns a footprint 90° about its centre; `{"item":"<id>"}` turns a rail or
   trunking run about its start, a rail with its devices.
 - `removefootprint {"device":"-K01"}` takes a device off the panel; its location stays.
+- `closeup {"item":"<rail id>"}` butts the devices on a rail: the first against the rail's start, each next
+  against the one before it.
+- `pageprops {"page":"<id>","scale":"1:5"}` changes a panel layout page's scale. Nothing stored moves: every
+  position is in face millimetres, so the page redraws at the new scale.
+
+The panel rows in [Checks](checks.md) offer these as fixes: **Close up**, **Use 60 × 100**, **Use 1:5**,
+**Move to this panel**, **Remove from panel** and **Delete**.
 
 Nothing is refused for being off a face, over a run or past a rail's end: Checks lists it.
 

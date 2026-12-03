@@ -501,6 +501,8 @@ pub enum Fix {
     OpenStandards(ecad_model::StyleCatalogue),
     /// A page type or folder start row's fix.
     Page(crate::pages::page_types::PageFix),
+    /// A panel layout row's fix.
+    Panel(crate::panel::checks::PanelFix),
     /// **Show rating**: select the subject in Project ▸ Wires or Cables, Rating unfolded.
     ShowRating(crate::circuits::RatedSubject),
     /// **Use 2.5 mm²**: the conductor's own `cross_section`.

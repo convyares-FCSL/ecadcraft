@@ -322,6 +322,17 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         place_coil(c, f);
         json!({"device": f.coil})
     }),
+    ("pageprops", |c, _| {
+        let page = panel_page(c);
+        json!({"page": page, "scale": "1:5"})
+    }),
+    ("closeup", |c, f| {
+        let page = panel_page(c);
+        let rail = c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));
+        c.exec("setprop", json!({"device": f.coil, "key": "mounting", "value": "rail"}));
+        c.exec("placefootprint", json!({"device": f.coil, "page": page, "at": [200, 600]}));
+        json!({"item": rail["item"]})
+    }),
     ("movepage", |_, f| json!({"page": f.page, "folder": f.folder})),
     ("newfolder", |_, _| json!({"name": "Power"})),
     ("pageprops", |_, f| json!({"page": f.page, "sheet": "A2"})),
