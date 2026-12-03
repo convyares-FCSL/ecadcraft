@@ -27,10 +27,14 @@ pub enum ObjectKind {
     PageRow,
     /// More than one object selected, or plain drawn geometry.
     Mixed,
+    /// A device's footprint on a panel layout page.
+    Footprint,
+    /// A rail, trunking run, cut-out or dimension on a panel layout page.
+    PanelItem,
 }
 
 impl ObjectKind {
-    pub const ALL: [ObjectKind; 11] = [
+    pub const ALL: [ObjectKind; 13] = [
         ObjectKind::Device,
         ObjectKind::Aid,
         ObjectKind::Wire,
@@ -42,6 +46,8 @@ impl ObjectKind {
         ObjectKind::EmptyPage,
         ObjectKind::PageRow,
         ObjectKind::Mixed,
+        ObjectKind::Footprint,
+        ObjectKind::PanelItem,
     ];
 
     /// Its name in words.
@@ -58,6 +64,8 @@ impl ObjectKind {
             ObjectKind::EmptyPage => "page",
             ObjectKind::PageRow => "page row",
             ObjectKind::Mixed => "selection",
+            ObjectKind::Footprint => "footprint",
+            ObjectKind::PanelItem => "panel item",
         }
     }
 }

@@ -25,7 +25,7 @@ A device's footprint comes from its datasheet values, set with `setprop` (see
 
 ## Add the page
 
-`newpage {"location":"+CP1"}` opens the location's panel layout page, making it first when it has none: a
+**+** ▸ **Panel layout** lists the locations; pick one. `newpage {"location":"+CP1"}` opens the location's panel layout page, making it first when it has none: a
 location with no enclosure gets one of the standard's sizes, and the page is added at its page type's scale
 (`panel`, 1:4), in one transaction (`Added page 301 (Panel layout +CP1, 1:4).`). A second time opens the
 same page and records nothing.
@@ -35,7 +35,13 @@ dimensions and page, in one transaction; the devices and their locations stay.
 
 ## Draw by clicks
 
-On a panel layout page, typing a command's name with no parameters (`rail`, `trunking`, `cutout`,
+On a panel layout page the tool strip has **Select**, **Draw** and **Text**, then **Device** (Place from list,
+Place by tag…), **Rail** (TS35 × 7.5, TS35 × 15, TS15), **Trunking** (Slotted, Closed, Tray), **Cut-out**
+(Rectangle, Round) and **Dimension** (Horizontal, Vertical); each item starts its form with that choice. The
+wheel of a footprint has Move, Rotate, Other view, Show row and Remove from panel; the wheel of a rail,
+trunking run, cut-out or dimension has Move, Rotate and Delete.
+
+Typing a command's name with no parameters (`rail`, `trunking`, `cutout`,
 `dimension`, `placefootprint`, `panelmove`, `panelrotate`, `removefootprint`, `deletepanelitem`) starts its
 click-based form. A click is read on the face under it, in face millimetres, snapped to the standard's step
 (5 mm) while Snap is on. A typed point (`120,300`) is face millimetres on the plate, or on the door after the
@@ -114,5 +120,4 @@ Nothing is refused for being off a face, over a run or past a rail's end: Checks
 
 ## Limits
 
-- The forms start from their command names; there is no panel layout tool strip, Devices panel group or
-  right panel section yet.
+- There is no Devices panel group or right panel section for the panel layout yet.

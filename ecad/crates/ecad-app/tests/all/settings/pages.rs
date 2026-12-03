@@ -1,10 +1,10 @@
 //! In the app, Settings ▸ Pages and sheets writes
 //! one `setstyle` per control and lists the six types; the + Page picker adds a typed page after
-//! the open one, Esc writes nothing, and Panel layout is disabled.
+//! the open one, Esc writes nothing, and Panel layout lists the locations.
 //!
 //! Page settings in the app, headless (egui_kittest) at 1920 × 1080.
 //! The + Page picker from the page well on page 101 highlights Schematic and adds 102 right after it; Esc writes
-//! nothing; Panel layout is disabled with its tooltip; Settings ▸ Pages and sheets writes one `setstyle` per control,
+//! nothing; Panel layout lists the locations and adds a location's page once; Settings ▸ Pages and sheets writes one `setstyle` per control,
 //! and read-only disables every control; the Book's Renumber pages and a folder's Start number are named.
 
 use crate::pages::project_panel::{active, build, click, doc, head, new_app, ok};
@@ -64,7 +64,8 @@ fn the_new_page_picker_adds_a_typed_page_after_the_open_one() {
     assert!(h.query_by_label(new_page::PICKER).is_some(), "the picker is open");
     let pk = h.state().shell.new_page.clone().unwrap();
     assert_eq!(pk.rows.get(pk.hi).map(|r| r.id.text()), Some("schematic".into()));
-    assert!(pk.rows.iter().any(|r| r.id.text() == "panel" && !r.enabled), "Panel layout is disabled");
+    let panel = pk.rows.iter().find(|r| r.id.text() == "panel").expect("Panel layout");
+    assert!(panel.enabled && panel.kinds.last().map(|k| &k.kind) == Some(&new_page::KindOf::NewLocation), "Panel layout lists the locations");
     // Esc writes nothing.
     h.key_press(Key::Escape);
     h.run_steps(2);
@@ -281,17 +282,12 @@ fn the_page_picker_adds_102_right_after_101() {
     assert!(log.iter().any(|l| l == "Added page 102 (Schematic) after 101."), "status words: {:?}", log.iter().rev().take(3).collect::<Vec<_>>());
 }
 
-/// Esc closes the picker and writes nothing; Panel layout is disabled with its tooltip;
-/// Cover sheet opens its kinds.
+/// Esc closes the picker and writes nothing; Cover sheet opens its kinds.
 #[test]
-fn the_page_picker_esc_writes_nothing_and_panel_layout_is_disabled() {
+fn the_page_picker_esc_writes_nothing() {
     let (mut h, _) = on_page_101();
     let head0 = head(&mut h);
     click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
-    assert!(disabled(&h, "ecad.newpage.type.panel"), "Q3: disabled");
-    h.get_by_label("ecad.newpage.type.panel").hover();
-    h.run_steps(90);
-    assert!(h.query_by_label_contains("Panel layout pages come with the panel layout page.").is_some(), "the tooltip");
     click(&mut h, "ecad.newpage.type.front");
     for k in ["cover", "revisions", "contents"] {
         assert!(has(&h, &format!("ecad.newpage.kind.{k}")), "kind {k}");
@@ -300,6 +296,31 @@ fn the_page_picker_esc_writes_nothing_and_panel_layout_is_disabled() {
     key(&mut h, Key::Escape);
     assert!(!has(&h, "ecad.newpage.picker"), "closed");
     assert_eq!(head(&mut h), head0, "Esc writes nothing");
+}
+
+/// + Page ▸ Panel layout lists the locations; `+CP1` (no enclosure) adds its enclosure and page in one
+/// transaction, and a second time opens the same page with nothing recorded.
+#[test]
+fn panel_layout_in_the_page_picker_adds_a_locations_page_once() {
+    let (mut h, _) = on_page_101();
+    let k = run(&mut h, "place", json!({"symbol": "coil", "at": [100, 100]}));
+    run(&mut h, "setprop", json!({"device": k["device"], "key": "location", "value": "+CP1"}));
+    click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
+    assert!(!disabled(&h, "ecad.newpage.type.panel"), "enabled");
+    click(&mut h, "ecad.newpage.type.panel");
+    assert!(has(&h, "ecad.newpage.location.new"), "New location…");
+    let head0 = head(&mut h);
+    click(&mut h, "ecad.newpage.location.+CP1");
+    assert_eq!(head(&mut h), head0 + 1, "one transaction: the enclosure and its page");
+    let d = doc(&mut h);
+    let page = d.pages().iter().find(|(_, p)| matches!(p.kind, ecad_model::PageKind::PanelLayout { .. })).map(|(id, _)| *id).expect("a panel page");
+    let log = &h.state().cad.session.log;
+    assert!(log.iter().any(|l| l.starts_with("Added page") && l.contains(", 1:")), "{:?}", log.iter().rev().take(3).collect::<Vec<_>>());
+    click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
+    click(&mut h, "ecad.newpage.type.panel");
+    click(&mut h, "ecad.newpage.location.+CP1");
+    assert_eq!(head(&mut h), head0 + 1, "the second time records nothing");
+    assert_eq!(h.state().panel.active, Some(page), "and opens the page");
 }
 
 /// Each control of Settings ▸ Pages and sheets writes one `setstyle`: the Zones toggle

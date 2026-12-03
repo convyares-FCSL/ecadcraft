@@ -1,6 +1,8 @@
 //! The + Page picker: every + that adds a page asks for a page type
-//! (and, for Front sheet and Report, the generated kind), then runs one `newpage {type,
-//! generated?, after | folder}`. The page goes right after the open page (the page well's + and
+//! (and, for Front sheet and Report, the generated kind; for Panel layout, the location), then runs one
+//! `newpage {type, generated?, after | folder}` (`newpage {location}` for a panel layout page: a location
+//! that has its page opens it, one without gets its enclosure and page in one transaction). Panel layout's
+//! last row, **New location…**, opens Settings ▸ Project info. The page goes right after the open page (the page well's + and
 //! the Book header's +) or last in a group (a group row's +); the type never moves it.
 //!
 //! Keys: ↑ ↓ move, → opens a kind list, ← closes it, Enter adds, Esc closes and writes nothing.
@@ -27,31 +29,62 @@ const THUMB: egui::Vec2 = egui::vec2(24.0, 16.0);
 
 /// Accessible names.
 pub const PICKER: &str = "ecad.newpage.picker";
-/// Panel layout's tooltip.
-pub(crate) const PANEL_LATER: &str = "Panel layout pages come with the panel layout page.";
 /// The list's width and row height.
 pub(crate) const WIDTH: f32 = 220.0;
 pub const ROW_H: f32 = 28.0;
 
-/// One generated kind offered under Front sheet or Report.
+/// What a second-list row adds.
+#[derive(Debug, Clone, PartialEq)]
+pub enum KindOf {
+    /// A generated kind (Front sheet, Report): the `generated` value.
+    Generated(GenKind),
+    /// A location's panel layout page, by its code (`+CP1`).
+    Location(String),
+    /// Panel layout's **New location…**: Settings ▸ Project info.
+    NewLocation,
+}
+
+/// One row of a type's second list: a generated kind under Front sheet or Report, a location under Panel
+/// layout.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KindRow {
-    pub label: &'static str,
-    /// The `generated` value, and the terminal plan's style for Terminal strips.
-    pub kind: GenKind,
+    pub label: String,
+    pub kind: KindOf,
+    /// The terminal plan's style for Terminal strips.
     pub style: Option<&'static str>,
-    /// The numbers of the pages of this kind already in the book.
+    /// The numbers of the pages of this kind (this location's panel layout page) already in the book.
     pub in_book: Vec<String>,
 }
 
 impl KindRow {
-    /// Its accessible name's last word: `cover`, `terminal_blocks-graphic`.
-    pub fn word(&self) -> String {
-        match self.style {
-            Some(s) => format!("{}-{s}", ecad_model::Word::word(self.kind)),
-            None => ecad_model::Word::word(self.kind).to_string(),
+    /// Its accessible name: `ecad.newpage.kind.cover`, `ecad.newpage.kind.terminal_blocks-graphic`,
+    /// `ecad.newpage.location.+CP1`, `ecad.newpage.location.new`.
+    pub fn name(&self) -> String {
+        match (&self.kind, self.style) {
+            (KindOf::Generated(k), Some(s)) => format!("ecad.newpage.kind.{}-{s}", ecad_model::Word::word(*k)),
+            (KindOf::Generated(k), None) => format!("ecad.newpage.kind.{}", ecad_model::Word::word(*k)),
+            (KindOf::Location(code), _) => format!("ecad.newpage.location.{code}"),
+            (KindOf::NewLocation, _) => "ecad.newpage.location.new".to_string(),
         }
     }
+}
+
+/// Panel layout's second list: each location by its code and description (`+CP1 · Control panel`), with the
+/// number of its page when it has one, then **New location…**.
+fn location_rows(doc: &ecad_model::Document, book: &Book) -> Vec<KindRow> {
+    let mut out: Vec<KindRow> = doc
+        .project()
+        .locations
+        .iter()
+        .map(|l| {
+            let code = l.code.to_string();
+            let label = l.description().map_or_else(|| code.clone(), |d| format!("{code} \u{b7} {d}"));
+            let page = ecad_electrical::panel::enclosure_at(doc, l.id).and_then(|e| ecad_electrical::panel::page_of(doc, e));
+            KindRow { label, kind: KindOf::Location(code), style: None, in_book: page.map(|p| book.number(doc, p)).into_iter().collect() }
+        })
+        .collect();
+    out.push(KindRow { label: i18n::t("New location\u{2026}").to_string(), kind: KindOf::NewLocation, style: None, in_book: Vec::new() });
+    out
 }
 
 /// One page type row.
@@ -98,10 +131,15 @@ fn kind_rows(holds: Holds, doc: &ecad_model::Document, book: &Book) -> Vec<KindR
                 .map(|p| book.number(doc, *p))
                 .collect()
         };
-        out.push(KindRow { label: k.title(), kind: *k, style: None, in_book: in_book(None) });
+        out.push(KindRow { label: k.title().to_string(), kind: KindOf::Generated(*k), style: None, in_book: in_book(None) });
         if *k == GenKind::TerminalBlocks {
             let g = ecad_electrical::defaults::strip_pages::GRAPHIC;
-            out.push(KindRow { label: ecad_electrical::terminal_strips::pages::TITLE, kind: *k, style: Some(g), in_book: in_book(Some(g)) });
+            out.push(KindRow {
+                label: ecad_electrical::terminal_strips::pages::TITLE.to_string(),
+                kind: KindOf::Generated(*k),
+                style: Some(g),
+                in_book: in_book(Some(g)),
+            });
         }
     }
     out
@@ -123,7 +161,8 @@ impl App {
                 .map(|r| {
                     let holds = ptype::draw_of(doc, &r.id).holds;
                     let panel = r.id == StyleRef::Builtin(ptype::PANEL.into());
-                    TypeRow { kinds: kind_rows(holds, doc, &book), enabled: !panel, name: r.name, holds, id: r.id }
+                    let kinds = if panel { location_rows(doc, &book) } else { kind_rows(holds, doc, &book) };
+                    TypeRow { kinds, enabled: true, name: r.name, holds, id: r.id }
                 })
                 .collect();
             // The open page's type from the page well, the group's from a group row (its last
@@ -150,11 +189,23 @@ impl App {
         let Some(pk) = self.shell.new_page.take() else { return };
         let Some(r) = pk.rows.get(row) else { return };
         let mut v = json!({"type": r.id.text()});
-        if let Some(k) = kind.and_then(|k| r.kinds.get(k)) {
-            v["generated"] = json!(ecad_model::Word::word(k.kind));
-            if let Some(s) = k.style {
-                v["style"] = json!(s);
+        let mut location = false;
+        match kind.and_then(|k| r.kinds.get(k)).map(|k| (&k.kind, k.style)) {
+            Some((KindOf::Generated(g), style)) => {
+                v["generated"] = json!(ecad_model::Word::word(*g));
+                if let Some(s) = style {
+                    v["style"] = json!(s);
+                }
             }
+            Some((KindOf::Location(code), _)) => {
+                v["location"] = json!(code);
+                location = true;
+            }
+            Some((KindOf::NewLocation, _)) => {
+                self.open_settings(crate::settings::Section::Project);
+                return;
+            }
+            None => {}
         }
         match (pk.after, pk.folder) {
             (Some(a), _) => v["after"] = json!(a.hex()),
@@ -162,6 +213,14 @@ impl App {
             _ => {}
         }
         let after_number = pk.after.and_then(|a| self.panel.rows().iter().find(|x| x.id == a).map(|x| x.number.clone()));
+        if location {
+            // The command echoes what it added; a location that has its page opens it.
+            match self.run_value("newpage", v) {
+                Ok(_) => self.refresh_panel(),
+                Err(e) => self.cad.session.echo(e.to_string()),
+            }
+            return;
+        }
         match self.run_value("newpage", v) {
             Ok(res) => {
                 let reply = ecad_engine::commands::reply::new_page(&res);
@@ -291,7 +350,6 @@ impl App {
                 resp.widget_info(|| {
                     egui::WidgetInfo::selected(egui::Role::MenuItem, row.enabled, i == pk.hi, format!("ecad.newpage.type.{}", row.id.text()))
                 });
-                let resp = if row.enabled { resp } else { resp.on_hover_text(i18n::t(PANEL_LATER)) };
                 if (i == pk.hi || resp.hovered()) && row.enabled {
                     p.rect_filled(r, 4.0, ecad_widgets::color(if i == pk.hi { s.accent_soft } else { s.hover }));
                 }
@@ -348,8 +406,8 @@ impl App {
                         pos2(sl.left() + space::XS, sl.top() + space::XS + ROW_H * j as f32),
                         vec2(WIDTH - 2.0 * space::XS, ROW_H),
                     );
-                    let resp = ui.interact(r, egui::Id::unique(("ecad.newpage.kind", kr.word())), Sense::click());
-                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItem, true, j == si, format!("ecad.newpage.kind.{}", kr.word())));
+                    let resp = ui.interact(r, egui::Id::unique(("ecad.newpage.kind", kr.name())), Sense::click());
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItem, true, j == si, kr.name()));
                     if j == si || resp.hovered() {
                         p.rect_filled(r, 4.0, ecad_widgets::color(if j == si { s.accent_soft } else { s.hover }));
                     }
@@ -359,14 +417,15 @@ impl App {
                     p.text(
                         pos2(r.left() + space::M, r.center().y),
                         egui::Align2::LEFT_CENTER,
-                        kr.label,
+                        &kr.label,
                         bar::font(ui, ui_type::BODY),
                         ecad_widgets::color(s.text),
                     );
-                    let right = if kr.in_book.is_empty() {
-                        pk.number.clone()
-                    } else {
-                        i18n::format("in the Book · {in_book}", &[("in_book", kr.in_book.join(", ").to_string())])
+                    let right = match (&kr.kind, kr.in_book.is_empty()) {
+                        (KindOf::NewLocation, _) => String::new(),
+                        (_, true) => pk.number.clone(),
+                        (KindOf::Location(_), false) => i18n::format("on {page}", &[("page", kr.in_book.join(", ").to_string())]),
+                        (KindOf::Generated(_), false) => i18n::format("in the Book · {in_book}", &[("in_book", kr.in_book.join(", ").to_string())]),
                     };
                     p.text(
                         pos2(r.right() - space::S, r.center().y),
