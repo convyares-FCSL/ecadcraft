@@ -102,6 +102,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "pagetexts",
     "defaults",
     "agentaccess",
+    "agentsession",
     "terminalblocklabel",
     "toposition",
     "setdefault",

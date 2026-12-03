@@ -118,14 +118,14 @@ pub(crate) fn close_on_draw(t: &mut App, ctx: &egui::Context, slots: &Slots) {
 /// Draw the panel slot, when a panel is open: docked in the slot when pinned, else floating over
 /// the drawing with a shadow.
 pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
-    // The panel's tab follows the shell's (History may have been opened by the agent banner).
+    // The panel's tab follows the shell's (History may have been opened from the Agent panel).
     let shown = match t.panel.tab {
         Tab::Devices => LeftTab::Devices,
         Tab::History => LeftTab::History,
         Tab::Pages | Tab::Checks => t.shell.state.left.tab,
     };
     if shown != t.shell.state.left.tab {
-        // Asked for elsewhere (the agent banner's History): it opens.
+        // Asked for elsewhere (the Agent panel's Older changes link): it opens.
         t.set_left_tab(shown);
     } else if t.panel.tab == Tab::Checks {
         // Checks live in the inspector now: the panel's own tab goes back, nothing opens.

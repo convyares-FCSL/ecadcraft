@@ -150,6 +150,10 @@ pub struct AppAsks {
     pub agent_access_request: Option<crate::agent::access::Preference>,
     /// The desktop app's agent access state as `agentaccess` reports it (set by the desktop app).
     pub agent_access_status: Option<crate::agent::access::Status>,
+    /// `agentsession` asked for this (the desktop app applies it and clears this).
+    pub agent_session_request: Option<crate::agent::session::SessionRequest>,
+    /// The agent session the desktop app shows, as `agentsession` reports it (set by the desktop app).
+    pub agent_session_status: Option<crate::agent::session::SessionStatus>,
     /// Plain `u` across an issued revision stops and asks: set by the desktop app's
     /// confirmation, used by the next undo only.
     pub confirm_issue_undo: bool,

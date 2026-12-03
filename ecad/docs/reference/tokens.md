@@ -97,7 +97,7 @@ px at 100 % UI scale (`ecad_widgets::tokens::space`, `ecad_widgets::tokens::size
 | `size.row_group` | `32 px` | Group row |
 | `size.top_bar` | `40 px` | Top bar |
 | `size.panel_header` | `36 px` | Panel header |
-| `size.agent_banner` | `32 px` | Agent banner |
+| `size.status_mark` | `6 px` | A status mark beside a state's words: the agent icon, its popup, the Agent panel's pill |
 | `size.status_bar` | `32 px` | Bottom bar: status, page well, view |
 | `size.tool_button` | `44 px` | Tool button height |
 | `size.tool_button_w` | `54 px` | Tool button width: an icon over a label |

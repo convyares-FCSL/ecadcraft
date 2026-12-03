@@ -33,7 +33,7 @@ The English text is its own key; there is no catalog yet, so the lookup returns 
   There is no process-wide translator, so two test harnesses never share one.
 - **Not translated:** ids and command text, values compared or looked up, error text (decided with the first
   catalog), and text for agents: the bridge's replies, and the sentences of typed values such as the agent
-  bridge's `Busy`, whose English comes from a `const fn` and whose looked-up form is what the banner shows.
+  bridge's `Busy`, whose English comes from a `const fn` and whose looked-up form is what the Agent panel shows.
 
 `cargo xtask layers` refuses English on screen that skips the lookup ([`guards.md`](guards.md), "On-screen text").
 
@@ -70,6 +70,7 @@ Every box is `size.control_small` high, centred in a `size.control` row, after a
 | Read value | A value read from the drawing: from, to, cores used | The person can't change it here or anywhere but its page | `control::read_text`, or `prim::read_value` when it goes to its page |
 | Link value | A go-to that names its target: `→ 2/C1` | The value is somewhere to go | `control::link` |
 | Status pill | One line of status: `✓ No checks on L2-03`, `1 warning` | The status of the object shown, in its tone | `panel::status_pill` |
+| State pill | A state in short words with its status mark: `◉ Changing` | A state that must read without colour (the agent's) | `panel::state_pill` |
 | Section header | A folding section: chevron, title, right-aligned summary (`18.8 A ≥ 4 A`) | A group of rows in a panel | `panel::section_header` |
 | Buttons | Primary (one per view), secondary, quiet, danger; small in panels | An action, not a value | `prim::Button` |
 | Dialog | A popup that asks for something: a table to edit, a choice to confirm. Opaque `panel` box with the shadow over the dimmed page; title and close cross; the footer's buttons right-aligned, tight to the bottom edge. Esc and the cross close it; a click on the page does not | Something must be answered before going on | `dialog::Dialog` |
@@ -96,6 +97,10 @@ before the code. All four are in the gallery.
 | Text styles | A dialog's heading, body text, a section's caption, a short note in a status tone (an error under a field) | `prim::heading`, `prim::body`, `prim::caption`, `prim::note` |
 | Checkbox | A yes or no confirmed with the dialog's button (a setting applied at once is a Toggle) | `prim::Checkbox` |
 | Radio | One of a few choices that each need words (for short choices, Segmented) | `prim::Radio` |
+| Choice cards | One of two to four choices that each need a title and a line (what an agent may do): side by side, stacked when narrow; a radio group (arrow keys choose), the chosen card outlined in the accent with a filled dot; disabled with a reason | `prim::choice_cards` with `prim::ChoiceCard` |
+| Status mark | A small shape beside a state's colour (slash, ring, dot, dot in a ring, dots, bars, alert), `size.status_mark` | `prim::mark`, `prim::Mark` |
+| Popover | A small non-modal panel under its button (the agent icon's popup): Tab cycles inside, Esc or a click elsewhere closes it and gives the focus back | `popover::Popover` |
+| Live region | Words a screen reader says politely when they change (the agent's state, a refusal) | `live::region` and `live::announce` |
 | Search field | The search box with its lens (an id when another part of the app gives it the focus, a character limit) | `prim::SearchField` |
 | In-place field | A name typed over its own row (renaming a page in a list): the code font, an `accent` outline (`error` while refused), the old text selected when it opens | `control::InPlace` |
 | Code view | Text to read and copy in the code font: a command's reply, a project snapshot | `control::code_view` |

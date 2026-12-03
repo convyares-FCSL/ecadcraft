@@ -229,9 +229,10 @@ fn a_client_lists_the_ecad_commands_with_their_docs_and_the_ecad_tools() {
 
     let catalog = c.ok("list_commands", json!({}));
     let catalog = catalog.as_array().unwrap();
-    // Every ECAD command is listed but `agentaccess`, which agents never run.
-    assert!(!catalog.iter().any(|i| i["id"] == "agentaccess"));
-    for spec in ecad_engine::commands::specs().into_iter().filter(|s| s.id != "agentaccess") {
+    // Every ECAD command is listed but `agentaccess` and `agentsession`, which agents never run.
+    let person_only = ["agentaccess", "agentsession"];
+    assert!(!catalog.iter().any(|i| person_only.iter().any(|p| i["id"] == *p)));
+    for spec in ecad_engine::commands::specs().into_iter().filter(|s| !person_only.contains(&s.id)) {
         let info = catalog.iter().find(|i| i["id"] == spec.id).unwrap_or_else(|| panic!("{} not listed", spec.id));
         assert_eq!(info["params"].as_str(), Some(spec.params), "{}", spec.id);
         assert!(info["params"].as_str().is_some_and(|p| !p.is_empty()), "{} has no parameter docs", spec.id);

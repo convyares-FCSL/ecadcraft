@@ -12,7 +12,7 @@
 //!   (`agent_access_request` in [`Project::asks`]); the window applies it and reports
 //!   (`agent_access_status`). Agents never run it (`ecad-mcp`'s policy refuses it).
 //!
-//! Excluded: the listener, the gate and the banner (the desktop app), and anything stored in a project.
+//! Excluded: the listener, the gate and the Agent panel (the desktop app), and anything stored in a project.
 
 use crate::ProjectError;
 use std::path::PathBuf;
@@ -186,7 +186,7 @@ pub struct Status {
     pub preference: Preference,
     /// Something listens on the port now.
     pub listening: bool,
-    /// The status text the person sees (`Off`, `● Listening on 127.0.0.1:47823`, …).
+    /// The status text the person sees (`Off: nothing listens`, `Listening on 127.0.0.1:47823`, …).
     pub text: String,
     /// Set by `--control` for this run (the preference is not changed by it).
     pub this_run: bool,

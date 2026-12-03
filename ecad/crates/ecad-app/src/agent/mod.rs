@@ -14,16 +14,21 @@
 //!   top of every frame.
 //! - **The busy rule**: a call that may change the project waits (up to [`AGENT_HOLD`]) while the
 //!   person is in the middle of a command, a dialog, a drag or typing, then is refused unrun.
-//! - **The banner** ([`banner`]): a data contract the UI redesign places ([`banner::AgentBanner`]);
-//!   today only a minimal, unstyled strip draws it.
-//! - **Undo session** ([`undo_session`]): the person takes back an agent session's steps.
+//! - **Status** ([`status`]): the record of the session shown ([`AgentView`]) and its state
+//!   ([`AgentState`]), which the top-bar icon and its popup ([`popup`]) and the Agent panel
+//!   ([`panel`]) show. Every control runs a command: `agentsession` (the person's controls of the
+//!   session, [`ecad_engine::agent::session`]) and `ui.agentpanel` (the panel, view state).
+//! - **Undo session** ([`undo_session`]): the person takes back an agent session's steps, all of
+//!   them or back to a chosen change.
 //!
-//! Excluded: several writers at once, proposals outside the log, anything beyond loopback, and
-//! the banner's final look (the UI shell).
+//! Excluded: several writers at once, proposals outside the log, anything beyond loopback, and a
+//! chat.
 
-pub mod banner;
 pub mod busy;
 pub mod last_write;
+pub mod panel;
+pub mod popup;
+pub mod status;
 pub mod undo_session;
 
 // Upstream's loopback control server, unchanged: the same bounds, token and
@@ -49,8 +54,9 @@ use eframe::egui;
 use serde_json::{Value, json};
 
 use crate::shell::app::App;
-pub use banner::{AgentBanner, BannerAction, BannerState, LastChange};
 pub use busy::{Busy, Dialog, held_refusal, not_writer};
+pub use ecad_engine::agent::session::SessionDo;
+pub use status::{AgentState, AgentView, Change, Refusal, RefusalKind, Row};
 
 /// How long a call that may change the project waits while the person is busy.
 pub(crate) const AGENT_HOLD: Duration = Duration::from_secs(5);
@@ -60,8 +66,6 @@ pub(crate) const MAX_AGENT_CALLS_PER_FRAME: usize = 8;
 pub(crate) const SESSION_IDLE: Duration = Duration::from_secs(600);
 /// Most bridge sessions remembered at once; the oldest finished one is forgotten first.
 pub(crate) const MAX_SESSIONS: usize = 64;
-/// How long the banner shows a write after it was accepted.
-pub(crate) const WRITE_FLASH: Duration = Duration::from_secs(1);
 /// Requests waiting in the app at once (the listener's own queue holds 64 more).
 pub(crate) const MAX_WAITING: usize = 256;
 /// Longest agent name accepted, in bytes, before it is cleaned (larger is refused).
@@ -96,7 +100,7 @@ pub struct BridgeSession {
     line_used: usize,
     pub disconnected: bool,
     pub finished: bool,
-    /// When the session said hello (the banner shows the latest).
+    /// When the session said hello (the panel shows the latest).
     pub since: Instant,
 }
 
@@ -191,18 +195,26 @@ pub struct Agent {
     /// The person is not yet the author again (the reset met a busy project); retried at the top
     /// of every frame, and agent calls are refused unrun until it worked.
     pub author_pending: bool,
-    pub banner: Option<AgentBanner>,
+    /// The record of the session shown (live, or finished and kept until dismissed).
+    pub view: Option<AgentView>,
     /// How many times the frame check found the author not reset (tests read it; 0 normally).
     pub frame_fixes: u64,
+    /// Remember this choice: on, the mode is saved for the next start; off, it holds for this
+    /// run and `mode: off` is saved, so ECAD starts with Off next time.
+    pub remember: bool,
     /// The Port field's text, the field's warning, and the restart note.
     pub port_text: String,
     pub port_warning: bool,
     pub restart_note: bool,
     /// Undo session's confirmation, when open.
     pub undo_confirm: Option<undo_session::Confirm>,
-    /// The (branch, log length) last seen, to recompute the banner's steps only after an undo,
+    /// The (branch, log length) last seen, to read the view's rows again only after an undo,
     /// redo or branch switch.
     seen_log: Option<(String, usize)>,
+    /// The state and view last reported to `agentsession` (reported again only when they change).
+    synced: Option<(AgentState, Option<AgentView>)>,
+    /// Words to announce at the next frame (the result of Undo session or Undo to here).
+    pub(crate) say: Option<String>,
     /// A warning about the preference file, said once.
     pending_warning: Option<&'static str>,
     /// How long a write waits while the person is busy ([`AGENT_HOLD`]; tests shorten it).
@@ -229,13 +241,16 @@ impl Agent {
             writer: None,
             paused: false,
             author_pending: false,
-            banner: None,
+            view: None,
             frame_fixes: 0,
+            remember: true,
             port_text: loaded.preference.port.to_string(),
             port_warning: false,
             restart_note: false,
             undo_confirm: None,
             seen_log: None,
+            synced: None,
+            say: None,
             pending_warning: loaded.warning,
             hold: AGENT_HOLD,
             clock: Clock::default(),
@@ -265,6 +280,11 @@ impl Agent {
         self.port_text = port.to_string();
     }
 
+    /// The port the listener runs on, once started.
+    pub fn listen_port(&self) -> Option<u16> {
+        self.listen_port
+    }
+
     /// Whether access is on now.
     pub fn on(&self) -> bool {
         self.pref.mode != Mode::Off
@@ -279,14 +299,29 @@ impl Agent {
         }
     }
 
-    /// The status text.
+    /// The status text: what listens (Settings ▸ Agent access and `agentaccess` say it).
     pub fn status_text(&self) -> String {
         match self.listen() {
-            Listen::Off => i18n::t("Off").into(),
-            Listen::InUse(p) => i18n::format("● Port {p} is in use by another program; agent access is off in this window", &[("p", p.to_string())]),
-            Listen::Listening(p) if self.this_run => i18n::format("● Listening on 127.0.0.1:{p} (this run only, --control)", &[("p", p.to_string())]),
-            Listen::Listening(p) => i18n::format("● Listening on 127.0.0.1:{p}", &[("p", p.to_string())]),
+            Listen::Off => i18n::t("Off: nothing listens").into(),
+            Listen::InUse(p) => i18n::format("Port {p} is in use", &[("p", p.to_string())]),
+            Listen::Listening(p) if self.this_run => i18n::format("On for this run (--control {p})", &[("p", p.to_string())]),
+            Listen::Listening(p) => i18n::format("Listening on 127.0.0.1:{p}", &[("p", p.to_string())]),
         }
+    }
+
+    /// The state the icon, the popup and the panel show.
+    pub fn state(&self) -> AgentState {
+        let stopped = match self.listen() {
+            Listen::InUse(p) => Some(p),
+            _ => None,
+        };
+        AgentState::of(self.on(), stopped, self.paused, self.view.as_ref(), self.clock.now())
+    }
+
+    /// Whether the Agent tab is on the right rail: while access is on, or a finished session's
+    /// record is kept.
+    pub fn tab_shown(&self) -> bool {
+        self.on() || self.view.is_some()
     }
 
     fn status(&self) -> Status {
@@ -302,7 +337,22 @@ impl Agent {
         if mode == Mode::Off {
             self.end_all_sessions();
         }
-        access::store(&self.settings, &self.pref).map_err(AppError::from)
+        self.store()
+    }
+
+    /// Turn Remember this choice on or off; the file is written again either way.
+    pub fn set_remember(&mut self, on: bool) -> Result<(), AppError> {
+        if self.this_run {
+            return Err(AppError::refused("Set by --control for this run."));
+        }
+        self.remember = on;
+        self.store()
+    }
+
+    /// Write the preference: the mode in effect when remembered, else Off.
+    fn store(&self) -> Result<(), AppError> {
+        let saved = if self.remember { self.pref } else { Preference { mode: Mode::Off, ..self.pref } };
+        access::store(&self.settings, &saved).map_err(AppError::from)
     }
 
     /// The person typed a port (applied on Enter or focus loss). Saved; used at the next start
@@ -319,18 +369,35 @@ impl Agent {
         }
         self.pref.port = port;
         self.restart_note = self.listen_port.is_some_and(|p| p != port);
-        access::store(&self.settings, &self.pref).map_err(AppError::from)
+        self.store()
     }
 
-    /// Access turned off (or stopped): every bridge session ends, the writer is released and the
-    /// banner goes.
+    /// Access turned off (or stopped): every bridge session ends and the writer is released; the
+    /// session shown is kept as a finished record until dismissed.
     fn end_all_sessions(&mut self) {
         for s in self.sessions.values_mut() {
             s.finished = true;
         }
         self.writer = None;
-        self.banner = None;
+        self.paused = false;
+        self.finish_view(None);
         self.undo_confirm = None;
+    }
+
+    /// The session shown finished (when it is `session`, or any when `None`): its record is kept,
+    /// the hold, the refusal and the person's selection go.
+    fn finish_view(&mut self, session: Option<&str>) {
+        let now = (crate::shell::host::host().now_ms)();
+        if let Some(v) = &mut self.view
+            && v.live()
+            && session.is_none_or(|s| s == v.session)
+        {
+            v.finished_ms = Some(now);
+            v.held = None;
+            v.refusal = None;
+            v.selected = None;
+            v.active_until = None;
+        }
     }
 
     /// Start the listener the first time access is on (upstream's server has no stop: it keeps
@@ -404,11 +471,10 @@ impl Agent {
         if finished_writer {
             self.writer = None;
         }
-        if let Some(b) = &mut self.banner
-            && self.sessions.get(&b.session).is_some_and(|s| s.finished)
-            && !matches!(b.state, BannerState::Finished | BannerState::Error)
+        if let Some(id) = self.view.as_ref().filter(|v| v.live()).map(|v| v.session.clone())
+            && self.sessions.get(&id).is_some_and(|s| s.finished)
         {
-            b.state = BannerState::Finished;
+            self.finish_view(Some(&id));
         }
         while self.sessions.len() > MAX_SESSIONS {
             let oldest = self.sessions.iter().filter(|(_, s)| s.finished).min_by_key(|(_, s)| s.last_call).map(|(k, _)| k.clone());
@@ -455,10 +521,48 @@ impl Agent {
         }
     }
 
-    /// Other connected sessions than the banner's.
+    /// Other connected sessions than the one shown.
     fn others(&self, session: &str) -> usize {
         self.sessions.iter().filter(|(k, s)| k.as_str() != session && !s.finished && !s.disconnected).count()
     }
+}
+
+/// What `agentsession` reports for `agent` in `state`.
+fn session_status(agent: &Agent, state: &AgentState) -> ecad_engine::agent::session::SessionStatus {
+    use ecad_engine::agent::session::{SessionChange, SessionStatus};
+    let Some(v) = &agent.view else { return SessionStatus { state: state.words(), ..SessionStatus::default() } };
+    SessionStatus {
+        state: state.words(),
+        agent: Some(v.agent.clone()),
+        since: Some(status::clock_short(v.since_ms)),
+        live: v.live(),
+        paused: agent.paused && v.live(),
+        writes: Some(v.writes_off.clone().unwrap_or_else(|| i18n::t(agent.pref.mode.label()).to_string())),
+        others: v.others,
+        refusal: v.refusal.as_ref().map(Refusal::shown),
+        steps: v.steps,
+        changes: v
+            .changes
+            .iter()
+            .filter(|c| c.elsewhere.is_none())
+            .map(|c| SessionChange { seq: c.seq, label: c.label.clone(), page: c.page.clone(), undone: c.undone })
+            .collect(),
+    }
+}
+
+/// The key of what was last announced (egui's memory).
+const ANNOUNCED: &str = "ecad.agent.announced";
+
+/// The page `ops` touched first, when one names a page.
+fn page_of(ops: &[ecad_model::Op]) -> Option<ecad_model::PageId> {
+    use ecad_model::Op;
+    ops.iter().find_map(|op| match op {
+        Op::AddItem { item, .. } | Op::RemoveItem { item, .. } | Op::ModifyItem { after: item, .. } => Some(item.page),
+        Op::LinkRepresentation { rep, .. } | Op::UnlinkRepresentation { rep, .. } | Op::ModifyRepresentation { after: rep, .. } => Some(rep.page),
+        Op::AddRoute { route, .. } | Op::RemoveRoute { route, .. } | Op::ModifyRoute { after: route, .. } => Some(route.page),
+        Op::AddPage { id, .. } | Op::ModifyPage { id, .. } => Some(*id),
+        _ => None,
+    })
 }
 
 /// A refusal the client may send again: nothing ran.
@@ -518,6 +622,7 @@ impl App {
     pub fn agent_frame(&mut self, ctx: &egui::Context) {
         self.agent_author_check();
         self.agent_apply_request();
+        self.agent_apply_session_request();
         if let Some(w) = self.agent.pending_warning.take() {
             self.cad.session.echo(w.to_string());
         }
@@ -558,7 +663,7 @@ impl App {
                 }
                 if w.req.begin() {
                     let why = held_refusal(said);
-                    self.agent_refused(session.as_deref(), &why);
+                    self.agent_refused(session.as_deref(), &why, RefusalKind::Busy(said.clone()));
                     let _ = w.req.reply.send(not_run(&why));
                 }
                 answered += 1;
@@ -575,15 +680,27 @@ impl App {
             answered += 1;
         }
         self.agent.waiting = kept;
-        if let Some(b) = &mut self.agent.banner {
-            b.held = held_by;
+        if let Some(v) = &mut self.agent.view
+            && v.live()
+        {
+            if v.held != held_by {
+                v.held = held_by;
+            }
+            // A refusal that came from the person being busy leaves once they are not.
+            if busy.is_none() && v.refusal.as_ref().is_some_and(|r| matches!(r.kind, RefusalKind::Busy(_))) {
+                v.refusal = None;
+            }
         }
         if !self.agent.waiting.is_empty() || !self.agent.forwarded.is_empty() {
             ctx.request_repaint_after(Duration::from_millis(50));
         }
-        if self.agent.banner.as_ref().is_some_and(|b| b.flash_until.is_some_and(|t| t > Instant::now())) {
-            ctx.request_repaint_after(Duration::from_millis(200));
+        // Changing falls back to Connected when its spell runs out.
+        let now = self.agent.clock.now();
+        if let Some(until) = self.agent.view.as_ref().and_then(|v| v.active_until).filter(|t| *t > now) {
+            ctx.request_repaint_after(until.saturating_duration_since(now));
         }
+        self.agent_sync_session();
+        self.agent_announce(ctx);
     }
 
     /// The frame invariant: the person is the author and no budget is set.
@@ -641,6 +758,56 @@ impl App {
             && let Err(e) = self.agent.set_mode(want.mode)
         {
             self.cad.session.echo(i18n::format("Agent access: {e}", &[("e", e.to_string())]));
+        }
+    }
+
+    /// Apply what `agentsession {do, from?}` asked for; a refusal is said in the command history.
+    fn agent_apply_session_request(&mut self) {
+        let Some(p) = self.project.clone() else { return };
+        if !p.is_attached(&self.cad.session) {
+            return;
+        }
+        let Ok(Some(want)) = p.configure(&mut self.cad.session, |p| p.asks.agent_session_request.take()) else { return };
+        if let Err(e) = self.agent_session_do(want.what, want.from) {
+            self.cad.session.echo(i18n::format("Agent session: {e}", &[("e", e.to_string())]));
+        }
+    }
+
+    /// A control of the popup or the panel: runs `agentsession` as the person, as typing it does,
+    /// and applies it at once. With no project open the command cannot run (it needs one), so the
+    /// control acts on the session directly.
+    pub fn agent_run_session(&mut self, what: SessionDo, from: Option<u64>) {
+        let open = self.project.as_ref().is_some_and(|p| p.is_attached(&self.cad.session));
+        if !open {
+            if let Err(e) = self.agent_session_do(what, from) {
+                self.cad.session.echo(i18n::format("Agent session: {e}", &[("e", e.to_string())]));
+            }
+            return;
+        }
+        let mut params = json!({"do": ecad_model::Word::word(what)});
+        if let Some(seq) = from {
+            params["from"] = json!(seq);
+        }
+        match self.cad.run("agentsession", params) {
+            Ok(_) => self.agent_apply_session_request(),
+            Err(e) => self.cad.session.echo(i18n::format("Agent session: {e}", &[("e", e.to_string())])),
+        }
+    }
+
+    /// Tell the project what `agentsession` reports (only when the view or state changed).
+    fn agent_sync_session(&mut self) {
+        let Some(p) = self.project.clone() else { return };
+        if !p.is_attached(&self.cad.session) {
+            return;
+        }
+        let state = self.agent.state();
+        let key = (state.clone(), self.agent.view.clone());
+        if self.agent.synced.as_ref() == Some(&key) {
+            return;
+        }
+        let st = session_status(&self.agent, &state);
+        if p.configure(&mut self.cad.session, |p| p.asks.agent_session_status = Some(st)).is_ok() {
+            self.agent.synced = Some(key);
         }
     }
 
@@ -793,24 +960,27 @@ impl App {
             (false, None) => (false, Some(policy::WRITES_OFF.to_string())),
         };
         let (project, file) = self.agent_project_facts();
-        // The banner shows the writer, else the newest session.
-        let replace = match &self.agent.banner {
+        // The panel shows the writer, else the newest session.
+        let replace = match &self.agent.view {
             None => true,
-            Some(b) => {
-                b.session != session
-                    && (matches!(b.state, BannerState::Finished | BannerState::Error) || self.agent.writer.as_deref() != Some(b.session.as_str()))
-            }
+            Some(v) => v.session != session && (!v.live() || self.agent.writer.as_deref() != Some(v.session.as_str())),
         };
         if replace {
-            self.agent.banner = Some(AgentBanner::new(&session, &name));
+            if self.agent.view.as_ref().is_none_or(|v| !v.live()) {
+                self.agent.paused = false;
+            }
+            self.agent.view = Some(AgentView::new(&session, &name, (crate::shell::host::host().now_ms)()));
         }
-        if let Some(b) = &mut self.agent.banner
-            && b.session == session
+        if let Some(v) = &mut self.agent.view
+            && v.session == session
         {
-            b.state = if self.agent.paused { BannerState::Paused } else { BannerState::Connected };
-            b.writes_off = why.clone();
+            v.finished_ms = None;
+            v.writes_off = why.clone();
         }
         self.agent_refresh_others();
+        if replace {
+            self.agent_rows();
+        }
         ok(json!({
             "writes": writes,
             "why": why,
@@ -821,10 +991,10 @@ impl App {
     }
 
     fn agent_refresh_others(&mut self) {
-        if let Some(session) = self.agent.banner.as_ref().map(|b| b.session.clone()) {
+        if let Some(session) = self.agent.view.as_ref().map(|v| v.session.clone()) {
             let n = self.agent.others(&session);
-            if let Some(b) = &mut self.agent.banner {
-                b.others = n;
+            if let Some(v) = &mut self.agent.view {
+                v.others = n;
             }
         }
     }
@@ -843,11 +1013,7 @@ impl App {
         if self.agent.writer.as_deref() == Some(session.as_str()) {
             self.agent.writer = None;
         }
-        if let Some(b) = &mut self.agent.banner
-            && b.session == session
-        {
-            b.state = BannerState::Finished;
-        }
+        self.agent.finish_view(Some(&session));
         self.agent_refresh_others();
         ok(json!({}))
     }
@@ -938,7 +1104,7 @@ impl App {
                 let refused_tool = v.get("isError").and_then(Value::as_bool) == Some(true);
                 if refused_tool {
                     let text = v.pointer("/content/0/text").and_then(Value::as_str).unwrap_or("refused").to_string();
-                    self.agent_refused(Some(&session), &text);
+                    self.agent_refused(Some(&session), &text, RefusalKind::Other);
                     self.agent_echo(&name, &what, None, Some(&text));
                 } else {
                     let last = v.get("ecadTransactions").and_then(Value::as_array).and_then(|a| a.last()).cloned();
@@ -948,7 +1114,7 @@ impl App {
                 ok(v)
             }
             Err(e) => {
-                self.agent_refused(Some(&session), &e.to_string());
+                self.agent_refused(Some(&session), &e.to_string(), RefusalKind::Other);
                 self.agent_echo(&name, &what, None, Some(&e.to_string()));
                 failed(&e.to_string())
             }
@@ -976,59 +1142,91 @@ impl App {
         self.cad.session.echo(line);
     }
 
-    /// An agent call was accepted: the banner's last change, steps and write flash.
+    /// An agent call was accepted: the refusal clears; a call that recorded something starts the
+    /// Changing spell and reads the rows again.
     fn agent_accepted(&mut self, session: &str, last: Option<&Value>) {
-        let branch = self.agent_branch();
-        let steps = self.agent_steps(session);
-        if let Some(b) = &mut self.agent.banner
-            && b.session == session
+        let now = self.agent.clock.now();
+        let wall = (crate::shell::host::host().now_ms)();
+        let Some(v) = self.agent.view.as_mut().filter(|v| v.session == session) else { return };
+        v.refusal = None;
+        v.last_call_ms = Some(wall);
+        if last.is_some() {
+            v.active_until = Some(now + status::ACTIVE_FOR);
+            self.agent_rows();
+        }
+    }
+
+    /// An agent call was refused: the current refusal and a row of the list.
+    fn agent_refused(&mut self, session: Option<&str>, why: &str, kind: RefusalKind) {
+        let wall = (crate::shell::host::host().now_ms)();
+        if let Some(v) = &mut self.agent.view
+            && session.is_some_and(|s| s == v.session)
         {
-            b.last_refusal = None;
-            if let Some(t) = last {
-                b.last_change = Some(LastChange {
-                    seq: t.get("seq").and_then(Value::as_u64).unwrap_or(0),
-                    label: t.get("label").and_then(Value::as_str).unwrap_or("").to_string(),
-                    time_ms: (crate::shell::host::host().now_ms)(),
-                    branch,
+            v.refuse(kind, why, wall);
+        }
+    }
+
+    /// Read the view's Changes rows and step count again from the ledger: the session's own
+    /// transactions (at most [`status::MAX_LISTED`]), newest first, each with its page and whether
+    /// it is undone; the session's changes on another branch as one row.
+    pub(crate) fn agent_rows(&mut self) {
+        let Some(session) = self.agent.view.as_ref().map(|v| v.session.clone()) else { return };
+        let Some(p) = self.project.clone() else { return };
+        let owned = self.agent.sessions.get(&session).map(|s| s.owned.clone()).unwrap_or_default();
+        let read = p.read(&mut self.cad.session, |p, _| {
+            let stack: std::collections::BTreeSet<ecad_model::TxId> = p.ledger.undo_stack().iter().map(|(_, id)| *id).collect();
+            let log = p.ledger.log();
+            let doc = p.ledger.document();
+            let on_log = log.iter().filter(|t| owned.contains(&t.id)).count();
+            let mut changes: Vec<Change> = log
+                .iter()
+                .rev()
+                .filter(|t| owned.contains(&t.id))
+                .take(status::MAX_LISTED)
+                .map(|t| {
+                    let page_id = page_of(&t.ops).filter(|pg| doc.pages().contains_key(pg));
+                    Change {
+                        seq: t.seq,
+                        label: t.label.to_string(),
+                        time_ms: t.time_ms,
+                        page_id,
+                        page: page_id.map(|pg| ecad_model::document::book::page_number(doc, pg)),
+                        undone: !stack.contains(&t.id),
+                        elsewhere: None,
+                    }
+                })
+                .collect();
+            let elsewhere = owned.len().saturating_sub(on_log);
+            if elsewhere > 0 {
+                changes.push(Change {
+                    seq: 0,
+                    label: i18n::format("{n} changes on another branch", &[("n", elsewhere.to_string())]),
+                    time_ms: None,
+                    page_id: None,
+                    page: None,
+                    undone: false,
+                    elsewhere: Some(String::new()),
                 });
-                b.flash_until = Some(Instant::now() + WRITE_FLASH);
             }
-            b.steps = steps;
-            if !matches!(b.state, BannerState::Paused) {
-                b.state = BannerState::Connected;
+            let steps = changes.iter().filter(|c| !c.undone && c.elsewhere.is_none()).count();
+            (changes, steps)
+        });
+        let Ok((changes, steps)) = read else { return };
+        if let Some(v) = &mut self.agent.view {
+            v.changes = changes;
+            v.steps = steps;
+            if v.selected.is_some_and(|s| !v.changes.iter().any(|c| c.seq == s)) {
+                v.selected = None;
             }
         }
     }
 
-    /// An agent call was refused: the banner's last refusal.
-    fn agent_refused(&mut self, session: Option<&str>, why: &str) {
-        if let Some(b) = &mut self.agent.banner
-            && session.is_some_and(|s| s == b.session)
-        {
-            b.last_refusal = Some(why.lines().next().unwrap_or(why).to_string());
-        }
-    }
-
-    fn agent_branch(&mut self) -> String {
-        let Some(p) = self.project.clone() else { return String::new() };
-        p.read(&mut self.cad.session, |p, _| ecad_engine::history::current(p).hex()).unwrap_or_default()
-    }
-
-    /// This session's transactions still on the log (on the undo stack of the branch shown).
-    fn agent_steps(&mut self, session: &str) -> usize {
-        let Some(p) = self.project.clone() else { return 0 };
-        let Some(s) = self.agent.sessions.get(session) else { return 0 };
-        let owned = &s.owned;
-        if owned.is_empty() {
-            return 0;
-        }
-        p.read(&mut self.cad.session, |p, _| p.ledger.undo_stack().iter().filter(|(_, id)| owned.contains(id)).count()).unwrap_or(0)
-    }
-
-    /// The banner's update map: `steps` is recomputed only after an undo, redo or
-    /// branch switch by anyone; a person's ordinary edit changes nothing in the banner.
+    /// The view's update map: its rows are read again only after an undo, redo or branch switch
+    /// by anyone; a person's ordinary edit changes nothing in it.
     fn agent_steps_after_change(&mut self) {
-        let Some(session) = self.agent.banner.as_ref().map(|b| b.session.clone()) else { return };
+        if self.agent.view.is_none() {
+            return;
+        }
         let Some(p) = self.project.clone() else { return };
         let seen = self.agent.seen_log.clone();
         let Ok((now, step_changed)) = p.read(&mut self.cad.session, |p, _| {
@@ -1047,35 +1245,31 @@ impl App {
         }
         self.agent.seen_log = Some(now);
         if step_changed {
-            let steps = self.agent_steps(&session);
-            if let Some(b) = &mut self.agent.banner {
-                b.steps = steps;
-            }
+            self.agent_rows();
         }
     }
 
-    /// The agent banner's data, for the UI to place; `None` when no agent is shown.
-    pub fn agent_banner(&self) -> Option<&AgentBanner> {
-        self.agent.banner.as_ref()
+    /// The record of the session shown, for the UI; `None` when no agent was shown.
+    pub fn agent_view(&self) -> Option<&AgentView> {
+        self.agent.view.as_ref()
     }
 
-    /// A banner control.
-    pub fn agent_action(&mut self, a: BannerAction) {
-        match a {
-            BannerAction::Pause => {
-                self.agent.paused = true;
-                if let Some(b) = &mut self.agent.banner {
-                    b.state = BannerState::Paused;
-                }
+    /// The person's control of the session shown (`agentsession {do}`, the popup and the panel).
+    /// `from`: with Undo, undo back to and including that change.
+    ///
+    /// # Errors
+    /// Nothing to act on, or `from` not one of this session's changes in effect on the branch shown;
+    /// in words.
+    pub fn agent_session_do(&mut self, what: SessionDo, from: Option<u64>) -> Result<(), AppError> {
+        let live = self.agent.view.as_ref().is_some_and(AgentView::live);
+        match what {
+            SessionDo::Pause | SessionDo::Resume | SessionDo::Disconnect if !live => {
+                return Err(AppError::refused(i18n::t("No agent is connected.")));
             }
-            BannerAction::Resume => {
-                self.agent.paused = false;
-                if let Some(b) = &mut self.agent.banner {
-                    b.state = BannerState::Connected;
-                }
-            }
-            BannerAction::Disconnect => {
-                let Some(session) = self.agent.banner.as_ref().map(|b| b.session.clone()) else { return };
+            SessionDo::Pause => self.agent.paused = true,
+            SessionDo::Resume => self.agent.paused = false,
+            SessionDo::Disconnect => {
+                let Some(session) = self.agent.view.as_ref().map(|v| v.session.clone()) else { return Ok(()) };
                 if let Some(s) = self.agent.sessions.get_mut(&session) {
                     s.disconnected = true;
                     s.finished = true;
@@ -1083,33 +1277,120 @@ impl App {
                 if self.agent.writer.as_deref() == Some(session.as_str()) {
                     self.agent.writer = None;
                 }
-                if let Some(b) = &mut self.agent.banner {
-                    b.state = BannerState::Finished;
+                self.agent.paused = false;
+                self.agent.finish_view(Some(&session));
+                self.agent_refresh_others();
+            }
+            SessionDo::Dismiss => {
+                if live {
+                    return Err(AppError::refused(i18n::t("The agent is still connected; disconnect it first.")));
+                }
+                if self.agent.view.take().is_none() {
+                    return Err(AppError::refused(i18n::t("There is no finished agent session to dismiss.")));
+                }
+                if !self.agent.on() {
+                    self.set_agent_panel(false);
                 }
             }
-            BannerAction::Dismiss => {
-                if self.agent.banner.as_ref().is_some_and(|b| matches!(b.state, BannerState::Finished | BannerState::Error)) {
-                    self.agent.banner = None;
+            SessionDo::Undo => {
+                if self.agent.view.is_none() {
+                    return Err(AppError::refused(i18n::t("No agent session to undo.")));
                 }
-            }
-            BannerAction::UndoSession => self.agent_undo_session(),
-            BannerAction::OpenLast => {
-                if let Some(seq) = self.agent.banner.as_ref().and_then(|b| b.last_change.as_ref()).map(|c| c.seq) {
-                    self.open_history_at(seq);
+                if self.cad.session.running.is_some() {
+                    return Err(AppError::refused(i18n::t(status::FINISH_FIRST)));
                 }
+                if let Some(seq) = from {
+                    let found = self.agent.view.as_ref().and_then(|v| v.changes.iter().find(|c| c.seq == seq && c.elsewhere.is_none()).cloned());
+                    match found {
+                        None => {
+                            return Err(AppError::refused(i18n::format(
+                                "#{seq} is not a change of this agent session on the branch shown.",
+                                &[("seq", seq.to_string())],
+                            )));
+                        }
+                        Some(c) if c.undone => return Err(AppError::refused(i18n::format("#{seq} is already undone.", &[("seq", seq.to_string())]))),
+                        Some(_) => {}
+                    }
+                }
+                self.agent_undo_session(from);
             }
+        }
+        Ok(())
+    }
+
+    /// Dismiss the current refusal (the panel's ×; view state only).
+    pub fn agent_dismiss_refusal(&mut self) {
+        if let Some(v) = &mut self.agent.view {
+            v.refusal = None;
         }
     }
 
-    /// The ECAD Dev row's mode choice.
+    /// Select change `seq` in the Changes list; `None`, or the newest while live, follows the newest
+    /// again.
+    pub fn agent_select(&mut self, seq: Option<u64>) {
+        if let Some(v) = &mut self.agent.view {
+            let newest = v.newest().map(|c| c.seq);
+            v.selected = match seq {
+                Some(s) if v.live() && newest == Some(s) => None,
+                other => other,
+            };
+        }
+    }
+
+    /// Say a change of the agent's state once, politely: a new Now line, or a refusal when it
+    /// arrives. The panel's live region says it while the panel is open, else the icon's.
+    fn agent_announce(&mut self, ctx: &egui::Context) {
+        if let Some(words) = self.agent.say.take() {
+            ecad_widgets::live::announce(ctx, &words);
+        }
+        let state = self.agent.state();
+        let now = self.agent.view.as_ref().map(|v| (panel::now_line(&state, v), v.refusal.clone()));
+        let id = egui::Id::unique(ANNOUNCED);
+        let said = ctx.data(|d| d.get_temp::<Option<(String, Option<Refusal>)>>(id));
+        if said.as_ref() == Some(&now) {
+            return;
+        }
+        ctx.data_mut(|d| d.insert_temp(id, now.clone()));
+        let (Some(said), Some((line, refusal))) = (said, now) else { return };
+        let (old_line, old_refusal) = said.map_or((None, None), |(l, r)| (Some(l), r));
+        let text = match refusal.filter(|r| old_refusal.as_ref() != Some(r)) {
+            Some(r) => r.shown(),
+            None if old_line.as_deref() != Some(line.as_str()) => line,
+            None => return,
+        };
+        ecad_widgets::live::announce(ctx, &text);
+    }
+
+    /// A card of Settings ▸ Agent access: runs `agentaccess {"mode": …}` as the person, as typing
+    /// it does, and applies it at once. With no project open the command cannot run (it needs
+    /// one), so the card sets the mode directly.
+    pub fn agent_run_access(&mut self, mode: Mode) {
+        let open = self.project.as_ref().is_some_and(|p| p.is_attached(&self.cad.session));
+        if !open {
+            return self.agent_set_mode(mode);
+        }
+        match self.cad.run("agentaccess", json!({"mode": mode.word()})) {
+            Ok(_) => self.agent_apply_request(),
+            Err(e) => self.cad.session.echo(i18n::format("Agent access: {e}", &[("e", e.to_string())])),
+        }
+    }
+
+    /// Remember this choice was turned on or off.
+    pub fn agent_set_remember(&mut self, on: bool) {
+        if let Err(e) = self.agent.set_remember(on) {
+            self.cad.session.echo(i18n::format("Agent access: {e}", &[("e", e.to_string())]));
+        }
+    }
+
+    /// The person chose a mode with no project open.
     pub fn agent_set_mode(&mut self, mode: Mode) {
         if let Err(e) = self.agent.set_mode(mode) {
             self.cad.session.echo(i18n::format("Agent access: {e}", &[("e", e.to_string())]));
         }
     }
 
-    /// The ECAD Dev row's port field was applied.
-    pub fn agent_apply_port(&mut self) {
+    /// The port field of Settings ▸ Agent access was applied (Enter or focus loss).
+    pub fn agent_run_port(&mut self) {
         if let Err(e) = self.agent.set_port_text() {
             self.cad.session.echo(i18n::format("Agent access: the port could not be saved: {e}", &[("e", e.to_string())]));
         }

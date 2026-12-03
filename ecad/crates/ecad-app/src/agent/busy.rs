@@ -1,5 +1,5 @@
 //! Why an agent's write waits: the designer is busy, said as data. An agent reads the English
-//! ([`Busy::told_to_agent`]); the banner shows the looked-up words ([`Busy::shown`]). Nothing reads the
+//! ([`Busy::told_to_agent`]); the Agent panel and the popup show the looked-up words ([`Busy::shown`]). Nothing reads the
 //! reason back out of its text.
 //!
 //! What ECAD tells an agent is English, never translated: its templates come from a `const fn`
@@ -38,7 +38,7 @@ pub enum Dialog {
 }
 
 impl Dialog {
-    /// The dialog's title, in English: the key the banner looks up and the words an agent reads.
+    /// The dialog's title, in English: the key the window looks up and the words an agent reads.
     pub const fn title(self) -> &'static str {
         match self {
             Dialog::Open => "Open",
@@ -97,7 +97,7 @@ impl Busy {
         }
     }
 
-    /// The reason as the banner shows it after "waiting for you to finish": the command's id alone
+    /// The reason as the window shows it after "waiting for you to finish": the command's id alone
     /// (` WIRE`), else the reason in brackets, in the language shown.
     pub fn shown(&self) -> String {
         let reason = match self {

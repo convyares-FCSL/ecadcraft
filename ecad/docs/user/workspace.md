@@ -12,10 +12,9 @@ From the left:
 - **The workspaces**, **Draw**, **Project**, **Library** and **Publish** (Ctrl+1 to Ctrl+4).
 - **Search** (Ctrl+K), centred: pages, tags, symbols and actions. Enter or a click on an action
   runs it on the selection or starts its tool.
-- At the right: the agent icon ([Agent access](agent-access.md)), **Share** (does nothing yet),
+- At the right: the agent icon, whose colour and mark say the state of agent access; click it for
+  its popup ([Agent access](agent-access.md)). Then **Share** (does nothing yet),
   the light and dark switch, help and the account (both come later).
-
-While an agent is connected, its banner shows under the top bar.
 
 ## The four workspaces
 
@@ -52,8 +51,10 @@ Book starts pinned, Devices and History unpinned; the pin is remembered.
 ## The inspector
 
 The rail at the right edge has one button each for **Device**, **Layout** and **Checks**; Checks
-carries a red dot when there are problems. Pressing one opens the inspector on that tab; pressing
-it again closes it. `]` or the close button folds it too.
+carries a red dot when there are problems. While agent access is on, a fourth button, **Agent**,
+opens the Agent panel ([Agent access](agent-access.md#the-agent-panel)); its mark says the agent's
+state. Pressing one opens the inspector on that tab; pressing it again closes it. `]` or the close
+button folds it too.
 
 - **Device** names what is selected in its header (tag, type, where it is), with a **Row** button
   that opens its row in the Project workspace. Then a status line of its own checks and folding

@@ -11,7 +11,7 @@
 //! Agent access), [`display`] (Appearance, with the developer switch from [`developer`]) and
 //! [`later`] (Libraries, Versions and backups, Shortcuts: what exists today, and what comes).
 
-pub(crate) mod agent;
+pub mod agent;
 pub mod designations;
 pub(crate) mod developer;
 pub(crate) mod display;
