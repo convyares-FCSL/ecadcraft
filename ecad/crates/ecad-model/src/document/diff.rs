@@ -180,10 +180,15 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
             (None, Some(b)) => adds.push(Op::LinkRepresentation { id, rep: b.clone() }),
         }
     }
-    // Terminals: removed and added when they differ.
+    // Connection points: only a role changes in place; any other difference removes and adds.
     for id in ids(&from.connection_points, &to.connection_points, scope.map(|s| &s.connection_points)) {
         let (a, b) = (from.connection_points.get(&id), to.connection_points.get(&id));
-        if a != b {
+        if let (Some(a), Some(b)) = (a, b)
+            && a != b
+            && a.same_point(b)
+        {
+            changes.push(Op::ModifyConnectionPoint { id, before: a.clone(), after: b.clone() });
+        } else if a != b {
             if let Some(a) = a {
                 removes.push(Op::RemoveConnectionPoint { id, connection_point: a.clone() });
             }
@@ -402,7 +407,9 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
             Op::CreateDevice { id, .. } | Op::DeleteDevice { id, .. } | Op::ModifyDevice { id, .. } | Op::SetDeviceDefinition { id, .. } => {
                 ("device", id.0)
             }
-            Op::AddConnectionPoint { id, .. } | Op::RemoveConnectionPoint { id, .. } => ("connection_point", id.0),
+            Op::AddConnectionPoint { id, .. } | Op::RemoveConnectionPoint { id, .. } | Op::ModifyConnectionPoint { id, .. } => {
+                ("connection_point", id.0)
+            }
             Op::LinkRepresentation { id, .. } | Op::ModifyRepresentation { id, .. } | Op::UnlinkRepresentation { id, .. } => ("representation", id.0),
             Op::CreateWire { id, .. } | Op::DeleteWire { id, .. } | Op::ModifyWire { id, .. } => ("wire", id.0),
             Op::AddRoute { id, .. } | Op::RemoveRoute { id, .. } | Op::ModifyRoute { id, .. } => ("route", id.0),

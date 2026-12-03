@@ -420,6 +420,7 @@ fn classify(op: &Op) -> Effect<'_> {
         Op::SetDeviceDefinition { id, before, after } => Effect::DeviceDefinition { id: *id, before: *before, after: *after },
         Op::AddConnectionPoint { id, connection_point } => Effect::ConnectionPoint { id: *id, before: None, after: Some(connection_point) },
         Op::RemoveConnectionPoint { id, connection_point } => Effect::ConnectionPoint { id: *id, before: Some(connection_point), after: None },
+        Op::ModifyConnectionPoint { id, before, after } => Effect::ConnectionPoint { id: *id, before: Some(before), after: Some(after) },
         Op::LinkRepresentation { id, rep } => Effect::Rep { id: *id, before: None, after: Some(rep) },
         Op::ModifyRepresentation { id, before, after } => Effect::Rep { id: *id, before: Some(before), after: Some(after) },
         Op::UnlinkRepresentation { id, rep } => Effect::Rep { id: *id, before: Some(rep), after: None },

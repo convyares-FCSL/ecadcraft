@@ -5,11 +5,13 @@
 //!   fuse position of a terminal strip, a power supply or transformer, or a PLC station's backplane.
 //!   An RCD is not one: it is crossed by pole.
 //! - Each source is walked breadth-first from its output points ([`outputs`]): a protective device's
-//!   load-side pins, a strip fuse position's out point, a power supply's or transformer's secondary
-//!   side (every point that is not its supply side: `L`, `L1`–`L3`, `N`, `PE`, or a transformer's
-//!   `1…` primary). Pass-through devices are crossed as the rating trace crosses them (strip positions,
+//!   load-side pins, a strip fuse position's out point, a power supply's or transformer's points whose
+//!   stored role is `output`. A power supply or transformer whose points have no role feeds nothing and
+//!   is a branch of nothing ([`lacks_supply_side`]); its points' names are never read for it.
+//!   Pass-through devices are crossed as the rating trace crosses them (strip positions,
 //!   connector pins, contacts and RCDs by pin pairs). A load reached is added once. Another source's
-//!   supply side reached makes it a **branch** and stops there. A net whose potential is a `return` or
+//!   supply side reached (a protective device's line side, a point whose role is `supply`) makes it a
+//!   **branch** and stops there. A net whose potential is a `return` or
 //!   `earth` kind is never walked. Any other device stops that branch. At most [`MAX_TREE_NETS`] nets per
 //!   source; each net once.
 //! - A PLC station's backplane is not walked: its loads are the cards in it.
@@ -23,7 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::wiring::{self, PotentialKind};
 use ecad_model::objects::devices::{Operator, ProtectionKind};
-use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node};
+use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole};
 
 use super::trace::{load_side, pair};
 
@@ -127,12 +129,16 @@ fn label(doc: &Document, t: ConnectionPointId) -> String {
     doc.connection_points().get(&t).and_then(|x| x.label.as_ref()).map(ToString::to_string).unwrap_or_default()
 }
 
-/// Whether `label` is a power supply's or transformer's supply side.
-fn supply_side(ty: &DeviceType, label: &str) -> bool {
-    match ty {
-        DeviceType::PowerSupply(ecad_model::objects::devices::PowerSupply::Transformer(_)) => label.starts_with('1'),
-        _ => matches!(label.to_ascii_uppercase().as_str(), "L" | "L1" | "L2" | "L3" | "N" | "PE"),
-    }
+/// The stored role of connection point `t`.
+fn role(doc: &Document, t: ConnectionPointId) -> Option<PointRole> {
+    doc.connection_points().get(&t).and_then(|x| x.role)
+}
+
+/// Whether power supply or transformer `c` has no connection point with a role: the load tree
+/// cannot tell its supply side from its outputs, so it feeds nothing and is a branch of nothing.
+pub fn lacks_supply_side(doc: &Document, c: DeviceId) -> bool {
+    doc.devices().get(&c).is_some_and(|d| matches!(d.device_type, DeviceType::PowerSupply(_)))
+        && doc.connection_points_of(c).all(|(t, _)| role(doc, t).is_none())
 }
 
 /// Every source of the project and its type.
@@ -201,8 +207,7 @@ pub fn outputs(doc: &Document, key: &SourceKey, ty: SourceType) -> Vec<Connectio
             .filter(|t| crate::terminal_strips::terminal_blocks::level_of(doc, *t).1 == Some('o'))
             .collect(),
         SourceType::PowerSupply | SourceType::Transformer => {
-            let Some(d) = doc.devices().get(&c) else { return Vec::new() };
-            doc.connection_points_of(c).filter(|(t, _)| !supply_side(&d.device_type, &label(doc, *t))).map(|(t, _)| t).collect()
+            doc.connection_points_of(c).filter(|(t, _)| role(doc, *t) == Some(PointRole::Output)).map(|(t, _)| t).collect()
         }
         SourceType::PlcBackplane => Vec::new(),
     }
@@ -264,7 +269,7 @@ fn reach(doc: &Document, t: ConnectionPointId) -> Reach {
         return Reach::Branch(keys);
     }
     if let DeviceType::PowerSupply(_) = &d.device_type {
-        return if supply_side(&d.device_type, &l) { Reach::Branch(vec![SourceKey::of(c)]) } else { Reach::Stop };
+        return if role(doc, t) == Some(PointRole::Supply) { Reach::Branch(vec![SourceKey::of(c)]) } else { Reach::Stop };
     }
     // A contact or an RCD pole is crossed to its pair, when the device has it.
     if let Some(other) = pair(&l) {

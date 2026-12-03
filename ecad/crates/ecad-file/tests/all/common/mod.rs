@@ -84,6 +84,7 @@ impl Fixture {
                     key: Some("A1".parse().unwrap()),
                     accepts: Default::default(),
                     protective_earth: false,
+                    role: None,
                 },
             },
             Op::AddConnectionPoint {
@@ -94,6 +95,7 @@ impl Fixture {
                     key: Some("A2".parse().unwrap()),
                     accepts: Default::default(),
                     protective_earth: false,
+                    role: None,
                 },
             },
             Op::AddItem {
@@ -525,6 +527,14 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
     let device = doc.devices()[&placed].clone();
     // A diversity group and the 24V potential fed by that device: every power field of the project.
+    // One of its points marked as an output: a connection point's role and the op that sets it.
+    let (role_point, point_before) = doc
+        .connection_points()
+        .iter()
+        .find(|(_, x)| x.device().is_some_and(|d| d != f.c1 && d != f.c2))
+        .map(|(t, x)| (*t, x.clone()))
+        .expect("a device's point");
+    let point_after = ConnectionPoint { role: Some(PointRole::Output), ..point_before.clone() };
     let settings_before = doc.settings().clone();
     let mut settings = settings_before.clone();
     settings
@@ -556,6 +566,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
     vec![
         Op::ModifyProject { before, after },
         Op::SetProjectSettings { before: settings_before, after: settings },
+        Op::ModifyConnectionPoint { id: role_point, before: point_before, after: point_after },
         Op::CreateEnclosure {
             id: e,
             enclosure: Enclosure {

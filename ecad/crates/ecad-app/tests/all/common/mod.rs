@@ -190,6 +190,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
                     key: None,
                     accepts: Default::default(),
                     protective_earth: false,
+                    role: None,
                 },
             });
             cps.insert(t, Pt::new(*x, *y));

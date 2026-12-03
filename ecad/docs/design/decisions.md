@@ -125,6 +125,13 @@ As in [`layout.md`](layout.md), and:
   records goes to the owner.
 - A device's type is stored, copied from the symbol when the device is made, and never inferred again; changing
   it is one `ModifyDevice`.
+- A connection point's **role** (`supply` or `output`, for a device that passes power through) is stored on the
+  device's point, never read from its name afterwards. It is seeded from the terminal marking when the point is
+  made from a symbol (a power supply's `L`, `L1`–`L3`, `N`, `PE` and a transformer's `1…` primary are its supply
+  side, its other points its outputs), as `protective_earth` is, and changed per device by
+  `ModifyConnectionPoint`, which changes only the role. Connector pins and points added later start with none; a
+  power supply or transformer with no role on any point is a Checks row where the load tree needs one, never a
+  guess.
 - One device has any number of representations, of any embedded definitions, each with its own role; a
   representation with connection points gives each point's position in its own definition.
 - A linked device cannot be deleted until its links are removed.

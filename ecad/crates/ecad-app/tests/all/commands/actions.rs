@@ -168,6 +168,10 @@ const ECAD_COMMANDS: &[&str] = &[
     "userfield",
     "linkdevices",
     "unlinkdevices",
+    // Power and the potentials table.
+    "power",
+    "renamepotential",
+    "pointrole",
 ];
 
 fn ecad_ids() -> BTreeSet<String> {

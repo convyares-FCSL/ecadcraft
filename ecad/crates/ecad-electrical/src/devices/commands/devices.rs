@@ -264,7 +264,7 @@ pub fn plan_addconnectionpoint(
     let ops = vec![
         Op::AddConnectionPoint {
             id: t,
-            connection_point: ConnectionPoint { owner: c.into(), label, key: None, accepts: Default::default(), protective_earth: false },
+            connection_point: ConnectionPoint { owner: c.into(), label, key: None, accepts: Default::default(), protective_earth: false, role: None },
         },
         Op::ModifyRepresentation { id: rid, before: r.clone(), after },
     ];

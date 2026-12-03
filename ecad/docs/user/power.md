@@ -34,6 +34,12 @@ power supply, a transformer, a PLC station's backplane) is traced from the drawi
   reaches (a load, motor, indicator, sensor, coil, PLC station, or any device with a supply current
   typed). A source it reaches on its supply side (an MCB feeding a power supply) is a **branch**: its
   own loads are under it, and its input current is a load of the source above.
+- A power supply's or transformer's **supply side** and **outputs** are its connection points' roles. Each
+  point gets one from its marking when the symbol is placed: a power supply's `L`, `L1`–`L3`, `N` and `PE`
+  are its supply side, its other points (`+`, `-`) its outputs; a transformer's primary (`1…`) is its supply
+  side. Change one with `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave
+  `role` out to clear it). A connector pin or a point added later has none. A power supply with no role on
+  any of its points feeds nothing until you set them.
 - Return and earth potentials (`0V`, `N`, `PE`) are never walked.
 - A potential drawn on another page with no continuation arrow to its supply is fed by the potential's
   **Fed by** device; with none, by the one source that feeds that potential elsewhere.

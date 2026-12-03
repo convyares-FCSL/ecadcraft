@@ -60,7 +60,7 @@ materials) is answered from stored data, so it is in ecad-model.
 | Datasheet values | `Datasheet` on the device | size, mounting, door cut-out, a strip's pitch; a footprint's outline comes from them; its power values (`PowerValues`): dissipation, currents, derating, fan or heater, diversity group |
 | Potential | `PotentialDef` in the project settings | its prefix, numbering, supply, kind and the device that feeds it |
 | Diversity group | `DiversityGroup` in the project settings | its name and how many members are on at once; members name it in their power values |
-| Connection point | `ConnectionPoint` | its owner (a device or an aid), its key in the symbol |
+| Connection point | `ConnectionPoint` | its owner (a device or an aid), its key in the symbol, its role (supply or output side) |
 | Representation | a subject, a page, items, a `Role` | what draws a device, wire, cable or aid on one page; a device's footprint (`Form::Footprint`) is one on its enclosure's panel layout page |
 | Symbol | `Definition` | declares the device type and the part a placed symbol plays |
 | Style records | one struct per catalogue | text style, wire type, cable type, page type, frame, location box, rating table |

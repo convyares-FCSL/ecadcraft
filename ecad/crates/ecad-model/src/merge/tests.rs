@@ -213,6 +213,7 @@ fn device(d: &mut Document, c: u128, tag_text: &str, connection_points: &[u128])
                 key: None,
                 accepts: Default::default(),
                 protective_earth: false,
+                role: None,
             },
         );
     }

@@ -231,6 +231,9 @@ pub struct ConnectionPoint {
     /// Whether it is a protective earth point; left out when not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub protective_earth: bool,
+    /// Its side of a device that passes power through (`supply`, `output`); left out when not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<m::PointRole>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -865,6 +868,11 @@ pub enum Op {
         id: ConnectionPointId,
         connection_point: ConnectionPoint,
     },
+    ModifyConnectionPoint {
+        id: ConnectionPointId,
+        before: ConnectionPoint,
+        after: ConnectionPoint,
+    },
     LinkRepresentation {
         id: RepresentationId,
         rep: Representation,
@@ -1158,7 +1166,14 @@ impl From<&m::Device> for Device {
 
 impl From<&m::ConnectionPoint> for ConnectionPoint {
     fn from(t: &m::ConnectionPoint) -> Self {
-        ConnectionPoint { owner: t.owner, label: t.label.clone(), key: t.key.clone(), accepts: t.accepts, protective_earth: t.protective_earth }
+        ConnectionPoint {
+            owner: t.owner,
+            label: t.label.clone(),
+            key: t.key.clone(),
+            accepts: t.accepts,
+            protective_earth: t.protective_earth,
+            role: t.role,
+        }
     }
 }
 
@@ -1381,6 +1396,7 @@ impl From<&m::Op> for Op {
             m::Op::SetDeviceDefinition { id, before, after } => Op::SetDeviceDefinition { id: *id, before: *before, after: *after },
             m::Op::AddConnectionPoint { id, connection_point } => Op::AddConnectionPoint { id: *id, connection_point: connection_point.into() },
             m::Op::RemoveConnectionPoint { id, connection_point } => Op::RemoveConnectionPoint { id: *id, connection_point: connection_point.into() },
+            m::Op::ModifyConnectionPoint { id, before, after } => Op::ModifyConnectionPoint { id: *id, before: before.into(), after: after.into() },
             m::Op::LinkRepresentation { id, rep } => Op::LinkRepresentation { id: *id, rep: rep.into() },
             m::Op::ModifyRepresentation { id, before, after } => Op::ModifyRepresentation { id: *id, before: before.into(), after: after.into() },
             m::Op::UnlinkRepresentation { id, rep } => Op::UnlinkRepresentation { id: *id, rep: rep.into() },
@@ -1532,7 +1548,7 @@ impl From<Device> for m::Device {
 
 impl From<ConnectionPoint> for m::ConnectionPoint {
     fn from(t: ConnectionPoint) -> Self {
-        m::ConnectionPoint { owner: t.owner, label: t.label, key: t.key, accepts: t.accepts, protective_earth: t.protective_earth }
+        m::ConnectionPoint { owner: t.owner, label: t.label, key: t.key, accepts: t.accepts, protective_earth: t.protective_earth, role: t.role }
     }
 }
 
@@ -1681,6 +1697,7 @@ impl TryFrom<Op> for m::Op {
             Op::SetDeviceDefinition { id, before, after } => m::Op::SetDeviceDefinition { id, before, after },
             Op::AddConnectionPoint { id, connection_point } => m::Op::AddConnectionPoint { id, connection_point: connection_point.into() },
             Op::RemoveConnectionPoint { id, connection_point } => m::Op::RemoveConnectionPoint { id, connection_point: connection_point.into() },
+            Op::ModifyConnectionPoint { id, before, after } => m::Op::ModifyConnectionPoint { id, before: before.into(), after: after.into() },
             Op::LinkRepresentation { id, rep } => m::Op::LinkRepresentation { id, rep: rep.into() },
             Op::ModifyRepresentation { id, before, after } => m::Op::ModifyRepresentation { id, before: before.into(), after: after.into() },
             Op::UnlinkRepresentation { id, rep } => m::Op::UnlinkRepresentation { id, rep: rep.into() },

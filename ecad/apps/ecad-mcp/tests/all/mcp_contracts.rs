@@ -118,6 +118,7 @@ impl Client {
                                 key: None,
                                 accepts: Default::default(),
                                 protective_earth: false,
+                                role: None,
                             },
                         });
                         cps.insert(t, Pt::new(*x, *y));

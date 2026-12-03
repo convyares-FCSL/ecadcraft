@@ -39,6 +39,7 @@ pub fn op_view(op: &Op) -> OpView {
         Op::SetDeviceDefinition { before, after, .. } => (val(before), val(after)),
         Op::AddConnectionPoint { connection_point, .. } => (None, val(connection_point)),
         Op::RemoveConnectionPoint { connection_point, .. } => (val(connection_point), None),
+        Op::ModifyConnectionPoint { before, after, .. } => (val(before), val(after)),
         Op::LinkRepresentation { rep, .. } => (None, val(rep)),
         Op::ModifyRepresentation { before, after, .. } => (val(before), val(after)),
         Op::UnlinkRepresentation { rep, .. } => (val(rep), None),
@@ -133,7 +134,9 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
             out.push(ObjectId::Device(*id));
             out.extend(before.iter().chain(after).copied().map(ObjectId::Definition));
         }
-        Op::AddConnectionPoint { id, connection_point } | Op::RemoveConnectionPoint { id, connection_point } => {
+        Op::AddConnectionPoint { id, connection_point }
+        | Op::RemoveConnectionPoint { id, connection_point }
+        | Op::ModifyConnectionPoint { id, after: connection_point, .. } => {
             out.push(ObjectId::ConnectionPoint(*id));
             out.push(match connection_point.owner {
                 ecad_model::ConnectionPointOwner::Device(c) => ObjectId::Device(c),

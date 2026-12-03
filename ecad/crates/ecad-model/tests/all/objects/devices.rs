@@ -91,6 +91,7 @@ fn contact_ops(fx: &mut Fx, definition: DefinitionId, at: Pt, labels: [&str; 2],
         key: Some(l.parse().unwrap()),
         accepts: Default::default(),
         protective_earth: false,
+        role: None,
     };
     let ops = vec![
         Op::AddConnectionPoint { id: t1, connection_point: term(labels[0]) },
@@ -171,6 +172,7 @@ fn connection_points_must_name_the_components_own_connection_points() {
                     key: None,
                     accepts: Default::default(),
                     protective_earth: false,
+                    role: None,
                 },
             },
         ],

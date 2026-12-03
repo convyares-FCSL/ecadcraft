@@ -185,6 +185,7 @@ const DEVICES: &[(&str, Params)] = &[
     ("movetext", |_, f| json!({"representation": f.coil_rep, "kind": "tag", "to": [10, 20]})),
     ("numbering", |_, _| json!({"provisional": true})),
     ("partline", |_, f| json!({"device": f.coil, "add": {"part_number": "AB-1NO", "maker": "Generic"}})),
+    ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
     ("renumber", |_, _| json!({"kind": "terminal_blocks", "start": 3})),
     ("setfunction", |_, f| json!({"device": f.coil, "value": "=F1"})),
     ("setlocation", |_, f| json!({"device": f.coil, "value": "+CP1"})),

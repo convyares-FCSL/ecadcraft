@@ -101,6 +101,7 @@ fn accepts_comes_back_and_a_hostile_count_is_a_read_error() {
         key: Some("PE".parse().unwrap()),
         accepts: Accepts::new(12).unwrap(),
         protective_earth: false,
+        role: None,
     };
     f.ledger
         .commit(

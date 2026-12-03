@@ -1,6 +1,7 @@
 //! Power's stored values are shown in the Readable view of their transactions and the Raw view is the
 //! stored bytes: a potential's kind and fed by, the project's diversity groups, a device's power values
-//! (part of its datasheet values) and an enclosure's heat conditions. Every number is made up.
+//! (part of its datasheet values), an enclosure's heat conditions and a connection point's role, set and
+//! changed. Every number is made up.
 
 use std::time::Duration;
 
@@ -12,7 +13,9 @@ use ecad_model::objects::panel::{Datasheet, Enclosure, Size2, Size3};
 use ecad_model::objects::power::{
     Climate, Derating, DiversityGroup, EnclosureHeat, HeatTransfer, HeaterNeed, Installation, OnAtOnce, PowerValues, SideFit, Stand,
 };
-use ecad_model::{Author, Device, DeviceId, EnclosureId, IdAllocator, ListCode, Location, LocationId, Op};
+use ecad_model::{
+    Author, ConnectionPoint, ConnectionPointId, Device, DeviceId, EnclosureId, IdAllocator, ListCode, Location, LocationId, Op, PointRole,
+};
 
 use crate::common::*;
 
@@ -21,7 +24,7 @@ fn power_values_are_shown_raw_and_readable() {
     let dir = TempDir::new("power-values");
     let mut l = history();
     let mut ids = IdAllocator::seeded(0x9a25);
-    let (loc, e, g): (LocationId, EnclosureId, DeviceId) = (ids.fresh(), ids.fresh(), ids.fresh());
+    let (loc, e, g, t): (LocationId, EnclosureId, DeviceId, ConnectionPointId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let project_before = l.document().project().clone();
     let mut project_after = project_before.clone();
     project_after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
@@ -49,6 +52,14 @@ fn power_values_are_shown_raw_and_readable() {
         climate: Some(Climate::Fan { airflow: 100.0 }),
         diversity_group: Some(Text::new("Valves").unwrap()),
     };
+    let point = ConnectionPoint {
+        owner: g.into(),
+        label: Some("L1".parse().unwrap()),
+        key: None,
+        accepts: Default::default(),
+        protective_earth: false,
+        role: Some(PointRole::Supply),
+    };
     l.commit(
         Author::User,
         "power",
@@ -57,6 +68,8 @@ fn power_values_are_shown_raw_and_readable() {
             Op::CreateDevice { id: g, device: Device { datasheet: Box::new(Datasheet { power, ..Datasheet::default() }), ..Device::default() } },
             Op::SetProjectSettings { before: settings_before, after: settings_after },
             Op::CreateEnclosure { id: e, enclosure },
+            Op::AddConnectionPoint { id: t, connection_point: point.clone() },
+            Op::ModifyConnectionPoint { id: t, before: point.clone(), after: ConnectionPoint { role: Some(PointRole::Output), ..point } },
         ],
     )
     .unwrap();
@@ -86,6 +99,8 @@ fn power_values_are_shown_raw_and_readable() {
         "\"inside_limit\":40",
         "\"transfer\":{\"typed\":11.88}",
         "\"min_ambient\":-10",
+        "\"role\":\"supply\"",
+        "\"role\":\"output\"",
     ] {
         assert!(text.contains(want), "{want} in the readable record: {text}");
     }

@@ -404,6 +404,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
                         key: Some(td.key.clone()),
                         accepts: td.accepts,
                         protective_earth: false,
+                        role: None,
                     },
                 });
                 keyed.push(t);

@@ -370,12 +370,35 @@ pub struct ConnectionPoint {
     /// terminal block, a definition terminal keyed `PE`), never re-read from the symbol.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub protective_earth: bool,
+    /// Which side of its device it is on, for a device that passes power through (a power supply, a
+    /// transformer): seeded from its symbol's terminal marking when the point is made, changed per
+    /// device by [`crate::Op::ModifyConnectionPoint`], never re-read from the symbol. `None` when not
+    /// known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<PointRole>,
 }
 
 impl ConnectionPoint {
     /// The device it belongs to; `None` for a drawing aid's point.
     pub fn device(&self) -> Option<DeviceId> {
         self.owner.device()
+    }
+
+    /// Whether `other` is this point with only what [`crate::Op::ModifyConnectionPoint`] may change
+    /// (its role) different.
+    pub fn same_point(&self, other: &ConnectionPoint) -> bool {
+        ConnectionPoint { role: None, ..self.clone() } == ConnectionPoint { role: None, ..other.clone() }
+    }
+}
+
+crate::word_enum! {
+    /// Which side of a device that passes power through a connection point is on.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum PointRole {
+        /// Where power comes in: a power supply's mains, a transformer's primary.
+        Supply,
+        /// Where power goes out to what it feeds.
+        Output,
     }
 }
 

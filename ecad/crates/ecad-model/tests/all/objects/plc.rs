@@ -134,6 +134,7 @@ fn an_old_channel_key_on_a_module_is_a_read_error() {
         key: Some(k.parse().unwrap()),
         accepts: Default::default(),
         protective_earth: false,
+        role: None,
     };
     l.commit(
         Author::User,
