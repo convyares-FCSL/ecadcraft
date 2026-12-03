@@ -18,7 +18,8 @@ pub fn all_with(doc: &Document, tol: f64, reports: &ecad_electrical::reports::ke
 }
 
 /// The drawn handles of `object` on `page` (for a go-to's selection): a wire's lines, a route's line, a
-/// component's symbols, a connection point's symbol.
+/// component's symbols (its footprint on a panel layout page), a connection point's symbol, an enclosure's
+/// faces, a panel item's parts.
 pub fn handles_of(p: &crate::Project, page: PageId, object: Object) -> Vec<cadcraft_engine::doc::Handle> {
     let Some(map) = p.pages.get(&page).map(|v| &v.map) else { return Vec::new() };
     let doc = p.ledger.document();
@@ -37,6 +38,12 @@ pub fn handles_of(p: &crate::Project, page: PageId, object: Object) -> Vec<cadcr
                 .collect();
         }
         Object::Route(r) => Subject::Route(r),
+        // A device's footprint on a panel layout page is computed: its outline's handles.
+        Object::Device(c) if matches!(doc.pages().get(&page).map(|x| x.kind), Some(ecad_model::PageKind::PanelLayout { .. })) => {
+            return ecad_electrical::panel::footprint_of(doc, c)
+                .map(|f| map.panel_handles(crate::panel::draw::PanelObject::Footprint(f.rep)))
+                .unwrap_or_default();
+        }
         Object::Device(c) => Subject::Device(c),
         Object::Aid(a) => Subject::Aid(a),
         Object::Reference(r) => {
@@ -52,8 +59,15 @@ pub fn handles_of(p: &crate::Project, page: PageId, object: Object) -> Vec<cadcr
             Some(x) => x.owner.subject(),
             None => return Vec::new(),
         },
-        // An enclosure and its runs are drawn computed on their page, with no items of their own.
-        Object::Enclosure(_) | Object::PanelItem(_) | Object::None => return Vec::new(),
+        // An enclosure and its runs are drawn computed on their page: their parts' handles.
+        Object::Enclosure(e) => {
+            return [ecad_model::objects::panel::Face::Plate, ecad_model::objects::panel::Face::Door]
+                .into_iter()
+                .flat_map(|f| map.panel_handles(crate::panel::draw::PanelObject::Face(e, f)))
+                .collect();
+        }
+        Object::PanelItem(i) => return map.panel_handles(crate::panel::draw::PanelObject::Item(i)),
+        Object::None => return Vec::new(),
     };
     doc.representations_of(subject).filter(|(_, r)| r.page == page).flat_map(|(_, r)| r.items.iter().filter_map(|i| map.item(*i))).collect()
 }

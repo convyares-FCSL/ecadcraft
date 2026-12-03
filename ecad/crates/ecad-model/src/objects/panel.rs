@@ -238,6 +238,26 @@ impl FacePt {
     }
 }
 
+/// Millimetre numbers typed as `45x90x75` (`x`, `X`, `×` or `*` between them, spaces allowed): exactly `n`
+/// of them, each more than 0 and at most 100 000 mm; `None` when the text does not read so.
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::panel::{CutOutShape, Size3, read_mm};
+/// assert_eq!(read_mm("45 x 90\u{d7}75", 3), Some(vec![45.0, 90.0, 75.0]));
+/// assert_eq!(read_mm("45x90", 3), None);
+/// assert_eq!(Size3::read("45x90x75"), Some(Size3::new(45.0, 90.0, 75.0)));
+/// assert!(matches!(CutOutShape::read("22.5"), Some(CutOutShape::Round { .. })));
+/// assert!(matches!(CutOutShape::read("92x92"), Some(CutOutShape::Rect { .. })));
+/// ```
+pub fn read_mm(text: &str, n: usize) -> Option<Vec<f64>> {
+    let v: Vec<f64> = text
+        .split(['x', 'X', '\u{d7}', '*'])
+        .map(|t| t.trim().trim_end_matches("mm").trim().parse::<f64>().ok().filter(|v| size_ok(Mm(*v))))
+        .collect::<Option<Vec<f64>>>()?;
+    (v.len() == n).then_some(v)
+}
+
 /// A width and height.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -249,6 +269,12 @@ pub struct Size2 {
 impl Size2 {
     pub const fn new(width: f64, height: f64) -> Size2 {
         Size2 { width: Mm(width), height: Mm(height) }
+    }
+
+    /// `60x80` ([`read_mm`]).
+    pub fn read(text: &str) -> Option<Size2> {
+        let v = read_mm(text, 2)?;
+        Some(Size2::new(v[0], v[1]))
     }
 
     fn ok(&self) -> bool {
@@ -268,6 +294,12 @@ pub struct Size3 {
 impl Size3 {
     pub const fn new(width: f64, height: f64, depth: f64) -> Size3 {
         Size3 { width: Mm(width), height: Mm(height), depth: Mm(depth) }
+    }
+
+    /// `45x90x75` ([`read_mm`]).
+    pub fn read(text: &str) -> Option<Size3> {
+        let v = read_mm(text, 3)?;
+        Some(Size3::new(v[0], v[1], v[2]))
     }
 
     fn ok(&self) -> bool {
@@ -374,6 +406,15 @@ impl CutOutShape {
         }
     }
 
+    /// `22.5` (round, its diameter) or `92x92` (a rectangle) ([`read_mm`]).
+    pub fn read(text: &str) -> Option<CutOutShape> {
+        if let Some(v) = read_mm(text, 1) {
+            return Some(CutOutShape::Round { diameter: Mm(v[0]) });
+        }
+        let v = read_mm(text, 2)?;
+        Some(CutOutShape::Rect { width: Mm(v[0]), height: Mm(v[1]) })
+    }
+
     /// Its bounding width and height.
     pub fn extent(&self) -> Size2 {
         match *self {
@@ -384,7 +425,7 @@ impl CutOutShape {
 }
 
 /// What a dimension measures from or to.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Anchor {
     /// A face's corner, edge midpoint or centre.

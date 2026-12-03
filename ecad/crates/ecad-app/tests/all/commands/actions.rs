@@ -173,6 +173,18 @@ const ECAD_COMMANDS: &[&str] = &[
     "heat",
     "renamepotential",
     "pointrole",
+    // Panel layout.
+    "enclosure",
+    "rail",
+    "trunking",
+    "cutout",
+    "dimension",
+    "deletepanelitem",
+    "placefootprint",
+    "panelmove",
+    "panelrotate",
+    "removefootprint",
+    "deleteenclosure",
 ];
 
 fn ecad_ids() -> BTreeSet<String> {

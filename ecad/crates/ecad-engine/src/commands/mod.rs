@@ -105,6 +105,16 @@ const GENERIC: &[Entry] = &[
     Entry::of::<bom::Partline>(),
     Entry::of::<bom::Bomitem>().interactive(crate::reports::interact::bomitem),
     Entry::of::<bom::Article>(),
+    Entry::of::<ecad_electrical::panel::commands::EnclosureCmd>(),
+    Entry::of::<ecad_electrical::panel::commands::RailCmd>(),
+    Entry::of::<ecad_electrical::panel::commands::TrunkingCmd>(),
+    Entry::of::<ecad_electrical::panel::commands::CutoutCmd>(),
+    Entry::of::<ecad_electrical::panel::commands::DimensionCmd>(),
+    Entry::of::<ecad_electrical::panel::commands::DeletePanelItemCmd>(),
+    Entry::of::<ecad_electrical::panel::commands::PlaceFootprintCmd>(),
+    Entry::of::<ecad_electrical::panel::commands::PanelMoveCmd>(),
+    Entry::of::<ecad_electrical::panel::commands::PanelRotateCmd>(),
+    Entry::of::<ecad_electrical::panel::commands::RemoveFootprintCmd>(),
     Entry::of::<boxes::Locationbox>().interactive(crate::locations::interact::locationbox),
     Entry::of::<boxes::Functionbox>().interactive(crate::locations::interact::functionbox),
     Entry::of::<lists::Bom>(),
@@ -204,6 +214,8 @@ fn base_specs() -> Vec<CommandSpec> {
             .noundo(),
         CommandSpec::new("newpage", "New Page", crate::commands::input::typed::<crate::pages::commands::pages::Newpage>).noundo(),
         CommandSpec::new("openpage", "Open Page", crate::commands::input::typed::<crate::pages::commands::pages::Openpage>).noundo(),
+        CommandSpec::new("deleteenclosure", "Delete Enclosure", crate::commands::input::typed::<crate::pages::commands::pages::Deleteenclosure>)
+            .noundo(),
         CommandSpec::new("ecadinspect", "Inspect Project", crate::commands::input::typed::<crate::pages::commands::pages::Ecadinspect>).noundo(),
         CommandSpec::new("joinwires", "Join Wires", crate::commands::input::typed::<crate::wires::commands::Joinwires>)
             .interactive(crate::wires::interact::joinwires)

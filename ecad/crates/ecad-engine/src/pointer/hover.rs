@@ -63,6 +63,12 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
         }
         // A T's dot: the lens of the line that ends there.
         Mapped::Tee(r) => ecad_electrical::wires::hover::wire_lines(doc, ecad_electrical::wires::routes::wire_of_route(doc, r), Some(r), page),
+        // A footprint: its device's lens; a face or panel item: none.
+        Mapped::Panel(crate::panel::draw::PanelObject::Footprint(rep)) => match doc.representations().get(&rep)?.subject {
+            Subject::Device(c) => ecad_electrical::devices::hover::component_lines(doc, c),
+            _ => return None,
+        },
+        Mapped::Panel(_) => return None,
         // A jumper bar's line.
         Mapped::JumperBar(c, n) => {
             vec![ecad_electrical::terminal_strips::jumper_bars::hover(doc, p.kept_reports().and_then(|o| o.strips.get(c)), c, n).into()]

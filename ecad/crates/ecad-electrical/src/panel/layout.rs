@@ -69,6 +69,16 @@ pub fn scale_that_fits(doc: &Document, page: PageId, enc: &Enclosure) -> Option<
 }
 
 impl FaceLayout {
+    /// Paper millimetres `mm` in drawing units.
+    pub fn paper(&self, mm: f64) -> f64 {
+        mm * self.unit
+    }
+
+    /// Face millimetres `mm` in drawing units, at the page's scale.
+    pub fn face(&self, mm: f64) -> f64 {
+        mm / self.scale.n() * self.unit
+    }
+
     /// The page position of point `p` on `face`; `None` for a door the enclosure lacks.
     pub fn to_page(&self, face: Face, p: FacePt) -> Option<Pt> {
         let (x0, y0) = match face {

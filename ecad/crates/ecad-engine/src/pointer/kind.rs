@@ -172,6 +172,15 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
             t.handles = vec![h];
         }
         Some(Mapped::Frame(_) | Mapped::Tee(_)) => {}
+        // A footprint is its device, its outline the handles; faces and panel items have no wheel here.
+        Some(Mapped::Panel(crate::panel::draw::PanelObject::Footprint(rep))) => {
+            if let Some(Subject::Device(c)) = doc.representations().get(&rep).map(|r| r.subject) {
+                let mut t = device(p, page, t, c, Some(rep));
+                t.handles = map.panel_handles(crate::panel::draw::PanelObject::Footprint(rep));
+                return t;
+            }
+        }
+        Some(Mapped::Panel(_)) => {}
         Some(Mapped::RefText(r) | Mapped::DeviceReference(r)) => return reference(doc, map, page, t, r),
         Some(Mapped::Fan(k)) => match map.reference_of(h) {
             Some(r) => return reference(doc, map, page, t, r),
