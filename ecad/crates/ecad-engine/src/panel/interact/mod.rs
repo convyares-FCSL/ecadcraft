@@ -72,7 +72,7 @@ impl PanelPage {
         } else {
             let size = self.enclosure.face(typed)?;
             let ok = p.x >= 0.0 && p.y >= 0.0 && p.x <= size.width.0 && p.y <= size.height.0;
-            ok.then(|| (typed, FacePt::new(p.x, p.y)))
+            ok.then_some((typed, FacePt::new(p.x, p.y)))
         }
     }
 

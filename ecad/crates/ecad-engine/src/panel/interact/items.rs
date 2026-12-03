@@ -30,12 +30,12 @@ pub(crate) fn trunking(s: &Session) -> R<Box<dyn Interactive>> {
     let page = PanelPage::open(s, super::NOT_PANEL_PAGE)?;
     let (size, style) = read(s, |p, _| {
         let doc = p.ledger.document();
-        let last = doc.panel_items().iter().filter(|(_, it)| it.enclosure == page.id).filter_map(|(_, it)| match it.kind {
+        let mut last = doc.panel_items().iter().filter(|(_, it)| it.enclosure == page.id).filter_map(|(_, it)| match it.kind {
             PanelItemKind::Trunking { width, depth, style, .. } => Some(((width.0, depth.0), style)),
             _ => None,
         });
         let first = ecad_electrical::defaults::panel::sizes(doc).first().copied().unwrap_or((60.0, 80.0));
-        Ok(last.last().unwrap_or((first, TrunkingStyle::default())))
+        Ok(last.next_back().unwrap_or((first, TrunkingStyle::default())))
     })
     .map_err(other)?;
     Ok(Box::new(Safe(RunForm { page, run: Run::Trunking { size, style }, typed: Face::Plate, first: None, asking: None })))
