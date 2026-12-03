@@ -12,7 +12,7 @@ Work not started or in progress lives in [`briefs/`](briefs/README.md), outside 
 release and a draft brief for each piece of deferred work. When the work is done, its facts move into the
 docs below and the brief moves to the archive.
 
-- Releases: [0.2.4 tidy-up](briefs/release-0.2.4.md), [0.2.5 features](briefs/release-0.2.5.md),
+- Releases: [0.2.5 features](briefs/release-0.2.5.md),
   [0.2.6 UI improvement](briefs/release-0.2.6.md), [0.2.7 the format release](briefs/release-0.2.7.md).
 - Briefs and drafts: paged reports (with its design), [upstream sync policy](briefs/upstream-sync-policy.md),
   [compact binary encoding](briefs/eep-0003-binary-encoding.md),

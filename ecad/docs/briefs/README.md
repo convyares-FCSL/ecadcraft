@@ -10,8 +10,7 @@ by topic; a brief gets a number when it is approved.
 
 | Release | Brief | Status |
 | --- | --- | --- |
-| 0.2.4 | [Bring upstream across, tidy up, finish the improvement](release-0.2.4.md) | In progress |
-| 0.2.5 | [Features](release-0.2.5.md) | Draft |
+| 0.2.5 | [Features](release-0.2.5.md) | Approved, in progress |
 | 0.2.6 | [UI improvement](release-0.2.6.md) | Draft |
 | 0.2.7 | [The format release](release-0.2.7.md) | Draft |
 
@@ -24,9 +23,9 @@ by topic; a brief gets a number when it is approved.
 | [EEP-0003: compact binary encoding](eep-0003-binary-encoding.md) | A `bin/1` codec; the seed of the codec decision | 0.2.7 | Draft |
 | [Versioned built-in defaults](versioned-defaults.md) | Numbered built-in sets a project names | 0.2.7 | Draft |
 | [Forward compatibility of stored words](forward-compatibility.md) | Words from newer builds, and importing other tools' files | 0.2.7 | Draft |
-| [Potentials editor](potentials-editor.md) | The potentials table in project settings | not placed | Draft |
+| [Potentials editor](potentials-editor.md) | The potentials table in project settings | 0.2.5 | Approved |
 | [Small code follow-ups](code-follow-ups.md) | Definition hash into the model, an explicit branch seed | not placed | Draft |
-| [DXF export](dxf-export.md) | Pages as DXF | not placed | Draft |
+| [DXF export](dxf-export.md) | Pages as DXF | 0.2.5 | Approved |
 | [Ratings from parts](ratings-from-parts.md) | A part's library entry sets a device's rating | with the parts catalogue | Draft |
 | [Company standard file](company-standard-file.md) | A house standard from a file, and more defaults as data | with libraries | Draft |
 | [Checkpoints and Save a Copy As](checkpoints.md) | Faster opening of long histories; a copy with a new project ID | on hold | Draft |

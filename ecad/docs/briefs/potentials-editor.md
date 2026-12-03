@@ -1,6 +1,6 @@
 # A potentials editor in the app
 
-Status: Draft, not started; release not yet placed
+Status: Approved for 0.2.5 (2026-12-01), not started
 
 ## What
 

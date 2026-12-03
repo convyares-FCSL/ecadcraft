@@ -1,6 +1,6 @@
 # Upstream sync policy (proposal)
 
-Status: Draft, not approved; taken up with the upstream sync of [0.2.4](release-0.2.4.md) (item 1)
+Status: Draft, not approved; taken up with the upstream sync of [0.2.4](../archive/plans/release-0.2.4.md) (item 1)
 
 > **Before resuming:** nothing it describes (`ecad/upstream-policy.toml`, `cargo xtask sync-upstream`,
 > `cargo xtask policy`, exclusions) exists yet. Today `ecad/UPSTREAM.md`, `ecad/UPSTREAM-PATCHES.md` and

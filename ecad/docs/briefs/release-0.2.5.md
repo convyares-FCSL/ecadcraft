@@ -1,13 +1,20 @@
 # Release 0.2.5: features
 
-Status: Draft, not started (the feature list is still to come)
-Release ladder: [0.2.4 tidy-up](release-0.2.4.md) → 0.2.5 features → [0.2.6 UI](release-0.2.6.md) →
+Status: Approved 2026-12-01, in progress
+Release ladder: [0.2.4 tidy-up](../archive/plans/release-0.2.4.md) → 0.2.5 features → [0.2.6 UI](release-0.2.6.md) →
 [0.2.7 format release](release-0.2.7.md) → 0.3.0 ([roadmap](../roadmap.md)).
 
 ## Goal
 
-New features on the framework 0.2.4 leaves. The full feature list is to come; the items below are placed here
-so far.
+New features on the framework 0.2.4 leaves: a recovery journal, an agent tool set, languages, the panel layout
+page, power, the potentials editor and DXF export.
+
+## How the work runs
+
+Each feature has its own `feature/0.2.5-<name>` branch and reaches `dev` by one PR after one review and one fix
+round, as the [roadmap](../roadmap.md) says. Panel layout and power get a design (with owner questions) before
+their workers start. Datasheet values (sizes, dissipation, current) are typed on a device's part set until the
+parts catalogue arrives in 0.4.0.
 
 ## Rule from this release
 
@@ -24,8 +31,20 @@ afterwards (A3). Existing tools are not rewritten for it.
    references) and typed intent commands with `dry_run`, which returns the ops and a diff before committing,
    so agent behaviour can be tested without CADCraft. Builds on 0.2.4's agent allowlist and trimmed
    `list_commands` (B9, B11).
-3. **Languages for the UI string table.** 0.2.4 keys every on-screen text in one English table; this release
-   adds the languages.
+3. **Languages for the UI string table.** 0.2.4 keys every on-screen text with English as the key, looked up
+   at display time from TSV catalogs, as upstream CADCraft does. This release adds ECAD's own catalogs for
+   French and German beside English. Who checks the translations is still to be decided.
+4. **Panel layout page.** A page type for the enclosure: plate and door, rails, trunking with fill %,
+   cut-outs, dimensions, and devices placed from the schematic at real size. No routing, no 3D. A placed
+   device may propose its location, as boxes do.
+5. **Power.** The load tree traced from the drawing, budgets per source with peak and diversity, and
+   enclosure heat from the devices on the panel layout (item 4).
+6. **[Potentials editor](potentials-editor.md).** The potentials table in project settings. Power's load tree
+   traces supplies through potentials, so it lands with item 5.
+7. **[DXF export](dxf-export.md).** Pages as DXF beside PDF and Print Book, through CADCraft's DXF writer.
 
-Not yet placed in any release ([roadmap](../roadmap.md)): the panel layout page, power, tests and FAT,
-network, title blocks built from elements, and the [potentials editor](potentials-editor.md).
+Also in this release: the 60 s limit of the hostile-documents cable test is raised, since it ran out of time
+under build load in the 0.2.4 end gate; `cargo deny` in `xtask lint` once storytold/craft-contrib#91 settles
+the licences it would flag.
+
+Not placed yet ([roadmap](../roadmap.md)): tests and FAT, network, and title blocks built from elements.

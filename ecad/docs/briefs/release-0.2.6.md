@@ -1,7 +1,7 @@
 # Release 0.2.6: UI improvement
 
 Status: Draft, not started (the full list is still to come)
-Release ladder: [0.2.4 tidy-up](release-0.2.4.md) → [0.2.5 features](release-0.2.5.md) → 0.2.6 UI →
+Release ladder: [0.2.4 tidy-up](../archive/plans/release-0.2.4.md) → [0.2.5 features](release-0.2.5.md) → 0.2.6 UI →
 [0.2.7 format release](release-0.2.7.md) → 0.3.0 ([roadmap](../roadmap.md)).
 
 ## Goal
