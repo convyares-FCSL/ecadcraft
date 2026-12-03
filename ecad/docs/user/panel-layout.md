@@ -33,6 +33,37 @@ same page and records nothing.
 `deleteenclosure {"location":"+CP1"}` deletes the enclosure with its footprints, rails, trunking, cut-outs,
 dimensions and page, in one transaction; the devices and their locations stay.
 
+## Draw by clicks
+
+On a panel layout page, typing a command's name with no parameters (`rail`, `trunking`, `cutout`,
+`dimension`, `placefootprint`, `panelmove`, `panelrotate`, `removefootprint`, `deletepanelitem`) starts its
+click-based form. A click is read on the face under it, in face millimetres, snapped to the standard's step
+(5 mm) while Snap is on. A typed point (`120,300`) is face millimetres on the plate, or on the door after the
+keyword **Door** (**Plate** switches back). A point off both faces is refused: `That point is off the plate and
+the door.` Each form writes one transaction per object, repeats until Enter or Esc, and Esc writes nothing.
+On another page the forms refuse to start: `Panel items go on a panel layout page.`
+
+- **Rail:** `Rail TS35 × 7.5: first end (on the plate or door)`, then `Second end, or type a length`: click the
+  second end, or type `500` and Enter; the run follows the axis nearer the cursor and the length so far shows
+  beside it. **PRofile** changes the profile (`ts35x15`, `ts15`).
+- **Trunking:** the same, with **Size** (`60x80`) and **Type** (`slotted`, `closed`, `tray`). It starts with
+  the size and type of the last run on this panel.
+- **Cut-out:** its centre; **Rectangle** or **Round** asks for its size (`120x120`, or a diameter `22.5`).
+- **Dimension:** click the first point (a face's corner, edge midpoint or centre, an item's end or point, a
+  footprint's point; the one the click would take is ringed), the second, then where the dimension line goes.
+  **Horizontal** or **Vertical** sets what it measures.
+- **Place a footprint:** `Place -K01 (45 × 90 mm): click on the plate or door.` The outline follows the cursor
+  at real size; over a rail a rail device sits on its centre line and butts against the devices already on it
+  (the rail is ringed); a door device on the door shows its cut-out. When it would be off the face,
+  overlapping or past the rail's end, the outline turns the warning colour and the prompt says why (`Past
+  the end of the rail by 12 mm.`); it is still placed. The form goes on with the next device still to place,
+  in tag order, until `All devices of +CP1 are on the panel.` **Rotate** turns it 90°, **Next** skips to the
+  next device, **Tag** places a device by its tag. A device at another location asks
+  `Location: -K01 is +CP2. Move it to +CP1? [Move/Leave] <Leave>`; Leave keeps its location.
+- **Move:** pick a footprint, run or cut-out, a base point and a second point; over the other face it moves
+  there. A rail carries its devices.
+- **Rotate**, **Remove from panel** and **Delete:** pick what they act on.
+
 ## Typed forms
 
 Positions are face millimetres from the face's bottom-left corner, `[x, y]`; the face is `plate` unless
@@ -83,5 +114,5 @@ Nothing is refused for being off a face, over a run or past a rail's end: Checks
 
 ## Limits
 
-- Everything is a command for now: there is no panel layout tool strip, form, Devices panel group or right
-  panel section yet.
+- The forms start from their command names; there is no panel layout tool strip, Devices panel group or
+  right panel section yet.

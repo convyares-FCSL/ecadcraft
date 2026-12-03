@@ -1,0 +1,143 @@
+//! The panel layout's click-based forms, on CADCraft's prompt machine: drawing a rail or a trunking run, a
+//! cut-out and a dimension; placing a device's footprint from the list of what is still to place; moving,
+//! turning, removing and deleting what is on the page. Each commits through its command's JSON form, one
+//! transaction per object; Esc at any step writes nothing.
+//!
+//! # Semantics
+//! - A click is read on the face under it, in face millimetres from that face's bottom-left corner, snapped to
+//!   the standard's step (`panel.snap`) while Snap is on. A typed point (`120,300`) is face millimetres on the
+//!   face named last by the keyword **Door** or **Plate** (the plate at first). A point off both faces is
+//!   refused at the prompt.
+//! - Every form refuses to start on a page that is not a panel layout page.
+
+mod footprints;
+mod items;
+
+pub(crate) use footprints::{deletepanelitem, panelmove, panelrotate, placefootprint, removefootprint};
+pub(crate) use items::{cutout, dimension, rail, trunking};
+
+use cadcraft_engine::Session;
+use cadcraft_engine::doc::{Entity, EntityKind};
+use cadcraft_engine::geom::Vec2;
+use ecad_electrical::panel::geometry::Rect;
+use ecad_electrical::panel::layout::FaceLayout;
+use ecad_model::objects::panel::{Face, FacePt};
+use ecad_model::{Document, Enclosure, EnclosureId, PageId, PageKind, Primitive, Pt};
+
+use crate::convert::kind_for_primitive;
+use crate::pointer::pick::{from_cursor, pick_radius, pt, read};
+use crate::pointer::preview::preview_entity;
+use crate::properties::forms::{R, other};
+
+/// Refusal of a point that is on neither face.
+pub(crate) const OFF_FACES: &str = "That point is off the plate and the door.";
+/// Refusal of a panel form on another kind of page.
+pub(crate) const NOT_PANEL_PAGE: &str = "Panel items go on a panel layout page.";
+/// `ecad.check-warning`.
+pub(crate) const WARNING_ACI: u8 = 2;
+
+/// The panel layout page a form works on: its enclosure and where its faces are.
+#[derive(Clone)]
+pub(crate) struct PanelPage {
+    pub(crate) page: PageId,
+    pub(crate) id: EnclosureId,
+    pub(crate) enclosure: Enclosure,
+    pub(crate) layout: FaceLayout,
+    /// The enclosure's location code (`+CP1`), which the JSON forms name it by.
+    pub(crate) code: String,
+    /// The standard's snap step, face millimetres.
+    pub(crate) snap: f64,
+}
+
+impl PanelPage {
+    /// The open page, when it is a panel layout page; else the form's refusal `refusal`.
+    pub(crate) fn open(s: &Session, refusal: &str) -> R<PanelPage> {
+        read(s, |p, page| Ok(Self::of(p.ledger.document(), page))).map_err(other)?.ok_or_else(|| other(refusal))
+    }
+
+    fn of(doc: &Document, page: PageId) -> Option<PanelPage> {
+        let PageKind::PanelLayout { enclosure: id, .. } = doc.pages().get(&page)?.kind else { return None };
+        let enclosure = doc.enclosures().get(&id)?.clone();
+        let layout = ecad_electrical::panel::layout::layout(doc, page, &enclosure)?;
+        let code = ecad_electrical::panel::checks::code(doc, &enclosure);
+        Some(PanelPage { page, id, enclosure, layout, code, snap: ecad_electrical::defaults::panel::snap(doc) })
+    }
+
+    /// The face and face point an input point means: a click on the face under it (snapped while Snap is on),
+    /// a typed point on `typed` face. `None` when it is on neither face.
+    pub(crate) fn point(&self, s: &Session, p: Vec2, typed: Face) -> Option<(Face, FacePt)> {
+        if from_cursor(s, p) {
+            let (face, at) = self.layout.from_page(&self.enclosure, pt(p))?;
+            Some((face, self.snapped(s, at)))
+        } else {
+            let size = self.enclosure.face(typed)?;
+            let ok = p.x >= 0.0 && p.y >= 0.0 && p.x <= size.width.0 && p.y <= size.height.0;
+            ok.then(|| (typed, FacePt::new(p.x, p.y)))
+        }
+    }
+
+    /// An input point on `face`, wherever it is: a click in that face's millimetres (past its edges too), a
+    /// typed point as it is.
+    pub(crate) fn on(&self, s: &Session, p: Vec2, face: Face) -> Option<FacePt> {
+        if from_cursor(s, p) { self.layout.on_face(face, pt(p)).map(|at| self.snapped(s, at)) } else { Some(FacePt::new(p.x, p.y)) }
+    }
+
+    /// The cursor on `face`, unsnapped (previews follow the snapped point the session gives).
+    pub(crate) fn cursor_on(&self, cursor: Vec2, face: Face) -> Option<FacePt> {
+        self.layout.on_face(face, pt(cursor))
+    }
+
+    fn snapped(&self, s: &Session, at: FacePt) -> FacePt {
+        if s.settings.snapmode { ecad_electrical::panel::pick::snapped(at, self.snap) } else { at }
+    }
+
+    /// The pick box's radius in face millimetres.
+    pub(crate) fn tolerance(&self, s: &Session) -> f64 {
+        let per_mm = self.layout.face(1.0);
+        pick_radius(s).filter(|_| per_mm > 0.0).map_or(2.0, |r| r / per_mm)
+    }
+
+    /// The page position of `p` on `face`.
+    pub(crate) fn page_pt(&self, face: Face, p: FacePt) -> Option<Pt> {
+        self.layout.to_page(face, p)
+    }
+
+    /// Rectangle `r` on `face` as a closed outline on the page.
+    pub(crate) fn outline(&self, face: Face, r: &Rect) -> Option<EntityKind> {
+        let corners = [(r.x0, r.y0), (r.x1, r.y0), (r.x1, r.y1), (r.x0, r.y1)];
+        let vertices: Option<Vec<Pt>> = corners.iter().map(|(x, y)| self.page_pt(face, FacePt::new(*x, *y))).collect();
+        Some(kind_for_primitive(&Primitive::Polyline { vertices: vertices?, closed: true }))
+    }
+
+    /// A circle of `diameter` millimetres centred at `c` on `face`.
+    pub(crate) fn circle(&self, face: Face, c: FacePt, diameter: f64) -> Option<EntityKind> {
+        Some(kind_for_primitive(&Primitive::Circle { center: self.page_pt(face, c)?, radius: self.layout.face(diameter / 2.0) }))
+    }
+
+    /// Outline `kind` drawn in ACI colour `aci`.
+    pub(crate) fn coloured(s: &Session, kind: Option<EntityKind>, aci: u8) -> Option<Entity> {
+        kind.map(|k| preview_entity(s, k, aci))
+    }
+}
+
+/// The face a keyword names (`Door`, `Plate`).
+pub(crate) fn face_keyword(k: &str) -> Option<Face> {
+    match k.trim().to_ascii_lowercase().as_str() {
+        "d" | "door" => Some(Face::Door),
+        "p" | "plate" => Some(Face::Plate),
+        _ => None,
+    }
+}
+
+/// A face's name in prompts.
+pub(crate) fn face_name(face: Face) -> &'static str {
+    match face {
+        Face::Plate => "plate",
+        Face::Door => "door",
+    }
+}
+
+/// Millimetres as the intent line shows them (`412 mm`).
+pub(crate) fn mm(v: f64) -> String {
+    ecad_model::geometry::units::number_text(v.abs().round(), "mm")
+}

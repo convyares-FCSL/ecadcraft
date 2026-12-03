@@ -89,6 +89,17 @@ impl FaceLayout {
         Some(Pt::new((x0 + p.x.0 / n) * self.unit, (y0 + p.y.0 / n) * self.unit))
     }
 
+    /// Page position `at` in `face`'s millimetres, wherever it is (past the face's edges too); `None` for a
+    /// door the enclosure lacks.
+    pub fn on_face(&self, face: Face, at: Pt) -> Option<FacePt> {
+        let (x0, y0) = match face {
+            Face::Plate => self.plate,
+            Face::Door => self.door?,
+        };
+        let n = self.scale.n();
+        Some(FacePt::new((at.x / self.unit - x0) * n, (at.y / self.unit - y0) * n))
+    }
+
     /// The point of a face under page position `at`, with its face: the plate's when `at` is over it, the
     /// door's when over that, else `None`.
     pub fn from_page(&self, enc: &Enclosure, at: Pt) -> Option<(Face, FacePt)> {
