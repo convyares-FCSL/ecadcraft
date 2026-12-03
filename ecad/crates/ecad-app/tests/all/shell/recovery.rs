@@ -109,3 +109,25 @@ fn discard_opens_the_file_as_saved_and_keeps_the_journal_aside() {
     let journal = ecad_file::journal::beside(std::path::Path::new(&path));
     assert!(ecad_store::disk::sibling(&journal, ecad_file::journal::DISCARDED).exists());
 }
+
+#[test]
+fn quitting_with_dont_save_leaves_no_journal() {
+    let d = TempDir::new("quit-discard");
+    let path = d.path("q.ecad");
+    let mut t = new_app();
+    t.cad.run("wire", json!({"points": [[0, 0], [40, 0]], "join": false})).unwrap();
+    let _ = t.cad.run("qsave", Value::Null);
+    t.after_logic();
+    t.set_dialog_path(&path);
+    t.confirm_dialog();
+    t.cad.run("wire", json!({"points": [[0, 10], [40, 10]], "join": false})).unwrap();
+    let p = t.project().unwrap().clone();
+    p.configure(&mut t.cad.session, |p| p.journal_flush()).unwrap();
+    let journal = ecad_file::journal::beside(std::path::Path::new(&path));
+    assert!(journal.exists(), "the unsaved wire is journalled");
+    assert!(t.request_quit());
+    t.after_logic();
+    t.answer(ecad_app::shell::app::Answer::Discard);
+    assert!(t.cad.quit_requested, "Don't save lets the app quit");
+    assert!(!journal.exists(), "and the journal goes with the unsaved work");
+}

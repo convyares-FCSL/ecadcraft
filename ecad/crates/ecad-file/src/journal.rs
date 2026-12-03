@@ -16,7 +16,11 @@
 //!   CRC, its chain value over the record and the record's `seq` and `prev`, and the record's own
 //!   decoding limits. The first frame that fails ends the read; what came before it is the valid
 //!   prefix. A torn last frame (the session ended in the middle of a write) is the normal crash
-//!   case and is not called damage.
+//!   case and is not called damage; a frame whose length reaches past the end while a whole frame
+//!   follows its record is damage.
+//! - **Writing** ([`Writer`]) never empties a journal it has written to: a refused batch
+//!   ([`JournalError::Full`], [`JournalError::Encode`]) leaves the frames before it, and after a
+//!   failed write [`Writer::reopen`] goes on after the last bytes confirmed.
 //! - **Caps.** Header [`MAX_HEADER`] bytes, one record [`MAX_RECORD`] bytes, [`MAX_FRAMES`] frames,
 //!   the whole journal [`MAX_JOURNAL`] bytes; a larger journal is refused without being read.
 //!
@@ -174,6 +178,8 @@ pub struct Writer {
     head: u64,
     frames: u64,
     bytes: u64,
+    /// Most frames this journal may hold ([`MAX_FRAMES`] unless lowered for a test).
+    max_frames: u64,
 }
 
 impl Writer {
@@ -186,7 +192,31 @@ impl Writer {
         let mut file = AppendFile::create(path)?;
         let line = header.line();
         file.append(line.as_bytes())?;
-        Ok(Writer { file, path: path.to_path_buf(), prev: header.base_chain, head: header.base_seq, frames: 0, bytes: line.len() as u64 })
+        Ok(Writer {
+            file,
+            path: path.to_path_buf(),
+            prev: header.base_chain,
+            head: header.base_seq,
+            frames: 0,
+            bytes: line.len() as u64,
+            max_frames: MAX_FRAMES,
+        })
+    }
+
+    /// Hold at most `frames` transactions (never more than [`MAX_FRAMES`]): a test of a full
+    /// journal.
+    pub fn limit(&mut self, frames: u64) {
+        self.max_frames = frames.min(MAX_FRAMES);
+    }
+
+    /// After a failed write: open the journal again after the last bytes confirmed, cutting off
+    /// whatever part of the failed write reached it.
+    ///
+    /// # Errors
+    /// [`JournalError::Io`]; the writer stays as it was, to try again.
+    pub fn reopen(&mut self) -> Result<(), JournalError> {
+        self.file = AppendFile::resume(&self.path, self.bytes)?;
+        Ok(())
     }
 
     /// The journal's path.
@@ -203,8 +233,9 @@ impl Writer {
     /// in one write, then flush it to disk. Returns how many were written.
     ///
     /// # Errors
-    /// A gap in `seq`, a record that does not encode, [`JournalError::Full`], or a failed write.
-    /// After a failed write the journal's end is unknown: the caller creates it again.
+    /// A gap in `seq`, a record that does not encode, or [`JournalError::Full`]: nothing of the
+    /// batch is written and the journal is as before. [`JournalError::Io`]: the write failed and how
+    /// much of it reached the file is unknown; [`Writer::reopen`] goes on after what was confirmed.
     pub fn append(&mut self, txs: &[Transaction]) -> Result<usize, JournalError> {
         let mut buf = Vec::new();
         let (mut prev, mut head, mut frames) = (self.prev, self.head, self.frames);
@@ -231,7 +262,7 @@ impl Writer {
             return Ok(0);
         }
         let bytes = self.bytes.saturating_add(buf.len() as u64);
-        if frames > MAX_FRAMES || bytes > MAX_JOURNAL {
+        if frames > self.max_frames || bytes > MAX_JOURNAL {
             return Err(JournalError::Full);
         }
         self.file.append(&buf)?;
@@ -282,7 +313,10 @@ pub fn read(path: &Path, file: &FileHead) -> Result<Option<Recoverable>, Journal
         return Err(JournalError::TooLarge);
     }
     // Read through the cap, so a journal that grew since is refused, never read whole.
-    let bytes = disk::read_all(path, MAX_JOURNAL).map_err(|_| JournalError::TooLarge)?;
+    let bytes = disk::retry_transient(|| disk::read_up_to(path, MAX_JOURNAL.saturating_add(1)))?;
+    if bytes.len() as u64 > MAX_JOURNAL {
+        return Err(JournalError::TooLarge);
+    }
     check(&bytes, file).map(Some)
 }
 
@@ -370,7 +404,19 @@ impl Writer {
             None => r.start,
         };
         let file = AppendFile::resume(path, m.end)?;
-        Ok(Writer { file, path: path.to_path_buf(), prev: m.chain, head: m.seq, frames: m.frames, bytes: m.end })
+        Ok(Writer { file, path: path.to_path_buf(), prev: m.chain, head: m.seq, frames: m.frames, bytes: m.end, max_frames: MAX_FRAMES })
+    }
+}
+
+/// Whether the record at the start of the frame `rest` (after its length) ends well before the
+/// bytes do, leaving room for its chain value, CRC and at least one more frame's length: then the
+/// session did not end while writing this frame, and a length past the end is damage.
+fn whole_frame_follows(rest: &[u8]) -> bool {
+    let Some(body) = rest.get(4..) else { return false };
+    let mut values = serde_json::Deserializer::from_slice(body).into_iter::<serde::de::IgnoredAny>();
+    match values.next() {
+        Some(Ok(_)) => values.byte_offset().saturating_add(FRAME_OVERHEAD) < body.len(),
+        _ => false,
     }
 }
 
@@ -398,7 +444,7 @@ fn frame(rest: &[u8], prev: &Hash, seq: u64) -> Frame {
     let len = len as usize;
     let Some(used) = len.checked_add(FRAME_OVERHEAD) else { return Frame::Bad("a record's length does not fit".into()) };
     if rest.len() < used {
-        return Frame::Torn;
+        return if whole_frame_follows(rest) { Frame::Bad("its length is damaged".into()) } else { Frame::Torn };
     }
     let body_end = 4 + len + 32;
     let (Some(body), Some(crc)) = (rest.get(..body_end), le32(rest, body_end)) else { return Frame::Torn };
@@ -439,6 +485,26 @@ fn frame(rest: &[u8], prev: &Hash, seq: u64) -> Frame {
 pub fn set_aside(path: &Path, suffix: &str) -> std::io::Result<PathBuf> {
     let to = disk::sibling(path, suffix);
     disk::replace(path, &to)?;
+    Ok(to)
+}
+
+/// What to say of the journal at `path` that could not be read now (`e`): it is left as it is, to
+/// be offered on the next open.
+pub fn left_unread(path: &Path, e: &JournalError) -> String {
+    format!(
+        "A recovery journal was found but could not be read ({e}); it was left as it is at {} and will be offered when the          project is opened again. Save to keep this session's work.",
+        path.display()
+    )
+}
+
+/// Copy the journal at `path` beside it with `suffix` added (replacing an earlier copy), keeping
+/// it as it is. Returns the copy's path.
+///
+/// # Errors
+/// The copy could not be written.
+pub fn keep_copy(path: &Path, suffix: &str) -> std::io::Result<PathBuf> {
+    let to = disk::sibling(path, suffix);
+    disk::copy(path, &to)?;
     Ok(to)
 }
 

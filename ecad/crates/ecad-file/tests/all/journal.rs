@@ -204,3 +204,58 @@ fn writing_resumes_after_the_transactions_kept() {
     let again = journal::read(&path, &head_at(&l, 1)).unwrap().unwrap();
     assert_eq!(again.txs, l.log().iter().filter(|t| t.seq > 1).cloned().collect::<Vec<_>>());
 }
+
+#[test]
+fn a_full_journal_refuses_the_batch_and_keeps_what_it_holds() {
+    let dir = TempDir::new("journal-full");
+    let path = dir.path("a.ecad.journal");
+    let l = ledger(4);
+    let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
+    let mut w = Writer::create(&path, &header).unwrap();
+    w.limit(l.head() - 1);
+    let first: Vec<Transaction> = l.log().iter().filter(|t| t.seq < l.head()).cloned().collect();
+    w.append(&first).unwrap();
+    let before = std::fs::read(&path).unwrap();
+    assert_eq!(w.append(l.log()), Err(JournalError::Full));
+    assert_eq!(std::fs::read(&path).unwrap(), before, "nothing of the refused batch is written, nothing before it is lost");
+    assert_eq!(w.head(), l.head() - 1);
+    let r = journal::read(&path, &head_at(&l, 0)).unwrap().unwrap();
+    assert_eq!(r.txs.len() as u64, l.head() - 1);
+}
+
+#[test]
+fn reopening_after_a_failed_write_goes_on_after_what_was_confirmed() {
+    let dir = TempDir::new("journal-reopen");
+    let path = dir.path("a.ecad.journal");
+    let l = ledger(4);
+    let header = Header { project: PROJECT, branch: branch(), base_seq: 0, base_chain: chain_at(&l, 0) };
+    let mut w = Writer::create(&path, &header).unwrap();
+    let first: Vec<Transaction> = l.log().iter().filter(|t| t.seq <= 2).cloned().collect();
+    w.append(&first).unwrap();
+    // Part of a write that failed reached the file.
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes.extend_from_slice(&[7; 23]);
+    std::fs::write(&path, &bytes).unwrap();
+    w.reopen().unwrap();
+    w.append(l.log()).unwrap();
+    let r = journal::read(&path, &head_at(&l, 0)).unwrap().unwrap();
+    assert_eq!(r.txs, l.log().to_vec(), "every transaction once, nothing lost");
+    assert_eq!(r.cut, None);
+}
+
+#[test]
+fn a_damaged_length_before_the_last_frame_is_damage_not_a_torn_end() {
+    let dir = TempDir::new("journal-length");
+    let path = dir.path("a.ecad.journal");
+    let l = ledger(3);
+    write(&path, &l, 0);
+    let mut b = std::fs::read(&path).unwrap();
+    let header_end = b.iter().position(|x| *x == b'\n').unwrap() + 1;
+    // The first frame's length now reaches past the end of the journal.
+    let len = u32::from_le_bytes(b[header_end..header_end + 4].try_into().unwrap());
+    let longer = len + b.len() as u32;
+    b[header_end..header_end + 4].copy_from_slice(&longer.to_le_bytes());
+    let r = journal::check(&b, &head_at(&l, 0)).unwrap();
+    assert!(r.txs.is_empty());
+    assert!(r.cut.as_deref().is_some_and(|c| c.contains("length is damaged")), "{:?}", r.cut);
+}

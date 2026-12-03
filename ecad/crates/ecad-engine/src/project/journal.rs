@@ -17,9 +17,12 @@
 //!   ([`Project::check_journal`]). Its valid prefix is offered ([`Offer`]); until the person
 //!   recovers or discards it, nothing else can be changed and the journal is left as it is. A
 //!   journal that cannot be used is renamed with [`ecad_file::journal::REFUSED`] and the open says
-//!   why.
-//! - **Failures** to write are said once ([`EventKind::JournalFailed`]); editing goes on and the
-//!   next batch tries again.
+//!   why. Edits, undo, Save As and branch actions are refused while an offer waits
+//!   ([`RECOVERY_FIRST`]). A journal that cannot be read now is left as it is for the next open.
+//! - **Failures** to write are said once ([`EventKind::JournalFailed`]); editing goes on. A failed
+//!   write is tried again after what was confirmed; a full journal, or a transaction that does not
+//!   encode, keeps what it holds and takes nothing more until the next save. Nothing written is
+//!   ever emptied by a retry.
 //!
 //! Excludes: the Recover / Discard dialog (ecad-app).
 
@@ -30,6 +33,7 @@ use std::time::{Duration, Instant};
 
 use ecad_file::journal::{self, Header, JournalError, Recoverable, Writer};
 use ecad_model::Transaction;
+use ecad_store::disk::{self, LockAttempt, WriterLock};
 
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
@@ -47,15 +51,28 @@ pub const BATCH_AFTER: Duration = Duration::from_secs(2);
 /// Transactions waiting that are written at once, without waiting for [`BATCH_AFTER`].
 pub const BATCH_SIZE: usize = 20;
 
+/// Where a journal is written and what it continues.
+#[derive(Debug, Clone)]
+struct Target {
+    path: PathBuf,
+    header: Header,
+    /// A project with no file yet: the journal is in the settings folder, under a lock of its own.
+    untitled: bool,
+}
+
 /// What a project sends its journal thread, in order.
 enum Msg {
     /// Transactions committed after the last ones sent.
     Txs(Vec<Transaction>),
-    /// The journal now continues `.1` at `.0` (after a save, a branch switch or a recovery), or there
+    /// The journal now continues the target (after a save, a branch switch or a recovery), or there
     /// is none: the old journal is deleted.
-    Rebase(Option<(PathBuf, Header)>),
+    Rebase(Option<Target>),
+    /// The lock this session already holds on an untitled journal it recovered.
+    Hold(WriterLock),
     /// Go on writing a recovered journal.
     Resume(Writer),
+    /// Hold at most this many transactions per journal (a test of a full journal).
+    Limit(u64),
     /// Write what waits now, then answer.
     Flush(Sender<()>),
     /// The project was closed: delete the journal and stop.
@@ -71,13 +88,13 @@ pub struct Link {
     sent: u64,
     /// Whether a journal target was set (the thread knows where to write).
     started: bool,
+    /// The journal beside the file could not be read on open: it is left as it is for the next
+    /// open, and this session writes none.
+    held: bool,
     /// The last write failure, set by the thread.
     failure: Arc<Mutex<Option<String>>>,
     /// The failure said last, so each is said once.
     said: Option<String>,
-    /// The lock on the journal of a project with no file yet, so no other session offers to
-    /// recover it while this one writes it.
-    lock: Option<ecad_store::disk::WriterLock>,
 }
 
 impl std::fmt::Debug for Msg {
@@ -85,7 +102,9 @@ impl std::fmt::Debug for Msg {
         f.write_str(match self {
             Msg::Txs(_) => "Txs",
             Msg::Rebase(_) => "Rebase",
+            Msg::Hold(_) => "Hold",
             Msg::Resume(_) => "Resume",
+            Msg::Limit(_) => "Limit",
             Msg::Flush(_) => "Flush",
             Msg::Close => "Close",
         })
@@ -132,7 +151,6 @@ impl Link {
             let _ = h.join();
         }
         self.started = false;
-        release_untitled_lock(self.lock.take());
     }
 }
 
@@ -148,15 +166,24 @@ impl Drop for Link {
 
 /// The thread's state.
 struct Thread {
-    target: Option<(PathBuf, Header)>,
-    /// Every transaction after the base, so a journal whose write failed can be written again.
-    since: Vec<Transaction>,
+    target: Option<Target>,
+    /// The lock on the target's journal when it is untitled.
+    lock: Option<WriterLock>,
+    /// Transactions sent and not written yet.
+    waiting: Vec<Transaction>,
     writer: Option<Writer>,
+    /// A write failed: the writer opens the journal again after what was confirmed before writing.
+    reopen: bool,
+    /// A batch was refused (full, or a transaction that does not encode): nothing more is written
+    /// until the next save, and what is written stays.
+    stopped: bool,
+    limit: Option<u64>,
     first_waiting: Option<Instant>,
 }
 
 fn run(rx: &Receiver<Msg>, failure: &Arc<Mutex<Option<String>>>) {
-    let mut t = Thread { target: None, since: Vec::new(), writer: None, first_waiting: None };
+    let mut t =
+        Thread { target: None, lock: None, waiting: Vec::new(), writer: None, reopen: false, stopped: false, limit: None, first_waiting: None };
     loop {
         let msg = match t.first_waiting {
             Some(first) => match rx.recv_timeout((first + BATCH_AFTER).saturating_duration_since(Instant::now())) {
@@ -175,25 +202,29 @@ fn run(rx: &Receiver<Msg>, failure: &Arc<Mutex<Option<String>>>) {
         match msg {
             None => t.write(failure),
             Some(Msg::Txs(v)) => {
-                t.since.extend(v);
+                if t.stopped {
+                    continue;
+                }
+                t.waiting.extend(v);
                 t.first_waiting.get_or_insert_with(Instant::now);
-                if t.waiting() >= BATCH_SIZE {
+                if t.waiting.len() >= BATCH_SIZE {
                     t.write(failure);
                 }
             }
-            Some(Msg::Rebase(target)) => {
-                t.writer = None;
-                if let Some((old, _)) = t.target.take() {
-                    note(failure, journal::remove(&old).err().map(|e| format!("the old journal {} could not be deleted: {e}", old.display())));
+            Some(Msg::Rebase(target)) => t.rebase(target, failure),
+            Some(Msg::Hold(lock)) => release_untitled_lock(t.lock.replace(lock)),
+            Some(Msg::Resume(mut w)) => {
+                if let Some(n) = t.limit {
+                    w.limit(n);
                 }
-                let base = target.as_ref().map_or(0, |(_, h)| h.base_seq);
-                t.since.retain(|x| x.seq > base);
-                t.target = target;
-                t.first_waiting = (!t.since.is_empty()).then(Instant::now);
-            }
-            Some(Msg::Resume(w)) => {
-                t.since.retain(|x| x.seq > w.head());
+                t.waiting.retain(|x| x.seq > w.head());
                 t.writer = Some(w);
+            }
+            Some(Msg::Limit(n)) => {
+                t.limit = Some(n);
+                if let Some(w) = t.writer.as_mut() {
+                    w.limit(n);
+                }
             }
             Some(Msg::Flush(done)) => {
                 t.write(failure);
@@ -201,9 +232,10 @@ fn run(rx: &Receiver<Msg>, failure: &Arc<Mutex<Option<String>>>) {
             }
             Some(Msg::Close) => {
                 t.writer = None;
-                if let Some((path, _)) = t.target.take() {
-                    note(failure, journal::remove(&path).err().map(|e| format!("the journal {} could not be deleted: {e}", path.display())));
+                if let Some(old) = t.target.take() {
+                    note(failure, journal::remove(&old.path).err().map(|e| format!("the journal {} could not be deleted: {e}", old.path.display())));
                 }
+                release_untitled_lock(t.lock.take());
                 return;
             }
         }
@@ -217,47 +249,97 @@ fn note(failure: &Arc<Mutex<Option<String>>>, what: Option<String>) {
 }
 
 impl Thread {
-    fn written(&self) -> u64 {
-        match (&self.writer, &self.target) {
-            (Some(w), _) => w.head(),
-            (None, Some((_, h))) => h.base_seq,
-            (None, None) => u64::MAX,
+    /// The journal continues `target` now: the old journal is deleted (then its lock let go), and
+    /// what the save wrote is dropped.
+    fn rebase(&mut self, target: Option<Target>, failure: &Arc<Mutex<Option<String>>>) {
+        self.writer = None;
+        self.reopen = false;
+        self.stopped = false;
+        if let Ok(mut f) = failure.lock() {
+            *f = None;
         }
+        if let Some(old) = self.target.take() {
+            note(failure, journal::remove(&old.path).err().map(|e| format!("the old journal {} could not be deleted: {e}", old.path.display())));
+        }
+        let keep_lock = |l: &WriterLock| target.as_ref().is_some_and(|t| t.untitled && l.path() == disk::lock_path(&t.path));
+        if !self.lock.as_ref().is_some_and(keep_lock) {
+            release_untitled_lock(self.lock.take());
+        }
+        match &target {
+            Some(t) => self.waiting.retain(|x| x.seq > t.header.base_seq),
+            None => self.waiting.clear(),
+        }
+        if let Some(t) = target.as_ref().filter(|t| t.untitled && self.lock.is_none()) {
+            let folder = disk::parent_dir(&t.path);
+            match disk::create_dir_all(&folder).and_then(|()| WriterLock::try_acquire(&t.path, &writer())) {
+                Ok(LockAttempt::Acquired { lock, .. }) => self.lock = Some(lock),
+                Ok(_) => self.stop(failure, format!("another ECAD session holds the journal {}", t.path.display())),
+                Err(e) => self.stop(failure, format!("the journal {} could not be locked: {e}", t.path.display())),
+            }
+        }
+        self.target = target;
+        self.first_waiting = (!self.waiting.is_empty()).then(Instant::now);
     }
 
-    fn waiting(&self) -> usize {
-        let written = self.written();
-        self.since.iter().filter(|x| x.seq > written).count()
+    /// Write nothing more until the next save; what is written stays.
+    fn stop(&mut self, failure: &Arc<Mutex<Option<String>>>, why: String) {
+        self.stopped = true;
+        self.waiting.clear();
+        self.first_waiting = None;
+        note(failure, Some(why));
     }
 
     fn write(&mut self, failure: &Arc<Mutex<Option<String>>>) {
-        if self.waiting() == 0 {
+        if self.waiting.is_empty() || self.stopped {
             self.first_waiting = None;
             return;
         }
-        let Some((path, header)) = &self.target else { return };
-        let r = match self.writer.as_mut() {
-            Some(w) => w.append(&self.since).map(|_| ()),
-            None => Writer::create(path, header).and_then(|mut w| {
-                let r = w.append(&self.since).map(|_| ());
-                self.writer = Some(w);
-                r
-            }),
+        let Some(t) = &self.target else {
+            self.waiting.clear();
+            self.first_waiting = None;
+            return;
         };
-        match r {
-            Ok(()) => {
+        if self.writer.is_none() {
+            // Nothing of this journal was written yet: creating it loses nothing.
+            match Writer::create(&t.path, &t.header) {
+                Ok(mut w) => {
+                    if let Some(n) = self.limit {
+                        w.limit(n);
+                    }
+                    self.writer = Some(w);
+                }
+                Err(e) => return self.retry(failure, e.to_string()),
+            }
+        }
+        let Some(w) = self.writer.as_mut() else { return };
+        if self.reopen {
+            match w.reopen() {
+                Ok(()) => self.reopen = false,
+                Err(e) => return self.retry(failure, e.to_string()),
+            }
+        }
+        match w.append(&self.waiting) {
+            Ok(_) => {
+                let head = w.head();
+                self.waiting.retain(|x| x.seq > head);
                 self.first_waiting = None;
                 if let Ok(mut f) = failure.lock() {
                     *f = None;
                 }
             }
-            Err(e) => {
-                // The journal's end is unknown: it is written again from the base next time.
-                self.writer = None;
-                self.first_waiting = Some(Instant::now());
-                note(failure, Some(e.to_string()));
+            Err(JournalError::Io(e)) => {
+                // How much reached the file is unknown: the next try reopens after what was confirmed.
+                self.reopen = true;
+                self.retry(failure, JournalError::Io(e).to_string());
             }
+            Err(e) => self.stop(failure, e.to_string()),
         }
+    }
+
+    /// Try again after [`BATCH_AFTER`].
+    fn retry(&mut self, failure: &Arc<Mutex<Option<String>>>, why: String) {
+        self.first_waiting = Some(Instant::now());
+        note(failure, Some(why));
     }
 }
 
@@ -305,6 +387,9 @@ pub(crate) enum Found {
     Offer(Box<Offer>),
     /// A line for the open summary (a journal set aside or removed).
     Said(String),
+    /// A line for the open summary: the journal could not be read now and is left as it is, to be
+    /// offered on the next open.
+    Held(String),
 }
 
 /// The refusal while an offer waits.
@@ -320,7 +405,8 @@ pub struct Recovered {
 }
 
 /// Check the journal at `path` against the file's head: an offer, a line for the open summary, or
-/// nothing. A journal that cannot be used is renamed aside; one whose work is all saved is deleted.
+/// nothing. A journal that cannot be used is renamed aside; one whose work is all saved is deleted;
+/// one that cannot be read now is left as it is.
 pub(crate) fn check_journal(path: &Path, head: &journal::FileHead) -> Found {
     match journal::read(path, head) {
         Ok(None) => Found::None,
@@ -332,6 +418,7 @@ pub(crate) fn check_journal(path: &Path, head: &journal::FileHead) -> Found {
             },
             Some(cut) => set_aside_said(path, &cut),
         },
+        Err(e @ JournalError::Io(_)) => Found::Held(journal::left_unread(path, &e)),
         Err(e) => set_aside_said(path, &e.to_string()),
     }
 }
@@ -346,19 +433,30 @@ fn set_aside_said(path: &Path, why: &str) -> Found {
 impl Project {
     /// Where this project's journal is now, and what it continues: beside the bound file (when this
     /// session may write it), or in the settings folder for a project with no file yet. `None` with
-    /// no persistence on disk, a read-only file, or no settings folder.
-    fn journal_target(&self) -> Option<(PathBuf, Header)> {
-        if self.storage.persistence != Persistence::File || self.faults.no_journal {
+    /// no persistence on disk, a read-only file, no settings folder, or a journal left unread on
+    /// open.
+    fn journal_target(&self) -> Option<Target> {
+        if self.storage.persistence != Persistence::File || self.faults.no_journal || self.storage.journal.held {
             return None;
         }
         if self.storage.file.bound() {
             let path = self.storage.file.journal_path()?;
             let h = self.storage.file.journal_head()?;
-            Some((path, Header { project: h.project, branch: h.branch, base_seq: h.seq, base_chain: h.chain }))
+            Some(Target { path, header: Header { project: h.project, branch: h.branch, base_seq: h.seq, base_chain: h.chain }, untitled: false })
         } else {
             let dir = self.display.view_settings.dir()?;
-            Some((journal::untitled(dir, self.id), Header::untitled(self.id)))
+            Some(Target { path: journal::untitled(dir, self.id), header: Header::untitled(self.id), untitled: true })
         }
+    }
+
+    /// Tell the thread the journal's new target (after the test cap, when one is set).
+    fn journal_retarget(&mut self, target: Option<Target>) {
+        if let Some(n) = self.faults.journal_limit
+            && target.is_some()
+        {
+            self.storage.journal.send(Msg::Limit(n));
+        }
+        self.storage.journal.send(Msg::Rebase(target));
     }
 
     /// Send the transactions committed since the last ones sent to the journal thread. Called where
@@ -369,10 +467,9 @@ impl Project {
         }
         if !self.storage.journal.started {
             let Some(target) = self.journal_target() else { return };
-            self.lock_untitled(&target.0);
-            self.storage.journal.sent = target.1.base_seq;
+            self.storage.journal.sent = target.header.base_seq;
             self.storage.journal.started = true;
-            self.storage.journal.send(Msg::Rebase(Some(target)));
+            self.journal_retarget(Some(target));
         }
         let head = self.ledger.head();
         if head < self.storage.journal.sent {
@@ -396,32 +493,17 @@ impl Project {
             return;
         }
         let target = self.journal_target();
-        if let Some((path, _)) = &target {
-            self.lock_untitled(path);
-        }
         match &target {
-            Some((_, h)) => {
-                self.storage.journal.sent = h.base_seq;
+            Some(t) => {
+                self.storage.journal.sent = t.header.base_seq;
                 self.storage.journal.started = true;
             }
             None => self.storage.journal.started = false,
         }
         if target.is_some() || self.storage.journal.tx.is_some() {
-            self.storage.journal.send(Msg::Rebase(target));
+            self.journal_retarget(target);
         }
         self.journal_sync();
-    }
-
-    /// Hold the lock of an untitled journal at `path` while it is the target; a file's journal needs
-    /// none (the file's writer lock covers it), so a held one is let go.
-    fn lock_untitled(&mut self, path: &Path) {
-        if self.storage.file.bound() {
-            release_untitled_lock(self.storage.journal.lock.take());
-        } else if self.storage.journal.lock.is_none()
-            && let Ok(ecad_store::disk::LockAttempt::Acquired { lock, .. }) = ecad_store::disk::WriterLock::try_acquire(path, &writer())
-        {
-            self.storage.journal.lock = Some(lock);
-        }
     }
 
     /// The project is being closed: delete its journal and stop its thread.
@@ -459,7 +541,7 @@ impl Project {
     /// what was recovered.
     ///
     /// # Errors
-    /// Nothing is offered.
+    /// Nothing is offered, or the recovered work cannot be shown (it is recovered all the same).
     pub(crate) fn recover_journal(&mut self, pg: &mut Pages<'_>) -> Result<Recovered, ProjectError> {
         let waiting = self.storage.recovery.as_ref().ok_or_else(|| ProjectError::refused("there is no unsaved work to recover"))?;
         // The journal continues the file as it was opened: not another branch shown since.
@@ -486,16 +568,40 @@ impl Project {
         let failure = ledger.recover(offer.found.txs.clone(), session_seed().rotate_left(32));
         let kept = failure.as_ref().map_or(n, |(i, _)| *i);
         let tag_high = self.storage.file.project().map(|p| p.base_tag_high().clone()).unwrap_or_default();
-        self.show_ledger(pg, ledger, tag_high)?;
+        // The recovered ledger is the project's from here on, even when its page cannot be shown:
+        // the journal goes on after it either way.
+        let shown = self.show_ledger(pg, ledger, tag_high);
         let head = self.ledger.head();
         self.events.record(EventKind::JournalRecovered, Some("recoverjournal"), head, None, format!("{kept} of {n} changes recovered"));
-        // Writing goes on in the same journal, after what was kept.
+        self.resume_journal(&offer, kept, false);
+        self.sync_saved(pg);
+        if let Err(e) = shown {
+            return Err(ProjectError::refused(format!(
+                "{kept} unsaved change{} recovered, but the page could not be shown: {e}",
+                if kept == 1 { " was" } else { "s were" }
+            )));
+        }
+        Ok(Recovered { recovered: kept, refused: failure.map(|(i, e)| (n - i, e.to_string())) })
+    }
+
+    /// Go on writing the recovered journal of `offer` after its first `kept` changes. Changes
+    /// offered but not kept are copied aside first ([`journal::REFUSED`]), so cutting them off the
+    /// journal loses nothing.
+    fn resume_journal(&mut self, offer: &Offer, kept: usize, untitled: bool) {
+        let head = self.ledger.head();
+        if kept < offer.count()
+            && let Err(e) = journal::keep_copy(&offer.path, journal::REFUSED)
+        {
+            let why = format!("the changes not recovered could not be copied aside ({e}); the journal was kept as it is");
+            self.events.record(EventKind::JournalFailed, Some("recoverjournal"), head, None, why);
+            self.journal_rebase_keeping(&offer.path);
+            return;
+        }
         match Writer::resume(&offer.path, &offer.found, kept) {
             Ok(w) => {
-                let h = offer.found.header;
                 self.storage.journal.started = true;
                 self.storage.journal.sent = head;
-                self.storage.journal.send(Msg::Rebase(Some((offer.path.clone(), h))));
+                self.journal_retarget(Some(Target { path: offer.path.clone(), header: offer.found.header, untitled }));
                 self.storage.journal.send(Msg::Resume(w));
             }
             Err(e) => {
@@ -503,12 +609,10 @@ impl Project {
                 self.journal_rebase_keeping(&offer.path);
             }
         }
-        self.sync_saved(pg);
-        Ok(Recovered { recovered: kept, refused: failure.map(|(i, e)| (n - i, e.to_string())) })
     }
 
     /// A new journal from the file's head that does not delete `keep` (the recovered journal that
-    /// could not be resumed stays as it is until the next save).
+    /// could not be resumed is renamed with [`journal::DISCARDED`]).
     fn journal_rebase_keeping(&mut self, keep: &Path) {
         let _ = journal::set_aside(keep, journal::DISCARDED);
         self.journal_rebase();
@@ -538,6 +642,10 @@ impl Project {
         match check_journal(&path, &head) {
             Found::None => None,
             Found::Said(s) => Some(s),
+            Found::Held(s) => {
+                self.storage.journal.held = true;
+                Some(s)
+            }
             Found::Offer(o) => {
                 let s = o.describe();
                 self.storage.recovery = Some(o);
@@ -553,7 +661,7 @@ impl Project {
 
     /// The journal file in use now, if any.
     pub fn journal_path(&self) -> Option<PathBuf> {
-        self.journal_target().map(|(p, _)| p)
+        self.journal_target().map(|t| t.path)
     }
 }
 
@@ -664,11 +772,19 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-/// A journal left by a project with no file yet, checked and locked for this session.
+/// A journal left by a project with no file yet, checked and locked for this session. Dropped
+/// without being recovered or discarded, its lock is let go and the journal stays for the next
+/// start.
 #[derive(Debug)]
 pub struct Untitled {
     pub offer: Offer,
-    lock: ecad_store::disk::WriterLock,
+    lock: Option<WriterLock>,
+}
+
+impl Drop for Untitled {
+    fn drop(&mut self) {
+        release_untitled_lock(self.lock.take());
+    }
 }
 
 impl Untitled {
@@ -677,15 +793,13 @@ impl Untitled {
     /// # Errors
     /// The journal could not be renamed.
     pub fn discard(self) -> std::io::Result<PathBuf> {
-        let to = journal::set_aside(&self.offer.path, journal::DISCARDED)?;
-        release_untitled_lock(Some(self.lock));
-        Ok(to)
+        journal::set_aside(&self.offer.path, journal::DISCARDED)
     }
 }
 
 /// Let go of an untitled journal's lock and delete its lock file (the project ID is never used by
 /// another project, so no other writer can be waiting on it).
-fn release_untitled_lock(lock: Option<ecad_store::disk::WriterLock>) {
+fn release_untitled_lock(lock: Option<WriterLock>) {
     if let Some(l) = lock {
         let path = l.path().to_path_buf();
         drop(l);
@@ -695,13 +809,13 @@ fn release_untitled_lock(lock: Option<ecad_store::disk::WriterLock>) {
 
 /// The journals left by projects with no file yet in the settings folder `settings`, newest first,
 /// each checked and locked (a journal another running session holds is left out), and the lines to
-/// say about journals that cannot be used (renamed aside).
+/// say about journals that cannot be used (renamed aside) or read now (left for the next start).
 pub fn untitled_journals(settings: &Path) -> (Vec<Untitled>, Vec<String>) {
     let (mut found, mut said) = (Vec::new(), Vec::new());
-    let Ok(paths) = ecad_store::disk::files_newest_first(&settings.join(journal::RECOVERY_FOLDER), journal::SUFFIX) else { return (found, said) };
+    let Ok(paths) = disk::files_newest_first(&settings.join(journal::RECOVERY_FOLDER), journal::SUFFIX) else { return (found, said) };
     for path in paths {
-        let lock = match ecad_store::disk::WriterLock::try_acquire(&path, &writer()) {
-            Ok(ecad_store::disk::LockAttempt::Acquired { lock, .. }) => lock,
+        let lock = match WriterLock::try_acquire(&path, &writer()) {
+            Ok(LockAttempt::Acquired { lock, .. }) => lock,
             _ => continue,
         };
         let read = journal::read_header(&path).and_then(|h| {
@@ -709,7 +823,7 @@ pub fn untitled_journals(settings: &Path) -> (Vec<Untitled>, Vec<String>) {
             journal::read(&path, &journal::FileHead { project: h.project, branch: start.branch, seq: 0, chain: start.base_chain })
         });
         match read {
-            Ok(Some(f)) if !f.txs.is_empty() => found.push(Untitled { offer: Offer { path: path.clone(), found: f }, lock }),
+            Ok(Some(f)) if !f.txs.is_empty() => found.push(Untitled { offer: Offer { path: path.clone(), found: f }, lock: Some(lock) }),
             Ok(Some(f)) => {
                 if let Found::Said(s) = set_aside_said(&path, f.cut.as_deref().unwrap_or("it holds no changes")) {
                     said.push(s);
@@ -717,6 +831,10 @@ pub fn untitled_journals(settings: &Path) -> (Vec<Untitled>, Vec<String>) {
                 release_untitled_lock(Some(lock));
             }
             Ok(None) => release_untitled_lock(Some(lock)),
+            Err(e @ JournalError::Io(_)) => {
+                said.push(journal::left_unread(&path, &e));
+                release_untitled_lock(Some(lock));
+            }
             Err(e) => {
                 if let Found::Said(s) = set_aside_said(&path, &e.to_string()) {
                     said.push(s);
@@ -736,9 +854,9 @@ impl Project {
     /// # Errors
     /// The first change cannot be applied, or the project cannot be shown.
     pub fn recover_untitled(
-        s: &mut Session, name: &str, untitled: Untitled, seed: u64, settings: crate::cables::views::Settings,
+        s: &mut Session, name: &str, mut untitled: Untitled, seed: u64, settings: crate::cables::views::Settings,
     ) -> Result<(ProjectHandle, String), ProjectError> {
-        let Untitled { offer, lock } = untitled;
+        let offer = untitled.offer.clone();
         let n = offer.count();
         let (mut ledger, failure) = Ledger::replay_prefix(offer.found.txs.clone(), seed.rotate_left(32));
         let kept = failure.as_ref().map_or(n, |(i, _)| *i);
@@ -759,23 +877,16 @@ impl Project {
         if let Some((i, e)) = &failure {
             message.push_str(&format!(" {} could not be recovered: {e}", n - i));
         }
+        let lock = untitled.lock.take();
+        drop(untitled);
         handle.configure(s, |p| {
             p.display.view_settings = settings;
-            p.storage.journal.lock = Some(lock);
+            if let Some(l) = lock {
+                p.storage.journal.send(Msg::Hold(l));
+            }
             let head = p.ledger.head();
             p.events.record(EventKind::JournalRecovered, Some("recoverjournal"), head, None, message.clone());
-            match Writer::resume(&offer.path, &offer.found, kept) {
-                Ok(w) => {
-                    p.storage.journal.started = true;
-                    p.storage.journal.sent = head;
-                    p.storage.journal.send(Msg::Rebase(Some((offer.path.clone(), offer.found.header))));
-                    p.storage.journal.send(Msg::Resume(w));
-                }
-                Err(e) => {
-                    p.events.record(EventKind::JournalFailed, Some("recoverjournal"), head, None, e.to_string());
-                    p.journal_rebase_keeping(&offer.path);
-                }
-            }
+            p.resume_journal(&offer, kept, true);
         })?;
         Ok((handle, message))
     }

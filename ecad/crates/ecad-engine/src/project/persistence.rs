@@ -13,6 +13,8 @@ pub struct Faults {
     pub fail_view_switches: u32,
     /// No recovery journal is written (benches compare commits with and without it).
     pub no_journal: bool,
+    /// The recovery journal holds at most this many transactions (a test of a full journal).
+    pub journal_limit: Option<u64>,
     /// The next release fails at this step (for failure-injection tests): the step's own
     /// failure path runs, as when the disk or the save fails there.
     pub fail_release_at: Option<crate::releases::release::Step>,
@@ -279,13 +281,19 @@ impl Project {
     /// [`EventKind::SaveFailed`] event either way.
     ///
     /// # Errors
-    /// [`ProjectFileError`]: Save As with no path, a refused path, a read-only project, a file replaced since it
+    /// [`ProjectFileError`]: Save As while unsaved work from the last session waits, Save As with no path, a refused path, a read-only project, a file replaced since it
     /// was opened, a Save As target another session holds, a write that could not be confirmed, or another
     /// failure to write.
     pub(crate) fn save_to_file(&mut self, pg: &mut Pages<'_>, path: Option<&str>, save_as: bool) -> Result<Value, ProjectFileError> {
         let head = self.ledger.head();
         let what = if save_as { "saveas" } else { "qsave" };
         let target = path.filter(|p| !p.trim().is_empty());
+        // Save As would move the project away from the file the offered journal continues.
+        if (save_as || target.is_some())
+            && let Some(r) = self.recovery_refusal()
+        {
+            return Err(ProjectFileError::Refused(r.into()));
+        }
         let r: Result<(Option<String>, Option<String>), ProjectFileError> = match target {
             None if save_as => Err(ecad_file::binding::PathError::Empty.into()),
             None => self.storage.file.save(&mut self.ledger).map(|()| (None, None)).map_err(ProjectFileError::from),

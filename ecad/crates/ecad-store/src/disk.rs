@@ -286,15 +286,30 @@ pub struct AppendFile {
 }
 
 impl AppendFile {
-    /// Create the file at `path`, or empty it if it exists, making its folder first.
+    /// Create the file at `path`, or empty it if it exists, making its folder first. On Unix the
+    /// new folder entries are flushed too (the file's folder, and its parent when the folder was
+    /// made), so the file is still there after a power cut; NTFS keeps its folders itself.
     ///
     /// # Errors
     /// The folder or the file cannot be created.
     pub fn create(path: &Path) -> io::Result<Self> {
-        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            std::fs::create_dir_all(dir)?;
+        let dir = path.parent().filter(|d| !d.as_os_str().is_empty());
+        let made = dir.is_some_and(|d| !d.is_dir());
+        if let Some(d) = dir {
+            std::fs::create_dir_all(d)?;
         }
-        Ok(AppendFile { file: File::create(path)? })
+        let file = File::create(path)?;
+        #[cfg(unix)]
+        if let Some(d) = dir {
+            // Best effort: the file itself is flushed with each append.
+            let _ = sync_dir(d);
+            if made && let Some(up) = d.parent().filter(|u| !u.as_os_str().is_empty()) {
+                let _ = sync_dir(up);
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = made;
+        Ok(AppendFile { file })
     }
 
     /// Open the existing file at `path` to append after its first `keep` bytes; anything after

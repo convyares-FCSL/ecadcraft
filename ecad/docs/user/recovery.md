@@ -17,7 +17,7 @@ Click **Discard** instead to open the project as it was last saved. Nothing is d
 journal is kept beside the file with `.discarded` added to its name (only the latest one is kept).
 
 Until you choose, nothing else in the project can be changed, and closing the question does not
-choose.
+choose: no edits, no undo, no Save As, and no new branch or switch to another one.
 
 **A project that had no file yet.** Work in a new project you never saved is journalled too, in
 ECAD's settings folder. If ECAD ends without saving it, the next start of `ecad-desktop` (with no
@@ -34,10 +34,14 @@ file, and **Discard** keeps its journal aside and starts a new project. Save As 
   continues (the same hash chain as the file's history) before anything is offered. If part of
   the journal is damaged, only the changes before the damage are offered, and the question says
   why. A change the project's own checks refuse ends the recovery there, and the reply says how
-  many could not be recovered.
+  many could not be recovered; the journal as it was offered is copied aside with `.refused` added
+  to its name first.
 - **A journal that cannot be used** (another project's, a file saved elsewhere since, or not a
   journal at all) is never applied. It is renamed with `.refused` added to its name, the project
   opens as saved, and the open message says why.
+- **A journal that cannot be read right now** (another program has it open, or you may not read
+  it) is left exactly where it is and offered the next time you open the project. The open message
+  says so; save to keep the work of this session.
 - **Read-only opens** (another session is editing the file, or the file is damaged) never read or
   change the journal: it belongs to the session that can save.
 
@@ -47,7 +51,7 @@ file, and **Discard** keeps its journal aside and starts a new project. Save As 
 | --- | --- |
 | `<name>.ecad.journal` | Unsaved changes of the project, beside its file; gone after Save |
 | `<name>.ecad.journal.discarded` | The journal you last chose **Discard** for |
-| `<name>.ecad.journal.refused` | A journal that could not be used, kept for inspection |
+| `<name>.ecad.journal.refused` | A journal that could not be used, or the changes a recovery could not apply, kept for inspection |
 | `recovery/<project ID>.journal` in the settings folder | Unsaved changes of a project with no file yet; the `recovery` folder goes when its last file does |
 
 Leave them where they are while ECAD runs. A `.discarded` or `.refused` file can be deleted at any
@@ -71,6 +75,8 @@ anything is applied and the offer stays: recover it in ECAD, or discard it.
 
 - A journal is the work of one branch. Switching branches saves first, so the journal starts again.
 - If the journal cannot be written (a full disk, a folder you cannot write to), the command line says
-  `Unsaved work is not being kept safe: …` once; save the project to keep your work.
+  `Unsaved work is not being kept safe: …` once; save the project to keep your work. What the journal
+  already holds stays, and writing goes on after it when the disk lets it.
 - The journal holds at most 1,000,000 changes or 256 MB; when it is full the same message asks you to
-  save.
+  save. What it holds stays and is still offered after a crash; nothing more is added until you
+  save, and then a new journal starts.

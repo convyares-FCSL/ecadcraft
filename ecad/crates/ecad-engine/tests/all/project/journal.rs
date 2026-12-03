@@ -249,3 +249,115 @@ fn a_read_only_open_never_touches_the_journal() {
     assert!(!summary.contains("unsaved work"), "{summary}");
     assert_eq!(std::fs::read(journal_of(&path)).unwrap(), before);
 }
+
+fn failures(h: &mut H) -> Vec<String> {
+    h.p(|p| p.events.events().filter(|e| e.kind == ecad_engine::history::event_log::EventKind::JournalFailed).map(|e| e.message.clone()).collect())
+}
+
+#[test]
+fn a_full_journal_keeps_what_it_holds_and_writes_again_after_save() {
+    let d = TempDir::new("journal-full");
+    let (mut h, path) = saved_project(&d, 47);
+    h.cfg(|p| p.faults.journal_limit = Some(2));
+    // Save tells the journal thread its new start, and the cap with it.
+    h.run("qsave", Value::Null).unwrap();
+    // Written one at a time: the third is refused, and nothing more is written until Save.
+    for i in 0..4 {
+        wires(&mut h, i, 1);
+        h.cfg(|p| p.journal_flush());
+    }
+    let said = failures(&mut h);
+    assert_eq!(said.len(), 1, "said once: {said:?}");
+    assert!(said[0].contains("full"), "{said:?}");
+    let full = std::fs::read(journal_of(&path)).unwrap();
+    // Retrying never empties it.
+    wires(&mut h, 4, 1);
+    h.cfg(|p| p.journal_flush());
+    assert_eq!(std::fs::read(journal_of(&path)).unwrap(), full);
+    crash(h);
+
+    let (mut h, summary) = reopen(&path);
+    assert!(summary.contains("2 changes"), "the two written before it was full are offered: {summary}");
+    recover(&mut h).unwrap();
+    // After a save the journal starts again.
+    h.run("qsave", Value::Null).unwrap();
+    wires(&mut h, 9, 1);
+    h.cfg(|p| p.journal_flush());
+    crash(h);
+    let (_, summary) = reopen(&path);
+    assert!(summary.contains("1 change"), "{summary}");
+}
+
+#[test]
+fn while_an_offer_waits_nothing_rebinds_switches_or_undoes() {
+    let d = TempDir::new("journal-wait");
+    let (mut h, path) = saved_project(&d, 48);
+    h.run("branch", json!({"name": "side", "switch": false})).unwrap();
+    wires(&mut h, 0, 2);
+    crash(h);
+    let (mut h, _) = reopen(&path);
+    let other = d.0.join("other.ecad").display().to_string();
+    let refused =
+        [("saveas", json!({"path": other})), ("switchbranch", json!({"branch": "side"})), ("branch", json!({"name": "more"})), ("u", Value::Null)];
+    for (cmd, params) in &refused {
+        let e = h.s.execute(cmd, params).map(|_| ()).unwrap_err().to_string();
+        assert!(e.contains("Recover or discard"), "{cmd}: {e}");
+    }
+    assert!(!Path::new(&other).exists(), "Save As wrote nothing");
+    assert_eq!(h.p(|p| p.path.clone()), Some(path.clone()), "still bound to the file the journal continues");
+    assert!(h.p(|p| p.recovery().is_some()), "the offer still waits");
+    recover(&mut h).unwrap();
+    h.run("saveas", json!({"path": other})).unwrap();
+}
+
+#[test]
+fn a_change_the_ledger_refuses_is_kept_aside_before_the_journal_is_cut() {
+    let d = TempDir::new("journal-refused");
+    let (mut h, path) = saved_project(&d, 49);
+    let saved = h.p(|p| p.ledger.head());
+    wires(&mut h, 0, 2);
+    let (t1, t2) = h.p(|p| (p.ledger.transaction(saved + 1).cloned().unwrap(), p.ledger.transaction(saved + 2).cloned().unwrap()));
+    crash(h);
+    // The second change now adds what the first added: the ledger's check refuses it.
+    let journal = journal_of(&path);
+    let header = ecad_file::journal::read_header(&journal).unwrap();
+    let bad = ecad_model::Transaction { ops: t1.ops.clone(), ..t2 };
+    ecad_file::journal::Writer::create(&journal, &header).unwrap().append(&[t1, bad]).unwrap();
+    let written = std::fs::read(&journal).unwrap();
+
+    let (mut h, summary) = reopen(&path);
+    assert!(summary.contains("2 changes"), "{summary}");
+    let r = recover(&mut h).unwrap();
+    assert_eq!((r["recovered"].as_u64(), r["refused"].as_u64()), (Some(1), Some(1)), "{r}");
+    let kept = with_suffix(&journal, ecad_file::journal::REFUSED);
+    assert_eq!(std::fs::read(&kept).unwrap(), written, "the journal as offered is kept aside");
+    crash(h);
+    let (_, summary) = reopen(&path);
+    assert!(summary.contains("1 change"), "the journal goes on after what was kept: {summary}");
+}
+
+#[test]
+fn untitled_journals_left_unanswered_keep_no_lock_files() {
+    let settings = TempDir::new("journal-untitled");
+    for seed in [61, 62] {
+        let (mut h, ..) = small_project(seed);
+        h.cfg(|p| {
+            p.storage.persistence = Persistence::File;
+            p.display.view_settings = ecad_engine::cables::views::Settings::at(&settings.0);
+        });
+        wires(&mut h, 0, 1);
+        crash(h);
+    }
+    let folder = settings.0.join(ecad_file::journal::RECOVERY_FOLDER);
+    let names = |f: &Path| -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(f).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        v.sort();
+        v
+    };
+    let (found, said) = ecad_engine::project::journal::untitled_journals(&settings.0);
+    assert_eq!(found.len(), 2, "{said:?}");
+    drop(found);
+    let left = names(&folder);
+    assert_eq!(left.len(), 2, "the journals stay for the next start: {left:?}");
+    assert!(left.iter().all(|n| n.ends_with(ecad_file::journal::SUFFIX)), "and no lock files: {left:?}");
+}

@@ -10,10 +10,12 @@ use ecad_mcp::{EcadMcp, Options};
 use ecad_model::Author;
 use serde_json::json;
 
-/// A project saved at `path`, then `n` wires by the agent, and the server ends without saving.
+/// A project saved at `path` with a second branch, `side`, then `n` wires by the agent, and the
+/// server ends without saving.
 fn left_unsaved(path: &str, n: u32) {
     let mut c = Client::new(EcadMcp::create(path, Options { write: true, agent: None }).unwrap());
     c.ok("save", json!({}));
+    c.exec("branch", json!({"name": "side", "switch": false}));
     for i in 0..n {
         let y = 10 * i;
         c.exec("wire", json!({"points": [[0, y], [60, y]]}));
@@ -87,9 +89,18 @@ fn discarding_records_nothing_and_keeps_the_journal_aside() {
     let (s, _) = EcadMcp::open(&path, Options { write: true, agent: None }).unwrap();
     let mut c = Client::new(s);
     let log = c.log();
-    // Nothing else can be changed until the offer is answered.
-    let m = c.refused("execute", json!({"command": "wire", "params": {"points": [[0, 20], [60, 20]]}}));
-    assert!(m.contains("Recover or discard"), "{m}");
+    // Nothing else can be changed until the offer is answered: no edit, no undo, no branch switch
+    // or new branch (Save As is never open to agents; the engine's own tests cover it).
+    for (cmd, params) in [
+        ("wire", json!({"points": [[0, 20], [60, 20]]})),
+        ("undo", json!({})),
+        ("switchbranch", json!({"branch": "side"})),
+        ("branch", json!({"name": "more"})),
+    ] {
+        let m = c.refused("execute", json!({"command": cmd, "params": params}));
+        assert!(m.contains("Recover or discard"), "{cmd}: {m}");
+    }
+    assert_eq!(c.log(), log);
     let r = c.exec("discardjournal", json!({}));
     let kept = ecad_store::disk::sibling(&journal(&path), ecad_file::journal::DISCARDED);
     assert_eq!(r["kept_as"], json!(kept.display().to_string()));

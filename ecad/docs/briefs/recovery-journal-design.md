@@ -27,7 +27,9 @@ write (`record::tx_value`, canonical form, `chain::tx_hash`), byte for byte.
   open project (a plain thread, not the rayon pool, whose stale jobs are dropped). The commit path does no
   encoding, hashing or I/O. The thread encodes and appends a batch when **2 s** have passed since the first
   unwritten transaction or **20** are waiting, whichever comes first, then `sync_data`. A crash loses at most
-  that window. A failed write is reported once in the status line; editing goes on and the next batch retries.
+  that window. A failed write is reported once in the status line; editing goes on and the next batch is
+  written after the bytes confirmed before it (the journal is never re-created). A full journal, or a
+  transaction that does not encode, keeps what it holds and takes nothing more until the next save.
 
 ## Opening: the offer and the check
 
