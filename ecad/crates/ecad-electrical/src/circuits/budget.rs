@@ -16,8 +16,10 @@
 //!   starts at `all`, the sum of every peak. A load's peak is its datasheet peak current, else its running.
 //! - **Capacity**: the rated current (a protective device's or fuse position's, a power supply's output
 //!   current, a transformer's power over its secondary voltage, a station's backplane current supplied),
-//!   derated by its datasheet derating where its location's panel temperature is above the start; the
-//!   factor rounded to 2 dp.
+//!   derated by its datasheet derating where the inside temperature at its location is above the start;
+//!   the factor rounded to 2 dp. The inside temperature ([`inside_temperatures`]) is the location box's
+//!   typed panel temperature, else the computed inside temperature of the location's enclosure (from the
+//!   sums before derating), else none (no derating).
 //!
 //! This module computes; it stores nothing and changes nothing.
 
@@ -289,6 +291,43 @@ pub fn rated_of(doc: &Document, key: &SourceKey, ty: SourceType) -> Option<f64> 
 pub fn derate_at(doc: &Document, c: DeviceId, t: f64) -> Option<f64> {
     let d = doc.devices().get(&c)?.datasheet.power.derating?;
     (t > d.from.0).then(|| ((1.0 - d.slope.0 / 100.0 * (t - d.from.0)).max(0.0) * 100.0).round() / 100.0)
+}
+
+/// The inside temperature at each source's location, for its derating: the location's typed panel
+/// temperature (the highest of its location boxes), else the computed inside temperature of the
+/// location's enclosure in `heat` (worked out from the sums before derating), else none.
+pub fn inside_temperatures(doc: &Document, tree: &LoadTree, heat: &[crate::panel::heat::EnclosureBudget]) -> BTreeMap<DeviceId, f64> {
+    let mut typed: BTreeMap<String, f64> = BTreeMap::new();
+    for b in crate::circuits::circuit::box_temps(doc).into_values() {
+        if let crate::circuits::circuit::Temp::Read(t) = b.temp {
+            let e = typed.entry(b.location).or_insert(t);
+            if t > *e {
+                *e = t;
+            }
+        }
+    }
+    let computed: BTreeMap<String, f64> =
+        heat.iter().filter_map(|e| Some((doc.enclosures().get(&e.enclosure)?.location.hex(), e.inside()?))).collect();
+    tree.sources
+        .keys()
+        .filter(|k| doc.devices().get(&k.device).is_some_and(|d| d.datasheet.power.derating.is_some()))
+        .filter_map(|k| {
+            let key = crate::locations::resolve(doc, k.device).key?;
+            typed.get(&key).or_else(|| computed.get(&key)).map(|t| (k.device, *t))
+        })
+        .collect()
+}
+
+/// Every source's sums derated at its [`inside_temperatures`], and the enclosures' heat budgets worked
+/// out from the sums before derating (which Heat shows).
+pub fn derated(doc: &Document, tree: &LoadTree, opts: Options) -> (Budget, Vec<crate::panel::heat::EnclosureBudget>) {
+    let first = budget(doc, tree, opts, &|_| None);
+    let heat = crate::panel::heat::budgets_with(doc, &first);
+    let temps = inside_temperatures(doc, tree, &heat);
+    if temps.is_empty() {
+        return (first, heat);
+    }
+    (budget(doc, tree, opts, &|c| temps.get(&c).copied()), heat)
 }
 
 /// The budget of every source.

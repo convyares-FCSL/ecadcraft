@@ -129,3 +129,29 @@ fn with_writes_off_heat_reads_and_the_heat_edits_are_refused() {
         assert_eq!(m, policy::WRITES_OFF, "{cmd}");
     }
 }
+
+/// A power supply in +CAB1 derated at its inside temperature (follows "Current" in `docs/user/power.md`):
+/// the enclosure's computed one, else the location box's typed panel temperature, which wins.
+#[test]
+fn a_source_is_derated_at_its_enclosures_inside_temperature() {
+    let mut c = writer(SEED + 3);
+    let (_, fan) = cabinet(&mut c);
+    let g = c.exec("place", json!({"symbol": "psu", "at": [200, 100], "tag": "G01"}))["device"].as_str().unwrap().to_string();
+    for (k, v) in [("location", "+CAB1"), ("rating.current", "10 A"), ("derating", "35C 5%/K")] {
+        c.exec("setprop", json!({"device": g, "key": k, "value": v}));
+    }
+    let capacity = |c: &mut crate::common::Client| -> Value {
+        let all = c.exec("power", json!({}));
+        let row = all["sources"].as_array().unwrap().iter().find(|r| r["source"] == json!("-G01")).cloned();
+        row.unwrap_or_else(|| panic!("-G01 in {all}"))["capacity"].clone()
+    };
+    // 20 W over 45.4 W/K: 35.4 °C inside, 0.98 of 10 A.
+    assert!(close(&capacity(&mut c), 9.8), "{}", capacity(&mut c));
+    // Without the fan: 36.7 °C, 0.92.
+    c.exec("setprop", json!({"device": fan, "key": "climate", "value": null}));
+    assert!(close(&capacity(&mut c), 9.2), "{}", capacity(&mut c));
+    // A location box at +CAB1 typed at 45 °C wins: 0.5.
+    let b = c.exec("locationbox", json!({"location": "+CAB1", "corners": [[80, 60], [260, 140]]}))["aid"].as_str().unwrap().to_string();
+    c.exec("setprop", json!({"aids": [b], "key": "panel_temperature", "value": "45"}));
+    assert!(close(&capacity(&mut c), 5.0), "{}", capacity(&mut c));
+}

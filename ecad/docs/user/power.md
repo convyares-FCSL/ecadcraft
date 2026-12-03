@@ -61,6 +61,9 @@ peak limit.
 
 **Capacity** is the rated current: a protective device's or fuse position's, a power supply's output
 current, a transformer's power over its secondary voltage, a PLC station's backplane current supplied.
+A source with a datasheet derating gives less above its start temperature, at the inside temperature
+of its location: the location box's typed **panel temperature**, else the enclosure's computed inside
+temperature (see Heat; worked out from the loads before derating), else none (no derating).
 
 Typed: `power {}` lists every source in tree order with its capacity, running, peak, used share and
 check; `power {"source": "-G01"}` adds its loads (each with where its current came from), its branches

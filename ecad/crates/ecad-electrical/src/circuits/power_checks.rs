@@ -26,7 +26,7 @@ use ecad_model::{DeviceId, Document};
 use crate::checks::{Check, Kind, Object};
 use crate::circuits::budget::{Budget, CurrentFrom, Options};
 use crate::circuits::load_tree::{self, LoadTree, SourceKey};
-use crate::panel::heat::{EnclosureBudget, budgets_with};
+use crate::panel::heat::EnclosureBudget;
 
 /// Whether `effect` may change the Power or Heat rows (the module's update map).
 pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
@@ -79,12 +79,12 @@ pub fn checks_with(doc: &Document, tree: &LoadTree) -> Vec<Check> {
         return out;
     }
     let opts = Options { all_start: crate::defaults::power::all_start(doc), ..Options::default() };
-    let budget = crate::circuits::budget::budget(doc, tree, opts, &|_| None);
+    let (budget, heat) = crate::circuits::budget::derated(doc, tree, opts);
     if !tree.sources.is_empty() {
         power_rows(doc, tree, &budget, &mut out);
     }
     potential_rows(doc, &mut out);
-    for b in budgets_with(doc, &budget).iter().filter(|b| b.has_heat_data) {
+    for b in heat.iter().filter(|b| b.has_heat_data) {
         heat_rows(doc, b, &mut out);
     }
     out

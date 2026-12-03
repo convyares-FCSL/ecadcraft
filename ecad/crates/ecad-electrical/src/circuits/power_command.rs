@@ -7,7 +7,7 @@ use ecad_model::Document;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::budget::{Budget, Options, SourceBudget, budget};
+use super::budget::{Budget, Options, SourceBudget};
 use super::load_tree::{LoadTree, SourceKey, tree};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
@@ -157,7 +157,7 @@ pub fn check_word(b: &SourceBudget, warn: f64, peak: bool) -> String {
 /// The project's tree and budget, with `opts`.
 pub fn current(doc: &Document, opts: Options) -> (LoadTree, Budget) {
     let t = tree(doc);
-    let b = budget(doc, &t, opts, &|_| None);
+    let (b, _) = super::budget::derated(doc, &t, opts);
     (t, b)
 }
 
