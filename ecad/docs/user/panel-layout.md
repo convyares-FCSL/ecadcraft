@@ -23,6 +23,16 @@ A device's footprint comes from its datasheet values, set with `setprop` (see
 [Properties](properties.md#typed-forms)): `size` (`45x90x75`), `mounting` (`rail`, `plate`, `door` or
 `elsewhere`), `cut_out` (`22.5` or `92x92`) and, on a terminal strip, `pitch`.
 
+## Add the page
+
+`newpage {"location":"+CP1"}` opens the location's panel layout page, making it first when it has none: a
+location with no enclosure gets one of the standard's sizes, and the page is added at its page type's scale
+(`panel`, 1:4), in one transaction (`Added page 301 (Panel layout +CP1, 1:4).`). A second time opens the
+same page and records nothing.
+
+`deleteenclosure {"location":"+CP1"}` deletes the enclosure with its footprints, rails, trunking, cut-outs,
+dimensions and page, in one transaction; the devices and their locations stay.
+
 ## Typed forms
 
 Positions are face millimetres from the face's bottom-left corner, `[x, y]`; the face is `plate` unless
@@ -46,9 +56,25 @@ the fields it gives. Each command is one transaction.
   `left`, `right`, `bottom`, `top` and the corners (`bottom-left`…).
 - `deletepanelitem {"item":"<id>"}` deletes an item. The footprints on a deleted rail stay where they are.
 
+## Place devices
+
+- `placefootprint {"device":"-K01","at":[100,610]}` places a device's footprint by its centre, on the page of
+  its location's enclosure (or `page`); `face`, `turn` (`0`, `90`, `180`, `270`) and `rail` are optional. A
+  device that mounts on a rail goes on the rail under its centre, centred on the rail's line. A device already
+  on the panel, or mounted `elsewhere`, is refused.
+- Placing (or moving) a device proposes the enclosure's location: an unset location is set in the same
+  transaction (`Placed -K01 on +CP1 plate; -K01 is now in +CP1.`); another location is left and listed
+  (`location: "move"` sets it, `"keep"` proposes nothing, a code sets that code).
+- `panelmove {"device":"-K01","by":[10,0]}` or `{"item":"<id>","by":[0,-100]}` moves a footprint or an item;
+  `face` moves it to the other face too. A footprint stays on its rail while its centre is on it; a rail
+  carries the devices on it. A dimension follows what it measures and is not moved.
+- `panelrotate {"device":"-K01"}` turns a footprint 90° about its centre; `{"item":"<id>"}` turns a rail or
+  trunking run about its start, a rail with its devices.
+- `removefootprint {"device":"-K01"}` takes a device off the panel; its location stays.
+
 Nothing is refused for being off a face, over a run or past a rail's end: Checks lists it.
 
 ## Limits
 
-- The page is added, and devices placed on it, by later commands; there is no panel layout form or
-  tool strip yet.
+- Everything is a command for now: there is no panel layout tool strip, form, Devices panel group or right
+  panel section yet.

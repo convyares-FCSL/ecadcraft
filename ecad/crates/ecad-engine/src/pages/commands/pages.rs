@@ -1,5 +1,5 @@
-//! The page commands that need the session: `newpage`,
-//! `openpage` and `ecadinspect` (a read-only snapshot). `renamepage` and `movepage` are generic
+//! The page commands that need the session: `newpage` (a panel layout page by `location` too), `openpage`,
+//! `deleteenclosure` (its page may be the one shown) and `ecadinspect` (a read-only snapshot). `renamepage` and `movepage` are generic
 //! ([`ecad_electrical::pages::commands::page_edits`]).
 //!
 //! Each command is a thin shim: its params read the JSON, the rules in
@@ -11,6 +11,7 @@ use cadcraft_engine::Session;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::pages::commands::sheets as rules;
+use ecad_electrical::panel::commands as panel_rules;
 use ecad_model::{DeviceId, FolderId, PageId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -20,7 +21,7 @@ use crate::commands::input::{Command, Typed};
 use crate::commands::{in_any_page, in_project};
 
 /// The commands of this module with a typed input.
-pub(crate) const TYPED: &[Typed] = &[Typed::of::<Newpage>(), Typed::of::<Openpage>(), Typed::of::<Ecadinspect>()];
+pub(crate) const TYPED: &[Typed] = &[Typed::of::<Newpage>(), Typed::of::<Openpage>(), Typed::of::<Ecadinspect>(), Typed::of::<Deleteenclosure>()];
 
 /// Open `page` (or bring it to the front): its document.
 fn open(s: &mut Session, page: PageId) -> Result<u64, CmdError> {
@@ -57,6 +58,10 @@ pub struct NewpageParams {
     /// A terminal plan's style.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<ecad_electrical::defaults::strip_pages::StripPageForm>,
+    /// A panel layout page: the location (`+CP1`) whose enclosure it shows. Its page opens when it has one; a
+    /// location with no enclosure gets one of the standard's sizes in the same transaction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
 }
 
 /// The page `newpage` made and opened.
@@ -81,6 +86,9 @@ impl Request for Newpage {
 
 impl Command for Newpage {
     fn run(params: NewpageParams, s: &mut Session) -> Result<NewpageReply, CmdError> {
+        if let Some(location) = params.location.clone() {
+            return panel_page(params, &location, s);
+        }
         let kind = rules::new_page_kind(params.generated, params.style, params.strip)?;
         let default_title = match (kind.generated, kind.style) {
             (Some(ecad_model::GenKind::TerminalBlocks), Some(ecad_electrical::defaults::strip_pages::StripPageForm::Graphic)) => {
@@ -99,6 +107,71 @@ impl Command for Newpage {
         })?;
         let document = open(s, page)?;
         Ok(NewpageReply { page, document, number })
+    }
+}
+
+/// `newpage {location}`: the location's panel layout page, opened (made first when it has none).
+fn panel_page(params: NewpageParams, location: &str, s: &mut Session) -> Result<NewpageReply, CmdError> {
+    if params.generated.is_some() || params.strip.is_some() || params.style.is_some() {
+        return Err(CmdError::input("`location` is for a panel layout page; leave out `generated`, `strip` and `style`"));
+    }
+    let (page, number) = in_project(s, |p, pg, _| {
+        let doc = p.ledger.document();
+        match panel_rules::plan_panel_page(doc, &mut p.ids, location, params.ty.as_deref())? {
+            panel_rules::PanelPage::Open(page) => Ok((page, ecad_model::document::book::Book::of(doc).number(doc, page))),
+            panel_rules::PanelPage::New { mut ops, kind, page_type, title, scale } => {
+                let title = params.title.unwrap_or(title);
+                let echo = format!("({title}, 1:{})", scale.trim_start_matches("1:"));
+                let (id, number, mut add) = crate::pages::commands::sheets::new_page_ops_at(p, title, params.number, params.folder, params.after)?;
+                panel_rules::stamp_panel_page(&mut add, kind, &page_type);
+                ops.extend(add);
+                p.apply_edit(pg, Newpage::ID, "New page", ops)?;
+                p.pages.entry(id).or_default();
+                pg.echo(format!("Added page {number} {echo}."));
+                Ok((id, number))
+            }
+        }
+    })?;
+    let document = open(s, page)?;
+    Ok(NewpageReply { page, document, number })
+}
+
+/// Deletes the enclosure of a location with its footprints, its rails, trunking, cut-outs and dimensions, and
+/// its panel layout page, in one transaction (`{location}`). The devices and their locations stay.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteenclosureParams {
+    /// The location, by its code (`+CP1`).
+    pub location: String,
+}
+
+/// What `deleteenclosure` did.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct DeleteenclosureReply {
+    /// What was done, in words.
+    pub message: String,
+}
+impl Reply for DeleteenclosureReply {}
+
+/// `deleteenclosure`: deletes an enclosure and its panel layout.
+pub enum Deleteenclosure {}
+impl Request for Deleteenclosure {
+    const ID: &'static str = "deleteenclosure";
+    type Params = DeleteenclosureParams;
+    type Reply = DeleteenclosureReply;
+}
+
+impl Command for Deleteenclosure {
+    fn run(params: DeleteenclosureParams, s: &mut Session) -> Result<DeleteenclosureReply, CmdError> {
+        in_project(s, |p, pg, active| {
+            let plan = panel_rules::plan_delete_enclosure(p.ledger.document(), &params.location, active)?;
+            if let Some(to) = plan.show {
+                p.open_page(pg, to).map_err(CmdError::from)?;
+            }
+            p.apply_edit(pg, Deleteenclosure::ID, "Delete enclosure", plan.ops)?;
+            pg.echo(plan.message.clone());
+            Ok(DeleteenclosureReply { message: plan.message })
+        })
     }
 }
 

@@ -131,6 +131,7 @@ number not read**, **A folder's page numbers run into another folder's**.
 newpage {"title": "Motor control"}
 newpage {"type": "network", "after": "<page id>"}
 newpage {"generated": "contents"}
+newpage {"location": "+CP1"}            (a panel layout page: see panel-layout.md)
 openpage {"page": "<page id>", "sheet": 2}
 renamepage {"page": "<page id>", "title": "Supply"}
 pageprops {"number": "105", "title": "Supply", "sheet": "A2"}

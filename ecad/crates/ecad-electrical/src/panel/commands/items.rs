@@ -73,7 +73,7 @@ fn face_text(face: Face) -> &'static str {
 }
 
 /// The name of item `id` in words (`rail 2`, `trunking 1`, `cut-out`, `dimension`).
-fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
+pub(super) fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
     run_numbers(doc, it.enclosure).into_iter().find(|(r, _)| *r == id).map_or_else(
         || match it.kind {
             PanelItemKind::CutOut { .. } => "cut-out".to_string(),

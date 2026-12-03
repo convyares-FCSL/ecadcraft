@@ -129,6 +129,18 @@ fn enclosure(c: &mut Client) {
     c.exec("enclosure", json!({"location": "+CP1"}));
 }
 
+/// Gives `+CP1` an enclosure and its panel layout page: the page's ID.
+fn panel_page(c: &mut Client) -> String {
+    c.exec("projectprops", json!({"location": "+CP1"}));
+    s(&c.exec("newpage", json!({"location": "+CP1"})), "page")
+}
+
+/// Places the fixture's coil on `+CP1`'s panel.
+fn place_coil(c: &mut Client, f: &Fx) {
+    let page = panel_page(c);
+    c.exec("placefootprint", json!({"device": f.coil, "page": page, "at": [100, 400]}));
+}
+
 type Params = fn(&mut Client, &Fx) -> Value;
 
 // One row per generic command that may edit: parameters that change the fixture. A row may first
@@ -293,6 +305,22 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         enclosure(c);
         let rail = c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));
         json!({"item": rail["item"]})
+    }),
+    ("placefootprint", |c, f| {
+        let page = panel_page(c);
+        json!({"device": f.coil, "page": page, "at": [100, 400]})
+    }),
+    ("panelmove", |c, f| {
+        place_coil(c, f);
+        json!({"device": f.coil, "by": [10, 0]})
+    }),
+    ("panelrotate", |c, f| {
+        place_coil(c, f);
+        json!({"device": f.coil})
+    }),
+    ("removefootprint", |c, f| {
+        place_coil(c, f);
+        json!({"device": f.coil})
     }),
     ("movepage", |_, f| json!({"page": f.page, "folder": f.folder})),
     ("newfolder", |_, _| json!({"name": "Power"})),

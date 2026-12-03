@@ -954,6 +954,11 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("cutout", "None yet: commands and agents draw panel items; the panel layout forms come later"),
     ("dimension", "None yet: commands and agents draw panel items; the panel layout forms come later"),
     ("deletepanelitem", "None yet: commands and agents delete panel items; the panel layout wheel comes later"),
+    ("placefootprint", "None yet: commands and agents place and move footprints; the panel layout forms come later"),
+    ("panelmove", "None yet: commands and agents place and move footprints; the panel layout forms come later"),
+    ("panelrotate", "None yet: commands and agents place and move footprints; the panel layout forms come later"),
+    ("removefootprint", "None yet: commands and agents place and move footprints; the panel layout forms come later"),
+    ("deleteenclosure", "None yet: commands and agents delete enclosures; the panel layout wheel comes later"),
     // The inspector's Location and Function rows, and
     // Settings ▸ Project info's Functions and locations card.
     ("setlocation", "Inspector ▸ Device: Location rows"),
