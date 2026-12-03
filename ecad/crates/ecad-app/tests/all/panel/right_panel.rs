@@ -146,3 +146,23 @@ fn a_rail_start_that_is_not_a_number_is_refused_not_taken_as_zero() {
     let it = &d.panel_items()[&ecad_model::PanelItemId::parse(&rail).unwrap()];
     assert!(matches!(it.kind, ecad_model::objects::panel::PanelItemKind::Rail { from, .. } if from.x.0 == 20.0 && from.y.0 == 600.0));
 }
+
+/// A trunking run's Size is a choice of the standard's sizes; picking one is one transaction.
+#[test]
+fn a_trunking_size_is_picked_from_the_standards_sizes() {
+    let (mut h, _) = panel_page();
+    let id = run(&mut h, "trunking", json!({"location": "+CP1", "from": [20, 700], "length": 500}))["item"].as_str().unwrap().to_string();
+    select_item(&mut h, &id);
+    let sizes = ecad_electrical::defaults::panel::sizes(&doc(&mut h));
+    assert!(sizes.len() > 1, "{sizes:?}");
+    let (w, d) = sizes[1];
+    let before = head(&mut h);
+    h.get_by_label("ecad.panel.trunking.size").click();
+    h.run_steps(3);
+    h.get_by_label(&format!("{w} \u{d7} {d}")).click();
+    h.run_steps(4);
+    assert_eq!(head(&mut h), before + 1, "one transaction");
+    let doc = doc(&mut h);
+    let it = &doc.panel_items()[&ecad_model::PanelItemId::parse(&id).unwrap()];
+    assert!(matches!(it.kind, ecad_model::objects::panel::PanelItemKind::Trunking { width, depth, .. } if width.0 == w && depth.0 == d));
+}

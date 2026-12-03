@@ -59,6 +59,8 @@ pub struct ItemView {
     pub used: Option<String>,
     /// A trunking run's fill.
     pub fill: Option<Fill>,
+    /// The standard's trunking sizes, width x depth in mm (a trunking run's Size choices).
+    pub sizes: Vec<(f64, f64)>,
 }
 
 /// What the tab shows, and what it was read from.
@@ -142,7 +144,8 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
                 )
             });
             let fill = panel::fill::fills(doc, eid).into_iter().find(|f| f.run == id);
-            Some(ItemView { id, item: it, name, used, fill })
+            let sizes = if matches!(it.kind, PanelItemKind::Trunking { .. }) { ecad_electrical::defaults::panel::sizes(doc) } else { Vec::new() };
+            Some(ItemView { id, item: it, name, used, fill, sizes })
         }
         _ => return None,
     };
@@ -155,6 +158,11 @@ pub(crate) fn head_words(v: &PanelView) -> (String, String) {
         Some(i) => (i.name.clone(), ecad_electrical::panel::bom_description(&i.item.kind).unwrap_or_default()),
         None => (v.code.clone(), ecad_electrical::panel::enclosure_description(&v.enclosure)),
     }
+}
+
+/// Whether two sizes are the same to within a hundredth of a millimetre.
+fn close(a: (f64, f64), b: (f64, f64)) -> bool {
+    (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01
 }
 
 /// A length as the panel shows it: `500`, `22.5`.
@@ -357,9 +365,23 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
         PanelItemKind::Trunking { from, length, axis, width, depth, style, fill_limit, part } => {
             let summary = i.fill.as_ref().and_then(|f| f.percent).map(|p| format!("{p} %")).unwrap_or_default();
             w::section(ui, folded, full, TRUNKING, &i.name, &summary, false, |ui| {
-                let size = [width.0, depth.0];
-                if let Some(t) = w::row(ui, i18n::t("Size W \u{d7} D"), |ui| ed.entries(ui, &format!("ecad.{TRUNKING}.size"), &size, "mm")) {
-                    todo.push(("trunking", with("size", json!(t.join("x")))));
+                // The standard's sizes; a size of the run's own that is not among them comes first.
+                let mut sizes = i.sizes.clone();
+                let own = (width.0, depth.0);
+                if !sizes.iter().any(|s| close(*s, own)) {
+                    sizes.insert(0, own);
+                }
+                let words: Vec<String> = sizes.iter().map(|(w, d)| format!("{} \u{d7} {}", num(*w), num(*d))).collect();
+                let opts: Vec<&str> = words.iter().map(String::as_str).collect();
+                let mut k = sizes.iter().position(|s| close(*s, own)).unwrap_or(0);
+                let before = k;
+                w::row(ui, i18n::t("Size W \u{d7} D"), |ui| {
+                    Select::new(&mut k, &opts, &format!("ecad.{TRUNKING}.size")).read_only(!ed.writable).show(ui)
+                });
+                if k != before
+                    && let Some((sw, sd)) = sizes.get(k)
+                {
+                    todo.push(("trunking", with("size", json!(format!("{sw}x{sd}")))));
                 }
                 let styles = [i18n::t("Slotted"), i18n::t("Closed"), i18n::t("Tray")];
                 let at = TrunkingStyle::ALL.iter().position(|s| s == style);
@@ -418,10 +440,10 @@ fn item(ui: &mut egui::Ui, ed: &mut Ed<'_>, folded: &mut BTreeSet<String>, full:
                     todo.push(("cutout", with("size", json!(t))));
                 }
                 let centre = [at.x.0, at.y.0];
-                if let Some(t) = w::row(ui, i18n::t("Centre X, Y"), |ui| ed.entries(ui, &format!("ecad.{CUTOUT}.at"), &centre, "mm")) {
-                    if let Some(xy) = ed.mms(i18n::t("Centre X, Y"), &t) {
-                        todo.push(("cutout", with("at", json!(xy))));
-                    }
+                if let Some(t) = w::row(ui, i18n::t("Centre X, Y"), |ui| ed.entries(ui, &format!("ecad.{CUTOUT}.at"), &centre, "mm"))
+                    && let Some(xy) = ed.mms(i18n::t("Centre X, Y"), &t)
+                {
+                    todo.push(("cutout", with("at", json!(xy))));
                 }
                 let n = note.as_ref().map(|x| x.as_str().to_string()).unwrap_or_default();
                 if let Some(t) = w::row(ui, i18n::t("Note"), |ui| ed.entry(ui, &format!("ecad.{CUTOUT}.note"), &n, None, ui.available_width())) {
@@ -440,16 +462,16 @@ fn run_rows(
     length: ecad_model::geometry::units::Mm, axis: Axis, axis_words: &[&str], axis_index: impl Fn(Axis) -> usize,
     axis_of: impl Fn(usize) -> &'static str, with: &dyn Fn(&str, Value) -> Value, todo: &mut Vec<Do>,
 ) {
-    if let Some(t) = w::row(ui, i18n::t("Length"), |ui| ed.entry(ui, &format!("{name}.length"), &num(length.0), Some("mm"), ui.available_width())) {
-        if let Some(v) = ed.mm(i18n::t("Length"), &t) {
-            todo.push((cmd, with("length", json!(v))));
-        }
+    if let Some(t) = w::row(ui, i18n::t("Length"), |ui| ed.entry(ui, &format!("{name}.length"), &num(length.0), Some("mm"), ui.available_width()))
+        && let Some(v) = ed.mm(i18n::t("Length"), &t)
+    {
+        todo.push((cmd, with("length", json!(v))));
     }
     let start = [from.x.0, from.y.0];
-    if let Some(t) = w::row(ui, i18n::t("Start X, Y"), |ui| ed.entries(ui, &format!("{name}.from"), &start, "mm")) {
-        if let Some(xy) = ed.mms(i18n::t("Start X, Y"), &t) {
-            todo.push((cmd, with("from", json!(xy))));
-        }
+    if let Some(t) = w::row(ui, i18n::t("Start X, Y"), |ui| ed.entries(ui, &format!("{name}.from"), &start, "mm"))
+        && let Some(xy) = ed.mms(i18n::t("Start X, Y"), &t)
+    {
+        todo.push((cmd, with("from", json!(xy))));
     }
     let at = axis_index(axis);
     if let Some(k) = w::row(ui, i18n::t("Axis"), |ui| w::segmented(ui, axis_words, Some(at), ed.writable, &format!("{name}.axis"), ""))

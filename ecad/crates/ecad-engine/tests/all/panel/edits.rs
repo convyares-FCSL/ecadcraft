@@ -132,3 +132,24 @@ fn a_panel_layout_page_is_made_by_location() {
     assert!(err.contains("made by location"), "{err}");
     assert_eq!(h.doc().page_order().len(), pages);
 }
+
+/// A dimension is made between points on its own face of its own enclosure: an end on the other face, or naming
+/// an item that is not there, is refused; one between two points on the plate is made.
+#[test]
+fn a_dimensions_ends_are_on_its_own_face() {
+    let (mut h, _, _) = panel();
+    let v = h.run("cutout", json!({"location": "+CP1", "face": "door", "at": [100, 100], "size": "22.5"})).unwrap();
+    let cut = v["item"].as_str().unwrap().to_string();
+    let v = h.run("rail", json!({"location": "+CP1", "from": [20, 600], "length": 300})).unwrap();
+    let rail = v["item"].as_str().unwrap().to_string();
+    let corner = json!({"face": {"face": "plate", "point": "start"}});
+
+    let err = h.run("dimension", json!({"location": "+CP1", "a": corner, "b": {"item": {"item": cut, "point": "centre"}}})).unwrap_err();
+    assert!(err.contains("not on +CP1's plate"), "{err}");
+    let v = h.run("rail", json!({"location": "+CP1", "from": [20, 400], "length": 300})).unwrap();
+    let gone = v["item"].as_str().unwrap().to_string();
+    h.run("deletepanelitem", json!({"item": gone})).unwrap();
+    let err = h.run("dimension", json!({"location": "+CP1", "a": corner, "b": {"item": {"item": gone, "point": "start"}}})).unwrap_err();
+    assert!(err.contains("not on +CP1's plate"), "{err}");
+    h.run("dimension", json!({"location": "+CP1", "a": corner, "b": {"item": {"item": rail, "point": "start"}}})).unwrap();
+}

@@ -21,7 +21,8 @@ change to an enclosure, an item or a device's size redraws it at once.
 
 A device's footprint comes from its datasheet values, set with `setprop` (see
 [Properties](properties.md#typed-forms)): `size` (`45x90x75`), `mounting` (`rail`, `plate`, `door` or
-`elsewhere`), `cut_out` (`22.5` or `92x92`) and, on a terminal strip, `pitch`.
+`elsewhere`), `cut_out` (`22.5` or `92x92`) and, on a terminal strip, `pitch` (a strip whose symbol is changed to
+another type loses it).
 
 ## Add the page
 
@@ -97,7 +98,8 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
 - `dimension {"location":"+CP1","a":…,"b":…,"offset":15}` measures between two anchors: a face's point
   (`{"face":{"face":"plate","point":"bottom-left"}}`), an item's (`{"item":{"item":"<id>","point":"end"}}`)
   or a footprint's (`{"footprint":{"rep":"<id>","point":"centre"}}`). Points are `start`, `end`, `centre`,
-  `left`, `right`, `bottom`, `top` and the corners (`bottom-left`…).
+  `left`, `right`, `bottom`, `top` and the corners (`bottom-left`…). Both ends are on the dimension's own face
+  of its enclosure: an end on the other face, or naming an item that is not there, is refused.
 - `deletepanelitem {"item":"<id>"}` deletes an item. The footprints on a deleted rail stay where they are.
 
 ## Place devices
@@ -140,7 +142,7 @@ enclosure's W × H × D, the plate's W × H, **Door** (on or off, and its W × H
 enclosure's part number, maker and article number. Select a rail, trunking run or cut-out to see its section:
 
 - **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
-- **Trunking:** Size W × D, Type (Slotted, Closed, Tray), Length, Start, Axis, Cut length, **Fill** (`58 % of
+- **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray), Length, Start, Axis, Cut length, **Fill** (`58 % of
   50 %`, in the warning colour over the limit; `no data` while a wire's cross-section has no outer diameter),
   the wires counted, **Use 60 × 100** when over the limit and a standard size fits, Fill limit and its part.
 - **Cut-out:** Size (`120x120` or a diameter `22.5`), Centre X, Y and Note.
@@ -155,4 +157,8 @@ and, on a terminal strip, Pitch: each the `setprop` key of the same name.
 ## Limits
 
 - Deleting an enclosure has no control yet: `deleteenclosure` only.
+- Project ▸ Devices has no Size or Mounting column: set them on the Device tab's Datasheet values or with
+  `setprop`.
+- The trunking Wires row counts the wires but has no link to them in the Wires table.
+- A trunking run's fill shows in the right panel and in Checks only, not on the canvas.
 - A dimension has no right panel section.
