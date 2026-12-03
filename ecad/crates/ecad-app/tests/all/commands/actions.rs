@@ -168,6 +168,13 @@ const ECAD_COMMANDS: &[&str] = &[
     "userfield",
     "linkdevices",
     "unlinkdevices",
+    // Panel layout.
+    "enclosure",
+    "rail",
+    "trunking",
+    "cutout",
+    "dimension",
+    "deletepanelitem",
 ];
 
 fn ecad_ids() -> BTreeSet<String> {

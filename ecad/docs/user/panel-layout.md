@@ -1,0 +1,54 @@
+# Panel layout
+
+A **panel layout** shows what is inside an enclosure: its mounting plate and its door, side by side and to
+scale, with the DIN rails, trunking, cut-outs and dimensions drawn on them and each device's footprint
+where it sits. One enclosure belongs to one location (`+CP1`).
+
+Words used here are in the [glossary](../reference/glossary.md).
+
+## What a panel layout page shows
+
+The page is drawn from the project's records on a locked layer: the plate at the left and the door at the
+right, each with its overall dimensions and a caption (`Mounting plate 530 × 730`). Rails show their centre
+line, trunking its hatch and size (`60×80`), cut-outs a dashed outline with a centre cross. A device's
+footprint is its datasheet size, with its tag and part number; a device with no size is drawn dashed at the
+standard's placeholder size with `size?`. A door device with a cut-out draws its cut-out under it.
+
+CADCraft's own Move, grips and editing do not touch the page: the drawing follows the records, so a
+change to an enclosure, an item or a device's size redraws it at once.
+
+## Datasheet values
+
+A device's footprint comes from its datasheet values, set with `setprop` (see
+[Properties](properties.md#typed-forms)): `size` (`45x90x75`), `mounting` (`rail`, `plate`, `door` or
+`elsewhere`), `cut_out` (`22.5` or `92x92`) and, on a terminal strip, `pitch`.
+
+## Typed forms
+
+Positions are face millimetres from the face's bottom-left corner, `[x, y]`; the face is `plate` unless
+`face` says `door`. A new item names its enclosure by `location`; a change names the `item` and sets only
+the fields it gives. Each command is one transaction.
+
+- `enclosure {"location":"+CP1","size":"600x800x250"}` makes or changes the enclosure of a location. A new
+  one takes the standard's size, a plate the plate margin smaller each side and a door of its width and
+  height; `plate`, `door` (`none` takes it away), `part_number`, `maker` and `article_number` set the rest.
+  A plate or door still at its default size follows a new outer size.
+- `rail {"location":"+CP1","from":[20,600],"length":500}` draws a DIN rail; `axis` (`horizontal`,
+  `vertical`) and `profile` (`ts35x7.5`, `ts35x15`, `ts15`) are optional.
+- `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}` draws a trunking run; `style`
+  (`slotted`, `closed`, `tray`) and `fill_limit` (per cent, `0` for the standard's) are optional. With no
+  `size` a new run takes the first of the standard's sizes.
+- `cutout {"location":"+CP1","face":"door","at":[100,700],"size":"22.5","note":"Lamp"}` draws a cut-out by
+  its centre: a diameter, or width x height.
+- `dimension {"location":"+CP1","a":…,"b":…,"offset":15}` measures between two anchors: a face's point
+  (`{"face":{"face":"plate","point":"bottom-left"}}`), an item's (`{"item":{"item":"<id>","point":"end"}}`)
+  or a footprint's (`{"footprint":{"rep":"<id>","point":"centre"}}`). Points are `start`, `end`, `centre`,
+  `left`, `right`, `bottom`, `top` and the corners (`bottom-left`…).
+- `deletepanelitem {"item":"<id>"}` deletes an item. The footprints on a deleted rail stay where they are.
+
+Nothing is refused for being off a face, over a run or past a rail's end: Checks lists it.
+
+## Limits
+
+- The page is added, and devices placed on it, by later commands; there is no panel layout form or
+  tool strip yet.

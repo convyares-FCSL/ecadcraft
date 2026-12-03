@@ -13,9 +13,13 @@
 //! - Rail use is the footprints on the rail measured along it, from the rail's start: the furthest end
 //!   reached and the sum of their widths.
 //!
-//! This module records nothing and draws nothing.
+//! - A dimension's anchor is found where it is now ([`anchor_point`]), so a dimension follows what it
+//!   measures; an anchor whose object is gone has no point.
+//!
+//! This module records nothing and draws nothing; the engine draws the page on [`LAYER`].
 
 pub mod checks;
+pub mod commands;
 pub mod fill;
 pub mod geometry;
 pub mod layout;
@@ -198,3 +202,38 @@ fn along_len(r: &Rect, axis: Axis) -> f64 {
     let (a, b) = r.along(axis);
     b - a
 }
+
+/// The locked layer a panel layout page is drawn on.
+pub const LAYER: &str = "ECAD-PANEL";
+
+/// Footprint `rep`, read from its representation.
+pub fn footprint_at(doc: &Document, rep: RepresentationId) -> Option<Footprint> {
+    let r = doc.representations().get(&rep)?;
+    match (&r.form, r.subject) {
+        (Form::Footprint(place), Subject::Device(device)) => Some(Footprint { rep, device, place: *place }),
+        _ => None,
+    }
+}
+
+/// Where dimension anchor `a` is on enclosure `enc`: its face and point; `None` when what it names is gone
+/// (or is a door the enclosure lacks).
+pub fn anchor_point(doc: &Document, enc: &Enclosure, a: &ecad_model::objects::panel::Anchor) -> Option<(Face, ecad_model::objects::panel::FacePt)> {
+    use ecad_model::objects::panel::Anchor;
+    match a {
+        Anchor::Face { face, point } => {
+            let s = enc.face(*face)?;
+            Some((*face, Rect { x0: 0.0, y0: 0.0, x1: s.width.0, y1: s.height.0 }.point(*point)))
+        }
+        Anchor::Item { item, point } => {
+            let it = doc.panel_items().get(item)?;
+            Some((it.face, geometry::item_point(&it.kind, *point)?))
+        }
+        Anchor::Footprint { rep, point } => {
+            let f = footprint_at(doc, *rep)?;
+            Some((f.place.face, footprint_area(doc, &f).point(*point)))
+        }
+    }
+}
+
+/// The refusal when a CADCraft edit reaches a panel layout page's computed drawing.
+pub const PANEL_DERIVED: &str = "The panel layout is drawn from its records; use Move, Rotate or Remove on its wheel.";

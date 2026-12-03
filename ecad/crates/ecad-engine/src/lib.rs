@@ -49,6 +49,7 @@ pub(crate) mod generic;
 pub mod history;
 pub(crate) mod locations;
 pub mod pages;
+pub mod panel;
 pub mod plc;
 pub mod pointer;
 pub mod project;

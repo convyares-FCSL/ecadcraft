@@ -256,6 +256,9 @@ pub fn resolve(doc: &Document, mapped: Mapped) -> Resolved {
         Mapped::JumperBar(..) => {}
         // A T's dot stands for the route that ends there.
         Mapped::Tee(_) => {}
+        // A footprint's outline stands for its footprint; a face or panel item for nothing with items.
+        Mapped::Panel(crate::panel::draw::PanelObject::Footprint(rep)) => r.representation = Some(rep),
+        Mapped::Panel(_) => {}
     }
     r.subject = match mapped {
         Mapped::Fan(k) => Some(Subject::Cable(k)),

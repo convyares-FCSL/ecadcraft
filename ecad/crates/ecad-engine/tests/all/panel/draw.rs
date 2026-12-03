@@ -1,0 +1,249 @@
+//! The panel layout page drawn from its records: faces with captions and overall sizes, runs, cut-outs,
+//! dimensions and footprints at the page's scale; a typed size or a new scale redraws with nothing else
+//! recorded; the drawing is on a locked layer and maps back to what it draws.
+
+use crate::common::H;
+
+use cadcraft_engine::doc::EntityKind;
+use ecad_engine::Mapped;
+use ecad_engine::panel::draw::{LAYER, PanelObject, PanelPart, Tone, parts_on_page};
+use ecad_engine::styles::draw::DrawStyles;
+use ecad_model::geometry::units::Mm;
+use ecad_model::objects::panel::{
+    Anchor, Axis, CutOutShape, Datasheet, Enclosure, Face, FacePt, ItemPoint, Mounting, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn,
+    RailProfile, Scale, Size2, Size3, TrunkingStyle,
+};
+use ecad_model::{
+    Device, DeviceId, Document, EnclosureId, Form, ListCode, Location, LocationId, Op, Page, PageId, PageKind, PanelItemId, Representation,
+    RepresentationId, Role, Subject,
+};
+
+const LOC: LocationId = LocationId(0x5d_10);
+const ENC: EnclosureId = EnclosureId(0x5d_20);
+const PAGE: PageId = PageId(0x5d_30);
+const RAIL: PanelItemId = PanelItemId(0x5d_40);
+const DUCT: PanelItemId = PanelItemId(0x5d_41);
+const CUT: PanelItemId = PanelItemId(0x5d_42);
+const DIM: PanelItemId = PanelItemId(0x5d_43);
+const K1: DeviceId = DeviceId(0x5d_01);
+const K2: DeviceId = DeviceId(0x5d_02);
+const S1: DeviceId = DeviceId(0x5d_03);
+const F1: RepresentationId = RepresentationId(0x5d_51);
+const F2: RepresentationId = RepresentationId(0x5d_52);
+const F3: RepresentationId = RepresentationId(0x5d_53);
+
+fn item(face: Face, kind: PanelItemKind) -> PanelItem {
+    PanelItem { enclosure: ENC, face, kind }
+}
+
+fn footprint(d: DeviceId, face: Face, at: FacePt, rail: Option<PanelItemId>) -> Representation {
+    Representation {
+        subject: Subject::Device(d),
+        page: PAGE,
+        form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail }),
+        role: Role::Footprint,
+        items: Vec::new(),
+        connection_points: Default::default(),
+    }
+}
+
+/// +CP1: a 600 × 800 enclosure (plate 530 × 730) on a 1:4 page; a rail, a duct and a fan cut-out on the plate,
+/// a dimension from the door's left edge to the push button; -K1 (45 × 90, part CT-9A) on the rail, -K2 with
+/// no size, -S1 (a door device with a 22.5 mm round cut-out) on the door.
+fn project() -> Document {
+    let mut doc = Document::default();
+    doc.edit_parts(|p| {
+        p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap())];
+        p.enclosures.insert(ENC, Enclosure::new(LOC, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
+        p.pages.insert(PAGE, Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4 }, ..Page::titled("Panel").unwrap() });
+        p.page_order.push(PAGE);
+        let rail = PanelItemKind::Rail {
+            from: FacePt::new(20.0, 600.0),
+            length: Mm(500.0),
+            axis: Axis::Horizontal,
+            profile: RailProfile::Ts35x7_5,
+            part: Default::default(),
+        };
+        p.panel_items.insert(RAIL, item(Face::Plate, rail));
+        let duct = PanelItemKind::Trunking {
+            from: FacePt::new(20.0, 500.0),
+            length: Mm(490.0),
+            axis: Axis::Horizontal,
+            width: Mm(60.0),
+            depth: Mm(80.0),
+            style: TrunkingStyle::Slotted,
+            fill_limit: None,
+            part: Default::default(),
+        };
+        p.panel_items.insert(DUCT, item(Face::Plate, duct));
+        let fan =
+            PanelItemKind::CutOut { at: FacePt::new(265.0, 100.0), shape: CutOutShape::Rect { width: Mm(120.0), height: Mm(120.0) }, note: None };
+        p.panel_items.insert(CUT, item(Face::Plate, fan));
+        let dim = PanelItemKind::Dimension {
+            a: Anchor::Face { face: Face::Door, point: ItemPoint::Left },
+            b: Anchor::Footprint { rep: F3, point: ItemPoint::Centre },
+            axis: Axis::Horizontal,
+            offset: Mm(60.0),
+        };
+        p.panel_items.insert(DIM, item(Face::Door, dim));
+        let dev = |size: Option<Size3>, mounting, cut_out| Device {
+            location: ecad_model::document::book::Place::manual(Some(LOC)),
+            datasheet: Box::new(Datasheet { size, mounting: Some(mounting), cut_out, ..Datasheet::default() }),
+            ..Device::default()
+        };
+        let k1 = dev(Some(Size3::new(45.0, 90.0, 75.0)), Mounting::Rail, None);
+        p.devices.insert(K1, Device { part_number: Some("CT-9A".parse().unwrap()), ..k1 });
+        p.devices.insert(K2, dev(None, Mounting::Rail, None));
+        p.devices.insert(S1, dev(Some(Size3::new(30.0, 30.0, 50.0)), Mounting::Door, Some(CutOutShape::Round { diameter: Mm(22.5) })));
+        p.representations.insert(F1, footprint(K1, Face::Plate, FacePt::new(62.5, 600.0), Some(RAIL)));
+        p.representations.insert(F2, footprint(K2, Face::Plate, FacePt::new(300.0, 300.0), None));
+        p.representations.insert(F3, footprint(S1, Face::Door, FacePt::new(100.0, 400.0), None));
+    });
+    doc
+}
+
+fn parts(doc: &Document) -> Vec<PanelPart> {
+    parts_on_page(doc, PAGE, &DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER))
+}
+
+fn texts(parts: &[PanelPart]) -> Vec<String> {
+    parts
+        .iter()
+        .filter_map(|p| match &p.kind {
+            EntityKind::Text(t) => Some(t.value.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The width of what `of` draws as its first closed outline, drawing units.
+fn width_of(parts: &[PanelPart], of: PanelObject) -> f64 {
+    parts
+        .iter()
+        .filter(|p| p.of == of)
+        .find_map(|p| match &p.kind {
+            EntityKind::LwPolyline(pl) => {
+                let xs: Vec<f64> = pl.vertices.iter().map(|v| v.p.x).collect();
+                Some(xs.iter().copied().fold(f64::MIN, f64::max) - xs.iter().copied().fold(f64::MAX, f64::min))
+            }
+            _ => None,
+        })
+        .unwrap_or(0.0)
+}
+
+#[test]
+fn the_page_draws_faces_runs_cut_outs_dimensions_and_footprints() {
+    let doc = project();
+    let p = parts(&doc);
+    let t = texts(&p);
+    for want in ["Mounting plate 530 \u{d7} 730", "Door (outside) 600 \u{d7} 800", "530", "730", "600", "800", "60\u{d7}80", "CT-9A", "size?", "100"]
+    {
+        assert!(t.iter().any(|x| x == want), "{want} not drawn: {t:?}");
+    }
+    for of in [
+        PanelObject::Face(ENC, Face::Plate),
+        PanelObject::Face(ENC, Face::Door),
+        PanelObject::Item(RAIL),
+        PanelObject::Item(DUCT),
+        PanelObject::Item(CUT),
+        PanelObject::Item(DIM),
+        PanelObject::Footprint(F1),
+        PanelObject::Footprint(F2),
+        PanelObject::Footprint(F3),
+    ] {
+        assert!(p.iter().any(|x| x.of == of), "{of:?} not drawn");
+    }
+    // The plate is 530 mm wide at 1:4 on paper, -K1 45 mm.
+    assert!((width_of(&p, PanelObject::Face(ENC, Face::Plate)) - 530.0 / 4.0).abs() < 1e-9);
+    assert!((width_of(&p, PanelObject::Footprint(F1)) - 45.0 / 4.0).abs() < 1e-9);
+    // A rail's centre line is dash-dot, a cut-out dashed; the duct is hatched.
+    assert!(p.iter().any(|x| x.of == PanelObject::Item(RAIL) && x.linetype == "DASHDOT"));
+    assert!(p.iter().any(|x| x.of == PanelObject::Item(CUT) && x.linetype == "DASHED"));
+    assert!(p.iter().filter(|x| x.of == PanelObject::Item(DUCT) && matches!(x.kind, EntityKind::Line(_))).count() > 5, "hatch");
+    // The footprint with no size is dashed in the missing-data colour.
+    assert!(p.iter().any(|x| x.of == PanelObject::Footprint(F2) && x.linetype == "DASHED" && x.tone == Tone::Missing));
+    // The door device's cut-out is a dashed circle under it.
+    assert!(p.iter().any(|x| x.of == PanelObject::Footprint(F3) && x.linetype == "DASHED" && matches!(x.kind, EntityKind::Circle(_))));
+    // Nothing is in the orphan colour while every anchor is there.
+    assert!(p.iter().all(|x| x.tone != Tone::Orphan));
+}
+
+#[test]
+fn a_typed_size_and_a_new_scale_redraw_and_a_lost_anchor_shows_a_question_mark() {
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        if let Some(d) = p.devices.get_mut(&K1) {
+            d.datasheet.size = Some(Size3::new(90.0, 90.0, 75.0));
+        }
+    });
+    assert!((width_of(&parts(&doc), PanelObject::Footprint(F1)) - 90.0 / 4.0).abs() < 1e-9);
+    doc.edit_parts(|p| {
+        if let Some(x) = p.pages.get_mut(&PAGE) {
+            x.kind = PageKind::PanelLayout { enclosure: ENC, scale: Scale::S5 };
+        }
+    });
+    let p = parts(&doc);
+    assert!((width_of(&p, PanelObject::Face(ENC, Face::Plate)) - 530.0 / 5.0).abs() < 1e-9);
+    assert!((width_of(&p, PanelObject::Footprint(F1)) - 90.0 / 5.0).abs() < 1e-9);
+    doc.edit_parts(|p| {
+        p.representations.remove(&F3);
+    });
+    let p = parts(&doc);
+    let dim: Vec<&PanelPart> = p.iter().filter(|x| x.of == PanelObject::Item(DIM)).collect();
+    assert_eq!(dim.len(), 1, "{dim:?}");
+    assert_eq!(dim[0].tone, Tone::Orphan);
+    assert_eq!(texts(&p).iter().filter(|t| *t == "?").count(), 1);
+}
+
+/// Through the engine: the drawing is on the locked layer, each part maps to what it draws, a go-to from a
+/// Checks row finds a footprint's outline and an enclosure's faces, and a size typed on the device records
+/// only its `ModifyDevice`.
+#[test]
+fn the_projected_page_maps_its_parts_and_redraws_from_the_device() {
+    let mut h = H::new(0x5d_01);
+    let doc = project();
+    let now = h.doc();
+    let project = ecad_model::Project { locations: doc.project().locations.clone(), ..now.project().clone() };
+    let mut ops = vec![Op::ModifyProject { before: now.project().clone(), after: project }];
+    ops.push(Op::CreateEnclosure { id: ENC, enclosure: doc.enclosures()[&ENC].clone() });
+    ops.push(Op::AddPage { id: PAGE, page: doc.pages()[&PAGE].clone(), index: now.page_order().len() });
+    for (id, it) in doc.panel_items() {
+        ops.push(Op::CreatePanelItem { id: *id, item: it.clone() });
+    }
+    for (id, d) in doc.devices() {
+        ops.push(Op::CreateDevice { id: *id, device: d.clone() });
+    }
+    for (id, r) in doc.representations() {
+        ops.push(Op::LinkRepresentation { id: *id, rep: r.clone() });
+    }
+    h.project.apply_ops(&mut h.s, "Panel", ops).unwrap();
+    h.activate(PAGE);
+    let handles = h.p(|p| ecad_engine::checks::handles_of(p, PAGE, ecad_electrical::checks::Object::Device(K1)));
+    assert!(!handles.is_empty());
+    for x in &handles {
+        assert_eq!(h.mapped(PAGE, *x), Some(Mapped::Panel(PanelObject::Footprint(F1))));
+    }
+    let on_layer = h.pv(|p, pg| pg.entities_of(p, PAGE)).iter().filter(|e| e.common.layer == LAYER).count();
+    assert!(on_layer > 20, "{on_layer}");
+    let enc = h.p(|p| ecad_engine::checks::handles_of(p, PAGE, ecad_electrical::checks::Object::Enclosure(ENC)));
+    assert!(!enc.is_empty());
+    // A typed size: one ModifyDevice, and the outline redraws.
+    let before = h.doc().devices()[&K1].clone();
+    let after = Device { datasheet: Box::new(Datasheet { size: Some(Size3::new(90.0, 90.0, 75.0)), ..*before.datasheet }), ..before.clone() };
+    let head = h.head();
+    h.project.apply_ops(&mut h.s, "Size", vec![Op::ModifyDevice { id: K1, before, after }]).unwrap();
+    assert_eq!(h.head(), head + 1);
+    let widths: Vec<f64> = h
+        .pv(|p, pg| pg.entities_of(p, PAGE))
+        .iter()
+        .filter(|e| e.common.layer == LAYER)
+        .filter_map(|e| match &e.kind {
+            EntityKind::LwPolyline(pl) => {
+                let xs: Vec<f64> = pl.vertices.iter().map(|v| v.p.x).collect();
+                Some(xs.iter().copied().fold(f64::MIN, f64::max) - xs.iter().copied().fold(f64::MAX, f64::min))
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(widths.iter().any(|w| (w - 90.0 / 4.0).abs() < 1e-9), "{widths:?}");
+}

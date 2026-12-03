@@ -948,6 +948,12 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("userfield", "None yet: commands and agents set user fields"),
     ("linkdevices", "None yet: commands and agents link devices"),
     ("unlinkdevices", "None yet: commands and agents link devices"),
+    ("enclosure", "None yet: commands and agents make enclosures; the panel layout form comes later"),
+    ("rail", "None yet: commands and agents draw panel items; the panel layout forms come later"),
+    ("trunking", "None yet: commands and agents draw panel items; the panel layout forms come later"),
+    ("cutout", "None yet: commands and agents draw panel items; the panel layout forms come later"),
+    ("dimension", "None yet: commands and agents draw panel items; the panel layout forms come later"),
+    ("deletepanelitem", "None yet: commands and agents delete panel items; the panel layout wheel comes later"),
     // The inspector's Location and Function rows, and
     // Settings ▸ Project info's Functions and locations card.
     ("setlocation", "Inspector ▸ Device: Location rows"),

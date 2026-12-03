@@ -42,6 +42,7 @@ docs below and the brief moves to the archive.
 - [Locations and functions](user/locations.md): locations, functions and their boxes.
 - [Styles](user/styles.md): text styles, wire types, catalogues and project defaults.
 - [Properties](user/properties.md): the Properties panel.
+- [Panel layout](user/panel-layout.md): enclosures, rails, trunking, cut-outs, dimensions and footprints.
 - [Checks](user/checks.md): the Checks tab and what each check means.
 - [Reports](user/reports.md): the BOM, lists and report pages.
 - [History](user/history.md): history, versions, branches and merge.
