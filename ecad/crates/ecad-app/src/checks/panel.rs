@@ -301,6 +301,10 @@ impl ChecksPanel {
             (Fix::ClearPageSheet(page), _) => Action::ClearPageSheet(page),
             (Fix::Join(_), None) => return None,
             (Fix::AssignCable(_) | Fix::UseDrawing(..) | Fix::ShowCableField(..), _) => Action::CableFix(f, k),
+            (Fix::ShowPower(c), _) => Action::ShowPower(c),
+            (Fix::ShowHeat(e) | Fix::ChooseHeatTransfer(e), _) => Action::ShowHeat(e),
+            (Fix::OpenPowerStandards, _) => Action::OpenStandards(ecad_model::StyleCatalogue::HeatTransfer),
+            (Fix::OpenPotentials, _) => Action::OpenPotentials,
         })
     }
 

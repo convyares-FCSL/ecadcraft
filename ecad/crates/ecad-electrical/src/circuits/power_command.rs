@@ -161,6 +161,12 @@ pub fn current(doc: &Document, opts: Options) -> (LoadTree, Budget) {
     (t, b)
 }
 
+/// Every source of `t` with its row, in tree order ([`ordered`]): what the `power` command answers
+/// and Project ▸ Power shows. `warn` is the warn level as a share.
+pub fn source_rows(doc: &Document, t: &LoadTree, b: &Budget, warn: f64, peak: bool) -> Vec<(SourceKey, SourceRow)> {
+    ordered(doc, t).into_iter().filter_map(|(k, d)| b.sources.get(&k).map(|s| (k.clone(), row(doc, &k, d, s, warn, peak)))).collect()
+}
+
 fn row(doc: &Document, k: &SourceKey, depth: usize, b: &SourceBudget, warn: f64, peak: bool) -> SourceRow {
     SourceRow {
         source: super::trace::device_words(doc, k.device, k.output.as_deref()),

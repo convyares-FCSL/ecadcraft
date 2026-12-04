@@ -547,6 +547,9 @@ impl App {
                 }
             }
             A::Reports => self.reports_view(),
+            A::ShowPower(c) => self.show_power(Some(c), None),
+            A::ShowHeat(e) => self.show_power(None, Some(e)),
+            A::OpenPotentials => self.open_potentials(),
             A::ProjectDevices => {
                 self.shell.lists = shell::ListsView::Devices;
                 self.set_workspace(shell::Workspace::Lists);

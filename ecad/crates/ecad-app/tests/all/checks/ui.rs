@@ -217,8 +217,19 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     // current data, `L` and `24V` have no supply typed, and `L1`–`L3` nets on page 3 reach no source.
     assert_eq!(rows.len(), 23, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 7, "{rows:?}");
-    assert!(rows.iter().any(|r| r.check.kind == Kind::PowerNoCapacity && r.check.which.starts_with("-Q02")), "{rows:?}");
-    assert!(rows.iter().any(|r| r.check.kind == Kind::PowerNoSupply && r.check.which.starts_with("L ")), "{rows:?}");
+    // Their fixes: Show in Power on the source, Open potentials on the potential.
+    assert!(
+        rows.iter().any(|r| r.check.kind == Kind::PowerNoCapacity
+            && r.check.which.starts_with("-Q02")
+            && matches!(r.check.fix, Some(ecad_electrical::checks::Fix::ShowPower(_)))),
+        "{rows:?}"
+    );
+    assert!(
+        rows.iter().any(|r| r.check.kind == Kind::PowerNoSupply
+            && r.check.which.starts_with("L ")
+            && r.check.fix == Some(ecad_electrical::checks::Fix::OpenPotentials)),
+        "{rows:?}"
+    );
     assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::NoRating).count(), 6, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::CoreOneEnd).count(), 0, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind == Kind::NoGland).count(), 2, "{rows:?}");

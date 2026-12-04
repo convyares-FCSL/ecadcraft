@@ -125,7 +125,9 @@ pub fn check_word(b: &EnclosureBudget, warn: f64) -> String {
     "ok".into()
 }
 
-fn row(doc: &Document, b: &EnclosureBudget, warn: f64) -> EnclosureRow {
+/// Enclosure `b`'s card, `warn` the warn level as a share: what the `heat` command answers and Project ▸
+/// Power ▸ Heat shows.
+pub fn row(doc: &Document, b: &EnclosureBudget, warn: f64) -> EnclosureRow {
     let e = doc.enclosures().get(&b.enclosure);
     let size = e.map_or_else(String::new, |e| {
         let n = |v: ecad_model::geometry::units::Mm| ecad_model::geometry::units::number_text(v.0, "");
@@ -160,6 +162,29 @@ fn row(doc: &Document, b: &EnclosureBudget, warn: f64) -> EnclosureRow {
     }
 }
 
+/// One heat source's row: what the `heat` command answers and the heat sources table shows.
+pub fn source_row(doc: &Document, s: &crate::panel::heat::HeatSource) -> HeatSourceRow {
+    HeatSourceRow {
+        device: crate::devices::tags::tag_words(doc, s.device),
+        placed: match s.placed {
+            Some(ecad_model::objects::panel::Face::Plate) => "plate".into(),
+            Some(ecad_model::objects::panel::Face::Door) => "door".into(),
+            None => "not placed".into(),
+        },
+        loss: s.loss,
+        load: s.load.map(|l| l * 100.0),
+        scaling: s.scaling.words().into(),
+        heat: s.heat,
+        note: if s.no_loss() {
+            "no loss typed".into()
+        } else if s.from_efficiency {
+            "from efficiency".into()
+        } else {
+            String::new()
+        },
+    }
+}
+
 impl Generic for Heat {
     const TITLE: &'static str = "Heat";
     const PAGES: Pages = Pages::Any;
@@ -184,29 +209,7 @@ impl Generic for Heat {
             .find(|b| enclosure_code(doc, b.enclosure).eq_ignore_ascii_case(want))
             .ok_or_else(|| CmdError::refused(format!("No enclosure at {want}.")))?;
         let tag = |c| crate::devices::tags::tag_words(doc, c);
-        let sources = b
-            .sources
-            .iter()
-            .map(|s| HeatSourceRow {
-                device: tag(s.device),
-                placed: match s.placed {
-                    Some(ecad_model::objects::panel::Face::Plate) => "plate".into(),
-                    Some(ecad_model::objects::panel::Face::Door) => "door".into(),
-                    None => "not placed".into(),
-                },
-                loss: s.loss,
-                load: s.load.map(|l| l * 100.0),
-                scaling: s.scaling.words().into(),
-                heat: s.heat,
-                note: if s.no_loss() {
-                    "no loss typed".into()
-                } else if s.from_efficiency {
-                    "from efficiency".into()
-                } else {
-                    String::new()
-                },
-            })
-            .collect();
+        let sources = b.sources.iter().map(|s| source_row(doc, s)).collect();
         Ok(Outcome::answer(HeatReply {
             enclosures: vec![row(doc, b, warn)],
             sources,

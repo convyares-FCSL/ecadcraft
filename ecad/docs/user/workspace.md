@@ -84,7 +84,7 @@ With nothing selected, Device shows the page's properties and Layout its default
 ## The Project workspace
 
 **Project** (Ctrl+2) shows the whole project as lists. Its tabs, each with a count: **Devices**,
-**Terminals**, **PLC** | **Wires**, **Cables** | **Reports**.
+**Terminals**, **PLC** | **Wires**, **Cables**, **Power** | **Reports**.
 
 - The head has the filter, **Import**, **Export** (copies the rows shown as CSV) and **Open beside
   the page** (the page opens beside the table; press again to close it).
@@ -101,7 +101,7 @@ read from the drawing is grey and, when it has a target, a click goes there. A c
 tints the changed cells for a moment.
 
 What each tab holds: [Devices](devices.md), [Terminal strips](terminal-strips.md), [PLC](plc.md),
-[Wires](wires.md), [Cables](cables.md#the-cable-manager), [Reports](reports.md). The check list is
+[Wires](wires.md), [Cables](cables.md#the-cable-manager), [Power](power.md), [Reports](reports.md). The check list is
 the inspector's Checks tab; a row's "1 check" opens it, filtered to that item.
 
 ## Settings

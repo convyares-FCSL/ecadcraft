@@ -29,6 +29,10 @@ pub enum Selected {
     Wire(usize),
     Cable(usize),
     Report(usize),
+    /// A Project ▸ Power ▸ Current row.
+    Source(usize),
+    /// A Project ▸ Power ▸ Heat card.
+    Enclosure(usize),
 }
 
 /// What the panel says with nothing selected.
@@ -61,6 +65,13 @@ pub(crate) fn selected_key(t: &App) -> Option<Selected> {
         ListsView::Wires => r.and_then(|r| r.wires.selected()).map(Selected::Wire),
         ListsView::Cables => r.and_then(|r| r.cables.selected()).map(Selected::Cable),
         ListsView::Reports => r.and_then(|r| first(&r.list.table)).map(Selected::Report),
+        ListsView::Power => r.and_then(|r| {
+            let p = &r.power;
+            match p.mode {
+                0 => first(&p.table).map(Selected::Source),
+                _ => p.card.map(Selected::Enclosure),
+            }
+        }),
         ListsView::Checks => None,
     }
 }
@@ -102,6 +113,10 @@ impl Prop {
     }
     pub(crate) fn choice(mut self) -> Self {
         self.choice = true;
+        self
+    }
+    pub(crate) fn hint_text(mut self, hint: impl Into<String>) -> Self {
+        self.hint = hint.into();
         self
     }
     pub(crate) fn swatch(mut self, code: &str) -> Self {
@@ -186,6 +201,8 @@ fn detail(t: &App) -> Option<Detail> {
         Selected::Wire(k) => crate::wires::detail::wire(t, k),
         Selected::Cable(k) => crate::cables::detail::cable(t, k),
         Selected::Report(k) => crate::reports::detail::report(t, k),
+        Selected::Source(k) => crate::power::detail::source(t, k),
+        Selected::Enclosure(c) => crate::power::detail::enclosure(t, c),
     }
 }
 

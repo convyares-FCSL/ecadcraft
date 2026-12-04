@@ -82,6 +82,8 @@ Every box is `size.control_small` high, centred in a `size.control` row, after a
 | Splitter | Resizing two stacked regions: a clearly defined double line across the width (a filled band between two lines) with a grip, a resize cursor and a hover highlight | `ecad_widgets::splitter::horizontal(ui, name)` |
 | Colour cell | A colour in a table cell: the colour bar, then the code | `ecad_widgets::table` `Cell::Colour(bars, code)` |
 | Toggle cell | On or off in a table row (a core's Not used): `control::Toggle` in the cell; a click reports `TableEvent::Button` | `ecad_widgets::table` `Cell::Toggle(on)` |
+| Tree cell | A row of a tree flattened into rows (a source under the source that feeds it): indented by depth, a fold chevron when it has rows under it (a click reports `TableEvent::Button` 0), the text in bold. The table keeps no tree: the source leaves out folded rows | `ecad_widgets::table` `Cell::Tree { depth, open, text }` |
+| Meter cell | A share against a limit (a source's running ÷ capacity): a thin bar, a tick at the warn level, the percent after it; accent fill, warning above the tick, error over 100 %. Sorts by the share. Larger on a card: `table::cells::meter` | `ecad_widgets::table` `Cell::Meter { value, mark }` |
 
 A colour shown as a panel value uses the `Decor` swatch; one in a table uses `Cell::Colour`. Both show a bar
 before the code. All four are in the gallery.

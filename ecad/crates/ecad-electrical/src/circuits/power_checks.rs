@@ -23,7 +23,7 @@ use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::document::effect::Effect;
 use ecad_model::{DeviceId, Document};
 
-use crate::checks::{Check, Kind, Object};
+use crate::checks::{Check, Fix, Kind, Object};
 use crate::circuits::budget::{Budget, CurrentFrom, Options};
 use crate::circuits::load_tree::{self, LoadTree, SourceKey};
 use crate::panel::heat::EnclosureBudget;
@@ -93,7 +93,11 @@ pub fn checks_with(doc: &Document, tree: &LoadTree) -> Vec<Check> {
 /// A row on device `c`, at its first symbol.
 fn device_row(doc: &Document, kind: Kind, c: DeviceId, which: String) -> Check {
     let (page, at) = crate::symbols::reps::goto_place(doc, c).map_or((None, None), |(p, a)| (Some(p), a));
-    Check { kind, page, at, object: Object::Device(c), which, fix: None }
+    let fix = match kind {
+        Kind::PowerOver | Kind::PowerAboveWarn | Kind::PowerPeakOver | Kind::PowerTwoSources | Kind::PowerNoCapacity => Some(Fix::ShowPower(c)),
+        _ => None,
+    };
+    Check { kind, page, at, object: Object::Device(c), which, fix }
 }
 
 fn power_lacks_supply_side(doc: &Document, out: &mut Vec<Check>) {
@@ -181,7 +185,7 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
             at: None,
             object: Object::None,
             which: format!("{name}: {nets} {s} no supply; set Fed by"),
-            fix: None,
+            fix: Some(Fix::OpenPotentials),
         });
     }
     let fed: BTreeSet<String> = budget.sources.values().flat_map(|b| b.potentials.iter().cloned()).collect();
@@ -198,7 +202,7 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
             at: None,
             object: Object::None,
             which: format!("{} has no supply typed; power on its nets gives no current", p.name),
-            fix: None,
+            fix: Some(Fix::OpenPotentials),
         });
     }
 }
@@ -213,7 +217,7 @@ fn potential_rows(doc: &Document, out: &mut Vec<Check>) {
                 at: None,
                 object: Object::None,
                 which: format!("{} is fed by a device that is no longer in the project", p.name),
-                fix: None,
+                fix: Some(Fix::OpenPotentials),
             });
         }
     }
@@ -222,7 +226,16 @@ fn potential_rows(doc: &Document, out: &mut Vec<Check>) {
 fn heat_rows(doc: &Document, b: &EnclosureBudget, out: &mut Vec<Check>) {
     let code = crate::circuits::heat_command::enclosure_code(doc, b.enclosure);
     let page = crate::panel::page_of(doc, b.enclosure);
-    let mut row = |kind: Kind, which: String| out.push(Check { kind, page, at: None, object: Object::Enclosure(b.enclosure), which, fix: None });
+    let e = b.enclosure;
+    let no_entries = ecad_model::registry::styles::ids(doc, &crate::styles::heattransfer::CATALOGUE).is_empty();
+    let mut row = |kind: Kind, which: String| {
+        let fix = match kind {
+            Kind::HeatNoTransfer if no_entries => Fix::OpenPowerStandards,
+            Kind::HeatNoTransfer => Fix::ChooseHeatTransfer(e),
+            _ => Fix::ShowHeat(e),
+        };
+        out.push(Check { kind, page, at: None, object: Object::Enclosure(e), which, fix: Some(fix) })
+    };
     let warn = crate::defaults::power::warn_level(doc);
     if b.limit <= b.ambient {
         row(Kind::HeatLimitBelowAmbient, format!("{code}'s limit {} °C is not above its {} °C ambient", n(b.limit), n(b.ambient)));

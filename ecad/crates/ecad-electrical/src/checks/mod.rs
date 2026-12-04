@@ -572,6 +572,16 @@ pub enum Fix {
     UseDrawing(CableId, crate::cables::Side),
     /// **Set gland** / **Show**: focus that row of the cable's Details pane.
     ShowCableField(CableId, crate::cables::CableField),
+    /// **Show in Power**: Project ▸ Power ▸ Current with the source's (or load's source's) row selected.
+    ShowPower(DeviceId),
+    /// **Show in Heat**: Project ▸ Power ▸ Heat with the enclosure's card selected.
+    ShowHeat(ecad_model::EnclosureId),
+    /// **Choose heat transfer**: the enclosure's Conditions in Project ▸ Power ▸ Heat.
+    ChooseHeatTransfer(ecad_model::EnclosureId),
+    /// **Open Standards ▸ Power**: Settings ▸ Standards at the heat-transfer catalogue.
+    OpenPowerStandards,
+    /// **Open potentials**: Settings ▸ Pages and sheets at the Potentials table.
+    OpenPotentials,
 }
 
 /// One row of the Checks list.

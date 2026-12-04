@@ -5,6 +5,10 @@ enclosure can lose the heat its devices make. It works from values you type from
 your enclosure maker's data: ECAD ships no table values from any standard or catalogue. Every number
 on this page is made up to show the arithmetic.
 
+**Project ▸ Power** (between Cables and Reports; its count is the number of sources) has a **Current |
+Heat** switch at the left of its head. Filter and Export (the rows shown, as CSV) work as on every Project
+tab.
+
 ## What Power reads
 
 - **Potentials** ([Wires](wires.md), "The potentials table"): each potential's supply (`24 V DC`), its
@@ -72,6 +76,18 @@ A source with a datasheet derating gives less above its start temperature, at th
 of its location: the location box's typed **panel temperature**, else the enclosure's computed inside
 temperature (see Heat; worked out from the loads before derating), else none (no derating).
 
+**Power ▸ Current** shows one row per source, each under the source that feeds it (a chevron folds a
+source's branches): Source, Type, Potential, Capacity, Running, Peak, **Used** (a bar of running against
+capacity with a tick at the warn level, then the percent; it turns the warning colour above the warn level
+and the error colour over 100 %) and Check (`ok`, `above 80 %`, `over`, `peak over`, `no capacity`,
+`no load data`). The **Peak** toggle hides the Peak column; **Diversity** off counts every group all on.
+Both are the window's, not the project's. Clicking a column sorts by it and flattens the tree; a third click
+on it brings the tree back. The foot counts the sources, those above the warn level and over, and those
+with loads that have no data. Select a row: the right panel shows its **Capacity** (rated, derated with the
+temperature it was taken at, peak limit, capacity), **Load** (running, peak with the largest start, spare,
+the warn level), **Feeds** (each load with its current and where it came from, its diversity group, and
+each branch) and **Diversity** (each group under it, how many are on at once, and the current it saves).
+
 Typed: `power {}` lists every source in tree order with its capacity, running, peak, used share and
 check; `power {"source": "-G01"}` adds its loads (each with where its current came from), its branches
 and its diversity groups. `"diversity": false` counts every group all on; `"peak": false` leaves the
@@ -106,6 +122,16 @@ layout is drawn.
 - When heated, the **heater needed** is its surface's W/K times (minimum inside − minimum ambient), with
   devices and fans off: 11.88 × (5 − (−10)) = 178.2 W, against the power of the heaters located there.
 
+**Power ▸ Heat** shows one card per enclosure: its location, size and installation; heat in against
+what it can lose, and its inside temperature against its limit, each with a bar. A card's edge is the
+warning colour above the warn level and the error colour when over. Under the cards, the **heat sources**
+table lists every device of every enclosure (Enclosure column) or, with a card selected, of that one:
+Placed (`plate`, `door`, `not placed`), Loss at rated, Load, Scaling, Heat and Check (`no loss typed`).
+The right panel on a selected card shows its **Enclosure** (size, free surface with the faces counted),
+**Conditions** (ambient, inside limit, heat transfer; `project default` where it has none of its own),
+**Cooling** (each fan and what it removes), **Heater** (when heated: needed and what the heaters give) and
+**Result** (heat in, can lose, inside). Change the conditions with `enclosure` (below).
+
 Typed: a device's values are `setprop` keys (`dissipation`, `climate` `fan 100` or `heater 150`, and the
 others in [properties](properties.md)). The enclosure's conditions are keys of `enclosure`:
 `enclosure {"location": "+CAB1", "installation": "wall", "left": "against", "ambient": 35, "inside_limit": 40,
@@ -121,7 +147,10 @@ heat), the faces counted, its fans and its heaters.
 
 Supplies over or near their capacity or peak limit, loads fed twice, missing data, potentials no supply
 reaches, a power supply with no supply side, and enclosures over or near what they can lose are rows of the
-Checks list, each in its own words ([checks](checks.md), "Power and heat").
+Checks list, each in its own words ([checks](checks.md), "Power and heat"). A source's row offers **Show in
+Power** (Current, its row selected); an enclosure's **Show in Heat** (its card selected), or **Choose heat
+transfer** when it has none (**Open Standards ▸ Power** while the heat-transfer table is empty); a
+potential's **Open potentials** (Settings ▸ Pages and sheets).
 
 ## Limits
 

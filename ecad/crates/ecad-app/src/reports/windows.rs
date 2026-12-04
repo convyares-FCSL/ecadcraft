@@ -18,6 +18,27 @@ impl App {
         }
     }
 
+    /// Show Project ▸ Power: Current with source device `c`'s row selected, or Heat with enclosure `e`'s
+    /// card selected.
+    pub fn show_power(&mut self, c: Option<ecad_model::DeviceId>, e: Option<ecad_model::EnclosureId>) {
+        self.open_reports();
+        self.shell.lists = shell::ListsView::Power;
+        self.set_workspace(shell::Workspace::Lists);
+        // Bring the rows up to date first, so the row to select is there.
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.power_shown = true;
+        }
+        self.refresh_reports();
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            if let Some(c) = c {
+                r.power.select_device(c);
+            }
+            if let Some(e) = e {
+                r.power.select_enclosure(e);
+            }
+        }
+    }
+
     /// Show Publish on `tab`.
     pub fn publish_view(&mut self, tab: shell::PublishTab) {
         self.shell.publish = tab;

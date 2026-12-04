@@ -310,6 +310,11 @@ impl Views {
         self.checks.get_or_build(|| ChecksView::build(doc, tol, look, registry, rating.kept(), power.tree())).model()
     }
 
+    /// The load tree, built on its first show and kept after that (Project ▸ Power reads it).
+    pub fn power(&mut self, doc: &Document) -> &PowerView {
+        self.power.get_or_build(|| PowerView::build(doc))
+    }
+
     /// The load tree, if kept (with the Checks list).
     pub fn kept_power(&self) -> Option<&PowerView> {
         self.power.get()

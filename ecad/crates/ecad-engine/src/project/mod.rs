@@ -986,6 +986,14 @@ impl Project {
         self.derived.rating(self.ledger.document())
     }
 
+    /// The load tree Project ▸ Power shows, built on its first show and kept after that by the views'
+    /// pipeline (`ecad_electrical::views::PowerView`).
+    /// `f` gets the document with it.
+    pub fn power<R>(&mut self, f: impl FnOnce(&ecad_model::Document, &ecad_electrical::circuits::power_view::PowerView) -> R) -> R {
+        let doc = self.ledger.document();
+        f(doc, self.derived.power(doc))
+    }
+
     /// The Checks list, if shown once.
     pub fn kept_checks(&self) -> Option<&ecad_electrical::checks::kept::Checks> {
         self.derived.kept_checks()

@@ -140,6 +140,21 @@ pub enum Cell {
     Badge(String, Tone),
     /// Link lanes.
     Lanes(LaneCell),
+    /// A row of a tree the source flattens into rows: indented by `depth` steps, a fold chevron when
+    /// `open` is `Some` (a click on it reports [`crate::table::TableEvent::Button`] with index 0), then
+    /// `text` in bold. The table keeps no tree: the source leaves out the rows under a folded one.
+    Tree {
+        depth: u16,
+        open: Option<bool>,
+        text: String,
+    },
+    /// A share against a limit: a thin bar filled to `value` (1 is full; above 1 it is capped with
+    /// an over-end in the error tone), a tick at `mark`, the percent after it. Filled in the accent,
+    /// in the warning tone above `mark`, in the error tone above 1. Sorts by `value`.
+    Meter {
+        value: f64,
+        mark: f64,
+    },
     /// Action buttons (a check's fixes): a click reports [`crate::table::TableEvent::Button`] with the
     /// button's index.
     Buttons(Vec<String>),
@@ -163,6 +178,8 @@ impl Cell {
             Cell::Read { text, .. } => Cow::Borrowed(text),
             Cell::Number(v, unit) => Cow::Owned(number_text(*v, unit)),
             Cell::Lanes(l) => Cow::Borrowed(&l.text),
+            Cell::Tree { text, .. } => Cow::Borrowed(text),
+            Cell::Meter { value, .. } => Cow::Owned(percent_text(*value)),
             Cell::Colour(_, t) => Cow::Borrowed(t),
             Cell::Toggle(on) => Cow::Borrowed(if *on { "yes" } else { "no" }),
             Cell::Swatch(_) | Cell::Buttons(_) | Cell::Empty => Cow::Borrowed(""),
@@ -199,6 +216,8 @@ impl Cell {
                 tone.name().hash(&mut h);
             }
             Cell::Lanes(l) => l.hash(&mut h),
+            Cell::Tree { depth, open, text } => (depth, open, text).hash(&mut h),
+            Cell::Meter { value, mark } => (value.to_bits(), mark.to_bits()).hash(&mut h),
             Cell::Buttons(b) => b.hash(&mut h),
             other => other.text().hash(&mut h),
         }
@@ -215,6 +234,11 @@ pub(crate) fn number_text(v: f64, unit: &str) -> String {
         s.trim_end_matches('0').trim_end_matches('.').to_string()
     };
     if unit.is_empty() { n } else { format!("{n} {unit}") }
+}
+
+/// `31 %`: a share as a whole percent (`—` when it is not a number).
+pub fn percent_text(v: f64) -> String {
+    if v.is_finite() { format!("{} %", (v * 100.0).round() as i64) } else { "\u{2014}".to_string() }
 }
 
 /// What a source says changed since the table last read it (the update map's answer).

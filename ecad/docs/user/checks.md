@@ -258,6 +258,10 @@ can lose 226.9 W at 40 °C`.
 | Enclosure with no heat transfer chosen | `heat-no-transfer` | Note |
 | Devices with no dissipation typed | `heat-no-loss` | Note (one row per enclosure) |
 
+A supply's row (and a load fed twice) offers **Show in Power**; an enclosure's **Show in Heat**, or **Choose heat
+transfer** for `heat-no-transfer` (**Open Standards ▸ Power** while the heat-transfer table is empty); a
+potential's row, and a cable's `rating-supply-no-voltage`, **Open potentials**.
+
 ## Typed
 
 `checks {}` returns the rows, 200 at a time (`"limit"` up to 2000; `"after"` with the `next` a

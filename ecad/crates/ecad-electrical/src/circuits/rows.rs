@@ -136,7 +136,7 @@ pub fn rows(doc: &Document, r: &Rating) -> Vec<Check> {
             Issue::SupplyNoVoltage(what) => row(
                 CheckKind::RatingSupplyNoVoltage,
                 format!("{who} is on {what} with a neutral; type its line-to-neutral voltage for a volt drop"),
-                None,
+                Some(Fix::OpenPotentials),
             ),
             _ => {}
         }

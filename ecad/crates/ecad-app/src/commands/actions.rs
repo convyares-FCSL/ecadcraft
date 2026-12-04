@@ -1046,11 +1046,11 @@ const fn search_only(
 /// ECAD commands no action shows, each with the reason (nothing is defined twice,
 /// and nothing a person needs is reachable only by typing).
 pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
-    // Project ▸ Power and the Settings potentials table are not built yet: commands and agents only.
-    ("power", "None yet: commands and agents read the load tree"),
-    ("heat", "None yet: commands and agents read the enclosures' heat budgets"),
+    // Project ▸ Power shows the same rows; the Settings potentials table renames.
+    ("power", "a read; Project \u{25b8} Power \u{25b8} Current shows the same rows"),
+    ("heat", "a read; Project \u{25b8} Power \u{25b8} Heat shows the same cards and rows"),
     ("powergroup", "None yet: commands and agents set diversity groups"),
-    ("renamepotential", "None yet: commands and agents rename potentials"),
+    ("renamepotential", "Settings \u{25b8} Pages and sheets \u{25b8} Potentials: editing a name runs it"),
     ("pointrole", "None yet: commands and agents set a point's role"),
     // No panel shows user fields or device links yet; until the device inspector does, commands and MCP only.
     ("userfield", "None yet: commands and agents set user fields"),

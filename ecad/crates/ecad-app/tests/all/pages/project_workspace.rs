@@ -16,10 +16,10 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use crate::canvas::mouse::{Collect, Deltas};
 use crate::pages::project_panel::{doc, ok, rev3_app as new_app};
 
-type H = Harness<'static, App>;
+pub(crate) type H = Harness<'static, App>;
 
 /// The whole window as the app's root `Ui` (the harness keeps a margin round its own).
-fn harness(deltas: Deltas) -> H {
+pub(crate) fn harness(deltas: Deltas) -> H {
     let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0).renderer(Collect(deltas)).build_ui_state(
         |ui, t: &mut App| {
             let r = ui.ctx().content_rect();
@@ -36,7 +36,7 @@ fn harness(deltas: Deltas) -> H {
 }
 
 /// The demo project, plus a PLC rack on a page of its own: a CPU and five cards, six lamps wired to the DI card's channels.
-fn project(h: &mut H, dir: &std::path::Path) {
+pub(crate) fn project(h: &mut H, dir: &std::path::Path) {
     let path = crate::checks::ui::demo_file(dir);
     h.state_mut().close_project();
     h.run_steps(2);
@@ -63,7 +63,7 @@ fn project(h: &mut H, dir: &std::path::Path) {
     }
 }
 
-fn show(h: &mut H, v: ListsView) {
+pub(crate) fn show(h: &mut H, v: ListsView) {
     h.state_mut().set_workspace(Workspace::Lists);
     h.state_mut().show_project_tab(v);
     h.run_steps(6);
@@ -75,7 +75,7 @@ fn slots(h: &H) -> Slots {
 
 #[test]
 fn the_tabs_are_in_the_strips_order_with_one_head_and_foot() {
-    assert_eq!(frame::tab_labels(), ["Devices", "Terminals", "PLC", "Wires", "Cables", "Reports"]);
+    assert_eq!(frame::tab_labels(), ["Devices", "Terminals", "PLC", "Wires", "Cables", "Power", "Reports"]);
     let deltas: Deltas = std::sync::Arc::default();
     let mut h = harness(deltas);
     let dir = std::env::temp_dir().join(format!("ecad-uiv3e-tabs-{}", std::process::id()));

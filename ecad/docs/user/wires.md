@@ -76,6 +76,15 @@ nets are numbered, and, when typed:
 - **Fed by**: the device that feeds it, for a potential drawn on several pages without continuation
   arrows to its source and with more than one supply. Empty: Power finds the source from the wires.
 
+**Settings ▸ Pages and sheets ▸ Project sheet and numbering** shows the table under the wire rows, as
+**Potentials**: Name, Prefix, Numbered (a toggle), Supply, Kind (`line`, `return` or `earth`; empty is not
+known) and Fed by (a tag). Each cell writes at once, one undo step each, not with the section's Save: select
+a row, Enter or F2 (or double-click), type, Enter. A refusal shows under the cell. Editing a name renames the
+potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
+**Merge** and **Cancel**. **Add potential** opens a name field: Enter adds the row (numbered, no prefix), Esc
+adds nothing. **Remove** drops the selected row. A Checks row about a potential's supply offers **Open
+potentials**, which opens this table.
+
 Typed: `wiresettings {"potentials": [...]}` writes the whole table; each row is
 `{"name", "prefix", "numbered"?, "supply"?, "kind"?, "fed_by"?}` (`fed_by` is a tag such as `-G01`).
 A row that wires carry cannot be left out: `L1 is on 38 wires. Rename it into another potential, or

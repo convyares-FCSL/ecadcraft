@@ -370,7 +370,7 @@ pub(crate) fn catalogue_ui(
 ) -> bool {
     use ecad_electrical::styles::ratingtable;
     let s = ecad_widgets::SHELL;
-    if word == ecad_model::StyleCatalogue::RatingTable {
+    if matches!(word, ecad_model::StyleCatalogue::RatingTable | ecad_model::StyleCatalogue::HeatTransfer) {
         ui.add(
             egui::Label::new(
                 egui::RichText::new(i18n::t("Enter only values you are licensed to use. ECAD ships no standard's tables."))
@@ -386,7 +386,11 @@ pub(crate) fn catalogue_ui(
     let mut msg: Option<String> = ui.data(|d| d.get_temp(msg_id));
     let Some(id) = focus else {
         let mut name: String = ui.data(|d| d.get_temp(new_id)).unwrap_or_default();
-        let one = if word == ecad_model::StyleCatalogue::RatingTable { i18n::t("rating table") } else { i18n::t("cable type") };
+        let one = match word {
+            ecad_model::StyleCatalogue::RatingTable => i18n::t("rating table"),
+            ecad_model::StyleCatalogue::HeatTransfer => i18n::t("heat-transfer entry"),
+            _ => i18n::t("cable type"),
+        };
         ui.label(
             egui::RichText::new(i18n::format("Choose a {one}, or make one.", &[("one", one.to_string())]))
                 .size(ui_type::SMALL.size)

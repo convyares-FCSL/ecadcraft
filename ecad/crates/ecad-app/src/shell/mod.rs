@@ -91,13 +91,15 @@ pub enum ListsView {
     Plc,
     Wires,
     Cables,
+    /// Project ▸ Power (Current and Heat).
+    Power,
     Checks,
     Reports,
 }
 
 impl ListsView {
     /// The tabs (the Check list is none).
-    pub const ALL: [ListsView; 6] = crate::workspace::frame::TABS;
+    pub const ALL: [ListsView; 7] = crate::workspace::frame::TABS;
 
     /// Its name in the Project workspace's tab strip.
     pub fn label(self) -> &'static str {
@@ -107,6 +109,7 @@ impl ListsView {
             ListsView::Plc => LISTS_PLC,
             ListsView::Wires => i18n::t(LISTS_WIRES),
             ListsView::Cables => i18n::t(LISTS_CABLES),
+            ListsView::Power => i18n::t(LISTS_POWER),
             ListsView::Checks => i18n::t(LISTS_CHECKS),
             ListsView::Reports => i18n::t(LISTS_REPORTS),
         }
@@ -119,6 +122,7 @@ pub const LISTS_TERMINAL_STRIPS: &str = "Terminals";
 pub(crate) const LISTS_PLC: &str = "PLC";
 pub(crate) const LISTS_WIRES: &str = "Wires";
 pub(crate) const LISTS_CABLES: &str = "Cables";
+pub(crate) const LISTS_POWER: &str = "Power";
 pub(crate) const LISTS_CHECKS: &str = "Check list";
 pub(crate) const LISTS_REPORTS: &str = "Reports";
 /// Said in the inspector's Checks tab while Lists shows the Check list.
