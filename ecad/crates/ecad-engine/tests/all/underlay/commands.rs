@@ -1,6 +1,7 @@
 //! A drawing from 3D placed from files: the map is read from beside the DXF, the drawing is drawn on its own
 //! locked layer under the page and cropped to the map's drawing area, its parts map back to the underlay, and
-//! its status follows the files on disk (current, changed, missing) and the project (out of date).
+//! its status follows the files on disk (current, changed, missing) and the project (out of date, also a Checks
+//! row).
 
 use crate::common::{H, id, place, tmp_dir};
 
@@ -114,6 +115,10 @@ fn an_underlay_from_files_is_drawn_cropped_on_its_locked_layer_and_its_status_fo
     let s = status(&mut h, page);
     assert_eq!(s["status"], json!("out of date"), "{s}");
     assert_eq!(s["changes"], json!(["-K07: tag (was -K01)"]), "{s}");
+    let rows: Vec<_> = ecad_engine::checks::all(&h.doc(), 0.1).into_iter().filter(|c| c.kind.name().starts_with("underlay-")).collect();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!((rows[0].kind.name(), rows[0].page), ("underlay-out-of-date", Some(page)));
+    assert_eq!(rows[0].what(), "+CP1's drawing from 3D: Out of date: 1 device changed; export again");
 
     // The file goes: missing, and the kept copy is still drawn.
     std::fs::remove_file(&file).unwrap();
