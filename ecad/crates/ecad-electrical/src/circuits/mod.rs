@@ -11,7 +11,8 @@
 //! - Iz comes from one of three bases ([`Basis`]): the datasheet (category or cable type), the
 //!   project's **rating table** (user-supplied, [`crate::devices::ratings::dataset`]; ECAD ships no values) or a typed value.
 //!   Factors are rounded to 2 dp before multiplying; comparisons use the unrounded product.
-//! - In comes from the protective device ([`trace`]), Ib from a [`load::LoadSource`].
+//! - In comes from the protective device ([`trace`]), Ib from a [`load::LoadSource`]: a typed load, else the
+//!   current through the subject's net from the load tree ([`load::NetLoads`]).
 //! - A cable's supply for its volt drop is its own voltage and system, else what its cores'
 //!   potentials give ([`supply`]), else the project's defaults.
 //!
@@ -75,7 +76,7 @@ use crate::defaults;
 use crate::devices::ratings::dataset::{Dataset, Insulation};
 use crate::styles::{cable, ratingtable, wire};
 use ecad_model::registry::Scope;
-use load::{Load, LoadFrom, LoadSource, TypedLoads};
+use load::{Load, LoadFrom, LoadSource, Loads, NetLoads, PowerLoads};
 use trace::{Found, How};
 
 /// The rating style fields: wire categories take the five

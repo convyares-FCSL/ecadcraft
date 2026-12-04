@@ -112,8 +112,8 @@ impl Warm {
         if !have_checks {
             let tol = p.tolerance;
             self.jobs.spawn(now, move || {
-                let rating = RatingView::build(&doc);
                 let power = PowerView::build(&doc);
+                let rating = RatingView::build(&doc, &power);
                 let checks = ChecksView::build(&doc, tol, &*look, &ecad_drawing_style::REGISTRY, rating.kept(), power.tree());
                 Built::Checks(epoch, Box::new((rating, power, checks)))
             });

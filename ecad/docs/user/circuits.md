@@ -14,7 +14,8 @@ licensed to use. Every number in the examples below is made up.
 
 For each rated wire or cable: **Ib ≤ In ≤ Iz**.
 
-- **Ib**, the design current: the subject's own **Load** (typed, in A).
+- **Ib**, the design current: the subject's own **Load** (typed, in A), else the current from Power (see
+  "Current from Power").
 - **In**, the rated current of the protective device that feeds it (see below).
 - **Iz**, what the conductor carries here: its rating times the correction factors.
 
@@ -34,6 +35,16 @@ with no bundling factor (× 1.00 used), cables with no cable type (Cu, 70 °C, c
 with no load and no device (no volt drop), table rows not read or out of order.
 
 A wire or cable with no rating data makes no rows, so a project that does not rate wires is not nagged.
+
+## Current from Power
+
+A wire or cable with no load typed carries the running current of the loads Power traced through its net
+(see "Current" in `power.md`): every load reached on that net or past it (through a contact, a terminal
+block, a connector), with the source's diversity groups applied to just those loads, plus the input
+current of any source fed from there. A net fed by two sources takes the larger. A cable carries its
+most loaded core. The **Load** row shows it as `from Power`; a load you type wins (`typed`). A net whose
+loads give no current (none typed, no power, no supply) has none: the volt drop then uses the protective
+device's In, as before.
 
 ## Where Iz comes from: the basis
 

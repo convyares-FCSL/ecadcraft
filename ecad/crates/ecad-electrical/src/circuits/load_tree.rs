@@ -93,8 +93,27 @@ pub struct Walk {
     pub through: BTreeMap<DeviceId, String>,
     /// The sources it feeds.
     pub branches: BTreeSet<SourceKey>,
+    /// Each net reached by crossing a device, and the net it was crossed from (a net the walk
+    /// started on has none): a load's nets up to its source are its first net's chain.
+    pub parent: BTreeMap<NetKey, NetKey>,
+    /// Each branch and the net it was first reached on.
+    pub branch_nets: BTreeMap<SourceKey, NetKey>,
     /// It stopped at [`MAX_TREE_NETS`].
     pub bounded: bool,
+}
+
+impl Walk {
+    /// Net `n` and the nets it was reached through, up to the net the walk started on.
+    pub fn chain(&self, n: NetKey) -> impl Iterator<Item = NetKey> + '_ {
+        let mut at = Some(n);
+        let mut left = self.nets.len() + 1;
+        std::iter::from_fn(move || {
+            let here = at?;
+            left = left.checked_sub(1)?;
+            at = self.parent.get(&here).copied();
+            Some(here)
+        })
+    }
 }
 
 /// The project's load tree.
@@ -312,7 +331,12 @@ fn walk_from(doc: &Document, own: DeviceId, start: impl IntoIterator<Item = NetK
                     Reach::Load(c) => {
                         walk.loads.entry(c).or_insert(Some(*n));
                     }
-                    Reach::Branch(keys) => walk.branches.extend(keys.into_iter().filter(|k| k.device != own)),
+                    Reach::Branch(keys) => {
+                        for k in keys.into_iter().filter(|k| k.device != own) {
+                            walk.branch_nets.entry(k.clone()).or_insert(*n);
+                            walk.branches.insert(k);
+                        }
+                    }
                     Reach::Cross(ts) => {
                         for x in ts {
                             let Some(m) = conn.net_of(&Node::ConnectionPoint(x)) else { continue };
@@ -324,6 +348,7 @@ fn walk_from(doc: &Document, own: DeviceId, start: impl IntoIterator<Item = NetK
                                 continue;
                             }
                             walk.nets.insert(m);
+                            walk.parent.insert(m, *n);
                             next.push(m);
                         }
                     }

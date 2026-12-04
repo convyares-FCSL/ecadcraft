@@ -15,8 +15,10 @@
 //! | A device's datasheet values, rating or location; an enclosure; a `heattransfer` entry; `power.groups`; a registry key | Nothing: the sums are worked out again from the kept tree |
 //! | Anything else | Nothing |
 //!
-//! After any re-walk the potentials attached through are worked out again. The outcome is empty:
-//! the Checks list, the next stage, reads the tree. Until first show the view is not kept and notes
+//! After any re-walk the potentials attached through are worked out again. After every commit the
+//! current through each net ([`PowerView::loads`]) is worked out again from the kept tree, as the
+//! sums are. The outcome is empty: the rating results and the Checks list, the next stages, read the
+//! tree and the currents. Until first show the view is not kept and notes
 //! nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,6 +28,7 @@ use ecad_model::document::view::{DerivedView, NoteCx, Outcome, ViewScope};
 use ecad_model::objects::devices::{Operator, PowerSupply, ProtectionKind};
 use ecad_model::{ConnectionPointId, Device, DeviceId, DeviceType, Document, Node, ObjectRef, Subject};
 
+use super::load::NetLoads;
 use super::load_tree::{self, LoadTree, SourceKey, SourceType, Walk};
 use crate::views::Inputs;
 
@@ -40,6 +43,9 @@ pub struct PowerView {
     by_point: BTreeMap<ConnectionPointId, BTreeSet<SourceKey>>,
     /// The tree as read: the walks with the potentials attached through.
     tree: LoadTree,
+    /// The current through each net, for wire and cable ratings: worked out again after every
+    /// commit, as the sums are.
+    loads: std::sync::Arc<NetLoads>,
     /// Sources walked again by the last update.
     rewalked: usize,
 }
@@ -52,7 +58,13 @@ impl PowerView {
             v.walk(doc, key, ty);
         }
         v.attach(doc);
+        v.loads = std::sync::Arc::new(NetLoads::of(doc, &v.tree));
         v
+    }
+
+    /// The current through each net from the kept tree.
+    pub fn loads(&self) -> &std::sync::Arc<NetLoads> {
+        &self.loads
     }
 
     /// The kept tree.
@@ -344,12 +356,19 @@ impl<'i> DerivedView<Inputs<'i>> for PowerView {
     fn update(&mut self, doc: &Document, scope: PowerScope, _cx: &Inputs<'i>) -> Outcome {
         if scope.begun {
             self.update_with(doc, scope);
+            let loads = NetLoads::of(doc, &self.tree);
+            if loads != *self.loads {
+                self.loads = std::sync::Arc::new(loads);
+            }
         }
         Outcome::default()
     }
 
     fn verify(&self, doc: &Document, _cx: &Inputs<'i>) -> Option<String> {
         let fresh = load_tree::tree(doc);
-        (fresh != self.tree).then(|| "the kept load tree differs from one traced from scratch".to_string())
+        if fresh != self.tree {
+            return Some("the kept load tree differs from one traced from scratch".to_string());
+        }
+        (NetLoads::of(doc, &fresh) != *self.loads).then(|| "the kept currents from Power differ from ones worked out from scratch".to_string())
     }
 }

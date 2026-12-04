@@ -356,7 +356,6 @@ fn sum(
         return;
     }
     let Some((ty, walk)) = tree.sources.get(key) else { return };
-    let groups_of = &doc.settings().power;
     let mut loads = Vec::new();
     for (c, net) in &walk.loads {
         let (amps, from) = running_of(doc, *c, *net);
@@ -378,30 +377,7 @@ fn sum(
         };
         branches.push(draw);
     }
-    // Diversity, by group.
-    let mut by_group: BTreeMap<String, Vec<f64>> = BTreeMap::new();
-    let mut running = 0.0;
-    for l in &loads {
-        match (&l.group, opts.diversity) {
-            (Some(g), true) => by_group.entry(g.clone()).or_default().push(l.amps),
-            _ => running += l.amps,
-        }
-    }
-    let mut groups = Vec::new();
-    for (name, mut members) in by_group {
-        let on = groups_of.group(&name).map(|g| g.on);
-        let all_on: f64 = members.iter().sum();
-        let counted = match on {
-            Some(OnAtOnce::Count(k)) => {
-                members.sort_by(|a, b| b.total_cmp(a));
-                members.iter().take(k as usize).sum()
-            }
-            Some(OnAtOnce::Factor(f)) => all_on * f.0 / 100.0,
-            None => all_on,
-        };
-        running += counted;
-        groups.push(GroupUse { name, on, members: members.len(), running: counted, all_on });
-    }
+    let (mut running, groups) = diversified(doc, loads.iter().map(|l| (l.amps, l.group.as_deref())), opts);
     running += branches.iter().map(|d| d.amps).sum::<f64>();
     let steps = loads.iter().map(|l| l.peak - l.amps).chain(branches.iter().map(|d| d.peak - d.amps));
     let peak = if opts.all_start { running + steps.filter(|s| *s > 0.0).sum::<f64>() } else { running + steps.fold(0.0, f64::max) };
@@ -415,4 +391,34 @@ fn sum(
         key.clone(),
         SourceBudget { ty: *ty, rated, derate, capacity, peak_limit, running, peak, loads, branches, groups, no_data, potentials },
     );
+}
+
+/// The running current of `loads` (each its running current and diversity group): the loads in no
+/// group summed, and each group's members counted by its rule (with `opts.diversity`), else all on.
+pub(crate) fn diversified<'a>(doc: &Document, loads: impl Iterator<Item = (f64, Option<&'a str>)>, opts: Options) -> (f64, Vec<GroupUse>) {
+    let groups_of = &doc.settings().power;
+    let mut by_group: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
+    let mut running = 0.0;
+    for (amps, group) in loads {
+        match (group, opts.diversity) {
+            (Some(g), true) => by_group.entry(g).or_default().push(amps),
+            _ => running += amps,
+        }
+    }
+    let mut groups = Vec::new();
+    for (name, mut members) in by_group {
+        let on = groups_of.group(name).map(|g| g.on);
+        let all_on: f64 = members.iter().sum();
+        let counted = match on {
+            Some(OnAtOnce::Count(k)) => {
+                members.sort_by(|a, b| b.total_cmp(a));
+                members.iter().take(k as usize).sum()
+            }
+            Some(OnAtOnce::Factor(f)) => all_on * f.0 / 100.0,
+            None => all_on,
+        };
+        running += counted;
+        groups.push(GroupUse { name: name.to_string(), on, members: members.len(), running: counted, all_on });
+    }
+    (running, groups)
 }

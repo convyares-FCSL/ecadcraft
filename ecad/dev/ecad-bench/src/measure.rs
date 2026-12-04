@@ -338,8 +338,8 @@ impl KeptChecks {
     /// The list of `doc`, built whole (not timed by the callers).
     fn new(doc: &Document, tol: f64) -> Self {
         let engine = ecad_engine::project::engine_views().inputs().clone();
-        let rating = ecad_electrical::views::RatingView::build(doc);
         let power = ecad_electrical::views::PowerView::build(doc);
+        let rating = ecad_electrical::views::RatingView::build(doc, &power);
         let checks = ecad_electrical::views::ChecksView::build(doc, tol, &*engine.look, engine.registry, rating.kept(), power.tree());
         KeptChecks { rating, power, checks, engine }
     }
@@ -370,8 +370,8 @@ impl KeptChecks {
         note_view::<_, Inputs<'_>>(&self.power, &cx, &mut power);
         note_view::<_, Inputs<'_>>(&self.checks, &cx, &mut checks);
         let inputs = Inputs { engine: &self.engine, frame_page: None, rating: None, power: None };
-        self.rating.update(after, rating, &inputs);
         self.power.update(after, power, &inputs);
+        self.rating.update(after, rating, &Inputs { power: Some(&self.power), ..inputs });
         self.checks.update(after, checks, &Inputs { rating: Some(&self.rating), power: Some(&self.power), ..inputs });
     }
 }

@@ -209,7 +209,8 @@ pub struct Context {
     /// The chosen rating table, parsed once and shared (the rows are user data
     /// of up to 256 KiB, parsed lazily and kept off per-frame paths).
     pub table: Option<std::sync::Arc<ratingtable::Table>>,
-    loads: TypedLoads,
+    /// A subject's typed load, else the current through its net from the load tree.
+    loads: Loads,
 }
 
 impl Context {
@@ -232,11 +233,20 @@ impl Context {
         c
     }
 
+    /// The boxes read now and the current from Power worked out now (the load tree traced).
     pub(super) fn new_inner(doc: &Document) -> Self {
-        Context::with_boxes(doc, &box_temps(doc))
+        let mut c = Context::with_boxes(doc, &box_temps(doc));
+        c.set_power(std::sync::Arc::new(NetLoads::of(doc, &super::load_tree::tree(doc))));
+        c
     }
 
-    /// A context from kept location boxes (no scan of the components).
+    /// Read the current from Power in `nets`.
+    pub(super) fn set_power(&mut self, nets: std::sync::Arc<NetLoads>) {
+        self.loads.power = PowerLoads(nets);
+    }
+
+    /// A context from kept location boxes (no scan of the components), with no current from Power
+    /// until [`Context::set_power`].
     pub(super) fn with_boxes(doc: &Document, boxes: &BTreeMap<ecad_model::AidId, BoxTemp>) -> Self {
         let mut temps: BTreeMap<String, f64> = BTreeMap::new();
         for b in boxes.values() {
@@ -247,7 +257,7 @@ impl Context {
                 }
             }
         }
-        Context { draws: wire::WireDraws::new(doc), temps, boxes: crate::locations::BoxCache::default(), table: None, loads: TypedLoads }
+        Context { draws: wire::WireDraws::new(doc), temps, boxes: crate::locations::BoxCache::default(), table: None, loads: Loads::default() }
     }
 }
 

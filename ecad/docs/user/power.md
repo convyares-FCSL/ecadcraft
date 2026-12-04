@@ -59,6 +59,9 @@ multiplies their sum. **Peak** is running plus the largest single start (a load'
 running); with the project's starts set to `all`, every start adds. A peak is only compared with a typed
 peak limit.
 
+The wires and cables on a traced net carry these currents in their ratings when no load is typed on
+them (see "Current from Power" in `circuits.md`).
+
 **Capacity** is the rated current: a protective device's or fuse position's, a power supply's output
 current, a transformer's power over its secondary voltage, a PLC station's backplane current supplied.
 A source with a datasheet derating gives less above its start temperature, at the inside temperature
