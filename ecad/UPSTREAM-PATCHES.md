@@ -100,7 +100,9 @@ gate decides which files a command may name.
 The sync to CADCraft main at `e07c3f0c1` (2026-12-04) brought the craft-ui runtime (CADCraft's
 interface now runs on it). Two seam points changed with it: `ui_embedded` declares the drawing to
 the runtime as its document canvas, and `theme::load_fonts` loads an embedder's font set through
-the runtime. ECAD's desktop host installs the runtime and calls its frame hooks; its own close
+the runtime. `register_faces` also clears the per-thread font lookup caches upstream added, and
+the seam tests that draw CADCraft's window install the runtime (`framework::install_headless`)
+as upstream's own tests do. ECAD's desktop host installs the runtime and calls its frame hooks; its own close
 handling stays, so the runtime's close path is not used. Paths this sync added that change a drawing
 (`-hatch`, `layout.newarea`, `qleader`, groups copied with COPY and PASTECLIP, array live edits)
 all end at `execute` or `finish`, so at the gate. Save's check for a file changed on disk and the
@@ -136,7 +138,7 @@ Generic, nothing ECAD-specific; offered upstream with US1 and US2. Defaults are 
 
 | File | Seam | What changes |
 | --- | --- | --- |
-| `crates/fonts/src/ttf.rs` | US3 (embedder fonts) | `EmbeddedFace { family, style, bytes }` and `register_faces(&'static [EmbeddedFace]) -> Result<(), FacesAlreadyRegistered>`, called once at start-up: the faces are listed like the embedded craft-fonts fonts (in place of an installed file of the same stem, never of a font in the user's own folders, kept by a rescan) and found by family name, the regular face by the family alone and the others by family and style (`Db::embedder_face`); a second call is refused and the first faces stay; registering bumps the font generation. `embedder_faces()` lists them |
+| `crates/fonts/src/ttf.rs` | US3 (embedder fonts) | `EmbeddedFace { family, style, bytes }` and `register_faces(&'static [EmbeddedFace]) -> Result<(), FacesAlreadyRegistered>`, called once at start-up: the faces are listed like the embedded craft-fonts fonts (in place of an installed file of the same stem, never of a font in the user's own folders, kept by a rescan) and found by family name, the regular face by the family alone and the others by family and style (`Db::embedder_face`); a second call is refused and the first faces stay; registering bumps the font generation and empties the per-thread lookup caches (a name looked up before may be one of these faces). `embedder_faces()` lists them |
 | `crates/fonts/tests/embedder_faces.rs` | tests | **new file** (US3): unregistered, nothing is listed or found; a registered face is found by family and by family and style; a second call is refused, not a panic, and the first faces stay; a rescan keeps them |
 | `crates/ui-egui/src/canvas.rs` | US1 (one line) | the viewport label (`+ \| Top \| 2D Wireframe`) is drawn only with `Embedding::chrome`: an embedder without CADCraft's chrome labels its own view |
 | `crates/ui-egui/tests/embedded_view.rs` | tests | `the_viewport_label_is_drawn_only_with_cadcrafts_chrome`: drawn with the default and with chrome on, not without |

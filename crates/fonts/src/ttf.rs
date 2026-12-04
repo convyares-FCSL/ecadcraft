@@ -411,6 +411,8 @@ pub fn register_faces(faces: &'static [EmbeddedFace]) -> Result<(), FacesAlready
     g.fallback = Fallback::default();
     drop(g);
     GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    // The per-thread lookup caches start over too: a name looked up before may be one of these.
+    changed();
     Ok(())
 }
 

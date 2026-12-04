@@ -22,7 +22,8 @@ fn harness(embedding: Embedding) -> Harness<'static, CadApp> {
     app.integrated_titlebar = true;
     app.embedding = embedding;
     let embedded = embedding != Embedding::default();
-    let mut h = Harness::builder().with_size(vec2(1600.0, 1000.0)).build_ui_state(
+    // CADCraft's interface runs on the craft-ui runtime, installed as the app's host does.
+    let mut h = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1600.0, 1000.0)).build_ui_state(
         move |ui, app: &mut CadApp| {
             app.logic(&ui.ctx().clone());
             if embedded {
