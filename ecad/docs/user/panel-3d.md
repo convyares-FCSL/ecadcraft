@@ -45,6 +45,9 @@ moved or edited by picking it; `modifyunderlay {"page":…,"at":[x,y],"scale":0.
 sits, its scale or crop, and `dxf_path` / `map_path` the files it reads. `deleteunderlay {"page":…}` takes it
 off the page; the page stays.
 
+With a map, the drawing knows its devices: right-click inside a device's outline and the wheel is that device's,
+as for its symbol, with **Go to** its other views.
+
 ## Keep it up to date
 
 `underlayinfo {"page":…}` says the drawing's status and records nothing:
@@ -68,6 +71,7 @@ or panel layout page.`, and a DXF or map that cannot be read, in words.
 ## Limits
 
 - Export and the drawing from 3D are commands only; the panel layout page has no buttons for them yet.
+- Hovering an outline shows nothing yet, and a click inside one does not select the device; the wheel does.
 - A DXF over 16 MB or 200,000 shapes, and a map over 4 MiB, are refused. Hatches, images and 3D shapes in the
   DXF are not drawn; `underlayinfo` counts them (`skipped`).
 - An enclosure with more than 10,000 devices, runs or cut-outs is refused, with no partial file.

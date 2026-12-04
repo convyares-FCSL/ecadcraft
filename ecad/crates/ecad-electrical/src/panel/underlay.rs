@@ -10,6 +10,7 @@
 //!   changed on disk first, then missing, out of date (the map's `built_from` is not the enclosure's fingerprint
 //!   now), devices the project lacks, lines only, placed from data, current.
 //! - [`changes`] says, by tag, what differs between the map and the enclosure now, as far as the map can tell.
+//! - [`device_at`] is the device whose map outline holds a page point: the first view's outline that does.
 //!
 //! Excludes: reading the DXF and the files on disk (the engine's), the drawing map file (`drawing_map`).
 
@@ -240,4 +241,35 @@ pub fn named(doc: &Document, underlay: Option<UnderlayId>, page: Option<PageId>)
         _ => return Err(CmdError::input("Give `underlay` or `page`.")),
     };
     found.ok_or_else(|| CmdError::refused("There is no drawing from 3D there."))
+}
+
+/// The sheet point of `u`'s drawing that page point `p` falls on (the inverse of where the engine draws it).
+pub fn sheet_point(u: &Underlay, p: Pt) -> [f64; 2] {
+    let origin = u.map.as_ref().and_then(|m| m.sheet.drawing_area).filter(|_| u.crop).map_or([0.0, 0.0], |[a, _]| a);
+    [origin[0] + (p.x - u.at.x) / u.scale, origin[1] + (p.y - u.at.y) / u.scale]
+}
+
+fn holds(outline: &[[f64; 2]], q: [f64; 2]) -> bool {
+    let mut inside = false;
+    for (i, a) in outline.iter().enumerate() {
+        let b = outline[(i + outline.len() - 1) % outline.len()];
+        if (a[1] > q[1]) != (b[1] > q[1]) && q[0] < (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) + a[0] {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// The device whose outline on the drawing from 3D of `page` holds page point `p`: the first, in the map's
+/// order, whose outline does; `None` off the drawing area of a cropped drawing, with no map, or on no outline.
+pub fn device_at(doc: &Document, page: PageId, p: Pt) -> Option<DeviceId> {
+    let (_, u) = doc.underlay_on(page)?;
+    let map = u.map.as_ref()?;
+    let q = sheet_point(u, p);
+    if let Some([a, b]) = map.sheet.drawing_area.filter(|_| u.crop)
+        && !(q[0] >= a[0].min(b[0]) && q[0] <= a[0].max(b[0]) && q[1] >= a[1].min(b[1]) && q[1] <= a[1].max(b[1]))
+    {
+        return None;
+    }
+    map.views.iter().flat_map(|v| v.devices.iter()).find(|d| holds(&d.outline, q)).map(|d| d.id)
 }

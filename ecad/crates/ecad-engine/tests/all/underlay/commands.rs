@@ -95,6 +95,18 @@ fn an_underlay_from_files_is_drawn_cropped_on_its_locked_layer_and_its_status_fo
     let s = status(&mut h, page);
     assert_eq!((s["status"].clone(), s["words"].clone()), (json!("current"), json!("")), "{s}");
 
+    // A point inside -K01's outline (sheet 40, 50) is the device under the cursor; one outside is not.
+    let u = h.doc().underlays()[&underlay].clone();
+    let on_page = |q: [f64; 2]| (u.at.x + (q[0] - 5.0) * u.scale, u.at.y + (q[1] - 5.0) * u.scale);
+    h.activate(page);
+    let uid = h.s.state().unwrap().uid;
+    let target = |h: &mut H, at: (f64, f64)| {
+        h.p(|p| ecad_engine::pointer::kind::classify(p, uid, cadcraft_engine::geom::Vec2::new(at.0, at.1), 0.5, None, &[], false))
+    };
+    let t = target(&mut h, on_page([40.0, 50.0]));
+    assert_eq!(t.component.map(|c| c.hex()), Some(d.clone()), "{t:?}");
+    assert_eq!(target(&mut h, on_page([100.0, 50.0])).component, None);
+
     h.run("modifyunderlay", json!({"page": page, "crop": false})).unwrap();
     assert_eq!(drawn(&mut h, page).len(), 5, "uncropped: every shape");
 
