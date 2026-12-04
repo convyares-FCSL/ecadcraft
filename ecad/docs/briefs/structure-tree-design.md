@@ -1,6 +1,7 @@
 # Design: locations and functions as trees
 
-Status: Draft, for the owner's approval. Nothing is built until it is approved.
+Status: Approved 2026-12-04. The owner answered all eleven questions as recommended (section 9); the overseer
+approved FP1–FP3 and took FP4's recommendation (section 3).
 Releases: UI groundwork in [0.2.6](release-0.2.6.md), the tree itself in [0.2.7](release-0.2.7.md) (section 6).
 Asked for: the owner, trying the panel layout page: the project's locations and functions are a flat list, which
 is clunky, will not scale, and cannot say "this location is inside that one".
@@ -157,7 +158,11 @@ table are updated in the same commit as each.
 | **FP3** | New ops per entry, `AddDesignation(DesignationEntry)`, `RemoveDesignation(DesignationEntry)`, `ModifyDesignation { before, after }`, with `enum DesignationEntry { Location(Location), Function(Function) }`; precondition: `before` and `after` the same variant and id. A rename, a re-describe and a re-parent are one `ModifyDesignation`. | old transactions still hold `ModifyProject` with lists and replay as before | joins 5 |
 | **FP4** | `ModifyProject` stops carrying the two lists: `Project.locations` and `.functions` move into `Document.designations: Designations { locations: BTreeMap<LocationId, Location>, functions: BTreeMap<FunctionId, Function> }`, changed only by FP3's ops | **this one strands old transactions**: a `ModifyProject` with lists no longer reads. With no upcasts before 0.2.7's migration (B3), either FP4 waits for B3 or the lists stay in `Project` (recommended, below) | joins 5, or with B3 |
 
-Recommendation for FP4: **keep the lists in `Project`** and let FP3's ops edit one entry of them, while
+**Overseer's calls (2026-12-04):** FP1, FP2 and FP3 are approved. FP4: the lists stay in `Project`, as
+recommended below, with per-entry ops and an invariant test that no command writes a list change through
+`ModifyProject`.
+
+Recommendation for FP4 (taken): **keep the lists in `Project`** and let FP3's ops edit one entry of them, while
 `ModifyProject` keeps carrying them for old transactions and for the defaults. A command never writes a list
 change through `ModifyProject` again; an invariant test says so. That gives per-entry history, small
 transactions (one entry, not the whole project, so a rename on a 500-node project is ~200 bytes, not ~100 kB)
@@ -340,7 +345,7 @@ an ancestor of its symbol's box (`+R1`, inside box `+R1+CP1`) is a conflict like
 
 ## 6. Release split
 
-**Recommended: groundwork in 0.2.6, the tree in 0.2.7, nothing in 0.2.5.**
+**Decided (owner, question 1): groundwork in 0.2.6, the tree in 0.2.7, nothing in 0.2.5.**
 
 | Release | What | Why there |
 | --- | --- | --- |
@@ -399,26 +404,39 @@ glossary (**full designation**, **level**) and decision 15 are updated with S5 a
 
 ## 9. Owner questions
 
+Answered 2026-12-04: the owner took every recommendation. Each answer is recorded after its question.
+
 1. **Release split.** Groundwork (editor, picker, grouping) in 0.2.6 and the tree in 0.2.7 with the format work,
    or the whole tree in 0.2.6 with its format additions joining version 5 early? *Recommend: the split, 0.2.6
    then 0.2.7; nothing in 0.2.5.*
+   **Answer (2026-12-04):** Groundwork in 0.2.6, the tree in 0.2.7, nothing in 0.2.5.
 2. **Where a code must be unique.** Among siblings only (`+R1+CP1` and `+R2+CP1` both allowed), or across the
    whole list (forcing `+CP11`, `+CP21`)? *Recommend: siblings only; the full designation is then unique.*
+   **Answer (2026-12-04):** Unique among siblings only.
 3. **Short form.** May a person type `+CP1` for `+SITE+ROOM+CP1` when only one node is `+CP1` (refused, naming
    the candidates, when there are several)? *Recommend: yes, on input only; what is shown is always full.*
+   **Answer (2026-12-04):** Yes, on input only; what is shown is always full.
 4. **What tags, box labels and title blocks show.** Always the full designation, or only the part below the
    context (a box `+R1+CP1` inside a box `+R1` labelled `+CP1`)? *Recommend: always full; shorter labels make a
    reader find the box round it to know where a thing is.*
+   **Answer (2026-12-04):** Always the full designation.
 5. **Which devices an enclosure holds.** Those at its node and under it, down to the next node with its own
    enclosure, or only those at its own node? *Recommend: its subtree, down to the next enclosure.*
+   **Answer (2026-12-04):** Its subtree, down to the next node with its own enclosure.
 6. **Merging nodes whose children clash.** Merge the clashing children too, down the tree, or refuse? *Recommend:
    merge them, listing every pair; refuse only when both of a pair have an enclosure.*
+   **Answer (2026-12-04):** Merge clashing children too, listing every pair; refused only when both of a pair have an enclosure.
 7. **BOM by location.** One section per node in tree order with a **Roll up to level** setting (default all), or
    always rolled up to the top level? *Recommend: per node, with the setting.*
+   **Answer (2026-12-04):** One section per node in tree order, with a **Roll up to level** setting (default all).
 8. **Old flat codes holding a second sign** (`+R1+CP1` as one entry). Keep them readable with a Checks row and
    **Split into levels**, or refuse such a file? *Recommend: keep readable, with the fix.*
+   **Answer (2026-12-04):** Kept readable, with a Checks row and **Split into levels**.
 9. **Order of siblings.** Natural sort by code (`+CP2` before `+CP10`), or an order the person sets by dragging?
    *Recommend: natural sort; no stored order.*
+   **Answer (2026-12-04):** Natural sort by code; no stored order.
 10. **A device at a parent of its symbol's box** (`+R1`, inside box `+R1+CP1`). A conflict like today, or
     counted as agreeing? *Recommend: a conflict like today; only an enclosure's subtree is treated as inside it.*
+    **Answer (2026-12-04):** A conflict like today; only an enclosure's subtree counts as inside it.
 11. **Depth limit.** At most 8 levels? *Recommend: 8; it can be raised without a format change.*
+    **Answer (2026-12-04):** At most 8 levels.
