@@ -86,6 +86,8 @@ pub(crate) fn at_elevation(s: &Session, p: Vec2) -> Vec3 {
 /// Apply `edit` to each of `hs` still in the drawing, or to a copy of each when `copy`; an object
 /// on a locked layer is left alone unless it is copied. The handles edited or made.
 fn edit_entities(s: &mut Session, hs: &[Handle], copy: bool, edit: impl Fn(&mut Entity)) -> Result<Vec<Handle>> {
+    // ECAD-SEAM(owner): an owned document's groups are its owner's.
+    let owned = crate::ext::active_owned(s);
     let d = s.doc_mut()?;
     let mut out = Vec::new();
     // ECAD-SEAM(owner): which new entity was copied from which source.
@@ -113,7 +115,7 @@ fn edit_entities(s: &mut Session, hs: &[Handle], copy: bool, edit: impl Fn(&mut 
             out.push(*h);
         }
     }
-    if copy && !copies.is_empty() {
+    if copy && !copies.is_empty() && !owned {
         crate::cmd::groups::replicate_groups_for_copies(d, &copies);
     }
     if copy {

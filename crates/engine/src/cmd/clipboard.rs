@@ -83,6 +83,8 @@ pub(crate) fn paste(s: &mut Session, m: &Mat3) -> Result<Vec<Handle>> {
     let defs = s.clipboard_source.as_ref().map(|c| c.defs.clone());
     let serial = s.clipboard_source.as_ref().map_or(0, |c| c.serial);
     let space = s.space();
+    // ECAD-SEAM(owner): an owned document's groups are its owner's.
+    let owned = crate::ext::active_owned(s);
     let d = s.doc_mut()?;
     let renames = defs.as_ref().map(|x| merge(d, x)).unwrap_or_default();
     let mut out = Vec::new();
@@ -102,12 +104,14 @@ pub(crate) fn paste(s: &mut Session, m: &Mat3) -> Result<Vec<Handle>> {
             st.push(e);
         }
     }
-    if let Some(c) = &defs
-        && !c.groups.is_empty()
-    {
-        super::groups::replicate_groups_from(d, &c.groups, &copies);
-    } else {
-        super::groups::replicate_groups_for_copies(d, &copies);
+    if !owned {
+        if let Some(c) = &defs
+            && !c.groups.is_empty()
+        {
+            super::groups::replicate_groups_from(d, &c.groups, &copies);
+        } else {
+            super::groups::replicate_groups_for_copies(d, &copies);
+        }
     }
     s.ext.note_copies(pasted);
     s.set_selection(out.clone());

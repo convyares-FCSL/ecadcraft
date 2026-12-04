@@ -318,6 +318,12 @@ pub(crate) fn gate(s: &mut Session, uid: u64, command: &str, before: &Arc<cadcra
     }
 }
 
+/// Whether the active document has an owner. An owned document's groups are its owner's, so copies
+/// there are not grouped by the engine: the owner is told what was copied from what instead.
+pub(crate) fn active_owned(s: &Session) -> bool {
+    s.state().ok().is_some_and(|st| s.ext.owner_of(st.uid).is_some())
+}
+
 /// Whether the owner of the active document refuses `start`, with the message to show. A busy
 /// owner (asked from inside one of its callbacks) refuses, as a re-entrant command would be; one
 /// whose answer panics is asked to recover and refuses.
