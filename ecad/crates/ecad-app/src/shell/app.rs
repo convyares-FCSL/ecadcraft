@@ -646,7 +646,7 @@ impl App {
         ecad_widgets::set_theme(theme);
         let key = (self.cad.language(), self.cad.ui.theme, ctx.system_theme(), theme);
         if self.seen.ecad_style != Some(key) {
-            ecad_widgets::fonts::install(ctx, cadcraft_ui_egui::theme::font_definitions(key.0));
+            ecad_widgets::fonts::install_with(ctx, cadcraft_ui_egui::theme::font_definitions(key.0), cadcraft_ui_egui::theme::load_fonts);
             // The widgets' own words through CADCraft's display-time lookup, held in this context.
             ecad_widgets::i18n::install(ctx, cadcraft_ui_egui::i18n::t, cadcraft_ui_egui::i18n::count);
             ecad_widgets::style::apply(ctx);

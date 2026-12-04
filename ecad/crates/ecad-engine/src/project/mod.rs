@@ -303,6 +303,8 @@ fn placeholder_drawing() -> Drawing {
         style: free.style_name.into(),
         halign: Default::default(),
         valign: Default::default(),
+        backwards: false,
+        upside_down: false,
     };
     let mut store = EntityStore::new();
     store.push(Entity { handle, common: Common { layer: "0".into(), ..Common::default() }, kind: EntityKind::Text(text) });

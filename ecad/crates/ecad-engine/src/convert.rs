@@ -95,6 +95,8 @@ pub(crate) fn kind_for_primitive(p: &Primitive) -> EntityKind {
                 style: ecad_drawing_style::text::PLACEHOLDER_STYLE.into(),
                 halign: h,
                 valign: v,
+                backwards: false,
+                upside_down: false,
             })
         }
         Primitive::Point { at } => EntityKind::Point(CPoint { p: v3(*at), angle: 0.0 }),
