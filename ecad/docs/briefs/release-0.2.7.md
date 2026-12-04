@@ -63,6 +63,10 @@ The ledger model is right; the format is not freezable yet. These are the entry 
   rows rather than silently falling back: [versioned-defaults.md](versioned-defaults.md) (M).
 - **A1 Field-level modify ops** (`SetDeviceField`) as the stored form for typed fields. Branches and merge are
   frozen deliberately, or marked experimental in the format.
+- **Locations and functions as trees** (`+SITE+ROOM+CP1`), after A1: a parent on each list entry, per-entry
+  ops for the lists, full designations read and written, moving and merging levels, and the tree reaching
+  boxes, the panel layout, the BOM, title blocks, tags and Checks (slices S5–S9, about 12.5 days). Design,
+  approved: [structure-tree-design.md](structure-tree-design.md).
 - **Forward compatibility of stored words:** decided for v1
   ([forward-compatibility.md](forward-compatibility.md)).
 - **The salvage test** for damaged redb pages (above).

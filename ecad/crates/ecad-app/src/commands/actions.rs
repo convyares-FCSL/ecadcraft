@@ -1051,6 +1051,9 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("cablenew", "Project ▸ Cables: + Cable (New cable)"),
     ("cableedit", "Project ▸ Cables: the Details pane's boxes and Add a core"),
     ("cableremove", "Project ▸ Cables: Remove (refused for a drawn cable)"),
+    // The Recover unsaved work? dialog when a project opens.
+    ("recoverjournal", "the Recover unsaved work? dialog: Recover"),
+    ("discardjournal", "the Recover unsaved work? dialog: Discard"),
 ];
 
 /// The action with this id.

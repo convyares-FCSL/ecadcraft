@@ -316,6 +316,8 @@ pub struct Seen {
 pub struct Dialogs {
     /// A message waiting in a dialog.
     pub(crate) notice: Option<String>,
+    /// Unsaved work from a session that ended without saving, waiting for Recover or Discard.
+    pub(crate) recovery: Option<crate::shell::files::RecoveryAsk>,
     /// The page name box (New Page and Rename Page), when open.
     pub name_box: Option<NameBox>,
     /// The folder the page name box's new page goes in.
@@ -399,7 +401,7 @@ impl App {
                     t.dialogs.notice = Some(i18n::format("The project file could not be opened: {e}", &[("e", e.to_string())]));
                 }
             }
-            None => t.new_project()?,
+            None => t.start_untitled()?,
         }
         if let Some(timing) = timing {
             timing.project_open();
@@ -463,6 +465,7 @@ impl App {
             },
             dialogs: Dialogs {
                 notice: None,
+                recovery: None,
                 preview: None,
                 name_box: None,
                 reports: None,
