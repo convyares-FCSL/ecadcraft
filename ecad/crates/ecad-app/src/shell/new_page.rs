@@ -2,7 +2,8 @@
 //! (and, for Front sheet and Report, the generated kind; for Panel layout, the location), then runs one
 //! `newpage {type, generated?, after | folder}` (`newpage {location}` for a panel layout page: a location
 //! that has its page opens it, one without gets its enclosure and page in one transaction). Panel layout's
-//! last row, **New location…**, opens Settings ▸ Project info. The page goes right after the open page (the page well's + and
+//! last row, **New location…**, opens Settings ▸ Project info with a new location row ready to type in; with no
+//! locations yet it is the only row, and says so. The page goes right after the open page (the page well's + and
 //! the Book header's +) or last in a group (a group row's +); the type never moves it.
 //!
 //! Keys: ↑ ↓ move, → opens a kind list, ← closes it, Enter adds, Esc closes and writes nothing.
@@ -40,7 +41,7 @@ pub enum KindOf {
     Generated(GenKind),
     /// A location's panel layout page, by its code (`+CP1`).
     Location(String),
-    /// Panel layout's **New location…**: Settings ▸ Project info.
+    /// Panel layout's **New location…**: Settings ▸ Project info, its location row open.
     NewLocation,
 }
 
@@ -83,7 +84,9 @@ fn location_rows(doc: &ecad_model::Document, book: &Book) -> Vec<KindRow> {
             KindRow { label, kind: KindOf::Location(code), style: None, in_book: page.map(|p| book.number(doc, p)).into_iter().collect() }
         })
         .collect();
-    out.push(KindRow { label: i18n::t("New location\u{2026}").to_string(), kind: KindOf::NewLocation, style: None, in_book: Vec::new() });
+    // With no locations, the one row says why the list is empty.
+    let label = if out.is_empty() { i18n::t("No locations yet: add one\u{2026}") } else { i18n::t("New location\u{2026}") };
+    out.push(KindRow { label: label.to_string(), kind: KindOf::NewLocation, style: None, in_book: Vec::new() });
     out
 }
 
@@ -203,6 +206,7 @@ impl App {
             }
             Some((KindOf::NewLocation, _)) => {
                 self.open_settings(crate::settings::Section::Project);
+                self.settings.adding = Some(ecad_electrical::locations::designations::Aspect::Location);
                 return;
             }
             None => {}

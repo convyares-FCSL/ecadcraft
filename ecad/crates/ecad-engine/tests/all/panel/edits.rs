@@ -153,3 +153,17 @@ fn a_dimensions_ends_are_on_its_own_face() {
     assert!(err.contains("not on +CP1's plate"), "{err}");
     h.run("dimension", json!({"location": "+CP1", "a": corner, "b": {"item": {"item": rail, "point": "start"}}})).unwrap();
 }
+
+/// Place from list on the page of a location with no devices says how to give it one, not that all are placed.
+#[test]
+fn place_from_list_on_a_new_location_says_how_to_give_it_devices() {
+    let mut h = H::new(SEED);
+    h.run("designationadd", json!({"aspect": "location", "code": "+CP1"})).unwrap();
+    let v = h.run("newpage", json!({"location": "+CP1"})).unwrap();
+    let page: PageId = id(&v, "page");
+    h.activate(page);
+    h.s.start("placefootprint").unwrap();
+    let prompt = h.s.current_prompt().map(|p| p.display()).unwrap_or_default();
+    let said = format!("{prompt} {}", h.s.log.last().cloned().unwrap_or_default());
+    assert!(said.contains("+CP1 has no devices yet") && said.contains("location box"), "{said}");
+}
