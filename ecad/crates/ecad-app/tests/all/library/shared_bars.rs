@@ -161,6 +161,19 @@ fn publish_exports_the_ticked_pages_as_dxf() {
     assert_eq!(v.files.len(), sheets, "one file per ticked sheet: {}", v.message);
     let written = std::fs::read_dir(&out).unwrap().count();
     assert_eq!(written, sheets, "the files are in the folder");
+    // Export DXF… shows the reply's own message, as the command line does.
+    click(&mut h, ecad_app::publish::EXPORT);
+    h.run_steps(2);
+    let note = h.state().publish.note.clone().unwrap_or_default();
+    assert!(note.starts_with("Exported ") && note.contains(&format!("as DXF 2018 to {}", out.display())), "{note}");
+    // Back to PDF: no DXF result or error is left showing.
+    if let Some(d) = h.state_mut().dialogs.print_book.as_mut() {
+        d.error = Some("a DXF error".into());
+    }
+    click(&mut h, ecad_app::publish::FORMAT_PDF);
+    h.run_steps(2);
+    assert!(!h.state().publish.dxf, "PDF chosen");
+    assert!(h.state().publish.note.is_none() && h.state().dialogs.print_book.as_ref().is_some_and(|d| d.error.is_none()), "nothing left from DXF");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

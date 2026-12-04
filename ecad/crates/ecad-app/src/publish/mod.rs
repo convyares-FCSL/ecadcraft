@@ -47,7 +47,8 @@ pub(crate) const PRINT: &str = "publish.print";
 pub const RELEASE: &str = "publish.release";
 pub const PATH: &str = "ecad.printbook.path";
 pub const COLOUR: &str = "publish.colour";
-/// The output format buttons: PDF or DXF.
+/// The output format choice, and its two segments: PDF or DXF.
+pub const FORMAT: &str = "publish.format";
 pub const FORMAT_PDF: &str = "publish.format.pdf";
 pub const FORMAT_DXF: &str = "publish.format.dxf";
 /// DXF's folder and version.
@@ -592,18 +593,11 @@ impl App {
             ui.horizontal_centered(|ui| {
                 ui.label(egui::RichText::new(i18n::t("Settings")).strong().color(c32(s.text)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let kind = |on: bool| if on { ecad_widgets::prim::Kind::Primary } else { ecad_widgets::prim::Kind::Secondary };
-                    let b = ui.add(ecad_widgets::prim::Button::new("DXF").kind(kind(dxf)).small());
-                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, FORMAT_DXF));
-                    if b.clicked() {
-                        dxf = true;
-                    }
                     ui.add(ecad_widgets::prim::Button::new(i18n::t("Printer")).small().disabled(i18n::t("Printing to a printer comes later")));
-                    let b = ui.add(ecad_widgets::prim::Button::new("PDF").kind(kind(!dxf)).small());
-                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, FORMAT_PDF));
-                    if b.clicked() {
-                        dxf = false;
-                    }
+                    // Its segments are named FORMAT_PDF and FORMAT_DXF.
+                    let mut format = usize::from(dxf);
+                    ecad_widgets::prim::Segmented::new(&mut format, &["PDF", "DXF"]).name(FORMAT).show(ui);
+                    dxf = format == 1;
                 });
             });
         });
@@ -622,6 +616,10 @@ impl App {
         if dxf != self.publish.dxf {
             self.publish.dxf = dxf;
             self.publish.note = None;
+            // The other format's error does not belong to this one.
+            if let Some(d) = &mut self.dialogs.print_book {
+                d.error = None;
+            }
         }
         let mut folder = std::mem::take(&mut self.publish.dxf_folder);
         let versions = ecad_engine::export::dxf::DxfVersion::ALL;
@@ -785,7 +783,17 @@ impl App {
         if export && dxf {
             match self.export_dxf_from_publish() {
                 Ok(v) => {
-                    self.publish.note = Some(i18n::count(v.files.len() as u64, "Wrote {n} file", "Wrote {n} files"));
+                    // The reply's own words, as the command line and agents see them.
+                    let mut note = v.message;
+                    if !v.unknown.is_empty() {
+                        note.push(' ');
+                        note.push_str(&i18n::format("No page is numbered {numbers}.", &[("numbers", v.unknown.join(", "))]));
+                    }
+                    for n in &v.notes {
+                        note.push(' ');
+                        note.push_str(n);
+                    }
+                    self.publish.note = Some(note);
                     if let Some(d) = &mut self.dialogs.print_book {
                         d.error = None;
                     }
