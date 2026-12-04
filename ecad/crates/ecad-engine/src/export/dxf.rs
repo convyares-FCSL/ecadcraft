@@ -4,20 +4,24 @@
 //! # Semantics
 //! - A page is projected as the Print Book prints it ([`super::printbook::printed_page`]): frame,
 //!   title block, derived texts, cable views and generated content, with the print's colour rule
-//!   (colour: wire and style colours, the rest ink; mono: all ink).
+//!   (colour: wire and style colours, the rest ink). Mono is all ink: every entity and layer is
+//!   colour 7, as a DXF has no plot style to make it so.
 //! - One file per page; a generated page that runs onto several sheets gives one file per sheet,
 //!   each as the page window shows that sheet. The sheet's lower-left corner is the origin and the
 //!   drawing is at 1:1 in the project's length unit, all in model space.
 //! - Before writing, the drawing is made ready for a CAD reader ([`tidy`]): what would not print
 //!   (connection point marks) is left out, in blocks too, with its layers; every layer is on and
-//!   unlocked; a symbol's block is named by its symbol; text styles name font files; the header
-//!   says the units and the sheet's limits.
+//!   unlocked; a symbol's block is named by its symbol; the sheet font's styles name its font
+//!   files (other families stay as family names); the header says the units and the sheet's
+//!   limits.
+//! - Before DXF 2007 text is in one code page; the writer keeps a character outside it as a
+//!   `\U+XXXX` escape, which CAD readers show as the character.
 //! - Files are named `<sheet number> <page title>.dxf` ([`file_name`]; a continuation sheet has
 //!   its own number), made safe on Windows and
 //!   Linux and unique within one export.
 //! - Writing is all or nothing as far as the file system allows ([`write_all`]): every file is
-//!   built, then written beside its place, then moved into place. Exporting reads the project and
-//!   records nothing.
+//!   built, every file it replaces is checked, then each is written beside its place and moved
+//!   into place. Exporting reads the project and records nothing.
 //!
 //! Excluded: DWG, binary DXF, paper-space layouts, block attributes, an exploded choice and
 //! embedding fonts. A DXF holds a drawing, not a project: no devices, connections or ids.
@@ -25,7 +29,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use cadcraft_engine::doc::{Drawing, EntityKind, EntityStore, HVal};
+use cadcraft_engine::doc::{Drawing, EntityKind, EntityStore, HVal, color::Color};
 use cadcraft_engine::geom::Vec3;
 use ecad_model::{CableId, Document, LengthUnit, PageId};
 use schemars::JsonSchema;
@@ -38,10 +42,11 @@ use ecad_store::disk;
 /// A DXF version the writer offers.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DxfVersion {
-    /// DXF 2000 (AC1015): read by the oldest programs; text in one code page.
+    /// DXF 2000 (AC1015): read by the oldest programs; text in one code page, other characters
+    /// as `\U+` escapes.
     #[serde(rename = "2000")]
     V2000,
-    /// DXF 2004 (AC1018); text in one code page.
+    /// DXF 2004 (AC1018); text in one code page, other characters as `\U+` escapes.
     #[serde(rename = "2004")]
     V2004,
     /// DXF 2007 (AC1021): the first with UTF-8 text.
@@ -87,17 +92,12 @@ impl DxfVersion {
             DxfVersion::V2018 => "2018",
         }
     }
-
-    /// Whether text is UTF-8 (2007 and later); before, it is in one code page.
-    pub fn utf8(self) -> bool {
-        !matches!(self, DxfVersion::V2000 | DxfVersion::V2004)
-    }
 }
 
 /// Export options.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Options {
-    /// Wire and style colours kept; else everything in ink.
+    /// Wire and style colours kept; else everything in ink (colour 7).
     pub colour: bool,
     pub version: DxfVersion,
     /// The drawing changed since the newest issue: the title blocks show the pending marker.
@@ -117,25 +117,30 @@ pub struct DxfFile {
     pub bytes: Vec<u8>,
 }
 
-/// What an export made.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Exported {
-    pub files: Vec<DxfFile>,
-    /// What the export noted, in words (characters a pre-2007 file cannot hold).
-    pub notes: Vec<String>,
-}
-
-/// The sheet font's faces and their font files, as a CAD reader looks them up.
-fn sheet_font_files() -> [(String, &'static str); 2] {
+/// The font file of a face of the sheet font, as a CAD reader looks it up: `Barlow Semi
+/// Condensed` is `BarlowSemiCondensed-Regular.ttf`, `Barlow Semi Condensed Bold` (the face a machine
+/// with the whole family installed draws bold with) `BarlowSemiCondensed-Bold.ttf`. `None` for
+/// another family.
+fn sheet_font_file(font: &str) -> Option<String> {
     let family = ecad_model::palette::sheet_font::FAMILY;
-    [(family.to_string(), "BarlowSemiCondensed-Regular.ttf"), (format!("{family} SemiBold"), "BarlowSemiCondensed-SemiBold.ttf")]
+    let font = font.trim();
+    let head = font.get(..family.len()).filter(|h| h.eq_ignore_ascii_case(family))?;
+    let rest = font.get(head.len()..).unwrap_or_default();
+    if !rest.is_empty() && !rest.starts_with(' ') {
+        return None;
+    }
+    // Each word starts upper-case, as the family's files are named (`SemiBold`, `Bold`).
+    let face: String = rest.split_whitespace().flat_map(|w| w.chars().take(1).flat_map(char::to_uppercase).chain(w.chars().skip(1))).collect();
+    let face = if face.is_empty() { "Regular".to_string() } else { face };
+    Some(format!("{}-{face}.ttf", family.split_whitespace().collect::<String>()))
 }
 
 /// Layers that do not plot but stay, as every DXF has them: their content is written too.
 const KEPT_NON_PLOTTING: &[&str] = &["0", "Defpoints"];
 
-/// Make the projected `d` of `page` ready for a CAD reader, in place (see the module's semantics).
-pub(crate) fn tidy(d: &mut Drawing, doc: &Document, page: PageId) {
+/// Make the projected `d` of `page` ready for a CAD reader, in place (see the module's semantics);
+/// `colour` false puts everything in ink.
+pub(crate) fn tidy(d: &mut Drawing, doc: &Document, page: PageId, colour: bool) {
     // What would not print is not written: the content of every layer that does not plot.
     let dropped: BTreeSet<String> =
         d.layers.iter().filter(|l| !l.plot && !KEPT_NON_PLOTTING.iter().any(|k| k.eq_ignore_ascii_case(&l.name))).map(|l| l.name.clone()).collect();
@@ -163,6 +168,10 @@ pub(crate) fn tidy(d: &mut Drawing, doc: &Document, page: PageId) {
         for e in b.entities.iter().filter(|e| keep(&e.common.layer)) {
             let mut e = (**e).clone();
             rename(&mut e.kind);
+            // Mono: a part's own colour is ink; ByBlock and ByLayer follow the insert and the layer.
+            if !colour && matches!(e.common.color, Color::Index(_) | Color::True(_)) {
+                e.common.color = Color::Index(7);
+            }
             store.push(e);
         }
         b.entities = store;
@@ -174,6 +183,9 @@ pub(crate) fn tidy(d: &mut Drawing, doc: &Document, page: PageId) {
     for e in d.model.iter().filter(|e| keep(&e.common.layer)) {
         let mut e = (**e).clone();
         rename(&mut e.kind);
+        if !colour {
+            e.common.color = Color::Index(7);
+        }
         store.push(e);
     }
     d.model = store;
@@ -188,12 +200,14 @@ pub(crate) fn tidy(d: &mut Drawing, doc: &Document, page: PageId) {
         l.on = true;
         l.frozen = false;
         l.locked = false;
+        if !colour {
+            l.color = Color::Index(7);
+        }
     }
-    // Text styles name font files: the sheet font's own, and a Linux font's Windows one.
-    let files = sheet_font_files();
+    // The sheet font's styles name its font files.
     for s in &mut d.text_styles {
-        if let Some((_, file)) = files.iter().find(|(face, _)| face.eq_ignore_ascii_case(&s.font)) {
-            s.font = (*file).to_string();
+        if let Some(file) = sheet_font_file(&s.font) {
+            s.font = file;
         }
     }
     d.portable_fonts = true;
@@ -249,8 +263,9 @@ const RESERVED: &[&str] = &[
 pub const MAX_FILE_STEM: usize = 120;
 
 /// The file name of the sheet numbered `number` titled `title`: `100 Supply.dxf`, `401 Parts
-/// list.dxf` (a continuation sheet has its own number). Characters a file name may not hold on Windows or Linux become `_`;
-/// no trailing dot or space; a Windows device name gets a `_`; cut to [`MAX_FILE_STEM`].
+/// list.dxf` (a continuation sheet has its own number). Characters a file name may not hold on
+/// Windows or Linux become `_`; no trailing dot or space; a Windows device name gets a `_` after it
+/// (`CON_.1.dxf`); cut to [`MAX_FILE_STEM`].
 pub fn file_name(number: &str, title: &str) -> String {
     let stem = if title.trim().is_empty() { number.trim().to_string() } else { format!("{} {}", number.trim(), title.trim()) };
     let mut s: String = stem
@@ -266,16 +281,32 @@ pub fn file_name(number: &str, title: &str) -> String {
     }
     let base = s.split('.').next().unwrap_or_default().trim_end();
     if RESERVED.iter().any(|r| r.eq_ignore_ascii_case(base)) {
-        s.push('_');
+        s.insert(base.len(), '_');
     }
-    format!("{s}.dxf")
+    format!("{}.dxf", cut(&s, MAX_FILE_STEM))
 }
 
-/// How many texts of `d` (model space and blocks) hold a character a pre-2007 file cannot: one
-/// beyond Latin-1, which the writer's code page does not have.
-fn texts_beyond_code_page(d: &Drawing) -> usize {
-    let wide = |kind: &EntityKind| matches!(kind, EntityKind::Text(t) if t.value.chars().any(|c| u32::from(c) > 0xFF));
-    d.model.iter().filter(|e| wide(&e.kind)).count() + d.blocks.values().flat_map(|b| b.entities.iter()).filter(|e| wide(&e.kind)).count()
+/// `s` cut to at most `max` characters, with no trailing dot or space.
+fn cut(s: &str, max: usize) -> String {
+    let mut s: String = s.chars().take(max).collect();
+    while s.ends_with(['.', ' ']) {
+        s.pop();
+    }
+    s
+}
+
+/// `stem`, or `stem (2)`, `stem (3)`… the first not in `taken` (without case), each at most
+/// [`MAX_FILE_STEM`] characters; taken from then on.
+fn unique_stem(stem: &str, taken: &mut BTreeSet<String>) -> String {
+    let mut out = stem.to_string();
+    let mut n = 2;
+    while taken.contains(&out.to_lowercase()) {
+        let suffix = format!(" ({n})");
+        out = format!("{}{suffix}", cut(stem, MAX_FILE_STEM.saturating_sub(suffix.chars().count())));
+        n += 1;
+    }
+    taken.insert(out.to_lowercase());
+    out
 }
 
 /// Export `pages` of `doc`: one DXF per page (per sheet of a long generated page), in book order,
@@ -286,7 +317,7 @@ fn texts_beyond_code_page(d: &Drawing) -> usize {
 pub fn export(
     doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, o: Options,
     progress: &mut dyn FnMut(usize, usize) -> bool,
-) -> Result<Exported, ProjectError> {
+) -> Result<Vec<DxfFile>, ProjectError> {
     if pages.is_empty() {
         return Err(ProjectError::refused("No page matches."));
     }
@@ -295,19 +326,15 @@ pub fn export(
     let plan: Vec<(PageId, usize)> =
         pages.iter().flat_map(|p| (0..ecad_electrical::pages::generated::sheets_of(doc, *p, reports).max(1)).map(move |i| (*p, i))).collect();
     let book = ecad_model::document::book::Book::of(doc);
-    let mut out = Exported::default();
+    let mut out = Vec::new();
     let mut taken = BTreeSet::new();
-    let mut wide = 0;
     for (n, (page, sheet)) in plan.iter().enumerate() {
         if !progress(n, plan.len()) {
             return Err(ProjectError::refused("Export stopped; nothing written."));
         }
         let parts = crate::pages::generated::shown_parts(doc, *page, reports, o.pending, *sheet);
         let mut d = super::printbook::printed_page(doc, *page, fan, tol, &parts, o.colour)?;
-        tidy(&mut d, doc, *page);
-        if !o.version.utf8() {
-            wide += texts_beyond_code_page(&d);
-        }
+        tidy(&mut d, doc, *page, o.colour);
         let bytes = cadcraft_io::write_with(&d, "page.dxf", &cadcraft_io::SaveOptions { version: Some(o.version.writer()), binary: false })
             .map_err(|e| ProjectError::refused(e.to_string()))?;
         let number = ecad_electrical::pages::generated::sheet_numbers(doc, &book, *page, reports)
@@ -316,24 +343,18 @@ pub fn export(
             .unwrap_or_else(|| book.number(doc, *page));
         let title = doc.pages().get(page).map(|p| p.title.to_string()).unwrap_or_default();
         let name = file_name(&number, &title);
-        let stem = name.trim_end_matches(".dxf");
-        let name = format!("{}.dxf", unique(stem, &mut taken));
-        out.files.push(DxfFile { name, page: *page, number, sheet: sheet + 1, bytes });
-    }
-    if wide > 0 {
-        out.notes.push(format!(
-            "{wide} {} characters DXF {} cannot hold; they are replaced. DXF 2007 or later keeps them.",
-            if wide == 1 { "text has" } else { "texts have" },
-            o.version.words()
-        ));
+        let name = format!("{}.dxf", unique_stem(name.trim_end_matches(".dxf"), &mut taken));
+        out.push(DxfFile { name, page: *page, number, sheet: sheet + 1, bytes });
     }
     Ok(out)
 }
 
-/// Write `files` into `folder` (made if missing), replacing files of the same names. Each is first
-/// written beside its place and moved there only once all are written, so a file that cannot be
-/// written leaves the folder as it was; only a move that fails after others succeeded (the file
-/// system changing meanwhile) leaves some files replaced. Returns the paths written, in order.
+/// Write `files` into `folder` (made if missing), replacing files of the same names. Every file to
+/// be replaced is checked first: a folder in its place, a file another program holds open or a
+/// read-only file refuses the export with nothing written. Then each is written beside its place
+/// and moved there only once all are written, so a file that cannot be written leaves the folder
+/// as it was. Only a move that fails after others succeeded (a file opened between the check and
+/// the move) leaves the files before it replaced. Returns the paths written, in order.
 ///
 /// # Errors
 /// The file system's error, in words, naming the file.
@@ -343,6 +364,10 @@ pub fn write_all(folder: &str, files: &[DxfFile]) -> Result<Vec<String>, Project
     // A folder in a file's place cannot be replaced: refuse before writing anything.
     if let Some(f) = files.iter().find(|f| disk::is_folder(&dir.join(&f.name))) {
         return Err(ProjectError::refused(format!("{}: a folder of that name is in the way", dir.join(&f.name).display())));
+    }
+    for f in files {
+        let target = dir.join(&f.name);
+        disk::check_replaceable(&target).map_err(|e| ProjectError::refused(format!("{}: cannot be replaced ({e})", target.display())))?;
     }
     let mut staged: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
     let undo = |staged: &[(std::path::PathBuf, std::path::PathBuf)]| {
@@ -380,6 +405,25 @@ mod tests {
         assert_eq!(block_name("a/b:c"), "a_b_c");
         assert_eq!(block_name("*x"), "_x", "never an anonymous block");
         assert_eq!(block_name("  "), "Symbol");
+    }
+
+    #[test]
+    fn the_sheet_fonts_faces_name_their_files() {
+        assert_eq!(sheet_font_file("Barlow Semi Condensed").as_deref(), Some("BarlowSemiCondensed-Regular.ttf"));
+        assert_eq!(sheet_font_file("Barlow Semi Condensed SemiBold").as_deref(), Some("BarlowSemiCondensed-SemiBold.ttf"));
+        assert_eq!(sheet_font_file("barlow semi condensed bold").as_deref(), Some("BarlowSemiCondensed-Bold.ttf"));
+        assert_eq!(sheet_font_file("Barlow Semi CondensedX"), None);
+        assert_eq!(sheet_font_file("Arial"), None);
+    }
+
+    #[test]
+    fn unique_file_stems_stay_within_the_cut() {
+        let mut taken = BTreeSet::new();
+        let long = "x".repeat(MAX_FILE_STEM);
+        assert_eq!(unique_stem(&long, &mut taken), long);
+        let second = unique_stem(&long, &mut taken);
+        assert_eq!(second.chars().count(), MAX_FILE_STEM);
+        assert!(second.ends_with(" (2)"), "{second}");
     }
 
     #[test]

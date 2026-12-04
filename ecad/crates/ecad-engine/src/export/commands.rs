@@ -38,7 +38,8 @@ pub struct ExportdxfParams {
     /// `screen`); default the project's `print.colour`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colour: Option<ecad_electrical::commands::input::Said<ecad_electrical::defaults::print::PrintColour>>,
-    /// The DXF version; default 2018. Before 2007 text is in one code page.
+    /// The DXF version; default 2018. Before 2007 text is in one code page, and other characters
+    /// are written as `\U+` escapes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<DxfVersion>,
 }
@@ -97,12 +98,11 @@ pub(crate) fn export_project(
     let resolved = printbook::resolve_with(doc, scope, p.kept_reports()).map_err(CmdError::from)?;
     let done = dxf::export(doc, &resolved.pages, &p.display.views, p.tolerance, p.kept_reports(), o, progress).map_err(CmdError::from)?;
     let paths: Vec<Option<String>> = match folder {
-        Some(f) => dxf::write_all(f, &done.files).map_err(CmdError::from)?.into_iter().map(Some).collect(),
-        None => vec![None; done.files.len()],
+        Some(f) => dxf::write_all(f, &done).map_err(CmdError::from)?.into_iter().map(Some).collect(),
+        None => vec![None; done.len()],
     };
-    let total: usize = done.files.iter().map(|f| f.bytes.len()).sum();
+    let total: usize = done.iter().map(|f| f.bytes.len()).sum();
     let files: Vec<ExportedFile> = done
-        .files
         .iter()
         .zip(paths)
         .map(|(f, path)| ExportedFile {
@@ -121,13 +121,7 @@ pub(crate) fn export_project(
         Some(f) => format!("Exported {pages_words} as DXF {} to {f} ({files_words}, {} KB).", version.words(), total.div_ceil(1024)),
         None => format!("Exported {pages_words} as DXF {} ({files_words}, {} KB).", version.words(), total.div_ceil(1024)),
     };
-    Ok(ExportdxfReply {
-        files,
-        version,
-        unknown: resolved.unknown,
-        notes: resolved.notes.iter().chain(done.notes.iter()).cloned().collect(),
-        message,
-    })
+    Ok(ExportdxfReply { files, version, unknown: resolved.unknown, notes: resolved.notes, message })
 }
 
 /// `exportdxf`: the project's pages as DXF files.

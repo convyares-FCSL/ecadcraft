@@ -25,12 +25,12 @@ greyed **DXF** button becomes real. It reads the project and records nothing.
 | Wires and cores | Lines and polylines in their category's linetype and lineweight. Colour: as the print (below). A two-colour wire's dashes are a second line on the dash layer, in colour only. |
 | Cable views | As on screen and in the Print Book (fans or member routes, per the project's views). |
 | Text | `TEXT` entities: device tags, connection point labels, wire labels, references, free text, title block fields, generated tables. Their styles are ECAD's (`Standard`, `ECAD-BOLD`, one pair per kind with its own font). Device tags are plain text, not block attributes. |
-| Drafting font | Each style names its font file: `BarlowSemiCondensed-Regular.ttf` and `BarlowSemiCondensed-SemiBold.ttf` for the sheet font, the file name of any other family a style uses. The font is not embedded (DXF cannot); a reader without it substitutes one. |
+| Drafting font | The sheet font's styles name its font files: `BarlowSemiCondensed-Regular.ttf`, and `-SemiBold.ttf` or `-Bold.ttf` for bold (whichever face the exporting machine draws bold with). A style in any other family names the family, not a file: CADCraft's font table gives no file name for a family. The font is not embedded (DXF cannot); a reader without it substitutes one. |
 | Frame and title block | Lines and text, as projected (not a block), with the title block's logo as its shapes. |
 | Generated pages | As the page window shows each sheet: one file per sheet. |
 | Hidden texts | Left out, as in print. |
 | Layers | ECAD's layers as projected (the frame layer, the tag and wire-label layers, the cable layer, the generated-page layer, the project's own layers…), all on, unlocked and plotting. Layers that hold only screen-only content (connection point marks, hidden text) are not written. |
-| Colours | As the Print Book: **colour** writes wire colours and text-style colours as true colours and everything else as ink (colour 7, which a CAD program shows black on white and white on black); **black** writes everything as ink. The default is the project's print setting, as for `printbook`. |
+| Colours | As the Print Book: **colour** writes wire colours and text-style colours as true colours and everything else as ink (colour 7, which a CAD program shows black on white and white on black); **black** writes everything as ink: every entity and every layer is colour 7, and a block's own colours too (a DXF has no plot style to make a print black, as the Print Book's PDF has). The default is the project's print setting, as for `printbook`. |
 | Lineweights | Written on each entity; the `$LWDISPLAY` header is set so a reader shows them. |
 | Units | The project's length unit, 1:1: millimetres (`$INSUNITS` 4, `$MEASUREMENT` 1) or inches (`$INSUNITS` 1, `$MEASUREMENT` 0). The sheet's lower-left corner is at the origin and `$LIMMAX` is the sheet's far corner. |
 | Model or paper space | Everything in model space, at 1:1. |
@@ -39,8 +39,8 @@ greyed **DXF** button becomes real. It reads the project and records nothing.
 
 The writer's versions are 2000, 2004, 2007, 2010, 2013 and 2018. The default is **2018** (CADCraft's own
 default and its most-tested path); a `version` parameter picks another. From 2007 the text is UTF-8; before it,
-text is in the code page the header declares, so a character outside it (`Ω`, `µ` on some code pages) is
-replaced. The result says so when that happens. ASCII DXF only; binary DXF is not offered.
+text is in the code page the header declares; CADCraft's writer keeps a character outside it as a `\U+XXXX`
+escape, which CAD readers show as the character. ASCII DXF only; binary DXF is not offered.
 
 ## Reuse and the seam
 
@@ -74,9 +74,11 @@ parameters text comes from its params struct, as every command's does:
 | `version` | `2000`, `2004`, `2007`, `2010`, `2013` or `2018` (an enum, so its words are listed); default `2018`. |
 
 The reply: the files (name, sheets' page number, bytes, and base64 data when not written), the page numbers that
-match no page, notes (a replaced character before 2007, a page left out), and a message
-(`Exported 12 pages to C:/out (12 files, 840 KB).`). Writing is all or nothing: every file is built first, then
-written atomically; a failure writes none and says which.
+match no page, notes (a page left out), and a message
+(`Exported 12 pages to C:/out (12 files, 840 KB).`). Writing is all or nothing as far as the file system allows: every file is
+built first and every file it replaces is checked (a folder in its place, a file another program holds open, a
+read-only file), so a failure writes none and says which; only a file opened between the check and the move can
+leave the files before it replaced.
 
 **File names:** `<page number> <page title>.dxf`; a continuation sheet has its own number (`401 Parts list.dxf`),
 made safe for Windows and Linux (no `\ / : * ? " < > |` or control characters, no trailing dot or space, no
@@ -108,7 +110,8 @@ with a paper-space layout per page, is owner question 1.
   widths can differ.
 - Device tags and labels are plain text, not block attributes.
 - Everything is in model space; no paper-space layouts or viewports.
-- Text before DXF 2007 is in one code page; characters outside it are replaced.
+- Text before DXF 2007 is in one code page; characters outside it are `\U+` escapes, which a very old
+  reader may show as the code.
 - No DWG and no binary DXF.
 - Hatches, images and the agent's on-screen marks are never part of a page, so they are never exported.
 
@@ -125,14 +128,16 @@ In `ecad-engine/tests/all/export/dxf.rs`, on the small projects the test builder
 1. **Round trip.** Export a schematic page; read it back with `cadcraft_io::read`. Check: `$INSUNITS` 4; one
    block per symbol definition on the page, named by the symbol; one insert per symbol at its place and angle;
    the device tags, a wire label and a title-block field are texts with their strings; no point on the
-   connection-point layer, in model space or any block; every style's font is a `.ttf` file name; the extents
+   connection-point layer, in model space or any block; every style's font is a font file name; the extents
    are the sheet's. Run for every version (each reads back; `$ACADVER` matches).
-2. **Colour rule.** Black export has no true colour; colour export has the wire's colour on the wire.
+2. **Colour rule.** Black export of a page with a cable view and a frame: every entity and layer is colour 7,
+   and a block's parts are 7, ByBlock or ByLayer; colour export has the wire's colour on the wire.
 3. **Generated page.** A parts list that runs onto two sheets gives two files, each within its sheet.
-4. **File names.** A table: reserved characters, `CON`, a trailing dot, a very long name, two pages with the
+4. **File names.** A table: reserved characters, `CON`, `CON.1`, a trailing dot, a very long name, two pages with the
    same number and name.
-5. **All or nothing.** A folder in a file's place writes nothing and names the file.
-5a. **Before 2007.** A text with `Ω` exported as DXF 2000 gives the note; DXF 2018 keeps it. (Inch
+5. **All or nothing.** A folder in a file's place, or (on Windows) a file another program holds open, writes
+   nothing and names the file.
+5a. **Before 2007.** A text with `Ω` and `€` exported as DXF 2000 reads back with both, as DXF 2018 does. (Inch
     projects are not tested: no command sets the length unit yet.)
 6. **Print unchanged.** The existing printing tests, untouched, after the shared projection is split out.
 7. **MCP contract** (`ecad-mcp tests/all/export_contracts.rs`): `exportdxf` through `execute` with writes off

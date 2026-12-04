@@ -4,7 +4,7 @@
 
 use crate::common::{H, id, place, pts};
 use cadcraft_engine::doc::color::Color;
-use cadcraft_engine::doc::{Drawing, EntityKind};
+use cadcraft_engine::doc::{Drawing, EntityKind, HVal};
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_engine::export::dxf::{self, DxfFile, DxfVersion, file_name};
 use ecad_engine::export::printbook;
@@ -70,6 +70,18 @@ fn export(h: &mut H, params: Value) -> (Value, Vec<(String, String, Drawing)>) {
     (v, files)
 }
 
+/// Each insert's place and angle: (x, y, rotation), rounded to 0.001.
+fn insert_places(d: &Drawing) -> Vec<(i64, i64, i64)> {
+    let r = |v: f64| (v * 1000.0).round() as i64;
+    let mut out: Vec<(i64, i64, i64)> = d
+        .model
+        .iter()
+        .filter_map(|e| if let EntityKind::Insert(i) = &e.kind { Some((r(i.insert.x), r(i.insert.y), r(i.rotation))) } else { None })
+        .collect();
+    out.sort_unstable();
+    out
+}
+
 fn texts(d: &Drawing) -> Vec<String> {
     let mut t: Vec<String> = d.model.iter().filter_map(|e| if let EntityKind::Text(t) = &e.kind { Some(t.value.clone()) } else { None }).collect();
     t.sort();
@@ -91,6 +103,8 @@ fn a_page_round_trips_in_every_version() {
     // Every text the Print Book prints, without the screen-only ones (none on this page).
     let want = texts(&printed);
     assert!(want.iter().any(|t| t.contains("-K")), "the coil's tag prints: {want:?}");
+    let places = insert_places(&printed);
+    let spec = ecad_model::document::sheet::sheet_of(&doc, page);
     for v in DxfVersion::ALL {
         let (reply, files) = export(&mut h, json!({"version": v.words(), "colour": "colour"}));
         assert_eq!(reply["version"], v.words(), "{reply}");
@@ -99,10 +113,14 @@ fn a_page_round_trips_in_every_version() {
         assert!(name.ends_with(".dxf"), "{name}");
         assert!(raw.contains(v.writer().code()), "{}: $ACADVER {}", v.words(), v.writer().code());
         assert_eq!(d.header.get("INSUNITS").and_then(|x| x.as_i64()), Some(4), "millimetres");
+        assert_eq!(d.header.get("LWDISPLAY").and_then(|x| x.as_i64()), Some(1), "lineweights shown");
+        let Some(HVal::Point(far)) = d.header.get("LIMMAX") else { panic!("$LIMMAX") };
+        assert!((far.x - f64::from(spec.width)).abs() < 1e-6 && (far.y - f64::from(spec.height)).abs() < 1e-6, "the sheet's far corner: {far:?}");
         // Symbols: named blocks, one insert each.
         let inserts: Vec<String> =
             d.model.iter().filter_map(|e| if let EntityKind::Insert(i) = &e.kind { Some(i.block.clone()) } else { None }).collect();
         assert_eq!(inserts.len(), symbols, "one insert per symbol");
+        assert_eq!(insert_places(d), places, "{}: each symbol where the Print Book puts it", v.words());
         for b in &inserts {
             assert!(d.blocks.contains_key(b), "{b} is defined");
             // A block name holds no `/` (and the other characters DXF refuses): they become `_`.
@@ -118,27 +136,59 @@ fn a_page_round_trips_in_every_version() {
         assert_eq!(texts(d), want, "{}", v.words());
         // Fonts are named by file.
         assert!(raw.contains("BarlowSemiCondensed-Regular.ttf"), "{}: the sheet font's file", v.words());
+        for st in &d.text_styles {
+            let f = st.font.to_ascii_lowercase();
+            assert!(
+                f.is_empty() || f.ends_with(".ttf") || f.ends_with(".shx") || f == "txt",
+                "{}: style {} names a file: {}",
+                v.words(),
+                st.name,
+                st.font
+            );
+        }
         assert!(d.layers.iter().all(|l| l.on && !l.locked && !l.frozen));
     }
 }
 
 #[test]
-fn a_file_before_2007_says_which_texts_it_cannot_hold() {
+fn every_version_keeps_a_character_outside_the_code_page() {
     let (mut h, _) = small(0x0D_0007);
-    h.run("text", json!({"at": [100, 100], "text": "Motor 5 \u{3a9}", "height": 2.5})).unwrap();
-    let (v, _) = export(&mut h, json!({"version": "2000"}));
-    assert!(v["notes"].to_string().contains("1 text has characters DXF 2000 cannot hold"), "{v}");
-    let (v, files) = export(&mut h, json!({}));
-    assert_eq!(v["notes"], json!([]), "2018 holds it: {v}");
-    assert!(texts(&files[0].2).iter().any(|t| t.contains('\u{3a9}')), "and keeps it");
+    h.run("text", json!({"at": [100, 100], "text": "Motor 5 \u{3a9} \u{20ac}", "height": 2.5})).unwrap();
+    for v in ["2000", "2018"] {
+        let (reply, files) = export(&mut h, json!({"version": v}));
+        assert_eq!(reply["notes"], json!([]), "{v}: nothing to note: {reply}");
+        assert!(texts(&files[0].2).iter().any(|t| t.contains("Motor 5 \u{3a9} \u{20ac}")), "{v} reads back with Ω and €");
+    }
 }
 
 #[test]
 fn mono_is_all_ink_and_colour_keeps_the_wire_colour() {
-    let (mut h, _) = small(0x0D_0002);
+    let (mut h, page) = small(0x0D_0002);
+    // A cable across two wires, shown as a fan (the cable layer is magenta on screen).
+    for y in [80.0, 90.0] {
+        h.wire_pp(&[(40.0, y), (120.0, y)]).unwrap();
+    }
+    let k: ecad_model::CableId = id(&h.run("cableslash", json!({"from": [80, 75], "to": [80, 95], "tag": "C1"})).unwrap(), "cable");
+    h.run("cableview", json!({"cable": k.hex(), "view": "fan"})).unwrap();
     let true_colours = |d: &Drawing| d.model.iter().filter(|e| matches!(e.common.color, Color::True(_))).count();
     let (_, mono) = export(&mut h, json!({"colour": "mono"}));
-    assert_eq!(true_colours(&mono[0].2), 0, "mono: no colour");
+    let d = &mono[0].2;
+    assert!(d.model.iter().any(|e| e.common.layer.to_ascii_uppercase().contains("CABLE")), "the cable view is drawn: {page:?}");
+    for e in d.model.iter() {
+        assert_eq!(e.common.color, Color::Index(7), "mono: an entity on {} is ink", e.common.layer);
+    }
+    for l in &d.layers {
+        assert_eq!(l.color, Color::Index(7), "mono: layer {} is ink", l.name);
+    }
+    for (name, b) in d.blocks.iter() {
+        for e in b.entities.iter() {
+            assert!(
+                matches!(e.common.color, Color::Index(7) | Color::ByBlock | Color::ByLayer),
+                "mono: block {name} part is ink: {:?}",
+                e.common.color
+            );
+        }
+    }
     let (_, colour) = export(&mut h, json!({"colour": "colour"}));
     assert!(true_colours(&colour[0].2) > 0, "colour: the 24 V wire is blue");
 }
@@ -175,6 +225,7 @@ fn file_names_are_safe_everywhere() {
         ("CON", "", "CON_.dxf"),
         ("con", "", "con_.dxf"),
         ("LPT1", "", "LPT1_.dxf"),
+        ("CON.1", "", "CON_.1.dxf"),
         ("12", "Main.", "12 Main.dxf"),
         ("12", "tab\there", "12 tab_here.dxf"),
         ("", "", "page.dxf"),
@@ -218,6 +269,23 @@ fn writing_is_all_or_nothing() {
     let paths = dxf::write_all(&dir.to_string_lossy(), &[file("1 A.dxf"), file("2 B.dxf")]).unwrap();
     assert_eq!(paths.len(), 2);
     assert_eq!(std::fs::read(dir.join("1 A.dxf")).unwrap(), b"0\nEOF\n");
+    // A file another program holds open (as a CAD program holds a drawing) refuses the export
+    // before anything is replaced.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::write(dir.join("1 A.dxf"), b"old").unwrap();
+        // Shared for reading only, as a program that has the drawing open shares it.
+        let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(dir.join("2 B.dxf")).unwrap();
+        let new = |name: &str| DxfFile { bytes: b"0\nNEW\n".to_vec(), ..file(name) };
+        let e = dxf::write_all(&dir.to_string_lossy(), &[new("1 A.dxf"), new("2 B.dxf")]).expect_err("2 B.dxf is held open");
+        assert!(e.to_string().contains("2 B.dxf"), "names the file: {e}");
+        drop(held);
+        assert_eq!(std::fs::read(dir.join("1 A.dxf")).unwrap(), b"old", "the first file is not replaced");
+        assert_eq!(std::fs::read(dir.join("2 B.dxf")).unwrap(), b"0\nEOF\n");
+        let left = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(left, 2, "no temporary file is left");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
