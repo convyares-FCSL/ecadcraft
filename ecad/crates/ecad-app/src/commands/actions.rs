@@ -1053,6 +1053,12 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
     ("deleteenclosure", "None yet: commands and agents delete an enclosure with its page"),
     ("closeup", "The Checks row's Close up runs it; commands and agents too"),
+    ("panelexport", "The panel layout page's right panel: 3D layout \u{25b8} Export for 3D"),
+    ("underlay", "The panel layout page's right panel: 3D layout \u{25b8} Place drawing from 3D"),
+    ("reloadunderlay", "The drawing's right panel: Drawing from 3D \u{25b8} Reload"),
+    ("modifyunderlay", "The drawing's right panel: Drawing from 3D (files, scale, crop)"),
+    ("deleteunderlay", "None yet: deleting the page deletes it; commands and agents too"),
+    ("underlayinfo", "a read; the drawing's right panel shows it"),
     // The inspector's Location and Function rows, and
     // Settings ▸ Project info's Functions and locations card.
     ("setlocation", "Inspector ▸ Device: Location rows"),

@@ -181,6 +181,13 @@ const ECAD_COMMANDS: &[&str] = &[
     "removefootprint",
     "deleteenclosure",
     "closeup",
+    // The link to a 3D program.
+    "panelexport",
+    "underlay",
+    "reloadunderlay",
+    "modifyunderlay",
+    "deleteunderlay",
+    "underlayinfo",
 ];
 
 fn ecad_ids() -> BTreeSet<String> {
