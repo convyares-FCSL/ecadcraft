@@ -29,7 +29,8 @@ fn shell() -> H {
 }
 
 fn shell_with(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
-    let mut b = Harness::builder().with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
+    let mut b =
+        Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
     if let Some(d) = deltas {
         b = b.renderer(crate::canvas::mouse::Collect(d));
     }

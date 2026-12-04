@@ -109,10 +109,8 @@ impl App {
         let cancel = shown.footer.1 || shown.closed;
         // The key that closed the box is the box's: CADCraft's command line must not take it too.
         if ok || cancel {
-            ctx.input_mut(|i| {
-                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
-                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
-            });
+            ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+            crate::shell::keys::take_escape(ctx);
         }
         if cancel {
             self.cancel_name_box();

@@ -148,7 +148,7 @@ impl App {
         }
         // P opens the picker, unless the prompt takes the letter as text (a tag such as -P02).
         let p_key = ui.ctx().input(|i| i.key_pressed(egui::Key::P) && i.modifiers.is_none())
-            && ui.ctx().memory(|m| m.focused().is_none())
+            && !cadcraft_ui_egui::framework::widget_has_keyboard(ui.ctx())
             && !crate::shell::keys::prompt_takes(self, 'P');
         match shown {
             Shown::Chip => {

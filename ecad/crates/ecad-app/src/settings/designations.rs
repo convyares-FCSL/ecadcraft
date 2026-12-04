@@ -168,7 +168,7 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[DesignationRow], ro: bool) ->
             let name = format!("ecad.designation.{letter}.new");
             let r = control::TextEntry::new(&mut buf, &name).placeholder(ecad_electrical::locations::designations::example(a)).width(90.0).show(ui);
             r.request_focus();
-            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if crate::shell::keys::escape_pressed(ui.ctx()) {
                 ui.data_mut(|d| d.remove::<String>(adding_id));
             } else if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !buf.trim().is_empty() {
                 ask = line::<Designationadd>(&AddParams { aspect: a, code: buf.trim().to_string(), description: None });

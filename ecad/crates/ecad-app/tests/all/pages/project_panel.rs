@@ -143,7 +143,10 @@ pub(crate) fn shot(h: &Harness<'static, App>, deltas: &Deltas, path: &std::path:
 
 pub(crate) fn build(t: App, deltas: Option<Deltas>) -> Harness<'static, App> {
     // 60 frames a second, so two clicks a few frames apart are a double-click.
-    let mut b = Harness::builder().with_size(egui::vec2(1280.0, 800.0)).with_step_dt(1.0 / 60.0);
+    let mut b = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(egui::vec2(1280.0, 800.0))
+        .with_step_dt(1.0 / 60.0);
     if let Some(d) = deltas {
         b = b.renderer(Collect(d));
     }

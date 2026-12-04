@@ -224,7 +224,7 @@ impl App {
                 }
                 let cancel = ui.button(i18n::t("Cancel"));
                 cancel.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CANCEL));
-                if cancel.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                if cancel.clicked() || crate::shell::keys::escape_pressed(ui.ctx()) {
                     choice = Some(None);
                 }
             });

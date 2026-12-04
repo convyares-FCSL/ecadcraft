@@ -474,7 +474,7 @@ impl Builder {
             self.draft.redo();
             self.selected = None;
         }
-        if take(egui::Modifiers::NONE, Key::Escape) {
+        if crate::shell::keys::take_escape(ctx) {
             self.escape();
         }
         if take(egui::Modifiers::NONE, Key::Enter) {
@@ -1074,7 +1074,7 @@ pub fn show(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &ecad_model::
                 r.request_focus();
             }
             if r.lost_focus() {
-                done = Some(ui.input(|i| !i.key_pressed(Key::Escape)));
+                done = Some(!crate::shell::keys::escape_pressed(ui.ctx()));
             }
         });
         match done {

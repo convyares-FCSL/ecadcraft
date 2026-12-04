@@ -31,9 +31,21 @@ pub(crate) fn shortcut(k: ActionKey) -> (Modifiers, Key) {
     }
 }
 
+/// Whether Escape was pressed this frame: egui's key while a widget has the keyboard, otherwise the
+/// window's cancel, which the UI runtime keeps out of egui's input. Leaves it for later readers.
+pub(crate) fn escape_pressed(ctx: &egui::Context) -> bool {
+    cadcraft_ui_egui::framework::escape_pressed(ctx)
+}
+
+/// Takes Escape, the key and the window's cancel, so CADCraft's command line does not act on it too.
+/// Whether there was one.
+pub(crate) fn take_escape(ctx: &egui::Context) -> bool {
+    cadcraft_ui_egui::framework::take_escape(ctx)
+}
+
 /// Take the shell's keys from this frame's input and act on them.
 pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
-    let typing = ctx.egui_wants_keyboard_input();
+    let typing = cadcraft_ui_egui::framework::widget_has_keyboard(ctx);
     let take = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
     for (i, k) in [Key::Num1, Key::Num2, Key::Num3, Key::Num4].into_iter().enumerate() {
         if take(Modifiers::COMMAND, k)
@@ -109,7 +121,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         }
         // Esc while idle: close the wheel or a flyout, clear the selection (CADCraft's command
         // line hears no idle keys in the shell).
-        if ctx.input(|i| i.key_pressed(Key::Escape)) {
+        if escape_pressed(ctx) {
             t.shell.tools.flyout = None;
             if !t.cad.session.selection().is_empty() {
                 t.cad.session.set_selection(Vec::new());

@@ -217,14 +217,25 @@ pub(crate) fn overlay_open(app: &CadApp, ctx: &egui::Context) -> bool {
 
 /// Whether a widget other than the drawing has the keyboard. The command line and CADCraft's shortcuts have it
 /// otherwise: with nothing focused, and while the drawing is the focused Tab stop.
-pub(crate) fn widget_has_keyboard(ctx: &egui::Context) -> bool {
+// ECAD-SEAM(owner): public, so an embedder's own keys follow the same rule.
+pub fn widget_has_keyboard(ctx: &egui::Context) -> bool {
     ctx.egui_wants_keyboard_input() && !ctx.memory(|memory| memory.has_focus(drawing_id()))
 }
 
 /// Whether Escape was pressed in this pass: from egui while one of CADCraft's own widgets or popups has the keyboard,
 /// otherwise the window's cancel, which the runtime routes to no component. Leaves it for later readers.
-pub(crate) fn escape_pressed(ctx: &egui::Context) -> bool {
+// ECAD-SEAM(owner): public, so an embedder's own panels read the window's Escape too.
+pub fn escape_pressed(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.key_pressed(egui::Key::Escape)) || window_cancel_pending(ctx)
+}
+
+// ECAD-SEAM(owner): embedded drawing view.
+/// Takes Escape, egui's key and the window's cancel, so no later reader (the command line among them) acts on it
+/// again. Whether there was one.
+pub fn take_escape(ctx: &egui::Context) -> bool {
+    let key = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    let cancel = with_window_intents(ctx, false, |intents| intents.take(Intent::Cancel));
+    key || cancel
 }
 
 /// Whether the window's cancel (an Escape while nothing has framework focus) is there and untaken.

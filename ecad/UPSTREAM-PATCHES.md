@@ -39,7 +39,7 @@ without an owner behave exactly as before.
 
 | File | Capability | What changes |
 | --- | --- | --- |
-| `crates/engine/src/ext.rs` | X2-X7, X9 | **new file**: `DocumentOwner` trait, `Extensions` registry, start check (`refuse_start`, `Start`: the owner may refuse a command or a LISP evaluation before it starts, added with the 0.15.1 sync), commit gate, history/save/close/drag hand-over, provenance records, owner-aware `Session::doc_unsaved`, `close_needs_prompt`, `has_unsaved_work`; X9: `Mark`, `MarkShape`, `DocumentOwner::overlay` (default none) and `Session::owner_overlay` (drawable marks only, at most `MAX_MARKS`; a busy or panicking owner draws none) |
+| `crates/engine/src/ext.rs` | X2-X7, X9 | **new file**: `DocumentOwner` trait, `Extensions` registry, start check (`refuse_start`, `Start`: the owner may refuse a command or a LISP evaluation before it starts, added with the 0.15.1 sync), commit gate, history/save/close/drag hand-over, provenance records, owner-aware `Session::doc_unsaved`, `close_needs_prompt`, `has_unsaved_work`, `active_owned` (whether the active document has an owner); X9: `Mark`, `MarkShape`, `DocumentOwner::overlay` (default none) and `Session::owner_overlay` (drawable marks only, at most `MAX_MARKS`; a busy or panicking owner draws none) |
 | `crates/engine/src/lib.rs` | X2-X4 | `pub mod ext`; `Session::ext` field |
 | `crates/engine/src/session/execute.rs` | X2-X4 | start check before the command runs; gate at the `execute` commit point, before LISP undo grouping, with no engine undo step for owned documents; `undo`/`redo` hand-over (before upstream's REFCLOSE undo barrier) |
 | `crates/engine/src/session/interactive.rs` | X2, X3, X7 | start check before an interactive command begins, also on the `launch_interactive` path (a command started with its machine already built, as PASTETABLE does); gate at the `finish` commit point (after the transparent-command return, before LISP undo grouping; a LISP host command ending there still rebases the routine's undo step); a new top-level interactive command starts with nothing recorded; drag preview contribution |
@@ -48,8 +48,8 @@ without an owner behave exactly as before.
 | `crates/engine/src/cmd/file.rs` | X5 | QSAVE/SAVEAS hand-over; CLOSE/CLOSEALL tell the owner, and stop with the document still open when the owner fails (CLOSEALL still forgets the LISP state of the documents it closed before) |
 | `crates/engine/src/cmd/edit.rs` | X4 | UNDO options other than a count (Mark, Back, BEgin, End, Auto, Control) are reported as unsupported on owned documents |
 | `crates/engine/src/autosave.rs` | X5 | owned documents are not autosaved as drawings |
-| `crates/engine/src/cmd/modify/transform.rs` | X6 | provenance for COPY and the copy forms of MOVE-family transforms (`transform_entities`), recorded after upstream copies the groups |
-| `crates/engine/src/cmd/clipboard.rs` | X6 | COPYCLIP reported with its serial; PASTECLIP provenance, recorded after upstream copies the groups |
+| `crates/engine/src/cmd/modify/transform.rs` | X6 | provenance for COPY and the copy forms of MOVE-family transforms (`transform_entities`); upstream's group copy is skipped on an owned document (its groups are its owner's) |
+| `crates/engine/src/cmd/clipboard.rs` | X6 | COPYCLIP reported with its serial; PASTECLIP provenance; upstream's group copy is skipped on an owned document |
 | `crates/ui-egui/src/closing.rs` | X5 | close and quit prompts ask the session (owner-aware); quit still waits first for a busy file provider |
 | `crates/ui-egui/src/chrome.rs` | X5 | file tab unsaved marker asks the session (owner-aware) |
 | `crates/ui-egui/src/canvas.rs` | X9, US1 | US1: without `Embedding::idle_typing`, keys reach the command line only while a command prompts (or its options menu is open); without `Embedding::canvas_menus`, a right-click on the drawing while no command runs opens no shortcut, grip or snap menu, is not Enter (a quick click does not repeat the last command) and is kept for `CadApp::take_secondary_click`; right-click during a command is unchanged. X9: the drawing area paints the active document's overlay marks (`owner_mark_shapes`: a ring, dot or square centred on a drawing position, at a constant size on screen, after the drawing and before grips and previews); a plain drawing has none, so it is drawn as before |
@@ -60,6 +60,7 @@ without an owner behave exactly as before.
 | `crates/ui-egui/tests/owner_overlay.rs` | tests | **new file** (X9): marks keep their screen size at every zoom and sit on their drawing position; marks off the drawing area or off any screen are left out; an owned drawing asks its owner every frame and drawing the marks changes nothing |
 | `crates/ui-egui/tests/toolsets_extra.rs` | tests | **new file**: without extra tabs Drafting and Modeling are unchanged; an extra tab shows its groups, queues a click once without starting it, and keeps the selection; a tab named like a built-in one is ignored |
 | `crates/ui-egui/src/theme.rs` | US2 | font definitions builder: `font_definitions(language) -> egui::FontDefinitions` is the font set `install_fonts` installs (upstream's `language_fonts`: system UI font, CJK, Arabic, Korean and craft-fonts fallbacks for the language); `load_fonts(ctx, fonts)` gives a set to the UI runtime (`craft_ui::fonts::load`), as `install_fonts` does. An embedder extends the set (ECAD puts IBM Plex Sans first) and loads it itself |
+| `crates/ui-egui/src/framework.rs` | US1 | `widget_has_keyboard` is public: an embedder's own keys follow CADCraft's rule (a widget other than the drawing has the keyboard), since the runtime keeps the drawing focused as the window's document canvas; `escape_pressed` is public and `take_escape` is new (the key and the window's cancel, taken so the command line does not act on it too), since the runtime keeps a bare Escape out of egui's input |
 | `crates/ui-egui/tests/embedded_view.rs` | tests | **new file** (US1): `Embedding::default()` draws CADCraft's window and idle typing starts a command; without chrome only the drawing is drawn, in the rect given; without idle typing `L` + Enter starts nothing while a prompt still takes `10,10`; without canvas menus an idle right-click opens no menu, a quick one is not Enter (the last command is not repeated), it is reported once, and right-click during a command is unchanged |
 | `crates/ui-egui/tests/font_definitions.rs` | tests | **new file** (US2): after `install_fonts` the fonts in use equal `font_definitions` for English and Japanese; the builder's result is an independent value |
 
@@ -98,14 +99,16 @@ in `file_access`) runs before the start check; ECAD's headless session sets no r
 gate decides which files a command may name.
 
 The sync to CADCraft main at `e07c3f0c1` (2026-12-04) brought the craft-ui runtime (CADCraft's
-interface now runs on it). Two seam points changed with it: `ui_embedded` declares the drawing to
-the runtime as its document canvas, and `theme::load_fonts` loads an embedder's font set through
+interface now runs on it). Four seam points changed with it: `ui_embedded` declares the drawing to
+the runtime as its document canvas, `framework::widget_has_keyboard` tells an embedder whether a field (not the
+drawing) has the keyboard, `framework::escape_pressed` and `take_escape` read and take the window's Escape, and `theme::load_fonts` loads an embedder's font set through
 the runtime. `register_faces` also clears the per-thread font lookup caches upstream added, and
 the seam tests that draw CADCraft's window install the runtime (`framework::install_headless`)
 as upstream's own tests do. ECAD's desktop host installs the runtime and calls its frame hooks; its own close
 handling stays, so the runtime's close path is not used. Paths this sync added that change a drawing
-(`-hatch`, `layout.newarea`, `qleader`, groups copied with COPY and PASTECLIP, array live edits)
-all end at `execute` or `finish`, so at the gate. Save's check for a file changed on disk and the
+(`-hatch`, `layout.newarea`, `qleader`, array live edits) all end at `execute` or `finish`, so at
+the gate. COPY and PASTECLIP now copy whole groups with their objects; on an owned document they do
+not, since its groups are its owner's (an ECAD page refuses any group change it did not make). Save's check for a file changed on disk and the
 drawing lock files (WHOHAS) sit behind the QSAVE/SAVEAS hand-over and apply only to `.dwg`, `.dxf`
 and `.dwt` files, never to an ECAD page.
 
