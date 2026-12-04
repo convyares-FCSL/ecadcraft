@@ -265,8 +265,9 @@ fn codes(doc: &Document, key: &str) -> Vec<String> {
 }
 
 /// A location box: Function and Location (editable, either may
-/// be empty), Panel temperature and Style (editable; unset shows the project's, faint), Vertices
-/// and Devices inside.
+/// be empty), Panel temperature and Style (editable; unset shows the project's, faint), the
+/// computed inside temperature of the enclosure at its location (read only, from Heat; a warning
+/// note when it is above the panel temperature the ratings use), Vertices and Devices inside.
 pub fn box_section(doc: &Document, registry: &ecad_model::registry::data::Registry, b: ecad_model::AidId) -> Section {
     use crate::locations::designations::{self as d, Aspect};
     let shape = doc.representations_of(Subject::Aid(b)).find_map(|(rid, r)| crate::locations::box_of_rep(doc, rid, r));
@@ -280,6 +281,15 @@ pub fn box_section(doc: &Document, registry: &ecad_model::registry::data::Regist
         rows.push(r);
     }
     rows.push(box_temperature_row(doc, values));
+    let computed = values.and_then(|x| x.location).and_then(|l| computed_inside(doc, l));
+    if let Some(t) = computed {
+        rows.push(Row::ro(
+            COMPUTED_INSIDE_KEY,
+            "Computed inside (\u{b0}C)",
+            format!("{} from Heat", crate::devices::ratings::dataset::fmt_num(round1(t))),
+        ));
+    }
+    let note = computed.and_then(|t| hotter_note(doc, values, t));
     rows.push(box_style_row(doc, registry, b));
     let location = shape.as_ref().map_or(location, |s| crate::locations::label_of(s).0);
     if let Some(s) = &shape {
@@ -293,9 +303,44 @@ pub fn box_section(doc: &Document, registry: &ecad_model::registry::data::Regist
         kind: SectionKind::Box,
         target: Some(Target::Aids(vec![b])),
         rows,
-        note: None,
+        note,
         buttons: Vec::new(),
     }
+}
+
+/// The key of a location box's read-only Computed inside row (not a setprop key).
+pub const COMPUTED_INSIDE_KEY: &str = "computed_inside";
+
+fn round1(t: f64) -> f64 {
+    (t * 10.0).round() / 10.0
+}
+
+/// The computed inside temperature of the enclosure at location `l` (Heat, worked out from the loads
+/// before derating), if it has one.
+fn computed_inside(doc: &Document, l: ecad_model::LocationId) -> Option<f64> {
+    let e = doc.enclosures().iter().find(|(_, e)| e.location == l).map(|(id, _)| *id)?;
+    crate::panel::heat::budgets(doc).into_iter().find(|x| x.enclosure == e)?.inside()
+}
+
+/// The warning when the computed inside temperature `t` is above the panel temperature the ratings use
+/// (the box's own, else the project's).
+fn hotter_note(doc: &Document, values: Option<&ecad_model::LocationBox>, t: f64) -> Option<String> {
+    let fmt = crate::devices::ratings::dataset::fmt_num;
+    let (used, whose) = match values.and_then(|x| x.panel_temperature) {
+        Some(p) => (p.0, "typed here"),
+        None => (
+            ecad_model::registry::resolve(doc, &crate::defaults::rating::PANEL_TEMPERATURE, ecad_model::registry::Scope::project()).number(),
+            "the project's",
+        ),
+    };
+    (t > used).then(|| {
+        format!(
+            "Warning: the enclosure's computed inside temperature, {} \u{b0}C, is above the panel temperature {whose}, {} \u{b0}C. Wire ratings use {} \u{b0}C; type the computed one to rate at it.",
+            fmt(round1(t)),
+            fmt(used),
+            fmt(used)
+        )
+    })
 }
 
 /// A box's Panel temperature row, in °C: its own, else the project's (faint).
