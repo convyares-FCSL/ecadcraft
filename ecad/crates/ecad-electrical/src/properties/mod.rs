@@ -380,8 +380,9 @@ fn box_style_row(doc: &Document, registry: &ecad_model::registry::data::Registry
 }
 
 /// A device's datasheet value rows, as `setprop` takes them: `size` (`45x90x75`), `mounting` (one of its words),
-/// `cut_out` (`22.5` round, `92x92`) and, on a terminal strip, `pitch`.
-fn datasheet_rows(d: &ecad_model::Device) -> Vec<Row> {
+/// `cut_out` (`22.5` round, `92x92`) and, on a terminal strip, `pitch`; then its power values, those that
+/// apply to its group ([`power_rows`]).
+fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::Word;
     use ecad_model::objects::panel::{CutOutShape, Mounting};
     let n = |v: f64| {
@@ -403,7 +404,53 @@ fn datasheet_rows(d: &ecad_model::Device) -> Vec<Row> {
     if matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) {
         rows.push(Row::rw("pitch", "Pitch", s.pitch.map(|p| n(p.0)).unwrap_or_default()));
     }
+    rows.extend(power_rows(doc, id, d));
     rows.into_iter().map(|r| Row { place: DevicePlace::Datasheet, ..r }).collect()
+}
+
+/// A device's power value rows: Dissipation and Cooling or heating on every device; Supply current where
+/// its group has no current of its own; Peak current on loads, motors and power supplies; Peak limit
+/// and Derating on sources; Diversity group (the project's groups offered) on loads.
+fn power_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
+    use ecad_model::DeviceType as T;
+    use ecad_model::objects::devices::Operator;
+    use ecad_model::objects::power::Climate;
+    let n = |v: f64| crate::devices::ratings::dataset::fmt_num((v * 1000.0).round() / 1000.0);
+    let p = &d.datasheet.power;
+    let own_current = match &d.device_type {
+        T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PlcRack(_) => true,
+        T::Switching(s) => matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)),
+        T::PowerSupply(_) | T::Protection(_) | T::TerminalStrip(_) | T::Connector(_) | T::PlcModule(_) | T::General => false,
+    };
+    let draws = matches!(d.device_type, T::Load(_) | T::Motor(_) | T::Indicator(_) | T::Sensor(_) | T::PowerSupply(_));
+    let source = !crate::circuits::load_tree::device_sources(doc, id).is_empty();
+    let load = crate::circuits::load_tree::is_load(doc, id);
+    let mut rows = vec![Row::rw("dissipation", "Dissipation (W)", p.dissipation.map(|w| n(w.0)).unwrap_or_default())];
+    if !own_current {
+        rows.push(Row::rw("supply_current", "Supply current (A)", p.supply_current.map(|a| n(a.0)).unwrap_or_default()));
+    }
+    if draws {
+        rows.push(Row::rw("peak_current", "Peak current (A)", p.peak_current.map(|a| n(a.0)).unwrap_or_default()));
+    }
+    if source {
+        rows.push(Row::rw("peak_limit", "Peak limit (A)", p.peak_limit.map(|a| n(a.0)).unwrap_or_default()));
+        let derating = p.derating.map(|x| format!("{}C {}%/K", n(x.from.0), n(x.slope.0))).unwrap_or_default();
+        rows.push(Row::rw("derating", "Derating", derating));
+    }
+    let climate = match p.climate {
+        Some(Climate::Fan { airflow }) => format!("fan {}", n(airflow)),
+        Some(Climate::Heater { power }) => format!("heater {}", n(power.0)),
+        None => String::new(),
+    };
+    let mut c = Row::rw("climate", "Cooling or heating", climate);
+    c.choices = vec!["fan 100".into(), "heater 100".into()];
+    rows.push(c);
+    if load {
+        let mut g = Row::rw("diversity_group", "Diversity group", p.diversity_group.as_ref().map(ToString::to_string).unwrap_or_default());
+        g.choices = doc.settings().power.groups.iter().map(|x| x.name.to_string()).collect();
+        rows.push(g);
+    }
+    rows
 }
 
 /// The registry key of the project's location box style.
@@ -459,8 +506,8 @@ pub fn device_section(
             override_rows(doc, c, &mut rows);
         }
     }
-    if one && let Some(c) = devices.iter().next().and_then(|c| doc.devices().get(c)) {
-        rows.extend(datasheet_rows(c));
+    if one && let Some((id, c)) = devices.iter().next().and_then(|c| Some((*c, doc.devices().get(c)?))) {
+        rows.extend(datasheet_rows(doc, id, c));
     }
     let title = if one {
         let c = devices.iter().next().copied();

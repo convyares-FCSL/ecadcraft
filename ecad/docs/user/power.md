@@ -15,7 +15,11 @@ on this page is made up to show the arithmetic.
   boost), derating (from a temperature, % per kelvin), a fan's airflow (m³/h) or a
   heater's power (W), and its diversity group. Each is left empty until typed. Allowed: dissipation
   0–10 000 W; currents 0.001–6 300 A; derating from −40–90 °C at 0–20 %/K;
-  airflow 0.1–10 000 m³/h; heater 0.1–10 000 W.
+  airflow 0.1–10 000 m³/h; heater 0.1–10 000 W. Select one device: the Device tab's **Datasheet values**
+  fold shows the rows that apply to its group (supply current only where it has no current of its own,
+  peak current on loads, motors and power supplies, peak limit and derating on sources, the diversity
+  group on loads) and its summary adds the dissipation (`45 × 90 × 75 · 12 W`). Each row is typed as
+  `setprop` takes it: `fan 100`, `heater 150`, `40C 2.5%/K`.
 - **Diversity groups**: the project's table of groups of loads that are not all on at once, each with
   a count on at once (`4`, 1 to 10 000) or a factor (`70 %`, more than 0 to 100). It starts empty. Typed:
   `powergroup {"name": "Valves", "on_at_once": 4}` (or `"factor": 70`) makes or changes one;

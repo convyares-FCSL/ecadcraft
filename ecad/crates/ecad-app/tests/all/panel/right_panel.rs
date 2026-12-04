@@ -128,7 +128,35 @@ fn a_device_shows_its_datasheet_values_as_setprop_takes_them() {
         .filter(|r| r.place == ecad_electrical::properties::DevicePlace::Datasheet)
         .map(|r| (r.key.as_str(), r.value.as_str()))
         .collect();
-    assert_eq!(sheet, [("size", "45x90x75"), ("mounting", "rail"), ("cut_out", "")]);
+    // A coil: its own current is its control power, so no supply current; a load, so a diversity group.
+    assert_eq!(sheet, [("size", "45x90x75"), ("mounting", "rail"), ("cut_out", ""), ("dissipation", ""), ("climate", ""), ("diversity_group", "")]);
+}
+
+/// A power supply's fold shows the power rows that apply to a source (follows "Current" in
+/// `docs/user/power.md`), each as `setprop` takes it.
+#[test]
+fn a_power_supply_shows_its_power_values_in_the_datasheet_fold() {
+    let mut h = shell();
+    let g = run(&mut h, "place", json!({"symbol": "psu", "at": [100, 100]}));
+    for (k, v) in [("peak_limit", "15 A"), ("derating", "40C 2.5%/K"), ("climate", "fan 100")] {
+        run(&mut h, "setprop", json!({"device": g["device"], "key": k, "value": v}));
+    }
+    let id = ecad_model::DeviceId::parse(g["device"].as_str().unwrap()).unwrap();
+    let rows = |h: &mut H| -> Vec<(String, String)> {
+        let d = doc(h);
+        let s = ecad_electrical::properties::device_section(&d, &ecad_drawing_style::REGISTRY, None, &std::collections::BTreeSet::from([id]), None);
+        s.rows
+            .iter()
+            .filter(|r| r.place == ecad_electrical::properties::DevicePlace::Datasheet)
+            .skip(3)
+            .map(|r| (r.key.clone(), r.value.clone()))
+            .collect()
+    };
+    let want =
+        [("dissipation", ""), ("supply_current", ""), ("peak_current", ""), ("peak_limit", "15"), ("derating", "40C 2.5%/K"), ("climate", "fan 100")];
+    assert_eq!(rows(&mut h), want.map(|(k, v)| (k.to_string(), v.to_string())));
+    run(&mut h, "setprop", json!({"device": g["device"], "key": "dissipation", "value": "12 W"}));
+    assert_eq!(rows(&mut h)[0], ("dissipation".to_string(), "12".to_string()));
 }
 
 /// A value that is not a number is refused in words and writes nothing; it is never taken as 0.
