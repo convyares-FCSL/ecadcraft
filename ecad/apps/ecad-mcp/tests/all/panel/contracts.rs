@@ -1,7 +1,8 @@
 //! `newpage {location}` makes the enclosure and its page in one transaction and opens the same page a second
 //! time with nothing recorded; `placefootprint` sets an unset location in its transaction; a rail moved carries
 //! its devices; `deleteenclosure` takes the page, items and footprints in one transaction. With writes off the
-//! session commands are refused in the gate's words.
+//! session commands are refused in the gate's words. `deleteenclosure` with drawing on the page and `newpage`
+//! with the panel type and no location are refused in their own words.
 
 use ecad_engine::agent::policy;
 use ecad_model::Author;
@@ -59,4 +60,23 @@ fn the_panel_page_footprints_and_deleting_the_enclosure_record_one_transaction_e
         assert_eq!(m["content"][0]["text"].as_str(), Some(policy::WRITES_OFF), "{cmd}");
     }
     assert_eq!(r.log(), read_log, "nothing recorded with writes off");
+}
+
+/// Through MCP, `deleteenclosure` refuses a page with drawing on it and `newpage` the panel type with no location,
+/// each in its own words and recording nothing.
+#[test]
+fn deleteenclosure_with_drawing_and_newpage_panel_with_no_location_are_refused_in_words() {
+    let mut c = writer(SEED);
+    c.exec("designationadd", json!({"aspect": "location", "code": "+CP1"}));
+    c.exec("newpage", json!({"location": "+CP1"}));
+    c.exec("line", json!({"points": [[0, 15], [60, 15]]}));
+    let before = c.log();
+    for (cmd, params, words) in
+        [("deleteenclosure", json!({"location": "+CP1"}), "has drawing on it"), ("newpage", json!({"type": "panel"}), "made by location")]
+    {
+        let m = c.call("execute", json!({"command": cmd, "params": params}));
+        assert_eq!(m["isError"], json!(true), "{cmd}: {m}");
+        assert!(m["content"][0]["text"].as_str().unwrap_or_default().contains(words), "{cmd}: {m}");
+    }
+    assert_eq!(c.log(), before, "nothing recorded");
 }

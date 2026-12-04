@@ -215,20 +215,20 @@ estimate: a wire counts for a trunking run when a device at either end is placed
 (`panel.trunking.reach`, 100 mm) of the run, on the same face. `loose-and-drawn` names an item whose part number
 a drawn rail, trunking run or enclosure also carries, since the BOM then counts both.
 
-| Check | Kind | Severity |
-| --- | --- | --- |
-| Rail too full | `rail-full` | Warning |
-| Devices overlap on a rail | `rail-overlap` | Warning |
-| Trunking fill over its limit (estimated) | `trunking-fill` | Warning |
-| Trunking fill not known: type outer diameters in Standards ▸ Panel | `trunking-fill-no-data` | Note |
-| Off the plate or door | `off-face` | Warning |
-| Footprints overlap | `footprint-overlap` | Warning |
-| Placed in another location's panel | `footprint-location` | Warning |
-| Placed device with no size | `no-size` | Note |
-| Devices not in the panel yet | `not-in-panel` | Note (a warning in the release check) |
-| Panel does not fit the sheet at its scale | `panel-too-big` | Warning |
-| A dimension lost its end | `dimension-orphan` | Note |
-| Loose part also drawn on a panel | `loose-and-drawn` | Note |
+| Check | Kind | Severity | Fix |
+| --- | --- | --- | --- |
+| Rail too full | `rail-full` | Warning | |
+| Devices overlap on a rail | `rail-overlap` | Warning | **Close up**: the devices on the rail butt from its start |
+| Trunking fill over its limit (estimated) | `trunking-fill` | Warning | **Use 60 × 100**: the smallest listed size under the limit |
+| Trunking fill not known: type outer diameters in Standards ▸ Panel | `trunking-fill-no-data` | Note | |
+| Off the plate or door | `off-face` | Warning | |
+| Footprints overlap | `footprint-overlap` | Warning | |
+| Placed in another location's panel | `footprint-location` | Warning | **Move to this panel** (the enclosure's location), **Remove from panel** |
+| Placed device with no size | `no-size` | Note | |
+| Devices not in the panel yet | `not-in-panel` | Note (a warning in the release check) | |
+| Panel does not fit the sheet at its scale | `panel-too-big` | Warning | **Use 1:5**: the first scale at which it fits |
+| A dimension lost its end | `dimension-orphan` | Note | **Delete** |
+| Loose part also drawn on a panel | `loose-and-drawn` | Note | |
 
 ### Power and heat
 

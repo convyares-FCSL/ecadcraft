@@ -20,7 +20,8 @@ docs below and the brief moves to the archive.
   [forward compatibility of stored words](briefs/forward-compatibility.md),
   [potentials editor](briefs/potentials-editor.md), [small code follow-ups](briefs/code-follow-ups.md),
   [DXF export](briefs/dxf-export.md), [ratings from parts](briefs/ratings-from-parts.md),
-  [company standard file](briefs/company-standard-file.md), [checkpoints](briefs/checkpoints.md). The
+  [company standard file](briefs/company-standard-file.md), [checkpoints](briefs/checkpoints.md),
+  [panel layout's remaining parts](briefs/panel-layout-remaining.md). The
   [index](briefs/README.md) gives each one's release and status.
 
 ## User guides

@@ -16,6 +16,9 @@
 //! - A dimension's anchor is found where it is now ([`anchor_point`]), so a dimension follows what it
 //!   measures; an anchor whose object is gone has no point.
 //!
+//! - What the panel layout forms find under the cursor (a footprint, an item, an anchor, a rail to butt on) is
+//!   [`pick`]'s.
+//!
 //! This module records nothing and draws nothing; the engine draws the page on [`LAYER`].
 
 pub mod checks;
@@ -24,6 +27,7 @@ pub mod fill;
 pub mod geometry;
 pub mod heat;
 pub mod layout;
+pub mod pick;
 
 use ecad_model::Word;
 use ecad_model::geometry::units::number_text;
@@ -140,6 +144,20 @@ pub fn to_place(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
     unplaced(doc, e).into_iter().filter(|id| doc.devices().get(id).is_none_or(|d| d.datasheet.mounting != Some(Mounting::Elsewhere))).collect()
 }
 
+/// What Place from list says when enclosure `e` has nothing left to place: every device of its location is on
+/// the panel, or its location has no devices yet and how to give it one.
+pub fn nothing_to_place(doc: &Document, e: EnclosureId) -> String {
+    let Some(enc) = doc.enclosures().get(&e) else { return String::new() };
+    let code = checks::code(doc, enc);
+    if doc.devices().values().any(|d| d.location.id() == Some(enc.location)) {
+        format!("All devices of {code} are on the panel.")
+    } else {
+        format!(
+            "{code} has no devices yet. Give a device the location {code} (its Location row, or a location box round its symbol), then place it here."
+        )
+    }
+}
+
 /// A footprint's front size, and whether it is the standard's placeholder.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FootprintSize {
@@ -202,6 +220,14 @@ pub fn rail_use(doc: &Document, rail: PanelItemId) -> Option<RailUse> {
 fn along_len(r: &Rect, axis: Axis) -> f64 {
     let (a, b) = r.along(axis);
     b - a
+}
+
+/// A cut-out's size as the commands take it: `120x120`, or a diameter `22.5`.
+pub fn cut_out_text(shape: &ecad_model::objects::panel::CutOutShape) -> String {
+    match shape {
+        ecad_model::objects::panel::CutOutShape::Rect { width, height } => format!("{}x{}", width.0, height.0),
+        ecad_model::objects::panel::CutOutShape::Round { diameter } => format!("{}", diameter.0),
+    }
 }
 
 /// The locked layer a panel layout page is drawn on.

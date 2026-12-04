@@ -81,13 +81,22 @@ pub struct EnclosureDeleted {
 /// Deleting the enclosure of the location with code `location`, with `active` the page shown.
 ///
 /// # Errors
-/// A location not in the list or with no enclosure; a project whose only page is the enclosure's.
+/// A location not in the list or with no enclosure; a panel layout page with drawing on it besides the footprints;
+/// a project whose only page is the enclosure's.
 pub fn plan_delete_enclosure(doc: &Document, location: &str, active: PageId) -> Result<EnclosureDeleted, CmdError> {
     let loc = location_of_code(doc, location)?;
     let e = enclosure_at(doc, loc).ok_or_else(|| CmdError::refused(format!("{} has no enclosure.", location.trim())))?;
     let enclosure = doc.enclosures().get(&e).cloned().ok_or(CmdError::NotFound(Noun::Object))?;
     let cp = code(doc, &enclosure);
     let page = page_of(doc, e);
+    // Drawing on the page (text, lines, a drawn aid) is not the layout's: it is refused, never lost.
+    if let Some(p) = page
+        && (doc.items_on(p).next().is_some()
+            || doc.routes_on(p).next().is_some()
+            || doc.representations_on(p).any(|(_, r)| !(matches!(r.form, Form::Footprint(_)) && matches!(r.subject, Subject::Device(_)))))
+    {
+        return Err(CmdError::refused(format!("{cp}'s panel layout page has drawing on it. Delete that first, then the enclosure.")));
+    }
     let mut ops = Vec::new();
     for (rep, r) in doc.representations() {
         if matches!(r.form, Form::Footprint(_)) && matches!(r.subject, Subject::Device(_)) && Some(r.page) == page {

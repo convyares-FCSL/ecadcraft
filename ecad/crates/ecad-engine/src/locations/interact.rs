@@ -265,23 +265,24 @@ impl Interactive for LocationBox {
             Aspect::Location => "LOCATIONBOX",
         }
     }
+    /// The ask alone: the prompt adds the default (`<+CP1>`) and the keywords (`or [Polyline/…]`).
     fn prompt(&self, _s: &Session) -> Prompt {
         if self.location.is_none() {
             let what = match self.aspect {
                 Aspect::Function => "Function",
                 Aspect::Location => "Location",
             };
-            return Prompt::new(format!("{what} for the box <{}>", self.default), Accept::TEXT).default(self.default.clone());
+            return Prompt::new(format!("{what} for the box"), Accept::TEXT).default(self.default.clone());
         }
         match (self.mode, self.points.len()) {
             (Mode::Start, _) => {
                 let mode = if self.polyline { "Polyline" } else { "Rectangle" };
-                Prompt::new(format!("First corner or [Polyline/Rectangle/Select] <{mode}>"), Accept::POINT).kw(&["Polyline", "Rectangle", "Select"])
+                Prompt::new(format!("Click the first corner <{mode}>"), Accept::POINT).kw(&["Polyline", "Rectangle", "Select"])
             }
-            (Mode::Rectangle, 0) => Prompt::new("First corner or [Polyline/Select]", Accept::POINT).kw(&["Polyline", "Select"]),
-            (Mode::Rectangle, _) => Prompt::new("Other corner", Accept::POINT),
-            (Mode::Polyline, 0) => Prompt::new("First point or [Rectangle/Select]", Accept::POINT).kw(&["Rectangle", "Select"]),
-            (Mode::Polyline, _) => Prompt::new("Next point or [Undo/Close]", Accept::POINT).kw(&["Undo", "Close"]),
+            (Mode::Rectangle, 0) => Prompt::new("Click the first corner", Accept::POINT).kw(&["Polyline", "Select"]),
+            (Mode::Rectangle, _) => Prompt::new("Click the other corner", Accept::POINT),
+            (Mode::Polyline, 0) => Prompt::new("Click the first point", Accept::POINT).kw(&["Rectangle", "Select"]),
+            (Mode::Polyline, _) => Prompt::new("Click the next point", Accept::POINT).kw(&["Undo", "Close"]),
             (Mode::Select, _) => Prompt::new("Pick a closed polyline", Accept::POINT),
         }
     }

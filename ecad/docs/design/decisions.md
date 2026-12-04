@@ -196,6 +196,11 @@ As in [`layout.md`](layout.md), and:
 - Reference texts are derived, never stored; editing one is refused. A reference reads from the frame of each
   end's own page, in the project's reference style (a new project uses `105/B3`). An orphan reads `?`.
 - References are by ID, never by tag or page name.
+- A panel layout page is `PageKind::PanelLayout { enclosure, scale }`: what it shows is data on the page, never
+  inferred from its type or contents. One page per enclosure, at most one enclosure per location entry. The
+  scale is `1:n` from a fixed list (1, 2, 2.5, 4, 5, 10, 20). Every position on the page is in millimetres on one
+  face (plate or door) from its bottom-left corner, so a new scale moves nothing stored. Nothing is refused for
+  being off a face, over a run or past a rail's end: Checks lists it.
 
 ## 14. History, branches and releases
 
@@ -218,6 +223,10 @@ As in [`layout.md`](layout.md), and:
   the default answer is Leave; JSON calls never prompt.
 - A connector is one device; its two halves are told apart by their keys, written `-X10.S` and `-X10.P`.
 - A jumper bar is a terminal strip property, never a conductor.
+- A footprint is another representation of the same device (`Role::Footprint`), never a second device; a device
+  has at most one. Its size comes from the device's typed datasheet values (`Datasheet`: size, mounting, door
+  cut-out, a terminal strip's pitch), a no-size device takes the standard's placeholder. Placing a no-location
+  device proposes the enclosure's location; a device at another location is asked about, default Leave.
 - `Motor.rated_voltage` (`Option<Volts>`) has a mismatch check against its circuit. The UI shows the field and
   suggests the circuit's or the part's value, never filling it in silently, and shows a mismatch inline.
 

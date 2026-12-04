@@ -153,6 +153,8 @@ pub enum DevicePlace {
     Identity,
     /// Maker and part number.
     Parts,
+    /// The datasheet values: size, mounting, door cut-out and a terminal strip's pitch.
+    Datasheet,
     /// The contacts the device offers, beside where it is drawn.
     Drawn,
     /// Read rows the tab shows from its own copy of the device (this symbol, where it is, its coil
@@ -377,6 +379,33 @@ fn box_style_row(doc: &Document, registry: &ecad_model::registry::data::Registry
     r
 }
 
+/// A device's datasheet value rows, as `setprop` takes them: `size` (`45x90x75`), `mounting` (one of its words),
+/// `cut_out` (`22.5` round, `92x92`) and, on a terminal strip, `pitch`.
+fn datasheet_rows(d: &ecad_model::Device) -> Vec<Row> {
+    use ecad_model::Word;
+    use ecad_model::objects::panel::{CutOutShape, Mounting};
+    let n = |v: f64| {
+        let r = (v * 100.0).round() / 100.0;
+        if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }
+    };
+    let s = &d.datasheet;
+    let size = s.size.map(|z| format!("{}x{}x{}", n(z.width.0), n(z.height.0), n(z.depth.0))).unwrap_or_default();
+    let cut = s
+        .cut_out
+        .map(|c| match c {
+            CutOutShape::Rect { width, height } => format!("{}x{}", n(width.0), n(height.0)),
+            CutOutShape::Round { diameter } => n(diameter.0),
+        })
+        .unwrap_or_default();
+    let mut mounting = Row::rw("mounting", "Mounting", s.mounting.map(|m| m.word().to_string()).unwrap_or_default());
+    mounting.choices = Mounting::WORDS.iter().map(ToString::to_string).collect();
+    let mut rows = vec![Row::rw("size", "Size W \u{d7} H \u{d7} D", size), mounting, Row::rw("cut_out", "Cut-out", cut)];
+    if matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) {
+        rows.push(Row::rw("pitch", "Pitch", s.pitch.map(|p| n(p.0)).unwrap_or_default()));
+    }
+    rows.into_iter().map(|r| Row { place: DevicePlace::Datasheet, ..r }).collect()
+}
+
 /// The registry key of the project's location box style.
 const LOCATION_STYLE_KEY: &str = "location.style";
 
@@ -429,6 +458,9 @@ pub fn device_section(
         {
             override_rows(doc, c, &mut rows);
         }
+    }
+    if one && let Some(c) = devices.iter().next().and_then(|c| doc.devices().get(c)) {
+        rows.extend(datasheet_rows(c));
     }
     let title = if one {
         let c = devices.iter().next().copied();

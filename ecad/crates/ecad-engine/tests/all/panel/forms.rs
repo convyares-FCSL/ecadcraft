@@ -1,0 +1,309 @@
+//! The panel layout's click-based forms: a rail by two clicks and by a typed length, a footprint placed from
+//! the list butting against its neighbour on the rail, a device at another location asking before it moves,
+//! a rail moved with its device in one transaction, a dimension between anchors, a round cut-out typed on the
+//! door, turning, removing and deleting by a pick. Every form refuses to start off a panel layout page, and Esc
+//! writes nothing.
+
+use crate::common::{H, id, place};
+
+use cadcraft_engine::Input;
+use cadcraft_engine::geom::Vec2;
+use ecad_electrical::panel::layout::{FaceLayout, layout};
+use ecad_electrical::panel::{footprint_of, to_place};
+use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, ItemPoint, PanelItemKind};
+use ecad_model::{DeviceId, Document, EnclosureId, PageId, PageKind, PanelItemId};
+use serde_json::json;
+
+const SEED: u64 = 0x25_0406;
+
+struct Panel {
+    h: H,
+    page: PageId,
+    enclosure: EnclosureId,
+    /// Rail devices of +CP1, 45 × 90, in tag order.
+    k: Vec<DeviceId>,
+    /// A device of +CP2.
+    other: DeviceId,
+}
+
+fn device(h: &mut H, at: (f64, f64), location: &str) -> DeviceId {
+    let v = place(h, "coil", at);
+    let d = v["device"].as_str().unwrap().to_string();
+    h.run("setprop", json!({"device": d, "key": "location", "value": location})).unwrap();
+    h.run("setprop", json!({"device": d, "key": "size", "value": "45x90x75"})).unwrap();
+    h.run("setprop", json!({"device": d, "key": "mounting", "value": "rail"})).unwrap();
+    id(&v, "device")
+}
+
+/// +CP1's panel layout page open, with three rail devices of +CP1 and one of +CP2; Snap off.
+fn panel() -> Panel {
+    let mut h = H::new(SEED);
+    h.s.viewport_px = (1280.0, 800.0);
+    let k = vec![device(&mut h, (100.0, 100.0), "+CP1"), device(&mut h, (150.0, 100.0), "+CP1"), device(&mut h, (200.0, 100.0), "+CP1")];
+    let other = device(&mut h, (250.0, 100.0), "+CP2");
+    let v = h.run("newpage", json!({"location": "+CP1"})).unwrap();
+    let page: PageId = id(&v, "page");
+    h.activate(page);
+    h.s.settings.snapmode = false;
+    let enclosure = match h.doc().pages()[&page].kind {
+        PageKind::PanelLayout { enclosure, .. } => enclosure,
+        _ => panic!("not a panel page"),
+    };
+    Panel { h, page, enclosure, k, other }
+}
+
+impl Panel {
+    fn layout(&mut self) -> FaceLayout {
+        let doc = self.h.doc();
+        layout(&doc, self.page, &doc.enclosures()[&self.enclosure]).unwrap()
+    }
+
+    /// The page point of face point `(x, y)`.
+    fn at(&mut self, face: Face, x: f64, y: f64) -> Vec2 {
+        let p = self.layout().to_page(face, FacePt::new(x, y)).unwrap();
+        Vec2::new(p.x, p.y)
+    }
+
+    fn click(&mut self, face: Face, x: f64, y: f64) {
+        let at = self.at(face, x, y);
+        self.h.s.cursor = at;
+        self.h.s.input(Input::Point(at)).unwrap();
+        self.h.check();
+    }
+
+    fn typed(&mut self, text: &str) {
+        if text.is_empty() {
+            self.h.s.input(Input::Enter).unwrap();
+        } else {
+            self.h.s.cmdline(text).unwrap();
+        }
+        self.h.check();
+    }
+
+    fn start(&mut self, cmd: &str) {
+        self.h.s.start(cmd).unwrap();
+        self.h.check();
+    }
+
+    fn last_echo(&self) -> String {
+        self.h.s.log.last().cloned().unwrap_or_default()
+    }
+
+    fn log_len(&mut self) -> usize {
+        self.h.p(|p| p.ledger.log().len())
+    }
+
+    fn prompt(&self) -> String {
+        self.h.s.current_prompt().map(|p| p.display()).unwrap_or_default()
+    }
+
+    fn items(&mut self) -> Vec<(PanelItemId, PanelItemKind, Face)> {
+        self.h.doc().panel_items().iter().map(|(id, it)| (*id, it.kind.clone(), it.face)).collect()
+    }
+
+    fn rail_at_600(&mut self) -> PanelItemId {
+        let v = self.h.run("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500})).unwrap();
+        id(&v, "item")
+    }
+}
+
+fn close(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
+}
+
+fn run_of(kind: &PanelItemKind) -> (FacePt, f64, Axis) {
+    match kind {
+        PanelItemKind::Rail { from, length, axis, .. } | PanelItemKind::Trunking { from, length, axis, .. } => (*from, length.0, *axis),
+        other => panic!("not a run: {other:?}"),
+    }
+}
+
+#[test]
+fn a_rail_drawn_by_two_clicks_or_a_typed_length_is_one_transaction_each() {
+    let mut t = panel();
+    let before = t.log_len();
+    t.start("rail");
+    assert!(t.prompt().contains("Rail TS35 \u{d7} 7.5: first end"), "{}", t.prompt());
+    t.click(Face::Plate, 520.0, 600.0);
+    assert!(t.prompt().starts_with("Second end, or type a length"), "{}", t.prompt());
+    t.click(Face::Plate, 20.0, 600.0);
+    assert_eq!(t.log_len(), before + 1, "one transaction");
+    let (from, length, axis) = run_of(&t.items()[0].1);
+    let first = t.items()[0].0;
+    assert!(close(from.x.0, 20.0) && close(from.y.0, 600.0) && close(length, 500.0) && axis == Axis::Horizontal, "{from:?} {length}");
+
+    // A typed length goes the way the cursor points, along the nearer axis; the form repeats.
+    t.click(Face::Plate, 100.0, 100.0);
+    t.h.s.cursor = t.at(Face::Plate, 100.0, 140.0);
+    t.typed("300");
+    assert_eq!(t.log_len(), before + 2);
+    let second = t.items().into_iter().find(|(id, ..)| *id != first).unwrap();
+    let (from, length, axis) = run_of(&second.1);
+    assert!(close(from.x.0, 100.0) && close(from.y.0, 100.0) && close(length, 300.0) && axis == Axis::Vertical, "{from:?} {length} {axis:?}");
+
+    // Typed points are face millimetres; the profile is a keyword.
+    t.typed("PRofile");
+    t.typed("ts15");
+    t.typed("10,10");
+    t.typed("110,10");
+    t.typed("");
+    let it = t.items();
+    let ts15 = it.iter().find(|(_, k, _)| matches!(k, PanelItemKind::Rail { profile: ecad_model::objects::panel::RailProfile::Ts15, .. }));
+    assert_eq!(it.len(), 3);
+    assert_eq!(run_of(&ts15.expect("a TS15 rail").1).0, FacePt::new(10.0, 10.0));
+    assert!(t.h.s.running.is_none(), "Enter ends the form");
+}
+
+#[test]
+fn a_point_off_both_faces_is_refused_and_esc_writes_nothing() {
+    let mut t = panel();
+    let before = (t.log_len(), t.h.doc());
+    t.start("trunking");
+    let off = t.at(Face::Plate, -500.0, -500.0);
+    t.h.s.cursor = off;
+    t.h.s.input(Input::Point(off)).unwrap();
+    assert_eq!(t.last_echo(), "That point is off the plate and the door.");
+    t.click(Face::Plate, 10.0, 10.0);
+    t.h.s.input(Input::Cancel).unwrap();
+    assert_eq!((t.log_len(), t.h.doc()), before, "nothing written");
+}
+
+#[test]
+fn every_panel_form_refuses_to_start_on_a_schematic_page() {
+    let mut t = panel();
+    let first = t.h.first_page();
+    t.h.activate(first);
+    for cmd in ["rail", "trunking", "cutout", "dimension", "panelmove", "panelrotate", "removefootprint", "deletepanelitem"] {
+        let e = t.h.s.start(cmd).unwrap_err().to_string();
+        assert!(e.contains("Panel items go on a panel layout page."), "{cmd}: {e}");
+    }
+    let e = t.h.s.start("placefootprint").unwrap_err().to_string();
+    assert!(e.contains("Panel footprints go on a panel layout page."), "{e}");
+}
+
+#[test]
+fn placing_from_the_list_butts_rail_devices_and_asks_before_moving_another_location() {
+    let mut t = panel();
+    let rail = t.rail_at_600();
+    t.start("placefootprint");
+    let first = t.h.doc();
+    let tag0 = ecad_electrical::devices::tags::tag_words(&first, t.k[0]);
+    assert!(t.prompt().starts_with(&format!("Place {tag0} (45 \u{d7} 90 mm): click on the plate or door.")), "{}", t.prompt());
+    let before = t.log_len();
+    t.click(Face::Plate, 100.0, 610.0);
+    assert_eq!(t.log_len(), before + 1, "one transaction");
+    let doc = t.h.doc();
+    let f0 = footprint_of(&doc, t.k[0]).unwrap();
+    assert_eq!(f0.place.rail, Some(rail), "on the rail");
+    assert!(close(f0.place.at.y.0, 600.0) && close(f0.place.at.x.0, 100.0), "on its centre line: {:?}", f0.place.at);
+    assert_eq!(to_place(&doc, t.enclosure).len(), 2, "the next row comes up");
+
+    // Clicked over the first, the second butts against it on the side its centre is on.
+    t.click(Face::Plate, 110.0, 600.0);
+    let f1 = footprint_of(&t.h.doc(), t.k[1]).unwrap();
+    assert!(close(f1.place.at.x.0, 145.0), "butted: {:?}", f1.place.at);
+
+    // Next skips a row; Esc leaves the rest unplaced.
+    t.typed("Next");
+    t.h.s.input(Input::Cancel).unwrap();
+    assert!(footprint_of(&t.h.doc(), t.k[2]).is_none());
+
+    // By tag: the +CP2 device asks; Leave (Enter) keeps +CP2.
+    let other_tag = ecad_electrical::devices::tags::tag_words(&t.h.doc(), t.other);
+    t.start("placefootprint");
+    t.typed("Tag");
+    t.typed(&other_tag);
+    t.click(Face::Plate, 300.0, 300.0);
+    assert!(t.prompt().contains("Move it to +CP1? [Move/Leave] <Leave>"), "{}", t.prompt());
+    let before = t.log_len();
+    t.typed("");
+    assert_eq!(t.log_len(), before + 1);
+    let doc = t.h.doc();
+    assert!(footprint_of(&doc, t.other).is_some());
+    let loc = doc.devices()[&t.other].location.id().unwrap();
+    assert_eq!(doc.project().location(loc).unwrap().code.to_string(), "+CP2", "Leave keeps +CP2");
+
+    // A device already on the panel is refused by tag.
+    t.typed("Tag");
+    t.h.s.cmdline(&tag0).unwrap();
+    assert_eq!(t.last_echo(), format!("{tag0} is already on the panel (plate, rail 1); use Move."));
+}
+
+#[test]
+fn moving_a_rail_carries_its_device_in_one_transaction_and_one_undo_puts_it_back() {
+    let mut t = panel();
+    let rail = t.rail_at_600();
+    let page = t.page.hex();
+    t.h.run("placefootprint", json!({"device": t.k[0].hex(), "page": page, "at": [100, 600]})).unwrap();
+    let before = (t.log_len(), t.h.doc());
+    t.start("panelmove");
+    t.click(Face::Plate, 300.0, 600.0);
+    t.click(Face::Plate, 300.0, 600.0);
+    t.click(Face::Plate, 300.0, 500.0);
+    assert_eq!(t.log_len(), before.0 + 1, "one transaction");
+    let doc = t.h.doc();
+    assert!(close(run_of(&doc.panel_items()[&rail].kind).0.y.0, 500.0));
+    let f = footprint_of(&doc, t.k[0]).unwrap();
+    assert!(close(f.place.at.y.0, 500.0) && f.place.rail == Some(rail), "the device went with it: {:?}", f.place);
+    t.h.s.undo().unwrap();
+    t.h.check();
+    assert_eq!(t.h.doc(), before.1, "one undo puts all back");
+}
+
+#[test]
+fn a_dimension_measures_between_anchors_and_a_round_cut_out_is_typed_on_the_door() {
+    let mut t = panel();
+    let page = t.page.hex();
+    t.h.run("placefootprint", json!({"device": t.k[0].hex(), "page": page, "at": [100, 300], "location": "keep"})).unwrap();
+    let rep = footprint_of(&t.h.doc(), t.k[0]).unwrap().rep;
+
+    t.start("dimension");
+    t.click(Face::Plate, 0.5, 0.5);
+    t.click(Face::Plate, 100.0, 300.0);
+    t.click(Face::Plate, 50.0, -20.0);
+    let it = t.items();
+    let PanelItemKind::Dimension { a, b, axis, offset } = &it[0].1 else { panic!("{:?}", it[0].1) };
+    assert_eq!(*a, Anchor::Face { face: Face::Plate, point: ItemPoint::BottomLeft });
+    assert_eq!(*b, Anchor::Footprint { rep, point: ItemPoint::Centre });
+    assert_eq!(*axis, Axis::Horizontal);
+    assert!(close(offset.0, -20.0), "{offset:?}");
+    t.h.s.input(Input::Cancel).unwrap();
+
+    t.start("cutout");
+    t.typed("ROund");
+    t.typed("22.5");
+    t.typed("Door");
+    t.typed("100,200");
+    let it = t.items();
+    let (_, kind, face) = it.iter().find(|(_, k, _)| matches!(k, PanelItemKind::CutOut { .. })).unwrap();
+    assert_eq!(*face, Face::Door);
+    let PanelItemKind::CutOut { at, shape, .. } = kind else { unreachable!() };
+    assert_eq!((*at, *shape), (FacePt::new(100.0, 200.0), CutOutShape::Round { diameter: ecad_model::geometry::units::Mm(22.5) }));
+}
+
+#[test]
+fn turning_removing_and_deleting_go_by_a_pick() {
+    let mut t = panel();
+    let rail = t.rail_at_600();
+    let page = t.page.hex();
+    t.h.run("placefootprint", json!({"device": t.k[0].hex(), "page": page, "at": [100, 300], "location": "keep"})).unwrap();
+
+    t.start("panelrotate");
+    t.click(Face::Plate, 100.0, 300.0);
+    assert!(footprint_of(&t.h.doc(), t.k[0]).unwrap().place.turn.is_sideways());
+    t.h.s.input(Input::Cancel).unwrap();
+
+    t.start("deletepanelitem");
+    let p = t.at(Face::Plate, 100.0, 300.0);
+    t.h.s.cursor = p;
+    t.h.s.input(Input::Point(p)).unwrap();
+    assert_eq!(t.last_echo(), "That is a footprint; use Remove from panel.");
+    t.click(Face::Plate, 400.0, 600.0);
+    assert!(!t.h.doc().panel_items().contains_key(&rail));
+
+    t.start("removefootprint");
+    t.click(Face::Plate, 100.0, 300.0);
+    let doc: Document = t.h.doc();
+    assert!(footprint_of(&doc, t.k[0]).is_none(), "removed; the device stays");
+    assert!(doc.devices().contains_key(&t.k[0]));
+}
