@@ -74,7 +74,7 @@ pub use crate::project::{
 };
 
 /// The incorporated CADCraft commit (see `ecad/UPSTREAM.md`).
-pub const UPSTREAM_COMMIT: &str = "227e3c385b20129cf525775e3d9cbe78b722b3bb";
+pub const UPSTREAM_COMMIT: &str = "e07c3f0c11f5bf5e6c1101c3f6fc6f41cafd1236";
 
 /// Install the ECAD commands into the engine's registry. Call once, before the engine's command
 /// list is first used. Returns `false` if it was too late or already done.
