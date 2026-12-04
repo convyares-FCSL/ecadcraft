@@ -3,6 +3,16 @@
 use crate::ProjectError;
 use crate::project::*;
 
+/// What a project with no file starts from: its ledger, ID streams, ID, layer `0`, and the head it
+/// counts as unsaved from.
+pub(super) struct Fresh {
+    pub(super) ledger: Ledger,
+    pub(super) ids: IdAllocator,
+    pub(super) id: ProjectId,
+    pub(super) layer: LayerId,
+    pub(super) baseline: u64,
+}
+
 impl Project {
     /// Create a project with one page, open that page in `s`, and attach the project as its owner.
     ///
@@ -40,6 +50,15 @@ impl Project {
         )?;
         let baseline = ledger.head();
         let id: ProjectId = ids.fresh();
+        Self::assemble(s, name, Fresh { ledger, ids, id, layer, baseline }, persistence, &[page])
+    }
+
+    /// A project with no file from `fresh`, its pages in `pages` (the first is opened in `s`),
+    /// attached as their owner.
+    pub(super) fn assemble(
+        s: &mut Session, name: &str, fresh: Fresh, persistence: Persistence, pages: &[PageId],
+    ) -> Result<ProjectHandle, ProjectError> {
+        let Fresh { ledger, ids, id, layer, baseline } = fresh;
         let derived = views_for(ledger.document());
         let project = Arc::new(Mutex::new(Project {
             name: name.to_string(),
@@ -66,6 +85,8 @@ impl Project {
                 persistence,
                 baseline,
                 unsaved_marker: Arc::new(Drawing::new_metric()),
+                journal: super::journal::Link::default(),
+                recovery: None,
             },
             display: super::parts::Display {
                 views: BTreeSet::new(),
@@ -111,8 +132,10 @@ impl Project {
         p.me = Arc::downgrade(&project);
         // Read the history once, so tag numbering never reads the log during a prompt.
         p.catch_up_tags();
-        p.pages.insert(page, PageView::default());
-        p.open_page(&mut Pages(s), page)?;
+        p.pages = pages.iter().map(|p| (*p, PageView::default())).collect();
+        if let Some(first) = pages.first() {
+            p.open_page(&mut Pages(s), *first)?;
+        }
         drop(p);
         Ok(ProjectHandle::new(project))
     }
@@ -162,6 +185,8 @@ impl Project {
                 persistence: Persistence::TestStore,
                 baseline,
                 unsaved_marker: Arc::new(Drawing::new_metric()),
+                journal: super::journal::Link::default(),
+                recovery: None,
             },
             display: super::parts::Display {
                 views: BTreeSet::new(),
@@ -310,6 +335,8 @@ impl Project {
                 persistence: Persistence::File,
                 baseline,
                 unsaved_marker: Arc::new(Drawing::new_metric()),
+                journal: super::journal::Link::default(),
+                recovery: None,
             },
             display: super::parts::Display {
                 views: BTreeSet::new(),
@@ -357,6 +384,12 @@ impl Project {
         p.catch_up_tags();
         p.display.views = views;
         p.display.view_settings = settings;
+        // Unsaved work a session left in the journal beside the file: offered before anything changes.
+        let mut summary = summary;
+        if !reading && let Some(line) = p.check_journal() {
+            summary.push('\n');
+            summary.push_str(&line);
+        }
         let head = p.ledger.head();
         p.events.record(EventKind::ProjectOpened, None, head, None, summary.clone());
         if let Some(first) = pages.first() {

@@ -60,6 +60,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::plc::commands::page::specs());
     v.extend(crate::pages::commands::page_types::specs());
     v.extend(crate::title_blocks::commands::specs());
+    v.extend(crate::project::journal::specs());
     for s in &mut v {
         s.params = help_of(s.id);
     }
@@ -351,6 +352,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::agent::access::TYPED,
             crate::agent::session::TYPED,
             crate::cables::draw::TYPED,
+            crate::project::journal::TYPED,
         ]
         .concat(),
     );

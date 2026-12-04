@@ -8,4 +8,5 @@ mod common;
 mod container;
 mod format;
 mod history;
+mod journal;
 mod verify;

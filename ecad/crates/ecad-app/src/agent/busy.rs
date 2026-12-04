@@ -35,6 +35,8 @@ pub enum Dialog {
     PageName,
     IssueRevision,
     UndoAgentSession,
+    /// Recover unsaved work? (the recovery journal's offer when a project opens).
+    RecoverUnsavedWork,
 }
 
 impl Dialog {
@@ -51,6 +53,7 @@ impl Dialog {
             Dialog::PageName => "Page name",
             Dialog::IssueRevision => "Issue revision",
             Dialog::UndoAgentSession => "Undo agent session",
+            Dialog::RecoverUnsavedWork => "Recover unsaved work",
         }
     }
 }

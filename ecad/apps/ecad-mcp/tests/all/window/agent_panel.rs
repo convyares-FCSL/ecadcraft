@@ -546,3 +546,29 @@ fn the_popup_keeps_focus_inside_and_esc_returns_it_to_the_icon() {
     assert!(!ecad_widgets::popover::is_open(&h.ctx, pp::id()), "Esc closes it");
     assert!(h.get_by_role_and_label(Role::Button, &words).is_focused(), "focus is back on the icon");
 }
+
+/// While the person has the Recover unsaved work? dialog open, an agent's write, `recoverjournal`
+/// included, waits as for any dialog and is then refused unrun: the dialog is the person's to answer.
+#[test]
+fn the_recovery_dialog_holds_an_agents_write_and_its_recover() {
+    use crate::mcp_contracts::{Client, TempDir};
+    let d = TempDir::new("agent-recovery");
+    let path = d.file("r.ecad");
+    {
+        let mut c = Client::new(ecad_mcp::EcadMcp::create(&path, ecad_mcp::Options { write: true, agent: None }).unwrap());
+        c.ok("save", serde_json::json!({}));
+        c.exec("wire", serde_json::json!({"points": [[0, 0], [60, 0]]}));
+    }
+    let (mut h, port) = live_app();
+    h.state_mut().close_project();
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(2);
+    assert!(h.state().recovery().is_some(), "the dialog asks");
+    let mut a = server(port, true, "tester");
+    for command in ["wire", "recoverjournal"] {
+        let params = if command == "wire" { wire(5.0) } else { serde_json::json!({}) };
+        let why = a.exec_refused(&mut h, command, params);
+        assert!(why.contains("Recover unsaved work"), "{command}: {why}");
+    }
+    assert!(h.state().recovery().is_some(), "the offer is still the person's");
+}

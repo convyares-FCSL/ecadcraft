@@ -955,6 +955,7 @@ impl App {
             (self.dialogs.name_box.is_some(), Dialog::PageName),
             (self.dialogs.issue_prompt.is_some(), Dialog::IssueRevision),
             (self.agent.undo_confirm.is_some(), Dialog::UndoAgentSession),
+            (self.dialogs.recovery.is_some(), Dialog::RecoverUnsavedWork),
         ];
         open.into_iter().find_map(|(is, d)| is.then_some(d))
     }
