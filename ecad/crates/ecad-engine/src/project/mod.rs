@@ -32,6 +32,7 @@ use ecad_electrical::reports::kept::ReportModels;
 
 mod changes;
 mod handle_map;
+pub mod journal;
 mod open;
 mod owner;
 mod page_tree;
