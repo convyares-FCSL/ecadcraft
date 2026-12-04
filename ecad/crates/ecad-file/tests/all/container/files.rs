@@ -159,8 +159,9 @@ fn named_versions_and_revisions_get_rows_with_their_snapshot() {
         issued,
         ..ecad_model::Revision::default()
     };
-    let with = |issued: bool| ecad_model::Project { revisions: vec![row(issued)], ..ecad_model::Project::default() };
-    f.commit("Rev fields", vec![Op::ModifyProject { before: ecad_model::Project::default(), after: with(false) }]);
+    let base = f.ledger.document().project().clone();
+    let with = |issued: bool| ecad_model::Project { revisions: vec![row(issued)], ..base.clone() };
+    f.commit("Rev fields", vec![Op::ModifyProject { before: base.clone(), after: with(false) }]);
     let at3 = f.ledger.head();
     f.commit(
         "Issue",

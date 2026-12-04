@@ -97,6 +97,7 @@ fn drawn_at(doc: &Document, c: DeviceId) -> Vec<(ConnectionPointId, Representati
                 (ecad_model::Form::Symbol, Some(pl)) => Some(pl.apply(p)),
                 (ecad_model::Form::Symbol, None) => None,
                 (ecad_model::Form::Drawn, _) => Some(p),
+                (ecad_model::Form::Footprint(_), _) => None,
             };
             if seen.insert(t) {
                 out.push((t, rid, pe, at));

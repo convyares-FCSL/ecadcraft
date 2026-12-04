@@ -15,6 +15,7 @@ mod history;
 mod inspector;
 mod library;
 mod pages;
+mod panel;
 mod plc;
 mod references;
 mod reports;

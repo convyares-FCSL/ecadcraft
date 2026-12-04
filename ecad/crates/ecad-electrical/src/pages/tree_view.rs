@@ -66,6 +66,8 @@ impl<'i> DerivedView<Inputs<'i>> for TreeFeed {
             | Effect::Standard { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
+            | Effect::Enclosure { .. }
+            | Effect::PanelItem { .. }
             | Effect::Project { .. } => false,
         };
         scope.0 |= touched;

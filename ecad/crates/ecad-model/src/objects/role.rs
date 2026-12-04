@@ -77,6 +77,8 @@ pub enum Role {
     TerminalBlockFuse,
     /// A converted drawing (`drawn`).
     Drawn,
+    /// A device's outline on its enclosure's panel layout page (`footprint`).
+    Footprint,
 }
 
 impl Default for Role {
@@ -90,7 +92,14 @@ impl Role {
     pub fn part(self) -> Option<PartRole> {
         match self {
             Role::Part(p) => Some(p),
-            Role::Route | Role::Slash | Role::Reference | Role::LocationBox | Role::FanAnchor | Role::TerminalBlockFuse | Role::Drawn => None,
+            Role::Route
+            | Role::Slash
+            | Role::Reference
+            | Role::LocationBox
+            | Role::FanAnchor
+            | Role::TerminalBlockFuse
+            | Role::Drawn
+            | Role::Footprint => None,
         }
     }
 }
@@ -112,6 +121,7 @@ impl Word for Role {
         Role::FanAnchor,
         Role::TerminalBlockFuse,
         Role::Drawn,
+        Role::Footprint,
     ];
     const WORDS: &'static [&'static str] = &[
         "head",
@@ -129,6 +139,7 @@ impl Word for Role {
         "fan-anchor",
         "terminal_block_fuse",
         "drawn",
+        "footprint",
     ];
 
     fn word(self) -> &'static str {
@@ -141,6 +152,7 @@ impl Word for Role {
             Role::FanAnchor => "fan-anchor",
             Role::TerminalBlockFuse => "terminal_block_fuse",
             Role::Drawn => "drawn",
+            Role::Footprint => "footprint",
         }
     }
 

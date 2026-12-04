@@ -114,12 +114,29 @@ fn small(ui: &egui::Ui, text: &str, faint: bool) -> egui::RichText {
     egui::RichText::new(text).size(ui_type::SMALL.size).color(ecad_widgets::color(if faint { s.text_3 } else { s.text_2 }))
 }
 
+/// The ids of list `a`'s new row (its text while open) and of its one-time focus request.
+fn adding_ids(a: Aspect) -> (egui::Id, egui::Id) {
+    let letter = a.letter();
+    (egui::Id::unique(("settings.designations.adding", letter)), egui::Id::unique(("settings.designations.adding.focus", letter)))
+}
+
+/// Open list `a`'s new row, focused, as its **+ Add** does.
+pub fn start_adding(ctx: &egui::Context, a: Aspect) {
+    let (adding_id, focus_id) = adding_ids(a);
+    ctx.data_mut(|d| {
+        d.insert_temp(adding_id, String::new());
+        d.insert_temp(focus_id, true);
+    });
+}
+
 /// One aspect's list.
 fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[DesignationRow], ro: bool) -> Ask {
     let mut ask = None;
     let letter = a.letter();
     let unused = entries.iter().filter(|e| e.unused).count();
-    let adding_id = egui::Id::unique(("settings.designations.adding", letter));
+    // The focus request is set when the new row opens: it takes the focus once, so Enter (which ends the
+    // editing) is seen.
+    let (adding_id, focus_id) = adding_ids(a);
     let title = match a {
         Aspect::Function => i18n::t("Functions, ="),
         Aspect::Location => i18n::t("Locations, +"),
@@ -130,7 +147,7 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[DesignationRow], ro: bool) ->
             let r = ui.add_enabled(!ro, ecad_widgets::prim::Button::new(i18n::t("+ Add")).small());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !ro, format!("ecad.designation.{letter}.add")));
             if r.clicked() {
-                ui.data_mut(|d| d.insert_temp(adding_id, String::new()));
+                start_adding(ui.ctx(), a);
             }
             if unused > 0 {
                 let label = i18n::format("Remove unused ({unused})", &[("unused", unused.to_string())]);
@@ -167,7 +184,9 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[DesignationRow], ro: bool) ->
         if let Some(mut buf) = ui.data(|d| d.get_temp::<String>(adding_id)) {
             let name = format!("ecad.designation.{letter}.new");
             let r = control::TextEntry::new(&mut buf, &name).placeholder(ecad_electrical::locations::designations::example(a)).width(90.0).show(ui);
-            r.request_focus();
+            if ui.data_mut(|d| d.remove_temp::<bool>(focus_id)).is_some() {
+                r.request_focus();
+            }
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 ui.data_mut(|d| d.remove::<String>(adding_id));
             } else if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !buf.trim().is_empty() {

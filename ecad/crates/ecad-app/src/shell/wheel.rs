@@ -258,6 +258,10 @@ impl crate::shell::app::App {
         let need = || i18n::format("{label} needs an object: select one or right-click it.", &[("label", i18n::t(a.label).to_string())]);
         let r = match a.params {
             Params::Start => self.start_command(a.command),
+            Params::StartWith(answers) => {
+                self.start_command(a.command)?;
+                answers.iter().try_for_each(|x| self.cad.session.cmdline(x).map_err(|e| AppError::refused(e.to_string())))
+            }
             Params::StartAt => {
                 let t = target.ok_or_else(need).map_err(AppError::refused)?;
                 self.start_command(a.command)?;
@@ -309,7 +313,7 @@ impl crate::shell::app::App {
         Some(r.map_err(|e| AppError::refused(e.to_string())))
     }
 
-    fn start_command(&mut self, command: &str) -> Result<(), AppError> {
+    pub(crate) fn start_command(&mut self, command: &str) -> Result<(), AppError> {
         self.command.focus_drawing = true;
         let r = self.cad.session.start(command).map_err(|e| e.to_string());
         if let Err(e) = &r {

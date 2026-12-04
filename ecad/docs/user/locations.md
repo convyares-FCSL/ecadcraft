@@ -38,6 +38,8 @@ marks the project's default.
 - The row's menu: **Make default**, **Merge into…** (moves every user, then removes the entry),
   **Remove** (only when nothing uses it).
 - **Remove unused (n)** removes every entry nothing uses, in one step.
+- A location with an enclosure (see [Panel layout](panel-layout.md)) is in use: it is not removed, and it is not
+  merged into another location (merge the other way, or delete the enclosure first).
 
 ## Location boxes and function boxes
 
@@ -45,7 +47,8 @@ A location box is a dashed outline labelled `+…` on a page; a function box is 
 `=…`. A box may carry both. Boxes are drawing aids, not devices. Where boxes nest, the innermost wins.
 
 Draw one from the **Location** group in the tool strip: **Location box** or **Function box**. Type the
-code, then click two corners. At the first prompt, `P` switches to a polyline outline (click the points,
+code (Enter takes the one shown), then click one corner and click the other: the box is drawn by two clicks,
+not by dragging. A code not in the list yet joins it. At the first prompt, `P` switches to a polyline outline (click the points,
 then `C` to close) and `S` takes an existing closed polyline. A box smaller than 10 × 10 mm is refused
 and the prompt stays open.
 

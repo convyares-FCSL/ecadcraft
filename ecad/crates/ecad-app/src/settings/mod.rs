@@ -155,9 +155,14 @@ pub struct Settings {
     pub pages: pages::PagesView,
     /// The right panel's Page tab on a generated page.
     pub page_tab: crate::inspector::page::PageTab,
+    /// The right panel on a panel layout page.
+    pub panel_tab: crate::inspector::panel_page::PanelTab,
     pub inspector: crate::inspector::Inspector,
     /// The workspace Settings was opened over: choosing another in the top bar closes it.
     pub over: Option<Workspace>,
+    /// A list of Project info's Functions and locations to open its new row on, once: + Page ▸ Panel layout ▸
+    /// **New location…** opens Settings with the location row ready to type in.
+    pub adding: Option<ecad_electrical::locations::designations::Aspect>,
 }
 
 impl App {

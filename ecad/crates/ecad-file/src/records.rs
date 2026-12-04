@@ -214,6 +214,9 @@ pub struct Device {
     /// Its values of the project's user fields; left out while empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub user: BTreeMap<m::UserFieldId, m::UserValue>,
+    /// Its datasheet values: the model's strict struct; left out while empty.
+    #[serde(default, skip_serializing_if = "m::Datasheet::is_empty")]
+    pub datasheet: Box<m::Datasheet>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -263,6 +266,8 @@ pub enum RouteEnd {
 pub enum Form {
     Drawn,
     Symbol,
+    /// A footprint on a panel layout page: the model's strict placement.
+    Footprint(m::PanelPlacement),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -991,6 +996,34 @@ pub enum Op {
         before: m::objects::loose_part::LoosePart,
         after: m::objects::loose_part::LoosePart,
     },
+    /// An enclosure made, removed or changed, the model's strict record.
+    CreateEnclosure {
+        id: m::EnclosureId,
+        enclosure: m::Enclosure,
+    },
+    DeleteEnclosure {
+        id: m::EnclosureId,
+        enclosure: m::Enclosure,
+    },
+    ModifyEnclosure {
+        id: m::EnclosureId,
+        before: m::Enclosure,
+        after: m::Enclosure,
+    },
+    /// A panel item made, removed or changed, the model's strict record.
+    CreatePanelItem {
+        id: m::PanelItemId,
+        item: m::PanelItem,
+    },
+    DeletePanelItem {
+        id: m::PanelItemId,
+        item: m::PanelItem,
+    },
+    ModifyPanelItem {
+        id: m::PanelItemId,
+        before: m::PanelItem,
+        after: m::PanelItem,
+    },
 }
 
 /// Where a style record lives.
@@ -1095,6 +1128,7 @@ impl From<&m::Device> for Device {
             definition: c.definition,
             device_type: c.device_type.clone(),
             user: c.user.clone(),
+            datasheet: c.datasheet.clone(),
         }
     }
 }
@@ -1119,6 +1153,7 @@ impl From<&m::Representation> for Representation {
             form: match r.form {
                 m::Form::Drawn => Form::Drawn,
                 m::Form::Symbol => Form::Symbol,
+                m::Form::Footprint(p) => Form::Footprint(p),
             },
             role: r.role,
             items: r.items.clone(),
@@ -1358,6 +1393,12 @@ impl From<&m::Op> for Op {
             m::Op::CreateLoosePart { id, part } => Op::CreateLoosePart { id: *id, part: part.clone() },
             m::Op::DeleteLoosePart { id, part } => Op::DeleteLoosePart { id: *id, part: part.clone() },
             m::Op::ModifyLoosePart { id, before, after } => Op::ModifyLoosePart { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::CreateEnclosure { id, enclosure } => Op::CreateEnclosure { id: *id, enclosure: enclosure.clone() },
+            m::Op::DeleteEnclosure { id, enclosure } => Op::DeleteEnclosure { id: *id, enclosure: enclosure.clone() },
+            m::Op::ModifyEnclosure { id, before, after } => Op::ModifyEnclosure { id: *id, before: before.clone(), after: after.clone() },
+            m::Op::CreatePanelItem { id, item } => Op::CreatePanelItem { id: *id, item: item.clone() },
+            m::Op::DeletePanelItem { id, item } => Op::DeletePanelItem { id: *id, item: item.clone() },
+            m::Op::ModifyPanelItem { id, before, after } => Op::ModifyPanelItem { id: *id, before: before.clone(), after: after.clone() },
         }
     }
 }
@@ -1460,6 +1501,7 @@ impl From<Device> for m::Device {
             definition: c.definition,
             device_type: c.device_type,
             user: c.user,
+            datasheet: c.datasheet,
         }
     }
 }
@@ -1484,6 +1526,7 @@ impl From<Representation> for m::Representation {
             form: match r.form {
                 Form::Drawn => m::Form::Drawn,
                 Form::Symbol => m::Form::Symbol,
+                Form::Footprint(p) => m::Form::Footprint(p),
             },
             role: r.role,
             items: r.items,
@@ -1645,6 +1688,12 @@ impl TryFrom<Op> for m::Op {
             Op::CreateLoosePart { id, part } => m::Op::CreateLoosePart { id, part },
             Op::DeleteLoosePart { id, part } => m::Op::DeleteLoosePart { id, part },
             Op::ModifyLoosePart { id, before, after } => m::Op::ModifyLoosePart { id, before, after },
+            Op::CreateEnclosure { id, enclosure } => m::Op::CreateEnclosure { id, enclosure },
+            Op::DeleteEnclosure { id, enclosure } => m::Op::DeleteEnclosure { id, enclosure },
+            Op::ModifyEnclosure { id, before, after } => m::Op::ModifyEnclosure { id, before, after },
+            Op::CreatePanelItem { id, item } => m::Op::CreatePanelItem { id, item },
+            Op::DeletePanelItem { id, item } => m::Op::DeletePanelItem { id, item },
+            Op::ModifyPanelItem { id, before, after } => m::Op::ModifyPanelItem { id, before, after },
         })
     }
 }

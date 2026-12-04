@@ -684,6 +684,8 @@ pub fn cables_touched_by(doc: &Document, effect: &ecad_model::document::effect::
         Effect::Aid { .. } => return Touch::All("a drawing aid may stand where a reference does"),                                   // all
         // A loose part is drawn on no page and no reference reads it.
         Effect::LoosePart { .. } => {}
+        // A panel record is drawn only on its panel layout page, where no cable reference stands.
+        Effect::Enclosure { .. } | Effect::PanelItem { .. } => {}
     }
     Touch::Cables
 }

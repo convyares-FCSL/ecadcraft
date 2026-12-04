@@ -155,7 +155,7 @@ pub(crate) fn edit_planned_on(doc: &Document, base: &[Op], ops: &mut Vec<Op>, id
 }
 /// After device `c`'s symbol is swapped for `definition` (a `SetDeviceDefinition` already in the
 /// plan), the op giving it the type that symbol declares: `None` while the group
-/// stays, so the data the device has is kept.
+/// stays, so the data the device has is kept. A device that stops being a terminal strip loses its pitch.
 ///
 /// # Semantics
 /// `device` is the device as it is before the swap; the op's `before` is it with the new
@@ -165,7 +165,11 @@ pub fn retype(c: DeviceId, device: &Device, definition: DefinitionId, declared: 
         return None;
     }
     let before = Device { definition: Some(definition), ..device.clone() };
-    let after = Device { device_type: declared.clone(), ..before.clone() };
+    let mut after = Device { device_type: declared.clone(), ..before.clone() };
+    // Only a terminal strip has a pitch.
+    if !matches!(declared, DeviceType::TerminalStrip(_)) {
+        after.datasheet.pitch = None;
+    }
     Some(Op::ModifyDevice { id: c, before, after })
 }
 

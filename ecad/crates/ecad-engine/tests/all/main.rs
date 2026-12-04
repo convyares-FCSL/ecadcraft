@@ -19,6 +19,7 @@ mod interact;
 mod locations;
 mod numbering;
 mod pages;
+mod panel;
 mod plc;
 mod pointer;
 mod project;

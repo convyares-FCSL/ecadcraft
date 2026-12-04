@@ -195,7 +195,7 @@ fn before(doc: &Document, effect: &Effect<'_>, objects: &mut Option<BTreeSet<Obj
         }
         // A loose part is never selected and has no `ObjectRef`: no panel
         // shows it.
-        Effect::Layer { .. } | Effect::LoosePart { .. } => {}
+        Effect::Layer { .. } | Effect::LoosePart { .. } | Effect::Enclosure { .. } | Effect::PanelItem { .. } => {}
         Effect::Page { .. }
         | Effect::Folder { .. }
         | Effect::Settings { .. }
@@ -238,6 +238,8 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut BTreeSet<ObjectRef>)
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. }
         | Effect::DeviceLink { .. } => {}
     }
 }

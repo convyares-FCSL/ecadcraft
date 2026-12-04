@@ -101,6 +101,11 @@ ID), `unlinkdevices {"link":"<id>"}` removes it.
 
 - `setprop {"device":"<id>","key":"description","value":"Pump contactor"}`; several devices at
   once with `"devices":[…]` (each value is checked as it would be on one device).
+- A device's datasheet values are `setprop` keys too: `size` (`45x90x75`, width x height x depth in
+  mm), `mounting` (`rail`, `plate`, `door` or `elsewhere`), `cut_out` (`22.5` for a round hole, `92x92` for a
+  rectangle) and, on a terminal strip only, `pitch` (`5.2`). An empty value clears it. The
+  [panel layout](panel-layout.md) draws a device's footprint from them. The Device tab's **Datasheet values**
+  fold edits them.
 - `pageprops {"page":"<id>"}` reads a page's properties; add fields to set them.
 - `projectprops {}` reads the project's; add fields to set them.
 

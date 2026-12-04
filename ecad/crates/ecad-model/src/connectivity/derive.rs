@@ -75,6 +75,8 @@ fn shown_by(doc: &Document, r: &Representation) -> Vec<(ConnectionPointId, Pt)> 
                 })
                 .collect()
         }
+        // A footprint shows no connection points.
+        Form::Footprint(_) => Vec::new(),
     }
 }
 

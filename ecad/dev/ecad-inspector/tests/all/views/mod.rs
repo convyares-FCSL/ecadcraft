@@ -3,6 +3,7 @@ mod aids;
 mod cables;
 mod devices;
 mod every_op;
+mod panel;
 mod plc;
 mod project_lists;
 mod unknown_meta;
