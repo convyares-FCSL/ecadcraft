@@ -32,6 +32,7 @@ pub mod fill;
 pub mod geometry;
 pub mod layout;
 pub mod pick;
+pub mod underlay;
 
 use ecad_model::Word;
 use ecad_model::geometry::units::number_text;

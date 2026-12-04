@@ -1,0 +1,140 @@
+//! A drawing from 3D placed from files: the map is read from beside the DXF, the drawing is drawn on its own
+//! locked layer under the page and cropped to the map's drawing area, its parts map back to the underlay, and
+//! its status follows the files on disk (current, changed, missing) and the project (out of date).
+
+use crate::common::{H, id, place, tmp_dir};
+
+use ecad_engine::Mapped;
+use ecad_engine::panel::draw::PanelObject;
+use ecad_engine::underlay::draw::LAYER;
+use ecad_model::{PageId, UnderlayId};
+use serde_json::{Value, json};
+
+const SEED: u64 = 0x25_0503;
+
+fn line(layer: &str, a: (f64, f64), b: (f64, f64)) -> String {
+    format!("0\nLINE\n8\n{layer}\n10\n{}\n20\n{}\n11\n{}\n21\n{}\n", a.0, a.1, b.0, b.1)
+}
+
+/// A 200 × 100 frame on `VISIBLE` (from x 10 to 210) and one hidden line, with `extra` entities.
+fn dxf(extra: &str) -> String {
+    format!(
+        "0\nSECTION\n2\nENTITIES\n{}{}{}{}{}{extra}0\nENDSEC\n0\nEOF\n",
+        line("VISIBLE", (10.0, 10.0), (210.0, 10.0)),
+        line("VISIBLE", (210.0, 10.0), (210.0, 110.0)),
+        line("VISIBLE", (210.0, 110.0), (10.0, 110.0)),
+        line("VISIBLE", (10.0, 110.0), (10.0, 10.0)),
+        line("HIDDEN", (20.0, 20.0), (60.0, 20.0)),
+    )
+}
+
+/// +CP1 with one device; the `panelexport` reply and the device's id.
+fn project() -> (H, Value, String) {
+    let mut h = H::new(SEED);
+    let v = place(&mut h, "coil", (100.0, 100.0));
+    let d = v["device"].as_str().unwrap().to_string();
+    for (key, value) in [("location", "+CP1"), ("size", "45x90x75"), ("mounting", "rail")] {
+        h.run("setprop", json!({"device": d, "key": key, "value": value})).unwrap();
+    }
+    h.run("newpage", json!({"location": "+CP1"})).unwrap();
+    let x = h.run("panelexport", json!({"location": "+CP1"})).unwrap();
+    (h, x, d)
+}
+
+/// The map for `x`, cropped to x 5..150 (so the frame's right side and its long lines fall outside).
+fn map(x: &Value, device: &str) -> String {
+    json!({
+        "format": "ecad.panel-drawing", "version": 1,
+        "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
+        "sheet": {"name": "Panel +CP1", "size": [420, 297], "drawing_area": [[5, 5], [150, 200]]},
+        "views": [{"name": "Front", "looks_at": "plate", "devices": [
+            {"id": format!("cmp-{device}"), "tag": "-K01", "outline": [[20, 20], [60, 20], [60, 80], [20, 80]]}]}]
+    })
+    .to_string()
+}
+
+/// What each of the underlay's entities on `page` maps to.
+fn drawn(h: &mut H, page: PageId) -> Vec<Option<Mapped>> {
+    let handles: Vec<_> = h.pv(|p, pg| pg.entities_of(p, page)).into_iter().filter(|e| e.common.layer == LAYER).map(|e| e.handle).collect();
+    handles.into_iter().map(|e| h.mapped(page, e)).collect()
+}
+
+fn status(h: &mut H, page: PageId) -> Value {
+    h.run("underlayinfo", json!({"page": page})).unwrap()
+}
+
+fn log_len(h: &mut H) -> usize {
+    h.p(|p| p.ledger.log().len())
+}
+
+#[test]
+fn an_underlay_from_files_is_drawn_cropped_on_its_locked_layer_and_its_status_follows_the_files() {
+    let (mut h, x, d) = project();
+    let dir = tmp_dir("underlay");
+    let file = dir.join("+CP1.dxf");
+    std::fs::write(&file, dxf("")).unwrap();
+    std::fs::write(dir.join("+CP1.map.json"), map(&x, &d)).unwrap();
+
+    let before = log_len(&mut h);
+    let v = h.run("underlay", json!({"location": "+CP1", "path": file.to_str().unwrap()})).unwrap();
+    assert_eq!(log_len(&mut h), before + 1, "one transaction");
+    assert_eq!(v["devices"], json!(1), "the map beside the DXF is read: {v}");
+    let page: PageId = id(&v, "page");
+    let underlay: UnderlayId = id(&v, "underlay");
+    let doc = h.doc();
+    let u = &doc.underlays()[&underlay];
+    assert!(u.crop && u.map_source.as_ref().is_some_and(|m| m.as_str().ends_with("+CP1.map.json")), "{u:?}");
+    h.check();
+
+    // Cropped: the left side and the hidden line lie inside x 5..150; the other three sides do not.
+    let parts = drawn(&mut h, page);
+    assert_eq!(parts.len(), 2, "{parts:?}");
+    assert!(parts.iter().all(|m| *m == Some(Mapped::Panel(PanelObject::Underlay(underlay)))), "{parts:?}");
+
+    let s = status(&mut h, page);
+    assert_eq!((s["status"].clone(), s["words"].clone()), (json!("current"), json!("")), "{s}");
+
+    h.run("modifyunderlay", json!({"page": page, "crop": false})).unwrap();
+    assert_eq!(drawn(&mut h, page).len(), 5, "uncropped: every shape");
+
+    // The 3D program writes the DXF again: changed, until it is reloaded.
+    std::fs::write(&file, dxf(&line("VISIBLE", (30.0, 30.0), (40.0, 40.0)))).unwrap();
+    let s = status(&mut h, page);
+    assert_eq!((s["status"].clone(), s["words"].clone()), (json!("changed"), json!("Changed in the 3D program")), "{s}");
+    let before = log_len(&mut h);
+    assert_eq!(h.run("reloadunderlay", json!({"page": page})).unwrap()["changed"], json!(true));
+    assert_eq!(log_len(&mut h), before + 1);
+    assert_eq!(drawn(&mut h, page).len(), 6, "the new line is drawn");
+    assert_eq!(status(&mut h, page)["status"], json!("current"));
+    assert_eq!(h.run("reloadunderlay", json!({"page": page})).unwrap()["changed"], json!(false));
+    assert_eq!(log_len(&mut h), before + 1, "unchanged: nothing recorded");
+
+    // The project changes: out of date, by tag.
+    h.run("setprop", json!({"device": d, "key": "tag", "value": "-K7"})).unwrap();
+    let s = status(&mut h, page);
+    assert_eq!(s["status"], json!("out of date"), "{s}");
+    assert_eq!(s["changes"], json!(["-K07: tag (was -K01)"]), "{s}");
+
+    // The file goes: missing, and the kept copy is still drawn.
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(status(&mut h, page)["status"], json!("missing"));
+    assert_eq!(drawn(&mut h, page).len(), 6);
+    h.check();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn placing_refuses_a_bad_dxf_a_map_for_another_enclosure_and_a_page_that_is_not_drawn() {
+    let (mut h, x, d) = project();
+    let other = map(&x, &d).replace(x["exchange"]["enclosure"]["id"].as_str().unwrap(), "enc-000000000000000000000000000000ff");
+    let before = log_len(&mut h);
+    let e = h.run("underlay", json!({"location": "+CP1", "dxf": dxf(""), "map": other})).unwrap_err();
+    assert!(e.contains("another enclosure"), "{e}");
+    assert!(h.run("underlay", json!({"location": "+CP1", "dxf": "not a drawing"})).is_err(), "not a DXF");
+    let empty = "0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n";
+    assert!(h.run("underlay", json!({"location": "+CP1", "dxf": empty})).is_err(), "an empty drawing");
+    let panel_page = h.doc().page_order().last().copied().unwrap();
+    let e = h.run("underlay", json!({"page": panel_page, "dxf": dxf("")})).unwrap_err();
+    assert!(e.contains("drawn page of its own"), "{e}");
+    assert_eq!(log_len(&mut h), before, "nothing recorded");
+}

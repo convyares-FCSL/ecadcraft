@@ -25,7 +25,49 @@ files.
 Refusals: `+CP1 has no enclosure; add its panel layout page first.`, `+CP9 is not in the project's location
 list.`, `Cannot write C:/…: <reason>.`
 
+## Place the drawing from 3D
+
+The 3D program writes its 2D drawing of the panel as a DXF and, beside it, a **drawing map**
+(`<same name>.map.json`) that says where each device lies on the sheet.
+
+`underlay {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.dxf"}` reads both, keeps a copy of the DXF in the
+project, and adds a drawn page after `+CP1`'s panel layout page with the drawing on it, fitted to the sheet:
+
+`Placed Panel +CP1 (3D) on page 7 (1:1.41, 12 devices).`
+
+- `map_path` names the map when it is not beside the DXF; without a map the drawing is lines only.
+- `page` puts it on an empty drawn page instead of a new one; a page takes one drawing.
+- `scale` (paper mm per sheet mm) sets the scale instead of fitting; `crop: false` draws the whole sheet rather
+  than the map's drawing area.
+
+The drawing sits on its own locked layer, under anything drawn on the page, and prints with it. It cannot be
+moved or edited by picking it; `modifyunderlay {"page":…,"at":[x,y],"scale":0.5,"crop":false}` changes where it
+sits, its scale or crop, and `dxf_path` / `map_path` the files it reads. `deleteunderlay {"page":…}` takes it
+off the page; the page stays.
+
+## Keep it up to date
+
+`underlayinfo {"page":…}` says the drawing's status and records nothing:
+
+| Status | Shown as | Means |
+| --- | --- | --- |
+| `current` | (nothing) | The files and the panel are as when it was read. |
+| `changed` | `Changed in <program>` | The DXF or map on disk differs from the kept copy: reload it. |
+| `missing` | `File missing; showing the kept copy` | The DXF is gone; the kept copy is drawn. |
+| `out of date` | `Out of date: 2 devices changed` | The panel changed since the 3D program read it; `changes` lists what, by tag (`-K07: tag (was -K01)`, `-K03: removed`). Export again. |
+| `unknown devices` | `1 device not in the project` | The map names devices the project lacks. |
+| `no device map` | `Lines only` | Placed without a map. |
+
+`reloadunderlay {"page":…}` reads the files again: unchanged files record nothing
+(`The drawing has not changed.`); otherwise the new drawing replaces the old in one step, which `u` undoes.
+
+Refusals: `The drawing has more than 200,000 shapes.`, `The drawing map is for another enclosure (+CP2).`,
+`That page already has a drawing from 3D.`, `A drawing from 3D goes on a drawn page of its own, not a generated
+or panel layout page.`, and a DXF or map that cannot be read, in words.
+
 ## Limits
 
-- Export is a command only; the panel layout page has no button for it yet.
+- Export and the drawing from 3D are commands only; the panel layout page has no buttons for them yet.
+- A DXF over 16 MB or 200,000 shapes, and a map over 4 MiB, are refused. Hatches, images and 3D shapes in the
+  DXF are not drawn; `underlayinfo` counts them (`skipped`).
 - An enclosure with more than 10,000 devices, runs or cut-outs is refused, with no partial file.

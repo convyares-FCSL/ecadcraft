@@ -1,0 +1,243 @@
+//! Drawings from 3D: the rules for where an underlay may go, how it is fitted to its page, what its status is and
+//! what changed since its map was built.
+//!
+//! # Semantics
+//! - An underlay goes on a drawn page of its own: not a generated page, not a panel layout page, at most one per
+//!   page ([`check_page`]).
+//! - A new underlay is fitted into the sheet inside a margin of [`MARGIN`] mm at the largest scale of [`SCALES`]
+//!   that fits, centred ([`fit`]).
+//! - Its status ([`status`]) is worked out from what the engine found on disk ([`OnDisk`]) and the document:
+//!   changed on disk first, then missing, out of date (the map's `built_from` is not the enclosure's fingerprint
+//!   now), devices the project lacks, lines only, placed from data, current.
+//! - [`changes`] says, by tag, what differs between the map and the enclosure now, as far as the map can tell.
+//!
+//! Excludes: reading the DXF and the files on disk (the engine's), the drawing map file (`drawing_map`).
+
+use ecad_model::objects::underlay::{DrawingMap, MapText};
+use ecad_model::{DeviceId, Document, PageId, Primitive, Pt, Underlay, UnderlayId};
+
+use crate::CmdError;
+use crate::panel::exchange;
+
+/// The scales a new underlay is placed at (paper mm per sheet mm), largest first.
+pub const SCALES: [f64; 7] = [1.0, 0.8, std::f64::consts::FRAC_1_SQRT_2, 0.5, 0.3536, 0.25, 0.1768];
+/// The margin kept free around a fitted underlay, paper millimetres.
+pub const MARGIN: f64 = 15.0;
+/// The most shapes an underlay's DXF may hold.
+pub const MAX_SHAPES: usize = 200_000;
+
+/// Whether `page` can take a new underlay.
+///
+/// # Errors
+/// No such page; a generated or panel layout page; a page that has one.
+pub fn check_page(doc: &Document, page: PageId) -> Result<(), CmdError> {
+    let p = doc.pages().get(&page).ok_or(CmdError::NotFound(ecad_model::Noun::Page))?;
+    if !p.kind.is_schematic() || crate::pages::generated::kind_of(doc, page).is_some() {
+        return Err(CmdError::refused("A drawing from 3D goes on a drawn page of its own, not a generated or panel layout page."));
+    }
+    if doc.underlay_on(page).is_some() {
+        return Err(CmdError::refused("That page already has a drawing from 3D."));
+    }
+    Ok(())
+}
+
+/// Where and at what scale a drawing of `size` (sheet mm) sits on `page`: centred inside the margin, at the
+/// largest of [`SCALES`] that fits (the smallest when none does).
+pub fn fit(doc: &Document, page: PageId, size: [f64; 2]) -> (Pt, f64) {
+    let (lo, hi) = crate::pages::generated::sheet_window(doc, page);
+    let (w, h) = (hi.x - lo.x - 2.0 * MARGIN, hi.y - lo.y - 2.0 * MARGIN);
+    let scale = SCALES.iter().copied().find(|s| size[0] * s <= w && size[1] * s <= h).unwrap_or(SCALES[SCALES.len() - 1]);
+    let at = Pt::new(lo.x + (hi.x - lo.x - size[0] * scale) / 2.0, lo.y + (hi.y - lo.y - size[1] * scale) / 2.0);
+    (at, scale)
+}
+
+/// The size a drawing shows (its drawing area when cropped to it, else its sheet), sheet mm.
+pub fn shown_size(map: Option<&DrawingMap>, crop: bool) -> Option<[f64; 2]> {
+    let m = map?;
+    match m.sheet.drawing_area.filter(|_| crop) {
+        Some([a, b]) => Some([(b[0] - a[0]).abs(), (b[1] - a[1]).abs()]),
+        None => Some(m.sheet.size),
+    }
+}
+
+/// A scale as people read it: `1:1`, `1:1.41`.
+pub fn scale_words(scale: f64) -> String {
+    if (scale - 1.0).abs() < 1e-9 { "1:1".to_string() } else { format!("1:{:.2}", 1.0 / scale) }
+}
+
+/// The map's enclosure must be `e`.
+///
+/// # Errors
+/// It names another enclosure, by its location's code.
+pub fn check_map_enclosure(doc: &Document, map: &DrawingMap, e: ecad_model::EnclosureId) -> Result<(), CmdError> {
+    if map.enclosure == e {
+        return Ok(());
+    }
+    let other =
+        doc.enclosures().get(&map.enclosure).map_or_else(|| "an enclosure not in this project".to_string(), |x| crate::panel::checks::code(doc, x));
+    Err(CmdError::refused(format!("The drawing map is for another enclosure ({other}).")))
+}
+
+/// What the engine found on disk for an underlay's files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct OnDisk {
+    /// The DXF's file is there.
+    pub dxf_there: bool,
+    /// The DXF's file or the map's differs from what was read.
+    pub changed: bool,
+}
+
+/// An underlay's status.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Status {
+    Current,
+    /// The DXF or map on disk differs from the kept copy.
+    Changed,
+    /// The DXF's file is not there; the kept copy is shown.
+    Missing,
+    /// The map was built from another export; `devices` of the map's devices changed or went.
+    OutOfDate {
+        devices: usize,
+    },
+    /// The map names devices the project lacks, with the tags it gives.
+    UnknownDevices(Vec<String>),
+    /// No map: lines only.
+    LinesOnly,
+    /// Placed by an agent with no path.
+    FromData,
+}
+
+impl Status {
+    /// The word in `underlayinfo`.
+    pub fn word(&self) -> &'static str {
+        match self {
+            Status::Current => "current",
+            Status::Changed => "changed",
+            Status::Missing => "missing",
+            Status::OutOfDate { .. } => "out of date",
+            Status::UnknownDevices(_) => "unknown devices",
+            Status::LinesOnly => "no device map",
+            Status::FromData => "from data",
+        }
+    }
+
+    /// What the page shows, in words; empty for a current underlay.
+    pub fn words(&self, made_by: Option<&MapText>) -> String {
+        match self {
+            Status::Current => String::new(),
+            Status::Changed => match made_by {
+                Some(m) => format!("Changed in {m}"),
+                None => "Changed in the 3D program".to_string(),
+            },
+            Status::Missing => "File missing; showing the kept copy".to_string(),
+            Status::OutOfDate { devices: 0 } => "Out of date: the panel changed".to_string(),
+            Status::OutOfDate { devices: 1 } => "Out of date: 1 device changed".to_string(),
+            Status::OutOfDate { devices } => format!("Out of date: {devices} devices changed"),
+            Status::UnknownDevices(t) if t.len() == 1 => "1 device not in the project".to_string(),
+            Status::UnknownDevices(t) => format!("{} devices not in the project", t.len()),
+            Status::LinesOnly => "Lines only".to_string(),
+            Status::FromData => "Placed from data".to_string(),
+        }
+    }
+}
+
+/// The map's devices the project lacks: their tags as the map gives them (`?` with none), once each.
+pub fn unknown_devices(doc: &Document, map: &DrawingMap) -> Vec<(DeviceId, String)> {
+    let mut out: Vec<(DeviceId, String)> = Vec::new();
+    for d in map.views.iter().flat_map(|v| v.devices.iter()) {
+        if !doc.devices().contains_key(&d.id) && !out.iter().any(|(id, _)| *id == d.id) {
+            out.push((d.id, d.tag.as_ref().map_or_else(|| "?".to_string(), ToString::to_string)));
+        }
+    }
+    out
+}
+
+/// The status of underlay `u`, with what the engine found on disk (`None` for an underlay placed from data).
+pub fn status(doc: &Document, u: &Underlay, disk: Option<OnDisk>) -> Status {
+    if let Some(d) = disk {
+        if d.changed {
+            return Status::Changed;
+        }
+        if !d.dxf_there {
+            return Status::Missing;
+        }
+    }
+    let Some(map) = &u.map else {
+        return if disk.is_none() { Status::FromData } else { Status::LinesOnly };
+    };
+    let now = u.enclosure.and_then(|e| exchange::fingerprint_now(doc, e).ok());
+    if now.is_some_and(|f| f.0 != map.built_from.hex()) {
+        return Status::OutOfDate { devices: changes(doc, u).iter().filter(|c| !c.starts_with("something else")).count() };
+    }
+    let unknown = unknown_devices(doc, map);
+    if !unknown.is_empty() {
+        return Status::UnknownDevices(unknown.into_iter().map(|(_, t)| t).collect());
+    }
+    if disk.is_none() { Status::FromData } else { Status::Current }
+}
+
+/// What differs between `u`'s map and its enclosure now, by tag: `-K07: added`, `-K03: removed`,
+/// `-K01: tag (was -K1)`, and `something else changed (rails, trunking or the enclosure)` when the fingerprint
+/// differs but no device does. Empty when the map is current or there is none.
+pub fn changes(doc: &Document, u: &Underlay) -> Vec<String> {
+    let (Some(map), Some(e)) = (&u.map, u.enclosure) else { return Vec::new() };
+    let Ok(now) = exchange::export(doc, e) else { return Vec::new() };
+    if now.fingerprint.0 == map.built_from.hex() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let in_map = |d: DeviceId| map.first_view_of(d).map(|(_, m)| m);
+    for x in &now.devices {
+        let Some(id) = exchange::device_id(&x.id) else { continue };
+        let tag = x.tag.clone().unwrap_or_else(|| "?".to_string());
+        match in_map(id) {
+            None if x.placement.is_some() => out.push(format!("{tag}: added")),
+            None => {}
+            Some(m) => {
+                let was = m.tag.as_ref().map(ToString::to_string);
+                if was.as_deref().is_some_and(|w| w != tag) {
+                    out.push(format!("{tag}: tag (was {})", was.unwrap_or_default()));
+                }
+            }
+        }
+    }
+    for (id, tag) in
+        map.views.iter().flat_map(|v| v.devices.iter()).map(|d| (d.id, d.tag.as_ref().map_or_else(|| "?".to_string(), ToString::to_string)))
+    {
+        let gone = !now.devices.iter().any(|x| exchange::device_id(&x.id) == Some(id));
+        let line = format!("{tag}: removed");
+        if gone && !out.contains(&line) {
+            out.push(line);
+        }
+    }
+    if out.is_empty() {
+        out.push("something else changed (sizes, parts, places, rails, trunking or the enclosure)".to_string());
+    }
+    out
+}
+
+/// Whether shape `p` lies wholly inside the box `[lo, hi]` (a cropped underlay draws only those).
+pub fn inside(p: &Primitive, [lo, hi]: [Pt; 2]) -> bool {
+    let within = |q: &Pt| q.x >= lo.x && q.x <= hi.x && q.y >= lo.y && q.y <= hi.y;
+    match p {
+        Primitive::Line { a, b } => within(a) && within(b),
+        Primitive::Polyline { vertices, .. } => vertices.iter().all(within),
+        Primitive::Arc { center, radius, .. } | Primitive::Circle { center, radius } => {
+            within(&Pt::new(center.x - radius, center.y - radius)) && within(&Pt::new(center.x + radius, center.y + radius))
+        }
+        Primitive::Text { at, .. } | Primitive::Point { at } => within(at),
+    }
+}
+
+/// The underlay a command names, by its id or by its page.
+///
+/// # Errors
+/// Neither or both given; no underlay there.
+pub fn named(doc: &Document, underlay: Option<UnderlayId>, page: Option<PageId>) -> Result<(UnderlayId, Underlay), CmdError> {
+    let found = match (underlay, page) {
+        (Some(id), None) => doc.underlays().get(&id).map(|u| (id, u.clone())),
+        (None, Some(page)) => doc.underlay_on(page).map(|(id, u)| (id, u.clone())),
+        _ => return Err(CmdError::input("Give `underlay` or `page`.")),
+    };
+    found.ok_or_else(|| CmdError::refused("There is no drawing from 3D there."))
+}
