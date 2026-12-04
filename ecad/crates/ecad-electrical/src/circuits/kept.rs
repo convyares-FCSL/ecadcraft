@@ -444,17 +444,17 @@ impl Kept {
             };
         }
         let mut loaded: BTreeSet<RatedSubject> = BTreeSet::new();
-        if let Some(power) = power {
-            if *power != *self.power {
-                let conn = doc.connectivity();
-                for n in power.changed(&self.power) {
-                    for c in conn.net(n).into_iter().flat_map(|net| net.wires.iter()) {
-                        loaded.insert(RatedSubject::Wire(*c));
-                        loaded.extend(doc.cables_of(*c).into_iter().map(RatedSubject::Cable));
-                    }
+        if let Some(power) = power
+            && *power != *self.power
+        {
+            let conn = doc.connectivity();
+            for n in power.changed(&self.power) {
+                for c in conn.net(n).into_iter().flat_map(|net| net.wires.iter()) {
+                    loaded.insert(RatedSubject::Wire(*c));
+                    loaded.extend(doc.cables_of(*c).into_iter().map(RatedSubject::Cable));
                 }
-                self.power = power;
             }
+            self.power = power;
         }
         let mut ctx = Context::with_boxes(doc, &self.boxes);
         ctx.set_power(self.power.clone());
