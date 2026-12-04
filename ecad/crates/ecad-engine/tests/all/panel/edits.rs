@@ -167,3 +167,13 @@ fn place_from_list_on_a_new_location_says_how_to_give_it_devices() {
     let said = format!("{prompt} {}", h.s.log.last().cloned().unwrap_or_default());
     assert!(said.contains("+CP1 has no devices yet") && said.contains("location box"), "{said}");
 }
+
+/// `project` lists a panel layout page as `panel`.
+#[test]
+fn project_lists_a_panel_layout_page() {
+    let (mut h, page, _) = panel();
+    let v = h.run("project", json!({})).unwrap();
+    let pages = v["pages"].as_array().cloned().unwrap_or_default();
+    let row = pages.iter().find(|p| p["page"] == json!(page.hex())).unwrap_or_else(|| panic!("{v}"));
+    assert_eq!(row["kind"], json!("panel"), "{row}");
+}
