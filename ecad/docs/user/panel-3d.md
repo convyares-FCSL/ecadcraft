@@ -9,6 +9,10 @@ Words used here are in the [glossary](../reference/glossary.md). The file's cont
 
 ## Export for 3D
 
+On `+CP1`'s panel layout page, with nothing selected, the right panel's **3D layout** section holds the file to
+write (`<project folder>/+CP1.panel.json` until changed) and **Export for 3D**; its result row shows the message
+below. The command does the same:
+
 `panelexport {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.panel.json"}` writes enclosure `+CP1` to the file
 and records nothing:
 
@@ -30,7 +34,8 @@ list.`, `Cannot write C:/…: <reason>.`
 The 3D program writes its 2D drawing of the panel as a DXF and, beside it, a **drawing map**
 (`<same name>.map.json`) that says where each device lies on the sheet.
 
-`underlay {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.dxf"}` reads both, keeps a copy of the DXF in the
+In the same section, type the DXF's path under **Drawing** and click **Place drawing from 3D**; or run
+`underlay {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.dxf"}`. It reads both, keeps a copy of the DXF in the
 project, and adds a drawn page after `+CP1`'s panel layout page with the drawing on it, fitted to the sheet:
 
 `Placed Panel +CP1 (3D) on page 7 (1:1.41, 12 devices).`
@@ -50,7 +55,10 @@ as for its symbol, with **Go to** its other views.
 
 ## Keep it up to date
 
-`underlayinfo {"page":…}` says the drawing's status and records nothing:
+On the drawing's page, with nothing selected, the right panel's **Drawing from 3D** section shows its status,
+its DXF and map files, the export it was built from, its devices, its scale and **Crop**, what the DXF held that
+is not drawn, and what changed since the map was built. Changing a file, the scale or the crop there is one step;
+**Reload** reads the files again. `underlayinfo {"page":…}` says the same and records nothing:
 
 | Status | Shown as | Means |
 | --- | --- | --- |
@@ -70,7 +78,8 @@ or panel layout page.`, and a DXF or map that cannot be read, in words.
 
 ## Limits
 
-- Export and the drawing from 3D are commands only; the panel layout page has no buttons for them yet.
+- The section reads the files' status when the project changes or the page is shown again: a DXF written while
+  the page is open shows as changed after the next edit, or on **Reload**.
 - Hovering an outline shows nothing yet, and a click inside one does not select the device; the wheel does.
 - A DXF over 16 MB or 200,000 shapes, and a map over 4 MiB, are refused. Hatches, images and 3D shapes in the
   DXF are not drawn; `underlayinfo` counts them (`skipped`).

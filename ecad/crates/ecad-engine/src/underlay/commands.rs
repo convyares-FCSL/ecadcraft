@@ -567,7 +567,7 @@ impl Request for Underlayinfo {
 }
 
 /// What is on disk for `u` now (`None` for an underlay placed from data).
-pub(crate) fn on_disk(p: &Project, u: &Underlay) -> Option<rules::OnDisk> {
+pub fn on_disk(p: &Project, u: &Underlay) -> Option<rules::OnDisk> {
     let path = u.source.as_ref()?;
     let at = resolve(p, path.as_str());
     let Ok(len) = ecad_store::disk::len(&at) else { return Some(rules::OnDisk { dxf_there: false, changed: false }) };
@@ -581,12 +581,17 @@ pub(crate) fn on_disk(p: &Project, u: &Underlay) -> Option<rules::OnDisk> {
     Some(rules::OnDisk { dxf_there: true, changed })
 }
 
+/// The status of underlay `u` now: its files on disk and the project.
+pub fn status_of(p: &Project, u: &Underlay) -> rules::Status {
+    rules::status(p.ledger.document(), u, on_disk(p, u))
+}
+
 impl Command for Underlayinfo {
     fn run(params: UnderlayinfoParams, s: &mut Session) -> Result<UnderlayinfoReply, CmdError> {
         in_any_page(s, |p, _| {
             let doc = p.ledger.document();
             let (id, u) = rules::named(doc, params.underlay, params.page)?;
-            let status = rules::status(doc, &u, on_disk(p, &u));
+            let status = status_of(p, &u);
             let devices = u
                 .map
                 .iter()

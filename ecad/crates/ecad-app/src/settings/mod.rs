@@ -157,6 +157,8 @@ pub struct Settings {
     pub page_tab: crate::inspector::page::PageTab,
     /// The right panel on a panel layout page.
     pub panel_tab: crate::inspector::panel_page::PanelTab,
+    /// The right panel's parts for a drawing from 3D.
+    pub underlay_tab: crate::inspector::underlay_page::UnderlayTab,
     pub inspector: crate::inspector::Inspector,
     /// The workspace Settings was opened over: choosing another in the top bar closes it.
     pub over: Option<Workspace>,
