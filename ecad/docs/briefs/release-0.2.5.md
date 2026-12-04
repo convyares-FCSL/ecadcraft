@@ -33,7 +33,7 @@ afterwards (A3). Existing tools are not rewritten for it.
    `list_commands` (B9, B11).
 3. **Languages for the UI string table.** 0.2.4 keys every on-screen text with English as the key, looked up
    at display time from TSV catalogs, as upstream CADCraft does. This release adds ECAD's own catalogs for
-   further languages. Which languages, and who checks the translations, is still to be decided.
+   French and German beside English. Who checks the translations is still to be decided.
 4. **Panel layout page.** A page type for the enclosure: plate and door, rails, trunking with fill %,
    cut-outs, dimensions, and devices placed from the schematic at real size. No routing, no 3D. A placed
    device may propose its location, as boxes do.

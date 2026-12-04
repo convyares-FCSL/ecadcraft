@@ -21,7 +21,95 @@ pub enum OpenProjectError {
     File(#[from] ProjectFileError),
 }
 
+/// Unsaved work a session left, as the Recover / Discard dialog asks about it.
+#[derive(Debug)]
+pub enum RecoveryAsk {
+    /// In the journal beside the open project's file.
+    File { changes: usize, last: Option<String>, cut: Option<String> },
+    /// In the journal of a project that had no file yet (no project is open while it is asked).
+    Untitled(Box<ecad_engine::project::journal::Untitled>),
+}
+
+impl RecoveryAsk {
+    /// How many changes can be recovered, the last one's label, and why only part can be.
+    pub fn summary(&self) -> (usize, Option<&str>, Option<&str>) {
+        match self {
+            RecoveryAsk::File { changes, last, cut } => (*changes, last.as_deref(), cut.as_deref()),
+            RecoveryAsk::Untitled(u) => (u.offer.count(), u.offer.last_label(), u.offer.found.cut.as_deref()),
+        }
+    }
+
+    /// Whether it is the work of a project that had no file yet.
+    pub fn untitled(&self) -> bool {
+        matches!(self, RecoveryAsk::Untitled(_))
+    }
+}
+
 impl App {
+    /// At start with no project named: unsaved work left by a project with no file yet is asked
+    /// about first (no project is open meanwhile); otherwise a new project.
+    ///
+    /// # Errors
+    /// As [`App::new_project`].
+    pub(crate) fn start_untitled(&mut self) -> Result<(), AppError> {
+        let settings = crate::shell::host::host().settings.clone();
+        if let Some(dir) = settings.dir() {
+            let (mut found, said) = ecad_engine::project::journal::untitled_journals(dir);
+            for line in said {
+                self.cad.session.echo(line);
+            }
+            if !found.is_empty() {
+                // One at a time, newest first; the others are offered at the next start.
+                let u = found.remove(0);
+                self.dialogs.recovery = Some(RecoveryAsk::Untitled(Box::new(u)));
+                return Ok(());
+            }
+        }
+        self.new_project()
+    }
+
+    /// Unsaved work waiting for Recover or Discard.
+    pub fn recovery(&self) -> Option<&RecoveryAsk> {
+        self.dialogs.recovery.as_ref()
+    }
+
+    /// Answer the recovery dialog: recover the unsaved work, or discard it (its journal is kept
+    /// with `.discarded` added to its name).
+    pub fn answer_recovery(&mut self, recover: bool) {
+        let Some(ask) = self.dialogs.recovery.take() else { return };
+        match ask {
+            RecoveryAsk::File { .. } => {
+                let line = if recover { "recoverjournal {}" } else { "discardjournal {}" };
+                if let Some(refusal) = self.run_line(line) {
+                    self.dialogs.notice = Some(refusal);
+                }
+            }
+            RecoveryAsk::Untitled(u) => {
+                let r = if recover {
+                    let settings = crate::shell::host::host().settings.clone();
+                    Project::recover_untitled(&mut self.cad.session, i18n::t(PROJECT_NAME), *u, session_seed(), settings).map(|(p, message)| {
+                        self.attach(p);
+                        message
+                    })
+                } else {
+                    u.discard()
+                        .map(|to| i18n::format("The unsaved work was discarded; its journal was kept as {to}.", &[("to", to.display().to_string())]))
+                        .map_err(|e| ecad_engine::ProjectError::refused(e.to_string()))
+                };
+                match r {
+                    Ok(message) => self.cad.session.echo(message),
+                    Err(e) => self.dialogs.notice = Some(e.to_string()),
+                }
+                if !self.project_open()
+                    && let Err(e) = self.new_project()
+                {
+                    self.dialogs.notice = Some(e.to_string());
+                }
+            }
+        }
+        self.after_logic();
+    }
+
     /// Create a new, unsaved project (only when none is open).
     ///
     /// # Errors
@@ -56,7 +144,17 @@ impl App {
         for line in summary.lines() {
             self.cad.session.echo(line.to_string());
         }
-        if summary.lines().count() > 1 {
+        let offer = self.project.clone().and_then(|p| {
+            p.read(&mut self.cad.session, |p, _| {
+                p.recovery().map(|o| RecoveryAsk::File { changes: o.count(), last: o.last_label().map(str::to_string), cut: o.found.cut.clone() })
+            })
+            .ok()
+            .flatten()
+        });
+        if offer.is_some() {
+            // The recovery dialog says it; the rest of the summary is at the command line.
+            self.dialogs.recovery = offer;
+        } else if summary.lines().count() > 1 {
             self.dialogs.notice = Some(summary.clone());
         }
         Ok(summary)
@@ -341,6 +439,10 @@ impl App {
             self.seen.events = n + 1;
             match kind {
                 EventKind::Saved => self.cad.session.echo(i18n::format("Saved: {message}", &[("message", message.to_string())])),
+                EventKind::JournalFailed => self.cad.session.echo(i18n::format(
+                    "Unsaved work is not being kept safe: {message}. Save the project to keep it.",
+                    &[("message", message.to_string())],
+                )),
                 EventKind::SaveFailed => {
                     self.cad.session.echo(i18n::format("Not saved: {message}", &[("message", message.to_string())]));
                     if self.files.dialog.is_none() {

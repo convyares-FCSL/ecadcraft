@@ -372,6 +372,33 @@ fn main() -> ExitCode {
             }
         };
     }
+    // `--journal <file> <counts>`: the per-edit rows with the recovery journal off, then on, side by side.
+    if let [flag, file, counts] = args.as_slice()
+        && flag == "--journal"
+    {
+        let r =
+            counts.split(',').map(|c| c.trim().parse::<usize>().map_err(|e| format!("{c}: {e}"))).collect::<Result<Vec<_>, _>>().and_then(|counts| {
+                let scratch = ecad_bench::measure::scratch_dir("journal")?;
+                let path = std::path::Path::new(file);
+                let off = ecad_bench::per_edit::measure_with(Some(path), &counts, &scratch, false);
+                let on = ecad_bench::per_edit::measure_with(Some(path), &counts, &scratch, true);
+                let _ = std::fs::remove_dir_all(&scratch);
+                Ok((off?, on?))
+            });
+        return match r {
+            Ok((off, on)) => {
+                println!("{:>6} {:>14} {:>13} {:>14} {:>13}", "wires", "wire ms (off)", "wire ms (on)", "setstyle (off)", "setstyle (on)");
+                for (a, b) in off.iter().zip(&on) {
+                    println!("{:>6} {:>14.2} {:>13.2} {:>14.2} {:>13.2}", a.wires, a.wire_ms, b.wire_ms, a.setstyle_ms, b.setstyle_ms);
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     // `--per-edit <file|new> <counts>`: setstyle, wire and category per edit as landed wires accumulate
     // (counts comma-separated, as 100,200,400).
     if let [flag, file, counts] = args.as_slice()

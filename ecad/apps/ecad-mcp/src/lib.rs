@@ -7,6 +7,8 @@
 //! - **a write gate** ([`policy`](ecad_engine::agent::policy)): read-only unless started with `--write`, and read-only
 //!   whatever the flag when the project opened read-only. Writes reach the project only through
 //!   `execute`, so every refusal, check and transaction is the one a person gets;
+//! - **dry runs**: `execute` with `dry_run: true` answers what a generic command would record (its
+//!   ops, what they change, its reply) and records nothing, also with writes off;
 //! - **agent authorship**: every transaction the agent makes (edits, undos, redos) is recorded as
 //!   `Author::Agent(<client name>)`, from the client's `initialize` (or `--agent`);
 //! - **the ECAD read tools** (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`) and **`save`**
@@ -618,6 +620,18 @@ impl EcadMcp {
                     }
                     return Some(r);
                 }
+                if name == "execute" && params.pointer("/arguments/dry_run").is_some_and(|v| !v.is_null()) {
+                    // CADCraft's `execute` passes only the command and its parameters on: a dry run
+                    // goes to the gate here, with its `dry_run`.
+                    let a = params.get("arguments").cloned().unwrap_or(Value::Null);
+                    let req = json!({
+                        "command": a.get("command").cloned().unwrap_or(Value::Null),
+                        "params": a.get("params").cloned().unwrap_or_else(|| json!({})),
+                        "dry_run": a.get("dry_run").cloned().unwrap_or(Value::Null),
+                    });
+                    let r = self.state_mut().and_then(|mut s| s.call("engine.execute", req));
+                    return Some(response(id, r.map_or_else(|e| tools::err_text(&e), |v| tools::text(&v))));
+                }
                 if CADCRAFT_TOOLS.contains(&name) {
                     return self.inner.handle(msg);
                 }
@@ -654,6 +668,9 @@ impl EcadMcp {
                     Some("execute") => {
                         if let Some(o) = t.as_object_mut() {
                             o.insert("description".into(), json!(tools::execute_description(writes)));
+                        }
+                        if let Some(p) = t.pointer_mut("/inputSchema/properties").and_then(Value::as_object_mut) {
+                            p.insert("dry_run".into(), json!({"type": "boolean"}));
                         }
                     }
                     Some("list_commands") => {

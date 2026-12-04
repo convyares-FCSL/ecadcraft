@@ -462,7 +462,7 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
 }
 
 /// The page `obj` lies on in `doc`.
-pub(super) fn page_in(doc: &Document, obj: Obj) -> Option<PageId> {
+pub fn page_in(doc: &Document, obj: Obj) -> Option<PageId> {
     match obj {
         Obj::Page(p) => Some(p),
         Obj::Item(i) => doc.items.get(&i).map(|i| i.page),
@@ -536,8 +536,8 @@ pub(super) fn differs(a: &Document, b: &Document, obj: Obj) -> bool {
     }
 }
 
-/// Whether `doc` holds `obj`.
-pub(super) fn holds(doc: &Document, obj: Obj) -> bool {
+/// Whether `doc` holds `obj` (the project always).
+pub fn holds(doc: &Document, obj: Obj) -> bool {
     match obj {
         Obj::Page(i) => doc.pages.contains_key(&i),
         Obj::Folder(i) => doc.folders.contains_key(&i),

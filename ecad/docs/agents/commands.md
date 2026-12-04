@@ -34,6 +34,13 @@ Schema of a command's parameters is `commands::schema_of`, and of its reply `com
 `describe_command` tool shows both, with the parameters text (see [mcp.md](mcp.md)). A command whose input is not
 typed has an empty parameters text; a command whose reply is not typed yet has a null reply schema.
 
+## Where an agent starts
+
+Read the project with `project` (pages, folders, counts), `devices` (each with its connection points' IDs and
+labels), `nets` and `references`; wire two points with `connectpoints {from, to}`. A generic command can be tried
+first with `execute`'s `dry_run`, which answers the ops it would record, what they change and its reply, and
+records nothing ([mcp.md](mcp.md#dry-runs)).
+
 ## Generic and session commands
 
 Every command has one definition: its id, its params type and its reply type (`Request`). A **generic
@@ -41,6 +48,7 @@ command** is a declaration in `ecad-electrical`: that definition with its access
 reads), the files it reads or writes, and its edit. It is one `Entry` line in the `GENERIC` list of
 `ecad/crates/ecad-engine/src/commands/mod.rs`, and the one generic runner does the rest (read the parameters,
 lock the project, commit the edit as one transaction, answer); the agent gate reads the same declaration. A
+generic command needs no drawing session to work out its ops, so it can be dry-run; a session command cannot. A
 **session command** needs the CADCraft session (pages, the drawing, the views) and lives in its feature area's
 `commands` module of `ecad-engine`, registering its specs in `commands::specs` and its typed input in
 `typed_commands`. Both kinds reach the command line, scripts, the control channel and MCP the same way, and both

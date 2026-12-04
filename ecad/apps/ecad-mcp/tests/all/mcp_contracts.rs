@@ -43,7 +43,7 @@ impl Client {
         self.s.with_session(|s, p| p.configure(s, |p| p.display.view_settings = ecad_engine::cables::views::Settings::none())).unwrap().unwrap();
     }
 
-    fn request(&mut self, method: &str, params: Value) -> Value {
+    pub(crate) fn request(&mut self, method: &str, params: Value) -> Value {
         let id = self.next;
         self.next += 1;
         let line = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string();
@@ -247,7 +247,7 @@ fn a_client_lists_the_ecad_commands_with_their_docs_and_the_ecad_tools() {
 
     // The read tools answer.
     let project = c.ok("ecad_project", json!({}));
-    assert_eq!(project["pages"]["count"], json!(1));
+    assert_eq!(c.exec("project", json!({}))["pages"].as_array().map(Vec::len), Some(1));
     assert_eq!(project["writes"], json!(false));
     assert_eq!(project["agent"], json!(AGENT));
     let history = c.ok("ecad_history", json!({}));
@@ -509,7 +509,7 @@ fn save_works_only_with_the_write_flag_and_reopening_shows_the_agents_edits() {
         let last = h["transactions"].as_array().unwrap().last().unwrap().clone();
         assert_eq!(last["label"], json!("Wire"), "{h}");
         assert_eq!(last["author"], json!(format!("agent {AGENT}")));
-        assert_eq!(c.ok("ecad_project", json!({}))["wires"]["count"], json!(1));
+        assert_eq!(c.exec("project", json!({}))["wires"], json!(1));
         c.exec("ecadinspect", json!({}));
         assert_eq!(c.refused("save", json!({})), policy::WRITES_OFF);
     }
@@ -1147,10 +1147,9 @@ fn wiring_through_mcp_records_the_json_forms_transactions_as_the_agent() {
     // Reads.
     let nets = c.exec("nets", json!({}));
     assert_eq!(nets["nets"].as_array().unwrap().len(), 2, "{nets}");
-    // `ecad_project` serves the same nets (the continuation pair is one net there too).
-    let project = c.ok("ecad_project", json!({}));
-    assert_eq!(project["nets"]["count"], json!(2), "{project}");
-    assert!(project["nets"]["items"].as_array().unwrap().iter().any(|n| n["continuations"].as_array().is_some_and(|a| !a.is_empty())), "{project}");
+    // The continuation pair is one net, and `project` counts the same nets.
+    assert!(nets["nets"].as_array().unwrap().iter().any(|n| n["continuations"].as_array().is_some_and(|a| !a.is_empty())), "{nets}");
+    assert_eq!(c.exec("project", json!({}))["nets"], json!(2));
     let checks = c.exec("checks", json!({}));
     // The 0V continuation has its partner now, so no lonely-continuation row; the list answers.
     let rows = checks["checks"].as_array().unwrap();
