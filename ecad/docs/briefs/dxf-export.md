@@ -1,6 +1,6 @@
 # DXF export
 
-Status: Approved for 0.2.5 (2026-12-01); design below waiting for the overseer's approval, not started
+Status: Approved 2026-12-04 (design and owner answers below); being built on `feature/0.2.5-dxf`
 Brief: [release-0.2.5.md](release-0.2.5.md), item 7.
 
 Export pages as DXF beside PDF and Print Book. It goes in the engine's `export/` folder with the other
@@ -32,7 +32,7 @@ greyed **DXF** button becomes real. It reads the project and records nothing.
 | Layers | ECAD's layers as projected (the frame layer, the tag and wire-label layers, the cable layer, the generated-page layer, the project's own layers…), all on, unlocked and plotting. Layers that hold only screen-only content (connection point marks, hidden text) are not written. |
 | Colours | As the Print Book: **colour** writes wire colours and text-style colours as true colours and everything else as ink (colour 7, which a CAD program shows black on white and white on black); **black** writes everything as ink. The default is the project's print setting, as for `printbook`. |
 | Lineweights | Written on each entity; the `$LWDISPLAY` header is set so a reader shows them. |
-| Units | Millimetres: `$INSUNITS` 4 and `$MEASUREMENT` 1, 1 drawing unit = 1 mm, the sheet's lower-left corner at the origin, `$EXTMIN`/`$EXTMAX` the sheet. |
+| Units | The project's length unit, 1:1: millimetres (`$INSUNITS` 4, `$MEASUREMENT` 1) or inches (`$INSUNITS` 1, `$MEASUREMENT` 0). The sheet's lower-left corner is at the origin and `$LIMMAX` is the sheet's far corner. |
 | Model or paper space | Everything in model space, at 1:1. |
 
 ## DXF version
@@ -78,7 +78,7 @@ match no page, notes (a replaced character before 2007, a page left out), and a 
 (`Exported 12 pages to C:/out (12 files, 840 KB).`). Writing is all or nothing: every file is built first, then
 written atomically; a failure writes none and says which.
 
-**File names:** `<page number> <page name>.dxf`, a continuation sheet `<page number>-2 <page name>.dxf`,
+**File names:** `<page number> <page title>.dxf`; a continuation sheet has its own number (`401 Parts list.dxf`),
 made safe for Windows and Linux (no `\ / : * ? " < > |` or control characters, no trailing dot or space, no
 reserved name such as `CON`, cut to 120 characters). Two pages that would give the same name get `(2)`. A file
 already in the folder is replaced, as `printbook` replaces its PDF.
@@ -91,8 +91,8 @@ writes off and records nothing; its MCP contract test checks both.
 shows **Colour**, **DXF version** (`control::Select`), **Folder** (`control::TextEntry`) and **Export DXF…**,
 which runs `exportdxf` with the ticked pages through the command path. Paper and line-weight settings are hidden
 (a DXF has no paper). The result line is the reply's message. No new components; a small enough change that no
-separate designer pass is planned unless the overseer wants one. **Menu:** `Publish ▸ Export DXF` beside
-`Publish ▸ Print Book` in the action list.
+separate designer pass is planned unless the overseer wants one. **Menu:** the action table names where
+`exportdxf` is reached, `Publish ▸ DXF`, beside `Publish ▸ Print Book`.
 
 ## Multi-page output
 
@@ -131,7 +131,9 @@ In `ecad-engine/tests/all/export/dxf.rs`, on the small projects the test builder
 3. **Generated page.** A parts list that runs onto two sheets gives two files, each within its sheet.
 4. **File names.** A table: reserved characters, `CON`, a trailing dot, a very long name, two pages with the
    same number and name.
-5. **All or nothing.** A folder that cannot be written (a file in its place) writes nothing and says why.
+5. **All or nothing.** A folder in a file's place writes nothing and names the file.
+5a. **Before 2007.** A text with `Ω` exported as DXF 2000 gives the note; DXF 2018 keeps it. (Inch
+    projects are not tested: no command sets the length unit yet.)
 6. **Print unchanged.** The existing printing tests, untouched, after the shared projection is split out.
 7. **MCP contract** (`ecad-mcp tests/all/export_contracts.rs`): `exportdxf` through `execute` with writes off
    returns the files as data, records no transaction; `folder` from an agent is refused in the fence's words.
@@ -151,7 +153,12 @@ No byte golden: handles and table order make it brittle without catching more th
 
 Then one draft PR into `dev`, one review, one fix round, and Carl tries it.
 
-## Owner questions
+## Owner answers (2026-12-04)
+
+Carl took every recommendation: one file per page into a folder; DXF 2018 by default with `version`; the
+font named only; blocks only; no DWG; device tags as plain text.
+
+## Owner questions (as asked)
 
 1. **One file per page, or one file with a layout per page?** One file per page is simple, each file opens on
    its own sheet, and model space is what most DXF users (laser, panel shops, other CAD tools) read. Layouts give

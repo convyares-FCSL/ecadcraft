@@ -477,6 +477,11 @@ pub fn read_up_to(path: &Path, n: u64) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Whether `path` is a folder (false when nothing is there or it cannot be read).
+pub fn is_folder(path: &Path) -> bool {
+    path.is_dir()
+}
+
 /// The length of the file at `path`, in bytes.
 ///
 /// # Errors
