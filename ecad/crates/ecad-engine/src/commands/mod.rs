@@ -48,6 +48,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::history::merging::specs());
     v.extend(crate::references::commands::devices::specs());
     v.extend(crate::reports::commands::specs());
+    v.extend(crate::export::commands::specs());
     v.extend(crate::terminal_strips::commands::specs());
     v.extend(crate::releases::commands::specs());
     v.extend(crate::styles::commands::specs());
@@ -333,6 +334,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::wires::commands::TYPED,
             crate::pages::commands::sheets::TYPED,
             crate::reports::commands::TYPED,
+            crate::export::commands::TYPED,
             crate::styles::commands::TYPED,
             crate::symbols::commands::TYPED,
             crate::references::commands::devices::TYPED,

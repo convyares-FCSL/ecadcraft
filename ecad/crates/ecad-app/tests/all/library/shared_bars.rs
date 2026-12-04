@@ -135,6 +135,48 @@ fn publish_ticks_choose_the_pages_print_book_prints() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Publish's DXF: the format button shows the DXF settings, and Export DXF writes one file per
+/// ticked sheet into the folder, through `exportdxf`.
+#[test]
+fn publish_exports_the_ticked_pages_as_dxf() {
+    use egui_kittest::kittest::Queryable;
+    let dir = std::env::temp_dir().join(format!("ecad-publish-dxf-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = window(None);
+    demo(&mut h, &dir);
+    h.state_mut().set_workspace(Workspace::Publish);
+    h.run_steps(4);
+    assert!(h.query_by_label(ecad_app::publish::DXF_FOLDER).is_none(), "PDF first");
+    click(&mut h, ecad_app::publish::FORMAT_DXF);
+    h.run_steps(2);
+    assert!(h.state().publish.dxf, "DXF chosen");
+    assert!(h.query_by_label(ecad_app::publish::DXF_FOLDER).is_some(), "its folder is shown");
+    let first = doc(&mut h).page_order()[0];
+    click(&mut h, &format!("{}.{}.include", ecad_app::publish::PAGE, first.hex()));
+    h.run_steps(2);
+    let sheets = h.state().dialogs.print_book.as_ref().map(|d| d.sheets).unwrap_or(0);
+    let out = dir.join("dxf");
+    h.state_mut().publish.dxf_folder = out.to_string_lossy().into_owned();
+    let v = h.state_mut().export_dxf_from_publish().unwrap();
+    assert_eq!(v.files.len(), sheets, "one file per ticked sheet: {}", v.message);
+    let written = std::fs::read_dir(&out).unwrap().count();
+    assert_eq!(written, sheets, "the files are in the folder");
+    // Export DXF… shows the reply's own message, as the command line does.
+    click(&mut h, ecad_app::publish::EXPORT);
+    h.run_steps(2);
+    let note = h.state().publish.note.clone().unwrap_or_default();
+    assert!(note.starts_with("Exported ") && note.contains(&format!("as DXF 2018 to {}", out.display())), "{note}");
+    // Back to PDF: no DXF result or error is left showing.
+    if let Some(d) = h.state_mut().dialogs.print_book.as_mut() {
+        d.error = Some("a DXF error".into());
+    }
+    click(&mut h, ecad_app::publish::FORMAT_PDF);
+    h.run_steps(2);
+    assert!(!h.state().publish.dxf, "PDF chosen");
+    assert!(h.state().publish.note.is_none() && h.state().dialogs.print_book.as_ref().is_some_and(|d| d.error.is_none()), "nothing left from DXF");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn run(h: &mut H, cmd: &str, params: Value) -> Value {
     let v = h.state_mut().cad.run(cmd, params).unwrap_or_else(|e| panic!("{cmd}: {e}"));
     h.run_steps(2);

@@ -1006,6 +1006,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("wirelist", "Publish and Lists ▸ Reports"),
     ("cablelist", "Publish and Lists ▸ Reports"),
     ("printbook", "Publish ▸ Print Book"),
+    ("exportdxf", "Publish ▸ DXF"),
     ("reports", "Lists ▸ Reports"),
     ("prerelease", "Publish ▸ Release"),
     ("release", "Publish ▸ Release"),
