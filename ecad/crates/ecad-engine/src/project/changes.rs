@@ -338,21 +338,42 @@ impl Project {
         self.apply_tx(pg, "merge", label, ops, false, Some(kind))
     }
 
-    fn apply_tx(
-        &mut self, pg: &mut Pages<'_>, command: &str, label: &str, ops: Vec<Op>, numbering: bool, kind: Option<ecad_model::TxKind>,
-    ) -> Result<ecad_model::TxId, ProjectError> {
+    /// What committing `ops` as command `command`'s edit (labelled `label`) would record, without
+    /// recording it: the same refusals in the same words, the same ops added (the rack page, the
+    /// commit's own passes and the numbering pass), and `read` on the document as it would then
+    /// be, given every op the transaction would hold. Returns those ops and what `read` gave.
+    ///
+    /// # Semantics
+    /// Nothing changes: not the document, the history, the views, the drawing or the conflicts
+    /// waiting. New IDs taken for the rack page are the caller's to put back.
+    ///
+    /// # Errors
+    /// As [`Project::apply_edit`].
+    pub(crate) fn trial_edit<R>(
+        &mut self, pg: &Pages<'_>, label: &str, ops: Vec<Op>, read: impl FnOnce(&ecad_model::Document, &[Op]) -> R,
+    ) -> Result<(Vec<Op>, R), CmdError> {
+        let (ops, _) = self.prepared(pg, ops, true, None)?;
+        self.ledger.trial(label, &ops, numbering_pass(true), read).map_err(|e| CmdError::refused(e.to_string()))
+    }
+
+    /// The ops a transaction starts from, checked: refused while a command is running or when they
+    /// draw on a generated page; with the book's rack overview page added for its first rack (not
+    /// for a merge or a Restore, which record exactly the state they bring back). Returns them and
+    /// the new rack page.
+    fn prepared(
+        &mut self, pg: &Pages<'_>, ops: Vec<Op>, numbering: bool, kind: Option<ecad_model::TxKind>,
+    ) -> Result<(Vec<Op>, Option<PageId>), ProjectError> {
         if pg.command_running() {
             return Err(ProjectError::refused("finish or cancel the current command first"));
         }
-        // Any other edit is a Leave of the conflicts waiting.
-        self.conflicts.clear();
+        // Unsaved work from the last session waits to be recovered or discarded first.
+        if let Some(m) = self.recovery_refusal() {
+            return Err(ProjectError::refused(m));
+        }
         // Nothing is drawn on a generated page.
         if let Some(m) = ecad_electrical::pages::generated::refusal(self.ledger.document(), &ops) {
             return Err(ProjectError::refused(m));
         }
-        // The first rack brings the book's rack overview page with it,
-        // in the same transaction (not for a merge or a Restore, which record exactly the state
-        // they bring back).
         let mut ops = ops;
         let rack_page = if kind.is_none() && numbering {
             let (id, more) = crate::plc::commands::page::rack_page_ops(self, &ops).map_err(String::from).map_err(ProjectError::refused)?;
@@ -361,12 +382,24 @@ impl Project {
         } else {
             None
         };
+        Ok((ops, rack_page))
+    }
+
+    fn apply_tx(
+        &mut self, pg: &mut Pages<'_>, command: &str, label: &str, ops: Vec<Op>, numbering: bool, kind: Option<ecad_model::TxKind>,
+    ) -> Result<ecad_model::TxId, ProjectError> {
+        if pg.command_running() {
+            return Err(ProjectError::refused("finish or cancel the current command first"));
+        }
+        // Any other edit is a Leave of the conflicts waiting.
+        self.conflicts.clear();
+        let (ops, rack_page) = self.prepared(pg, ops, numbering, kind)?;
         #[cfg(feature = "fault-injection")]
         if std::mem::take(&mut self.faults.panic_in_command) {
             crate::fault_panic();
         }
         // The numbering pass extends the same transaction.
-        let pass = |d: &ecad_model::Document, o: &[Op]| if numbering { ecad_model::connectivity::wiring::assign(d, o) } else { Vec::new() };
+        let pass = numbering_pass(numbering);
         let pending = self.derived.begin(self.ledger.document(), &ops);
         let committed = match kind {
             Some(k) => self.ledger.commit_merge(self.caller.author.clone(), label, k, ops, now_ms()),
@@ -396,6 +429,8 @@ impl Project {
     /// What follows every commit, on all three paths: the change log entry, the
     /// redraw the path calls for, and the lines for the command line.
     pub(super) fn apply_changes(&mut self, pg: &mut Pages<'_>, command: &str, changes: Changes, path: Path<'_>) {
+        // The transaction goes to the recovery journal's thread (a copy over a channel; written there).
+        self.journal_sync();
         let Changes { mut pages, named, devices, props, list, frame_stale, echo, problems } = changes;
         // Verify mode: a kept view that differed from a fresh build (it was rebuilt).
         let head = self.ledger.head();
@@ -473,4 +508,10 @@ fn fidelity_mismatches(committed: &Drawing, projected: &Drawing, amended: &BTree
     out.extend(b.keys().filter(|h| !a.contains_key(h) && !amended.contains(h)));
     out.sort();
     out
+}
+
+/// The numbering pass that extends a transaction: the wire numbers of the nets it touched, when
+/// `numbering` (a Restore and a merge record exactly the state they bring back).
+fn numbering_pass(numbering: bool) -> impl FnOnce(&ecad_model::Document, &[Op]) -> Vec<Op> {
+    move |d: &ecad_model::Document, o: &[Op]| if numbering { ecad_model::connectivity::wiring::assign(d, o) } else { Vec::new() }
 }

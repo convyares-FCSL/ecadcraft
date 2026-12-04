@@ -161,6 +161,7 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
     ("cableremove", |c, _| json!({"cable": s(&c.exec("cablenew", json!({"tag": "-W09"})), "cable")})),
     ("category", |_, f| json!({"wire": f.conductor, "value": "signal"})),
     ("connect", |_, f| json!({"route": f.route, "connection_point": f.coil_points[0], "end": "B"})),
+    ("connectpoints", |_, f| json!({"from": f.coil_points[1], "to": f.strip_points[0]})),
     ("contcaption", |_, f| json!({"continuations": [f.continuation], "caption": "TO PSU"})),
     ("disconnect", |c, f| {
         c.exec("connect", json!({"route": f.route, "connection_point": f.coil_points[0], "end": "B"}));

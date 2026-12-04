@@ -13,6 +13,7 @@ writes through `ecad-store`, so it makes no OS calls of its own.
 - `canonical`, `chain`, `crc`: the canonical JSON form (the bytes stored and hashed), the history chain that detects damage and reordering, and CRC-32C.
 - `schema`, `store`, `pack`, `chunks`, `project`, `verify`, `disk`: the container (EEP-0005): tables, the database behind the append-only API, compression, snapshots, opening, saving, branches, Verify, and files on disk with the writer lock (Save, Save As). The format version is the number in the file.
 - `binding`: a project bound to its file, and the checks on a path typed for one.
+- `journal`: the recovery journal beside a project file, holding the transactions not saved yet as the records Save writes; its reader checks them against the file (sizes, CRC, hash chain) and keeps the valid prefix.
 
 ## Must not depend on
 Core rules: no `cadcraft-*`, no UI. It uses only `ecad-model` and `ecad-store`, the Core crates

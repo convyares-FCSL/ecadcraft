@@ -10,6 +10,12 @@
 //! uses the command took, and once the edit is committed the answer no longer refuses. The agent gate reads the same declaration
 //! ([`Typed::access`], [`Typed::files`]).
 //!
+//! A dry run (the project's caller asks for one: an agent's `execute` with `dry_run`) takes the same path from
+//! the parameters to the ops ([`plan`]) and stops at the commit: the ledger tries the transaction without
+//! recording it ([`Project::trial_edit`]), and the answer is what it would record, what that would change and
+//! the reply as it would be. A dry run and the commit of the same command on the same project record the same
+//! ops and refuse alike.
+//!
 //! Excludes: commands that need the session (their shims in [`crate::commands`], [`crate::commands::input`]).
 
 use std::collections::BTreeMap;
@@ -17,6 +23,7 @@ use std::collections::BTreeMap;
 use cadcraft_engine::cmd::Factory;
 use cadcraft_engine::{CommandSpec, Session};
 use ecad_electrical::CmdError;
+use ecad_electrical::commands::dry_run::{Diff, DryRun};
 use ecad_electrical::commands::input::{parse, schema};
 use ecad_electrical::commands::run::{
     Access, Answer, Cx, Echo, Generic, Got, Io, LastPlaced, Outcome, Pages as Runs, Read as Reads, Slot, State, Unread,
@@ -223,6 +230,12 @@ impl Before {
 fn commit<P: Declared>(
     proj: &mut Project, pg: &mut Pages<'_>, page: Option<PageId>, params: &Value, read: &Read, p: P::Params, no_edit: Option<&'static str>,
 ) -> Result<(Value, Vec<String>), CmdError> {
+    if proj.caller.dry_run {
+        let before = Before::of(proj);
+        let ran = dry_run::<P>(proj, pg, page, params, read, p, no_edit);
+        before.restore(proj);
+        return ran.map(|v| (v, Vec::new()));
+    }
     let before = Before::of(proj);
     let ran = run_and_write::<P>(proj, pg, page, params, read, p, no_edit);
     let (label, Outcome { answer, echo, .. }, held, unwritten) = match ran {
@@ -262,6 +275,51 @@ fn commit<P: Declared>(
         echo.push(line);
     }
     Ok((v, echo))
+}
+
+/// [`plan`] `p` and try its edit without recording it ([`Project::trial_edit`]): the answer of a dry run
+/// ([`DryRun`]), with every op the transaction would record, what they would change and the command's
+/// reply as it would be. Its declared state is not kept and no file is written; the caller puts the
+/// indexes back.
+///
+/// # Errors
+/// As a commit: the command's refusal, `no_edit`, or the transaction refused, in the same words.
+fn dry_run<P: Declared>(
+    proj: &mut Project, pg: &mut Pages<'_>, page: Option<PageId>, params: &Value, read: &Read, p: P::Params, no_edit: Option<&'static str>,
+) -> Result<Value, CmdError> {
+    let Planned { out, edit, .. } = plan::<P>(proj, page, params, read, p, no_edit)?;
+    let mut views = crate::project::engine_views();
+    let reply = |answer: Answer<P::Answer>, doc: &ecad_model::Document, views: &mut ecad_electrical::views::Views| {
+        let a = match answer {
+            Answer::Now(v) => Ok(v),
+            Answer::Committed(f) => f(doc, views),
+        };
+        a.and_then(|a| serde_json::to_value(a).map_err(|e| CmdError::refused(format!("the reply could not be written: {e}"))))
+            .unwrap_or_else(|e| serde_json::json!({ "problem": e.to_string() }))
+    };
+    let run = match edit {
+        None => DryRun {
+            dry_run: true,
+            label: None,
+            ops: Vec::new(),
+            diff: Diff::default(),
+            reply: reply(out.answer, proj.ledger.document(), &mut views),
+        },
+        Some(e) => {
+            let before = proj.ledger.document().clone();
+            let answer = out.answer;
+            let (ops, (diff, reply)) = proj.trial_edit(pg, &e.label, e.ops, |after, all| {
+                (ecad_electrical::commands::dry_run::diff(&before, after, all), reply(answer, after, &mut views))
+            })?;
+            let ops = ops
+                .iter()
+                .map(ecad_file::record::op_value)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| CmdError::refused(format!("an op could not be written: {e}")))?;
+            DryRun { dry_run: true, label: Some(e.label), ops, diff, reply }
+        }
+    };
+    serde_json::to_value(run).map_err(|e| CmdError::refused(format!("the dry run could not be written: {e}")))
 }
 
 /// A file the command returned that could not be written after its edit was committed: the path and why.
@@ -304,11 +362,21 @@ fn committed_with_problem(label: Option<&str>, e: &CmdError) -> Value {
 /// written.
 type Ran<A> = (Option<String>, Outcome<A>, Held, Vec<Unwritten>);
 
-/// Every step of [`commit`] that may refuse: run `p`, refuse an edit when `no_edit` is given, check its file
-/// parameters, commit its edit; then write its files, which refuses only when nothing else happened.
-fn run_and_write<P: Declared>(
-    proj: &mut Project, pg: &mut Pages<'_>, page: Option<PageId>, params: &Value, read: &Read, p: P::Params, no_edit: Option<&'static str>,
-) -> Result<Ran<P::Answer>, CmdError> {
+/// What a generic command works out before anything is committed: its outcome (its edit and files
+/// taken out), its edit, its declared state as it left it, and the files to write, each with its path.
+struct Planned<A> {
+    out: Outcome<A>,
+    edit: Option<ecad_electrical::commands::run::Edit>,
+    held: Held,
+    files: Vec<(String, Vec<u8>)>,
+}
+
+/// The one path from a generic command's parameters to its ops, for a commit and a dry run alike:
+/// run `p`, refuse an edit when `no_edit` is given, and check its file parameters. Nothing is
+/// committed or written.
+fn plan<P: Declared>(
+    proj: &mut Project, page: Option<PageId>, params: &Value, read: &Read, p: P::Params, no_edit: Option<&'static str>,
+) -> Result<Planned<P::Answer>, CmdError> {
     let mut held = match P::STATE {
         State::None => Held::None,
         State::LastCaption => Held::LastCaption(proj.defaults.last_caption.clone()),
@@ -358,6 +426,15 @@ fn run_and_write<P: Declared>(
         let target = target.ok_or_else(|| CmdError::refused(format!("`{key}` is not a file this command writes")))?;
         files.push((target.to_string(), bytes));
     }
+    Ok(Planned { out, edit, held, files })
+}
+
+/// Every step of [`commit`] that may refuse: [`plan`], commit its edit; then write its files, which
+/// refuses only when nothing else happened.
+fn run_and_write<P: Declared>(
+    proj: &mut Project, pg: &mut Pages<'_>, page: Option<PageId>, params: &Value, read: &Read, p: P::Params, no_edit: Option<&'static str>,
+) -> Result<Ran<P::Answer>, CmdError> {
+    let Planned { out, edit, held, files } = plan::<P>(proj, page, params, read, p, no_edit)?;
     let label = match edit {
         Some(e) => {
             proj.apply_edit(pg, P::ID, &e.label, e.ops)?;

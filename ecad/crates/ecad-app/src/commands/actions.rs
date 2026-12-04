@@ -1053,6 +1053,9 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
     ("deleteenclosure", "None yet: commands and agents delete an enclosure with its page"),
     ("closeup", "The Checks row's Close up runs it; commands and agents too"),
+    // What an agent reads first and how it wires two points without drawing; a person draws with Wire.
+    ("project", "None: agents and commands read the project at a glance"),
+    ("connectpoints", "None: agents and commands wire two connection points; a person draws with Wire"),
     // The inspector's Location and Function rows, and
     // Settings ▸ Project info's Functions and locations card.
     ("setlocation", "Inspector ▸ Device: Location rows"),
@@ -1152,6 +1155,9 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("cablenew", "Project ▸ Cables: + Cable (New cable)"),
     ("cableedit", "Project ▸ Cables: the Details pane's boxes and Add a core"),
     ("cableremove", "Project ▸ Cables: Remove (refused for a drawn cable)"),
+    // The Recover unsaved work? dialog when a project opens.
+    ("recoverjournal", "the Recover unsaved work? dialog: Recover"),
+    ("discardjournal", "the Recover unsaved work? dialog: Discard"),
 ];
 
 /// The action with this id.

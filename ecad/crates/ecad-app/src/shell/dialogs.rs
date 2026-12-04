@@ -205,7 +205,9 @@ impl App {
     }
 
     pub(crate) fn dialogs(&mut self, ctx: &egui::Context) {
-        if let Some(h) = &self.files.held {
+        if self.dialogs.recovery.is_some() {
+            self.recovery_dialog(ctx);
+        } else if let Some(h) = &self.files.held {
             self.close_dialog(ctx, h.title.clone(), h.changes);
         } else if self.files.dialog.is_some() {
             self.file_dialog(ctx);
@@ -221,6 +223,55 @@ impl App {
             if ok {
                 self.dialogs.notice = None;
             }
+        }
+    }
+
+    fn recovery_dialog(&mut self, ctx: &egui::Context) {
+        let Some(ask) = &self.dialogs.recovery else { return };
+        let (changes, last, cut) = ask.summary();
+        let lead = if ask.untitled() {
+            i18n::count(
+                changes as u64,
+                "A project that had no file yet has {n} unsaved change from a session that ended without saving.",
+                "A project that had no file yet has {n} unsaved changes from a session that ended without saving.",
+            )
+        } else {
+            i18n::count(
+                changes as u64,
+                "This project has {n} unsaved change from a session that ended without saving.",
+                "This project has {n} unsaved changes from a session that ended without saving.",
+            )
+        };
+        let last = last.map(|l| i18n::format("The last: {label}", &[("label", l.to_string())]));
+        let cut = cut.map(|c| i18n::format("Only the changes before the damage can be recovered ({cut}).", &[("cut", c.to_string())]));
+        let shown = Dialog::new(egui::Id::unique("ecad_app_recovery"), i18n::t("Recover unsaved work?"), "ecad.recovery").small().show(
+            ctx,
+            |ui| {
+                prim::body(ui, &lead, false);
+                if let Some(l) = &last {
+                    prim::body(ui, l, true);
+                }
+                if let Some(c) = &cut {
+                    prim::note(ui, c, Tone::Warning);
+                }
+                prim::body(
+                    ui,
+                    i18n::t("Recover applies them and leaves the project unsaved. Discard keeps the journal, renamed, and changes nothing."),
+                    true,
+                );
+            },
+            |ui| {
+                if action(ui, i18n::t("Recover"), Kind::Primary, i18n::t("Recover"), None).clicked() {
+                    Some(true)
+                } else {
+                    action(ui, i18n::t("Discard"), Kind::Danger, i18n::t("Discard"), None).clicked().then_some(false)
+                }
+            },
+        );
+        // Closing the dialog decides nothing: it stays until one is chosen.
+        if let Some(recover) = shown.footer {
+            self.answer_recovery(recover);
+            ctx.request_repaint();
         }
     }
 

@@ -36,3 +36,8 @@ The function works; this release makes the interface good to use.
    filled in. Where these are not built the shell shows them disabled with the reason, or not at all. The
    features behind them are placed in the [roadmap](../roadmap.md); this release gives their place in the
    shell its final form.
+9. **Locations and functions editor.** Settings ▸ Project info ▸ Functions and locations on the shared table with
+   tree rows, search, keyboard walking and device counts, a searchable tree picker wherever a location or
+   function is typed, and the Devices panel grouping by entry rather than by shown text (slices S1–S4, about
+   6.5 days). It is the groundwork for the trees in [0.2.7](release-0.2.7.md); design, approved:
+   [structure-tree-design.md](structure-tree-design.md).
