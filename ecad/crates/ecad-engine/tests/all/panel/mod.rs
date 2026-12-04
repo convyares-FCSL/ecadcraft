@@ -3,4 +3,5 @@
 
 mod bom;
 mod draw;
+mod edits;
 mod forms;

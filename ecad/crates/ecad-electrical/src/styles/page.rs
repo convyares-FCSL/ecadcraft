@@ -232,6 +232,14 @@ pub fn scale_of(doc: &Document, id: &StyleRef) -> ecad_model::objects::panel::Sc
     field(doc, id, "scale").and_then(|r| Word::parse(r.word())).unwrap_or_default()
 }
 
+/// Whether type `id` is the built-in Panel layout: its pages are made by location (`newpage {location}`).
+pub(crate) fn panel_only(id: &StyleRef) -> bool {
+    matches!(id, StyleRef::Builtin(w) if w == PANEL)
+}
+
+/// The refusal of `newpage {type: "panel"}` with no location.
+pub(crate) const PANEL_BY_LOCATION: &str = "A panel layout page is made by location: `newpage {location: \"+CP1\"}`.";
+
 /// Whether type `id` holds generated pages only (the built-in Front sheet and Report):
 /// `newpage {type}` with no `generated` is refused for them.
 pub(crate) fn generated_only(id: &StyleRef) -> bool {

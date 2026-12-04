@@ -149,7 +149,8 @@ impl PlaceForm {
     fn finished(&mut self, s: &mut Session) -> R<Step> {
         let left = self.read(s, |doc| queue(doc, &self.page).len())?;
         if left == 0 && self.current.is_none() {
-            s.echo(format!("All devices of {} are on the panel.", self.page.code));
+            let words = self.read(s, |doc| ecad_electrical::panel::nothing_to_place(doc, self.page.id))?;
+            s.echo(words);
             return Ok(Step::Done);
         }
         self.skip = self.skip.min(left.saturating_sub(1));
@@ -176,7 +177,7 @@ impl PlaceForm {
             (None, Input::Enter) => Ok(Step::Done),
             (None, Input::Keyword(k) | Input::Text(k)) => {
                 if let Some(face) = face_keyword(&k) {
-                    self.typed = face;
+                    self.typed = self.page.has(face)?;
                     return Ok(Step::Continue);
                 }
                 // A keyword, or any start of one (`r`, `ro`, `rotate`).
@@ -210,7 +211,10 @@ impl PlaceForm {
                         .map(|l| doc.project().location(l).map_or_else(|| l.short(), |x| x.code.to_string()));
                     Some((placing.device, place, elsewhere))
                 })?;
-                let (device, place, elsewhere) = planned.ok_or_else(|| other(format!("All devices of {} are on the panel.", self.page.code)))?;
+                let Some((device, place, elsewhere)) = planned else {
+                    let words = self.read(s, |doc| ecad_electrical::panel::nothing_to_place(doc, self.page.id))?;
+                    return Err(other(words));
+                };
                 if elsewhere.is_some() {
                     self.asking = Some(Ask::Location(place));
                     return Ok(Step::Continue);
@@ -262,7 +266,8 @@ impl Interactive for PlaceForm {
             Some(format!("Place {} ({} \u{d7} {})", p.tag, mm(p.size.width.0).trim_end_matches(" mm"), mm(p.size.height.0)))
         });
         let Some(head) = head else {
-            return Prompt::new(format!("All devices of {} are on the panel.", self.page.code), Accept::POINT);
+            let words = doc_read(&|doc| Some(ecad_electrical::panel::nothing_to_place(doc, self.page.id))).unwrap_or_default();
+            return Prompt::new(words, Accept::POINT);
         };
         let why = self.under(s, s.cursor).and_then(|(_, _, w)| w).map(|w| format!(" {w}")).unwrap_or_default();
         Prompt::new(format!("{head}: click on the plate or door.{why} [Rotate/Next/List/Tag]"), Accept::POINT)

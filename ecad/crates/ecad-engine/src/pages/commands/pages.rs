@@ -165,10 +165,11 @@ impl Command for Deleteenclosure {
     fn run(params: DeleteenclosureParams, s: &mut Session) -> Result<DeleteenclosureReply, CmdError> {
         in_project(s, |p, pg, active| {
             let plan = panel_rules::plan_delete_enclosure(p.ledger.document(), &params.location, active)?;
+            // The next page opens only once the enclosure is gone: a refused edit leaves the view as it was.
+            p.apply_edit(pg, Deleteenclosure::ID, "Delete enclosure", plan.ops)?;
             if let Some(to) = plan.show {
                 p.open_page(pg, to).map_err(CmdError::from)?;
             }
-            p.apply_edit(pg, Deleteenclosure::ID, "Delete enclosure", plan.ops)?;
             pg.echo(plan.message.clone());
             Ok(DeleteenclosureReply { message: plan.message })
         })

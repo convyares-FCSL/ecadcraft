@@ -250,6 +250,7 @@ impl Generic for PlaceFootprintCmd {
         };
         let (e, enc) = enclosure_of_page(doc, page)?;
         let face = p.face.unwrap_or_default();
+        super::has_face(doc, e, face)?;
         let mut at = FacePt::new(p.at[0], p.at[1]);
         let rail = match p.rail {
             Some(r) => {
@@ -372,6 +373,7 @@ struct Moved {
 fn move_item(doc: &Document, id: PanelItemId, before: PanelItem, by: [f64; 2], face: Option<Face>) -> Result<Moved, CmdError> {
     let mut after = before.clone();
     after.face = face.unwrap_or(before.face);
+    super::has_face(doc, before.enclosure, after.face)?;
     match &mut after.kind {
         PanelItemKind::Rail { from, .. } | PanelItemKind::Trunking { from, .. } => *from = shifted(*from, by),
         PanelItemKind::CutOut { at, .. } => *at = shifted(*at, by),
@@ -409,6 +411,7 @@ impl Generic for PanelMoveCmd {
             Subjected::Footprint(f, e) => {
                 let enc = doc.enclosures().get(&e).ok_or(CmdError::NotFound(Noun::Object))?;
                 let mut place = PanelPlacement { face: p.face.unwrap_or(f.place.face), at: shifted(f.place.at, p.by), ..f.place };
+                super::has_face(doc, e, place.face)?;
                 place.rail = rail_after(doc, e, f.device, &place);
                 if let Some(r) = place.rail.and_then(|r| doc.panel_items().get(&r)) {
                     place.at = on_centre_line(r, place.at);
@@ -484,9 +487,16 @@ impl Generic for PanelRotateCmd {
             Subjected::Item(id, before) => {
                 let mut after = before.clone();
                 let origin = match &mut after.kind {
-                    PanelItemKind::Rail { from, axis, .. } | PanelItemKind::Trunking { from, axis, .. } => {
+                    PanelItemKind::Rail { from, axis, length, .. } | PanelItemKind::Trunking { from, axis, length, .. } => {
+                        // The run turns a quarter anticlockwise about its start, as its devices do. A run is
+                        // drawn from `from` in the positive direction, so a vertical run turned horizontal
+                        // starts at its turned far end.
+                        let origin = *from;
+                        if *axis == Axis::Vertical {
+                            *from = FacePt::new(from.x.0 - length.0, from.y.0);
+                        }
                         *axis = other(*axis);
-                        *from
+                        origin
                     }
                     _ => return Err(CmdError::refused("Only a rail or a trunking run turns.")),
                 };

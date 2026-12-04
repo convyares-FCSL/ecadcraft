@@ -272,3 +272,17 @@ fn a_dimension_that_lost_an_anchor_is_named() {
     });
     assert!(kinds(&doc).iter().any(|(k, w)| *k == Kind::DimensionOrphan && w.starts_with("A dimension on")), "{:?}", kinds(&doc));
 }
+
+/// A terminal strip whose symbol now declares another type loses its pitch in the same change: only a strip has one.
+#[test]
+fn a_device_that_stops_being_a_strip_loses_its_pitch() {
+    let strip = Device {
+        device_type: ecad_model::DeviceType::TerminalStrip(Default::default()),
+        datasheet: Box::new(Datasheet { pitch: Some(Mm(5.2)), ..Datasheet::default() }),
+        ..Device::default()
+    };
+    let op = ecad_electrical::devices::retype(DeviceId(0x77), &strip, ecad_model::DefinitionId(0x78), &ecad_model::DeviceType::General).unwrap();
+    let ecad_model::Op::ModifyDevice { after, .. } = op else { panic!("a device change") };
+    assert_eq!(after.datasheet.pitch, None);
+    assert_eq!(after.device_type, ecad_model::DeviceType::General);
+}

@@ -149,6 +149,20 @@ pub fn to_place(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
     unplaced(doc, e).into_iter().filter(|id| doc.devices().get(id).is_none_or(|d| d.datasheet.mounting != Some(Mounting::Elsewhere))).collect()
 }
 
+/// What Place from list says when enclosure `e` has nothing left to place: every device of its location is on
+/// the panel, or its location has no devices yet and how to give it one.
+pub fn nothing_to_place(doc: &Document, e: EnclosureId) -> String {
+    let Some(enc) = doc.enclosures().get(&e) else { return String::new() };
+    let code = checks::code(doc, enc);
+    if doc.devices().values().any(|d| d.location.id() == Some(enc.location)) {
+        format!("All devices of {code} are on the panel.")
+    } else {
+        format!(
+            "{code} has no devices yet. Give a device the location {code} (its Location row, or a location box round its symbol), then place it here."
+        )
+    }
+}
+
 /// A footprint's front size, and whether it is the standard's placeholder.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FootprintSize {

@@ -53,13 +53,20 @@ fn target(doc: &Document, ids: &mut IdAllocator, item: Option<PanelItemId>, loca
         (Some(_), Some(_)) => Err(CmdError::refused("Give `item` or `location`, not both.")),
         (Some(id), None) => {
             let before = doc.panel_items().get(&id).cloned().ok_or(CmdError::NotFound(Noun::Object))?;
-            Ok(Target { id, enclosure: before.enclosure, face: face.unwrap_or(before.face), before: Some(before) })
+            // Another face is a move: `panelmove` carries a rail's devices with it.
+            if let Some(f) = face.filter(|f| *f != before.face) {
+                let name = item_name(doc, id, &before);
+                return Err(CmdError::refused(format!("Use `panelmove` to move the {name} to the {}.", face_text(f))));
+            }
+            Ok(Target { id, enclosure: before.enclosure, face: before.face, before: Some(before) })
         }
         (None, Some(code)) => {
             let location = location_of_code(doc, code)?;
             let enclosure = enclosure_at(doc, location)
                 .ok_or_else(|| CmdError::refused(format!("{} has no enclosure; make one with `enclosure`.", code.trim())))?;
-            Ok(Target { id: ids.fresh(), before: None, enclosure, face: face.unwrap_or_default() })
+            let face = face.unwrap_or_default();
+            super::has_face(doc, enclosure, face)?;
+            Ok(Target { id: ids.fresh(), before: None, enclosure, face })
         }
         (None, None) => Err(CmdError::refused(ITEM_OR_LOCATION)),
     }
@@ -414,6 +421,29 @@ impl Request for DimensionCmd {
     type Reply = PanelItemReply;
 }
 
+/// Refuses anchor `a` unless it names a point on `face` of enclosure `e`: a face corner, or a point of an item or
+/// footprint of that enclosure on that face. A dimension is never made an orphan or across enclosures.
+fn anchor_on(doc: &Document, e: EnclosureId, face: Face, a: &Anchor) -> Result<(), CmdError> {
+    let enc = doc.enclosures().get(&e).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+    let ours = match a {
+        Anchor::Face { .. } => true,
+        Anchor::Item { item, .. } => doc.panel_items().get(item).is_some_and(|it| it.enclosure == e),
+        Anchor::Footprint { rep, .. } => doc
+            .representations()
+            .get(rep)
+            .and_then(|r| doc.pages().get(&r.page))
+            .is_some_and(|p| matches!(p.kind, ecad_model::PageKind::PanelLayout { enclosure, .. } if enclosure == e)),
+    };
+    match crate::panel::anchor_point(doc, enc, a) {
+        Some((f, _)) if ours && f == face => Ok(()),
+        _ => Err(CmdError::refused(format!(
+            "A dimension's ends are on its own face: one end is not on {}'s {}.",
+            code(doc, enc),
+            ecad_model::Word::word(face)
+        ))),
+    }
+}
+
 /// A new dimension's offset, in mm.
 const DIMENSION_OFFSET: f64 = 10.0;
 
@@ -427,6 +457,9 @@ impl Generic for DimensionCmd {
             Some(_) => return Err(wrong_kind("dimension")),
             None => (None, None, Axis::default(), Mm(DIMENSION_OFFSET)),
         };
+        for given in [&p.a, &p.b].into_iter().flatten() {
+            anchor_on(cx.doc, t.enclosure, t.face, given)?;
+        }
         let a = p.a.or(a0).ok_or_else(|| needs("dimension", "`a` and `b`"))?;
         let b = p.b.or(b0).ok_or_else(|| needs("dimension", "`a` and `b`"))?;
         let kind = PanelItemKind::Dimension { a, b, axis: p.axis.unwrap_or(axis0), offset: p.offset.map(Mm).unwrap_or(offset0) };

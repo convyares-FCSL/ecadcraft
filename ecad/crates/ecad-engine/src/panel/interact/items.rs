@@ -110,7 +110,7 @@ impl RunForm {
 
     fn keyword(&mut self, k: &str) -> R<Step> {
         if let Some(face) = face_keyword(k) {
-            self.typed = face;
+            self.typed = self.page.has(face)?;
             return Ok(Step::Continue);
         }
         let k = k.trim().to_ascii_lowercase();
@@ -306,7 +306,7 @@ impl CutOutForm {
             Input::Enter => Ok(Step::Done),
             Input::Keyword(k) | Input::Text(k) => {
                 if let Some(face) = face_keyword(&k) {
-                    self.typed = face;
+                    self.typed = self.page.has(face)?;
                     return Ok(Step::Continue);
                 }
                 match k.trim().to_ascii_lowercase().as_str() {

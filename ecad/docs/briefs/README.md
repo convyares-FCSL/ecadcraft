@@ -29,4 +29,5 @@ by topic; a brief gets a number when it is approved.
 | [SolidCraft link design](solidcraft-link-design.md) | Panel exchange file out, a linked DXF underlay with a device map back | 0.2.5 | Approved |
 | [Ratings from parts](ratings-from-parts.md) | A part's library entry sets a device's rating | with the parts catalogue | Draft |
 | [Company standard file](company-standard-file.md) | A house standard from a file, and more defaults as data | with libraries | Draft |
+| [Panel layout: the parts still to build](panel-layout-remaining.md) | Devices list columns, the Wires Show link, the fill pill, the delete-enclosure prompt | not placed | Draft |
 | [Checkpoints and Save a Copy As](checkpoints.md) | Faster opening of long histories; a copy with a new project ID | on hold | Draft |

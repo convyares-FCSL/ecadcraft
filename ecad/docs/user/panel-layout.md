@@ -21,17 +21,27 @@ change to an enclosure, an item or a device's size redraws it at once.
 
 A device's footprint comes from its datasheet values, set with `setprop` (see
 [Properties](properties.md#typed-forms)): `size` (`45x90x75`), `mounting` (`rail`, `plate`, `door` or
-`elsewhere`), `cut_out` (`22.5` or `92x92`) and, on a terminal strip, `pitch`.
+`elsewhere`), `cut_out` (`22.5` or `92x92`) and, on a terminal strip, `pitch` (a strip whose symbol is changed to
+another type loses it).
 
 ## Add the page
 
-**+** ▸ **Panel layout** lists the locations; pick one. `newpage {"location":"+CP1"}` opens the location's panel layout page, making it first when it has none: a
+**+** ▸ **Panel layout** lists the locations; pick one. Its last row, **New location…** (**No locations yet: add
+one…** in a project with none), opens Settings ▸ Project info with a new location row ready: type the code
+(`+CP1`) and press Enter, then come back to **+** ▸ **Panel layout**. A location box drawn on a schematic page
+adds its code to the list too. `newpage {"location":"+CP1"}` opens the location's panel layout page, making it first when it has none: a
 location with no enclosure gets one of the standard's sizes, and the page is added at its page type's scale
 (`panel`, 1:4), in one transaction (`Added page 301 (Panel layout +CP1, 1:4).`). A second time opens the
-same page and records nothing.
+same page and records nothing. The page type alone does not make one: `newpage {"type":"panel"}` is refused
+(`A panel layout page is made by location: …`).
 
 `deleteenclosure {"location":"+CP1"}` deletes the enclosure with its footprints, rails, trunking, cut-outs,
-dimensions and page, in one transaction; the devices and their locations stay.
+dimensions and page, in one transaction; the devices and their locations stay. A page with drawing on it
+besides the layout (text, a line) is refused (`+CP1's panel layout page has drawing on it. Delete that first,
+then the enclosure.`) and writes nothing.
+
+A location with an enclosure is in use: `designationremove` refuses it (`+CP1 has an enclosure. Delete it first …`), **Remove unused** leaves it, and merging it into another location is refused; merge
+the other way.
 
 ## Draw by clicks
 
@@ -63,7 +73,8 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
   (the rail is ringed); a door device on the door shows its cut-out. When it would be off the face,
   overlapping or past the rail's end, the outline turns the warning colour and the prompt says why (`Past
   the end of the rail by 12 mm.`); it is still placed. The form goes on with the next device still to place,
-  in tag order, until `All devices of +CP1 are on the panel.` **Rotate** turns it 90°, **Next** skips to the
+  in tag order, until `All devices of +CP1 are on the panel.` (A location with no devices yet says so and how
+  to give it some: its devices' Location row, or a location box round their symbols.) **Rotate** turns it 90°, **Next** skips to the
   next device, **Tag** places a device by its tag. A device at another location asks
   `Location: -K01 is +CP2. Move it to +CP1? [Move/Leave] <Leave>`; Leave keeps its location.
 - **Move:** pick a footprint, run or cut-out, a base point and a second point; over the other face it moves
@@ -74,7 +85,8 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
 
 Positions are face millimetres from the face's bottom-left corner, `[x, y]`; the face is `plate` unless
 `face` says `door`. A new item names its enclosure by `location`; a change names the `item` and sets only
-the fields it gives. Each command is one transaction.
+the fields it gives. Each command is one transaction. Nothing new goes on a face the enclosure does not have:
+with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
 
 - `enclosure {"location":"+CP1","size":"600x800x250"}` makes or changes the enclosure of a location. A new
   one takes the standard's size, a plate the plate margin smaller each side and a door of its width and
@@ -90,7 +102,8 @@ the fields it gives. Each command is one transaction.
 - `dimension {"location":"+CP1","a":…,"b":…,"offset":15}` measures between two anchors: a face's point
   (`{"face":{"face":"plate","point":"bottom-left"}}`), an item's (`{"item":{"item":"<id>","point":"end"}}`)
   or a footprint's (`{"footprint":{"rep":"<id>","point":"centre"}}`). Points are `start`, `end`, `centre`,
-  `left`, `right`, `bottom`, `top` and the corners (`bottom-left`…).
+  `left`, `right`, `bottom`, `top` and the corners (`bottom-left`…). Both ends are on the dimension's own face
+  of its enclosure: an end on the other face, or naming an item that is not there, is refused.
 - `deletepanelitem {"item":"<id>"}` deletes an item. The footprints on a deleted rail stay where they are.
 
 ## Place devices
@@ -108,10 +121,12 @@ warning colour when the device has none. Click a row to start placing that devic
   transaction (`Placed -K01 on +CP1 plate; -K01 is now in +CP1.`); another location is left and listed
   (`location: "move"` sets it, `"keep"` proposes nothing, a code sets that code).
 - `panelmove {"device":"-K01","by":[10,0]}` or `{"item":"<id>","by":[0,-100]}` moves a footprint or an item;
-  `face` moves it to the other face too. A footprint stays on its rail while its centre is on it; a rail
+  `face` moves it to the other face too. Only `panelmove` changes an item's face: `rail {"item":…,"face":…}`
+  is refused, so a rail never leaves its devices behind. A footprint stays on its rail while its centre is on it; a rail
   carries the devices on it. A dimension follows what it measures and is not moved.
 - `panelrotate {"device":"-K01"}` turns a footprint 90° about its centre; `{"item":"<id>"}` turns a rail or
-  trunking run about its start, a rail with its devices.
+  trunking run a quarter anticlockwise about its start, a rail with its devices: a vertical rail then runs
+  leftwards from its start, so its devices stay on it.
 - `removefootprint {"device":"-K01"}` takes a device off the panel; its location stays.
 - `closeup {"item":"<rail id>"}` butts the devices on a rail: the first against the rail's start, each next
   against the one before it.
@@ -121,7 +136,8 @@ warning colour when the device has none. Click a row to start placing that devic
 The panel rows in [Checks](checks.md) offer these as fixes: **Close up**, **Use 60 × 100**, **Use 1:5**,
 **Move to this panel**, **Remove from panel** and **Delete**.
 
-Nothing is refused for being off a face, over a run or past a rail's end: Checks lists it.
+Nothing is refused for being off a face, over a run or past a rail's end: Checks lists it. What is still on a
+door after the door is taken away is listed too (`-S01 is on the door, which +CP1 no longer has`).
 
 ## The right panel
 
@@ -130,13 +146,14 @@ enclosure's W × H × D, the plate's W × H, **Door** (on or off, and its W × H
 enclosure's part number, maker and article number. Select a rail, trunking run or cut-out to see its section:
 
 - **Rail:** Profile, Length, Start X, Y, Axis, **Used** (`412 of 500 mm · 9 devices`) and its part.
-- **Trunking:** Size W × D, Type (Slotted, Closed, Tray), Length, Start, Axis, Cut length, **Fill** (`58 % of
+- **Trunking:** Size W × D (one of the standard's sizes; a run's own size not among them shows first), Type (Slotted, Closed, Tray), Length, Start, Axis, Cut length, **Fill** (`58 % of
   50 %`, in the warning colour over the limit; `no data` while a wire's cross-section has no outer diameter),
   the wires counted, **Use 60 × 100** when over the limit and a standard size fits, Fill limit and its part.
 - **Cut-out:** Size (`120x120` or a diameter `22.5`), Centre X, Y and Note.
 
 Each committed edit is one transaction (`enclosure`, `pageprops`, `rail`, `trunking` or `cutout` with `item`); a
-value that does not read is refused under the section in the command's words and writes nothing.
+value that does not read is refused under the section in the command's words (`Start X, Y is a number in mm.`)
+and writes nothing. An empty Fill limit takes the standard's.
 
 A device's **Datasheet values** fold on the Device tab holds its Size W × H × D (`45x90x75`), Mounting, Cut-out
 and, on a terminal strip, Pitch: each the `setprop` key of the same name.
@@ -148,4 +165,8 @@ To lay the panel out in a 3D program, export it: see [Panel layout in 3D](panel-
 ## Limits
 
 - Deleting an enclosure has no control yet: `deleteenclosure` only.
+- Project ▸ Devices has no Size or Mounting column: set them on the Device tab's Datasheet values or with
+  `setprop`.
+- The trunking Wires row counts the wires but has no link to them in the Wires table.
+- A trunking run's fill shows in the right panel and in Checks only, not on the canvas.
 - A dimension has no right panel section.
