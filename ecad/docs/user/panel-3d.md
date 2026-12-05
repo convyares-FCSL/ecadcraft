@@ -57,9 +57,10 @@ to (the plugin reads and writes only there), and first raise SolidCraft's **Max 
    file name). The scale fits each whole view, so a box moved past the plate's edge makes the drawing smaller,
    not cut off. The outlines follow the boxes where they are now, and the map names the export it was built from,
    so ECAD can tell when the panel has changed since. Each drawn device's tag is text in the DXF, centred in its
-   outline on the layer `TAGS`, 1.8 to 3.5 mm high on the sheet. SolidCraft draws its sheet border round the views
-   (the plugin leaves its title block out); the map's drawing area is the views' area inside that border, so ECAD,
-   which crops to it, places the views and tags without the border. It says what it drew:
+   outline on the layer `ECAD-TAGS`, 1.8 to 3.5 mm high on the sheet, for other DXF viewers; ECAD hides that layer
+   and draws the tags from the map. SolidCraft draws its sheet border round the views (the plugin leaves its title
+   block out); the map's drawing area is the views' area inside that border, so ECAD, which crops to it, places the
+   views without the border. It says what it drew:
 
    `Drew Panel +CP1 at 1:5 with 12 devices.`
 

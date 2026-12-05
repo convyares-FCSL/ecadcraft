@@ -9,7 +9,7 @@
 //!   one scale;
 //! - the door device, placed off the door's centre, lies inside the door's edges in the DXF on the side and at
 //!   the distance it was placed, the door seen from outside;
-//! - every placed device's tag is text in the DXF, on the tags' layer, inside its outline, and the map's drawing
+//! - every placed device's tag is text in the DXF, on `ECAD-TAGS`, inside its outline, and the map's drawing
 //!   area holds every outline and stays inside the sheet's border, so ECAD crops the border off;
 //! - the underlay page lists every placed device by tag, and its status is `from data` (the best a drawing placed
 //!   from data reaches: nothing out of date or unknown); after a device changes in ECAD it is out of date.
@@ -180,7 +180,7 @@ fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() 
 
     // Tags: every placed device's tag is text inside its outline. The drawing area holds every outline and lies
     // inside the sheet's border (10 mm in), so cropping to it leaves the border out.
-    let texts = dxf_texts(&dxf, "TAGS");
+    let texts = dxf_texts(&dxf, "ECAD-TAGS");
     let tag_of = |k: &str| x["devices"].as_array().unwrap().iter().find(|d| d["id"] == json!(id(k))).unwrap()["tag"].as_str().unwrap().to_string();
     let area = &map["sheet"]["drawing_area"];
     let (a, b) = ([area[0][0].as_f64().unwrap(), area[0][1].as_f64().unwrap()], [area[1][0].as_f64().unwrap(), area[1][1].as_f64().unwrap()]);

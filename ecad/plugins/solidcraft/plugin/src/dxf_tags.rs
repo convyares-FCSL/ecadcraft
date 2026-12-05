@@ -14,8 +14,8 @@
 
 use crate::Error;
 
-/// The layer the tags are on.
-pub const LAYER: &str = "TAGS";
+/// The layer the tags are on: ECAD hides it when it places the drawing, as it draws the tags from the map.
+pub const LAYER: &str = "ECAD-TAGS";
 /// Highest tag, in sheet millimetres.
 pub const MAX_HEIGHT_MM: f64 = 3.5;
 /// Lowest tag, in sheet millimetres: the smallest text ISO 3098 prints.

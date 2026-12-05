@@ -284,7 +284,7 @@ fn each_drawn_tag_is_text_in_its_outline_and_the_drawing_area_leaves_the_border_
                 Some(tag) => {
                     tagged += 1;
                     let t = texts.iter().find(|t| t.1 == tag).unwrap_or_else(|| panic!("{tag} is text in the DXF: {texts:?}"));
-                    assert_eq!(t.0, "TAGS", "on the tags' own layer");
+                    assert_eq!(t.0, "ECAD-TAGS", "on the layer ECAD hides");
                     assert!(inside(t.2), "{tag} is centred in its outline");
                     assert!((1.8..=3.5).contains(&t.3), "{tag} is {} mm high", t.3);
                 }
