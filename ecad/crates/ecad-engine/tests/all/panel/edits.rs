@@ -199,10 +199,9 @@ fn a_placed_footprint_is_in_its_panels_location() {
     assert!(!rows[0].contains(&k[0].hex()), "{rows:?}");
 }
 
-/// On a rail, a device clicked a little way from its neighbour butts against it; one clicked further than its
-/// own width away stays where it was clicked, as spare room.
+/// On a rail, a device clicked a little or a long way from its neighbour butts against it, on the side clicked.
 #[test]
-fn a_rail_device_butts_against_a_near_neighbour_and_leaves_a_wide_gap() {
+fn a_rail_device_butts_against_its_nearest_neighbour() {
     let (mut h, page, k) = panel();
     let v = h.run("rail", json!({"location": "+CP1", "from": [20, 300], "length": 360})).unwrap();
     let rail: PanelItemId = id(&v, "item");
@@ -217,7 +216,7 @@ fn a_rail_device_butts_against_a_near_neighbour_and_leaves_a_wide_gap() {
     // 13 mm clear on the left side: butted there.
     let left = ecad_electrical::panel::pick::on_rail(&d, rail, Some(k[1]), size, fp(first.x0 - 13.0 - 22.5));
     assert!((left.x.0 - (first.x0 - 22.5)).abs() < 1e-6, "{left:?}");
-    // 60 mm clear (wider than the device): left as spare room.
+    // 60 mm clear (wider than the device): butted too.
     let far = ecad_electrical::panel::pick::on_rail(&d, rail, Some(k[1]), size, fp(first.x1 + 60.0 + 22.5));
-    assert!((far.x.0 - (first.x1 + 82.5)).abs() < 1e-6, "{far:?}");
+    assert!((far.x.0 - (first.x1 + 22.5)).abs() < 1e-6, "{far:?}");
 }

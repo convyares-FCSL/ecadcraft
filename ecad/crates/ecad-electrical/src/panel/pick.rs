@@ -103,9 +103,8 @@ pub fn rail_under(doc: &Document, e: EnclosureId, face: Face, at: FacePt) -> Opt
 }
 
 /// Where a footprint of `size` (as turned) centred near `at` sits on rail `rail`: on its centre line, moved
-/// along it to butt against the footprints already on it (`device`'s own left out). Over a neighbour it moves
-/// clear to the side its centre is on; a gap to the nearest neighbour narrower than the footprint itself closes
-/// (a wider one is left, as spare room on the rail).
+/// along it to butt against the footprints already on it (`device`'s own left out): no gap, no overlap. Over a
+/// neighbour it moves clear to the side its centre is on; clear of them, it closes up against the nearest one.
 pub fn on_rail(doc: &Document, rail: PanelItemId, device: Option<DeviceId>, size: Size2, at: FacePt) -> FacePt {
     let Some(it) = doc.panel_items().get(&rail) else { return at };
     let PanelItemKind::Rail { from, axis, .. } = it.kind else { return at };
@@ -124,12 +123,11 @@ pub fn on_rail(doc: &Document, rail: PanelItemId, device: Option<DeviceId>, size
         c = if c < (a + b) / 2.0 { a - half } else { b + half };
     }
     let overlaps = |c: f64| others.iter().any(|(a, b)| c + half > a + 1e-6 && c - half < b - 1e-6);
-    // The nearest neighbour on either side, by the gap to it; closed when narrower than the footprint.
+    // The nearest neighbour on either side, by the gap to it; the gap closes.
     let left = others.iter().map(|(_, b)| (c - half - b, b + half)).filter(|(g, _)| *g >= 0.0);
     let right = others.iter().map(|(a, _)| (a - (c + half), a - half)).filter(|(g, _)| *g >= 0.0);
     if let Some((gap, to)) = left.chain(right).min_by(|x, y| x.0.total_cmp(&y.0))
         && gap > 1e-6
-        && gap < 2.0 * half
         && !overlaps(to)
     {
         c = to;

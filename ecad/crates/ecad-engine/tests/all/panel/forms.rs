@@ -307,3 +307,19 @@ fn turning_removing_and_deleting_go_by_a_pick() {
     assert!(footprint_of(&doc, t.k[0]).is_none(), "removed; the device stays");
     assert!(doc.devices().contains_key(&t.k[0]));
 }
+
+/// Placed by clicks on the rail, the second device closes up against the first whatever the gap clicked: a
+/// little to the right, well to the right, or to the left.
+#[test]
+fn clicked_onto_a_rail_a_device_closes_up_against_its_neighbour() {
+    for (x, want) in [(160.0, 145.0), (260.0, 145.0), (30.0, 55.0)] {
+        let mut t = panel();
+        let rail = t.rail_at_600();
+        t.start("placefootprint");
+        t.click(Face::Plate, 100.0, 600.0);
+        t.click(Face::Plate, x, 600.0);
+        let f1 = footprint_of(&t.h.doc(), t.k[1]).unwrap();
+        assert_eq!(f1.place.rail, Some(rail));
+        assert!(close(f1.place.at.x.0, want), "clicked at {x}: {:?}, want {want}", f1.place.at);
+    }
+}
