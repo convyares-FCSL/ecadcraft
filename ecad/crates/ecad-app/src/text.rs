@@ -12,7 +12,7 @@
 //!   id and its placeholder names against `en.json`.
 //! - [`by_id`] reads one whose id is built at run time (a table row); the catalog tests check those.
 //! - [`label`] reads English held in a const or a table field (which tests name): its id is found by
-//!   its English in `en.json`.
+//!   its English in `en.json`, or, where two ids share it, in `rekey-map.json`.
 //! - [`overlay`] gives CADCraft's lookup the same translations by English, so ECAD's words CADCraft
 //!   draws (tool prompts, command labels, the ECAD Tool Sets tab) follow the language too.
 //!
@@ -52,11 +52,16 @@ impl Message {
 const SOURCES: [(&str, &str); 3] =
     [("en", include_str!("../locales/en.json")), ("fr", include_str!("../locales/fr.json")), ("de", include_str!("../locales/de.json"))];
 const PENDING: &str = include_str!(concat!(env!("OUT_DIR"), "/pending.json"));
+/// The English each id was made from by the re-key tool: which id English-keyed reads take where two
+/// ids share an English text (a word with two meanings).
+const REKEY_MAP: &str = include_str!("../locales/rekey-map.json");
 
 struct Catalogs {
     languages: Vec<(&'static str, HashMap<String, Message>)>,
-    /// English text (a plural by its form for one) → its id, for texts only one id carries.
+    /// English text → its id: the one id that carries it, else the re-key map's.
     by_english: HashMap<String, String>,
+    /// A plural's English for one → its id, likewise.
+    by_one: HashMap<String, String>,
 }
 
 fn catalogs() -> &'static Catalogs {
@@ -74,17 +79,33 @@ fn catalogs() -> &'static Catalogs {
                 (*code, map)
             })
             .collect();
+        // English only one id carries; then the re-key map's choice where two ids share it.
         let mut by_english: HashMap<String, Option<String>> = HashMap::new();
-        if let Some((_, en)) = languages.first() {
-            for (id, m) in en {
-                let english = match m {
-                    Message::Text(t) => t,
-                    Message::Plural { one, .. } => one,
-                };
-                by_english.entry(english.clone()).and_modify(|e| *e = None).or_insert_with(|| Some(id.clone()));
+        let mut by_one: HashMap<String, Option<String>> = HashMap::new();
+        let en = languages.first().map(|(_, m)| m);
+        for (id, m) in en.into_iter().flatten() {
+            let (into, english) = match m {
+                Message::Text(t) => (&mut by_english, t),
+                Message::Plural { one, .. } => (&mut by_one, one),
+            };
+            into.entry(english.clone()).and_modify(|e| *e = None).or_insert_with(|| Some(id.clone()));
+        }
+        let mut by_english: HashMap<String, String> = by_english.into_iter().filter_map(|(e, id)| Some((e, id?))).collect();
+        let mut by_one: HashMap<String, String> = by_one.into_iter().filter_map(|(e, id)| Some((e, id?))).collect();
+        let map: Value = serde_json::from_str(REKEY_MAP).unwrap_or(Value::Null);
+        for (key, id) in map.as_object().into_iter().flatten() {
+            let Some(id) = id.as_str().filter(|id| en.is_some_and(|en| en.contains_key(*id))) else { continue };
+            match key.strip_prefix("@plural\t") {
+                Some(forms) => {
+                    let one = forms.split_once('|').map_or(forms, |(one, _)| one);
+                    by_one.entry(one.to_string()).or_insert_with(|| id.to_string());
+                }
+                None => {
+                    by_english.entry(key.clone()).or_insert_with(|| id.to_string());
+                }
             }
         }
-        Catalogs { languages, by_english: by_english.into_iter().filter_map(|(e, id)| Some((e, id?))).collect() }
+        Catalogs { languages, by_english, by_one }
     })
 }
 
@@ -175,8 +196,8 @@ pub fn format_label(english: &str, values: &[(&str, String)]) -> String {
 /// by the English rule.
 pub fn count_label(n: u64, one: &str, other: &str) -> String {
     let values = [("n", n.to_string())];
-    match catalogs().by_english.get(one) {
-        Some(id) if matches!(shown(id), Some(Message::Plural { .. })) => plural_id(id, n, &values),
+    match catalogs().by_one.get(one) {
+        Some(id) => plural_id(id, n, &values),
         _ => fill(if n == 1 { one } else { other }, &values),
     }
 }
@@ -188,7 +209,8 @@ pub fn overlay(language: &str, context: &str, english: &str) -> Option<&'static 
     if language == "en" {
         return None;
     }
-    let id = catalogs().by_english.get(english)?;
+    let c = catalogs();
+    let id = if context == "@plural" { c.by_one.get(english) } else { c.by_english.get(english) }?;
     match (context, message(language, id)?) {
         ("@plural", Message::Plural { joined, .. }) => Some(joined),
         ("" | "menu", Message::Text(t)) => Some(t),

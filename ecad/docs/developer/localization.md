@@ -15,7 +15,7 @@ The catalogs live in `crates/ecad-app/locales/`:
 | `fr.json`, `de.json` | id → translation. A missing one shows in English. |
 | `fr.status.json`, `de.status.json` | Per id: `status` (`draft` or `checked`), the checker's `note`, and `en`, the English the translation was made or checked against. A translation whose English has changed since shows as stale. |
 | `pending/*.json` | New messages from one pull request, `{locale: {id: text}}`. |
-| `rekey-map.json` | The English each id was made from by the re-key tool, so a re-run gives the same text the same id. |
+| `rekey-map.json` | The English each id was made from by the re-key tool, so a re-run gives the same text the same id, and English-keyed reads know which id to take when two share a text. |
 
 A message is a text with `{placeholders}`, or a plural, `{"one": "{n} page", "other": "{n} pages"}`, whose
 form is picked by the language's plural rule (French uses "one" for 0 and 1, German for 1 only).
@@ -29,8 +29,8 @@ form is picked by the language's plural rule (French uses "one" for 0 and 1, Ger
 - `ecad_app::text::by_id(id)` reads a message whose id is built at run time (a table row). The catalog tests
   check those ids.
 - `ecad_app::text::label(english)` reads English held in a `const` or a table field that tests name: its id
-  is found by its English in `en.json` (`format_label` and `count_label` likewise). English that two ids
-  share is shown as it is, so a word with two meanings is read by `tr!`.
+  is found by its English in `en.json` (`format_label` and `count_label` likewise). Where two ids share
+  an English text (a word with two meanings), `rekey-map.json` says which one English-keyed reads take.
 - ECAD's words that CADCraft draws (tool prompts, command labels, the tool sets tab) are looked up by their
   English through CADCraft's overlay hook (`text::install`), so they follow the language without changing the
   engine.
@@ -78,4 +78,5 @@ until then. The words translators use are in `docs/reference/translation-glossar
   names, command words a person types and the options in a tool prompt's square brackets as written.
 - Use the usual IEC wording in each language, in our own words. Never copy another product's
   translations, and put no values from standards' tables in a translation.
-- A word with two meanings in English gets two ids, one per meaning (see the translation glossary).
+- A word with two meanings in English gets two ids, one per meaning (see the translation glossary): give
+  the call sites of the second meaning a new id of their own with `tr!`.

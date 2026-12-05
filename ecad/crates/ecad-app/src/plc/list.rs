@@ -89,11 +89,11 @@ pub fn columns(all: bool) -> Vec<Column> {
         return vec![
             Column::read(CARD.0, tr!("plc.list.card"), Width::Initial(56.0)).groupable(),
             Column::read(RACK.0, tr!("plc.card_editor.rack"), Width::Initial(56.0)).groupable(),
-            Column::read(SLOT.0, tr!("inspector.layout_tab.slot"), Width::Initial(40.0)),
+            Column::read(SLOT.0, tr!("plc.slot"), Width::Initial(40.0)),
             Column::read(TYPE.0, tr!("cables.editor.type"), Width::Initial(44.0)).groupable(),
             Column::read(CHANNEL.0, tr!("plc.list.ch"), Width::Initial(32.0)),
             Column::set(ADDRESS.0, tr!("plc.detail.address"), Width::Initial(80.0)),
-            Column::set(TAG.0, tr!("cables.editor.tag"), Width::Initial(140.0)),
+            Column::set(TAG.0, tr!("plc.tag"), Width::Initial(140.0)),
             Column::set(TEXT.0, tr!("cables.editor.description"), Width::Initial(180.0)),
             Column::set(PINS.0, tr!("commands.run.pins"), Width::Initial(64.0)),
             Column::read(STATE.0, tr!("plc.list.state"), Width::Initial(80.0)).groupable(),
@@ -106,7 +106,7 @@ pub fn columns(all: bool) -> Vec<Column> {
     vec![
         Column::read(CHANNEL.0, tr!("plc.list.ch"), Width::Initial(32.0)),
         Column::set(ADDRESS.0, tr!("plc.detail.address"), Width::Initial(80.0)),
-        Column::set(TAG.0, tr!("cables.editor.tag"), Width::Initial(140.0)),
+        Column::set(TAG.0, tr!("plc.tag"), Width::Initial(140.0)),
         Column::set(TEXT.0, tr!("cables.editor.description"), Width::Initial(200.0)),
         Column::read(TYPE.0, tr!("cables.editor.type"), Width::Initial(44.0)),
         Column::set(SAFE.0, tr!("plc.detail.safe"), Width::Initial(60.0)),

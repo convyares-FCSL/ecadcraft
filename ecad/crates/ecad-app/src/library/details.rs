@@ -179,7 +179,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     for (label, name, which, hint, key) in [
         (tr!("library.details.tag_prefix"), PREFIX, 2, tr!("library.details.for_example_b"), "prefix"),
         (tr!("cables.editor.description"), DESCRIPTION, 3, tr!("library.details.float_switch"), "description"),
-        (tr!("cables.detail.rating"), RATING, 4, "10 A", "rating"),
+        (tr!("devices.rating"), RATING, 4, "10 A", "rating"),
     ] {
         field(ui, b, label, name, which, hint, false);
         if let Some((_, v)) = info.overrides.iter().find(|(k, _)| *k == key) {

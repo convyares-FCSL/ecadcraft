@@ -54,7 +54,7 @@ pub fn columns() -> Vec<Column> {
         Column::set(LABEL.0, tr!("terminal_strips.plan.label"), Width::Initial(72.0)).align(Align::Center),
         Column::read(LEVEL.0, tr!("terminal_strips.detail.level"), Width::Initial(56.0)).align(Align::Center),
         Column::read(TYPE.0, tr!("terminal_strips.plan.type_and_part"), Width::Initial(170.0)).groupable(),
-        Column::set(RATING.0, tr!("cables.detail.rating"), Width::Initial(90.0)).align(Align::Center),
+        Column::set(RATING.0, tr!("devices.rating"), Width::Initial(90.0)).align(Align::Center),
         Column::read(OUT_WIRE.0, tr!("cables.list.wire"), Width::Initial(100.0)),
         Column::read(CABLE.0, tr!("cables.list.cable"), Width::Initial(90.0)),
         Column::read(CORE.0, tr!("cables.list.core"), Width::Initial(80.0)),

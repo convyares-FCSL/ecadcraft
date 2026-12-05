@@ -400,7 +400,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                         }
                     }
                 });
-                field(ui, &mut st, &mut lines, c, writable, "slot", tr!("inspector.layout_tab.slot"), "", "");
+                field(ui, &mut st, &mut lines, c, writable, "slot", tr!("plc.slot"), "", "");
                 field(ui, &mut st, &mut lines, c, writable, "function", tr!("cables.editor.function"), "", info.function.1);
                 field(ui, &mut st, &mut lines, c, writable, "location", tr!("cables.editor.location"), "", info.location.1);
             });
