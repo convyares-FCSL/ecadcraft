@@ -31,9 +31,6 @@ use crate::commands::{in_any_page, in_project};
 use crate::import::dxf::{Caps, Read, read};
 use crate::project::Project;
 
-/// The refusal for a drawing over the shape cap.
-pub const TOO_MANY: &str = "The drawing has more than 200,000 shapes.";
-
 /// A DXF read for an underlay: its bytes' hash, the bytes and what they hold.
 struct Dxf {
     hash: AssetHash,
@@ -43,8 +40,8 @@ struct Dxf {
 
 fn dxf_of(bytes: Vec<u8>) -> Result<Dxf, CmdError> {
     let r = read(&bytes, &Caps::UNDERLAY).map_err(CmdError::from)?;
-    if r.over {
-        return Err(CmdError::refused(TOO_MANY));
+    if let Some(over) = r.over {
+        return Err(CmdError::refused(over.words(&Caps::UNDERLAY)));
     }
     if r.prims.is_empty() {
         return Err(CmdError::refused(crate::title_blocks::dxf::EMPTY));
@@ -53,7 +50,7 @@ fn dxf_of(bytes: Vec<u8>) -> Result<Dxf, CmdError> {
 }
 
 /// `path` read from the project's folder when relative.
-fn resolve(p: &Project, path: &str) -> PathBuf {
+pub(super) fn resolve(p: &Project, path: &str) -> PathBuf {
     let given = Path::new(path.trim());
     match p.path.as_deref().map(Path::new).and_then(Path::parent) {
         Some(folder) if given.is_relative() => folder.join(given),
@@ -75,8 +72,17 @@ fn map_beside(dxf: &str) -> String {
     format!("{stem}.map.json")
 }
 
-fn source(path: &str) -> Result<SourcePath, CmdError> {
-    path.trim().parse().map_err(|_| CmdError::input("The path is longer than 1,024 characters or holds a hidden character."))
+/// `path` as kept: relative to the project's folder (with `/`) when it lies under it, else as given.
+fn source(p: &Project, path: &str) -> Result<SourcePath, CmdError> {
+    let given = Path::new(path.trim());
+    let folder = p.path.as_deref().map(Path::new).and_then(Path::parent);
+    let kept = match folder.and_then(|f| given.strip_prefix(f).ok()) {
+        Some(rel) if given.is_absolute() && !rel.as_os_str().is_empty() => {
+            rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
+        }
+        _ => path.trim().to_string(),
+    };
+    kept.parse().map_err(|_| CmdError::input("The path is longer than 1,024 characters or holds a hidden character."))
 }
 
 /// The DXF and map a command names: from files (with the paths to keep) or from data.
@@ -96,18 +102,18 @@ fn input(p: &Project, path: Option<&str>, map_path: Option<&str>, dxf: Option<St
             let bytes = read_file(p, path, Caps::UNDERLAY.max_bytes)?;
             let dxf = dxf_of(bytes)?;
             let (map_text, map_source) = match map_path {
-                Some(m) => (Some(read_file(p, m, drawing_map::MAX_BYTES)?), Some(source(m)?)),
+                Some(m) => (Some(read_file(p, m, drawing_map::MAX_BYTES)?), Some(source(p, m)?)),
                 None => {
                     let beside = map_beside(path);
                     if ecad_store::disk::is_file(&resolve(p, &beside)) {
-                        (Some(read_file(p, &beside, drawing_map::MAX_BYTES)?), Some(source(&beside)?))
+                        (Some(read_file(p, &beside, drawing_map::MAX_BYTES)?), Some(source(p, &beside)?))
                     } else {
                         (None, None)
                     }
                 }
             };
             let map = map_text.map(|b| drawing_map::read(&b)).transpose()?;
-            Ok(Input { dxf, map, source: Some(source(path)?), map_source })
+            Ok(Input { dxf, map, source: Some(source(p, path)?), map_source })
         }
         (None, Some(text)) => {
             if map_path.is_some() {
@@ -138,8 +144,8 @@ fn keep(p: &mut Project, dxf: Dxf) {
 /// is one); an agent gives the DXF's text as `dxf` and the map's JSON as `map`. Without `page` a drawn page of
 /// type `plain` is added after the enclosure's panel layout page; with `page`, that empty drawn page takes it.
 /// The drawing is cropped to the map's drawing area unless `crop` is false, and fitted to the sheet unless
-/// `scale` (paper mm per sheet mm, 0.01 to 100) is given. Refused: a file that is not a DXF, over 16 MB or
-/// 200,000 shapes; a map for another enclosure.
+/// `scale` (paper mm per sheet mm, 0.01 to 100) is given. Refused: a file that is not a DXF, over 16 MB,
+/// 200,000 shapes, 4,000,000 points or 2,000,000 entities once its blocks are exploded; a map for another enclosure.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct UnderlayParams {
@@ -341,11 +347,13 @@ impl Command for Reloadunderlay {
             let inp = match (&params.dxf, &u.source) {
                 (Some(_), _) => input(p, None, None, params.dxf.clone(), params.map.clone())?,
                 (None, Some(path)) => {
-                    let mut i = input(p, Some(path.as_str()), u.map_source.as_ref().map(|m| m.as_str()), None, None)?;
-                    // A map named before is read again from where it was; none is looked for when there was none.
-                    if u.map_source.is_none() {
-                        i.map = None;
-                        i.map_source = None;
+                    // A map named before is read again from where it was, or kept when its file is gone; none is
+                    // looked for when there was none.
+                    let named = u.map_source.as_ref().map(|m| m.as_str()).filter(|m| ecad_store::disk::is_file(&resolve(p, m)));
+                    let mut i = input(p, Some(path.as_str()), named, None, None)?;
+                    if named.is_none() {
+                        i.map.clone_from(&u.map);
+                        i.map_source.clone_from(&u.map_source);
                     }
                     i
                 }
@@ -430,8 +438,8 @@ impl Request for Modifyunderlay {
     type Reply = UnderlayDone;
 }
 
-fn optional_path(text: &str) -> Result<Option<SourcePath>, CmdError> {
-    if text.trim().is_empty() { Ok(None) } else { source(text).map(Some) }
+fn optional_path(p: &Project, text: &str) -> Result<Option<SourcePath>, CmdError> {
+    if text.trim().is_empty() { Ok(None) } else { source(p, text).map(Some) }
 }
 
 impl Command for Modifyunderlay {
@@ -440,10 +448,10 @@ impl Command for Modifyunderlay {
             let (id, u) = rules::named(p.ledger.document(), params.underlay, params.page)?;
             let mut after = u.clone();
             if let Some(t) = &params.dxf_path {
-                after.source = optional_path(t)?;
+                after.source = optional_path(p, t)?;
             }
             if let Some(t) = &params.map_path {
-                after.map_source = optional_path(t)?;
+                after.map_source = optional_path(p, t)?;
             }
             if let Some(at) = params.at {
                 after.at = at.0;
@@ -566,24 +574,36 @@ impl Request for Underlayinfo {
     type Reply = UnderlayinfoReply;
 }
 
-/// What is on disk for `u` now (`None` for an underlay placed from data).
+/// What is on disk for `u` now (`None` for an underlay placed from data). Each file is read only up to its cap;
+/// a file over it counts as changed.
 pub fn on_disk(p: &Project, u: &Underlay) -> Option<rules::OnDisk> {
     let path = u.source.as_ref()?;
     let at = resolve(p, path.as_str());
-    let Ok(len) = ecad_store::disk::len(&at) else { return Some(rules::OnDisk { dxf_there: false, changed: false }) };
+    let Ok(len) = ecad_store::disk::len(&at) else { return Some(rules::OnDisk { dxf_there: false, map_there: true, changed: false }) };
     let kept = p.ledger.kept_asset(&u.dxf).map(|a| a.bytes.len() as u64);
-    let changed = kept != Some(len)
-        || ecad_store::disk::read(&at).ok().is_none_or(|b| AssetHash(ecad_file::schema::asset_hash(&b)) != u.dxf)
-        || u.map_source.as_ref().is_some_and(|m| {
-            let now = ecad_store::disk::read(&resolve(p, m.as_str())).ok().and_then(|b| drawing_map::read(&b).ok());
+    // A DXF the ledger did not keep (brought back from the file's history) is compared by its bytes only.
+    let dxf_changed = kept.is_some_and(|k| k != len)
+        || ecad_store::disk::read_all(&at, Caps::UNDERLAY.max_bytes as u64)
+            .ok()
+            .is_none_or(|b| AssetHash(ecad_file::schema::asset_hash(&b)) != u.dxf);
+    let map_at = u.map_source.as_ref().map(|m| resolve(p, m.as_str()));
+    let map_there = map_at.as_ref().is_none_or(|m| ecad_store::disk::is_file(m));
+    let map_changed = map_there
+        && map_at.is_some_and(|m| {
+            let now = ecad_store::disk::read_all(&m, drawing_map::MAX_BYTES as u64).ok().and_then(|b| drawing_map::read(&b).ok());
             now.as_ref() != u.map.as_ref()
         });
-    Some(rules::OnDisk { dxf_there: true, changed })
+    Some(rules::OnDisk { dxf_there: true, map_there, changed: dxf_changed || map_changed })
 }
 
 /// The status of underlay `u` now: its files on disk and the project.
 pub fn status_of(p: &Project, u: &Underlay) -> rules::Status {
     rules::status(p.ledger.document(), u, on_disk(p, u))
+}
+
+/// The status of underlay `u` now and what changed since its map was built, from one export.
+pub fn status_and_changes_of(p: &Project, u: &Underlay) -> (rules::Status, Vec<String>) {
+    rules::status_and_changes(p.ledger.document(), u, on_disk(p, u))
 }
 
 impl Command for Underlayinfo {

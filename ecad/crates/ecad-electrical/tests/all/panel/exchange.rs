@@ -148,6 +148,16 @@ fn the_same_project_gives_the_same_bytes_and_a_change_another_fingerprint() {
         }
     });
     assert_ne!(before, exchange::fingerprint_now(&retagged, ENC).unwrap());
+    // Descriptions and type texts are written but not fingerprinted: a drawing does not show them.
+    let mut renamed = doc.clone();
+    renamed.edit_parts(|p| {
+        if let Some(d) = p.devices.get_mut(&K01) {
+            d.description = Some("Another description".parse().unwrap());
+            d.type_text = Some("Another type".parse().unwrap());
+        }
+    });
+    assert_ne!(exchange::canonical(&export(&renamed)).unwrap(), a, "written");
+    assert_eq!(before, exchange::fingerprint_now(&renamed, ENC).unwrap(), "not fingerprinted");
 }
 
 #[test]

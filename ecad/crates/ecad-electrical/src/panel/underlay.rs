@@ -84,6 +84,8 @@ pub fn check_map_enclosure(doc: &Document, map: &DrawingMap, e: ecad_model::Encl
 pub struct OnDisk {
     /// The DXF's file is there.
     pub dxf_there: bool,
+    /// The map's file is there, or the underlay names none.
+    pub map_there: bool,
     /// The DXF's file or the map's differs from what was read.
     pub changed: bool,
 }
@@ -96,6 +98,12 @@ pub enum Status {
     Changed,
     /// The DXF's file is not there; the kept copy is shown.
     Missing,
+    /// The map's file is not there; the kept map is used.
+    MapMissing,
+    /// The map's enclosure is no longer in the project.
+    EnclosureGone,
+    /// The enclosure cannot be exported now (over the exchange's caps), so its map cannot be compared.
+    Unchecked,
     /// The map was built from another export; `devices` of the map's devices changed or went.
     OutOfDate {
         devices: usize,
@@ -115,6 +123,9 @@ impl Status {
             Status::Current => "current",
             Status::Changed => "changed",
             Status::Missing => "missing",
+            Status::MapMissing => "map missing",
+            Status::EnclosureGone => "out of date",
+            Status::Unchecked => "cannot be checked",
             Status::OutOfDate { .. } => "out of date",
             Status::UnknownDevices(_) => "unknown devices",
             Status::LinesOnly => "no device map",
@@ -131,6 +142,9 @@ impl Status {
                 None => "Changed in the 3D program".to_string(),
             },
             Status::Missing => "File missing; showing the kept copy".to_string(),
+            Status::MapMissing => "Map file missing; showing the kept map".to_string(),
+            Status::EnclosureGone => "Out of date: its enclosure is gone".to_string(),
+            Status::Unchecked => "Cannot be checked: the enclosure is too large to export".to_string(),
             Status::OutOfDate { devices: 0 } => "Out of date: the panel changed".to_string(),
             Status::OutOfDate { devices: 1 } => "Out of date: 1 device changed".to_string(),
             Status::OutOfDate { devices } => format!("Out of date: {devices} devices changed"),
@@ -155,37 +169,52 @@ pub fn unknown_devices(doc: &Document, map: &DrawingMap) -> Vec<(DeviceId, Strin
 
 /// The status of underlay `u`, with what the engine found on disk (`None` for an underlay placed from data).
 pub fn status(doc: &Document, u: &Underlay, disk: Option<OnDisk>) -> Status {
+    status_and_changes(doc, u, disk).0
+}
+
+/// The status of underlay `u` and its [`changes`], from one export of its enclosure.
+pub fn status_and_changes(doc: &Document, u: &Underlay, disk: Option<OnDisk>) -> (Status, Vec<String>) {
     if let Some(d) = disk {
         if d.changed {
-            return Status::Changed;
+            return (Status::Changed, Vec::new());
         }
         if !d.dxf_there {
-            return Status::Missing;
+            return (Status::Missing, Vec::new());
+        }
+        if !d.map_there {
+            return (Status::MapMissing, Vec::new());
         }
     }
     let Some(map) = &u.map else {
-        return if disk.is_none() { Status::FromData } else { Status::LinesOnly };
+        return (if disk.is_none() { Status::FromData } else { Status::LinesOnly }, Vec::new());
     };
-    let now = u.enclosure.and_then(|e| exchange::fingerprint_now(doc, e).ok());
-    if now.is_some_and(|f| f.0 != map.built_from.hex()) {
-        return Status::OutOfDate { devices: changes(doc, u).iter().filter(|c| !c.starts_with("something else")).count() };
+    let Some(e) = u.enclosure.filter(|e| doc.enclosures().contains_key(e)) else { return (Status::EnclosureGone, Vec::new()) };
+    let Ok(now) = exchange::export(doc, e) else { return (Status::Unchecked, Vec::new()) };
+    if now.fingerprint.0 != map.built_from.hex() {
+        let changes = changes_from(map, &now);
+        let devices = changes.iter().filter(|c| !c.starts_with("something else")).count();
+        return (Status::OutOfDate { devices }, changes);
     }
     let unknown = unknown_devices(doc, map);
     if !unknown.is_empty() {
-        return Status::UnknownDevices(unknown.into_iter().map(|(_, t)| t).collect());
+        return (Status::UnknownDevices(unknown.into_iter().map(|(_, t)| t).collect()), Vec::new());
     }
-    if disk.is_none() { Status::FromData } else { Status::Current }
+    (if disk.is_none() { Status::FromData } else { Status::Current }, Vec::new())
 }
 
 /// What differs between `u`'s map and its enclosure now, by tag: `-K07: added`, `-K03: removed`,
-/// `-K01: tag (was -K1)`, and `something else changed (rails, trunking or the enclosure)` when the fingerprint
-/// differs but no device does. Empty when the map is current or there is none.
+/// `-K01: tag (was -K1)`, and `something else changed (sizes, parts, places, rails, trunking or the enclosure)` when
+/// the fingerprint differs but no device does. Empty when the map is current or there is none.
 pub fn changes(doc: &Document, u: &Underlay) -> Vec<String> {
     let (Some(map), Some(e)) = (&u.map, u.enclosure) else { return Vec::new() };
     let Ok(now) = exchange::export(doc, e) else { return Vec::new() };
     if now.fingerprint.0 == map.built_from.hex() {
         return Vec::new();
     }
+    changes_from(map, &now)
+}
+
+fn changes_from(map: &ecad_model::DrawingMap, now: &exchange::PanelExchange) -> Vec<String> {
     let mut out = Vec::new();
     let in_map = |d: DeviceId| map.first_view_of(d).map(|(_, m)| m);
     for x in &now.devices {
@@ -249,17 +278,6 @@ pub fn sheet_point(u: &Underlay, p: Pt) -> [f64; 2] {
     [origin[0] + (p.x - u.at.x) / u.scale, origin[1] + (p.y - u.at.y) / u.scale]
 }
 
-fn holds(outline: &[[f64; 2]], q: [f64; 2]) -> bool {
-    let mut inside = false;
-    for (i, a) in outline.iter().enumerate() {
-        let b = outline[(i + outline.len() - 1) % outline.len()];
-        if (a[1] > q[1]) != (b[1] > q[1]) && q[0] < (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) + a[0] {
-            inside = !inside;
-        }
-    }
-    inside
-}
-
 /// The device whose outline on the drawing from 3D of `page` holds page point `p`: the first, in the map's
 /// order, whose outline does; `None` off the drawing area of a cropped drawing, with no map, or on no outline.
 pub fn device_at(doc: &Document, page: PageId, p: Pt) -> Option<DeviceId> {
@@ -271,5 +289,5 @@ pub fn device_at(doc: &Document, page: PageId, p: Pt) -> Option<DeviceId> {
     {
         return None;
     }
-    map.views.iter().flat_map(|v| v.devices.iter()).find(|d| holds(&d.outline, q)).map(|d| d.id)
+    map.views.iter().flat_map(|v| v.devices.iter()).find(|d| d.contains(q)).map(|d| d.id)
 }

@@ -74,8 +74,11 @@ pub fn logo_from_file(path: &std::path::Path) -> Result<(String, Vec<Primitive>)
 /// Unreadable, empty, or more than [`MAX_LOGO_PRIMS`] shapes, in words.
 pub fn logo(bytes: &[u8]) -> Result<Vec<Primitive>, ProjectError> {
     let r = read(bytes)?;
-    if r.over || r.prims.len() > MAX_LOGO_PRIMS {
-        return Err(ProjectError::refused(logo_words(if r.over { MAX_READ } else { r.prims.len() })));
+    if let Some(over @ (crate::import::dxf::Over::Points | crate::import::dxf::Over::Visits)) = r.over {
+        return Err(ProjectError::refused(over.words(&crate::import::dxf::Caps::TITLE_BLOCK)));
+    }
+    if r.over.is_some() || r.prims.len() > MAX_LOGO_PRIMS {
+        return Err(ProjectError::refused(logo_words(if r.over.is_some() { MAX_READ } else { r.prims.len() })));
     }
     if r.prims.is_empty() {
         return Err(ProjectError::refused(EMPTY));
@@ -98,7 +101,10 @@ fn mm(v: f64) -> String {
 /// Unreadable, empty, too large for the block area, or past the bounds, in words.
 pub fn block(bytes: &[u8], spec: &SheetSpec, margins: &ecad_model::document::sheet::Margins) -> Result<(TitleBlockLayout, usize), ProjectError> {
     let r = read(bytes)?;
-    if r.over {
+    if let Some(over @ (crate::import::dxf::Over::Points | crate::import::dxf::Over::Visits)) = r.over {
+        return Err(ProjectError::refused(over.words(&crate::import::dxf::Caps::TITLE_BLOCK)));
+    }
+    if r.over.is_some() {
         return Err(ProjectError::refused(format!(
             "The DXF has more than {} shapes; simplify it first.",
             ecad_model::objects::title_block::group(MAX_READ)

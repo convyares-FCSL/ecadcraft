@@ -2,8 +2,9 @@
 //! again.
 //!
 //! # Semantics
-//! - [`warm`] reads, from the ledger's kept bytes, every underlay's DXF not read yet; [`get`] gives what was
-//!   read (or why it could not be). The copies are shared by every project of the process, since a hash names
+//! - [`warm`] reads the DXF of the underlay on the page being drawn, when it is not read yet, from the bytes
+//!   the ledger kept or its history's store; [`get`] gives what was read (or why it could not be). Opening a
+//!   project reads none. The copies are shared by every project of the process, since a hash names
 //!   the same bytes everywhere.
 //! - At most [`MAX_KEPT`] copies are kept; past that the copies no underlay of the warming project names go first.
 
@@ -36,24 +37,21 @@ pub fn put(hash: AssetHash, copy: Copy) {
     }
 }
 
-/// Read every DXF the ledger's underlays name that is not read yet, from its kept bytes.
-pub fn warm(ledger: &Ledger) {
-    let wanted: Vec<AssetHash> = ledger.document().underlays().values().map(|u| u.dxf).collect();
-    if wanted.is_empty() {
-        return;
-    }
-    let missing: Vec<AssetHash> = match CACHE.lock() {
-        Ok(c) => wanted.iter().filter(|h| !c.contains_key(h)).copied().collect(),
+/// Read the DXF of the underlay on `page`, if it is not read yet.
+pub fn warm(ledger: &Ledger, page: ecad_model::PageId) {
+    let Some((_, u)) = ledger.document().underlay_on(page) else { return };
+    let hash = u.dxf;
+    let read_already = match CACHE.lock() {
+        Ok(c) => c.contains_key(&hash),
         Err(_) => return,
     };
-    for hash in missing {
-        let Some(asset) = ledger.kept_asset(&hash) else { continue };
-        let copy = read(&asset.bytes, &Caps::UNDERLAY).map(Arc::new);
-        put(hash, copy);
+    if !read_already && let Some(asset) = ledger.asset(&hash) {
+        put(hash, read(&asset.bytes, &Caps::UNDERLAY).map(Arc::new));
     }
     if let Ok(mut c) = CACHE.lock()
         && c.len() > MAX_KEPT
     {
+        let wanted: Vec<AssetHash> = ledger.document().underlays().values().map(|u| u.dxf).collect();
         let spare: Vec<AssetHash> = c.keys().filter(|h| !wanted.contains(h)).copied().collect();
         let over = c.len() - MAX_KEPT;
         for h in spare.into_iter().take(over) {

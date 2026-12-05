@@ -2,7 +2,7 @@
 //! (deeper and cyclic ones counted as skipped), hatches, images and xrefs are skipped and counted, and the size
 //! and shape caps refuse or stop in words. Never a panic.
 
-use ecad_engine::import::dxf::{Caps, read};
+use ecad_engine::import::dxf::{Caps, Over, read};
 use ecad_model::Primitive;
 
 /// A DXF in text: `blocks` as (name, body) and the model space `entities`.
@@ -83,8 +83,76 @@ fn caps_refuse_or_stop_in_words() {
     let caps = Caps { max_shapes: 100, ..Caps::UNDERLAY };
     let ents: String = (0..101).map(|i| line("0", f64::from(i))).collect();
     let r = read(dxf(&[], &ents).as_bytes(), &caps).unwrap();
-    assert!(r.over && r.prims.len() == 100);
+    assert_eq!((r.over, r.prims.len()), (Some(Over::Shapes), 100));
+    assert_eq!(Over::Shapes.words(&caps), "The drawing has more than 100 shapes.");
     for garbage in [b"\xff\xfe\x00".as_slice(), b"0\nSECTION\n2\nENTITIES\n0\nLINE\n10\nnot a number\n", b""] {
         let _ = read(garbage, &Caps::UNDERLAY);
     }
+}
+
+#[test]
+fn a_block_that_fans_out_stops_at_the_visit_cap() {
+    // A holds ten references to itself: ten to the eighth entities at depth 8 without a visit cap.
+    let body: String = (0..10).map(|_| insert("0", "A")).collect();
+    let started = std::time::Instant::now();
+    let r = read(dxf(&[("A", body)], &insert("0", "A")).as_bytes(), &Caps::UNDERLAY).unwrap();
+    assert_eq!(r.over, Some(Over::Visits));
+    assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
+    let words = Over::Visits.words(&Caps::UNDERLAY);
+    assert!(words.contains("entities after its blocks are exploded"), "{words}");
+}
+
+#[test]
+fn references_to_one_long_polyline_stop_at_the_point_cap() {
+    let vertices: String = (0..1000)
+        .map(|i| {
+            format!(
+                "10
+{}
+20
+{}
+",
+                i % 100,
+                i / 100
+            )
+        })
+        .collect();
+    let poly = format!(
+        "0
+LWPOLYLINE
+8
+0
+90
+1000
+70
+0
+{vertices}"
+    );
+    let refs: String = (0..10).map(|_| insert("0", "P")).collect();
+    let caps = Caps { max_points: 5_000, ..Caps::UNDERLAY };
+    let r = read(dxf(&[("P", poly)], &refs).as_bytes(), &caps).unwrap();
+    assert_eq!((r.over, r.prims.len()), (Some(Over::Points), 5));
+}
+
+#[test]
+fn a_16_mb_file_of_short_lines_is_read_within_2_seconds() {
+    let mut ents = String::with_capacity(Caps::UNDERLAY.max_bytes);
+    let mut i = 0usize;
+    loop {
+        let l = format!("0\nLINE\n8\nV\n10\n{}\n20\n{}\n11\n{}\n21\n{}\n", i % 400, (i / 400) % 280, i % 400 + 1, (i / 400) % 280);
+        if ents.len() + l.len() + 64 > Caps::UNDERLAY.max_bytes {
+            break;
+        }
+        ents.push_str(&l);
+        i += 1;
+    }
+    let text = dxf(&[], &ents);
+    assert!(text.len() <= Caps::UNDERLAY.max_bytes && text.len() > Caps::UNDERLAY.max_bytes - 1024);
+    let started = std::time::Instant::now();
+    let r = read(text.as_bytes(), &Caps::UNDERLAY).unwrap();
+    let took = started.elapsed();
+    assert_eq!((r.over, r.prims.len()), (Some(Over::Shapes), Caps::UNDERLAY.max_shapes));
+    // 2 s in an optimised build; an unoptimised test build gets more room.
+    let limit = if cfg!(debug_assertions) { 10.0 } else { 2.0 };
+    assert!(took.as_secs_f64() < limit, "{took:?}");
 }

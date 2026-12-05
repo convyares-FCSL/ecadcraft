@@ -155,3 +155,82 @@ fn placing_refuses_a_bad_dxf_a_map_for_another_enclosure_and_a_page_that_is_not_
     assert!(e.contains("drawn page of its own"), "{e}");
     assert_eq!(log_len(&mut h), before, "nothing recorded");
 }
+
+#[test]
+fn a_missing_map_is_kept_a_changed_reload_undoes_and_deleting_the_page_takes_the_drawing() {
+    let (mut h, x, d) = project();
+    let dir = tmp_dir("underlay-map-missing");
+    let file = dir.join("+CP1.dxf");
+    let map_file = dir.join("+CP1.map.json");
+    std::fs::write(&file, dxf("")).unwrap();
+    std::fs::write(&map_file, map(&x, &d)).unwrap();
+    let v = h.run("underlay", json!({"location": "+CP1", "path": file.to_str().unwrap()})).unwrap();
+    let page: PageId = id(&v, "page");
+    let underlay: UnderlayId = id(&v, "underlay");
+    let first = h.doc().underlays()[&underlay].clone();
+
+    // The map's file goes: not "changed", and the kept map still names the device.
+    std::fs::remove_file(&map_file).unwrap();
+    let s = status(&mut h, page);
+    assert_eq!((s["status"].clone(), s["words"].clone()), (json!("map missing"), json!("Map file missing; showing the kept map")), "{s}");
+
+    // The DXF changes: Reload reads it and keeps the map.
+    std::fs::write(&file, dxf(&line("VISIBLE", (30.0, 30.0), (40.0, 40.0)))).unwrap();
+    assert_eq!(status(&mut h, page)["status"], json!("changed"));
+    let before = log_len(&mut h);
+    assert_eq!(h.run("reloadunderlay", json!({"page": page})).unwrap()["changed"], json!(true));
+    assert_eq!(log_len(&mut h), before + 1);
+    let reloaded = h.doc().underlays()[&underlay].clone();
+    assert_ne!(reloaded.dxf, first.dxf);
+    assert_eq!((reloaded.map.clone(), reloaded.map_source.clone()), (first.map.clone(), first.map_source.clone()));
+    assert_eq!(drawn(&mut h, page).len(), 3, "cropped, with the new line");
+
+    // Undo brings back the old drawing, and draws it.
+    h.run("undo", json!({})).unwrap();
+    assert_eq!(h.doc().underlays()[&underlay], first);
+    assert_eq!(drawn(&mut h, page).len(), 2);
+    h.check();
+
+    // Deleting the page takes its drawing in the same step; undo brings both back.
+    let other = h.doc().page_order()[0];
+    h.activate(other);
+    let before = log_len(&mut h);
+    h.run("deletepage", json!({"page": page})).unwrap();
+    assert_eq!(log_len(&mut h), before + 1, "one transaction");
+    let doc = h.doc();
+    assert!(!doc.pages().contains_key(&page) && !doc.underlays().contains_key(&underlay));
+    h.run("undo", json!({})).unwrap();
+    assert_eq!(h.doc().underlays().get(&underlay), Some(&first));
+    assert_eq!(drawn(&mut h, page).len(), 2);
+    h.check();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn paths_under_the_project_folder_are_kept_relative_and_an_export_path_is_read_from_it() {
+    let (mut h, x, d) = project();
+    let dir = tmp_dir("underlay-relative");
+    h.run("saveas", json!({"path": dir.join("p.ecad").to_str().unwrap()})).unwrap();
+    std::fs::create_dir_all(dir.join("3d")).unwrap();
+    let file = dir.join("3d").join("+CP1.dxf");
+    std::fs::write(&file, dxf("")).unwrap();
+    std::fs::write(dir.join("3d").join("+CP1.map.json"), map(&x, &d)).unwrap();
+    let v = h.run("underlay", json!({"location": "+CP1", "path": file.to_str().unwrap()})).unwrap();
+    let u = h.doc().underlays()[&id::<UnderlayId>(&v, "underlay")].clone();
+    let kept = |p: &Option<ecad_model::objects::underlay::SourcePath>| p.as_ref().map(|p| p.as_str().to_string());
+    assert_eq!((kept(&u.source), kept(&u.map_source)), (Some("3d/+CP1.dxf".into()), Some("3d/+CP1.map.json".into())));
+    assert_eq!(status(&mut h, id(&v, "page"))["status"], json!("current"), "read from the project's folder");
+    // A path outside the folder is kept as given.
+    let elsewhere = tmp_dir("underlay-elsewhere").join("x.dxf");
+    std::fs::write(&elsewhere, dxf("")).unwrap();
+    h.run("modifyunderlay", json!({"page": id::<PageId>(&v, "page"), "dxf_path": elsewhere.to_str().unwrap()})).unwrap();
+    assert_eq!(kept(&h.doc().underlays()[&u_id(&v)].source), Some(elsewhere.to_str().unwrap().to_string()));
+    // An export to a relative path lands in the project's folder.
+    h.run("panelexport", json!({"location": "+CP1", "path": "3d/+CP1.panel.json"})).unwrap();
+    assert!(dir.join("3d").join("+CP1.panel.json").is_file());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+fn u_id(v: &Value) -> UnderlayId {
+    id(v, "underlay")
+}

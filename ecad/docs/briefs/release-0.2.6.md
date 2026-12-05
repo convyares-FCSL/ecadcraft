@@ -36,3 +36,9 @@ The function works; this release makes the interface good to use.
    filled in. Where these are not built the shell shows them disabled with the reason, or not at all. The
    features behind them are placed in the [roadmap](../roadmap.md); this release gives their place in the
    shell its final form.
+9. **Drawing from 3D, the rest of its interface** (left out of 0.2.5's panel link; its design is
+   [solidcraft-link-design.md](solidcraft-link-design.md)): hovering inside a device's outline on the drawing
+   rings it in a new token `ecad.underlay.device` (added to the tokens reference then) and shows its tag beside the cursor; a click inside an outline selects the
+   device; **Go to ▸ Drawing from 3D** from a symbol or footprint; **Export again** in the drawing's **Built
+   from** row when it is out of date; and **Show** in its **Devices** row (the Devices panel filtered to those in
+   no view). Until then the interface offers none of these.

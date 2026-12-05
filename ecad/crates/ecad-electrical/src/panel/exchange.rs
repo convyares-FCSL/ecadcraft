@@ -36,7 +36,8 @@ pub const VERSION: u32 = 1;
 pub const MAX_DEVICES: usize = 10_000;
 /// Most runs, and most cut-outs, one file holds.
 pub const MAX_RUNS: usize = 10_000;
-/// Most bytes [`read`] reads.
+/// Most bytes [`read`] reads: above the 4 MiB of a drawing map, since a file at [`MAX_DEVICES`] devices and
+/// [`MAX_RUNS`] runs and cut-outs, each a few hundred bytes, can reach about 10 MB.
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
 /// The words of the file's `frame`.
 pub const FRAME: &str = "x right, y up, z out of the plate towards the door; origin: the plate's bottom-left corner";
@@ -410,14 +411,27 @@ fn sorted(v: Value) -> Value {
     }
 }
 
-/// The fingerprint of `x`: the SHA-256 of its canonical JSON with `fingerprint` left out.
+/// The fingerprint of `x`: the SHA-256 of its canonical JSON with `fingerprint`, the project's name, the
+/// enclosure's description and each device's `description` and `type_text` left out (a drawing does not show them).
 ///
 /// # Errors
 /// A number JSON cannot write (never for a file [`export`] made).
 pub fn fingerprint(x: &PanelExchange) -> Result<Fingerprint, CmdError> {
     let mut v = to_value(x)?;
     if let Value::Object(m) = &mut v {
+        // Only what a drawing from 3D depends on: names and descriptions are left out, so renaming the project
+        // or describing a device does not ask for a new drawing.
         m.remove("fingerprint");
+        m.remove("project");
+        if let Some(Value::Object(e)) = m.get_mut("enclosure") {
+            e.remove("description");
+        }
+        if let Some(Value::Array(ds)) = m.get_mut("devices") {
+            for d in ds.iter_mut().filter_map(Value::as_object_mut) {
+                d.remove("description");
+                d.remove("type_text");
+            }
+        }
     }
     let text = serde_json::to_string(&sorted(v)).map_err(|e| CmdError::refused(format!("The panel exchange file could not be written: {e}.")))?;
     let hash = ecad_file::schema::asset_hash(text.as_bytes());

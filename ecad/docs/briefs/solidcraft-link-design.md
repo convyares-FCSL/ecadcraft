@@ -156,8 +156,9 @@ All lengths in millimetres as numbers, finite, within ±100,000 (`panel::MAX_MM`
 - **Door positions** are as on ECAD's page: face millimetres from the door's bottom-left corner seen from outside.
   `frame` states the plate frame in words; the reference doc gives the door's mirror rule.
 - **Words** are ECAD's model words (`ts35x7.5`, `slotted`, `rail`, `door`), the same as the typed commands take.
-- **Fingerprint:** the SHA-256 of the canonical JSON with `fingerprint` left out. Exporting the same enclosure
-  twice with nothing changed gives the same bytes.
+- **Fingerprint:** the SHA-256 of the canonical JSON with `fingerprint`, the project's name, the enclosure's
+  description and each device's description and type text left out: it covers only what a drawing from 3D
+  depends on. Exporting the same enclosure twice with nothing changed gives the same bytes.
 - **Strict:** a reader refuses an unknown `format`, any other `version`, or an unknown field. Any change of shape
   is a new version. Pre-v1 there is no reading of older versions.
 - **Size:** at most 10,000 devices and 10,000 runs and cut-outs (a larger enclosure is refused in words: no
@@ -267,24 +268,33 @@ Reload, and when Checks runs: a file stat, and a hash only when the size or time
 | `current` | file bytes = kept copy, map fingerprint = enclosure's now | nothing (a quiet page) | — |
 | `changed` | the DXF or map on disk differs from what was read | `panel::status_pill` `Changed in SolidCraft` (info) | `underlay-changed` · **Reload** |
 | `missing` | the DXF's file is not there | pill `File missing; showing the kept copy` (warning) | `underlay-missing` · Go to |
+| `map missing` | the map's file is not there | pill `Map file missing; showing the kept map` (warning) | — |
 | `out of date` | the map's `built_from` ≠ the enclosure's fingerprint now | pill `Out of date: 3 devices changed` (warning) | `underlay-out-of-date` · **Export again**, **Show changes** |
+| `out of date` | the map's enclosure was deleted | pill `Out of date: its enclosure is gone` (warning) | `underlay-out-of-date` |
+| `cannot be checked` | the enclosure is over the exchange's caps | pill `Cannot be checked: the enclosure is too large to export` | — |
 | `unknown devices` | the map names ids the project lacks | pill `2 devices not in the project` | `underlay-unknown-device` (one row each, with the tag the map gives) |
 | `no device map` | no map | read value `Lines only` | — |
 | `from data` | placed by an agent with no path | read value `Placed from data` | — |
 
-**Show changes** lists, by tag, what differs between the export the map was built from and the enclosure now:
-devices added, removed, resized, re-parted, moved or turned on a face. ECAD keeps no copy of old exports: the
-map's device ids and outlines are compared with the devices now, and the fingerprint says only *that* something
-changed. So the list says `added`, `removed` and `changed` (`-K07: size, part`) as far as the map can tell, and
-`something else changed (rails, trunking or the enclosure)` when only the fingerprint differs.
+In this slice `underlay-changed` and `underlay-missing` are the page's status (pill and `underlayinfo`), not
+Checks rows: Checks are built in Core, which does not read the disk.
+
+**Show changes** lists, by tag, what differs between the export the map was built from and the enclosure now.
+ECAD keeps no copy of old exports, and the map carries only device ids, tags and outlines, so the list names
+**tags, additions and removals only** (`-K07: added`, `-K03: removed`, `-K01: tag (was -K1)`), and says
+`something else changed (sizes, parts, places, rails, trunking or the enclosure)` when only the fingerprint
+differs. A resized, re-parted or moved device is not named. A per-device digest in the exchange file and the
+map, which would let it say `-K01: changed`, is a later item for the [0.2.7 format release](release-0.2.7.md).
 
 ### 6.5 Device picks
 
-With a map, hovering inside a device's outline on the underlay rings it in `ecad.underlay.device` and shows the
-tag beside the cursor (`-K01 · 3RT2016-1BB41`). A click selects the **device** (the right panel shows the Device
-tab as for its symbol). The wheel's **Go to ▸ Other view** goes to its footprint on the panel layout page, or its
-head symbol when it has no footprint. From a symbol or footprint, **Go to ▸ Drawing from 3D** goes to the first
-view that shows the device (greyed when no underlay shows it). Selecting a device elsewhere does not ring it on
+With a map, a device's outline on the underlay is that device under the cursor: right-click inside it gives its
+wheel, whose **Go to ▸ Other view** goes to its footprint on the panel layout page, or its head symbol when it
+has no footprint.
+
+**Not in this slice** (moved to [release-0.2.6.md](release-0.2.6.md), the UI release): hovering inside an
+outline ringing it in `ecad.underlay.device` with the tag beside the cursor (`-K01 · 3RT2016-1BB41`); a click
+inside an outline selecting the device; and **Go to ▸ Drawing from 3D** from a symbol or footprint. Selecting a device elsewhere does not ring it on
 the underlay page in 0.2.5 (no cross-probing yet).
 
 The underlay's lines themselves select nothing and cannot be moved, edited or exploded; the whole underlay is
@@ -335,8 +345,8 @@ Right panel, Page tab, section **Drawing from 3D** (`ecad.underlay`):
 | Status | `panel::status_pill` (6.4), with **Reload** (`prim::Button`) when changed | `ecad.underlay.status`, `ecad.underlay.reload` |
 | DXF | `TextEntry` path | `ecad.underlay.source` |
 | Map | `TextEntry` path, hint `next to the DXF` | `ecad.underlay.map` |
-| Built from | `prim::read_value` `export of 3 Dec, +CP1` and **Export again** when out of date | `ecad.underlay.built_from` |
-| Devices | `prim::read_value` `36 of 38 shown`, `control::link` **Show** (the Devices panel filtered to those in no view) | `ecad.underlay.devices` |
+| Built from | `prim::read_value` `export of 3 Dec, +CP1` (**Export again** when out of date: not in this slice) | `ecad.underlay.built_from` |
+| Devices | `prim::read_value` `36 of 38 shown` (`control::link` **Show**, the Devices panel filtered to those in no view: not in this slice) | `ecad.underlay.devices` |
 | Scale | `control::Select` (1:1, fit, the list) | `ecad.underlay.scale` |
 | Crop | `control::Toggle` **Crop to the drawing area** | `ecad.underlay.crop` |
 | Skipped | `prim::read_value` `412 shapes skipped (hatches)`, only when any were | `ecad.underlay.skipped` |
@@ -585,8 +595,8 @@ All in `tests/all/` of the crate they test, in a `panel/` or `underlay/` feature
   a 17 MB input refused before reading; 200,001 shapes refused.
 - **Underlay (ecad-engine):** place → one transaction with `AddPage` and `CreateUnderlay` and an asset; reload
   unchanged → nothing recorded; reload changed → one `ModifyUnderlay`, undo restores the old hash; DXF file
-  deleted → status `missing`, still drawn; a device resized after the export → `out of date` with `-K01: size`;
-  a map naming an unknown id → `underlay-unknown-device`; a pick inside an outline selects the device; deleting
+  deleted → status `missing`, still drawn; a device retagged after the export → `out of date` with `-K01: tag (was …)`;
+  a map naming an unknown id → `underlay-unknown-device`; a point inside an outline is that device under the cursor; deleting
   the enclosure clears `enclosure`; save, reopen and draw from the kept copy with the DXF file gone.
 - **File (ecad-file):** an underlay and its asset round-trip through save and open; a missing asset opens
   read-only with Verify naming it.
@@ -602,10 +612,12 @@ All in `tests/all/` of the crate they test, in a `panel/` or `underlay/` feature
 1. On `+CP1`'s panel layout page, **Export for 3D** writes the file; exporting again unchanged gives identical bytes.
 2. **Place** with a fixture DXF and map adds page 302 with the drawing cropped and fitted; one undo removes page
    and underlay.
-3. Hover `-K01`'s outline: ring and tag; click: Device tab of `-K01`; **Go to ▸ Other view**: its footprint.
+3. Right-click inside `-K01`'s outline: `-K01`'s wheel; **Go to ▸ Other view**: its footprint. (Hover ring and
+   tag, and click to select, are not in this slice.)
 4. Replace the fixture DXF on disk: the pill says changed; **Reload** redraws; reload again records nothing.
 5. Delete the DXF file: the page still draws, the pill says missing; save, reopen: still drawn.
-6. Change `-K01`'s size: the pill says out of date; **Show changes** lists `-K01: size`.
+6. Change `-K01`'s tag: the pill says out of date; **Show changes** lists `-K01: tag (was …)`. Change its size:
+   the pill says out of date, and the list says something else changed (sizes are not named; see 6.4).
 7. A 17 MB DXF and a map with a NaN are refused in words; the project is unchanged.
 8. The PDF of page 302 has the drawing in ink and no overlay.
 9. Through MCP, the four steps of 9.3 that are ECAD's (1 and 4) record what the contracts say.

@@ -147,7 +147,7 @@ deletepage {"pages": ["<page id>", ...]}
 titleblocks {}
 ```
 
-`openpage` records nothing and works with writes off. `deletepage` takes generated pages only.
+`openpage` records nothing and works with writes off. `deletepage` takes generated pages, and a page holding only a drawing from 3D (the drawing goes with it).
 
 ## Limits
 
