@@ -601,6 +601,11 @@ pub fn status_of(p: &Project, u: &Underlay) -> rules::Status {
     rules::status(p.ledger.document(), u, on_disk(p, u))
 }
 
+/// The status of underlay `u` now and what changed since its map was built, from one export.
+pub fn status_and_changes_of(p: &Project, u: &Underlay) -> (rules::Status, Vec<String>) {
+    rules::status_and_changes(p.ledger.document(), u, on_disk(p, u))
+}
+
 impl Command for Underlayinfo {
     fn run(params: UnderlayinfoParams, s: &mut Session) -> Result<UnderlayinfoReply, CmdError> {
         in_any_page(s, |p, _| {

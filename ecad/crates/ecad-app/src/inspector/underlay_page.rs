@@ -99,14 +99,19 @@ pub fn current(t: &mut App) -> Option<UnderlayView> {
 fn read(p: &ecad_engine::Project, page: PageId, at: u64) -> Option<UnderlayView> {
     let doc = p.ledger.document();
     let (_, u) = doc.underlay_on(page)?;
-    let status = ecad_engine::underlay::commands::status_of(p, u);
+    // One export of the enclosure gives both; a file status comes first, so the changes are worked out on their own then.
+    let (status, changes) = ecad_engine::underlay::commands::status_and_changes_of(p, u);
+    let changes = if matches!(status, Status::Changed | Status::Missing | Status::MapMissing) {
+        ecad_electrical::panel::underlay::changes(doc, u)
+    } else {
+        changes
+    };
     let words = shown(&status, u.map.as_ref().and_then(|m| m.made_by.as_ref()).map(ToString::to_string));
     let devices = u.map.as_ref().map_or(0, |m| m.views.iter().flat_map(|v| v.devices.iter().map(|d| d.id)).collect::<BTreeSet<_>>().len());
     let skipped = match ecad_engine::underlay::cache::get(&u.dxf) {
         Some(Ok(r)) => r.skipped_words(),
         _ => String::new(),
     };
-    let changes = ecad_electrical::panel::underlay::changes(doc, u);
     Some(UnderlayView { page, at, underlay: u.clone(), status, words, devices, skipped, changes })
 }
 

@@ -169,41 +169,52 @@ pub fn unknown_devices(doc: &Document, map: &DrawingMap) -> Vec<(DeviceId, Strin
 
 /// The status of underlay `u`, with what the engine found on disk (`None` for an underlay placed from data).
 pub fn status(doc: &Document, u: &Underlay, disk: Option<OnDisk>) -> Status {
+    status_and_changes(doc, u, disk).0
+}
+
+/// The status of underlay `u` and its [`changes`], from one export of its enclosure.
+pub fn status_and_changes(doc: &Document, u: &Underlay, disk: Option<OnDisk>) -> (Status, Vec<String>) {
     if let Some(d) = disk {
         if d.changed {
-            return Status::Changed;
+            return (Status::Changed, Vec::new());
         }
         if !d.dxf_there {
-            return Status::Missing;
+            return (Status::Missing, Vec::new());
         }
         if !d.map_there {
-            return Status::MapMissing;
+            return (Status::MapMissing, Vec::new());
         }
     }
     let Some(map) = &u.map else {
-        return if disk.is_none() { Status::FromData } else { Status::LinesOnly };
+        return (if disk.is_none() { Status::FromData } else { Status::LinesOnly }, Vec::new());
     };
-    let Some(e) = u.enclosure.filter(|e| doc.enclosures().contains_key(e)) else { return Status::EnclosureGone };
-    let Ok(now) = exchange::fingerprint_now(doc, e) else { return Status::Unchecked };
-    if now.0 != map.built_from.hex() {
-        return Status::OutOfDate { devices: changes(doc, u).iter().filter(|c| !c.starts_with("something else")).count() };
+    let Some(e) = u.enclosure.filter(|e| doc.enclosures().contains_key(e)) else { return (Status::EnclosureGone, Vec::new()) };
+    let Ok(now) = exchange::export(doc, e) else { return (Status::Unchecked, Vec::new()) };
+    if now.fingerprint.0 != map.built_from.hex() {
+        let changes = changes_from(map, &now);
+        let devices = changes.iter().filter(|c| !c.starts_with("something else")).count();
+        return (Status::OutOfDate { devices }, changes);
     }
     let unknown = unknown_devices(doc, map);
     if !unknown.is_empty() {
-        return Status::UnknownDevices(unknown.into_iter().map(|(_, t)| t).collect());
+        return (Status::UnknownDevices(unknown.into_iter().map(|(_, t)| t).collect()), Vec::new());
     }
-    if disk.is_none() { Status::FromData } else { Status::Current }
+    (if disk.is_none() { Status::FromData } else { Status::Current }, Vec::new())
 }
 
 /// What differs between `u`'s map and its enclosure now, by tag: `-K07: added`, `-K03: removed`,
-/// `-K01: tag (was -K1)`, and `something else changed (sizes, parts, places, rails, trunking or the enclosure)` when the fingerprint
-/// differs but no device does. Empty when the map is current or there is none.
+/// `-K01: tag (was -K1)`, and `something else changed (sizes, parts, places, rails, trunking or the enclosure)` when
+/// the fingerprint differs but no device does. Empty when the map is current or there is none.
 pub fn changes(doc: &Document, u: &Underlay) -> Vec<String> {
     let (Some(map), Some(e)) = (&u.map, u.enclosure) else { return Vec::new() };
     let Ok(now) = exchange::export(doc, e) else { return Vec::new() };
     if now.fingerprint.0 == map.built_from.hex() {
         return Vec::new();
     }
+    changes_from(map, &now)
+}
+
+fn changes_from(map: &ecad_model::DrawingMap, now: &exchange::PanelExchange) -> Vec<String> {
     let mut out = Vec::new();
     let in_map = |d: DeviceId| map.first_view_of(d).map(|(_, m)| m);
     for x in &now.devices {

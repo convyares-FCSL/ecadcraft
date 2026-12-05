@@ -1,13 +1,18 @@
 //! Drawing from 3D timings, through the engine's project on a copy of a version 2 file. The copy gains a location
-//! `+UL` with one device and its panel layout page; the bench writes two DXFs into the scratch folder: about
-//! 4 MB of lines (80,000, the size a 3D program's panel drawing reaches) and one of 200,000 lines (the cap).
+//! `+UL` holding [`DEVICES`] of its devices and a panel layout page; the bench writes two DXFs into the scratch
+//! folder: about 4 MB of lines (80,000, the size a 3D program's panel drawing reaches) and one of 200,000 lines (the
+//! cap).
 //!
 //! # Semantics
-//! - **export**: `panelexport {location, path}` of `+UL` to a file.
+//! - **export**: `panelexport {location, path}` of `+UL` (its devices) to a file.
 //! - **place**: `underlay {location, path}` of the 4 MB DXF (read, kept, a page added, drawn), undone after.
 //! - **reload**: `reloadunderlay {page}` after the DXF on disk changed (read again, one transaction), undone after.
 //! - **open**: `openpage` of the 4 MB drawing's page from another page (drawn from the read copy).
 //! - **open_cap**: the same for a page holding the 200,000-line drawing.
+//! - **edit**: a device's tag set with one drawing from 3D (with a map of `+UL`) present: the command, its commit
+//!   and what it redraws.
+//! - **rows**: what the Checks rows of that drawing cost after an edit: its status, which exports `+UL` once and,
+//!   when it is out of date, compares that export with the map.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -24,6 +29,8 @@ const LOCATION: &str = "+UL";
 /// Lines in the 4 MB drawing, and in the drawing at the cap.
 const LINES: usize = 80_000;
 const CAP: usize = 200_000;
+/// Devices moved into `+UL`.
+const DEVICES: usize = 300;
 
 /// What the drawing from 3D timings measured, in milliseconds.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -35,6 +42,10 @@ pub(crate) struct MeasuredUnderlay {
     pub(crate) reload_ms: f64,
     pub(crate) open_ms: f64,
     pub(crate) open_cap_ms: f64,
+    /// Devices in `+UL`.
+    pub(crate) devices: usize,
+    pub(crate) edit_ms: f64,
+    pub(crate) rows_ms: f64,
 }
 
 fn run(s: &mut Session, cmd: &str, params: Value) -> Result<Value, String> {
@@ -77,18 +88,25 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
     let mut s = Session::empty();
     let (project, _) =
         ProjectHandle::open_file_in(&mut s, path_text(&copy)?, OPEN_SEED, ecad_engine::cables::views::Settings::none()).map_err(|e| e.to_string())?;
-    let (first, device) = project
+    let (first, devices) = project
         .read(&mut s, |p, _| {
             let doc = p.ledger.document();
-            let device =
-                doc.devices().iter().find(|(_, d)| !matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_))).map(|(id, _)| id.hex());
-            (doc.page_order().first().copied(), device)
+            let devices: Vec<String> = doc
+                .devices()
+                .iter()
+                .filter(|(_, d)| !matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)))
+                .take(DEVICES)
+                .map(|(id, _)| id.hex())
+                .collect();
+            (doc.page_order().first().copied(), devices)
         })
         .map_err(|e| e.to_string())?;
     let first = first.ok_or("the project has no page")?;
-    let device = device.ok_or("the project has no device")?;
+    let device = devices.first().cloned().ok_or("the project has no device")?;
     project.open_page(&mut s, first).map_err(|e| e.to_string())?;
-    run(&mut s, "setprop", json!({"device": device, "key": "location", "value": LOCATION}))?;
+    for d in &devices {
+        run(&mut s, "setprop", json!({"device": d, "key": "location", "value": LOCATION}))?;
+    }
     run(&mut s, "newpage", json!({"location": LOCATION}))?;
 
     let exchange = scratch.join("+UL.panel.json");
@@ -121,6 +139,36 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         run(&mut s, "openpage", json!({"page": first_hex}))?;
         open_cap.push(timed(&mut s, "openpage", json!({"page": cap_page}))?.0);
     }
+    // One drawing with a map of +UL, then a device edit and what its Checks rows cost.
+    for p in [&page, &cap_page] {
+        run(&mut s, "deleteunderlay", json!({"page": p}))?;
+    }
+    let x = run(&mut s, "panelexport", json!({"location": LOCATION}))?;
+    let map = json!({
+        "format": "ecad.panel-drawing", "version": 1,
+        "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
+        "sheet": {"name": "Panel +UL", "size": [420, 297]},
+        "views": [{"name": "Front", "looks_at": "plate", "devices": [
+            {"id": format!("cmp-{device}"), "outline": [[20, 20], [60, 20], [60, 80], [20, 80]]}]}]
+    });
+    std::fs::write(scratch.join("+UL.map.json"), map.to_string()).map_err(|e| format!("writing the map: {e}"))?;
+    run(&mut s, "underlay", json!({"location": LOCATION, "path": path_text(&big)?}))?;
+    run(&mut s, "openpage", json!({"page": first_hex}))?;
+    let (mut edit, mut rows) = (Vec::new(), Vec::new());
+    for i in 0..runs.max(1) {
+        edit.push(timed(&mut s, "setprop", json!({"device": device, "key": "tag", "value": format!("-UL{}", i + 1)}))?.0);
+        let ms = project
+            .read(&mut s, |p, _| {
+                let doc = p.ledger.document();
+                let t = Instant::now();
+                for u in doc.underlays().values() {
+                    let _ = ecad_electrical::panel::underlay::status(doc, u, None);
+                }
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .map_err(|e| e.to_string())?;
+        rows.push(ms);
+    }
     let out = MeasuredUnderlay {
         dxf_bytes,
         export_ms: median(&mut export),
@@ -128,6 +176,9 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         reload_ms: median(&mut reload),
         open_ms: median(&mut open),
         open_cap_ms: median(&mut open_cap),
+        devices: devices.len(),
+        edit_ms: median(&mut edit),
+        rows_ms: median(&mut rows),
     };
     drop(project);
     crate::measure::release_lock_file(&copy);
