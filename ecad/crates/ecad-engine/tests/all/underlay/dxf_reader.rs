@@ -133,3 +133,26 @@ LWPOLYLINE
     let r = read(dxf(&[("P", poly)], &refs).as_bytes(), &caps).unwrap();
     assert_eq!((r.over, r.prims.len()), (Some(Over::Points), 5));
 }
+
+#[test]
+fn a_16_mb_file_of_short_lines_is_read_within_2_seconds() {
+    let mut ents = String::with_capacity(Caps::UNDERLAY.max_bytes);
+    let mut i = 0usize;
+    loop {
+        let l = format!("0\nLINE\n8\nV\n10\n{}\n20\n{}\n11\n{}\n21\n{}\n", i % 400, (i / 400) % 280, i % 400 + 1, (i / 400) % 280);
+        if ents.len() + l.len() + 64 > Caps::UNDERLAY.max_bytes {
+            break;
+        }
+        ents.push_str(&l);
+        i += 1;
+    }
+    let text = dxf(&[], &ents);
+    assert!(text.len() <= Caps::UNDERLAY.max_bytes && text.len() > Caps::UNDERLAY.max_bytes - 1024);
+    let started = std::time::Instant::now();
+    let r = read(text.as_bytes(), &Caps::UNDERLAY).unwrap();
+    let took = started.elapsed();
+    assert_eq!((r.over, r.prims.len()), (Some(Over::Shapes), Caps::UNDERLAY.max_shapes));
+    // 2 s in an optimised build; an unoptimised test build gets more room.
+    let limit = if cfg!(debug_assertions) { 10.0 } else { 2.0 };
+    assert!(took.as_secs_f64() < limit, "{took:?}");
+}

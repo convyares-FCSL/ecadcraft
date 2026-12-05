@@ -100,7 +100,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64) -> Option<UnderlayView>
     let doc = p.ledger.document();
     let (_, u) = doc.underlay_on(page)?;
     let status = ecad_engine::underlay::commands::status_of(p, u);
-    let words = status.words(u.map.as_ref().and_then(|m| m.made_by.as_ref()));
+    let words = shown(&status, u.map.as_ref().and_then(|m| m.made_by.as_ref()).map(ToString::to_string));
     let devices = u.map.as_ref().map_or(0, |m| m.views.iter().flat_map(|v| v.devices.iter().map(|d| d.id)).collect::<BTreeSet<_>>().len());
     let skipped = match ecad_engine::underlay::cache::get(&u.dxf) {
         Some(Ok(r)) => r.skipped_words(),
@@ -108,6 +108,30 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64) -> Option<UnderlayView>
     };
     let changes = ecad_electrical::panel::underlay::changes(doc, u);
     Some(UnderlayView { page, at, underlay: u.clone(), status, words, devices, skipped, changes })
+}
+
+/// The status as the page shows it, in the person's language (the same words as [`Status::words`]); empty when
+/// current.
+fn shown(s: &Status, made_by: Option<String>) -> String {
+    let n = |n: usize| [("n", n.to_string())];
+    match s {
+        Status::Current => String::new(),
+        Status::Changed => match made_by {
+            Some(m) => i18n::format("Changed in {program}", &[("program", m)]),
+            None => i18n::t("Changed in the 3D program").to_string(),
+        },
+        Status::Missing => i18n::t("File missing; showing the kept copy").to_string(),
+        Status::MapMissing => i18n::t("Map file missing; showing the kept map").to_string(),
+        Status::EnclosureGone => i18n::t("Out of date: its enclosure is gone").to_string(),
+        Status::Unchecked => i18n::t("Cannot be checked: the enclosure is too large to export").to_string(),
+        Status::OutOfDate { devices: 0 } => i18n::t("Out of date: the panel changed").to_string(),
+        Status::OutOfDate { devices: 1 } => i18n::t("Out of date: 1 device changed").to_string(),
+        Status::OutOfDate { devices } => i18n::format("Out of date: {n} devices changed", &n(*devices)),
+        Status::UnknownDevices(t) if t.len() == 1 => i18n::t("1 device not in the project").to_string(),
+        Status::UnknownDevices(t) => i18n::format("{n} devices not in the project", &n(t.len())),
+        Status::LinesOnly => i18n::t("Lines only").to_string(),
+        Status::FromData => i18n::t("Placed from data").to_string(),
+    }
 }
 
 /// The header's words: the page's drawing and its status.

@@ -36,7 +36,8 @@ pub const VERSION: u32 = 1;
 pub const MAX_DEVICES: usize = 10_000;
 /// Most runs, and most cut-outs, one file holds.
 pub const MAX_RUNS: usize = 10_000;
-/// Most bytes [`read`] reads.
+/// Most bytes [`read`] reads: above the 4 MiB of a drawing map, since a file at [`MAX_DEVICES`] devices and
+/// [`MAX_RUNS`] runs and cut-outs, each a few hundred bytes, can reach about 10 MB.
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
 /// The words of the file's `frame`.
 pub const FRAME: &str = "x right, y up, z out of the plate towards the door; origin: the plate's bottom-left corner";

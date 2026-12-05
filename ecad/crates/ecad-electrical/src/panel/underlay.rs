@@ -267,17 +267,6 @@ pub fn sheet_point(u: &Underlay, p: Pt) -> [f64; 2] {
     [origin[0] + (p.x - u.at.x) / u.scale, origin[1] + (p.y - u.at.y) / u.scale]
 }
 
-fn holds(outline: &[[f64; 2]], q: [f64; 2]) -> bool {
-    let mut inside = false;
-    for (i, a) in outline.iter().enumerate() {
-        let b = outline[(i + outline.len() - 1) % outline.len()];
-        if (a[1] > q[1]) != (b[1] > q[1]) && q[0] < (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) + a[0] {
-            inside = !inside;
-        }
-    }
-    inside
-}
-
 /// The device whose outline on the drawing from 3D of `page` holds page point `p`: the first, in the map's
 /// order, whose outline does; `None` off the drawing area of a cropped drawing, with no map, or on no outline.
 pub fn device_at(doc: &Document, page: PageId, p: Pt) -> Option<DeviceId> {
@@ -289,5 +278,5 @@ pub fn device_at(doc: &Document, page: PageId, p: Pt) -> Option<DeviceId> {
     {
         return None;
     }
-    map.views.iter().flat_map(|v| v.devices.iter()).find(|d| holds(&d.outline, q)).map(|d| d.id)
+    map.views.iter().flat_map(|v| v.devices.iter()).find(|d| d.contains(q)).map(|d| d.id)
 }

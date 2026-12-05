@@ -149,7 +149,7 @@ pub struct MapView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DrawingMap {
-    /// The program that made it (`SolidCraft 0.4`), if it says.
+    /// The program that made it (`A 3D program 1.0`), if it says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub made_by: Option<MapText>,
     /// The fingerprint of the panel exchange file it was built from.

@@ -114,6 +114,8 @@ fn the_underlay_commands_record_one_agent_transaction_each_and_are_refused_with_
         let before = c.log().len();
         let r = c.refused("execute", json!({"command": "underlay", "params": {"location": "+CP1", "path": file}}));
         assert!(r.contains("names a file"), "{r}");
+        let r = c.refused("execute", json!({"command": "underlay", "params": {"location": "+CP1", "dxf": dxf(""), "map_path": file}}));
+        assert!(r.contains("names a file"), "map_path: {r}");
         assert_eq!(c.log().len(), before);
 
         let before = c.log().len();
@@ -185,7 +187,7 @@ fn the_underlay_commands_record_one_agent_transaction_each_and_are_refused_with_
         ("deleteunderlay", json!({"page": page})),
     ] {
         let m = r.refused("execute", json!({"command": command, "params": params}));
-        assert!(m.contains("writes are off") || m.contains("read-only") || m.contains("--write"), "{command}: {m}");
+        assert_eq!(m, ecad_engine::agent::policy::WRITES_OFF, "{command}");
     }
     assert_eq!(r.log().len(), before, "nothing recorded with writes off");
 }
