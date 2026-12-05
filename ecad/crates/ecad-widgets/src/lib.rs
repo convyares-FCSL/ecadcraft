@@ -9,11 +9,12 @@
 //! - [`panel`]: a right-hand panel's section headers, value rows, status pill and rules.
 //! - [`table`]: the one table every manager uses: sort, filter, group, multi-select, inline edit, go-to, change
 //!   tint, CSV; virtualised.
-//! - [`dialog`], [`splitter`], [`wheel`]: a dialog over the dimmed page, the handle between two panes, and the
-//!   radial wheel.
+//! - [`dialog`], [`popover`], [`splitter`], [`wheel`]: a dialog over the dimmed page, a small panel anchored to
+//!   the control that opened it, the handle between two panes, and the radial wheel.
 //! - [`fonts`]: IBM Plex Sans (interface) and Barlow Semi Condensed (sheet), embedded, registered on top of the
 //!   font set the host app gives.
 //! - [`icons`]: the shell's icons, painted in code.
+//! - [`live`]: a polite live region, so a change of state is said once without moving focus.
 //! - [`i18n`]: the widgets' own on-screen text through the translator the app installs in the egui context.
 //! - [`showcase`]: one page drawing every component in every state (for screenshots).
 //!
@@ -28,7 +29,9 @@ pub mod dialog;
 pub mod fonts;
 pub mod i18n;
 pub mod icons;
+pub mod live;
 pub mod panel;
+pub mod popover;
 pub mod prim;
 pub mod showcase;
 pub mod splitter;

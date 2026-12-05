@@ -277,6 +277,8 @@ pub enum App {
     PlcRacks,
     /// Place Symbol with the continuation arrow (Wire ▸ Continuation).
     Continuation,
+    /// Open the Agent panel (`ui.agentpanel on`).
+    AgentPanel,
     /// A flyout item whose tool does not exist yet. It never runs: it
     /// is greyed, and its hover says so ([`COMING`]).
     Coming,
@@ -560,6 +562,8 @@ pub const ACTIONS: &[Action] = &[
     group_app("terminal_block.manager", "", App::TerminalStripRow, "Terminal manager", Icon::ShowRow, None, &["terminal plan", "strips"], ok),
     // ---- PLC: the rack overview, then the card commands through their templates, as Ctrl+K
     // ran them before.
+    // The Agent panel, found by Ctrl+K.
+    group_app("agent.panel", "", App::AgentPanel, "Agent panel", Icon::Agent, None, &["agent", "ai", "assistant"], ok),
     group_app("plc.racks", "", App::PlcRacks, "Rack overview", Icon::Plc, Some((ToolGroup::Plc, 0)), &["plc", "rack", "racks"], ok),
     group_app("plc.page", "plcpage", App::Template, "Detail page…", Icon::NewPage, Some((ToolGroup::Plc, 1)), &["plc", "card page", "detail"], write),
     // Place ▸ Connector; Device ▸ Connector.
@@ -979,6 +983,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("category", "the wire inspector's Category row"),
     ("canvassheet", "the person's paper or dark sheet choice, display only"),
     ("agentaccess", "Settings ▸ Agent access"),
+    ("agentsession", "the Agent panel"),
     ("cablereferences", "a read for agents and tests; the cable wheel's go-to uses the references"),
     ("devices", "a read; the Devices tab and Lists show it"),
     ("tagsettings", "Settings ▸ Pages and sheets"),

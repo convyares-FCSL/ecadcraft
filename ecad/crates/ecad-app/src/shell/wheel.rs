@@ -357,6 +357,7 @@ impl crate::shell::app::App {
             // Wire ▸ Continuation places the continuation arrow, as Find symbol does.
             App::Continuation => self.start_pick(crate::library::search::Pick::Symbol(ecad_electrical::symbols::StarterKey::Continuation))?,
             App::Coming => return Err(AppError::refused(actions::COMING)),
+            App::AgentPanel => self.set_agent_panel(true),
             App::ShowNet => {
                 let t = target.ok_or(AppError::refused("no wire"))?;
                 let w = t.conductor.ok_or(AppError::refused("no wire"))?;

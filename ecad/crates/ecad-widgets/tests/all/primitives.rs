@@ -55,6 +55,14 @@ fn every_primitive_in_every_state_is_found_by_its_label() {
     h.get_by_role_and_label(Role::Link, "/3.4 (page 3, column 4)");
     assert_eq!(h.get_by_label("-K?1").accesskit_node().description().as_deref(), Some("provisional"));
     assert!(h.get_by_label("Field read-only").accesskit_node().is_disabled(), "read-only is not editable");
+    // The status marks (each in a state pill, named and described by its shape), the choice
+    // cards (a radio group, one checked) and the popover's opening button.
+    for m in ecad_widgets::prim::Mark::ALL {
+        assert_eq!(h.get_by_label(m.name()).accesskit_node().description().as_deref(), Some(m.name()));
+    }
+    let off = h.query_all_by_role_and_label(Role::RadioButton, "Off: Nothing happens.").count();
+    assert_eq!(off, 2, "the cards, enabled and disabled");
+    h.get_by_role_and_label(Role::Button, "Open the popover");
 }
 
 #[derive(Default)]

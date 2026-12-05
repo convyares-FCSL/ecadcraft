@@ -5,7 +5,6 @@
 //!   template buttons of Tool Sets fill this field);
 //! - the read-only debugger ([`crate::developer::debugger`]) drawn inline;
 //! - **Inspect Project**: a readable, copyable summary of the project;
-//! - **Agent access** moved to Settings ▸ Agent access; [`agent_row`] is drawn there.
 //! - `ui.primitives`: the hidden page showing every primitive of `ecad-widgets` in every state,
 //!   for screenshots; it needs no project.
 //!
@@ -14,9 +13,7 @@
 
 pub mod debugger;
 use cadcraft_ui_egui::i18n;
-use ecad_engine::agent::access::Mode;
-use ecad_widgets::control::{self, Select, TextEntry};
-use ecad_widgets::tokens::size;
+use ecad_widgets::control::{self, TextEntry};
 use eframe::egui::{self, RichText};
 
 use crate::developer::debugger::Debugger;
@@ -33,19 +30,8 @@ pub(crate) const SNAPSHOT: &str = "Export Inspector Snapshot";
 pub const REPLY: &str = "ecad.dev.reply";
 /// The project snapshot, as text to read and copy.
 pub const INSPECT_TEXT: &str = "ecad.dev.inspect";
-/// The port entry's width: five digits.
-const PORT_WIDTH: f32 = 52.0;
 /// Room left after the command field for its Run button.
 const RUN_BUTTON_WIDTH: f32 = 40.0;
-pub const AGENT_MODE: &str = "agent.access.mode";
-pub const AGENT_PORT: &str = "agent.access.port";
-pub const AGENT_STATUS: &str = "agent.access.status";
-/// The port field's tooltip and warning.
-pub const AGENT_PORT_RANGE: &str = "1024–65535";
-/// Said when the port changes while the listener runs on another.
-pub(crate) const AGENT_RESTART: &str = "The new port is used the next time ECAD starts.";
-/// The mode's tooltip under `--control`.
-pub(crate) const AGENT_THIS_RUN: &str = "Set by --control for this run.";
 /// The primitives showcase's button, named as its page.
 pub const PRIMITIVES: &str = ecad_widgets::showcase::PAGE;
 
@@ -62,29 +48,6 @@ pub enum Action {
     Snapshot,
     /// A debugger action that needs the project.
     Debugger(debugger::Action),
-    /// Agent access: the mode chosen.
-    AgentMode(Mode),
-    /// Agent access: the port field was applied (Enter or focus loss).
-    AgentPort,
-    /// A control of the agent banner's line.
-    Banner(crate::agent::BannerAction),
-}
-
-/// The Agent access row's state, borrowed from the app.
-pub(crate) struct AgentRow<'a> {
-    pub mode: Mode,
-    pub port: &'a mut String,
-    pub status: String,
-    /// The status dot's warning colour (port in use, stopped).
-    pub warning: bool,
-    /// Set by `--control`: the mode is shown, not changed.
-    pub locked: bool,
-    pub port_warning: bool,
-    pub restart_note: bool,
-    /// The agent banner, drawn as one line under the row while an agent is shown.
-    pub banner: Option<crate::agent::AgentBanner>,
-    /// A command is running (Undo session is disabled).
-    pub busy: bool,
 }
 
 /// What the section shows under its tools.
@@ -122,45 +85,6 @@ pub struct Parts<'a> {
     pub running: bool,
     pub snapshots: bool,
     pub project: bool,
-}
-
-/// The Agent access row: mode, port and status. It is drawn
-/// by Settings ▸ Agent access ([`crate::settings::agent`]), not by this section.
-pub(crate) fn agent_row(ui: &mut egui::Ui, a: AgentRow<'_>, out: &mut Vec<Action>) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(i18n::t("Agent access")).small());
-        let labels = Mode::ALL.map(Mode::label);
-        let mut pick = Mode::ALL.iter().position(|m| *m == a.mode).unwrap_or(0);
-        let r = ui.add_enabled_ui(!a.locked, |ui| Select::new(&mut pick, &labels, AGENT_MODE).width(size::LABEL_COLUMN * 1.5).show(ui)).inner;
-        if a.locked {
-            r.on_disabled_hover_text(i18n::t(AGENT_THIS_RUN));
-        }
-        if let Some(mode) = Mode::ALL.get(pick).copied().filter(|m| *m != a.mode) {
-            out.push(Action::AgentMode(mode));
-        }
-        ui.label(RichText::new(i18n::t("Port")).small());
-        let port = ui.add_enabled_ui(!a.locked, |ui| TextEntry::new(a.port, AGENT_PORT).width(PORT_WIDTH).char_limit(5).show(ui)).inner;
-        if port.changed() {
-            a.port.retain(|c| c.is_ascii_digit());
-        }
-        if port.lost_focus() {
-            out.push(Action::AgentPort);
-        }
-        let status =
-            ui.label(RichText::new(&a.status).small().color(if a.warning { ui.visuals().warn_fg_color } else { ui.visuals().weak_text_color() }));
-        status.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, AGENT_STATUS));
-    });
-    if a.port_warning {
-        ui.label(RichText::new(AGENT_PORT_RANGE).small().color(ui.visuals().warn_fg_color));
-    }
-    if a.restart_note {
-        ui.label(RichText::new(i18n::t(AGENT_RESTART)).small());
-    }
-    if let Some(b) = &a.banner
-        && let Some(act) = crate::agent::banner::show_line(ui, b, a.busy)
-    {
-        out.push(Action::Banner(act));
-    }
 }
 
 /// Draw the section in `ui`, filling it (the Text panel's Commands tab; it was the

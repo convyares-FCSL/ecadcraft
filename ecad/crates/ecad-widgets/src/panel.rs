@@ -7,6 +7,7 @@
 //!   "from category").
 //! - [`value_row`]: a whole row: label, then the value boxed when it is set on the object, plain
 //!   grey when it is read from the drawing, a dim box when it is not built yet.
+//! - [`state_pill`]: a state with its status mark (the Agent panel's header).
 //! - [`status_pill`]: a one-line status ("✓ No checks on L2-03"): a mark in its tone, neutral words.
 //! - [`rule`]: the hairline between sections, edge to edge of the panel.
 //!
@@ -128,6 +129,32 @@ pub fn status_pill(ui: &mut Ui, tone: Tone, words: &str, name: &str) -> Response
         p.circle_filled(c, mark / 4.0, ink);
     }
     p.galley(pos2(rect.left() + space::M + mark + space::XS, rect.center().y - g.size().y / 2.0), g, color(s.text_2));
+    resp
+}
+
+/// A one-line state pill: a status [`crate::prim::Mark`] in `ink`, then the words in secondary text
+/// on the raised ground. The mark carries the state as well as the colour. `name` is its
+/// accessible name, the mark's name its description.
+pub fn state_pill(ui: &mut Ui, mark: crate::prim::Mark, ink: ecad_model::palette::Color, words: &str, name: &str) -> Response {
+    state_pill_pulsing(ui, mark, ink, crate::prim::mark::STEADY, words, name)
+}
+
+/// [`state_pill`] with its mark at a pulse phase ([`crate::prim::mark::paint_pulsing`]).
+pub fn state_pill_pulsing(ui: &mut Ui, mark: crate::prim::Mark, ink: ecad_model::palette::Color, phase: f32, words: &str, name: &str) -> Response {
+    let s = crate::SHELL;
+    let g = ui.painter().layout_no_wrap(words.to_string(), fonts::font(ui.ctx(), ui_type::SMALL), color(s.text_2));
+    let h = size::CONTROL_SMALL;
+    let w = space::M + size::STATUS_MARK + space::XS + g.size().x + space::M;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
+    crate::prim::accessible(&resp, || egui::WidgetInfo::labeled(egui::Role::Label, true, name), Some(mark.name()));
+    if !ui.is_rect_visible(rect) {
+        return resp;
+    }
+    let p = ui.painter();
+    p.rect_filled(rect, corner(radius::pill(h)), color(s.raised));
+    let c = pos2(rect.left() + space::M + size::STATUS_MARK / 2.0, rect.center().y);
+    crate::prim::mark::paint_pulsing(p, c, size::STATUS_MARK, mark, ink, phase);
+    p.galley(pos2(rect.left() + space::M + size::STATUS_MARK + space::XS, rect.center().y - g.size().y / 2.0), g, color(s.text_2));
     resp
 }
 

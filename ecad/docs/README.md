@@ -48,7 +48,7 @@ docs below and the brief moves to the archive.
 - [History](user/history.md): history, versions, branches and merge.
 - [Revisions and release](user/releases.md): revisions, issue, release and the pre-release check.
 - [Publish](user/publish.md): Print Book and PDF.
-- [Agent access](user/agent-access.md): what an agent may do, the banner, undoing an agent's session.
+- [Agent access](user/agent-access.md): what an agent may do, the agent icon and the Agent panel, undoing an agent's session.
 
 ## Developer guides
 

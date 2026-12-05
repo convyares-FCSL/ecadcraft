@@ -10,9 +10,11 @@
 //! - Written atomically (write a temporary file, then rename), never into a project.
 //! - `agentaccess {mode?, port?}` reads the preference (no fields) or asks the window to set it
 //!   (`agent_access_request` in [`Project::asks`]); the window applies it and reports
-//!   (`agent_access_status`). Agents never run it (`ecad-mcp`'s policy refuses it).
+//!   (`agent_access_status`). Agents never run it (`ecad-mcp`'s policy refuses it). Under
+//!   `--control` the window holds a new mode for this run without writing it, and writes a new
+//!   port for the next start.
 //!
-//! Excluded: the listener, the gate and the banner (the desktop app), and anything stored in a project.
+//! Excluded: the listener, the gate and the Agent panel (the desktop app), and anything stored in a project.
 
 use crate::ProjectError;
 use std::path::PathBuf;
@@ -186,9 +188,9 @@ pub struct Status {
     pub preference: Preference,
     /// Something listens on the port now.
     pub listening: bool,
-    /// The status text the person sees (`Off`, `● Listening on 127.0.0.1:47823`, …).
+    /// The status text the person sees (`Off: nothing listens`, `Listening on port 47823`, …).
     pub text: String,
-    /// Set by `--control` for this run (the preference is not changed by it).
+    /// Set by `--control` for this run (the mode in the file is not changed by it).
     pub this_run: bool,
 }
 
@@ -260,9 +262,6 @@ impl Command for Agentaccess {
             let current = p.asks.agent_access_status.as_ref().map_or_else(|| load(&p.display.view_settings).preference, |s| s.preference);
             if mode.is_none() && port.is_none() {
                 return Ok(AgentaccessReply::of(p.asks.agent_access_status.as_ref(), current));
-            }
-            if p.asks.agent_access_status.as_ref().is_some_and(|s| s.this_run) {
-                return Err(CmdError::refused("Agent access is set by --control for this run; restart ECAD without it to change the preference."));
             }
             let want = Preference { mode: mode.unwrap_or(current.mode), port: port.unwrap_or(current.port) };
             p.asks.agent_access_request = Some(want);

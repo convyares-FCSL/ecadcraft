@@ -11,7 +11,7 @@ It runs in one of two ways:
 - **Live** (`--connect <port>`): the agent drives the running ECAD window while the person watches. The server is
   headless until the window answers on the port, and bridged once it does.
 
-What the person sees and controls (the agent access setting, the banner, Undo session) is in
+What the person sees and controls (the agent access setting, the agent icon, the Agent panel, Undo session) is in
 [../user/agent-access.md](../user/agent-access.md). The wire protocol of the live mode is in
 [control-protocol.md](control-protocol.md).
 
@@ -142,8 +142,8 @@ serves headless and live, so the same project state gives the same reply text in
   A test fails when an upstream sync adds a command nobody has classified (offered, never, or not offered).
 - **Never** (`NEVER_COMMANDS`): opening, creating, closing and saving under another name, import, export, plot,
   publish, scripts, LISP and APPLOAD, AUDIT, SETVAR, external references, inserting blocks, images, hatch patterns
-  and line types from files, block libraries, and `agentaccess` (an agent never turns its own access on, widens it
-  or moves the port). Every command CADCraft lists as touching files (`file_access::commands`) is here.
+  and line types from files, block libraries, `agentaccess` (an agent never turns its own access on, widens it
+  or moves the port) and `agentsession` (an agent never pauses, disconnects or undoes a session). Every command CADCraft lists as touching files (`file_access::commands`) is here.
 - **Writes off** (no `--write`, or the project opened read-only): only commands that record nothing run. A
   generic command says so in its declaration (`Access`); ECAD session commands that only read are listed
   (`READ_COMMANDS`: `openpage`, `cablegoto`, `refgoto`, `history`, `branches`, `printbook`, `prerelease`, …), and
@@ -182,6 +182,7 @@ Every refusal says what happened and that nothing changed, in words an agent can
 | A command agents never run | `Refused: <COMMAND> is not available to agents. Opening, creating, closing and saving projects under another name, and reading or writing other files, stay with the person who started the server; …` |
 | A command not offered to agents | `Refused: <COMMAND> is not available to agents. Agents run ECAD's commands and a short list of drawing commands; list_commands shows them, each marked read or write. Nothing was changed.` |
 | `agentaccess` | `Refused: Agent access is set by the person in the ECAD window. Nothing was changed.` |
+| `agentsession` | `Refused: the agent session's controls (pause, disconnect, undo) are the person's, in the ECAD window. Nothing was changed.` |
 | A file parameter | ``Refused: `<key>` names a file; agents cannot read or write files through <COMMAND> …`` |
 | Several undo steps | `Refused: UNDO takes one step per call here …` |
 | The project is busy | `Refused: the project could not be checked just now (it is busy). Nothing was changed; try again.` |

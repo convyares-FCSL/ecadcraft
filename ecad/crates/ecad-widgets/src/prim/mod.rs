@@ -10,22 +10,30 @@
 //! [`ListRow`], [`caption`], [`heading`], [`body`] and [`note`], [`Checkbox`], [`Radio`] and
 //! [`SearchField`].
 //!
+//! [`choice_cards`]: a radio group drawn as [`ChoiceCard`]s, a title and one line each ([`choice_cards_stacked`]: always one above the other).
+//!
+//! The [`mod@mark`] module: the status [`Mark`], a shape that carries a state beside its colour.
+//!
 //! A primitive's [`Look`] can be forced (hover, pressed, focus) so the showcase and screenshots
 //! show every state without a pointer; ordinary code leaves it at [`Look::Auto`].
 
 pub(crate) mod button;
+pub(crate) mod choice_card;
 pub(crate) mod field;
 pub(crate) mod kit;
 pub(crate) mod label;
+pub mod mark;
 pub(crate) mod row;
 pub(crate) mod segmented;
 
 pub use button::{Button, IconButton, Kind, button, icon_button};
+pub use choice_card::{CARD_MIN, ChoiceCard, choice_cards, choice_cards_stacked};
 pub use field::{Field, FieldKind, field};
 pub use kit::{
     Checkbox, GridRows, ListRow, PropertyGrid, Radio, SearchField, SectionHeader, SectionResponse, body, caption, heading, note, property_row,
 };
 pub use label::{Chip, ChipResponse, badge, chip, keycap, pill};
+pub use mark::{Mark, mark};
 pub use row::{RowKind, RowSpec, provisional, read_value, row};
 pub use segmented::{Segmented, SegmentedResponse, segmented};
 

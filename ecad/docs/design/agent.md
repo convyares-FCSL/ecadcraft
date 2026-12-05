@@ -89,27 +89,67 @@ than a change the person did not see coming.
 
 The first live session that asks to write, while access is Read and change, becomes the **writer**. Other
 sessions are served read-only and told which agent is writing. The role is released by `ecad.bye`, by ten
-minutes without a call, by turning access off, or by **Disconnect** on the banner.
+minutes without a call, by turning access off, or by **Disconnect** (the Agent panel).
 
 Refusals for writes are checked in a fixed order: access off; Read only; the server started without
 `--write`; not the writer; paused; the project read-only. Each is reported as not run, and history is
 unchanged.
 
-## The banner
+## The agent's status: icon and Agent panel
 
-While a live session is connected, a banner across the top of the drawing area says which agent is
-connected, whether it is changing or only reading, its last change (a link that opens History at that step),
-how many of its steps are still on the log, the last refusal, and how many other sessions are reading. Its
-controls are **Undo session**, **Pause** / **Resume**, **Disconnect** and, once the session has finished,
-**Dismiss**. The agent pill in the top bar hides and shows it.
+What the person sees of a live session takes no room from the drawing. The top bar's agent icon always says
+the state (Off, Available, Connected, Changing, Waiting for you, Paused, Stopped) by its colour and a status
+mark, so the state reads without colour too; its words are its accessible name and tooltip. The colours:
+grey (`text_3`) off, blue (`accent_text`) available, green (`ok`) while an agent is connected, whether it
+waits, is paused or changes the project, and yellow (`warning`) only for a problem (stopped, a refusal).
+Waiting for the person is not a warning, so it is not yellow. While the agent changes the project the mark
+pulses (only the dot's size moves, so its contrast holds); with the system's reduced motion on it stands
+still. The desktop app reads that setting from the system as CADCraft's does. Clicking the icon opens or
+closes the Agent panel; there is no popup.
 
-The objects of the agent's last accepted change on the page shown get a dashed outline with a name chip. It is
-painted over the page, never as a drawing entity, so it is never printed.
+The **Agent panel** is the shell's own right-rail tab (over the right column in Library and Publish). It
+opens from the icon in every state, Off included, and never by itself; its tab stays on the rail while
+access is on, a finished session is kept, or the panel is open. Its layout is the same in every state and
+at every width: **Status** (the Agent access switch, what listens, the port, and the session's facts and
+buttons), **What an agent may do** (two stacked cards), **Now** (one line, or how to connect an agent while
+none is; the current refusal under it), and the session's **Changes**: each accepted change and each refusal, newest
+first, at most 500. Selecting a change outlines it on the page; **Undo to here** takes back that change and
+every later one of the session (Undo session cut at that step). Taking back one change while keeping later
+ones is not offered: it would be a new kind of edit, not an undo.
 
-The banner is one value the app keeps up to date (`ecad-app` `agent/banner.rs`). It changes only on agent
-events (hello, a call, the write flash ending, hold start and end, Pause, Disconnect, bye, the idle mark,
-access off, Undo session); the step count is recounted on those and on any undo, redo or branch switch. A
-person's ordinary edit changes nothing in it, and drawing it reads no project state.
+A refusal carries its kind. A refusal because the person was busy is worded in the past and leaves when the
+person finishes; any other stays until the agent's next accepted call or until the person dismisses it.
+
+The switch, the port and the cards are the same controls as on Settings ▸ Agent access, and work in
+every state: off, available, connected, waiting, and under `--control`, where a new mode holds for this run
+(the file's mode is never written) and a new port is saved for the next start. Off is one click; On turns
+access on with what an agent may do, Read only unless the person chose the other card.
+
+Every control is a command: `agentsession` (read the session; `{"do": "pause" | "resume" | "disconnect" |
+"dismiss" | "undo"}`, `from` with `undo` for Undo to here) and `ui.agentpanel` (on, off, `{"show": seq}`).
+`agentsession` is the person's only: it is on the policy's never-list beside `agentaccess`, so no agent
+can pause, disconnect or undo a session. It refuses in words what the window would refuse, judged on the
+session as the window last reported it (Pause with no agent connected, Dismiss while connected, Undo to a
+change that is not the session's or is already undone); the window checks again when it applies it.
+
+The state never says less than what is happening. The panel shows the writer, else the newest connected
+session; when the session shown ends while another is still connected, it shows that one. A session that
+ended by idle (10 minutes without a call) is asked to say hello again before its next call runs, so it reads
+Connected again before it writes. Its Writes are worked out again whenever the preference, the writer or the
+sessions change, and a session's changes are only shown and undone in the project they were made in.
+
+The objects of the selected change (the newest unless the person picked another) on the page shown get a
+dashed outline with a name chip. It is painted over the page, never as a drawing entity, so it is never
+printed.
+
+The panel draws from a copy the app keeps up to date (`ecad-app` `agent/status.rs`, `AgentView`). It
+changes only on agent events (hello, a call, the changing mark ending, hold start and end, Pause,
+Disconnect, bye, the idle mark, access off, Undo session); its rows are read again on those and on any undo,
+redo or branch switch. A person's ordinary edit changes nothing in it, and drawing it reads no project
+state. Checking for that undo, redo or branch switch reads the ledger's length and branch once a frame
+while a record is kept, alongside the frame's author check. State changes and refusals are announced
+through a polite live region: once when the state's kind changes (not once per write while Changing), and
+once per new refusal.
 
 ## Undo: an agent undoes only its own steps
 
@@ -118,7 +158,7 @@ recorded, and `redo` only when the undo it would redo was this session's. Otherw
 step is the designer's; an agent undoes only its own steps". Headless is not limited, because only the agent
 edits there.
 
-**Undo session** on the banner is the person's action, recorded as the person's: ordinary undos, one per
+**Undo session** (the Agent panel or History) is the person's action, recorded as the person's: ordinary undos, one per
 step, using the usual step mapping (`u`, `undomerge`, `undoissue`, or a redo for an undo). No new op is
 needed.
 

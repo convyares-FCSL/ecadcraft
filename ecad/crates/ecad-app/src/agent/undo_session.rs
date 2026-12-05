@@ -11,8 +11,12 @@
 //!   (when there are any) and **Cancel**.
 //! - A step that fails stops the run and says where.
 //!
-//! Excluded: steps on other branches (said, not touched), and a single "undo to point" step
-//! (it would need a new op).
+//! - **Undo to here** (`agentsession {"do":"undo","from":57}`): the same plan, cut at change 57
+//!   (it and every step above it on the branch shown), with the same dialog when the person's
+//!   steps lie among them. ECAD's undo is a stack, so later changes go back too.
+//!
+//! Excluded: steps on other branches (said, not touched), and taking back one change while keeping
+//! later ones (it would need a new op).
 
 use crate::AppError;
 use cadcraft_ui_egui::i18n;
@@ -30,6 +34,9 @@ pub const AFTER: &str = "agent.undo.after";
 pub const CANCEL: &str = "agent.undo.cancel";
 /// The confirmation's title.
 pub const TITLE: &str = "Undo agent session";
+/// Said when the session's steps are no longer known here (another project is open, or the
+/// session was forgotten): History still has every step.
+pub const GONE: &str = "This agent session's steps are not in the project open now; undo them in History.";
 /// Most of the person's steps named in the confirmation.
 const MAX_NAMED: usize = 8;
 
@@ -121,17 +128,32 @@ pub fn plan(s: &mut ecad_engine::cad::Session, p: &ProjectHandle, owned: &OwnedS
     .map_err(AppError::from)
 }
 
+/// `plan` cut at change `from` (it and every step above it); unchanged for `None`.
+pub(crate) fn cut(mut plan: Plan, from: Option<u64>) -> Plan {
+    if let Some(from) = from {
+        plan.steps.retain(|s| s.seq >= from);
+        plan.after = plan.steps.iter().take_while(|s| s.agent).count();
+        plan.elsewhere = 0;
+    }
+    plan
+}
+
 impl App {
-    /// **Undo session** on the banner.
-    pub(crate) fn agent_undo_session(&mut self) {
-        let Some(session) = self.agent.banner.as_ref().map(|b| b.session.clone()) else { return };
+    /// **Undo session** (`from`: `None`), or **Undo to here** back to and including change `from`.
+    pub(crate) fn agent_undo_session(&mut self, from: Option<u64>) {
+        let Some(session) = self.agent.view.as_ref().map(|v| v.session.clone()) else { return };
         let Some(p) = self.project.clone() else { return };
         if self.cad.session.running.is_some() {
             return;
         }
-        let Some(owned) = self.agent.sessions.get(&session).map(|s| s.owned.clone()) else { return };
+        let Some(owned) = self.agent.owned_here(&session, self.seen.project_serial) else {
+            let why = i18n::t(GONE).to_string();
+            self.agent.say = Some(why.clone());
+            self.cad.session.echo(why);
+            return;
+        };
         let plan = match plan(&mut self.cad.session, &p, &owned) {
-            Ok(pl) => pl,
+            Ok(pl) => cut(pl, from),
             Err(e) => {
                 self.cad.session.echo(i18n::format("Undo session: the project could not be read ({e}).", &[("e", e.to_string())]));
                 return;
@@ -187,17 +209,13 @@ impl App {
                 ],
             )
         };
+        self.agent.say = Some(what.clone());
         self.cad.session.echo(what);
         self.agent_after_undo();
     }
 
     fn agent_after_undo(&mut self) {
-        if let Some(session) = self.agent.banner.as_ref().map(|b| b.session.clone()) {
-            let n = self.agent_steps(&session);
-            if let Some(b) = &mut self.agent.banner {
-                b.steps = n;
-            }
-        }
+        self.agent_rows();
     }
 
     /// The Undo agent session dialog, while open.

@@ -17,8 +17,8 @@ fn window(w: f32, h: f32) -> Rect {
     Rect::from_min_size(pos2(0.0, 0.0), vec2(w, h))
 }
 
-fn at(state: &ShellState, w: f32, h: f32, agent: bool) -> Slots {
-    layout::layout(window(w, h), state, agent)
+fn at(state: &ShellState, w: f32, h: f32) -> Slots {
+    layout::layout(window(w, h), state)
 }
 
 // The region sizes and the narrow-window collapses are tested in `uiv3_frame`.
@@ -26,15 +26,15 @@ fn at(state: &ShellState, w: f32, h: f32, agent: bool) -> Slots {
 #[test]
 fn the_companion_keeps_360_px_a_half_or_closes() {
     let s = ShellState { companion: Some(Companion { ratio: 0.9 }), ..ShellState::default() };
-    let w = at(&s, 1920.0, 1080.0, false);
+    let w = at(&s, 1920.0, 1080.0);
     let (main, comp) = (w.main, w.companion.expect("room for two"));
     assert!(main.width() >= layout::HALF_MIN && comp.width() >= layout::HALF_MIN);
     assert_eq!(main.width() + layout::SPLIT_HANDLE + comp.width(), 1920.0 - 56.0 - 56.0, "UI rev 3: strip and rail");
     // 1366: a 0.9 split is held at 360 px for the companion.
-    let n = at(&s, 1366.0, 768.0, false);
+    let n = at(&s, 1366.0, 768.0);
     assert_eq!(n.companion.map(|r| r.width()), Some(layout::HALF_MIN));
     // Below the 900 px window minimum, the main view cannot hold two halves.
-    let none = at(&s, 800.0, 560.0, false);
+    let none = at(&s, 800.0, 560.0);
     assert!(none.companion.is_none() && none.handle.is_none(), "too narrow for two halves: no split");
 }
 
@@ -236,11 +236,11 @@ fn nothing_from_the_old_panels_is_lost() {
     }
     let checks = ecad_app::inspector::rail_label(ecad_app::shell::RightTab::Checks);
     assert!(h.query_by_label(&checks).is_some(), "the inspector's Checks tab");
-    assert!(h.query_by_label_contains(top_bar::CHECKS_PILL).is_some() && h.query_by_label_contains(top_bar::AGENT_PILL).is_some());
+    assert!(h.query_by_label_contains(top_bar::CHECKS_PILL).is_some() && h.query_by_label_contains("Agent access").is_some());
     // The Developer fold: the Text panel's Commands tab.
     keys(&mut h, Modifiers::COMMAND, Key::Slash);
     // Agent access is in Settings, not on the Commands tab.
-    assert!(h.query_by_label(developer::AGENT_MODE).is_none(), "Agent access is in Settings");
+    assert!(h.query_by_label(ecad_app::agent::controls::AGENT_MODE).is_none(), "Agent access is in Settings");
     for label in [developer::FIELD, developer::DEBUGGER, developer::INSPECT, developer::PRIMITIVES] {
         assert!(h.query_by_label(label).is_some(), "Commands: {label}");
     }

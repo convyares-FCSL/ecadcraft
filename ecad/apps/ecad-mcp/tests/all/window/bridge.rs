@@ -18,7 +18,9 @@
 
 use crate::common::free_port;
 use crate::window::common::{self, Opts};
-use ecad_app::agent::{self, BannerState};
+use ecad_app::agent::controls as ac;
+use ecad_app::agent::panel as ap;
+use ecad_app::agent::{self, AgentState};
 use ecad_app::shell::app::App;
 use ecad_engine::cables::views::Settings;
 use ecad_mcp::bridge::Mode;
@@ -200,10 +202,10 @@ fn agent_wires_are_the_agents_and_a_persons_edit_between_them_is_the_persons() {
     let log = authors(&mut h);
     assert_eq!(log[before..], [agent("tester"), Author::User, agent("tester")]);
     assert_eq!(conductors(&mut h), 3);
-    // The banner shows the last one; the command history names it.
-    let b = h.state().agent_banner().unwrap().clone();
+    // The Agent panel's newest change is the last one; the command history names it.
+    let b = record(&h).unwrap();
     assert_eq!(b.agent, "tester");
-    assert_eq!(b.last_change.as_ref().unwrap().seq as usize, log.len());
+    assert_eq!(b.newest().unwrap().seq as usize, log.len());
     assert!(h.state().cad.session.log.iter().any(|l| l.starts_with("Agent tester: WIRE  #")), "{:?}", h.state().cad.session.log);
     assert_eq!(h.state().agent.frame_fixes, 0);
 }
@@ -490,34 +492,34 @@ fn with_no_preference_and_no_control_flag_nothing_listens() {
     );
     h.run_steps(3);
     assert_eq!(h.state().agent.listen(), agent::Listen::Off);
-    assert_eq!(h.state().agent.status_text(), "Off");
-    assert!(h.state().agent_banner().is_none());
+    assert_eq!(h.state().agent.status_text(), "Off: nothing listens");
+    assert!(record(&h).is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// ---------- the banner's states after scripted calls ----------
+// ---------- the session record after scripted calls ----------
 
 #[test]
-fn the_banner_follows_hello_writes_refusals_and_bye() {
+fn the_session_record_follows_hello_writes_refusals_and_bye() {
     let (mut h, port) = live_app();
     let mut a = server(port, true, "tester");
     a.exec(&mut h, "wire", wire(0.0));
-    let b = h.state().agent_banner().unwrap().clone();
+    let b = record(&h).unwrap();
     assert_eq!(b.steps, 1);
-    assert!(matches!(b.shown_state(Instant::now()), BannerState::Writing | BannerState::Connected));
+    assert!(matches!(h.state().agent.state(), AgentState::Changing { .. } | AgentState::Connected { .. }));
     a.exec_refused(&mut h, "saveas", json!({}));
-    assert!(h.state().agent_banner().unwrap().last_refusal.as_deref().unwrap().contains("SAVEAS"));
+    assert!(record(&h).unwrap().refusal.unwrap().text.contains("SAVEAS"));
     a.exec(&mut h, "wire", wire(5.0));
-    assert!(h.state().agent_banner().unwrap().last_refusal.is_none(), "cleared by the next accepted call");
-    // A person's edit changes nothing in the banner.
-    let before = h.state().agent_banner().unwrap().clone();
+    assert!(record(&h).unwrap().refusal.is_none(), "cleared by the next accepted call");
+    // A person's edit changes nothing in the record.
+    let before = record(&h).unwrap();
     person_wire(&mut h, 9.0);
     h.run_steps(2);
-    assert_eq!(h.state().agent_banner().unwrap().steps, before.steps);
-    assert_eq!(h.state().agent_banner().unwrap().last_change, before.last_change);
+    assert_eq!(record(&h).unwrap().steps, before.steps);
+    assert_eq!(record(&h).unwrap().newest().map(|c| c.seq), before.newest().map(|c| c.seq));
     a.bye(&mut h);
     h.run_steps(2);
-    assert_eq!(h.state().agent_banner().unwrap().state, BannerState::Finished);
+    assert!(!record(&h).unwrap().live(), "finished, kept until dismissed");
 }
 
 // ---------- the frame check resets a stray author and keeps access on ----------
@@ -665,9 +667,9 @@ fn author_resets(h: &H) -> u64 {
     h.state().agent.frame_fixes
 }
 
-/// The banner's data, when one is shown.
-fn banner(h: &H) -> Option<ecad_app::agent::AgentBanner> {
-    h.state().agent_banner().cloned()
+/// The agent session's record (live, or finished and kept), when there is one.
+fn record(h: &H) -> Option<ecad_app::agent::AgentView> {
+    h.state().agent_view().cloned()
 }
 
 fn access_file(dir: &std::path::Path) -> PathBuf {
@@ -746,13 +748,28 @@ impl Live {
         self.h.state().cad.session.log.clone()
     }
 
-    /// The banner's middle text now.
+    /// The agent state's words now (the icon's name and tooltip).
     fn state_text(&self) -> String {
-        banner(&self.h).map(|b| b.state_text(b.shown_state(Instant::now()))).unwrap_or_default()
+        self.h.state().agent.state().words()
+    }
+
+    /// Open the Agent panel and click its control named `name`.
+    fn panel_click(&mut self, name: &str) {
+        self.h.state_mut().set_agent_panel(true);
+        self.h.run_steps(2);
+        self.click(name);
+    }
+
+    /// Open the Agent panel and click Undo session (`Undo session (N)`).
+    fn undo_session(&mut self) {
+        let label = format!("Undo session ({})", record(&self.h).map_or(0, |b| b.steps));
+        self.panel_click(&label);
     }
 
     fn click(&mut self, name: &str) {
-        // Past egui's double-click window (simulated time), so each click is a single click.
+        // Scrolled into view, past egui's double-click window (simulated time), so each click is
+        // a single click.
+        self.h.get_by_label(name).scroll_to_me();
         self.h.run_steps(30);
         self.h.get_by_label(name).click();
         self.h.run_steps(3);
@@ -1060,11 +1077,11 @@ fn a_request_without_the_token_is_refused() {
 }
 
 // ============================================================================================
-// Three wires by the agent, one transaction each, the banner shows the last one
+// Three wires by the agent, one transaction each, the Agent panel shows the last one
 // ============================================================================================
 
 #[test]
-fn three_wires_by_the_agent_appear_with_the_banner() {
+fn three_wires_by_the_agent_appear_in_the_agent_panel() {
     lock();
     let mut live = Live::new("write");
     let mut a = Agent::start(&mut live, AGENT, true);
@@ -1089,18 +1106,23 @@ fn three_wires_by_the_agent_appear_with_the_banner() {
     }
     assert_eq!(live.log().len(), start + 3);
     assert_eq!(live.wires(), wires_before + 3, "the wires are on the app's project");
-    // The banner.
-    let b = banner(&live.h).expect("a banner while an agent is connected");
+    // The Agent panel.
+    let b = record(&live.h).expect("a session record while an agent is connected");
     assert_eq!(b.agent, AGENT);
     assert_eq!(b.steps, 3);
-    assert_eq!(b.last_change.as_ref().map(|c| c.seq), Some(last_seq));
-    assert!(live.h.query_by_label("agent.banner.state").is_some(), "agent.banner.state shown");
+    assert_eq!(b.newest().map(|c| c.seq), Some(last_seq));
     let state = live.state_text();
     assert!(state.contains("changing"), "{state}");
-    assert!(live.h.query_by_label("agent.banner.last").is_some(), "agent.banner.last shown");
-    let last = b.last_text().unwrap_or_default();
+    live.h.state_mut().set_agent_panel(true);
+    live.h.run_steps(2);
+    let words = live.state_text();
+    assert!(
+        live.h.query_all_by_role_and_label(eframe::egui::accesskit::Role::Label, &words).next().is_some(),
+        "the panel's state pill, named by the state's words"
+    );
+    let last = ap::change_text(b.newest().unwrap());
     assert!(last.contains(&format!("#{last_seq}")) && last.contains("Wire"), "{last}");
-    assert!(live.h.query_by_label("agent.banner").is_some());
+    assert!(live.h.query_all_by_label_contains(&last).next().is_some(), "the newest change's row");
     // The echo line in the command history.
     let echoes = live.echoes();
     assert!(
@@ -1252,11 +1274,11 @@ fn a_batch_is_one_call_and_records_at_most_one() {
         assert_eq!(m, ecad_engine::agent::policy::one_step(cmd), "{cmd}");
     }
     assert_eq!(live.log(), before);
-    // The banner shows the refusal of the call, cleared by the next accepted one.
-    let b = banner(&live.h).unwrap();
-    assert!(b.last_refusal.as_deref().is_some_and(|r| !r.is_empty()), "{:?}", b.last_refusal);
+    // The Agent panel shows the refusal of the call, cleared by the next accepted one.
+    let b = record(&live.h).unwrap();
+    assert!(b.refusal.as_ref().is_some_and(|r| !r.text.is_empty()), "{:?}", b.refusal);
     a.wire(&mut live, 15.0);
-    assert!(banner(&live.h).unwrap().last_refusal.is_none());
+    assert!(record(&live.h).unwrap().refusal.is_none());
     a.close(Some(&mut live));
 }
 
@@ -1314,11 +1336,11 @@ fn an_agent_write_waits_five_seconds_then_is_refused_while_the_person_draws_a_wi
     // decides nothing): it stands still until the write is in.
     let clock = ecad_app::agent::Clock::simulated();
     live.h.state_mut().agent.clock = clock.clone();
-    // The write is held, the banner says so, reads from another session are answered at once.
+    // The write is held, the icon says so, reads from another session are answered at once.
     a.send_line(&json!({"jsonrpc": "2.0", "id": 777, "method": "tools/call", "params": {"name": "execute", "arguments": {"command": "wire", "params": {"points": [[0, 5], [60, 5]]}}}}).to_string());
     let t0 = Instant::now();
     while !live.state_text().contains("waiting for you to finish WIRE") {
-        assert!(t0.elapsed() < GUARD, "the banner says the write waits: {}", live.state_text());
+        assert!(t0.elapsed() < GUARD, "the icon says the write waits: {}", live.state_text());
         live.pump();
     }
     let project = reader.ok(&mut live, "ecad_project", json!({}));
@@ -1493,7 +1515,7 @@ fn turning_access_off_refuses_and_ends_the_session() {
     let m = a.exec_refused(&mut live, "wire", json!({"points": [[0, 5], [60, 5]]}));
     assert!(m.contains("agent access is off in the ECAD window") || m.contains("agent access was turned off in the ECAD window"), "{m}");
     assert_eq!(live.log(), before);
-    assert!(live.h.query_by_label("agent.banner.pause").is_none(), "the session ended: no live banner");
+    assert!(!live.h.state().agent.state().connected(), "the session ended");
     // Read and change → Read only takes effect at the next call.
     agentaccess(&mut live.h, json!({"mode": "write"}));
     agentaccess(&mut live.h, json!({"mode": "read"}));
@@ -1555,7 +1577,7 @@ fn undo_session_takes_back_the_agents_steps_as_the_person() {
         a.wire(&mut live, y);
     }
     let seqs: Vec<u64> = live.log()[first..].iter().map(|t| t.seq).collect();
-    live.click("agent.banner.undo");
+    live.undo_session();
     assert!(live.h.query_by_label("agent.undo.confirm").is_none(), "nothing of the person on top: no question");
     let log = live.log();
     let undos = &log[log.len() - 3..];
@@ -1563,10 +1585,10 @@ fn undo_session_takes_back_the_agents_steps_as_the_person() {
     assert_eq!(live.wires(), wires);
     let said = format!("Undid 3 agent steps (#{}–#{}).", seqs[0], seqs[2]);
     assert!(live.echoes().iter().any(|e| e == &said), "{said}");
-    assert_eq!(banner(&live.h).unwrap().steps, 0);
+    assert_eq!(record(&live.h).unwrap().steps, 0);
     {
         use egui_kittest::kittest::NodeT;
-        assert!(live.h.get_by_label("agent.banner.undo").accesskit_node().is_disabled(), "disabled at 0 steps");
+        assert!(live.h.get_by_label("Undo session (0)").accesskit_node().is_disabled(), "disabled at 0 steps");
     }
     a.close(Some(&mut live));
 }
@@ -1582,7 +1604,7 @@ fn undo_session_asks_first_when_the_persons_steps_are_on_top() {
     a.wire(&mut live, 15.0);
     let before = live.log();
     // Cancel: nothing happens.
-    live.click("agent.banner.undo");
+    live.undo_session();
     assert!(live.h.query_by_label("agent.undo.confirm").is_some(), "the confirmation is shown");
     let all_text = live.h.state().agent.undo_confirm.as_ref().map(|c| c.text()).unwrap_or_default();
     assert!(all_text.contains(&format!("#{}", mine.seq)), "the person's step is named: {all_text}");
@@ -1590,20 +1612,20 @@ fn undo_session_asks_first_when_the_persons_steps_are_on_top() {
     assert!(live.h.query_by_label("agent.undo.confirm").is_none());
     assert_eq!(live.log(), before, "Cancel undoes nothing");
     // Esc cancels too.
-    live.click("agent.banner.undo");
+    live.undo_session();
     live.h.key_press(eframe::egui::Key::Escape);
     live.h.run_steps(3);
     assert!(live.h.query_by_label("agent.undo.confirm").is_none());
     assert_eq!(live.log(), before);
     // "after my last one": only the agent's step after the person's (1).
-    live.click("agent.banner.undo");
+    live.undo_session();
     live.click("agent.undo.after");
     let log = live.log();
     assert_eq!(log.len(), before.len() + 1);
     assert_eq!(log.last().unwrap().author, Author::User);
     assert!(log.iter().rev().nth(1).is_some_and(|t| t.seq == before.last().unwrap().seq));
     // "Undo all": the person's own step goes too, then the agent's two.
-    live.click("agent.banner.undo");
+    live.undo_session();
     let n = live.log().len();
     live.click("agent.undo.all");
     let log = live.log();
@@ -1622,7 +1644,7 @@ fn pause_refuses_writes_until_resumed() {
     let mut live = Live::new("write");
     let mut a = Agent::start(&mut live, AGENT, true);
     a.wire(&mut live, 0.0);
-    live.click("agent.banner.pause");
+    live.panel_click(ac::PAUSE);
     let before = live.log();
     let m = a.exec_refused(&mut live, "wire", json!({"points": [[0, 5], [60, 5]]}));
     assert_eq!(m, "Refused: paused by the designer; nothing was changed.");
@@ -1630,7 +1652,7 @@ fn pause_refuses_writes_until_resumed() {
     assert!(a.ok(&mut live, "ecad_history", json!({})).is_object(), "reads continue");
     let state = live.state_text();
     assert!(state.contains("paused"), "{state}");
-    live.click("agent.banner.pause");
+    live.click(ac::RESUME);
     a.wire(&mut live, 5.0);
     assert_eq!(live.log().last().unwrap().author, agent_author());
     a.close(Some(&mut live));
@@ -1642,7 +1664,7 @@ fn disconnect_ends_the_session_and_releases_the_writer() {
     let mut live = Live::new("write");
     let mut a = Agent::start(&mut live, AGENT, true);
     a.wire(&mut live, 0.0);
-    live.click("agent.banner.disconnect");
+    live.panel_click(ac::DISCONNECT);
     let before = live.log();
     let m = a.exec_refused(&mut live, "wire", json!({"points": [[0, 5], [60, 5]]}));
     assert!(m.contains("the designer disconnected this agent; restart the MCP server to connect again"), "{m}");
@@ -1667,15 +1689,14 @@ fn one_writer_at_a_time_the_second_reads_until_the_first_says_bye() {
     assert_eq!(live.log(), before);
     assert!(b.ok(&mut live, "ecad_project", json!({})).is_object());
     assert_eq!(b.connection(Some(&mut live))["writer"], json!(false));
-    assert_eq!(banner(&live.h).unwrap().others, 1);
+    assert_eq!(record(&live.h).unwrap().others, 1);
     a.close(Some(&mut live));
     b.wire(&mut live, 5.0);
     assert_eq!(live.log().last().unwrap().author, Author::Agent("second".into()));
     b.close(Some(&mut live));
-    let state = live.state_text();
-    assert!(state.contains("finished"), "{state}");
-    live.click("agent.banner.dismiss");
-    assert!(live.h.query_by_label("agent.banner").is_none());
+    assert!(record(&live.h).is_some_and(|b| b.finished_ms.is_some()), "finished, kept");
+    live.panel_click(ap::DISMISS);
+    assert!(record(&live.h).is_none());
 }
 
 // ============================================================================================
@@ -1712,7 +1733,7 @@ fn after_a_headless_change_the_server_stays_headless() {
     assert_eq!(conn["mode"], json!("headless"), "work is never split: {conn}");
     a.wire(&mut live, 5.0);
     assert_eq!(live.log(), before, "the window got nothing");
-    assert!(banner(&live.h).is_none(), "no session said hello");
+    assert!(record(&live.h).is_none(), "no session said hello");
     a.close(Some(&mut live));
 }
 
@@ -1866,7 +1887,7 @@ fn hostile_ecad_requests_are_refused_without_running() {
 // ============================================================================================
 
 #[test]
-fn an_agent_write_costs_the_panels_no_more_than_a_persons_and_a_person_edit_leaves_the_banner() {
+fn an_agent_write_costs_the_panels_no_more_than_a_persons_and_a_person_edit_leaves_the_record() {
     lock();
     let mut live = Live::new("write");
     let mut a = Agent::start(&mut live, AGENT, true);
@@ -1897,13 +1918,13 @@ fn an_agent_write_costs_the_panels_no_more_than_a_persons_and_a_person_edit_leav
     let person = (c2.0 - c1.0, c2.1 - c1.1, c2.2 - c1.2);
     assert!(agent.0 <= person.0 && agent.1 <= person.1 && agent.2 <= person.2, "agent {agent:?} vs person {person:?}");
     assert!(agent.0 <= 3 && agent.1 <= 3, "at most one rebuild per write: {agent:?}");
-    // The person's edits changed nothing in the banner.
-    let b_before = banner(&live.h).unwrap();
+    // The person's edits changed nothing in the session's record.
+    let b_before = record(&live.h).unwrap();
     live.person_wire(35.0);
     live.pump();
-    let b_after = banner(&live.h).unwrap();
+    let b_after = record(&live.h).unwrap();
     assert_eq!(b_before.steps, b_after.steps);
-    assert_eq!(b_before.last_change.map(|c| c.seq), b_after.last_change.map(|c| c.seq));
+    assert_eq!(b_before.newest().map(|c| c.seq), b_after.newest().map(|c| c.seq));
     // Idle frames do not rebuild.
     let c3 = counts(&live);
     for _ in 0..20 {
@@ -1928,7 +1949,7 @@ fn the_preference_is_written_once_and_read_back() {
     let r = agentaccess(&mut h2, json!({}));
     assert_eq!(r["mode"], json!("read"), "{r}");
     assert_eq!(r["port"], json!(port), "{r}");
-    assert!(r["status"].as_str().unwrap().contains(&format!("Port {port} is in use by another program; agent access is off in this window")), "{r}");
+    assert!(r["status"].as_str().unwrap().contains(&format!("Port {port} is in use")), "{r}");
     h2.state_mut().on_exit();
 }
 
@@ -1963,25 +1984,24 @@ fn an_unreadable_preference_reads_as_off_with_one_line() {
 }
 
 #[test]
-fn the_ecad_dev_row_shows_mode_port_and_status() {
-    use ecad_app::developer;
+fn the_settings_page_shows_mode_port_and_status() {
     let dir = settings_dir("row");
     let mut h = app_in(&dir);
-    // The row is in Settings ▸ Agent access.
+    // Settings ▸ Agent access.
     h.state_mut().open_settings(ecad_app::settings::Section::AgentAccess);
     h.run_steps(3);
-    assert!(h.query_by_label(developer::AGENT_MODE).is_some());
-    assert!(h.query_by_label(developer::AGENT_STATUS).is_some());
-    assert_eq!(h.state().agent.status_text(), "Off");
+    assert!(h.query_by_role_and_label(eframe::egui::accesskit::Role::RadioGroup, ac::AGENT_MODE).is_some());
+    assert!(h.query_by_label(&h.state().agent.status_text()).is_some(), "the status, named by its words");
+    assert_eq!(h.state().agent.status_text(), "Off: nothing listens");
     let port = free_port();
     agentaccess(&mut h, json!({"mode": "write", "port": port}));
-    assert_eq!(h.state().agent.status_text(), format!("● Listening on 127.0.0.1:{port}"));
+    assert_eq!(h.state().agent.status_text(), format!("Listening on port {port}"));
     // An invalid port in the field (applied as Enter or focus loss applies it): warning under it,
     // old port kept. Typing through kittest did not reach the field in this harness.
     h.state_mut().agent.port_text = "80".into();
-    h.state_mut().agent_apply_port();
+    h.state_mut().agent_run_port();
     h.run_steps(3);
-    assert!(h.query_by_label(developer::AGENT_PORT_RANGE).is_some(), "the range is shown");
+    assert!(h.query_by_label(ac::AGENT_PORT_RANGE).is_some(), "the range is shown");
     assert_eq!(agentaccess(&mut h, json!({}))["port"], json!(port), "the old port is kept");
     agentaccess(&mut h, json!({"mode": "off"}));
     h.state_mut().on_exit();
@@ -1992,7 +2012,7 @@ fn the_ecad_dev_row_shows_mode_port_and_status() {
     let mut h2 = app_in(&dir2);
     agentaccess(&mut h2, json!({"mode": "write", "port": busy}));
     h2.run_steps(5);
-    assert_eq!(h2.state().agent.status_text(), format!("● Port {busy} is in use by another program; agent access is off in this window"));
+    assert_eq!(h2.state().agent.status_text(), format!("Port {busy} is in use"));
     agentaccess(&mut h2, json!({"mode": "off"}));
     h2.state_mut().on_exit();
     drop(held);

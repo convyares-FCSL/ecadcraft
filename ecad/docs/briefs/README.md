@@ -27,6 +27,7 @@ by topic; a brief gets a number when it is approved.
 | [Small code follow-ups](code-follow-ups.md) | Definition hash into the model, an explicit branch seed | not placed | Draft |
 | [DXF export](dxf-export.md) | Pages as DXF | 0.2.5 | Approved |
 | [Agent tool set](agent-tools-design.md) | Typed reads, `connectpoints`, `dry_run` on `execute` | 0.2.5 | Approved |
+| [Agent panel and status](agent-panel-design.md) | The agent popup, the Agent panel, Settings ▸ Agent access; the banner goes | 0.2.5 | Approved |
 | [Recovery journal design](recovery-journal-design.md) | A side journal of unsaved transactions, offered for replay on open | 0.2.5 | Approved |
 | [Ratings from parts](ratings-from-parts.md) | A part's library entry sets a device's rating | with the parts catalogue | Draft |
 | [Company standard file](company-standard-file.md) | A house standard from a file, and more defaults as data | with libraries | Draft |

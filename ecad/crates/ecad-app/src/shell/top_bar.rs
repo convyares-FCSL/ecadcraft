@@ -33,8 +33,8 @@ pub(crate) const SEARCH_HINT: &str = "Find a page, tag, symbol or command";
 pub const CHECKS_PILL: &str = "Checks pill";
 /// The bottom bar's revision (opens History).
 pub(crate) const REVISION_PILL: &str = "Revision pill";
-/// The agent icon.
-pub const AGENT_PILL: &str = "Agent pill";
+/// The agent icon's id in egui (its name is the state's words, which change).
+pub const AGENT_ICON: &str = "ecad.bar.agent";
 pub const THEME_DARK: &str = "Dark interface";
 pub const THEME_LIGHT: &str = "Light interface";
 pub const HELP: &str = "Help";
@@ -198,12 +198,23 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         pos2(x - ecad_widgets::tokens::size::ICON_BUTTON / 2.0, y),
         egui::Vec2::splat(ecad_widgets::tokens::size::ICON_BUTTON),
     );
-    let (tone, state, hover) = agent_state(ui, t);
-    let r = bar::icon_button(ui, agent_rect, Icon::Agent, &format!("{AGENT_PILL}: {state}"), size::ICON, true).on_hover_text(hover);
-    if let Some(c) = tone {
-        ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(agent_rect.center(), vec2(size::ICON, size::ICON)), Icon::Agent, c);
-    }
+    // The agent icon: a button named by the state's words, in the state's colour with its status
+    // mark; it opens and closes the Agent panel, and is lit (`expanded`) while the panel is open.
+    let state = t.agent.state();
+    let words = state.words();
+    let panel_open = t.agent_panel_open();
+    let r = bar::hit_with(ui, agent_rect, egui::Id::unique(AGENT_ICON), &words, panel_open, false, true).on_hover_text(&words);
+    ui.ctx().accesskit_node_builder(r.id, |n| {
+        n.set_role(egui::accesskit::Role::Button);
+        n.set_expanded(panel_open);
+    });
+    let icon_rect = Rect::from_center_size(agent_rect.center(), vec2(size::ICON, size::ICON));
+    ecad_widgets::icons::paint(ui.painter(), icon_rect, Icon::Agent, ecad_widgets::color(state.color()));
+    crate::agent::controls::paint_mark(ui, icon_rect, &state, t.agent_mark_phase(ui.ctx()));
     let agent = r.clicked();
+    if !panel_open {
+        ecad_widgets::live::region(ui, crate::agent::controls::LIVE);
+    }
 
     if t.search.query != search_was {
         t.search.open = true;
@@ -216,12 +227,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         t.open_standards(None);
     }
     if agent {
-        // With an agent shown the icon hides or shows its banner; without one it opens
-        // the Text panel, where Agent access is set until Settings has it.
-        match t.agent.banner.as_ref().map(|b| b.session.clone()) {
-            Some(session) => crate::agent::banner::toggle_hidden(ui.ctx(), &session),
-            None => t.toggle_text_panel(),
-        }
+        t.set_agent_panel(!panel_open);
     }
     for a in actions {
         t.panel_action(a);
@@ -241,23 +247,6 @@ fn keycap(ui: &egui::Ui, search: Rect, text: &str) {
         egui::StrokeKind::Inside,
     );
     ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, text, bar::font(ui, ui_type::CAPTION), ecad_widgets::color(s.text_2));
-}
-
-/// The agent icon's colour while an agent is shown (its state's tone), its state in words (its
-/// accessible label: `Agent helper`, `Agent off`, `Agent ready`), and its hover text.
-fn agent_state(ui: &egui::Ui, t: &App) -> (Option<egui::Color32>, String, String) {
-    let off = t.agent.pref.mode == ecad_engine::agent::access::Mode::Off && !t.agent.this_run;
-    if let Some(b) = &t.agent.banner {
-        let state = b.shown_state(std::time::Instant::now());
-        let hidden = crate::agent::banner::hidden(ui.ctx(), &b.session);
-        let hover = if hidden { i18n::t("Show the agent banner") } else { i18n::t("Hide the agent banner") };
-        let tone = crate::agent::banner::state_tone(state);
-        (Some(ecad_widgets::color(tone.text())), i18n::format("Agent {agent}", &[("agent", b.agent.to_string())]), hover.to_string())
-    } else if off {
-        (None, i18n::t("Agent off").into(), t.agent.status_text())
-    } else {
-        (None, i18n::t("Agent ready").into(), t.agent.status_text())
-    }
 }
 
 /// The account avatar's letters: there are no accounts yet, so two letters of the person's login

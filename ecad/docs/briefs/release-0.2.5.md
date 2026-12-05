@@ -42,6 +42,8 @@ afterwards (A3). Existing tools are not rewritten for it.
 6. **[Potentials editor](potentials-editor.md).** The potentials table in project settings. Power's load tree
    traces supplies through potentials, so it lands with item 5.
 7. **[DXF export](dxf-export.md).** Pages as DXF beside PDF and Print Book, through CADCraft's DXF writer.
+8. **[Agent panel and status](agent-panel-design.md).** The agent's status chip and popup, a right-rail Agent
+   panel replacing the banner, the Agent access settings page; room for a later in-app chat.
 
 Also in this release: the 60 s limit of the hostile-documents cable test is raised, since it ran out of time
 under build load in the 0.2.4 end gate; `cargo deny` in `xtask lint` once storytold/craft-contrib#91 settles

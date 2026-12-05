@@ -1,15 +1,16 @@
-//! The agent's last write on the page: the objects of
-//! the agent's last accepted transaction on the page shown get a dashed 0.6 mm outline in
-//! `agent_write` with a name chip; a change selected in History gets the same outline in the
-//! selection colour with its author.
+//! The agent's change on the page: the objects of the agent change selected in the Agent panel's
+//! Changes list (the newest while the session is live and nothing is selected) get a dashed 0.6 mm
+//! outline in `agent_write` with a name chip; a change selected in History gets the same outline in
+//! the selection colour with its author.
 //!
 //! # Semantics
 //! - Painted over the page with egui from CADCraft's view transform (`canvas.xf`), never as an
 //!   entity, so it is never plotted or printed (`agent_write` does not print: `ecad-widgets`).
-//! - Shown for as long as the banner shows that write as its last; gone when the banner is
-//!   dismissed, and when Library or Publish hides the page (only where the page is shown:
-//!   `Shell::page_rect`, so also beside Lists' companion).
-//! - **Update map**: the outline's world boxes are read again only when the banner's last change,
+//! - Shown for the change [`crate::agent::AgentView::outlined`] names: never an undone change, and
+//!   gone when the session ends (until a row of its kept record is selected) or is dismissed, and
+//!   when Library or Publish hides the page (only where the page is shown: `Shell::page_rect`, so
+//!   also beside Lists' companion).
+//! - **Update map**: the outline's world boxes are read again only when the outlined change,
 //!   the History selection, the branch, the page shown or the drawing's revision changes (an edit
 //!   on that page, by anyone); otherwise a frame only transforms the kept boxes to the screen. An
 //!   idle frame reads nothing from the project ([`reads`] counts the reads).
@@ -17,7 +18,6 @@
 //! Excluded: CADCraft's canvas and ECAD's painter layer, marks (`overlay_marks`), plots.
 
 use cadcraft_ui_egui::i18n;
-use std::time::Instant;
 
 use ecad_electrical::checks::Object;
 use ecad_engine::cad::Bounds2;
@@ -60,8 +60,9 @@ pub struct Outline {
     pub boxes: Vec<Bounds2>,
 }
 
-/// What the outlines were read for: (agent seq, selected seq, branch, page, drawing revision).
-type Key = (Option<u64>, Option<u64>, String, Option<PageId>, u64);
+/// What the outlines were read for: (agent seq, selected seq, page, drawing revision). The agent's
+/// outlined change is always on the branch shown (undone or other-branch changes are never outlined).
+type Key = (Option<u64>, Option<u64>, Option<PageId>, u64);
 
 /// The kept outlines (egui's memory, one per window).
 #[derive(Debug, Clone, Default)]
@@ -86,13 +87,7 @@ pub fn outlines(ctx: &egui::Context) -> Vec<Outline> {
     ctx.data(|d| d.get_temp::<Kept>(kept_id())).map(|k| k.outlines).unwrap_or_default()
 }
 
-/// The wall clock, ms since the epoch, of `at`.
-pub(crate) fn wall_ms(at: Instant) -> u64 {
-    let now = (crate::shell::host::host().now_ms)();
-    now.saturating_sub(u64::try_from(at.elapsed().as_millis()).unwrap_or(u64::MAX))
-}
-
-/// The live agent session, for History's session groups: the banner's agent and the steps it owns,
+/// The live agent session, for History's session groups: the agent shown and the steps it owns,
 /// while it can still be undone as a session (not finished or stopped).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiveSession {
@@ -102,16 +97,16 @@ pub struct LiveSession {
     pub owned: std::collections::BTreeSet<TxId>,
 }
 
-/// [`LiveSession`] for the banner shown; `kept` is returned unchanged when the banner has not
-/// changed since it was taken (no copy per frame).
+/// [`LiveSession`] for the session shown while it is live; `kept` is returned unchanged when the
+/// view has not changed since it was taken (no copy per frame).
 pub(crate) fn live_session(t: &App, kept: Option<LiveSession>) -> Option<LiveSession> {
-    let b = t.agent.banner.as_ref().filter(|b| !matches!(b.state, crate::agent::BannerState::Finished | crate::agent::BannerState::Error))?;
-    let key = (b.session.clone(), b.steps, b.last_change.as_ref().map(|c| c.seq));
+    let v = t.agent.view.as_ref().filter(|v| v.live())?;
+    let key = (v.session.clone(), v.steps, v.changes.first().map(|c| c.seq));
     if kept.as_ref().is_some_and(|k| k.key == key) {
         return kept;
     }
-    let owned = t.agent.sessions.get(&b.session).map(|s| s.owned.ids().iter().copied().collect()).unwrap_or_default();
-    Some(LiveSession { agent: b.agent.clone(), key, owned })
+    let owned = t.agent.sessions.get(&v.session).map(|s| s.owned.ids().iter().copied().collect()).unwrap_or_default();
+    Some(LiveSession { agent: v.agent.clone(), key, owned })
 }
 
 /// Paint the agent's last write and the History selection's change over the page shown (the
@@ -125,15 +120,20 @@ impl App {
     /// (`page`: the page's rect in the shell; `None` when no page is shown).
     pub fn paint_last_write(&mut self, ui: &egui::Ui, page: Option<egui::Rect>) {
         let Some(rect) = page else { return };
-        let agent = self.agent.banner.as_ref().and_then(|b| b.last_change.as_ref().map(|c| (c.seq, c.branch.clone(), b.agent.clone())));
+        let agent = self.agent.view.as_ref().and_then(|v| v.outlined().map(|c| (c.seq, v.agent.clone())));
         let selected = self.panel.history.selected_step();
         if agent.is_none() && selected.is_none() {
+            // Nothing to outline (the session ended, or its change was undone): drop the kept
+            // boxes, so what is kept is what is shown.
+            let ctx = ui.ctx();
+            if let Some(k) = ctx.data(|d| d.get_temp::<Kept>(kept_id())).filter(|k| k.key.is_some()) {
+                ctx.data_mut(|d| d.insert_temp(kept_id(), Kept { key: None, outlines: Vec::new(), reads: k.reads }));
+            }
             return;
         }
         let page_id = self.panel.active;
         let revision = self.cad.session.state().map_or(0, |st| st.revision);
-        let branch = agent.as_ref().map(|a| a.1.clone()).unwrap_or_default();
-        let key: Key = (agent.as_ref().map(|a| a.0), selected, branch, page_id, revision);
+        let key: Key = (agent.as_ref().map(|a| a.0), selected, page_id, revision);
         let ctx = ui.ctx().clone();
         let mut kept = ctx.data(|d| d.get_temp::<Kept>(kept_id())).unwrap_or_default();
         if kept.key.as_ref() != Some(&key) {
@@ -172,44 +172,13 @@ impl App {
     }
 
     /// Read the outlines' world boxes on `page` (the update map's one read).
-    fn read_outlines(&mut self, agent: Option<&(u64, String, String)>, selected: Option<u64>, page: Option<PageId>) -> Vec<Outline> {
+    fn read_outlines(&mut self, agent: Option<&(u64, String)>, selected: Option<u64>, page: Option<PageId>) -> Vec<Outline> {
         let (Some(p), Some(page)) = (self.project.clone(), page) else { return Vec::new() };
         p.read(&mut self.cad.session, |p, pages| {
-            let current = ecad_engine::history::current(p).hex();
             let mut out = Vec::new();
             let mut one = |seq: u64, kind: Kind, chip: Option<&str>| {
                 let Some(t) = p.ledger.transaction(seq) else { return };
-                let Some(touched) = ecad_electrical::views::PropsFeed::touched_by(p.ledger.document(), &t.ops) else { return };
-                let Some(drawing) = pages.drawing_of(p, page) else { return };
-                let mut boxes = Vec::new();
-                // The routes it drew or changed too (a loose line is a route with no
-                // wire, and a route has no properties, so `touched` leaves it out).
-                let routes = t.ops.iter().filter_map(|op| match op {
-                    ecad_model::Op::AddRoute { id, .. } | ecad_model::Op::ModifyRoute { id, .. } => Some(Object::Route(*id)),
-                    _ => None,
-                });
-                let objects: Vec<Object> = touched
-                    .iter()
-                    .filter_map(|o| match o {
-                        ObjectRef::Device(c) => Some(Object::Device(*c)),
-                        ObjectRef::Wire(c) => Some(Object::Wire(*c)),
-                        ObjectRef::Cable(c) => Some(Object::Cable(*c)),
-                        ObjectRef::Page(_) | ObjectRef::Project | ObjectRef::Standard => None,
-                    })
-                    .chain(routes)
-                    .collect();
-                for object in objects.into_iter().take(MAX_OUTLINED) {
-                    let mut b = Bounds2::EMPTY;
-                    for h in ecad_engine::checks::handles_of(p, page, object) {
-                        if let Some(e) = drawing.entity(h) {
-                            b = b.union(&ecad_engine::cad::entity_bounds(&drawing, e, 0));
-                        }
-                    }
-                    if !b.is_empty() && b.min.is_finite() && b.max.is_finite() {
-                        let m = ecad_engine::cad::Vec2::new(MARGIN_MM, MARGIN_MM);
-                        boxes.push(Bounds2 { min: b.min - m, max: b.max + m });
-                    }
-                }
+                let boxes = boxes_of(p, pages, seq, page);
                 if !boxes.is_empty() {
                     let chip = match (chip, &t.author) {
                         (Some(c), _) => c.to_string(),
@@ -219,9 +188,7 @@ impl App {
                     out.push(Outline { kind, chip, boxes });
                 }
             };
-            if let Some((seq, branch, name)) = agent
-                && *branch == current
-            {
+            if let Some((seq, name)) = agent {
                 one(*seq, Kind::AgentWrite, Some(name));
             }
             if let Some(seq) = selected.filter(|s| agent.is_none_or(|a| a.0 != *s)) {
@@ -231,6 +198,44 @@ impl App {
         })
         .unwrap_or_default()
     }
+}
+
+/// The world boxes (with the outline's margin) of what transaction `seq` touched on `page`: its
+/// devices, wires, cables and routes, at most [`MAX_OUTLINED`].
+pub(crate) fn boxes_of(p: &ecad_engine::Project, pages: &ecad_engine::PagesRef<'_>, seq: u64, page: PageId) -> Vec<Bounds2> {
+    let Some(t) = p.ledger.transaction(seq) else { return Vec::new() };
+    let Some(touched) = ecad_electrical::views::PropsFeed::touched_by(p.ledger.document(), &t.ops) else { return Vec::new() };
+    let Some(drawing) = pages.drawing_of(p, page) else { return Vec::new() };
+    let mut boxes = Vec::new();
+    // The routes it drew or changed too (a loose line is a route with no
+    // wire, and a route has no properties, so `touched` leaves it out).
+    let routes = t.ops.iter().filter_map(|op| match op {
+        ecad_model::Op::AddRoute { id, .. } | ecad_model::Op::ModifyRoute { id, .. } => Some(Object::Route(*id)),
+        _ => None,
+    });
+    let objects: Vec<Object> = touched
+        .iter()
+        .filter_map(|o| match o {
+            ObjectRef::Device(c) => Some(Object::Device(*c)),
+            ObjectRef::Wire(c) => Some(Object::Wire(*c)),
+            ObjectRef::Cable(c) => Some(Object::Cable(*c)),
+            ObjectRef::Page(_) | ObjectRef::Project | ObjectRef::Standard => None,
+        })
+        .chain(routes)
+        .collect();
+    for object in objects.into_iter().take(MAX_OUTLINED) {
+        let mut b = Bounds2::EMPTY;
+        for h in ecad_engine::checks::handles_of(p, page, object) {
+            if let Some(e) = drawing.entity(h) {
+                b = b.union(&ecad_engine::cad::entity_bounds(&drawing, e, 0));
+            }
+        }
+        if !b.is_empty() && b.min.is_finite() && b.max.is_finite() {
+            let m = ecad_engine::cad::Vec2::new(MARGIN_MM, MARGIN_MM);
+            boxes.push(Bounds2 { min: b.min - m, max: b.max + m });
+        }
+    }
+    boxes
 }
 
 /// The outline's name chip above its top-left corner: the name on a ground of its colour.

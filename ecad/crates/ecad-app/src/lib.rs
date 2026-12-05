@@ -18,7 +18,7 @@
 //! - [`title_blocks`], [`library`]: the title-block editor and the symbol library.
 //! - [`history`]: the History tab, merge and the Release dialog.
 //! - [`settings`]: project and app settings.
-//! - [`agent`]: live agent access (off by default) and its banner.
+//! - [`agent`]: live agent access (off by default), its top-bar icon and popup, and the Agent panel.
 //! - [`developer`]: the Developer section and the read-only debugger.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
