@@ -61,6 +61,9 @@ pub fn op_view(op: &Op) -> OpView {
         Op::CreatePanelItem { item, .. } => (None, val(item)),
         Op::DeletePanelItem { item, .. } => (val(item), None),
         Op::ModifyPanelItem { before, after, .. } => (val(before), val(after)),
+        Op::CreateUnderlay { underlay, .. } => (None, val(underlay)),
+        Op::DeleteUnderlay { underlay, .. } => (val(underlay), None),
+        Op::ModifyUnderlay { before, after, .. } => (val(before), val(after)),
         Op::CreateCable { cable, .. } => (None, val(cable)),
         Op::DeleteCable { cable, .. } => (val(cable), None),
         Op::ModifyCable { before, after, .. } => (val(before), val(after)),
@@ -174,6 +177,11 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
             out.push(ObjectId::Enclosure(item.enclosure));
         }
         Op::ModifyPanelItem { id, .. } => out.push(ObjectId::PanelItem(*id)),
+        Op::CreateUnderlay { id, underlay } | Op::DeleteUnderlay { id, underlay } => {
+            out.push(ObjectId::Underlay(*id));
+            out.push(ObjectId::Page(underlay.page));
+        }
+        Op::ModifyUnderlay { id, .. } => out.push(ObjectId::Underlay(*id)),
         Op::CreateCable { id, cable } | Op::DeleteCable { id, cable } => {
             out.push(ObjectId::Cable(*id));
             out.extend(cable.cores.iter().filter_map(member_object));
@@ -308,6 +316,7 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
         ObjectId::LoosePart(i) => doc.loose_parts().get(&i).and_then(val),
         ObjectId::Enclosure(i) => doc.enclosures().get(&i).and_then(val),
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).and_then(val),
+        ObjectId::Underlay(i) => doc.underlays().get(&i).and_then(val),
         ObjectId::Definition(i) => doc.definitions().get(&i).and_then(val),
         ObjectId::Settings => val(&doc.settings()),
     }
@@ -392,6 +401,11 @@ pub fn used_by(doc: &Document, id: ObjectId) -> Vec<ObjectId> {
         },
         ObjectId::Enclosure(e) => doc.panel_items().iter().filter(|(_, it)| it.enclosure == e).map(|(k, _)| ObjectId::PanelItem(*k)).collect(),
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).map(|it| vec![ObjectId::Enclosure(it.enclosure)]).unwrap_or_default(),
+        ObjectId::Underlay(i) => doc
+            .underlays()
+            .get(&i)
+            .map(|u| std::iter::once(ObjectId::Page(u.page)).chain(u.enclosure.map(ObjectId::Enclosure)).collect())
+            .unwrap_or_default(),
         ObjectId::Layer(_) | ObjectId::Item(_) | ObjectId::LoosePart(_) | ObjectId::Settings => Vec::new(),
     }
 }
@@ -400,6 +414,27 @@ pub fn used_by(doc: &Document, id: ObjectId) -> Vec<ObjectId> {
 pub(crate) fn enclosure_label(doc: &Document, e: &ecad_model::Enclosure) -> String {
     let at = doc.project().location(e.location).map_or_else(|| e.location.short(), |l| l.code.to_string());
     format!("enclosure {at} {} × {} × {}", e.size.width.0, e.size.height.0, e.size.depth.0)
+}
+
+/// An underlay as the debugger lists it: `underlay on page 302 · +CP1 · C:/Panels/+CP1.dxf · 1:1.41, cropped · map: 3 views,
+/// 36 devices · built from 9f2c…`.
+pub(crate) fn underlay_label(doc: &Document, u: &ecad_model::Underlay) -> String {
+    let mut parts = vec![format!("underlay on page {}", ecad_model::document::book::page_number(doc, u.page))];
+    if let Some(at) = u.enclosure.and_then(|e| doc.enclosures().get(&e)).and_then(|e| doc.project().location(e.location)) {
+        parts.push(at.code.to_string());
+    }
+    parts.push(u.source.as_ref().map_or_else(|| "placed from data".to_string(), ToString::to_string));
+    let scale = if (u.scale - 1.0).abs() < 1e-9 { "1:1".to_string() } else { format!("1:{:.2}", 1.0 / u.scale) };
+    parts.push(if u.crop { format!("{scale}, cropped") } else { scale });
+    match &u.map {
+        Some(m) => {
+            parts.push(format!("map: {} views, {} devices", m.views.len(), m.device_entries()));
+            parts.push(format!("built from {}…", m.built_from.hex().get(..4).unwrap_or_default()));
+        }
+        None => parts.push("lines only".to_string()),
+    }
+    parts.push(format!("DXF {}…", u.dxf.hex().get(..8).unwrap_or_default()));
+    parts.join(" · ")
 }
 
 /// A panel item as the debugger lists it: `rail ts35x7.5 500 mm on the plate`.
@@ -460,6 +495,7 @@ pub fn object_label(doc: &Document, id: ObjectId) -> String {
         ObjectId::LoosePart(i) => doc.loose_parts().get(&i).map_or_else(String::new, |p| format!("loose part {}", p.description)),
         ObjectId::Enclosure(i) => doc.enclosures().get(&i).map_or_else(String::new, |e| enclosure_label(doc, e)),
         ObjectId::PanelItem(i) => doc.panel_items().get(&i).map_or_else(String::new, panel_item_label),
+        ObjectId::Underlay(i) => doc.underlays().get(&i).map_or_else(String::new, |u| underlay_label(doc, u)),
         ObjectId::ConnectionPoint(i) => doc.connection_points().get(&i).map_or_else(String::new, |t| {
             let name = t.label.as_ref().map(ToString::to_string).or_else(|| t.key.as_ref().map(ToString::to_string)).unwrap_or_else(|| i.short());
             format!("{}:{name}", subject_label(doc, t.owner.subject()))
@@ -491,6 +527,7 @@ pub fn objects(doc: &Document) -> Vec<ObjectId> {
     out.extend(doc.loose_parts().keys().map(|i| ObjectId::LoosePart(*i)));
     out.extend(doc.enclosures().keys().map(|i| ObjectId::Enclosure(*i)));
     out.extend(doc.panel_items().keys().map(|i| ObjectId::PanelItem(*i)));
+    out.extend(doc.underlays().keys().map(|i| ObjectId::Underlay(*i)));
     out.extend(doc.representations().keys().map(|i| ObjectId::Representation(*i)));
     out.extend(doc.items().keys().map(|i| ObjectId::Item(*i)));
     out.extend(doc.definitions().keys().map(|i| ObjectId::Definition(*i)));

@@ -234,6 +234,21 @@ pub enum Op {
         before: crate::objects::panel::PanelItem,
         after: crate::objects::panel::PanelItem,
     },
+    /// A drawing from another program placed on a page.
+    CreateUnderlay {
+        id: crate::naming::id::UnderlayId,
+        underlay: Box<crate::objects::underlay::Underlay>,
+    },
+    DeleteUnderlay {
+        id: crate::naming::id::UnderlayId,
+        underlay: Box<crate::objects::underlay::Underlay>,
+    },
+    /// An underlay reloaded, moved, scaled or cropped, the whole record recorded.
+    ModifyUnderlay {
+        id: crate::naming::id::UnderlayId,
+        before: Box<crate::objects::underlay::Underlay>,
+        after: Box<crate::objects::underlay::Underlay>,
+    },
     CreateCable {
         id: CableId,
         cable: Cable,
@@ -434,6 +449,9 @@ impl Op {
             Op::CreatePanelItem { id, item } => Op::DeletePanelItem { id, item },
             Op::DeletePanelItem { id, item } => Op::CreatePanelItem { id, item },
             Op::ModifyPanelItem { id, before, after } => Op::ModifyPanelItem { id, before: after, after: before },
+            Op::CreateUnderlay { id, underlay } => Op::DeleteUnderlay { id, underlay },
+            Op::DeleteUnderlay { id, underlay } => Op::CreateUnderlay { id, underlay },
+            Op::ModifyUnderlay { id, before, after } => Op::ModifyUnderlay { id, before: after, after: before },
             Op::CreateCable { id, cable } => Op::DeleteCable { id, cable },
             Op::DeleteCable { id, cable } => Op::CreateCable { id, cable },
             Op::ModifyCable { id, before, after } => Op::ModifyCable { id, before: after, after: before },
@@ -762,6 +780,24 @@ impl Op {
                 }
                 doc.panel_items.insert(*id, after.clone());
             }
+            Op::CreateUnderlay { id, underlay } => {
+                absent(&doc.underlays, *id, "underlay")?;
+                if let Some(e) = underlay.problem() {
+                    return Err(pre(format!("underlay {id}: {e}")));
+                }
+                doc.underlays.insert(*id, (**underlay).clone());
+            }
+            Op::DeleteUnderlay { id, underlay } => {
+                holds(&doc.underlays, *id, underlay, "underlay", checked)?;
+                doc.underlays.remove(id);
+            }
+            Op::ModifyUnderlay { id, before, after } => {
+                holds(&doc.underlays, *id, before, "underlay", checked)?;
+                if let Some(e) = after.problem() {
+                    return Err(pre(format!("underlay {id}: {e}")));
+                }
+                doc.underlays.insert(*id, (**after).clone());
+            }
             Op::CreateCable { id, cable } => {
                 absent(&doc.cables, *id, "cable")?;
                 doc.index.cable(*id, cable, Delta::Add);
@@ -932,6 +968,16 @@ impl Op {
         Ok(())
     }
 
+    /// The assets the op names (an underlay's kept DXF): what a save must have in the file.
+    pub fn assets(&self) -> Vec<crate::objects::underlay::AssetHash> {
+        match self {
+            Op::CreateUnderlay { underlay, .. } | Op::DeleteUnderlay { underlay, .. } => vec![underlay.dxf],
+            Op::ModifyUnderlay { before, after, .. } if before.dxf == after.dxf => vec![after.dxf],
+            Op::ModifyUnderlay { before, after, .. } => vec![before.dxf, after.dxf],
+            _ => Vec::new(),
+        }
+    }
+
     /// A short name for listings.
     pub fn name(&self) -> &'static str {
         match self {
@@ -971,6 +1017,9 @@ impl Op {
             Op::CreatePanelItem { .. } => "CreatePanelItem",
             Op::DeletePanelItem { .. } => "DeletePanelItem",
             Op::ModifyPanelItem { .. } => "ModifyPanelItem",
+            Op::CreateUnderlay { .. } => "CreateUnderlay",
+            Op::DeleteUnderlay { .. } => "DeleteUnderlay",
+            Op::ModifyUnderlay { .. } => "ModifyUnderlay",
             Op::CreateCable { .. } => "CreateCable",
             Op::DeleteCable { .. } => "DeleteCable",
             Op::ModifyCable { .. } => "ModifyCable",

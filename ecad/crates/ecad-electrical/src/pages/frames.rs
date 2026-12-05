@@ -260,6 +260,7 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
         | Effect::Definition { .. } => false,
     }
 }

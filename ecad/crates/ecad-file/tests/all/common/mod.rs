@@ -231,6 +231,8 @@ pub(crate) fn fixture() -> Fixture {
     f.commit("Device types", ops);
     let ops = panel(&mut f);
     f.commit("Panel layout", ops);
+    let ops = underlay(&mut f);
+    f.commit("Underlay", ops);
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);
@@ -497,6 +499,69 @@ fn supplied() -> ecad_model::connectivity::wiring::WiringSettings {
         };
     }
     w
+}
+
+/// The bytes of the fixture's kept DXF.
+pub(crate) const DXF: &[u8] = b"0
+SECTION
+2
+ENTITIES
+0
+LINE
+8
+0
+10
+0
+20
+0
+11
+100
+21
+50
+0
+ENDSEC
+0
+EOF
+";
+
+/// A drawing from 3D on the first page, with its kept DXF and a drawing map of the panel's enclosure: every field
+/// written out.
+fn underlay(f: &mut Fixture) -> Vec<Op> {
+    use ecad_model::objects::underlay::*;
+    let doc = f.ledger.document();
+    let e = *doc.enclosures().keys().next().expect("the panel's enclosure");
+    let hash = AssetHash(ecad_file::schema::asset_hash(DXF));
+    f.ledger.keep_asset(hash, Asset { media: DXF_MEDIA.into(), bytes: DXF.into() });
+    let map = DrawingMap {
+        made_by: Some("A 3D program 1.0".parse().unwrap()),
+        built_from: AssetHash([9; 32]),
+        enclosure: e,
+        sheet: MapSheet { name: "Panel +CP1".parse().unwrap(), size: [420.0, 297.0], drawing_area: Some([[10.0, 10.0], [410.0, 250.0]]) },
+        views: vec![MapView {
+            name: "Front".parse().unwrap(),
+            looks_at: LooksAt::Plate,
+            devices: vec![MapDevice {
+                id: f.c1,
+                tag: Some("-K1".parse().unwrap()),
+                outline: vec![[20.0, 20.0], [65.0, 20.0], [65.0, 110.0], [20.0, 110.0]],
+            }],
+            scale: Some(0.2),
+        }],
+    };
+    vec![Op::CreateUnderlay {
+        id: f.ids.fresh(),
+        underlay: Box::new(Underlay {
+            page: f.page,
+            enclosure: Some(e),
+            source: Some("C:/Panels/+CP1.dxf".parse().unwrap()),
+            map_source: Some("C:/Panels/+CP1.map.json".parse().unwrap()),
+            dxf: hash,
+            map: Some(map),
+            at: Pt::new(10.0, 10.0),
+            scale: 0.5,
+            crop: true,
+        }),
+    }]
 }
 
 /// An enclosure at a location entry with its panel layout page, one panel item of each kind, a datasheet on the

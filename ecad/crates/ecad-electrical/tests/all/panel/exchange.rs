@@ -1,0 +1,245 @@
+//! The panel exchange file: one small enclosure written as its golden file, the same bytes and fingerprint
+//! every time, a new fingerprint after a change, devices mounted elsewhere left out, and the strict reader.
+
+use ecad_electrical::panel::exchange::{self, ExchangeShape, PanelExchange};
+use ecad_model::geometry::units::Mm;
+use ecad_model::naming::tag::{TagSlot, TagState};
+use ecad_model::objects::devices::PartText;
+use ecad_model::objects::panel::{
+    Axis, CutOutShape, Datasheet, Face, FacePt, Mounting, PanelItemKind, PanelPlacement, QuarterTurn, RailProfile, Scale, Size2, Size3, TrunkingStyle,
+};
+use ecad_model::{
+    Device, DeviceId, Document, Enclosure, EnclosureId, Form, ListCode, Location, LocationId, Page, PageId, PageKind, PanelItem, PanelItemId,
+    Representation, RepresentationId, Role, Subject,
+};
+
+const LOC: LocationId = LocationId(0x10);
+const ENC: EnclosureId = EnclosureId(0x20);
+const PAGE: PageId = PageId(0x30);
+const RAIL: PanelItemId = PanelItemId(0x40);
+const DUCT: PanelItemId = PanelItemId(0x41);
+const K01: DeviceId = DeviceId(0x51);
+const S01: DeviceId = DeviceId(0x52);
+const F01: DeviceId = DeviceId(0x53);
+const FAN: DeviceId = DeviceId(0x54);
+
+const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/all/panel/golden/small.panel.json");
+
+fn device(tag: &str, sheet: Datasheet, part: Option<&str>) -> Device {
+    Device {
+        tag: TagSlot::of_text(Some(tag), TagState::Fixed),
+        part_number: part.map(|p| PartText::new(p).unwrap()),
+        location: ecad_model::document::book::Place::manual(Some(LOC)),
+        datasheet: Box::new(sheet),
+        ..Device::default()
+    }
+}
+
+/// +CP1 with a 600 × 800 × 250 enclosure, a rail and a trunking run on the plate; `-K01` on the rail, `-S01`
+/// in the door with a 22.5 mm cut-out, `-F01` with no size and not in panel yet, and `-E01` mounted
+/// elsewhere (left out).
+fn project() -> Document {
+    let mut doc = Document::default();
+    doc.edit_parts(|p| {
+        p.project.locations = vec![Location::new(LOC, ListCode::new("+CP1").unwrap())];
+        p.enclosures.insert(ENC, Enclosure::new(LOC, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)));
+        p.pages.insert(PAGE, Page { kind: PageKind::PanelLayout { enclosure: ENC, scale: Scale::S4 }, ..Page::titled("Panel").unwrap() });
+        p.page_order.push(PAGE);
+        let item = |kind| PanelItem { enclosure: ENC, face: Face::Plate, kind };
+        p.panel_items.insert(
+            RAIL,
+            item(PanelItemKind::Rail {
+                from: FacePt::new(40.0, 600.0),
+                length: Mm(450.0),
+                axis: Axis::Horizontal,
+                profile: RailProfile::Ts35x7_5,
+                part: Default::default(),
+            }),
+        );
+        p.panel_items.insert(
+            DUCT,
+            item(PanelItemKind::Trunking {
+                from: FacePt::new(40.0, 660.0),
+                length: Mm(450.0),
+                axis: Axis::Horizontal,
+                width: Mm(60.0),
+                depth: Mm(80.0),
+                style: TrunkingStyle::Slotted,
+                fill_limit: None,
+                part: Default::default(),
+            }),
+        );
+        let rail = Datasheet { size: Some(Size3::new(45.0, 90.0, 75.0)), mounting: Some(Mounting::Rail), ..Datasheet::default() };
+        p.devices.insert(K01, device("-K01", rail, Some("3RT2016-1BB41")));
+        let door = Datasheet { mounting: Some(Mounting::Door), cut_out: Some(CutOutShape::Round { diameter: Mm(22.5) }), ..Datasheet::default() };
+        p.devices.insert(S01, device("-S01", door, None));
+        p.devices.insert(F01, device("-F01", Datasheet::default(), None));
+        p.devices.insert(FAN, device("-E01", Datasheet { mounting: Some(Mounting::Elsewhere), ..Datasheet::default() }, None));
+        let footprint = |d, face, at, rail| Representation {
+            subject: Subject::Device(d),
+            page: PAGE,
+            form: Form::Footprint(PanelPlacement { face, at, turn: QuarterTurn::R0, rail }),
+            role: Role::Footprint,
+            items: Vec::new(),
+            connection_points: Default::default(),
+        };
+        p.representations.insert(RepresentationId(0x61), footprint(K01, Face::Plate, FacePt::new(62.5, 600.0), Some(RAIL)));
+        p.representations.insert(RepresentationId(0x62), footprint(S01, Face::Door, FacePt::new(300.0, 500.0), None));
+    });
+    doc
+}
+
+fn export(doc: &Document) -> PanelExchange {
+    exchange::export(doc, ENC).unwrap()
+}
+
+#[test]
+fn a_small_enclosure_is_written_as_its_golden_file() {
+    let bytes = exchange::canonical(&export(&project())).unwrap();
+    if std::env::var_os("ECAD_UPDATE_GOLDEN").is_some() {
+        std::fs::write(GOLDEN, &bytes).unwrap();
+    }
+    let golden = std::fs::read(GOLDEN).expect("the golden file (ECAD_UPDATE_GOLDEN=1 writes it)");
+    assert_eq!(String::from_utf8_lossy(&bytes), String::from_utf8_lossy(&golden));
+    assert!(bytes.ends_with(b"}\n") && bytes.iter().filter(|b| **b == b'\n').count() == 1, "one line and one newline");
+}
+
+#[test]
+fn what_is_written_devices_in_tag_order_and_elsewhere_left_out() {
+    let x = export(&project());
+    let tags: Vec<_> = x.devices.iter().map(|d| d.tag.clone().unwrap_or_default()).collect();
+    assert_eq!(tags, ["-F01", "-K01", "-S01"], "tag order; -E01 is mounted elsewhere");
+    let k = x.device(&format!("cmp-{}", K01.hex())).unwrap();
+    assert_eq!(k.size, Some([45.0, 90.0, 75.0]));
+    let place = k.placement.as_ref().unwrap();
+    assert_eq!((place.face, place.at, place.turn), (Face::Plate, [62.5, 600.0], 0));
+    assert_eq!(place.rail, Some(format!("pni-{}", RAIL.hex())));
+    let s = x.device(&format!("cmp-{}", S01.hex())).unwrap();
+    assert_eq!(s.cut_out, Some(ExchangeShape::Round(22.5)));
+    let f = x.device(&format!("cmp-{}", F01.hex())).unwrap();
+    assert!(f.size.is_none() && f.placement.is_none());
+    let c = x.counts();
+    assert_eq!((c.devices, c.without_size, c.not_in_panel, c.rails, c.trunking), (3, 2, 1, 1, 1));
+    assert_eq!(x.enclosure.location, "+CP1");
+    assert_eq!(x.enclosure.id, format!("enc-{}", ENC.hex()));
+}
+
+#[test]
+fn the_same_project_gives_the_same_bytes_and_a_change_another_fingerprint() {
+    let doc = project();
+    let a = exchange::canonical(&export(&doc)).unwrap();
+    let b = exchange::canonical(&export(&doc)).unwrap();
+    assert_eq!(a, b);
+    let mut changed = doc.clone();
+    changed.edit_parts(|p| {
+        if let Some(d) = p.devices.get_mut(&K01) {
+            d.datasheet.size = Some(Size3::new(54.0, 90.0, 75.0));
+        }
+    });
+    let before = exchange::fingerprint_now(&doc, ENC).unwrap();
+    let after = exchange::fingerprint_now(&changed, ENC).unwrap();
+    assert!(before.is_well_formed() && after.is_well_formed());
+    assert_ne!(before, after, "a size change gives another fingerprint");
+    // A tag change is a change too: tags are written.
+    let mut retagged = doc.clone();
+    retagged.edit_parts(|p| {
+        if let Some(d) = p.devices.get_mut(&K01) {
+            d.tag = TagSlot::of_text(Some("-K09"), TagState::Fixed);
+        }
+    });
+    assert_ne!(before, exchange::fingerprint_now(&retagged, ENC).unwrap());
+    // Descriptions and type texts are written but not fingerprinted: a drawing does not show them.
+    let mut renamed = doc.clone();
+    renamed.edit_parts(|p| {
+        if let Some(d) = p.devices.get_mut(&K01) {
+            d.description = Some("Another description".parse().unwrap());
+            d.type_text = Some("Another type".parse().unwrap());
+        }
+    });
+    assert_ne!(exchange::canonical(&export(&renamed)).unwrap(), a, "written");
+    assert_eq!(before, exchange::fingerprint_now(&renamed, ENC).unwrap(), "not fingerprinted");
+}
+
+#[test]
+fn the_reader_reads_what_was_written_and_refuses_anything_else_in_words() {
+    let x = export(&project());
+    let bytes = exchange::canonical(&x).unwrap();
+    assert_eq!(exchange::read(&bytes).unwrap(), x, "round trip");
+    // Pretty-printed reads the same: the fingerprint is of the content, not the spacing.
+    let pretty = serde_json::to_vec_pretty(&x).unwrap();
+    assert_eq!(exchange::read(&pretty).unwrap(), x);
+    let text = String::from_utf8(bytes).unwrap();
+    let cases: &[(String, &str)] = &[
+        (text.replace("ecad.panel-exchange", "ecad.panel-other"), "its format is not ecad.panel-exchange"),
+        (text.replace("\"version\":1", "\"version\":2"), "only version 1 is read"),
+        (text.replace("\"frame\":", "\"colour\":\"red\",\"frame\":"), "unknown field"),
+        (text.replace("\"length\":450.0", "\"length\":1e9"), "a length is not a number within"),
+        (text.replace("\"turn\":0", "\"turn\":45"), "has a turn of 45 degrees"),
+        (text.replace("\"size\":[45.0,90.0,75.0]", "\"size\":[46.0,90.0,75.0]"), "its fingerprint does not match"),
+        ("{".into(), "not one ECAD can read"),
+        ("[]".into(), "its format is not"),
+    ];
+    for (input, words) in cases {
+        let e = exchange::read(input.as_bytes()).expect_err(words).to_string();
+        assert!(e.starts_with("The panel exchange file is not one ECAD can read: "), "{e}");
+        assert!(e.contains(words), "{words}: {e}");
+    }
+}
+
+#[test]
+fn an_enclosure_that_is_not_there_is_refused() {
+    assert_eq!(exchange::export(&project(), EnclosureId(0x99)).unwrap_err().to_string(), "No such enclosure.");
+}
+
+#[test]
+fn the_reference_doc_example_reads() {
+    let doc = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/reference/panel-exchange.md")).unwrap();
+    let start = doc.find("<!-- exchange example -->").expect("the doc marks its exchange example");
+    let block = &doc[start..];
+    let open = block.find("```json\n").unwrap() + "```json\n".len();
+    let close = block[open..].find("```").unwrap();
+    let x = exchange::read(&block.as_bytes()[open..open + close]).unwrap_or_else(|e| panic!("the doc's example: {e}"));
+    assert_eq!(x, export(&project()), "the doc's example is the golden enclosure");
+}
+
+/// Deleting an enclosure keeps a drawing from 3D of it on its drawn page, no longer tied to the enclosure; the
+/// document still holds together.
+#[test]
+fn deleting_the_enclosure_unties_its_underlay() {
+    use ecad_model::objects::underlay::{AssetHash, DrawingMap, MapSheet};
+    let drawn = PageId(0x31);
+    let u = ecad_model::UnderlayId(0x70);
+    let mut doc = project();
+    doc.edit_parts(|p| {
+        p.pages.insert(drawn, Page::titled("1").unwrap());
+        p.page_order.insert(0, drawn);
+        p.underlays.insert(
+            u,
+            ecad_model::Underlay {
+                page: drawn,
+                enclosure: Some(ENC),
+                source: None,
+                map_source: None,
+                dxf: AssetHash([1; 32]),
+                map: Some(DrawingMap {
+                    made_by: None,
+                    built_from: AssetHash([2; 32]),
+                    enclosure: ENC,
+                    sheet: MapSheet { name: "Panel +CP1".parse().unwrap(), size: [420.0, 297.0], drawing_area: None },
+                    views: Vec::new(),
+                }),
+                at: ecad_model::Pt::new(0.0, 0.0),
+                scale: 1.0,
+                crop: false,
+            },
+        );
+    });
+    doc.check().unwrap();
+    let plan = ecad_electrical::panel::commands::plan_delete_enclosure(&doc, "+CP1", drawn).unwrap();
+    for op in &plan.ops {
+        op.apply(&mut doc).unwrap();
+    }
+    doc.check().unwrap();
+    assert_eq!(doc.underlays()[&u].enclosure, None);
+    assert!(doc.enclosures().is_empty());
+}

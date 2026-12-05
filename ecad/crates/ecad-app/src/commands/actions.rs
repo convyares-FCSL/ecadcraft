@@ -1031,6 +1031,37 @@ pub const ACTIONS: &[Action] = &[
     slot("panelitem.delete", "deletepanelitem", Params::StartAt, "Delete", Icon::Delete, &[(K::PanelItem, S::Bottom)], write),
     search_only("plc.channel", "plcchannel", Params::App(App::Template), "Channel data", Icon::Edit, &["plc", "channel", "description", "pin"]),
     search_only("plc.address", "plcaddress", Params::App(App::Template), "PLC addresses", Icon::Number, &["plc", "address", "fix addresses", "pin"]),
+    // The link to a 3D program: the panel layout page's 3D layout section and the drawing's Drawing from 3D
+    // section do the same with fields.
+    Action {
+        id: "panel.export3d",
+        command: "panelexport",
+        params: Params::App(App::Template),
+        label: "Export for 3D",
+        icon: Icon::Share,
+        group: None,
+        wheel: &[],
+        key: None,
+        search: &["export 3d", "3d", "panel exchange"],
+        searchable: true,
+        enabled: ok,
+    },
+    search_only(
+        "underlay.place",
+        "underlay",
+        Params::App(App::Template),
+        "Place drawing from 3D",
+        Icon::NewPage,
+        &["place drawing from 3d", "3d", "dxf", "underlay"],
+    ),
+    search_only(
+        "underlay.reload",
+        "reloadunderlay",
+        Params::App(App::Template),
+        "Reload drawing from 3D",
+        Icon::History,
+        &["reload drawing", "3d", "underlay"],
+    ),
 ];
 
 const fn search_only(
@@ -1059,6 +1090,9 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
     ("deleteenclosure", "None yet: commands and agents delete an enclosure with its page"),
     ("closeup", "The Checks row's Close up runs it; commands and agents too"),
+    ("modifyunderlay", "The drawing's right panel: Drawing from 3D (files, scale, crop)"),
+    ("deleteunderlay", "None yet: deleting the page deletes it; commands and agents too"),
+    ("underlayinfo", "a read; the drawing's right panel shows it"),
     // What an agent reads first and how it wires two points without drawing; a person draws with Wire.
     ("project", "None: agents and commands read the project at a glance"),
     ("connectpoints", "None: agents and commands wire two connection points; a person draws with Wire"),

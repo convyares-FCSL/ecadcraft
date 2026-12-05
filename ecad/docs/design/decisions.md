@@ -161,6 +161,10 @@ As in [`layout.md`](layout.md), and:
   lock file (while still holding the lock; a writer counts as holding it only once the file it locked is still at
   the lock path). A crash never locks a project out, and a lock file left by a crash is reported when reclaimed.
 - Save refuses when the file was replaced, moved or removed by something else, and offers Save As.
+- A drawing from 3D is an `Underlay` record (one per drawn page) whose DXF is a kept copy in `assets`, named by
+  hash; the project never reads the DXF from its path again on its own, so it opens the same anywhere. Agents
+  pass the drawing as data. A file that lacks an underlay's kept copy opens read-only, naming it. Assets are
+  stored uncompressed until large assets get compression.
 
 ## 11. Tags and numbering
 

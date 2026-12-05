@@ -210,6 +210,25 @@ fn every_op_ledger() -> Ledger {
             part: Default::default(),
         },
     };
+    // A drawing from 3D on the first page, its DXF kept so the file holds it.
+    use ecad_model::objects::underlay::{Asset, AssetHash, DXF_MEDIA};
+    let dxf = b"0
+EOF
+";
+    let hash = AssetHash(ecad_file::schema::asset_hash(dxf));
+    ledger.keep_asset(hash, Asset { media: DXF_MEDIA.into(), bytes: dxf.as_slice().into() });
+    let underlay_id: ecad_model::UnderlayId = ids.fresh();
+    let drawing = |scale: f64| ecad_model::Underlay {
+        page,
+        enclosure: None,
+        source: Some("C:/Panels/+CP1.dxf".parse().unwrap()),
+        map_source: None,
+        dxf: hash,
+        map: None,
+        at: Pt::new(0.0, 0.0),
+        scale,
+        crop: false,
+    };
     let project_before = ledger.document().project().clone();
     let mut project_after = project_before.clone();
     project_after.locations.push(ecad_model::Location::new(cp1, ecad_model::ListCode::new("+CP1").unwrap()));
@@ -222,6 +241,7 @@ fn every_op_ledger() -> Ledger {
                 Op::ModifyProject { before: project_before, after: project_after },
                 Op::CreateEnclosure { id: enclosure, enclosure: box_at(cp1) },
                 Op::CreatePanelItem { id: panel_rail, item: din(500.0) },
+                Op::CreateUnderlay { id: underlay_id, underlay: Box::new(drawing(1.0)) },
             ],
         )
         .unwrap();
@@ -352,6 +372,10 @@ fn every_op_ledger() -> Ledger {
         Op::CreatePanelItem { id: ids.fresh(), item: din(300.0) },
         Op::ModifyPanelItem { id: panel_rail, before: din(500.0), after: din(400.0) },
         Op::DeletePanelItem { id: panel_rail, item: din(500.0) },
+        // An underlay made, changed and removed.
+        Op::CreateUnderlay { id: ids.fresh(), underlay: Box::new(drawing(2.0)) },
+        Op::ModifyUnderlay { id: underlay_id, before: Box::new(drawing(1.0)), after: Box::new(drawing(0.5)) },
+        Op::DeleteUnderlay { id: underlay_id, underlay: Box::new(drawing(1.0)) },
     ];
     for op in ops {
         let name = op.name();

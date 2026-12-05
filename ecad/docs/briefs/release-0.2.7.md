@@ -69,5 +69,9 @@ The ledger model is right; the format is not freezable yet. These are the entry 
   approved: [structure-tree-design.md](structure-tree-design.md).
 - **Forward compatibility of stored words:** decided for v1
   ([forward-compatibility.md](forward-compatibility.md)).
+- **A per-device digest in the panel exchange and drawing map files** (later item, if the format work leaves
+  room): each device entry carries the SHA-256 of its canonical entry, and the map copies it, so a drawing from
+  3D's **Show changes** can name a resized, re-parted or moved device (`-K01: changed`); today it names tags,
+  additions and removals only. A new version of both file formats.
 - **The salvage test** for damaged redb pages (above).
 - **One written statement of what "frozen" covers:** records and ops, chunks, meta, and the `.ecadlib` seams.

@@ -34,6 +34,7 @@ use crate::records;
 ///   datasheet values. Power: a device's power values in its datasheet, an enclosure's `heat`, the
 ///   `heattransfer` style catalogue, the project's diversity groups (`power.groups`), a potential's
 ///   `kind` and `fed_by`, and a connection point's `role` with `ModifyConnectionPoint`.
+///   datasheet values. Underlays: their ops and `model:underlay:` chunks, each naming its DXF in `assets`.
 pub const SCHEMA_VERSION: u64 = 5;
 
 /// Longest string in a record (1 MiB).

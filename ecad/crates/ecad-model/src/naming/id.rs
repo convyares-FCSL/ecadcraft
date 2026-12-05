@@ -128,6 +128,8 @@ typed_id!(/// An enclosure: the cabinet or box at one location entry.
     EnclosureId, "enc");
 typed_id!(/// A panel item: a rail, trunking run, cut-out or dimension on an enclosure's plate or door.
     PanelItemId, "pni");
+typed_id!(/// An underlay: a drawing from another program on a page.
+    UnderlayId, "ulay");
 typed_id!(/// A net, stored on each of its wires: given when the net first appears and kept through
     /// edits.
     NetId, "net");

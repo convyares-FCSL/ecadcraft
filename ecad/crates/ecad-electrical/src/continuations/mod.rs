@@ -570,7 +570,8 @@ pub(crate) fn names_named_by(doc: &Document, effect: &ecad_model::document::effe
         | Effect::Project { .. }
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
-        | Effect::PanelItem { .. } => {}
+        | Effect::PanelItem { .. }
+        | Effect::Underlay { .. } => {}
     }
 }
 

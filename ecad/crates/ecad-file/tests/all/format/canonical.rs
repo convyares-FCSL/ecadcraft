@@ -135,8 +135,9 @@ fn record_and_definition_hashes_are_pinned() {
         // a footprint; a device's power values, an enclosure's heat conditions, a diversity group, a
         // potential fed by a device and a connection point's role set by `ModifyConnectionPoint`; a supply
         // current, a peak limit and a heater, a group counted by a factor, a heat-transfer entry and an
-        // enclosure using it with its inside limit and a free-standing installation.
-        ("head", "6cd5d4a877f723dbb86fa3f934df87f9132996919886278ad1f7f23196dd92b4"),
+        // enclosure using it with its inside limit and a free-standing installation; an underlay with its
+        // drawing map.
+        ("head", "79d00f0c4375a69b6361a6a6ffdbf2f76295e4d2caa374a6c97d9eef7b7df0ff"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -154,7 +155,7 @@ fn record_and_definition_hashes_are_pinned() {
 // field. Version 3: the fixture's device types. Version 4: each device type's data, with the
 // fixture holding every switching kind. Version 5: no `tag_rule` in the version row (neither hash
 // covers it) and bounded free text with an empty number prefix left out (which moves both);
-// format changes not yet released (the panel layout and power records among them) join version 5 and move its hashes.
+// format changes not yet released (the panel layout, power and underlay records among them) join version 5 and move its hashes.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -165,8 +166,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 5,
-        records: "6cd5d4a877f723dbb86fa3f934df87f9132996919886278ad1f7f23196dd92b4",
-        snapshot: Some("f21e1eb5e616c433d8190fb2a40c398ce965b34bef6ebefbf47da266b6d879f1"),
+        records: "79d00f0c4375a69b6361a6a6ffdbf2f76295e4d2caa374a6c97d9eef7b7df0ff",
+        snapshot: Some("554ecb87df6c709fc3c0c43290a846af2d5fa9de346893274da1c39cabdf9a8b"),
     },
 ];
 

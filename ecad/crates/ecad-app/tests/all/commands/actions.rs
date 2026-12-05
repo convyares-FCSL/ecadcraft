@@ -193,6 +193,13 @@ const ECAD_COMMANDS: &[&str] = &[
     "removefootprint",
     "deleteenclosure",
     "closeup",
+    // The link to a 3D program.
+    "panelexport",
+    "underlay",
+    "reloadunderlay",
+    "modifyunderlay",
+    "deleteunderlay",
+    "underlayinfo",
 ];
 
 fn ecad_ids() -> BTreeSet<String> {
@@ -347,4 +354,12 @@ fn place_connector_action_row() {
         assert!(actions::search(w, 20).iter().any(|x| x.id == "place.connector"), "search {w:?}");
     }
     assert!(ACTIONS.iter().any(|a| a.command == "pinlabel"), "Rename pin on the terminal wheel");
+}
+
+#[test]
+fn ctrl_k_finds_the_3d_link_by_its_words() {
+    for (words, command) in [("export 3d", "panelexport"), ("place drawing from 3d", "underlay"), ("reload drawing", "reloadunderlay")] {
+        let found: Vec<&str> = actions::search(words, 8).iter().map(|a| a.command).collect();
+        assert!(found.contains(&command), "{words}: {found:?}");
+    }
 }

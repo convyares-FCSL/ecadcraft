@@ -199,7 +199,7 @@ fn before(doc: &Document, effect: &Effect<'_>, objects: &mut Option<BTreeSet<Obj
         Effect::Enclosure { .. } => {
             out.insert(ObjectRef::Project);
         }
-        Effect::Layer { .. } | Effect::LoosePart { .. } | Effect::PanelItem { .. } => {}
+        Effect::Layer { .. } | Effect::LoosePart { .. } | Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
         Effect::Page { .. }
         | Effect::Folder { .. }
         | Effect::Settings { .. }
@@ -244,6 +244,7 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut BTreeSet<ObjectRef>)
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
         | Effect::DeviceLink { .. } => {}
     }
 }

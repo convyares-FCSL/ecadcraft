@@ -269,7 +269,11 @@ pub(super) fn load_branch(
         // Replay stopped early: the chain value of the last good row.
         store.reader()?.tx(branch, verified)?.map(|(_, c, _)| c).unwrap_or(snap_chain)
     };
-    let damage_text = damage.as_ref().map(|d| format!("the file is damaged ({})", d.detail));
+    // An underlay whose kept DXF the file lacks: the project opens read-only, naming it.
+    let mut ledger = ledger;
+    let missing = keep_assets(store, &mut ledger)?;
+    let damage_text = damage.as_ref().map(|d| format!("the file is damaged ({})", d.detail)).or_else(|| missing.clone());
+    let damage = damage.or(missing.map(|detail| Damage { seq: None, detail }));
     let report = Report {
         head,
         verified_seq: verified,
@@ -290,6 +294,40 @@ pub(super) fn load_branch(
         base_stacks: stacks,
         damage: damage_text,
     })
+}
+
+/// Keep in `ledger` the bytes of every asset its document's underlays and its in-memory transactions name, read
+/// from `store`; in words, the first underlay whose kept DXF the file lacks (`None` when every one is there).
+pub(crate) fn keep_assets(store: &Store, ledger: &mut ecad_model::Ledger) -> Result<Option<String>, OpenError> {
+    let doc = ledger.document();
+    let mut wanted: std::collections::BTreeSet<ecad_model::objects::underlay::AssetHash> = doc.underlays().values().map(|u| u.dxf).collect();
+    wanted.extend(ledger.log().iter().flat_map(|t| t.ops.iter()).flat_map(ecad_model::Op::assets));
+    if wanted.is_empty() {
+        return Ok(None);
+    }
+    let r = store.reader()?;
+    let mut missing = None;
+    let mut kept = Vec::new();
+    for hash in wanted {
+        match r.asset(&hash.0)? {
+            Some((media, bytes)) => kept.push((hash, ecad_model::objects::underlay::Asset { media, bytes: bytes.into() })),
+            None => {
+                if missing.is_none()
+                    && let Some(u) = doc.underlays().values().find(|u| u.dxf == hash)
+                {
+                    missing = Some(format!(
+                        "the kept drawing of the underlay on page {} ({}) is missing from the file",
+                        ecad_model::document::book::page_number(doc, u.page),
+                        hash.hex()
+                    ));
+                }
+            }
+        }
+    }
+    for (hash, asset) in kept {
+        ledger.keep_asset(hash, asset);
+    }
+    Ok(missing)
 }
 
 impl Project {
@@ -348,6 +386,7 @@ impl Project {
             l.damage = Some(format!("the file is damaged ({detail})"));
             l.report.damage = Some(Damage { seq: None, detail });
         }
+        // An underlay whose kept DXF the file lacks: the project opens read-only, naming it.
         // Unknown `meta` names keep the file exactly as it is: nothing writes to it, not even a
         // branch switch's `meta.active`.
         let unknown_words = facts.unknown;
@@ -413,6 +452,7 @@ impl Project {
             chains.push(hash);
             prev = hash;
         }
+        saved.bytes += super::save::write_assets(&mut w, ledger, ledger.log())?;
         // Version snapshots, then the head: one forward pass over the log.
         let doc_end = ledger.document();
         let mut points: Vec<(u64, RowKind, String)> = Vec::new();

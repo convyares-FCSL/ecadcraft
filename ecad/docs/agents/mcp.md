@@ -147,14 +147,17 @@ serves headless and live, so the same project state gives the same reply text in
 - **Writes off** (no `--write`, or the project opened read-only): only commands that record nothing run. A
   generic command says so in its declaration (`Access`); ECAD session commands that only read are listed
   (`READ_COMMANDS`: `openpage`, `cablegoto`, `refgoto`, `history`, `branches`, `printbook`, `exportdxf`,
-  `prerelease`, …), and
+  `prerelease`, `panelexport`, `underlayinfo`, …), and
   the CADCraft ones are marked read. Some commands only read in one form: `projectprops {}`, `pageprops {page}`,
   `numbering {}`, `textstyle {}`, `merge`/`renumber`/`finalise` with `preview: true`, `release {rev}` for an
   issued revision.
 - **Writes on:** an offered command runs exactly as for a person, and ECAD refuses or records it.
 - **Files:** behind the allowlist, a parameter that names a file (`path`, `file`, `patternFile`, `template`,
-  `folder`, `output`, or a file key a command declares) is refused in every mode, except where the name is not a
-  file (a page folder). `printbook` returns its PDF, and `exportdxf` each page's DXF, as base64 data instead.
+  `folder`, `output`, `map_path`, `dxf_path`, or a file key a command declares) is refused in every mode, except where
+  the name is not a file (a page folder). `printbook` returns its PDF, and `exportdxf` each page's DXF, as base64
+  data instead, and `panelexport` the panel exchange file as JSON in its reply (`exchange`). `underlay` and
+  `reloadunderlay` take a drawing from 3D as data: the DXF's text (`dxf`) and the drawing map's JSON (`map`); such
+  an underlay has no file and its status is `from data`. A `reloadunderlay` without `map` keeps the kept map.
 - **One step per call:** one `execute` runs one command, which records at most one transaction. A request line
   (a JSON-RPC batch counts as one line) may record at most one; a call that records more is taken back and
   refused. `undo`, `redo` and `mredo` go one step per call (no count above 1, no `undo` back mode, no `mredo`

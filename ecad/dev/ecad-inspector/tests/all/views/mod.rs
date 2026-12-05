@@ -7,6 +7,7 @@ mod panel;
 mod plc;
 mod power;
 mod project_lists;
+mod underlay;
 mod unknown_meta;
 mod unknown_words;
 mod wire_types;

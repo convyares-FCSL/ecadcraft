@@ -520,6 +520,21 @@ ticks and the hatch pitch are paper millimetres, the same at every scale.
 | `ecad.panel.placeholder` | `sheet.missing_data`, `DASHED`, with `size?` | A footprint with no size | yes (missing data) |
 | `ecad.panel.orphan` | `ecad.orphan`, `?` at the end that is still there | A dimension that lost an end | yes |
 
+## Underlay
+
+A drawing from 3D is drawn from its kept DXF on the locked layer `ECAD-UNDERLAY`, under the page's own content
+(`ecad_engine::underlay::draw`). Each DXF layer maps to one token by its name (case ignored); everything prints. A drawing map's device outlines are not drawn, so
+there is no outline token; each device's tag, as the map gives it, is drawn in `ecad.underlay.text` in the middle of its outline,
+2.5 mm high on paper or smaller to fit across it (never below 1.5 mm), always horizontal. With a map, the DXF's layer `ECAD-TAGS` is not drawn.
+
+| Token | Value | Used for | Prints |
+| --- | --- | --- | --- |
+| `ecad.underlay.visible` | `sheet.ink`, 0.35 mm | Layer `VISIBLE` | yes |
+| `ecad.underlay.hidden` | `sheet.ink_2`, 0.13 mm, `DASHED` | Layer `HIDDEN` | yes |
+| `ecad.underlay.text` | `sheet.ink`, 0.13 mm | Layer `TEXT` | yes |
+| `ecad.underlay.fill` | `sheet.ink_2`, 0.13 mm | Layer `FILL` | yes |
+| `ecad.underlay.thin` | `sheet.ink_2`, 0.13 mm (`DASHED` on layer `DASHED`) | Layers `THIN`, `DASHED` and every other layer | yes |
+
 ## Symbol builder
 
 | Token | Value | Use |

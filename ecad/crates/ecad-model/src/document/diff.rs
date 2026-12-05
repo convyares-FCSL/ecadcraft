@@ -171,6 +171,14 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
             (None, Some(b)) => adds.push(Op::CreatePanelItem { id, item: b.clone() }),
         }
     }
+    for id in ids(&from.underlays, &to.underlays, scope.map(|s| &s.underlays)) {
+        match (from.underlays.get(&id), to.underlays.get(&id)) {
+            (Some(a), Some(b)) if a != b => changes.push(Op::ModifyUnderlay { id, before: Box::new(a.clone()), after: Box::new(b.clone()) }),
+            (Some(_), Some(_)) | (None, None) => {}
+            (Some(a), None) => removes.push(Op::DeleteUnderlay { id, underlay: Box::new(a.clone()) }),
+            (None, Some(b)) => adds.push(Op::CreateUnderlay { id, underlay: Box::new(b.clone()) }),
+        }
+    }
     // Representations change in place.
     for id in ids(&from.representations, &to.representations, scope.map(|s| &s.representations)) {
         match (from.representations.get(&id), to.representations.get(&id)) {
@@ -417,6 +425,7 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
             Op::CreateLoosePart { id, .. } | Op::DeleteLoosePart { id, .. } | Op::ModifyLoosePart { id, .. } => ("loose part", id.0),
             Op::CreateEnclosure { id, .. } | Op::DeleteEnclosure { id, .. } | Op::ModifyEnclosure { id, .. } => ("enclosure", id.0),
             Op::CreatePanelItem { id, .. } | Op::DeletePanelItem { id, .. } | Op::ModifyPanelItem { id, .. } => ("panel item", id.0),
+            Op::CreateUnderlay { id, .. } | Op::DeleteUnderlay { id, .. } | Op::ModifyUnderlay { id, .. } => ("underlay", id.0),
             Op::CreateCable { id, .. } | Op::DeleteCable { id, .. } | Op::ModifyCable { id, .. } => ("cable", id.0),
             Op::EmbedDefinition { id, .. } | Op::RemoveDefinition { id, .. } => ("definition", id.0),
             Op::AddFolder { id, .. } | Op::RemoveFolder { id, .. } | Op::ModifyFolder { id, .. } => ("folder", id.0),

@@ -43,6 +43,7 @@
 //! | I28 | A panel item is well formed and in an existing enclosure (a dimension's anchors may be gone: it is then an orphan) | panel item → enclosure | as I27 (every panel item) |
 //! | I29 | A footprint depicts a device, lies on a panel layout page, holds no items or connection points and has a valid placement; a device has at most one; its rail is a rail of the page's enclosure on the same face; the footprint role and form go together | representation → device, page, panel item | touched representations; representations of a touched device; representations on every panel layout page when I27 is checked |
 //! | I30 | A device's datasheet values are well formed, and only a terminal strip has a pitch | device | touched devices |
+//! | I31 | An underlay is well formed, lies on an existing drawn page, at most one per page, and its enclosure, when set, exists | underlay → page, enclosure | any underlay, page or enclosure touched (every underlay: few) |
 //!
 //! Not invariants of the document: properties (other than a page's `folder`), layer names, project
 //! settings. Named versions are
@@ -93,6 +94,10 @@ pub struct Touched {
     pub enclosures: BTreeSet<crate::naming::id::EnclosureId>,
     /// Panel items made, removed or changed.
     pub panel_items: BTreeSet<crate::naming::id::PanelItemId>,
+    /// Underlays made, removed or changed.
+    pub underlays: BTreeSet<crate::naming::id::UnderlayId>,
+    /// An underlay, a page or an enclosure made, removed or changed: I31 is checked for every underlay.
+    pub underlay_refs: bool,
     /// An enclosure, a panel item, a panel layout page or a footprint made, removed or changed, or the project's
     /// own data changed: I27 to I29 are checked for every panel record.
     pub panel: bool,
@@ -132,6 +137,7 @@ impl Touched {
             Effect::Page { id, before, after, .. } => {
                 self.page_order = true;
                 self.pages.insert(*id);
+                self.underlay_refs = true;
                 if [before, after].into_iter().flatten().any(|p| p.kind.enclosure().is_some()) {
                     self.panel = true;
                 }
@@ -181,6 +187,11 @@ impl Touched {
             Effect::Enclosure { id, .. } => {
                 self.enclosures.insert(*id);
                 self.panel = true;
+                self.underlay_refs = true;
+            }
+            Effect::Underlay { id, .. } => {
+                self.underlays.insert(*id);
+                self.underlay_refs = true;
             }
             Effect::PanelItem { id, .. } => {
                 self.panel_items.insert(*id);
@@ -281,6 +292,7 @@ impl Document {
             self.check_loose_part(*id, p)?;
         }
         self.check_panel()?;
+        self.check_underlays()?;
         self.check_folder_order()?;
         for id in self.folders.keys() {
             self.check_folder(*id)?;
@@ -344,6 +356,30 @@ impl Document {
             }
             if !self.enclosures.contains_key(&it.enclosure) {
                 return bad(format!("panel item {id} is in a missing enclosure {}", it.enclosure));
+            }
+        }
+        Ok(())
+    }
+
+    /// I31: every underlay.
+    fn check_underlays(&self) -> Result<()> {
+        let mut pages = BTreeSet::new();
+        for (id, u) in &self.underlays {
+            if let Some(p) = u.problem() {
+                return bad(format!("underlay {id}: {p}"));
+            }
+            match self.pages.get(&u.page) {
+                None => return bad(format!("underlay {id} is on a missing page {}", u.page)),
+                Some(p) if !p.kind.is_schematic() => return bad(format!("underlay {id} is on page {}, which is not a drawn page", u.page)),
+                Some(_) => {}
+            }
+            if !pages.insert(u.page) {
+                return bad(format!("page {} has more than one underlay", u.page));
+            }
+            if let Some(e) = u.enclosure
+                && !self.enclosures.contains_key(&e)
+            {
+                return bad(format!("underlay {id} names a missing enclosure {e}"));
             }
         }
         Ok(())
@@ -585,6 +621,9 @@ impl Document {
         }
         if touched.panel {
             self.check_panel()?;
+        }
+        if touched.underlay_refs {
+            self.check_underlays()?;
         }
 
         if touched.folder_order {

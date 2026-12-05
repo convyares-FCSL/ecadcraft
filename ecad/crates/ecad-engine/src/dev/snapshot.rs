@@ -114,6 +114,9 @@ fn index(doc: &Document) -> Vec<Value> {
     for (id, it) in doc.panel_items() {
         push("panel_item", format!("{:032x}", id.0), id.short(), crate::dev::objects::panel_item_label(it));
     }
+    for (id, u) in doc.underlays() {
+        push("underlay", format!("{:032x}", id.0), id.short(), crate::dev::objects::underlay_label(doc, u));
+    }
     for (id, r) in doc.representations() {
         push("representation", format!("{:032x}", id.0), id.short(), format!("{} of {}", r.role, label_of(doc, r.subject)));
     }

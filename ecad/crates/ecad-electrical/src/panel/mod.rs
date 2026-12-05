@@ -16,6 +16,9 @@
 //! - A dimension's anchor is found where it is now ([`anchor_point`]), so a dimension follows what it
 //!   measures; an anchor whose object is gone has no point.
 //!
+//! - The panel exchange file, one enclosure written for a 3D program, is [`exchange`]'s; the drawing map a 3D
+//!   program writes back, where each device lies on its drawing, is read by [`drawing_map`].
+//!
 //! - What the panel layout forms find under the cursor (a footprint, an item, an anchor, a rail to butt on) is
 //!   [`pick`]'s.
 //!
@@ -23,11 +26,14 @@
 
 pub mod checks;
 pub mod commands;
+pub mod drawing_map;
+pub mod exchange;
 pub mod fill;
 pub mod geometry;
 pub mod heat;
 pub mod layout;
 pub mod pick;
+pub mod underlay;
 
 use ecad_model::Word;
 use ecad_model::geometry::units::number_text;

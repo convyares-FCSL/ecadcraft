@@ -110,6 +110,24 @@ pub(crate) struct Base {
     /// A rail on the enclosure's plate.
     rail: ecad_model::PanelItemId,
     rail_v: ecad_model::PanelItem,
+    /// A drawing from 3D on the page.
+    underlay: ecad_model::UnderlayId,
+    underlay_v: ecad_model::Underlay,
+}
+
+/// An underlay on `page` at `scale`, lines only.
+fn underlay(page: PageId, scale: f64) -> ecad_model::Underlay {
+    ecad_model::Underlay {
+        page,
+        enclosure: None,
+        source: None,
+        map_source: None,
+        dxf: ecad_model::objects::underlay::AssetHash([1; 32]),
+        map: None,
+        at: Pt::new(0.0, 0.0),
+        scale,
+        crop: false,
+    }
 }
 
 /// An enclosure at `location`.
@@ -235,6 +253,8 @@ pub(crate) fn base() -> Base {
     let enclosure_v = enclosure(location, 600.0);
     let rail_id: ecad_model::PanelItemId = ids.fresh();
     let rail_v = rail(enclosure_id, 500.0);
+    let underlay_id: ecad_model::UnderlayId = ids.fresh();
+    let underlay_v = underlay(page, 1.0);
     ledger
         .commit(
             Author::User,
@@ -265,6 +285,7 @@ pub(crate) fn base() -> Base {
                 Op::ModifyProject { before: ecad_model::Project::default(), after: project_v.clone() },
                 Op::CreateEnclosure { id: enclosure_id, enclosure: enclosure_v.clone() },
                 Op::CreatePanelItem { id: rail_id, item: rail_v.clone() },
+                Op::CreateUnderlay { id: underlay_id, underlay: Box::new(underlay_v.clone()) },
             ],
         )
         .unwrap();
@@ -313,6 +334,8 @@ pub(crate) fn base() -> Base {
         enclosure_v,
         rail: rail_id,
         rail_v,
+        underlay: underlay_id,
+        underlay_v,
     }
 }
 
@@ -437,6 +460,9 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         Op::DeleteEnclosure { id: b.enclosure, enclosure: b.enclosure_v.clone() },
         Op::CreatePanelItem { id: b.ids.fresh(), item: rail(b.enclosure, 300.0) },
         Op::ModifyPanelItem { id: b.rail, before: b.rail_v.clone(), after: rail(b.enclosure, 300.0) },
+        Op::CreateUnderlay { id: b.ids.fresh(), underlay: Box::new(underlay(b.page, 2.0)) },
+        Op::ModifyUnderlay { id: b.underlay, before: Box::new(b.underlay_v.clone()), after: Box::new(underlay(b.page, 0.5)) },
+        Op::DeleteUnderlay { id: b.underlay, underlay: Box::new(b.underlay_v.clone()) },
         Op::DeletePanelItem { id: b.rail, item: b.rail_v.clone() },
     ]
 }
@@ -564,6 +590,11 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::CreatePanelItem { id: b.rail, item: b.rail_v.clone() },
         Op::ModifyPanelItem { id: b.rail, before: rail(b.enclosure, 100.0), after: b.rail_v.clone() },
         Op::DeletePanelItem { id: b.ids.fresh(), item: b.rail_v.clone() },
+        // An underlay twice; a scale of 0; a `before` not as stored; one that is not there.
+        Op::CreateUnderlay { id: b.underlay, underlay: Box::new(b.underlay_v.clone()) },
+        Op::CreateUnderlay { id: b.ids.fresh(), underlay: Box::new(underlay(b.page, 0.0)) },
+        Op::ModifyUnderlay { id: b.underlay, before: Box::new(underlay(b.page, 2.0)), after: Box::new(b.underlay_v.clone()) },
+        Op::DeleteUnderlay { id: b.ids.fresh(), underlay: Box::new(b.underlay_v.clone()) },
     ]
 }
 

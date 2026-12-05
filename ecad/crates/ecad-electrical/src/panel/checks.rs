@@ -2,7 +2,8 @@
 //! footprints overlapping, trunking fill over its limit or with no data, anything off its face,
 //! footprints overlapping each other or a run, a footprint whose device has another location, a placed
 //! device with no size, devices still to place, faces too big for the sheet, a mounting plate bigger than its
-//! enclosure, dimensions that lost an end, and loose parts that carry the part number of something drawn (counted twice on the BOM).
+//! enclosure, dimensions that lost an end, loose parts that carry the part number of something drawn (counted
+//! twice on the BOM), and drawings from 3D out of date or naming devices the project lacks.
 //!
 //! # Semantics
 //! - Rails and trunking runs are named by their number on their enclosure (`Rail 2 on +CP1`): their
@@ -14,6 +15,9 @@
 //! - Devices still to place are one row per enclosure; the release check counts it as a warning.
 //! - A loose part's part number is compared with drawn runs' and enclosures' without case, one row per
 //!   loose part, naming the first drawn thing that shares it.
+//! - A drawing from 3D's rows are on its page: one `underlay-out-of-date` row, and one
+//!   `underlay-unknown-device` row per device its map names that the project lacks. Whether its files changed
+//!   or went is read from disk, so it is its page's status, not a row here.
 
 use ecad_model::Pt;
 use ecad_model::geometry::units::number_text;
@@ -94,6 +98,7 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
     match effect {
         Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
         | Effect::Page { .. }
         | Effect::Rep { .. }
         | Effect::Device { .. }
@@ -118,7 +123,7 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
     }
 }
 
-/// Every panel row of the project.
+/// Every panel layout row of the project (the drawings from 3D's rows are [`UnderlayRows`]).
 pub fn checks(doc: &Document) -> Vec<Check> {
     let mut out = Vec::new();
     for (e, enc) in doc.enclosures() {
@@ -126,6 +131,44 @@ pub fn checks(doc: &Document) -> Vec<Check> {
     }
     loose_and_drawn(doc, &mut out);
     out
+}
+
+/// The rows of the drawings from 3D as a whole-project source, kept on their pages though a plain page has
+/// checks off, and rebuilt when a commit reaches the panel rows.
+pub(crate) struct UnderlayRows;
+
+impl CheckSource for UnderlayRows {
+    fn key(&self) -> Key {
+        Key::Underlays
+    }
+    fn touched(&self, scope: &Scope) -> bool {
+        scope.panel
+    }
+    fn kept_on_pages_off(&self) -> bool {
+        true
+    }
+    fn checks(&self, doc: &Document, _registry: &ecad_model::registry::data::Registry, _look: &dyn ecad_model::look::Look) -> Vec<Check> {
+        let mut out = Vec::new();
+        underlay_rows(doc, &mut out);
+        out
+    }
+}
+
+/// The rows of the drawings from 3D: out of date, and each device a map names that the project lacks.
+fn underlay_rows(doc: &Document, out: &mut Vec<Check>) {
+    use crate::panel::underlay::{Status, status, unknown_devices};
+    for u in doc.underlays().values() {
+        let Some(map) = &u.map else { continue };
+        let row = |kind: Kind, which: String| Check { kind, page: Some(u.page), at: None, object: Object::None, which, fix: None };
+        let words = |s: &Status| s.words(map.made_by.as_ref());
+        if let s @ (Status::OutOfDate { .. } | Status::EnclosureGone) = status(doc, u, None) {
+            let cp = u.enclosure.and_then(|e| doc.enclosures().get(&e)).map_or_else(String::new, |e| code(doc, e));
+            out.push(row(Kind::UnderlayOutOfDate, format!("{cp}'s drawing from 3D: {}; export again", words(&s))));
+        }
+        for (_, tag) in unknown_devices(doc, map) {
+            out.push(row(Kind::UnderlayUnknownDevice, format!("The drawing from 3D names {tag}, which is not in the project")));
+        }
+    }
 }
 
 /// One row per loose part whose part number a drawn run or an enclosure also carries.
