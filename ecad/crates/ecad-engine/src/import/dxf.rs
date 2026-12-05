@@ -7,9 +7,11 @@
 //!   layer `0` inside a block takes the reference's layer, as DXF says). With [`Caps::curves`] ellipses and
 //!   splines are kept as polylines and mtexts as one text per line. Everything else is skipped and counted by kind
 //!   (`hatches`, `dimensions`, `images`…).
-//! - Caps come before work: a file over [`Caps::max_bytes`] is refused unread; reading stops past
-//!   [`Caps::max_shapes`] ([`Read::over`]); a shape with a coordinate that is not finite or beyond
-//!   [`Caps::max_coord`] is skipped and counted; texts are cut to [`Caps::max_text`] characters.
+//! - Caps come before work: a file over [`Caps::max_bytes`] is refused unread; reading stops ([`Read::over`])
+//!   past [`Caps::max_shapes`] kept, [`Caps::max_points`] points kept, or [`Caps::max_visits`] entities visited
+//!   (kept or skipped, block references included), so a small file whose blocks fan out stops early; a shape with
+//!   a coordinate that is not finite or beyond [`Caps::max_coord`] is skipped and counted; texts are cut to
+//!   [`Caps::max_text`] characters.
 //! - Nothing the DXF names outside itself (xrefs, images, fonts) is opened.
 //!
 //! Excludes: what each caller does with the shapes (title-block items, a logo, an underlay's drawing).
@@ -31,6 +33,10 @@ pub struct Caps {
     pub max_bytes: usize,
     /// Most shapes kept; reading stops past it.
     pub max_shapes: usize,
+    /// Most points kept, all shapes together; reading stops past it.
+    pub max_points: usize,
+    /// Most entities visited, kept or skipped, block references included; reading stops past it.
+    pub max_visits: usize,
     /// Deepest block nesting exploded.
     pub max_depth: usize,
     /// Largest coordinate kept, either way, in drawing units.
@@ -43,11 +49,50 @@ pub struct Caps {
 
 impl Caps {
     /// Title blocks and logos.
-    pub const TITLE_BLOCK: Caps =
-        Caps { max_bytes: 16 * 1024 * 1024, max_shapes: 50_000, max_depth: 8, max_coord: 1.0e9, max_text: 1_000, curves: false };
+    pub const TITLE_BLOCK: Caps = Caps {
+        max_bytes: 16 * 1024 * 1024,
+        max_shapes: 50_000,
+        max_points: 1_000_000,
+        max_visits: 2_000_000,
+        max_depth: 8,
+        max_coord: 1.0e9,
+        max_text: 1_000,
+        curves: false,
+    };
     /// A drawing from 3D.
-    pub const UNDERLAY: Caps =
-        Caps { max_bytes: 16 * 1024 * 1024, max_shapes: 200_000, max_depth: 8, max_coord: 10_000.0, max_text: 1_000, curves: true };
+    pub const UNDERLAY: Caps = Caps {
+        max_bytes: 16 * 1024 * 1024,
+        max_shapes: 200_000,
+        max_points: 4_000_000,
+        max_visits: 2_000_000,
+        max_depth: 8,
+        max_coord: 10_000.0,
+        max_text: 1_000,
+        curves: true,
+    };
+}
+
+/// Which cap stopped a read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Over {
+    /// More shapes than [`Caps::max_shapes`].
+    Shapes,
+    /// More points than [`Caps::max_points`].
+    Points,
+    /// More entities than [`Caps::max_visits`] after the blocks are exploded.
+    Visits,
+}
+
+impl Over {
+    /// The refusal in words, with the cap of `caps` that was passed.
+    pub fn words(self, caps: &Caps) -> String {
+        let n = ecad_model::objects::title_block::group;
+        match self {
+            Over::Shapes => format!("The drawing has more than {} shapes.", n(caps.max_shapes)),
+            Over::Points => format!("The drawing has more than {} points.", n(caps.max_points)),
+            Over::Visits => format!("The drawing has more than {} entities after its blocks are exploded.", n(caps.max_visits)),
+        }
+    }
 }
 
 /// What a DXF holds, exploded: its shapes in drawing units with their layers, and what was skipped.
@@ -61,8 +106,8 @@ pub struct Read {
     pub skipped: usize,
     /// The skipped entities by kind, in words (`hatches`).
     pub skipped_kinds: BTreeMap<&'static str, usize>,
-    /// More shapes than the caps allow: reading stopped.
-    pub over: bool,
+    /// The cap that stopped reading, when one did.
+    pub over: Option<Over>,
 }
 
 impl Read {
@@ -93,7 +138,7 @@ pub fn read(bytes: &[u8], caps: &Caps) -> Result<Read, ProjectError> {
         return Err(ProjectError::refused(unreadable(&format!("it is larger than {} MB", caps.max_bytes / (1024 * 1024)))));
     }
     let d = cadcraft_io::read_dxf(bytes).map_err(|e| unreadable(e.to_string().trim_end_matches('.'))).map_err(ProjectError::refused)?;
-    let mut w = Walk { d: &d, caps, out: Read::default(), names: BTreeMap::new() };
+    let mut w = Walk { d: &d, caps, out: Read::default(), names: BTreeMap::new(), points: 0, visits: 0 };
     let ents: Vec<&Entity> = d.model.iter().map(|e| &**e).collect();
     w.walk(&ents, Mat3::translate(Vec2::new(0.0, 0.0)), 0, None);
     Ok(w.out)
@@ -104,6 +149,10 @@ struct Walk<'a> {
     caps: &'a Caps,
     out: Read,
     names: BTreeMap<String, u16>,
+    /// Points kept so far.
+    points: usize,
+    /// Entities visited so far.
+    visits: usize,
 }
 
 impl Walk<'_> {
@@ -126,7 +175,16 @@ impl Walk<'_> {
 
     fn push(&mut self, p: Primitive, layer: &str) {
         if self.out.prims.len() >= self.caps.max_shapes {
-            self.out.over = true;
+            self.out.over = Some(Over::Shapes);
+            return;
+        }
+        let points = match &p {
+            Primitive::Line { .. } => 2,
+            Primitive::Polyline { vertices, .. } => vertices.len(),
+            _ => 1,
+        };
+        if self.points + points > self.caps.max_points {
+            self.out.over = Some(Over::Points);
             return;
         }
         if !self.fits(&p) {
@@ -140,13 +198,19 @@ impl Walk<'_> {
             p => p,
         };
         let l = self.layer_index(layer);
+        self.points += points;
         self.out.prims.push(p);
         self.out.layers.push(l);
     }
 
     fn walk(&mut self, ents: &[&Entity], m: Mat3, depth: usize, inherited: Option<&str>) {
         for e in ents {
-            if self.out.over {
+            if self.out.over.is_some() {
+                return;
+            }
+            self.visits += 1;
+            if self.visits > self.caps.max_visits {
+                self.out.over = Some(Over::Visits);
                 return;
             }
             let own = e.common.layer.as_str();

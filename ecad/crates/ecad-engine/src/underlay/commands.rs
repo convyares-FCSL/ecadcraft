@@ -31,9 +31,6 @@ use crate::commands::{in_any_page, in_project};
 use crate::import::dxf::{Caps, Read, read};
 use crate::project::Project;
 
-/// The refusal for a drawing over the shape cap.
-pub const TOO_MANY: &str = "The drawing has more than 200,000 shapes.";
-
 /// A DXF read for an underlay: its bytes' hash, the bytes and what they hold.
 struct Dxf {
     hash: AssetHash,
@@ -43,8 +40,8 @@ struct Dxf {
 
 fn dxf_of(bytes: Vec<u8>) -> Result<Dxf, CmdError> {
     let r = read(&bytes, &Caps::UNDERLAY).map_err(CmdError::from)?;
-    if r.over {
-        return Err(CmdError::refused(TOO_MANY));
+    if let Some(over) = r.over {
+        return Err(CmdError::refused(over.words(&Caps::UNDERLAY)));
     }
     if r.prims.is_empty() {
         return Err(CmdError::refused(crate::title_blocks::dxf::EMPTY));
@@ -138,8 +135,8 @@ fn keep(p: &mut Project, dxf: Dxf) {
 /// is one); an agent gives the DXF's text as `dxf` and the map's JSON as `map`. Without `page` a drawn page of
 /// type `plain` is added after the enclosure's panel layout page; with `page`, that empty drawn page takes it.
 /// The drawing is cropped to the map's drawing area unless `crop` is false, and fitted to the sheet unless
-/// `scale` (paper mm per sheet mm, 0.01 to 100) is given. Refused: a file that is not a DXF, over 16 MB or
-/// 200,000 shapes; a map for another enclosure.
+/// `scale` (paper mm per sheet mm, 0.01 to 100) is given. Refused: a file that is not a DXF, over 16 MB,
+/// 200,000 shapes, 4,000,000 points or 2,000,000 entities once its blocks are exploded; a map for another enclosure.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct UnderlayParams {

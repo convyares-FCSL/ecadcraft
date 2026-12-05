@@ -81,6 +81,7 @@ or panel layout page.`, and a DXF or map that cannot be read, in words.
 - The section reads the files' status when the project changes or the page is shown again: a DXF written while
   the page is open shows as changed after the next edit, or on **Reload**.
 - Hovering an outline shows nothing yet, and a click inside one does not select the device; the wheel does.
-- A DXF over 16 MB or 200,000 shapes, and a map over 4 MiB, are refused. Hatches, images and 3D shapes in the
+- A DXF over 16 MB, 200,000 shapes or 4,000,000 points, or one whose blocks explode to more than 2,000,000
+  entities, and a map over 4 MiB, are refused. Hatches, images and 3D shapes in the
   DXF are not drawn; `underlayinfo` counts them (`skipped`).
 - An enclosure with more than 10,000 devices, runs or cut-outs is refused, with no partial file.
