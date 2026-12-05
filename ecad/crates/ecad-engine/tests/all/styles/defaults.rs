@@ -53,6 +53,11 @@ fn other_value(e: &Entry) -> Option<String> {
                 "0.8",
                 // The BOM's rating columns.
                 "current, power",
+                // A panel size, a size list and an outer diameter table.
+                "800x1000x300",
+                "45x45",
+                "40x60, 60x80",
+                "1.5=2.9",
             ]
             .iter()
             .map(|s| s.to_string())

@@ -39,6 +39,7 @@ fn areas_cover_the_keys() {
         "page",
         "front",
         "rating",
+        "panel",
     ];
     let words: Vec<&str> = Area::REGISTRY.iter().map(|a| a.word()).collect();
     assert_eq!(words, old, "Area::REGISTRY");

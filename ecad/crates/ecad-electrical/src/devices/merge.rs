@@ -28,6 +28,8 @@ pub(crate) fn shown_connection_points(doc: &Document, c: DeviceId, r: &Represent
                 v
             }
         }
+        // A footprint shows no connection points.
+        Form::Footprint(_) => Vec::new(),
     }
 }
 

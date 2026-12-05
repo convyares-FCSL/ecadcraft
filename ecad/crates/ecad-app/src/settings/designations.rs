@@ -114,12 +114,44 @@ fn small(ui: &egui::Ui, text: &str, faint: bool) -> egui::RichText {
     egui::RichText::new(text).size(ui_type::SMALL.size).color(ecad_widgets::color(if faint { s.text_3 } else { s.text_2 }))
 }
 
+/// The ids of list `a`'s new row (its text while open) and of its one-time focus request.
+fn adding_ids(a: Aspect) -> (egui::Id, egui::Id) {
+    let letter = a.letter();
+    (egui::Id::unique(("settings.designations.adding", letter)), egui::Id::unique(("settings.designations.adding.focus", letter)))
+}
+
+/// How many frames a new row keeps asking to be scrolled into view: a list opened in the same frame does not know
+/// its height yet, so the first ask cannot reach it.
+const SCROLL_FRAMES: u8 = 30;
+
+/// How many frames in a row the new row must be seen in view before it stops asking: a first frame can lay it out
+/// before the page knows where its visible part ends.
+const SEEN_FRAMES: u8 = 2;
+
+/// The id of list `a`'s request to scroll its new row into view: (frames left, frames seen in view in a row).
+fn scroll_id(a: Aspect) -> egui::Id {
+    egui::Id::unique(("settings.designations.adding.scroll", a.letter()))
+}
+
+/// Open list `a`'s new row, focused and scrolled into view: by its **+ Add**, or from elsewhere (+ Page ▸ Panel
+/// layout ▸ **New location…**). The list may end at the bottom of the visible part, or below it.
+pub fn start_adding(ctx: &egui::Context, a: Aspect) {
+    let (adding_id, focus_id) = adding_ids(a);
+    ctx.data_mut(|d| {
+        d.insert_temp(adding_id, String::new());
+        d.insert_temp(focus_id, true);
+        d.insert_temp(scroll_id(a), (SCROLL_FRAMES, 0u8));
+    });
+}
+
 /// One aspect's list.
 fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[DesignationRow], ro: bool) -> Ask {
     let mut ask = None;
     let letter = a.letter();
     let unused = entries.iter().filter(|e| e.unused).count();
-    let adding_id = egui::Id::unique(("settings.designations.adding", letter));
+    // The focus request is set when the new row opens: it takes the focus once, so Enter (which ends the
+    // editing) is seen.
+    let (adding_id, focus_id) = adding_ids(a);
     let title = match a {
         Aspect::Function => i18n::t("Functions, ="),
         Aspect::Location => i18n::t("Locations, +"),
@@ -130,7 +162,7 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[DesignationRow], ro: bool) ->
             let r = ui.add_enabled(!ro, ecad_widgets::prim::Button::new(i18n::t("+ Add")).small());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !ro, format!("ecad.designation.{letter}.add")));
             if r.clicked() {
-                ui.data_mut(|d| d.insert_temp(adding_id, String::new()));
+                start_adding(ui.ctx(), a);
             }
             if unused > 0 {
                 let label = i18n::format("Remove unused ({unused})", &[("unused", unused.to_string())]);
@@ -167,7 +199,26 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[DesignationRow], ro: bool) ->
         if let Some(mut buf) = ui.data(|d| d.get_temp::<String>(adding_id)) {
             let name = format!("ecad.designation.{letter}.new");
             let r = control::TextEntry::new(&mut buf, &name).placeholder(ecad_electrical::locations::designations::example(a)).width(90.0).show(ui);
-            r.request_focus();
+            if ui.data_mut(|d| d.remove_temp::<bool>(focus_id)).is_some() {
+                r.request_focus();
+            }
+            // Asked again each frame until the row has been seen in view (inside the page's visible part and the
+            // window, outside a sizing pass) for a few frames in a row, or the frames run out.
+            if let Some((left, seen)) = ui.data_mut(|d| d.remove_temp::<(u8, u8)>(scroll_id(a)))
+                && left > 0
+            {
+                let view = ui.clip_rect().intersect(ui.ctx().content_rect());
+                let in_view = !ui.is_sizing_pass() && view.contains_rect(r.rect);
+                if !in_view {
+                    // At once, not animated: an animation started again each frame would never arrive.
+                    r.scroll_to_me_animation(Some(egui::Align::Center), egui::style::ScrollAnimation::none());
+                }
+                let seen = if in_view { seen + 1 } else { 0 };
+                if seen < SEEN_FRAMES {
+                    ui.data_mut(|d| d.insert_temp(scroll_id(a), (left - 1, seen)));
+                    ui.ctx().request_repaint();
+                }
+            }
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 ui.data_mut(|d| d.remove::<String>(adding_id));
             } else if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !buf.trim().is_empty() {

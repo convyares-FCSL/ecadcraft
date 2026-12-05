@@ -65,7 +65,7 @@ pub enum Op {
         index: usize,
     },
     /// Change a page in place: its title, number, folder, look or display
-    /// choices. Its place in the page order and its kind stay.
+    /// choices, or a panel layout page's scale. Its place in the page order and its kind stay.
     ModifyPage {
         id: PageId,
         before: Page,
@@ -195,6 +195,36 @@ pub enum Op {
         id: crate::naming::id::LoosePartId,
         before: crate::objects::loose_part::LoosePart,
         after: crate::objects::loose_part::LoosePart,
+    },
+    /// An enclosure made at a location entry.
+    CreateEnclosure {
+        id: crate::naming::id::EnclosureId,
+        enclosure: crate::objects::panel::Enclosure,
+    },
+    DeleteEnclosure {
+        id: crate::naming::id::EnclosureId,
+        enclosure: crate::objects::panel::Enclosure,
+    },
+    /// An enclosure's sizes or part changed, the whole record recorded.
+    ModifyEnclosure {
+        id: crate::naming::id::EnclosureId,
+        before: crate::objects::panel::Enclosure,
+        after: crate::objects::panel::Enclosure,
+    },
+    /// A rail, trunking run, cut-out or dimension drawn on an enclosure's face.
+    CreatePanelItem {
+        id: crate::naming::id::PanelItemId,
+        item: crate::objects::panel::PanelItem,
+    },
+    DeletePanelItem {
+        id: crate::naming::id::PanelItemId,
+        item: crate::objects::panel::PanelItem,
+    },
+    /// A panel item moved or changed, the whole record recorded.
+    ModifyPanelItem {
+        id: crate::naming::id::PanelItemId,
+        before: crate::objects::panel::PanelItem,
+        after: crate::objects::panel::PanelItem,
     },
     CreateCable {
         id: CableId,
@@ -389,6 +419,12 @@ impl Op {
             Op::CreateLoosePart { id, part } => Op::DeleteLoosePart { id, part },
             Op::DeleteLoosePart { id, part } => Op::CreateLoosePart { id, part },
             Op::ModifyLoosePart { id, before, after } => Op::ModifyLoosePart { id, before: after, after: before },
+            Op::CreateEnclosure { id, enclosure } => Op::DeleteEnclosure { id, enclosure },
+            Op::DeleteEnclosure { id, enclosure } => Op::CreateEnclosure { id, enclosure },
+            Op::ModifyEnclosure { id, before, after } => Op::ModifyEnclosure { id, before: after, after: before },
+            Op::CreatePanelItem { id, item } => Op::DeletePanelItem { id, item },
+            Op::DeletePanelItem { id, item } => Op::CreatePanelItem { id, item },
+            Op::ModifyPanelItem { id, before, after } => Op::ModifyPanelItem { id, before: after, after: before },
             Op::CreateCable { id, cable } => Op::DeleteCable { id, cable },
             Op::DeleteCable { id, cable } => Op::CreateCable { id, cable },
             Op::ModifyCable { id, before, after } => Op::ModifyCable { id, before: after, after: before },
@@ -485,8 +521,8 @@ impl Op {
             }
             Op::ModifyPage { id, before, after } => {
                 holds(&doc.pages, *id, before, "page", checked)?;
-                if checked && before.kind != after.kind {
-                    return Err(pre(format!("page {id}: a page's kind is set when it is made")));
+                if checked && !before.kind.same_kind(after.kind) {
+                    return Err(pre(format!("page {id}: a page's kind is set when it is made (a panel layout page's scale may change)")));
                 }
                 if let Some(old) = doc.pages.insert(*id, after.clone()) {
                     doc.index.page(*id, &old, Delta::Remove);
@@ -668,6 +704,42 @@ impl Op {
                     return Err(pre(format!("loose part {id}: {e}")));
                 }
                 doc.loose_parts.insert(*id, after.clone());
+            }
+            Op::CreateEnclosure { id, enclosure } => {
+                absent(&doc.enclosures, *id, "enclosure")?;
+                if let Some(e) = enclosure.problem() {
+                    return Err(pre(format!("enclosure {id}: {e}")));
+                }
+                doc.enclosures.insert(*id, enclosure.clone());
+            }
+            Op::DeleteEnclosure { id, enclosure } => {
+                holds(&doc.enclosures, *id, enclosure, "enclosure", checked)?;
+                doc.enclosures.remove(id);
+            }
+            Op::ModifyEnclosure { id, before, after } => {
+                holds(&doc.enclosures, *id, before, "enclosure", checked)?;
+                if let Some(e) = after.problem() {
+                    return Err(pre(format!("enclosure {id}: {e}")));
+                }
+                doc.enclosures.insert(*id, after.clone());
+            }
+            Op::CreatePanelItem { id, item } => {
+                absent(&doc.panel_items, *id, "panel item")?;
+                if let Some(e) = item.problem() {
+                    return Err(pre(format!("panel item {id}: {e}")));
+                }
+                doc.panel_items.insert(*id, item.clone());
+            }
+            Op::DeletePanelItem { id, item } => {
+                holds(&doc.panel_items, *id, item, "panel item", checked)?;
+                doc.panel_items.remove(id);
+            }
+            Op::ModifyPanelItem { id, before, after } => {
+                holds(&doc.panel_items, *id, before, "panel item", checked)?;
+                if let Some(e) = after.problem() {
+                    return Err(pre(format!("panel item {id}: {e}")));
+                }
+                doc.panel_items.insert(*id, after.clone());
             }
             Op::CreateCable { id, cable } => {
                 absent(&doc.cables, *id, "cable")?;
@@ -871,6 +943,12 @@ impl Op {
             Op::CreateLoosePart { .. } => "CreateLoosePart",
             Op::DeleteLoosePart { .. } => "DeleteLoosePart",
             Op::ModifyLoosePart { .. } => "ModifyLoosePart",
+            Op::CreateEnclosure { .. } => "CreateEnclosure",
+            Op::DeleteEnclosure { .. } => "DeleteEnclosure",
+            Op::ModifyEnclosure { .. } => "ModifyEnclosure",
+            Op::CreatePanelItem { .. } => "CreatePanelItem",
+            Op::DeletePanelItem { .. } => "DeletePanelItem",
+            Op::ModifyPanelItem { .. } => "ModifyPanelItem",
             Op::CreateCable { .. } => "CreateCable",
             Op::DeleteCable { .. } => "DeleteCable",
             Op::ModifyCable { .. } => "ModifyCable",

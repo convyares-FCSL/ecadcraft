@@ -56,6 +56,7 @@ pub mod locations;
 pub mod merge;
 pub mod numbering;
 pub mod pages;
+pub mod panel;
 pub mod plc;
 pub mod properties;
 pub mod references;

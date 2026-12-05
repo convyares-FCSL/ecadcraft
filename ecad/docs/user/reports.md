@@ -61,6 +61,16 @@ prompts; a row's right-click **Delete item** removes it. Clicking an item row sa
 
 Typed: `bomitem {…}`; `bomitem {"item":"<id>","delete":true}` removes one.
 
+### What a panel layout draws
+
+An enclosure and the rails and trunking runs drawn on its panel layout page are on the BOM by
+themselves, as items at the enclosure's location: the enclosure by its part (`Enclosure 600 × 800 × 250`,
+one piece), and each rail or trunking run by its part in metres of its cut length (`DIN rail TS35 × 7.5`,
+`Trunking 60 × 80 slotted`). Runs of one part add up, to the millimetre; runs with no part number add up
+by what they are. Cut-outs and dimensions are not on the BOM. Keep items for what is not drawn: an item
+with the part number of a drawn run or enclosure is counted twice, and Checks lists it as
+`loose-and-drawn`. In `bom {}` such a row's `entries` name the `enclosure` or the `panel_item`.
+
 ### Article numbers
 
 An article number can be set on a device, a part line or an item.

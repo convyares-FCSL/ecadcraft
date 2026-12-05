@@ -1,0 +1,159 @@
+//! What a panel layout draws on the BOM: the enclosure by its part, rails and trunking by part in metres of
+//! their cut length; a loose part with a drawn part number is `loose-and-drawn`; the kept report model equals
+//! a rebuild after every step.
+
+use crate::common::H;
+
+use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::reports::{BomRow, Group};
+use ecad_model::geometry::units::Mm;
+use ecad_model::objects::panel::{
+    Axis, CutOutShape, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PartFields, RailProfile, Size2, Size3, TrunkingStyle,
+};
+use ecad_model::{EnclosureId, LocationId, Op, PanelItemId};
+use serde_json::json;
+
+const ENC: EnclosureId = EnclosureId(0x5e_01);
+
+fn part(pn: &str) -> PartFields {
+    PartFields { part_number: Some(pn.parse().unwrap()), manufacturer: Some("Generic".parse().unwrap()), article_number: None }
+}
+
+fn rail(length: f64, pn: Option<&str>) -> PanelItem {
+    PanelItem {
+        enclosure: ENC,
+        face: Face::Plate,
+        kind: PanelItemKind::Rail {
+            from: FacePt::new(20.0, 600.0),
+            length: Mm(length),
+            axis: Axis::Horizontal,
+            profile: RailProfile::Ts35x7_5,
+            part: pn.map(part).unwrap_or_default(),
+        },
+    }
+}
+
+fn trunking(length: f64) -> PanelItem {
+    PanelItem {
+        enclosure: ENC,
+        face: Face::Plate,
+        kind: PanelItemKind::Trunking {
+            from: FacePt::new(20.0, 100.0),
+            length: Mm(length),
+            axis: Axis::Horizontal,
+            width: Mm(60.0),
+            depth: Mm(80.0),
+            style: TrunkingStyle::Slotted,
+            fill_limit: None,
+            part: PartFields::default(),
+        },
+    }
+}
+
+/// +CP1 with an enclosure (part ENC-1), two rails of part RAIL-35 (500 and 412.5 mm), two 60 × 80 trunking runs
+/// with no part number (640 and 100 mm) and a cut-out.
+fn fixture(seed: u64) -> H {
+    let mut h = H::new(seed);
+    h.run("projectprops", json!({"location": "+CP1"})).unwrap();
+    let loc: LocationId = h.doc().project().locations.iter().find(|l| l.code.as_str() == "+CP1").map(|l| l.id).unwrap();
+    let enclosure = Enclosure { part: part("ENC-1"), ..Enclosure::new(loc, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0)) };
+    let cut = PanelItem {
+        enclosure: ENC,
+        face: Face::Door,
+        kind: PanelItemKind::CutOut { at: FacePt::new(100.0, 100.0), shape: CutOutShape::Round { diameter: Mm(22.5) }, note: None },
+    };
+    let ops = vec![
+        Op::CreateEnclosure { id: ENC, enclosure },
+        Op::CreatePanelItem { id: PanelItemId(0x5e_10), item: rail(500.0, Some("RAIL-35")) },
+        Op::CreatePanelItem { id: PanelItemId(0x5e_11), item: rail(412.5, Some("rail-35")) },
+        Op::CreatePanelItem { id: PanelItemId(0x5e_12), item: trunking(640.0) },
+        Op::CreatePanelItem { id: PanelItemId(0x5e_13), item: trunking(100.0) },
+        Op::CreatePanelItem { id: PanelItemId(0x5e_14), item: cut },
+    ];
+    h.project.apply_ops(&mut h.s, "Panel", ops).unwrap();
+    h
+}
+
+/// The kept BOM rows (asking for the report builds the model first).
+fn bom(h: &mut H, g: Group) -> Vec<BomRow> {
+    h.run("bom", json!({})).unwrap();
+    h.cfg(|p| p.reports().bom_with(g, false))
+}
+
+fn described<'a>(rows: &'a [BomRow], d: &str) -> Vec<&'a BomRow> {
+    rows.iter().filter(|r| r.description.as_deref() == Some(d)).collect()
+}
+
+fn same_as_built(h: &mut H) {
+    let (kept, built) = h.cfg(|p| (p.reports().clone(), ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)));
+    for g in [Group::Location, Group::Part] {
+        assert_eq!(kept.bom_with(g, false), built.bom_with(g, false), "{g:?}");
+        assert_eq!(kept.bom_with(g, true), built.bom_with(g, true), "{g:?} nested");
+    }
+    assert_eq!(kept.check_counts(), built.check_counts());
+}
+
+fn kinds(h: &mut H, kind: &str) -> Vec<String> {
+    let v = h.run("checks", json!({})).unwrap();
+    let rows = v["rows"].as_array().or_else(|| v["checks"].as_array()).cloned().unwrap_or_default();
+    rows.into_iter().filter(|r| r["kind"] == kind).map(|r| r.to_string()).collect()
+}
+
+/// The enclosure is one piece by its part; runs of one part add up in metres (case aside); runs with no part
+/// number add up by what they are; a cut-out is not on the BOM.
+#[test]
+fn drawn_runs_and_the_enclosure_are_bom_rows() {
+    let mut h = fixture(0x5e_01);
+    for g in [Group::Location, Group::Part] {
+        let rows = bom(&mut h, g);
+        let enc = described(&rows, "Enclosure 600 \u{d7} 800 \u{d7} 250");
+        assert_eq!(enc.len(), 1, "{rows:#?}");
+        assert_eq!((enc[0].qty_text(), enc[0].part_number.as_deref()), ("1".to_string(), Some("ENC-1")));
+        let rails = described(&rows, "DIN rail TS35 \u{d7} 7.5");
+        assert_eq!(rails.len(), 1, "{rows:#?}");
+        assert_eq!(rails[0].qty_text(), "0.913 m", "500 + 412.5 mm, to the mm");
+        assert_eq!(rails[0].entries.len(), 2);
+        let ducts = described(&rows, "Trunking 60 \u{d7} 80 slotted");
+        assert_eq!(ducts.len(), 1, "{rows:#?}");
+        assert_eq!(ducts[0].qty_text(), "0.74 m");
+        assert!(rows.iter().all(|r| !r.description.as_deref().unwrap_or("").contains("ut-out")));
+    }
+    assert_eq!(bom(&mut h, Group::Location).iter().find(|r| r.part_number.as_deref() == Some("ENC-1")).unwrap().location.as_deref(), Some("+CP1"));
+    let v = h.run("bom", json!({"group": "part"})).unwrap();
+    let r = v["rows"].as_array().unwrap().iter().find(|r| r["part_number"] == "ENC-1").cloned().unwrap();
+    assert_eq!(r["entries"][0]["enclosure"], json!(ENC.hex()), "{r}");
+    same_as_built(&mut h);
+}
+
+/// A changed length moves the row's metres; deleting a run takes it off; undo puts it back. The kept model
+/// equals a rebuild after each step.
+#[test]
+fn run_edits_follow_on_the_bom_and_undo() {
+    let mut h = fixture(0x5e_02);
+    let before = rail(412.5, Some("rail-35"));
+    let after = rail(1000.0, Some("rail-35"));
+    h.project.apply_ops(&mut h.s, "Longer rail", vec![Op::ModifyPanelItem { id: PanelItemId(0x5e_11), before: before.clone(), after }]).unwrap();
+    assert_eq!(described(&bom(&mut h, Group::Part), "DIN rail TS35 \u{d7} 7.5")[0].qty_text(), "1.5 m");
+    same_as_built(&mut h);
+    h.project.apply_ops(&mut h.s, "No rail", vec![Op::DeletePanelItem { id: PanelItemId(0x5e_10), item: rail(500.0, Some("RAIL-35")) }]).unwrap();
+    assert_eq!(described(&bom(&mut h, Group::Part), "DIN rail TS35 \u{d7} 7.5")[0].qty_text(), "1 m");
+    same_as_built(&mut h);
+    h.cmdline("u");
+    h.cmdline("u");
+    assert_eq!(described(&bom(&mut h, Group::Part), "DIN rail TS35 \u{d7} 7.5")[0].qty_text(), "0.913 m");
+    same_as_built(&mut h);
+}
+
+/// A loose part with a drawn run's part number is `loose-and-drawn` (info); it goes when the item does.
+#[test]
+fn a_loose_part_with_a_drawn_part_number_is_checked() {
+    let mut h = fixture(0x5e_03);
+    assert!(kinds(&mut h, "loose-and-drawn").is_empty());
+    h.run("bomitem", json!({"description": "DIN rail", "qty": 2, "unit": "m", "part_number": "Rail-35"})).unwrap();
+    let rows = kinds(&mut h, "loose-and-drawn");
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].contains("rail 1 on +CP1"), "{}", rows[0]);
+    same_as_built(&mut h);
+    h.cmdline("u");
+    assert!(kinds(&mut h, "loose-and-drawn").is_empty());
+}

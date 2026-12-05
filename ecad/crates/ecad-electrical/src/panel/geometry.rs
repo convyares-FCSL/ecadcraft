@@ -1,0 +1,126 @@
+//! Face geometry: the rectangle a rail, trunking run, cut-out or footprint covers on its face, in face
+//! millimetres from the face's bottom-left corner, and the named points of a rectangle that dimensions
+//! anchor to.
+//!
+//! Rails and trunking are axis-aligned runs: `from` is the run's left or bottom end on its centre line, and
+//! the run covers its width across the axis. A footprint's rectangle is centred on its placement, its
+//! width and height swapped when it is turned a quarter turn sideways.
+
+use ecad_model::objects::panel::{Axis, FacePt, ItemPoint, PanelItemKind, PanelPlacement, Size2};
+
+/// An axis-aligned rectangle on a face, in face millimetres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rect {
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
+}
+
+/// How much two rectangles may touch without counting as overlapping: butted devices share an edge.
+const TOUCH: f64 = 1e-6;
+
+impl Rect {
+    /// The rectangle of size `size` centred on `at`.
+    pub fn centred(at: FacePt, size: Size2) -> Rect {
+        let (hw, hh) = (size.width.0 / 2.0, size.height.0 / 2.0);
+        Rect { x0: at.x.0 - hw, y0: at.y.0 - hh, x1: at.x.0 + hw, y1: at.y.0 + hh }
+    }
+
+    pub fn width(&self) -> f64 {
+        self.x1 - self.x0
+    }
+
+    pub fn height(&self) -> f64 {
+        self.y1 - self.y0
+    }
+
+    pub fn centre(&self) -> FacePt {
+        FacePt::new((self.x0 + self.x1) / 2.0, (self.y0 + self.y1) / 2.0)
+    }
+
+    /// Whether the two share more than an edge.
+    pub fn overlaps(&self, o: &Rect) -> bool {
+        self.x0 < o.x1 - TOUCH && o.x0 < self.x1 - TOUCH && self.y0 < o.y1 - TOUCH && o.y0 < self.y1 - TOUCH
+    }
+
+    /// How far it reaches past a face of size `face` (0 when wholly inside), in millimetres: the largest
+    /// distance any of its edges is past the face's.
+    pub fn past(&self, face: Size2) -> f64 {
+        [-self.x0, -self.y0, self.x1 - face.width.0, self.y1 - face.height.0].into_iter().fold(0.0, f64::max)
+    }
+
+    /// The gap between the two (0 when they touch or overlap): the larger of the gaps along each axis.
+    pub fn gap(&self, o: &Rect) -> f64 {
+        let dx = (o.x0 - self.x1).max(self.x0 - o.x1).max(0.0);
+        let dy = (o.y0 - self.y1).max(self.y0 - o.y1).max(0.0);
+        dx.max(dy)
+    }
+
+    /// Its extent along `axis`, as (start, end).
+    pub fn along(&self, axis: Axis) -> (f64, f64) {
+        match axis {
+            Axis::Horizontal => (self.x0, self.x1),
+            Axis::Vertical => (self.y0, self.y1),
+        }
+    }
+
+    /// A named point of it; `Start` and `End` are its left and right edges' midpoints (a run's ends are
+    /// [`item_point`]'s).
+    pub fn point(&self, p: ItemPoint) -> FacePt {
+        let (xm, ym) = ((self.x0 + self.x1) / 2.0, (self.y0 + self.y1) / 2.0);
+        let (x, y) = match p {
+            ItemPoint::Start | ItemPoint::Left => (self.x0, ym),
+            ItemPoint::End | ItemPoint::Right => (self.x1, ym),
+            ItemPoint::Centre => (xm, ym),
+            ItemPoint::Bottom => (xm, self.y0),
+            ItemPoint::Top => (xm, self.y1),
+            ItemPoint::BottomLeft => (self.x0, self.y0),
+            ItemPoint::BottomRight => (self.x1, self.y0),
+            ItemPoint::TopLeft => (self.x0, self.y1),
+            ItemPoint::TopRight => (self.x1, self.y1),
+        };
+        FacePt::new(x, y)
+    }
+}
+
+/// The rectangle of a run of `length` from `from` along `axis`, `across` wide.
+fn run(from: FacePt, length: f64, axis: Axis, across: f64) -> Rect {
+    let h = across / 2.0;
+    match axis {
+        Axis::Horizontal => Rect { x0: from.x.0, y0: from.y.0 - h, x1: from.x.0 + length, y1: from.y.0 + h },
+        Axis::Vertical => Rect { x0: from.x.0 - h, y0: from.y.0, x1: from.x.0 + h, y1: from.y.0 + length },
+    }
+}
+
+/// The rectangle a panel item covers on its face; `None` for a dimension, which covers nothing.
+pub fn item_rect(kind: &PanelItemKind) -> Option<Rect> {
+    match kind {
+        PanelItemKind::Rail { from, length, axis, profile, .. } => Some(run(*from, length.0, *axis, profile.width().0)),
+        PanelItemKind::Trunking { from, length, axis, width, .. } => Some(run(*from, length.0, *axis, width.0)),
+        PanelItemKind::CutOut { at, shape, .. } => Some(Rect::centred(*at, shape.extent())),
+        PanelItemKind::Dimension { .. } => None,
+    }
+}
+
+/// The rectangle a footprint of front size `size` covers at `place`.
+pub fn footprint_rect(size: Size2, place: &PanelPlacement) -> Rect {
+    let size = if place.turn.is_sideways() { Size2::new(size.height.0, size.width.0) } else { size };
+    Rect::centred(place.at, size)
+}
+
+/// A named point of a panel item: a run's `Start` and `End` are the ends of its centre line, every other
+/// point is its rectangle's. `None` for a dimension.
+pub fn item_point(kind: &PanelItemKind, p: ItemPoint) -> Option<FacePt> {
+    let ends = |from: FacePt, length: f64, axis: Axis| match (p, axis) {
+        (ItemPoint::Start, _) => Some(from),
+        (ItemPoint::End, Axis::Horizontal) => Some(FacePt::new(from.x.0 + length, from.y.0)),
+        (ItemPoint::End, Axis::Vertical) => Some(FacePt::new(from.x.0, from.y.0 + length)),
+        _ => None,
+    };
+    let end = match kind {
+        PanelItemKind::Rail { from, length, axis, .. } | PanelItemKind::Trunking { from, length, axis, .. } => ends(*from, length.0, *axis),
+        PanelItemKind::CutOut { .. } | PanelItemKind::Dimension { .. } => None,
+    };
+    end.or_else(|| item_rect(kind).map(|r| r.point(p)))
+}

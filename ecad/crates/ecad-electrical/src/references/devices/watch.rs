@@ -126,6 +126,8 @@ impl Scope {
             | Effect::Standard { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
+            | Effect::Enclosure { .. }
+            | Effect::PanelItem { .. }
             | Effect::Project { .. } => {}
         }
         // A frame decides its pages' grids and the free
@@ -171,6 +173,8 @@ impl Scope {
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
+            | Effect::Enclosure { .. }
+            | Effect::PanelItem { .. }
             | Effect::DeviceLink { .. } => {}
         }
         crate::continuations::names_named_by(doc, effect, &mut self.names);

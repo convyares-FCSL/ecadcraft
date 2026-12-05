@@ -251,6 +251,8 @@ impl RackPlaces {
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
+            | Effect::Enclosure { .. }
+            | Effect::PanelItem { .. }
             | Effect::DeviceLink { .. } => {}
         }
     }
