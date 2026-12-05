@@ -205,3 +205,32 @@ fn a_missing_map_is_kept_a_changed_reload_undoes_and_deleting_the_page_takes_the
     h.check();
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn paths_under_the_project_folder_are_kept_relative_and_an_export_path_is_read_from_it() {
+    let (mut h, x, d) = project();
+    let dir = tmp_dir("underlay-relative");
+    h.run("saveas", json!({"path": dir.join("p.ecad").to_str().unwrap()})).unwrap();
+    std::fs::create_dir_all(dir.join("3d")).unwrap();
+    let file = dir.join("3d").join("+CP1.dxf");
+    std::fs::write(&file, dxf("")).unwrap();
+    std::fs::write(dir.join("3d").join("+CP1.map.json"), map(&x, &d)).unwrap();
+    let v = h.run("underlay", json!({"location": "+CP1", "path": file.to_str().unwrap()})).unwrap();
+    let u = h.doc().underlays()[&id::<UnderlayId>(&v, "underlay")].clone();
+    let kept = |p: &Option<ecad_model::objects::underlay::SourcePath>| p.as_ref().map(|p| p.as_str().to_string());
+    assert_eq!((kept(&u.source), kept(&u.map_source)), (Some("3d/+CP1.dxf".into()), Some("3d/+CP1.map.json".into())));
+    assert_eq!(status(&mut h, id(&v, "page"))["status"], json!("current"), "read from the project's folder");
+    // A path outside the folder is kept as given.
+    let elsewhere = tmp_dir("underlay-elsewhere").join("x.dxf");
+    std::fs::write(&elsewhere, dxf("")).unwrap();
+    h.run("modifyunderlay", json!({"page": id::<PageId>(&v, "page"), "dxf_path": elsewhere.to_str().unwrap()})).unwrap();
+    assert_eq!(kept(&h.doc().underlays()[&u_id(&v)].source), Some(elsewhere.to_str().unwrap().to_string()));
+    // An export to a relative path lands in the project's folder.
+    h.run("panelexport", json!({"location": "+CP1", "path": "3d/+CP1.panel.json"})).unwrap();
+    assert!(dir.join("3d").join("+CP1.panel.json").is_file());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+fn u_id(v: &Value) -> UnderlayId {
+    id(v, "underlay")
+}

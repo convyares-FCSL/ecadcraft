@@ -50,7 +50,7 @@ fn dxf_of(bytes: Vec<u8>) -> Result<Dxf, CmdError> {
 }
 
 /// `path` read from the project's folder when relative.
-fn resolve(p: &Project, path: &str) -> PathBuf {
+pub(super) fn resolve(p: &Project, path: &str) -> PathBuf {
     let given = Path::new(path.trim());
     match p.path.as_deref().map(Path::new).and_then(Path::parent) {
         Some(folder) if given.is_relative() => folder.join(given),
@@ -72,8 +72,17 @@ fn map_beside(dxf: &str) -> String {
     format!("{stem}.map.json")
 }
 
-fn source(path: &str) -> Result<SourcePath, CmdError> {
-    path.trim().parse().map_err(|_| CmdError::input("The path is longer than 1,024 characters or holds a hidden character."))
+/// `path` as kept: relative to the project's folder (with `/`) when it lies under it, else as given.
+fn source(p: &Project, path: &str) -> Result<SourcePath, CmdError> {
+    let given = Path::new(path.trim());
+    let folder = p.path.as_deref().map(Path::new).and_then(Path::parent);
+    let kept = match folder.and_then(|f| given.strip_prefix(f).ok()) {
+        Some(rel) if given.is_absolute() && !rel.as_os_str().is_empty() => {
+            rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
+        }
+        _ => path.trim().to_string(),
+    };
+    kept.parse().map_err(|_| CmdError::input("The path is longer than 1,024 characters or holds a hidden character."))
 }
 
 /// The DXF and map a command names: from files (with the paths to keep) or from data.
@@ -93,18 +102,18 @@ fn input(p: &Project, path: Option<&str>, map_path: Option<&str>, dxf: Option<St
             let bytes = read_file(p, path, Caps::UNDERLAY.max_bytes)?;
             let dxf = dxf_of(bytes)?;
             let (map_text, map_source) = match map_path {
-                Some(m) => (Some(read_file(p, m, drawing_map::MAX_BYTES)?), Some(source(m)?)),
+                Some(m) => (Some(read_file(p, m, drawing_map::MAX_BYTES)?), Some(source(p, m)?)),
                 None => {
                     let beside = map_beside(path);
                     if ecad_store::disk::is_file(&resolve(p, &beside)) {
-                        (Some(read_file(p, &beside, drawing_map::MAX_BYTES)?), Some(source(&beside)?))
+                        (Some(read_file(p, &beside, drawing_map::MAX_BYTES)?), Some(source(p, &beside)?))
                     } else {
                         (None, None)
                     }
                 }
             };
             let map = map_text.map(|b| drawing_map::read(&b)).transpose()?;
-            Ok(Input { dxf, map, source: Some(source(path)?), map_source })
+            Ok(Input { dxf, map, source: Some(source(p, path)?), map_source })
         }
         (None, Some(text)) => {
             if map_path.is_some() {
@@ -429,8 +438,8 @@ impl Request for Modifyunderlay {
     type Reply = UnderlayDone;
 }
 
-fn optional_path(text: &str) -> Result<Option<SourcePath>, CmdError> {
-    if text.trim().is_empty() { Ok(None) } else { source(text).map(Some) }
+fn optional_path(p: &Project, text: &str) -> Result<Option<SourcePath>, CmdError> {
+    if text.trim().is_empty() { Ok(None) } else { source(p, text).map(Some) }
 }
 
 impl Command for Modifyunderlay {
@@ -439,10 +448,10 @@ impl Command for Modifyunderlay {
             let (id, u) = rules::named(p.ledger.document(), params.underlay, params.page)?;
             let mut after = u.clone();
             if let Some(t) = &params.dxf_path {
-                after.source = optional_path(t)?;
+                after.source = optional_path(p, t)?;
             }
             if let Some(t) = &params.map_path {
-                after.map_source = optional_path(t)?;
+                after.map_source = optional_path(p, t)?;
             }
             if let Some(at) = params.at {
                 after.at = at.0;

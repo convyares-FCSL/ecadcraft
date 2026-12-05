@@ -81,14 +81,15 @@ fn plural(n: usize, one: &str, many: &str) -> String {
     if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
 }
 
-/// The export's reply for `x`, written to `path` when given.
+/// The export's reply for `x`, written to `path` when given (a relative path from the project's folder).
 ///
 /// # Errors
 /// The file cannot be written.
-pub(crate) fn finish(e: EnclosureId, x: &PanelExchange, path: Option<&str>) -> Result<PanelexportReply, CmdError> {
+pub(crate) fn finish(p: &crate::project::Project, e: EnclosureId, x: &PanelExchange, path: Option<&str>) -> Result<PanelexportReply, CmdError> {
     let bytes = exchange::canonical(x)?;
     if let Some(path) = path {
-        ecad_store::disk::write(std::path::Path::new(path), &bytes).map_err(|err| CmdError::refused(format!("Cannot write {path}: {err}.")))?;
+        ecad_store::disk::write(&super::commands::resolve(p, path), &bytes)
+            .map_err(|err| CmdError::refused(format!("Cannot write {path}: {err}.")))?;
     }
     let c = x.counts();
     let mut what = vec![plural(c.devices, "device", "devices")];
@@ -137,7 +138,7 @@ impl Command for Panelexport {
             let doc = p.ledger.document();
             let e = exchange::enclosure_of(doc, params.location.as_deref(), params.enclosure)?;
             let x = exchange::export(doc, e)?;
-            finish(e, &x, params.path.as_deref())
+            finish(p, e, &x, params.path.as_deref())
         })?;
         s.echo(v.message.clone());
         Ok(v)
