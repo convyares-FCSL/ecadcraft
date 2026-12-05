@@ -9,7 +9,8 @@ Words used here are in the [glossary](../reference/glossary.md).
 ## What a panel layout page shows
 
 The page is drawn from the project's records on a locked layer: the plate at the left and the door at the
-right, each with its overall dimensions and a caption (`Mounting plate 530 × 730`). Rails show their centre
+right, each with its overall dimensions and a caption (`Mounting plate 530 × 730`), all inside the frame's
+drawing area, clear of the title block. Rails show their centre
 line, trunking its hatch and size (`60×80`), cut-outs a dashed outline with a centre cross. A device's
 footprint is its datasheet size, with its tag and part number; a device with no size is drawn dashed at the
 standard's placeholder size with `size?`. A door device with a cut-out draws its cut-out under it.
@@ -92,7 +93,8 @@ with the door taken away, `face: "door"` is refused (`+CP1 has no door.`).
 - `enclosure {"location":"+CP1","size":"600x800x250"}` makes or changes the enclosure of a location. A new
   one takes the standard's size, a plate the plate margin smaller each side and a door of its width and
   height; `plate`, `door` (`none` takes it away), `part_number`, `maker` and `article_number` set the rest.
-  A plate or door still at its default size follows a new outer size.
+  A plate or door still at its default size follows a new outer size. A plate bigger than the enclosure is
+  taken as typed, and Checks says so (`+CP1's mounting plate 700 × 900 is bigger than the enclosure 600 × 800`).
 - `rail {"location":"+CP1","from":[20,600],"length":500}` draws a DIN rail; `axis` (`horizontal`,
   `vertical`) and `profile` (`ts35x7.5`, `ts35x15`, `ts15`) are optional.
 - `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}` draws a trunking run; `style`
@@ -136,6 +138,9 @@ warning colour when the device has none. Click a row to start placing that devic
 
 The panel rows in [Checks](checks.md) offer these as fixes: **Close up**, **Use 60 × 100**, **Use 1:5**,
 **Move to this panel**, **Remove from panel** and **Delete**.
+
+Rails and trunking runs are numbered in Checks as they lie on the enclosure (`Rail 2 on +CP1`): the plate's
+before the door's, then top to bottom, then left to right.
 
 Nothing is refused for being off a face, over a run or past a rail's end: Checks lists it. What is still on a
 door after the door is taken away is listed too (`-S01 is on the door, which +CP1 no longer has`).
