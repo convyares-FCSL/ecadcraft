@@ -72,11 +72,11 @@ fn both_sides_start_closed_and_the_workspace_is_called_project() {
 
 #[test]
 fn the_strip_is_in_the_specs_order_with_five_keys() {
-    let names: Vec<&str> = tool_strip::GROUPS.iter().map(|g| g.group.name()).collect();
+    let names: Vec<&str> = tool_strip::GROUPS.iter().filter(|g| g.group.on_strip(false)).map(|g| g.group.name()).collect();
     assert_eq!(names, ["Select", "Draw", "Text", "Device", "Terminal", "PLC", "Wire", "Cable", "Location"]);
     let dividers: Vec<&str> = ToolGroup::ALL.iter().filter(|g| g.divider_after()).map(|g| g.name()).collect();
-    assert_eq!(dividers, ["Text", "PLC", "Cable"]);
-    let keys: String = tool_strip::GROUPS.iter().filter_map(|g| g.letter()).collect();
+    assert_eq!(dividers, ["Text", "PLC", "Cable", "Trunking"]);
+    let keys: String = tool_strip::GROUPS.iter().filter(|g| g.group.on_strip(false)).filter_map(|g| g.letter()).collect();
     assert_eq!(keys, "VDTWC", "P and B are dropped");
     let panels: Vec<&str> = tool_strip::PANELS.iter().map(|(t, _)| t.label()).collect();
     assert_eq!(panels, ["Book", "Devices", "History"]);
@@ -97,7 +97,7 @@ fn the_frame_shows_its_buttons_and_they_open_what_they_name() {
         assert!(h.query_by_label_contains(label).is_some(), "{label}");
     }
     for g in tool_strip::GROUPS {
-        assert!(h.query_by_label(g.label).is_some(), "{}", g.label);
+        assert_eq!(h.query_by_label(g.label).is_some(), g.group.on_strip(false), "{}: only the open page's set", g.label);
     }
     // No branding, no revision pill in the top bar; Checks is in the bottom bar.
     assert!(h.query_by_label_contains(top_bar::CHECKS_PILL).is_some());

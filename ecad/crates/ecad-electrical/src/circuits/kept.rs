@@ -205,6 +205,8 @@ impl Touch {
             | Effect::Version { .. }
             | Effect::Folder { .. }
             | Effect::LoosePart { .. }
+            | Effect::Enclosure { .. }
+            | Effect::PanelItem { .. }
             | Effect::DeviceLink { .. } => {}
         }
     }

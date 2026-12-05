@@ -29,6 +29,9 @@ use crate::records;
 ///   and within their length, with no hidden character; a potential's `prefix` and the
 ///   `unclassified_prefix` are left out when empty, and `label_rule` is `net` or `each`.
 ///   `tag_prefixes` are `{library, definition, prefix}` rows: a symbol by identity, never by word.
+///   Panel layout: enclosures and panel items (their ops and their `model:enclosure:` and
+///   `model:panel_item:` chunks), the panel layout page kind, the footprint form and role, and a device's
+///   datasheet values.
 pub const SCHEMA_VERSION: u64 = 5;
 
 /// Longest string in a record (1 MiB).

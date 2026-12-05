@@ -72,7 +72,7 @@ ecad-model/src/
                    journal, open, read, edit)
   merge/           three-way merge of branches: state, conflicts, rules, apply
   objects/         devices/ (device.rs + devices/: device types and their fields, TerminalStrip),
-                   plc, wire, route, aid, loose_part, title_block, user, role, styles/
+                   plc, wire, route, aid, loose_part, panel, title_block, user, role, styles/
   connectivity/    connectivity, jumper_bars, wire_order, wiring, supply, derive
   naming/          id, tag, prefix, numbering, keys, words, text (Text<N>), builtins
   geometry/        geom, point (connection point names), units, colour
@@ -158,7 +158,7 @@ ecad-engine/src/
   history/         history, branches, versions, points, merging, the event log
   translate/       translate, oops
   agent/           agent access, the bridge, the write gate, policy, tools
-  export/          formats: PDF, Print Book (printbook.rs)
+  export/          formats: PDF, Print Book (printbook.rs), DXF (dxf.rs); session command: exportdxf
   dev/             debugger, verify, snapshot, objects, checks, test_support (feature-gated)
 
   devices/         draw, interact, session commands: place, convertcomponent, addconnectionpoint

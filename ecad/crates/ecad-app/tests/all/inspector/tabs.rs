@@ -256,11 +256,11 @@ fn check_fixes_are_off_while_an_old_revision_is_shown() {
     h.run_steps(3);
     let rows = h.state().panel.checks.rows().to_vec();
     let fixable = rows.iter().find_map(|r| r.check.fix).expect("the demo has a check with a fix");
-    let name = ecad_app::checks::list::fix_names(fixable).first().copied().unwrap();
-    assert!(!h.get_all_by_label(name).next().unwrap().accesskit_node().is_disabled(), "live: the fix runs");
+    let name = ecad_app::checks::list::fix_names(fixable).first().cloned().unwrap();
+    assert!(!h.get_all_by_label(&name).next().unwrap().accesskit_node().is_disabled(), "live: the fix runs");
     h.state_mut().panel.revision = Some("Rev A, 2026-11-14: read-only".into());
     h.run_steps(3);
-    assert!(h.get_all_by_label(name).all(|n| n.accesskit_node().is_disabled()), "a revision is shown: no fix runs");
+    assert!(h.get_all_by_label(&name).all(|n| n.accesskit_node().is_disabled()), "a revision is shown: no fix runs");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

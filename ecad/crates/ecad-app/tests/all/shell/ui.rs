@@ -249,7 +249,7 @@ fn nothing_from_the_old_panels_is_lost() {
     let frames = h.state().props.lock().map(|p| p.frames).unwrap_or(0);
     assert!(frames > 0, "the ECAD properties are drawn");
     // Every flyout opens on hover and lists its entries.
-    for g in tool_strip::GROUPS {
+    for g in tool_strip::GROUPS.iter().filter(|g| g.group.on_strip(false)) {
         h.get_by_label(g.label).hover();
         h.run_steps(2);
         for a in g.tools() {

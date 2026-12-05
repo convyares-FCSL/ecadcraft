@@ -1,0 +1,518 @@
+//! `rail`, `trunking`, `cutout` and `dimension` draw a panel item on a face of an enclosure, or change one
+//! (`item`); `deletepanelitem` deletes one.
+//!
+//! # Semantics
+//! - A new item names its enclosure by `location` (`+CP1`) and its face (`plate` unless given); a change
+//!   names the `item` and sets only the fields it gives.
+//! - Deleting a rail leaves the footprints on it where they are, no longer on a rail, in the same
+//!   transaction.
+
+use ecad_model::geometry::units::{Mm, Percent, number_text};
+use ecad_model::objects::panel::{Anchor, Axis, CutOutNote, CutOutShape, Face, FacePt, PartFields, RailProfile, TrunkingStyle, read_mm};
+use ecad_model::{Document, EnclosureId, Form, IdAllocator, Noun, Op, PanelItem, PanelItemId, PanelItemKind};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use super::enclosure::{location_of_code, part_text};
+use crate::commands::request::{Reply, Request};
+use crate::commands::run::{Cx, Generic, Outcome};
+use crate::error::CmdError;
+use crate::panel::checks::{code, run_numbers};
+use crate::panel::{enclosure_at, profile_text};
+
+/// The refusal of a trunking size that does not read.
+pub const TRUNKING_SIZE_WORDS: &str = "A trunking size is width x depth in mm, e.g. 60x80.";
+/// The refusal of a cut-out size that does not read.
+pub const CUT_OUT_SIZE_WORDS: &str = "A cut-out is a diameter (22.5) or width x height (92x92) in mm.";
+/// The refusal of a new item with neither `item` nor `location`.
+pub const ITEM_OR_LOCATION: &str = "Give `location` for a new item, or `item` to change one.";
+
+/// What the panel item commands answer.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct PanelItemReply {
+    /// The item.
+    pub item: PanelItemId,
+    /// Whether anything changed.
+    pub changed: bool,
+    /// What was done, in words.
+    pub message: String,
+}
+
+impl Reply for PanelItemReply {}
+
+/// The item to change, or where a new one goes.
+struct Target {
+    id: PanelItemId,
+    before: Option<PanelItem>,
+    enclosure: EnclosureId,
+    face: Face,
+}
+
+fn target(doc: &Document, ids: &mut IdAllocator, item: Option<PanelItemId>, location: Option<&str>, face: Option<Face>) -> Result<Target, CmdError> {
+    match (item, location) {
+        (Some(_), Some(_)) => Err(CmdError::refused("Give `item` or `location`, not both.")),
+        (Some(id), None) => {
+            let before = doc.panel_items().get(&id).cloned().ok_or(CmdError::NotFound(Noun::Object))?;
+            // Another face is a move: `panelmove` carries a rail's devices with it.
+            if let Some(f) = face.filter(|f| *f != before.face) {
+                let name = item_name(doc, id, &before);
+                return Err(CmdError::refused(format!("Use `panelmove` to move the {name} to the {}.", face_text(f))));
+            }
+            Ok(Target { id, enclosure: before.enclosure, face: before.face, before: Some(before) })
+        }
+        (None, Some(code)) => {
+            let location = location_of_code(doc, code)?;
+            let enclosure = enclosure_at(doc, location)
+                .ok_or_else(|| CmdError::refused(format!("{} has no enclosure; make one with `enclosure`.", code.trim())))?;
+            let face = face.unwrap_or_default();
+            super::has_face(doc, enclosure, face)?;
+            Ok(Target { id: ids.fresh(), before: None, enclosure, face })
+        }
+        (None, None) => Err(CmdError::refused(ITEM_OR_LOCATION)),
+    }
+}
+
+fn face_text(face: Face) -> &'static str {
+    match face {
+        Face::Plate => "plate",
+        Face::Door => "door",
+    }
+}
+
+/// The name of item `id` in words (`rail 2`, `trunking 1`, `cut-out`, `dimension`).
+pub(super) fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
+    run_numbers(doc, it.enclosure).into_iter().find(|(r, _)| *r == id).map_or_else(
+        || match it.kind {
+            PanelItemKind::CutOut { .. } => "cut-out".to_string(),
+            PanelItemKind::Dimension { .. } => "dimension".to_string(),
+            PanelItemKind::Rail { .. } => "rail".to_string(),
+            PanelItemKind::Trunking { .. } => "trunking".to_string(),
+        },
+        |(_, n)| n.to_lowercase(),
+    )
+}
+
+/// What a new item is, in words (`rail TS35 × 7.5, 500 mm`).
+fn new_words(kind: &PanelItemKind) -> String {
+    let mm = |v: f64| number_text(v, "mm");
+    match kind {
+        PanelItemKind::Rail { length, profile, .. } => format!("rail {}, {}", profile_text(*profile), mm(length.0)),
+        PanelItemKind::Trunking { length, width, depth, .. } => {
+            format!("trunking {} \u{d7} {}, {}", number_text(width.0, ""), number_text(depth.0, ""), mm(length.0))
+        }
+        PanelItemKind::CutOut { shape: CutOutShape::Round { diameter }, .. } => format!("cut-out {} round", mm(diameter.0)),
+        PanelItemKind::CutOut { shape: CutOutShape::Rect { width, height }, .. } => {
+            format!("cut-out {} \u{d7} {}", number_text(width.0, ""), mm(height.0))
+        }
+        PanelItemKind::Dimension { .. } => "dimension".to_string(),
+    }
+}
+
+/// The op that makes `t` into an item of `kind`, with the command's label and message; no op when nothing
+/// changes.
+fn finish(doc: &Document, t: Target, kind: PanelItemKind) -> Result<Outcome<PanelItemReply>, CmdError> {
+    let item = PanelItem { enclosure: t.enclosure, face: t.face, kind };
+    if let Some(why) = item.problem() {
+        return Err(CmdError::refused(format!("It cannot be so: {why}.")));
+    }
+    let cp = doc.enclosures().get(&t.enclosure).map_or_else(String::new, |e| code(doc, e));
+    match t.before {
+        Some(before) => {
+            let name = item_name(doc, t.id, &before);
+            if before == item {
+                return Ok(Outcome::answer(PanelItemReply { item: t.id, changed: false, message: format!("The {name} on {cp} is already so.") }));
+            }
+            let label = format!("Change {name} on {cp}");
+            let reply = PanelItemReply { item: t.id, changed: true, message: format!("Changed the {name} on {cp}.") };
+            Ok(Outcome::edit(label, vec![Op::ModifyPanelItem { id: t.id, before, after: item }], reply).echo_message())
+        }
+        None => {
+            let label = format!("Add {} on {cp} {}", new_words(&item.kind), face_text(item.face));
+            let reply =
+                PanelItemReply { item: t.id, changed: true, message: format!("Added {} on {cp}'s {}.", new_words(&item.kind), face_text(item.face)) };
+            Ok(Outcome::edit(label, vec![Op::CreatePanelItem { id: t.id, item }], reply).echo_message())
+        }
+    }
+}
+
+fn point(p: [f64; 2]) -> FacePt {
+    FacePt::new(p[0], p[1])
+}
+
+fn part(mut part: PartFields, number: Option<&str>, maker: Option<&str>, article: Option<&str>) -> Result<PartFields, CmdError> {
+    if let Some(v) = number {
+        part.part_number = part_text(v)?;
+    }
+    if let Some(v) = maker {
+        part.manufacturer = part_text(v)?;
+    }
+    if let Some(v) = article {
+        part.article_number = part_text(v)?;
+    }
+    Ok(part)
+}
+
+fn wrong_kind(what: &str) -> CmdError {
+    CmdError::refused(format!("That item is not a {what}."))
+}
+
+fn needs(what: &str, fields: &str) -> CmdError {
+    CmdError::refused(format!("A new {what} needs {fields}."))
+}
+
+/// Draws a DIN rail run on a face of an enclosure, or changes one (`{location, face?, from, length, axis?,
+/// profile?}` or `{item, …}`). One transaction.
+///
+/// `from` is the run's left or bottom end on its centre line, face millimetres from the face's bottom-left
+/// corner; `axis` is `horizontal` unless given, `profile` `ts35x7.5`. An empty part field clears it.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RailParams {
+    /// The rail to change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<PanelItemId>,
+    /// The enclosure's location, by its code (`+CP1`), for a new rail.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+    /// The face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<Face>,
+    /// The start, `[x, y]` in mm on the face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<[f64; 2]>,
+    /// The length in mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<f64>,
+    /// The direction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axis: Option<Axis>,
+    /// The profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<RailProfile>,
+    /// The part number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_number: Option<String>,
+    /// The maker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maker: Option<String>,
+    /// The article number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub article_number: Option<String>,
+}
+
+/// `rail`: a DIN rail run.
+pub enum RailCmd {}
+impl Request for RailCmd {
+    const ID: &'static str = "rail";
+    type Params = RailParams;
+    type Reply = PanelItemReply;
+}
+
+impl Generic for RailCmd {
+    const TITLE: &'static str = "Rail";
+
+    fn run(p: RailParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
+        let t = target(cx.doc, cx.ids, p.item, p.location.as_deref(), p.face)?;
+        let (from0, length0, axis0, profile0, part0) = match t.before.as_ref().map(|b| &b.kind) {
+            Some(PanelItemKind::Rail { from, length, axis, profile, part }) => (Some(*from), Some(*length), *axis, *profile, part.clone()),
+            Some(_) => return Err(wrong_kind("rail")),
+            None => (None, None, Axis::default(), RailProfile::default(), PartFields::default()),
+        };
+        let from = p.from.map(point).or(from0).ok_or_else(|| needs("rail", "`from` and `length`"))?;
+        let length = p.length.map(Mm).or(length0).ok_or_else(|| needs("rail", "`from` and `length`"))?;
+        let part = part(part0, p.part_number.as_deref(), p.maker.as_deref(), p.article_number.as_deref())?;
+        let kind = PanelItemKind::Rail { from, length, axis: p.axis.unwrap_or(axis0), profile: p.profile.unwrap_or(profile0), part };
+        finish(cx.doc, t, kind)
+    }
+}
+
+/// Draws a trunking run on a face of an enclosure, or changes one (`{location, face?, from, length, axis?,
+/// size?, style?, fill_limit?}` or `{item, …}`). One transaction.
+///
+/// `size` is width x depth in mm (`60x80`); a new run takes the first of the standard's sizes. `fill_limit` is
+/// in per cent, 0 to take the standard's. An empty part field clears it.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct TrunkingParams {
+    /// The run to change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<PanelItemId>,
+    /// The enclosure's location, by its code (`+CP1`), for a new run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+    /// The face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<Face>,
+    /// The start, `[x, y]` in mm on the face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<[f64; 2]>,
+    /// The length in mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<f64>,
+    /// The direction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axis: Option<Axis>,
+    /// Width x depth in mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
+    /// The type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<TrunkingStyle>,
+    /// The fill limit in per cent; 0 takes the standard's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill_limit: Option<f64>,
+    /// The part number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_number: Option<String>,
+    /// The maker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maker: Option<String>,
+    /// The article number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub article_number: Option<String>,
+}
+
+/// `trunking`: a wiring duct run.
+pub enum TrunkingCmd {}
+impl Request for TrunkingCmd {
+    const ID: &'static str = "trunking";
+    type Params = TrunkingParams;
+    type Reply = PanelItemReply;
+}
+
+impl Generic for TrunkingCmd {
+    const TITLE: &'static str = "Trunking";
+
+    fn run(p: TrunkingParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
+        let doc = cx.doc;
+        let t = target(doc, cx.ids, p.item, p.location.as_deref(), p.face)?;
+        let first = crate::defaults::panel::sizes(doc).first().copied().unwrap_or((60.0, 80.0));
+        let (from0, length0, axis0, size0, style0, limit0, part0) = match t.before.as_ref().map(|b| &b.kind) {
+            Some(PanelItemKind::Trunking { from, length, axis, width, depth, style, fill_limit, part }) => {
+                (Some(*from), Some(*length), *axis, (width.0, depth.0), *style, *fill_limit, part.clone())
+            }
+            Some(_) => return Err(wrong_kind("trunking run")),
+            None => (None, None, Axis::default(), first, TrunkingStyle::default(), None, PartFields::default()),
+        };
+        let from = p.from.map(point).or(from0).ok_or_else(|| needs("trunking run", "`from` and `length`"))?;
+        let length = p.length.map(Mm).or(length0).ok_or_else(|| needs("trunking run", "`from` and `length`"))?;
+        let (width, depth) = match &p.size {
+            Some(s) => read_mm(s, 2).map(|v| (v[0], v[1])).ok_or_else(|| CmdError::refused(TRUNKING_SIZE_WORDS))?,
+            None => size0,
+        };
+        let fill_limit = match p.fill_limit {
+            Some(v) if v <= 0.0 => None,
+            Some(v) => Some(Percent(v)),
+            None => limit0,
+        };
+        let part = part(part0, p.part_number.as_deref(), p.maker.as_deref(), p.article_number.as_deref())?;
+        let kind = PanelItemKind::Trunking {
+            from,
+            length,
+            axis: p.axis.unwrap_or(axis0),
+            width: Mm(width),
+            depth: Mm(depth),
+            style: p.style.unwrap_or(style0),
+            fill_limit,
+            part,
+        };
+        finish(doc, t, kind)
+    }
+}
+
+/// Draws a cut-out on a face of an enclosure, or changes one (`{location, face?, at, size, note?}` or
+/// `{item, …}`). One transaction.
+///
+/// `at` is its centre; `size` is a diameter (`22.5`) or width x height (`92x92`) in mm. An empty note clears it.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct CutoutParams {
+    /// The cut-out to change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<PanelItemId>,
+    /// The enclosure's location, by its code (`+CP1`), for a new cut-out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+    /// The face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<Face>,
+    /// The centre, `[x, y]` in mm on the face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<[f64; 2]>,
+    /// A diameter, or width x height, in mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
+    /// What it is for (`Fan`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// `cutout`: a hole in a face.
+pub enum CutoutCmd {}
+impl Request for CutoutCmd {
+    const ID: &'static str = "cutout";
+    type Params = CutoutParams;
+    type Reply = PanelItemReply;
+}
+
+impl Generic for CutoutCmd {
+    const TITLE: &'static str = "Cut-out";
+
+    fn run(p: CutoutParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
+        let t = target(cx.doc, cx.ids, p.item, p.location.as_deref(), p.face)?;
+        let (at0, shape0, note0) = match t.before.as_ref().map(|b| &b.kind) {
+            Some(PanelItemKind::CutOut { at, shape, note }) => (Some(*at), Some(*shape), note.clone()),
+            Some(_) => return Err(wrong_kind("cut-out")),
+            None => (None, None, None),
+        };
+        let at = p.at.map(point).or(at0).ok_or_else(|| needs("cut-out", "`at` and `size`"))?;
+        let shape = match &p.size {
+            Some(s) => CutOutShape::read(s).ok_or_else(|| CmdError::refused(CUT_OUT_SIZE_WORDS))?,
+            None => shape0.ok_or_else(|| needs("cut-out", "`at` and `size`"))?,
+        };
+        let note = match p.note.as_deref().map(str::trim) {
+            Some("") => None,
+            Some(v) => Some(v.parse::<CutOutNote>().map_err(|_| {
+                CmdError::refused(format!("A cut-out's note is one line of at most {} characters.", ecad_model::objects::panel::MAX_NOTE))
+            })?),
+            None => note0,
+        };
+        finish(cx.doc, t, PanelItemKind::CutOut { at, shape, note })
+    }
+}
+
+/// Draws a dimension between two anchors, or changes one (`{location, face?, a, b, axis?, offset?}` or
+/// `{item, …}`). One transaction.
+///
+/// An anchor is `{"face": {"face": "plate", "point": "bottom-left"}}`, `{"item": {"item": "<id>", "point":
+/// "end"}}` or `{"footprint": {"rep": "<id>", "point": "centre"}}`. The line sits `offset` mm (10 unless
+/// given) from the measured points; `axis` is `horizontal` unless given.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct DimensionParams {
+    /// The dimension to change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<PanelItemId>,
+    /// The enclosure's location, by its code (`+CP1`), for a new dimension.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+    /// The face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<Face>,
+    /// The first anchor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a: Option<Anchor>,
+    /// The second anchor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub b: Option<Anchor>,
+    /// The direction measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axis: Option<Axis>,
+    /// The line's distance from the measured points, in mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<f64>,
+}
+
+/// `dimension`: a dimension between two anchors.
+pub enum DimensionCmd {}
+impl Request for DimensionCmd {
+    const ID: &'static str = "dimension";
+    type Params = DimensionParams;
+    type Reply = PanelItemReply;
+}
+
+/// Refuses anchor `a` unless it names a point on `face` of enclosure `e`: a face corner, or a point of an item or
+/// footprint of that enclosure on that face. A dimension is never made an orphan or across enclosures.
+fn anchor_on(doc: &Document, e: EnclosureId, face: Face, a: &Anchor) -> Result<(), CmdError> {
+    let enc = doc.enclosures().get(&e).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
+    let ours = match a {
+        Anchor::Face { .. } => true,
+        Anchor::Item { item, .. } => doc.panel_items().get(item).is_some_and(|it| it.enclosure == e),
+        Anchor::Footprint { rep, .. } => doc
+            .representations()
+            .get(rep)
+            .and_then(|r| doc.pages().get(&r.page))
+            .is_some_and(|p| matches!(p.kind, ecad_model::PageKind::PanelLayout { enclosure, .. } if enclosure == e)),
+    };
+    match crate::panel::anchor_point(doc, enc, a) {
+        Some((f, _)) if ours && f == face => Ok(()),
+        _ => Err(CmdError::refused(format!(
+            "A dimension's ends are on its own face: one end is not on {}'s {}.",
+            code(doc, enc),
+            ecad_model::Word::word(face)
+        ))),
+    }
+}
+
+/// A new dimension's offset, in mm.
+const DIMENSION_OFFSET: f64 = 10.0;
+
+impl Generic for DimensionCmd {
+    const TITLE: &'static str = "Dimension";
+
+    fn run(p: DimensionParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
+        let t = target(cx.doc, cx.ids, p.item, p.location.as_deref(), p.face)?;
+        let (a0, b0, axis0, offset0) = match t.before.as_ref().map(|b| &b.kind) {
+            Some(PanelItemKind::Dimension { a, b, axis, offset }) => (Some(*a), Some(*b), *axis, *offset),
+            Some(_) => return Err(wrong_kind("dimension")),
+            None => (None, None, Axis::default(), Mm(DIMENSION_OFFSET)),
+        };
+        for given in [&p.a, &p.b].into_iter().flatten() {
+            anchor_on(cx.doc, t.enclosure, t.face, given)?;
+        }
+        let a = p.a.or(a0).ok_or_else(|| needs("dimension", "`a` and `b`"))?;
+        let b = p.b.or(b0).ok_or_else(|| needs("dimension", "`a` and `b`"))?;
+        let kind = PanelItemKind::Dimension { a, b, axis: p.axis.unwrap_or(axis0), offset: p.offset.map(Mm).unwrap_or(offset0) };
+        finish(cx.doc, t, kind)
+    }
+}
+
+/// Deletes a rail, trunking run, cut-out or dimension (`{item}`). The footprints on a deleted rail stay where
+/// they are, no longer on a rail. One transaction.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeletePanelItemParams {
+    /// The item.
+    pub item: PanelItemId,
+}
+
+/// `deletepanelitem`: deletes a panel item.
+pub enum DeletePanelItemCmd {}
+impl Request for DeletePanelItemCmd {
+    const ID: &'static str = "deletepanelitem";
+    type Params = DeletePanelItemParams;
+    type Reply = PanelItemReply;
+}
+
+/// The ops of deleting panel item `id`: the footprints on it taken off it, then the item.
+///
+/// # Errors
+/// No such item.
+pub fn plan_delete_panel_item(doc: &Document, id: PanelItemId) -> Result<Vec<Op>, CmdError> {
+    let item = doc.panel_items().get(&id).cloned().ok_or(CmdError::NotFound(Noun::Object))?;
+    let mut ops = Vec::new();
+    for (rep, r) in doc.representations() {
+        if let Form::Footprint(place) = &r.form
+            && place.rail == Some(id)
+        {
+            let after = ecad_model::Representation { form: Form::Footprint(ecad_model::PanelPlacement { rail: None, ..*place }), ..r.clone() };
+            ops.push(Op::ModifyRepresentation { id: *rep, before: r.clone(), after });
+        }
+    }
+    ops.push(Op::DeletePanelItem { id, item });
+    Ok(ops)
+}
+
+impl Generic for DeletePanelItemCmd {
+    const TITLE: &'static str = "Delete Panel Item";
+
+    fn run(p: DeletePanelItemParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelItemReply>, CmdError> {
+        let doc = cx.doc;
+        let ops = plan_delete_panel_item(doc, p.item)?;
+        let it = doc.panel_items().get(&p.item).ok_or(CmdError::NotFound(Noun::Object))?;
+        let cp = doc.enclosures().get(&it.enclosure).map_or_else(String::new, |e| code(doc, e));
+        let name = item_name(doc, p.item, it);
+        let reply = PanelItemReply { item: p.item, changed: true, message: format!("Deleted the {name} on {cp}.") };
+        Ok(Outcome::edit(format!("Delete {name} on {cp}"), ops, reply).echo_message())
+    }
+}

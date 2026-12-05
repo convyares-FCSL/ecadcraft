@@ -476,8 +476,14 @@ impl Picked {
                         subjects.insert(Subject::Wire(w));
                     }
                 }
-                // The sheet frame names nothing.
-                Some(Mapped::Frame(_)) | None => {}
+                // A footprint names its device.
+                Some(Mapped::Panel(ecad_engine::panel::draw::PanelObject::Footprint(r))) => {
+                    if let Some(r) = doc.representations().get(&r) {
+                        subjects.insert(r.subject);
+                    }
+                }
+                // The sheet frame, a face and a panel item name no subject.
+                Some(Mapped::Frame(_) | Mapped::Panel(_)) | None => {}
             }
         }
         Picked {

@@ -33,11 +33,15 @@ the symbol is drawn: a contact of `-K01` (`=F1+CP1`) drawn on a page whose funct
 **Settings ▸ Project info** lists the functions and the locations with their device counts; `● default`
 marks the project's default.
 
+- **+ Add** opens a new row under the list, focused and scrolled into view: type the code and press Enter.
+
 - Click a code and type a new one (`+CP1` → `+CP10`): every tag, box label and BOM row follows at once.
   A code another entry already has shows red with **Merge into …**.
 - The row's menu: **Make default**, **Merge into…** (moves every user, then removes the entry),
   **Remove** (only when nothing uses it).
 - **Remove unused (n)** removes every entry nothing uses, in one step.
+- A location with an enclosure (see [Panel layout](panel-layout.md)) is in use: it is not removed, and it is not
+  merged into another location (merge the other way, or delete the enclosure first).
 
 ## Location boxes and function boxes
 
@@ -45,7 +49,8 @@ A location box is a dashed outline labelled `+…` on a page; a function box is 
 `=…`. A box may carry both. Boxes are drawing aids, not devices. Where boxes nest, the innermost wins.
 
 Draw one from the **Location** group in the tool strip: **Location box** or **Function box**. Type the
-code, then click two corners. At the first prompt, `P` switches to a polyline outline (click the points,
+code (Enter takes the one shown), then click one corner and click the other: the box is drawn by two clicks,
+not by dragging. A code not in the list yet joins it. At the first prompt, `P` switches to a polyline outline (click the points,
 then `C` to close) and `S` takes an existing closed polyline. A box smaller than 10 × 10 mm is refused
 and the prompt stays open.
 
@@ -75,7 +80,7 @@ only devices that took it from a proposal are offered the new one.
 
 | Check | Means |
 | --- | --- |
-| Location used by none of its symbols | `-K01 is +CP2, but none of its symbols is in +CP2`; offers **Use it** when they share one |
+| Location used by none of its symbols | `-K01 is +CP2, but none of its symbols is in +CP2`; offers **Use it** when they share one. A footprint on +CP2's panel layout page is in +CP2 |
 | Function used by none of its symbols | The same for a function |
 | Symbol tied to multiple locations (or functions) | Error: one symbol sits where two values apply |
 | Function or location no longer in the list | A device names an entry the list no longer has |

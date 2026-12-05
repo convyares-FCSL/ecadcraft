@@ -5,8 +5,8 @@
 //!   project ([`GenKind`]). It is set when the page is made and never inferred from its title,
 //!   type or contents.
 //! - A page's look (its page type, sheet, frame, title block) is separate: the page type is a
-//!   style reference ([`crate::Page::page_type`]), and a Panel layout page is a schematic-kind page
-//!   whose page type is `panel`.
+//!   style reference ([`crate::Page::page_type`]). A panel layout page ([`PageKind::PanelLayout`])
+//!   names its enclosure and its scale; its page type follows from the kind (`panel`).
 //!
 //! This module excludes how a generated page is drawn and paginated (ecad-electrical's
 //! `generated`).
@@ -14,8 +14,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::naming::id::DeviceId;
+use crate::naming::id::{DeviceId, EnclosureId};
 use crate::naming::text::Text;
+use crate::objects::panel::Scale;
 
 /// The old page property naming a terminal plan's one strip; now [`PageKind::TerminalStrip`]
 /// (a reserved key).
@@ -97,6 +98,9 @@ pub enum PageKind {
     /// The terminal plan of one terminal strip: a generated
     /// [`GenKind::TerminalBlocks`] page that shows only `strip`.
     TerminalStrip { strip: DeviceId },
+    /// The panel layout of one enclosure: its plate and door at `scale`. Positions on it are face
+    /// millimetres, so a new scale moves nothing stored.
+    PanelLayout { enclosure: EnclosureId, scale: Scale },
 }
 
 impl PageKind {
@@ -111,7 +115,7 @@ impl PageKind {
         match self {
             PageKind::Generated(what) => Some(what),
             PageKind::TerminalStrip { .. } => Some(GenKind::TerminalBlocks),
-            PageKind::Schematic => None,
+            PageKind::Schematic | PageKind::PanelLayout { .. } => None,
         }
     }
 
@@ -119,7 +123,24 @@ impl PageKind {
     pub fn strip(self) -> Option<DeviceId> {
         match self {
             PageKind::TerminalStrip { strip } => Some(strip),
-            PageKind::Generated(_) | PageKind::Schematic => None,
+            PageKind::Generated(_) | PageKind::Schematic | PageKind::PanelLayout { .. } => None,
+        }
+    }
+
+    /// The enclosure a panel layout page shows, if it is one.
+    pub fn enclosure(self) -> Option<EnclosureId> {
+        match self {
+            PageKind::PanelLayout { enclosure, .. } => Some(enclosure),
+            PageKind::Schematic | PageKind::Generated(_) | PageKind::TerminalStrip { .. } => None,
+        }
+    }
+
+    /// Whether `other` is the same kind of page: equal, except that a panel layout page's scale may
+    /// differ (a `ModifyPage` may change only the scale).
+    pub fn same_kind(self, other: PageKind) -> bool {
+        match (self, other) {
+            (PageKind::PanelLayout { enclosure: a, .. }, PageKind::PanelLayout { enclosure: b, .. }) => a == b,
+            (a, b) => a == b,
         }
     }
 

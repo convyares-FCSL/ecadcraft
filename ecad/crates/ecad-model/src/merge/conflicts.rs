@@ -395,6 +395,18 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                 });
                 set(&mut m.loose_parts, id, v);
             }
+            Obj::Enclosure(id) => {
+                let v = object(ctx, obj, &what, a.enclosures.get(&id), t.enclosures.get(&id), s.enclosures.get(&id), |ctx, a, t, s| {
+                    field(ctx, obj, "enclosure", format!("{what} · changed on both"), a, t, s, &|x| format!("{x:?}"))
+                });
+                set(&mut m.enclosures, id, v);
+            }
+            Obj::PanelItem(id) => {
+                let v = object(ctx, obj, &what, a.panel_items.get(&id), t.panel_items.get(&id), s.panel_items.get(&id), |ctx, a, t, s| {
+                    field(ctx, obj, "panel_item", format!("{what} · changed on both"), a, t, s, &|x| format!("{x:?}"))
+                });
+                set(&mut m.panel_items, id, v);
+            }
             Obj::Route(id) => {
                 let v = object(ctx, obj, &what, a.routes.get(&id), t.routes.get(&id), s.routes.get(&id), |ctx, a, t, s| Route {
                     page: field(ctx, obj, "page", format!("{what} · page"), &a.page, &t.page, &s.page, &|p| name_of(&docs, Obj::Page(*p))),

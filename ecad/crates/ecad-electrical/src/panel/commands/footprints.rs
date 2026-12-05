@@ -1,0 +1,618 @@
+//! `placefootprint` places a device's footprint on a panel layout page; `panelmove` and `panelrotate` move or
+//! turn a footprint or a panel item; `removefootprint` takes a device off the panel.
+//!
+//! # Semantics
+//! - Placing or moving a footprint onto an enclosure proposes the enclosure's location for the device, by the
+//!   rules of every proposal: an unset device takes it, a device at the same location is left, a device at
+//!   another location is a conflict, listed and left unless `location` is `move` (or a code, which sets that).
+//! - A rail device placed with no `rail` goes on the rail under its centre, its centre on the rail's centre
+//!   line. A footprint moved off its rail is no longer on it (or is on the rail it is moved onto).
+//! - A rail moved or turned carries the footprints on it, in the same transaction.
+
+use ecad_model::objects::panel::{Axis, Face, FacePt, Mounting, QuarterTurn};
+use ecad_model::{
+    DeviceId, Document, Enclosure, EnclosureId, Form, IdAllocator, Noun, Op, PageId, PageKind, PanelItem, PanelItemId, PanelItemKind, PanelPlacement,
+    Representation, RepresentationId, Role, Subject,
+};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::commands::request::{Reply, Request};
+use crate::commands::run::{Cx, Generic, Outcome};
+use crate::error::CmdError;
+use crate::locations::designations::{self, Aspect, Pending};
+use crate::panel::checks::code;
+use crate::panel::geometry::item_rect;
+use crate::panel::{Footprint, footprint_of, page_of};
+use crate::symbols::proposals::{self, Conflict, Mode, Planned, ProposalReply, Spot};
+
+/// The refusal of a footprint on a page that is not a panel layout.
+pub const NOT_A_PANEL_PAGE: &str = "Panel footprints go on a panel layout page.";
+
+/// What the footprint commands answer.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct FootprintReply {
+    /// The device.
+    pub device: DeviceId,
+    /// Its footprint (absent once removed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footprint: Option<RepresentationId>,
+    /// Whether anything changed.
+    pub changed: bool,
+    /// What was done, in words.
+    pub message: String,
+    /// The location proposed: the devices set and the conflicts left.
+    pub proposed: ProposalReply,
+}
+
+impl Reply for FootprintReply {}
+
+/// What `panelmove` and `panelrotate` answer.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct PanelMoveReply {
+    /// The device whose footprint moved or turned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceId>,
+    /// The panel item that moved or turned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<PanelItemId>,
+    /// Whether anything changed.
+    pub changed: bool,
+    /// What was done, in words.
+    pub message: String,
+    /// For a footprint moved: the location proposed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposed: Option<ProposalReply>,
+}
+
+impl Reply for PanelMoveReply {}
+
+fn item_reply(item: PanelItemId, message: String) -> PanelMoveReply {
+    PanelMoveReply { device: None, item: Some(item), changed: true, message, proposed: None }
+}
+
+fn device_of(doc: &Document, text: &str) -> Result<DeviceId, CmdError> {
+    crate::connectors::commands::device(doc, Some(text))?.ok_or(CmdError::NotFound(Noun::Object))
+}
+
+fn tag(doc: &Document, d: DeviceId) -> String {
+    crate::devices::tags::tag_words(doc, d)
+}
+
+fn face_text(face: Face) -> &'static str {
+    match face {
+        Face::Plate => "plate",
+        Face::Door => "door",
+    }
+}
+
+/// The enclosure drawn on `page`.
+fn enclosure_of_page(doc: &Document, page: PageId) -> Result<(EnclosureId, &Enclosure), CmdError> {
+    let p = doc.pages().get(&page).ok_or(CmdError::NotFound(Noun::Page))?;
+    let PageKind::PanelLayout { enclosure, .. } = p.kind else { return Err(CmdError::refused(NOT_A_PANEL_PAGE)) };
+    doc.enclosures().get(&enclosure).map(|e| (enclosure, e)).ok_or(CmdError::NotFound(Noun::Object))
+}
+
+/// The proposal of enclosure `enc`'s location for device `d` after `base`, by `mode`.
+fn propose(doc: &Document, base: &[Op], ids: &mut IdAllocator, d: DeviceId, page: PageId, enc: &Enclosure, mode: &Mode) -> Result<Planned, CmdError> {
+    let a = Aspect::Location;
+    match mode {
+        Mode::Keep => Ok(Planned::default()),
+        Mode::Value(_) => {
+            let spot = Spot { device: d, page, at: None };
+            proposals::plan(doc, base, ids, &[spot], &[Mode::Keep, mode.clone()], &[], &mut Pending::default())
+        }
+        Mode::Propose | Mode::Move | Mode::Half => {
+            let mut out = Planned::default();
+            let key = enc.location.hex();
+            let shown = code(doc, enc);
+            let stored = crate::devices::planned_device(doc, base, d).and_then(|x| designations::device_key(&x, a));
+            if stored.as_deref() == Some(key.as_str()) {
+                return Ok(out);
+            }
+            if stored.is_some() {
+                let from = designations::shown_text(doc, a, stored.as_deref());
+                out.conflicts.push(Conflict {
+                    component: d,
+                    aspect: a,
+                    from,
+                    to: shown.clone(),
+                    to_key: key.clone(),
+                    all_symbols: false,
+                    half: None,
+                });
+                if *mode != Mode::Move {
+                    return Ok(out);
+                }
+                out.moved += 1;
+            }
+            crate::devices::edit_planned_on(doc, base, &mut out.ops, d, |x| *x = designations::with_device_key(x, a, Some(&key), false));
+            out.set.push((d, a, shown));
+            Ok(out)
+        }
+    }
+}
+
+/// The echo of a proposal after `head` (`Placed -K01 on +CP1 plate.`).
+fn with_proposal(doc: &Document, head: String, d: DeviceId, enc: &Enclosure, p: &Planned) -> String {
+    if !p.set.is_empty() {
+        return format!("{}; {} is now in {}.", head.trim_end_matches('.'), tag(doc, d), code(doc, enc));
+    }
+    match p.conflicts.first() {
+        Some(c) => format!("{} {} stays in {}.", head, tag(doc, d), c.from),
+        None => head,
+    }
+}
+
+/// The rail of enclosure `e` on `face` under `at`, if any.
+fn rail_under(doc: &Document, e: EnclosureId, face: Face, at: FacePt) -> Option<(PanelItemId, &PanelItem)> {
+    doc.panel_items().iter().map(|(id, it)| (*id, it)).find(|(_, it)| {
+        it.enclosure == e
+            && it.face == face
+            && it.is_rail()
+            && item_rect(&it.kind).is_some_and(|r| at.x.0 >= r.x0 && at.x.0 <= r.x1 && at.y.0 >= r.y0 && at.y.0 <= r.y1)
+    })
+}
+
+/// `at` moved onto rail `it`'s centre line.
+fn on_centre_line(it: &PanelItem, at: FacePt) -> FacePt {
+    match it.kind {
+        PanelItemKind::Rail { from, axis: Axis::Horizontal, .. } => FacePt { x: at.x, y: from.y },
+        PanelItemKind::Rail { from, axis: Axis::Vertical, .. } => FacePt { x: from.x, y: at.y },
+        _ => at,
+    }
+}
+
+fn mounts_on_rail(doc: &Document, d: DeviceId) -> bool {
+    doc.devices().get(&d).is_some_and(|x| x.datasheet.mounting == Some(Mounting::Rail))
+}
+
+/// The rail `place` is on after it moved to `at` on `face`: the same rail while its centre is still on it, else
+/// the rail under it for a rail device, else none.
+fn rail_after(doc: &Document, e: EnclosureId, d: DeviceId, place: &PanelPlacement) -> Option<PanelItemId> {
+    let on = |id: PanelItemId| {
+        doc.panel_items().get(&id).is_some_and(|it| {
+            it.face == place.face
+                && item_rect(&it.kind).is_some_and(|r| place.at.x.0 >= r.x0 && place.at.x.0 <= r.x1 && place.at.y.0 >= r.y0 && place.at.y.0 <= r.y1)
+        })
+    };
+    match place.rail {
+        Some(r) if on(r) => Some(r),
+        _ if mounts_on_rail(doc, d) => rail_under(doc, e, place.face, place.at).map(|(id, _)| id),
+        _ => None,
+    }
+}
+
+/// Places a device's footprint on a panel layout page (`{device, page?, face?, at, turn?, rail?, location?}`).
+/// One transaction, with the device's location when it is proposed.
+///
+/// `device` is a tag (`-K01`) or an ID; `page` is the enclosure's panel layout page, the page of the device's
+/// location's enclosure unless given. `at` is the footprint's centre, `[x, y]` in mm from the face's
+/// bottom-left corner; `turn` is `0`, `90`, `180` or `270`. A rail device with no `rail` goes on the rail
+/// under `at`. `location` is `propose` (the default: set an unset location, leave another), `move` (also set
+/// another), `keep` (propose nothing) or a code. Refused for a device already on the panel or mounted
+/// elsewhere.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PlaceFootprintParams {
+    /// The device: a tag or an ID.
+    pub device: String,
+    /// The panel layout page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
+    /// The face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<Face>,
+    /// The centre, `[x, y]` in mm on the face.
+    pub at: [f64; 2],
+    /// The turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<QuarterTurn>,
+    /// The rail it sits on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rail: Option<PanelItemId>,
+    /// What happens to the device's location: `propose`, `move`, `keep` or a code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+}
+
+/// `placefootprint`: a device's footprint on the panel.
+pub enum PlaceFootprintCmd {}
+impl Request for PlaceFootprintCmd {
+    const ID: &'static str = "placefootprint";
+    type Params = PlaceFootprintParams;
+    type Reply = FootprintReply;
+}
+
+/// The page device `d` goes on when none is given: its location's enclosure's.
+fn page_for(doc: &Document, d: DeviceId) -> Result<PageId, CmdError> {
+    let none = || CmdError::refused(format!("Give `page`: {} is not at a location with a panel layout page.", tag(doc, d)));
+    let loc = doc.devices().get(&d).and_then(|x| x.location.id()).ok_or_else(none)?;
+    crate::panel::enclosure_at(doc, loc).and_then(|e| page_of(doc, e)).ok_or_else(none)
+}
+
+impl Generic for PlaceFootprintCmd {
+    const TITLE: &'static str = "Place Footprint";
+
+    fn run(p: PlaceFootprintParams, cx: &mut Cx<'_>) -> Result<Outcome<FootprintReply>, CmdError> {
+        let doc = cx.doc;
+        let d = device_of(doc, &p.device)?;
+        let mode = Mode::of(p.location.as_deref(), Aspect::Location)?;
+        if let Some(f) = footprint_of(doc, d) {
+            return Err(CmdError::refused(format!("{} is already on the panel ({}); use panelmove.", tag(doc, d), face_text(f.place.face))));
+        }
+        if doc.devices().get(&d).is_some_and(|x| x.datasheet.mounting == Some(Mounting::Elsewhere)) {
+            return Err(CmdError::refused(format!("{} mounts elsewhere; change its mounting to place it.", tag(doc, d))));
+        }
+        let page = match p.page {
+            Some(page) => page,
+            None => page_for(doc, d)?,
+        };
+        let (e, enc) = enclosure_of_page(doc, page)?;
+        let face = p.face.unwrap_or_default();
+        super::has_face(doc, e, face)?;
+        let mut at = FacePt::new(p.at[0], p.at[1]);
+        let rail = match p.rail {
+            Some(r) => {
+                let it = doc.panel_items().get(&r).filter(|it| it.is_rail() && it.enclosure == e && it.face == face);
+                let it = it.ok_or_else(|| CmdError::refused(format!("That rail is not on {}'s {}.", code(doc, enc), face_text(face))))?;
+                at = on_centre_line(it, at);
+                Some(r)
+            }
+            None if mounts_on_rail(doc, d) => rail_under(doc, e, face, at).map(|(id, it)| {
+                at = on_centre_line(it, at);
+                id
+            }),
+            None => None,
+        };
+        let place = PanelPlacement { face, at, turn: p.turn.unwrap_or_default(), rail };
+        if !place.is_valid() {
+            return Err(CmdError::refused("A footprint's centre must be within 100 m."));
+        }
+        let rep_id: RepresentationId = cx.ids.fresh();
+        let rep = Representation {
+            subject: Subject::Device(d),
+            page,
+            form: Form::Footprint(place),
+            role: Role::Footprint,
+            items: Vec::new(),
+            connection_points: Default::default(),
+        };
+        let mut ops = vec![Op::LinkRepresentation { id: rep_id, rep }];
+        let planned = propose(doc, &ops, cx.ids, d, page, enc, &mode)?;
+        ops.extend(planned.ops.iter().cloned());
+        let head = format!("Placed {} on {} {}.", tag(doc, d), code(doc, enc), face_text(face));
+        let message = with_proposal(doc, head, d, enc, &planned);
+        let label = format!("Place {} on {} {}", tag(doc, d), code(doc, enc), face_text(face));
+        let reply = FootprintReply { device: d, footprint: Some(rep_id), changed: true, message, proposed: proposals::reply(doc, &planned) };
+        Ok(Outcome::edit(label, ops, reply).echo_message())
+    }
+}
+
+/// Which footprint or item a move, turn or removal names.
+enum Subjected {
+    Footprint(Footprint, EnclosureId),
+    Item(PanelItemId, PanelItem),
+}
+
+fn subject(doc: &Document, device: Option<&str>, item: Option<PanelItemId>) -> Result<Subjected, CmdError> {
+    match (device, item) {
+        (Some(t), None) => {
+            let d = device_of(doc, t)?;
+            let f = footprint_of(doc, d).ok_or_else(|| CmdError::refused(format!("{} is not on the panel.", tag(doc, d))))?;
+            let page = doc.representations().get(&f.rep).map(|r| r.page).ok_or(CmdError::NotFound(Noun::Object))?;
+            let (e, _) = enclosure_of_page(doc, page)?;
+            Ok(Subjected::Footprint(f, e))
+        }
+        (None, Some(id)) => doc.panel_items().get(&id).cloned().map(|it| Subjected::Item(id, it)).ok_or(CmdError::NotFound(Noun::Object)),
+        _ => Err(CmdError::refused("Give `device` or `item`.")),
+    }
+}
+
+/// The op that gives footprint `f` the placement `place`.
+fn place_op(doc: &Document, f: &Footprint, place: PanelPlacement) -> Option<Op> {
+    let before = doc.representations().get(&f.rep)?.clone();
+    let after = Representation { form: Form::Footprint(place), ..before.clone() };
+    (after != before).then_some(Op::ModifyRepresentation { id: f.rep, before, after })
+}
+
+/// The footprints on rail `rail`.
+fn on_rail(doc: &Document, rail: PanelItemId) -> Vec<Footprint> {
+    doc.representations()
+        .iter()
+        .filter_map(|(rep, r)| match (&r.form, r.subject) {
+            (Form::Footprint(place), Subject::Device(device)) if place.rail == Some(rail) => Some(Footprint { rep: *rep, device, place: *place }),
+            _ => None,
+        })
+        .collect()
+}
+
+fn shifted(p: FacePt, by: [f64; 2]) -> FacePt {
+    FacePt::new(p.x.0 + by[0], p.y.0 + by[1])
+}
+
+/// Moves a footprint or a panel item (`{device | item, by, face?, location?}`). One transaction.
+///
+/// `by` is `[dx, dy]` in mm on the face; `face` moves it to the other face as well. A footprint stays on its
+/// rail while its centre is on it. A rail carries its footprints. A footprint moved proposes its enclosure's
+/// location as `placefootprint` does (`location`). A dimension follows its anchors and is not moved.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PanelMoveParams {
+    /// The device whose footprint moves: a tag or an ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// The panel item that moves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<PanelItemId>,
+    /// How far, `[dx, dy]` in mm.
+    pub by: [f64; 2],
+    /// The face it ends on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<Face>,
+    /// What happens to a moved device's location: `propose`, `move`, `keep` or a code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+}
+
+/// `panelmove`: moves a footprint or a panel item.
+pub enum PanelMoveCmd {}
+impl Request for PanelMoveCmd {
+    const ID: &'static str = "panelmove";
+    type Params = PanelMoveParams;
+    type Reply = PanelMoveReply;
+}
+
+/// What `panelmove` or `panelrotate` did: its label, ops and message.
+struct Moved {
+    label: String,
+    ops: Vec<Op>,
+    message: String,
+}
+
+fn move_item(doc: &Document, id: PanelItemId, before: PanelItem, by: [f64; 2], face: Option<Face>) -> Result<Moved, CmdError> {
+    let mut after = before.clone();
+    after.face = face.unwrap_or(before.face);
+    super::has_face(doc, before.enclosure, after.face)?;
+    match &mut after.kind {
+        PanelItemKind::Rail { from, .. } | PanelItemKind::Trunking { from, .. } => *from = shifted(*from, by),
+        PanelItemKind::CutOut { at, .. } => *at = shifted(*at, by),
+        PanelItemKind::Dimension { .. } => {
+            return Err(CmdError::refused("A dimension follows what it measures; change its offset with `dimension`."));
+        }
+    }
+    let mut ops = Vec::new();
+    if before.is_rail() {
+        for f in on_rail(doc, id) {
+            let place = PanelPlacement { face: after.face, at: shifted(f.place.at, by), ..f.place };
+            ops.extend(place_op(doc, &f, place));
+        }
+    }
+    let cp = doc.enclosures().get(&before.enclosure).map_or_else(String::new, |e| code(doc, e));
+    let name = super::items::item_name(doc, id, &before);
+    let carried = ops.len();
+    ops.push(Op::ModifyPanelItem { id, before, after });
+    let with = if carried > 0 { format!(" with {carried} device{}", if carried == 1 { "" } else { "s" }) } else { String::new() };
+    Ok(Moved { label: format!("Move {name} on {cp}"), ops, message: format!("Moved the {name} on {cp}{with}.") })
+}
+
+impl Generic for PanelMoveCmd {
+    const TITLE: &'static str = "Panel Move";
+
+    fn run(p: PanelMoveParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelMoveReply>, CmdError> {
+        let doc = cx.doc;
+        let mode = Mode::of(p.location.as_deref(), Aspect::Location)?;
+        match subject(doc, p.device.as_deref(), p.item)? {
+            Subjected::Item(id, before) => {
+                let m = move_item(doc, id, before, p.by, p.face)?;
+                let reply = item_reply(id, m.message);
+                Ok(Outcome::edit(m.label, m.ops, reply).echo_message())
+            }
+            Subjected::Footprint(f, e) => {
+                let enc = doc.enclosures().get(&e).ok_or(CmdError::NotFound(Noun::Object))?;
+                let mut place = PanelPlacement { face: p.face.unwrap_or(f.place.face), at: shifted(f.place.at, p.by), ..f.place };
+                super::has_face(doc, e, place.face)?;
+                place.rail = rail_after(doc, e, f.device, &place);
+                if let Some(r) = place.rail.and_then(|r| doc.panel_items().get(&r)) {
+                    place.at = on_centre_line(r, place.at);
+                }
+                let page = doc.representations().get(&f.rep).map(|r| r.page).ok_or(CmdError::NotFound(Noun::Object))?;
+                let mut ops: Vec<Op> = place_op(doc, &f, place).into_iter().collect();
+                let planned = propose(doc, &ops, cx.ids, f.device, page, enc, &mode)?;
+                ops.extend(planned.ops.iter().cloned());
+                let t = tag(doc, f.device);
+                let head = format!("Moved {t} on {} {}.", code(doc, enc), face_text(place.face));
+                let message = with_proposal(doc, head, f.device, enc, &planned);
+                let proposed = Some(proposals::reply(doc, &planned));
+                if ops.is_empty() {
+                    let message = format!("{t} is already there.");
+                    return Ok(Outcome::answer(PanelMoveReply { device: Some(f.device), item: None, changed: false, message, proposed }));
+                }
+                let reply = PanelMoveReply { device: Some(f.device), item: None, changed: true, message, proposed };
+                Ok(Outcome::edit(format!("Move {t} on {}", code(doc, enc)), ops, reply).echo_message())
+            }
+        }
+    }
+}
+
+/// Turns a footprint 90° anticlockwise about its centre, or a rail or trunking run about its start (`{device |
+/// item}`). A rail carries its footprints. One transaction.
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PanelRotateParams {
+    /// The device whose footprint turns: a tag or an ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// The rail or trunking run that turns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<PanelItemId>,
+}
+
+/// `panelrotate`: turns a footprint or a run.
+pub enum PanelRotateCmd {}
+impl Request for PanelRotateCmd {
+    const ID: &'static str = "panelrotate";
+    type Params = PanelRotateParams;
+    type Reply = PanelMoveReply;
+}
+
+/// `p` turned a quarter anticlockwise about `o`.
+fn turned(p: FacePt, o: FacePt) -> FacePt {
+    let (dx, dy) = (p.x.0 - o.x.0, p.y.0 - o.y.0);
+    FacePt::new(o.x.0 - dy, o.y.0 + dx)
+}
+
+fn other(axis: Axis) -> Axis {
+    match axis {
+        Axis::Horizontal => Axis::Vertical,
+        Axis::Vertical => Axis::Horizontal,
+    }
+}
+
+impl Generic for PanelRotateCmd {
+    const TITLE: &'static str = "Panel Rotate";
+
+    fn run(p: PanelRotateParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelMoveReply>, CmdError> {
+        let doc = cx.doc;
+        match subject(doc, p.device.as_deref(), p.item)? {
+            Subjected::Footprint(f, e) => {
+                let place = PanelPlacement { turn: f.place.turn.next(), ..f.place };
+                let ops: Vec<Op> = place_op(doc, &f, place).into_iter().collect();
+                let cp = doc.enclosures().get(&e).map_or_else(String::new, |x| code(doc, x));
+                let t = tag(doc, f.device);
+                let reply =
+                    PanelMoveReply { device: Some(f.device), item: None, changed: true, message: format!("Turned {t} on {cp}."), proposed: None };
+                Ok(Outcome::edit(format!("Turn {t} on {cp}"), ops, reply).echo_message())
+            }
+            Subjected::Item(id, before) => {
+                let mut after = before.clone();
+                let origin = match &mut after.kind {
+                    PanelItemKind::Rail { from, axis, length, .. } | PanelItemKind::Trunking { from, axis, length, .. } => {
+                        // The run turns a quarter anticlockwise about its start, as its devices do. A run is
+                        // drawn from `from` in the positive direction, so a vertical run turned horizontal
+                        // starts at its turned far end.
+                        let origin = *from;
+                        if *axis == Axis::Vertical {
+                            *from = FacePt::new(from.x.0 - length.0, from.y.0);
+                        }
+                        *axis = other(*axis);
+                        origin
+                    }
+                    _ => return Err(CmdError::refused("Only a rail or a trunking run turns.")),
+                };
+                let mut ops = Vec::new();
+                if before.is_rail() {
+                    for f in on_rail(doc, id) {
+                        let place = PanelPlacement { at: turned(f.place.at, origin), turn: f.place.turn.next(), ..f.place };
+                        ops.extend(place_op(doc, &f, place));
+                    }
+                }
+                let cp = doc.enclosures().get(&before.enclosure).map_or_else(String::new, |x| code(doc, x));
+                let name = super::items::item_name(doc, id, &before);
+                ops.push(Op::ModifyPanelItem { id, before, after });
+                let reply = item_reply(id, format!("Turned the {name} on {cp}."));
+                Ok(Outcome::edit(format!("Turn {name} on {cp}"), ops, reply).echo_message())
+            }
+        }
+    }
+}
+
+/// Takes a device off the panel: its footprint goes; its location stays (`{device}`). One transaction.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RemoveFootprintParams {
+    /// The device: a tag or an ID.
+    pub device: String,
+}
+
+/// `removefootprint`: takes a device off the panel.
+pub enum RemoveFootprintCmd {}
+impl Request for RemoveFootprintCmd {
+    const ID: &'static str = "removefootprint";
+    type Params = RemoveFootprintParams;
+    type Reply = FootprintReply;
+}
+
+impl Generic for RemoveFootprintCmd {
+    const TITLE: &'static str = "Remove from Panel";
+
+    fn run(p: RemoveFootprintParams, cx: &mut Cx<'_>) -> Result<Outcome<FootprintReply>, CmdError> {
+        let doc = cx.doc;
+        let d = device_of(doc, &p.device)?;
+        let t = tag(doc, d);
+        let f = footprint_of(doc, d).ok_or_else(|| CmdError::refused(format!("{t} is not on the panel.")))?;
+        let rep = doc.representations().get(&f.rep).cloned().ok_or(CmdError::NotFound(Noun::Object))?;
+        let reply = FootprintReply {
+            device: d,
+            footprint: None,
+            changed: true,
+            message: format!("Took {t} off the panel."),
+            proposed: ProposalReply::default(),
+        };
+        Ok(Outcome::edit(format!("Remove {t} from panel"), vec![Op::UnlinkRepresentation { id: f.rep, rep }], reply).echo_message())
+    }
+}
+
+/// Closes up the footprints on a rail: the one nearest the rail's start butts against the start, each next one
+/// against the one before it (`{item}`). One transaction.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CloseUpParams {
+    /// The rail.
+    pub item: PanelItemId,
+}
+
+/// `closeup`: butts the footprints on a rail.
+pub enum CloseUpCmd {}
+impl Request for CloseUpCmd {
+    const ID: &'static str = "closeup";
+    type Params = CloseUpParams;
+    type Reply = PanelMoveReply;
+}
+
+/// The ops that butt the footprints on rail `rail` against its start and each other, nearest its start first.
+///
+/// # Errors
+/// No such item, or an item that is not a rail.
+pub fn plan_close_up(doc: &Document, rail: PanelItemId) -> Result<Vec<Op>, CmdError> {
+    let it = doc.panel_items().get(&rail).ok_or(CmdError::NotFound(Noun::Object))?;
+    let PanelItemKind::Rail { axis, .. } = it.kind else { return Err(CmdError::refused("Only a rail closes up.")) };
+    let mut on: Vec<(Footprint, crate::panel::geometry::Rect)> =
+        on_rail(doc, rail).into_iter().map(|f| (f, crate::panel::footprint_area(doc, &f))).collect();
+    on.sort_by(|a, b| a.1.along(axis).0.total_cmp(&b.1.along(axis).0));
+    let mut ops = Vec::new();
+    let mut end: Option<f64> = item_rect(&it.kind).map(|r| r.along(axis).0);
+    for (f, r) in on {
+        let (lo, hi) = r.along(axis);
+        let shift = end.map_or(0.0, |e| e - lo);
+        end = Some(hi + shift);
+        let at = match axis {
+            Axis::Horizontal => FacePt::new(f.place.at.x.0 + shift, f.place.at.y.0),
+            Axis::Vertical => FacePt::new(f.place.at.x.0, f.place.at.y.0 + shift),
+        };
+        ops.extend(place_op(doc, &f, PanelPlacement { at, ..f.place }));
+    }
+    Ok(ops)
+}
+
+impl Generic for CloseUpCmd {
+    const TITLE: &'static str = "Close Up";
+
+    fn run(p: CloseUpParams, cx: &mut Cx<'_>) -> Result<Outcome<PanelMoveReply>, CmdError> {
+        let doc = cx.doc;
+        let ops = plan_close_up(doc, p.item)?;
+        let it = doc.panel_items().get(&p.item).ok_or(CmdError::NotFound(Noun::Object))?;
+        let cp = doc.enclosures().get(&it.enclosure).map_or_else(String::new, |e| code(doc, e));
+        let name = super::items::item_name(doc, p.item, it);
+        if ops.is_empty() {
+            return Ok(Outcome::answer(PanelMoveReply {
+                device: None,
+                item: Some(p.item),
+                changed: false,
+                message: format!("The {name} on {cp} is already closed up."),
+                proposed: None,
+            }));
+        }
+        Ok(Outcome::edit(format!("Close up {name} on {cp}"), ops, item_reply(p.item, format!("Closed up the {name} on {cp}."))).echo_message())
+    }
+}

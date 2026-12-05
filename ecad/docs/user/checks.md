@@ -206,6 +206,29 @@ What the rating checks calculate is in [circuits.md](circuits.md).
 | Style records past the limits are ignored | `style-limits` | Note |
 | Built-in defaults damaged: safe values used | `defaults-damaged` | Warning |
 
+### Panel layout
+
+The panel rows are worked out again for every enclosure after each change that can reach them. Fill is an
+estimate: a wire counts for a trunking run when a device at either end is placed within the reach
+(`panel.trunking.reach`, 100 mm) of the run, on the same face. `loose-and-drawn` names an item whose part number
+a drawn rail, trunking run or enclosure also carries, since the BOM then counts both.
+
+| Check | Kind | Severity | Fix |
+| --- | --- | --- | --- |
+| Rail too full | `rail-full` | Warning | |
+| Devices overlap on a rail | `rail-overlap` | Warning | **Close up**: the devices on the rail butt from its start |
+| Trunking fill over its limit (estimated) | `trunking-fill` | Warning | **Use 60 × 100**: the smallest listed size under the limit |
+| Trunking fill not known: type outer diameters in Standards ▸ Panel | `trunking-fill-no-data` | Note | |
+| Off the plate or door | `off-face` | Warning | |
+| Footprints overlap | `footprint-overlap` | Warning | |
+| Placed in another location's panel | `footprint-location` | Warning | **Move to this panel** (the enclosure's location), **Remove from panel** |
+| Placed device with no size | `no-size` | Note | |
+| Devices not in the panel yet | `not-in-panel` | Note (a warning in the release check) | |
+| Panel does not fit the sheet at its scale | `panel-too-big` | Warning | **Use 1:5**: the first scale at which it fits |
+| Mounting plate bigger than its enclosure | `plate-too-big` | Warning | |
+| A dimension lost its end | `dimension-orphan` | Note | **Delete** |
+| Loose part also drawn on a panel | `loose-and-drawn` | Note | |
+
 ## Typed
 
 `checks {}` returns the rows, 200 at a time (`"limit"` up to 2000; `"after"` with the `next` a

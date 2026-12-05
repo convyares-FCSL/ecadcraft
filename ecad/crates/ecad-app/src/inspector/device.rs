@@ -215,6 +215,16 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
             w::button(ui, i18n::t("From catalogue"), false, Some(i18n::t(NOT_YET)));
         });
     });
+    // Datasheet values: size, mounting, door cut-out (and a strip's pitch), folded.
+    let sheet: Vec<_> = s.rows.iter().filter(|r| r.place == DevicePlace::Datasheet).collect();
+    if !sheet.is_empty() {
+        let summary = sheet.iter().find(|r| r.key == "size").map(|r| r.value.replace('x', " \u{d7} ")).unwrap_or_default();
+        w::section(ui, &mut folded, full, "datasheet", i18n::t("Datasheet values"), &summary, true, |ui| {
+            for row in &sheet {
+                fields::prop(ui, sh, target, "device", row, &row.label, "");
+            }
+        });
+    }
     // Where it is drawn.
     let summary = i18n::format("{drawn_count} of {count}", &[("drawn_count", d.drawn_count.to_string()), ("count", d.drawn.len().to_string())]);
     w::section(ui, &mut folded, full, "drawn", i18n::t("Where it is drawn"), &summary, false, |ui| {

@@ -100,10 +100,11 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     if !draw || !over_main || t.shell.state.cad_chrome {
         return;
     }
+    let panel = t.on_panel_page();
     if prompting {
         // Pressed again while its group's tool prompts: the next tool of the group, unless the
         // prompt takes that letter (typed text, or a keyword starting with it).
-        for (gi, g) in crate::shell::tool_strip::GROUPS.iter().enumerate() {
+        for (gi, g) in crate::shell::tool_strip::GROUPS.iter().enumerate().filter(|(_, g)| g.group.on_strip(panel)) {
             let Some((letter, key)) = g.key else { continue };
             if t.group_tool_running(gi) && !prompt_takes(t, letter) && take(Modifiers::NONE, key) {
                 drop_typed(ctx, letter);
@@ -111,7 +112,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
             }
         }
     } else {
-        for g in crate::shell::tool_strip::GROUPS.iter() {
+        for g in crate::shell::tool_strip::GROUPS.iter().filter(|g| g.group.on_strip(panel)) {
             if let Some((letter, key)) = g.key
                 && take(Modifiers::NONE, key)
             {

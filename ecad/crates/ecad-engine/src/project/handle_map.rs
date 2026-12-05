@@ -36,6 +36,9 @@ pub enum Mapped {
     /// not an item. Left out of an edit that also touches other objects; an edit of it alone is
     /// refused.
     Tee(ecad_model::RouteId),
+    /// A line or text of a panel layout page, by what it draws (a face, a panel item or a footprint):
+    /// computed, not an item. Every edit of it is refused; the panel's own forms move it.
+    Panel(crate::panel::draw::PanelObject),
 }
 
 /// ECAD ID ⇄ CADCraft handle for one page. Session-only, never saved.
@@ -79,6 +82,8 @@ pub struct HandleMap {
     coloured: BTreeSet<Handle>,
     /// The rings of the T dots, (route, end index, ring) → handle.
     tees: BTreeMap<(ecad_model::RouteId, u8, u8), Handle>,
+    /// A panel layout page's parts: (what it draws, index) → handle.
+    panel: BTreeMap<(crate::panel::draw::PanelObject, u32), Handle>,
 }
 
 impl HandleMap {
@@ -201,6 +206,18 @@ impl HandleMap {
     pub fn tee(&self, r: ecad_model::RouteId, end: u8, ring: u8) -> Option<Handle> {
         self.tees.get(&(r, end, ring)).copied()
     }
+    /// The handle of part `index` of what `of` draws on a panel layout page.
+    pub fn panel(&self, of: crate::panel::draw::PanelObject, index: u32) -> Option<Handle> {
+        self.panel.get(&(of, index)).copied()
+    }
+    pub fn insert_panel(&mut self, of: crate::panel::draw::PanelObject, index: u32, h: Handle) {
+        self.panel.insert((of, index), h);
+        self.by_handle.insert(h, Mapped::Panel(of));
+    }
+    /// The handles of what `of` draws on a panel layout page.
+    pub fn panel_handles(&self, of: crate::panel::draw::PanelObject) -> Vec<Handle> {
+        self.panel.range((of, 0)..=(of, u32::MAX)).map(|(_, h)| *h).collect()
+    }
     pub fn insert_tee(&mut self, r: ecad_model::RouteId, end: u8, ring: u8, h: Handle) {
         self.tees.insert((r, end, ring), h);
         self.by_handle.insert(h, Mapped::Tee(r));
@@ -279,6 +296,7 @@ impl HandleMap {
                 + self.jumper_bars.len()
                 + self.dashes.len()
                 + self.tees.len()
+                + self.panel.len()
             && self.dash_routes.len() == self.dashes.len()
             && self.dashes.values().all(|h| matches!(self.by_handle.get(h), Some(Mapped::Label(_))))
             && self.jumper_bars.iter().all(|((c, n, _), h)| self.by_handle.get(h) == Some(&Mapped::JumperBar(*c, *n)))
@@ -295,5 +313,6 @@ impl HandleMap {
             && self.labels.values().all(|(c, h)| self.by_handle.get(h) == Some(&Mapped::Label(*c)))
             && self.frame.iter().all(|(i, h)| self.by_handle.get(h) == Some(&Mapped::Frame(*i)))
             && self.tees.iter().all(|((r, _, _), h)| self.by_handle.get(h) == Some(&Mapped::Tee(*r)))
+            && self.panel.iter().all(|((of, _), h)| self.by_handle.get(h) == Some(&Mapped::Panel(*of)))
     }
 }

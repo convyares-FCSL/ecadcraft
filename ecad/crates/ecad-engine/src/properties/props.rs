@@ -60,6 +60,9 @@ fn pick(p: &Project, page: PageId, selection: &[Handle]) -> Picked {
                 continue;
             }
             Some(Mapped::Frame(_)) => continue,
+            // A footprint stands for its device; a face or panel item has no properties here.
+            Some(Mapped::Panel(crate::panel::draw::PanelObject::Footprint(r))) => Some(r),
+            Some(Mapped::Panel(_)) => continue,
             // A conductor label stands for its wire.
             Some(Mapped::Label(w)) => {
                 out.wires.insert(w);

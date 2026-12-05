@@ -139,6 +139,9 @@ pub struct PageType {
     pub checks: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holds: Option<Holds>,
+    /// The scale a new panel layout page of the type takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<crate::objects::panel::Scale>,
 }
 
 impl PageType {
@@ -163,6 +166,9 @@ impl PageType {
         }
         if let Some(v) = self.holds {
             out.push(("holds", crate::naming::words::Word::word(v).to_string()));
+        }
+        if let Some(v) = self.scale {
+            out.push(("scale", crate::naming::words::Word::word(v).to_string()));
         }
         out
     }

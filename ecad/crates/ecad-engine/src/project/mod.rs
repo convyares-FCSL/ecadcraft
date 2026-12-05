@@ -425,6 +425,9 @@ pub(crate) fn project_page_kept(
         l.locked = true;
         d.layers.push(l);
     }
+    if d.layer(crate::panel::draw::LAYER).is_none() {
+        d.layers.push(crate::panel::draw::layer());
+    }
     for h in prev.handles() {
         d.bump_handseed(h);
     }
@@ -552,6 +555,15 @@ pub(crate) fn project_page_kept(
         let h = prev.jumper_bar(part.strip, part.n, *i).unwrap_or_else(|| d.new_handle());
         ents.push(jumper_bar_entity(&part, h));
         map.insert_jumper_bar(part.strip, part.n, *i, h);
+        *i += 1;
+    }
+    // A panel layout page: drawn from its records on every draw, never stored.
+    let mut seen: BTreeMap<crate::panel::draw::PanelObject, u32> = BTreeMap::new();
+    for part in crate::panel::draw::parts_on_page(doc, page, &draw) {
+        let i = seen.entry(part.of).or_default();
+        let h = prev.panel(part.of, *i).unwrap_or_else(|| d.new_handle());
+        ents.push(crate::panel::draw::entity(&draw, &part, h, colours));
+        map.insert_panel(part.of, *i, h);
         *i += 1;
     }
     // T dots: where a route ends on another route, derived on every draw of the

@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::document::book::Book;
-use ecad_model::{Document, PageId};
+use ecad_model::{Document, Op, PageId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -46,6 +46,9 @@ pub struct PagepropsParams {
     /// The page's sheet ("A3", "A2 12x8"…), or null (or "project") for the project's.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub sheet: Option<Option<String>>,
+    /// A panel layout page's scale (`1:4`): nothing stored moves, the page redraws.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<ecad_model::objects::panel::Scale>,
     /// What a new function or location does to the page's device symbols: propose (default),
     /// move or keep.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -364,11 +367,15 @@ impl Generic for Pageprops {
         if !doc.pages().contains_key(&page) {
             return Err(CmdError::NotFound(ecad_model::Noun::Page));
         }
-        if !change.writes() {
+        let scale = p.scale.map(|s| panel_scale(doc, page, s)).transpose()?;
+        if !change.writes() && scale.is_none() {
             return Ok(Outcome::answer(page_reply(doc, &Book::of(doc), page, cx.derived.kept_reports())));
         }
         change.mode = proposal_mode(p.proposal);
-        let plan = page_props(doc, cx.ids, page, &change, cx.derived.kept_reports())?;
+        let mut plan = if change.writes() { page_props(doc, cx.ids, page, &change, cx.derived.kept_reports())? } else { PropsPlan::default() };
+        if let Some(scale) = scale {
+            with_scale(doc, page, scale, &mut plan.ops);
+        }
         if plan.ops.is_empty() {
             let reply = PageReply { changed: Some(false), ..page_reply(doc, &Book::of(doc), page, cx.derived.kept_reports()) };
             return Ok(Outcome::answer(reply));
@@ -377,6 +384,40 @@ impl Generic for Pageprops {
             changed: Some(true),
             ..page_reply(doc, &Book::of(doc), page, views.kept_reports())
         }))
+    }
+}
+
+/// The refusal of a scale on a page that is not a panel layout.
+pub const SCALE_PANEL_ONLY: &str = "Only a panel layout page has a scale.";
+
+/// `scale` checked against `page`: a panel layout page's.
+fn panel_scale(doc: &Document, page: PageId, scale: ecad_model::objects::panel::Scale) -> Result<ecad_model::objects::panel::Scale, CmdError> {
+    match doc.pages().get(&page).map(|x| x.kind) {
+        Some(ecad_model::PageKind::PanelLayout { .. }) => Ok(scale),
+        _ => Err(CmdError::refused(SCALE_PANEL_ONLY)),
+    }
+}
+
+/// `ops` with `page`'s scale set: in the page's own `ModifyPage` when they hold one, else in one of its own.
+fn with_scale(doc: &Document, page: PageId, scale: ecad_model::objects::panel::Scale, ops: &mut Vec<Op>) {
+    let set = |kind: &mut ecad_model::PageKind| {
+        if let ecad_model::PageKind::PanelLayout { scale: s, .. } = kind {
+            *s = scale;
+        }
+    };
+    for op in ops.iter_mut() {
+        if let Op::ModifyPage { id, after, .. } = op
+            && *id == page
+        {
+            set(&mut after.kind);
+            return;
+        }
+    }
+    let Some(before) = doc.pages().get(&page).cloned() else { return };
+    let mut after = before.clone();
+    set(&mut after.kind);
+    if after != before {
+        ops.push(Op::ModifyPage { id: page, before, after });
     }
 }
 

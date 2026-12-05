@@ -468,6 +468,9 @@ mod tests {
     /// is reviewed.
     #[test]
     fn every_upstream_command_is_classified() {
+        // Installed first: reading the table builds it, and a table built without ECAD's commands would stay so
+        // for every other test in this binary.
+        crate::install();
         let ours: Vec<&str> = crate::commands::specs().iter().map(|c| c.id).collect();
         let specs = cadcraft_engine::command_specs();
         let offered: Vec<&str> = UPSTREAM_COMMANDS.iter().map(|(c, _)| *c).collect();

@@ -186,8 +186,7 @@ pub fn build_in(
     let mut x = 0.0;
     for page in pages {
         let parts = crate::pages::generated::parts_of_pending(doc, *page, reports, pending);
-        // A print is on white paper: wire colours for the paper sheet.
-        let (d, map) = project_page_framed(doc, *page, &base_drawing(), &HandleMap::default(), fan, tol, &parts, &ecad_model::palette::sheet::PAPER)?;
+        let d = printed_page(doc, *page, fan, tol, &parts, colour)?;
         for l in &d.layers {
             if scratch.layer(&l.name).is_none() {
                 scratch.layers.push(l.clone());
@@ -209,26 +208,8 @@ pub fn build_in(
         }
         let m = Mat3::translate(Vec2::new(x, 0.0));
         for e in d.model.iter() {
-            // Mono leaves a two-colour wire's dashes out (ink on ink).
-            if !colour && e.common.layer == ecad_electrical::wires::DASH_LAYER {
-                continue;
-            }
             let mut e = (**e).clone();
             e.kind.transform(&m);
-            // A missing value prints black in either colour mode.
-            if e.common.layer == ecad_electrical::pages::generated::LAYER
-                && e.common.color == Color::Index(ecad_electrical::pages::generated::FLAGGED_ACI)
-            {
-                e.common.color = Color::Index(ecad_electrical::pages::generated::FLAGGED_PRINT_ACI);
-            }
-            // Colour: everything but the wire colours prints in ink. Mono: the wires print in ink.
-            // A style's colour (text, location box, frame; set as a true colour by
-            // the projection) prints like a wire colour: in a colour print only.
-            let wire_colour =
-                e.common.layer == ecad_electrical::wires::DASH_LAYER || map.is_coloured(e.handle) || matches!(e.common.color, Color::True(_));
-            if colour != wire_colour {
-                e.common.color = Color::Index(7);
-            }
             e.handle = scratch.new_handle();
             store.push(e);
         }
@@ -243,6 +224,46 @@ pub fn build_in(
     }
     scratch.model = store;
     Ok((scratch, sheets))
+}
+
+/// `page` projected on its own drawing as it prints, with the sheet frame's `parts`: wire colours
+/// for the paper sheet, then the print's colour rule on every entity. In `colour`, wire colours
+/// and style colours stay and everything else is ink; in mono everything is ink and a two-colour
+/// wire's dashes are left out. A missing value of a generated table prints black either way.
+/// Print Book places these side by side; the DXF export writes each on its own.
+///
+/// # Errors
+/// A page that cannot be projected.
+pub(crate) fn printed_page(
+    doc: &Document, page: PageId, fan: &BTreeSet<CableId>, tol: f64, parts: &[crate::pages::frame::Part], colour: bool,
+) -> Result<Drawing, ProjectError> {
+    // A print is on white paper: wire colours for the paper sheet.
+    let (mut d, map) = project_page_framed(doc, page, &base_drawing(), &HandleMap::default(), fan, tol, parts, &ecad_model::palette::sheet::PAPER)?;
+    let mut store = EntityStore::new();
+    for e in d.model.iter() {
+        // Mono leaves a two-colour wire's dashes out (ink on ink).
+        if !colour && e.common.layer == ecad_electrical::wires::DASH_LAYER {
+            continue;
+        }
+        let mut e = (**e).clone();
+        // A missing value prints black in either colour mode.
+        if e.common.layer == ecad_electrical::pages::generated::LAYER
+            && e.common.color == Color::Index(ecad_electrical::pages::generated::FLAGGED_ACI)
+        {
+            e.common.color = Color::Index(ecad_electrical::pages::generated::FLAGGED_PRINT_ACI);
+        }
+        // Colour: everything but the wire colours prints in ink. Mono: the wires print in ink.
+        // A style's colour (text, location box, frame; set as a true colour by
+        // the projection) prints like a wire colour: in a colour print only.
+        let wire_colour =
+            e.common.layer == ecad_electrical::wires::DASH_LAYER || map.is_coloured(e.handle) || matches!(e.common.color, Color::True(_));
+        if colour != wire_colour {
+            e.common.color = Color::Index(7);
+        }
+        store.push(e);
+    }
+    d.model = store;
+    Ok(d)
 }
 
 /// Volumes of at most [`MAX_SHEETS`] sheets, breaking between pages where possible.
