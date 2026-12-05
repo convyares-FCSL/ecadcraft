@@ -330,7 +330,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     let mut tabs: Vec<(String, &str)> = vec![(tr!("settings.standards.all_defaults").into(), CATALOGUE_DEFAULTS)];
     for (w, name, _) in CATALOGUES {
         if let Some(c) = ecad_drawing_style::REGISTRY.catalogue(*w) {
-            tabs.push((c.plural.to_string(), name));
+            tabs.push((crate::text::label(c.plural).to_string(), name));
         }
     }
     let defaults_n = ecad_drawing_style::REGISTRY.entries().count();
@@ -493,9 +493,9 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
         v.edit_for = Some(row);
         v.error = None;
     }
-    ui.label(RichText::new(entry.label).strong());
+    ui.label(RichText::new(crate::text::label(entry.label)).strong());
     ui.label(RichText::new(entry.key).monospace().small());
-    ui.label(RichText::new(entry.group).small());
+    ui.label(RichText::new(crate::text::label(entry.group)).small());
     ui.add_space(ecad_widgets::tokens::space::M);
     // The chain, broadest first, the level in use marked.
     egui::Grid::new("ecad.standards.chain").num_columns(3).spacing([12.0, 6.0]).show(ui, |ui| {

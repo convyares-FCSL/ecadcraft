@@ -114,7 +114,7 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
         },
         |ui| {
             for (k, what) in KEYS {
-                row(ui, what, |ui| {
+                row(ui, crate::text::label(what), |ui| {
                     ecad_widgets::prim::keycap(ui, k);
                 });
             }

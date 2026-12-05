@@ -199,6 +199,14 @@
     "en": "● Listening on 127.0.0.1:{p}",
     "status": "draft"
   },
+  "agent.mode.read_and_change": {
+    "en": "Read and change",
+    "status": "draft"
+  },
+  "agent.mode.read_only": {
+    "en": "Read only",
+    "status": "draft"
+  },
   "agent.off": {
     "en": "Off",
     "status": "draft"
@@ -6495,8 +6503,76 @@
     "en": "Report · generated on demand",
     "status": "draft"
   },
+  "reports.detail.shown": {
+    "en": "shown",
+    "status": "draft"
+  },
   "reports.detail.updates": {
     "en": "Updates",
+    "status": "draft"
+  },
+  "reports.headers.cross_section": {
+    "en": "Cross-section",
+    "status": "draft"
+  },
+  "reports.headers.designation": {
+    "en": "Designation",
+    "status": "draft"
+  },
+  "reports.headers.from_location": {
+    "en": "From location",
+    "status": "draft"
+  },
+  "reports.headers.inside_target": {
+    "en": "Inside target",
+    "status": "draft"
+  },
+  "reports.headers.inside_wire": {
+    "en": "Inside wire",
+    "status": "draft"
+  },
+  "reports.headers.locations": {
+    "en": "Locations",
+    "status": "draft"
+  },
+  "reports.headers.outside_target": {
+    "en": "Outside target",
+    "status": "draft"
+  },
+  "reports.headers.outside_wire": {
+    "en": "Outside wire",
+    "status": "draft"
+  },
+  "reports.headers.planned_from": {
+    "en": "Planned from",
+    "status": "draft"
+  },
+  "reports.headers.planned_to": {
+    "en": "Planned to",
+    "status": "draft"
+  },
+  "reports.headers.qty": {
+    "en": "Qty",
+    "status": "draft"
+  },
+  "reports.headers.spare": {
+    "en": "Spare",
+    "status": "draft"
+  },
+  "reports.headers.tags": {
+    "en": "Tags",
+    "status": "draft"
+  },
+  "reports.headers.to_location": {
+    "en": "To location",
+    "status": "draft"
+  },
+  "reports.headers.unit": {
+    "en": "Unit",
+    "status": "draft"
+  },
+  "reports.headers.used": {
+    "en": "Used",
     "status": "draft"
   },
   "reports.list.also_exports": {
@@ -6561,6 +6637,10 @@
   },
   "reports.list.plc_rack_overview": {
     "en": "PLC rack overview",
+    "status": "draft"
+  },
+  "reports.list.preview_suffix": {
+    "en": "· preview",
     "status": "draft"
   },
   "reports.list.rack_then_slot": {
@@ -6699,6 +6779,10 @@
     "en": "Marker on every position",
     "status": "draft"
   },
+  "reports.panel.n_flagged": {
+    "en": "{n} cell marked ?|{n} cells marked ?",
+    "status": "draft"
+  },
   "reports.panel.no_cables_yet": {
     "en": "No cables yet.",
     "status": "draft"
@@ -6715,8 +6799,8 @@
     "en": "No wires yet.",
     "status": "draft"
   },
-  "reports.panel.only": {
-    "en": "Only ?",
+  "reports.panel.only_flagged": {
+    "en": "Only rows marked ?",
     "status": "draft"
   },
   "reports.panel.pick_one_strip_or_place_terminals": {

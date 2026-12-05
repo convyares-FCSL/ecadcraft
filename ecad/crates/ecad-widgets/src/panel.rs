@@ -46,10 +46,21 @@ pub fn section_header(ui: &mut Ui, open: bool, title: &str, summary: &str) -> Re
 
 /// The grey label in the label column, as high as a row. A label too long for the column (a longer
 /// word in another language) wraps onto more lines, and the row grows to hold them; it is never cut.
+/// A single word wider than the column is set smaller (down to [`SMALLEST_LABEL`] points) so it wraps
+/// between words, not inside one.
 pub fn label(ui: &mut Ui, text: &str) -> Response {
     let s = crate::SHELL;
     let room = (size::LABEL_COLUMN - space::S).max(0.0);
-    let g = ui.painter().layout(text.to_string(), crate::fonts::font(ui.ctx(), ui_type::SMALL), color(s.text_3), room);
+    let widest = text
+        .split_whitespace()
+        .map(|w| ui.painter().layout_no_wrap(w.to_string(), crate::fonts::font(ui.ctx(), ui_type::SMALL), color(s.text_3)).size().x)
+        .fold(0.0, f32::max);
+    let style = if widest > room && widest > 0.0 {
+        ui_type::TypeStyle { size: (ui_type::SMALL.size * room / widest).clamp(SMALLEST_LABEL, ui_type::SMALL.size), ..ui_type::SMALL }
+    } else {
+        ui_type::SMALL
+    };
+    let g = ui.painter().layout(text.to_string(), crate::fonts::font(ui.ctx(), style), color(s.text_3), room);
     let (rect, resp) = ui.allocate_exact_size(vec2(size::LABEL_COLUMN, g.size().y.max(size::CONTROL)), Sense::hover());
     if ui.is_rect_visible(rect) {
         ui.painter().galley(pos2(rect.left(), rect.center().y - g.size().y / 2.0), g, color(s.text_3));
@@ -154,3 +165,5 @@ pub fn hairline(ui: &mut Ui, full: Rangef) {
 
 /// Space before a section's body, after its header.
 pub const BODY_GAP: f32 = space::XXS;
+/// The smallest a label in the label column gets, in points, before a word wider than the column breaks.
+pub const SMALLEST_LABEL: f32 = 8.0;

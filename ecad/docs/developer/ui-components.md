@@ -60,7 +60,8 @@ Columns: **Editable**, **Hover**, **Focus**, **Read-only** (the value as read fr
 Every box is `size.control_small` high, centred in a `size.control` row, after a label column of
 `size.label_column`, so rows of mixed components line up. `control::row(ui, label, |ui| …)` lays out one row;
 `panel::value_row` does it for a value with its kind. A label too long for its column (a longer word in another language) wraps
-onto more lines and the row grows; it is never cut.
+onto more lines and the row grows; it is never cut. A single word wider than the column is set a type size
+smaller (down to `panel::SMALLEST_LABEL`) so it wraps between words, not inside one.
 
 | Component | For | Use it rather than another when | API |
 | --- | --- | --- | --- |
@@ -86,6 +87,9 @@ onto more lines and the row grows; it is never cut.
 | Splitter | Resizing two stacked regions: a clearly defined double line across the width (a filled band between two lines) with a grip, a resize cursor and a hover highlight | `ecad_widgets::splitter::horizontal(ui, name)` |
 | Colour cell | A colour in a table cell: the colour bar, then the code | `ecad_widgets::table` `Cell::Colour(bars, code)` |
 | Toggle cell | On or off in a table row (a core's Not used): `control::Toggle` in the cell; a click reports `TableEvent::Button` | `ecad_widgets::table` `Cell::Toggle(on)` |
+
+A table column given `Width::Initial(w)` starts at `w` or at its heading's width (with padding and the sort
+arrow's room), whichever is wider, so a heading is never cut off in a longer language.
 
 A colour shown as a panel value uses the `Decor` swatch; one in a table uses `Cell::Colour`. Both show a bar
 before the code. All four are in the gallery.

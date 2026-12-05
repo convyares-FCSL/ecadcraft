@@ -402,6 +402,14 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     fn body<S: TableSource<Key = K>>(&mut self, ui: &mut Ui, src: &S, focused: bool, now: f64, out: &mut Vec<TableEvent<K>>) {
         let s = crate::SHELL;
         let cols = src.columns().to_vec();
+        // A column starts at least as wide as its heading (with its padding and the sort arrow's room),
+        // so a longer heading in another language is not cut off.
+        let heading = |c: &Column| {
+            let title = crate::i18n::t(ui.ctx(), c.title);
+            let g = ui.painter().layout_no_wrap(title.to_string(), crate::fonts::font(ui.ctx(), ui_type::CAPTION), color(s.text_2));
+            (g.size().x + 2.0 * space::M + size::ICON).ceil()
+        };
+        let starts: Vec<f32> = cols.iter().map(|c| if let Width::Initial(w) = c.width { w.max(heading(c)) } else { 0.0 }).collect();
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         let mut builder = egui_extras::TableBuilder::new(ui)
             .id_salt(self.id)
@@ -410,10 +418,10 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             .auto_shrink([false, false])
             .min_scrolled_height(0.0)
             .cell_layout(egui::Layout::left_to_right(egui::Align::Center));
-        for c in &cols {
+        for (c, start) in cols.iter().zip(&starts) {
             builder = builder.column(match c.width {
                 Width::Fixed(w) => egui_extras::Column::exact(w),
-                Width::Initial(w) => egui_extras::Column::initial(w).at_least(space::XXL).resizable(true).clip(true),
+                Width::Initial(_) => egui_extras::Column::initial(*start).at_least(space::XXL).resizable(true).clip(true),
                 Width::Remainder => egui_extras::Column::remainder().at_least(space::XXL).clip(true),
             });
         }

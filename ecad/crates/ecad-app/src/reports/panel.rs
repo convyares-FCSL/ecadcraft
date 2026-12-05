@@ -478,12 +478,16 @@ impl Reports {
                     if find.changed() {
                         self.filter();
                     }
-                    if Checkbox::new(&mut self.only_flagged, tr!("reports.panel.only")).show(ui).accessible_name("ecad.reports.flagged").changed() {
+                    if Checkbox::new(&mut self.only_flagged, tr!("reports.panel.only_flagged"))
+                        .show(ui)
+                        .accessible_name("ecad.reports.flagged")
+                        .changed()
+                    {
                         self.filter();
                     }
                     let flagged = self.table.flagged();
                     if flagged > 0 {
-                        prim::note(ui, &format!("{flagged} ?"), Tone::Warning);
+                        prim::note(ui, &tr!("reports.panel.n_flagged", n = flagged as u64), Tone::Warning);
                     }
                     if ui.add(Button::new(tr!("reports.panel.export_csv")).small()).accessible_name("ecad.reports.export").clicked() {
                         self.export = Some(format!("{}-{}.csv", self.stem, self.tab.file()));
@@ -544,7 +548,7 @@ impl Reports {
                     ui.painter().text(
                         pos2(x + 2.0, hr.center().y),
                         egui::Align2::LEFT_CENTER,
-                        format!("{h}{arrow}"),
+                        format!("{}{arrow}", crate::text::label(h)),
                         font.clone(),
                         ecad_widgets::color(s.text_2),
                     );

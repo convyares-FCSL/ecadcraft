@@ -129,7 +129,7 @@ pub struct Parts<'a> {
 pub(crate) fn agent_row(ui: &mut egui::Ui, a: AgentRow<'_>, out: &mut Vec<Action>) {
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(tr!("developer.agent_access")).small());
-        let labels = Mode::ALL.map(Mode::label);
+        let labels = Mode::ALL.map(|m| crate::text::label(m.label()));
         let mut pick = Mode::ALL.iter().position(|m| *m == a.mode).unwrap_or(0);
         let r = ui.add_enabled_ui(!a.locked, |ui| Select::new(&mut pick, &labels, AGENT_MODE).width(size::LABEL_COLUMN * 1.5).show(ui)).inner;
         if a.locked {

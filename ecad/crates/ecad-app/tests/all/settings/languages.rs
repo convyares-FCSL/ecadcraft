@@ -2,6 +2,7 @@
 //! CADCraft's drawing area) are drawn in the language chosen.
 
 use ecad_app::languages::Language;
+use ecad_app::reports::panel::Tab;
 use ecad_app::settings::Section;
 use ecad_app::shell::state::ShellState;
 use eframe::egui;
@@ -106,7 +107,7 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
         h.state_mut().open_new_page_picker(None, false, None, None);
         h.run_steps(3);
         seen.push(("+ page", english_left(&mut h, language)));
-        for section in [Section::Pages, Section::TextStyles] {
+        for section in Section::ALL.into_iter().chain([Section::TextStyles, Section::Developer]) {
             h.state_mut().open_settings(section);
             h.run_steps(3);
             seen.push(("settings", english_left(&mut h, language)));
@@ -114,6 +115,43 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
         let left: Vec<_> = seen.into_iter().filter(|(_, l)| !l.is_empty()).collect();
         assert!(left.is_empty(), "English left on {language} screens: {left:#?}");
     }
+}
+
+/// Project ▸ Reports on the demo project, so every report's preview has rows and column headings: the
+/// list, the preview and the right panel are in the language shown, the CSV headings stay English.
+#[test]
+fn the_reports_list_and_previews_leave_no_english_message_untranslated() {
+    const DEMO: &str = include_str!("../../../../../examples/demo/commands.jsonl");
+    let dir = std::env::temp_dir().join(format!("ecad-languages-reports-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let path = crate::checks::ui::demo_file(&dir);
+    for language in ["fr", "de"] {
+        let mut h = harness_with(None);
+        h.state_mut().set_cad_chrome(false);
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.state_mut().reports_view();
+        h.run_steps(4);
+        let mut seen = Vec::new();
+        for tab in [Tab::Bom, Tab::TerminalBlocks, Tab::Cables, Tab::Wires] {
+            h.state_mut().dialogs.reports.as_mut().unwrap().tab = tab;
+            h.run_steps(4);
+            let table = h.state().dialogs.reports.as_ref().unwrap().table().clone();
+            assert!(!table.rows.is_empty(), "{tab:?} has rows on the demo");
+            // A heading with no message would not be caught as English left: each is translated (in one
+            // language at least, as "Page" and "Type" are French words too).
+            let english = |h: &str| ["fr", "de"].into_iter().all(|l| ecad_app::text::scope(l, || ecad_app::text::label(h) == h));
+            let mut left: Vec<String> = table.headers.iter().filter(|h| english(h)).map(|h| h.to_string()).collect();
+            // The demo's own words (a device's function text) are project data.
+            left.extend(english_left(&mut h, language).into_iter().filter(|w| !DEMO.contains(&format!("\"{w}\""))));
+            seen.push((tab, left));
+        }
+        let left: Vec<_> = seen.into_iter().filter(|(_, l)| !l.is_empty()).collect();
+        assert!(left.is_empty(), "English left on {language} Reports: {left:#?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -125,20 +163,27 @@ fn the_strip_and_the_rail_grow_so_their_labels_fit_in_french_and_german() {
         h.run_steps(3);
         let slots = h.state().shell.slots.expect("laid out");
         let bars: Vec<egui::Rect> = slots.tool_strip.into_iter().chain([slots.rail]).collect();
-        let mut texts = Vec::new();
-        fn painted(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+        let (mut texts, mut marks) = (Vec::new(), Vec::new());
+        // Labels, and the flyouts' corner marks (small triangles).
+        fn painted(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>, marks: &mut Vec<egui::Rect>) {
             match shape {
                 egui::Shape::Text(t) => out.push((t.galley.text().to_string(), t.galley.rect.translate(t.pos.to_vec2()))),
-                egui::Shape::Vec(v) => v.iter().for_each(|s| painted(s, out)),
+                egui::Shape::Path(p) if p.points.len() == 3 => marks.push(egui::Rect::from_points(&p.points)),
+                egui::Shape::Vec(v) => v.iter().for_each(|s| painted(s, out, marks)),
                 _ => {}
             }
         }
-        h.output().shapes.iter().for_each(|c| painted(&c.shape, &mut texts));
+        h.output().shapes.iter().for_each(|c| painted(&c.shape, &mut texts, &mut marks));
+        marks.retain(|m| bars.iter().any(|b| b.contains(m.center())));
+        assert!(!marks.is_empty(), "{language}: the strip's groups carry their corner marks");
         let mut inside = 0;
         for (text, r) in &texts {
             let Some(bar) = bars.iter().find(|b| b.contains(r.center())) else { continue };
             inside += 1;
             assert!(r.left() >= bar.left() && r.right() <= bar.right(), "{language}: {text:?} ({r:?}) runs out of its bar ({bar:?})");
+            // The glyphs' own box, not the galley's line height: a mark beside a label must not touch it.
+            let ink = egui::Rect::from_min_max(egui::pos2(r.left(), r.top() + 2.0), egui::pos2(r.right(), r.bottom() - 2.0));
+            assert!(!marks.iter().any(|m| m.expand(1.0).intersects(ink)), "{language}: {text:?} ({r:?}) touches a flyout's corner mark");
         }
         assert!(inside > 0, "{language}: the strip and the rail paint their labels");
     }

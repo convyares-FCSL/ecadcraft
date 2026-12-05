@@ -75,17 +75,25 @@ text changes. Each run is its own commit.
 
 ## Checking the screens
 
-Two headless tests in `ecad-app` (`settings::languages`) draw the app in French and German:
+Headless tests in `ecad-app` (`settings::languages`) draw the app in French and German:
 
-- one opens the frame, every tool strip flyout, the Project menu, the + Page list and Settings ▸ Pages and sheets,
+- one opens the frame, every tool strip flyout, the Project menu, the + Page list and every Settings section,
   and fails on any word drawn there (a widget's name or painted text) that is an English message with a
   translation of its own. A new screen with words that skip `tr!` or `text::label` shows up here, whatever the
   guard could see;
-- one checks that every label in the tool strip and the inspector's rail fits inside it, and one that the
-  Book's foot shows every button whole.
+- one opens Project ▸ Reports on the demo project and does the same for the report list, each report's preview
+  and its right panel, and also fails on a preview column heading with no message at all (the CSV keeps the
+  English headings; only the screen translates them);
+- one checks that every label in the tool strip and the inspector's rail fits inside it and clear of a flyout's
+  corner mark, and one that the Book's foot shows every button whole.
+
+`settings::catalogs` checks every translation form by form against its English: the same placeholders (the
+form for one may leave `{n}` out), the same number of plural forms, and no brace left open or stray, so a
+broken placeholder cannot reach the screen as typed text.
 
 English that Core crates give the app (page type names and their notes, generated page kinds, property labels,
-text style names) is in `en.json` like any other message, and the app reads it with `text::label` where it draws
+text style names, report column headings, the Standards list's setting names, groups and catalogue names) and the
+app's own English tables (the report list, the Shortcuts list, the agent access modes) is in `en.json` like any other message, and the app reads it with `text::label` where it draws
 it. A name the person gave (a renamed page type, a project's name) has no message, so it shows as written.
 
 ## Room for longer words
@@ -95,7 +103,9 @@ strip and the rail widen to their widest label in the language shown, form label
 wrap onto more lines and the row grows, a panel's header title steps down a type size when its buttons leave
 less room, the Book's foot takes a second line when its buttons need one, and the Settings list's Back row
 wraps beside its key cap. A strip or rail label that still does not fit its button (a window too small for the
-wider bar) steps down a type size. Don't shorten the English, and don't
+wider bar) steps down a type size, and the strip leaves the flyout's corner mark room on both sides of a label. A
+form label made of one word wider than the label column steps down a type size so it is not broken inside the
+word, and a table column starts at least as wide as its heading. Don't shorten the English, and don't
 abbreviate a translation to fit.
 
 ## Translations and the review sheet

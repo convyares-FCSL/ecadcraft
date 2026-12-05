@@ -104,7 +104,7 @@ pub(crate) fn bar_width(ui: &egui::Ui) -> f32 {
         .chain(TOGGLES.iter().map(|(label, _, _)| crate::text::label(label)))
         .chain(rail);
     let widest = words.map(|w| bar::text_width(ui, w, LABEL)).fold(0.0, f32::max);
-    (widest + 2.0 * space::S).max(size::TOOL_STRIP).ceil()
+    (widest + 2.0 * (MARK_ROOM + GAP)).max(size::TOOL_STRIP).ceil()
 }
 
 /// A strip or rail button's width in a bar `bar` wide.
@@ -126,6 +126,9 @@ pub fn panel_label(tab: LeftTab) -> String {
 const LABEL: TypeStyle = TypeStyle { size: size::TOOL_LABEL, line: 12.0, weight: 400 };
 /// Space between buttons.
 const GAP: f32 = 2.0;
+/// The room a centred label leaves on each side of its button: the flyout's corner mark (its inset
+/// and size, [`corner_mark`]) and a gap, so a long label never touches the mark.
+const MARK_ROOM: f32 = 9.0;
 /// The smallest a strip or rail label gets (in points) before it may run past its button.
 const SMALLEST_LABEL: f32 = 8.0;
 
@@ -260,7 +263,7 @@ fn button(ui: &mut egui::Ui, r: Rect, icon: Icon, text: &str, label: &str, look:
 /// smaller one when the label would not fit (the bar is narrower than [`bar_width`] asked for, as in
 /// a window too small for it).
 pub(crate) fn label_font(ui: &egui::Ui, text: &str, width: f32) -> egui::FontId {
-    let room = width - 2.0 * GAP;
+    let room = width - 2.0 * MARK_ROOM;
     let small = TypeStyle { size: SMALLEST_LABEL, ..LABEL };
     let style = if bar::text_width(ui, text, LABEL) <= room { LABEL } else { small };
     bar::font(ui, style)

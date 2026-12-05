@@ -83,9 +83,9 @@ impl TableSource for ListSource {
     fn cell(&self, key: usize, col: ColumnId) -> Cell {
         let Some(r) = REPORTS.get(key) else { return Cell::Empty };
         match col {
-            REPORT => Cell::Text(r.name.into()),
-            READS => Cell::read(r.reads),
-            GROUPED => Cell::read(r.grouped),
+            REPORT => Cell::Text(crate::text::label(r.name).into()),
+            READS => Cell::read(crate::text::label(r.reads)),
+            GROUPED => Cell::read(crate::text::label(r.grouped)),
             EXPORTS => Cell::read(r.exports),
             GENERATED => Cell::Badge(tr!("reports.list.on_demand").into(), Tone::Neutral),
             _ => Cell::read(crate::reports::report::DASH),
@@ -164,9 +164,9 @@ pub(crate) fn show(t: &mut crate::shell::app::App, ui: &mut egui::Ui) {
     let (line, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), PREVIEW_LINE), egui::Sense::hover());
     crate::shell::in_rect(ui, line.shrink2(egui::vec2(space::L, 0.0)), "ecad.project.reports.line", |ui| {
         ui.horizontal_centered(|ui| {
-            let name = picked.map_or("", |p| p.name);
+            let name = picked.map_or("", |p| crate::text::label(p.name));
             ui.label(egui::RichText::new(name).font(ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS)).color(ecad_widgets::color(s.text)));
-            let words = if picked.is_some_and(|p| p.tab.is_none()) { crate::text::label(PLC_PREVIEW) } else { "\u{b7} preview" };
+            let words = if picked.is_some_and(|p| p.tab.is_none()) { crate::text::label(PLC_PREVIEW) } else { tr!("reports.list.preview_suffix") };
             ui.label(egui::RichText::new(words).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(

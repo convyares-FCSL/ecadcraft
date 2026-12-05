@@ -14,6 +14,7 @@ own word. Don't reuse one id for both.
 | slot | a text slot in a symbol | emplacement de texte | Feld | a PLC card slot |
 | slot | a PLC card slot in a rack | emplacement de carte | Steckplatz | a text slot |
 | panel | a part of the window | panneau | Bereich | the cabinet |
+| panel / enclosure | the cabinet or box the devices are built into | armoire (coffret for a small wall box) | Gehäuse (Schaltschrank for a floor-standing cabinet) | a part of the window; never "enveloppe" |
 | panel | the cabinet that holds the devices | armoire | Schaltschrank | a part of the window |
 | tag | a device's tag (`-K01`) | repère | Kennzeichen | a PLC variable |
 | tag | a PLC variable | variable automate | SPS-Variable | a device's tag |
@@ -125,9 +126,16 @@ Work that is not built yet: "comes later" is "viendra plus tard" / "folgt späte
 with feature X) is "prévu avec X" / "folgt mit X", never "arrive avec" or "kommt mit". The makers that build a
 device from a few answers are "assistants" / "Assistenten", not manufacturers.
 
+The `?` that marks a doubtful value in Reports is a mark, not a question: French and German quote it,
+"marquées « ? »", "mit „?“ markiert", so it is not read as asking something.
+
+A command, panel or report named inside a sentence takes its translated name, the same words as its menu
+entry: "Inspecter le projet", "Projekt untersuchen", never the English name left in the sentence.
+
 A symbol that stands in the English as a word (the dash in "Leading - on tags", the `+` of a location, the `=`
 of a function) keeps its meaning: say what it is and keep the symbol, "Tiret initial (-) devant les repères",
 "Bindestrich (-) vor Kennzeichen". Never translate the words around it one by one.
 
 A longer word in French or German is fine: the strip, the rail, form labels, panel headers and the Settings list
-make room for it (they widen, wrap or step down a type size). Don't abbreviate to fit.
+make room for it (they widen, wrap or step down a type size, and a table column starts as wide as its heading).
+Don't abbreviate to fit.

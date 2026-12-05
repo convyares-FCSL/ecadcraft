@@ -157,8 +157,8 @@ impl TableSource for DefaultsSource {
     fn cell(&self, key: u16, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(usize::from(key)) else { return Cell::Empty };
         match col {
-            SETTING => Cell::Text(r.entry.label.to_string()),
-            GROUP => Cell::read(r.entry.group),
+            SETTING => Cell::Text(crate::text::label(r.entry.label).to_string()),
+            GROUP => Cell::read(crate::text::label(r.entry.group)),
             VALUE => Cell::Text(r.value.clone()),
             FROM => Cell::Badge(source_word(r.from).to_string(), source_tone(r.from)),
             KEY => Cell::read(r.entry.key),

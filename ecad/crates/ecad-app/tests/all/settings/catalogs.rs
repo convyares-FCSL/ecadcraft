@@ -22,6 +22,42 @@ fn shape(text: &str) -> (BTreeSet<String>, bool) {
     (names, text.contains('|'))
 }
 
+/// What is wrong with translation `t` of English `en`, form by form: a different shape, a brace left
+/// open or a stray one (`{n` or `n}`, which would show as typed), the form for more without every
+/// placeholder, or a placeholder English does not have. The form for one may leave `{n}` out ("une").
+fn mismatch(en: &str, t: &str) -> Option<&'static str> {
+    if shape(en).1 != shape(t).1 {
+        return Some("text and plural differ");
+    }
+    let forms: Vec<&str> = t.split('|').collect();
+    if forms.len() != en.split('|').count() {
+        return Some("a different number of plural forms");
+    }
+    let open_or_stray = |f: &str| {
+        let mut depth = 0i32;
+        f.chars().any(|c| {
+            depth += match c {
+                '{' => 1,
+                '}' => -1,
+                _ => 0,
+            };
+            !(0..=1).contains(&depth)
+        }) || depth != 0
+    };
+    if forms.iter().any(|f| open_or_stray(f)) {
+        return Some("a brace left open or a stray one");
+    }
+    let (names, _) = shape(en);
+    if forms.iter().any(|f| !shape(f).0.is_subset(&names)) {
+        return Some("a placeholder English does not have");
+    }
+    let other = en.rsplit('|').next().unwrap_or(en);
+    if forms.last().is_some_and(|f| shape(f).0 != shape(other).0) {
+        return Some("a placeholder missing");
+    }
+    None
+}
+
 #[test]
 fn each_translation_has_the_id_placeholders_and_shape_of_its_english() {
     let english: BTreeMap<_, _> = text::messages("en").into_iter().collect();
@@ -30,12 +66,33 @@ fn each_translation_has_the_id_placeholders_and_shape_of_its_english() {
         for (id, t) in text::messages(lang) {
             match english.get(id) {
                 None => problems.push(format!("{lang}: {id} is not in English")),
-                Some(en) if shape(en) != shape(t) => problems.push(format!("{lang}: {id}: {t:?} does not match {en:?}")),
-                Some(_) => {}
+                Some(en) => {
+                    if let Some(why) = mismatch(en, t) {
+                        problems.push(format!("{lang}: {id}: {t:?} against {en:?}: {why}"));
+                    }
+                }
             }
         }
     }
     assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// The check above refuses each broken form a draft can take.
+#[test]
+fn a_broken_placeholder_or_plural_is_refused() {
+    let en = "{n} cell marked ?|{n} cells marked ?";
+    assert_eq!(mismatch(en, "{n} cellule marquée|{n} cellules marquées"), None);
+    assert_eq!(mismatch(en, "une cellule|{n} cellules"), None, "the form for one may leave {{n}} out");
+    for broken in [
+        "{n} cellules",
+        "{n} cellule|{n} cellules|{n}",
+        "{n cellule|{n} cellules",
+        "{n} cellule|n} cellules",
+        "{n} cellule|cellules",
+        "{m} cellule|{n} cellules",
+    ] {
+        assert!(mismatch(en, broken).is_some(), "{broken:?} passed");
+    }
 }
 
 #[test]

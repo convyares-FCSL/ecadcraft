@@ -205,3 +205,24 @@ fn primitives_take_their_sizes_from_the_tokens() {
     h.get_by_label("Ctrl++");
     h.get_by_label("Saved");
 }
+
+/// A label-column word longer than the column (a German compound) is set smaller and stays on one
+/// line instead of breaking inside the word; a label of several words still wraps between them.
+#[test]
+fn a_long_word_in_the_label_column_does_not_break_inside_itself() {
+    fn lines(text: &'static str) -> Vec<String> {
+        let mut h = harness(move |ui, _: &mut ()| _ = ecad_widgets::panel::label(ui, text), ());
+        h.run();
+        let mut out = Vec::new();
+        for c in h.output().shapes.iter() {
+            if let egui::Shape::Text(t) = &c.shape {
+                out.extend(t.galley.rows.iter().map(|r| r.text()));
+            }
+        }
+        out
+    }
+    assert_eq!(lines("Klemmenleistenplan"), vec!["Klemmenleistenplan".to_string()]);
+    let words = lines("Gruppiert und sortiert nach Einbauort");
+    assert!(words.len() > 1, "{words:?}");
+    assert!(words.iter().all(|l| l.split_whitespace().all(|w| "Gruppiert und sortiert nach Einbauort".split(' ').any(|x| x == w))), "{words:?}");
+}

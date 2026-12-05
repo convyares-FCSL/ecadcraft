@@ -467,3 +467,21 @@ fn measure_10k_rows() {
         times.len()
     );
 }
+
+/// A column starts wide enough for its heading: a heading longer than the width the source asked for
+/// (a longer word in another language) is shown whole, not cut to an ellipsis.
+#[test]
+fn a_column_starts_wide_enough_for_its_heading() {
+    let mut src = Demo::new(&[(1, "-K01", "Contactor", "1", "Coil")]);
+    src.cols[2] = Column::read(2, "Pertes au régime assigné", Width::Initial(60.0));
+    let mut h = widget(src);
+    h.run();
+    let headings: Vec<String> = h
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|c| if let egui::Shape::Text(t) = &c.shape { Some(t.galley.rows.iter().map(|r| r.text()).collect::<String>()) } else { None })
+        .filter(|t| t.starts_with("Pertes"))
+        .collect();
+    assert_eq!(headings, vec!["Pertes au régime assigné".to_string()]);
+}
