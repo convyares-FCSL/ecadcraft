@@ -341,7 +341,7 @@ pub fn install_fonts(ctx: &egui::Context, language: &str) {
 /// [`install_fonts`].
 // ECAD-SEAM(owner): font definitions builder.
 pub fn font_definitions(language: &str) -> egui::FontDefinitions {
-    language_fonts(language)
+    cached_language_fonts(language)
 }
 
 /// Give the interface `fonts` (a set built from [`font_definitions`]) through the UI runtime, as

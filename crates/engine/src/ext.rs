@@ -307,7 +307,7 @@ pub(crate) fn gate(s: &mut Session, uid: u64, command: &str, before: &Arc<cadcra
         Ok(None) => {
             // The owner is busy and cannot restore its drawing, so the engine undoes the change.
             if let Some(st) = s.docs.iter_mut().find(|d| d.uid == uid) {
-                st.doc = before.clone();
+                st.restore_drawing(before.clone());
             }
             Gate::Refused(REENTRANT.into())
         }
