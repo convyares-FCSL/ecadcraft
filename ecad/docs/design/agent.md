@@ -91,6 +91,17 @@ The first live session that asks to write, while access is Read and change, beco
 sessions are served read-only and told which agent is writing. The role is released by `ecad.bye`, by ten
 minutes without a call, by turning access off, or by **Disconnect** (the Agent panel).
 
+The role is also a **lease** that lapses after one quiet minute, but only when another session is waiting:
+when a session that may write asks to write while the writer has made no call for 60 s (`WRITER_LEASE`, on the
+agent clock), the role is released and the asking session's write goes ahead, so it becomes the writer. With
+nobody asking, a quiet writer keeps the role until the ten-minute idle limit; a writer that keeps calling never
+loses it, however long another waits. So a killed client no longer holds the role for ten minutes against a
+waiting agent, and two live agents that are both merely thinking do not hand the role back and forth. The
+session that lost it gets one refusal at its next write, "writer role lost", which tells it to read the project
+again (another agent has changed it since); after that, or after a new hello, it is refused as any other
+non-writer. The Agent panel shows the new writer, with a line under Now saying the role passed and why, and the
+command history says so too.
+
 Refusals for writes are checked in a fixed order: access off; Read only; the server started without
 `--write`; not the writer; paused; the project read-only. Each is reported as not run, and history is
 unchanged.

@@ -65,6 +65,9 @@ pub(crate) const AGENT_HOLD: Duration = Duration::from_secs(5);
 pub(crate) const MAX_AGENT_CALLS_PER_FRAME: usize = 8;
 /// A bridge session without a call for this long is finished (its writer role released).
 pub(crate) const SESSION_IDLE: Duration = Duration::from_secs(600);
+/// The writer role's lease: a writer quiet this long loses the role when another session asks to
+/// write ([`Agent::lapse_writer`]); with nobody waiting it keeps it until [`SESSION_IDLE`].
+pub const WRITER_LEASE: Duration = Duration::from_secs(60);
 /// Most bridge sessions remembered at once; the oldest finished one is forgotten first.
 pub(crate) const MAX_SESSIONS: usize = 64;
 /// Requests waiting in the app at once (the listener's own queue holds 64 more).
@@ -78,6 +81,9 @@ pub(crate) const ACCESS_OFF: &str = "agent access is off in the ECAD window; the
 pub const READ_ONLY: &str = "Agent access in the ECAD window is Read only.";
 /// Said for a write while paused.
 pub const PAUSED: &str = "Refused: paused by the designer; nothing was changed.";
+/// Said once to the next write of a session whose writer role lapsed ([`WRITER_LEASE`]).
+pub const WRITER_LOST: &str = "Refused: writer role lost. This session was quiet for a minute while another agent waited to change \
+     the project, so the role went to it. Read the project again before changing it; nothing was changed.";
 /// Said to a session the designer disconnected.
 pub const DISCONNECTED: &str = "the designer disconnected this agent; restart the MCP server to connect again";
 /// Said to agent calls while the person is not yet the author again (the project stayed busy
@@ -103,6 +109,9 @@ pub struct BridgeSession {
     pub finished: bool,
     /// When the session said hello, wall clock ms (the panel shows the latest).
     pub since_ms: u64,
+    /// Its writer role lapsed while another session waited to write: its next write is refused
+    /// with [`WRITER_LOST`] (once), so it reads the project again.
+    pub lost_role: bool,
     /// The project its `owned` steps belong to (the app's project serial when it last called).
     serial: u64,
 }
@@ -532,6 +541,9 @@ impl Agent {
         if !s.write {
             return (false, None);
         }
+        if s.lost_role {
+            return (false, Some(i18n::t(WRITER_LOST).into()));
+        }
         match &self.writer {
             Some(w) if w != session => {
                 let name = self.sessions.get(w).map_or_else(|| w.clone(), |o| o.name.clone());
@@ -545,6 +557,26 @@ impl Agent {
             return (false, Some(i18n::t(PAUSED).into()));
         }
         (true, None)
+    }
+
+    /// `asker` asks to write while another session holds the writer role: when the holder has
+    /// been quiet for [`WRITER_LEASE`] (on [`Agent::clock`]), the role is released, the holder is
+    /// told [`WRITER_LOST`] at its next write, and `asker` may take the role with its change.
+    /// Returns the holder's session when the role lapsed. A writer that keeps calling, or one
+    /// with nobody waiting, keeps the role.
+    pub(crate) fn lapse_writer(&mut self, asker: &str) -> Option<String> {
+        if self.pref.mode != Mode::Write {
+            return None;
+        }
+        self.sessions.get(asker).filter(|s| s.write && !s.finished && !s.disconnected)?;
+        let w = self.writer.clone().filter(|w| w != asker)?;
+        let holder = self.sessions.get_mut(&w)?;
+        if self.clock.now().saturating_duration_since(holder.last_call) < WRITER_LEASE {
+            return None;
+        }
+        holder.lost_role = true;
+        self.writer = None;
+        Some(w)
     }
 
     /// A call of `session` recorded something: it is the writer now, if none was.
@@ -1062,9 +1094,14 @@ impl App {
                         finished: false,
                         since_ms: wall,
                         serial,
+                        lost_role: false,
                     },
                 );
             }
+        }
+        // A hello reads the project again: a lapsed writer role is no longer told about.
+        if let Some(s) = self.agent.sessions.get_mut(&session) {
+            s.lost_role = false;
         }
         // The first session whose hello may write, while access is Read and change, becomes the
         // writer.
@@ -1180,7 +1217,14 @@ impl App {
             Err(v) => return v,
         };
         let Some(p) = self.project.clone() else { return failed("no ECAD project is open") };
+        // Asking to write may take the role from a writer quiet for the lease.
+        if kind(method, params) == Kind::Write
+            && let Some(old) = self.agent.lapse_writer(&session)
+        {
+            self.agent_writer_lapsed(&old, &session);
+        }
         let (write, refusal) = self.agent.write_gate(&session, false);
+        let told_lost = refusal.as_deref() == Some(i18n::t(WRITER_LOST));
         let Some(bs) = self.agent.sessions.get_mut(&session) else { return not_run(bridge::SAY_HELLO) };
         let mut line_used = bs.line_used;
         let owned_before = bs.owned.len();
@@ -1211,6 +1255,19 @@ impl App {
         }
         if recorded {
             self.agent.take_writer(&session);
+        }
+        // Told once: the session reads again, then asks like any other.
+        if told_lost {
+            let said = match &scoped {
+                Ok(sc) => sc.result.as_ref().is_some_and(|r| match r {
+                    Ok(v) => v.to_string().contains(i18n::t(WRITER_LOST)),
+                    Err(e) => e.to_string().contains(i18n::t(WRITER_LOST)),
+                }),
+                Err(_) => false,
+            };
+            if said && let Some(bs) = self.agent.sessions.get_mut(&session) {
+                bs.lost_role = false;
+            }
         }
         let r = match scoped {
             Err(e) => Err(e),
@@ -1244,6 +1301,27 @@ impl App {
                 failed(&e.to_string())
             }
         }
+    }
+
+    /// The writer role of `old` lapsed while `new` asked to write: the panel shows `new`, with a
+    /// line saying the role passed and why, and the command history says so.
+    fn agent_writer_lapsed(&mut self, old: &str, new: &str) {
+        let name = |s: &str| self.agent.sessions.get(s).map_or_else(|| s.to_string(), |b| b.name.clone());
+        let (from, to) = (name(old), name(new));
+        let since = self.agent.sessions.get(new).map_or(0, |b| b.since_ms);
+        let note = i18n::format(
+            "Writer role passed from {from} to {to}: {from} was quiet for a minute while {to} waited.",
+            &[("from", from.clone()), ("to", to.clone())],
+        );
+        if self.agent.view.as_ref().is_none_or(|v| v.session != new) {
+            self.agent.view = Some(AgentView::new(new, &to, since));
+            self.agent_rows();
+        }
+        if let Some(v) = &mut self.agent.view {
+            v.role_note = Some(note.clone());
+        }
+        self.agent_refresh_others();
+        self.cad.session.echo(note);
     }
 
     /// One command-history line per agent call.

@@ -54,6 +54,12 @@ is refused without running:
   reports the first that applies as `why`.
 - **One writer:** the first session whose hello may write, while access is Read and change. It is released by
   `ecad.bye`, 10 minutes without a call, access turned off, or Disconnect in the ECAD window (the Agent panel).
+- **The writer lease:** when another session that may write asks to write (`ecad.execute`, or a tool that
+  writes) and the writer has made no call for 60 s, the role is released and the asking call goes ahead,
+  taking the role with its change. With nobody asking, the writer keeps the role. The writer that lost it gets
+  one `not-run` refusal at its next write, starting "Refused: writer role lost", and should read the project
+  again; its later writes are refused as another session's while the role is taken. A new `ecad.hello` clears
+  it.
 - **A finished session says hello again:** a call of a session that ended by idle or by access turned off is
   answered `not-run` with "say hello", and the bridge sends `ecad.hello` and the call once more, so the window
   shows the agent connected again before the call runs.

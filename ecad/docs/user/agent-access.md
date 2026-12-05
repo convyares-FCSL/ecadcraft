@@ -19,7 +19,10 @@ to set up the server, its tools and the protocol are in [../agents/mcp.md](../ag
   names a file is refused.
 
 An agent's `u` and redo take back only its own steps. One agent changes the project at a time;
-others can read.
+others can read. When the agent changing the project has been quiet for a minute and another agent
+asks to change it, the role passes to the waiting agent; the quiet one is told "writer role lost" at
+its next change and reads the project again. An agent that keeps working never loses the role, and
+with nobody waiting a quiet agent keeps it.
 
 ## Writes on or off
 
@@ -86,6 +89,9 @@ Nothing takes room from the drawing: there is no banner.
 - **Disconnect** ends this agent's session; restart its MCP server to connect again.
 - An agent that makes no call for 10 minutes is finished (its record is kept). When it calls again
   it connects again first, so the icon says it is connected before it changes anything.
+- When the role to change the project passes from a quiet agent to a waiting one, the Agent panel
+  shows the new one, with a line under **Now** such as `Writer role passed from first to second:
+  first was quiet for a minute while second waited.`
 
 ## The Agent panel
 

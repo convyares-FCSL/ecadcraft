@@ -2023,3 +2023,82 @@ fn the_settings_page_shows_mode_port_and_status() {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&dir2);
 }
+
+// ============================================================================================
+// The writer lease
+// ============================================================================================
+
+/// A live app on a simulated clock: the lease's minute passes when the test says.
+fn leased_app() -> (H, u16, ecad_app::agent::Clock) {
+    let (mut h, port) = live_app();
+    let clock = ecad_app::agent::Clock::simulated();
+    h.state_mut().agent.clock = clock.clone();
+    (h, port, clock)
+}
+
+/// The name of the session holding the writer role.
+fn writer_name(h: &H) -> Option<String> {
+    let a = &h.state().agent;
+    a.writer.as_ref().and_then(|w| a.sessions.get(w)).map(|s| s.name.clone())
+}
+
+/// A quiet writer with nobody waiting keeps the role, however long it is quiet (short of the
+/// session's own idle limit).
+#[test]
+fn a_quiet_writer_with_nobody_waiting_keeps_the_role() {
+    let (mut h, port, clock) = leased_app();
+    let mut a = server(port, true, "first");
+    a.exec(&mut h, "wire", wire(0.0));
+    clock.advance(agent::WRITER_LEASE * 5);
+    h.run_steps(2);
+    assert_eq!(writer_name(&h).as_deref(), Some("first"));
+    a.exec(&mut h, "wire", wire(5.0));
+    assert_eq!(writer_name(&h).as_deref(), Some("first"), "still the writer");
+}
+
+/// A writer quiet for the lease loses the role when another agent asks to write: not a moment
+/// before. The waiting agent's write goes ahead and it is the writer; the panel shows it with the
+/// role's passing under Now; the one that lost it is told so at its next write, once.
+#[test]
+fn a_quiet_writer_loses_the_role_to_a_waiting_one_after_the_lease() {
+    let (mut h, port, clock) = leased_app();
+    let mut a = server(port, true, "first");
+    a.exec(&mut h, "wire", wire(0.0));
+    let mut b = server(port, true, "second");
+    b.ok(&mut h, "ecad_project", json!({}));
+    clock.advance(agent::WRITER_LEASE - Duration::from_secs(1));
+    let early = b.exec_refused(&mut h, "wire", wire(5.0));
+    assert_eq!(early, agent::not_writer("first"), "a second before the lease: refused");
+    clock.advance(Duration::from_secs(1));
+    b.exec(&mut h, "wire", wire(5.0));
+    h.run_steps(2);
+    assert_eq!(writer_name(&h).as_deref(), Some("second"), "the waiting agent has the role");
+    let v = h.state().agent_view().unwrap();
+    assert_eq!(v.agent, "second", "the panel shows the new writer");
+    let note = v.role_note.clone().unwrap_or_default();
+    assert!(note.contains("first") && note.contains("second"), "Now says the role passed: {note}");
+    h.state_mut().set_agent_panel(true);
+    h.run_steps(2);
+    assert!(h.query_by_label(&note).is_some(), "shown in the Now section");
+    let lost = a.exec_refused(&mut h, "wire", wire(10.0));
+    assert_eq!(lost, agent::WRITER_LOST);
+    assert!(lost.contains("writer role lost") && lost.contains("Read the project again"));
+    let after = a.exec_refused(&mut h, "wire", wire(10.0));
+    assert_eq!(after, agent::not_writer("second"), "told once, then refused as any reader");
+}
+
+/// A writer that keeps calling never loses the role, however long another agent waits.
+#[test]
+fn an_active_writer_never_loses_the_role() {
+    let (mut h, port, clock) = leased_app();
+    let mut a = server(port, true, "first");
+    a.exec(&mut h, "wire", wire(0.0));
+    let mut b = server(port, true, "second");
+    for i in 1..=5 {
+        clock.advance(agent::WRITER_LEASE * 2 / 3);
+        a.ok(&mut h, "ecad_project", json!({}));
+        assert_eq!(b.exec_refused(&mut h, "wire", wire(f64::from(i) * 5.0)), agent::not_writer("first"), "round {i}");
+    }
+    assert_eq!(writer_name(&h).as_deref(), Some("first"));
+    a.exec(&mut h, "wire", wire(40.0));
+}

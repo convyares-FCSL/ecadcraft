@@ -8,7 +8,8 @@
 //!   **Status** (the Agent access switch, what listens, the port field; while an agent is
 //!   connected its name, since, writes and other readers, with Pause writes or Resume and
 //!   Disconnect; Dismiss for a finished record), **What an agent may do** (the two mode cards,
-//!   stacked), **Now** (one line from the live state, or how to connect an agent when none is;
+//!   stacked), **Now** (one line from the live state, the writer role passing from a quiet
+//!   session when it did, or how to connect an agent when none is;
 //!   the last refusal under it while there is one, × dismisses it, view state only), and
 //!   **Changes** (each accepted change and each refusal, newest first, at most
 //!   [`crate::agent::status::MAX_LISTED`]; Undo session in its foot; a line when there are none).
@@ -247,6 +248,9 @@ fn now_section(ui: &mut egui::Ui, state: &AgentState, v: Option<&AgentView>, act
     }
     if let Some(v) = v {
         prim::body(ui, &now_line(state, v), false);
+        if let Some(note) = &v.role_note {
+            prim::body(ui, note, true);
+        }
     }
     if !v.is_some_and(AgentView::live) {
         let words = if matches!(state, AgentState::Off) { i18n::t(NO_AGENT_OFF) } else { i18n::t(NO_AGENT_ON) };

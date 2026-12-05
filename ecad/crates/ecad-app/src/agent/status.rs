@@ -136,6 +136,8 @@ pub struct AgentView {
     pub refusals: Vec<(String, u64)>,
     /// The change the person selected in the Changes list; `None` follows the newest.
     pub selected: Option<u64>,
+    /// Said under the Now line: the writer role passed to this session from a quiet one.
+    pub role_note: Option<String>,
 }
 
 impl AgentView {
@@ -156,6 +158,7 @@ impl AgentView {
             changes: Vec::new(),
             refusals: Vec::new(),
             selected: None,
+            role_note: None,
         }
     }
 
