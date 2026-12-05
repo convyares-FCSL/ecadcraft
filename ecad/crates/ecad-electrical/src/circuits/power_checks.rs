@@ -231,14 +231,18 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
     }
     for (name, nets) in &tree.unfed {
         let s = if *nets == 1 { "net reaches" } else { "nets reach" };
-        out.push(Check {
-            kind: Kind::PowerPotentialUnfed,
-            page: None,
-            at: None,
-            object: Object::None,
-            which: format!("{name}: {nets} {s} no supply; set Fed by"),
-            fix: Some(Fix::OpenPotentials),
-        });
+        // Fed by a device that is there but feeds nothing: name it rather than ask for one.
+        let not_source = doc
+            .settings()
+            .wiring
+            .potential(name)
+            .and_then(|p| p.fed_by)
+            .filter(|d| doc.devices().contains_key(d) && !tree.sources.keys().any(|k| k.device == *d));
+        let which = match not_source {
+            Some(d) => format!("{name}: {nets} {s} no supply; Fed by {}, which is not a source", crate::devices::tags::tag_words(doc, d)),
+            None => format!("{name}: {nets} {s} no supply; set Fed by"),
+        };
+        out.push(Check { kind: Kind::PowerPotentialUnfed, page: None, at: None, object: Object::None, which, fix: Some(Fix::OpenPotentials) });
     }
     let fed: BTreeSet<String> = budget.sources.values().flat_map(|b| b.potentials.iter().cloned()).collect();
     for p in doc

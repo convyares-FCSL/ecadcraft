@@ -1,6 +1,7 @@
 //! Power's sums on a load tree given by hand (made-up values): a load reached on two nets loads
 //! both, a diversity group typed in two cases is one group, a branch's draw is "its loads", a
-//! branch with no data counts as no data, a capacity of 0 is over, and a loop of branches is a row.
+//! branch with no data counts as no data, a capacity of 0 is over, a loop of branches is a row, and a
+//! potential fed by a device that is not a source says so.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -151,4 +152,29 @@ fn a_value_out_of_range_from_a_file_made_elsewhere_is_not_used_and_is_a_row() {
     let r: Vec<_> = rows.iter().filter(|c| c.kind == Kind::PowerValueIgnored).collect();
     assert_eq!(r.len(), 1, "{rows:?}");
     assert!(r[0].which.ends_with("peak current is out of range and is not used"), "{}", r[0].which);
+}
+
+#[test]
+fn a_potential_fed_by_a_device_that_is_not_a_source_names_it() {
+    use ecad_model::connectivity::wiring::PotentialDef;
+    let mut lamp = load(1.0, None);
+    lamp.tag = ecad_model::naming::tag::TagSlot::of_text(Some("-P01"), ecad_model::naming::tag::TagState::Fixed);
+    // -G01 (1) feeds a net of its own; the lamp's TEST1 net reaches no supply.
+    let mut d = doc(vec![(1, psu(Some(5.0))), (10, lamp)]);
+    d.edit_parts(|parts| {
+        parts.settings.wiring.potentials.push(PotentialDef {
+            name: "TEST1".parse().unwrap(),
+            prefix: None,
+            numbered: true,
+            supply: None,
+            kind: None,
+            fed_by: Some(DeviceId(10)),
+        });
+    });
+    let mut t = tree(vec![(1, SourceType::PowerSupply, Walk { nets: nets(&[1]), ..Walk::default() })]);
+    t.unfed.insert("TEST1".to_string(), 1);
+    let rows = power_checks::checks_with(&d, &t);
+    let r: Vec<_> = rows.iter().filter(|c| c.kind == Kind::PowerPotentialUnfed).collect();
+    assert_eq!(r.len(), 1, "{rows:?}");
+    assert!(r[0].which.ends_with("Fed by -P01, which is not a source"), "{}", r[0].which);
 }

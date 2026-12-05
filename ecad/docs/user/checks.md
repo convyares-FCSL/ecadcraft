@@ -262,7 +262,8 @@ can lose 226.9 W at 40 °C`.
 
 A supply's row (and a load fed twice) offers **Show in Power**; an enclosure's **Show in Heat**, or **Choose heat
 transfer** for `heat-no-transfer` (**Open Standards ▸ Power** while the heat-transfer table is empty); a
-potential's row, and a cable's `rating-supply-no-voltage`, **Open potentials**.
+potential's row, and a cable's `rating-supply-no-voltage`, **Open potentials**. A `power-potential-unfed` row names a Fed by
+that is not a source (`24V: 1 net reaches no supply; Fed by -P01, which is not a source`), else asks for one.
 
 ## Typed
 
