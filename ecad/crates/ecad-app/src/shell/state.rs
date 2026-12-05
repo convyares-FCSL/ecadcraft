@@ -213,6 +213,8 @@ pub struct ShellState {
     pub sheet: crate::canvas::Sheet,
     /// The interface theme, the top bar's light/dark switch.
     pub theme: Theme,
+    /// The interface language (`ui.language`, Settings ▸ Appearance), per computer.
+    pub language: crate::languages::Language,
     /// The Library shows the symbol builder (its tool strip, and the 380 px right
     /// panel). View state, never stored.
     #[serde(skip)]
@@ -238,6 +240,7 @@ impl Default for ShellState {
             cad_chrome: false,
             sheet: crate::canvas::Sheet::Paper,
             theme: Theme::Dark,
+            language: crate::languages::Language::Auto,
             builder: false,
             review: false,
             compare: false,

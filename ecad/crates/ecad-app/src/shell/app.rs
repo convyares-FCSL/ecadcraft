@@ -587,8 +587,22 @@ impl App {
         p.read(&mut self.cad.session, |p, _| p.events.last().map_or(0, |e| e.n + 1)).unwrap_or(0)
     }
 
-    /// Per-frame logic (before layout).
+    /// The language chosen in the shell state, resolved against the computer's languages and handed to
+    /// CADCraft, so its chrome and ECAD's panels show the same language.
+    pub(crate) fn sync_language(&mut self) {
+        let shown = self.shell.state.language.resolve(&self.cad.system_languages);
+        self.cad.ui.interface_language = shown.preference();
+    }
+
+    /// Per-frame logic (before layout), in the interface language: text made here (notices, replies)
+    /// is looked up in the language shown.
     pub fn logic(&mut self, ctx: &egui::Context) {
+        self.sync_language();
+        let language = self.cad.language();
+        i18n::with_language(language, || self.logic_in(ctx));
+    }
+
+    fn logic_in(&mut self, ctx: &egui::Context) {
         // The author check and the agent's calls, before any input of this frame.
         self.agent_frame(ctx);
         if ctx.input(|i| i.viewport().close_requested()) {
@@ -603,7 +617,16 @@ impl App {
 
     /// Lay out the app's dialogs, the debugger (when open), the shell with
     /// CADCraft's drawing in its main view, the floating windows and the hover tooltip.
+    ///
+    /// Everything is drawn in the interface language ([`App::sync_language`]); CADCraft's own
+    /// lookup sets it only around its drawing area.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        self.sync_language();
+        let language = self.cad.language();
+        i18n::with_language(language, || self.ui_in(ui));
+    }
+
+    fn ui_in(&mut self, ui: &mut egui::Ui) {
         // ECAD's fonts and style first: on the first frame nothing is laid out yet, so egui takes
         // the fonts at once (CADCraft no longer installs its own; `Embedding::style` is off).
         self.ecad_style(ui.ctx());

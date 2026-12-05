@@ -1637,6 +1637,7 @@ dependencies = [
  "eframe",
  "ron",
  "serde_json",
+ "sys-locale",
 ]
 
 [[package]]

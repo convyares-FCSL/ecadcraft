@@ -14,8 +14,9 @@ set a value: an empty editable value still has its box, with a placeholder or th
 
 ## On-screen text
 
-Every word the person reads goes through CADCraft's display-time lookup, so a catalog can translate it later.
-The English text is its own key; there is no catalog yet, so the lookup returns the English as written.
+Every word the person reads goes through CADCraft's display-time lookup, so a catalog can translate it. The
+English text is its own key; ECAD has no catalog of its own yet, so text CADCraft's catalog lacks shows in
+English. The app draws everything in the language chosen in Settings ▸ Appearance (`ui.language`).
 
 - **Text:** `i18n::t("Project menu")` in `ecad-app` (`use cadcraft_ui_egui::i18n;`).
 - **Text with values:** `i18n::format("Page {n}: {title}", &[("n", n.to_string()), ("title", title)])`. Values

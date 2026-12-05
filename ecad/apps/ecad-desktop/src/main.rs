@@ -180,6 +180,8 @@ fn main() -> eframe::Result {
             app.shell.load(stored(ecad_app::shell::state::SHELL_KEY).as_deref(), stored(ecad_app::shell::state::VIEWS_KEY).as_deref());
             app.library.load(stored(ecad_app::library::draft::DRAFTS_KEY).as_deref());
             app.library.tb.load(stored(ecad_app::title_blocks::draft::DRAFTS_KEY).as_deref());
+            // The computer's languages, for the Auto interface language.
+            app.cad.system_languages = sys_locale::get_locales().collect();
             // Agent access on for this run (not remembered).
             if let Some(port) = control {
                 app.agent.control_flag(port);

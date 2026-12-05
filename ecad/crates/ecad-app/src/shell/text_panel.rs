@@ -65,6 +65,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         match a {
             developer::Action::Run(line) if is_cad_chrome(&line) => t.cad_chrome_command(&line),
             developer::Action::Run(line) if crate::canvas::is_sheet_command(&line) => t.sheet_command(&line),
+            developer::Action::Run(line) if crate::settings::display::is_language_command(&line) => t.language_command(&line),
             a => t.developer_action(a),
         }
     }
