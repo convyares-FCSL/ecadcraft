@@ -467,7 +467,8 @@ fn sent(h: &H, cmd: &egui::ViewportCommand) -> bool {
 }
 
 /// The window's close button with unsaved changes asks Save / Don't Save / Cancel and holds the window; Cancel keeps
-/// the project and its edit; Don't Save closes the project (its writer lock is let go) and then the window.
+/// the project and its edit; Don't Save closes the project (its writer lock is let go, its recovery journal deleted)
+/// and then the window.
 #[test]
 fn the_close_button_asks_about_unsaved_work_and_holds_the_window() {
     let dir = temp("close-button");
@@ -475,6 +476,11 @@ fn the_close_button_asks_about_unsaved_work_and_holds_the_window() {
     let file = std::path::PathBuf::from(h.state_mut().status().unwrap().file.path.clone().unwrap());
     h.state_mut().cad.run("wire", json!({"points": [[0, 0], [40, 0]], "join": false})).unwrap();
     h.run_steps(2);
+    let journal = ecad_store::disk::sibling(&file, ecad_file::journal::SUFFIX);
+    let t = h.state_mut();
+    let p = t.project().unwrap().clone();
+    p.configure(&mut t.cad.session, |p| p.journal_flush()).unwrap();
+    assert!(journal.exists(), "the unsaved edit is in the recovery journal");
     press_close(&mut h);
     assert!(sent(&h, &egui::ViewportCommand::CancelClose), "the close is held");
     assert!(h.state().pending_close().is_some(), "the app asks about the unsaved project");
@@ -488,7 +494,9 @@ fn the_close_button_asks_about_unsaved_work_and_holds_the_window() {
     h.step();
     assert!(sent(&h, &egui::ViewportCommand::Close), "don't save closes the window");
     assert!(!h.state_mut().project_open(), "the project is closed");
-    assert_eq!(std::fs::metadata(ecad_store::disk::lock_path(&file)).unwrap().len(), 0, "the lock file is cleared");
+    let lock = std::fs::metadata(ecad_store::disk::lock_path(&file));
+    assert!(lock.map_or(true, |m| m.len() == 0), "the lock file is gone or cleared");
+    assert!(!journal.exists(), "the project's recovery journal is deleted with the close: {}", journal.display());
     let again = ecad_store::disk::WriterLock::try_acquire(&file, "test").unwrap();
     assert!(matches!(again, ecad_store::disk::LockAttempt::Acquired { .. }), "the writer lock is let go");
     let _ = std::fs::remove_dir_all(&dir);

@@ -68,6 +68,15 @@ fn point(project: &ProjectHandle, s: &mut Session, page: PageId, device: &str, l
 /// # Errors
 /// A command refused, or the copy not opened.
 pub fn measure(path: Option<&Path>, counts: &[usize], scratch: &Path) -> Result<Vec<PerEdit>, String> {
+    measure_with(path, counts, scratch, true)
+}
+
+/// [`measure`] with the recovery journal on or off, so the two can be compared: with it on, each
+/// commit also sends its transaction to the journal's thread.
+///
+/// # Errors
+/// As [`measure`].
+pub fn measure_with(path: Option<&Path>, counts: &[usize], scratch: &Path, journal: bool) -> Result<Vec<PerEdit>, String> {
     let max = counts.iter().copied().max().unwrap_or(0);
     let copy = scratch.join("per-edit.ecad");
     remove(&copy);
@@ -80,6 +89,9 @@ pub fn measure(path: Option<&Path>, counts: &[usize], scratch: &Path) -> Result<
         }
         None => ecad_engine::Project::create_with(&mut s, "per-edit", SEED, ecad_engine::Persistence::File).map_err(|e| e.to_string())?,
     };
+    if !journal {
+        project.configure(&mut s, |p| p.faults.no_journal = true).map_err(|e| e.to_string())?;
+    }
     let mut last =
         project.read(&mut s, |p, _| p.ledger.document().page_order().last().copied()).map_err(|e| e.to_string())?.ok_or("the project has no page")?;
     let (mut styles, mut wires, mut cats) = (Vec::new(), Vec::new(), Vec::new());

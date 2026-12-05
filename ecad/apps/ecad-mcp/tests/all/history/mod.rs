@@ -1,4 +1,5 @@
 mod contracts;
+mod journal_contracts;
 mod merge_conflicts_contracts;
 mod merge_contracts;
 mod merge_tags_contracts;

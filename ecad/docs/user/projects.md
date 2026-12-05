@@ -39,13 +39,14 @@ Each undo and redo is itself a change to save.
 
 ## Locks and a second window
 
-Opening a project takes a writer lock, a file `<name>.ecad.lock` beside it. It is normal; leave it. Closing the project lets the lock go and leaves the file there, empty.
+Opening a project takes a writer lock, a file `<name>.ecad.lock` beside it. It is normal; leave it.
 
 - A second window (or a second program) opening the same file gets it **read-only** and says that
   another session is editing it. Save is refused there; Save As saves a copy under another name.
   On Windows it cannot name the other session.
 - If the program is killed or crashes, the next open reclaims the leftover lock and says so; the
-  file opens at its last save. Nothing saved is lost; unsaved edits are.
+  file opens at its last save and offers the unsaved edits back from the recovery journal
+  ([Recovering unsaved work](recovery.md)).
 - Right after the other session ends (notably on Windows), the lock can take a moment to be
   released: open again shortly.
 - A file replaced or deleted behind an open project is detected, and Save is refused.
