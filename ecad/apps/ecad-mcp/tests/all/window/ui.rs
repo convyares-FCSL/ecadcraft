@@ -67,12 +67,18 @@ fn click_icon(h: &mut H) {
     h.run_steps(3);
 }
 
+/// The control labelled `label`: not a switch's words after it (a Label of the same name).
+fn control<'h>(h: &'h H, label: &'h str) -> egui_kittest::Node<'h> {
+    let Some(n) = h.query_all_by_label(label).find(|n| n.accesskit_node().role() != Role::Label) else { panic!("no control {label}") };
+    n
+}
+
 /// Click a control by its label, scrolled into view, past egui's double-click window (simulated
 /// time).
 fn click(h: &mut H, label: &str) {
-    h.get_by_label(label).scroll_to_me();
+    control(h, label).scroll_to_me();
     h.run_steps(30);
-    h.get_by_label(label).click();
+    control(h, label).click();
     h.run_steps(3);
 }
 
@@ -89,8 +95,9 @@ fn the_settings_page_shows_off_listening_and_saves_the_choice() {
     let mut h = app_with(&d);
     assert!(h.query_by_role_and_label(Role::RadioGroup, ac::AGENT_MODE).is_some(), "the radio group");
     assert!(h.query_by_role_and_label(Role::TextInput, ac::AGENT_PORT).is_some());
-    assert!(h.query_by_label(sa::AGENT_REMEMBER).is_some());
-    assert!(h.query_by_label(ac::AGENT_SWITCH).is_some(), "the switch");
+    assert!(h.query_by_role_and_label(Role::CheckBox, sa::AGENT_REMEMBER).is_some());
+    assert!(h.query_by_role_and_label(Role::CheckBox, ac::AGENT_SWITCH).is_some(), "the switch");
+    assert!(!h.state().agent.remember, "Remember this choice is off on a fresh profile");
     assert_eq!(h.state().agent.status_text(), "Off: nothing listens");
     assert!(checked(&h, &card(READ.0, READ.1)), "Read only is what the switch turns on at first");
     // Read and change while off: chosen for the switch, nothing turns on.
@@ -104,8 +111,12 @@ fn the_settings_page_shows_off_listening_and_saves_the_choice() {
     assert_eq!(h.state().agent.pref.mode, Mode::Write);
     assert_eq!(h.state().agent.status_text(), format!("Listening on port {port}"), "the port only, no address");
     assert!(h.query_by_label(&h.state().agent.status_text()).is_some(), "the status, named by its words");
+    assert_eq!(access::load(&Settings::at(&d)).preference, Preference { mode: Mode::Off, port }, "not remembered: Off next start");
+    // Remember on: the mode is saved for the next start.
+    click(&mut h, sa::AGENT_REMEMBER);
+    assert!(h.state().agent.remember);
     assert_eq!(access::load(&Settings::at(&d)).preference, Preference { mode: Mode::Write, port });
-    // Remember off: the mode holds for this run, Off is saved for the next start.
+    // Off again: the mode holds for this run, Off is saved.
     click(&mut h, sa::AGENT_REMEMBER);
     assert!(!h.state().agent.remember);
     assert_eq!(h.state().agent.pref.mode, Mode::Write, "held for this run");
@@ -150,7 +161,7 @@ fn control_flag_holds_changes_for_this_run() {
     type_port(&mut h, next);
     assert!(h.state().agent.restart_note, "used at the next start");
     assert_eq!(access::load(&Settings::at(&d)).preference, Preference { mode: Mode::Off, port: next }, "only the port is written");
-    assert!(h.get_by_label(sa::AGENT_REMEMBER).accesskit_node().is_disabled(), "Remember stays with the file");
+    assert!(h.get_by_role_and_label(Role::CheckBox, sa::AGENT_REMEMBER).accesskit_node().is_disabled(), "Remember stays with the file");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -163,10 +174,12 @@ fn the_icon_opens_and_closes_the_panel_with_its_controls_editable_while_off() {
     assert!(!h.state().agent_panel_open());
     click_icon(&mut h);
     assert!(h.state().agent_panel_open(), "one click opens the panel");
-    assert!(h.query_by_label(ac::AGENT_SWITCH).is_some_and(|n| !n.accesskit_node().is_disabled()));
+    assert!(h.query_by_role_and_label(Role::CheckBox, ac::AGENT_SWITCH).is_some_and(|n| !n.accesskit_node().is_disabled()));
     assert!(h.query_by_role_and_label(Role::TextInput, ac::AGENT_PORT).is_some_and(|n| !n.accesskit_node().is_disabled()));
     assert!(h.query_by_role_and_label(Role::RadioGroup, ac::AGENT_MODE).is_some());
     assert!(h.query_by_label(ecad_app::agent::panel::NO_AGENT_OFF).is_some(), "how to start, not empty space");
+    assert!(ecad_app::agent::panel::NO_AGENT_OFF.contains("ecad-mcp --connect"), "it names the server to start");
+    assert!(h.query_by_role_and_label(Role::Link, ecad_app::agent::panel::HOW_TO).is_some(), "and the guide's link");
     let port = crate::common::free_port();
     type_port(&mut h, port);
     assert_eq!(access::load(&Settings::at(&d)).preference.port, port, "the port is saved while off");
@@ -300,6 +313,7 @@ fn the_cards_arrow_keys_choose() {
     let d = dir("arrows");
     let mut h = app_with(&d);
     type_port(&mut h, crate::common::free_port());
+    h.state_mut().agent_set_remember(true);
     h.state_mut().agent_switch(true);
     h.run_steps(30);
     assert_eq!(h.state().agent.pref.mode, Mode::Read, "on with Read only");
@@ -314,4 +328,48 @@ fn the_cards_arrow_keys_choose() {
     assert_eq!(h.state().agent.pref.mode, Mode::Read, "Left went back");
     assert_eq!(access::load(&Settings::at(&d)).preference.mode, Mode::Read, "saved as clicking saves");
     let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Remember this choice follows the file: off on a fresh profile, on when the file holds a mode
+/// that is on, off again when it holds Off.
+#[test]
+fn remember_this_choice_is_off_unless_the_file_holds_a_mode() {
+    let d = dir("remember");
+    let mut h = app_with(&d);
+    assert!(!h.state().agent.remember, "fresh: off");
+    access::store(&Settings::at(&d), &Preference { mode: Mode::Read, port: access::DEFAULT_PORT }).unwrap();
+    h.state_mut().agent.use_settings(Settings::at(&d));
+    assert!(h.state().agent.remember, "a remembered mode: on");
+    access::store(&Settings::at(&d), &Preference { mode: Mode::Off, port: access::DEFAULT_PORT }).unwrap();
+    h.state_mut().agent.use_settings(Settings::at(&d));
+    assert!(!h.state().agent.remember, "Off in the file: off");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// The switches' words are drawn whole after the switch, never cut to a label column: each words
+/// node is as wide as its text (or wraps), inside the window, in English and with a long label.
+#[test]
+fn the_switches_words_are_never_cut() {
+    let d = dir("words");
+    let h = app_with(&d);
+    let width = |text: &str| {
+        let font = ecad_widgets::fonts::font(&h.ctx, ecad_widgets::tokens::ui_type::BODY);
+        h.ctx.fonts_mut(|f| f.layout_no_wrap(text.to_string(), font, eframe::egui::Color32::WHITE).size().x)
+    };
+    for words in [sa::AGENT_REMEMBER, ac::AGENT_SWITCH] {
+        let n = h.get_by_role_and_label(Role::Label, words);
+        let r = n.rect();
+        assert!(r.width() + 0.5 >= width(words), "{words}: {} for {}", r.width(), width(words));
+        assert!(r.right() <= 1400.0, "{words} inside the window");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+    // A long label in a narrow column wraps instead of being cut.
+    let long = "Diese Auswahl für den nächsten Start von ECAD merken und wieder verwenden";
+    let mut h = Harness::builder().with_size(eframe::egui::vec2(260.0, 200.0)).build_ui(|ui| {
+        let mut on = false;
+        ecad_widgets::control::switch_row(ui, &mut on, long, true);
+    });
+    h.run();
+    let r = h.get_by_role_and_label(Role::Label, long).rect();
+    assert!(r.right() <= 260.0 && r.height() > ecad_widgets::tokens::size::CONTROL, "wrapped: {r:?}");
 }

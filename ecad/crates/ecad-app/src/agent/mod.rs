@@ -210,8 +210,9 @@ pub struct Agent {
     pub view: Option<AgentView>,
     /// How many times the frame check found the author not reset (tests read it; 0 normally).
     pub frame_fixes: u64,
-    /// Remember this choice: on, the mode is saved for the next start; off, it holds for this
-    /// run and `mode: off` is saved, so ECAD starts with Off next time.
+    /// Remember this choice: on, the mode is saved for the next start; off (the default, and
+    /// whenever the file holds Off), it holds for this run and `mode: off` is saved, so ECAD
+    /// starts with Off next time.
     pub remember: bool,
     /// The Port field's text, the field's warning, and the restart note.
     pub port_text: String,
@@ -256,7 +257,7 @@ impl Agent {
             author_pending: false,
             view: None,
             frame_fixes: 0,
-            remember: true,
+            remember: loaded.preference.mode != Mode::Off,
             port_text: loaded.preference.port.to_string(),
             port_warning: false,
             restart_note: false,
@@ -279,6 +280,7 @@ impl Agent {
             self.pref = loaded.preference;
             self.port_text = loaded.preference.port.to_string();
             self.last_on = on_mode(loaded.preference.mode, self.last_on);
+            self.remember = loaded.preference.mode != Mode::Off;
         }
         self.pending_warning = loaded.warning;
     }

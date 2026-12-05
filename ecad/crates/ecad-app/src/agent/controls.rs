@@ -14,7 +14,8 @@
 //! - Every control works in every state: off, available, connected, waiting, and under
 //!   `--control`, where a change holds for this run and the mode is not written.
 //! - [`paint_mark`]: the icon's status mark; it pulses while the agent is changing the project,
-//!   unless the system asks for reduced motion ([`App::agent_mark_phase`]).
+//!   unless the system asks for reduced motion ([`App::agent_mark_phase`]). Off strikes the whole
+//!   icon through ([`off_strike`]) instead of a small slash, so off reads without its grey.
 //!
 //! Excluded: the panel's sections ([`crate::agent::panel`]) and the page's own groups
 //! ([`crate::settings::agent`]).
@@ -23,7 +24,7 @@ use cadcraft_ui_egui::i18n;
 use eframe::egui;
 
 use ecad_engine::agent::access::Mode;
-use ecad_widgets::control::{TextEntry, Toggle};
+use ecad_widgets::control::TextEntry;
 use ecad_widgets::prim::{self, ChoiceCard, Tone};
 
 use crate::agent::AgentView;
@@ -83,8 +84,21 @@ pub(crate) fn undo_button(t: &App, v: &AgentView) -> (String, Option<&'static st
     (status::undo_text(v.steps), why)
 }
 
-/// Paint the icon's status mark at its lower right, at the pulse `phase`.
+/// The stroke striking the icon through when access is off: corner to corner across `icon`,
+/// lower left to upper right; `None` in every other state.
+pub fn off_strike(icon: egui::Rect, state: &AgentState) -> Option<[egui::Pos2; 2]> {
+    (*state == AgentState::Off).then(|| [icon.left_bottom(), icon.right_top()])
+}
+
+/// Paint the icon's status mark at its lower right, at the pulse `phase`; off strikes the icon
+/// through instead, over a ground-coloured halo so it reads over the icon's strokes.
 pub(crate) fn paint_mark(ui: &egui::Ui, icon: egui::Rect, state: &AgentState, phase: f32) {
+    if let Some(line) = off_strike(icon, state) {
+        let w = ecad_widgets::tokens::line::ICON_STROKE_PX;
+        ui.painter().line_segment(line, egui::Stroke::new(w + 2.0, ecad_widgets::color(ecad_widgets::SHELL.panel)));
+        ui.painter().line_segment(line, egui::Stroke::new(w, ecad_widgets::color(state.color())));
+        return;
+    }
     let d = ecad_widgets::tokens::size::STATUS_MARK;
     let c = egui::pos2(icon.right() - d / 2.0, icon.bottom() - d / 2.0);
     // A ground behind the mark so it reads over the icon's strokes.
@@ -92,10 +106,10 @@ pub(crate) fn paint_mark(ui: &egui::Ui, icon: egui::Rect, state: &AgentState, ph
     prim::mark::paint_pulsing(ui.painter(), c, d, state.mark(), state.color(), phase);
 }
 
-/// The Agent access switch, as a property row.
+/// The Agent access switch, with its words after it.
 pub(crate) fn switch(t: &mut App, ui: &mut egui::Ui) {
     let mut on = t.agent.on();
-    prim::property_row(ui, i18n::t(AGENT_SWITCH), |ui| Toggle::new(&mut on, i18n::t(AGENT_SWITCH)).show(ui));
+    ecad_widgets::control::switch_row(ui, &mut on, i18n::t(AGENT_SWITCH), true);
     if on != t.agent.on() {
         t.agent_switch(on);
     }
@@ -172,6 +186,30 @@ impl App {
             self.agent_run_access(mode);
         } else if mode != Mode::Off {
             self.agent.last_on = mode;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Off strikes the whole icon through, corner to corner; no other state does.
+    #[test]
+    fn off_strikes_the_icon_through_and_nothing_else_does() {
+        let icon = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(16.0, 16.0));
+        let [a, b] = off_strike(icon, &AgentState::Off).unwrap_or_default();
+        assert_eq!((a, b), (icon.left_bottom(), icon.right_top()));
+        assert!(a.distance(b) >= icon.width(), "it crosses the icon, not a corner of it");
+        let agent = || "claude-code".to_string();
+        for state in [
+            AgentState::Available,
+            AgentState::Connected { agent: agent(), reading_only: false },
+            AgentState::Changing { agent: agent() },
+            AgentState::Paused { agent: agent() },
+            AgentState::Stopped { port: 47823 },
+        ] {
+            assert_eq!(off_strike(icon, &state), None, "{state:?}");
         }
     }
 }

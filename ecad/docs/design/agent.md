@@ -99,7 +99,8 @@ unchanged.
 
 What the person sees of a live session takes no room from the drawing. The top bar's agent icon always says
 the state (Off, Available, Connected, Changing, Waiting for you, Paused, Stopped) by its colour and a status
-mark, so the state reads without colour too; its words are its accessible name and tooltip. The colours:
+mark, so the state reads without colour too (off strikes the whole icon through, since a small grey
+slash on a grey icon does not read); its words are its accessible name and tooltip. The colours:
 grey (`text_3`) off, blue (`accent_text`) available, green (`ok`) while an agent is connected, whether it
 waits, is paused or changes the project, and yellow (`warning`) only for a problem (stopped, a refusal).
 Waiting for the person is not a warning, so it is not yellow. While the agent changes the project the mark
@@ -108,7 +109,8 @@ still. The desktop app reads that setting from the system as CADCraft's does. Cl
 closes the Agent panel; there is no popup.
 
 The **Agent panel** is the shell's own right-rail tab (over the right column in Library and Publish). It
-opens from the icon in every state, Off included, and never by itself; its tab stays on the rail while
+opens from the icon in every state, Off included, and never by itself (it is closed at every start,
+whatever the stored shell state says); its tab stays on the rail while
 access is on, a finished session is kept, or the panel is open. Its layout is the same in every state and
 at every width: **Status** (the Agent access switch, what listens, the port, and the session's facts and
 buttons), **What an agent may do** (two stacked cards), **Now** (one line, or how to connect an agent while

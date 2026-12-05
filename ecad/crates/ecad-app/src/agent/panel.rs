@@ -46,7 +46,7 @@ pub const NOW: &str = "Now";
 pub const CHANGES: &str = "Changes";
 /// The Now line with no agent connected, by whether access is on.
 pub const NO_AGENT_ON: &str = "No agent connected. Start ecad-mcp --connect with this port in your agent's MCP settings.";
-pub const NO_AGENT_OFF: &str = "Agent access is off. Turn it on above to let an agent connect.";
+pub const NO_AGENT_OFF: &str = "Agent access is off. Turn it on above, then start ecad-mcp --connect with this port in your agent's MCP settings.";
 /// The Changes line with no session shown.
 pub const NO_CHANGES: &str = "No changes yet.";
 /// Visible labels (and accessible names) of its controls.

@@ -2,9 +2,10 @@
 //!
 //! - **Listening**: the Agent access switch (off in one click; on with what an agent may do), the
 //!   status with its mark, the port (applied on Enter or focus loss; a new port is used at the next
-//!   start while the listener runs), and **Remember this choice** (on: the mode is saved for the
-//!   next start; off: it holds for this run, and ECAD starts with Off next time, which is written to
-//!   the same `agent-access.json` as `mode: off`).
+//!   start while the listener runs), and **Remember this choice** (off by default, and off again
+//!   whenever the file holds Off: the mode holds for this run and ECAD starts with Off next time,
+//!   which is written to the same `agent-access.json` as `mode: off`; on: the mode is saved for the
+//!   next start). Both switches carry their words after them, wrapping, so no language cuts them.
 //! - **What an agent may do**: Read only and Read and change as choice cards (a radio group). With
 //!   access on, choosing runs `agentaccess {"mode": …}`; with access off it sets what the switch
 //!   turns on.
@@ -17,7 +18,6 @@
 use cadcraft_ui_egui::i18n;
 use eframe::egui;
 
-use ecad_widgets::control::Toggle;
 use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::space;
 
@@ -48,12 +48,10 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     controls::port_field(t, ui);
     let locked = t.agent.this_run;
     let mut remember = t.agent.remember;
-    prim::property_row(ui, i18n::t(AGENT_REMEMBER), |ui| {
-        let r = ui.add_enabled_ui(!locked, |ui| Toggle::new(&mut remember, i18n::t(AGENT_REMEMBER)).show(ui)).response;
-        if locked {
-            r.on_disabled_hover_text(i18n::t(AGENT_REMEMBER_THIS_RUN));
-        }
-    });
+    let r = ecad_widgets::control::switch_row(ui, &mut remember, i18n::t(AGENT_REMEMBER), !locked);
+    if locked {
+        r.on_disabled_hover_text(i18n::t(AGENT_REMEMBER_THIS_RUN));
+    }
     if remember != t.agent.remember {
         t.agent_set_remember(remember);
     }

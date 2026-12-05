@@ -468,6 +468,16 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
         });
     });
     ui.horizontal(|ui| {
+        crate::panel::label(ui, crate::i18n::t(ui.ctx(), "Switch row"));
+        ui.vertical(|ui| {
+            ui.set_width(2.0 * crate::prim::CARD_MIN);
+            let id = egui::Id::unique("showcase.switch_row");
+            let mut on = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+            crate::control::switch_row(ui, &mut on, crate::i18n::t(ui.ctx(), "A switch with its words after it, which wrap"), true);
+            ui.ctx().data_mut(|d| d.insert_temp(id, on));
+        });
+    });
+    ui.horizontal(|ui| {
         crate::panel::label(ui, crate::i18n::t(ui.ctx(), "Popover"));
         let b = ui.add(Button::new(crate::i18n::t(ui.ctx(), "Open the popover")).small());
         let id = egui::Id::unique("showcase.popover");

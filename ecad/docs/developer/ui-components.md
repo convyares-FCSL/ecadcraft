@@ -98,6 +98,7 @@ before the code. All four are in the gallery.
 | Checkbox | A yes or no confirmed with the dialog's button (a setting applied at once is a Toggle) | `prim::Checkbox` |
 | Radio | One of a few choices that each need words (for short choices, Segmented) | `prim::Radio` |
 | Choice cards | One of two to four choices that each need a title and a line (what an agent may do): side by side, stacked when narrow; a radio group (arrow keys choose), the chosen card outlined in the accent with a filled dot; disabled with a reason | `prim::choice_cards` with `prim::ChoiceCard` |
+| Switch row | A switch with its words after it, wrapping so no language cuts them (the agent access switch, Remember this choice) | `control::switch_row` |
 | Status mark | A small shape beside a state's colour (slash, ring, dot, dot in a ring, dots, bars, alert), `size.status_mark`. The dot in a ring can pulse (`mark::paint_pulsing` with `mark::pulse`): only the dot's size moves, never the colour; the caller passes `mark::STEADY` when the system asks for reduced motion | `prim::mark`, `prim::Mark` |
 | Popover | A small non-modal panel under its button: Tab cycles inside, Esc or a click elsewhere closes it and gives the focus back | `popover::Popover` |
 | Live region | Words a screen reader says politely when they change (the agent's state, a refusal) | `live::region` and `live::announce` |

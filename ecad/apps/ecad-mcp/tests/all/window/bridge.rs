@@ -1940,8 +1940,12 @@ fn an_agent_write_costs_the_panels_no_more_than_a_persons_and_a_person_edit_leav
 
 #[test]
 fn the_preference_is_written_once_and_read_back() {
-    let live = Live::new("read");
+    let mut live = Live::new("read");
     let port = live.port;
+    // Remember this choice is off at first (Off is written); turned on, the mode is written.
+    let off: Value = serde_json::from_str(&std::fs::read_to_string(access_file(&live.dir)).unwrap()).unwrap();
+    assert_eq!(off["mode"], json!("off"), "not remembered until asked");
+    live.h.state_mut().agent_set_remember(true);
     let saved: Value = serde_json::from_str(&std::fs::read_to_string(access_file(&live.dir)).unwrap()).unwrap();
     assert_eq!(saved, json!({"format": "ecad-agent-access/1", "mode": "read", "port": port}));
     // A second window reads it (its listener finds the port taken: the first window has it).

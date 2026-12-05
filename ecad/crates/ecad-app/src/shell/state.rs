@@ -160,8 +160,8 @@ pub enum RightTab {
     Device,
     Layout,
     Checks,
-    /// The Agent panel: on the rail only while agent access is on or a finished session's record
-    /// is kept.
+    /// The Agent panel: on the rail while agent access is on, a finished session's record is
+    /// kept, or the panel is open; never open at the start.
     Agent,
 }
 

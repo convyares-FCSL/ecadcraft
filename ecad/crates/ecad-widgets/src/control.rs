@@ -687,6 +687,33 @@ impl<'a> Toggle<'a> {
     }
 }
 
+/// A switch with its words after it: a [`Toggle`] named `words`, then `words` in the body type,
+/// wrapping to the width left, so a long label (another language) is never cut. A click on the
+/// words flips it too. Disabled when `enabled` is false; the response is the switch's, and
+/// reports `changed`.
+pub fn switch_row(ui: &mut Ui, on: &mut bool, words: &str, enabled: bool) -> Response {
+    let s = crate::SHELL;
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = space::S;
+        let mut r = ui.add_enabled_ui(enabled, |ui| Toggle::new(on, words).show(ui)).inner;
+        let room = ui.available_width().max(0.0);
+        let ink = if enabled { s.text } else { s.text_2 };
+        let g = ui.painter().layout(words.to_string(), fonts::font(ui.ctx(), ui_type::BODY), color(ink), room);
+        let h = g.size().y.max(size::CONTROL);
+        let (rect, w) = ui.allocate_exact_size(vec2(g.size().x, h), if enabled { Sense::click() } else { Sense::hover() });
+        accessible(&w, || WidgetInfo::labeled(Role::Label, true, words), None);
+        if ui.is_rect_visible(rect) {
+            ui.painter().galley(pos2(rect.left(), rect.center().y - g.size().y / 2.0), g, color(ink));
+        }
+        if enabled && w.clicked() {
+            *on = !*on;
+            r.mark_changed();
+        }
+        r
+    })
+    .inner
+}
+
 /// A go-to that names its target (`→ 2/C1`): `accent_text`, underlined under the pointer; its
 /// accessible role is a link labelled with the text.
 pub fn link(ui: &mut Ui, text: &str) -> Response {

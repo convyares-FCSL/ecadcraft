@@ -23,6 +23,14 @@ These replace what the sections below say about them:
 6. **One layout.** The panel's sections are the same in every state and at every width: Status
    (switch, status, port, the session's facts and buttons), What an agent may do (stacked cards), Now
    (or how to connect an agent; the last refusal under it), Changes (`No changes yet.` before any).
+
+After the second try:
+
+7. **Off reads without colour.** Off strikes the whole icon through instead of the small slash.
+8. **Remember this choice is off by default** (on only while the file holds a mode that is on). The
+   switches carry their words after them, wrapping (`control::switch_row`), so no language cuts them.
+9. **Off says how to connect**: turn access on, then `ecad-mcp --connect` with the port shown.
+10. **Closed at the start.** A stored open Agent tab starts as the closed rail on Device.
 Brief: [release-0.2.5.md](release-0.2.5.md), item 8. Builds on the agent tool set
 ([agent-tools-design.md](agent-tools-design.md)) and the live bridge as the user guide describes it
 ([../user/agent-access.md](../user/agent-access.md)).

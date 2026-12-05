@@ -44,8 +44,9 @@ every state, with or without an agent connected:
 
   With access on, a card changes it at once; with access off, it chooses what the switch turns on.
 
-The Settings page also has **Remember this choice** and **Connected now** (the agent connected, if
-any, `claude-code, since 14:02`, and a link to the Agent panel).
+The Settings page also has **Remember this choice** (off unless you turn it on) and **Connected
+now** (the agent connected, if any, `claude-code, since 14:02`, and a link to the Agent panel). The
+switches' words sit after them and wrap, so they are never cut in a longer language.
 
 Only the computer itself can connect (`127.0.0.1`). The choice is kept in `agent-access.json` in your
 ECAD settings folder, never in a project. With **Remember this choice** off, the choice holds for
@@ -66,7 +67,7 @@ small mark beside it (so it reads without colour too):
 
 | State | Colour | Mark | Words (its name and tooltip, read by a screen reader) |
 | --- | --- | --- | --- |
-| Off | grey | slash | `Agent access off` |
+| Off | grey | a line through the whole icon | `Agent access off` |
 | Available | blue | ring | `Agent access available` |
 | Connected | green | dot | `claude-code connected, waiting`, or `…, reading only` |
 | Changing | green | dot in a ring, pulsing | `claude-code changing` (for a moment after each change) |
@@ -90,7 +91,8 @@ Nothing takes room from the drawing: there is no banner.
 
 The Agent panel is a tab of the right rail (over the right column in Library and Publish). Open it
 with the agent icon, in any state, Off included; from the command wheel or Ctrl+K (**Agent panel**);
-or with `ui.agentpanel on`. It never opens by itself. Its header shows the state; it has the same four
+or with `ui.agentpanel on`. It never opens by itself, and it is closed when ECAD starts, even if it
+was open when ECAD last closed. Its header shows the state; it has the same four
 sections, which fold, in every state and at every width:
 
 - **Status**: the **Agent access** switch, the status (`Listening on port 47823`), the **Port**,
@@ -102,8 +104,8 @@ sections, which fold, in every state and at every width:
 - **What an agent may do**: the two cards, one above the other.
 - **Now**: one line, such as `Changing · #57 Wire W12`, `Waiting for you to finish WIRE`,
   `Idle since 14:05` or `claude-code finished at 14:20 · 12 changes`. With no agent connected it
-  says how to connect one (`ecad-mcp --connect` with the port shown) and has **How to connect an
-  agent**, which names the guide to read. The last refusal is under it, in yellow, while there is
+  says how to connect one (`ecad-mcp --connect` with the port shown; with access off, turn it on
+  first) and has **How to connect an agent**, which names the guide to read. The last refusal is under it, in yellow, while there is
   one: a refusal because you were busy is worded in the past (`Refused while you were in COPYCLIP;
   nothing was changed`) and goes when you finish; any other stays until the agent's next accepted
   change, or until you dismiss it with **×**.
