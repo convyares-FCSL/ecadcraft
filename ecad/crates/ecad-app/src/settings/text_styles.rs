@@ -3,11 +3,11 @@
 //! call (one transaction, "Text styles"); Cancel or Esc writes nothing.
 
 use crate::AppError;
-use cadcraft_ui_egui::i18n;
 use ecad_drawing_style::text::commands::{KindRowParams, Textstyle, TextstyleParams, TextstyleReply};
 use ecad_electrical::commands::input::{Bounded, Said};
 use ecad_model::Word;
 use ecad_model::objects::styles::text::Weight;
+use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
 use eframe::egui::{self, RichText};
 
@@ -64,29 +64,29 @@ pub struct TextSection {
 /// The words of a kind's row.
 fn label_of(k: TextKind) -> &'static str {
     match k {
-        TextKind::Tag => i18n::t("Tag"),
-        TextKind::PointLabel => i18n::t("Connection point"),
-        TextKind::Description => i18n::t("Description"),
-        TextKind::PartNumber => i18n::t("Part number"),
-        TextKind::ContinuationName => i18n::t("Continuation name"),
-        TextKind::Reference => i18n::t("Reference"),
-        TextKind::ContinuationCaption => i18n::t("Continuation caption"),
-        TextKind::WireLabel => i18n::t("Wire label"),
-        TextKind::CableText => i18n::t("Cable text"),
-        TextKind::LocationLabel => i18n::t("Location label"),
-        TextKind::TitleValue => i18n::t("Title block value"),
-        TextKind::TitleCaption => i18n::t("Title block caption"),
-        TextKind::TitleMain => i18n::t("Title"),
-        TextKind::Grid => i18n::t("Grid label"),
-        TextKind::Table => i18n::t("Table text"),
-        TextKind::TableHeader => i18n::t("Table header"),
-        TextKind::Free => i18n::t("Free text"),
-        TextKind::TitlePage => i18n::t("Page number box"),
-        TextKind::TitleRev => i18n::t("Revision box"),
-        TextKind::TableHeading => i18n::t("Table heading"),
-        TextKind::Cover => i18n::t("Cover title"),
-        TextKind::ChannelText => i18n::t("PLC channel text"),
-        TextKind::Address => i18n::t("PLC address"),
+        TextKind::Tag => tr!("cables.editor.tag"),
+        TextKind::PointLabel => tr!("library.builder.connection_point"),
+        TextKind::Description => tr!("cables.editor.description"),
+        TextKind::PartNumber => tr!("cables.editor.part_number"),
+        TextKind::ContinuationName => tr!("settings.text_styles.continuation_name"),
+        TextKind::Reference => tr!("inspector.device.reference"),
+        TextKind::ContinuationCaption => tr!("settings.text_styles.continuation_caption"),
+        TextKind::WireLabel => tr!("settings.text_styles.wire_label"),
+        TextKind::CableText => tr!("settings.text_styles.cable_text"),
+        TextKind::LocationLabel => tr!("settings.text_styles.location_label"),
+        TextKind::TitleValue => tr!("settings.text_styles.title_block_value"),
+        TextKind::TitleCaption => tr!("settings.text_styles.title_block_caption"),
+        TextKind::TitleMain => tr!("settings.project.title"),
+        TextKind::Grid => tr!("settings.text_styles.grid_label"),
+        TextKind::Table => tr!("settings.text_styles.table_text"),
+        TextKind::TableHeader => tr!("settings.text_styles.table_header"),
+        TextKind::Free => tr!("settings.text_styles.free_text"),
+        TextKind::TitlePage => tr!("settings.text_styles.page_number_box"),
+        TextKind::TitleRev => tr!("settings.text_styles.revision_box"),
+        TextKind::TableHeading => tr!("settings.text_styles.table_heading"),
+        TextKind::Cover => tr!("settings.text_styles.cover_title"),
+        TextKind::ChannelText => tr!("settings.text_styles.plc_channel_text"),
+        TextKind::Address => tr!("settings.text_styles.plc_address"),
     }
 }
 
@@ -227,10 +227,10 @@ impl TextSection {
     /// Draw the section.
     pub fn show(&mut self, ui: &mut egui::Ui, read_only: bool, warn: egui::Color32, error: egui::Color32) {
         self.refresh_status();
-        ui.label(RichText::new(i18n::t("Text")).small().strong()).on_hover_text(SECTION_ID);
+        ui.label(RichText::new(tr!("commands.actions.text")).small().strong()).on_hover_text(SECTION_ID);
         ui.add_enabled_ui(!read_only, |ui| {
             ui.horizontal(|ui| {
-                ui.label(i18n::t("Font"));
+                ui.label(tr!("settings.text_styles.font"));
                 TextEntry::new(&mut self.font, "ecad.projectsettings.text.font").width(FONT_WIDTH).show(ui);
                 ui.menu_button("v", |ui| {
                     egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
@@ -248,16 +248,16 @@ impl TextSection {
         ui.label(if self.warn { status.color(warn) } else { status }).on_hover_text("ecad.projectsettings.text.font.status");
         ui.add_enabled_ui(!read_only, |ui| {
             egui::Grid::new(SECTION_ID).num_columns(5).show(ui, |ui| {
-                ui.label(RichText::new(i18n::t("Kind")).small());
-                ui.label(RichText::new(i18n::t("Font")).small());
-                ui.label(RichText::new(i18n::t("Height")).small());
-                ui.label(RichText::new(i18n::t("Bold")).small());
-                ui.label(RichText::new(i18n::t("Shown")).small());
+                ui.label(RichText::new(tr!("settings.text_styles.kind")).small());
+                ui.label(RichText::new(tr!("settings.text_styles.font")).small());
+                ui.label(RichText::new(tr!("settings.text_styles.height")).small());
+                ui.label(RichText::new(tr!("settings.text_styles.bold")).small());
+                ui.label(RichText::new(tr!("settings.text_styles.shown")).small());
                 ui.end_row();
                 for r in &mut self.rows {
                     ui.label(r.label);
                     let font_name = format!("ecad.projectsettings.text.{}.font", r.kind.word());
-                    TextEntry::new(&mut r.font, &font_name).placeholder(i18n::t("project font")).width(ROW_FONT_WIDTH).show(ui);
+                    TextEntry::new(&mut r.font, &font_name).placeholder(tr!("settings.text_styles.project_font")).width(ROW_FONT_WIDTH).show(ui);
                     let height_name = format!("ecad.projectsettings.text.{}.height", r.kind.word());
                     TextEntry::new(&mut r.height, &height_name).width(HEIGHT_WIDTH).show(ui);
                     ui.checkbox(&mut r.bold, "").accessible_name(format!("ecad.projectsettings.text.{}.bold", r.kind.word()));
@@ -278,7 +278,7 @@ impl TextSection {
                     ui.end_row();
                 }
             });
-            if ui.button(i18n::t("Defaults")).accessible_name("ecad.projectsettings.text.defaults").clicked() {
+            if ui.button(tr!("library.details.defaults")).accessible_name("ecad.projectsettings.text.defaults").clicked() {
                 self.reset();
             }
         });

@@ -13,7 +13,7 @@
 //! another page is shown.
 
 use crate::AppError;
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::BTreeMap;
 
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
@@ -169,10 +169,7 @@ pub fn current(t: &mut App) -> Option<PageView> {
 
 /// The header's words: `Cover sheet · generated · page 01`.
 pub(crate) fn head_words(v: &PageView) -> (String, String) {
-    (
-        v.title.clone(),
-        i18n::format("{type_name} · generated · page {number}", &[("type_name", v.type_name.to_string()), ("number", v.number.to_string())]),
-    )
+    (v.title.clone(), tr!("inspector.page.type_name_generated_page_number", type_name = v.type_name.to_string(), number = v.number.to_string()))
 }
 
 /// What the tab asked for.
@@ -193,8 +190,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
     let mut folded = std::mem::take(&mut t.settings.page_tab.folded);
     if v.kind == GenKind::Cover {
         let on = v.blocks.iter().filter(|(_, o)| *o).count();
-        let summary = i18n::format("{on} of {count} blocks", &[("on", on.to_string()), ("count", v.blocks.len().to_string())]);
-        widgets::section(ui, &mut folded, full, "page.blocks", i18n::t("On this page"), &summary, false, |ui| {
+        let summary = tr!("inspector.page.on_of_count_blocks", on = on.to_string(), count = v.blocks.len().to_string());
+        widgets::section(ui, &mut folded, full, "page.blocks", tr!("inspector.page.on_this_page"), &summary, false, |ui| {
             for (b, on) in &v.blocks {
                 let label = b.entry().label;
                 ui.horizontal(|ui| {
@@ -210,7 +207,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
                             todo.push(Do::Block(*b, !*on));
                         }
                         if editable(*b) {
-                            let e = ui.add(ecad_widgets::prim::Button::new(i18n::t("Edit\u{2026}")).small());
+                            let e = ui.add(ecad_widgets::prim::Button::new(tr!("inspector.page.edit")).small());
                             e.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, edit_name(*b)));
                             if e.clicked() {
                                 todo.push(Do::Edit(*b));
@@ -222,34 +219,43 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
         });
     }
     if ecad_electrical::styles::page::holds_of_kind(v.kind) == ecad_model::objects::styles::page::Holds::Front {
-        widgets::section(ui, &mut folded, full, "page.front", i18n::t("Generated pages"), i18n::t("in the Book"), false, |ui| {
-            for row in &v.front {
-                ui.horizontal(|ui| {
-                    ui.set_min_height(32.0);
-                    ui.label(widgets::rich(ui, row.kind.title(), ui_type::BODY, widgets::text()));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let on = !row.pages.is_empty();
-                        if row.kind != GenKind::Cover {
-                            let name = format!("ecad.page.front.{}", ecad_model::Word::word(row.kind));
-                            if crate::settings::pages::switch(ui, on, writable, &name).clicked() {
-                                todo.push(Do::Front(row.kind, !on));
+        widgets::section(
+            ui,
+            &mut folded,
+            full,
+            "page.front",
+            tr!("inspector.page.generated_pages"),
+            tr!("inspector.page.in_the_book"),
+            false,
+            |ui| {
+                for row in &v.front {
+                    ui.horizontal(|ui| {
+                        ui.set_min_height(32.0);
+                        ui.label(widgets::rich(ui, row.kind.title(), ui_type::BODY, widgets::text()));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let on = !row.pages.is_empty();
+                            if row.kind != GenKind::Cover {
+                                let name = format!("ecad.page.front.{}", ecad_model::Word::word(row.kind));
+                                if crate::settings::pages::switch(ui, on, writable, &name).clicked() {
+                                    todo.push(Do::Front(row.kind, !on));
+                                }
+                                ui.add_space(space::S);
                             }
-                            ui.add_space(space::S);
-                        }
-                        let numbers: Vec<&str> = row.pages.iter().map(|(_, n)| n.as_str()).collect();
-                        ui.label(widgets::rich(ui, numbers.join(", "), ui_type::BODY, widgets::text_2()));
+                            let numbers: Vec<&str> = row.pages.iter().map(|(_, n)| n.as_str()).collect();
+                            ui.label(widgets::rich(ui, numbers.join(", "), ui_type::BODY, widgets::text_2()));
+                        });
                     });
-                });
-            }
-        });
+                }
+            },
+        );
     }
-    widgets::section(ui, &mut folded, full, "page.sheet", i18n::t("Sheet"), i18n::t("from page type"), false, |ui| {
+    widgets::section(ui, &mut folded, full, "page.sheet", tr!("inspector.page.sheet"), tr!("inspector.page.from_page_type"), false, |ui| {
         // The type with a small Edit… like the block rows: Settings ▸ Pages and sheets at it.
-        widgets::row(ui, i18n::t("Type"), |ui| {
+        widgets::row(ui, tr!("cables.editor.type"), |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let b = ui
-                    .add(ecad_widgets::prim::Button::new(i18n::t("Edit\u{2026}")).small())
-                    .on_hover_text(i18n::t("Settings \u{25b8} Pages and sheets"));
+                    .add(ecad_widgets::prim::Button::new(tr!("inspector.page.edit")).small())
+                    .on_hover_text(tr!("commands.actions.settings_pages_and_sheets"));
                 b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, GOTO_TYPE));
                 if b.clicked() {
                     todo.push(Do::Settings(v.type_id.clone()));
@@ -260,7 +266,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PageView, writable: bool, full: 
                 });
             });
         });
-        widgets::read(ui, i18n::t("Title block"), &v.title_block, "ecad.page.sheet.titleblock");
+        widgets::read(ui, tr!("inspector.page.title_block"), &v.title_block, "ecad.page.sheet.titleblock");
     });
     t.settings.page_tab.folded = folded;
     // The shared table editor.
@@ -322,16 +328,20 @@ fn editor_of(v: &PageView, b: Block, writable: bool) -> Option<crate::shell::tab
                 .filter(|l| !l.is_empty())
                 .map(|l| Row { text: l.to_string(), shown: true, ..Row::default() })
                 .collect();
-            let mut e = TableEditor::new("notes", i18n::t("Notes"), rows, Caps::TYPED, writable);
+            let mut e = TableEditor::new("notes", tr!("inspector.page.notes"), rows, Caps::TYPED, writable);
             e.max_rows = ecad_electrical::pages::front::MAX_NOTES;
             e
         }
-        Block::WireColours => TableEditor::new("wire_colours", i18n::t("Wire colours"), generated(&v.wire_rows), Caps::GENERATED, writable),
-        Block::SymbolLegend => TableEditor::new("symbol_legend", i18n::t("Symbol legend"), generated(&v.legend_rows), Caps::GENERATED, writable),
+        Block::WireColours => {
+            TableEditor::new("wire_colours", tr!("inspector.page.wire_colours"), generated(&v.wire_rows), Caps::GENERATED, writable)
+        }
+        Block::SymbolLegend => {
+            TableEditor::new("symbol_legend", tr!("inspector.page.symbol_legend"), generated(&v.legend_rows), Caps::GENERATED, writable)
+        }
         Block::Revisions => {
             let rows = v.revisions.iter().map(|t| Row { text: t.clone(), shown: true, ..Row::default() }).collect();
-            let mut e = TableEditor::new("revisions", i18n::t("Revisions"), rows, Caps::READ, writable);
-            e.link = Some(i18n::t("Edit in Revisions\u{2026}"));
+            let mut e = TableEditor::new("revisions", tr!("inspector.page.revisions"), rows, Caps::READ, writable);
+            e.link = Some(tr!("inspector.page.edit_in_revisions"));
             e
         }
         Block::StructureCodes | Block::CustomerSite => return None,

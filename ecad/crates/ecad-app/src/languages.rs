@@ -6,7 +6,8 @@
 //!
 //! This module holds no UI: the choice is drawn in Settings ▸ Appearance and set by `ui.language`.
 
-use cadcraft_ui_egui::i18n::{self, Preference};
+use cadcraft_ui_egui::i18n::Preference;
+use ecad_text_macros::tr;
 use serde::{Deserialize, Serialize};
 
 /// The interface language a person chose.
@@ -49,7 +50,7 @@ impl Language {
     pub fn name(self) -> &'static str {
         match self.native_name() {
             Some(name) => name,
-            None => i18n::t("Auto (system language)"),
+            None => tr!("languages.auto_system_language"),
         }
     }
 

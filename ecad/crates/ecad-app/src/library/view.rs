@@ -2,10 +2,10 @@
 //! panel (the selected symbol's details, or the builder's Details) and the drawer's review.
 
 use crate::AppError;
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::defaults::symbols::{Field, project_value};
 use ecad_electrical::symbols;
 use ecad_model::DefinitionId;
+use ecad_text_macros::tr;
 use eframe::egui::{self, Rect};
 
 use crate::library::browser::{self, Listing, Tile};
@@ -69,7 +69,7 @@ impl App {
                 browser::Act::Place(Tile::Project(l)) => {
                     match self.library.listing.get(Tile::Project(l)).map(|e| e.key.clone()).filter(|k| !k.is_empty()) {
                         Some(k) => self.place_project_symbol(&k),
-                        None => self.cad.session.echo(i18n::t("That symbol has no key to place it by.").to_string()),
+                        None => self.cad.session.echo(tr!("library.view.that_symbol_has_no_key_to").to_string()),
                     }
                     Ok(())
                 }
@@ -163,7 +163,7 @@ impl App {
             _ => None,
         };
         let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) else {
-            return Info { source: i18n::t("No project is open").into(), writable: false, ..Info::default() };
+            return Info { source: tr!("library.view.no_project_is_open").into(), writable: false, ..Info::default() };
         };
         p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
@@ -188,30 +188,25 @@ impl App {
                 symbols::project::versions_of(doc, l)
                     .iter()
                     .rev()
-                    .map(|v| {
-                        i18n::format("v{seq} ({count} placed)", &[("seq", v.seq.to_string()), ("count", (doc.items_using(v.id).len()).to_string())])
-                    })
+                    .map(|v| tr!("library.view.v_seq_count_placed", seq = v.seq.to_string(), count = (doc.items_using(v.id).len()).to_string()))
                     .collect::<Vec<_>>()
                     .join(" · ")
             });
             let source = match (&draft.source, version) {
                 (Source::Edit { builtin: true, .. }, Some((_, d))) => {
-                    i18n::format("Project · from {name} (built-in v1) · new copy", &[("name", d.name.to_string())])
+                    tr!("library.view.project_from_name_built_in_v1", name = d.name.to_string())
                 }
                 (Source::Edit { version, .. }, Some((_, d))) => match d.derived_from.as_ref().and_then(symbols::project::starter_of_origin) {
-                    Some(s) => i18n::format(
-                        "Project · v{version} · from {name} (built-in v1)",
-                        &[("version", version.to_string()), ("name", s.name.to_string())],
-                    ),
-                    None => i18n::format("Project · v{version}", &[("version", version.to_string())]),
+                    Some(s) => tr!("library.view.project_v_version_from_name_built", version = version.to_string(), name = s.name.to_string()),
+                    None => tr!("library.view.project_v_version", version = version.to_string()),
                 },
                 (Source::Make { page_number, .. }, _) => {
-                    i18n::format("Project · new, from the drawing on page {page_number}", &[("page_number", page_number.to_string())])
+                    tr!("library.view.project_new_from_the_drawing_on", page_number = page_number.to_string())
                 }
                 (Source::Promote { tag, .. }, _) => {
-                    i18n::format("Project · new, from the drawing of {tag} (its IDs and wires are kept)", &[("tag", tag.to_string())])
+                    tr!("library.view.project_new_from_the_drawing_of", tag = tag.to_string())
                 }
-                _ => i18n::t("Project · new").to_string(),
+                _ => tr!("library.view.project_new").to_string(),
             };
             Info { missing, missing_after_offers, overrides, versions, source, writable }
         })
@@ -261,7 +256,7 @@ impl App {
         if in_builder && self.library.builder.as_ref().is_some_and(|b| b.review.is_some()) {
             Some(review::TAB)
         } else if self.library.compare.is_some() {
-            Some(i18n::t(review::COMPARE_TAB))
+            Some(crate::text::label(review::COMPARE_TAB))
         } else {
             None
         }

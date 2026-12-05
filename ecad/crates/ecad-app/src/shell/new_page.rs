@@ -9,12 +9,12 @@
 //! # Update map
 //! None while open: it reads the types, the book and the next number once, on opening.
 
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::styles::page::{self as ptype};
 use ecad_model::GenKind;
 use ecad_model::document::book::Book;
 use ecad_model::objects::styles::page::Holds;
 use ecad_model::{FolderId, PageId, StyleRef};
+use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Key, Modifiers, Pos2, Rect, Sense, pos2, vec2};
 use serde_json::json;
@@ -167,11 +167,13 @@ impl App {
                 let reply = ecad_engine::commands::reply::new_page(&res);
                 let number = reply.as_ref().map(|r| r.number.clone()).unwrap_or_default();
                 let line = match after_number {
-                    Some(n) => i18n::format(
-                        "Added page {number} ({name}) after {n}.",
-                        &[("number", number.to_string()), ("name", r.name.to_string()), ("n", n.to_string())],
+                    Some(n) => tr!(
+                        "shell.new_page.added_page_number_name_after_n",
+                        number = number.to_string(),
+                        name = r.name.to_string(),
+                        n = n.to_string()
                     ),
-                    None => i18n::format("Added page {number} ({name}).", &[("number", number.to_string()), ("name", r.name.to_string())]),
+                    None => tr!("shell.new_page.added_page_number_name", number = number.to_string(), name = r.name.to_string()),
                 };
                 self.cad.session.echo(line);
                 let page = reply.map(|r| r.page);
@@ -291,7 +293,7 @@ impl App {
                 resp.widget_info(|| {
                     egui::WidgetInfo::selected(egui::Role::MenuItem, row.enabled, i == pk.hi, format!("ecad.newpage.type.{}", row.id.text()))
                 });
-                let resp = if row.enabled { resp } else { resp.on_hover_text(i18n::t(PANEL_LATER)) };
+                let resp = if row.enabled { resp } else { resp.on_hover_text(crate::text::label(PANEL_LATER)) };
                 if (i == pk.hi || resp.hovered()) && row.enabled {
                     p.rect_filled(r, 4.0, ecad_widgets::color(if i == pk.hi { s.accent_soft } else { s.hover }));
                 }
@@ -366,7 +368,7 @@ impl App {
                     let right = if kr.in_book.is_empty() {
                         pk.number.clone()
                     } else {
-                        i18n::format("in the Book · {in_book}", &[("in_book", kr.in_book.join(", ").to_string())])
+                        tr!("shell.new_page.in_the_book_in_book", in_book = kr.in_book.join(", ").to_string())
                     };
                     p.text(
                         pos2(r.right() - space::S, r.center().y),

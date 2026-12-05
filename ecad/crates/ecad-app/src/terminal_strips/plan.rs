@@ -11,7 +11,7 @@
 //! rebuild only on first show, a reload of the models (`build_id`), or a new strip filter,
 //! accessories switch or reference style.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ecad_electrical::reports::kept::ReportModels;
@@ -46,19 +46,19 @@ pub const PLACE: ColumnId = ColumnId(13);
 /// away from it). Each strip is a group of rows (grouped by [`STRIP`], which is not a column).
 pub fn columns() -> Vec<Column> {
     vec![
-        Column::read(PLACE.0, i18n::t("Page"), Width::Initial(90.0)),
-        Column::read(IN_TARGET.0, i18n::t("From"), Width::Initial(150.0)).align(Align::Right),
-        Column::read(IN_WIRE.0, i18n::t("Wire"), Width::Initial(100.0)).align(Align::Right),
-        Column::read(JUMPER_BARS.0, i18n::t("Jumper bar"), Width::Initial(64.0)).unsorted(),
-        Column::set(POSITION.0, i18n::t("Terminal"), Width::Initial(80.0)).align(Align::Center),
-        Column::set(LABEL.0, i18n::t("Label"), Width::Initial(72.0)).align(Align::Center),
-        Column::read(LEVEL.0, i18n::t("Level"), Width::Initial(56.0)).align(Align::Center),
-        Column::read(TYPE.0, i18n::t("Type and part"), Width::Initial(170.0)).groupable(),
-        Column::set(RATING.0, i18n::t("Rating"), Width::Initial(90.0)).align(Align::Center),
-        Column::read(OUT_WIRE.0, i18n::t("Wire"), Width::Initial(100.0)),
-        Column::read(CABLE.0, i18n::t("Cable"), Width::Initial(90.0)),
-        Column::read(CORE.0, i18n::t("Core"), Width::Initial(80.0)),
-        Column::read(OUT_TARGET.0, i18n::t("To"), Width::Remainder),
+        Column::read(PLACE.0, tr!("cables.detail.page"), Width::Initial(90.0)),
+        Column::read(IN_TARGET.0, tr!("cables.list.from"), Width::Initial(150.0)).align(Align::Right),
+        Column::read(IN_WIRE.0, tr!("cables.list.wire"), Width::Initial(100.0)).align(Align::Right),
+        Column::read(JUMPER_BARS.0, tr!("inspector.device.jumper_bar"), Width::Initial(64.0)).unsorted(),
+        Column::set(POSITION.0, tr!("commands.actions.terminal"), Width::Initial(80.0)).align(Align::Center),
+        Column::set(LABEL.0, tr!("terminal_strips.plan.label"), Width::Initial(72.0)).align(Align::Center),
+        Column::read(LEVEL.0, tr!("terminal_strips.detail.level"), Width::Initial(56.0)).align(Align::Center),
+        Column::read(TYPE.0, tr!("terminal_strips.plan.type_and_part"), Width::Initial(170.0)).groupable(),
+        Column::set(RATING.0, tr!("cables.detail.rating"), Width::Initial(90.0)).align(Align::Center),
+        Column::read(OUT_WIRE.0, tr!("cables.list.wire"), Width::Initial(100.0)),
+        Column::read(CABLE.0, tr!("cables.list.cable"), Width::Initial(90.0)),
+        Column::read(CORE.0, tr!("cables.list.core"), Width::Initial(80.0)),
+        Column::read(OUT_TARGET.0, tr!("cables.list.to"), Width::Remainder),
     ]
 }
 
@@ -66,9 +66,9 @@ pub fn columns() -> Vec<Column> {
 pub fn bands() -> Vec<ecad_widgets::table::Band> {
     use ecad_widgets::table::Band;
     vec![
-        Band { caption: i18n::t("Inside \u{b7} panel side \u{b7} read from the drawing"), first: PLACE, last: JUMPER_BARS },
-        Band { caption: i18n::t("The strip \u{b7} what you set"), first: POSITION, last: RATING },
-        Band { caption: i18n::t("Outside \u{b7} field side \u{b7} read from the drawing"), first: OUT_WIRE, last: OUT_TARGET },
+        Band { caption: tr!("terminal_strips.plan.inside_panel_side_read_from_the"), first: PLACE, last: JUMPER_BARS },
+        Band { caption: tr!("terminal_strips.plan.the_strip_what_you_set"), first: POSITION, last: RATING },
+        Band { caption: tr!("terminal_strips.plan.outside_field_side_read_from_the"), first: OUT_WIRE, last: OUT_TARGET },
     ]
 }
 
@@ -116,7 +116,7 @@ fn plan_rows(s: &StripData, accessories: bool, style: ecad_model::ReferenceStyle
         match item {
             PlanItem::Gap { acc, .. } => {
                 let words = if acc == ecad_electrical::terminal_strips::accessories::Acc::StripLabel {
-                    i18n::format("strip label {tag}", &[("tag", s.tag.to_string())])
+                    tr!("terminal_strips.plan.strip_label_tag", tag = s.tag.to_string())
                 } else {
                     acc.words().to_string()
                 };
@@ -236,10 +236,10 @@ impl TableSource for TerminalStripPlanSource {
     fn row_label(&self, key: BlockKey) -> String {
         match self.rows.get(&key) {
             Some(PlanRow::Block { tag, row, .. }) => {
-                i18n::format("Terminal {tag}:{shown}", &[("tag", tag.to_string()), ("shown", row.shown.to_string())])
+                tr!("terminal_strips.plan.terminal_tag_shown", tag = tag.to_string(), shown = row.shown.to_string())
             }
             Some(PlanRow::Gap { tag, words, .. }) => {
-                i18n::format("Accessory {tag}: {words}", &[("tag", tag.to_string()), ("words", words.to_string())])
+                tr!("terminal_strips.plan.accessory_tag_words", tag = tag.to_string(), words = words.to_string())
             }
             None => String::new(),
         }
@@ -295,8 +295,8 @@ pub struct TerminalStripPlanView {
 
 impl Default for TerminalStripPlanView {
     fn default() -> Self {
-        let mut table = Table::new("ecad.terminal_blocks", i18n::t("Terminals"));
-        table.empty = i18n::t("No terminal strips yet.");
+        let mut table = Table::new("ecad.terminal_blocks", tr!("reports.panel.terminals"));
+        table.empty = tr!("reports.panel.no_terminal_strips_yet");
         // The plan's bands, a group of rows per strip.
         table.bands = bands();
         table.view.set_group(&TerminalStripPlanSource::default(), Some(STRIP));

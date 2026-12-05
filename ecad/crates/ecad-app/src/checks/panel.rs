@@ -8,7 +8,7 @@
 //! The rows are drawn by the one table ([`crate::checks::list`]), patched with the rows
 //! that appeared or went; this tab is its host until the shell places it.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
 use eframe::egui::{self, RichText};
@@ -79,14 +79,14 @@ pub(crate) const RAISE_SLOTS: &str = "Raise slots";
 /// The two buttons of a fix that has two.
 pub fn pair(f: Fix) -> Option<[&'static str; 2]> {
     match f {
-        Fix::AccessoryOrphan(..) => Some([i18n::t(MOVE_TO_END), i18n::t(REMOVE)]),
-        Fix::JumperBarAcrossPartition(..) => Some([i18n::t(SPLIT_JUMPER_BAR), i18n::t(REMOVE_PARTITION)]),
-        Fix::JumperBarOrphan(..) => Some([i18n::t(DROP_MISSING), i18n::t(DELETE_JUMPER_BAR)]),
-        Fix::LevelMissing(..) => Some([i18n::t(DROP_MISSING_LEVELS), i18n::t(DELETE_JUMPER_BAR)]),
-        Fix::CoreOpen(..) => Some([i18n::t(TICK_NOT_USED), i18n::t(GO_TO_OPEN_END)]),
+        Fix::AccessoryOrphan(..) => Some([crate::text::label(MOVE_TO_END), crate::text::label(REMOVE)]),
+        Fix::JumperBarAcrossPartition(..) => Some([crate::text::label(SPLIT_JUMPER_BAR), crate::text::label(REMOVE_PARTITION)]),
+        Fix::JumperBarOrphan(..) => Some([crate::text::label(DROP_MISSING), crate::text::label(DELETE_JUMPER_BAR)]),
+        Fix::LevelMissing(..) => Some([crate::text::label(DROP_MISSING_LEVELS), crate::text::label(DELETE_JUMPER_BAR)]),
+        Fix::CoreOpen(..) => Some([crate::text::label(TICK_NOT_USED), crate::text::label(GO_TO_OPEN_END)]),
         Fix::AssignCable(_) | Fix::UseDrawing(..) => crate::cables::manager::pair(f),
-        Fix::Plc(_, ecad_electrical::plc::PlcFix::RackMissing) => Some([i18n::t(PUT_IN_RACK), i18n::t(TAKE_OUT_OF_RACK)]),
-        Fix::Plc(_, ecad_electrical::plc::PlcFix::SlotRange) => Some([i18n::t(RAISE_SLOTS), i18n::t(MOVE_TO_FREE_SLOT)]),
+        Fix::Plc(_, ecad_electrical::plc::PlcFix::RackMissing) => Some([crate::text::label(PUT_IN_RACK), crate::text::label(TAKE_OUT_OF_RACK)]),
+        Fix::Plc(_, ecad_electrical::plc::PlcFix::SlotRange) => Some([crate::text::label(RAISE_SLOTS), crate::text::label(MOVE_TO_FREE_SLOT)]),
         _ => None,
     }
 }
@@ -102,9 +102,9 @@ pub struct Row {
 /// The accessible label of a row: `Warning: Open end, /3.2, -W01 3`.
 pub fn row_label(r: &Row) -> String {
     let sev = match r.check.severity() {
-        Severity::Error => i18n::t("Error"),
-        Severity::Warning => i18n::t("Warning"),
-        Severity::Info => i18n::t("Info"),
+        Severity::Error => tr!("checks.list.error"),
+        Severity::Warning => tr!("checks.list.warning"),
+        Severity::Info => tr!("checks.list.info"),
     };
     format!("{sev}: {}, {}, {}", r.check.what(), r.locator, r.check.which)
 }
@@ -141,8 +141,8 @@ pub struct ChecksPanel {
 
 impl Default for ChecksPanel {
     fn default() -> Self {
-        let mut table = ecad_widgets::table::Table::new("ecad.checks", i18n::t("Checks"));
-        table.empty = i18n::t(NO_PROBLEMS);
+        let mut table = ecad_widgets::table::Table::new("ecad.checks", tr!("cables.list.checks"));
+        table.empty = crate::text::label(NO_PROBLEMS);
         Self {
             rows: Vec::new(),
             seen: None,
@@ -175,9 +175,9 @@ impl ChecksPanel {
     /// The title of the tab: `Checks (5)`.
     pub fn title(&self) -> String {
         if self.rows.is_empty() {
-            i18n::t(CHECKS_TAB).to_string()
+            crate::text::label(CHECKS_TAB).to_string()
         } else {
-            i18n::format("{tab} ({count})", &[("tab", i18n::t(CHECKS_TAB).to_string()), ("count", self.rows.len().to_string())])
+            tr!("checks.panel.tab_count", tab = crate::text::label(CHECKS_TAB).to_string(), count = self.rows.len().to_string())
         }
     }
 
@@ -308,13 +308,13 @@ impl ChecksPanel {
         use ecad_widgets::table::TableEvent;
         let mut out = Vec::new();
         if self.building {
-            ecad_widgets::prim::note(ui, i18n::t(RUNNING), ecad_widgets::prim::Tone::Neutral);
+            ecad_widgets::prim::note(ui, crate::text::label(RUNNING), ecad_widgets::prim::Tone::Neutral);
             return out;
         }
         let dim = ecad_widgets::color(ecad_widgets::SHELL.text_2);
         ui.horizontal(|ui| {
-            let label = if self.hidden.is_empty() { i18n::t("All kinds") } else { i18n::t("Some kinds") };
-            ui.label(RichText::new(i18n::t("Show:")).small());
+            let label = if self.hidden.is_empty() { tr!("checks.panel.all_kinds") } else { tr!("checks.panel.some_kinds") };
+            ui.label(RichText::new(tr!("checks.panel.show")).small());
             ui.menu_button(RichText::new(format!("{label} \u{25be}")).small(), |ui| {
                 for k in Kind::ALL {
                     let mut on = !self.hidden.contains(&k);

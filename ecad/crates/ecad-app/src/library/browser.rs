@@ -9,7 +9,7 @@
 //! Filters that need data the symbols do not carry yet (poles, contact kind, the US standard,
 //! the maker) are drawn greyed with their reason; Source (All, Built-in, Project) filters.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
 use ecad_electrical::symbols::{self, Family, Starter};
@@ -73,11 +73,11 @@ impl LibraryTab {
 
     pub fn label(self) -> &'static str {
         match self {
-            LibraryTab::Symbols => i18n::t("Symbols"),
-            LibraryTab::Snippets => i18n::t("Snippets"),
-            LibraryTab::Parts => i18n::t("Parts"),
-            LibraryTab::Makers => i18n::t("Makers"),
-            LibraryTab::TitleBlocks => i18n::t("Title blocks"),
+            LibraryTab::Symbols => tr!("library.browser.symbols"),
+            LibraryTab::Snippets => tr!("library.browser.snippets"),
+            LibraryTab::Parts => tr!("devices.detail.parts"),
+            LibraryTab::Makers => tr!("library.browser.makers"),
+            LibraryTab::TitleBlocks => tr!("library.browser.title_blocks"),
         }
     }
 
@@ -90,13 +90,13 @@ impl LibraryTab {
         match self {
             LibraryTab::Symbols => "",
             LibraryTab::Snippets => {
-                i18n::t("Snippets are small circuits you reuse: a motor starter, a safety relay with its contacts. They come later.")
+                tr!("library.browser.snippets_are_small_circuits_you_reuse")
             }
             LibraryTab::Parts => {
-                i18n::t("Parts hold manufacturer data: part numbers, ratings and the symbols each part is drawn with. They come later.")
+                tr!("library.browser.parts_hold_manufacturer_data_part_numbers")
             }
-            LibraryTab::Makers => i18n::t("Makers build a device from a few answers, like the connector maker. They come later."),
-            LibraryTab::TitleBlocks => i18n::t("Title blocks and frames you can choose for a project's sheets. They come later."),
+            LibraryTab::Makers => tr!("library.browser.makers_build_a_device_from_a"),
+            LibraryTab::TitleBlocks => tr!("library.browser.title_blocks_and_frames_you_can"),
         }
     }
 }
@@ -204,19 +204,19 @@ impl Listing {
                     .iter()
                     .zip(&placed)
                     .rev()
-                    .map(|(x, n)| i18n::format("v{seq} ({n} placed)", &[("seq", x.seq.to_string()), ("n", n.to_string())]))
+                    .map(|(x, n)| tr!("library.browser.v_seq_n_placed", seq = x.seq.to_string(), n = n.to_string()))
                     .collect();
                 let from = v
                     .def
                     .derived_from
                     .as_ref()
                     .and_then(symbols::project::starter_of_origin)
-                    .map(|s| i18n::format("from {name} (built-in v1)", &[("name", s.name.to_string())]));
+                    .map(|s| tr!("library.browser.from_name_built_in_v1", name = s.name.to_string()));
                 entries.push(Entry {
                     tile: Tile::Project(v.lineage),
                     name: v.def.name.to_string(),
                     key: v.key().unwrap_or_default().to_string(),
-                    source: i18n::format("Project · v{seq}", &[("seq", v.seq.to_string())]),
+                    source: tr!("library.browser.project_v_seq", seq = v.seq.to_string()),
                     def: Some(v.def.clone()),
                     family: None,
                     placed: placed.iter().sum(),
@@ -231,7 +231,7 @@ impl Listing {
                 tile: Tile::Draft(d.id),
                 name: d.shown_name().to_string(),
                 key: d.key.clone(),
-                source: i18n::t("Draft · not saved").into(),
+                source: tr!("library.browser.draft_not_saved").into(),
                 def: d.content().definition().ok(),
                 family: None,
                 placed: 0,
@@ -246,7 +246,7 @@ impl Listing {
                 tile: Tile::Builtin(s.key),
                 name: s.name.to_string(),
                 key: s.key.to_string(),
-                source: i18n::t("IEC built-in").into(),
+                source: tr!("library.browser.iec_built_in").into(),
                 def: s.definition().ok().cloned(),
                 family: Some(family_index(s.family)),
                 placed,
@@ -303,10 +303,10 @@ impl Listing {
 /// The group a tile is listed under in the centre: This project, Drafts, then the families.
 fn group_of(e: &Entry) -> (u8, &'static str) {
     match (e.tile, e.family) {
-        (Tile::Project(_), _) => (0, i18n::t("This project")),
-        (Tile::Draft(_), _) => (1, i18n::t("Drafts")),
-        (Tile::Builtin(_), Some(f)) => (2 + f, FAMILIES.get(usize::from(f)).map_or(i18n::t("Other"), |x| x.1)),
-        (Tile::Builtin(_), None) => (100, i18n::t("Other")),
+        (Tile::Project(_), _) => (0, tr!("library.browser.this_project")),
+        (Tile::Draft(_), _) => (1, tr!("library.browser.drafts")),
+        (Tile::Builtin(_), Some(f)) => (2 + f, FAMILIES.get(usize::from(f)).map_or(tr!("library.browser.other"), |x| x.1)),
+        (Tile::Builtin(_), None) => (100, tr!("library.browser.other")),
     }
 }
 
@@ -460,17 +460,21 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
             tabs(ui, b, list);
             ui.add_space(space::M);
             let f = ecad_widgets::prim::Field::new(&mut b.query, ecad_widgets::prim::FieldKind::Search, SEARCH)
-                .placeholder(i18n::t("Find a symbol by name, tag letter or pin"))
+                .placeholder(tr!("library.browser.find_a_symbol_by_name_tag"))
                 .width(420.0)
                 .show(ui);
             let _ = f;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let n = ui.add(ecad_widgets::prim::Button::new(i18n::t("+  New symbol")).kind(ecad_widgets::prim::Kind::Primary).small());
+                let n = ui.add(ecad_widgets::prim::Button::new(tr!("library.browser.new_symbol")).kind(ecad_widgets::prim::Kind::Primary).small());
                 n.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, NEW));
                 if n.clicked() {
                     acts.push(Act::New);
                 }
-                ui.add(ecad_widgets::prim::Button::new(i18n::t("Open an .ecadlib")).small().disabled(i18n::t("Shared libraries come later")));
+                ui.add(
+                    ecad_widgets::prim::Button::new(tr!("library.browser.open_an_ecadlib"))
+                        .small()
+                        .disabled(tr!("library.browser.shared_libraries_come_later")),
+                );
             });
         });
     });
@@ -493,46 +497,43 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
     let filters = Rect::from_min_size(pos2(main.left(), head.bottom()), vec2(main.width(), FILTERS_H));
     ui.painter().rect_filled(filters, 0.0, c32(s.panel));
     ui.painter().hline(filters.x_range(), filters.bottom() - 0.5, line);
-    let later = i18n::t("Needs data the symbols do not carry yet");
+    let later = tr!("library.browser.needs_data_the_symbols_do_not");
     ui.scope_builder(egui::UiBuilder::new().max_rect(filters.shrink2(vec2(space::M, space::XS))), |ui| {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = space::XS;
-            filter_label(ui, i18n::t("Poles"));
-            chip(ui, i18n::t("Any"), true, false, later);
+            filter_label(ui, tr!("library.browser.poles"));
+            chip(ui, tr!("library.browser.any"), true, false, later);
             for n in ["1", "2", "3", "4"] {
                 chip(ui, n, false, false, later);
             }
             divider(ui);
-            filter_label(ui, i18n::t("Contact"));
-            for n in ["NO", "NC", i18n::t("Change-over")] {
+            filter_label(ui, tr!("library.browser.contact"));
+            for n in ["NO", "NC", tr!("library.browser.change_over")] {
                 chip(ui, n, false, false, later);
             }
             divider(ui);
-            filter_label(ui, i18n::t("Standard"));
-            chip(ui, "IEC", true, false, i18n::t("Every symbol is IEC today"));
-            chip(ui, "US", false, false, i18n::t("US symbols come with the US standard"));
+            filter_label(ui, tr!("library.browser.standard"));
+            chip(ui, "IEC", true, false, tr!("library.browser.every_symbol_is_iec_today"));
+            chip(ui, "US", false, false, tr!("library.browser.us_symbols_come_with_the_us"));
             divider(ui);
-            filter_label(ui, i18n::t("Source"));
+            filter_label(ui, tr!("library.browser.source"));
             let project = list.project_count() + list.draft_count();
             for (f, text) in [
-                (SourceFilter::All, i18n::t("All").to_string()),
-                (SourceFilter::Builtin, i18n::format("Built-in {list}", &[("list", list.builtin_count().to_string())])),
-                (SourceFilter::Project, i18n::format("Project {project}", &[("project", project.to_string())])),
+                (SourceFilter::All, tr!("devices.renumber_dialog.all").to_string()),
+                (SourceFilter::Builtin, tr!("library.browser.built_in_list", list = list.builtin_count().to_string())),
+                (SourceFilter::Project, tr!("library.browser.project_project", project = project.to_string())),
             ] {
                 if chip(ui, &text, b.source == f, true, "") {
                     b.source = f;
                 }
             }
             divider(ui);
-            chip(ui, i18n::t("Maker: any"), false, false, i18n::t("Makers come with parts"));
+            chip(ui, tr!("library.browser.maker_any"), false, false, tr!("library.browser.makers_come_with_parts"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
-                    egui::RichText::new(i18n::format(
-                        "{count} of {total} shown",
-                        &[("count", shown.len().to_string()), ("total", total.to_string())],
-                    ))
-                    .font(bar::font(ui, ui_type::SMALL))
-                    .color(c32(s.text_3)),
+                    egui::RichText::new(tr!("library.browser.count_of_total_shown", count = shown.len().to_string(), total = total.to_string()))
+                        .font(bar::font(ui, ui_type::SMALL))
+                        .color(c32(s.text_3)),
                 );
             });
         });
@@ -562,12 +563,12 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
             }
         };
         ui.spacing_mut().item_spacing.y = 0.0;
-        row(ui, b, Category::All, i18n::t("All symbols"), total);
+        row(ui, b, Category::All, tr!("library.browser.all_symbols"), total);
         if list.project_count() > 0 {
-            row(ui, b, Category::Project, i18n::t("This project"), list.project_count());
+            row(ui, b, Category::Project, tr!("library.browser.this_project"), list.project_count());
         }
         if list.draft_count() > 0 {
-            row(ui, b, Category::Drafts, i18n::t("Drafts"), list.draft_count());
+            row(ui, b, Category::Drafts, tr!("library.browser.drafts"), list.draft_count());
         }
         for (i, (_, name)) in FAMILIES.iter().enumerate() {
             let n = list.entries.iter().filter(|e| e.family == Some(i as u8)).count();
@@ -577,19 +578,19 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
     let src = Rect::from_min_max(pos2(tree.left(), tree.bottom() - sources_h), tree.max);
     ui.painter().hline(src.x_range(), src.top() + 0.5, line);
     let mut y = src.top() + space::M + 6.0;
-    bar::text_at(ui, src.left() + space::L, y, i18n::t("Sources"), ui_type::CAPTION, c32(s.text_3));
+    bar::text_at(ui, src.left() + space::L, y, tr!("library.browser.sources"), ui_type::CAPTION, c32(s.text_3));
     y += 22.0;
     let f = bar::font(ui, ui_type::SMALL);
     for (name, n) in [
-        (i18n::t("IEC built-in"), i18n::format("{list} · read-only", &[("list", list.builtin_count().to_string())])),
-        (i18n::t("This project"), list.project_count().to_string()),
+        (tr!("library.browser.iec_built_in"), tr!("library.browser.list_read_only", list = list.builtin_count().to_string())),
+        (tr!("library.browser.this_project"), list.project_count().to_string()),
     ] {
         bar::text_at(ui, src.left() + space::L, y, name, ui_type::SMALL, c32(s.text));
         ui.painter().text(pos2(src.right() - space::M, y), Align2::RIGHT_CENTER, n, f.clone(), c32(s.text_3));
         y += 20.0;
     }
     if list.draft_count() > 0 {
-        bar::text_at(ui, src.left() + space::L, y, i18n::t("Drafts"), ui_type::SMALL, c32(s.text));
+        bar::text_at(ui, src.left() + space::L, y, tr!("library.browser.drafts"), ui_type::SMALL, c32(s.text));
         ui.painter().text(pos2(src.right() - space::M, y), Align2::RIGHT_CENTER, list.draft_count().to_string(), f.clone(), c32(s.warning));
     }
 
@@ -609,15 +610,13 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
     ui.scope_builder(egui::UiBuilder::new().max_rect(body.shrink2(vec2(space::XL, space::L))), |ui| {
         egui::ScrollArea::vertical().id_salt("library.browser.scroll").auto_shrink([false, false]).show(ui, |ui| {
             if shown.is_empty() {
-                ui.label(
-                    egui::RichText::new(i18n::format("Nothing matches \"{query}\".", &[("query", b.query.trim().to_string())])).color(c32(s.text_3)),
-                );
+                ui.label(egui::RichText::new(tr!("library.browser.nothing_matches_query", query = b.query.trim().to_string())).color(c32(s.text_3)));
             }
             for ((_, name), entries) in &groups {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(*name).font(bar::font(ui, ui_type::TITLE)).color(c32(s.text)));
                     let n = entries.len();
-                    ui.label(egui::RichText::new(i18n::count(n as u64, "{n} symbol", "{n} symbols")).color(c32(s.text_3)));
+                    ui.label(egui::RichText::new(tr!("library.browser.n_symbol", n = n as u64)).color(c32(s.text_3)));
                 });
                 ui.add_space(space::S);
                 ui.horizontal_wrapped(|ui| {
@@ -636,10 +635,10 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
         ui.painter().hline(f.x_range(), f.top() + 0.5, line);
         ui.scope_builder(egui::UiBuilder::new().max_rect(f.shrink2(vec2(space::L, space::XS))), |ui| {
             ui.horizontal_centered(|ui| {
-                ui.label(i18n::format("Placed next: {name}", &[("name", name.to_string())]))
+                ui.label(tr!("library.browser.placed_next_name", name = name.to_string()))
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, PLACED_NEXT));
                 if let Some(t) = b.selected {
-                    let r = ui.add(ecad_widgets::prim::Button::new(i18n::t("Place")).kind(ecad_widgets::prim::Kind::Primary).small());
+                    let r = ui.add(ecad_widgets::prim::Button::new(tr!("library.browser.place")).kind(ecad_widgets::prim::Kind::Primary).small());
                     if r.clicked() {
                         acts.push(Act::Place(t));
                     }
@@ -691,7 +690,7 @@ fn tile(ui: &mut egui::Ui, b: &mut Browser, e: &Entry, sheet: &ecad_model::palet
     );
     let tone = if matches!(e.tile, Tile::Draft(_)) { s.warning } else { s.text_3 };
     let src = match e.tile {
-        Tile::Project(_) => i18n::t("Project"),
+        Tile::Project(_) => tr!("inspector.checks_tab.project"),
         _ => e.source.as_str(),
     };
     p.text(
@@ -716,22 +715,24 @@ fn tile(ui: &mut egui::Ui, b: &mut Browser, e: &Entry, sheet: &ecad_model::palet
             let keys: Vec<String> = d.connection_points.iter().map(|t| t.key.to_string()).collect();
             let n = keys.len();
             ui.label(
-                egui::RichText::new(i18n::format(
-                    "{points}: {keys}",
-                    &[("points", i18n::count(n as u64, "{n} connection point", "{n} connection points")), ("keys", keys.join(", "))],
+                egui::RichText::new(tr!(
+                    "library.browser.points_keys",
+                    points = tr!("library.browser.n_connection_point", n = n as u64),
+                    keys = keys.join(", ")
                 ))
                 .color(c32(ecad_widgets::SHELL.connect)),
             );
             if !d.texts.is_empty() {
                 let slots: Vec<String> = d.texts.iter().map(|sl| crate::library::draft::slot_label(&sl.text.word()).to_string()).collect();
-                ui.label(i18n::format(
-                    "{count}: {slots}",
-                    &[("count", i18n::count(slots.len() as u64, "{n} text slot", "{n} text slots")), ("slots", slots.join(", "))],
+                ui.label(tr!(
+                    "library.browser.count_slots",
+                    count = tr!("library.browser.n_text_slot", n = slots.len() as u64),
+                    slots = slots.join(", ")
                 ));
             }
             if let Some(px) = e.prefix {
                 ui.label(
-                    egui::RichText::new(i18n::format("Tag letter {px}", &[("px", (ecad_electrical::fields::tag_prefix(px)).to_string())]))
+                    egui::RichText::new(tr!("library.browser.tag_letter_px", px = (ecad_electrical::fields::tag_prefix(px)).to_string()))
                         .color(c32(ecad_widgets::SHELL.text_2)),
                 );
             }
@@ -745,11 +746,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
     let mut acts = Vec::new();
     let Some(e) = b.selected.and_then(|t| list.get(t)) else {
         ui.add_space(space::L);
-        ui.label(
-            egui::RichText::new(i18n::t("Select a symbol to see its connection points, text slots, source and where it is used."))
-                .small()
-                .color(c32(s.text_3)),
-        );
+        ui.label(egui::RichText::new(tr!("library.browser.select_a_symbol_to_see_its")).small().color(c32(s.text_3)));
         return acts;
     };
     if let Some(d) = &e.def {
@@ -762,9 +759,9 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
     ui.label(egui::RichText::new(&e.name).font(bar::font(ui, ui_type::TITLE)).color(c32(s.text)));
     ui.horizontal_wrapped(|ui| {
         let (pill, rest) = match e.tile {
-            Tile::Builtin(_) => (i18n::t("IEC built-in"), i18n::t("read-only · editing makes a project copy")),
+            Tile::Builtin(_) => (tr!("library.browser.iec_built_in"), tr!("library.browser.read_only_editing_makes_a_project")),
             Tile::Project(_) => ("project", ""),
-            Tile::Draft(_) => ("draft", i18n::t("not saved")),
+            Tile::Draft(_) => ("draft", tr!("library.browser.not_saved")),
         };
         ecad_widgets::prim::pill(ui, pill, ecad_widgets::prim::Tone::Neutral);
         if !rest.is_empty() {
@@ -772,7 +769,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
         }
     });
     if let Some(f) = &e.from {
-        ui.label(egui::RichText::new(i18n::format("Project · {f}", &[("f", f.to_string())])).small().color(c32(s.text_2)));
+        ui.label(egui::RichText::new(tr!("library.browser.project_f", f = f.to_string())).small().color(c32(s.text_2)));
     }
     ui.add_space(space::M);
     let fold = |ui: &mut egui::Ui, title: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
@@ -788,61 +785,61 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
             ui.label(egui::RichText::new(v).color(c32(s.text)));
         });
     };
-    fold(ui, i18n::t("About this symbol"), &mut |ui| {
+    fold(ui, tr!("library.browser.about_this_symbol"), &mut |ui| {
         let category = match (e.tile, e.family) {
             (Tile::Builtin(_), Some(f)) => FAMILIES.get(usize::from(f)).map_or("", |x| x.1).to_string(),
-            (Tile::Project(_), _) => i18n::t("This project").into(),
-            _ => i18n::t("Drafts").into(),
+            (Tile::Project(_), _) => tr!("library.browser.this_project").into(),
+            _ => tr!("library.browser.drafts").into(),
         };
-        kv(ui, i18n::t("Category"), &category);
+        kv(ui, tr!("library.browser.category"), &category);
         if let Some(px) = e.prefix {
-            kv(ui, i18n::t("Tag letter"), &ecad_electrical::fields::tag_prefix(px));
+            kv(ui, tr!("library.browser.tag_letter"), &ecad_electrical::fields::tag_prefix(px));
         }
         if !e.key.is_empty() {
-            kv(ui, i18n::t("Key"), &e.key);
+            kv(ui, tr!("library.browser.key"), &e.key);
         }
         if let Some(d) = &e.def {
             let keys: Vec<String> = d.connection_points.iter().map(|t| t.key.to_string()).collect();
-            kv(ui, i18n::t("Connects at"), &if keys.is_empty() { "none".to_string() } else { keys.join(", ") });
+            kv(ui, tr!("library.browser.connects_at"), &if keys.is_empty() { "none".to_string() } else { keys.join(", ") });
             let slots: Vec<String> = d.texts.iter().map(|sl| crate::library::draft::slot_label(&sl.text.word()).to_string()).collect();
-            kv(ui, i18n::t("Text slots"), &if slots.is_empty() { "none".to_string() } else { slots.join(", ") });
+            kv(ui, tr!("library.browser.text_slots"), &if slots.is_empty() { "none".to_string() } else { slots.join(", ") });
         }
         if let Some(v) = &e.versions {
-            kv(ui, i18n::t("Versions"), v);
+            kv(ui, tr!("history.panel.versions"), v);
         }
     });
     if !matches!(e.tile, Tile::Draft(_)) {
         let n = e.placed;
-        fold(ui, &i18n::count(n as u64, "Used {n} time in this project", "Used {n} times in this project"), &mut |ui| {
+        fold(ui, &tr!("library.browser.used_n_time_in_this_project", n = n as u64), &mut |ui| {
             if n == 0 {
-                ui.label(egui::RichText::new(i18n::t("Not placed yet.")).small().color(c32(s.text_3)));
+                ui.label(egui::RichText::new(tr!("library.browser.not_placed_yet")).small().color(c32(s.text_3)));
             } else {
-                ui.label(egui::RichText::new(i18n::t("Its devices are listed in Project ▸ Devices.")).small().color(c32(s.text_3)));
+                ui.label(egui::RichText::new(tr!("library.browser.its_devices_are_listed_in_project")).small().color(c32(s.text_3)));
             }
         });
     }
     ui.add_space(space::M);
     ui.horizontal(|ui| match e.tile {
         Tile::Draft(n) => {
-            let r = ui.add(ecad_widgets::prim::Button::new(i18n::t("Resume")).kind(ecad_widgets::prim::Kind::Primary).small());
+            let r = ui.add(ecad_widgets::prim::Button::new(tr!("agent.banner.resume")).kind(ecad_widgets::prim::Kind::Primary).small());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, RESUME));
             if r.clicked() {
                 acts.push(Act::Resume(n));
             }
-            let f = ui.add(ecad_widgets::prim::Button::new(i18n::t("Discard")).kind(ecad_widgets::prim::Kind::Danger).small());
+            let f = ui.add(ecad_widgets::prim::Button::new(tr!("library.browser.discard")).kind(ecad_widgets::prim::Kind::Danger).small());
             f.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, FORGET));
             if f.clicked() {
                 acts.push(Act::Forget(n));
             }
         }
         t => {
-            let words = page.map_or_else(|| i18n::t("Place").to_string(), |p| i18n::format("Place on page {p}", &[("p", p.to_string())]));
+            let words = page.map_or_else(|| tr!("library.browser.place").to_string(), |p| tr!("library.browser.place_on_page_p", p = p.to_string()));
             let r = ui.add(ecad_widgets::prim::Button::new(&words).kind(ecad_widgets::prim::Kind::Primary).small());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, PLACE));
             if r.clicked() {
                 acts.push(Act::Place(t));
             }
-            let label = if matches!(t, Tile::Builtin(_)) { i18n::t("Edit a copy") } else { i18n::t("Edit symbol") };
+            let label = if matches!(t, Tile::Builtin(_)) { tr!("library.browser.edit_a_copy") } else { tr!("commands.actions.edit_symbol") };
             let r = ui.add(ecad_widgets::prim::Button::new(label).small());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, EDIT));
             if r.clicked() {
@@ -851,7 +848,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
         }
     });
     if !matches!(e.tile, Tile::Draft(_)) {
-        ui.label(egui::RichText::new(i18n::t("Place switches to Draw with this symbol on the cursor.")).small().color(c32(s.text_3)));
+        ui.label(egui::RichText::new(tr!("library.browser.place_switches_to_draw_with_this")).small().color(c32(s.text_3)));
     }
     let _ = writable;
     acts

@@ -4,11 +4,11 @@
 //! The app is thin: every write is a command (`cableedit`, `cableremove`); this module only picks
 //! the command and its parameters, and moves the view.
 
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::cables::commands::cables::{Cableedit, CableeditParams, CablenewParams, Cableremove, CableremoveParams, EndParams};
 use ecad_electrical::cables::{self, Side};
 use ecad_electrical::commands::input::TextOrNumber;
 use ecad_electrical::locations::designations::Aspect;
+use ecad_text_macros::tr;
 use {ecad_electrical::checks::Check, ecad_electrical::checks::Fix, ecad_electrical::checks::Kind, ecad_electrical::checks::Object};
 
 /// **Assign in the drawing…** (the `cable-not-drawn` fix's first button).
@@ -23,8 +23,8 @@ pub(crate) const SET_GLAND: &str = "Set gland";
 /// The two buttons of a cable fix, when it has two.
 pub(crate) fn pair(f: Fix) -> Option<[&'static str; 2]> {
     match f {
-        Fix::AssignCable(_) => Some([i18n::t(ASSIGN_IN_DRAWING), i18n::t(crate::checks::panel::REMOVE)]),
-        Fix::UseDrawing(..) => Some([i18n::t(USE_THE_DRAWING), i18n::t(GO_TO_END)]),
+        Fix::AssignCable(_) => Some([crate::text::label(ASSIGN_IN_DRAWING), crate::text::label(crate::checks::panel::REMOVE)]),
+        Fix::UseDrawing(..) => Some([crate::text::label(USE_THE_DRAWING), crate::text::label(GO_TO_END)]),
         _ => None,
     }
 }
@@ -32,7 +32,7 @@ pub(crate) fn pair(f: Fix) -> Option<[&'static str; 2]> {
 /// The button name of a cable fix with one button.
 pub(crate) fn single(f: Fix) -> &'static str {
     match f {
-        Fix::ShowCableField(_, cables::CableField::Gland(_)) => i18n::t(SET_GLAND),
+        Fix::ShowCableField(_, cables::CableField::Gland(_)) => crate::text::label(SET_GLAND),
         _ => crate::checks::panel::SHOW,
     }
 }
@@ -99,7 +99,7 @@ impl crate::shell::app::App {
             self.cad.session.echo(e.to_string());
             return;
         }
-        let _ = self.cad.session.input(ecad_engine::cad::Input::Keyword(i18n::t("Cable").into()));
+        let _ = self.cad.session.input(ecad_engine::cad::Input::Keyword(tr!("cables.list.cable").into()));
         match self.cad.session.input(ecad_engine::cad::Input::Text(tag)) {
             Ok(_) => self.shell.slash_picker = crate::inspector::slash_picker::Picker { want: Some(cable), ..Default::default() },
             Err(e) => self.cad.session.echo(e.to_string()),

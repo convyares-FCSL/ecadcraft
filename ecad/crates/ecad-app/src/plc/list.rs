@@ -18,7 +18,7 @@
 //! after the first of a run, and Import tags with its preview. Each row
 //! carries its sync state from the kept index (`Plc::sync`); the same update map patches it.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ecad_electrical::commands::request::line as command_line;
@@ -87,32 +87,32 @@ pub(crate) const ALL_CARDS: &str = "All cards";
 pub fn columns(all: bool) -> Vec<Column> {
     if all {
         return vec![
-            Column::read(CARD.0, i18n::t("Card"), Width::Initial(56.0)).groupable(),
-            Column::read(RACK.0, i18n::t("Rack"), Width::Initial(56.0)).groupable(),
-            Column::read(SLOT.0, i18n::t("Slot"), Width::Initial(40.0)),
-            Column::read(TYPE.0, i18n::t("Type"), Width::Initial(44.0)).groupable(),
-            Column::read(CHANNEL.0, i18n::t("Ch"), Width::Initial(32.0)),
-            Column::set(ADDRESS.0, i18n::t("Address"), Width::Initial(80.0)),
-            Column::set(TAG.0, i18n::t("Tag"), Width::Initial(140.0)),
-            Column::set(TEXT.0, i18n::t("Description"), Width::Initial(180.0)),
-            Column::set(PINS.0, i18n::t("Pins"), Width::Initial(64.0)),
-            Column::read(STATE.0, i18n::t("State"), Width::Initial(80.0)).groupable(),
-            Column::set(SAFE.0, i18n::t("Safe"), Width::Initial(60.0)),
-            Column::read(TARGETS.0, i18n::t("Wired to"), Width::Initial(120.0)),
-            Column::read(WIRE.0, i18n::t("Wire"), Width::Initial(64.0)),
-            Column::read(PLACE.0, i18n::t("Place"), Width::Remainder),
+            Column::read(CARD.0, tr!("plc.list.card"), Width::Initial(56.0)).groupable(),
+            Column::read(RACK.0, tr!("plc.card_editor.rack"), Width::Initial(56.0)).groupable(),
+            Column::read(SLOT.0, tr!("inspector.layout_tab.slot"), Width::Initial(40.0)),
+            Column::read(TYPE.0, tr!("cables.editor.type"), Width::Initial(44.0)).groupable(),
+            Column::read(CHANNEL.0, tr!("plc.list.ch"), Width::Initial(32.0)),
+            Column::set(ADDRESS.0, tr!("plc.detail.address"), Width::Initial(80.0)),
+            Column::set(TAG.0, tr!("cables.editor.tag"), Width::Initial(140.0)),
+            Column::set(TEXT.0, tr!("cables.editor.description"), Width::Initial(180.0)),
+            Column::set(PINS.0, tr!("commands.run.pins"), Width::Initial(64.0)),
+            Column::read(STATE.0, tr!("plc.list.state"), Width::Initial(80.0)).groupable(),
+            Column::set(SAFE.0, tr!("plc.detail.safe"), Width::Initial(60.0)),
+            Column::read(TARGETS.0, tr!("plc.list.wired_to"), Width::Initial(120.0)),
+            Column::read(WIRE.0, tr!("cables.list.wire"), Width::Initial(64.0)),
+            Column::read(PLACE.0, tr!("library.browser.place"), Width::Remainder),
         ];
     }
     vec![
-        Column::read(CHANNEL.0, i18n::t("Ch"), Width::Initial(32.0)),
-        Column::set(ADDRESS.0, i18n::t("Address"), Width::Initial(80.0)),
-        Column::set(TAG.0, i18n::t("Tag"), Width::Initial(140.0)),
-        Column::set(TEXT.0, i18n::t("Description"), Width::Initial(200.0)),
-        Column::read(TYPE.0, i18n::t("Type"), Width::Initial(44.0)),
-        Column::set(SAFE.0, i18n::t("Safe"), Width::Initial(60.0)),
-        Column::read(DRIVES.0, i18n::t("Drives"), Width::Initial(120.0)),
-        Column::read(PAGE.0, i18n::t("Page"), Width::Initial(56.0)),
-        Column::read(TEST.0, i18n::t("Test"), Width::Remainder),
+        Column::read(CHANNEL.0, tr!("plc.list.ch"), Width::Initial(32.0)),
+        Column::set(ADDRESS.0, tr!("plc.detail.address"), Width::Initial(80.0)),
+        Column::set(TAG.0, tr!("cables.editor.tag"), Width::Initial(140.0)),
+        Column::set(TEXT.0, tr!("cables.editor.description"), Width::Initial(200.0)),
+        Column::read(TYPE.0, tr!("cables.editor.type"), Width::Initial(44.0)),
+        Column::set(SAFE.0, tr!("plc.detail.safe"), Width::Initial(60.0)),
+        Column::read(DRIVES.0, tr!("plc.detail.drives"), Width::Initial(120.0)),
+        Column::read(PAGE.0, tr!("cables.detail.page"), Width::Initial(56.0)),
+        Column::read(TEST.0, tr!("plc.detail.test"), Width::Remainder),
     ]
 }
 
@@ -274,7 +274,7 @@ impl TableSource for IoSource {
 
     fn row_label(&self, key: IoKey) -> String {
         self.rows.get(&key).map_or_else(String::new, |r| {
-            i18n::format("Channel {card_tag} {channel}", &[("card_tag", r.card_tag.to_string()), ("channel", r.channel.to_string())])
+            tr!("plc.list.channel_card_tag_channel", card_tag = r.card_tag.to_string(), channel = r.channel.to_string())
         })
     }
 }
@@ -349,7 +349,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
     match t.kind {
         TileKind::Free => {
             lines.push(vec![Link {
-                text: i18n::t("Add a card from the catalogue").into(),
+                text: tr!("plc.list.add_a_card_from_the_catalogue").into(),
                 tone: Tone::Accent,
                 enabled: writable,
                 tip: (!writable).then(|| WRITES_OFF.into()),
@@ -358,11 +358,17 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
             acts.push(vec![TileLink::Place { slot: t.slot.unwrap_or(0) }]);
         }
         _ if !t.drawn => {
-            lines.push(vec![Link { text: i18n::t("not drawn yet").into(), tone: Tone::Warning, enabled: false, tip: None, name: String::new() }]);
+            lines.push(vec![Link {
+                text: tr!("plc.list.not_drawn_yet").into(),
+                tone: Tone::Warning,
+                enabled: false,
+                tip: None,
+                name: String::new(),
+            }]);
             acts.push(vec![TileLink::None]);
             if let TileKind::Card(c) = t.kind {
                 lines.push(vec![Link {
-                    text: i18n::t("Make its page").into(),
+                    text: tr!("plc.card_editor.make_its_page").into(),
                     tone: Tone::Accent,
                     enabled: writable,
                     tip: (!writable).then(|| WRITES_OFF.into()),
@@ -381,11 +387,8 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
             }
             page_links(&mut parts, &mut a);
             if t.checks > 0 {
-                let words = if t.checks == 1 {
-                    i18n::t("\u{b7} 1 check").to_string()
-                } else {
-                    i18n::format("\u{b7} {checks} checks", &[("checks", t.checks.to_string())])
-                };
+                let words =
+                    if t.checks == 1 { tr!("plc.list.n1_check").to_string() } else { tr!("plc.list.checks_checks", checks = t.checks.to_string()) };
                 parts.push(Link { text: words, tone: Tone::Error, enabled: true, tip: None, name: format!("{name}.checks") });
                 a.push(match t.kind {
                     TileKind::Card(c) | TileKind::Rack(c) => TileLink::Checks(c),
@@ -399,7 +402,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
     // The kind words at the head's right, the description (else the
     // type name) under the tag, the addresses under the squares; a free slot says so.
     let (kind, info, under) = match t.kind {
-        TileKind::Free => (String::new(), vec![i18n::format("{head} is free", &[("head", t.head.to_string())])], String::new()),
+        TileKind::Free => (String::new(), vec![tr!("plc.list.head_is_free", head = t.head.to_string())], String::new()),
         _ if t.squares.is_empty() => (t.kind_words.clone(), vec![t.title.clone(), t.range.clone()], String::new()),
         _ => (t.kind_words.clone(), vec![t.title.clone()], t.range.clone()),
     };
@@ -429,10 +432,7 @@ fn tip_words(doc: &Document, c: DeviceId, t: &Tile, i: usize) -> String {
     let n = u32::try_from(i).unwrap_or(0);
     let first = ecad_electrical::plc::channels::first_number(doc, c);
     let state = t.squares.get(i).map_or("", |s| s.words());
-    i18n::format(
-        "{tag} channel {first} \u{b7} {state}",
-        &[("tag", t.tag.to_string()), ("first", n.saturating_add(first).to_string()), ("state", state.to_string())],
-    )
+    tr!("plc.list.tag_channel_first_state", tag = t.tag.to_string(), first = n.saturating_add(first).to_string(), state = state.to_string())
 }
 
 /// Lists ▸ PLC: the chips, the strip, the source, the table and what it last read.
@@ -529,7 +529,7 @@ pub struct PathRow {
 impl Default for IoView {
     fn default() -> Self {
         let mut table = Table::new("ecad.iolist", "I/O");
-        table.empty = i18n::t("No PLC cards with channels yet.");
+        table.empty = tr!("plc.list.no_plc_cards_with_channels_yet");
         Self {
             source: IoSource::default(),
             table,
@@ -734,7 +734,7 @@ impl IoView {
         self.project_name = ecad_electrical::pages::frames::project_text(doc, ecad_electrical::pages::frames::TITLE)
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| i18n::t("Project").into());
+            .unwrap_or_else(|| tr!("inspector.checks_tab.project").into());
         // Rack heading.
         let chip = self.chips.get(self.chip).cloned();
         (self.rack_title, self.rack_line) = match &chip {
@@ -742,26 +742,26 @@ impl IoView {
                 let n = plc.racks_by_tag().iter().position(|x| x.id == *r).map_or(1, |k| k + 1);
                 let tags: Vec<&str> = self.tiles.iter().filter(|t| t.kind != TileKind::Free).map(|t| t.tag.as_str()).collect();
                 let span = match (tags.first(), tags.last()) {
-                    (Some(a), Some(b)) if a != b => i18n::format("{a} to {b}", &[("a", a.to_string()), ("b", b.to_string())]),
+                    (Some(a), Some(b)) if a != b => tr!("plc.list.a_to_b", a = a.to_string(), b = b.to_string()),
                     (Some(a), _) => (*a).to_string(),
                     _ => String::new(),
                 };
                 let used = tags.len();
                 let shown = self.tiles.len();
                 (
-                    i18n::format("Rack {n}", &[("n", n.to_string())]),
-                    i18n::format(
-                        "{span} \u{b7} {used} of {shown} slots used \u{b7} {totals}",
-                        &[("span", span.to_string()), ("used", used.to_string()), ("shown", shown.to_string()), ("totals", self.totals.to_string())],
+                    tr!("plc.list.rack_n", n = n.to_string()),
+                    tr!(
+                        "plc.list.span_used_of_shown_slots_used",
+                        span = span.to_string(),
+                        used = used.to_string(),
+                        shown = shown.to_string(),
+                        totals = self.totals.to_string()
                     ),
                 )
             }
             Some(Chip::NoRack(k)) => (
-                i18n::t("No rack").into(),
-                i18n::format(
-                    "{cards} \u{b7} {totals}",
-                    &[("cards", i18n::count(*k as u64, "{n} card", "{n} cards")), ("totals", self.totals.to_string())],
-                ),
+                tr!("plc.list.no_rack").into(),
+                tr!("plc.list.cards_totals", cards = tr!("plc.list.n_card", n = *k as u64), totals = self.totals.to_string()),
             ),
             None => (String::new(), String::new()),
         };
@@ -772,23 +772,24 @@ impl IoView {
             Some(CardHead {
                 card: None,
                 rack: None,
-                title: i18n::t("All cards").into(),
-                words: i18n::format(
-                    "{cards}, {totals}",
-                    &[("cards", i18n::count(cards.len() as u64, "{n} card", "{n} cards")), ("totals", overview::totals_words((n, used)))],
+                title: tr!("plc.list.all_cards").into(),
+                words: tr!(
+                    "plc.list.cards_totals_2",
+                    cards = tr!("plc.list.n_card", n = cards.len() as u64),
+                    totals = overview::totals_words((n, used))
                 ),
                 page: None,
             })
         } else {
             self.selected_card().and_then(|c| plc.cards.get(&c)).map(|card| {
                 let t = self.selected.and_then(|i| self.tiles.get(i));
-                let slot = card.slot.map(|s| i18n::format(" \u{b7} slot {s}", &[("s", s.to_string())])).unwrap_or_default();
+                let slot = card.slot.map(|s| tr!("plc.list.slot_s", s = s.to_string())).unwrap_or_default();
                 let used = t.map_or(0, |t| t.squares.iter().filter(|s| **s != Square::Spare).count());
                 let numbers: Vec<String> = t.map(|t| Self::numbers_of(doc, t)).unwrap_or_default();
                 let drawn = match numbers.as_slice() {
-                    [] => i18n::t("not drawn yet").to_string(),
-                    [one] => i18n::format("drawn in detail on page {one}", &[("one", one.to_string())]),
-                    many => i18n::format("drawn in detail on pages {many}", &[("many", many.join(", ").to_string())]),
+                    [] => tr!("plc.list.not_drawn_yet").to_string(),
+                    [one] => tr!("plc.list.drawn_in_detail_on_page_one", one = one.to_string()),
+                    many => tr!("plc.list.drawn_in_detail_on_pages_many", many = many.join(", ").to_string()),
                 };
                 let rack = match card.rack {
                     ecad_electrical::plc::rack::RackRef::Rack(r) => Some(r),
@@ -797,17 +798,17 @@ impl IoView {
                 CardHead {
                     card: Some(card.id),
                     rack,
-                    title: i18n::format(
-                        "{tag} \u{b7} {ty}{slot}",
-                        &[
-                            ("tag", card.tag.to_string()),
-                            ("ty", (overview::type_name(card.ty).to_lowercase()).to_string()),
-                            ("slot", slot.to_string()),
-                        ],
+                    title: tr!(
+                        "plc.list.tag_ty_slot",
+                        tag = card.tag.to_string(),
+                        ty = (overview::type_name(card.ty).to_lowercase()).to_string(),
+                        slot = slot.to_string()
                     ),
-                    words: i18n::format(
-                        "{channels} channels, {used} in use, {drawn}",
-                        &[("channels", card.channels.to_string()), ("used", used.to_string()), ("drawn", drawn.to_string())],
+                    words: tr!(
+                        "plc.list.channels_channels_used_in_use_drawn",
+                        channels = card.channels.to_string(),
+                        used = used.to_string(),
+                        drawn = drawn.to_string()
                     ),
                     page: t.and_then(|t| t.pages.first().copied()).zip(numbers.first().cloned()),
                 }
@@ -824,7 +825,7 @@ impl IoView {
     /// The file name offered for a tag table: `<project> PLC tags.csv` in the
     /// folder last used.
     fn offered_path(&self) -> String {
-        let name = i18n::format("{project_name} PLC tags.csv", &[("project_name", self.project_name.to_string())]);
+        let name = tr!("plc.list.project_name_plc_tags_csv", project_name = self.project_name.to_string());
         if self.folder.is_empty() { name } else { std::path::Path::new(&self.folder).join(name).to_string_lossy().into_owned() }
     }
 
@@ -917,7 +918,7 @@ impl IoView {
                 ui.add_space(ecad_widgets::tokens::space::M);
                 let add = ui.push_id(ADD_RACK, |ui| {
                     ui.add_enabled_ui(self.source.writable, |ui| {
-                        ecad_widgets::prim::button(ui, i18n::t("Add a rack"), ecad_widgets::prim::Kind::Secondary)
+                        ecad_widgets::prim::button(ui, tr!("plc.list.add_a_rack"), ecad_widgets::prim::Kind::Secondary)
                     })
                     .inner
                 });
@@ -951,7 +952,7 @@ impl IoView {
                                 Some((pg, at)) => out.push(ListAction::GoTo(pg, at)),
                                 None => {
                                     let n = self.source.row(key).map_or(mark as u32, |r| r.channel);
-                                    out.push(ListAction::Say(i18n::format("Channel {n} is not drawn yet.", &[("n", n.to_string())])));
+                                    out.push(ListAction::Say(tr!("plc.list.channel_n_is_not_drawn_yet", n = n.to_string())));
                                 }
                             }
                         } else {
@@ -987,11 +988,7 @@ impl IoView {
                     if let Some((pg, n)) = &h.page {
                         let go = ui
                             .push_id(GO_PAGE, |ui| {
-                                ecad_widgets::prim::button(
-                                    ui,
-                                    &i18n::format("\u{2192} Page {n}", &[("n", n.to_string())]),
-                                    ecad_widgets::prim::Kind::Secondary,
-                                )
+                                ecad_widgets::prim::button(ui, &tr!("plc.list.page_n", n = n.to_string()), ecad_widgets::prim::Kind::Secondary)
                             })
                             .inner;
                         if go.clicked() {
@@ -999,7 +996,7 @@ impl IoView {
                         }
                     }
                     let ex = ui
-                        .push_id(EXPORT_TAGS, |ui| ecad_widgets::prim::button(ui, i18n::t("Export tags"), ecad_widgets::prim::Kind::Secondary))
+                        .push_id(EXPORT_TAGS, |ui| ecad_widgets::prim::button(ui, tr!("plc.list.export_tags"), ecad_widgets::prim::Kind::Secondary))
                         .inner;
                     if ex.clicked() {
                         out.push(ListAction::ExportTags);
@@ -1008,7 +1005,7 @@ impl IoView {
                     if let Some(c) = h.card {
                         ui.push_id(MAKE_TAGS, |ui| {
                             ui.menu_button("\u{2026}", |ui| {
-                                let b = ui.add_enabled(self.source.writable, egui::Button::new(i18n::t("Make tags")));
+                                let b = ui.add_enabled(self.source.writable, egui::Button::new(tr!("plc.list.make_tags")));
                                 if b.on_disabled_hover_text(WRITES_OFF).clicked() {
                                     out.extend(run(command_line::<Plcmaketags>(&PlcmaketagsParams { card: Some(c.hex()), rack: None })));
                                     ui.close();
@@ -1017,7 +1014,9 @@ impl IoView {
                         });
                     }
                     let mut i = usize::from(self.all_cards);
-                    ui.push_id(SCOPE, |ui| ecad_widgets::prim::segmented(ui, &mut i, &[i18n::t(THIS_CARD), i18n::t(ALL_CARDS)]));
+                    ui.push_id(SCOPE, |ui| {
+                        ecad_widgets::prim::segmented(ui, &mut i, &[crate::text::label(THIS_CARD), crate::text::label(ALL_CARDS)])
+                    });
                     if (i == 1) != self.all_cards {
                         out.push(ListAction::Scope(i == 1));
                     }
@@ -1030,24 +1029,24 @@ impl IoView {
             ui.horizontal(|ui| {
                 ui.add_space(ecad_widgets::tokens::space::M);
                 let label = match row.kind {
-                    PathKind::Import => i18n::t("Fill tags and descriptions from"),
-                    PathKind::Export { .. } => i18n::t("Save the tag table as"),
+                    PathKind::Import => tr!("plc.list.fill_tags_and_descriptions_from"),
+                    PathKind::Export { .. } => tr!("plc.list.save_the_tag_table_as"),
                 };
                 ui.label(egui::RichText::new(label).size(ty.size).color(ecad_widgets::color(s.text_2)));
                 // Three label columns wide: room for a path, in the components' sizes.
-                ecad_widgets::control::TextEntry::new(&mut row.path, i18n::t("Tag table file"))
-                    .placeholder(i18n::t("Tag table file"))
+                ecad_widgets::control::TextEntry::new(&mut row.path, tr!("plc.list.tag_table_file"))
+                    .placeholder(tr!("plc.list.tag_table_file"))
                     .width(3.0 * ecad_widgets::tokens::size::LABEL_COLUMN)
                     .show(ui);
                 let ok = match &mut row.kind {
-                    PathKind::Import => ecad_widgets::prim::button(ui, i18n::t("Import"), ecad_widgets::prim::Kind::Primary).clicked(),
+                    PathKind::Import => ecad_widgets::prim::button(ui, tr!("plc.list.import"), ecad_widgets::prim::Kind::Primary).clicked(),
                     PathKind::Export { all, .. } => {
-                        ecad_widgets::control::Toggle::new(all, i18n::t("All racks")).show(ui);
-                        ui.label(egui::RichText::new(i18n::t("All racks")).size(ty.size).color(ecad_widgets::color(s.text_2)));
-                        ecad_widgets::prim::button(ui, i18n::t("Export"), ecad_widgets::prim::Kind::Primary).clicked()
+                        ecad_widgets::control::Toggle::new(all, tr!("plc.list.all_racks")).show(ui);
+                        ui.label(egui::RichText::new(tr!("plc.list.all_racks")).size(ty.size).color(ecad_widgets::color(s.text_2)));
+                        ecad_widgets::prim::button(ui, tr!("plc.list.export"), ecad_widgets::prim::Kind::Primary).clicked()
                     }
                 };
-                if ecad_widgets::prim::button(ui, i18n::t("Cancel"), ecad_widgets::prim::Kind::Quiet).clicked()
+                if ecad_widgets::prim::button(ui, tr!("agent.undo_session.cancel"), ecad_widgets::prim::Kind::Quiet).clicked()
                     || ui.input(|i| i.key_pressed(egui::Key::Escape))
                 {
                     close = true;
@@ -1111,9 +1110,9 @@ impl IoView {
             ui.horizontal(|ui| {
                 ui.add_space(ecad_widgets::tokens::space::M);
                 let words = if folded == 1 {
-                    i18n::t("1 more free channel.").to_string()
+                    tr!("plc.list.n1_more_free_channel").to_string()
                 } else {
-                    i18n::format("{folded} more free channels.", &[("folded", folded.to_string())])
+                    tr!("plc.list.folded_more_free_channels", folded = folded.to_string())
                 };
                 let r = ui.push_id(MORE_FREE, |ui| {
                     ui.add(

@@ -22,7 +22,7 @@ pub(crate) mod frame_popover;
 pub mod inspector;
 pub mod list;
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -78,11 +78,11 @@ impl Tool {
 
     pub fn label(self) -> &'static str {
         match self {
-            Tool::Select => i18n::t("Select"),
-            Tool::Line => i18n::t("Line"),
-            Tool::Text => i18n::t("Text"),
-            Tool::Field => i18n::t("Field"),
-            Tool::Logo => i18n::t("Logo"),
+            Tool::Select => tr!("commands.actions.select"),
+            Tool::Line => tr!("commands.actions.line"),
+            Tool::Text => tr!("commands.actions.text"),
+            Tool::Field => tr!("title_blocks.inspector.field"),
+            Tool::Logo => tr!("title_blocks.canvas.logo"),
         }
     }
 
@@ -231,11 +231,11 @@ impl Editor {
 /// `A3 landscape · zones · used by 10 pages`.
 fn row_line(sheet_text: &str, pages: usize) -> String {
     let used = match pages {
-        0 => i18n::t("not used yet").to_string(),
-        1 => i18n::t("used by 1 page").to_string(),
-        n => i18n::format("used by {n} pages", &[("n", n.to_string())]),
+        0 => tr!("title_blocks.not_used_yet").to_string(),
+        1 => tr!("title_blocks.used_by_1_page").to_string(),
+        n => tr!("title_blocks.used_by_n_pages", n = n.to_string()),
     };
-    i18n::format("{sheet_text} · zones · {used}", &[("sheet_text", sheet_text.to_string()), ("used", used.to_string())])
+    tr!("title_blocks.sheet_text_zones_used", sheet_text = sheet_text.to_string(), used = used.to_string())
 }
 
 /// The frame's fields as the draft keeps them (every catalogue field, resolved).
@@ -256,8 +256,8 @@ pub fn read_rows(doc: &ecad_model::Document) -> Vec<Row> {
             let layout = layout_of(doc, &r.id, &shown, &text);
             let pages = pages_using(doc, &r.id).len();
             let sheet_text = match spec {
-                Some(s) => i18n::format("{sheet} landscape", &[("sheet", ecad_electrical::title_blocks::sheet_name(&s).to_string())]),
-                None => i18n::t("Any sheet").to_string(),
+                Some(s) => tr!("title_blocks.sheet_landscape", sheet = ecad_electrical::title_blocks::sheet_name(&s).to_string()),
+                None => tr!("title_blocks.any_sheet").to_string(),
             };
             let state = State { name: r.name.clone(), fields: fields_of(doc, &r.id), layout: layout.clone() };
             Row { id: r.id.text(), name: r.name, layer: r.layer, line: row_line(&sheet_text, pages), pages, layout: Arc::new(layout), state }
@@ -281,12 +281,7 @@ fn sample_of(doc: &ecad_model::Document, active: Option<PageId>, layout: &TitleB
             (f, v)
         })
         .collect();
-    Some(Sample {
-        page: i18n::format("on page {page}", &[("page", book.number(doc, page).to_string())]),
-        props: doc.display().clone(),
-        newest,
-        input,
-    })
+    Some(Sample { page: tr!("title_blocks.on_page_page", page = book.number(doc, page).to_string()), props: doc.display().clone(), newest, input })
 }
 
 impl App {
@@ -397,7 +392,7 @@ impl App {
     pub(crate) fn tb_save(&mut self) {
         let Some(d) = self.library.tb.draft.clone() else { return };
         if d.builtin {
-            self.library.tb.notice = Some(i18n::t(BUILTIN_NOTE).into());
+            self.library.tb.notice = Some(crate::text::label(BUILTIN_NOTE).into());
             return;
         }
         let body = match serde_json::to_value(&d.now.layout) {

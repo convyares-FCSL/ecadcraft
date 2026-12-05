@@ -22,7 +22,7 @@
 //! line's cache and refusal; and the picker and connector maker.
 
 use crate::commands::actions::{self, Action, ToolGroup};
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use ecad_widgets::tokens::ui_type::TypeStyle;
 use ecad_widgets::tokens::{Icon, line, size, space};
 use eframe::egui::{self, Key, Rect, pos2, vec2};
@@ -83,12 +83,12 @@ pub const TOGGLES: [(&str, Icon, &str); 3] = [("Snap", Icon::Snap, "snap"), ("Gr
 
 /// The flyout's accessible label for group `g`.
 pub fn flyout_label(g: &Group) -> String {
-    i18n::format("{label} tools", &[("label", i18n::t(g.label).to_string())])
+    tr!("shell.tool_strip.label_tools", label = crate::text::label(g.label).to_string())
 }
 
 /// The panel button's accessible label for `tab`.
 pub fn panel_label(tab: LeftTab) -> String {
-    i18n::format("{tab} panel", &[("tab", i18n::t(tab.label()).to_string())])
+    tr!("shell.tool_strip.tab_panel", tab = crate::text::label(tab.label()).to_string())
 }
 
 /// The 10 px label under a button's icon.
@@ -265,7 +265,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         y += size::TOOL_BUTTON + GAP;
         let open = !t.shell.state.left.collapsed && t.shell.state.left.tab == tab;
         let look = if open { Look::On } else { Look::Plain };
-        if button(ui, r, icon, i18n::t(tab.label()), &panel_label(tab), look, true).clicked() {
+        if button(ui, r, icon, crate::text::label(tab.label()), &panel_label(tab), look, true).clicked() {
             panel = Some(tab);
         }
         panel_mark(ui, r, open);
@@ -298,9 +298,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         };
         // The flyout is the group's hover (it names the tools), so the button has no tooltip;
         // Select, which has no flyout, names itself.
-        let mut resp = button(ui, r, g.icon, g.group.name(), i18n::t(g.label), look, !tools.is_empty());
+        let mut resp = button(ui, r, g.icon, g.group.name(), crate::text::label(g.label), look, !tools.is_empty());
         if g.group == ToolGroup::Select {
-            resp = resp.on_hover_text(i18n::t(g.label));
+            resp = resp.on_hover_text(crate::text::label(g.label));
         }
         if g.group != ToolGroup::Select {
             corner_mark(ui, r, look);
@@ -435,7 +435,7 @@ fn flyout_row(ui: &mut egui::Ui, r: Rect, a: &Action, current: bool, greyed: Opt
     let s = ecad_widgets::SHELL;
     let resp =
         ui.interact(r, egui::Id::unique(("ecad.shell.flyout.row", a.id)), if greyed.is_some() { egui::Sense::hover() } else { egui::Sense::click() });
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, greyed.is_none(), current, i18n::t(a.label)));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, greyed.is_none(), current, crate::text::label(a.label)));
     let row = r.shrink2(vec2(space::XS, ecad_widgets::tokens::line::HAIRLINE_PX));
     if current {
         ui.painter().rect_filled(row, ecad_widgets::style::corner(ecad_widgets::tokens::radius::BUTTON), ecad_widgets::color(s.accent_soft));
@@ -451,7 +451,7 @@ fn flyout_row(ui: &mut egui::Ui, r: Rect, a: &Action, current: bool, greyed: Opt
     ui.painter().text(
         pos2(icon.right() + space::L, r.center().y),
         egui::Align2::LEFT_CENTER,
-        i18n::t(a.label),
+        crate::text::label(a.label),
         bar::font(ui, ecad_widgets::tokens::ui_type::BODY),
         ecad_widgets::color(ink),
     );
@@ -481,7 +481,7 @@ fn flyout(ui: &mut egui::Ui, g: &Group, tools: &[&'static Action], last: usize, 
     let note = g.group.note();
     let link = g.group.link();
     let body = ecad_widgets::tokens::ui_type::BODY;
-    let widest = tools.iter().map(|a| bar::text_width(ui, i18n::t(a.label), body)).fold(0.0, f32::max);
+    let widest = tools.iter().map(|a| bar::text_width(ui, crate::text::label(a.label), body)).fold(0.0, f32::max);
     let width = (widest + 2.0 * space::L + 16.0 + 64.0).max(if link.is_some() { 280.0 } else { FLYOUT_MIN_W }).round();
     let note_h = if note.is_some() { 64.0 } else { 0.0 };
     let height = FLYOUT_ROW + tools.len() as f32 * FLYOUT_ROW + space::S + note_h;
@@ -516,7 +516,7 @@ fn flyout(ui: &mut egui::Ui, g: &Group, tools: &[&'static Action], last: usize, 
         if let Some(n) = note {
             let top = y + space::S;
             ui.painter().hline(rect.x_range(), top.round() + 0.5, egui::Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
-            let link_w = link.map_or(0.0, |a| bar::text_width(ui, i18n::t(a.label), body) + 2.0 * space::L + space::M);
+            let link_w = link.map_or(0.0, |a| bar::text_width(ui, crate::text::label(a.label), body) + 2.0 * space::L + space::M);
             let text_rect =
                 Rect::from_min_max(pos2(rect.left() + space::L, top + space::M), pos2(rect.right() - space::L - link_w, rect.bottom() - space::M));
             let galley = ui.painter().layout(
@@ -532,7 +532,9 @@ fn flyout(ui: &mut egui::Ui, g: &Group, tools: &[&'static Action], last: usize, 
                     vec2(link_w - space::M, LINK_H),
                 );
                 let ok = ui
-                    .scope_builder(egui::UiBuilder::new().max_rect(r), |ui| ui.add(ecad_widgets::prim::Button::new(i18n::t(a.label)).small()))
+                    .scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
+                        ui.add(ecad_widgets::prim::Button::new(crate::text::label(a.label)).small())
+                    })
                     .inner;
                 if ok.clicked() {
                     chosen = Some(Chosen::Link);

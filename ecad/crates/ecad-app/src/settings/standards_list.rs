@@ -9,9 +9,9 @@
 //! patched and tinted. Any other commit: nothing. A full rebuild only on first show or a new
 //! project.
 
-use cadcraft_ui_egui::i18n;
 use ecad_model::Document;
 use ecad_model::registry::{Entry, Source};
+use ecad_text_macros::tr;
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, TableSource, Width};
 
@@ -24,14 +24,14 @@ pub(crate) const KEY: ColumnId = ColumnId(4);
 /// The words of a source on a badge.
 pub(crate) fn source_word(s: Source) -> &'static str {
     match s {
-        Source::Builtin => i18n::t("Built-in"),
-        Source::Standard => i18n::t("Standard"),
-        Source::Project => i18n::t("Project"),
-        Source::Page => i18n::t("Page"),
-        Source::Object => i18n::t("Object"),
-        Source::Symbol => i18n::t("Symbol"),
+        Source::Builtin => tr!("settings.standards_list.built_in"),
+        Source::Standard => tr!("library.browser.standard"),
+        Source::Project => tr!("inspector.checks_tab.project"),
+        Source::Page => tr!("cables.detail.page"),
+        Source::Object => tr!("checks.list.object"),
+        Source::Symbol => tr!("commands.actions.symbol"),
         // A project symbol's own value, from its definition.
-        Source::Definition => i18n::t("Definition"),
+        Source::Definition => tr!("settings.standards_list.definition"),
     }
 }
 
@@ -85,11 +85,11 @@ impl Default for DefaultsSource {
     fn default() -> Self {
         Self {
             cols: vec![
-                Column::read(SETTING.0, i18n::t("Setting"), Width::Initial(220.0)),
-                Column::read(GROUP.0, i18n::t("Group"), Width::Initial(130.0)).groupable(),
-                Column::read(VALUE.0, i18n::t("Value"), Width::Remainder),
-                Column::read(FROM.0, i18n::t("From"), Width::Initial(90.0)).groupable(),
-                Column::read(KEY.0, i18n::t("Key"), Width::Initial(210.0)),
+                Column::read(SETTING.0, tr!("settings.standards_list.setting"), Width::Initial(220.0)),
+                Column::read(GROUP.0, tr!("reports.panel.group"), Width::Initial(130.0)).groupable(),
+                Column::read(VALUE.0, tr!("settings.sheets.value"), Width::Remainder),
+                Column::read(FROM.0, tr!("cables.list.from"), Width::Initial(90.0)).groupable(),
+                Column::read(KEY.0, tr!("library.browser.key"), Width::Initial(210.0)),
             ],
             keys: Vec::new(),
             rows: Vec::new(),

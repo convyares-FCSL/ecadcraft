@@ -3,7 +3,7 @@
 //! **Versions and backups** (Revisions opens the existing dialog) and **Shortcuts** (the keys, read
 //! only).
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use ecad_widgets::tokens::space;
 use eframe::egui;
 
@@ -49,18 +49,18 @@ pub(crate) fn libraries(t: &mut App, ui: &mut egui::Ui) {
     ui.set_max_width(760.0);
     card(
         ui,
-        i18n::t("Sources"),
+        tr!("library.browser.sources"),
         |_| {},
         |ui| {
-            row(ui, i18n::t("IEC built-in"), |ui| {
-                ui.label(i18n::format("{builtin} symbols · read-only", &[("builtin", builtin.to_string())]))
+            row(ui, tr!("library.browser.iec_built_in"), |ui| {
+                ui.label(tr!("settings.later.builtin_symbols_read_only", builtin = builtin.to_string()))
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, LIBRARIES));
             });
-            row(ui, i18n::t("This project"), |ui| match project {
-                Some(n) => ui.label(i18n::format("{n} symbols", &[("n", n.to_string())])),
-                None => ui.label(i18n::t("No project is open.")),
+            row(ui, tr!("library.browser.this_project"), |ui| match project {
+                Some(n) => ui.label(tr!("settings.later.n_symbols", n = n.to_string())),
+                None => ui.label(tr!("publish.no_project_is_open")),
             });
-            row(ui, i18n::t("Libraries"), |ui| later_box(ui, i18n::t("Open an .ecadlib: comes with shared libraries"), 28.0));
+            row(ui, tr!("settings.later.libraries"), |ui| later_box(ui, tr!("settings.later.open_an_ecadlib_comes_with_shared"), 28.0));
         },
     );
 }
@@ -72,15 +72,15 @@ pub(crate) fn versions(t: &mut App, ui: &mut egui::Ui) {
     let mut revisions = false;
     card(
         ui,
-        i18n::t("Revisions"),
+        tr!("inspector.page.revisions"),
         |_| {},
         |ui| {
             ui.label(
-                egui::RichText::new(i18n::t("Released revisions and the pending one. Release lives in History."))
+                egui::RichText::new(tr!("settings.later.released_revisions_and_the_pending_one"))
                     .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),
             );
             ui.add_space(space::S);
-            let b = ui.add_enabled(open, ecad_widgets::prim::Button::new(i18n::t("Revisions…")).small());
+            let b = ui.add_enabled(open, ecad_widgets::prim::Button::new(tr!("settings.later.revisions")).small());
             b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, open, REVISIONS));
             revisions = b.clicked();
         },
@@ -88,10 +88,10 @@ pub(crate) fn versions(t: &mut App, ui: &mut egui::Ui) {
     ui.add_space(space::L);
     card(
         ui,
-        i18n::t("Named versions and backups"),
+        tr!("settings.later.named_versions_and_backups"),
         |_| {},
         |ui| {
-            later_box(ui, i18n::t("Named versions and automatic backups come later"), 32.0);
+            later_box(ui, tr!("settings.later.named_versions_and_automatic_backups_come"), 32.0);
         },
     );
     // The Revisions dialog is a window over the drawing: Settings, which covers the window, closes first.
@@ -106,9 +106,11 @@ pub(crate) fn shortcuts(ui: &mut egui::Ui) {
     ui.set_max_width(760.0);
     card(
         ui,
-        i18n::t("Keys"),
+        tr!("settings.later.keys"),
         |ui| {
-            ui.label(egui::RichText::new(i18n::t("Changing a key comes later")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+            ui.label(
+                egui::RichText::new(tr!("settings.later.changing_a_key_comes_later")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)),
+            );
         },
         |ui| {
             for (k, what) in KEYS {

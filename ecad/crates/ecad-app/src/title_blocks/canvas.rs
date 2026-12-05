@@ -3,10 +3,10 @@
 //!
 //! Coordinates: the block's own millimetres, from its bottom-left corner, y up ([`View`]).
 
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::title_blocks::bind;
 use ecad_model::objects::title_block::{Align, BlockItem, Ink, LineWeight, Newest, Rect as BRect, TextDraw, TitleBlockLayout};
 use ecad_model::{Primitive, Pt};
+use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Shape, Stroke, pos2, vec2};
 
@@ -312,7 +312,7 @@ fn paint_items(ui: &egui::Ui, v: View, d: &Draft, sample: Option<&Sample>, sampl
                 if prims.is_empty() {
                     if marks {
                         dashed_rect(p, r.shrink(1.0), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent));
-                        p.text(r.center(), Align2::CENTER_CENTER, i18n::t("Logo"), ecad_widgets::style::ui_font(13.0), accent);
+                        p.text(r.center(), Align2::CENTER_CENTER, tr!("title_blocks.canvas.logo"), ecad_widgets::style::ui_font(13.0), accent);
                     }
                 } else {
                     paint_logo(p, v, at, prims, ink);
@@ -436,10 +436,10 @@ fn paint_logo(p: &egui::Painter, v: View, at: &BRect, prims: &[Primitive], ink: 
 fn tag_of(item: &BlockItem) -> String {
     match item {
         BlockItem::Field { bind: b, .. } => format!("{} · {}", bind::name(b), bind::chip(b)),
-        BlockItem::RevTable { .. } => i18n::t("Revision table · revision").to_string(),
-        BlockItem::Logo { .. } => i18n::t("Logo · image").to_string(),
-        BlockItem::Text { .. } => i18n::t("Text").to_string(),
-        BlockItem::Line { .. } => i18n::t("Line").to_string(),
+        BlockItem::RevTable { .. } => tr!("title_blocks.canvas.revision_table_revision").to_string(),
+        BlockItem::Logo { .. } => tr!("title_blocks.canvas.logo_image").to_string(),
+        BlockItem::Text { .. } => tr!("commands.actions.text").to_string(),
+        BlockItem::Line { .. } => tr!("commands.actions.line").to_string(),
     }
 }
 
@@ -452,9 +452,13 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     let area = Rect::from_min_max(body.min, pos2(body.right(), footer.top()));
     ui.painter().rect_filled(footer, 0.0, c32(s.panel));
     ui.painter().hline(footer.x_range(), footer.top() + 0.5, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)));
-    bar::text_at(ui, footer.left() + space::M, footer.center().y, i18n::t(crate::title_blocks::FOOTER), ui_type::SMALL, c32(s.text_3));
+    bar::text_at(ui, footer.left() + space::M, footer.center().y, crate::text::label(crate::title_blocks::FOOTER), ui_type::SMALL, c32(s.text_3));
     let used = ed.open_row().map_or(0, |r| r.pages);
-    let used = if used == 1 { i18n::t("Used by 1 page").to_string() } else { i18n::format("Used by {used} pages", &[("used", used.to_string())]) };
+    let used = if used == 1 {
+        tr!("title_blocks.canvas.used_by_1_page").to_string()
+    } else {
+        tr!("title_blocks.canvas.used_by_used_pages", used = used.to_string())
+    };
     let f = bar::font(ui, ui_type::SMALL);
     let resp = ui.interact(
         Rect::from_min_size(footer.right_top() - vec2(ZOOM_W, 0.0), vec2(ZOOM_W, FOOTER_H)),
@@ -466,7 +470,13 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
 
     let sample_data = ed.sample_data.clone();
     let Some(d) = ed.draft.as_mut() else {
-        ui.painter().text(area.center(), Align2::CENTER_CENTER, i18n::t("No title block open."), bar::font(ui, ui_type::BODY), c32(s.text_3));
+        ui.painter().text(
+            area.center(),
+            Align2::CENTER_CENTER,
+            tr!("title_blocks.canvas.no_title_block_open"),
+            bar::font(ui, ui_type::BODY),
+            c32(s.text_3),
+        );
         return acts;
     };
     let (w, h) = d.now.layout.size;
@@ -496,7 +506,13 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     );
     paint_items(ui, v, d, sample_data.as_ref(), ed.sample, sheet, true);
     if d.now.layout.items.is_empty() {
-        p.text(v.at(w / 2.0, h / 2.0), Align2::CENTER_CENTER, i18n::t(crate::title_blocks::EMPTY_HINT), bar::font(ui, ui_type::BODY), c32(s.text_3));
+        p.text(
+            v.at(w / 2.0, h / 2.0),
+            Align2::CENTER_CENTER,
+            crate::text::label(crate::title_blocks::EMPTY_HINT),
+            bar::font(ui, ui_type::BODY),
+            c32(s.text_3),
+        );
     }
     // Selection: solid outline and handles; one item's name tag above it.
     let accent = c32(s.accent);
@@ -545,13 +561,13 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
         p.rect_filled(banner, 4.0, c32(s.raised));
         ui.scope_builder(egui::UiBuilder::new().max_rect(banner.shrink2(vec2(space::M, ecad_widgets::tokens::space::XS))), |ui| {
             ui.horizontal_centered(|ui| {
-                ui.label(egui::RichText::new(i18n::format("{name} was changed meanwhile.", &[("name", name.to_string())])).color(c32(s.warning)));
-                let r = ui.small_button(i18n::t("Reload"));
+                ui.label(egui::RichText::new(tr!("title_blocks.canvas.name_was_changed_meanwhile", name = name.to_string())).color(c32(s.warning)));
+                let r = ui.small_button(tr!("title_blocks.canvas.reload"));
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::title_blocks::RELOAD));
                 if r.clicked() {
                     acts.push(Act::Discard);
                 }
-                let k = ui.small_button(i18n::t("Keep mine"));
+                let k = ui.small_button(tr!("title_blocks.canvas.keep_mine"));
                 k.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::title_blocks::KEEP));
                 if k.clicked() {
                     ed.meanwhile = false;
@@ -567,18 +583,18 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
         let pop = Rect::from_min_size(pos2(at.left(), at.bottom() + ecad_widgets::tokens::space::M), FIELD_POPOVER);
         ui.painter().rect(pop, 6.0, c32(s.raised), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line)), egui::StrokeKind::Inside);
         ui.scope_builder(egui::UiBuilder::new().max_rect(pop.shrink(space::S)), |ui| {
-            ui.label(egui::RichText::new(i18n::t("A DXF drawing for the logo")).small().color(c32(s.text_2)));
+            ui.label(egui::RichText::new(tr!("title_blocks.canvas.a_dxf_drawing_for_the_logo")).small().color(c32(s.text_2)));
             ecad_widgets::control::TextEntry::new(&mut ask.path, LOGO_PATH).placeholder("C:\\logos\\company.dxf").show(ui);
             if let Some(e) = &ask.error {
                 ui.label(egui::RichText::new(e).small().color(c32(s.error)));
             }
             ui.horizontal(|ui| {
-                let b = ui.small_button(i18n::t("Insert"));
+                let b = ui.small_button(tr!("title_blocks.canvas.insert"));
                 b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, LOGO_GO));
                 if b.clicked() {
                     logo_go = Some((ask.logo_at, ask.path.trim().to_string()));
                 }
-                if ui.small_button(i18n::t("Cancel")).clicked() {
+                if ui.small_button(tr!("agent.undo_session.cancel")).clicked() {
                     ask.path.clear();
                     ask.logo_at = None;
                 }
@@ -606,7 +622,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
                         }
                     }
                 }
-                if ui.button(i18n::t("Cancel")).clicked() {
+                if ui.button(tr!("agent.undo_session.cancel")).clicked() {
                     pick = Some(None);
                 }
             });
@@ -664,7 +680,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
                     let (top_left, _) = snap_point(q, &d.now.layout, ed.snap);
                     drop_row(ed, row, top_left, &mut acts);
                 } else {
-                    ed.notice = Some(i18n::t(crate::title_blocks::DROP_ON_BLOCK).into());
+                    ed.notice = Some(crate::text::label(crate::title_blocks::DROP_ON_BLOCK).into());
                 }
             }
         }
@@ -867,10 +883,8 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
                 dashed_rect(ui.painter(), v.rect(&r), Stroke::new(ecad_widgets::tokens::line::SELECTED_PX, accent));
                 if released && r.w >= 2.0 && r.h >= 2.0 {
                     if !inside((r.x, r.y)) || !inside((r.right(), r.top())) {
-                        ed.notice = Some(i18n::format(
-                            "Keep it inside the block ({w} × {h} mm).",
-                            &[("w", fmt(block.w).to_string()), ("h", fmt(block.h).to_string())],
-                        ));
+                        ed.notice =
+                            Some(tr!("title_blocks.canvas.keep_it_inside_the_block_w", w = fmt(block.w).to_string(), h = fmt(block.h).to_string()));
                     } else if tool == Tool::Field {
                         ed.canvas.field_menu = pointer.map(|p| (r, p));
                     } else {
@@ -903,7 +917,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
             Tool::Text if inside(sq) => {
                 let i = d.add(BlockItem::Text {
                     at: BRect::new(sq.0, (sq.1 - 6.0).max(0.0), 30.0, 6.0),
-                    text: i18n::t("Text").into(),
+                    text: tr!("commands.actions.text").into(),
                     draw: TextDraw::default(),
                 });
                 ed.canvas.edit_text = Some(i);

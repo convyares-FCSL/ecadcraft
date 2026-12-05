@@ -10,7 +10,7 @@
 //!
 //! Excluded: terminal and wire-end marks, selection, grips and any editing.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::sync::Arc;
 
 use cadcraft_ui_egui::icons::{self, Icon};
@@ -121,13 +121,11 @@ impl Preview {
             if self.drawing.is_none() && self.error.is_none() {
                 let (tol, sheet) = project.read(s, |p, _| (p.tolerance, p.display.sheet)).unwrap_or((1e-6, &ecad_model::palette::sheet::PAPER));
                 self.sheet = sheet;
-                self.title = i18n::format(
-                    "{name} · page {page}: {title}",
-                    &[
-                        ("name", name.to_string()),
-                        ("page", (ecad_electrical::references::cables::page_number(&doc, page)).to_string()),
-                        ("title", (doc.pages().get(&page).map(|x| x.title.as_str()).unwrap_or_default()).to_string()),
-                    ],
+                self.title = tr!(
+                    "pages.preview.name_page_page_title",
+                    name = name.to_string(),
+                    page = (ecad_electrical::references::cables::page_number(&doc, page)).to_string(),
+                    title = (doc.pages().get(&page).map(|x| x.title.as_str()).unwrap_or_default()).to_string()
                 );
                 match ecad_engine::pages::preview::preview_drawing_of(&doc, page, tol, sheet) {
                     Ok(d) => {
@@ -152,12 +150,10 @@ impl Preview {
             if !doc.pages().contains_key(&page) {
                 return None;
             }
-            let title = i18n::format(
-                "page {page}: {title}",
-                &[
-                    ("page", (ecad_electrical::references::cables::page_number(doc, page)).to_string()),
-                    ("title", (doc.pages().get(&page).map(|x| x.title.as_str()).unwrap_or_default()).to_string()),
-                ],
+            let title = tr!(
+                "pages.preview.page_page_title",
+                page = (ecad_electrical::references::cables::page_number(doc, page)).to_string(),
+                title = (doc.pages().get(&page).map(|x| x.title.as_str()).unwrap_or_default()).to_string()
             );
             let stale = *p.display.sheet != *shown_on
                 || match since {
@@ -226,7 +222,7 @@ impl Preview {
         let col = ecad_widgets::color;
         let sheet = self.sheet;
         let mut action = None;
-        let mut window = egui::Window::new(i18n::t("Preview"))
+        let mut window = egui::Window::new(tr!("commands.actions.preview"))
             .id(egui::Id::unique(WINDOW_ID))
             .title_bar(false)
             .resizable(true)
@@ -256,7 +252,7 @@ impl Preview {
                     }
                     // A revision's page is read-only: it cannot become the active page.
                     if self.revision.is_none() {
-                        let open = ui.small_button(i18n::t(OPEN_PAGE)).on_hover_text(i18n::t("Make this page the active page"));
+                        let open = ui.small_button(crate::text::label(OPEN_PAGE)).on_hover_text(tr!("pages.preview.make_this_page_the_active_page"));
                         if open.clicked() {
                             action = Some(Action::Open(self.page, self.view));
                         }
