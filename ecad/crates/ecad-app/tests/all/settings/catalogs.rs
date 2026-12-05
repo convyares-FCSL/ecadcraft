@@ -94,11 +94,23 @@ fn every_command_label_and_menu_word_is_an_english_message() {
         }
         for word in spec.menu {
             if !english.contains(word) {
-                let slug: String = word.to_lowercase().split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join("_");
+                let slug: String =
+                    word.to_lowercase().split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join("_");
                 missing.insert(format!("menu.{slug}"), word.to_string());
             }
         }
     }
     let lines: Vec<String> = missing.iter().map(|(id, e)| format!("{id:?}: {e:?},")).collect();
     assert!(lines.is_empty(), "add these to a pending file in locales/pending:\n{}", lines.join("\n"));
+}
+
+/// A word with two meanings has two ids (`plc.tag`, `cables.editor.tag`); English kept as data (a Core
+/// property row's "Tag") still finds one of them, the re-key map's, and is translated.
+#[test]
+fn english_two_ids_share_is_still_translated_through_the_rekey_map() {
+    let english: BTreeMap<_, _> = text::messages("en").into_iter().collect();
+    let shared = english.iter().filter(|(_, t)| english.values().filter(|o| o == t).count() > 1).map(|(_, t)| *t).collect::<BTreeSet<_>>();
+    assert!(!shared.is_empty(), "the catalog has words with two meanings");
+    let untranslated: Vec<&str> = shared.iter().copied().filter(|t| !t.contains('|') && text::scope("fr", || text::label(t)) == *t).collect();
+    assert!(untranslated.is_empty(), "{untranslated:?}");
 }
