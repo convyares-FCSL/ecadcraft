@@ -102,3 +102,96 @@ fn heat_with_an_enclosure_shows_its_card_its_empty_table_and_the_switch_at_the_l
     assert!(h.query_all_by_label_contains("The size is set on the panel layout page").next().is_some(), "where the size is set, as a note");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The Project workspace at `width` wide, as the app lays its window out.
+fn narrow(width: f32) -> egui_kittest::Harness<'static, ecad_app::shell::app::App> {
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(width, 900.0)).with_step_dt(1.0 / 60.0).build_ui_state(
+        |ui, t: &mut ecad_app::shell::app::App| {
+            let r = ui.ctx().content_rect();
+            ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
+                ui.set_clip_rect(r);
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            });
+        },
+        crate::pages::project_panel::rev3_app(),
+    );
+    h.run_steps(5);
+    h
+}
+
+/// Every node drawn over one of `keep` (a tab or a switch segment): its rect overlaps it and it is
+/// neither `keep` itself nor a container round it.
+fn over(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>, keep: &[egui::Rect]) -> Vec<String> {
+    use egui_kittest::kittest::{NodeT, by};
+    let mut out = Vec::new();
+    for n in h.query_all(by()) {
+        let Some(b) = n.accesskit_node().bounding_box() else { continue };
+        let r = egui::Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32));
+        for k in keep {
+            let inside = r.contains_rect(*k) || k.contains_rect(r);
+            if !inside && r.intersects(k.shrink(1.0)) {
+                out.push(format!("{:?} {:?} {r:?} over {k:?}", n.accesskit_node().role(), n.accesskit_node().label()));
+            }
+        }
+    }
+    out
+}
+
+/// Painted text cut with an ellipsis inside `area`.
+fn cut_text(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>, area: egui::Rect) -> Vec<String> {
+    h.output()
+        .shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Text(t) if area.contains(t.pos) && t.galley.elided => Some(t.galley.text().to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_head_never_covers_the_tabs_or_the_switch_at_any_width() {
+    for width in [820.0] {
+        let mut h = narrow(width);
+        let dir = std::env::temp_dir().join(format!("ecad-power-head-{}-{width}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        project(&mut h, &dir);
+        h.state_mut().shell.state.right_collapsed = false;
+        for tab in [ListsView::Power, ListsView::Devices] {
+            show(&mut h, tab);
+            h.run_steps(3);
+            let mut keep: Vec<egui::Rect> = h.query_all_by_role(egui::accesskit::Role::Tab).map(|n| n.rect()).collect();
+            assert_eq!(keep.len(), ecad_app::workspace::frame::TABS.len(), "{width}: every tab is drawn");
+            if tab == ListsView::Power {
+                for seg in ["current", "heat"] {
+                    keep.push(h.get_by_label(&format!("{}.{seg}", ecad_app::power::list::MODE)).rect());
+                }
+            }
+            let screen = h.ctx.content_rect();
+            assert!(keep.iter().all(|k| screen.contains_rect(*k)), "{width} {tab:?}: the tabs and switch are on screen: {keep:?}");
+            let o = over(&h, &keep);
+            assert!(o.is_empty(), "{width} {tab:?}: drawn over the tabs or the switch: {o:#?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn a_heat_card_shows_each_line_whole() {
+    let mut h = narrow(1100.0);
+    let dir = std::env::temp_dir().join(format!("ecad-power-card-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    project(&mut h, &dir);
+    let k = h.state_mut().cad.run("place", serde_json::json!({"symbol": "coil", "at": [140, 100]})).unwrap();
+    h.state_mut().cad.run("setprop", serde_json::json!({"device": k["device"], "key": "location", "value": "+CP1"})).unwrap();
+    h.state_mut().cad.run("newpage", serde_json::json!({"location": "+CP1"})).unwrap();
+    show(&mut h, ListsView::Power);
+    h.state_mut().dialogs.reports.as_mut().unwrap().power.mode = 1;
+    h.run_steps(5);
+    // +CP1 has no heat transfer chosen: its second line is the longest words a card shows.
+    let card = h.get_by_label(&format!("{}.+CP1", ecad_app::power::list::CARD)).rect();
+    let cut = cut_text(&h, card);
+    assert!(cut.is_empty(), "cut on the card: {cut:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

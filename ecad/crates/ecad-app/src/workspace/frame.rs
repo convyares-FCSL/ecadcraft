@@ -62,17 +62,19 @@ pub(crate) const REPORTS_COME: &str = "The report generator comes later.";
 pub(crate) const LEGEND_INPUT: &str = "you set it here";
 pub(crate) const LEGEND_READ: &str = "read from the drawing, go to its page to change it";
 
-/// The head, the body and the foot of `main`.
-pub fn layout(main: Rect) -> (Rect, Rect, Rect) {
-    let head = Rect::from_min_size(main.min, vec2(main.width(), HEAD));
+/// The head, the body and the foot of `main`. The head takes two rows when its tabs and actions do
+/// not fit side by side (`two`): the tabs above, the actions under them.
+pub fn layout(main: Rect, two: bool) -> (Rect, Rect, Rect) {
+    let rows = if two { 2.0 } else { 1.0 };
+    let head = Rect::from_min_size(main.min, vec2(main.width(), (HEAD * rows).min(main.height().max(0.0))));
     let foot = Rect::from_min_max(pos2(main.left(), (main.bottom() - FOOT).max(head.bottom())), main.max);
     let body = Rect::from_min_max(pos2(main.left(), head.bottom()), pos2(main.right(), foot.top()));
     (head, body, foot)
 }
 
 /// Where the Reports tab hosts today's Reports window: its preview, under the list of reports.
-pub(crate) fn reports_preview(main: Rect) -> Rect {
-    let (_, body, _) = layout(main);
+pub(crate) fn reports_preview(main: Rect, two: bool) -> Rect {
+    let (_, body, _) = layout(main, two);
     let top = (body.top() + crate::reports::list::LIST_H).min(body.bottom());
     Rect::from_min_max(pos2(body.left(), top), body.max)
 }
@@ -215,7 +217,7 @@ impl App {
     /// The Project workspace in `main`.
     pub(crate) fn project_view(&mut self, ui: &mut egui::Ui, main: Rect) {
         let s = ecad_widgets::SHELL;
-        let (head, body, foot_r) = layout(main);
+        let (head, body, foot_r) = layout(main, self.shell.head_two);
         ui.painter().rect_filled(main, 0.0, ecad_widgets::color(s.bg));
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
         ui.painter().hline(foot_r.x_range(), foot_r.top() + 0.5, Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
@@ -238,22 +240,38 @@ impl App {
         }
         let counts = self.project_counts();
         let companion = self.shell.state.companion.is_some();
-        let clicked = in_rect(ui, head.shrink2(vec2(space::L, 0.0)), "ecad.project.head", |ui| {
+        // The tabs (and Power's Current | Heat switch after them) at the left; the actions at the
+        // right in what is left of the row, or in a row of their own under the tabs when they do not
+        // fit beside them. Nothing is drawn over the tabs or the switch, at any label length.
+        let inner = head.shrink2(vec2(space::L, 0.0));
+        let row = Rect::from_min_size(inner.min, vec2(inner.width(), HEAD.min(inner.height())));
+        let (picked, left_end) = in_rect(ui, row, "ecad.project.head", |ui| {
             ui.horizontal_centered(|ui| {
                 let clicked = tab_strip(ui, tab, &counts);
-                // Power's Current | Heat switch sits at the left, after the tabs.
                 if tab == ListsView::Power
                     && let Some(r) = self.dialogs.reports.as_mut()
                 {
                     ui.add_space(space::L);
                     r.power.switch(ui);
                 }
-                let acts = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.head_actions(ui, tab, companion)).inner;
-                (clicked, acts)
+                (clicked, ui.min_rect().right())
             })
             .inner
         });
-        let (picked, head_acts) = clicked;
+        let acts_rect = if self.shell.head_two {
+            Rect::from_min_max(pos2(inner.left(), row.bottom()), inner.max)
+        } else {
+            Rect::from_min_max(pos2((left_end + space::L).min(inner.right()), inner.top()), inner.max)
+        };
+        let (head_acts, acts_w) = in_rect(ui, acts_rect, "ecad.project.head.actions", |ui| {
+            let r = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.set_min_height(acts_rect.height());
+                self.head_actions(ui, tab, companion)
+            });
+            (r.inner, r.response.rect.width())
+        });
+        // Two rows from the next frame when the actions need more than the room beside the tabs.
+        self.shell.head_two = left_end + space::L + acts_w > inner.right() + 0.5;
         if let Some(v) = picked {
             self.show_project_tab(v);
         }

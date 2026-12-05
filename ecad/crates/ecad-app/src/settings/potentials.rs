@@ -1,4 +1,4 @@
-//! Settings ▸ Pages and sheets ▸ Potentials: the project's potentials as one table. Each cell writes at
+//! Settings ▸ Pages and sheets ▸ Potentials (its own tab): the project's potentials as one table. Each cell writes at
 //! once, one undo step each, outside the section's Save and Cancel: a name by `renamepotential` (the
 //! table row, its wires and the wire type that names it, in one transaction), every other cell by
 //! `wiresettings` with the whole table. **Add potential** writes a new row; **Remove** drops the selected
@@ -98,8 +98,6 @@ pub struct Potentials {
     pub refusal: Option<String>,
     /// A rename refused because the new name is a potential already: from, to.
     pub merge: Option<(String, String)>,
-    /// Scroll the table into view on the next frame (Open potentials).
-    pub reveal: bool,
     seen: Option<u64>,
 }
 
@@ -123,7 +121,6 @@ impl Default for Potentials {
             focus_new: false,
             refusal: None,
             merge: None,
-            reveal: false,
             seen: None,
         }
     }
@@ -199,12 +196,9 @@ impl Potentials {
         if !writable {
             self.adding = None;
         }
-        let head = ui.horizontal(|ui| {
+        ui.horizontal(|ui| {
             ecad_widgets::panel::section_header(ui, true, i18n::t("Potentials"), "");
         });
-        if std::mem::take(&mut self.reveal) {
-            head.response.scroll_to_me(Some(egui::Align::Min));
-        }
         ui.horizontal(|ui| {
             let add = if writable {
                 ecad_widgets::prim::Button::new(i18n::t("Add potential")).small().kind(ecad_widgets::prim::Kind::Secondary)
@@ -340,7 +334,7 @@ impl Potentials {
 }
 
 impl App {
-    /// The Potentials table, under the project sheet and numbering rows.
+    /// The Potentials table, on its own tab of Pages and sheets.
     pub(crate) fn potentials_section(&mut self, ui: &mut egui::Ui) {
         let Some(p) = self.project.clone() else { return };
         let Ok(count) = p.read(&mut self.cad.session, |p, _| p.change_count()) else { return };

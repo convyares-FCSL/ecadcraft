@@ -7,7 +7,9 @@ on this page is made up to show the arithmetic.
 
 **Project ▸ Power** (between Cables and Reports; its count is the number of sources) has a **Current |
 Heat** switch at the left of its head, just after the tabs; Current's **Peak** and **Diversity** toggles
-sit with the head's actions at the right. Filter and Export (the rows shown, as CSV) work as on every Project
+sit with the head's actions at the right. When the actions do not fit beside the tabs (a narrow window,
+or long words in another language), they take a row of their own under the tabs; nothing covers a tab or
+the switch. Filter and Export (the rows shown, as CSV) work as on every Project
 tab.
 
 ## What Power reads
@@ -137,7 +139,8 @@ layout is drawn.
   devices and fans off: 11.88 × (5 − (−10)) = 178.2 W, against the power of the heaters located there.
 
 **Power ▸ Heat** shows one card per enclosure: its location, size and installation; heat in against
-what it can lose, and its inside temperature against its limit, each with a bar. A card's edge is the
+what it can lose, and its inside temperature against its limit, each with a bar. A card is as wide as
+its words need, so no line is cut. A card's edge is the
 warning colour above the warn level and the error colour when over. Under the cards, the **heat sources**
 table lists every device of every enclosure (Enclosure column) or, with a card selected, of that one:
 Placed (`plate`, `door`, `not placed`), Loss at rated, Load, Scaling, Heat and Check (`no loss typed`).
@@ -171,7 +174,7 @@ supply side, and enclosures over or near what they can lose are rows of the
 Checks list, each in its own words ([checks](checks.md), "Power and heat"). A source's row offers **Show in
 Power** (Current, its row selected); an enclosure's **Show in Heat** (its card selected), or **Choose heat
 transfer** when it has none (**Open Standards ▸ Power** while the heat-transfer table is empty); a
-potential's **Open potentials** (Settings ▸ Pages and sheets).
+potential's **Open potentials** (Settings ▸ Pages and sheets ▸ Potentials).
 
 ## Limits
 

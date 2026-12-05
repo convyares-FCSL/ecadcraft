@@ -76,8 +76,8 @@ nets are numbered, and, when typed:
 - **Fed by**: the device that feeds it, for a potential drawn on several pages without continuation
   arrows to its source and with more than one supply. Empty: Power finds the source from the wires.
 
-**Settings ▸ Pages and sheets ▸ Project sheet and numbering** shows the table under the wire rows (it
-scrolls with them; **Open potentials** scrolls it into view), as
+**Settings ▸ Pages and sheets ▸ Potentials** (the third tab, beside Page types and Text styles) shows the
+table as
 **Potentials**: Name, Prefix, Numbered (a toggle), Supply, Kind (picked from `none`, `line`, `return` or
 `earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each, not with the section's Save: select
 a row, Enter or F2 (or double-click), type, Enter. A refusal shows under the cell. Editing a name renames the

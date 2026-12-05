@@ -173,6 +173,8 @@ pub struct Shell {
     /// The Project workspace's selected row last frame (a new one opens the right
     /// panel on it).
     pub project_selected: Option<crate::workspace::detail::Selected>,
+    /// The Project head's actions did not fit beside its tabs last frame: they take a row of their own.
+    pub head_two: bool,
     /// The rect the page is shown in this frame (Draw's main view, Lists' companion), or `None`
     /// when it is laid out hidden under a hosted view: ECAD's hover, the zone and the go-to
     /// ring's click react only inside it.
@@ -223,6 +225,7 @@ impl Shell {
             publish: PublishTab::default(),
             lists: ListsView::default(),
             project_selected: None,
+            head_two: false,
             page_rect: None,
             restore_view: false,
             search_from_library: false,
@@ -528,7 +531,9 @@ impl App {
         // Project ▸ Reports hosts the window as its preview.
         let preview = w == Workspace::Lists && self.shell.lists == ListsView::Reports;
         let reports = match w {
-            Workspace::Lists if preview && crate::reports::list::preview_shown(self) => Some(crate::workspace::frame::reports_preview(slots.main)),
+            Workspace::Lists if preview && crate::reports::list::preview_shown(self) => {
+                Some(crate::workspace::frame::reports_preview(slots.main, self.shell.head_two))
+            }
             Workspace::Draw => slots.companion,
             _ => None,
         };

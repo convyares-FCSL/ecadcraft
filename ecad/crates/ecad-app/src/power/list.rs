@@ -532,9 +532,23 @@ impl PowerView {
     fn cards_row(&self, ui: &mut egui::Ui) -> Option<usize> {
         let s = ecad_widgets::SHELL;
         let mut clicked = None;
-        let w = ecad_widgets::tokens::size::DIALOG_S - space::XXL;
         let h = 3.0 * ecad_widgets::tokens::size::CONTROL + space::M;
+        // A text cell's width: its words and the cell's padding on both sides.
+        let font = ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY);
+        let cell_w = |ui: &egui::Ui, t: &str| {
+            ui.painter().layout_no_wrap(t.to_string(), font.clone(), ecad_widgets::color(s.text_2)).size().x + 2.0 * space::M + 1.0
+        };
         for (i, (_, c)) in self.cards.iter().enumerate() {
+            let head = format!("{}  {}", c.enclosure, c.size);
+            let lose = c.can_lose.map_or_else(|| i18n::t("no heat transfer: choose one").to_string(), |l| format!("{} W", l.round()));
+            let heat_words = i18n::format("Heat in {heat} W of {lose}", &[("heat", c.heat_in.round().to_string()), ("lose", lose)]);
+            let inside = c.inside.map_or_else(|| DASH.to_string(), |t| format!("{:.1} \u{b0}C", t));
+            let inside_words = i18n::format("Inside {t} of {limit} \u{b0}C", &[("t", inside), ("limit", c.limit.to_string())]);
+            // Each line's words whole: the card is as wide as they need, at least its usual width,
+            // with room for a meter beside a line that has one.
+            let label_w = cell_w(ui, &heat_words).max(cell_w(ui, &inside_words));
+            let meter_min = ecad_widgets::tokens::size::LABEL_COLUMN;
+            let w = (ecad_widgets::tokens::size::DIALOG_S - space::XXL).max(cell_w(ui, &head).max(label_w + meter_min) + 2.0 * space::M);
             let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
             let name = format!("{CARD}.{}", c.enclosure);
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, self.card == Some(i), &name));
@@ -565,19 +579,14 @@ impl PowerView {
             let inner = rect.shrink(space::M);
             let row_h = (inner.height() / 3.0).max(1.0);
             let row = |n: f32| egui::Rect::from_min_size(egui::pos2(inner.left(), inner.top() + n * row_h), vec2(inner.width(), row_h));
-            let head = format!("{}  {}", c.enclosure, c.size);
             ecad_widgets::table::cells::text(ui, row(0.0), &head, ecad_widgets::color(s.text), Align::Left);
-            let half = inner.width() * 0.55;
+            let half = label_w.max(inner.width() * 0.55).min(inner.width() - meter_min);
             let label_r = |n: f32| egui::Rect::from_min_size(row(n).min, vec2(half, row_h));
             let meter_r = |n: f32| egui::Rect::from_min_max(egui::pos2(inner.left() + half, row(n).top()), row(n).max);
-            let lose = c.can_lose.map_or_else(|| i18n::t("no heat transfer: choose one").to_string(), |l| format!("{} W", l.round()));
-            let heat_words = i18n::format("Heat in {heat} W of {lose}", &[("heat", c.heat_in.round().to_string()), ("lose", lose)]);
             ecad_widgets::table::cells::text(ui, label_r(1.0), &heat_words, ecad_widgets::color(s.text_2), Align::Left);
             if let Some(u) = c.used {
                 ecad_widgets::table::cells::meter(ui, meter_r(1.0), u / 100.0, 1.0, space::S);
             }
-            let inside = c.inside.map_or_else(|| DASH.to_string(), |t| format!("{:.1} \u{b0}C", t));
-            let inside_words = i18n::format("Inside {t} of {limit} \u{b0}C", &[("t", inside), ("limit", c.limit.to_string())]);
             ecad_widgets::table::cells::text(ui, label_r(2.0), &inside_words, ecad_widgets::color(s.text_2), Align::Left);
             // No meter while the limit is not above the ambient: Checks says so.
             if let Some(t) = c.inside.filter(|_| c.limit > c.ambient) {

@@ -62,6 +62,8 @@ pub enum Section {
     Pages,
     /// Pages and sheets on its Text styles tab.
     TextStyles,
+    /// Pages and sheets on its Potentials tab.
+    Potentials,
     Libraries,
     AgentAccess,
     Versions,
@@ -90,7 +92,7 @@ impl Section {
     /// The list item this section is shown under.
     pub fn item(self) -> Section {
         match self {
-            Section::TextStyles => Section::Pages,
+            Section::TextStyles | Section::Potentials => Section::Pages,
             Section::Developer => Section::Display,
             s => s,
         }
@@ -101,7 +103,7 @@ impl Section {
         match self {
             Section::Standards => i18n::t("Standards"),
             Section::Project => i18n::t("Project info"),
-            Section::Pages | Section::TextStyles => i18n::t("Pages and sheets"),
+            Section::Pages | Section::TextStyles | Section::Potentials => i18n::t("Pages and sheets"),
             Section::Libraries => i18n::t("Libraries"),
             Section::AgentAccess => i18n::t("Agent access"),
             Section::Versions => i18n::t("Versions and backups"),
@@ -121,6 +123,7 @@ impl Section {
             ),
             Section::Pages => i18n::t(pages::ABOUT),
             Section::TextStyles => i18n::t("The sheet and its grid, references, tags, revisions, numbering, wires and text."),
+            Section::Potentials => i18n::t("The project's potentials: their wire numbers, supply, kind and what feeds them."),
             Section::Libraries => i18n::t("Where this project's symbols come from."),
             Section::AgentAccess => i18n::t("Whether an agent may read this project, or read and change it."),
             Section::Versions => i18n::t("Revisions, named versions and backups of this project."),
@@ -136,6 +139,7 @@ impl Section {
             Section::Project => "settings.project",
             Section::Pages => "settings.pages",
             Section::TextStyles => "settings.text_styles",
+            Section::Potentials => "settings.potentials",
             Section::Libraries => "settings.libraries",
             Section::AgentAccess => "settings.agent_access",
             Section::Versions => "settings.versions",
@@ -194,11 +198,9 @@ impl App {
         }
     }
 
-    /// Open Settings at Pages and sheets, where the Potentials table is (under Wires).
+    /// Open Settings at Pages and sheets ▸ Potentials.
     pub fn open_potentials(&mut self) {
-        self.open_settings(Section::Pages);
-        self.settings.pages.project_open = true;
-        self.settings.potentials.reveal = true;
+        self.open_settings(Section::Potentials);
     }
 
     /// Close Settings: back to where you were. An unsent Project or Text styles copy is dropped,
@@ -305,7 +307,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         in_rect(ui, body, "ecad.settings.body", |ui| match sec {
             Section::Standards => standards::show(t, ui),
             Section::Project => project::show(t, ui),
-            Section::Pages | Section::TextStyles => project::pages(t, ui),
+            Section::Pages | Section::TextStyles | Section::Potentials => project::pages(t, ui),
             Section::Libraries => later::libraries(t, ui),
             Section::AgentAccess => agent::show(t, ui),
             Section::Versions => later::versions(t, ui),
