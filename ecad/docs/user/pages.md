@@ -96,7 +96,23 @@ sheet differs from its frame's; the frame wins** (with **Clear the page's sheet*
 
 ## Generated pages
 
-Add one from **+** (Cover sheet and Report list their kinds) or **New page ▾**:
+ECAD never adds a generated page by itself: placing a rack, a terminal strip or a device adds none.
+Add one from **+** (Cover sheet and Report list their kinds), **New page ▾**, or **Add to project** in
+the head of any Project tab (Devices, Terminal strips, PLC, Wires, Cables, Reports). Add to project
+opens on that tab's kind (PLC racks in PLC, the terminal plan in Terminal strips, the cable schedule in
+Cables, BOM by location in Devices and Reports) and asks:
+
+- **Page**: the kind; any kind can be picked.
+- **Folder**: no folder, a folder of the Book, or **New folder…** with its name and **Start number**,
+  filled in with the next free hundred above every page number in use (`01`, `100`–`155`, `600`, `700`
+  offer `800`).
+- **Page number**: the number the page will get there, which you may change. A new folder's first
+  page takes its start number.
+
+**Add page** runs `newfolder` and `folderprops` for a new folder, then `newpage`, so an agent adds a page
+the same way: `newpage {"generated": "plcrack", "folder": "<id>", "number": "800"}`.
+
+The kinds:
 
 | Kind | Shows |
 | --- | --- |

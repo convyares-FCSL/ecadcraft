@@ -334,6 +334,8 @@ pub struct Dialogs {
     pub revisions: Option<crate::settings::sheets::Revisions>,
     /// The merge dialog, when open.
     pub merge: Option<crate::history::merge_dialog::MergeDialog>,
+    /// Add to project (a generated page), when open.
+    pub add_page: Option<crate::pages::add_page::AddPage>,
     /// The Renumber dialog, also Finalise numbering, when open.
     pub renumber: Option<crate::devices::renumber_dialog::RenumberDialog>,
     /// The issue line waiting on the provisional question, and its text.
@@ -475,6 +477,7 @@ impl App {
                 revisions: None,
                 merge: None,
                 renumber: None,
+                add_page: None,
                 issue_prompt: None,
                 issue_after_finalise: None,
                 new_page_folder: None,
@@ -623,6 +626,7 @@ impl App {
         self.report_windows(ui.ctx());
         self.merge_windows(ui.ctx());
         self.renumber_window(ui.ctx());
+        self.add_page_window(ui.ctx());
         self.issue_prompt_window(ui.ctx());
         self.preview_window(ui.ctx());
         self.symbol_search(ui.ctx());

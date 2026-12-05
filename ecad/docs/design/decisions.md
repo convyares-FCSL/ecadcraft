@@ -184,6 +184,9 @@ As in [`layout.md`](layout.md), and:
 
 ## 13. Pages, sheets and references
 
+- Generated pages (PLC racks, I/O list, terminal plans, cable schedule, BOM, cover, contents, revision history)
+  are never added by themselves. The person adds them from the Project tab's **Add to project** or the Book's
+  **New page ▾**, choosing the folder (or a new one with its start number) and seeing the number first.
 - A page's number is stored when the page is made; moving a page or putting it in a folder never renumbers it.
 - The model origin is the page's bottom-left corner, the paper edge. The grid's zones span the whole frame, title
   block included. A new project's sheet is A3 landscape with columns 1–8 and rows A–F.
