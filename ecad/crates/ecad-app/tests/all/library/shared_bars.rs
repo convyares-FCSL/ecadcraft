@@ -166,6 +166,19 @@ fn publish_exports_the_ticked_pages_as_dxf() {
     h.run_steps(2);
     let note = h.state().publish.note.clone().unwrap_or_default();
     assert!(note.starts_with("Exported ") && note.contains(&format!("as DXF 2018 to {}", out.display())), "{note}");
+    // The result line has its own rows under the count, so a long folder never hides it or the
+    // page count it starts with.
+    let long = dir.join("a folder with a long name to show the result line wraps under the count");
+    h.state_mut().publish.dxf_folder = long.to_string_lossy().into_owned();
+    click(&mut h, ecad_app::publish::EXPORT);
+    h.run_steps(3);
+    let pages = if sheets == 1 { "1 page".to_string() } else { format!("{sheets} pages") };
+    let files = if sheets == 1 { "1 file".to_string() } else { format!("{sheets} files") };
+    let result = h.get_by_label_contains(&format!("Exported {pages} as DXF 2018")).rect();
+    let count = h.get_by_label(&files).rect();
+    assert!(result.top() >= count.bottom(), "the result {result:?} is below the count {count:?}, not over it");
+    let panel = h.ctx.content_rect();
+    assert!(result.right() <= panel.right() + 0.5, "the result wraps inside the window: {result:?}");
     // Back to PDF: no DXF result or error is left showing.
     if let Some(d) = h.state_mut().dialogs.print_book.as_mut() {
         d.error = Some("a DXF error".into());

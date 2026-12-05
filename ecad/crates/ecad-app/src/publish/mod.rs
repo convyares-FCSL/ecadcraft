@@ -43,6 +43,8 @@ pub const SET_FULL: &str = "publish.set.full_booklet";
 pub const PAGE: &str = "publish.page";
 pub const SELECT_ALL: &str = "publish.select_all";
 pub const EXPORT: &str = "publish.export";
+/// The height the result line adds to the footer (two lines of small text).
+const RESULT_H: f32 = 32.0;
 pub(crate) const PRINT: &str = "publish.print";
 pub const RELEASE: &str = "publish.release";
 pub const PATH: &str = "ecad.printbook.path";
@@ -609,7 +611,9 @@ impl App {
         let preview_words = preview
             .and_then(|p| self.panel.rows().iter().find(|r| r.id == p))
             .map(|r| i18n::format("page {number}", &[("number", format!("{:0>2}", r.number))]));
-        let foot_h = 84.0;
+        // The result line has rows of its own under the count, so a long folder never hides it.
+        let status = self.publish.note.is_some() || self.dialogs.print_book.as_ref().is_some_and(|d| d.error.is_some() || d.sheets == 0);
+        let foot_h = if status { 84.0 + RESULT_H } else { 84.0 };
         let body = Rect::from_min_max(pos2(rect.left(), head.bottom()), pos2(rect.right(), rect.bottom() - foot_h));
         let foot = Rect::from_min_max(pos2(rect.left(), rect.bottom() - foot_h), rect.max);
         let thumb = preview.and_then(|p| self.publish.thumbs.get(&p)).map(|t| t.texture.id());
@@ -749,20 +753,20 @@ impl App {
         let mut export = false;
         let note = self.publish.note.clone();
         crate::shell::in_rect(ui, foot.shrink2(vec2(space::L, space::M)), "publish.right.foot", |ui| {
-            ui.horizontal(|ui| {
-                let n = d.sheets;
-                let count = if dxf { i18n::count(n as u64, "{n} file", "{n} files") } else { i18n::count(n as u64, "{n} sheet", "{n} sheets") };
-                ui.label(egui::RichText::new(count).small().color(c32(s.text_2)));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if let Some(e) = &d.error {
-                        ui.label(egui::RichText::new(e).small().color(c32(s.error)));
-                    } else if n == 0 {
-                        ui.label(egui::RichText::new(i18n::t("No page matches.")).small().color(c32(s.warning)));
-                    } else if let Some(note) = &note {
-                        ui.label(egui::RichText::new(note).small().color(c32(s.ok)));
-                    }
-                });
-            });
+            let n = d.sheets;
+            let count = if dxf { i18n::count(n as u64, "{n} file", "{n} files") } else { i18n::count(n as u64, "{n} sheet", "{n} sheets") };
+            ui.label(egui::RichText::new(count).small().color(c32(s.text_2)));
+            // The result, the error or the warning: its own rows, wrapped, never beside the count.
+            let result = if let Some(e) = &d.error {
+                Some((e.clone(), s.error))
+            } else if n == 0 {
+                Some((i18n::t("No page matches.").to_string(), s.warning))
+            } else {
+                note.clone().map(|t| (t, s.ok))
+            };
+            if let Some((text, colour)) = result {
+                ui.add(egui::Label::new(egui::RichText::new(text).small().color(c32(colour))).wrap());
+            }
             ui.add_space(space::S);
             ui.horizontal(|ui| {
                 let can = d.sheets > 0 && !if dxf { folder.trim().is_empty() } else { d.path.trim().is_empty() };
