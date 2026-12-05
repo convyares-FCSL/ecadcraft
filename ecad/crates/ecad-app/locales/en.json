@@ -786,7 +786,7 @@
   "history.panel.ahead_ahead": "{ahead} ahead",
   "history.panel.another_open_branch_is_called_old": "Another open branch is called \"{old}\". Reopen this one as:",
   "history.panel.archive_branch": "Archive branch…",
-  "history.panel.archive_name_it_is_hidden_from": "Archive \"{name}\"? It is hidden from the list; nothing is deleted, and you can reopen it from \"Show merged and archived\".",
+  "history.panel.archive_name_question": "Archive \"{name}\"? It is hidden from the list; nothing is deleted, and you can reopen it from \"Show merged and archived\".",
   "history.panel.branch_from_here": "Branch from here…",
   "history.panel.branch_name": "Branch {name}",
   "history.panel.branches_live_in_the_project_file": "Branches live in the project file. Save it first.",

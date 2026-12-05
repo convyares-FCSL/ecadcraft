@@ -1186,7 +1186,7 @@ impl HistoryPanel {
                         error(ui, e);
                     }
                     Dialog::Archive { name, .. } => {
-                        let mut q = tr!("history.panel.archive_name_it_is_hidden_from", name = name.to_string());
+                        let mut q = tr!("history.panel.archive_name_question", name = name.to_string());
                         if archive_shown {
                             q.push_str(tr!("history.panel.the_project_first_shows_its_parent"));
                         }

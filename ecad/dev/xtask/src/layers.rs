@@ -582,11 +582,9 @@ pub(crate) fn source_violations(meta: &Value) -> Result<Vec<String>, String> {
     let other: BTreeSet<&String> = consts.iter().filter(|(_, e)| !e).map(|(n, _)| n).chain(&elsewhere).collect();
     let english: BTreeSet<String> = consts.iter().filter(|(n, e)| *e && !other.contains(n)).map(|(n, _)| n.clone()).collect();
     for (rel, text) in &ui_sources {
-        out.extend(
-            crate::ui_text::screen_text_places(rel, text, &english)
-                .into_iter()
-                .map(|p| format!("{p} (on-screen English goes through i18n::t, format, count or menu)")),
-        );
+        out.extend(crate::ui_text::screen_text_places(rel, text, &english).into_iter().map(|p| {
+            format!("{p} (on-screen English is a message: tr! in the app, kept English through text::label; the UI kit's i18n::t, format or count)")
+        }));
     }
     for path in DEV_FEATURE_HOOKS.0 {
         if !hooks_used.contains(path) {

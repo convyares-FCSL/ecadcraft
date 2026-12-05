@@ -191,7 +191,7 @@
   "Arc: click its centre.": "library.builder.arc_click_its_centre",
   "Arc: click where it ends (counter-clockwise).": "library.builder.arc_click_where_it_ends_counter",
   "Arc: click where it starts.": "library.builder.arc_click_where_it_starts",
-  "Archive \"{name}\"? It is hidden from the list; nothing is deleted, and you can reopen it from \"Show merged and archived\".": "history.panel.archive_name_it_is_hidden_from",
+  "Archive \"{name}\"? It is hidden from the list; nothing is deleted, and you can reopen it from \"Show merged and archived\".": "history.panel.archive_name_question",
   "Archive branch…": "history.panel.archive_branch",
   "Article": "library.draft.article",
   "Article number": "library.draft.article_number",
