@@ -143,15 +143,31 @@ fn action_keys(t: &mut App, ctx: &egui::Context, over_main: bool, prompting: boo
         let selection = !t.cad.session.selection().is_empty();
         // Paste needs no selection; the rest act on it. Plain keys only over the page.
         let wanted = (k == ActionKey::CtrlV || selection) && (m != Modifiers::NONE || over_main);
+        // F2 over the page with nothing selected says what it needs rather than doing nothing.
+        if k == ActionKey::F2 && over_main && !selection && take(m, key) {
+            t.refuse(i18n::t(a.label), i18n::t("Select a device first: F2 edits its tag.").to_string(), None);
+            continue;
+        }
         // Backspace deletes too on macOS (as CADCraft's command line did).
         let mac_delete = k == ActionKey::Delete && ctx.os() == egui::os::OperatingSystem::Mac && wanted && take(Modifiers::NONE, Key::Backspace);
         if !(wanted && (take(m, key) || mac_delete)) {
             continue;
         }
         let target = t.target_from_selection();
-        if let Err(why) = t.run_action(a, target.as_ref(), None) {
-            t.refuse(i18n::t(a.label), why.to_string(), target.as_ref());
+        match t.run_action(a, target.as_ref(), None) {
+            Err(why) => t.refuse(i18n::t(a.label), why.to_string(), target.as_ref()),
+            Ok(()) if k == ActionKey::F2 => go_to_tag(t),
+            Ok(()) => {}
         }
+    }
+}
+
+/// F2 edits the selected device's tag: when its properties form has the device and asks which
+/// property to change, answer Tag, so the prompt asks for the new tag at once.
+fn go_to_tag(t: &mut App) {
+    const TAG: &str = "Tag";
+    if t.cad.session.current_prompt().is_some_and(|p| p.keywords.iter().any(|k| k == TAG)) {
+        let _ = t.cad.session.input(ecad_engine::cad::Input::Keyword(TAG.into()));
     }
 }
 

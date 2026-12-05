@@ -184,6 +184,9 @@ impl App {
         // Symbols snap to the 5 mm terminal grid of ECAD pages;
         // F9 turns it off as in CADCraft.
         self.cad.session.settings.snapmode = true;
+        // ECAD's selection rule: a plain click (or window) replaces the selection, Shift adds or
+        // takes out. CADCraft's PICKADD off is that rule, whatever its own default.
+        self.cad.session.settings.pickadd = false;
     }
 
     /// Save the project to its file (Save As when it has none yet).

@@ -32,6 +32,17 @@ the agent gate and the history see the same transaction whoever made it.
   (`40,10`, `@30,0`), object snaps, ortho and polar, Enter, Space as Enter, Esc and right-click
   behave as in CADCraft's own drawing commands. ECAD adds no second prompt system.
 
+## Selecting
+
+With no command running, a plain click on an object selects it and **replaces** the selection;
+**Shift+click** adds an object, or takes out one already selected. A selection window (two clicks or
+a drag on empty paper) replaces the selection too, and Shift+window adds to it. This is ECAD's own
+rule: the app sets CADCraft's PICKADD off whenever a project opens, so CADCraft's default (picks
+add, Shift removes) never applies on ECAD pages.
+
+Why: a click that replaces is what people expect from other programs, and the Properties panel and
+the selection badge then always show what was clicked last.
+
 ## The principles every form follows
 
 1. **One commit is one JSON transaction.** Each time a form commits, it commits exactly the

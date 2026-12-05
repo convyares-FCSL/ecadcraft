@@ -182,10 +182,7 @@ fn find_symbol_offers_new_device_and_the_devices_to_join_by_click() {
     h.get_by_label(&label).click();
     h.run_steps(3);
     assert!(prompt(&h).starts_with("Specify insertion point (joins -K01 as 13/14"), "{}", prompt(&h));
-    assert!(h.state().search.picked.is_none(), "back to the search after a choice");
-    // The window may sit over the page; here it is closed so the click reaches the drawing.
-    h.state_mut().search.open = false;
-    h.run_steps(2);
+    assert!(h.state().search.picked.is_none() && !h.state().search.open, "a choice closes the window");
     let at = screen(&h, 20.0, 0.0);
     crate::common::click(&mut h, at);
     let log: Vec<String> = h.state().cad.session.log.iter().rev().take(4).cloned().collect();
@@ -197,4 +194,31 @@ fn find_symbol_offers_new_device_and_the_devices_to_join_by_click() {
     h.state_mut().cad.session.input(cadcraft_engine::Input::Keyword("-K01".into())).unwrap();
     h.run_steps(2);
     assert!(prompt(&h).starts_with("Specify insertion point (joins -K01 as 23/24"), "{}", prompt(&h));
+}
+
+/// A click on "New device" in Find Symbol's second step starts placing and closes the window, and
+/// that click never reaches the page behind the window: nothing is placed until the next click on
+/// the page.
+#[test]
+fn a_choice_in_find_symbol_closes_it_and_its_click_places_nothing() {
+    let mut h = crate::common::harness(crate::common::Opts::new().panels().chrome(false));
+    ok(&mut h, r#"place {"symbol":"coil","at":[0,0]}"#);
+    zoom(&mut h);
+    let devices = doc(&mut h).devices().len();
+    // Find Symbol (Ctrl+K opens the same window).
+    h.state_mut().search.toggle();
+    h.state_mut().search.picked = Some(search::Pick::Symbol(ecad_electrical::symbols::StarterKey::No));
+    h.run_steps(3);
+    // A real press and release on the button, where the page lies behind the window.
+    let at = h.get_by_label("New device (-K02)").rect().center();
+    crate::common::click(&mut h, at);
+    h.run_steps(3);
+    assert!(!h.state().search.open, "the window closes once placing starts");
+    assert!(prompt(&h).starts_with("Specify insertion point (new device -K02"), "{}", prompt(&h));
+    assert_eq!(doc(&mut h).devices().len(), devices, "the button's click placed nothing on the page");
+    // The next click on the page places.
+    let page = h.state().shell.page_rect.expect("the page is shown");
+    let on_page = page.center() + egui::vec2(page.width() / 4.0, 0.0);
+    crate::common::click(&mut h, on_page);
+    assert_eq!(doc(&mut h).devices().len(), devices + 1, "{}", prompt(&h));
 }

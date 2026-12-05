@@ -4,7 +4,9 @@
 //! - Far left: the project name pill and its menu (New, Open, Save, Save As, Close, the project
 //!   popouts, Settings and standards).
 //! - Beside it: the workspace switch, Draw / Project / Library / Publish, in the same pill.
-//! - Centred on the window: search (Ctrl K).
+//! - Centred on the window: search (Ctrl K). In a narrow window it moves and narrows to fit
+//!   between the workspace switch and the icons at the right, and goes (Ctrl+K still opens it)
+//!   when there is no room for it.
 //! - Right: the agent icon, share (coming), the light/dark switch, help and the account avatar.
 //!
 //! The Checks counter and the revision moved to the bottom bar ([`crate::shell::status_bar`]); their
@@ -52,8 +54,9 @@ pub(crate) const STANDARDS: &str = "Standards";
 
 /// Heights inside the bar: the pills and the search box.
 const PILL_H: f32 = 28.0;
-/// The search box's width.
+/// The search box's width, and the narrowest it is shown at.
 const SEARCH_W: f32 = 460.0;
+const SEARCH_MIN_W: f32 = 120.0;
 /// A workspace segment's padding either side of its label.
 const SEG_PAD: f32 = 12.0;
 
@@ -129,16 +132,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         x += width;
     }
 
-    // Search, centred on the window.
-    let search = Rect::from_center_size(pos2(rect.center().x, y), vec2(SEARCH_W, size::SEARCH_FIELD));
     let search_was = t.search.query.clone();
-    crate::shell::in_rect(ui, search, "ecad.shell.topbar.search", |ui| {
-        ecad_widgets::prim::Field::new(&mut t.search.query, ecad_widgets::prim::FieldKind::Search, SEARCH)
-            .placeholder(i18n::t(SEARCH_HINT))
-            .width(SEARCH_W)
-            .show(ui);
-    });
-    keycap(ui, search, i18n::t("Ctrl K"));
 
     // Right: avatar, help, the light/dark switch, the agent icon (laid out from the right edge).
     let mut x = rect.right() - space::M;
@@ -204,6 +198,23 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(agent_rect.center(), vec2(size::ICON, size::ICON)), Icon::Agent, c);
     }
     let agent = r.clicked();
+
+    // Search: centred on the window, kept between the workspace switch and the icons.
+    let (left, right) = (switch.right() + space::M, agent_rect.left() - space::M);
+    let w = SEARCH_W.min(right - left);
+    if w >= SEARCH_MIN_W {
+        let cx = rect.center().x.clamp(left + w / 2.0, right - w / 2.0);
+        let search = Rect::from_center_size(pos2(cx, y), vec2(w, size::SEARCH_FIELD));
+        crate::shell::in_rect(ui, search, "ecad.shell.topbar.search", |ui| {
+            ecad_widgets::prim::Field::new(&mut t.search.query, ecad_widgets::prim::FieldKind::Search, SEARCH)
+                .placeholder(i18n::t(SEARCH_HINT))
+                .width(w)
+                .show(ui);
+        });
+        if w >= SEARCH_W / 2.0 {
+            keycap(ui, search, i18n::t("Ctrl K"));
+        }
+    }
 
     if t.search.query != search_was {
         t.search.open = true;

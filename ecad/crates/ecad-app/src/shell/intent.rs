@@ -8,7 +8,10 @@
 //!   and the electrical intent at the cursor where it is known (`interact::intent`: "joins A1 of
 //!   -K01").
 //! - A refusal: what was refused, why, and **Show it**; a line a running tool echoed
-//!   (its refusal of a click) shows the same way.
+//!   (its refusal of a click, or what it made: "Placed -K01") shows the same way.
+//! - How long a line stays: a refusal until **Dismiss**, the next line or another tool; a result
+//!   (a line a tool echoed, or a note) for [`RESULT_SECONDS`], or less when the next line
+//!   replaces it or it is dismissed.
 //! - At rest: nothing.
 //!
 //! Update map: the sentence is recomputed only when the tool, the cursor's pixel or the project's
@@ -30,6 +33,8 @@ pub const HEIGHT: f32 = 28.0;
 pub const LINE: &str = "Intent line";
 pub const SHOW_IT: &str = "Show it";
 pub const DISMISS: &str = "Dismiss";
+/// How long a result line (not a refusal) stays, seconds.
+pub const RESULT_SECONDS: f64 = 8.0;
 
 /// The intent line's state between frames.
 #[derive(Debug, Clone, Default)]
@@ -44,6 +49,46 @@ pub struct Intent {
     /// The command history's length last frame, and the tool then running.
     log_len: usize,
     log_tool: Option<String>,
+    /// The result line shown (its text) and since when (egui time, seconds).
+    result: Option<(String, f64)>,
+}
+
+impl Intent {
+    /// The result line shown now: a line a tool echoed (not a refusal), or a note.
+    fn result_text(&self) -> Option<String> {
+        match &self.refusal {
+            Some(r) if !r.refused => Some(format!("{}: {}", r.what, r.why)),
+            Some(_) => None,
+            None => self.note.clone(),
+        }
+    }
+
+    /// Drop a result line once it has shown for [`RESULT_SECONDS`]; a new one starts its own
+    /// time. The seconds left for the one still shown, if any.
+    fn expire(&mut self, now: f64) -> Option<f64> {
+        let Some(text) = self.result_text() else {
+            self.result = None;
+            return None;
+        };
+        let since = match &self.result {
+            Some((shown, since)) if *shown == text => *since,
+            _ => {
+                self.result = Some((text, now));
+                now
+            }
+        };
+        let left = RESULT_SECONDS - (now - since);
+        if left > 0.0 {
+            return Some(left);
+        }
+        if self.refusal.as_ref().is_some_and(|r| !r.refused) {
+            self.refusal = None;
+        } else {
+            self.note = None;
+        }
+        self.result = None;
+        None
+    }
 }
 
 type Key = (String, i64, i64, u64);
@@ -58,6 +103,10 @@ impl App {
     /// off, while a tool prompts or a refusal or note waits.
     pub(crate) fn intent_frame(&mut self, ui: &mut egui::Ui) {
         self.track_tool_messages();
+        let now = ui.ctx().input(|i| i.time);
+        if let Some(left) = self.shell.tools.intent.expire(now) {
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
+        }
         let rect = match (self.shell.page_rect, self.shell.state.workspace) {
             (Some(r), crate::shell::Workspace::Draw) if !self.shell.state.cad_chrome => Rect::from_min_size(r.min, egui::vec2(r.width(), HEIGHT)),
             _ => {
@@ -104,7 +153,7 @@ impl App {
                             prim::read_value(ui, &rf.why);
                             text = format!("{}: {}", rf.what, rf.why);
                             show_it = ui.add(prim::Button::new(i18n::t(SHOW_IT)).small()).clicked();
-                            dismiss = ui.add(prim::Button::new(DISMISS).kind(prim::Kind::Quiet).small()).clicked();
+                            dismiss = ui.add(prim::Button::new(i18n::t(DISMISS)).kind(prim::Kind::Quiet).small()).clicked();
                             return;
                         }
                         if parts.is_empty() {
@@ -154,6 +203,7 @@ impl App {
         }
         if dismiss {
             self.shell.tools.intent.refusal = None;
+            self.shell.tools.intent.note = None;
         }
         if show_it && let Some(rf) = refusal {
             self.show_refusal(&rf);

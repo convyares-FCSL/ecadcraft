@@ -39,8 +39,9 @@ free. ECAD's own tools always snap to connection points.
 
 A running tool prompts in the **intent line** at the top of the canvas: the prompt, its options
 as chips you can click, what you are typing, and, for Wire and Connect, what the click will join
-("joins A1 of -K01"). It shows only while a tool prompts or a refusal waits; a refusal says what
-was refused, why, and offers **Show it**.
+("joins A1 of -K01"). It shows only while a tool prompts or a message waits. A refusal says what
+was refused, why, and offers **Show it**; it stays until you dismiss it or go on. What a tool made
+("Placed -K01 …") shows for a few seconds, then the prompt comes back.
 
 - Answer by clicking, or type a point (`40,10`, `@40,0`) or an option's first letter and press
   Enter. Typing goes to the running prompt.
@@ -81,6 +82,12 @@ Rest the pointer on an object with no tool running: a tooltip names it (a device
 type, a connection point and its wire, a wire's number, net and ends, a cable's view and cores).
 Hovering never changes anything.
 
+## Select
+
+With no tool running, click an object to select it: a plain click **replaces** the selection.
+**Shift+click** adds an object, or takes out one already selected. Two clicks (or a drag) on empty
+paper make a selection window, which also replaces the selection; hold Shift to add instead.
+
 ## Move, turn, copy, delete
 
 Keys act on the selection while the pointer is over the page and nothing prompts:
@@ -92,7 +99,7 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | X | Mirror |
 | Ctrl+C, Ctrl+V | Copy, paste |
 | Ctrl+D | Duplicate |
-| F2 | Edit the selected tag |
+| F2 | Edit the selected device's tag: the command line asks for the new tag at once (with nothing selected it says so) |
 | Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z) | Undo, redo; also while a tool runs |
 
 To move, select the objects and right-click for **Move** (the wheel of several objects), or type
@@ -110,6 +117,7 @@ connection point follows it.
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces |
 | F | Fit the drawing |
 | ] | Fold or open the inspector |
+| Ctrl+=, Ctrl+- | Make the whole interface larger or smaller (Ctrl+0: the system's size); kept for next time |
 | Esc | Close the wheel or a flyout; clear the selection |
 
 Single-letter keys count only while the pointer is over the page and no text field has the

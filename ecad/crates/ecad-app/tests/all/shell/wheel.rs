@@ -302,6 +302,33 @@ fn every_tool_key_starts_its_groups_first_tool() {
     assert!(!exists(&mut h, k1), "Ctrl+Y");
 }
 
+/// F2 over the page: with a device selected it asks for the new tag at once (not which property
+/// to change), and a typed tag renames the device; with nothing selected it says what it needs.
+#[test]
+fn the_tag_key_over_the_page_asks_for_the_selected_devices_new_tag() {
+    let F { mut h, k1, coil_at, .. } = fixture();
+    let main = h.state().shell.slots.unwrap().main.center();
+    h.event(Event::PointerMoved(main));
+    h.run_steps(2);
+    keys(&mut h, Modifiers::NONE, Key::F2);
+    assert!(running(&h).is_none());
+    let said = h.state().shell.tools.intent.refusal.as_ref().map(|r| r.why.clone()).unwrap_or_default();
+    assert!(said.contains("Select a device"), "nothing selected: F2 says what it needs: {said:?}");
+    let at = to_screen(&h, coil_at);
+    pointer(&mut h, at, PointerButton::Primary, true);
+    pointer(&mut h, at, PointerButton::Primary, false);
+    h.event(Event::PointerMoved(main));
+    h.run_steps(2);
+    keys(&mut h, Modifiers::NONE, Key::F2);
+    let prompt = h.state().cad.session.current_prompt().map(|p| p.display()).unwrap_or_default();
+    assert!(prompt.starts_with("New tag"), "{prompt}");
+    h.event(Event::Text("-K07".into()));
+    h.run_steps(1);
+    keys(&mut h, Modifiers::NONE, Key::Enter);
+    let tag = doc(&mut h).devices().get(&k1).and_then(|d| d.value("tag")).unwrap_or_default();
+    assert_eq!(tag, "-K07");
+}
+
 #[test]
 fn the_tool_strip_lists_only_tools_that_exist_and_steps_with_its_key() {
     let mut h = shell();

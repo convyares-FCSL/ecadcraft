@@ -928,3 +928,73 @@ fn marks_are_not_painted_over_a_paper_space_layout_at_model_positions() {
     let ring_at_model_pos = overlay_shapes(&h).iter().any(|s| s.2 == cyan && (s.0 - xf.to_screen(Vec2::new(90.0, 0.0))).length() < 0.5);
     assert!(!ring_at_model_pos, "a terminal ring is painted at the model position 90,0 on the paper sheet");
 }
+
+/// A click with `modifiers` held at `at`: press and release in frames of their own, as a hand
+/// does.
+fn click_with(h: &mut Harness<'static, App>, at: Pos2, modifiers: Modifiers) {
+    pointer_to(h, at);
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers });
+        h.run_steps(2);
+    }
+}
+
+/// ECAD's selection rule, whatever CADCraft's own default: a plain click replaces the selection,
+/// Shift+click adds an object or takes a selected one out, and a selection window replaces it too
+/// (Shift+window adds).
+#[test]
+fn a_plain_click_replaces_the_selection_and_shift_adds_or_toggles() {
+    let mut h = harness();
+    for y in [0, 30, 60] {
+        assert!(h.state_mut().submit_command(&format!("line 0,{y} 40,{y}")).is_none());
+        // Esc ends LINE; its segment stays.
+        h.state_mut().cad.session.cancel();
+    }
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-20, -20], "p2": [60, 80]})).unwrap();
+    h.run_steps(3);
+    let sel = |h: &Harness<'static, App>| h.state().cad.session.selection().len();
+    // Off the grips (ends and midpoint): Shift+click on a grip makes it hot instead.
+    let (a, b) = (screen(&h, 10.0, 0.0), screen(&h, 10.0, 30.0));
+    click_with(&mut h, a, Modifiers::NONE);
+    assert_eq!(sel(&h), 1);
+    click_with(&mut h, b, Modifiers::NONE);
+    assert_eq!(sel(&h), 1, "a plain click replaces the selection");
+    click_with(&mut h, a, Modifiers::SHIFT);
+    assert_eq!(sel(&h), 2, "Shift+click adds");
+    click_with(&mut h, a, Modifiers::SHIFT);
+    assert_eq!(sel(&h), 1, "Shift+click on a selected object takes it out");
+    // A window around the top two lines replaces the selection (the middle one was selected).
+    let (w1, w2) = (screen(&h, -10.0, 70.0), screen(&h, 50.0, 20.0));
+    click_with(&mut h, w1, Modifiers::NONE);
+    click_with(&mut h, w2, Modifiers::NONE);
+    assert_eq!(sel(&h), 2, "a window replaces the selection");
+    click_with(&mut h, a, Modifiers::NONE);
+    assert_eq!(sel(&h), 1);
+    click_with(&mut h, w1, Modifiers::SHIFT);
+    click_with(&mut h, w2, Modifiers::SHIFT);
+    assert_eq!(sel(&h), 3, "Shift+window adds");
+}
+
+/// A tool's result line ("Placed -K01") leaves the intent line after its few seconds, while the
+/// tool's prompt stays; it never sits there for minutes.
+#[test]
+fn a_result_line_leaves_after_its_lifetime() {
+    use ecad_app::shell::intent::RESULT_SECONDS;
+    let mut h = common::harness(Opts::new().panels().chrome(false));
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-50, -50], "p2": [50, 50]})).unwrap();
+    h.run_steps(2);
+    assert!(h.state_mut().submit_command("place").is_none());
+    h.run_steps(2);
+    type_enter(&mut h, "coil");
+    type_enter(&mut h, "0,0");
+    let said = h.state().intent_text();
+    assert!(said.contains("-K01"), "the result shows: {said}");
+    let now = h.ctx.input(|i| i.time);
+    h.input_mut().time = Some(now + RESULT_SECONDS * 0.5);
+    h.run_steps(2);
+    assert!(h.state().intent_text().contains("-K01"), "still there halfway");
+    h.input_mut().time = Some(now + RESULT_SECONDS + 1.0);
+    h.run_steps(2);
+    let after = h.state().intent_text();
+    assert!(!after.contains("-K01") && after.contains("insertion point"), "gone, the prompt shows again: {after}");
+}

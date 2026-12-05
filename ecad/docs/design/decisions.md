@@ -150,8 +150,9 @@ As in [`layout.md`](layout.md), and:
   refused, saying how many transactions could be read, when it does not. An unknown `meta` name, field or word opens
   the project read-only, names it, and leaves the file as it is. Transactions, ops and records refuse unknown
   fields.
-- A writer holds an operating-system lock on `<file>.lock`; another opener is read-only. A crash never locks a
-  project out, and a lock left by an ended session is reported when reclaimed.
+- A writer holds an operating-system lock on `<file>.lock`; another opener is read-only. A clean close deletes the
+  lock file (while still holding the lock; a writer counts as holding it only once the file it locked is still at
+  the lock path). A crash never locks a project out, and a lock file left by a crash is reported when reclaimed.
 - Save refuses when the file was replaced, moved or removed by something else, and offers Save As.
 
 ## 11. Tags and numbering
