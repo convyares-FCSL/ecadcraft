@@ -15,6 +15,7 @@ The catalogs live in `crates/ecad-app/locales/`:
 | `fr.json`, `de.json` | id → translation. A missing one shows in English. |
 | `fr.status.json`, `de.status.json` | Per id: `status` (`draft` or `checked`), the checker's `note`, and `en`, the English the translation was made or checked against. A translation whose English has changed since shows as stale. |
 | `pending/*.json` | New messages from one pull request, `{locale: {id: text}}`. |
+| `rekey-map.json` | The English each id was made from by the re-key tool, so a re-run gives the same text the same id. |
 
 A message is a text with `{placeholders}`, or a plural, `{"one": "{n} page", "other": "{n} pages"}`, whose
 form is picked by the language's plural rule (French uses "one" for 0 and 1, German for 1 only).
@@ -28,7 +29,8 @@ form is picked by the language's plural rule (French uses "one" for 0 and 1, Ger
 - `ecad_app::text::by_id(id)` reads a message whose id is built at run time (a table row). The catalog tests
   check those ids.
 - `ecad_app::text::label(english)` reads English held in a `const` or a table field that tests name: its id
-  is found by its English in `en.json`.
+  is found by its English in `en.json` (`format_label` and `count_label` likewise). English that two ids
+  share is shown as it is, so a word with two meanings is read by `tr!`.
 - ECAD's words that CADCraft draws (tool prompts, command labels, the tool sets tab) are looked up by their
   English through CADCraft's overlay hook (`text::install`), so they follow the language without changing the
   engine.
@@ -45,6 +47,16 @@ The language is set around each frame (`text::scope`), for ECAD's text and CADCr
    catalogs (translations as drafts) and deletes the files. Never in a pull request, and CI never runs it.
 
 Feature pull requests add English only. Translations go through the review sheet.
+
+## The re-key tool
+
+`cargo xtask i18n rekey [--dry-run]` turns English-keyed lookups into ids. In `ecad-app`, a lookup handed a
+literal (`i18n::t("Search")`, `i18n::format("Page {n}", &[…])`, `i18n::count(n, "{n} page", "{n} pages")`)
+becomes `tr!`; one handed a const or a field becomes `text::label` (or `format_label`, `count_label`). English
+kept as data (consts, `label: "…"` fields, the UI kit's own lookups, tool prompts) gets an id in `en.json`
+without a code change. An id is the file's area and a slug of the English (`cables.editor.add_core`); one
+English text has one id. Run it again after merging work that still looks text up by English: only the new
+text changes. Each run is its own commit.
 
 ## Translations and the review sheet
 

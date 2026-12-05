@@ -284,7 +284,7 @@ fn ci() -> Result<(), String> {
 }
 
 const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|bench-gate|demo|test-changed|clean-builds|i18n>
-  i18n report [--lang fr|de] [--all] | export --lang fr|de [--out PATH] [--csv] | import --lang fr|de PATH [--dry-run] | fold-pending [--dry-run]
+  i18n report [--lang fr|de] [--all] | export --lang fr|de [--out PATH] [--csv] | import --lang fr|de PATH [--dry-run] | fold-pending [--dry-run] | rekey [--dry-run]
         the interface catalogs: what each lacks (never fails), the review sheet out, the checked
         sheet back in (docs/developer/languages.md)
   test-changed [--base <ref>] [--with-dependents] [--dry-run] [-- <test arguments>]

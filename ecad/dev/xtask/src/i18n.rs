@@ -23,6 +23,8 @@
 //!   against.
 //! - `fold-pending [--dry-run]`: moves the pending files' messages into the catalogs (a translation
 //!   arrives as a draft) and deletes the files. Run by hand on `dev`, never in a pull request.
+//! - `rekey [--dry-run]`: gives the app's English-keyed text message ids and rewrites its lookups to
+//!   read by id ([`rekey`]).
 //!
 //! Every file is written back with its ids sorted, so a diff stays small.
 
@@ -32,6 +34,8 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::ui_text::lex;
+
+mod rekey;
 
 /// The languages ECAD has a translation catalog for.
 pub(crate) const LANGUAGES: &[&str] = &["fr", "de"];
@@ -715,7 +719,7 @@ fn fold_pending(root: &Path, args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `cargo xtask i18n <report|export|import|fold-pending> …`.
+/// `cargo xtask i18n <report|export|import|fold-pending|rekey> …`.
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let root = crate::ecad_root();
     let rest = args.get(1..).unwrap_or_default();
@@ -724,11 +728,12 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         Some("export") => export(&root, rest),
         Some("import") => import(&root, rest),
         Some("fold-pending") => fold_pending(&root, rest),
+        Some("rekey") => rekey::run(&root, rest),
         _ => Err(USAGE.to_string()),
     }
 }
 
-pub(crate) const USAGE: &str = "usage: cargo xtask i18n report [--lang L] [--all] | export --lang L [--out PATH] [--csv] | import --lang L PATH [--dry-run] | fold-pending [--dry-run]";
+pub(crate) const USAGE: &str = "usage: cargo xtask i18n report [--lang L] [--all] | export --lang L [--out PATH] [--csv] | import --lang L PATH [--dry-run] | fold-pending [--dry-run] | rekey [--dry-run]";
 
 #[cfg(test)]
 mod tests {

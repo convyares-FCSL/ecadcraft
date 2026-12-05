@@ -165,6 +165,22 @@ pub fn label(english: &str) -> &str {
     }
 }
 
+/// [`label`] with each `{name}` replaced by its value.
+pub fn format_label(english: &str, values: &[(&str, String)]) -> String {
+    fill(label(english), values)
+}
+
+/// A plural held as English (its forms for one and for more), in the form the language shown needs for
+/// `n`, with `{n}` filled: its id is found by the form for one. English no plural message carries picks
+/// by the English rule.
+pub fn count_label(n: u64, one: &str, other: &str) -> String {
+    let values = [("n", n.to_string())];
+    match catalogs().by_english.get(one) {
+        Some(id) if matches!(shown(id), Some(Message::Plural { .. })) => plural_id(id, n, &values),
+        _ => fill(if n == 1 { one } else { other }, &values),
+    }
+}
+
 /// ECAD's translation of `english` in `language` for CADCraft's lookup (context `""`, `menu` or
 /// `@plural`, a plural keyed by its English for one and answered `one|other`); `None` leaves the word
 /// to CADCraft's own catalog.
