@@ -433,10 +433,9 @@ pub fn components(ui: &mut Ui, state: &mut Showcase) {
         for m in crate::prim::Mark::ALL {
             let ink = match m {
                 crate::prim::Mark::Slash => crate::SHELL.text_3,
-                crate::prim::Mark::Ring => crate::SHELL.text_2,
-                crate::prim::Mark::Dot | crate::prim::Mark::Dots | crate::prim::Mark::Bars => crate::SHELL.warning,
-                crate::prim::Mark::DotInRing => crate::SHELL.agent,
-                crate::prim::Mark::Alert => crate::SHELL.error,
+                crate::prim::Mark::Ring => crate::SHELL.accent_text,
+                crate::prim::Mark::Dot | crate::prim::Mark::DotInRing | crate::prim::Mark::Dots | crate::prim::Mark::Bars => crate::SHELL.ok,
+                crate::prim::Mark::Alert => crate::SHELL.warning,
             };
             crate::panel::state_pill(ui, m, ink, m.name(), m.name());
         }

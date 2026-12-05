@@ -136,6 +136,11 @@ pub fn status_pill(ui: &mut Ui, tone: Tone, words: &str, name: &str) -> Response
 /// on the raised ground. The mark carries the state as well as the colour. `name` is its
 /// accessible name, the mark's name its description.
 pub fn state_pill(ui: &mut Ui, mark: crate::prim::Mark, ink: ecad_model::palette::Color, words: &str, name: &str) -> Response {
+    state_pill_pulsing(ui, mark, ink, crate::prim::mark::STEADY, words, name)
+}
+
+/// [`state_pill`] with its mark at a pulse phase ([`crate::prim::mark::paint_pulsing`]).
+pub fn state_pill_pulsing(ui: &mut Ui, mark: crate::prim::Mark, ink: ecad_model::palette::Color, phase: f32, words: &str, name: &str) -> Response {
     let s = crate::SHELL;
     let g = ui.painter().layout_no_wrap(words.to_string(), fonts::font(ui.ctx(), ui_type::SMALL), color(s.text_2));
     let h = size::CONTROL_SMALL;
@@ -148,7 +153,7 @@ pub fn state_pill(ui: &mut Ui, mark: crate::prim::Mark, ink: ecad_model::palette
     let p = ui.painter();
     p.rect_filled(rect, corner(radius::pill(h)), color(s.raised));
     let c = pos2(rect.left() + space::M + size::STATUS_MARK / 2.0, rect.center().y);
-    crate::prim::mark::paint(p, c, size::STATUS_MARK, mark, ink);
+    crate::prim::mark::paint_pulsing(p, c, size::STATUS_MARK, mark, ink, phase);
     p.galley(pos2(rect.left() + space::M + size::STATUS_MARK + space::XS, rect.center().y - g.size().y / 2.0), g, color(s.text_2));
     resp
 }

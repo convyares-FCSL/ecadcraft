@@ -11,7 +11,7 @@ It runs in one of two ways:
 - **Live** (`--connect <port>`): the agent drives the running ECAD window while the person watches. The server is
   headless until the window answers on the port, and bridged once it does.
 
-What the person sees and controls (the agent access setting, the agent icon and popup, the Agent panel, Undo session) is in
+What the person sees and controls (the agent access setting, the agent icon, the Agent panel, Undo session) is in
 [../user/agent-access.md](../user/agent-access.md). The wire protocol of the live mode is in
 [control-protocol.md](control-protocol.md).
 

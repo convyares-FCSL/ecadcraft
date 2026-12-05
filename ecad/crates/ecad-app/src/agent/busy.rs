@@ -1,5 +1,5 @@
 //! Why an agent's write waits: the designer is busy, said as data. An agent reads the English
-//! ([`Busy::told_to_agent`]); the Agent panel and the popup show the looked-up words ([`Busy::shown`]). Nothing reads the
+//! ([`Busy::told_to_agent`]); the Agent panel shows the looked-up words ([`Busy::shown`]). Nothing reads the
 //! reason back out of its text.
 //!
 //! What ECAD tells an agent is English, never translated: its templates come from a `const fn`

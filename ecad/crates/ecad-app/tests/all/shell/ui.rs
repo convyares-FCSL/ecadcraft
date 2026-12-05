@@ -240,7 +240,7 @@ fn nothing_from_the_old_panels_is_lost() {
     // The Developer fold: the Text panel's Commands tab.
     keys(&mut h, Modifiers::COMMAND, Key::Slash);
     // Agent access is in Settings, not on the Commands tab.
-    assert!(h.query_by_label(ecad_app::settings::agent::AGENT_MODE).is_none(), "Agent access is in Settings");
+    assert!(h.query_by_label(ecad_app::agent::controls::AGENT_MODE).is_none(), "Agent access is in Settings");
     for label in [developer::FIELD, developer::DEBUGGER, developer::INSPECT, developer::PRIMITIVES] {
         assert!(h.query_by_label(label).is_some(), "Commands: {label}");
     }

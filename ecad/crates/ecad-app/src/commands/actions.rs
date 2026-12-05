@@ -983,7 +983,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("category", "the wire inspector's Category row"),
     ("canvassheet", "the person's paper or dark sheet choice, display only"),
     ("agentaccess", "Settings ▸ Agent access"),
-    ("agentsession", "the agent popup and the Agent panel"),
+    ("agentsession", "the Agent panel"),
     ("cablereferences", "a read for agents and tests; the cable wheel's go-to uses the references"),
     ("devices", "a read; the Devices tab and Lists show it"),
     ("tagsettings", "Settings ▸ Pages and sheets"),

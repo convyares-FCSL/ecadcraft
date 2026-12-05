@@ -1,6 +1,28 @@
 # Agent panel and status: design
 
 Status: Approved 2026-12-03 (all twelve recommendations; owner answers below)
+
+## Changed after the owner's try (2026-12-05)
+
+These replace what the sections below say about them:
+
+1. **No popup.** The top-bar icon opens and closes the Agent panel; its tooltip is the state's words.
+   The panel holds everything the popup did. `agent/popup.rs` is gone; the shared controls are in
+   `agent/controls.rs`.
+2. **Port only.** The status says `Listening on port 47823`; the panel has the port field.
+3. **Editable in every state.** The switch, the port and the cards work while off, available,
+   connected or waiting, and under `--control` (a mode holds for this run and is never written; a port
+   is saved for the next start).
+4. **A switch.** **Agent access** on or off, in the panel and on the Settings page. Off is one
+   click. The cards are two, Read only and Read and change; with access off a card chooses what the
+   switch turns on (Read only at first).
+5. **Colours.** Grey (`text_3`) off, blue (`accent_text`) available, green (`ok`) connected, waiting,
+   paused and changing, yellow (`warning`) only for a problem (stopped, refusals). Changing pulses (the
+   dot's size, not its colour); with the system's reduced motion it stands still. The desktop app now
+   reads that system setting, as CADCraft's does.
+6. **One layout.** The panel's sections are the same in every state and at every width: Status
+   (switch, status, port, the session's facts and buttons), What an agent may do (stacked cards), Now
+   (or how to connect an agent; the last refusal under it), Changes (`No changes yet.` before any).
 Brief: [release-0.2.5.md](release-0.2.5.md), item 8. Builds on the agent tool set
 ([agent-tools-design.md](agent-tools-design.md)) and the live bridge as the user guide describes it
 ([../user/agent-access.md](../user/agent-access.md)).

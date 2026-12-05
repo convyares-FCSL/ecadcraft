@@ -15,8 +15,9 @@
 //! - **The busy rule**: a call that may change the project waits (up to [`AGENT_HOLD`]) while the
 //!   person is in the middle of a command, a dialog, a drag or typing, then is refused unrun.
 //! - **Status** ([`status`]): the record of the session shown ([`AgentView`]) and its state
-//!   ([`AgentState`]), which the top-bar icon and its popup ([`popup`]) and the Agent panel
-//!   ([`panel`]) show. Every control runs a command: `agentsession` (the person's controls of the
+//!   ([`AgentState`]), which the top-bar icon and the Agent panel ([`panel`]) show; the icon
+//!   opens and closes the panel. The panel and Settings ▸ Agent access share the access controls
+//!   ([`controls`]): the switch, the port and what an agent may do. Every control runs a command: `agentsession` (the person's controls of the
 //!   session, [`ecad_engine::agent::session`]) and `ui.agentpanel` (the panel, view state).
 //! - **Undo session** ([`undo_session`]): the person takes back an agent session's steps, all of
 //!   them or back to a chosen change.
@@ -25,9 +26,9 @@
 //! chat.
 
 pub mod busy;
+pub mod controls;
 pub mod last_write;
 pub mod panel;
-pub mod popup;
 pub mod status;
 pub mod undo_session;
 
@@ -176,12 +177,20 @@ pub enum Listen {
     InUse(u16),
 }
 
+/// `mode` when it is on, else `was`.
+fn on_mode(mode: Mode, was: Mode) -> Mode {
+    if mode == Mode::Off { was } else { mode }
+}
+
 /// The app's agent access state.
 pub struct Agent {
     /// The preference in effect (the file's, or `--control`'s for this run).
     pub pref: Preference,
-    /// `--control` turned access on for this run (the preference file is not changed).
+    /// `--control` turned access on for this run: the mode is never written, and a change of it
+    /// holds for this run.
     pub this_run: bool,
+    /// What the switch turns on: the last mode other than Off (Read only at first).
+    pub last_on: Mode,
     settings: Settings,
     rx: Option<Receiver<ControlRequest>>,
     /// The port the listener was started on (it keeps it until the app exits).
@@ -233,6 +242,7 @@ impl Agent {
         Agent {
             pref: loaded.preference,
             this_run: false,
+            last_on: on_mode(loaded.preference.mode, Mode::Read),
             settings,
             rx: None,
             listen_port: None,
@@ -268,6 +278,7 @@ impl Agent {
         if !self.this_run {
             self.pref = loaded.preference;
             self.port_text = loaded.preference.port.to_string();
+            self.last_on = on_mode(loaded.preference.mode, self.last_on);
         }
         self.pending_warning = loaded.warning;
     }
@@ -279,6 +290,7 @@ impl Agent {
     /// `--control PORT`: on, Read and change, on `port`, for this run only.
     pub fn control_flag(&mut self, port: u16) {
         self.pref = Preference { mode: Mode::Write, port };
+        self.last_on = Mode::Write;
         self.this_run = true;
         self.port_text = port.to_string();
     }
@@ -308,11 +320,11 @@ impl Agent {
             Listen::Off => i18n::t("Off: nothing listens").into(),
             Listen::InUse(p) => i18n::format("Port {p} is in use", &[("p", p.to_string())]),
             Listen::Listening(p) if self.this_run => i18n::format("On for this run (--control {p})", &[("p", p.to_string())]),
-            Listen::Listening(p) => i18n::format("Listening on 127.0.0.1:{p}", &[("p", p.to_string())]),
+            Listen::Listening(p) => i18n::format("Listening on port {p}", &[("p", p.to_string())]),
         }
     }
 
-    /// The state the icon, the popup and the panel show.
+    /// The state the icon and the panel show.
     pub fn state(&self) -> AgentState {
         let stopped = match self.listen() {
             Listen::InUse(p) => Some(p),
@@ -321,8 +333,8 @@ impl Agent {
         AgentState::of(self.on(), stopped, self.paused, self.view.as_ref(), self.clock.now())
     }
 
-    /// Whether the Agent tab is on the right rail: while access is on, or a finished session's
-    /// record is kept.
+    /// Whether the Agent tab is on the right rail by itself: while access is on, or a finished
+    /// session's record is kept. Opened from the icon, it stays while it is open.
     pub fn tab_shown(&self) -> bool {
         self.on() || self.view.is_some()
     }
@@ -331,14 +343,16 @@ impl Agent {
         Status { preference: self.pref, listening: matches!(self.listen(), Listen::Listening(_)), text: self.status_text(), this_run: self.this_run }
     }
 
-    /// The person chose a mode in ECAD Dev (or `agentaccess {mode}`). Saved unless `--control`.
+    /// The person chose a mode (the switch, a card, or `agentaccess {mode}`). Saved, except under
+    /// `--control`, where it holds for this run.
     pub fn set_mode(&mut self, mode: Mode) -> Result<(), AppError> {
-        if self.this_run {
-            return Err(AppError::refused("Set by --control for this run."));
-        }
         self.pref.mode = mode;
+        self.last_on = on_mode(mode, self.last_on);
         if mode == Mode::Off {
             self.end_all_sessions();
+        }
+        if self.this_run {
+            return Ok(());
         }
         self.store()
     }
@@ -352,14 +366,21 @@ impl Agent {
         self.store()
     }
 
-    /// Write the preference: the mode in effect when remembered, else Off.
+    /// Write the preference: the mode in effect when remembered, else Off. Under `--control` only
+    /// the port is written, beside the mode the file already holds.
     fn store(&self) -> Result<(), AppError> {
+        if self.this_run {
+            let mut saved = access::load(&self.settings).preference;
+            saved.port = self.pref.port;
+            return access::store(&self.settings, &saved).map_err(AppError::from);
+        }
         let saved = if self.remember { self.pref } else { Preference { mode: Mode::Off, ..self.pref } };
         access::store(&self.settings, &saved).map_err(AppError::from)
     }
 
     /// The person typed a port (applied on Enter or focus loss). Saved; used at the next start
-    /// when the listener is already running on another port.
+    /// when the listener is already running on another port (under `--control`, at the next start
+    /// without it).
     pub fn set_port_text(&mut self) -> Result<(), AppError> {
         let Some(port) = access::parse_port(&self.port_text) else {
             self.port_warning = true;
@@ -367,7 +388,7 @@ impl Agent {
             return Ok(());
         };
         self.port_warning = false;
-        if port == self.pref.port || self.this_run {
+        if port == self.pref.port {
             return Ok(());
         }
         self.pref.port = port;
@@ -842,7 +863,7 @@ impl App {
         }
     }
 
-    /// A control of the popup or the panel: runs `agentsession` as the person, as typing it does,
+    /// A control of the panel: runs `agentsession` as the person, as typing it does,
     /// and applies it at once. With no project open the command cannot run (it needs one), so the
     /// control acts on the session directly.
     pub fn agent_run_session(&mut self, what: SessionDo, from: Option<u64>) {
@@ -1362,7 +1383,7 @@ impl App {
         self.agent.view.as_ref()
     }
 
-    /// The person's control of the session shown (`agentsession {do}`, the popup and the panel).
+    /// The person's control of the session shown (`agentsession {do}` and the panel).
     /// `from`: with Undo, undo back to and including that change.
     ///
     /// # Errors
@@ -1399,9 +1420,6 @@ impl App {
                 }
                 if self.agent.view.take().is_none() {
                     return Err(AppError::refused(i18n::t(ecad_engine::agent::session::NOTHING_TO_DISMISS)));
-                }
-                if !self.agent.on() {
-                    self.set_agent_panel(false);
                 }
             }
             SessionDo::Undo => {

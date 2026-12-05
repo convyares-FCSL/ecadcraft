@@ -27,23 +27,31 @@ others can read.
 that opened read-only (for example, one open in another window). With writes off, every change and
 `save` is refused and nothing is recorded.
 
-**Live**: the ECAD window decides, in **Settings ▸ Agent access** (project menu ▸ Settings ▸ Agent
-access). The page has three groups:
+**Live**: the ECAD window decides, in the Agent panel (click the agent icon) or in **Settings ▸
+Agent access** (project menu ▸ Settings ▸ Agent access). Both have the same controls, and they work in
+every state, with or without an agent connected:
 
-- **Listening**: the status with its mark (`Listening on 127.0.0.1:47823`, `Off: nothing listens`,
-  `Port 47823 is in use`, or `On for this run (--control 47823)`), the **Port** (47823 unless you
-  change it; applied when you press Enter or leave the field), and **Remember this choice**.
-- **What an agent may do**: three cards; click one, or move between them with the arrow keys.
-  - **Off** (the default): nothing listens; no agent can connect.
-  - **Read only**: an agent may read this project and its pages. It cannot change anything.
+- **Agent access**: a switch. Off (the default) is one click: nothing listens and no agent can
+  connect. On turns access on with what an agent may do.
+- The status (`Listening on port 47823`, `Off: nothing listens`, `Port 47823 is in use`, or
+  `On for this run (--control 47823)`).
+- **Port** (47823 unless you change it; applied when you press Enter or leave the field). A new
+  port is used the next time ECAD starts.
+- **What an agent may do**: two cards; click one, or move between them with the arrow keys.
+  - **Read only** (the default): an agent may read this project and its pages. It cannot change
+    anything.
   - **Read and change**: an agent may also change the project. Every change is yours to undo.
-- **Connected now**: the agent connected, if any (`claude-code, since 14:02`), and a link to the
-  Agent panel.
+
+  With access on, a card changes it at once; with access off, it chooses what the switch turns on.
+
+The Settings page also has **Remember this choice** and **Connected now** (the agent connected, if
+any, `claude-code, since 14:02`, and a link to the Agent panel).
 
 Only the computer itself can connect (`127.0.0.1`). The choice is kept in `agent-access.json` in your
 ECAD settings folder, never in a project. With **Remember this choice** off, the choice holds for
 this run only and ECAD starts with Off next time. `ecad-desktop --control <port>` turns on Read and
-change for one run without remembering it; the cards are then disabled, saying so.
+change for one run without remembering it; the switch and the cards still work, and what you choose
+holds for this run (a new port is saved for the next start without `--control`).
 
 ## While you work
 
@@ -56,20 +64,22 @@ changed (`the designer is in the middle of WIRE`); the agent can try again.
 The agent icon at the right of the top bar always says the state of agent access, by its colour and a
 small mark beside it (so it reads without colour too):
 
-| State | Mark | Words (its name, read by a screen reader) |
-| --- | --- | --- |
-| Off | slash | `Agent access off` |
-| Available | ring | `Agent access available` |
-| Connected | dot | `claude-code connected, waiting`, or `…, reading only` |
-| Changing | dot in a ring | `claude-code changing` (for a moment after each change) |
-| Waiting for you | three dots | `claude-code waiting for you to finish WIRE` |
-| Paused | two bars | `claude-code paused` |
-| Stopped | alert | `Agent access stopped: port 47823 is in use` |
+| State | Colour | Mark | Words (its name and tooltip, read by a screen reader) |
+| --- | --- | --- | --- |
+| Off | grey | slash | `Agent access off` |
+| Available | blue | ring | `Agent access available` |
+| Connected | green | dot | `claude-code connected, waiting`, or `…, reading only` |
+| Changing | green | dot in a ring, pulsing | `claude-code changing` (for a moment after each change) |
+| Waiting for you | green | three dots | `claude-code waiting for you to finish WIRE` |
+| Paused | green | two bars | `claude-code paused` |
+| Stopped | yellow | alert | `Agent access stopped: port 47823 is in use` |
 
-Click the icon (or press Enter or Space on it) for its popup: the state, the agent, the port and
-whether it may write, and while an agent is connected **Pause writes** (then **Resume**), **Undo
-session (n)** and **Disconnect**. Its links open the Agent panel and Settings ▸ Agent access. Esc or
-a click elsewhere closes it. Nothing takes room from the drawing: there is no banner.
+Yellow is kept for problems: a stopped listener, and refusals in the Agent panel. When your system asks
+for reduced motion (Windows: Settings ▸ Accessibility ▸ Visual effects ▸ Animation effects off), the
+Changing mark stands still.
+
+Click the icon (or press Enter or Space on it) to open the Agent panel; click it again to close it.
+Nothing takes room from the drawing: there is no banner.
 
 - **Pause writes** refuses the agent's changes until **Resume**; it can still read.
 - **Disconnect** ends this agent's session; restart its MCP server to connect again.
@@ -78,23 +88,28 @@ a click elsewhere closes it. Nothing takes room from the drawing: there is no ba
 
 ## The Agent panel
 
-The Agent panel is a tab of the right rail (over the right column in Library and Publish). It is
-there while agent access is on, or while a finished session is kept, and never opens by itself:
-open it from the popup, from the command wheel or Ctrl+K (**Agent panel**), or with
-`ui.agentpanel on`. Its header shows the state; its sections fold:
+The Agent panel is a tab of the right rail (over the right column in Library and Publish). Open it
+with the agent icon, in any state, Off included; from the command wheel or Ctrl+K (**Agent panel**);
+or with `ui.agentpanel on`. It never opens by itself. Its header shows the state; it has the same four
+sections, which fold, in every state and at every width:
 
-- **Connection**: the agent, since when (and for how many minutes), whether it may write, other
-  agents reading, the port; **Pause writes** or **Resume** and **Disconnect** while it is connected;
-  **Dismiss** for a finished session; and **How to connect an agent**, which names the guide to read.
-  With several agents connected, the panel shows the one that may change the project; when it
-  leaves, the panel shows another one still connected.
+- **Status**: the **Agent access** switch, the status (`Listening on port 47823`), the **Port**,
+  and while an agent is connected: the agent, since when (and for how many minutes), whether it may
+  write, other agents reading, **Pause writes** or **Resume**, and **Disconnect**. **Dismiss** for a
+  finished session. **Agent access settings** opens the Settings page. With several agents
+  connected, the panel shows the one that may change the project; when it leaves, the panel shows
+  another one still connected.
+- **What an agent may do**: the two cards, one above the other.
 - **Now**: one line, such as `Changing · #57 Wire W12`, `Waiting for you to finish WIRE`,
-  `Idle since 14:05` or `claude-code finished at 14:20 · 12 changes`.
-- **Last refusal**, only while there is one. A refusal because you were busy is worded in the past
-  (`Refused while you were in COPYCLIP; nothing was changed`) and goes when you finish; any other
-  stays until the agent's next accepted change, or until you dismiss it with **×**.
+  `Idle since 14:05` or `claude-code finished at 14:20 · 12 changes`. With no agent connected it
+  says how to connect one (`ecad-mcp --connect` with the port shown) and has **How to connect an
+  agent**, which names the guide to read. The last refusal is under it, in yellow, while there is
+  one: a refusal because you were busy is worded in the past (`Refused while you were in COPYCLIP;
+  nothing was changed`) and goes when you finish; any other stays until the agent's next accepted
+  change, or until you dismiss it with **×**.
 - **Changes**: each change of the session, newest first, with its time and its page, and each refusal.
-  A change you undid says `undone`. **Undo session (n)** is at its foot.
+  A change you undid says `undone`. **Undo session (n)** is at its foot. Before any session it says
+  `No changes yet.`
 
 Select a change (click it, or Up, Down, Home and End in the list) to outline it on the page. Click its
 `→ page` link, or press Enter, to go to its page and frame it. **Undo to here** on the selected change
@@ -116,7 +131,7 @@ folds into one row; see [history.md](history.md). An agent writes on the branch 
 
 ## Undo an agent session
 
-**Undo session** (in the popup, at the foot of the Agent panel's Changes, or on the agent's row in
+**Undo session** (at the foot of the Agent panel's Changes, or on the agent's row in
 History while it is still connected) takes back the agent's steps in one click. The undos are
 recorded as yours.
 

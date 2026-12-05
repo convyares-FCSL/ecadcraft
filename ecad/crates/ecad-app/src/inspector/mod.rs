@@ -164,13 +164,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         crate::shell::text_panel::show(t, ui, rect);
         return;
     }
-    // The Agent tab: the Agent panel, while it is on the rail (else back to Device).
+    // The Agent tab: the Agent panel, in every state of agent access.
     if t.shell.state.right_tab == RightTab::Agent {
-        if t.agent.tab_shown() {
-            crate::agent::panel::show(t, ui, rect);
-            return;
-        }
-        t.shell.state.right_tab = RightTab::Device;
+        crate::agent::panel::show(t, ui, rect);
+        return;
     }
     // The Library's right panel holds a symbol's details.
     if t.shell.state.workspace == crate::shell::Workspace::Library {
@@ -402,8 +399,9 @@ fn rail(t: &mut App, ui: &mut egui::Ui, rect: Rect, open: bool) {
     let mut y = rect.top() + space::S;
     let mut pick = None;
     let label_style = ecad_widgets::tokens::ui_type::TypeStyle { size: size::TOOL_LABEL, line: 12.0, weight: 400 };
-    // The Agent tab joins the rail while agent access is on or a finished session's record is kept.
-    let agent = t.agent.tab_shown();
+    // The Agent tab joins the rail while agent access is on, a finished session's record is kept,
+    // or the panel is open (the agent icon opens it in every state).
+    let agent = t.agent.tab_shown() || (open && t.shell.state.right_tab == RightTab::Agent);
     let tabs = RightTab::ALL.into_iter().chain(agent.then_some(RightTab::Agent));
     for tab in tabs {
         let r = Rect::from_min_size(pos2(x, y), vec2(size::TOOL_BUTTON_W, size::TOOL_BUTTON));
@@ -433,7 +431,7 @@ fn rail(t: &mut App, ui: &mut egui::Ui, rect: Rect, open: bool) {
             ui.painter().circle_filled(pos2(icon_rect.right() + 2.0, icon_rect.top() + 1.0), 3.5, ecad_widgets::color(s.error));
         }
         if tab == RightTab::Agent {
-            crate::agent::popup::paint_mark(ui, icon_rect, &t.agent.state());
+            crate::agent::controls::paint_mark(ui, icon_rect, &t.agent.state(), t.agent_mark_phase(ui.ctx()));
         }
         if resp.clicked() {
             pick = Some(tab);

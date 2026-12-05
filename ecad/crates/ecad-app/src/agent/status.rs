@@ -1,4 +1,4 @@
-//! The agent's status: what the top-bar icon, its popup and the Agent panel show, kept as one
+//! The agent's status: what the top-bar icon and the Agent panel show, kept as one
 //! copy ([`AgentView`]) and read as one state ([`AgentState`]).
 //!
 //! # Semantics
@@ -7,8 +7,10 @@
 //!   [`crate::agent::Agent::view`] and drawing reads only it, never the project.
 //! - [`AgentState`] is worked out from the access preference, the listener and the view
 //!   ([`crate::agent::Agent::state`]); each state has its words (the icon's accessible name and
-//!   the popup heading), a short form (the panel's pill), a status [`Mark`] and a colour, so a state
-//!   never reads by colour alone.
+//!   tooltip), a short form (the panel's pill), a status [`Mark`] and a colour, so a state never
+//!   reads by colour alone. The colours: grey when off, blue when available, green while an agent
+//!   is connected (waiting, paused or changing; changing also pulses), yellow only for a problem
+//!   (stopped, a refusal). Waiting for the person is green: it is not a warning.
 //! - Changing lasts [`ACTIVE_FOR`] after the last accepted write, so a run of writes reads as one
 //!   spell.
 //! - A refusal carries its kind ([`RefusalKind`]): one that came from the person being busy leaves
@@ -20,7 +22,7 @@
 //!   rows: at most [`MAX_LISTED`] of the session's own transactions). A person's ordinary edit
 //!   changes nothing in it.
 //!
-//! Excluded: drawing (the popup, the panel), the gate and the busy rule.
+//! Excluded: drawing (the icon, the panel), the gate and the busy rule.
 
 use cadcraft_ui_egui::i18n;
 use std::time::{Duration, Instant};
@@ -103,7 +105,7 @@ impl Row {
     }
 }
 
-/// The record of the session shown: the copy the icon, the popup and the panel draw from.
+/// The record of the session shown: the copy the icon and the panel draw from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentView {
     /// The bridge session shown.
@@ -209,7 +211,7 @@ impl AgentView {
     }
 }
 
-/// The agent's state as the icon, the popup and the panel show it.
+/// The agent's state as the icon and the panel show it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AgentState {
     /// Access is Off.
@@ -250,7 +252,7 @@ impl AgentState {
         }
     }
 
-    /// Its words: the icon's accessible name and the popup's heading.
+    /// Its words: the icon's accessible name and tooltip.
     pub fn words(&self) -> String {
         match self {
             AgentState::Off => i18n::t("Agent access off").into(),
@@ -293,23 +295,23 @@ impl AgentState {
         }
     }
 
-    /// Its tone (the icon's and the mark's colour is the tone's text colour, except Off and
-    /// Available, which are the shell's grey text colours).
+    /// Its tone: neutral when off or available, ok while an agent is connected, warning when
+    /// stopped.
     pub fn tone(&self) -> Tone {
         match self {
             AgentState::Off | AgentState::Available => Tone::Neutral,
-            AgentState::Connected { .. } | AgentState::Waiting { .. } | AgentState::Paused { .. } => Tone::Warning,
-            AgentState::Changing { .. } => Tone::Agent,
-            AgentState::Stopped { .. } => Tone::Error,
+            AgentState::Connected { .. } | AgentState::Changing { .. } | AgentState::Waiting { .. } | AgentState::Paused { .. } => Tone::Ok,
+            AgentState::Stopped { .. } => Tone::Warning,
         }
     }
 
-    /// Its colour: the icon and the mark.
+    /// Its colour, the icon's and the mark's: `text_3` (grey) when off, `accent_text` (blue) when
+    /// available, else the tone's text colour (`ok` green, `warning` yellow).
     pub fn color(&self) -> Color {
         let s = ecad_widgets::SHELL;
         match self {
             AgentState::Off => s.text_3,
-            AgentState::Available => s.text_2,
+            AgentState::Available => s.accent_text,
             _ => self.tone().text(),
         }
     }
@@ -358,7 +360,7 @@ mod tests {
         v.writes_off = None;
         v.active_until = Some(now + ACTIVE_FOR);
         let s = AgentState::of(true, None, false, Some(&v), now);
-        assert_eq!((s.words().as_str(), s.mark(), s.tone()), ("claude-code changing", Mark::DotInRing, Tone::Agent));
+        assert_eq!((s.words().as_str(), s.mark(), s.tone()), ("claude-code changing", Mark::DotInRing, Tone::Ok));
         // Changing lasts ACTIVE_FOR, then falls back to Connected.
         assert!(matches!(AgentState::of(true, None, false, Some(&v), now + ACTIVE_FOR), AgentState::Connected { .. }));
         v.held = Some(Busy::Running("COPYCLIP".into()));
@@ -377,7 +379,29 @@ mod tests {
         let connected = AgentState::of(true, None, false, Some(&v), now);
         assert_ne!(available.mark(), connected.mark());
         assert_ne!(available.color(), connected.color());
-        assert_eq!(available.color(), ecad_widgets::SHELL.text_2);
+    }
+
+    /// Each state's colour token: grey off, blue available, green while connected (waiting is not
+    /// a warning), yellow only when stopped; and every state keeps its own mark.
+    #[test]
+    fn each_state_maps_to_its_colour_token() {
+        let s = ecad_widgets::SHELL;
+        let agent = || "claude-code".to_string();
+        let table = [
+            (AgentState::Off, s.text_3, Mark::Slash),
+            (AgentState::Available, s.accent_text, Mark::Ring),
+            (AgentState::Connected { agent: agent(), reading_only: false }, s.ok, Mark::Dot),
+            (AgentState::Connected { agent: agent(), reading_only: true }, s.ok, Mark::Dot),
+            (AgentState::Changing { agent: agent() }, s.ok, Mark::DotInRing),
+            (AgentState::Waiting { agent: agent(), busy: Busy::Running("WIRE".into()) }, s.ok, Mark::Dots),
+            (AgentState::Paused { agent: agent() }, s.ok, Mark::Bars),
+            (AgentState::Stopped { port: 47823 }, s.warning, Mark::Alert),
+        ];
+        for (state, ink, mark) in table {
+            assert_eq!((state.color(), state.mark()), (ink, mark), "{state:?}");
+        }
+        let waiting = AgentState::Waiting { agent: agent(), busy: Busy::Running("WIRE".into()) };
+        assert_ne!(waiting.tone(), Tone::Warning, "waiting is not a warning");
     }
 
     #[test]

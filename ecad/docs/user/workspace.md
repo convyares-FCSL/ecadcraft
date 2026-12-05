@@ -12,8 +12,8 @@ From the left:
 - **The workspaces**, **Draw**, **Project**, **Library** and **Publish** (Ctrl+1 to Ctrl+4).
 - **Search** (Ctrl+K), centred: pages, tags, symbols and actions. Enter or a click on an action
   runs it on the selection or starts its tool.
-- At the right: the agent icon, whose colour and mark say the state of agent access; click it for
-  its popup ([Agent access](agent-access.md)). Then **Share** (does nothing yet),
+- At the right: the agent icon, whose colour and mark say the state of agent access; click it to
+  open or close the Agent panel ([Agent access](agent-access.md)). Then **Share** (does nothing yet),
   the light and dark switch, help and the account (both come later).
 
 ## The four workspaces

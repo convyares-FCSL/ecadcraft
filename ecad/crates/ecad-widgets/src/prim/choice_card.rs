@@ -2,7 +2,8 @@
 //!
 //! # Semantics
 //! - [`choice_cards`] draws the cards side by side, or stacked when the width is less than
-//!   [`CARD_MIN`] per card; the chosen card has the `line.selected` outline in `accent` and a
+//!   [`CARD_MIN`] per card; [`choice_cards_stacked`] always stacks them (a panel whose layout
+//!   stays the same at every width); the chosen card has the `line.selected` outline in `accent` and a
 //!   filled radio dot (a shape as well as a colour).
 //! - A click or Space chooses a card; Left/Up and Right/Down move to the next card and choose it
 //!   (the radio-group pattern). Each card is a radio button named by its title and line, `checked`
@@ -35,9 +36,19 @@ pub struct ChoiceCard<'a> {
 /// the index chosen this frame.
 pub fn choice_cards(ui: &mut Ui, chosen: usize, cards: &[ChoiceCard<'_>], disabled: Option<&str>) -> Option<usize> {
     let n = cards.len().max(1);
+    let side = ui.available_width() >= CARD_MIN * n as f32 + space::M * (n as f32 - 1.0);
+    draw_cards(ui, chosen, cards, disabled, side)
+}
+
+/// [`choice_cards`], one above the other at every width.
+pub fn choice_cards_stacked(ui: &mut Ui, chosen: usize, cards: &[ChoiceCard<'_>], disabled: Option<&str>) -> Option<usize> {
+    draw_cards(ui, chosen, cards, disabled, false)
+}
+
+fn draw_cards(ui: &mut Ui, chosen: usize, cards: &[ChoiceCard<'_>], disabled: Option<&str>, side: bool) -> Option<usize> {
+    let n = cards.len().max(1);
     let gap = space::M;
     let full = ui.available_width();
-    let side = full >= CARD_MIN * n as f32 + gap * (n as f32 - 1.0);
     let w = if side { (full - gap * (n as f32 - 1.0)) / n as f32 } else { full };
     let mut out = None;
     let mut responses = Vec::new();

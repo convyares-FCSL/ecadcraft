@@ -198,24 +198,22 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         pos2(x - ecad_widgets::tokens::size::ICON_BUTTON / 2.0, y),
         egui::Vec2::splat(ecad_widgets::tokens::size::ICON_BUTTON),
     );
-    // The agent icon: a menu button named by the state's words, in the state's colour with its
-    // status mark; it opens the agent popup.
+    // The agent icon: a button named by the state's words, in the state's colour with its status
+    // mark; it opens and closes the Agent panel, and is lit (`expanded`) while the panel is open.
     let state = t.agent.state();
     let words = state.words();
-    let popup_open = ecad_widgets::popover::is_open(ui.ctx(), crate::agent::popup::id());
-    let hover = i18n::format("{words}. Click for details", &[("words", words.clone())]);
-    let r = bar::hit_with(ui, agent_rect, egui::Id::unique(AGENT_ICON), &words, popup_open, false, true).on_hover_text(hover);
+    let panel_open = t.agent_panel_open();
+    let r = bar::hit_with(ui, agent_rect, egui::Id::unique(AGENT_ICON), &words, panel_open, false, true).on_hover_text(&words);
     ui.ctx().accesskit_node_builder(r.id, |n| {
         n.set_role(egui::accesskit::Role::Button);
-        n.set_expanded(popup_open);
-        n.set_has_popup(egui::accesskit::HasPopup::Menu);
+        n.set_expanded(panel_open);
     });
     let icon_rect = Rect::from_center_size(agent_rect.center(), vec2(size::ICON, size::ICON));
     ecad_widgets::icons::paint(ui.painter(), icon_rect, Icon::Agent, ecad_widgets::color(state.color()));
-    crate::agent::popup::paint_mark(ui, icon_rect, &state);
+    crate::agent::controls::paint_mark(ui, icon_rect, &state, t.agent_mark_phase(ui.ctx()));
     let agent = r.clicked();
-    if !t.agent_panel_open() {
-        ecad_widgets::live::region(ui, crate::agent::popup::LIVE);
+    if !panel_open {
+        ecad_widgets::live::region(ui, crate::agent::controls::LIVE);
     }
 
     if t.search.query != search_was {
@@ -229,9 +227,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         t.open_standards(None);
     }
     if agent {
-        ecad_widgets::popover::toggle(ui.ctx(), crate::agent::popup::id());
+        t.set_agent_panel(!panel_open);
     }
-    crate::agent::popup::show(t, &ui.ctx().clone(), &r);
     for a in actions {
         t.panel_action(a);
     }

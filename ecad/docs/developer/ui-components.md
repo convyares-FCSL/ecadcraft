@@ -70,7 +70,7 @@ Every box is `size.control_small` high, centred in a `size.control` row, after a
 | Read value | A value read from the drawing: from, to, cores used | The person can't change it here or anywhere but its page | `control::read_text`, or `prim::read_value` when it goes to its page |
 | Link value | A go-to that names its target: `→ 2/C1` | The value is somewhere to go | `control::link` |
 | Status pill | One line of status: `✓ No checks on L2-03`, `1 warning` | The status of the object shown, in its tone | `panel::status_pill` |
-| State pill | A state in short words with its status mark: `◉ Changing` | A state that must read without colour (the agent's) | `panel::state_pill` |
+| State pill | A state in short words with its status mark: `◉ Changing` | A state that must read without colour (the agent's) | `panel::state_pill`; `panel::state_pill_pulsing` with a pulse phase |
 | Section header | A folding section: chevron, title, right-aligned summary (`18.8 A ≥ 4 A`) | A group of rows in a panel | `panel::section_header` |
 | Buttons | Primary (one per view), secondary, quiet, danger; small in panels | An action, not a value | `prim::Button` |
 | Dialog | A popup that asks for something: a table to edit, a choice to confirm. Opaque `panel` box with the shadow over the dimmed page; title and close cross; the footer's buttons right-aligned, tight to the bottom edge. Esc and the cross close it; a click on the page does not | Something must be answered before going on | `dialog::Dialog` |
@@ -98,8 +98,8 @@ before the code. All four are in the gallery.
 | Checkbox | A yes or no confirmed with the dialog's button (a setting applied at once is a Toggle) | `prim::Checkbox` |
 | Radio | One of a few choices that each need words (for short choices, Segmented) | `prim::Radio` |
 | Choice cards | One of two to four choices that each need a title and a line (what an agent may do): side by side, stacked when narrow; a radio group (arrow keys choose), the chosen card outlined in the accent with a filled dot; disabled with a reason | `prim::choice_cards` with `prim::ChoiceCard` |
-| Status mark | A small shape beside a state's colour (slash, ring, dot, dot in a ring, dots, bars, alert), `size.status_mark` | `prim::mark`, `prim::Mark` |
-| Popover | A small non-modal panel under its button (the agent icon's popup): Tab cycles inside, Esc or a click elsewhere closes it and gives the focus back | `popover::Popover` |
+| Status mark | A small shape beside a state's colour (slash, ring, dot, dot in a ring, dots, bars, alert), `size.status_mark`. The dot in a ring can pulse (`mark::paint_pulsing` with `mark::pulse`): only the dot's size moves, never the colour; the caller passes `mark::STEADY` when the system asks for reduced motion | `prim::mark`, `prim::Mark` |
+| Popover | A small non-modal panel under its button: Tab cycles inside, Esc or a click elsewhere closes it and gives the focus back | `popover::Popover` |
 | Live region | Words a screen reader says politely when they change (the agent's state, a refusal) | `live::region` and `live::announce` |
 | Search field | The search box with its lens (an id when another part of the app gives it the focus, a character limit) | `prim::SearchField` |
 | In-place field | A name typed over its own row (renaming a page in a list): the code font, an `accent` outline (`error` while refused), the old text selected when it opens | `control::InPlace` |

@@ -4,7 +4,10 @@
 //! # Semantics
 //! - [`Mark`] names the shape; [`paint`] draws it centred on a point, [`size::STATUS_MARK`]
 //!   across, in the colour given; [`mark`] allocates one and gives it an accessible name.
-//! - No animation, so reduced motion needs no special case.
+//! - [`paint_pulsing`] draws a dot in a ring whose dot grows and shrinks with a phase from
+//!   [`pulse`] (at work, right now). The caller decides whether it pulses: with reduced motion it
+//!   passes [`STEADY`], so the mark stands still. Only the dot's size changes, never the colour, so
+//!   the mark keeps its contrast at every phase.
 
 use egui::{Color32, Painter, Pos2, Response, Role, Sense, Shape, Stroke, Ui, WidgetInfo, pos2, vec2};
 
@@ -46,8 +49,25 @@ impl Mark {
     }
 }
 
+/// The phase a mark stands still at.
+pub const STEADY: f32 = 0.5;
+/// How long one pulse takes, in seconds.
+pub const PULSE_PERIOD: f64 = 1.2;
+
+/// The pulse's phase at `time` (seconds, the frame's clock), from 0 to 1 and back once per
+/// [`PULSE_PERIOD`].
+pub fn pulse(time: f64) -> f32 {
+    (0.5 - 0.5 * (time * std::f64::consts::TAU / PULSE_PERIOD).cos()) as f32
+}
+
 /// Paint `mark` centred on `c`, `d` across (the token is [`size::STATUS_MARK`]), in `ink`.
 pub fn paint(p: &Painter, c: Pos2, d: f32, mark: Mark, ink: Color) {
+    paint_pulsing(p, c, d, mark, ink, STEADY);
+}
+
+/// [`paint`] at a pulse phase (0 to 1, [`STEADY`] for none): the dot in a ring is drawn from a
+/// fifth to seven tenths of the radius; the other marks do not pulse.
+pub fn paint_pulsing(p: &Painter, c: Pos2, d: f32, mark: Mark, ink: Color, phase: f32) {
     let ink: Color32 = color(ink);
     let r = d / 2.0;
     let hair = Stroke::new(line::HAIRLINE_PX, ink);
@@ -63,7 +83,7 @@ pub fn paint(p: &Painter, c: Pos2, d: f32, mark: Mark, ink: Color) {
         }
         Mark::DotInRing => {
             p.circle_stroke(c, r - line::HAIRLINE_PX / 2.0, hair);
-            p.circle_filled(c, r * 0.45, ink);
+            p.circle_filled(c, r * (0.2 + 0.5 * phase.clamp(0.0, 1.0)), ink);
         }
         Mark::Dots => {
             let dot = (d / 6.0).max(0.75);

@@ -50,7 +50,7 @@ The layout is pure arithmetic from the window's size and the shell state to a re
 
 | Slot | Size | Holds |
 | --- | --- | --- |
-| Top bar | 40 px | Project name and menu, the workspace switch (Draw, Project, Library, Publish), search (Ctrl+K), the agent icon and its popup, the theme switch, help |
+| Top bar | 40 px | Project name and menu, the workspace switch (Draw, Project, Library, Publish), search (Ctrl+K), the agent icon (opens the Agent panel), the theme switch, help |
 | Tool strip | 56 px, Draw and the symbol builder only | Panels, tool groups, Snap / Grid / Ortho |
 | Panel slot | 248 px (Book, Devices), 280 px (History) | One panel at a time, beside the strip |
 | Canvas | the rest | The sheet, fitted with frame and title block visible |

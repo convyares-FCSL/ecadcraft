@@ -18,8 +18,8 @@
 
 use crate::common::free_port;
 use crate::window::common::{self, Opts};
+use ecad_app::agent::controls as ac;
 use ecad_app::agent::panel as ap;
-use ecad_app::agent::popup as pp;
 use ecad_app::agent::{self, AgentState};
 use ecad_app::shell::app::App;
 use ecad_engine::cables::views::Settings;
@@ -748,7 +748,7 @@ impl Live {
         self.h.state().cad.session.log.clone()
     }
 
-    /// The agent state's words now (the icon's name and the popup's heading).
+    /// The agent state's words now (the icon's name and tooltip).
     fn state_text(&self) -> String {
         self.h.state().agent.state().words()
     }
@@ -767,7 +767,9 @@ impl Live {
     }
 
     fn click(&mut self, name: &str) {
-        // Past egui's double-click window (simulated time), so each click is a single click.
+        // Scrolled into view, past egui's double-click window (simulated time), so each click is
+        // a single click.
+        self.h.get_by_label(name).scroll_to_me();
         self.h.run_steps(30);
         self.h.get_by_label(name).click();
         self.h.run_steps(3);
@@ -1642,7 +1644,7 @@ fn pause_refuses_writes_until_resumed() {
     let mut live = Live::new("write");
     let mut a = Agent::start(&mut live, AGENT, true);
     a.wire(&mut live, 0.0);
-    live.panel_click(pp::PAUSE);
+    live.panel_click(ac::PAUSE);
     let before = live.log();
     let m = a.exec_refused(&mut live, "wire", json!({"points": [[0, 5], [60, 5]]}));
     assert_eq!(m, "Refused: paused by the designer; nothing was changed.");
@@ -1650,7 +1652,7 @@ fn pause_refuses_writes_until_resumed() {
     assert!(a.ok(&mut live, "ecad_history", json!({})).is_object(), "reads continue");
     let state = live.state_text();
     assert!(state.contains("paused"), "{state}");
-    live.click(pp::RESUME);
+    live.click(ac::RESUME);
     a.wire(&mut live, 5.0);
     assert_eq!(live.log().last().unwrap().author, agent_author());
     a.close(Some(&mut live));
@@ -1662,7 +1664,7 @@ fn disconnect_ends_the_session_and_releases_the_writer() {
     let mut live = Live::new("write");
     let mut a = Agent::start(&mut live, AGENT, true);
     a.wire(&mut live, 0.0);
-    live.panel_click(pp::DISCONNECT);
+    live.panel_click(ac::DISCONNECT);
     let before = live.log();
     let m = a.exec_refused(&mut live, "wire", json!({"points": [[0, 5], [60, 5]]}));
     assert!(m.contains("the designer disconnected this agent; restart the MCP server to connect again"), "{m}");
@@ -1983,24 +1985,23 @@ fn an_unreadable_preference_reads_as_off_with_one_line() {
 
 #[test]
 fn the_settings_page_shows_mode_port_and_status() {
-    use ecad_app::settings::agent as sa;
     let dir = settings_dir("row");
     let mut h = app_in(&dir);
     // Settings ▸ Agent access.
     h.state_mut().open_settings(ecad_app::settings::Section::AgentAccess);
     h.run_steps(3);
-    assert!(h.query_by_role_and_label(eframe::egui::accesskit::Role::RadioGroup, sa::AGENT_MODE).is_some());
+    assert!(h.query_by_role_and_label(eframe::egui::accesskit::Role::RadioGroup, ac::AGENT_MODE).is_some());
     assert!(h.query_by_label(&h.state().agent.status_text()).is_some(), "the status, named by its words");
     assert_eq!(h.state().agent.status_text(), "Off: nothing listens");
     let port = free_port();
     agentaccess(&mut h, json!({"mode": "write", "port": port}));
-    assert_eq!(h.state().agent.status_text(), format!("Listening on 127.0.0.1:{port}"));
+    assert_eq!(h.state().agent.status_text(), format!("Listening on port {port}"));
     // An invalid port in the field (applied as Enter or focus loss applies it): warning under it,
     // old port kept. Typing through kittest did not reach the field in this harness.
     h.state_mut().agent.port_text = "80".into();
     h.state_mut().agent_run_port();
     h.run_steps(3);
-    assert!(h.query_by_label(sa::AGENT_PORT_RANGE).is_some(), "the range is shown");
+    assert!(h.query_by_label(ac::AGENT_PORT_RANGE).is_some(), "the range is shown");
     assert_eq!(agentaccess(&mut h, json!({}))["port"], json!(port), "the old port is kept");
     agentaccess(&mut h, json!({"mode": "off"}));
     h.state_mut().on_exit();

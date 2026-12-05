@@ -10,7 +10,7 @@
 //! [`ListRow`], [`caption`], [`heading`], [`body`] and [`note`], [`Checkbox`], [`Radio`] and
 //! [`SearchField`].
 //!
-//! [`choice_cards`]: a radio group drawn as [`ChoiceCard`]s, a title and one line each.
+//! [`choice_cards`]: a radio group drawn as [`ChoiceCard`]s, a title and one line each ([`choice_cards_stacked`]: always one above the other).
 //!
 //! The [`mod@mark`] module: the status [`Mark`], a shape that carries a state beside its colour.
 //!
@@ -27,7 +27,7 @@ pub(crate) mod row;
 pub(crate) mod segmented;
 
 pub use button::{Button, IconButton, Kind, button, icon_button};
-pub use choice_card::{CARD_MIN, ChoiceCard, choice_cards};
+pub use choice_card::{CARD_MIN, ChoiceCard, choice_cards, choice_cards_stacked};
 pub use field::{Field, FieldKind, field};
 pub use kit::{
     Checkbox, GridRows, ListRow, PropertyGrid, Radio, SearchField, SectionHeader, SectionResponse, body, caption, heading, note, property_row,
