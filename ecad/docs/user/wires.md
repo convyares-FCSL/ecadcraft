@@ -12,7 +12,9 @@ Press **W** (or **Wire ▸ Wire** on the tool strip).
    -K01" in the intent line). Click.
 2. Click where the wire bends (Ortho helps: the toggle at the foot of the strip).
 3. Click another connection point: the wire is finished. Enter or a right-click finishes it where
-   you are.
+   you are: the line keeps an open end there. Esc drops a line not finished yet and draws nothing.
+   Once a segment is drawn the prompt says so: `Specify next point (Enter: end the line here; Esc:
+   drop it)`.
 
 Typed: `wire {"points":[[40,10],[70,10],[70,0],[90,0]]}`; an end exactly on a connection point
 attaches to it.
