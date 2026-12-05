@@ -7,8 +7,10 @@
 //!   plate's four edges there;
 //! - left to right, the outlines keep the placements' order, and their spacing is the placements' spacing times
 //!   one scale;
-//! - the underlay page lists every placed device by tag, and its status is current for a drawing placed from data
-//!   (`from data`, nothing changed); after a device changes in ECAD it is out of date.
+//! - the door device, placed off the door's centre, lies inside the door's edges in the DXF on the side and at
+//!   the distance it was placed, the door seen from outside;
+//! - the underlay page lists every placed device by tag, and its status is `from data` (the best a drawing placed
+//!   from data reaches: nothing out of date or unknown); after a device changes in ECAD it is out of date.
 //!
 //! It skips, saying why, when SolidCraft or `ecad-mcp` is not there. It writes only in the one folder
 //! (`ecad_solidcraft_e2e::e2e_dir`) and grants the plugin only that folder.
@@ -54,15 +56,21 @@ fn has_segment(segs: &[[[f64; 2]; 2]], a: [f64; 2], b: [f64; 2]) -> bool {
     }
 }
 
+/// Say why the test did nothing, on both outputs: cargo still reports a skipped test as `ok`.
+fn skip(why: &str) {
+    println!("skipped: {why}");
+    eprintln!("skipped: {why}");
+}
+
 #[test]
 #[ignore = "slow: builds the plugin and drives ecad-mcp and solidcraft-cli (about a minute); run with --ignored"]
 fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() {
     let Some(solidcraft) = solidcraft_cli() else {
-        eprintln!("skipped: SolidCraft is not installed (set SOLIDCRAFT_CLI to its solidcraft-cli)");
+        skip("SolidCraft is not installed (set SOLIDCRAFT_CLI to its solidcraft-cli)");
         return;
     };
     let Some(ecad_bin) = ecad_mcp() else {
-        eprintln!("skipped: ecad-mcp is not built (cargo build -p ecad-mcp in ecad/, or set ECAD_MCP)");
+        skip("ecad-mcp is not built (cargo build -p ecad-mcp in ecad/, or set ECAD_MCP)");
         return;
     };
     let dir = e2e_dir();
@@ -85,7 +93,8 @@ fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() 
     for (k, x) in [(&k1, 80.0), (&k3, 320.0), (&k2, 180.0)] {
         exec(&mut ecad, "placefootprint", json!({"device": k, "page": page["page"], "at": [x, 600]}));
     }
-    exec(&mut ecad, "placefootprint", json!({"device": s1, "page": page["page"], "face": "door", "at": [300, 500]}));
+    // Off the door's centre, so a door drawn mirrored would put it on the wrong side.
+    exec(&mut ecad, "placefootprint", json!({"device": s1, "page": page["page"], "face": "door", "at": [120, 500]}));
     let export = exec(&mut ecad, "panelexport", json!({"location": "+CP1"}));
     let x = &export["exchange"];
     std::fs::write(dir.join("+CP1.panel.json"), format!("{x}\n")).unwrap();
@@ -142,6 +151,30 @@ fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() 
     for i in 0..4 {
         assert!(has_segment(&visible, corners[i], corners[(i + 1) % 4]), "the DXF draws the plate's edge {i} where the map puts it");
     }
+
+    // The door view: the door's edges are the visible lines right of the sheet's middle (the plate view is left of
+    // it, and a door device's body is behind the door, so hidden). The door device lies inside them, nearer the left
+    // edge as it is placed, and the door is drawn at the plate view's scale.
+    // The sheet's border (10 mm in) and its centring marks are visible lines too; the views start 15 mm in, so the
+    // door's lines are the visible ones right of the middle and more than 12 mm inside every edge.
+    let sheet = [map["sheet"]["size"][0].as_f64().unwrap(), map["sheet"]["size"][1].as_f64().unwrap()];
+    let inside = |p: [f64; 2]| p[0] > sheet[0] / 2.0 && p[0] < sheet[0] - 12.0 && p[1] > 12.0 && p[1] < sheet[1] - 12.0;
+    let door_lines: Vec<[[f64; 2]; 2]> = visible.iter().filter(|s| inside(s[0]) && inside(s[1])).copied().collect();
+    assert!(!door_lines.is_empty(), "the DXF draws the door");
+    let xs = || door_lines.iter().flat_map(|s| [s[0][0], s[1][0]]);
+    let ys = || door_lines.iter().flat_map(|s| [s[0][1], s[1][1]]);
+    let (dl, dr) = (xs().fold(f64::MAX, f64::min), xs().fold(f64::MIN, f64::max));
+    let (db, dt) = (ys().fold(f64::MAX, f64::min), ys().fold(f64::MIN, f64::max));
+    let door = x["enclosure"]["door"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect::<Vec<_>>();
+    assert!(((dr - dl) - door[0] * scale).abs() < 0.05 && ((dt - db) - door[1] * scale).abs() < 0.05, "the door at the plate's scale");
+    let s1_outline = in_view(&door_view, &s1).unwrap()["outline"].clone();
+    for p in s1_outline.as_array().unwrap() {
+        let (px, py) = (p[0].as_f64().unwrap(), p[1].as_f64().unwrap());
+        assert!(px > dl && px < dr && py > db && py < dt, "the door device's outline inside the door's edges");
+    }
+    let s1_centre = centre(&s1_outline);
+    assert!(s1_centre[0] < (dl + dr) / 2.0, "a device left on the door is left in the door view");
+    assert!((s1_centre[0] - (dl + at(&s1)[0] * scale)).abs() < 0.05, "and as far from the door's left edge as placed");
 
     // ECAD: place it from data; every placed device listed; current, then out of date after a change.
     let placed = exec(&mut ecad, "underlay", json!({"location": "+CP1", "dxf": dxf, "map": map_text}));

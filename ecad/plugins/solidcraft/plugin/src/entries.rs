@@ -9,10 +9,15 @@
 //! - **drawing** reads the components back as they are now (the person may have moved them), so the outlines
 //!   follow the 3D layout, not the export. It makes a drawing `Panel <location>` (replacing one of that name)
 //!   with the plate's front view and, when there is a door, the door seen from outside, both at the largest
-//!   ISO scale that fits; projects each device's box to an outline in its view; exports the sheet as DXF; and
-//!   writes `<name>.dxf` and `<name>.map.json` into the approved folder. The map's `built_from` is the
-//!   fingerprint of the export the panel was imported from.
-//! - Both check the work fits the commands one run may make ([`MAX_COMMANDS`]) before changing anything.
+//!   ISO scale at which each whole view (everything in it, wherever it was moved) fits its share of the sheet;
+//!   projects each device's box to an outline in its view; exports the sheet as DXF; and writes `<name>.dxf` and
+//!   `<name>.map.json` into the approved folder. The map's `built_from` is the fingerprint of the export the
+//!   panel was imported from; a device with no tag has no tag in the map. Its `message` says in words how many
+//!   devices it drew, which placed devices it could not, and any view that runs past its place.
+//! - Both check the work fits the commands one run may make ([`MAX_COMMANDS`], the manifest's `host_calls`)
+//!   before changing anything. `drawing` checks its reply fits SolidCraft's 1 MiB result limit
+//!   ([`MAX_REPLY_BYTES`]) before writing a file.
+//! - A file the approved folder refuses is reported with the approval it needs and how to do without it.
 //!
 //! Excludes: the projection itself (`projection`) and the map's shape (`drawing_map`).
 
@@ -36,6 +41,23 @@ pub const MADE_BY: &str = concat!("SolidCraft with ECAD panel plugin ", env!("CA
 const MIN_SIDE_MM: f64 = 0.1;
 /// Paper margin round each view, in millimetres.
 const MARGIN_MM: f64 = 15.0;
+/// Largest reply one run may give back: SolidCraft's limit on a plugin's result.
+pub const MAX_REPLY_BYTES: usize = 1024 * 1024;
+/// How far, in sheet millimetres, a view may reach past its place before the reply says so.
+const FIT_SLACK_MM: f64 = 0.5;
+
+/// `n` and the noun, singular or plural.
+fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// A refused file, with which approval it needs and how to do without one.
+fn granted<T>(r: Result<T, Error>, without: &str) -> Result<T, Error> {
+    r.map_err(|e| match e {
+        Error::Permission(s) => Error::Permission(format!("{s}: approve the folder `{GRANT}` when installing ECAD Panel, or {without}")),
+        other => other,
+    })
+}
 
 fn role_word(r: &Role) -> &'static str {
     match r {
@@ -64,7 +86,7 @@ fn source(host: &mut dyn Host, params: &Value) -> Result<Exchange, Error> {
         (Some(Value::String(text)), None) => exchange::read(text.as_bytes()),
         (Some(v @ Value::Object(_)), None) => exchange::read(v.to_string().as_bytes()),
         (Some(_), None) => Err(Error::invalid("exchange", "the panel exchange file's JSON, as text or as an object")),
-        (None, Some(path)) => exchange::read(&host.read_file(GRANT, path)?),
+        (None, Some(path)) => exchange::read(&granted(host.read_file(GRANT, path), "pass the exchange file's text as `exchange`")?),
         (None, None) => Err(Error::invalid("file", "name the panel exchange file (`*.panel.json`) in the approved folder")),
     }
 }
@@ -144,7 +166,7 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     host.run("storage.set", &json!({"document": {"panel": summary(&x)}}))?;
     host.progress(1.0, "done");
     let cut_outs = x.cut_outs.len() + x.devices.iter().filter(|d| d.cut_out.is_some()).count();
-    let mut words = format!("Built panel {} with {} devices: {placed} in place", x.location_name(), x.devices.len());
+    let mut words = format!("Built panel {} with {}: {placed} in place", x.location_name(), count(x.devices.len(), "device", "devices"));
     if !unplaced.is_empty() {
         words.push_str(&format!(", {} not in panel yet (set beside the enclosure)", unplaced.len()));
     }
@@ -154,7 +176,8 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     }
     words.push('.');
     if cut_outs > 0 {
-        words.push_str(&format!(" {cut_outs} cut-outs are not built in 3D."));
+        let verb = if cut_outs == 1 { "is" } else { "are" };
+        words.push_str(&format!(" {} {verb} not built in 3D.", count(cut_outs, "cut-out", "cut-outs")));
     }
     Ok(json!({
         "enclosure": x.location_name(),
@@ -195,8 +218,10 @@ fn bbox_of(v: &Value) -> Option<([f64; 3], [f64; 3])> {
 /// `drawing`: draw the panel this design holds and write its DXF and map.
 ///
 /// # Errors
-/// `unsupported` for a design with no imported panel, or a sheet's DXF too large to pass back; whatever a
-/// command or the approved folder refuses.
+/// `unsupported` for a design with no imported panel; `limit` when the reply (the map, and the DXF when asked
+/// for) would pass SolidCraft's 1 MiB result limit ([`MAX_REPLY_BYTES`]), checked before any file is written;
+/// whatever a command or the approved folder refuses (SolidCraft refuses a sheet whose DXF alone passes 1 MiB at
+/// `drawing.export`).
 pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let panel = stored(host)?
         .ok_or_else(|| Error::Unsupported("this design holds no panel imported from ECAD: run the plugin's import entry first".into()))?;
@@ -278,7 +303,7 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         faces.push(("Door", LooksAt::Door));
     }
 
-    // One scale for both views, the largest that fits each view's share of the sheet.
+    // One scale for both views (below), the largest that fits each view's share of the sheet.
     let name = format!("Panel {location}");
     let old = host.run("drawing.list", &json!({}))?;
     for d in old["drawings"].as_array().into_iter().flatten() {
@@ -293,19 +318,32 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     )?;
     let sheet = &made["sheets"][0];
     let sheet_id = sheet["id"].clone();
-    let size = [sheet["size_mm"][0].as_f64().unwrap_or(420.0), sheet["size_mm"][1].as_f64().unwrap_or(297.0)];
+    let size = match (sheet["size_mm"][0].as_f64(), sheet["size_mm"][1].as_f64()) {
+        (Some(w), Some(h)) if w > 0.0 && h > 0.0 => [w, h],
+        _ => return Err(Error::command("drawing.create", "its reply has no sheet size")),
+    };
     let share = [(size[0] - MARGIN_MM * (faces.len() as f64 + 1.0)) / faces.len() as f64, size[1] - 2.0 * MARGIN_MM];
+    // A view draws everything in it, so its size is the box round all its members (a run longer than the plate,
+    // a device moved past its edge), not its largest part.
     let mut need = [1.0_f64, 1.0_f64];
     for (_, looks) in &faces {
         let word = looks.word();
+        let mut lo = [f64::INFINITY; 2];
+        let mut hi = [f64::NEG_INFINITY; 2];
         for b in built.iter().filter(|c| in_view(c, word)).filter_map(block_of) {
-            need[0] = need[0].max(b.max[0] - b.min[0]);
-            need[1] = need[1].max(b.max[2] - b.min[2]);
+            for (k, axis) in [(0, 0), (1, 2)] {
+                lo[k] = lo[k].min(b.min[axis]);
+                hi[k] = hi[k].max(b.max[axis]);
+            }
+        }
+        if lo[0] <= hi[0] {
+            need = [need[0].max(hi[0] - lo[0]), need[1].max(hi[1] - lo[1])];
         }
     }
     let (scale_text, _) = fitting_scale(need, share);
 
     let mut views = Vec::new();
+    let mut warnings = Vec::new();
     let mut drawn: BTreeMap<String, ()> = BTreeMap::new();
     for (i, (view_name, looks)) in faces.iter().enumerate() {
         let word = looks.word();
@@ -314,7 +352,8 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
             continue;
         }
         let occurrences: Vec<Value> = members.iter().map(|c| json!([c.occurrence])).collect();
-        let centre = [MARGIN_MM + share[0] / 2.0 + i as f64 * (share[0] + MARGIN_MM), size[1] / 2.0];
+        let left = MARGIN_MM + i as f64 * (share[0] + MARGIN_MM);
+        let centre = [left + share[0] / 2.0, size[1] / 2.0];
         let mut args =
             json!({"sheet": sheet_id, "view": "front", "scale": scale_text, "position_mm": centre, "source": {"occurrences": occurrences}});
         if *looks == LooksAt::Door {
@@ -324,11 +363,19 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         let base = host.run("drawing.view.base", &args)?;
         let view = base.get("view").cloned().ok_or_else(|| Error::command("drawing.view.base", "its reply names no view"))?;
         let frame = ViewFrame::from_inspect(&host.run("drawing.view.inspect", &json!({"view": view}))?)?;
+        let (lo, hi) = (frame.boundary_min, frame.boundary_max);
+        let room_lo = [left, MARGIN_MM];
+        let room_hi = [left + share[0], size[1] - MARGIN_MM];
+        let past = |a: f64, b: f64| a > b + FIT_SLACK_MM;
+        if past(room_lo[0], lo[0]) || past(room_lo[1], lo[1]) || past(hi[0], room_hi[0]) || past(hi[1], room_hi[1]) {
+            warnings.push(format!("the {word} view runs past its place on the sheet, so it may overlap the next view or be cut at the edge"));
+        }
         let mut devices = Vec::new();
         for c in members.iter().filter(|c| c.role == "device") {
             let (Some(id), Some(b)) = (&c.device, block_of(c)) else { continue };
             if let Some(outline) = frame.outline(&b, size) {
-                let tag = tags.get(id).cloned().flatten().or_else(|| Some(c.name.clone()));
+                // A device with no tag has none in the map: its name in 3D is its id, never a tag.
+                let tag = tags.get(id).cloned().flatten();
                 devices.push(MapDevice { id: id.clone(), tag, outline });
                 drawn.insert(id.clone(), ());
             }
@@ -339,17 +386,19 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let map = Map { made_by: MADE_BY.into(), built_from: fingerprint, enclosure, sheet_name: name.clone(), sheet_size: size, views };
     let exported = host.run("drawing.export", &json!({"sheet": sheet_id, "format": "dxf"}))?;
     let dxf = exported["dxf"].as_str().ok_or_else(|| Error::command("drawing.export", "its reply holds no DXF"))?.to_string();
-    let mut files = Vec::new();
-    if write_files {
-        let dxf_name = format!("{stem}.dxf");
-        let map_name = format!("{stem}.map.json");
-        host.write_file(GRANT, &dxf_name, dxf.as_bytes())?;
-        host.write_file(GRANT, &map_name, &map.to_file())?;
-        files.extend([dxf_name, map_name]);
-    }
+    let files: Vec<String> = if write_files { vec![format!("{stem}.dxf"), format!("{stem}.map.json")] } else { Vec::new() };
     let placed: Vec<&Built> = built.iter().filter(|c| c.role == "device" && c.face.as_deref() != Some("not in panel")).collect();
     let not_drawn: Vec<String> =
         placed.iter().filter(|c| c.device.as_ref().is_none_or(|id| !drawn.contains_key(id))).map(|c| c.name.clone()).collect();
+    let mut words = format!("Drew {name} at {scale_text} with {}", count(drawn.len(), "device", "devices"));
+    if !not_drawn.is_empty() {
+        let verb = if not_drawn.len() == 1 { "is" } else { "are" };
+        words.push_str(&format!("; {} {verb} not on the sheet: {}", count(not_drawn.len(), "placed device", "placed devices"), not_drawn.join(", ")));
+    }
+    for w in &warnings {
+        words.push_str(&format!("; {w}"));
+    }
+    words.push('.');
     let mut reply = json!({
         "drawing": name,
         "sheet": sheet_id,
@@ -358,9 +407,29 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         "not_drawn": not_drawn,
         "files": files,
         "map": map.to_json(),
+        "message": words,
     });
     if include_dxf {
         reply["dxf"] = json!(dxf);
+    }
+    // Checked before any file is written: a refused run keeps none of its files.
+    let bytes = reply.to_string().len();
+    if bytes > MAX_REPLY_BYTES {
+        let kib = |n: usize| n.div_ceil(1024);
+        return Err(Error::Limit(if include_dxf {
+            format!(
+                "the DXF ({} KiB) and the map make a reply of {} KiB, past SolidCraft's 1 MiB limit on a plugin's result: run drawing with `include_dxf: false` and read the files it writes",
+                kib(dxf.len()),
+                kib(bytes)
+            )
+        } else {
+            format!("the drawing map makes a reply of {} KiB, past SolidCraft's 1 MiB limit on a plugin's result: draw a smaller panel", kib(bytes))
+        }));
+    }
+    if write_files {
+        let without = "run drawing with `files: false` and `include_dxf: true`";
+        granted(host.write_file(GRANT, &files[0], dxf.as_bytes()), without)?;
+        granted(host.write_file(GRANT, &files[1], &map.to_file()?), without)?;
     }
     Ok(reply)
 }

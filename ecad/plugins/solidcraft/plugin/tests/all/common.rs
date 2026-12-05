@@ -41,3 +41,11 @@ pub(crate) fn plate_device(n: u32, at: [f64; 2], size: Option<[f64; 3]>, turn: u
         "size": size, "tag": format!("-K{n}"), "type_text": null
     })
 }
+
+/// A device on the door at `at` (as the door is seen from outside), of `size`.
+pub(crate) fn door_device(n: u32, at: [f64; 2], size: Option<[f64; 3]>) -> Value {
+    let mut d = plate_device(n, at, size, 0, false);
+    d["mounting"] = Value::from("door");
+    d["placement"]["face"] = Value::from("door");
+    d
+}

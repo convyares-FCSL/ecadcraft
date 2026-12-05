@@ -4,9 +4,13 @@
 //! # Semantics
 //! - The format and version are checked first, so another file is refused in words before its shape is.
 //! - Every key the reference lists is read; an unknown key is refused.
-//! - Lengths are finite and within ±100,000 mm; at most 10,000 devices, runs and cut-outs.
+//! - Lengths are finite and within ±100,000 mm, sizes and run lengths never below zero; at most 10,000
+//!   devices, runs and cut-outs.
+//! - Ids are their prefix (`enc-`, `pni-`, `cmp-`) and 32 hex digits, and a device's rail is a rail of the file,
+//!   so the map never hands ECAD an id it will refuse.
 //! - The fingerprint must be the SHA-256 of the file's canonical JSON (keys sorted, no space) with
 //!   `fingerprint` left out, so a file changed by hand is refused rather than drawn and mapped as the export.
+//!   The keys are sorted here, not left to the map type's order.
 //!
 //! Excludes: building anything from the file (`layout`).
 
@@ -214,10 +218,50 @@ pub fn fingerprint_of(v: &Value) -> String {
     if let Value::Object(m) = &mut v {
         m.remove("fingerprint");
     }
-    // serde_json's map keeps keys sorted (no `preserve_order`), so writing it is the canonical form.
-    let text = v.to_string();
+    let text = sorted(&v).to_string();
     let hash = Sha256::digest(text.as_bytes());
     hash.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `v` with every object's keys in sorted order, whatever order the map type keeps, so writing it is the
+/// canonical form.
+fn sorted(v: &Value) -> Value {
+    match v {
+        Value::Object(m) => {
+            let mut keys: Vec<&String> = m.keys().collect();
+            keys.sort();
+            Value::Object(keys.into_iter().map(|k| (k.clone(), sorted(&m[k]))).collect())
+        }
+        Value::Array(a) => Value::Array(a.iter().map(sorted).collect()),
+        other => other.clone(),
+    }
+}
+
+/// Whether `id` is `prefix` and 32 lower-case hex digits, as the reference writes ids.
+fn id_shaped(id: &str, prefix: &str) -> bool {
+    id.strip_prefix(prefix).is_some_and(|h| h.len() == 32 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+}
+
+/// The first id that is not shaped as the reference says, or a rail a device names that is not a rail of the file.
+fn id_problem(x: &Exchange) -> Option<String> {
+    if !id_shaped(&x.enclosure.id, "enc-") {
+        return Some(format!("the enclosure's id {} is not `enc-` and 32 hex digits", x.enclosure.id));
+    }
+    let items = x.runs.iter().map(Run::id).chain(x.cut_outs.iter().map(|c| c.id.as_str()));
+    if let Some(id) = items.into_iter().find(|id| !id_shaped(id, "pni-")) {
+        return Some(format!("the run or cut-out id {id} is not `pni-` and 32 hex digits"));
+    }
+    if let Some(d) = x.devices.iter().find(|d| !id_shaped(&d.id, "cmp-")) {
+        return Some(format!("the device id {} is not `cmp-` and 32 hex digits", d.id));
+    }
+    for d in &x.devices {
+        if let Some(rail) = d.placement.as_ref().and_then(|p| p.rail.as_deref())
+            && !matches!(x.run(rail), Some(Run::Rail { .. }))
+        {
+            return Some(format!("device {} is placed on rail {rail}, which is not a rail of this file", d.name()));
+        }
+    }
+    None
 }
 
 /// Read a panel exchange file.
@@ -225,7 +269,8 @@ pub fn fingerprint_of(v: &Value) -> String {
 /// # Errors
 /// `invalid-input` in words: more than [`MAX_BYTES`]; not JSON; another format or version; an unknown key or a
 /// shape the reference does not describe; too many items; a length that is not finite or not within
-/// ± [`MAX_MM`]; a turn that is not a quarter; a fingerprint that does not match the content.
+/// ± [`MAX_MM`], or a size or run length below zero; an id not shaped as the reference says, or a device on a
+/// rail the file does not hold; a turn that is not a quarter; a fingerprint that does not match the content.
 pub fn read(bytes: &[u8]) -> Result<Exchange, Error> {
     if bytes.len() > MAX_BYTES {
         return Err(bad(format!("it is larger than {} MiB", MAX_BYTES / (1024 * 1024))));
@@ -241,7 +286,7 @@ pub fn read(bytes: &[u8]) -> Result<Exchange, Error> {
     if x.devices.len() > MAX_ITEMS || x.runs.len() > MAX_ITEMS || x.cut_outs.len() > MAX_ITEMS {
         return Err(bad(format!("it has more than {MAX_ITEMS} devices, runs or cut-outs")));
     }
-    if let Some(why) = length_problem(&x) {
+    if let Some(why) = length_problem(&x).or_else(|| id_problem(&x)) {
         return Err(bad(why));
     }
     for d in &x.devices {
@@ -291,8 +336,13 @@ fn length_problem(x: &Exchange) -> Option<String> {
             lengths.push(("a device's pitch", p));
         }
     }
-    lengths
-        .into_iter()
-        .find(|(_, v)| !(v.is_finite() && v.abs() <= MAX_MM))
-        .map(|(what, v)| format!("{what} is {v}, not a length within ±{MAX_MM} mm"))
+    if let Some((what, v)) = lengths.iter().find(|(_, v)| !(v.is_finite() && v.abs() <= MAX_MM)) {
+        return Some(format!("{what} is {v}, not a length within ±{MAX_MM} mm"));
+    }
+    lengths.into_iter().find(|(what, v)| *v < 0.0 && is_size(what)).map(|(what, v)| format!("{what} is {v}: a size or length is never below zero"))
+}
+
+/// Whether a named length is a size or a run's length (never below zero), not a place (which may be).
+fn is_size(what: &str) -> bool {
+    ["size", "length", "width", "depth", "pitch"].iter().any(|w| what.ends_with(w))
 }

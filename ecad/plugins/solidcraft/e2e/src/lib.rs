@@ -8,6 +8,8 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -21,8 +23,8 @@ pub fn solidcraft_cli() -> Option<PathBuf> {
     installed.is_file().then_some(installed)
 }
 
-/// ECAD's MCP server: `ECAD_MCP`, else `ecad-mcp` in the build folder this test was built in or in ECAD's own
-/// `target`, else `None`.
+/// ECAD's MCP server: `ECAD_MCP`, else `ecad-mcp` (debug, then release) in the build folder this test was built
+/// in or in ECAD's own `target`, else `None`.
 pub fn ecad_mcp() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("ECAD_MCP") {
         return Some(PathBuf::from(p)).filter(|p| p.is_file());
@@ -33,7 +35,7 @@ pub fn ecad_mcp() -> Option<PathBuf> {
         dirs.push(PathBuf::from(t));
     }
     dirs.push(ecad_dir().join("target"));
-    dirs.into_iter().map(|d| d.join("debug").join(exe)).find(|p| p.is_file())
+    dirs.into_iter().flat_map(|d| ["debug", "release"].map(|p| d.join(p).join(exe))).find(|p| p.is_file())
 }
 
 /// The ECAD workspace folder (`ecad/`).
@@ -55,13 +57,18 @@ pub fn e2e_dir() -> PathBuf {
     if cfg!(windows) { PathBuf::from(r"C:\dev\ecad-try\plugin-e2e") } else { std::env::temp_dir().join("ecad-plugin-e2e") }
 }
 
-/// An MCP server running as a child process, spoken to one request at a time.
+/// Longest wait for one reply before the server is taken to have stalled.
+pub const REPLY_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// An MCP server running as a child process, spoken to one request at a time. Its output is read on a thread,
+/// so a server that stalls fails the request after [`REPLY_TIMEOUT`] instead of hanging.
 pub struct Mcp {
     child: Child,
     input: ChildStdin,
-    output: BufReader<ChildStdout>,
+    output: Receiver<String>,
     next: u64,
     name: String,
+    stderr: PathBuf,
 }
 
 impl Mcp {
@@ -79,8 +86,17 @@ impl Mcp {
             .spawn()
             .map_err(|e| format!("{name} did not start ({}): {e}", program.display()))?;
         let input = child.stdin.take().ok_or("no stdin")?;
-        let output = BufReader::new(child.stdout.take().ok_or("no stdout")?);
-        let mut m = Mcp { child, input, output, next: 0, name: name.into() };
+        let stdout: ChildStdout = child.stdout.take().ok_or("no stdout")?;
+        let (send, output) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                if send.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut m = Mcp { child, input, output, next: 0, name: name.into(), stderr: stderr.to_path_buf() };
         m.request(
             "initialize",
             json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "ecad-plugin-e2e", "version": "0"}}),
@@ -96,18 +112,28 @@ impl Mcp {
     /// One JSON-RPC request and its result.
     ///
     /// # Errors
-    /// The server closed, or answered with an error.
+    /// The server closed, gave no reply within [`REPLY_TIMEOUT`], or answered with an error.
     pub fn request(&mut self, method: &str, params: Value) -> Result<Value, String> {
         self.next += 1;
         let id = self.next;
         self.send(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))?;
-        let mut line = String::new();
+        let deadline = Instant::now() + REPLY_TIMEOUT;
         loop {
-            line.clear();
-            let n = self.output.read_line(&mut line).map_err(|e| format!("{}: {e}", self.name))?;
-            if n == 0 {
-                return Err(format!("{} closed its output", self.name));
-            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            let line = match self.output.recv_timeout(left) {
+                Ok(line) => line,
+                Err(RecvTimeoutError::Timeout) => {
+                    return Err(format!(
+                        "{} gave no reply to {method} within {} s (its log: {})",
+                        self.name,
+                        REPLY_TIMEOUT.as_secs(),
+                        self.stderr.display()
+                    ));
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err(format!("{} closed its output during {method} (its log: {})", self.name, self.stderr.display()));
+                }
+            };
             let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
             if v["id"] == json!(id) {
                 if !v["error"].is_null() {

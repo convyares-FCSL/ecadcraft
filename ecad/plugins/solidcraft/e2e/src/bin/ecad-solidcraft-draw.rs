@@ -25,9 +25,9 @@ fn main() -> ExitCode {
     match draw_in_solidcraft(&solidcraft, Path::new(folder), Path::new(zip), file, name) {
         Ok(d) => {
             println!("{}", d.imported["message"].as_str().unwrap_or("Imported."));
+            println!("{}", d.drawing["message"].as_str().unwrap_or("Drew the panel."));
             let files: Vec<&str> = d.drawing["files"].as_array().map(|f| f.iter().filter_map(|v| v.as_str()).collect()).unwrap_or_default();
-            let drawing = d.drawing["drawing"].as_str().unwrap_or("the panel");
-            println!("Drew {drawing} at {}: wrote {}.", d.drawing["scale"].as_str().unwrap_or("?"), files.join(" and "));
+            println!("Wrote {}.", files.join(" and "));
             ExitCode::SUCCESS
         }
         Err(e) => {

@@ -24,6 +24,8 @@ pub struct ViewFrame {
     pub y: [f64; 3],
     pub extents_min: [f64; 2],
     pub boundary_min: [f64; 2],
+    /// Where the view's drawing ends on the sheet, top-right.
+    pub boundary_max: [f64; 2],
     /// Paper millimetres per model millimetre.
     pub scale: f64,
 }
@@ -93,7 +95,7 @@ impl ViewFrame {
                 (boundary_max[k] - boundary_min[k]) / model
             }
         };
-        Ok(ViewFrame { x, y, extents_min, boundary_min, scale })
+        Ok(ViewFrame { x, y, extents_min, boundary_min, boundary_max, scale })
     }
 }
 

@@ -52,6 +52,10 @@ command ids use the same words.
 - App tests that need `ecad-mcp` or `ecad-desktop` live in those programs' own suites.
 - No layer depends on one above it, dev-dependencies included; `cargo xtask layers` checks all of the above.
 - No `ecad-cli`: headless use goes through `ecad-mcp`.
+- A plugin ECAD ships for another program lives in this repository, under `ecad/plugins/<program>/`, not in a
+  repository of its own. Each is a Cargo workspace of its own outside ECAD's, built on its own,
+  with no ECAD crate as a dependency: its contract with ECAD is the published file formats. ECAD's workspace and CI
+  never build it. `ecad/plugins/solidcraft/` is the first.
 
 ## 3. Layer purposes
 

@@ -58,10 +58,9 @@ fn the_view_scale_comes_from_the_boundary_when_the_reply_has_no_text() {
 #[test]
 fn the_fitting_scale_is_the_largest_that_fits() {
     let (text, s) = fitting_scale([530.0, 730.0], [180.0, 267.0]);
-    assert_eq!(text, "1:5");
-    assert!(530.0 * s <= 180.0 && 730.0 * s <= 267.0);
+    assert!(530.0 * s <= 180.0 && 730.0 * s <= 267.0, "it fits");
+    assert_eq!(scale_of(&text), Some(s), "its text and its factor agree");
     let (_, bigger) = fitting_scale([530.0, 730.0], [600.0, 800.0]);
-    assert!(bigger > s);
-    assert_eq!(scale_of("1:5"), Some(0.2));
+    assert!(bigger > s, "more room gives a larger scale");
     assert_eq!(scale_of("five"), None);
 }

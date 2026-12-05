@@ -41,17 +41,30 @@ to (the plugin reads and writes only there), and first raise SolidCraft's **Max 
    one box per device at its footprint, named by tag (`-K01`), with the device's part number and its ECAD id
    (the property `ecad.device`):
 
-   `Built panel +CP1 with 3 devices: 2 in place, 1 not in panel yet (set beside the enclosure), 2 drawn as 50 mm placeholders (no datasheet size). 1 cut-outs are not built in 3D.`
+   `Built panel +CP1 with 3 devices: 2 in place, 1 not in panel yet (set beside the enclosure), 2 drawn as 50 mm placeholders (no datasheet size). 1 cut-out is not built in 3D.`
 
    A device with no size is a 50 mm cube marked `ecad.placeholder`; a device not in panel yet stands in a row
-   beside the enclosure. Cut-outs are not built in 3D. A design that already holds an imported panel is refused:
-   import into a new design.
+   on the enclosure's floor line, 20 mm right of it. Cut-outs are not built in 3D. A design that already holds an
+   imported panel is refused: import into a new design. A file whose ids, rails or sizes are not as ECAD writes
+   them is refused in words.
 2. Lay the panel out in 3D: move, replace or reshape the boxes as needed.
 3. Run **ECAD Panel › drawing**. It makes the drawing `Panel +CP1` (replacing an earlier one of that name) with
    the plate's front view and the door seen from outside, at the largest standard scale that fits an A3 sheet
    (`paper` picks another size), and writes `+CP1.dxf` and `+CP1.map.json` into the folder (`name` sets another
-   file name). The outlines follow the boxes where they are now, and the map names the export it was built from,
-   so ECAD can tell when the panel has changed since.
+   file name). The scale fits each whole view, so a box moved past the plate's edge makes the drawing smaller,
+   not cut off. The outlines follow the boxes where they are now, and the map names the export it was built from,
+   so ECAD can tell when the panel has changed since. It says what it drew:
+
+   `Drew Panel +CP1 at 1:5 with 12 devices.`
+
+   A placed device it could not draw (one with no body left in 3D) is named: `…; 1 placed device is not on the
+   sheet: -K07.`
+
+**Limits.** One run of the plugin may make 4000 SolidCraft commands, so import handles a panel of up to about
+1,300 devices and refuses a larger one before building anything. A plugin's reply is at most 1 MiB: SolidCraft
+refuses a sheet whose DXF alone is larger, and the drawing refuses, before writing any file, a reply that would
+be (with `include_dxf`, run it again without and read the files). A missing folder approval is refused with the
+folder it needs.
 
 Then place `+CP1.dxf` in ECAD, as below. An agent does the same with no files: it passes `panelexport`'s
 `exchange` to the plugin's import, asks the drawing for `{"files": false, "include_dxf": true}`, and gives the

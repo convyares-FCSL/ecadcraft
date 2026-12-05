@@ -13,8 +13,8 @@
 //!   is on the door's inside, towards the plate.
 //! - **Devices.** A box of the device's size (width along x, height along y, depth out of the face), turned 90
 //!   or 270 degrees by swapping width and height. A device on a rail stands on the rail. A device with no size
-//!   is a 50 mm cube and is flagged as a placeholder. A device not in panel yet goes in a row beside the
-//!   enclosure, on the floor line, 20 mm apart.
+//!   is a 50 mm cube and is flagged as a placeholder. A device not in panel yet goes in a row right of the
+//!   enclosure, standing on the enclosure's floor line, 20 mm from it and from each other.
 //!
 //! Excludes: running any SolidCraft command (`import`) and cut-outs, which are not built in 3D.
 
@@ -141,7 +141,9 @@ pub fn plan(x: &Exchange) -> Plan {
             pieces.push(Piece { name: name.into(), role: Role::Runs(face), blocks, part_number: None });
         }
     }
-    let mut row_x = f.outside().1[0] + ROW_GAP_MM * 5.0;
+    let (outside_lo, outside_hi) = f.outside();
+    let mut row_x = outside_hi[0] + ROW_GAP_MM;
+    let floor = outside_lo[1];
     for d in &x.devices {
         let (w, h, depth, placeholder) = match d.size {
             Some([w, h, depth]) => (w, h, depth, false),
@@ -158,7 +160,7 @@ pub fn plan(x: &Exchange) -> Plan {
                 (Block::new(d.name(), [c[0] - w / 2.0, y0, c[1] - h / 2.0], [c[0] + w / 2.0, y1, c[1] + h / 2.0]), Some(p.face))
             }
             None => {
-                let b = Block::new(d.name(), [row_x, -depth, 0.0], [row_x + w, 0.0, h]);
+                let b = Block::new(d.name(), [row_x, -depth, floor], [row_x + w, 0.0, floor + h]);
                 row_x += w + ROW_GAP_MM;
                 (b, None)
             }

@@ -1,9 +1,9 @@
 //! The 3D layout: devices stand where their placements say, relative to the plate, the rails and the door.
 
 use ecad_solidcraft_plugin::exchange::{Face, read};
-use ecad_solidcraft_plugin::layout::{Block, Piece, Plan, Role, plan};
+use ecad_solidcraft_plugin::layout::{Block, Piece, Plan, ROW_GAP_MM, Role, plan};
 
-use crate::common::{example_text, plate_device, with_devices};
+use crate::common::{door_device, example_text, plate_device, with_devices};
 
 fn device<'a>(p: &'a Plan, tag: &str) -> (&'a Piece, &'a Block) {
     let piece = p.pieces.iter().find(|x| x.name == tag).unwrap();
@@ -67,4 +67,34 @@ fn every_device_is_one_component_and_the_enclosure_holds_the_plate() {
     let plate = named(&p, "Mounting plate");
     let back = named(&p, "Enclosure back");
     assert!(back.min[0] <= plate.min[0] && back.max[0] >= plate.max[0] && back.min[2] <= plate.min[2] && back.max[2] >= plate.max[2]);
+}
+
+#[test]
+fn a_door_device_off_centre_is_on_the_same_side_seen_from_the_front() {
+    // The example's door is 600 wide and its plate 530, so the door's x = 100 is world X = 100 − 35 = 65.
+    let p = plan_of(with_devices(vec![door_device(1, [100.0, 500.0], Some([40.0, 40.0, 50.0]))]));
+    let (_, b) = device(&p, "-K1");
+    let plate = named(&p, "Mounting plate");
+    let door = named(&p, "Door");
+    let centre = [(b.min[0] + b.max[0]) / 2.0, (b.min[2] + b.max[2]) / 2.0];
+    assert!((centre[0] - 65.0).abs() < 1e-9 && (centre[1] - 465.0).abs() < 1e-9, "{centre:?}");
+    assert!(centre[0] < (plate.min[0] + plate.max[0]) / 2.0, "left on the door is left in front of the plate");
+    assert!(b.min[0] - door.min[0] < door.max[0] - b.max[0], "nearer the door's left edge than its right");
+}
+
+#[test]
+fn devices_not_in_panel_stand_in_a_row_on_the_enclosure_floor() {
+    let mut a = plate_device(1, [0.0, 0.0], Some([30.0, 60.0, 40.0]), 0, false);
+    let mut b = plate_device(2, [0.0, 0.0], None, 0, false);
+    a["placement"] = serde_json::Value::Null;
+    b["placement"] = serde_json::Value::Null;
+    let p = plan_of(with_devices(vec![a, b]));
+    let walls = &p.pieces.iter().find(|x| x.role == Role::Enclosure).unwrap().blocks;
+    let right = walls.iter().map(|b| b.max[0]).fold(f64::MIN, f64::max);
+    let floor = walls.iter().map(|b| b.min[2]).fold(f64::MAX, f64::min);
+    let (_, first) = device(&p, "-K1");
+    let (_, second) = device(&p, "-K2");
+    assert_eq!(first.min[0] - right, ROW_GAP_MM, "the gap from the enclosure");
+    assert_eq!(second.min[0] - first.max[0], ROW_GAP_MM, "the gap between them");
+    assert_eq!((first.min[2], second.min[2]), (floor, floor), "on the floor line");
 }

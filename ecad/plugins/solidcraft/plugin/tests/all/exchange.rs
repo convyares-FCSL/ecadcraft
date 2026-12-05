@@ -55,3 +55,25 @@ fn an_unknown_key_a_bad_length_or_a_bad_turn_is_refused() {
     v["devices"][1]["placement"]["turn"] = json!(45);
     assert!(read(sealed(v).as_bytes()).is_err());
 }
+
+#[test]
+fn a_bad_id_a_missing_rail_or_a_negative_size_is_refused_in_words() {
+    let mut v = example_value();
+    v["devices"][1]["id"] = json!("cmp-51");
+    assert!(read(sealed(v).as_bytes()).is_err_and(|e| e.to_string().contains("cmp-51")));
+    let mut v = example_value();
+    v["enclosure"]["id"] = json!("box-00000000000000000000000000000020");
+    assert!(read(sealed(v).as_bytes()).is_err_and(|e| e.to_string().contains("enc-")));
+    let mut v = example_value();
+    v["devices"][1]["placement"]["rail"] = json!("pni-000000000000000000000000000000ff");
+    assert!(read(sealed(v).as_bytes()).is_err_and(|e| e.to_string().contains("not a rail")));
+    let mut v = example_value();
+    v["devices"][1]["placement"]["rail"] = json!("pni-00000000000000000000000000000041");
+    assert!(read(sealed(v).as_bytes()).is_err_and(|e| e.to_string().contains("not a rail")), "the trunking run is no rail");
+    let mut v = example_value();
+    v["devices"][1]["size"] = json!([-45.0, 90.0, 75.0]);
+    assert!(read(sealed(v).as_bytes()).is_err_and(|e| e.to_string().contains("below zero")));
+    let mut v = example_value();
+    v["devices"][1]["placement"]["at"] = json!([-10.0, 600.0]);
+    assert!(read(sealed(v).as_bytes()).is_ok(), "a place left of the plate is allowed");
+}

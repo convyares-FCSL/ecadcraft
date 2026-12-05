@@ -11,6 +11,8 @@
 
 use serde_json::{Value, json};
 
+use crate::Error;
+
 /// The file's `format`.
 pub const FORMAT: &str = "ecad.panel-drawing";
 /// The version written.
@@ -107,9 +109,12 @@ impl Map {
     }
 
     /// The map's file: its JSON, laid out for people, and a newline.
-    pub fn to_file(&self) -> Vec<u8> {
-        let mut s = serde_json::to_string_pretty(&self.to_json()).unwrap_or_default();
+    ///
+    /// # Errors
+    /// `other` in words if the JSON cannot be written, so an empty map is never written in its place.
+    pub fn to_file(&self) -> Result<Vec<u8>, Error> {
+        let mut s = serde_json::to_string_pretty(&self.to_json()).map_err(|e| Error::Other(format!("the drawing map could not be written: {e}")))?;
         s.push('\n');
-        s.into_bytes()
+        Ok(s.into_bytes())
     }
 }

@@ -158,6 +158,11 @@ and the engine. The OS check holds it to Core's list, except the monotonic clock
 program supplies the wall clock, folders and file manager. Each crate's README is its short card (purpose, contents, what it must not depend on, key
 types, how to test) and its `//!` doc is the detailed reference.
 
+**Plugins for other programs** sit outside this table and outside the workspace: `ecad/plugins/<program>/` is a
+Cargo workspace of its own, built on its own (its README), with no ECAD crate as a dependency and no layer. Its
+only contract with ECAD is the published file formats, and ECAD's CI does not build it. `ecad/plugins/solidcraft/`
+is the SolidCraft plugin, built to [the panel exchange file](../reference/panel-exchange.md).
+
 ## The CADCraft boundary
 
 CADCraft is the upstream drawing platform. It lives in the parent directory and ECAD uses its crates by path.

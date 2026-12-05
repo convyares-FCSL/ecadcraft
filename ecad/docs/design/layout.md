@@ -60,6 +60,15 @@ developer module: it reads the live project, which only the engine holds).
 The layers guard also checks dev-dependencies: no crate depends on a layer above it, not even in tests (the
 App tests that use ecad-mcp or ecad-desktop live in those programs' own suites).
 
+## Plugins for other programs
+
+`plugins/<program>/` holds a plugin ECAD ships for another program, in this repository but **outside ECAD's
+workspace**: each is a Cargo workspace of its own, built on its own (its README says how), never a member of
+ECAD's, with no ECAD crate as a dependency. Its contract with ECAD is the published file formats alone, and ECAD's
+CI does not build it. `plugins/solidcraft/` is the SolidCraft plugin: `plugin/` (the plugin, built for
+WebAssembly), `pack/` (makes the installable package), `e2e/` (the round-trip test and its headless program),
+`package/` (the manifest) and `wit/` (SolidCraft's interface file, with its notice).
+
 ## ecad-model
 
 ```
