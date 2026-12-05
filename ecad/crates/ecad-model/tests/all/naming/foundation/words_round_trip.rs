@@ -73,7 +73,8 @@ fn words_are_the_stored_ones() {
             "plc",
             "page",
             "front",
-            "rating"
+            "rating",
+            "panel"
         ]
     );
 }

@@ -102,7 +102,7 @@ fn every_group_has_a_flyout_with_its_items_and_placeholders_stay_greyed() {
     let mut h = window(None);
     demo(&mut h, &dir);
     // Every group but Select opens a flyout on hover, with its items and its note.
-    for g in ecad_app::shell::tool_strip::GROUPS.iter().filter(|g| g.group != ToolGroup::Select) {
+    for g in ecad_app::shell::tool_strip::GROUPS.iter().filter(|g| g.group != ToolGroup::Select && g.group.on_strip(false)) {
         open_flyout(&mut h, g.label);
         assert!(h.query_by_label(&ecad_app::shell::tool_strip::flyout_label(g)).is_some(), "{} opens its flyout", g.label);
         for a in g.tools() {

@@ -8,7 +8,8 @@
 //!
 //! # Semantics
 //! - **Tool groups** (Select, Draw, Text | Device, Terminal, PLC | Wire, Cable |
-//!   Location) are the actions with a `group`, in flyout order: tools, window actions (a view or
+//!   Location; on a panel layout page Select, Draw, Text | Device, Rail, Trunking | Cut-out,
+//!   Dimension) are the actions with a `group`, in flyout order: tools, window actions (a view or
 //!   a dialog) and, where an item has no command yet, a placeholder
 //!   ([`App::Coming`]) that stays greyed in place. A group with a key (V D T W C) picks its
 //!   last-used tool and steps.
@@ -71,10 +72,20 @@ pub enum ToolGroup {
     Cable,
     /// Location box (function box and device or PLC outline later).
     Location,
+    /// A panel layout page's Device group: place footprints.
+    PanelDevice,
+    /// A DIN rail run, by profile.
+    Rail,
+    /// A trunking run, by type.
+    Trunking,
+    /// A cut-out in the plate or door.
+    CutOut,
+    /// A dimension between two anchors.
+    Dimension,
 }
 
 impl ToolGroup {
-    pub const ALL: [ToolGroup; 9] = [
+    pub const ALL: [ToolGroup; 14] = [
         ToolGroup::Select,
         ToolGroup::Draw,
         ToolGroup::Text,
@@ -84,7 +95,22 @@ impl ToolGroup {
         ToolGroup::Wire,
         ToolGroup::Cable,
         ToolGroup::Location,
+        ToolGroup::PanelDevice,
+        ToolGroup::Rail,
+        ToolGroup::Trunking,
+        ToolGroup::CutOut,
+        ToolGroup::Dimension,
     ];
+
+    /// Whether it is on the strip of a panel layout page (`panel`) or of any other page: Select, Draw and
+    /// Text are on both.
+    pub fn on_strip(self, panel: bool) -> bool {
+        match self {
+            ToolGroup::Select | ToolGroup::Draw | ToolGroup::Text => true,
+            ToolGroup::PanelDevice | ToolGroup::Rail | ToolGroup::Trunking | ToolGroup::CutOut | ToolGroup::Dimension => panel,
+            ToolGroup::Device | ToolGroup::TerminalBlock | ToolGroup::Plc | ToolGroup::Wire | ToolGroup::Cable | ToolGroup::Location => !panel,
+        }
+    }
 
     /// Its key, if it keeps one. Only some groups keep a key
     /// (Select V, Draw D, Text T, Wire W, Cable C); Device, Terminal, PLC and Location have none
@@ -96,7 +122,15 @@ impl ToolGroup {
             ToolGroup::Text => Some('T'),
             ToolGroup::Wire => Some('W'),
             ToolGroup::Cable => Some('C'),
-            ToolGroup::Device | ToolGroup::TerminalBlock | ToolGroup::Plc | ToolGroup::Location => None,
+            ToolGroup::Device
+            | ToolGroup::TerminalBlock
+            | ToolGroup::Plc
+            | ToolGroup::Location
+            | ToolGroup::PanelDevice
+            | ToolGroup::Rail
+            | ToolGroup::Trunking
+            | ToolGroup::CutOut
+            | ToolGroup::Dimension => None,
         }
     }
 
@@ -112,6 +146,11 @@ impl ToolGroup {
             ToolGroup::Wire => "Wire",
             ToolGroup::Cable => "Cable",
             ToolGroup::Location => "Location",
+            ToolGroup::PanelDevice => "Device",
+            ToolGroup::Rail => "Rail",
+            ToolGroup::Trunking => "Trunking",
+            ToolGroup::CutOut => "Cut-out",
+            ToolGroup::Dimension => "Dimension",
         }
     }
 
@@ -127,12 +166,17 @@ impl ToolGroup {
             ToolGroup::Wire => Icon::WireBend,
             ToolGroup::Cable => Icon::CableBundle,
             ToolGroup::Location => Icon::LocationBox,
+            ToolGroup::PanelDevice => Icon::Pin,
+            ToolGroup::Rail => Icon::Line,
+            ToolGroup::Trunking => Icon::Rectangle,
+            ToolGroup::CutOut => Icon::Circle,
+            ToolGroup::Dimension => Icon::Polyline,
         }
     }
 
     /// Whether a divider follows it on the strip.
     pub const fn divider_after(self) -> bool {
-        matches!(self, ToolGroup::Text | ToolGroup::Plc | ToolGroup::Cable)
+        matches!(self, ToolGroup::Text | ToolGroup::Plc | ToolGroup::Cable | ToolGroup::Trunking)
     }
 
     /// The note at the foot of its flyout, if it has one.
@@ -141,7 +185,17 @@ impl ToolGroup {
             ToolGroup::TerminalBlock => Some("Full strip view, levels and parts"),
             ToolGroup::Location => Some("A box gives everything inside it its location or function. Properties then reads \"from box\"."),
             ToolGroup::Plc => Some("Racks, cards and their channels"),
-            ToolGroup::Select | ToolGroup::Draw | ToolGroup::Text | ToolGroup::Device | ToolGroup::Wire | ToolGroup::Cable => None,
+            ToolGroup::Select
+            | ToolGroup::Draw
+            | ToolGroup::Text
+            | ToolGroup::Device
+            | ToolGroup::Wire
+            | ToolGroup::Cable
+            | ToolGroup::PanelDevice
+            | ToolGroup::Rail
+            | ToolGroup::Trunking
+            | ToolGroup::CutOut
+            | ToolGroup::Dimension => None,
         }
     }
 
@@ -289,6 +343,9 @@ pub enum App {
 pub enum Params {
     /// Start the command's prompts (a tool).
     Start,
+    /// Start the command's prompts and type these answers at its first prompts (a flyout item that is one
+    /// choice of the tool: Rail ▸ TS35 × 15 types `PRofile` and `ts35x15`).
+    StartWith(&'static [&'static str]),
     /// Start the command's prompts, then give it the point the wheel opened at as the click that
     /// picks the object (the form then asks for what else it needs).
     StartAt,
@@ -371,7 +428,7 @@ impl Action {
 
     /// Whether it starts a tool that keeps prompting ([`Params::Start`]).
     pub fn is_tool(&self) -> bool {
-        self.params == Params::Start
+        matches!(self.params, Params::Start | Params::StartWith(_))
     }
 
     /// Whether Ctrl+K finds it for `query` (every word of the query in its label or search words,
@@ -496,6 +553,15 @@ const fn group_app(
     Action { id, command, params: Params::App(app), label, icon, group, wheel: &[], key: None, search, searchable: true, enabled }
 }
 
+/// A flyout item that is one choice of a tool: the tool started with `answers` typed at its first prompts.
+#[allow(clippy::too_many_arguments)]
+const fn with(
+    id: &'static str, command: &'static str, answers: &'static [&'static str], label: &'static str, icon: Icon, group: ToolGroup, order: u8,
+    search: &'static [&'static str],
+) -> Action {
+    Action { params: Params::StartWith(answers), ..tool(id, command, label, icon, group, order, search) }
+}
+
 const fn slot(
     id: &'static str, command: &'static str, params: Params, label: &'static str, icon: Icon, wheel: &'static [(ObjectKind, Slot)],
     enabled: fn(&Context) -> Enabled,
@@ -614,7 +680,15 @@ pub const ACTIONS: &[Action] = &[
         ok,
     ),
     slot("device.goto", "contacts", Params::App(App::GotoOther), "Go to contacts", Icon::GoTo, &[(K::Device, S::Right)], has_other),
-    slot("device.row", "", Params::App(App::DeviceRow), "Show row", Icon::ShowRow, &[(K::Device, S::BottomRight)], ok),
+    slot(
+        "device.row",
+        "",
+        Params::App(App::DeviceRow),
+        "Show row",
+        Icon::ShowRow,
+        &[(K::Device, S::BottomRight), (K::Footprint, S::BottomRight)],
+        ok,
+    ),
     slot("device.delete", "devicedelete", Params::Id(IdOf::Device), "Delete device", Icon::Delete, &[(K::Device, S::Bottom)], write),
     // ---- On the selection (and on the wheels of the kinds they turn or copy).
     Action {
@@ -931,6 +1005,34 @@ pub const ACTIONS: &[Action] = &[
         &["plc", "channel", "place channels", "fence", "spare", "remaining"],
         write,
     ),
+    // ---- A panel layout page's groups: footprints from the list, rails and trunking by type, cut-outs and
+    // dimensions; and the wheels of a footprint and a panel item.
+    tool("panel.place", "placefootprint", "Place from list", Icon::Pin, ToolGroup::PanelDevice, 0, &["footprint", "place", "panel", "not in panel"]),
+    with(
+        "panel.place_tag",
+        "placefootprint",
+        &["Tag"],
+        "Place by tag\u{2026}",
+        Icon::Search,
+        ToolGroup::PanelDevice,
+        1,
+        &["footprint", "place", "tag"],
+    ),
+    with("panel.rail.ts35x7_5", "rail", &["PRofile", "ts35x7.5"], "TS35 \u{d7} 7.5", Icon::Line, ToolGroup::Rail, 0, &["rail", "din"]),
+    with("panel.rail.ts35x15", "rail", &["PRofile", "ts35x15"], "TS35 \u{d7} 15", Icon::Line, ToolGroup::Rail, 1, &["rail", "din"]),
+    with("panel.rail.ts15", "rail", &["PRofile", "ts15"], "TS15", Icon::Line, ToolGroup::Rail, 2, &["rail", "din"]),
+    with("panel.trunking.slotted", "trunking", &["Type", "slotted"], "Slotted", Icon::Rectangle, ToolGroup::Trunking, 0, &["trunking", "duct"]),
+    with("panel.trunking.closed", "trunking", &["Type", "closed"], "Closed", Icon::Rectangle, ToolGroup::Trunking, 1, &["trunking", "duct"]),
+    with("panel.trunking.tray", "trunking", &["Type", "tray"], "Tray", Icon::Rectangle, ToolGroup::Trunking, 2, &["trunking", "duct", "tray"]),
+    with("panel.cutout.rect", "cutout", &["Rectangle"], "Rectangle", Icon::Rectangle, ToolGroup::CutOut, 0, &["cut-out", "hole", "fan"]),
+    with("panel.cutout.round", "cutout", &["ROund"], "Round", Icon::Circle, ToolGroup::CutOut, 1, &["cut-out", "hole", "push button"]),
+    with("panel.dimension.h", "dimension", &["Horizontal"], "Horizontal", Icon::Polyline, ToolGroup::Dimension, 0, &["dimension", "measure"]),
+    with("panel.dimension.v", "dimension", &["Vertical"], "Vertical", Icon::Polyline, ToolGroup::Dimension, 1, &["dimension", "measure"]),
+    slot("panel.move", "panelmove", Params::StartAt, "Move", Icon::Move, &[(K::Footprint, S::Left), (K::PanelItem, S::Left)], write),
+    slot("panel.rotate", "panelrotate", Params::StartAt, "Rotate", Icon::Rotate, &[(K::Footprint, S::TopLeft), (K::PanelItem, S::TopLeft)], write),
+    slot("footprint.goto", "contacts", Params::App(App::GotoOther), "Other view", Icon::GoTo, &[(K::Footprint, S::Right)], has_other),
+    slot("footprint.remove", "removefootprint", Params::StartAt, "Remove from panel", Icon::Delete, &[(K::Footprint, S::Bottom)], write),
+    slot("panelitem.delete", "deletepanelitem", Params::StartAt, "Delete", Icon::Delete, &[(K::PanelItem, S::Bottom)], write),
     search_only("plc.channel", "plcchannel", Params::App(App::Template), "Channel data", Icon::Edit, &["plc", "channel", "description", "pin"]),
     search_only("plc.address", "plcaddress", Params::App(App::Template), "PLC addresses", Icon::Number, &["plc", "address", "fix addresses", "pin"]),
 ];
@@ -952,6 +1054,9 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("userfield", "None yet: commands and agents set user fields"),
     ("linkdevices", "None yet: commands and agents link devices"),
     ("unlinkdevices", "None yet: commands and agents link devices"),
+    ("enclosure", "+ Page \u{25b8} Panel layout makes one; the right panel's Enclosure section changes it"),
+    ("deleteenclosure", "None yet: commands and agents delete an enclosure with its page"),
+    ("closeup", "The Checks row's Close up runs it; commands and agents too"),
     // What an agent reads first and how it wires two points without drawing; a person draws with Wire.
     ("project", "None: agents and commands read the project at a glance"),
     ("connectpoints", "None: agents and commands wire two connection points; a person draws with Wire"),
@@ -1011,6 +1116,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("wirelist", "Publish and Lists ▸ Reports"),
     ("cablelist", "Publish and Lists ▸ Reports"),
     ("printbook", "Publish ▸ Print Book"),
+    ("exportdxf", "Publish ▸ DXF"),
     ("reports", "Lists ▸ Reports"),
     ("prerelease", "Publish ▸ Release"),
     ("release", "Publish ▸ Release"),

@@ -224,6 +224,9 @@ pub(crate) fn newpage_type(doc: &Document, ty: Option<&str>, kind: Option<GenKin
         return Ok(kind.map(|k| ptype::derived(Some(k))));
     };
     let id = crate::styles::find(doc, &crate::styles::page::CATALOGUE, t)?;
+    if ptype::panel_only(&id) {
+        return Err(CmdError::refused(ptype::PANEL_BY_LOCATION));
+    }
     match kind {
         None if ptype::generated_only(&id) => Err(CmdError::refused(ptype::generated_refusal(doc, &id))),
         Some(k) if ptype::draw_of(doc, &id).holds != ptype::holds_of_kind(k) => Err(CmdError::refused(ptype::kind_refusal(k))),
@@ -301,6 +304,8 @@ pub(crate) fn checks_changed(doc: &Document, effect: &ecad_model::document::effe
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }
@@ -332,6 +337,8 @@ pub(crate) fn touches_checks(effect: &ecad_model::document::effect::Effect<'_>) 
         | Effect::Project { .. }
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }

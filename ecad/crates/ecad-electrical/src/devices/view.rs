@@ -159,6 +159,8 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             | Effect::Standard { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
+            | Effect::Enclosure { .. }
+            | Effect::PanelItem { .. }
             | Effect::Project { .. } => {}
         }
         if moves && scope.book_before.is_none() {

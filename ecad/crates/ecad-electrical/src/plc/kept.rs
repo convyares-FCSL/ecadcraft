@@ -168,6 +168,8 @@ impl Plc {
             | Effect::Project { .. }
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
+            | Effect::Enclosure { .. }
+            | Effect::PanelItem { .. }
             | Effect::DeviceLink { .. } => {}
         }
     }

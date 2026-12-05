@@ -6,6 +6,7 @@ mod checks;
 mod circuits;
 mod connectors;
 mod pages;
+mod panel;
 mod plc;
 mod references;
 mod releases;

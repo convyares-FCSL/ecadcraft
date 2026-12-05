@@ -289,6 +289,12 @@ pub fn plan(inp: &Inputs<'_>, choices: &BTreeMap<String, Choice>) -> Plan {
                 Obj::LoosePart(i) => {
                     scope.loose_parts.insert(i);
                 }
+                Obj::Enclosure(i) => {
+                    scope.enclosures.insert(i);
+                }
+                Obj::PanelItem(i) => {
+                    scope.panel_items.insert(i);
+                }
                 Obj::Project => {}
             }
         }

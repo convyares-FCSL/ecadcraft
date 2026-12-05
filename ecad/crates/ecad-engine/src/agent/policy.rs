@@ -74,6 +74,9 @@ pub(crate) const READ_COMMANDS: &[&str] = &[
     // base64 data); `reports` only asks the desktop app to open its window.
     "printbook",
     "reports",
+    // DXF export reads the project and records nothing; its `folder` is refused in every mode,
+    // so `exportdxf` then returns the files as base64 data.
+    "exportdxf",
     // The pre-release check reads the project and records nothing.
     "prerelease",
     // Show Hidden Text is a display state (like a cable view) and records nothing.

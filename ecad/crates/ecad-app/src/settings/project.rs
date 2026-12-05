@@ -61,6 +61,9 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     let pages = t.panel.rows().len();
     // The project's list, read again only after a commit that could change it.
     let designation_rows = crate::settings::designations::rows(t, ui.ctx());
+    if let Some(a) = t.settings.adding.take() {
+        crate::settings::designations::start_adding(ui.ctx(), a);
+    }
     let mut designation_ask: crate::settings::designations::Ask = None;
     let sheet = match t.shell.state.sheet {
         crate::canvas::Sheet::Paper => i18n::t("Paper"),

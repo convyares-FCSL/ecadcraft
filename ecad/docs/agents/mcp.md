@@ -146,14 +146,15 @@ serves headless and live, so the same project state gives the same reply text in
   or moves the port) and `agentsession` (an agent never pauses, disconnects or undoes a session). Every command CADCraft lists as touching files (`file_access::commands`) is here.
 - **Writes off** (no `--write`, or the project opened read-only): only commands that record nothing run. A
   generic command says so in its declaration (`Access`); ECAD session commands that only read are listed
-  (`READ_COMMANDS`: `openpage`, `cablegoto`, `refgoto`, `history`, `branches`, `printbook`, `prerelease`, …), and
+  (`READ_COMMANDS`: `openpage`, `cablegoto`, `refgoto`, `history`, `branches`, `printbook`, `exportdxf`,
+  `prerelease`, …), and
   the CADCraft ones are marked read. Some commands only read in one form: `projectprops {}`, `pageprops {page}`,
   `numbering {}`, `textstyle {}`, `merge`/`renumber`/`finalise` with `preview: true`, `release {rev}` for an
   issued revision.
 - **Writes on:** an offered command runs exactly as for a person, and ECAD refuses or records it.
 - **Files:** behind the allowlist, a parameter that names a file (`path`, `file`, `patternFile`, `template`,
   `folder`, `output`, or a file key a command declares) is refused in every mode, except where the name is not a
-  file (a page folder). `printbook` returns its PDF as base64 data instead.
+  file (a page folder). `printbook` returns its PDF, and `exportdxf` each page's DXF, as base64 data instead.
 - **One step per call:** one `execute` runs one command, which records at most one transaction. A request line
   (a JSON-RPC batch counts as one line) may record at most one; a call that records more is taken back and
   refused. `undo`, `redo` and `mredo` go one step per call (no count above 1, no `undo` back mode, no `mredo`

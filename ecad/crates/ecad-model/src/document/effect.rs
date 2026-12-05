@@ -147,6 +147,18 @@ pub enum Effect<'a> {
         before: Option<&'a crate::objects::loose_part::LoosePart>,
         after: Option<&'a crate::objects::loose_part::LoosePart>,
     },
+    /// An enclosure made, removed or changed.
+    Enclosure {
+        id: crate::naming::id::EnclosureId,
+        before: Option<&'a crate::objects::panel::Enclosure>,
+        after: Option<&'a crate::objects::panel::Enclosure>,
+    },
+    /// A panel item made, removed or changed.
+    PanelItem {
+        id: crate::naming::id::PanelItemId,
+        before: Option<&'a crate::objects::panel::PanelItem>,
+        after: Option<&'a crate::objects::panel::PanelItem>,
+    },
     /// A device link made or removed.
     DeviceLink {
         id: crate::naming::id::LinkId,
@@ -180,11 +192,13 @@ pub enum EffectKind {
     DeviceLink,
     Aid,
     LoosePart,
+    Enclosure,
+    PanelItem,
 }
 
 impl EffectKind {
     /// Every kind, in declaration order.
-    pub const ALL: [EffectKind; 21] = [
+    pub const ALL: [EffectKind; 23] = [
         EffectKind::Page,
         EffectKind::Layer,
         EffectKind::Item,
@@ -206,6 +220,8 @@ impl EffectKind {
         EffectKind::DeviceLink,
         EffectKind::Aid,
         EffectKind::LoosePart,
+        EffectKind::Enclosure,
+        EffectKind::PanelItem,
     ];
 
     fn bit(self) -> u32 {
@@ -286,6 +302,8 @@ impl Effect<'_> {
             Effect::DeviceLink { .. } => EffectKind::DeviceLink,
             Effect::Aid { .. } => EffectKind::Aid,
             Effect::LoosePart { .. } => EffectKind::LoosePart,
+            Effect::Enclosure { .. } => EffectKind::Enclosure,
+            Effect::PanelItem { .. } => EffectKind::PanelItem,
         }
     }
 }
@@ -444,6 +462,12 @@ fn classify(op: &Op) -> Effect<'_> {
         Op::CreateLoosePart { id, part } => Effect::LoosePart { id: *id, before: None, after: Some(part) },
         Op::DeleteLoosePart { id, part } => Effect::LoosePart { id: *id, before: Some(part), after: None },
         Op::ModifyLoosePart { id, before, after } => Effect::LoosePart { id: *id, before: Some(before), after: Some(after) },
+        Op::CreateEnclosure { id, enclosure } => Effect::Enclosure { id: *id, before: None, after: Some(enclosure) },
+        Op::DeleteEnclosure { id, enclosure } => Effect::Enclosure { id: *id, before: Some(enclosure), after: None },
+        Op::ModifyEnclosure { id, before, after } => Effect::Enclosure { id: *id, before: Some(before), after: Some(after) },
+        Op::CreatePanelItem { id, item } => Effect::PanelItem { id: *id, before: None, after: Some(item) },
+        Op::DeletePanelItem { id, item } => Effect::PanelItem { id: *id, before: Some(item), after: None },
+        Op::ModifyPanelItem { id, before, after } => Effect::PanelItem { id: *id, before: Some(before), after: Some(after) },
     }
 }
 
@@ -476,7 +500,9 @@ fn fold_key(e: &Effect<'_>, remove: bool) -> Option<Open> {
         | Effect::Project { .. }
         | Effect::DeviceLink { .. }
         | Effect::Aid { .. }
-        | Effect::LoosePart { .. } => None,
+        | Effect::LoosePart { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. } => None,
     }
 }
 

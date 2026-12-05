@@ -48,6 +48,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::history::merging::specs());
     v.extend(crate::references::commands::devices::specs());
     v.extend(crate::reports::commands::specs());
+    v.extend(crate::export::commands::specs());
     v.extend(crate::terminal_strips::commands::specs());
     v.extend(crate::releases::commands::specs());
     v.extend(crate::styles::commands::specs());
@@ -107,6 +108,17 @@ const GENERIC: &[Entry] = &[
     Entry::of::<bom::Partline>(),
     Entry::of::<bom::Bomitem>().interactive(crate::reports::interact::bomitem),
     Entry::of::<bom::Article>(),
+    Entry::of::<ecad_electrical::panel::commands::EnclosureCmd>(),
+    Entry::of::<ecad_electrical::panel::commands::RailCmd>().interactive(crate::panel::interact::rail),
+    Entry::of::<ecad_electrical::panel::commands::TrunkingCmd>().interactive(crate::panel::interact::trunking),
+    Entry::of::<ecad_electrical::panel::commands::CutoutCmd>().interactive(crate::panel::interact::cutout),
+    Entry::of::<ecad_electrical::panel::commands::DimensionCmd>().interactive(crate::panel::interact::dimension),
+    Entry::of::<ecad_electrical::panel::commands::DeletePanelItemCmd>().interactive(crate::panel::interact::deletepanelitem),
+    Entry::of::<ecad_electrical::panel::commands::PlaceFootprintCmd>().interactive(crate::panel::interact::placefootprint),
+    Entry::of::<ecad_electrical::panel::commands::PanelMoveCmd>().interactive(crate::panel::interact::panelmove),
+    Entry::of::<ecad_electrical::panel::commands::PanelRotateCmd>().interactive(crate::panel::interact::panelrotate),
+    Entry::of::<ecad_electrical::panel::commands::RemoveFootprintCmd>().interactive(crate::panel::interact::removefootprint),
+    Entry::of::<ecad_electrical::panel::commands::CloseUpCmd>(),
     Entry::of::<boxes::Locationbox>().interactive(crate::locations::interact::locationbox),
     Entry::of::<boxes::Functionbox>().interactive(crate::locations::interact::functionbox),
     Entry::of::<lists::Bom>(),
@@ -202,6 +214,8 @@ fn base_specs() -> Vec<CommandSpec> {
             .noundo(),
         CommandSpec::new("newpage", "New Page", crate::commands::input::typed::<crate::pages::commands::pages::Newpage>).noundo(),
         CommandSpec::new("openpage", "Open Page", crate::commands::input::typed::<crate::pages::commands::pages::Openpage>).noundo(),
+        CommandSpec::new("deleteenclosure", "Delete Enclosure", crate::commands::input::typed::<crate::pages::commands::pages::Deleteenclosure>)
+            .noundo(),
         CommandSpec::new("ecadinspect", "Inspect Project", crate::commands::input::typed::<crate::pages::commands::pages::Ecadinspect>).noundo(),
         CommandSpec::new("joinwires", "Join Wires", crate::commands::input::typed::<crate::wires::commands::Joinwires>)
             .interactive(crate::wires::interact::joinwires)
@@ -334,6 +348,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::wires::commands::TYPED,
             crate::pages::commands::sheets::TYPED,
             crate::reports::commands::TYPED,
+            crate::export::commands::TYPED,
             crate::styles::commands::TYPED,
             crate::symbols::commands::TYPED,
             crate::references::commands::devices::TYPED,

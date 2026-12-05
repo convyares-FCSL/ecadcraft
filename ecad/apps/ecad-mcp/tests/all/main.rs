@@ -16,6 +16,7 @@ mod history;
 mod library;
 mod locations;
 mod pages;
+mod panel;
 mod plc;
 mod printing;
 mod ratings;

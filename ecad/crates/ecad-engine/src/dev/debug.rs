@@ -64,6 +64,10 @@ pub enum ObjectId {
     Aid(ecad_model::AidId),
     /// A loose part.
     LoosePart(ecad_model::LoosePartId),
+    /// An enclosure.
+    Enclosure(ecad_model::EnclosureId),
+    /// A panel item.
+    PanelItem(ecad_model::PanelItemId),
     Definition(DefinitionId),
     /// The project settings (one per project).
     Settings,
@@ -84,6 +88,8 @@ impl ObjectId {
             ObjectId::Route(_) => "route",
             ObjectId::Aid(_) => "aid",
             ObjectId::LoosePart(_) => "loose part",
+            ObjectId::Enclosure(_) => "enclosure",
+            ObjectId::PanelItem(_) => "panel item",
             ObjectId::Definition(_) => "definition",
             ObjectId::Settings => "settings",
         }
@@ -103,6 +109,8 @@ impl ObjectId {
             ObjectId::Route(i) => i.short(),
             ObjectId::Aid(i) => i.short(),
             ObjectId::LoosePart(i) => i.short(),
+            ObjectId::Enclosure(i) => i.short(),
+            ObjectId::PanelItem(i) => i.short(),
             ObjectId::Definition(i) => i.short(),
             ObjectId::Settings => "settings".into(),
         }
@@ -122,6 +130,8 @@ impl ObjectId {
             ObjectId::Route(i) => i.hex(),
             ObjectId::Aid(i) => i.hex(),
             ObjectId::LoosePart(i) => i.hex(),
+            ObjectId::Enclosure(i) => i.hex(),
+            ObjectId::PanelItem(i) => i.hex(),
             ObjectId::Definition(i) => i.hex(),
             ObjectId::Settings => String::new(),
         }

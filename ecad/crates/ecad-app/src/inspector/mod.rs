@@ -8,8 +8,9 @@
 //! The panel's header names what is selected: the device's tag, its description, which symbol
 //! and where it is, a Row button (its row in Project ▸ Devices) and collapse. Below it:
 //! - **Device** ([`device`]): a one-line status of the device's own checks, then Identity, Parts,
-//!   Where it is drawn, Connections, and Notes and attributes. With nothing selected, the page's
-//!   properties; a wire, a cable… its properties.
+//!   Where it is drawn, Datasheet values (folded), Connections, and Notes and attributes. With nothing
+//!   selected, the page's properties; a wire, a cable… its properties. On a panel layout page with nothing
+//!   selected, or a rail, trunking run or cut-out selected, the panel sections ([`panel_page`]).
 //! - **Layout** ([`layout_tab`]): Placement, Text on the sheet, the contact table, Line and colour;
 //!   for anything else the defaults that apply to it: each value from the
 //!   registry with where it comes from; a badge opens Settings ▸ Standards at that key. A value set
@@ -35,6 +36,7 @@ pub(crate) mod device;
 pub(crate) mod fields;
 pub(crate) mod layout_tab;
 pub mod page;
+pub mod panel_page;
 pub(crate) mod placing_view;
 pub mod slash_picker;
 pub(crate) mod widgets;
@@ -236,6 +238,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
     } else {
         None
     };
+    // On a panel layout page with nothing or one rail, run or cut-out selected, its sections.
+    let panel_view =
+        if placing.is_none() && generated.is_none() && t.shell.state.right_tab != RightTab::Checks && t.settings.inspector.device.is_none() {
+            panel_page::current(t)
+        } else {
+            None
+        };
     let props = t.props.clone();
     let Ok(mut sh) = props.lock() else { return };
     sh.frames += 1;
@@ -246,12 +255,16 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
             let (title, sub) = p.head();
             (title, sub, None)
         }
-        None => match &generated {
-            Some(v) => {
+        None => match (&generated, &panel_view) {
+            (Some(v), _) => {
                 let (a, b) = page::head_words(v);
                 (a, b, None)
             }
-            None => head_words(&t.settings.inspector, &sh),
+            (None, Some(v)) => {
+                let (a, b) = panel_page::head_words(v);
+                (a, b, None)
+            }
+            (None, None) => head_words(&t.settings.inspector, &sh),
         },
     };
     let accent = placing.is_some();
@@ -269,6 +282,16 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
                 crate::shell::in_rect(ui, body, "ecad.shell.right.page", |ui| {
                     egui::ScrollArea::vertical().id_salt("ecad.shell.right.page.scroll").auto_shrink([false, false]).show(ui, |ui| {
                         page::show(t, ui, v, writable, full);
+                        ui.add_space(space::XL);
+                    });
+                });
+            }
+        }
+        _ if panel_view.is_some() => {
+            if let Some(v) = &panel_view {
+                crate::shell::in_rect(ui, body, "ecad.shell.right.panel", |ui| {
+                    egui::ScrollArea::vertical().id_salt("ecad.shell.right.panel.scroll").auto_shrink([false, false]).show(ui, |ui| {
+                        panel_page::show(t, ui, v, writable, full);
                         ui.add_space(space::XL);
                     });
                 });

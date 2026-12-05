@@ -130,8 +130,10 @@ fn record_and_definition_hashes_are_pinned() {
         // and typed revision records; a tag, location and function each with its state in one field;
         // one device of each device type with every field set and every switching kind (solid-state
         // and manual too); a potential's supply (L1 and 24V), a motor's rated voltage and frequency,
-        // a fuse bank's ways (always stored); bounded free text with an empty number prefix left out.
-        ("head", "cf2edf78ef65819f01c1ba6ed55d99921ff474e04861a39ad2f3f6fd37dee3a9"),
+        // a fuse bank's ways (always stored); bounded free text with an empty number prefix left out; an
+        // enclosure, its panel layout page, a rail, trunking, a cut-out, a dimension, datasheet values and
+        // a footprint.
+        ("head", "e83a46bd701acf89871d325dee2725d3e76c9d05c7c8709f564155ac47ee94d0"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -149,7 +151,7 @@ fn record_and_definition_hashes_are_pinned() {
 // field. Version 3: the fixture's device types. Version 4: each device type's data, with the
 // fixture holding every switching kind. Version 5: no `tag_rule` in the version row (neither hash
 // covers it) and bounded free text with an empty number prefix left out (which moves both);
-// format changes not yet released join version 5 and move its hashes.
+// format changes not yet released (the panel layout records among them) join version 5 and move its hashes.
 const SCHEMA_PINS: &[Pin] = &[
     Pin { version: 2, records: "f88ba5855208482324e6b53cdaab1b811118b4a4758760c253e4cd2f5434e274", snapshot: None },
     Pin { version: 3, records: "96de20a9092caebb7a4ea458b36ead83e5abfe081d3d68d482946a444f52735b", snapshot: None },
@@ -160,8 +162,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 5,
-        records: "cf2edf78ef65819f01c1ba6ed55d99921ff474e04861a39ad2f3f6fd37dee3a9",
-        snapshot: Some("b96995626e88f7c05b843f2dd098d0e1f51b5d018f802e5422119b488061c76b"),
+        records: "e83a46bd701acf89871d325dee2725d3e76c9d05c7c8709f564155ac47ee94d0",
+        snapshot: Some("0cddd24ec6fa85abfb40a33d0e5bedf3e1c4565456d1a6d11901f9fd73628b39"),
     },
 ];
 

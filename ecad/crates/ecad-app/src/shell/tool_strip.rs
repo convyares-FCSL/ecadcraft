@@ -3,7 +3,9 @@
 //!
 //! 1. the panels, Book, Devices and History, each with a › mark (‹ while open);
 //! 2. a double divider;
-//! 3. the tool groups: Select, Draw, Text | Device, Terminal, PLC | Wire, Cable | Location;
+//! 3. the tool groups: Select, Draw, Text | Device, Terminal, PLC | Wire, Cable | Location; on a panel
+//!    layout page Select, Draw, Text | Device, Rail, Trunking | Cut-out, Dimension (the set follows the open
+//!    page's kind, [`ToolGroup::on_strip`]);
 //! 4. at the foot, the Snap, Grid and Ortho toggles.
 //!
 //! In a window too short for all of it the toggles follow the groups instead of the foot, and the
@@ -65,8 +67,8 @@ const fn group(group: ToolGroup, key: Option<(char, Key)>, label: &'static str) 
     Group { group, key, icon: group.icon(), label }
 }
 
-/// The nine groups, in strip order.
-pub const GROUPS: [Group; 9] = [
+/// Every group, in strip order: the schematic set, then the panel layout set's own groups.
+pub const GROUPS: [Group; 14] = [
     group(ToolGroup::Select, Some(('V', Key::V)), "Select (V)"),
     group(ToolGroup::Draw, Some(('D', Key::D)), "Draw (D)"),
     group(ToolGroup::Text, Some(('T', Key::T)), "Text (T)"),
@@ -76,6 +78,11 @@ pub const GROUPS: [Group; 9] = [
     group(ToolGroup::Wire, Some(('W', Key::W)), "Wire (W)"),
     group(ToolGroup::Cable, Some(('C', Key::C)), "Cable (C)"),
     group(ToolGroup::Location, None, "Location group"),
+    group(ToolGroup::PanelDevice, None, "Panel device group"),
+    group(ToolGroup::Rail, None, "Rail group"),
+    group(ToolGroup::Trunking, None, "Trunking group"),
+    group(ToolGroup::CutOut, None, "Cut-out group"),
+    group(ToolGroup::Dimension, None, "Dimension group"),
 ];
 
 /// The panels the strip opens, in order, with their icons.
@@ -103,7 +110,7 @@ const GAP: f32 = 2.0;
 /// the last group key started (pressing it again steps); and the wheel and intent line.
 #[derive(Debug, Clone, Default)]
 pub struct ToolStrip {
-    pub last: [usize; 9],
+    pub last: [usize; 14],
     pub flyout: Option<usize>,
     /// The toggle (index in [`TOGGLES`]) whose popout is open.
     pub popout: Option<usize>,
@@ -131,6 +138,15 @@ pub struct ToolStrip {
 }
 
 impl App {
+    /// Whether the open page is a panel layout page, whose strip has the panel groups.
+    pub fn on_panel_page(&mut self) -> bool {
+        let (Some(p), Some(page)) = (self.project.clone(), self.panel.active) else { return false };
+        p.read(&mut self.cad.session, |p, _| {
+            matches!(p.ledger.document().pages().get(&page).map(|x| &x.kind), Some(ecad_model::PageKind::PanelLayout { .. }))
+        })
+        .unwrap_or(false)
+    }
+
     /// Start a tool (an action with a group): its command, with nothing picked yet.
     pub fn start_tool(&mut self, a: &'static Action) {
         if let Err(e) = self.run_action(a, None, None) {
@@ -301,7 +317,8 @@ fn buttons(t: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) -> f32 {
     let running = t.cad.session.running.is_some();
     let writable = t.writable();
     let lit = t.lit_group();
-    for (gi, g) in GROUPS.iter().enumerate() {
+    let panel_page = t.on_panel_page();
+    for (gi, g) in GROUPS.iter().enumerate().filter(|(_, g)| g.group.on_strip(panel_page)) {
         let tools = g.tools();
         let r = at(y);
         y += size::TOOL_BUTTON + GAP;

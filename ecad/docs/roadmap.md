@@ -194,6 +194,8 @@ is in the [archive](archive/plans/deferred-work.md).
   [versioned-defaults.md](briefs/versioned-defaults.md).
 - **Forward compatibility of stored words**, 0.2.7, before the format freeze:
   [forward-compatibility.md](briefs/forward-compatibility.md).
+- **Panel layout's remaining parts** (Devices list Size and Mounting columns, the trunking Wires Show link, the
+  on-canvas fill pill, the delete-enclosure prompt), not placed: [panel-layout-remaining.md](briefs/panel-layout-remaining.md).
 - **A compact binary encoding**, the seed of 0.2.7's codec decision:
   [eep-0003-binary-encoding.md](briefs/eep-0003-binary-encoding.md).
 - **Upstream sync policy**, with the 0.2.4 sync: [upstream-sync-policy.md](briefs/upstream-sync-policy.md).
