@@ -139,8 +139,10 @@ layout is drawn.
   devices and fans off: 11.88 × (5 − (−10)) = 178.2 W, against the power of the heaters located there.
 
 **Power ▸ Heat** shows one card per enclosure: its location, size and installation; heat in against
-what it can lose, and its inside temperature against its limit, each with a bar. A card is as wide as
-its words need, so no line is cut. A card's edge is the
+what it can lose (`Heat in 120 W of 227 W it can lose`, or `Heat in 120 W; no heat transfer chosen`),
+and its inside temperature against its limit (`Inside 38.2 °C of 40 °C`, or `Inside not known; limit
+40 °C`), each with a bar. A card is as wide as its words need, so no line is cut. Headings and words
+follow the interface language when it changes. A card's edge is the
 warning colour above the warn level and the error colour when over. Under the cards, the **heat sources**
 table lists every device of every enclosure (Enclosure column) or, with a card selected, of that one:
 Placed (`plate`, `door`, `not placed`), Loss at rated, Load, Scaling, Heat and Check (`no loss typed`).

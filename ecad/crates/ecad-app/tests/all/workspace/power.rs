@@ -103,15 +103,18 @@ fn heat_with_an_enclosure_shows_its_card_its_empty_table_and_the_switch_at_the_l
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The Project workspace at `width` wide, as the app lays its window out.
+/// The Project workspace at `width` wide, as the app lays its window out, drawn in the interface
+/// language the app is set to (as the desktop window draws it).
 fn narrow(width: f32) -> egui_kittest::Harness<'static, ecad_app::shell::app::App> {
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(width, 900.0)).with_step_dt(1.0 / 60.0).build_ui_state(
         |ui, t: &mut ecad_app::shell::app::App| {
             let r = ui.ctx().content_rect();
             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
                 ui.set_clip_rect(r);
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
+                cadcraft_ui_egui::i18n::with_language(t.cad.language(), || {
+                    t.logic(&ui.ctx().clone());
+                    t.ui(ui);
+                });
             });
         },
         crate::pages::project_panel::rev3_app(),
@@ -136,6 +139,18 @@ fn over(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>, keep: &[e
         }
     }
     out
+}
+
+/// The painted text inside `area`.
+fn painted(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>, area: egui::Rect) -> Vec<String> {
+    h.output()
+        .shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Text(t) if area.contains(t.pos) => Some(t.galley.text().to_string()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Painted text cut with an ellipsis inside `area`.
@@ -193,5 +208,52 @@ fn a_heat_card_shows_each_line_whole() {
     let card = h.get_by_label(&format!("{}.+CP1", ecad_app::power::list::CARD)).rect();
     let cut = cut_text(&h, card);
     assert!(cut.is_empty(), "cut on the card: {cut:?}");
+    // Each line is one whole sentence with its values in it, not words joined around a value.
+    let said = painted(&h, card);
+    for line in ["Heat in 0 W; no heat transfer chosen", ", wall"] {
+        assert!(said.iter().any(|t| t.contains(line)), "{line:?} on the card: {said:?}");
+    }
+    assert!(said.iter().any(|t| t.starts_with("Inside ") && !t.contains(" of \u{2014}") && !t.contains("\u{2014} of")), "{said:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_power_and_potentials_headings_follow_a_change_of_language() {
+    use cadcraft_ui_egui::i18n::{Preference, with_language};
+    use ecad_app::power::list::PowerView;
+    use ecad_app::settings::potentials::Potentials;
+    use ecad_widgets::table::Column;
+    let titles = |c: &[Column]| c.iter().map(|c| c.title).collect::<Vec<_>>();
+    let mut h = narrow(1600.0);
+    let dir = std::env::temp_dir().join(format!("ecad-power-language-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    project(&mut h, &dir);
+    show(&mut h, ListsView::Power);
+    // French first: the tables are built in French.
+    h.state_mut().cad.ui.interface_language = Preference::parse("fr").unwrap();
+    h.run_steps(4);
+    h.state_mut().dialogs.reports.as_mut().unwrap().power.mode = 1;
+    h.run_steps(4);
+    h.state_mut().open_potentials();
+    h.run_steps(4);
+    // Then German: every heading follows, none is kept from the French build.
+    h.state_mut().cad.ui.interface_language = Preference::parse("de").unwrap();
+    h.run_steps(4);
+    let fresh = with_language("de", PowerView::default);
+    let fresh_potentials = with_language("de", Potentials::default);
+    let potentials = titles(h.state().settings.potentials.source.columns());
+    assert_eq!(potentials, titles(fresh_potentials.source.columns()), "the potentials' headings in German");
+    assert!(potentials.contains(&"Name") && !potentials.contains(&"Nom"), "{potentials:?}");
+    h.state_mut().close_settings();
+    show(&mut h, ListsView::Power);
+    h.run_steps(4);
+    let p = &h.state().dialogs.reports.as_ref().unwrap().power;
+    assert_eq!(titles(p.heat.columns()), titles(fresh.heat.columns()), "the heat sources' headings in German");
+    h.state_mut().dialogs.reports.as_mut().unwrap().power.mode = 0;
+    h.run_steps(4);
+    let p = &h.state().dialogs.reports.as_ref().unwrap().power;
+    let current = titles(p.current.columns());
+    assert_eq!(current, titles(fresh.current.columns()), "the sources' headings in German");
+    assert!(current.contains(&"Typ") && !current.contains(&"Type"), "{current:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }

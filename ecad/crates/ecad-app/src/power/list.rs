@@ -6,14 +6,14 @@
 //! sums, the rows and the heat budgets are worked out again from it after each commit, only while the
 //! tab is shown, and when a toggle changes.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use cadcraft_ui_egui::i18n;
 use ecad_electrical::circuits::budget::{Budget, Options};
 use ecad_electrical::circuits::heat_command::{EnclosureRow, HeatSourceRow};
 use ecad_electrical::circuits::load_tree::SourceKey;
 use ecad_electrical::circuits::power_command::SourceRow;
-use ecad_electrical::panel::heat::EnclosureBudget;
+use ecad_electrical::panel::heat::{EnclosureBudget, HeatSource, Scaling};
 use ecad_model::{DeviceId, EnclosureId};
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Align, Cell, Changed, Column, ColumnId, Table, TableEvent, TableSource, Width};
@@ -174,8 +174,9 @@ impl TableSource for CurrentSource {
 #[derive(Debug, Default)]
 pub struct HeatTable {
     cols: Vec<Column>,
-    /// Each row's enclosure code, device and row.
-    pub rows: Vec<(String, DeviceId, HeatSourceRow)>,
+    /// Each row's enclosure code, device, row and the heat source it shows (its words come from
+    /// the source's own face, scaling and note, each a word of the catalog).
+    pub rows: Vec<(String, DeviceId, HeatSourceRow, HeatSource)>,
     keys: Vec<usize>,
 }
 
@@ -206,18 +207,19 @@ impl TableSource for HeatTable {
         &self.keys
     }
     fn cell(&self, k: usize, col: ColumnId) -> Cell {
-        let Some((code, _, r)) = self.rows.get(k) else { return Cell::Empty };
+        let Some((code, _, r, src)) = self.rows.get(k) else { return Cell::Empty };
         let round = |v: f64| (v * 10.0).round() / 10.0;
         match col {
             DEVICE => Cell::Text(r.device.clone()),
             ENCLOSURE => Cell::read(code.clone()),
-            PLACED => Cell::read(i18n::t(&r.placed)),
+            PLACED => Cell::read(placed_words(src.placed)),
             LOSS => r.loss.map_or_else(|| Cell::read(DASH), |w| Cell::Number(round(w), "W")),
             LOAD => r.load.map_or_else(|| Cell::read(DASH), |p| Cell::Number(p.round(), "%")),
-            SCALING => Cell::read(i18n::t(&r.scaling)),
+            SCALING => Cell::read(scaling_words(src.scaling)),
             HEAT => Cell::Number(round(r.heat), "W"),
-            HEAT_CHECK if r.note == "no loss typed" => Cell::Badge(i18n::t(&r.note).into(), Tone::Neutral),
-            HEAT_CHECK => Cell::read(i18n::t(&r.note)),
+            HEAT_CHECK if src.no_loss() => Cell::Badge(i18n::t("no loss typed").into(), Tone::Neutral),
+            HEAT_CHECK if src.from_efficiency => Cell::read(i18n::t("from efficiency")),
+            HEAT_CHECK => Cell::Empty,
             _ => Cell::Empty,
         }
     }
@@ -237,6 +239,8 @@ pub struct PowerView {
     /// Each enclosure's card, its ID and its budget, in location order.
     pub cards: Vec<(EnclosureId, EnclosureRow)>,
     pub heat_budgets: Vec<EnclosureBudget>,
+    /// Each enclosure's size and installation, put into words when drawn (in the language shown).
+    pub sizes: BTreeMap<EnclosureId, CardSize>,
     /// The card selected (an index into `cards`).
     pub card: Option<usize>,
     pub heat: HeatTable,
@@ -265,6 +269,7 @@ impl Default for PowerView {
             budget: Budget::default(),
             cards: Vec::new(),
             heat_budgets: Vec::new(),
+            sizes: BTreeMap::new(),
             card: None,
             heat: HeatTable { cols: HeatTable::columns(true), ..HeatTable::default() },
             heat_table,
@@ -275,7 +280,97 @@ impl Default for PowerView {
     }
 }
 
+/// Where a heat source is placed, in words.
+fn placed_words(f: Option<ecad_model::objects::panel::Face>) -> &'static str {
+    use ecad_model::objects::panel::Face;
+    match f {
+        Some(Face::Plate) => i18n::t("plate"),
+        Some(Face::Door) => i18n::t("door"),
+        None => i18n::t("not placed"),
+    }
+}
+
+/// How a heat source's loss follows its load, in words.
+fn scaling_words(s: Scaling) -> &'static str {
+    match s {
+        Scaling::Fixed => i18n::t("fixed"),
+        Scaling::Linear => i18n::t("\u{d7} load"),
+        Scaling::Square => i18n::t("\u{d7} load\u{b2}"),
+    }
+}
+
+/// An enclosure's size and how it stands, kept as data and put into words when drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardSize {
+    /// Width × height × depth in mm, as numbers.
+    pub dims: String,
+    pub stand: ecad_model::objects::power::Stand,
+}
+
+impl CardSize {
+    fn of(e: &ecad_model::objects::panel::Enclosure) -> Self {
+        let n = |v: ecad_model::geometry::units::Mm| ecad_model::geometry::units::number_text(v.0, "");
+        Self {
+            dims: format!("{} \u{d7} {} \u{d7} {}", n(e.size.width), n(e.size.height), n(e.size.depth)),
+            stand: e.heat.as_ref().map(|h| h.installation.stand).unwrap_or_default(),
+        }
+    }
+
+    /// `600 × 800 × 250, wall`, in the language shown.
+    pub fn words(&self) -> String {
+        use ecad_model::objects::power::Stand;
+        let stand = match self.stand {
+            Stand::Wall => i18n::t("wall"),
+            Stand::FreeStanding => i18n::t("free-standing"),
+        };
+        i18n::format("{size}, {stand}", &[("size", self.dims.clone()), ("stand", stand.to_string())])
+    }
+}
+
+/// A card's heat and inside lines, each one whole sentence with its values in it.
+fn card_lines(c: &EnclosureRow) -> (String, String) {
+    let heat = c.heat_in.round().to_string();
+    let heat_words = match c.can_lose {
+        Some(l) => i18n::format("Heat in {heat} W of {lose} W it can lose", &[("heat", heat), ("lose", l.round().to_string())]),
+        None => i18n::format("Heat in {heat} W; no heat transfer chosen", &[("heat", heat)]),
+    };
+    let limit = c.limit.to_string();
+    let inside_words = match c.inside {
+        Some(t) => i18n::format("Inside {inside} \u{b0}C of {limit} \u{b0}C", &[("inside", format!("{t:.1}")), ("limit", limit)]),
+        None => i18n::format("Inside not known; limit {limit} \u{b0}C", &[("limit", limit)]),
+    };
+    (heat_words, inside_words)
+}
+
+/// The titles of `cols`, to see whether they are in the language shown.
+fn titles(cols: &[Column]) -> Vec<&'static str> {
+    cols.iter().map(|c| c.title).collect()
+}
+
 impl PowerView {
+    /// Enclosure `id`'s size and installation in words (empty when not known).
+    pub fn size_words(&self, id: EnclosureId) -> String {
+        self.sizes.get(&id).map(CardSize::words).unwrap_or_default()
+    }
+
+    /// The tables' names, empty words and column titles in the language shown now: built again
+    /// when the language changed (the titles differ), not kept from the first frame.
+    fn relabel(&mut self) {
+        self.table.name = i18n::t("Power sources");
+        self.table.empty = i18n::t(EMPTY);
+        self.heat_table.name = i18n::t("Heat sources");
+        let current = CurrentSource::columns(self.peak);
+        if titles(&current) != titles(&self.current.cols) {
+            self.current.cols = current;
+            self.table.update(&self.current, Changed::All);
+        }
+        let heat = HeatTable::columns(self.card.is_none());
+        if titles(&heat) != titles(&self.heat.cols) {
+            self.heat.cols = heat;
+            self.heat_table.update(&self.heat, Changed::All);
+        }
+    }
+
     /// Bring the copy up to date with the project (only when it changed or a toggle did).
     pub fn sync(&mut self, serial: u64, p: &mut ecad_engine::Project) {
         let key = (serial, p.change_count(), self.peak, self.diversity);
@@ -302,14 +397,19 @@ impl PowerView {
                 .collect();
             let mut cards: Vec<(EnclosureId, EnclosureRow)> = heat.iter().map(|e| (e.enclosure, heat_command::row(doc, e, warn))).collect();
             cards.sort_by(|a, b| ecad_widgets::table::natural_cmp(&a.1.enclosure, &b.1.enclosure));
-            let heat_rows: Vec<(String, EnclosureId, DeviceId, HeatSourceRow)> = heat
+            let heat_rows: Vec<(String, EnclosureId, DeviceId, HeatSourceRow, HeatSource)> = heat
                 .iter()
                 .flat_map(|e| {
                     let code = heat_command::enclosure_code(doc, e.enclosure);
-                    e.sources.iter().map(move |s| (code.clone(), e.enclosure, s.device, heat_command::source_row(doc, s))).collect::<Vec<_>>()
+                    e.sources
+                        .iter()
+                        .map(move |s| (code.clone(), e.enclosure, s.device, heat_command::source_row(doc, s), s.clone()))
+                        .collect::<Vec<_>>()
                 })
                 .collect();
-            (lines, b, (heat, heat_rows), warn, cards)
+            let sizes: BTreeMap<EnclosureId, CardSize> =
+                heat.iter().filter_map(|b| doc.enclosures().get(&b.enclosure).map(|e| (b.enclosure, CardSize::of(e)))).collect();
+            (lines, b, (heat, heat_rows), warn, (cards, sizes))
         });
         self.checks = p.checks().rows().filter(|c| is_power_row(c.kind)).cloned().collect();
         // The selection follows its source and its enclosure, not its place in the list.
@@ -323,11 +423,14 @@ impl PowerView {
         self.current.refold();
         self.budget = budget;
         let (heat, heat_rows) = heat;
+        let (cards, sizes) = cards;
+        self.sizes = sizes;
         self.heat_budgets = heat;
         self.card = was_card.and_then(|id| cards.iter().position(|(e, _)| *e == id));
         self.cards = cards;
         let only = self.card.and_then(|c| self.cards.get(c)).map(|(id, _)| *id);
-        self.heat.rows = heat_rows.into_iter().filter(|(_, e, _, _)| only.is_none_or(|o| o == *e)).map(|(code, _, d, r)| (code, d, r)).collect();
+        self.heat.rows =
+            heat_rows.into_iter().filter(|(_, e, _, _, _)| only.is_none_or(|o| o == *e)).map(|(code, _, d, r, s)| (code, d, r, s)).collect();
         self.heat.keys = (0..self.heat.rows.len()).collect();
         self.heat.cols = HeatTable::columns(only.is_none());
         self.table.update(&self.current, Changed::All);
@@ -483,6 +586,7 @@ impl PowerView {
 
     /// The tab's body: Current's table, or Heat's cards over its table.
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        self.relabel();
         if self.mode == 0 {
             // Sorted by another column: flat. Sorting by Source brings the tree back.
             if self.table.view.sort().is_some_and(|(c, _)| c == SOURCE) {
@@ -538,12 +642,9 @@ impl PowerView {
         let cell_w = |ui: &egui::Ui, t: &str| {
             ui.painter().layout_no_wrap(t.to_string(), font.clone(), ecad_widgets::color(s.text_2)).size().x + 2.0 * space::M + 1.0
         };
-        for (i, (_, c)) in self.cards.iter().enumerate() {
-            let head = format!("{}  {}", c.enclosure, c.size);
-            let lose = c.can_lose.map_or_else(|| i18n::t("no heat transfer: choose one").to_string(), |l| format!("{} W", l.round()));
-            let heat_words = i18n::format("Heat in {heat} W of {lose}", &[("heat", c.heat_in.round().to_string()), ("lose", lose)]);
-            let inside = c.inside.map_or_else(|| DASH.to_string(), |t| format!("{:.1} \u{b0}C", t));
-            let inside_words = i18n::format("Inside {t} of {limit} \u{b0}C", &[("t", inside), ("limit", c.limit.to_string())]);
+        for (i, (id, c)) in self.cards.iter().enumerate() {
+            let head = format!("{}  {}", c.enclosure, self.size_words(*id));
+            let (heat_words, inside_words) = card_lines(c);
             // Each line's words whole: the card is as wide as they need, at least its usual width,
             // with room for a meter beside a line that has one.
             let label_w = cell_w(ui, &heat_words).max(cell_w(ui, &inside_words));

@@ -135,7 +135,8 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
     let checks = v.rows_on(ecad_electrical::checks::Object::Enclosure(*id));
     // Each value keeps its room: no long hint beside it. The faces are lines of their own.
     let faces: Vec<(String, String)> = b.faces.iter().map(|(f, m)| (i18n::t(f).to_string(), format!("{m:.2} m\u{b2}"))).collect();
-    let enclosure = vec![read(i18n::t("Size"), row.size.clone()), read(i18n::t("Surface"), format!("{:.2} m\u{b2}", row.area))];
+    let size = v.size_words(*id);
+    let enclosure = vec![read(i18n::t("Size"), size.clone()), read(i18n::t("Surface"), format!("{:.2} m\u{b2}", row.area))];
     let mut conditions = vec![
         read(i18n::t("Ambient"), format!("{} \u{b0}C", row.ambient)).hint_text(if b.has_heat_data { "" } else { i18n::t("default") }),
         read(i18n::t("Inside limit"), format!("{} \u{b0}C", row.limit)).hint_text(if b.has_heat_data { "" } else { i18n::t("default") }),
@@ -152,7 +153,7 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
     let mut sections = vec![
         Section {
             title: i18n::t("Enclosure"),
-            hint: row.size.clone(),
+            hint: size,
             props: enclosure,
             lines: faces,
             note: Some(i18n::t("The size is set on the panel layout page. The faces listed are those that lose heat.")),

@@ -106,14 +106,7 @@ impl Default for Potentials {
         let mut table = Table::new(TABLE, "potentials");
         table.toolbar = false;
         table.empty = EMPTY;
-        let cols = vec![
-            Column::set(NAME.0, i18n::t("Name"), Width::Initial(90.0)),
-            Column::set(PREFIX.0, i18n::t("Prefix"), Width::Initial(80.0)),
-            Column::read(NUMBERED.0, i18n::t("Numbered"), Width::Initial(90.0)),
-            Column::set(SUPPLY.0, i18n::t("Supply"), Width::Initial(180.0)),
-            Column::choice(KIND.0, i18n::t("Kind"), Width::Initial(80.0), KINDS),
-            Column::set(FED_BY.0, i18n::t("Fed by"), Width::Remainder),
-        ];
+        let cols = columns();
         Self {
             source: PotentialsSource { cols, ..PotentialsSource::default() },
             table,
@@ -124,6 +117,18 @@ impl Default for Potentials {
             seen: None,
         }
     }
+}
+
+/// The columns, their titles in the language shown now.
+fn columns() -> Vec<Column> {
+    vec![
+        Column::set(NAME.0, i18n::t("Name"), Width::Initial(90.0)),
+        Column::set(PREFIX.0, i18n::t("Prefix"), Width::Initial(80.0)),
+        Column::read(NUMBERED.0, i18n::t("Numbered"), Width::Initial(90.0)),
+        Column::set(SUPPLY.0, i18n::t("Supply"), Width::Initial(180.0)),
+        Column::choice(KIND.0, i18n::t("Kind"), Width::Initial(80.0), KINDS),
+        Column::set(FED_BY.0, i18n::t("Fed by"), Width::Remainder),
+    ]
 }
 
 /// A row as `wiresettings` takes it.
@@ -189,6 +194,13 @@ impl Potentials {
     pub fn show(&mut self, ui: &mut egui::Ui, writable: bool) -> Vec<Ask> {
         let mut out = Vec::new();
         let why = i18n::t("This project cannot be changed here (a release, or writes off).");
+        // The titles in the language shown now: built again when the language changed.
+        let cols = columns();
+        self.table.empty = i18n::t(EMPTY);
+        if cols.iter().map(|c| c.title).ne(self.source.cols.iter().map(|c| c.title)) {
+            self.source.cols = cols;
+            self.table.update(&self.source, Changed::All);
+        }
         if self.source.writable != writable {
             self.source.writable = writable;
             self.table.update(&self.source, Changed::All);
