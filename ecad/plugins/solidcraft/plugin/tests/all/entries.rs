@@ -295,13 +295,25 @@ fn each_drawn_tag_is_text_in_its_outline_and_the_drawing_area_leaves_the_border_
             }
         }
     }
-    assert_eq!(texts.len(), tagged, "one text per tagged device drawn, nothing else");
+    assert_eq!(texts.iter().filter(|t| t.0 == "ECAD-TAGS").count(), tagged, "one tag per tagged device drawn");
+    // Each view's title under it, on the layer ECAD shows, large enough to read on printed A3.
+    let titles: Vec<_> = texts.iter().filter(|t| t.0 == "ECAD-TITLES").collect();
+    assert_eq!(titles.iter().map(|t| t.1.as_str()).collect::<Vec<_>>(), ["Mounting plate", "Door"], "{texts:?}");
+    for (t, v) in titles.iter().zip(&h.views) {
+        let (lo, hi) = v.boundary;
+        assert!(t.3 >= 2.5, "{} is {} mm high", t.1, t.3);
+        assert!(t.2[1] < lo[1] && t.2[0] > lo[0] && t.2[0] < hi[0], "{} under its view: {:?} and {v:?}", t.1, t.2);
+    }
+    assert_eq!(texts.len(), tagged + 2, "nothing else");
     let area = &map["sheet"]["drawing_area"];
     let (a, b) = ([area[0][0].as_f64().unwrap(), area[0][1].as_f64().unwrap()], [area[1][0].as_f64().unwrap(), area[1][1].as_f64().unwrap()]);
     assert!(a[0] > 10.0 && a[1] > 10.0 && b[0] < SHEET[0] - 10.0 && b[1] < SHEET[1] - 10.0, "inside the 10 mm border: {area}");
     for v in &h.views {
         let (lo, hi) = v.boundary;
         assert!(lo[0] >= a[0] && lo[1] >= a[1] && hi[0] <= b[0] && hi[1] <= b[1], "the area holds every view: {area} and {v:?}");
+    }
+    for t in &titles {
+        assert!(t.2[1] - t.3 / 2.0 >= a[1] && t.2[0] >= a[0] && t.2[0] <= b[0], "the area holds {}: {area}", t.1);
     }
 }
 

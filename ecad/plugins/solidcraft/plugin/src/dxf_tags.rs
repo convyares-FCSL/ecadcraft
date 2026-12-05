@@ -1,12 +1,15 @@
-//! Device tags written into the sheet's DXF as text: SolidCraft's export draws the views' lines, and the plugin
-//! adds each placed device's tag, centred in its outline, as a DXF `TEXT` on a layer of its own ([`LAYER`]), so
-//! any DXF reader shows it and can search it.
+//! Device tags and view titles written into the sheet's DXF as text: SolidCraft's export draws the views' lines,
+//! and the plugin adds each placed device's tag, centred in its outline, as a DXF `TEXT` on a layer of its own
+//! ([`LAYER`]), and each view's title under the view on another ([`TITLE_LAYER`]), so any DXF reader shows them
+//! and can search them.
 //!
 //! # Semantics
 //! - [`tag_in`] centres a tag in its outline at a height a person reads on the printed sheet: as high as fits
 //!   the outline, at most [`MAX_HEIGHT_MM`] and never below [`MIN_HEIGHT_MM`] (a tag in a very small outline runs
 //!   past it rather than shrink out of reach).
-//! - [`add`] adds the layer to the DXF's layer table and one `TEXT` per tag to its entities, each with a handle
+//! - [`title_under`] centres a view's title under the view, [`TITLE_HEIGHT_MM`] high, a little below its lines,
+//!   and never lower than the sheet's border.
+//! - [`add`] adds the layers it uses to the DXF's layer table and one `TEXT` per tag or title to its entities, each with a handle
 //!   of its own from the header's `$HANDSEED`, which it moves on past them; everything SolidCraft wrote stays
 //!   as it was. Characters outside ASCII are written as `\U+XXXX`, as the DXF's code page needs.
 //!
@@ -16,12 +19,18 @@ use crate::Error;
 
 /// The layer the tags are on: ECAD hides it when it places the drawing, as it draws the tags from the map.
 pub const LAYER: &str = "ECAD-TAGS";
+/// The layer the view titles are on: ECAD shows it, so a placed drawing says which view is which.
+pub const TITLE_LAYER: &str = "ECAD-TITLES";
+/// A view title's height, in sheet millimetres: read easily on a printed A3 sheet.
+pub const TITLE_HEIGHT_MM: f64 = 3.5;
+/// Paper between a view's lowest line and its title's top, in sheet millimetres.
+const TITLE_GAP_MM: f64 = 3.0;
 /// Highest tag, in sheet millimetres.
 pub const MAX_HEIGHT_MM: f64 = 3.5;
 /// Lowest tag, in sheet millimetres: the smallest text ISO 3098 prints.
 pub const MIN_HEIGHT_MM: f64 = 1.8;
 /// A character's width as a share of its height, for fitting a tag across its outline.
-const WIDTH_PER_HEIGHT: f64 = 0.7;
+pub const WIDTH_PER_HEIGHT: f64 = 0.7;
 /// Share of the outline's width and height a tag may take.
 const FILL: f64 = 0.8;
 
@@ -51,6 +60,12 @@ pub fn tag_in(text: &str, outline: &[[f64; 2]]) -> Option<Tag> {
     let fits = (w * FILL / (chars as f64 * WIDTH_PER_HEIGHT)).min(h * FILL);
     let height = fits.clamp(MIN_HEIGHT_MM, MAX_HEIGHT_MM);
     Some(Tag { text: text.to_string(), at: [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0], height })
+}
+
+/// `text` centred under the view whose lines span `lo` to `hi` (sheet points), its middle no lower than `floor`.
+pub fn title_under(text: &str, lo: [f64; 2], hi: [f64; 2], floor: f64) -> Tag {
+    let y = (lo[1] - TITLE_GAP_MM - TITLE_HEIGHT_MM / 2.0).max(floor);
+    Tag { text: text.to_string(), at: [(lo[0] + hi[0]) / 2.0, y], height: TITLE_HEIGHT_MM }
 }
 
 /// A text as a DXF `TEXT` value: no control characters, `^` written so it is not read as one, and characters
@@ -93,13 +108,14 @@ fn n(v: f64) -> String {
     format!("{:.3}", if v.abs() < 0.0005 { 0.0 } else { v })
 }
 
-/// `dxf` with `tags` added as `TEXT` on [`LAYER`].
+/// `dxf` with `tags` added as `TEXT` on [`LAYER`] and `titles` on [`TITLE_LAYER`]; a layer with nothing on it
+/// is not added.
 ///
 /// # Errors
 /// `command-failed` on `drawing.export`, naming what is missing, when the DXF has no handle seed, layer table,
 /// model space or entities section.
-pub fn add(dxf: &str, tags: &[Tag]) -> Result<String, Error> {
-    if tags.is_empty() {
+pub fn add(dxf: &str, tags: &[Tag], titles: &[Tag]) -> Result<String, Error> {
+    if tags.is_empty() && titles.is_empty() {
         return Ok(dxf.to_string());
     }
     let missing = |what: &str| Error::command("drawing.export", format!("its DXF has no {what}, so the tags could not be added"));
@@ -137,56 +153,61 @@ pub fn add(dxf: &str, tags: &[Tag]) -> Result<String, Error> {
         next += 1;
         h
     };
-    let layer_handle = handle();
-    let mut layer = vec![
-        group("0", "LAYER"),
-        group("5", layer_handle),
-        group("330", table_handle),
-        group("100", "AcDbSymbolTableRecord"),
-        group("100", "AcDbLayerTableRecord"),
-        group("2", LAYER),
-        group("70", "0"),
-        group("62", "7"),
-        group("6", "Continuous"),
-        group("370", "25"),
-    ];
-    if let Some(p) = plot_style {
-        layer.push(group("390", p));
+    let used: Vec<(&str, &[Tag])> = [(LAYER, tags), (TITLE_LAYER, titles)].into_iter().filter(|(_, t)| !t.is_empty()).collect();
+    let mut layers = Vec::new();
+    for (name, _) in &used {
+        layers.extend([
+            group("0", "LAYER"),
+            group("5", handle()),
+            group("330", table_handle.clone()),
+            group("100", "AcDbSymbolTableRecord"),
+            group("100", "AcDbLayerTableRecord"),
+            group("2", *name),
+            group("70", "0"),
+            group("62", "7"),
+            group("6", "Continuous"),
+            group("370", "25"),
+        ]);
+        if let Some(p) = &plot_style {
+            layers.push(group("390", p.clone()));
+        }
     }
     let mut texts = Vec::new();
-    for t in tags {
-        let (x, y) = (n(t.at[0]), n(t.at[1]));
-        texts.extend([
-            group("0", "TEXT"),
-            group("5", handle()),
-            group("330", model_handle.clone()),
-            group("100", "AcDbEntity"),
-            group("8", LAYER),
-            group("100", "AcDbText"),
-            group("10", x.clone()),
-            group("20", y.clone()),
-            group("30", "0.0"),
-            group("40", n(t.height)),
-            group("1", dxf_text(&t.text)),
-            group("7", "Standard"),
-            group("72", "1"),
-            group("11", x),
-            group("21", y),
-            group("31", "0.0"),
-            group("100", "AcDbText"),
-            group("73", "2"),
-        ]);
+    for (layer, list) in &used {
+        for t in *list {
+            let (x, y) = (n(t.at[0]), n(t.at[1]));
+            texts.extend([
+                group("0", "TEXT"),
+                group("5", handle()),
+                group("330", model_handle.clone()),
+                group("100", "AcDbEntity"),
+                group("8", *layer),
+                group("100", "AcDbText"),
+                group("10", x.clone()),
+                group("20", y.clone()),
+                group("30", "0.0"),
+                group("40", n(t.height)),
+                group("1", dxf_text(&t.text)),
+                group("7", "Standard"),
+                group("72", "1"),
+                group("11", x),
+                group("21", y),
+                group("31", "0.0"),
+                group("100", "AcDbText"),
+                group("73", "2"),
+            ]);
+        }
     }
     // From the back, so the places found stay right.
     groups.splice(endsec..endsec, texts);
-    groups.splice(endtab..endtab, layer);
+    groups.splice(endtab..endtab, layers);
     if let Some(i) = count_at {
         let count: u64 = groups[i].value.trim().parse().unwrap_or(0);
-        groups[i].value = (count + 1).to_string();
+        groups[i].value = (count + used.len() as u64).to_string();
     }
     groups[seed_at].value = format!("{next:X}");
 
-    let mut out = String::with_capacity(dxf.len() + tags.len() * 256);
+    let mut out = String::with_capacity(dxf.len() + (tags.len() + titles.len()) * 256);
     for g in &groups {
         out.push_str(&g.code);
         out.push_str(eol);

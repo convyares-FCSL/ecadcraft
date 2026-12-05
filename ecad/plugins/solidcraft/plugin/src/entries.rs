@@ -11,13 +11,13 @@
 //!   with the plate's front view and, when there is a door, the door seen from outside, both at the largest
 //!   ISO scale at which each whole view (everything in it, wherever it was moved) fits its share of the sheet;
 //!   projects each device's box to an outline in its view; exports the sheet as DXF with each drawn device's tag
-//!   added as text in its outline (`dxf_tags`); and writes `<name>.dxf` and
-//!   `<name>.map.json` into the approved folder. The map's `built_from` is the fingerprint of the export the
-//!   panel was imported from; a device with no tag has no tag in the map. Its `message` says in words how many
-//!   devices it drew, which placed devices it could not, and any view that runs past its place. Each map view
-//!   gives the scale `drawing.view.inspect` reports for it. The map's drawing
-//!   area is the views' area with a little paper round it, inside SolidCraft's sheet border, so ECAD crops the
-//!   border off; SolidCraft has no sheet without a border, and the plugin leaves out its title block.
+//!   added as text in its outline and each view's title ("Mounting plate", "Door") under the view (`dxf_tags`);
+//!   and writes `<name>.dxf` and `<name>.map.json` into the approved folder. The map's `built_from` is the
+//!   fingerprint of the export the panel was imported from; a device with no tag has no tag in the map. Its
+//!   `message` says in words how many devices it drew, which placed devices it could not, and any view that runs
+//!   past its place. Each map view gives the scale `drawing.view.inspect` reports for it. The map's drawing area
+//!   is the views and their titles with a little paper round them, inside SolidCraft's sheet border, so ECAD
+//!   crops the border off; SolidCraft has no sheet without a border, and the plugin leaves out its title block.
 //! - Both check the work fits the commands one run may make ([`MAX_COMMANDS`], the manifest's `host_calls`)
 //!   before changing anything. `drawing` checks its reply fits SolidCraft's 1 MiB result limit
 //!   ([`MAX_REPLY_BYTES`]) before writing a file.
@@ -55,6 +55,14 @@ const AREA_MARGIN_MM: f64 = 2.0;
 /// How far inside the paper's edges the drawing area always stays, in millimetres: past SolidCraft's sheet
 /// border (10 mm in) and the zone marks outside it.
 const AREA_INSET_MM: f64 = 12.0;
+
+/// The title written under a view on the sheet.
+fn title_of(looks: LooksAt) -> &'static str {
+    match looks {
+        LooksAt::Plate => "Mounting plate",
+        LooksAt::Door => "Door",
+    }
+}
 
 /// `n` and the noun, singular or plural.
 fn count(n: usize, one: &str, many: &str) -> String {
@@ -356,6 +364,7 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let mut warnings = Vec::new();
     let mut drawn: BTreeMap<String, ()> = BTreeMap::new();
     let mut tag_texts: Vec<Tag> = Vec::new();
+    let mut titles: Vec<Tag> = Vec::new();
     let mut area_lo = [f64::INFINITY; 2];
     let mut area_hi = [f64::NEG_INFINITY; 2];
     for (i, (view_name, looks)) in faces.iter().enumerate() {
@@ -377,10 +386,14 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         let view = base.get("view").cloned().ok_or_else(|| Error::command("drawing.view.base", "its reply names no view"))?;
         let frame = ViewFrame::from_inspect(&host.run("drawing.view.inspect", &json!({"view": view}))?)?;
         let (lo, hi) = (frame.boundary_min, frame.boundary_max);
+        // The view's title under it, which the drawing area takes in so ECAD shows it.
+        let title = dxf_tags::title_under(title_of(*looks), lo, hi, AREA_INSET_MM + AREA_MARGIN_MM + dxf_tags::TITLE_HEIGHT_MM / 2.0);
+        let half = [title.text.chars().count() as f64 * dxf_tags::WIDTH_PER_HEIGHT * title.height / 2.0, title.height / 2.0];
         for k in 0..2 {
-            area_lo[k] = area_lo[k].min(lo[k]);
-            area_hi[k] = area_hi[k].max(hi[k]);
+            area_lo[k] = area_lo[k].min(lo[k]).min(title.at[k] - half[k]);
+            area_hi[k] = area_hi[k].max(hi[k]).max(title.at[k] + half[k]);
         }
+        titles.push(title);
         let room_lo = [left, MARGIN_MM];
         let room_hi = [left + share[0], size[1] - MARGIN_MM];
         let past = |a: f64, b: f64| a > b + FIT_SLACK_MM;
@@ -415,7 +428,7 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
     let map = Map { made_by: MADE_BY.into(), built_from: fingerprint, enclosure, sheet_name: name.clone(), sheet_size: size, drawing_area, views };
     let exported = host.run("drawing.export", &json!({"sheet": sheet_id, "format": "dxf"}))?;
     let dxf = exported["dxf"].as_str().ok_or_else(|| Error::command("drawing.export", "its reply holds no DXF"))?;
-    let dxf = dxf_tags::add(dxf, &tag_texts)?;
+    let dxf = dxf_tags::add(dxf, &tag_texts, &titles)?;
     let files: Vec<String> = if write_files { vec![format!("{stem}.dxf"), format!("{stem}.map.json")] } else { Vec::new() };
     let placed: Vec<&Built> = built.iter().filter(|c| c.role == "device" && c.face.as_deref() != Some("not in panel")).collect();
     let not_drawn: Vec<String> =

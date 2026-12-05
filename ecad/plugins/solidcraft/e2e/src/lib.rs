@@ -165,9 +165,9 @@ impl Drop for Mcp {
     }
 }
 
-/// The texts a DXF writes on `layer`, from its `TEXT` entities: each one's value and the point it is placed by
-/// (its alignment point when it has one, else its insertion point).
-pub fn dxf_texts(dxf: &str, layer: &str) -> Vec<(String, [f64; 2])> {
+/// The texts a DXF writes on `layer`, from its `TEXT` entities: each one's value, the point it is placed by (its
+/// alignment point when it has one, else its insertion point) and its height.
+pub fn dxf_texts(dxf: &str, layer: &str) -> Vec<(String, [f64; 2], f64)> {
     let lines: Vec<&str> = dxf.lines().collect();
     let groups: Vec<(&str, &str)> = lines.chunks(2).filter(|c| c.len() == 2).map(|c| (c[0].trim(), c[1].trim())).collect();
     let mut out = Vec::new();
@@ -177,7 +177,7 @@ pub fn dxf_texts(dxf: &str, layer: &str) -> Vec<(String, [f64; 2])> {
             i += 1;
             continue;
         }
-        let (mut lay, mut value, mut insert, mut align) = ("", "", [0.0, 0.0], None::<[f64; 2]>);
+        let (mut lay, mut value, mut insert, mut align, mut height) = ("", "", [0.0, 0.0], None::<[f64; 2]>, 0.0);
         let mut j = i + 1;
         while j < groups.len() && groups[j].0 != "0" {
             let v = groups[j].1;
@@ -188,12 +188,13 @@ pub fn dxf_texts(dxf: &str, layer: &str) -> Vec<(String, [f64; 2])> {
                 "20" => insert[1] = v.parse().unwrap_or(0.0),
                 "11" => align.get_or_insert([0.0, 0.0])[0] = v.parse().unwrap_or(0.0),
                 "21" => align.get_or_insert([0.0, 0.0])[1] = v.parse().unwrap_or(0.0),
+                "40" => height = v.parse().unwrap_or(0.0),
                 _ => {}
             }
             j += 1;
         }
         if lay == layer {
-            out.push((value.to_string(), align.unwrap_or(insert)));
+            out.push((value.to_string(), align.unwrap_or(insert), height));
         }
         i = j;
     }

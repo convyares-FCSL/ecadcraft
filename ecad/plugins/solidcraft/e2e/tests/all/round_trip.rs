@@ -11,6 +11,8 @@
 //!   the distance it was placed, the door seen from outside;
 //! - every placed device's tag is text in the DXF, on `ECAD-TAGS`, inside its outline, and the map's drawing
 //!   area holds every outline and stays inside the sheet's border, so ECAD crops the border off;
+//! - each view's title ("Mounting plate", "Door") is text on `ECAD-TITLES` under its view, at least 2.5 mm high,
+//!   inside the drawing area;
 //! - the underlay page lists every placed device by tag, and its status is `from data` (the best a drawing placed
 //!   from data reaches: nothing out of date or unknown); after a device changes in ECAD it is out of date.
 //!
@@ -199,9 +201,20 @@ fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() 
         let pts: Vec<[f64; 2]> = outline.as_array().unwrap().iter().map(|p| [p[0].as_f64().unwrap(), p[1].as_f64().unwrap()]).collect();
         let (lo, hi) = (pts[0], pts[2]);
         let tag = tag_of(k);
-        let (_, p) = texts.iter().find(|t| t.0 == tag).unwrap_or_else(|| panic!("{tag} is text in the DXF: {texts:?}"));
+        let (_, p, _) = texts.iter().find(|t| t.0 == tag).unwrap_or_else(|| panic!("{tag} is text in the DXF: {texts:?}"));
         assert!(p[0] > lo[0] && p[0] < hi[0] && p[1] > lo[1] && p[1] < hi[1], "{tag} inside its outline");
         assert!(pts.iter().all(|q| q[0] >= a[0] && q[0] <= b[0] && q[1] >= a[1] && q[1] <= b[1]), "{tag}'s outline inside the drawing area");
+    }
+
+    // View titles: "Mounting plate" under the plate, "Door" under the door, on the layer ECAD shows, at least
+    // 2.5 mm high (read on printed A3) and inside the drawing area, so ECAD keeps them.
+    let titles = dxf_texts(&dxf, "ECAD-TITLES");
+    assert_eq!(titles.iter().map(|t| t.0.as_str()).collect::<Vec<_>>(), ["Mounting plate", "Door"], "{titles:?}");
+    for (t, (l, r, bottom)) in titles.iter().zip([(origin[0], top[0], origin[1]), (dl, dr, db)]) {
+        let (p, h) = (t.1, t.2);
+        assert!(h >= 2.5, "{} is {h} mm high", t.0);
+        assert!(p[0] > l && p[0] < r && p[1] + h / 2.0 < bottom, "{} under its view: {p:?}", t.0);
+        assert!(p[1] - h / 2.0 >= a[1] && p[0] >= a[0] && p[0] <= b[0], "{} inside the drawing area: {area}", t.0);
     }
 
     // ECAD: place it from data; every placed device listed; current, then out of date after a change.
