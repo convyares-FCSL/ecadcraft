@@ -104,10 +104,14 @@ pub const HOLDER_SHOWN: bool = cfg!(not(windows));
 /// # Semantics
 /// - The operating system releases the lock when the process ends, including by a crash, so no
 ///   lock outlives its process and a crash never leaves a permanent lockout.
-/// - The lock file itself is never deleted (deleting it could let two writers lock different
-///   files). On a clean release its contents are cleared; a lock file that still holds a record
-///   but has no holder was left by a session that ended without releasing it, and is reported as
-///   such when it is reclaimed.
+/// - A clean release clears the record and deletes the lock file while the lock is still held, so
+///   nothing is left beside the project. A lock file that still holds a record but has no holder
+///   was left by a session that ended without releasing it (a crash), and is reported as such
+///   when it is reclaimed.
+/// - A writer only counts as holding the lock once the file it locked is still the one at the
+///   lock path. A writer that opened the file just before a release deleted it locks a file that
+///   is gone; it notices, and tries again on the new file. So two writers never hold locks on
+///   different files.
 /// - A lock is per open file: a second attempt in the same process is refused too.
 #[derive(Debug)]
 pub struct WriterLock {
@@ -123,17 +127,33 @@ impl WriterLock {
     /// The lock file cannot be created, opened or written.
     pub fn try_acquire(project: &Path, holder: &str) -> io::Result<LockAttempt> {
         let path = lock_path(project);
-        let mut file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path)?;
-        match file.try_lock() {
-            Ok(()) => {}
-            Err(TryLockError::WouldBlock) => {
-                let mut s = String::new();
-                // Best effort where it is shown at all.
-                let holder = HOLDER_SHOWN.then(|| file.read_to_string(&mut s).ok().map(|_| s.trim().to_string())).flatten().filter(|s| !s.is_empty());
-                return Ok(LockAttempt::HeldByOther { holder });
+        let mut tries = 1;
+        let mut file = loop {
+            // Windows refuses to open a file whose deletion is pending (a release in progress):
+            // that is transient.
+            let mut file = retry_transient(|| OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path))?;
+            match file.try_lock() {
+                Ok(()) => {}
+                Err(TryLockError::WouldBlock) => {
+                    let mut s = String::new();
+                    // Best effort where it is shown at all.
+                    let holder =
+                        HOLDER_SHOWN.then(|| file.read_to_string(&mut s).ok().map(|_| s.trim().to_string())).flatten().filter(|s| !s.is_empty());
+                    return Ok(LockAttempt::HeldByOther { holder });
+                }
+                Err(TryLockError::Error(e)) => return Err(e),
             }
-            Err(TryLockError::Error(e)) => return Err(e),
-        }
+            if still_at(&file, &path) {
+                break file;
+            }
+            // The file was deleted by a release between opening and locking it: try the new one.
+            drop(file);
+            if tries >= TRANSIENT_ATTEMPTS {
+                return Err(io::Error::other("the lock file kept changing while it was being locked"));
+            }
+            tries += 1;
+            std::thread::sleep(TRANSIENT_PAUSE);
+        };
         let mut previous = String::new();
         file.read_to_string(&mut previous)?;
         let leftover = Some(previous.trim().to_string()).filter(|s| !s.is_empty());
@@ -150,11 +170,22 @@ impl WriterLock {
     }
 }
 
+/// Whether the locked `file` is still the file at `path` (not deleted by a release after it was
+/// opened). A file that cannot be compared counts as gone.
+fn still_at(file: &File, path: &Path) -> bool {
+    let Ok(ours) = file.try_clone().and_then(same_file::Handle::from_file) else { return false };
+    FileIdentity::at(path).is_ok_and(|now| now.0 == ours)
+}
+
 impl Drop for WriterLock {
     fn drop(&mut self) {
-        // A clean release clears the record, then the lock goes with the handle. Errors here only
-        // mean a later opener reports a leftover lock file; they are harmless.
+        // A clean release clears the record and deletes the file while still holding the lock
+        // (Windows deletes it when the handle closes), then the lock goes with the handle. A
+        // writer that opened the old file meanwhile notices it is gone (`still_at`). Errors here
+        // only mean a later opener finds the file, empty or reported as left over; they are
+        // harmless.
         let _ = self.file.set_len(0);
+        let _ = remove_file(&self.path);
         let _ = self.file.unlock();
     }
 }
@@ -276,6 +307,63 @@ pub fn write_new_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = remove_file(path);
     }
     r
+}
+
+/// A file written only by appending, each append flushed to disk before it returns: a side file such
+/// as a project's recovery journal.
+#[derive(Debug)]
+pub struct AppendFile {
+    file: File,
+}
+
+impl AppendFile {
+    /// Create the file at `path`, or empty it if it exists, making its folder first. On Unix the
+    /// new folder entries are flushed too (the file's folder, and its parent when the folder was
+    /// made), so the file is still there after a power cut; NTFS keeps its folders itself.
+    ///
+    /// # Errors
+    /// The folder or the file cannot be created.
+    pub fn create(path: &Path) -> io::Result<Self> {
+        let dir = path.parent().filter(|d| !d.as_os_str().is_empty());
+        let made = dir.is_some_and(|d| !d.is_dir());
+        if let Some(d) = dir {
+            std::fs::create_dir_all(d)?;
+        }
+        let file = File::create(path)?;
+        #[cfg(unix)]
+        if let Some(d) = dir {
+            // Best effort: the file itself is flushed with each append.
+            let _ = sync_dir(d);
+            if made && let Some(up) = d.parent().filter(|u| !u.as_os_str().is_empty()) {
+                let _ = sync_dir(up);
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = made;
+        Ok(AppendFile { file })
+    }
+
+    /// Open the existing file at `path` to append after its first `keep` bytes; anything after
+    /// them is cut off first, and the cut is flushed.
+    ///
+    /// # Errors
+    /// The file cannot be opened, cut or flushed.
+    pub fn resume(path: &Path, keep: u64) -> io::Result<Self> {
+        let mut file = OpenOptions::new().write(true).open(path)?;
+        file.set_len(keep)?;
+        file.seek(SeekFrom::End(0))?;
+        file.sync_data()?;
+        Ok(AppendFile { file })
+    }
+
+    /// Append `bytes` and flush them to disk.
+    ///
+    /// # Errors
+    /// Writing or flushing failed; how much of `bytes` reached the file is then unknown.
+    pub fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.file.write_all(bytes)?;
+        self.file.sync_data()
+    }
 }
 
 /// An existing file opened for reading, for redb's `FileBackend`.
@@ -475,6 +563,56 @@ pub fn read_up_to(path: &Path, n: u64) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     File::open(path)?.take(n).read_to_end(&mut bytes)?;
     Ok(bytes)
+}
+
+/// Whether `path` is a folder (false when nothing is there or it cannot be read).
+pub fn is_folder(path: &Path) -> bool {
+    path.is_dir()
+}
+
+/// Whether the file at `path` can be replaced now: nothing is there, or it can be opened for writing
+/// and deleting. On Windows this fails while another program holds the file open without letting
+/// it be replaced (a drawing open in a CAD program) or the file is read-only; on Linux a rename
+/// replaces an open file, so only a missing write permission fails.
+///
+/// # Errors
+/// The file cannot be replaced, in the file system's words.
+pub fn check_replaceable(path: &Path) -> io::Result<()> {
+    if !path.is_file() {
+        return Ok(());
+    }
+    let mut o = std::fs::OpenOptions::new();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        /// Access to write the file's data and to delete (replace) it.
+        const FILE_WRITE_DATA_AND_DELETE: u32 = 0x0000_0002 | 0x0001_0000;
+        o.access_mode(FILE_WRITE_DATA_AND_DELETE);
+    }
+    #[cfg(not(windows))]
+    o.write(true);
+    o.open(path).map(drop)
+}
+
+/// The files in folder `dir` whose names end with `suffix`, the most recently changed first (a file
+/// whose time cannot be read counts as oldest).
+///
+/// # Errors
+/// The folder cannot be listed.
+pub fn files_newest_first(dir: &Path, suffix: &str) -> io::Result<Vec<PathBuf>> {
+    let mut found: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(dir)?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().ends_with(suffix)))
+        .map(|p| (std::fs::metadata(&p).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), p))
+        .collect();
+    found.sort_by_key(|f| std::cmp::Reverse(f.0));
+    Ok(found.into_iter().map(|(_, p)| p).collect())
+}
+
+/// Remove folder `dir` if it is empty; a folder that still holds anything, or is gone, stays as it is.
+pub fn remove_dir_if_empty(dir: &Path) {
+    let _ = std::fs::remove_dir(dir);
 }
 
 /// The length of the file at `path`, in bytes.

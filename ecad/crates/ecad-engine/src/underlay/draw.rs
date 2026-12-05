@@ -8,7 +8,8 @@
 //!   corner when `crop` is on and the map gives one, else the sheet's origin. Cropped, only shapes wholly inside
 //!   the drawing area are drawn.
 //! - With a map, each device's tag (as the map gives it) is drawn at the middle of its outline, in `ecad.underlay.text`,
-//!   [`ecad_electrical::panel::underlay::TAG_MM`] high on paper or smaller to fit the outline, along its longer side; cropped, only the tags whose
+//!   [`ecad_electrical::panel::underlay::TAG_MM`] high on paper or smaller to fit the outline (never below
+//!   [`ecad_electrical::panel::underlay::MIN_TAG_MM`]), horizontal, in every view the map has; cropped, only the tags whose
 //!   middle is inside the drawing area. The drawing does not need the DXF to carry the tags.
 //! - With a map, the DXF's layer `ECAD-TAGS` (the 3D program's own tags) is not drawn, so each tag shows once; without
 //!   a map it is drawn like any other layer.

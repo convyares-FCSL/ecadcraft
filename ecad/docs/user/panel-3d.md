@@ -104,7 +104,8 @@ moved or edited by picking it; `modifyunderlay {"page":…,"at":[x,y],"scale":0.
 sits, its scale or crop, and `dxf_path` / `map_path` the files it reads. `deleteunderlay {"page":…}` takes it
 off the page; the page stays. Deleting the page (Book's **Delete**, or `deletepage`) takes its drawing with it, in one step.
 
-With a map, each device's tag, as the map gives it, is drawn in the middle of its outline, so the DXF need not
+With a map, each device's tag, as the map gives it, is drawn horizontally in the middle of its outline, in every
+view the map has (the door's too), so the DXF need not
 carry the tags; tag text the 3D program writes on the DXF layer `ECAD-TAGS` is left out, so each tag shows once.
 The drawing knows its devices: right-click inside a device's outline and the wheel is that device's,
 as for its symbol, with **Go to** its other views.

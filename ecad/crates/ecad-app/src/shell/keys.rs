@@ -90,7 +90,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         for (gi, g) in crate::shell::tool_strip::GROUPS.iter().enumerate().filter(|(_, g)| g.group.on_strip(panel)) {
             let Some((letter, key)) = g.key else { continue };
             if t.group_tool_running(gi) && !prompt_takes(t, letter) && take(Modifiers::NONE, key) {
-                ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(x) if x.eq_ignore_ascii_case(&letter.to_string()))));
+                drop_typed(ctx, letter);
                 t.group_key(letter);
             }
         }
@@ -99,13 +99,17 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
             if let Some((letter, key)) = g.key
                 && take(Modifiers::NONE, key)
             {
+                // The tool's prompt starts this frame: the letter is not typed into it.
+                drop_typed(ctx, letter);
                 t.group_key(letter);
             }
         }
         if take(Modifiers::NONE, Key::CloseBracket) {
+            drop_typed(ctx, ']');
             t.shell.state.right_collapsed = !t.shell.state.right_collapsed;
         }
         if take(Modifiers::NONE, Key::F) {
+            drop_typed(ctx, 'f');
             t.zoom_to_drawing();
         }
         // Esc while idle: close the wheel or a flyout, clear the selection (CADCraft's command
@@ -144,16 +148,50 @@ fn action_keys(t: &mut App, ctx: &egui::Context, over_main: bool, prompting: boo
         let selection = !t.cad.session.selection().is_empty();
         // Paste needs no selection; the rest act on it. Plain keys only over the page.
         let wanted = (k == ActionKey::CtrlV || selection) && (m != Modifiers::NONE || over_main);
+        // F2 over the page with nothing selected says what it needs rather than doing nothing.
+        if k == ActionKey::F2 && over_main && !selection && take(m, key) {
+            t.refuse(i18n::t(a.label), i18n::t("Select a device first: F2 edits its tag.").to_string(), None);
+            continue;
+        }
         // Backspace deletes too on macOS (as CADCraft's command line did).
         let mac_delete = k == ActionKey::Delete && ctx.os() == egui::os::OperatingSystem::Mac && wanted && take(Modifiers::NONE, Key::Backspace);
         if !(wanted && (take(m, key) || mac_delete)) {
             continue;
         }
+        // A single-letter key is not also typed into the prompt it starts (R, X).
+        match k {
+            ActionKey::R => drop_typed(ctx, 'r'),
+            ActionKey::X => drop_typed(ctx, 'x'),
+            _ => {}
+        }
         let target = t.target_from_selection();
-        if let Err(why) = t.run_action(a, target.as_ref(), None) {
-            t.refuse(i18n::t(a.label), why.to_string(), target.as_ref());
+        // F2 edits a device's tag: anything else selected (a wire, a text) is told so, and no
+        // device picking starts.
+        if k == ActionKey::F2 && target.as_ref().is_none_or(|x| x.kind != ecad_electrical::devices::kinds::ObjectKind::Device) {
+            t.refuse(i18n::t(a.label), i18n::t("Select a device first: F2 edits its tag.").to_string(), target.as_ref());
+            continue;
+        }
+        match t.run_action(a, target.as_ref(), None) {
+            Err(why) => t.refuse(i18n::t(a.label), why.to_string(), target.as_ref()),
+            Ok(()) if k == ActionKey::F2 => go_to_tag(t),
+            Ok(()) => {}
         }
     }
+}
+
+/// F2 edits the selected device's tag: when its properties form has the device and asks which
+/// property to change, answer Tag, so the prompt asks for the new tag at once.
+fn go_to_tag(t: &mut App) {
+    const TAG: &str = "Tag";
+    if t.cad.session.current_prompt().is_some_and(|p| p.keywords.iter().any(|k| k == TAG)) {
+        let _ = t.cad.session.input(ecad_engine::cad::Input::Keyword(TAG.into()));
+    }
+}
+
+/// Drop this frame's typed text `letter` (either case): a shell key that acted on it must not also
+/// type it into CADCraft's command line or the prompt it starts.
+fn drop_typed(ctx: &egui::Context, letter: char) {
+    ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(x) if x.eq_ignore_ascii_case(&letter.to_string()))));
 }
 
 /// Take `k` pressed with exactly modifiers `m` (Ctrl/Cmd, Shift and Alt as given), once.

@@ -229,13 +229,22 @@ pub(super) fn apply_tx_at(
     result
 }
 
+/// Whether [`apply_tx_extended`] keeps the transaction (a commit) or reverts it once read (a trial).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Finish {
+    Keep,
+    Revert,
+}
+
 /// [`apply_tx`] with a numbering pass: after `ops`, `extend` sees the document and
-/// returns more ops for the same transaction, applied before the end state is checked. Returns
-/// those extra ops.
-pub(super) fn apply_tx_extended(
+/// returns more ops for the same transaction, applied before the end state is checked. Then
+/// `then` reads the document as the transaction leaves it, with those extra ops; with
+/// [`Finish::Revert`] the transaction is reverted afterwards, also when it succeeded. Returns the
+/// extra ops and what `then` read.
+pub(super) fn apply_tx_extended<R>(
     doc: &mut Document, ops: &[Op], verify: bool, history: Option<Committed<'_>>, health: &mut Health,
-    extend: impl FnOnce(&Document, &[Op]) -> Vec<Op>, then: impl FnOnce() -> Result<()>,
-) -> Result<Vec<Op>> {
+    extend: impl FnOnce(&Document, &[Op]) -> Vec<Op>, then: impl FnOnce(&Document, &[Op]) -> Result<R>, finish: Finish,
+) -> Result<(Vec<Op>, R)> {
     let mut journal = Journal::new(doc, ops, history, health);
     let mut touched = Touched::default();
     let mut more = Vec::new();
@@ -271,17 +280,26 @@ pub(super) fn apply_tx_extended(
         Ok(()) => validate(journal.doc, &touched, verify),
         Err(e) => (Err(e), None),
     };
-    let result = result.and_then(|()| then());
-    let rollback_failure = match result {
-        Ok(()) => {
+    let result = result.and_then(|()| then(journal.doc, &more));
+    let rollback_failure = match (&result, finish) {
+        (Ok(_), Finish::Keep) => {
             journal.commit();
             None
         }
-        Err(_) => journal.roll_back(),
+        (Ok(_), Finish::Revert) | (Err(_), _) => {
+            let failed = journal.roll_back();
+            drop(journal);
+            failed
+        }
     };
     debug_assert!(rollback_failure.is_none(), "{rollback_failure:?}");
     debug_assert!(disagreement.is_none(), "{disagreement:?}");
-    result.map(|()| more)
+    match (result, rollback_failure) {
+        // A trial whose revert failed and whose document could not be rebuilt from the log either.
+        (Ok(_), Some(f)) if finish == Finish::Revert && health.broken => Err(ModelError::CorruptLog(format!("{f}; reopen the project"))),
+        (Ok(r), _) => Ok((more, r)),
+        (Err(e), _) => Err(e),
+    }
 }
 
 /// Apply `ops` to `doc` in place, check the end state as [`apply_tx`] does, run `read` on it, and

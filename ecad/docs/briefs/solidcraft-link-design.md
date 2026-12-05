@@ -288,7 +288,8 @@ map, which would let it say `-K01: changed`, is a later item for the [0.2.7 form
 
 ### 6.5 Device picks
 
-With a map, each device's tag, as the map gives it, is drawn in the middle of its outline (`ecad.underlay.text`),
+With a map, each device's tag, as the map gives it, is drawn horizontally in the middle of its outline in every
+view (`ecad.underlay.text`; the map gives no turn, and a tag never shrinks below 1.5 mm),
 so the DXF need not carry the tags; a DXF's own tag text on layer `ECAD-TAGS` is left out when there is a map. A device's outline on the underlay is that device under the cursor: right-click inside it gives its
 wheel, whose **Go to ▸ Other view** goes to its footprint on the panel layout page, or its head symbol when it
 has no footprint.

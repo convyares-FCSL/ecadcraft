@@ -209,7 +209,8 @@ impl Link {
             "engine.execute" | "command" => {
                 let command = params.get("command").cloned().unwrap_or(Value::Null);
                 let p = params.get("params").cloned().unwrap_or_else(|| json!({}));
-                self.ecad("ecad.execute", json!({"line": line, "command": command, "params": p}), name, write)
+                let dry_run = params.get("dry_run").cloned().unwrap_or(Value::Null);
+                self.ecad("ecad.execute", json!({"line": line, "command": command, "params": p, "dry_run": dry_run}), name, write)
             }
             m if ALLOWED_METHODS.contains(&m) => {
                 if matches!(m, "ui.render" | "ui.screenshot") && params.get("path").is_some_and(|v| !v.is_null()) {

@@ -167,7 +167,9 @@ is shown as lines only.
 
 Coordinates are sheet millimetres, the DXF's own, from the sheet's bottom-left corner.
 
-**Tags.** ECAD draws each device's tag from the map, in the middle of its outline. A 3D program that also writes
+**Tags.** ECAD draws each device's tag from the map, horizontally in the middle of its outline, in every view
+(plate, door and others). The DXF is drawn as the 3D program wrote it, so a door view in the DXF shows; a
+program that draws a door view lists it in the map, with its devices, so they are tagged too. A 3D program that also writes
 tag text into the DXF (for other viewers) puts it on the DXF layer `ECAD-TAGS`. ECAD leaves that layer out of a
 drawing that has a map, so each tag shows once; a drawing without a map draws it like any other layer.
 

@@ -1,6 +1,7 @@
 //! Where an enclosure's faces sit on its panel layout page: the plate at the left and the door at the
 //! right, a fixed gap of paper apart, both at the page's scale, centred in the frame's drawing area
-//! (above the title block's keep-out). With no door the plate is centred alone.
+//! (above the title block's keep-out) with the room their overall dimensions and captions take below and left of
+//! them, so those stay in the drawing area too. With no door the plate is centred alone.
 //!
 //! Face millimetres become page positions through [`FaceLayout::to_page`]; nothing stored moves when the
 //! scale changes.
@@ -12,6 +13,14 @@ use ecad_model::{Document, Enclosure, PageId, PageKind, Word};
 
 /// Paper millimetres between the plate and the door.
 pub const FACE_GAP: f64 = 20.0;
+/// How far below a face its overall width dimension is, and left of it its height's, paper millimetres.
+pub const OVERALL_OFFSET: f64 = 8.0;
+/// How far below a face its caption is, paper millimetres.
+pub const CAPTION_OFFSET: f64 = 16.0;
+/// The room kept under the faces, paper millimetres: the caption's offset and one line of caption text.
+pub const BELOW_FACES: f64 = CAPTION_OFFSET + 8.0;
+/// The room kept left of the faces, paper millimetres: the height dimension and its figures.
+pub const LEFT_OF_FACES: f64 = OVERALL_OFFSET + 6.0;
 
 /// The faces of one enclosure on its page.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -34,14 +43,15 @@ fn area(doc: &Document, page: PageId) -> (f64, f64, f64, f64) {
     (m.left, m.bottom + keep_out(doc, page), f64::from(spec.width) - m.right, f64::from(spec.height) - m.top)
 }
 
-/// The paper size both faces take at `scale`.
+/// The paper size both faces take at `scale`, with the room for their dimensions and captions.
 fn extent(enc: &Enclosure, scale: Scale) -> (f64, f64) {
     let n = scale.n();
     let plate = enc.plate;
-    match enc.door {
+    let (w, h) = match enc.door {
         Some(door) => ((plate.width.0 + door.width.0) / n + FACE_GAP, plate.height.0.max(door.height.0) / n),
         None => (plate.width.0 / n, plate.height.0 / n),
-    }
+    };
+    (w + LEFT_OF_FACES, h + BELOW_FACES)
 }
 
 fn fits_in(a: (f64, f64, f64, f64), e: (f64, f64)) -> bool {
@@ -53,8 +63,9 @@ pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayou
     let PageKind::PanelLayout { scale, .. } = doc.pages().get(&page)?.kind else { return None };
     let a = area(doc, page);
     let (w, h) = extent(enc, scale);
-    let x0 = (a.0 + a.2 - w) / 2.0;
-    let mid_y = (a.1 + a.3) / 2.0;
+    // The block of faces, dimensions and captions is centred; the faces sit at its top right.
+    let x0 = (a.0 + a.2 - w) / 2.0 + LEFT_OF_FACES;
+    let mid_y = (a.1 + a.3) / 2.0 + BELOW_FACES / 2.0;
     let n = scale.n();
     let plate = (x0, mid_y - enc.plate.height.0 / n / 2.0);
     let door = enc.door.map(|d| (x0 + enc.plate.width.0 / n + FACE_GAP, mid_y - d.height.0 / n / 2.0));

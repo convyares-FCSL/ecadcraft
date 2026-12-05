@@ -1,13 +1,14 @@
 //! The panel layout's Checks rows, worked out from scratch for every enclosure: rails too full or with
 //! footprints overlapping, trunking fill over its limit or with no data, anything off its face,
 //! footprints overlapping each other or a run, a footprint whose device has another location, a placed
-//! device with no size, devices still to place, faces too big for the sheet, dimensions that lost an
-//! end, loose parts that carry the part number of something drawn (counted twice on the BOM), and drawings
-//! from 3D out of date or naming devices the project lacks.
+//! device with no size, devices still to place, faces too big for the sheet, a mounting plate bigger than its
+//! enclosure, dimensions that lost an end, loose parts that carry the part number of something drawn (counted
+//! twice on the BOM), and drawings from 3D out of date or naming devices the project lacks.
 //!
 //! # Semantics
 //! - Rails and trunking runs are named by their number on their enclosure (`Rail 2 on +CP1`): their
-//!   place in ID order among the enclosure's runs of their kind, from 1.
+//!   place among the enclosure's runs of their kind, from 1, as they lie: the plate's before the door's, then
+//!   top to bottom (by their top edge), then left to right.
 //! - Two footprints on one rail that overlap are `rail-overlap`; any other overlap of two footprints,
 //!   or of a footprint and a run other than its own rail, is `footprint-overlap`.
 //! - A row points at the footprint, run or face on the enclosure's page.
@@ -42,11 +43,19 @@ fn face_word(face: Face) -> &'static str {
     }
 }
 
-/// The number of each rail and each trunking run of enclosure `e` (`Rail 2`), in ID order.
+/// The number of each rail and each trunking run of enclosure `e` (`Rail 2`): the plate's before the door's,
+/// then top to bottom, then left to right; ID order only between runs at the same place.
 pub fn run_numbers(doc: &Document, e: EnclosureId) -> Vec<(PanelItemId, String)> {
+    let mut items: Vec<_> = doc.panel_items().iter().filter(|(_, it)| it.enclosure == e).collect();
+    // Higher on the face first (face millimetres grow upwards), then further left.
+    let place = |kind: &PanelItemKind| item_rect(kind).map_or((0.0, 0.0), |r| (-r.y1, r.x0));
+    items.sort_by(|(_, a), (_, b)| {
+        let (pa, pb) = (place(&a.kind), place(&b.kind));
+        (a.face == Face::Door).cmp(&(b.face == Face::Door)).then(pa.0.total_cmp(&pb.0)).then(pa.1.total_cmp(&pb.1))
+    });
     let (mut rails, mut runs) = (0, 0);
     let mut out = Vec::new();
-    for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == e) {
+    for (id, it) in items {
         match it.kind {
             PanelItemKind::Rail { .. } => {
                 rails += 1;
@@ -217,6 +226,19 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
         let sheet = ecad_model::document::sheet::sheet_of(doc, p);
         let fit = scale_that_fits(doc, p, enc).map_or_else(String::new, |s| format!("; use {}", s.word()));
         row(Kind::PanelTooBig, None, Object::Enclosure(e), format!("{cp}'s panel does not fit {} at {}{fit}", sheet.summary(), l.scale.word()));
+    }
+    // Accepted as typed (a check never refuses), and said here.
+    let (plate, size) = (enc.plate, enc.size);
+    if plate.width.0 > size.width.0 + 1e-6 || plate.height.0 > size.height.0 + 1e-6 {
+        let mm = |v: f64| number_text(v, "");
+        let which = format!(
+            "{cp}'s mounting plate {} \u{d7} {} is bigger than the enclosure {} \u{d7} {}",
+            mm(plate.width.0),
+            mm(plate.height.0),
+            mm(size.width.0),
+            mm(size.height.0)
+        );
+        row(Kind::PlateTooBig, None, Object::Enclosure(e), which);
     }
 
     let items: Vec<(PanelItemId, &ecad_model::PanelItem)> =

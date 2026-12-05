@@ -212,6 +212,13 @@ pub enum SaveState {
     Saved,
 }
 
+/// What made the project's file match it last: opening it, or a save in this session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Since {
+    Opened,
+    Saved,
+}
+
 impl SaveState {
     /// The words the pill shows, in the language shown.
     pub fn shown(self) -> String {
@@ -238,8 +245,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
 
     // ---- Status: saved, revision, checks.
     let save = t.save_state();
-    let saved_text = match (save, t.shell.saved_at.as_deref()) {
-        (SaveState::Saved, Some(at)) => i18n::format("Saved {at}", &[("at", at.to_string())]),
+    let saved_text = match (save, &t.shell.saved_at) {
+        (SaveState::Saved, Some((at, Since::Saved))) => i18n::format("Saved {at}", &[("at", at.to_string())]),
+        (SaveState::Saved, Some((at, Since::Opened))) => i18n::format("Opened {at}", &[("at", at.to_string())]),
         _ => save.shown(),
     };
     let dot = match save {
@@ -750,14 +758,16 @@ impl App {
             Some(s) if s.file.path.is_none() => SaveState::NotSavedYet,
             Some(_) => SaveState::Saved,
         };
-        // The time it became saved (this session; local time from the host).
-        if state == SaveState::Saved && self.shell.saved_was != Some(SaveState::Saved) {
-            self.shell.saved_at = Some({
-                let h = crate::shell::host::host();
-                (h.local_time)((h.now_ms)(), false)
-            });
+        // The time it became saved (this session; local time from the host), and how: a project
+        // just opened (or another one) is "Opened", never "Saved", until it is saved.
+        let serial = self.seen.project_serial;
+        let was = self.shell.saved_was.filter(|(_, s)| *s == serial).map(|(st, _)| st);
+        if state == SaveState::Saved && was != Some(SaveState::Saved) {
+            let since = if was.is_none() { Since::Opened } else { Since::Saved };
+            let h = crate::shell::host::host();
+            self.shell.saved_at = Some(((h.local_time)((h.now_ms)(), false), since));
         }
-        self.shell.saved_was = Some(state);
+        self.shell.saved_was = Some((state, serial));
         state
     }
 

@@ -202,7 +202,15 @@ fn run(t: &mut App, todo: Option<(&'static str, Value)>) {
         Ok(v) => {
             tab.error = None;
             let page = v.get("page").and_then(|p| serde_json::from_value::<PageId>(p.clone()).ok()).or(shown);
-            tab.result = page.zip(v.get("message").and_then(Value::as_str).map(ToString::to_string));
+            // The engine's fixed words are shown in the person's language.
+            let message = v.get("message").and_then(Value::as_str).map(|m| {
+                if m == ecad_engine::underlay::commands::UNCHANGED {
+                    i18n::t(ecad_engine::underlay::commands::UNCHANGED).to_string()
+                } else {
+                    m.to_string()
+                }
+            });
+            tab.result = page.zip(message);
         }
         Err(e) => tab.error = Some(e.to_string()),
     }

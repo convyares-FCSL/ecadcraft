@@ -44,7 +44,7 @@ pub enum ScopeParam {
 }
 
 /// The scope `printbook` prints.
-fn scope_of(v: Option<ScopeParam>) -> Result<Scope, CmdError> {
+pub(crate) fn scope_of(v: Option<ScopeParam>) -> Result<Scope, CmdError> {
     const WORDS: &str = "`scope` is \"all\", {folder: id} or {pages: \"100, 105-110\"}";
     match v {
         None => Ok(Scope::All),

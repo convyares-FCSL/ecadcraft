@@ -111,7 +111,7 @@ fn pause_refuses_agent_writes_until_resumed_and_disconnect_ends_the_session() {
     h.run_steps(2);
     assert_eq!(h.state().agent_banner().unwrap().state, BannerState::Paused);
     assert_eq!(a.exec_refused(&mut h, "wire", wire(5.0)), agent::PAUSED);
-    assert!(a.ok(&mut h, "ecad_project", json!({}))["pages"].is_object(), "reads continue");
+    assert!(a.ok(&mut h, "ecad_project", json!({}))["head"].is_number(), "reads continue");
     // Past egui's double-click window (simulated time), so the second click is a click.
     h.run_steps(60);
     h.get_by_label(b::PAUSE).click();

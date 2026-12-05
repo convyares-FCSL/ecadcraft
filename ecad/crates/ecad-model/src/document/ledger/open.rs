@@ -128,6 +128,23 @@ impl Ledger {
         Ok((me, failure))
     }
 
+    /// Append transactions recovered from a recovery journal: `log` holds the transactions after
+    /// the head, in order, as they were committed in a session that ended without saving them.
+    /// `seed` seeds the IDs of later transactions, past the recovered ones.
+    ///
+    /// # Semantics
+    /// Each transaction is checked as when it was committed; the longest valid prefix is kept and
+    /// the first failure is returned with its position in `log` (0-based). Unlike opening, what is
+    /// appended stays unsaved: the persisted position does not move.
+    pub fn recover(&mut self, log: Vec<Transaction>, seed: u64) -> Option<(usize, ModelError)> {
+        let persisted = self.persisted;
+        let failure = self.extend_prefix(log);
+        self.persisted = persisted.min(self.head());
+        let last = self.log.last().map_or(0, |t| t.id.0);
+        self.ids = IdAllocator::seeded_after(seed, last);
+        failure
+    }
+
     /// Append as much of `log` (the transactions after the head, in order) as is valid, checking
     /// each as when it was committed; the first failure and its position in `log`. Everything
     /// appended counts as persisted (it was read from a file).

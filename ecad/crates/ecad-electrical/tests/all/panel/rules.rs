@@ -286,3 +286,41 @@ fn a_device_that_stops_being_a_strip_loses_its_pitch() {
     assert_eq!(after.datasheet.pitch, None);
     assert_eq!(after.device_type, ecad_model::DeviceType::General);
 }
+
+/// A mounting plate bigger than its enclosure is taken as typed (a check never refuses) and Checks says so; one
+/// that fits says nothing.
+#[test]
+fn a_plate_bigger_than_its_enclosure_is_a_checks_row() {
+    let doc = project();
+    assert!(kinds(&doc).iter().all(|(k, _)| *k != Kind::PlateTooBig), "530 × 730 fits 600 × 800");
+    let mut big = doc.clone();
+    big.edit_parts(|p| p.enclosures.get_mut(&ENC).unwrap().plate = Size2::new(700.0, 730.0));
+    let rows: Vec<String> = kinds(&big).into_iter().filter(|(k, _)| *k == Kind::PlateTooBig).map(|(_, w)| w).collect();
+    assert_eq!(rows, ["+CP1's mounting plate 700 \u{d7} 730 is bigger than the enclosure 600 \u{d7} 800"]);
+    assert_eq!(Kind::PlateTooBig.severity(), Severity::Warning);
+}
+
+/// Rails and trunking runs are numbered as they lie: the plate's before the door's, top to bottom, then left to
+/// right, whatever order they were drawn in.
+#[test]
+fn runs_are_numbered_top_to_bottom_then_left_to_right() {
+    let mut doc = project();
+    let rail = |x: f64, y: f64| PanelItemKind::Rail {
+        from: FacePt::new(x, y),
+        length: Mm(100.0),
+        axis: Axis::Horizontal,
+        profile: RailProfile::Ts35x7_5,
+        part: Default::default(),
+    };
+    // RAIL (0x40) is at y 600. Drawn later, with higher ids: one lower, one higher, one beside it, one on the door.
+    doc.edit_parts(|p| {
+        let on = |face, kind| PanelItem { enclosure: ENC, face, kind };
+        p.panel_items.insert(PanelItemId(0x50), on(Face::Plate, rail(20.0, 200.0)));
+        p.panel_items.insert(PanelItemId(0x51), on(Face::Plate, rail(20.0, 700.0)));
+        p.panel_items.insert(PanelItemId(0x52), on(Face::Plate, rail(400.0, 700.0)));
+        p.panel_items.insert(PanelItemId(0x53), on(Face::Door, rail(20.0, 750.0)));
+    });
+    let names = panel::checks::run_numbers(&doc, ENC);
+    let of = |id: u128| names.iter().find(|(i, _)| *i == PanelItemId(id)).map(|(_, n)| n.as_str()).unwrap_or_default();
+    assert_eq!([of(0x51), of(0x52), of(RAIL.0), of(0x50), of(0x53)], ["Rail 1", "Rail 2", "Rail 3", "Rail 4", "Rail 5"], "{names:?}");
+}

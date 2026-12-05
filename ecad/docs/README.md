@@ -19,7 +19,7 @@ docs below and the brief moves to the archive.
   [versioned built-in defaults](briefs/versioned-defaults.md),
   [forward compatibility of stored words](briefs/forward-compatibility.md),
   [potentials editor](briefs/potentials-editor.md), [small code follow-ups](briefs/code-follow-ups.md),
-  [DXF export](briefs/dxf-export.md), [ratings from parts](briefs/ratings-from-parts.md),
+  [DXF export](briefs/dxf-export.md), [recovery journal design](briefs/recovery-journal-design.md), [agent tool set](briefs/agent-tools-design.md), [ratings from parts](briefs/ratings-from-parts.md),
   [company standard file](briefs/company-standard-file.md), [checkpoints](briefs/checkpoints.md),
   [panel layout's remaining parts](briefs/panel-layout-remaining.md). The
   [index](briefs/README.md) gives each one's release and status.
@@ -30,6 +30,7 @@ docs below and the brief moves to the archive.
 - [Workspace](user/workspace.md): the bars, panels and workspaces of the window.
 - [Drawing](user/drawing.md): the tool strip, the wheel, picking, the keys, the canvas and the command line.
 - [Projects](user/projects.md): open, save, locks, read-only files and project settings.
+- [Recovering unsaved work](user/recovery.md): the recovery journal, and what the next open offers after a crash.
 - [Pages](user/pages.md): page types, folders, numbering, front pages, frames and title blocks.
 - [Devices](user/devices.md): devices, tags, numbering and renumbering.
 - [Library](user/library.md): the built-in symbols, search and the symbol builder.
@@ -49,7 +50,7 @@ docs below and the brief moves to the archive.
 - [Reports](user/reports.md): the BOM, lists and report pages.
 - [History](user/history.md): history, versions, branches and merge.
 - [Revisions and release](user/releases.md): revisions, issue, release and the pre-release check.
-- [Publish](user/publish.md): Print Book and PDF.
+- [Publish](user/publish.md): Print Book, PDF and DXF.
 - [Agent access](user/agent-access.md): what an agent may do, the banner, undoing an agent's session.
 
 ## Developer guides

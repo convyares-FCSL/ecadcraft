@@ -33,6 +33,8 @@ the symbol is drawn: a contact of `-K01` (`=F1+CP1`) drawn on a page whose funct
 **Settings ▸ Project info** lists the functions and the locations with their device counts; `● default`
 marks the project's default.
 
+- **+ Add** opens a new row under the list, focused and scrolled into view: type the code and press Enter.
+
 - Click a code and type a new one (`+CP1` → `+CP10`): every tag, box label and BOM row follows at once.
   A code another entry already has shows red with **Merge into …**.
 - The row's menu: **Make default**, **Merge into…** (moves every user, then removes the entry),
@@ -78,7 +80,7 @@ only devices that took it from a proposal are offered the new one.
 
 | Check | Means |
 | --- | --- |
-| Location used by none of its symbols | `-K01 is +CP2, but none of its symbols is in +CP2`; offers **Use it** when they share one |
+| Location used by none of its symbols | `-K01 is +CP2, but none of its symbols is in +CP2`; offers **Use it** when they share one. A footprint on +CP2's panel layout page is in +CP2 |
 | Function used by none of its symbols | The same for a function |
 | Symbol tied to multiple locations (or functions) | Error: one symbol sits where two values apply |
 | Function or location no longer in the list | A device names an entry the list no longer has |

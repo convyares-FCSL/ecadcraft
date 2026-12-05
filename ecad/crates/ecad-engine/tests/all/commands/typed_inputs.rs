@@ -104,6 +104,8 @@ fn closed_word_sets_are_listed() {
         ("newpage", r#"style?: "table"|"graphic""#),
         ("bom", r#"group?: "location"|"part""#),
         ("printbook", r#"colour?: "mono"|"colour""#),
+        ("exportdxf", r#"colour?: "mono"|"colour""#),
+        ("exportdxf", r#"version?: "2000"|"2004"|"2007"|"2010"|"2013"|"2018""#),
         ("release", r#"accept?: "errors""#),
         ("release", r#"provisional?: "finalise"|"issue""#),
         ("release", r#"existing?: "add-missing"|"replace"|"keep-both""#),

@@ -2274,7 +2274,9 @@ fn hostile_documents_never_panic() {
             references.len()
         }));
         assert!(result.is_ok(), "{row}: panicked");
-        assert!(started.elapsed() < Duration::from_secs(60), "{row}: took {:?}", started.elapsed());
+        // A hang guard, not a speed check: about 10 s alone, but over 100 s under a parallel
+        // release build, so the limit leaves room for a busy machine.
+        assert!(started.elapsed() < Duration::from_secs(300), "{row}: took {:?}", started.elapsed());
     }
 }
 

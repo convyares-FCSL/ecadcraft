@@ -8,6 +8,9 @@
 //!    page's kind, [`ToolGroup::on_strip`]);
 //! 4. at the foot, the Snap, Grid and Ortho toggles.
 //!
+//! In a window too short for all of it the toggles follow the groups instead of the foot, and the
+//! strip scrolls with the mouse wheel; nothing is drawn over anything else.
+//!
 //! Every group from Draw to Location carries a flyout's corner mark. A click starts the group's
 //! last-used tool; hovering opens its flyout: the group's name and key,
 //! a row per item with its icon and key cap, the last-used tool lit, a placeholder greyed in
@@ -128,6 +131,10 @@ pub struct ToolStrip {
     /// The right edge of the picker, its chip or the maker this frame: the intent line starts
     /// clear of it.
     pub panel_right: Option<f32>,
+    /// How far the strip is scrolled (a window too short for it), and its content's height last
+    /// frame.
+    pub scroll: f32,
+    content: f32,
 }
 
 impl App {
@@ -270,9 +277,22 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let s = ecad_widgets::SHELL;
     crate::shell::fill(ui, rect, s.panel);
     ui.painter().vline(rect.right() - 0.5, rect.y_range(), egui::Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
+    // A window too short for the strip: the wheel scrolls it.
+    if ui.rect_contains_pointer(rect) {
+        t.shell.tools.scroll -= ui.input(|i| i.smooth_scroll_delta.y);
+    }
+    t.shell.tools.scroll = t.shell.tools.scroll.clamp(0.0, (t.shell.tools.content - rect.height()).max(0.0));
+    let top = rect.top() - t.shell.tools.scroll;
+    let content = crate::shell::in_rect(ui, rect, "ecad.shell.toolstrip", |ui| buttons(t, ui, rect, top));
+    t.shell.tools.content = content;
+}
+
+/// The strip's buttons, from `top` (above `rect` when scrolled), clipped to `rect`. Returns the
+/// height they take.
+fn buttons(t: &mut App, ui: &mut egui::Ui, rect: Rect, top: f32) -> f32 {
     let x = rect.center().x - size::TOOL_BUTTON_W / 2.0;
     let at = |y: f32| Rect::from_min_size(pos2(x, y), vec2(size::TOOL_BUTTON_W, size::TOOL_BUTTON));
-    let mut y = rect.top() + space::S;
+    let mut y = top + space::S;
 
     // The panels.
     let mut panel = None;
@@ -358,7 +378,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let mut toggle = None;
     let mut popout_cmds = Vec::new();
     let mut over_popout = false;
-    let mut y = rect.bottom() - space::S - TOGGLES.len() as f32 * (size::TOOL_BUTTON + GAP) + GAP;
+    // At the foot, or after the groups when the window is too short for both.
+    let toggles_h = TOGGLES.len() as f32 * (size::TOOL_BUTTON + GAP) - GAP;
+    let mut y = (rect.bottom() - space::S - toggles_h).max(y + 2.0 * space::S);
     divider(ui, rect, y - space::S, false);
     for (ti, (label, icon, command)) in TOGGLES.into_iter().enumerate() {
         let r = at(y);
@@ -407,6 +429,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     if let Some(a) = link {
         t.start_tool(a);
     }
+    y - GAP + space::S - top
 }
 
 /// A flyout's row height, and its narrowest width.

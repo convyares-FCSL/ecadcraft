@@ -393,6 +393,8 @@ check_kinds! {
     NotInPanel = "not-in-panel", Info, "Devices not in the panel yet";
     /// An enclosure's faces do not fit the sheet at its page's scale.
     PanelTooBig = "panel-too-big", Warning, "Panel does not fit the sheet at its scale";
+    /// An enclosure's mounting plate is wider or taller than the enclosure itself.
+    PlateTooBig = "plate-too-big", Warning, "Mounting plate bigger than its enclosure";
     /// A dimension whose anchor is gone.
     DimensionOrphan = "dimension-orphan", Info, "A dimension lost its end";
     /// A loose part with the part number of a drawn rail, trunking run or enclosure: counted twice on
@@ -600,6 +602,7 @@ impl Check {
             | Kind::NoSize
             | Kind::NotInPanel
             | Kind::PanelTooBig
+            | Kind::PlateTooBig
             | Kind::DimensionOrphan
             | Kind::LooseAndDrawn
             | Kind::UnderlayOutOfDate

@@ -26,6 +26,9 @@ pub const SCALES: [f64; 7] = [1.0, 0.8, std::f64::consts::FRAC_1_SQRT_2, 0.5, 0.
 pub const MARGIN: f64 = 5.0;
 /// The height of a device's tag on the drawing, paper millimetres (smaller when its outline is too small).
 pub const TAG_MM: f64 = 2.5;
+/// The smallest height a tag is drawn at, paper millimetres: below it a tag would not read, so it runs past its
+/// outline instead.
+pub const MIN_TAG_MM: f64 = 1.5;
 /// The most shapes an underlay's DXF may hold.
 pub const MAX_SHAPES: usize = 200_000;
 
@@ -73,9 +76,10 @@ pub fn centred(doc: &Document, page: PageId, size: [f64; 2], scale: f64) -> Pt {
     Pt::new(lo.x + (hi.x - lo.x - size[0] * scale) / 2.0, lo.y + (hi.y - lo.y - size[1] * scale) / 2.0)
 }
 
-/// The map's device tags as page texts, in drawing units (`k` per paper mm): one per device entry with a tag, at the
-/// middle of its outline, [`TAG_MM`] high or smaller to fit, along its longer side; with a crop box `area`, only
-/// those whose middle is inside it.
+/// The map's device tags as page texts, in drawing units (`k` per paper mm): one per device entry with a tag in
+/// every view (plate, door and others alike), at the middle of its outline, horizontal (the map gives no turn),
+/// [`TAG_MM`] high or smaller to fit across it but never below [`MIN_TAG_MM`]; with a crop box `area`, only those
+/// whose middle is inside it.
 pub fn tags(u: &Underlay, area: Option<[Pt; 2]>, k: f64) -> Vec<ecad_model::Primitive> {
     let Some(map) = &u.map else { return Vec::new() };
     let origin = area.map_or(Pt::new(0.0, 0.0), |[a, _]| a);
@@ -93,18 +97,16 @@ pub fn tags(u: &Underlay, area: Option<[Pt; 2]>, k: f64) -> Vec<ecad_model::Prim
         if area.is_some_and(|[a, b]| mid.x < a.x || mid.x > b.x || mid.y < a.y || mid.y > b.y) {
             continue;
         }
-        // Along the longer side, as high as fits: about 0.75 of the height per character, 0.6 of the short side.
-        let (long, short) = ((x1 - x0).max(y1 - y0) * u.scale, (x1 - x0).min(y1 - y0) * u.scale);
+        // Horizontal, as high as fits across the outline (about 0.75 of the height per character, 0.6 of its
+        // height), never below the smallest that reads: a tag may then run past a narrow outline.
+        let (w, h) = ((x1 - x0) * u.scale, (y1 - y0) * u.scale);
         let chars = tag.chars().count().max(1) as f64;
-        let height = (TAG_MM * k).min(0.9 * long / (0.75 * chars)).min(0.6 * short).max(0.0);
-        if height <= 0.0 {
-            continue;
-        }
-        let rotation = if y1 - y0 > x1 - x0 { std::f64::consts::FRAC_PI_2 } else { 0.0 };
+        let fits = (0.9 * w / (0.75 * chars)).min(0.6 * h);
+        let height = (TAG_MM * k).min(fits.max(MIN_TAG_MM * k));
         out.push(Primitive::Text {
             at: Pt::new(u.at.x + u.scale * (mid.x - origin.x), u.at.y + u.scale * (mid.y - origin.y)),
             height,
-            rotation: ecad_model::geometry::units::Radians(rotation),
+            rotation: ecad_model::geometry::units::Radians(0.0),
             value: tag,
             halign: ecad_model::TextHAlign::Center,
             valign: ecad_model::TextVAlign::Middle,

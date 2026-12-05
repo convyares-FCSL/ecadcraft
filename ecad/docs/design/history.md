@@ -92,7 +92,7 @@ Issued revisions are the fixed points the real world relies on.
   branch shown, and are not undoable steps; each has its inverse action. Why: a branch is structure around the
   history, not a change to the design.
 - `main` is the release line and cannot be archived.
-- A project opens on the branch last used. The window title names the branch once there is more than one.
+- A project opens on the branch last used. The window title names the project, and the branch too once there is more than one.
 - Restore is offered only on the current branch's own line. It writes one ordinary step, labelled
   `Restore "…"`, whose ops are the difference between the live state and the point's, so its cost follows what
   differs. Version names and revision fields are never restored: they are history, not design.

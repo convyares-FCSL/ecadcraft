@@ -36,10 +36,7 @@ pub const FOOTPRINT_WEIGHT: u16 = 35;
 pub const THIN_WEIGHT: u16 = 13;
 /// `ecad.panel.trunking`: the hatch pitch, paper millimetres.
 pub const HATCH_PITCH: f64 = 10.0;
-/// How far below a face its overall width dimension is, and left of it its height's, paper millimetres.
-pub const OVERALL_OFFSET: f64 = 8.0;
-/// How far below a face its caption is, paper millimetres.
-pub const CAPTION_OFFSET: f64 = 16.0;
+pub use ecad_electrical::panel::layout::{CAPTION_OFFSET, OVERALL_OFFSET};
 /// A dimension's tick and extension overshoot, paper millimetres.
 pub const TICK: f64 = 1.5;
 

@@ -263,3 +263,33 @@ fn check_fixes_are_off_while_an_old_revision_is_shown() {
     assert!(h.get_all_by_label(&name).all(|n| n.accesskit_node().is_disabled()), "a revision is shown: no fix runs");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Every text the Device tab draws stays inside the inspector: check lines wrap, buttons go to a
+/// next line, and the section summaries are cut short with `…`. Nothing runs past its right edge.
+#[test]
+fn the_device_tab_keeps_every_text_inside_the_inspector() {
+    let (mut h, dir, _one) = harness(None);
+    // The demo's -K01: its own checks name pages (`2/E1`), and its rows are right-aligned.
+    select_coil(&mut h, RightTab::Device);
+    let right = h.state().shell.slots.expect("laid out").right;
+    assert!(right.width() > 0.0, "the inspector is open");
+    let mut past = Vec::new();
+    for c in &h.output().shapes {
+        if !right.contains(c.clip_rect.center()) {
+            continue;
+        }
+        let mut stack = vec![&c.shape];
+        while let Some(s) = stack.pop() {
+            match s {
+                egui::Shape::Vec(v) => stack.extend(v.iter()),
+                // Cut by the panel's own clip (not by a box of its own, as a text entry scrolls).
+                egui::Shape::Text(t) if t.visual_bounding_rect().right() > c.clip_rect.right() + 0.5 && c.clip_rect.width() > right.width() * 0.8 => {
+                    past.push(format!("{} (clip {:?})", t.galley.job.text, c.clip_rect))
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(past.is_empty(), "texts running past the inspector's right edge: {past:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

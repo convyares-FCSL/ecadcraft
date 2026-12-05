@@ -341,6 +341,21 @@ impl Binding {
         self.disk.as_ref().map(|d| StorageFacts::of(d.project()))
     }
 
+    /// The recovery journal beside the bound file, while this session may write the file (it
+    /// holds the writer lock and the file is not read-only).
+    pub fn journal_path(&self) -> Option<std::path::PathBuf> {
+        self.disk.as_ref().filter(|d| d.read_only().is_none()).map(|d| crate::journal::beside(d.path()))
+    }
+
+    /// The bound file's head, as a recovery journal must continue it.
+    pub fn journal_head(&self) -> Option<crate::journal::FileHead> {
+        self.disk.as_ref().map(|d| {
+            let p = d.project();
+            let (seq, chain) = p.head();
+            crate::journal::FileHead { project: p.project_id(), branch: p.branch().0, seq, chain }
+        })
+    }
+
     /// The bound file's database, for the debugger's on-request reads (table sizes, branches,
     /// versions). Reads only.
     pub fn store(&self) -> Option<std::sync::Arc<crate::Store>> {
