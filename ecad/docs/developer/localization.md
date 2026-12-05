@@ -81,7 +81,8 @@ Two headless tests in `ecad-app` (`settings::languages`) draw the app in French 
   and fails on any word drawn there (a widget's name or painted text) that is an English message with a
   translation of its own. A new screen with words that skip `tr!` or `text::label` shows up here, whatever the
   guard could see;
-- one checks that every label in the tool strip and the inspector's rail fits inside it.
+- one checks that every label in the tool strip and the inspector's rail fits inside it, and one that the
+  Book's foot shows every button whole.
 
 English that Core crates give the app (page type names and their notes, generated page kinds, property labels,
 text style names) is in `en.json` like any other message, and the app reads it with `text::label` where it draws
@@ -92,7 +93,9 @@ it. A name the person gave (a renamed page type, a project's name) has no messag
 French and German words are often longer than the English. The layout makes room rather than cut them: the tool
 strip and the rail widen to their widest label in the language shown, form labels (`ecad_widgets::panel::label`)
 wrap onto more lines and the row grows, a panel's header title steps down a type size when its buttons leave
-less room, and the Settings list's Back row wraps beside its key cap. Don't shorten the English, and don't
+less room, the Book's foot takes a second line when its buttons need one, and the Settings list's Back row
+wraps beside its key cap. A strip or rail label that still does not fit its button (a window too small for the
+wider bar) steps down a type size. Don't shorten the English, and don't
 abbreviate a translation to fit.
 
 ## Translations and the review sheet

@@ -143,3 +143,32 @@ fn the_strip_and_the_rail_grow_so_their_labels_fit_in_french_and_german() {
         assert!(inside > 0, "{language}: the strip and the rail paint their labels");
     }
 }
+
+#[test]
+fn the_book_foot_keeps_every_button_in_french_and_german() {
+    use ecad_app::pages::project_panel::{NEW_FOLDER, NEW_PAGE};
+    use ecad_app::text;
+    for language in ["fr", "de"] {
+        let mut h = harness_with(None);
+        h.state_mut().set_cad_chrome(false);
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.state_mut().shell.state.left.tab = ecad_app::shell::state::LeftTab::Pages;
+        h.run_steps(4);
+        let panel = h.state().shell.slots.and_then(|s| s.panel).expect("the Book is open");
+        // Every word painted in the panel's foot is whole and inside what is shown of it.
+        let mut shown = Vec::new();
+        for c in &h.output().shapes {
+            if let egui::Shape::Text(t) = &c.shape {
+                let r = t.galley.rect.translate(t.pos.to_vec2());
+                if panel.contains(r.center()) && r.top() > panel.bottom() - 100.0 {
+                    assert!(c.clip_rect.expand(0.5).contains_rect(r), "{language}: {:?} is cut ({r:?} in {:?})", t.galley.text(), c.clip_rect);
+                    shown.push(t.galley.text().to_string());
+                }
+            }
+        }
+        for english in [NEW_PAGE, NEW_FOLDER] {
+            let words = text::scope(language, || text::label(english).to_string());
+            assert!(shown.contains(&words), "{language}: the foot shows {words:?}: {shown:?}");
+        }
+    }
+}

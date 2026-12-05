@@ -121,6 +121,10 @@ in a tool prompt's square brackets, ids with dots, product names. A trailing `�
 Buttons and commands: French infinitive ("Enregistrer"), German infinitive or noun ("Speichern"). Formal
 address: "vous", "Sie". Sentence case and punctuation as in the English. Short where the English is short.
 
+Work that is not built yet: "comes later" is "viendra plus tard" / "folgt später"; "comes with X" (it arrives
+with feature X) is "prévu avec X" / "folgt mit X", never "arrive avec" or "kommt mit". The makers that build a
+device from a few answers are "assistants" / "Assistenten", not manufacturers.
+
 A symbol that stands in the English as a word (the dash in "Leading - on tags", the `+` of a location, the `=`
 of a function) keeps its meaning: say what it is and keep the symbol, "Tiret initial (-) devant les repères",
 "Bindestrich (-) vor Kennzeichen". Never translate the words around it one by one.

@@ -126,6 +126,8 @@ pub fn panel_label(tab: LeftTab) -> String {
 const LABEL: TypeStyle = TypeStyle { size: size::TOOL_LABEL, line: 12.0, weight: 400 };
 /// Space between buttons.
 const GAP: f32 = 2.0;
+/// The smallest a strip or rail label gets (in points) before it may run past its button.
+const SMALLEST_LABEL: f32 = 8.0;
 
 /// The strip's state: each group's last-used tool, the open flyout, and the group whose tool
 /// the last group key started (pressing it again steps); and the wheel and intent line.
@@ -250,8 +252,18 @@ fn button(ui: &mut egui::Ui, r: Rect, icon: Icon, text: &str, label: &str, look:
     };
     let icon_rect = Rect::from_center_size(pos2(r.center().x, r.top() + 6.0 + size::TOOL_ICON / 2.0), vec2(size::TOOL_ICON, size::TOOL_ICON));
     ecad_widgets::icons::paint(ui.painter(), icon_rect, icon, icon_ink);
-    ui.painter().text(pos2(r.center().x, r.bottom() - 9.0), egui::Align2::CENTER_CENTER, text, bar::font(ui, LABEL), text_ink);
+    ui.painter().text(pos2(r.center().x, r.bottom() - 9.0), egui::Align2::CENTER_CENTER, text, label_font(ui, text, r.width()), text_ink);
     resp
+}
+
+/// The font for a strip or rail button's label `text` in a button `width` wide: the label style, or a
+/// smaller one when the label would not fit (the bar is narrower than [`bar_width`] asked for, as in
+/// a window too small for it).
+pub(crate) fn label_font(ui: &egui::Ui, text: &str, width: f32) -> egui::FontId {
+    let room = width - 2.0 * GAP;
+    let small = TypeStyle { size: SMALLEST_LABEL, ..LABEL };
+    let style = if bar::text_width(ui, text, LABEL) <= room { LABEL } else { small };
+    bar::font(ui, style)
 }
 
 /// A flyout's corner mark: a small triangle in the button's bottom-right corner.

@@ -403,7 +403,6 @@ fn rail(t: &mut App, ui: &mut egui::Ui, rect: Rect, open: bool) {
     let x = rect.center().x - bw / 2.0;
     let mut y = rect.top() + space::S;
     let mut pick = None;
-    let label_style = ecad_widgets::tokens::ui_type::TypeStyle { size: size::TOOL_LABEL, line: 12.0, weight: 400 };
     for tab in RightTab::ALL {
         let r = Rect::from_min_size(pos2(x, y), vec2(bw, size::TOOL_BUTTON));
         y += size::TOOL_BUTTON + 2.0;
@@ -419,7 +418,13 @@ fn rail(t: &mut App, ui: &mut egui::Ui, rect: Rect, open: bool) {
         let icon_rect = Rect::from_center_size(pos2(r.center().x, r.top() + 6.0 + size::TOOL_ICON / 2.0), vec2(size::TOOL_ICON, size::TOOL_ICON));
         ecad_widgets::icons::paint(ui.painter(), icon_rect, icon, if on { ecad_widgets::color(s.accent_text) } else { ink });
         let word = if tab == RightTab::Device { shows_word(t) } else { tab.label() };
-        ui.painter().text(pos2(r.center().x, r.bottom() - 9.0), egui::Align2::CENTER_CENTER, word, crate::shell::bar::font(ui, label_style), ink);
+        ui.painter().text(
+            pos2(r.center().x, r.bottom() - 9.0),
+            egui::Align2::CENTER_CENTER,
+            word,
+            crate::shell::tool_strip::label_font(ui, word, r.width()),
+            ink,
+        );
         let mark = Rect::from_center_size(
             pos2(r.left() + ecad_widgets::tokens::space::XS, icon_rect.center().y),
             egui::Vec2::splat(ecad_widgets::tokens::space::M),

@@ -349,6 +349,9 @@ pub struct ProjectPanel {
     pub cursor: Option<usize>,
     /// After a click in the panel, it takes Up/Down/Enter/F2/Space/Alt+arrows/Esc.
     pub armed: bool,
+    /// The height the footer's buttons took last frame: more than one line when their words are long
+    /// (a longer language), so the rows above leave room for every button.
+    footer_need: f32,
     pub rename: Option<Rename>,
     drag: Option<Drag>,
     /// Scroll the row with this index into view on the next frame.
@@ -694,7 +697,7 @@ impl ProjectPanel {
         let rh = self.row_h();
         // The footer under the rows: the multi-select actions while pages are ticked, else New
         // page and New group.
-        let footer_h = if self.picked.is_empty() { 36.0 } else { 70.0 };
+        let footer_h = if self.picked.is_empty() { 36.0_f32.max(self.footer_need) } else { 70.0 };
         let list_h = (ui.available_height() - footer_h).max(rh);
 
         // The rows, virtualised: only the visible ones are laid out.
@@ -1253,7 +1256,7 @@ impl ProjectPanel {
         crate::shell::in_rect(ui, inner, "ecad.book.footer", |ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::splat(ecad_widgets::tokens::space::S);
             if self.picked.is_empty() {
-                ui.horizontal_wrapped(|ui| {
+                let line = ui.horizontal_wrapped(|ui| {
                     let new_page = ecad_widgets::prim::Button::new(crate::text::label(NEW_PAGE)).small();
                     let new_page = match read_only {
                         Some(why) => new_page.disabled(why),
@@ -1274,6 +1277,7 @@ impl ProjectPanel {
                         out.push(Action::NewFolder(self.target_folder()));
                     }
                 });
+                self.footer_need = line.response.rect.height() + 2.0 * ecad_widgets::tokens::space::S + 1.0;
                 return;
             }
             let n = self.picked.len();
