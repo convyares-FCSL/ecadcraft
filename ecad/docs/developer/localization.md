@@ -34,6 +34,8 @@ form is picked by the language's plural rule (French uses "one" for 0 and 1, Ger
 - ECAD's words that CADCraft draws (tool prompts, command labels, the tool sets tab) are looked up by their
   English through CADCraft's overlay hook (`text::install`), so they follow the language without changing the
   engine.
+  A command's label is a message `cmd.<command id>` (a test lists any that are missing); a new command
+  adds its label to a pending file.
 
 The language is set around each frame (`text::scope`), for ECAD's text and CADCraft's lookup together.
 

@@ -81,3 +81,24 @@ fn a_pending_file_adds_only_ids_no_catalog_or_other_pending_file_has() {
     }
     assert!(problems.is_empty(), "{problems:#?}");
 }
+
+/// ECAD's command labels and menu words are drawn by CADCraft, which finds their translation by the
+/// English, so each must be an English message (`cmd.<command id>`, `menu.<word>`).
+#[test]
+fn every_command_label_and_menu_word_is_an_english_message() {
+    let english: BTreeSet<&str> = text::messages("en").into_iter().map(|(_, t)| t).collect();
+    let mut missing = BTreeMap::new();
+    for spec in ecad_engine::commands::specs() {
+        if !english.contains(spec.label) {
+            missing.insert(format!("cmd.{}", spec.id), spec.label.to_string());
+        }
+        for word in spec.menu {
+            if !english.contains(word) {
+                let slug: String = word.to_lowercase().split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join("_");
+                missing.insert(format!("menu.{slug}"), word.to_string());
+            }
+        }
+    }
+    let lines: Vec<String> = missing.iter().map(|(id, e)| format!("{id:?}: {e:?},")).collect();
+    assert!(lines.is_empty(), "add these to a pending file in locales/pending:\n{}", lines.join("\n"));
+}
