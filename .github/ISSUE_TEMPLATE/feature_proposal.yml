@@ -1,6 +1,6 @@
 name: Feature proposal
 description: A small, concrete improvement. Larger ideas start in Discussions › Proposals.
-labels: ["proposal"]
+labels: ["proposal", "needs-triage"]
 body:
   - type: markdown
     attributes:
