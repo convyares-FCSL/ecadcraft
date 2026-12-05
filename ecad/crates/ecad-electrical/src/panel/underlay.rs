@@ -196,7 +196,7 @@ pub fn status(doc: &Document, u: &Underlay, disk: Option<OnDisk>) -> Status {
 }
 
 /// What differs between `u`'s map and its enclosure now, by tag: `-K07: added`, `-K03: removed`,
-/// `-K01: tag (was -K1)`, and `something else changed (rails, trunking or the enclosure)` when the fingerprint
+/// `-K01: tag (was -K1)`, and `something else changed (sizes, parts, places, rails, trunking or the enclosure)` when the fingerprint
 /// differs but no device does. Empty when the map is current or there is none.
 pub fn changes(doc: &Document, u: &Underlay) -> Vec<String> {
     let (Some(map), Some(e)) = (&u.map, u.enclosure) else { return Vec::new() };

@@ -23,8 +23,11 @@ except those mounted elsewhere, each with its id, tag, part, datasheet values an
 panel yet, or with no size, is exported all the same; the message counts them. Exporting again with nothing
 changed writes the same bytes, with the same **fingerprint** (the reply's `fingerprint`).
 
-Without `path`, the reply holds the file's content (`exchange`): the form an agent uses, since agents name no
+A relative `path` is read from the project's folder. Without `path`, the reply holds the file's content (`exchange`): the form an agent uses, since agents name no
 files.
+
+Ctrl+K finds these as `export 3d`, `place drawing from 3d` and `reload drawing`: each opens the command line
+with the command and its fields to fill in (the page shown is filled in for Reload).
 
 Refusals: `+CP1 has no enclosure; add its panel layout page first.`, `+CP9 is not in the project's location
 list.`, `Cannot write C:/…: <reason>.`
@@ -41,6 +44,8 @@ project, and adds a drawn page after `+CP1`'s panel layout page with the drawing
 `Placed Panel +CP1 (3D) on page 7 (1:1.41, 12 devices).`
 
 - `map_path` names the map when it is not beside the DXF; without a map the drawing is lines only.
+- A file under the project's folder is kept by its path relative to that folder, so the project folder can be
+  moved or shared with its 3D files beside it; a file elsewhere is kept by its full path.
 - `page` puts it on an empty drawn page instead of a new one; a page takes one drawing.
 - `scale` (paper mm per sheet mm) sets the scale instead of fitting; `crop: false` draws the whole sheet rather
   than the map's drawing area.
@@ -84,6 +89,12 @@ or panel layout page.`, and a DXF or map that cannot be read, in words.
 - The section reads the files' status when the project changes or the page is shown again: a DXF written while
   the page is open shows as changed after the next edit, or on **Reload**.
 - Hovering an outline shows nothing yet, and a click inside one does not select the device; the wheel does.
+  There is no **Go to ▸ Drawing from 3D** from a symbol, no **Export again** in the section, and no link from
+  its devices to the Devices panel yet.
+- `changes` names tags, additions and removals only. A device resized, re-parted or moved since the export is
+  not named: the list says `something else changed (sizes, parts, places, rails, trunking or the enclosure)`.
+- Cropping keeps only the shapes wholly inside the drawing area: a line that crosses its edge is left out, and
+  an arc is judged by its whole circle.
 - A DXF over 16 MB, 200,000 shapes or 4,000,000 points, or one whose blocks explode to more than 2,000,000
   entities, and a map over 4 MiB, are refused. Hatches, images and 3D shapes in the
   DXF are not drawn; `underlayinfo` counts them (`skipped`).
