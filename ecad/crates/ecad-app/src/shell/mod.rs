@@ -25,6 +25,7 @@
 
 pub mod app;
 pub(crate) mod bar;
+pub(crate) mod clicks;
 pub mod compare;
 pub(crate) mod conflicts;
 pub mod connector;
@@ -190,10 +191,10 @@ pub struct Shell {
     pub frame_ms: f64,
     /// The bottom bar's page well.
     pub well: status_bar::Well,
-    /// When the project last became saved in this session (`HH:MM`, local), and the save state
-    /// last frame.
-    pub saved_at: Option<String>,
-    pub saved_was: Option<status_bar::SaveState>,
+    /// When the project last became saved in this session (`HH:MM`, local) and whether that was
+    /// a save or the open; the save state last frame and the project it was for.
+    pub saved_at: Option<(String, status_bar::Since)>,
+    pub saved_was: Option<(status_bar::SaveState, u64)>,
     /// The + Page picker while it is open.
     pub new_page: Option<new_page::Picker>,
 }

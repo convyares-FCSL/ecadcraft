@@ -88,8 +88,8 @@ fn lists_plc_tiles_filter_the_table_and_edit_it() {
     assert_eq!(dq_tile.marks.iter().filter(|m| **m == ecad_widgets::table::strip::Mark::Soft).count(), 3);
     assert_eq!(v.strip[1].marks[3], ecad_widgets::table::strip::Mark::Alert);
     assert!(h.query_by_label("ecad.plc.tile.2.makepage").is_some(), "DQ has no channel drawn");
-    // The first rack brought the rack page (page 2), so the AI card's page is 3.
-    assert!(h.query_by_label("ecad.plc.tile.3.page.3").is_some(), "AI on page 3");
+    // No page is added by itself: the AI card's page is the next one, 2.
+    assert!(h.query_by_label("ecad.plc.tile.3.page.2").is_some(), "AI on page 2");
 
     // K: a tile filters the table; a square selects its row.
     h.get_by_label("ecad.plc.tile.2").click();

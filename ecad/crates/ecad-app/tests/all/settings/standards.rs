@@ -229,3 +229,45 @@ fn keys_do_not_reach_the_page_under_settings() {
     h.run_steps(3);
     assert_eq!(head(&mut h), before + 1, "Del erases the selection once Settings is closed");
 }
+
+/// With a project open no catalogue table claims that no project is open: each says it has none
+/// of its own kind; with no project open, every table says so.
+#[test]
+fn each_catalogue_table_has_its_own_empty_text() {
+    let (mut h, _) = fixture(None);
+    h.state_mut().open_standards(None);
+    h.run_steps(3);
+    let v = &h.state().settings.standards;
+    assert!(!v.cats.is_empty());
+    for (src, tb) in &v.cats {
+        assert_ne!(tb.empty, standards::NO_PROJECT, "{}", src.catalogue.plural);
+        assert_eq!(tb.empty, standards::empty_text(src.catalogue.catalogue), "{}", src.catalogue.plural);
+    }
+    let texts: std::collections::BTreeSet<_> = v.cats.iter().map(|(_, tb)| tb.empty).collect();
+    assert_eq!(texts.len(), v.cats.len(), "one text per catalogue");
+    h.state_mut().close_project();
+    h.state_mut().answer(ecad_app::shell::app::Answer::Discard);
+    h.run_steps(3);
+    assert!(!h.state().project_open());
+    h.state_mut().open_standards(None);
+    h.run_steps(3);
+    let v = &h.state().settings.standards;
+    assert!(v.cats.iter().all(|(_, tb)| tb.empty == standards::NO_PROJECT));
+}
+
+/// Settings opened from the Project menu remembers the workspace under it: Back names that
+/// workspace and returns to it.
+#[test]
+fn back_from_settings_names_and_returns_to_the_workspace_it_opened_over() {
+    let (mut h, _) = fixture(None);
+    h.state_mut().set_workspace(Workspace::Lists);
+    h.run_steps(3);
+    click(&mut h, top_bar::PROJECT_MENU);
+    click(&mut h, ecad_app::shell::SETTINGS);
+    assert!(h.state().shell.settings_open);
+    let back = h.state().settings_back_words();
+    assert!(back.contains(Workspace::Lists.label()), "{back}");
+    click(&mut h, ecad_app::settings::CLOSE);
+    assert!(!h.state().shell.settings_open);
+    assert_eq!(h.state().shell.state.workspace, Workspace::Lists);
+}

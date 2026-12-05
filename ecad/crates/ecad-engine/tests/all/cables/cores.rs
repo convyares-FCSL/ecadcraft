@@ -96,3 +96,38 @@ fn ticking_not_used_stores_the_cores_purpose_not_a_property() {
     assert!(h.run("setprop", json!({"cable": k.hex(), "key": "unused.9", "value": "yes"})).is_err());
     h.check();
 }
+
+/// A device point, a terminal block's point and a line between them (a wire); from the terminal
+/// block on, a line to a continuation arrow with no partner yet, slashed: the core is on that line
+/// (landed at the terminal block), never on the wire on the other side of the terminal block. The
+/// arrow's partner on the next page, with a line to a device there, slashed for the same cable:
+/// the cable continues, and its one core is the wire from the terminal block across the arrows.
+#[test]
+fn a_slash_by_a_continuation_with_no_partner_takes_the_line_it_crosses() {
+    let mut h = H::new(0x72_de);
+    let d = h.points_at(&[(0.0, 0.0)])[0];
+    let x = h.points_at(&[(40.0, 0.0)])[0];
+    h.run("wire", json!({"points": [[0, 0], [40, 0]]})).unwrap();
+    h.run("place", json!({"symbol": "continuation", "at": [100, 0], "name": "A"})).unwrap();
+    let line = id(&h.run("wire", json!({"points": [[40, 0], [100, 0]]})).unwrap(), "route");
+    let k: CableId = id(&h.run("cableslash", json!({"from": [70, -3], "to": [70, 3]})).unwrap(), "cable");
+    let cores = h.doc().cables()[&k].cores.clone();
+    assert_eq!(cores.len(), 1);
+    assert_eq!(cores[0].position, CorePosition::Route { route: line, landed: Some(x) }, "the line the slash crosses");
+    let p2: ecad_model::PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
+    h.activate(p2);
+    h.run("place", json!({"symbol": "continuation", "at": [0, 0], "name": "A"})).unwrap();
+    let q = h.points_at(&[(60.0, 0.0)])[0];
+    h.run("wire", json!({"points": [[0, 0], [60, 0]]})).unwrap();
+    h.run("cableslash", json!({"from": [30, -3], "to": [30, 3], "cable": k.hex()})).unwrap_or_else(|e| panic!("continue on page 2: {e}"));
+    let doc = h.doc();
+    let cores = &doc.cables()[&k].cores;
+    assert_eq!(cores.len(), 1, "{cores:?}");
+    let w = cores[0].wire().expect("on a wire now");
+    let mut ends = doc.wires()[&w].ends;
+    ends.sort();
+    let mut want = [x, q];
+    want.sort();
+    assert_eq!(ends, want, "the wire from the terminal block across the arrows, not the one from {d}");
+    h.check();
+}

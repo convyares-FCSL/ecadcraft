@@ -186,6 +186,9 @@ pub fn rack_heading(doc: &Document, plc: &Plc, rack: &crate::plc::RackData) -> S
     parts.join(" \u{b7} ")
 }
 
+/// Where the PLC racks page is added from: it is never added by itself.
+pub const ADD_RACKS_PAGE: &str = "Add the PLC racks page from Project \u{25b8} PLC \u{25b8} Add to project.";
+
 /// What the `plcrack` page says when the project has no PLC racks or cards.
 pub const NO_RACKS: &str = "No PLC racks.";
 

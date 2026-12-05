@@ -226,6 +226,14 @@ impl Touched {
     }
 }
 
+/// Whether a point name reads as a channel in the old written form: `I` or `Q`, digits, a dot,
+/// digits (`I1.3`, `Q0.0`).
+fn reads_as_old_channel(k: &str) -> bool {
+    let Some(rest) = k.strip_prefix(['I', 'Q']) else { return false };
+    let Some((a, b)) = rest.split_once('.') else { return false };
+    crate::naming::words::is_digits(a) && crate::naming::words::is_digits(b)
+}
+
 fn bad(m: String) -> Result<()> {
     Err(ModelError::Invariant(m))
 }
@@ -685,11 +693,13 @@ impl Document {
         let Some(c) = self.devices.get(&device) else {
             return bad(format!("connection point {id} belongs to a missing device"));
         };
-        // A PLC module's point is a channel's (`.3.in`) or one of its own symbol's
-        // (`L+`). Any other definition key (an old `I1.3`) is unknown: nothing reads a channel
-        // out of its text.
+        // A PLC module's channel point is keyed by its channel (`.3.in`); nothing reads a channel
+        // out of a point's text. A point keyed in the old channel form (`I1.3`, `Q0.0`) is
+        // unknown unless the module's own symbol has that point. Points of any other symbol drawn
+        // for the module (`L+`, a coil's `A1`) keep their symbol's names.
         if let crate::objects::devices::DeviceType::PlcModule(_) = &c.device_type
             && let Some(crate::PointKey::Def(k)) = &t.key
+            && reads_as_old_channel(k)
             && !c.definition.and_then(|d| self.definitions.get(&d)).is_some_and(|d| d.connection_points.iter().any(|td| td.key.as_def() == Some(k)))
         {
             return bad(format!("connection point {id} of PLC module {} is keyed {k}: neither a channel point nor a point of its symbol", device));

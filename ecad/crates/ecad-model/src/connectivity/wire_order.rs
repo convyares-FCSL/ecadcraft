@@ -219,8 +219,12 @@ fn loose_route_at(doc: &Document, ends: [ConnectionPointId; 2]) -> Option<(Route
 }
 
 /// The wire route `r` carries, once the rewrite has run: the wire between its two connection
-/// points when it runs from one to the other, else the first wire in net order at a point it
-/// lands on. `None` for a route with a free end (a loose line carries no wire) or no point.
+/// points when it runs from one to the other, else the first wire in net order that leaves a
+/// device point the route lands on and ends on a device point reached through the route's other
+/// end (across continuations with the same name, cable references and T-joins). `None` for a
+/// route with a free end (a loose line carries no wire), and for a route whose other end reaches
+/// no device point (a line to a continuation with no partner yet): a wire on the far side of the
+/// point it lands on is not this route's.
 pub fn wire_of_route(doc: &Document, r: RouteId) -> Option<WireId> {
     let route = doc.routes.get(&r)?;
     if route.ends.contains(&RouteEnd::Free) {
@@ -231,14 +235,52 @@ pub fn wire_of_route(doc: &Document, r: RouteId) -> Option<WireId> {
     {
         return Some(w);
     }
-    route
-        .ends
-        .iter()
-        .filter_map(|e| e.point())
-        .flat_map(|t| doc.ends_at(t))
-        .filter_map(|(w, _)| doc.wires.get(&w).map(|x| (x.net_order, w)))
-        .min()
-        .map(|(_, w)| w)
+    let mut best: Option<(u16, WireId)> = None;
+    for (i, end) in route.ends.iter().enumerate() {
+        let Some(a) = end.point().filter(|t| doc.named_points(*t).is_none()) else { continue };
+        let far = reached_through(doc, r, 1 - i);
+        for (w, _) in doc.ends_at(a) {
+            let Some(x) = doc.wires.get(&w) else { continue };
+            let other = if x.ends[0] == a { x.ends[1] } else { x.ends[0] };
+            if far.contains(&other) && best.is_none_or(|b| (x.net_order, w) < b) {
+                best = Some((x.net_order, w));
+            }
+        }
+    }
+    best.map(|(_, w)| w)
+}
+
+/// The device points reached from end `end` (0 or 1) of route `r`, walking away from the route:
+/// along the routes met there, across continuations with the same name and cable references, and
+/// through T-joins (also the T-joins on `r` itself). A device point ends the walk.
+fn reached_through(doc: &Document, r: RouteId, end: usize) -> BTreeSet<ConnectionPointId> {
+    let mut found = BTreeSet::new();
+    let mut seen: BTreeSet<RouteId> = BTreeSet::from([r]);
+    let mut todo: Vec<RouteId> = doc.tees_of(r).collect();
+    let at_end = |e: RouteEnd, todo: &mut Vec<RouteId>, found: &mut BTreeSet<ConnectionPointId>| match e {
+        RouteEnd::Point(t) => match doc.named_points(t) {
+            Some(named) => todo.extend(named.into_iter().chain([t]).flat_map(|p| doc.routes_at(p).collect::<Vec<_>>())),
+            None => {
+                found.insert(t);
+            }
+        },
+        RouteEnd::Free => {}
+        other => todo.extend(other.route()),
+    };
+    if let Some(e) = doc.routes.get(&r).and_then(|x| x.ends.get(end)) {
+        at_end(*e, &mut todo, &mut found);
+    }
+    while let Some(next) = todo.pop() {
+        if !seen.insert(next) {
+            continue;
+        }
+        let Some(x) = doc.routes.get(&next) else { continue };
+        for e in x.ends {
+            at_end(e, &mut todo, &mut found);
+        }
+        todo.extend(doc.tees_of(next));
+    }
+    found
 }
 
 /// Where a core on route `r` belongs: on the wire the route carries

@@ -283,6 +283,14 @@ fn place_symbol(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, CmdE
             placed.slot = Some(slot);
             placed.message = Some(message);
         }
+        // A rack placed while the book has no PLC racks page: say where to add it (it is never
+        // added by itself).
+        if ecad_electrical::plc::rack::CardType::of_symbol(starter).is_some_and(ecad_electrical::plc::rack::CardType::is_rack)
+            && !plan.joined
+            && !doc.page_order().iter().any(|pg| ecad_electrical::pages::generated::kind_of(doc, *pg) == Some(ecad_model::GenKind::PlcRack))
+        {
+            placed.message = Some(format!("Placed {}. {}", plan.tag, ecad_electrical::plc::sheets::ADD_RACKS_PAGE));
+        }
         if let Some((t, l)) = land {
             placed.split = Some(Split { route: l.route, new: l.new });
             placed.message = Some(ecad_electrical::connectors::land_words(doc, t, &l));

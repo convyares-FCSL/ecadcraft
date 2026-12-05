@@ -169,6 +169,24 @@ pub(crate) fn click(h: &mut Harness<'static, App>, at: Pos2) {
     h.run_steps(2);
 }
 
+/// Press at `from`, drag to `to` and release there, `modifiers` held: a selection window from an
+/// empty spot, as a hand draws one.
+pub(crate) fn drag_with(h: &mut Harness<'static, App>, from: Pos2, to: Pos2, modifiers: Modifiers) {
+    pointer_to(h, from);
+    h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers });
+    h.run_steps(2);
+    for k in 1..=4 {
+        pointer_to(h, from + (to - from) * (k as f32 / 4.0));
+    }
+    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers });
+    h.run_steps(2);
+}
+
+/// [`drag_with`] with no key held.
+pub(crate) fn drag(h: &mut Harness<'static, App>, from: Pos2, to: Pos2) {
+    drag_with(h, from, to, Modifiers::NONE);
+}
+
 /// Connection points at `at` on the active page (a wire runs between two connection points): one drawn device holding
 /// one point per place, committed straight to the ledger. Returns the points, in the order given.
 pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::ConnectionPointId> {

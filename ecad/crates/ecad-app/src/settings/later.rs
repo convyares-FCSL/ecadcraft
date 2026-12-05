@@ -29,12 +29,13 @@ pub(crate) const KEYS: &[(&str, &str)] = &[
     ("F", "Fit the sheet"),
     ("Alt ←, Alt →", "Back and forward"),
     ("Del", "Delete"),
-    ("F2", "Rename"),
+    ("F2", "Edit the selected device's tag (in the Book and History: rename)"),
     ("R", "Rotate"),
     ("X", "Mirror"),
     ("Ctrl C, Ctrl V", "Copy and paste"),
     ("Ctrl D", "Duplicate"),
     ("Ctrl Z, Ctrl Y", "Undo and redo"),
+    ("Ctrl =, Ctrl -", "Interface larger or smaller"),
     ("Esc", "Cancel, or leave Settings"),
 ];
 

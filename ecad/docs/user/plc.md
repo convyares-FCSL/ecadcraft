@@ -10,8 +10,9 @@ Words used here are in the [glossary](../reference/glossary.md).
 ## Racks and cards
 
 1. Place a CPU from the symbol picker (search `rack`, or `plccpu`). It is a rack (`-A01`). A head module
-   (`plcim`) makes a remote I/O rack of its own, with a coupler head. The first rack in a project also
-   adds the generated **PLC racks** page to the book, in the same step.
+   (`plcim`) makes a remote I/O rack of its own, with a coupler head. No page is added by itself:
+   while the book has no **PLC racks** page, the place line says where to add it (**Project ▸ PLC ▸
+   Add to project**, see [Pages](pages.md#generated-pages)).
 2. Place a card body (search `card`: `plcdi`, `plcdq`, `plcai`, `plcao`, `plcrtd`, `plciol`, `plcps`,
    `plcpm`, `plccm`). ECAD asks **Rack** (the rack of the last card placed, else the only rack; `None`
    for no rack) and **Slot** (the next free one): Enter, Enter takes both. A taken slot is refused with

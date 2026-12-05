@@ -1166,15 +1166,12 @@ pub fn claim(path: &Path) -> Result<(), String> {
     }
 }
 
-/// Remove the (empty) lock file the benchmark's own opens left beside `path`, once nothing holds
-/// it; a lock held by another session is left alone.
+/// Remove a lock file left beside `path` (only a crashed open leaves one), once nothing holds it:
+/// taking the lock and releasing it deletes the file. A lock held by another session is left alone.
 pub fn release_lock_file(path: &Path) {
     use ecad_store::disk::{LockAttempt, WriterLock};
     if let Ok(LockAttempt::Acquired { lock, .. }) = WriterLock::try_acquire(path, HOLDER) {
-        let lock_file = lock.path().to_path_buf();
-        // Release (and close) it first, then remove the file.
         drop(lock);
-        let _ = std::fs::remove_file(lock_file);
     }
 }
 

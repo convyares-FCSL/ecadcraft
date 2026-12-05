@@ -45,7 +45,8 @@ pub struct DeviceEntry {
     /// The group it is listed under: `-K`, `-Q`… (its tag's prefix), or [`NO_TAG`].
     pub group: String,
     pub description: String,
-    /// The six device properties ([`PROPERTIES`]) as stored, in that order (`None`: not set).
+    /// The six device properties ([`PROPERTIES`]) as shown, in that order (`None`: not set): a
+    /// function or location as its code (`+CP1`, `?` for one that names no entry), never its key.
     pub properties: Vec<Option<String>>,
     /// Its symbols, in page order, then column.
     pub symbols: Vec<SymbolEntry>,
@@ -219,7 +220,10 @@ fn entry(doc: &Document, c: DeviceId, prefix: Option<String>, book: &Book) -> De
         tag: devices::tags::tag_of(doc, c).map(str::to_string),
         group: prefix.map_or_else(|| NO_TAG.to_string(), |p| format!("-{p}")),
         description: devices::tags::description(doc, c),
-        properties: PROPERTIES.iter().map(|(k, _)| device.and_then(|d| d.value(k))).collect(),
+        properties: PROPERTIES
+            .iter()
+            .map(|(k, _)| device.and_then(|d| d.value(k)).map(|v| crate::locations::designations::display(doc, k, &v)))
+            .collect(),
         symbols: symbols.into_iter().map(|(_, _, s)| s).collect(),
         tag_state: device.and_then(|d| d.tag.state()).unwrap_or_default(),
     }

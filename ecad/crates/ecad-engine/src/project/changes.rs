@@ -339,30 +339,27 @@ impl Project {
     }
 
     /// What committing `ops` as command `command`'s edit (labelled `label`) would record, without
-    /// recording it: the same refusals in the same words, the same ops added (the rack page, the
-    /// commit's own passes and the numbering pass), and `read` on the document as it would then
-    /// be, given every op the transaction would hold. Returns those ops and what `read` gave.
+    /// recording it: the same refusals in the same words, the same ops added (the commit's own
+    /// passes and the numbering pass), and `read` on the document as it would then be, given every
+    /// op the transaction would hold. Returns those ops and what `read` gave.
     ///
     /// # Semantics
     /// Nothing changes: not the document, the history, the views, the drawing or the conflicts
-    /// waiting. New IDs taken for the rack page are the caller's to put back.
+    /// waiting.
     ///
     /// # Errors
     /// As [`Project::apply_edit`].
     pub(crate) fn trial_edit<R>(
         &mut self, pg: &Pages<'_>, label: &str, ops: Vec<Op>, read: impl FnOnce(&ecad_model::Document, &[Op]) -> R,
     ) -> Result<(Vec<Op>, R), CmdError> {
-        let (ops, _) = self.prepared(pg, ops, true, None)?;
+        let ops = self.prepared(pg, ops)?;
         self.ledger.trial(label, &ops, numbering_pass(true), read).map_err(|e| CmdError::refused(e.to_string()))
     }
 
     /// The ops a transaction starts from, checked: refused while a command is running or when they
-    /// draw on a generated page; with the book's rack overview page added for its first rack (not
-    /// for a merge or a Restore, which record exactly the state they bring back). Returns them and
-    /// the new rack page.
-    fn prepared(
-        &mut self, pg: &Pages<'_>, ops: Vec<Op>, numbering: bool, kind: Option<ecad_model::TxKind>,
-    ) -> Result<(Vec<Op>, Option<PageId>), ProjectError> {
+    /// draw on a generated page. No page is ever added here: a generated page is added only when
+    /// the person (or an agent) adds it.
+    fn prepared(&mut self, pg: &Pages<'_>, ops: Vec<Op>) -> Result<Vec<Op>, ProjectError> {
         if pg.command_running() {
             return Err(ProjectError::refused("finish or cancel the current command first"));
         }
@@ -374,15 +371,7 @@ impl Project {
         if let Some(m) = ecad_electrical::pages::generated::refusal(self.ledger.document(), &ops) {
             return Err(ProjectError::refused(m));
         }
-        let mut ops = ops;
-        let rack_page = if kind.is_none() && numbering {
-            let (id, more) = crate::plc::commands::page::rack_page_ops(self, &ops).map_err(String::from).map_err(ProjectError::refused)?;
-            ops.extend(more);
-            id
-        } else {
-            None
-        };
-        Ok((ops, rack_page))
+        Ok(ops)
     }
 
     fn apply_tx(
@@ -393,7 +382,7 @@ impl Project {
         }
         // Any other edit is a Leave of the conflicts waiting.
         self.conflicts.clear();
-        let (ops, rack_page) = self.prepared(pg, ops, numbering, kind)?;
+        let ops = self.prepared(pg, ops)?;
         #[cfg(feature = "fault-injection")]
         if std::mem::take(&mut self.faults.panic_in_command) {
             crate::fault_panic();
@@ -412,9 +401,6 @@ impl Project {
             })
             .map_err(ProjectError::refused)?;
         self.events.record(EventKind::Accepted, Some(command), self.ledger.head(), None, label);
-        if let Some(id) = rack_page {
-            self.pages.entry(id).or_default();
-        }
         let changes = self.finish_derived(pending);
         self.apply_changes(pg, command, changes, Path::Command);
         Ok(tx)
