@@ -8,7 +8,10 @@
 //!   and the electrical intent at the cursor where it is known (`interact::intent`: "joins A1 of
 //!   -K01").
 //! - A refusal: what was refused, why, and **Show it**; a line a running tool echoed
-//!   (its refusal of a click) shows the same way.
+//!   (its refusal of a click, or what it made: "Placed -K01") shows the same way.
+//! - How long a line stays: a refusal until **Dismiss**, the next line or another tool; a result
+//!   (a line a tool echoed, or a note) for [`RESULT_SECONDS`], or less when the next line
+//!   replaces it or it is dismissed.
 //! - At rest: nothing.
 //!
 //! Update map: the sentence is recomputed only when the tool, the cursor's pixel or the project's
@@ -30,6 +33,11 @@ pub const HEIGHT: f32 = 28.0;
 pub const LINE: &str = "Intent line";
 pub const SHOW_IT: &str = "Show it";
 pub const DISMISS: &str = "Dismiss";
+/// CADCraft's line for a cancelled step (a tool restarted with another symbol, say): not news,
+/// never shown.
+const CANCEL_ECHO: &str = "*Cancel*";
+/// How long a result line (not a refusal) stays, seconds.
+pub const RESULT_SECONDS: f64 = 8.0;
 
 /// The intent line's state between frames.
 #[derive(Debug, Clone, Default)]
@@ -44,6 +52,54 @@ pub struct Intent {
     /// The command history's length last frame, and the tool then running.
     log_len: usize,
     log_tool: Option<String>,
+    /// The result line shown (its text) and since when (egui time, seconds).
+    result: Option<(String, f64)>,
+    /// CADCraft's prompt tooltip setting while a prompt that takes no point holds it off.
+    dynprompt: Option<bool>,
+}
+
+/// A command's name as a person reads it, in the language shown: its title (`deviceprops` is
+/// "Device Properties"), never its id; the id only for a command with no registration.
+fn command_label(id: &str) -> String {
+    ecad_engine::cad::find_command(id).map_or_else(|| id.to_string(), |c| i18n::t(c.label).to_string())
+}
+
+impl Intent {
+    /// The result line shown now: a line a tool echoed (not a refusal), or a note.
+    fn result_text(&self) -> Option<String> {
+        match &self.refusal {
+            Some(r) if !r.refused => Some(format!("{}: {}", r.what, r.why)),
+            Some(_) => None,
+            None => self.note.clone(),
+        }
+    }
+
+    /// Drop a result line once it has shown for [`RESULT_SECONDS`]; a new one starts its own
+    /// time. The seconds left for the one still shown, if any.
+    fn expire(&mut self, now: f64) -> Option<f64> {
+        let Some(text) = self.result_text() else {
+            self.result = None;
+            return None;
+        };
+        let since = match &self.result {
+            Some((shown, since)) if *shown == text => *since,
+            _ => {
+                self.result = Some((text, now));
+                now
+            }
+        };
+        let left = RESULT_SECONDS - (now - since);
+        if left > 0.0 {
+            return Some(left);
+        }
+        if self.refusal.as_ref().is_some_and(|r| !r.refused) {
+            self.refusal = None;
+        } else {
+            self.note = None;
+        }
+        self.result = None;
+        None
+    }
 }
 
 type Key = (String, i64, i64, u64);
@@ -58,6 +114,10 @@ impl App {
     /// off, while a tool prompts or a refusal or note waits.
     pub(crate) fn intent_frame(&mut self, ui: &mut egui::Ui) {
         self.track_tool_messages();
+        let now = ui.ctx().input(|i| i.time);
+        if let Some(left) = self.shell.tools.intent.expire(now) {
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
+        }
         let rect = match (self.shell.page_rect, self.shell.state.workspace) {
             (Some(r), crate::shell::Workspace::Draw) if !self.shell.state.cad_chrome => Rect::from_min_size(r.min, egui::vec2(r.width(), HEIGHT)),
             _ => {
@@ -104,7 +164,7 @@ impl App {
                             prim::read_value(ui, &rf.why);
                             text = format!("{}: {}", rf.what, rf.why);
                             show_it = ui.add(prim::Button::new(i18n::t(SHOW_IT)).small()).clicked();
-                            dismiss = ui.add(prim::Button::new(DISMISS).kind(prim::Kind::Quiet).small()).clicked();
+                            dismiss = ui.add(prim::Button::new(i18n::t(DISMISS)).kind(prim::Kind::Quiet).small()).clicked();
                             return;
                         }
                         if parts.is_empty() {
@@ -154,6 +214,7 @@ impl App {
         }
         if dismiss {
             self.shell.tools.intent.refusal = None;
+            self.shell.tools.intent.note = None;
         }
         if show_it && let Some(rf) = refusal {
             self.show_refusal(&rf);
@@ -172,13 +233,28 @@ impl App {
         let a = crate::commands::actions::ACTIONS.iter().find(|a| a.group.is_some() && a.command.eq_ignore_ascii_case(&tool));
         match a {
             Some(a) => (a.icon, i18n::t(a.label).to_string()),
-            None => {
-                let mut t = tool.clone();
-                if let Some(c) = t.get_mut(..1) {
-                    c.make_ascii_uppercase();
-                }
-                (ecad_widgets::tokens::Icon::Select, t)
+            None => (ecad_widgets::tokens::Icon::Select, command_label(&tool)),
+        }
+    }
+
+    /// A prompt that takes no point (a tag, a name) shows no tooltip at the cursor: CADCraft's
+    /// would add the cursor's coordinates to it. The intent line shows the prompt and what is
+    /// typed. CADCraft's prompt tooltip (DYNPROMPT) is held off for such a prompt and put back as
+    /// it was after.
+    pub(crate) fn sync_cursor_tooltip(&mut self) {
+        let text_only = self.cad.session.current_prompt().is_some_and(|p| !p.accept.point);
+        let held = &mut self.shell.tools.intent.dynprompt;
+        let on = &mut self.cad.session.settings.dynprompt;
+        match (text_only, *held) {
+            (true, None) => {
+                *held = Some(*on);
+                *on = false;
             }
+            (false, Some(was)) => {
+                *on = was;
+                *held = None;
+            }
+            _ => {}
         }
     }
 
@@ -226,14 +302,34 @@ impl App {
         let len = self.cad.session.log.len();
         let tool = self.cad.session.running.as_ref().map(|r| r.id.clone());
         let i = &mut self.shell.tools.intent;
-        if let (Some(t), Some(prev)) = (&tool, &i.log_tool)
-            && t == prev
-            && len > i.log_len
-            && let Some(line) = self.cad.session.log.iter().skip(i.log_len).rev().find(|l| !l.starts_with("Command:") && !l.trim().is_empty())
-        {
+        // The command history was trimmed at its cap: its old positions mean nothing, start over.
+        let new = if len >= i.log_len { &self.cad.session.log[i.log_len..] } else { &[][..] };
+        let said = |l: &&String| {
+            let l = l.trim();
+            !l.is_empty() && !l.starts_with("Command:") && !l.starts_with('{') && !l.starts_with('[') && l != CANCEL_ECHO
+        };
+        let line = new.iter().rev().find(said).map(|l| l.trim().to_string());
+        let same_tool = matches!((&tool, &i.log_tool), (Some(t), Some(prev)) if t == prev);
+        // A result already shown is replaced by the next one, also from a command that started
+        // and ended within the frame (a typed JSON line, a one-click placement): it never keeps
+        // the first result of a run of them.
+        let showing_result = i.refusal.as_ref().is_some_and(|r| !r.refused);
+        let what = match (&tool, same_tool) {
+            (Some(t), true) => Some(command_label(t)),
+            _ if showing_result => Some(
+                new.iter()
+                    .rev()
+                    .find_map(|l| l.strip_prefix("Command:").and_then(|c| c.split_whitespace().next()))
+                    .map(command_label)
+                    .or_else(|| i.refusal.as_ref().map(|r| r.what.clone()))
+                    .unwrap_or_default(),
+            ),
+            _ => None,
+        };
+        if let (Some(what), Some(why)) = (what, line) {
             i.refusal = Some(Refusal {
-                what: t.to_uppercase(),
-                why: line.trim().to_string(),
+                what,
+                why,
                 page: self.panel.active,
                 at: Some([self.cad.session.cursor.x, self.cad.session.cursor.y]),
                 refused: false,

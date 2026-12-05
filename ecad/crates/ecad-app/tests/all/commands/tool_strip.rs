@@ -140,6 +140,8 @@ fn placing_opens_the_picker_then_folds_it_to_a_chip_that_p_reopens() {
     assert_eq!(h.state().picker_shown(), Shown::Chip);
     let chip = h.state().shell.tools.chip_text.clone();
     assert!(chip.starts_with("Contactor / relay coil as -K"), "{chip}");
+    // Choosing restarted the tool: CADCraft's cancel line of the first start is not shown.
+    assert!(!h.state().intent_text().contains("Cancel"), "{}", h.state().intent_text());
     // The intent line sits at the top of the canvas, clear of the title block, and names the symbol.
     let line = h.get_by_label(ecad_app::shell::intent::LINE).rect();
     let canvas = h.state().shell.page_rect.unwrap();
@@ -152,6 +154,110 @@ fn placing_opens_the_picker_then_folds_it_to_a_chip_that_p_reopens() {
     h.state_mut().cad.session.cancel();
     h.run_steps(3);
     assert_eq!(h.state().picker_shown(), Shown::Nothing);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The picker as Device ▸ Symbol opens it (asking for the symbol, its default's choices shown):
+/// a real click on "New device" places nothing on the page behind it.
+#[test]
+fn a_click_on_new_device_as_the_picker_opens_places_nothing_behind() {
+    let dir = temp("picker-first");
+    let mut h = window(None);
+    demo(&mut h, &dir);
+    h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
+    h.run_steps(3);
+    let devices = doc(&mut h).devices().len();
+    let at = h.get_by_label_contains("New device (").rect().center();
+    assert!(h.state().shell.page_rect.unwrap().contains(at), "the page lies behind the choice");
+    pointer(&mut h, at, PointerButton::Primary, true);
+    pointer(&mut h, at, PointerButton::Primary, false);
+    h.run_steps(3);
+    assert_eq!(doc(&mut h).devices().len(), devices, "the click on the choice placed nothing");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The picker opened again while Place Symbol waits for a point: a real click on "New device"
+/// folds it to its chip and never reaches the page behind it as that point.
+#[test]
+fn a_click_on_the_pickers_new_device_never_places_on_the_page_behind() {
+    use ecad_app::shell::placing::Shown;
+    let dir = temp("picker-through");
+    let mut h = window(None);
+    demo(&mut h, &dir);
+    h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
+    h.run_steps(3);
+    h.get_all_by_label("Contactor / relay coil").next().expect("its tile").click();
+    h.run_steps(3);
+    assert_eq!(h.state().picker_shown(), Shown::Chip);
+    hover(&mut h, Pos2::new(1100.0, 400.0));
+    h.key_press(eframe::egui::Key::P);
+    h.run_steps(3);
+    assert_eq!(h.state().picker_shown(), Shown::Open);
+    let devices = doc(&mut h).devices().len();
+    let at = h.get_by_label_contains("New device (").rect().center();
+    let canvas = h.state().shell.page_rect.unwrap();
+    assert!(canvas.contains(at), "the page lies behind the picker's choice");
+    pointer(&mut h, at, PointerButton::Primary, true);
+    pointer(&mut h, at, PointerButton::Primary, false);
+    h.run_steps(3);
+    assert_eq!(doc(&mut h).devices().len(), devices, "the click on the choice placed nothing");
+    assert_eq!(h.state().picker_shown(), Shown::Chip, "the picker folds once placing goes on");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Device ▸ Symbol opens the picker with the keyboard in its search: what is typed finds
+/// symbols and never reaches the command line.
+#[test]
+fn the_picker_takes_the_keyboard_when_it_opens() {
+    let dir = temp("picker-focus");
+    let mut h = window(None);
+    demo(&mut h, &dir);
+    hover(&mut h, Pos2::new(1100.0, 400.0));
+    h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
+    h.run_steps(3);
+    h.event(Event::Text("cont".into()));
+    h.run_steps(3);
+    assert_eq!(h.state().shell.tools.placing.query, "cont");
+    assert_eq!(h.state().cad.cmd.buffer.trim(), "", "nothing typed at the command line");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Every text drawn in the last frame, with where it lies.
+fn drawn_texts(h: &H) -> Vec<(String, eframe::egui::Rect, usize)> {
+    fn walk(s: &eframe::egui::Shape, out: &mut Vec<(String, eframe::egui::Rect, usize)>) {
+        match s {
+            eframe::egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            eframe::egui::Shape::Text(t) => out.push((t.galley.job.text.clone(), t.visual_bounding_rect(), t.galley.rows.len())),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for c in &h.output().shapes {
+        walk(&c.shape, &mut out);
+    }
+    out
+}
+
+/// A picker tile's long name stays on one line, above its "IEC built-in" caption, never running
+/// into it.
+#[test]
+fn a_pickers_long_symbol_name_keeps_clear_of_its_caption() {
+    let dir = temp("picker-tile");
+    let mut h = window(None);
+    demo(&mut h, &dir);
+    h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
+    h.state_mut().shell.tools.placing.query = "power".into();
+    h.run_steps(3);
+    let texts = drawn_texts(&h);
+    let (_, name, rows) = texts.iter().find(|(t, ..)| t == "Power contacts, 3-pole").cloned().expect("its tile");
+    assert_eq!(rows, 1, "one line");
+    let caption = texts
+        .iter()
+        .filter(|(t, r, _)| t == "IEC built-in" && r.x_range().contains(name.center().x))
+        .map(|(_, r, _)| *r)
+        .min_by(|a, b| (a.top() - name.bottom()).abs().total_cmp(&(b.top() - name.bottom()).abs()))
+        .expect("its caption");
+    assert!(caption.top() >= name.bottom(), "the caption sits under the name: {name:?} {caption:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

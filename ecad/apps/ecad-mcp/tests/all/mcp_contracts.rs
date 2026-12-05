@@ -779,10 +779,7 @@ fn stdio_a_clean_exit_releases_the_writer_lock() {
     let (_, ok, stderr) = session(&["--write", "--create", &path], &[rpc(1, "ping", json!({}))]);
     assert!(ok, "{stderr}");
     let lock = format!("{path}.lock");
-    // The lock file is kept by design (ecad-store's WriterLock); a clean release empties it.
-    if let Ok(bytes) = std::fs::read(&lock) {
-        assert!(bytes.is_empty(), "the lock record was cleared on exit");
-    }
+    assert!(!std::path::Path::new(&lock).exists(), "a clean exit deletes the lock file");
     let (s, summary) = EcadMcp::open(&path, Options { write: true, agent: None }).unwrap();
     assert!(!summary.contains("read-only") && !summary.contains("reclaimed"), "{summary}");
     drop(s);

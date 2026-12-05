@@ -38,11 +38,10 @@ fn component_and_coil(h: &mut Harness<'static, App>) {
     assert!(h.state_mut().submit_command("line 0,0 40,0 40,20 0,20 c").is_none());
     h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-20, -40], "p2": [130, 50]})).unwrap();
     h.run_steps(3);
-    // Window selection around the rectangle, from top left to bottom right (starting off the
-    // sheet's paper edge at x = -10).
+    // Window selection around the rectangle, dragged from top left to bottom right (starting off
+    // the sheet's paper edge at x = -10).
     let (a, b) = (screen(h, -15.0, 30.0), screen(h, 50.0, -10.0));
-    click(h, a);
-    click(h, b);
+    common::drag(h, a, b);
     assert_eq!(h.state().cad.session.selection().len(), 4, "the four lines are selected");
     button(h, tools::TAB);
     button(h, "Convert to Device");
@@ -338,8 +337,7 @@ fn component_by_clicks(h: &mut Harness<'static, App>) {
     ok(h, "line 0,0 40,0 40,20 0,20 c");
     view(h);
     let (a, b) = (screen(h, -15.0, 30.0), screen(h, 50.0, -10.0));
-    click(h, a);
-    click(h, b);
+    common::drag(h, a, b);
     assert_eq!(h.state().cad.session.selection().len(), 4);
     button(h, tools::TAB);
     button(h, "Convert to Device");
@@ -927,4 +925,100 @@ fn marks_are_not_painted_over_a_paper_space_layout_at_model_positions() {
     let xf = h.state().cad.canvas.xf.unwrap();
     let ring_at_model_pos = overlay_shapes(&h).iter().any(|s| s.2 == cyan && (s.0 - xf.to_screen(Vec2::new(90.0, 0.0))).length() < 0.5);
     assert!(!ring_at_model_pos, "a terminal ring is painted at the model position 90,0 on the paper sheet");
+}
+
+/// A click with `modifiers` held at `at`: press and release in frames of their own, as a hand
+/// does.
+fn click_with(h: &mut Harness<'static, App>, at: Pos2, modifiers: Modifiers) {
+    pointer_to(h, at);
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers });
+        h.run_steps(2);
+    }
+}
+
+/// ECAD's selection rule, whatever CADCraft's own settings: a plain click replaces the selection,
+/// Shift+click adds an object or takes a selected one out; a drag draws a window, which replaces
+/// the selection (Shift+drag adds); a plain click on empty paper clears the selection and never
+/// leaves a window following the pointer.
+#[test]
+fn a_plain_click_replaces_the_selection_and_shift_adds_or_toggles() {
+    let mut h = harness();
+    for y in [0, 30, 60] {
+        assert!(h.state_mut().submit_command(&format!("line 0,{y} 40,{y}")).is_none());
+        // Esc ends LINE; its segment stays.
+        h.state_mut().cad.session.cancel();
+    }
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-20, -20], "p2": [60, 80]})).unwrap();
+    h.run_steps(3);
+    // CADCraft's own default (picks add) is overruled.
+    h.state_mut().cad.session.settings.pickadd = true;
+    let sel = |h: &Harness<'static, App>| h.state().cad.session.selection().len();
+    // Off the grips (ends and midpoint): Shift+click on a grip makes it hot instead.
+    let (a, b) = (screen(&h, 10.0, 0.0), screen(&h, 10.0, 30.0));
+    click_with(&mut h, a, Modifiers::NONE);
+    assert_eq!(sel(&h), 1);
+    click_with(&mut h, b, Modifiers::NONE);
+    assert_eq!(sel(&h), 1, "a plain click replaces the selection");
+    click_with(&mut h, a, Modifiers::SHIFT);
+    assert_eq!(sel(&h), 2, "Shift+click adds");
+    click_with(&mut h, a, Modifiers::SHIFT);
+    assert_eq!(sel(&h), 1, "Shift+click on a selected object takes it out");
+    // A drag around the top two lines replaces the selection (the middle one was selected).
+    let (w1, w2) = (screen(&h, -10.0, 70.0), screen(&h, 50.0, 20.0));
+    common::drag(&mut h, w1, w2);
+    assert_eq!(sel(&h), 2, "a window replaces the selection");
+    click_with(&mut h, a, Modifiers::NONE);
+    assert_eq!(sel(&h), 1);
+    common::drag_with(&mut h, w1, w2, Modifiers::SHIFT);
+    assert_eq!(sel(&h), 3, "Shift+drag adds");
+    // A plain click on empty paper clears, and leaves no window behind.
+    let empty = screen(&h, 25.0, 45.0);
+    click_with(&mut h, empty, Modifiers::NONE);
+    assert_eq!(sel(&h), 0, "a click on empty paper clears the selection");
+    assert!(h.state().cad.session.pending_window.is_none(), "no window follows the pointer");
+}
+
+/// A tool's result line ("Placed -K01") leaves the intent line after its few seconds, while the
+/// tool's prompt stays; it never sits there for minutes.
+#[test]
+fn a_result_line_leaves_after_its_lifetime() {
+    use ecad_app::shell::intent::RESULT_SECONDS;
+    let mut h = common::harness(Opts::new().panels().chrome(false));
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-50, -50], "p2": [50, 50]})).unwrap();
+    h.run_steps(2);
+    assert!(h.state_mut().submit_command("place").is_none());
+    h.run_steps(2);
+    type_enter(&mut h, "coil");
+    type_enter(&mut h, "0,0");
+    let said = h.state().intent_text();
+    assert!(said.contains("-K01"), "the result shows: {said}");
+    let now = h.ctx.input(|i| i.time);
+    h.input_mut().time = Some(now + RESULT_SECONDS * 0.5);
+    h.run_steps(2);
+    assert!(h.state().intent_text().contains("-K01"), "still there halfway");
+    h.input_mut().time = Some(now + RESULT_SECONDS + 1.0);
+    h.run_steps(2);
+    let after = h.state().intent_text();
+    assert!(!after.contains("-K01") && after.contains("insertion point"), "gone, the prompt shows again: {after}");
+}
+
+/// Each new result of the same command replaces the one shown: after -K01 is placed by the tool
+/// and -K02 by a typed line (a command that starts and ends within one frame), the line says
+/// -K02, never still -K01.
+#[test]
+fn a_new_result_of_the_same_command_replaces_the_one_shown() {
+    let mut h = common::harness(Opts::new().panels().chrome(false));
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-50, -50], "p2": [80, 50]})).unwrap();
+    h.run_steps(2);
+    assert!(h.state_mut().submit_command("place").is_none());
+    h.run_steps(2);
+    type_enter(&mut h, "coil");
+    type_enter(&mut h, "0,0");
+    assert!(h.state().intent_text().contains("-K01"), "{}", h.state().intent_text());
+    h.state_mut().cad.session.cancel();
+    h.run_steps(2);
+    ok(&mut h, r#"place {"symbol":"coil","at":[40,0]}"#);
+    let said = h.state().intent_text();
+    assert!(said.contains("-K02") && !said.contains("-K01"), "the newest result: {said}");
 }
