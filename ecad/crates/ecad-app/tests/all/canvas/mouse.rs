@@ -1002,3 +1002,23 @@ fn a_result_line_leaves_after_its_lifetime() {
     let after = h.state().intent_text();
     assert!(!after.contains("-K01") && after.contains("insertion point"), "gone, the prompt shows again: {after}");
 }
+
+/// Each new result of the same command replaces the one shown: after -K01 is placed by the tool
+/// and -K02 by a typed line (a command that starts and ends within one frame), the line says
+/// -K02, never still -K01.
+#[test]
+fn a_new_result_of_the_same_command_replaces_the_one_shown() {
+    let mut h = common::harness(Opts::new().panels().chrome(false));
+    h.state_mut().cad.run("zoom", json!({"mode": "window", "p1": [-50, -50], "p2": [80, 50]})).unwrap();
+    h.run_steps(2);
+    assert!(h.state_mut().submit_command("place").is_none());
+    h.run_steps(2);
+    type_enter(&mut h, "coil");
+    type_enter(&mut h, "0,0");
+    assert!(h.state().intent_text().contains("-K01"), "{}", h.state().intent_text());
+    h.state_mut().cad.session.cancel();
+    h.run_steps(2);
+    ok(&mut h, r#"place {"symbol":"coil","at":[40,0]}"#);
+    let said = h.state().intent_text();
+    assert!(said.contains("-K02") && !said.contains("-K01"), "the newest result: {said}");
+}

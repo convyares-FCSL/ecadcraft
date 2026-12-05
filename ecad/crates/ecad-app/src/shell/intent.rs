@@ -302,21 +302,34 @@ impl App {
         let len = self.cad.session.log.len();
         let tool = self.cad.session.running.as_ref().map(|r| r.id.clone());
         let i = &mut self.shell.tools.intent;
-        if let (Some(t), Some(prev)) = (&tool, &i.log_tool)
-            && t == prev
-            && len > i.log_len
-            && let Some(line) = self
-                .cad
-                .session
-                .log
-                .iter()
-                .skip(i.log_len)
-                .rev()
-                .find(|l| !l.starts_with("Command:") && !l.trim().is_empty() && l.trim() != CANCEL_ECHO)
-        {
+        // The command history was trimmed at its cap: its old positions mean nothing, start over.
+        let new = if len >= i.log_len { &self.cad.session.log[i.log_len..] } else { &[][..] };
+        let said = |l: &&String| {
+            let l = l.trim();
+            !l.is_empty() && !l.starts_with("Command:") && !l.starts_with('{') && !l.starts_with('[') && l != CANCEL_ECHO
+        };
+        let line = new.iter().rev().find(said).map(|l| l.trim().to_string());
+        let same_tool = matches!((&tool, &i.log_tool), (Some(t), Some(prev)) if t == prev);
+        // A result already shown is replaced by the next one, also from a command that started
+        // and ended within the frame (a typed JSON line, a one-click placement): it never keeps
+        // the first result of a run of them.
+        let showing_result = i.refusal.as_ref().is_some_and(|r| !r.refused);
+        let what = match (&tool, same_tool) {
+            (Some(t), true) => Some(command_label(t)),
+            _ if showing_result => Some(
+                new.iter()
+                    .rev()
+                    .find_map(|l| l.strip_prefix("Command:").and_then(|c| c.split_whitespace().next()))
+                    .map(command_label)
+                    .or_else(|| i.refusal.as_ref().map(|r| r.what.clone()))
+                    .unwrap_or_default(),
+            ),
+            _ => None,
+        };
+        if let (Some(what), Some(why)) = (what, line) {
             i.refusal = Some(Refusal {
-                what: command_label(t),
-                why: line.trim().to_string(),
+                what,
+                why,
                 page: self.panel.active,
                 at: Some([self.cad.session.cursor.x, self.cad.session.cursor.y]),
                 refused: false,
