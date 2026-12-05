@@ -44,7 +44,7 @@ docs below and the brief moves to the archive.
 - [Styles](user/styles.md): text styles, wire types, catalogues and project defaults.
 - [Properties](user/properties.md): the Properties panel.
 - [Panel layout](user/panel-layout.md): enclosures, rails, trunking, cut-outs, dimensions and footprints.
-- [Panel layout in 3D](user/panel-3d.md): the panel exchange file for a 3D program, and its drawing back.
+- [Panel layout in 3D](user/panel-3d.md): the panel exchange file for a 3D program, the SolidCraft plugin, and its drawing back.
 - [Checks](user/checks.md): the Checks tab and what each check means.
 - [Reports](user/reports.md): the BOM, lists and report pages.
 - [History](user/history.md): history, versions, branches and merge.
@@ -62,6 +62,7 @@ docs below and the brief moves to the archive.
 - [Building ECAD](developer/build.md): machine setup, build folders and profiles, Windows, Linux and WSL.
 - [Guards](developer/guards.md): what each `cargo xtask` check prevents.
 - [The debugger and the inspector](developer/debugger.md): the live debugger and the inspector page.
+- [Plugins for other programs](../plugins/README.md): the SolidCraft plugin of the panel link, its own workspace outside ECAD's.
 
 ## For agents
 

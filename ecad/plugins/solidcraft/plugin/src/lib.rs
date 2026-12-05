@@ -1,0 +1,99 @@
+//! ECAD's panel plugin for SolidCraft: builds an enclosure in 3D from ECAD's panel exchange file, then draws it
+//! back as a sheet's DXF and its drawing map, which ECAD places as an underlay page.
+//!
+//! The plugin is a SolidCraft command plugin (`craft:plugin@0.2.0`, world `command-plugin`) with two entries:
+//! - `import`: reads a `*.panel.json` (as text, or from the approved folder) and makes the enclosure, the plate,
+//!   the door, the rails and trunking and one box per device, named by tag and carrying `ecad.device`.
+//! - `drawing`: makes a sheet with the plate and door views, projects each device's box to an outline, and
+//!   writes `<name>.dxf` and `<name>.map.json` (and returns the map, and the DXF on request).
+//!
+//! The entries run SolidCraft's commands through [`Host`], so everything but the WebAssembly glue (`guest`)
+//! builds and tests natively. The contract with ECAD is the two JSON formats only
+//! (`docs/reference/panel-exchange.md`); no ECAD crate is a dependency.
+//!
+//! Excludes: anything ECAD does (exporting, placing the underlay, telling it is out of date) and cut-outs in 3D.
+
+pub mod drawing_map;
+pub mod entries;
+pub mod exchange;
+pub mod layout;
+pub mod projection;
+
+// The only `unsafe` is the ABI glue wit-bindgen generates for the component's imports and exports.
+#[cfg(target_arch = "wasm32")]
+#[allow(unsafe_code)]
+mod guest;
+
+use serde_json::Value;
+
+/// A failure, as SolidCraft's plugin interface names its kinds; the text is what the person reads.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Error {
+    /// Input that is broken: the field and why.
+    Invalid { field: String, reason: String },
+    /// Valid input this plugin does not handle.
+    Unsupported(String),
+    /// A SolidCraft command failed.
+    Command { command: String, reason: String },
+    /// SolidCraft refused a command or a file: a grant is missing.
+    Permission(String),
+    /// A budget ran out.
+    Limit(String),
+    /// The person stopped the run.
+    Cancelled,
+    /// Anything else the host reported.
+    Other(String),
+}
+
+impl Error {
+    pub fn invalid(field: &str, reason: impl Into<String>) -> Error {
+        Error::Invalid { field: field.into(), reason: reason.into() }
+    }
+
+    pub fn command(command: &str, reason: impl Into<String>) -> Error {
+        Error::Command { command: command.into(), reason: reason.into() }
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::Invalid { field, reason } => write!(f, "{field}: {reason}"),
+            Error::Unsupported(s) | Error::Permission(s) | Error::Limit(s) | Error::Other(s) => f.write_str(s),
+            Error::Command { command, reason } => write!(f, "{command}: {reason}"),
+            Error::Cancelled => f.write_str("cancelled"),
+        }
+    }
+}
+
+/// What the plugin needs from SolidCraft: its commands, the approved folder, progress and cancelling.
+pub trait Host {
+    /// Run one SolidCraft command and return its reply.
+    fn run(&mut self, command: &str, args: &Value) -> Result<Value, Error>;
+    /// Read a file from the folder approved as `grant`.
+    fn read_file(&mut self, grant: &str, path: &str) -> Result<Vec<u8>, Error>;
+    /// Write a file into the folder approved as `grant`; it appears only if the whole run succeeds.
+    fn write_file(&mut self, grant: &str, path: &str, data: &[u8]) -> Result<(), Error>;
+    /// Report progress, 0 to 1.
+    fn progress(&mut self, fraction: f32, message: &str);
+    /// Whether the person asked to stop.
+    fn cancelled(&mut self) -> bool;
+}
+
+/// Run entry `entry` with its JSON parameters.
+///
+/// # Errors
+/// `invalid-input` for an unknown entry or bad parameters; whatever the entry refuses, in words.
+pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String, Error> {
+    let params: Value = if params.trim().is_empty() {
+        Value::Object(Default::default())
+    } else {
+        serde_json::from_str(params).map_err(|e| Error::invalid("params", e.to_string()))?
+    };
+    let reply = match entry {
+        "import" => entries::import(host, &params)?,
+        "drawing" => entries::drawing(host, &params)?,
+        _ => return Err(Error::invalid("entry", format!("there is no entry `{entry}`; the entries are import and drawing"))),
+    };
+    Ok(reply.to_string())
+}

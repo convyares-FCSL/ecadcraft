@@ -1,0 +1,230 @@
+//! Where each part of the panel goes in 3D: the enclosure's walls, the mounting plate, the door, every rail and
+//! trunking run and one box per device, as axis-aligned boxes in SolidCraft's world millimetres.
+//!
+//! # Semantics
+//! - **Axes.** World X is the plate's x (right) and world Z the plate's y (up), with the origin at the plate's
+//!   bottom-left corner on its front face. The plate is 2 mm thick behind that face (world Y from 0 to 2);
+//!   everything mounted on it stands out towards the door, at negative world Y. SolidCraft's front view looks
+//!   along +Y, so it shows the plate as ECAD's panel layout page does.
+//! - **The enclosure** is five 2 mm walls round the plate (back, left, right, top, bottom), its outside the
+//!   exchange's `size`, with the plate and the door centred on its front; the door closes the front.
+//! - **The door** is seen from outside in the exchange, x and y as the plate's: a door point (x, y) is at world
+//!   X = x − (door width − plate width) / 2 and Z = y − (door height − plate height) / 2. A door device's body
+//!   is on the door's inside, towards the plate.
+//! - **Devices.** A box of the device's size (width along x, height along y, depth out of the face), turned 90
+//!   or 270 degrees by swapping width and height. A device on a rail stands on the rail. A device with no size
+//!   is a 50 mm cube and is flagged as a placeholder. A device not in panel yet goes in a row beside the
+//!   enclosure, on the floor line, 20 mm apart.
+//!
+//! Excludes: running any SolidCraft command (`import`) and cut-outs, which are not built in 3D.
+
+use crate::exchange::{Axis, Device, Exchange, Face, Run};
+
+/// The plate's thickness, behind its front face.
+pub const PLATE_MM: f64 = 2.0;
+/// The enclosure's wall thickness.
+pub const WALL_MM: f64 = 2.0;
+/// The door's thickness.
+pub const DOOR_MM: f64 = 2.0;
+/// The side of the cube drawn for a device with no datasheet size.
+pub const PLACEHOLDER_MM: f64 = 50.0;
+/// The gap between the enclosure and the row of devices not in panel yet, and between those devices.
+pub const ROW_GAP_MM: f64 = 20.0;
+
+/// An axis-aligned box in world millimetres, named as its body.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Block {
+    pub name: String,
+    pub min: [f64; 3],
+    pub max: [f64; 3],
+}
+
+impl Block {
+    fn new(name: impl Into<String>, min: [f64; 3], max: [f64; 3]) -> Block {
+        let lo = [min[0].min(max[0]), min[1].min(max[1]), min[2].min(max[2])];
+        let hi = [min[0].max(max[0]), min[1].max(max[1]), min[2].max(max[2])];
+        Block { name: name.into(), min: lo, max: hi }
+    }
+
+    /// Length (X), width (Y) and height (Z).
+    pub fn size(&self) -> [f64; 3] {
+        [self.max[0] - self.min[0], self.max[1] - self.min[1], self.max[2] - self.min[2]]
+    }
+}
+
+/// What a component of the built panel is.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Role {
+    Enclosure,
+    Plate,
+    Door,
+    /// The rails and trunking runs on one face.
+    Runs(Face),
+    /// One device: its ECAD id, the face it is on (`None`: not in panel yet), whether its box is a placeholder.
+    Device {
+        id: String,
+        face: Option<Face>,
+        placeholder: bool,
+    },
+}
+
+/// One component to make: its name, what it is, its boxes and its part number.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Piece {
+    pub name: String,
+    pub role: Role,
+    pub blocks: Vec<Block>,
+    pub part_number: Option<String>,
+}
+
+/// The whole panel, in the order the components are made.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Plan {
+    pub pieces: Vec<Piece>,
+}
+
+/// The fixed places of one enclosure: where its front, its door and its walls are.
+#[derive(Debug, Clone, Copy)]
+struct Frame {
+    plate: [f64; 2],
+    door: [f64; 2],
+    size: [f64; 3],
+    /// World Y of the enclosure's front (the door's outside face).
+    front_y: f64,
+}
+
+impl Frame {
+    fn of(x: &Exchange) -> Frame {
+        let e = &x.enclosure;
+        let depth = e.size[2].max(PLATE_MM + WALL_MM + DOOR_MM + 1.0);
+        let size = [e.size[0].max(e.plate[0]), e.size[1].max(e.plate[1]), depth];
+        Frame { plate: e.plate, door: e.door.unwrap_or(e.plate), size, front_y: PLATE_MM + WALL_MM - depth }
+    }
+
+    /// World X and Z of a point given in a face's millimetres.
+    fn world_xz(&self, face: Face, at: [f64; 2]) -> [f64; 2] {
+        match face {
+            Face::Plate => at,
+            Face::Door => [at[0] - (self.door[0] - self.plate[0]) / 2.0, at[1] - (self.door[1] - self.plate[1]) / 2.0],
+        }
+    }
+
+    /// World Y where something mounted on `face` starts, and the direction it stands out in.
+    fn base_y(&self, face: Face) -> (f64, f64) {
+        match face {
+            Face::Plate => (0.0, -1.0),
+            Face::Door => (self.front_y + DOOR_MM, 1.0),
+        }
+    }
+
+    /// World X and Z of the enclosure's outside, left-bottom and right-top.
+    fn outside(&self) -> ([f64; 2], [f64; 2]) {
+        let lo = [-(self.size[0] - self.plate[0]) / 2.0, -(self.size[1] - self.plate[1]) / 2.0];
+        ([lo[0], lo[1]], [lo[0] + self.size[0], lo[1] + self.size[1]])
+    }
+}
+
+/// The panel of `x`, as boxes.
+pub fn plan(x: &Exchange) -> Plan {
+    let f = Frame::of(x);
+    let mut pieces = vec![enclosure(&f, x.enclosure.part.part_number.clone()), plate(&f)];
+    if x.enclosure.door.is_some() {
+        pieces.push(door(&f));
+    }
+    for face in [Face::Plate, Face::Door] {
+        let blocks: Vec<Block> = x.runs.iter().filter(|r| run_face(r) == face).enumerate().map(|(i, r)| run_block(&f, r, i)).collect();
+        if !blocks.is_empty() {
+            let name = match face {
+                Face::Plate => "Rails and trunking",
+                Face::Door => "Door rails and trunking",
+            };
+            pieces.push(Piece { name: name.into(), role: Role::Runs(face), blocks, part_number: None });
+        }
+    }
+    let mut row_x = f.outside().1[0] + ROW_GAP_MM * 5.0;
+    for d in &x.devices {
+        let (w, h, depth, placeholder) = match d.size {
+            Some([w, h, depth]) => (w, h, depth, false),
+            None => (PLACEHOLDER_MM, PLACEHOLDER_MM, PLACEHOLDER_MM, true),
+        };
+        let (block, face) = match &d.placement {
+            Some(p) => {
+                let (w, h) = if p.turn % 180 == 90 { (h, w) } else { (w, h) };
+                let c = f.world_xz(p.face, p.at);
+                let (base, out) = f.base_y(p.face);
+                let stand = rail_height(x, d);
+                let y0 = base + out * stand;
+                let y1 = y0 + out * depth;
+                (Block::new(d.name(), [c[0] - w / 2.0, y0, c[1] - h / 2.0], [c[0] + w / 2.0, y1, c[1] + h / 2.0]), Some(p.face))
+            }
+            None => {
+                let b = Block::new(d.name(), [row_x, -depth, 0.0], [row_x + w, 0.0, h]);
+                row_x += w + ROW_GAP_MM;
+                (b, None)
+            }
+        };
+        pieces.push(Piece {
+            name: d.name().to_string(),
+            role: Role::Device { id: d.id.clone(), face, placeholder },
+            blocks: vec![block],
+            part_number: d.part.part_number.clone(),
+        });
+    }
+    Plan { pieces }
+}
+
+/// How far the device's body stands off its face: the height of the rail it is on, else nothing.
+fn rail_height(x: &Exchange, d: &Device) -> f64 {
+    match d.placement.as_ref().and_then(|p| p.rail.as_deref()).and_then(|id| x.run(id)) {
+        Some(Run::Rail { profile, .. }) => profile.section().1,
+        _ => 0.0,
+    }
+}
+
+fn run_face(r: &Run) -> Face {
+    match r {
+        Run::Rail { face, .. } | Run::Trunking { face, .. } => *face,
+    }
+}
+
+fn run_block(f: &Frame, r: &Run, i: usize) -> Block {
+    let (face, from, length, axis, across, height, name) = match r {
+        Run::Rail { face, from, length, axis, profile, .. } => {
+            let (w, h) = profile.section();
+            (*face, *from, *length, *axis, w, h, format!("Rail {}", i + 1))
+        }
+        Run::Trunking { face, from, length, axis, width, depth, .. } => (*face, *from, *length, *axis, *width, *depth, format!("Trunking {}", i + 1)),
+    };
+    let s = f.world_xz(face, from);
+    let (base, out) = f.base_y(face);
+    let (lo, hi) = match axis {
+        Axis::Horizontal => ([s[0], s[1] - across / 2.0], [s[0] + length, s[1] + across / 2.0]),
+        Axis::Vertical => ([s[0] - across / 2.0, s[1]], [s[0] + across / 2.0, s[1] + length]),
+    };
+    Block::new(name, [lo[0], base, lo[1]], [hi[0], base + out * height, hi[1]])
+}
+
+fn enclosure(f: &Frame, part_number: Option<String>) -> Piece {
+    let (lo, hi) = f.outside();
+    let back = PLATE_MM + WALL_MM;
+    let front = f.front_y;
+    let blocks = vec![
+        Block::new("Enclosure back", [lo[0], PLATE_MM, lo[1]], [hi[0], back, hi[1]]),
+        Block::new("Enclosure left", [lo[0], front, lo[1]], [lo[0] + WALL_MM, PLATE_MM, hi[1]]),
+        Block::new("Enclosure right", [hi[0] - WALL_MM, front, lo[1]], [hi[0], PLATE_MM, hi[1]]),
+        Block::new("Enclosure bottom", [lo[0] + WALL_MM, front, lo[1]], [hi[0] - WALL_MM, PLATE_MM, lo[1] + WALL_MM]),
+        Block::new("Enclosure top", [lo[0] + WALL_MM, front, hi[1] - WALL_MM], [hi[0] - WALL_MM, PLATE_MM, hi[1]]),
+    ];
+    Piece { name: "Enclosure".into(), role: Role::Enclosure, blocks, part_number }
+}
+
+fn plate(f: &Frame) -> Piece {
+    let b = Block::new("Mounting plate", [0.0, 0.0, 0.0], [f.plate[0], PLATE_MM, f.plate[1]]);
+    Piece { name: "Mounting plate".into(), role: Role::Plate, blocks: vec![b], part_number: None }
+}
+
+fn door(f: &Frame) -> Piece {
+    let lo = f.world_xz(Face::Door, [0.0, 0.0]);
+    let b = Block::new("Door", [lo[0], f.front_y, lo[1]], [lo[0] + f.door[0], f.front_y + DOOR_MM, lo[1] + f.door[1]]);
+    Piece { name: "Door".into(), role: Role::Door, blocks: vec![b], part_number: None }
+}
