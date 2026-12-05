@@ -62,30 +62,70 @@ pub(crate) const REPORTS_COME: &str = "The report generator comes later.";
 pub(crate) const LEGEND_INPUT: &str = "you set it here";
 pub(crate) const LEGEND_READ: &str = "read from the drawing, go to its page to change it";
 
-/// The head, the body and the foot of `main`. The head takes two rows when its tabs and actions do
-/// not fit side by side (`two`): the tabs above, the actions under them.
-pub fn layout(main: Rect, two: bool) -> (Rect, Rect, Rect) {
-    let rows = if two { 2.0 } else { 1.0 };
-    let head = Rect::from_min_size(main.min, vec2(main.width(), (HEAD * rows).min(main.height().max(0.0))));
+/// How the head's three parts share its rows: the tabs, Power's Current | Heat switch, and the
+/// actions. Each part keeps its natural width; a part that does not fit beside the one before it
+/// goes to the next row.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HeadRows {
+    /// Tabs, switch and actions on one row.
+    #[default]
+    One,
+    /// Tabs and switch, then the actions.
+    ActionsBelow,
+    /// The tabs, then the switch and the actions.
+    SwitchBelow,
+    /// The tabs, the switch, the actions: a row each.
+    Three,
+}
+
+impl HeadRows {
+    /// The rows that hold parts `tabs`, `switch` (0 when there is none) and `acts` wide in `room`.
+    pub fn plan(room: f32, tabs: f32, switch: f32, acts: f32) -> Self {
+        let gap = space::L;
+        let beside = |a: f32, b: f32| if a == 0.0 || b == 0.0 { a + b } else { a + gap + b };
+        if beside(beside(tabs, switch), acts) <= room {
+            HeadRows::One
+        } else if beside(tabs, switch) <= room {
+            HeadRows::ActionsBelow
+        } else if switch == 0.0 || beside(switch, acts) <= room {
+            HeadRows::SwitchBelow
+        } else {
+            HeadRows::Three
+        }
+    }
+
+    fn count(self) -> f32 {
+        match self {
+            HeadRows::One => 1.0,
+            HeadRows::ActionsBelow | HeadRows::SwitchBelow => 2.0,
+            HeadRows::Three => 3.0,
+        }
+    }
+}
+
+/// The head, the body and the foot of `main`, the head `rows` rows high.
+pub fn layout(main: Rect, rows: HeadRows) -> (Rect, Rect, Rect) {
+    let head = Rect::from_min_size(main.min, vec2(main.width(), (HEAD * rows.count()).min(main.height().max(0.0))));
     let foot = Rect::from_min_max(pos2(main.left(), (main.bottom() - FOOT).max(head.bottom())), main.max);
     let body = Rect::from_min_max(pos2(main.left(), head.bottom()), pos2(main.right(), foot.top()));
     (head, body, foot)
 }
 
 /// Where the Reports tab hosts today's Reports window: its preview, under the list of reports.
-pub(crate) fn reports_preview(main: Rect, two: bool) -> Rect {
-    let (_, body, _) = layout(main, two);
+pub(crate) fn reports_preview(main: Rect, rows: HeadRows) -> Rect {
+    let (_, body, _) = layout(main, rows);
     let top = (body.top() + crate::reports::list::LIST_H).min(body.bottom());
     Rect::from_min_max(pos2(body.left(), top), body.max)
 }
 
-/// The tab strip: each tab's name and count, the selected one raised; returns the tab clicked.
-fn tab_strip(ui: &mut egui::Ui, shown: ListsView, counts: &[(ListsView, Option<usize>)]) -> Option<ListsView> {
+/// The tab strip: each tab's name and count, the selected one raised; returns the tab clicked and
+/// the strip's natural width (at its full padding). In less room than that, each tab's padding
+/// shrinks, down to [`space::XS`], so the tabs stay inside the head.
+fn tab_strip(ui: &mut egui::Ui, shown: ListsView, counts: &[(ListsView, Option<usize>)]) -> (Option<ListsView>, f32) {
     let s = ecad_widgets::SHELL;
     let mut clicked = None;
     let font = ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS);
     // Lay the tabs out first, to draw the frame round them.
-    let pad = space::L;
     let mut items = Vec::new();
     for v in TABS {
         let n = counts.iter().find(|(x, _)| *x == v).and_then(|(_, n)| *n);
@@ -98,7 +138,12 @@ fn tab_strip(ui: &mut egui::Ui, shown: ListsView, counts: &[(ListsView, Option<u
     }
     let gap = space::XS;
     let dividers = 2.0 * (space::M + line::HAIRLINE_PX);
-    let w: f32 = items.iter().map(|(_, g)| g.size().x + 2.0 * pad).sum::<f32>() + gap * (TABS.len() as f32 - 1.0) + dividers + 2.0 * space::XS;
+    let text: f32 = items.iter().map(|(_, g)| g.size().x).sum();
+    let fixed = text + gap * (TABS.len() as f32 - 1.0) + dividers + 2.0 * space::XS;
+    let tabs = TABS.len() as f32;
+    let natural = fixed + 2.0 * space::L * tabs;
+    let pad = ((ui.available_width() - fixed) / (2.0 * tabs)).clamp(space::XS, space::L);
+    let w = fixed + 2.0 * pad * tabs;
     let (frame, _) = ui.allocate_exact_size(vec2(w, TAB_H + 2.0 * space::XS), Sense::hover());
     let p = ui.painter().clone();
     p.rect_stroke(
@@ -135,7 +180,7 @@ fn tab_strip(ui: &mut egui::Ui, shown: ListsView, counts: &[(ListsView, Option<u
             x += space::M + line::HAIRLINE_PX;
         }
     }
-    clicked
+    (clicked, natural)
 }
 
 /// A greyed placeholder button: what it will do, and why it does nothing yet.
@@ -217,7 +262,7 @@ impl App {
     /// The Project workspace in `main`.
     pub(crate) fn project_view(&mut self, ui: &mut egui::Ui, main: Rect) {
         let s = ecad_widgets::SHELL;
-        let (head, body, foot_r) = layout(main, self.shell.head_two);
+        let (head, body, foot_r) = layout(main, self.shell.head_rows);
         ui.painter().rect_filled(main, 0.0, ecad_widgets::color(s.bg));
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
         ui.painter().hline(foot_r.x_range(), foot_r.top() + 0.5, Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
@@ -243,25 +288,45 @@ impl App {
         // The tabs (and Power's Current | Heat switch after them) at the left; the actions at the
         // right in what is left of the row, or in a row of their own under the tabs when they do not
         // fit beside them. Nothing is drawn over the tabs or the switch, at any label length.
+        // The tabs at the left, Power's Current | Heat switch after them, the actions at the right.
+        // A part that does not fit beside the one before it goes to the next row (planned from each
+        // part's natural width last frame), so nothing is drawn over another part or past the head,
+        // at any label length or main-area width.
+        let rows = self.shell.head_rows;
         let inner = head.shrink2(vec2(space::L, 0.0));
-        let row = Rect::from_min_size(inner.min, vec2(inner.width(), HEAD.min(inner.height())));
-        let (picked, left_end) = in_rect(ui, row, "ecad.project.head", |ui| {
+        let row_h = HEAD.min(inner.height());
+        let row_at = |n: f32| Rect::from_min_size(pos2(inner.left(), inner.top() + n * row_h), vec2(inner.width(), row_h));
+        let (picked, tabs_w, tabs_end) = in_rect(ui, row_at(0.0), "ecad.project.head", |ui| {
             ui.horizontal_centered(|ui| {
-                let clicked = tab_strip(ui, tab, &counts);
-                if tab == ListsView::Power
-                    && let Some(r) = self.dialogs.reports.as_mut()
-                {
-                    ui.add_space(space::L);
-                    r.power.switch(ui);
-                }
-                (clicked, ui.min_rect().right())
+                let (clicked, natural) = tab_strip(ui, tab, &counts);
+                (clicked, natural, ui.min_rect().right())
             })
             .inner
         });
-        let acts_rect = if self.shell.head_two {
-            Rect::from_min_max(pos2(inner.left(), row.bottom()), inner.max)
+        let power = tab == ListsView::Power && self.dialogs.reports.is_some();
+        let switch_row = match rows {
+            HeadRows::One | HeadRows::ActionsBelow => row_at(0.0).with_min_x((tabs_end + space::L).min(inner.right())),
+            HeadRows::SwitchBelow | HeadRows::Three => row_at(1.0),
+        };
+        let (switch_w, switch_end) = if power {
+            in_rect(ui, switch_row, "ecad.project.head.switch", |ui| {
+                ui.horizontal_centered(|ui| {
+                    let start = ui.cursor().left();
+                    if let Some(r) = self.dialogs.reports.as_mut() {
+                        r.power.switch(ui);
+                    }
+                    (ui.min_rect().right() - start, ui.min_rect().right())
+                })
+                .inner
+            })
         } else {
-            Rect::from_min_max(pos2((left_end + space::L).min(inner.right()), inner.top()), inner.max)
+            (0.0, switch_row.left() - space::L)
+        };
+        let acts_rect = match rows {
+            HeadRows::One => row_at(0.0).with_min_x((if power { switch_end } else { tabs_end } + space::L).min(inner.right())),
+            HeadRows::ActionsBelow => row_at(1.0),
+            HeadRows::SwitchBelow => row_at(1.0).with_min_x((if power { switch_end + space::L } else { inner.left() }).min(inner.right())),
+            HeadRows::Three => row_at(2.0),
         };
         let (head_acts, acts_w) = in_rect(ui, acts_rect, "ecad.project.head.actions", |ui| {
             let r = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -270,8 +335,7 @@ impl App {
             });
             (r.inner, r.response.rect.width())
         });
-        // Two rows from the next frame when the actions need more than the room beside the tabs.
-        self.shell.head_two = left_end + space::L + acts_w > inner.right() + 0.5;
+        self.shell.head_rows = HeadRows::plan(inner.width(), tabs_w, switch_w, acts_w);
         if let Some(v) = picked {
             self.show_project_tab(v);
         }

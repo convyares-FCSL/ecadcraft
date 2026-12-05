@@ -7,9 +7,9 @@ on this page is made up to show the arithmetic.
 
 **Project ▸ Power** (between Cables and Reports; its count is the number of sources) has a **Current |
 Heat** switch at the left of its head, just after the tabs; Current's **Peak** and **Diversity** toggles
-sit with the head's actions at the right. When the actions do not fit beside the tabs (a narrow window,
-or long words in another language), they take a row of their own under the tabs; nothing covers a tab or
-the switch. Filter and Export (the rows shown, as CSV) work as on every Project
+sit with the head's actions at the right. When a part of the head does not fit beside the one before it (a narrow window,
+a wide panel rail, or long words in another language), it moves to the next row: the actions under the
+tabs, then the switch too. Nothing covers a tab or the switch. Filter and Export (the rows shown, as CSV) work as on every Project
 tab.
 
 ## What Power reads

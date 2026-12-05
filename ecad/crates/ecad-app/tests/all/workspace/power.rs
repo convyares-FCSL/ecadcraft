@@ -167,29 +167,49 @@ fn cut_text(h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>, area:
 
 #[test]
 fn the_head_never_covers_the_tabs_or_the_switch_at_any_width() {
-    for width in [820.0] {
-        let mut h = narrow(width);
-        let dir = std::env::temp_dir().join(format!("ecad-power-head-{}-{width}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        project(&mut h, &dir);
-        h.state_mut().shell.state.right_collapsed = false;
+    use cadcraft_ui_egui::i18n::Preference;
+    let mut h = narrow(820.0);
+    let dir = std::env::temp_dir().join(format!("ecad-power-head-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    project(&mut h, &dir);
+    h.state_mut().shell.state.right_collapsed = false;
+    // 820 px down to 640 px: each step stands for an inspector rail and tool strip that much wider
+    // (the languages make them as wide as their words); then 820 px in German.
+    for (width, language) in [(820.0, "en"), (760.0, "en"), (700.0, "en"), (640.0, "en"), (820.0, "de")] {
+        h.state_mut().cad.ui.interface_language = Preference::parse(language).unwrap();
+        h.set_size(egui::vec2(width, 900.0));
+        h.run_steps(3);
         for tab in [ListsView::Power, ListsView::Devices] {
             show(&mut h, tab);
-            h.run_steps(3);
+            h.run_steps(4);
             let mut keep: Vec<egui::Rect> = h.query_all_by_role(egui::accesskit::Role::Tab).map(|n| n.rect()).collect();
-            assert_eq!(keep.len(), ecad_app::workspace::frame::TABS.len(), "{width}: every tab is drawn");
+            assert_eq!(keep.len(), ecad_app::workspace::frame::TABS.len(), "{width} {language}: every tab is drawn");
             if tab == ListsView::Power {
                 for seg in ["current", "heat"] {
                     keep.push(h.get_by_label(&format!("{}.{seg}", ecad_app::power::list::MODE)).rect());
                 }
             }
             let screen = h.ctx.content_rect();
-            assert!(keep.iter().all(|k| screen.contains_rect(*k)), "{width} {tab:?}: the tabs and switch are on screen: {keep:?}");
+            assert!(keep.iter().all(|k| screen.contains_rect(*k)), "{width} {language} {tab:?}: the tabs and switch are on screen: {keep:?}");
+            // Every other node is checked: the actions, the panels, the inspector's rail.
             let o = over(&h, &keep);
-            assert!(o.is_empty(), "{width} {tab:?}: drawn over the tabs or the switch: {o:#?}");
+            assert!(o.is_empty(), "{width} {language} {tab:?}: drawn over the tabs or the switch: {o:#?}");
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_head_puts_a_part_that_does_not_fit_on_the_next_row() {
+    use ecad_app::workspace::frame::HeadRows;
+    // Tabs 600, switch 120, actions 500 wide; the gap between parts is 16.
+    assert_eq!(HeadRows::plan(1300.0, 600.0, 120.0, 500.0), HeadRows::One);
+    assert_eq!(HeadRows::plan(900.0, 600.0, 120.0, 500.0), HeadRows::ActionsBelow);
+    assert_eq!(HeadRows::plan(700.0, 600.0, 120.0, 500.0), HeadRows::SwitchBelow);
+    assert_eq!(HeadRows::plan(560.0, 600.0, 120.0, 500.0), HeadRows::Three);
+    // No switch (every tab but Power): two rows at most.
+    assert_eq!(HeadRows::plan(560.0, 600.0, 0.0, 500.0), HeadRows::SwitchBelow);
+    assert_eq!(HeadRows::plan(1200.0, 600.0, 0.0, 500.0), HeadRows::One);
 }
 
 #[test]
