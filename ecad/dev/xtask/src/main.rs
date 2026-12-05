@@ -1127,6 +1127,26 @@ fn c() -> std::result::Result<Vec<u8>,String> { Ok(vec![]) }
         }
     }
 
+    /// The Macro crate uses no workspace crate and only the macro toolkit, and only crates that call
+    /// `tr!` depend on it (the real ecad-app does; a crate with no sources does not).
+    #[test]
+    fn the_macro_crate_stands_alone_and_only_its_callers_use_it() {
+        let app = format!("{}/crates/ecad-app/Cargo.toml", ecad_root().display());
+        let rows: &[(&str, &str, &str, Value, usize, &str)] = &[
+            ("ecad-text-macros", "", "serde_json", Value::Null, 0, "the macro on the catalog reader"),
+            ("ecad-text-macros", "", "syn", Value::Null, 0, "the macro on the macro toolkit"),
+            ("ecad-text-macros", "", "ecad-model", Value::Null, 1, "the macro on a workspace crate"),
+            ("ecad-text-macros", "", "thiserror", Value::Null, 1, "the macro on anything else"),
+            ("ecad-app", &app, "ecad-text-macros", Value::Null, 0, "the app, which calls tr!"),
+            ("ecad-model", "", "ecad-text-macros", Value::Null, 1, "a crate that calls no tr!"),
+            ("ecad-model", "", "ecad-text-macros", "dev".into(), 0, "a crate's tests"),
+        ];
+        for (krate, manifest, dep, kind, n, what) in rows {
+            let meta = serde_json::json!({"packages": [{"name": krate, "manifest_path": manifest, "dependencies": [{"name": dep, "kind": kind}]}], "workspace_root": ""});
+            assert_eq!(layer_violations(&meta).unwrap().len(), *n, "{what}: {krate} -> {dep}");
+        }
+    }
+
     /// A UI file that styles locally fails `layers`, whichever file it is.
     #[test]
     fn a_ui_file_that_styles_locally_fails_layers() {

@@ -13,8 +13,8 @@ proc-macro = true
 [lints]
 workspace = true
 
-# Macro (ecad xtask layers): no ECAD crate, no UI toolkit; it reads the calling crate's
-# `locales/en.json` and `locales/pending/*.json` while that crate compiles.
+# Macro (ecad xtask layers): no workspace crate and nothing beyond proc-macro2, quote, syn and
+# serde_json; it reads the calling crate's `locales/en.json` and `locales/pending/*.json` while that
+# crate compiles.
 [dependencies]
 serde_json = { workspace = true }
-thiserror = { workspace = true }

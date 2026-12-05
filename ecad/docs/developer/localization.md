@@ -39,6 +39,19 @@ form is picked by the language's plural rule (French uses "one" for 0 and 1, Ger
 
 The language is set around each frame (`text::scope`), for ECAD's text and CADCraft's lookup together.
 
+## Why the macro is a crate of its own
+
+Checking ids at build time is what makes a typo a build error instead of a word that silently shows its id.
+That check needs a procedural macro, and a procedural macro must live in a crate of its own, so `tr!` is in
+`ecad-text-macros`, in the **Macro** layer (`architecture.md`). The layer keeps it small and apart: it depends
+on no workspace crate and only on `proc-macro2`, `quote`, `syn` and `serde_json`, and only crates that call
+`tr!` depend on it. `cargo xtask layers` checks both.
+
+A procedural macro is not told when a file it read changes. `ecad-app` tracks the catalog itself: `text.rs`
+embeds `en.json` with `include_str!`, and `build.rs` names `locales/` with `rerun-if-changed`, so editing
+`en.json` or a pending file rebuilds `ecad-app` and checks every `tr!` again. The macro crate's doctests show a
+good call compiling and a bad id or placeholder failing to compile.
+
 ## Adding or changing a message
 
 1. **New message:** add it to a pending file of your own, named after your branch:

@@ -11,7 +11,57 @@
 //! read here: a translation that lacks a message falls back to English and is reported by
 //! `cargo xtask i18n`.
 //!
-//! This crate knows nothing of ECAD: no ECAD crate, no UI toolkit; only the catalog files.
+//! A proc macro is not told when a file it read changes, so the calling crate tracks the catalog itself:
+//! `ecad-app` embeds `en.json` with `include_str!` and its `build.rs` names `locales/` with
+//! `rerun-if-changed`, so editing the catalog or a pending file rebuilds it and checks every `tr!` again.
+//!
+//! This crate knows nothing of ECAD: no ECAD crate, no UI toolkit; only the catalog files. Its own
+//! `locales/en.json` is a small example catalog for the examples below, which run as doctests.
+//!
+//! ```
+//! use ecad_text_macros::tr;
+//! # mod text {
+//! #     pub fn by_id(id: &str) -> &str { id }
+//! #     pub fn format_id(id: &str, _: &[(&str, String)]) -> String { id.to_string() }
+//! #     pub fn plural_id(id: &str, _: u64, _: &[(&str, String)]) -> String { id.to_string() }
+//! #     pub fn count_of<T: Copy + TryInto<u64>>(n: &T) -> u64 { (*n).try_into().unwrap_or(0) }
+//! # }
+//! # fn main() {
+//! let _ = tr!("example.title");
+//! let _ = tr!("example.greeting", name = "Ada");
+//! let _ = tr!("example.files", n = 3usize);
+//! # }
+//! ```
+//!
+//! An id the catalog lacks stops the build:
+//!
+//! ```compile_fail
+//! use ecad_text_macros::tr;
+//! # mod text {
+//! #     pub fn by_id(id: &str) -> &str { id }
+//! #     pub fn format_id(id: &str, _: &[(&str, String)]) -> String { id.to_string() }
+//! #     pub fn plural_id(id: &str, _: u64, _: &[(&str, String)]) -> String { id.to_string() }
+//! #     pub fn count_of<T: Copy + TryInto<u64>>(n: &T) -> u64 { (*n).try_into().unwrap_or(0) }
+//! # }
+//! # fn main() {
+//! let _ = tr!("example.titel");
+//! # }
+//! ```
+//!
+//! So does a placeholder name the message does not have:
+//!
+//! ```compile_fail
+//! use ecad_text_macros::tr;
+//! # mod text {
+//! #     pub fn by_id(id: &str) -> &str { id }
+//! #     pub fn format_id(id: &str, _: &[(&str, String)]) -> String { id.to_string() }
+//! #     pub fn plural_id(id: &str, _: u64, _: &[(&str, String)]) -> String { id.to_string() }
+//! #     pub fn count_of<T: Copy + TryInto<u64>>(n: &T) -> u64 { (*n).try_into().unwrap_or(0) }
+//! # }
+//! # fn main() {
+//! let _ = tr!("example.greeting", who = "Ada");
+//! # }
+//! ```
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -44,18 +94,25 @@ fn message(v: &Value) -> Option<Message> {
 }
 
 /// Why the English catalog could not be read.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 enum CatalogError {
-    #[error("CARGO_MANIFEST_DIR: {0}")]
     NoManifestDir(std::env::VarError),
-    #[error("{path}: {source}")]
     Read { path: String, source: std::io::Error },
-    #[error("{path}: {source}")]
     Parse { path: String, source: serde_json::Error },
-    #[error("{path}: not an object of id → text")]
     NotAnObject { path: String },
-    #[error("{path}: {id} is neither a text nor {{one, other}}")]
     BadMessage { path: String, id: String },
+}
+
+impl std::fmt::Display for CatalogError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CatalogError::NoManifestDir(e) => write!(f, "CARGO_MANIFEST_DIR: {e}"),
+            CatalogError::Read { path, source } => write!(f, "{path}: {source}"),
+            CatalogError::Parse { path, source } => write!(f, "{path}: {source}"),
+            CatalogError::NotAnObject { path } => write!(f, "{path}: not an object of id → text"),
+            CatalogError::BadMessage { path, id } => write!(f, "{path}: {id} is neither a text nor {{one, other}}"),
+        }
+    }
 }
 
 /// The calling crate's English messages: `locales/en.json` and the `"en"` part of each pending file.

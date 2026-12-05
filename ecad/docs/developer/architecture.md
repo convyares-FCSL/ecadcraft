@@ -49,7 +49,7 @@ guard.
 | **UI kit** | ECAD's widgets and screen tokens; knows nothing about projects | `ecad-widgets` |
 | **App** | The ECAD user interface: shell, panels, lists, editors and UI state | `ecad-app` |
 | **Programs** | Things a person or agent starts, one `main` each | `ecad-desktop`, `ecad-mcp` |
-| **Macro** | A build-time macro any layer may use; reads only the calling crate's files | `ecad-text-macros` |
+| **Macro** | A build-time macro: used only by the crates that call it; reads only the calling crate's files | `ecad-text-macros` |
 | **Dev** | Developer and test tools under `ecad/dev/`, never shipped | `ecad-bench`, `ecad-inspector`, `ecad-xtask` (`dev/xtask`) |
 
 ```text
@@ -60,7 +60,7 @@ App         ecad-app
 Engine  ecad-engine   UI kit: ecad-widgets          Engine and UI kit are siblings: neither uses the other
              \      /
 Core    model -> store -> file -> electrical -> drawing-style
-Macro   ecad-text-macros                            (any layer may use it; it uses no ECAD crate)
+Macro   ecad-text-macros                            (used by the crates that call tr!; uses no workspace crate)
 Dev     ecad-bench, ecad-inspector, xtask           (may use anything; no product crate uses them)
 ```
 
@@ -100,12 +100,18 @@ These rules apply to normal dependencies in `Cargo.toml`:
 | UI kit | `egui`, `epaint`, `egui_extras` and `ecad-model` (the canvas palette), nothing else | every other crate, ECAD's or CADCraft's |
 | App | Core, Engine, UI kit, CADCraft's window crates | `cadcraft-engine` directly, Programs |
 | Programs | anything in the product, other Programs included | `cadcraft-engine` directly |
-| Macro | crates.io crates (`serde_json`, `thiserror`) | any ECAD crate, any `cadcraft-*` crate, any UI toolkit |
+| Macro | `proc-macro2`, `quote`, `syn`, `serde_json` | every other crate, ECAD's, CADCraft's or crates.io's |
 | Dev | anything | — |
 
 The UI toolkits the guard knows are `cadcraft-ui-egui`, `craft-ui`, `egui`, `epaint`, `egui_extras`, `eframe`,
 `egui-wgpu`, `wgpu`, `winit`, `rfd` and `ecad-widgets` itself (`UI_CRATES`). Core and Engine use none of them,
 so the document and the engine never draw a screen, and the UI kit stays swappable and tests without wgpu.
+
+**Why a Macro layer.** Checking a message id while the code compiles needs a procedural macro, and Rust puts a
+procedural macro in a crate of its own. The macro reads files of the crate it expands in, so it fits none of the
+other layers: it must not pull in anything from them, and nothing but its callers needs it. So it gets a layer of
+its own: it depends on no workspace crate and only on the macro toolkit and the JSON reader, and a crate may depend
+on it only when its sources call `tr!` (`cargo xtask layers` checks both).
 
 More rules, in the same guard:
 

@@ -35,9 +35,9 @@ pub(crate) enum Class {
     /// A developer or test tool under `ecad/dev/`, never shipped: may use anything, and no
     /// product crate may depend on it except through its own `dev` feature.
     Dev,
-    /// A build-time macro crate (`ecad-text-macros`): usable by any layer; no ECAD, `cadcraft-*` or UI
-    /// crate. It reads the calling crate's own files while that crate compiles, so the OS rules do not
-    /// apply to it.
+    /// A build-time macro crate (`ecad-text-macros`): it depends on no workspace crate and on nothing but
+    /// [`MACRO_ALLOWED`], and only the crates that call its macro (`tr!`) depend on it. It reads the
+    /// calling crate's own files while that crate compiles, so the OS rules do not apply to it.
     Macro,
     /// `xtask`: a developer tool under `dev/` (counted in Dev), exempt from the source guards; no rules.
     Exempt,
@@ -202,6 +202,22 @@ pub(crate) const UI_CRATES: &[&str] =
 /// What a UiKit crate may depend on, besides dev-dependencies.
 pub(crate) const UIKIT_ALLOWED: &[&str] = &["egui", "epaint", "egui_extras", "ecad-model"];
 
+/// What a Macro crate may depend on, besides dev-dependencies: the macro toolkit and the catalog reader.
+pub(crate) const MACRO_ALLOWED: &[&str] = &["proc-macro2", "quote", "syn", "serde_json"];
+
+/// Whether the sources of the crate whose manifest is `manifest` call `tr!`: only such a crate may
+/// depend on the Macro crate that defines it.
+fn calls_tr(manifest: &str) -> bool {
+    let Some(dir) = Path::new(manifest).parent() else { return false };
+    let mut files = Vec::new();
+    rust_files(&dir.join("src"), &mut files);
+    files.iter().any(|f| {
+        let text = std::fs::read_to_string(f).unwrap_or_default();
+        let code = strip_line_comments(&text);
+        code.match_indices("tr!(").any(|(i, _)| !code[..i].ends_with(|c: char| c == '_' || c == ':' || c.is_ascii_alphanumeric()))
+    })
+}
+
 pub(crate) fn class_of(name: &str) -> Option<Class> {
     TABLE.iter().find(|(n, _)| *n == name).map(|(_, c)| *c)
 }
@@ -293,13 +309,16 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
                         Class::UiKit => !UIKIT_ALLOWED.contains(&dep),
                         Class::App => dep == "cadcraft-engine" || dep_class == Some(Class::Programs),
                         Class::Programs => dep == "cadcraft-engine",
-                        Class::Macro => cadcraft || ui || dep_class.is_some(),
+                        Class::Macro => !MACRO_ALLOWED.contains(&dep),
                         Class::Dev | Class::Exempt => false,
                     };
             if bad && LAYER_EXCEPTIONS.iter().any(|(n, d, _)| *n == name && *d == dep) {
                 used_exceptions.insert((name, dep));
             } else if bad {
                 out.push(format!("{name} ({class:?}) must not depend on {dep}"));
+            }
+            if dep_class == Some(Class::Macro) && !dev && !calls_tr(p["manifest_path"].as_str().unwrap_or_default()) {
+                out.push(format!("{name} depends on {dep} but calls no tr!: only the crates that read messages by id depend on it"));
             }
             let product = matches!(class, Class::Core | Class::Engine | Class::App | Class::Programs | Class::UiKit);
             if product
