@@ -217,3 +217,17 @@ fn the_book_foot_keeps_every_button_in_french_and_german() {
         }
     }
 }
+
+/// The UI kit's translator is ECAD's catalog alone: a heading already in German ("Last", the electrical
+/// load) is not taken for CADCraft's English "Last" and shown as "Letzter".
+#[test]
+fn the_ui_kit_does_not_translate_a_german_word_again() {
+    let mut h = harness_with(None);
+    h.state_mut().language_command("ui.language de");
+    h.run_steps(3);
+    let ctx = h.ctx.clone();
+    let shown = ecad_app::text::scope("de", || ecad_widgets::i18n::t(&ctx, "Last").to_string());
+    assert_eq!(shown, "Last");
+    let yes = ecad_app::text::scope("de", || ecad_widgets::i18n::t(&ctx, "yes").to_string());
+    assert_ne!(yes, "yes", "the kit's own words still come from the catalog");
+}

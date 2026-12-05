@@ -668,8 +668,10 @@ impl App {
         let key = (self.cad.language(), self.cad.ui.theme, ctx.system_theme(), theme);
         if self.seen.ecad_style != Some(key) {
             ecad_widgets::fonts::install(ctx, cadcraft_ui_egui::theme::font_definitions(key.0));
-            // The widgets' own words through CADCraft's display-time lookup, held in this context.
-            ecad_widgets::i18n::install(ctx, cadcraft_ui_egui::i18n::t, cadcraft_ui_egui::i18n::count);
+            // The widgets' words (their own, and the column titles the app hands them) through ECAD's
+            // catalog alone, held in this context: a word already in the language shown is not taken for
+            // a CADCraft English word ("Last", the load, is not CADCraft's "Last").
+            ecad_widgets::i18n::install(ctx, crate::text::label, crate::text::count_label);
             ecad_widgets::style::apply(ctx);
             self.seen.ecad_style = Some(key);
             self.seen.ecad_style_again = true;

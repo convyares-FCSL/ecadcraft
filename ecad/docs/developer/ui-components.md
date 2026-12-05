@@ -88,7 +88,9 @@ smaller (down to `panel::SMALLEST_LABEL`) so it wraps between words, not inside 
 | Colour cell | A colour in a table cell: the colour bar, then the code | `ecad_widgets::table` `Cell::Colour(bars, code)` |
 | Toggle cell | On or off in a table row (a core's Not used): `control::Toggle` in the cell; a click reports `TableEvent::Button`. The cell holds the `bool`: it sorts by it (off first), and the filter, the row's accessible name and the CSV read it as yes or no in the language shown (`table::Words`) | `ecad_widgets::table` `Cell::Toggle(on)` |
 
-A table column given `Width::Initial(w)` starts at `w` or at its heading's width (with padding and the sort
+The UI kit looks its words up (its own, and a column's title or a band's caption) through the translator the
+app installs, which is ECAD's catalog alone (`text::label`): a word already in the language shown is not taken
+for one of CADCraft's English words, as German "Last" (the load) would be for "Last". A column given `Width::Initial(w)` starts at `w` or at its heading's width (with padding and the sort
 arrow's room), whichever is wider, so a heading is never cut off in a longer language.
 
 A colour shown as a panel value uses the `Decor` swatch; one in a table uses `Cell::Colour`. Both show a bar

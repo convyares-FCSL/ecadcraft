@@ -59,6 +59,7 @@ their own id.
 | wire number | numéro de fil | Drahtnummer | |
 | cross-section | section | Querschnitt | |
 | net / potential | réseau / potentiel | Netz / Potenzial | |
+| load (electrical) / a load (a consumer) | charge / récepteur | Last / Verbraucher | "last" (the latest) is letzte / zuletzt: German "Last" is always the load |
 | junction | jonction | Verbindungspunkt | |
 | continuation arrow | flèche de renvoi | Fortsetzungspfeil | |
 | other end | autre extrémité | anderes Ende | not "andere Seite", which reads as a page |
