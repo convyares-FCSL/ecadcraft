@@ -84,9 +84,11 @@ Hovering never changes anything.
 
 ## Select
 
-With no tool running, click an object to select it: a plain click **replaces** the selection.
-**Shift+click** adds an object, or takes out one already selected. Two clicks (or a drag) on empty
-paper make a selection window, which also replaces the selection; hold Shift to add instead.
+With no tool running, click an object to select it: a plain click **replaces** the selection, and
+a click anywhere inside a symbol picks it. **Shift+click** adds an object, or takes out one already
+selected. A click on empty paper clears the selection. To select several at once, **press and drag**
+a box on empty paper (left to right: what is inside it; right to left: what it touches); it replaces
+the selection, and with Shift held it adds instead.
 
 ## Move, turn, copy, delete
 
@@ -99,7 +101,7 @@ Keys act on the selection while the pointer is over the page and nothing prompts
 | X | Mirror |
 | Ctrl+C, Ctrl+V | Copy, paste |
 | Ctrl+D | Duplicate |
-| F2 | Edit the selected device's tag: the command line asks for the new tag at once (with nothing selected it says so) |
+| F2 | Edit the selected device's tag: the command line asks for the new tag at once (with no device selected it says so) |
 | Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z) | Undo, redo; also while a tool runs |
 
 To move, select the objects and right-click for **Move** (the wheel of several objects), or type

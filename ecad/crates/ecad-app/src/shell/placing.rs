@@ -59,6 +59,8 @@ pub struct State {
     /// The panel's search text, and whether the field takes the keyboard next frame.
     pub query: String,
     focus: bool,
+    /// The picker was open last frame (opening it gives its search field the keyboard).
+    was_open: bool,
     /// The second step for (symbol, change count).
     choices: Option<((symbols::StarterKey, u64), Vec<Choice>)>,
     /// How many times the second step was read from the project (tests).
@@ -122,6 +124,7 @@ impl App {
         let shown = self.picker_shown();
         self.shell.tools.panel_right = None;
         if shown == Shown::Nothing {
+            self.shell.tools.placing.was_open = false;
             if self.cad.session.running.is_none() {
                 self.shell.tools.placing = State::default();
             }
@@ -129,6 +132,15 @@ impl App {
         }
         let Some(canvas) = self.shell.page_rect else { return };
         let at = canvas.min + vec2(space::M, space::M);
+        // However it opened (Device ▸ Symbol, P, Change), typing goes to its search, not the
+        // command line.
+        let st = &mut self.shell.tools.placing;
+        if shown == Shown::Open && !st.was_open {
+            st.focus = true;
+            // The tool's start gave the command line the keyboard; the search takes it.
+            self.command.focus_drawing = false;
+        }
+        st.was_open = shown == Shown::Open;
         // Which symbol is being placed: while the tool asks for one, the default it offers (a
         // click takes it); once it moved on, what was typed if anything was (a tile or Find
         // symbol set it already, through `start_pick`).

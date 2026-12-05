@@ -33,6 +33,9 @@ pub const HEIGHT: f32 = 28.0;
 pub const LINE: &str = "Intent line";
 pub const SHOW_IT: &str = "Show it";
 pub const DISMISS: &str = "Dismiss";
+/// CADCraft's line for a cancelled step (a tool restarted with another symbol, say): not news,
+/// never shown.
+const CANCEL_ECHO: &str = "*Cancel*";
 /// How long a result line (not a refusal) stays, seconds.
 pub const RESULT_SECONDS: f64 = 8.0;
 
@@ -279,7 +282,14 @@ impl App {
         if let (Some(t), Some(prev)) = (&tool, &i.log_tool)
             && t == prev
             && len > i.log_len
-            && let Some(line) = self.cad.session.log.iter().skip(i.log_len).rev().find(|l| !l.starts_with("Command:") && !l.trim().is_empty())
+            && let Some(line) = self
+                .cad
+                .session
+                .log
+                .iter()
+                .skip(i.log_len)
+                .rev()
+                .find(|l| !l.starts_with("Command:") && !l.trim().is_empty() && l.trim() != CANCEL_ECHO)
         {
             i.refusal = Some(Refusal {
                 what: t.to_uppercase(),

@@ -254,3 +254,20 @@ fn each_catalogue_table_has_its_own_empty_text() {
     let v = &h.state().settings.standards;
     assert!(v.cats.iter().all(|(_, tb)| tb.empty == standards::NO_PROJECT));
 }
+
+/// Settings opened from the Project menu remembers the workspace under it: Back names that
+/// workspace and returns to it.
+#[test]
+fn back_from_settings_names_and_returns_to_the_workspace_it_opened_over() {
+    let (mut h, _) = fixture(None);
+    h.state_mut().set_workspace(Workspace::Lists);
+    h.run_steps(3);
+    click(&mut h, top_bar::PROJECT_MENU);
+    click(&mut h, ecad_app::shell::SETTINGS);
+    assert!(h.state().shell.settings_open);
+    let back = h.state().settings_back_words();
+    assert!(back.contains(Workspace::Lists.label()), "{back}");
+    click(&mut h, ecad_app::settings::CLOSE);
+    assert!(!h.state().shell.settings_open);
+    assert_eq!(h.state().shell.state.workspace, Workspace::Lists);
+}

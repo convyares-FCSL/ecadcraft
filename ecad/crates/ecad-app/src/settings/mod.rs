@@ -339,8 +339,11 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
         Icon::ChevronLeft,
         ecad_widgets::color(s.text),
     );
-    bar::text_at(ui, list.left() + space::L + 20.0, y, back, ui_type::BODY, ecad_widgets::color(s.text));
     let cap = Rect::from_min_size(pos2(list.right() - space::L - KEYCAP.x, y - KEYCAP.y / 2.0), KEYCAP);
+    // One line, cut short with `…` before the key cap when a language's words are longer.
+    let back_x = list.left() + space::L + 20.0;
+    let g = ecad_widgets::table::cells::fitted(ui, back, ui_type::BODY, ecad_widgets::color(s.text), cap.left() - space::S - back_x);
+    ui.painter().galley(pos2(back_x, y - g.size().y / 2.0), g, ecad_widgets::color(s.text));
     ui.painter().rect_stroke(
         cap,
         ecad_widgets::style::corner(3.0),

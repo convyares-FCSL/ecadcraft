@@ -25,6 +25,7 @@
 
 pub mod app;
 pub(crate) mod bar;
+pub(crate) mod clicks;
 pub mod compare;
 pub(crate) mod conflicts;
 pub mod connector;

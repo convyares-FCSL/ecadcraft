@@ -306,7 +306,7 @@ fn every_tool_key_starts_its_groups_first_tool() {
 /// to change), and a typed tag renames the device; with nothing selected it says what it needs.
 #[test]
 fn the_tag_key_over_the_page_asks_for_the_selected_devices_new_tag() {
-    let F { mut h, k1, coil_at, .. } = fixture();
+    let F { mut h, k1, coil_at, a1, .. } = fixture();
     let main = h.state().shell.slots.unwrap().main.center();
     h.event(Event::PointerMoved(main));
     h.run_steps(2);
@@ -327,6 +327,53 @@ fn the_tag_key_over_the_page_asks_for_the_selected_devices_new_tag() {
     keys(&mut h, Modifiers::NONE, Key::Enter);
     let tag = doc(&mut h).devices().get(&k1).and_then(|d| d.value("tag")).unwrap_or_default();
     assert_eq!(tag, "-K07");
+    // A wire selected: F2 says what it needs and starts no device picking.
+    cancel(&mut h);
+    let on_wire = to_screen(&h, Vec2::new(a1.x + 30.0, a1.y));
+    pointer(&mut h, on_wire, PointerButton::Primary, true);
+    pointer(&mut h, on_wire, PointerButton::Primary, false);
+    h.event(Event::PointerMoved(main));
+    h.run_steps(2);
+    assert!(!h.state().cad.session.selection().is_empty(), "the wire is selected");
+    h.state_mut().shell.tools.intent.refusal = None;
+    keys(&mut h, Modifiers::NONE, Key::F2);
+    assert!(running(&h).is_none(), "no picking: {:?}", running(&h));
+    assert!(h.state().shell.tools.intent.refusal.as_ref().is_some_and(|r| r.why.contains("Select a device")));
+}
+
+/// A click anywhere inside a symbol's body picks it, not only on its lines; a second plain click
+/// there (on its grip once selected) keeps it picked and starts no stretch.
+#[test]
+fn a_click_inside_a_symbols_body_picks_it_and_starts_no_stretch() {
+    let F { mut h, .. } = fixture();
+    let centre = to_screen(&h, Vec2::new(100.0, 100.0));
+    for _ in 0..2 {
+        pointer(&mut h, centre, PointerButton::Primary, true);
+        pointer(&mut h, centre, PointerButton::Primary, false);
+        h.run_steps(2);
+        assert_eq!(h.state().cad.session.selection().len(), 1, "the coil is picked");
+        assert!(running(&h).is_none(), "no stretch: {:?}", running(&h));
+        assert!(h.state().cad.session.pending_window.is_none(), "no window");
+    }
+}
+
+/// A tool key over the page starts its tool and types nothing: W starts Wire with an empty
+/// command line, so the next Enter is not read as a stray "w" (the window sends the key and its
+/// text in the same frame).
+#[test]
+fn a_tool_key_starts_its_tool_and_types_nothing() {
+    let mut h = shell();
+    let main = h.state().shell.slots.unwrap().main.center();
+    h.event(Event::PointerMoved(main));
+    h.run_steps(2);
+    for (key, text, tool) in [(Key::W, "w", "wire"), (Key::D, "d", "line")] {
+        cancel(&mut h);
+        let ev = |pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+        h.input_mut().events.extend([ev(true), Event::Text(text.into()), ev(false)]);
+        h.run_steps(3);
+        assert_eq!(running(&h).as_deref(), Some(tool));
+        assert_eq!(h.state().cad.cmd.buffer.trim(), "", "{tool}: the key typed nothing");
+    }
 }
 
 #[test]

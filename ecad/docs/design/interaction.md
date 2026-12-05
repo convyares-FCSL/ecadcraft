@@ -34,14 +34,26 @@ the agent gate and the history see the same transaction whoever made it.
 
 ## Selecting
 
-With no command running, a plain click on an object selects it and **replaces** the selection;
-**Shift+click** adds an object, or takes out one already selected. A selection window (two clicks or
-a drag on empty paper) replaces the selection too, and Shift+window adds to it. This is ECAD's own
-rule: the app sets CADCraft's PICKADD off whenever a project opens, so CADCraft's default (picks
-add, Shift removes) never applies on ECAD pages.
+With no command running:
 
-Why: a click that replaces is what people expect from other programs, and the Properties panel and
-the selection badge then always show what was clicked last.
+- A plain click on an object selects it and **replaces** the selection; **Shift+click** adds an
+  object, or takes out one already selected.
+- A click anywhere inside a symbol's body picks the symbol, not only a click on its lines.
+- A plain click on empty paper clears the selection (Shift+click there keeps it).
+- Only a **press and drag** draws a selection window (left to right: inside it; right to left:
+  touching it). It replaces the selection; Shift+drag adds to it. A click never leaves a window
+  following the pointer.
+- A plain click on a selected symbol's grip keeps the symbol picked; it does not start stretching
+  it. A symbol moves with the wheel's Move.
+
+This is ECAD's own rule, applied after CADCraft has read the frame's clicks
+(`ecad-app/src/shell/clicks.rs`): CADCraft's PICKADD is kept off, whatever its settings say, and an
+idle two-click window CADCraft opens on a click over nothing is taken back and read as the click
+above. A window a command asks for ("Select objects") is CADCraft's own and unchanged.
+
+Why: a click that replaces, a click on empty paper that clears and a drag that draws a box are what
+people expect from other programs; a window that keeps following the pointer after a click read as
+a stray box, and a click inside a symbol that picked nothing read as a missed click.
 
 ## The principles every form follows
 

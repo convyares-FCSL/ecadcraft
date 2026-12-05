@@ -221,7 +221,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
     t.set_workspace(ws);
     if open_settings {
-        t.shell.settings_open = true;
+        // Settings remembers the workspace it opens over: Back returns there.
+        t.open_settings(t.settings.section);
     }
     if open_standards {
         t.open_standards(None);
