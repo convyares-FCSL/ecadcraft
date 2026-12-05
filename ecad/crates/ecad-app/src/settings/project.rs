@@ -350,8 +350,16 @@ pub(crate) fn body(t: &mut App, ui: &mut egui::Ui, popout: Popout, part: Part) {
     if t.dialogs.project_props.as_ref().is_none_or(|d| d.popout != popout) {
         t.fill_project_props(popout);
     }
-    let Some(d) = &mut t.dialogs.project_props else { return };
-    if let Some(out) = d.show_in(ui, part) {
+    let Some(mut d) = t.dialogs.project_props.take() else { return };
+    // Project settings carry the Potentials table under their wire rows, in the same scroll.
+    let out = d.show_in(ui, part, &mut |ui| {
+        if popout == Popout::Settings && part == Part::Settings {
+            ui.add_space(space::L);
+            t.potentials_section(ui);
+        }
+    });
+    t.dialogs.project_props.get_or_insert(d);
+    if let Some(out) = out {
         t.project_props_out(out);
     }
 }

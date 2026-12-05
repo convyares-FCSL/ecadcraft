@@ -241,6 +241,13 @@ impl App {
         let clicked = in_rect(ui, head.shrink2(vec2(space::L, 0.0)), "ecad.project.head", |ui| {
             ui.horizontal_centered(|ui| {
                 let clicked = tab_strip(ui, tab, &counts);
+                // Power's Current | Heat switch sits at the left, after the tabs.
+                if tab == ListsView::Power
+                    && let Some(r) = self.dialogs.reports.as_mut()
+                {
+                    ui.add_space(space::L);
+                    r.power.switch(ui);
+                }
                 let acts = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.head_actions(ui, tab, companion)).inner;
                 (clicked, acts)
             })

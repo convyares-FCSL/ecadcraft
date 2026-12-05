@@ -98,6 +98,8 @@ pub struct Potentials {
     pub refusal: Option<String>,
     /// A rename refused because the new name is a potential already: from, to.
     pub merge: Option<(String, String)>,
+    /// Scroll the table into view on the next frame (Open potentials).
+    pub reveal: bool,
     seen: Option<u64>,
 }
 
@@ -121,6 +123,7 @@ impl Default for Potentials {
             focus_new: false,
             refusal: None,
             merge: None,
+            reveal: false,
             seen: None,
         }
     }
@@ -196,9 +199,12 @@ impl Potentials {
         if !writable {
             self.adding = None;
         }
-        ui.horizontal(|ui| {
+        let head = ui.horizontal(|ui| {
             ecad_widgets::panel::section_header(ui, true, i18n::t("Potentials"), "");
         });
+        if std::mem::take(&mut self.reveal) {
+            head.response.scroll_to_me(Some(egui::Align::Min));
+        }
         ui.horizontal(|ui| {
             let add = if writable {
                 ecad_widgets::prim::Button::new(i18n::t("Add potential")).small().kind(ecad_widgets::prim::Kind::Secondary)

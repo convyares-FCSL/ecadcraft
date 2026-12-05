@@ -785,7 +785,5 @@ fn project_section(t: &mut App, ui: &mut egui::Ui) {
     if open {
         ui.set_max_width(900.0);
         crate::settings::project::body(t, ui, crate::settings::sheets::Popout::Settings, crate::settings::sheets::Part::Settings);
-        ui.add_space(ecad_widgets::tokens::space::L);
-        t.potentials_section(ui);
     }
 }

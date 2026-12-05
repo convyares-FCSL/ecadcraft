@@ -1,7 +1,7 @@
 //! Settings ▸ Pages and sheets ▸ Potentials: the table shows the project's potentials; Add potential
 //! writes a row in one transaction; a cell asks for its own line (`wiresettings` with the whole table,
 //! `renamepotential` for a name), each one transaction; a bad kind is refused under its cell; a rename
-//! onto an existing name asks before it merges.
+//! onto an existing name asks before it merges; Open potentials scrolls the table into view.
 
 use ecad_app::settings::potentials::{ADD, Ask, KIND, MERGE, NAME, Potentials, SUPPLY};
 use ecad_electrical::wires::commands::nets::PotentialSetting;
@@ -93,4 +93,26 @@ fn potentials_are_edited_in_their_table_one_transaction_a_cell() {
     ok(&mut h, line);
     assert_eq!(head(&mut h), before + 1, "one transaction");
     assert!(doc(&mut h).settings().wiring.potential("48VDC").is_some());
+}
+
+#[test]
+fn open_potentials_brings_the_table_into_view() {
+    let mut h = harness_with(None);
+    h.state_mut().open_potentials();
+    h.run_steps(6);
+    let screen = h.ctx.content_rect();
+    let add = h.get_by_label(ADD).rect();
+    assert!(screen.contains_rect(add), "Add potential at {add:?}, the window {screen:?}");
+    // The table with its rows is in view too: it is under the wire rows, in their scroll.
+    h.get_by_label(ADD).click();
+    h.run_steps(3);
+    h.get_by_label("ecad.projectsettings.potentials.new").type_text("TRY24");
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(6);
+    assert!(doc(&mut h).settings().wiring.potential("TRY24").is_some(), "the row is in the project");
+    let n = h.state().settings.potentials.source.rows.len();
+    let rows: Vec<egui::Rect> = h.query_all_by_role(egui::accesskit::Role::Row).map(|r| r.rect()).collect();
+    assert_eq!(rows.len(), n, "every potential is a row on screen");
+    assert!(rows.iter().all(|r| screen.contains_rect(*r)), "rows at {rows:?}, the window {screen:?}");
 }

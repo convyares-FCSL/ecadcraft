@@ -133,30 +133,34 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
     let (id, row) = v.cards.get(c)?;
     let b = v.heat_budgets.iter().find(|b| b.enclosure == *id)?;
     let checks = v.rows_on(ecad_electrical::checks::Object::Enclosure(*id));
-    let faces = b.faces.iter().map(|(f, m)| format!("{} {:.2} m\u{b2}", i18n::t(f), m)).collect::<Vec<_>>().join(", ");
-    let enclosure = vec![
-        read(i18n::t("Size"), row.size.clone()).hint_text(i18n::t("set on the panel layout page")),
-        read(i18n::t("Surface"), format!("{:.2} m\u{b2}", row.area)).hint_text(faces),
+    // Each value keeps its room: no long hint beside it. The faces are lines of their own.
+    let faces: Vec<(String, String)> = b.faces.iter().map(|(f, m)| (i18n::t(f).to_string(), format!("{m:.2} m\u{b2}"))).collect();
+    let enclosure = vec![read(i18n::t("Size"), row.size.clone()), read(i18n::t("Surface"), format!("{:.2} m\u{b2}", row.area))];
+    let mut conditions = vec![
+        read(i18n::t("Ambient"), format!("{} \u{b0}C", row.ambient)).hint_text(if b.has_heat_data { "" } else { i18n::t("default") }),
+        read(i18n::t("Inside limit"), format!("{} \u{b0}C", row.limit)).hint_text(if b.has_heat_data { "" } else { i18n::t("default") }),
+        read(i18n::t("Heat transfer"), row.transfer.clone().unwrap_or_else(|| i18n::t("none chosen").into())),
     ];
-    let conditions = vec![
-        read(i18n::t("Ambient"), format!("{} \u{b0}C", row.ambient)).hint_text(if b.has_heat_data { "" } else { i18n::t("project default") }),
-        read(i18n::t("Inside limit"), format!("{} \u{b0}C", row.limit)).hint_text(if b.has_heat_data { "" } else { i18n::t("project default") }),
-        read(i18n::t("Heat transfer"), row.transfer.clone().unwrap_or_else(|| i18n::t("none chosen").into()))
-            .hint_text(row.ua.map_or_else(String::new, |u| format!("{u:.2} W/K"))),
-    ];
+    if let Some(u) = row.ua {
+        conditions.push(read(i18n::t("Loss per kelvin"), format!("{u:.2} W/K")));
+    }
     let cooling: Vec<(String, String)> = b
         .fans
         .iter()
         .map(|(d, flow, wk)| (tag(t, *d), format!("{} m\u{b3}/h \u{b7} {wk:.1} W/K", ecad_model::geometry::units::number_text(*flow, ""))))
         .collect();
     let mut sections = vec![
-        Section { title: i18n::t("Enclosure"), hint: row.size.clone(), props: enclosure, ..Section::default() },
+        Section {
+            title: i18n::t("Enclosure"),
+            hint: row.size.clone(),
+            props: enclosure,
+            lines: faces,
+            note: Some(i18n::t("The size is set on the panel layout page. The faces listed are those that lose heat.")),
+            ..Section::default()
+        },
         Section {
             title: i18n::t("Conditions"),
-            hint: i18n::format(
-                "{ambient} \u{b0}C outside, limit {limit} \u{b0}C",
-                &[("ambient", row.ambient.to_string()), ("limit", row.limit.to_string())],
-            ),
+            hint: i18n::format("{ambient} \u{b0}C, limit {limit} \u{b0}C", &[("ambient", row.ambient.to_string()), ("limit", row.limit.to_string())]),
             props: conditions,
             note: Some(i18n::t("Set with the enclosure command: ambient, inside_limit, transfer, installation and heater.")),
             ..Section::default()

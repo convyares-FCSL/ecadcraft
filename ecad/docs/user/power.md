@@ -6,7 +6,8 @@ your enclosure maker's data: ECAD ships no table values from any standard or cat
 on this page is made up to show the arithmetic.
 
 **Project ▸ Power** (between Cables and Reports; its count is the number of sources) has a **Current |
-Heat** switch at the left of its head. Filter and Export (the rows shown, as CSV) work as on every Project
+Heat** switch at the left of its head, just after the tabs; Current's **Peak** and **Diversity** toggles
+sit with the head's actions at the right. Filter and Export (the rows shown, as CSV) work as on every Project
 tab.
 
 ## What Power reads
@@ -140,11 +141,14 @@ what it can lose, and its inside temperature against its limit, each with a bar.
 warning colour above the warn level and the error colour when over. Under the cards, the **heat sources**
 table lists every device of every enclosure (Enclosure column) or, with a card selected, of that one:
 Placed (`plate`, `door`, `not placed`), Loss at rated, Load, Scaling, Heat and Check (`no loss typed`).
+With no enclosure it says how to make one; with cards but no row (a filter, or an enclosure with no
+device) it says `No heat sources yet`.
 Tab reaches the cards; Enter or Space selects one. The foot counts the selected card's devices, those not
 placed, its heat and the devices with no dissipation typed (only where the enclosure has heat data, as
 Checks counts them), or every card's with none selected. The right panel on a selected card lists its rows
-from the Checks list, then its **Enclosure** (size, free surface with the faces counted),
-**Conditions** (ambient, inside limit, heat transfer; `project default` where it has none of its own),
+from the Checks list, then its **Enclosure** (size, free surface, and each face counted on a line of
+its own), **Conditions** (ambient, inside limit, heat transfer and its loss per kelvin in W/K; `default`
+beside a value it has none of its own for),
 **Cooling** (each fan and what it removes), **Heater** (when heated: needed and what the heaters give) and
 **Result** (heat in, can lose, inside). Change the conditions with `enclosure` (below).
 

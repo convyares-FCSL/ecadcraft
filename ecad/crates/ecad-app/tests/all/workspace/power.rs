@@ -1,5 +1,6 @@
 //! Project ▸ Power: the source tree from the demo, the right panel on a source, the toggles,
-//! Heat's empty state, the Checks' Show in Power fix, and Standards ▸ Heat transfer.
+//! Heat's empty state, the Checks' Show in Power fix, and Standards ▸ Heat transfer; the switch at the
+//! head's left, Heat's table empty under a card, and the Heat panel's values each with their room.
 
 use ecad_app::shell::ListsView;
 use ecad_widgets::table::{Cell, TableSource};
@@ -66,5 +67,38 @@ fn power_shows_the_demos_sources_and_a_source_in_the_right_panel() {
     h.run_steps(4);
     assert!(h.query_by_label("ecad.standards.catalogue.heattransfer").is_some(), "the Heat transfer catalogue");
     assert!(h.query_all_by_label_contains("New heat-transfer entry").next().is_some(), "a new entry is offered");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn heat_with_an_enclosure_shows_its_card_its_empty_table_and_the_switch_at_the_left() {
+    let deltas: Deltas = std::sync::Arc::default();
+    let mut h = harness(deltas);
+    let dir = std::env::temp_dir().join(format!("ecad-power-heat-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    project(&mut h, &dir);
+    // +CP1's panel layout page makes its enclosure; no device in it has a dissipation typed.
+    let k = h.state_mut().cad.run("place", serde_json::json!({"symbol": "coil", "at": [140, 100]})).unwrap();
+    h.state_mut().cad.run("setprop", serde_json::json!({"device": k["device"], "key": "location", "value": "+CP1"})).unwrap();
+    h.state_mut().cad.run("newpage", serde_json::json!({"location": "+CP1"})).unwrap();
+    show(&mut h, ListsView::Power);
+    // The switch sits at the head's left, just after the tabs, not among the actions at the right.
+    let tabs = h.query_all_by_role(egui::accesskit::Role::Tab).map(|n| n.rect().right()).fold(f32::MIN, f32::max);
+    let switch = h.get_by_label(&format!("{}.current", ecad_app::power::list::MODE)).rect();
+    assert!(switch.left() > tabs && switch.left() - tabs < 3.0 * ecad_widgets::tokens::space::L, "the switch at {switch:?}, the tabs end at {tabs}");
+    h.state_mut().dialogs.reports.as_mut().unwrap().power.mode = 1;
+    h.run_steps(4);
+    {
+        let p = &h.state().dialogs.reports.as_ref().unwrap().power;
+        assert_eq!(p.cards.len(), 1, "+CP1's card");
+        // Under a card, the table when empty (a filter, a card with no device) says there is no heat source, not no enclosure.
+        assert_eq!(p.heat_table.empty, cadcraft_ui_egui::i18n::t(ecad_app::power::list::EMPTY_HEAT_SOURCES));
+    }
+    assert!(h.query_all_by_label_contains("No enclosures yet").next().is_none(), "no enclosure-less words beside a card");
+    // The card's panel: each value with its room; the faces as lines, the loss per kelvin a row.
+    h.state_mut().dialogs.reports.as_mut().unwrap().power.card = Some(0);
+    h.run_steps(4);
+    assert!(h.query_all_by_label_contains("Surface: ").next().is_some(), "the Enclosure section");
+    assert!(h.query_all_by_label_contains("The size is set on the panel layout page").next().is_some(), "where the size is set, as a note");
     let _ = std::fs::remove_dir_all(&dir);
 }

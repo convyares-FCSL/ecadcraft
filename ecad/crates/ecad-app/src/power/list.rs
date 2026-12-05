@@ -1,5 +1,6 @@
-//! Project ▸ Power: the head's Current | Heat switch and Peak and Diversity toggles, Current's source
-//! tree, and Heat's enclosure cards over the heat sources table.
+//! Project ▸ Power: the head's Current | Heat switch (at its left, after the tabs) and Peak and
+//! Diversity toggles (with the head's actions), Current's source tree, and Heat's enclosure cards over
+//! the heat sources table.
 //!
 //! **Update map:** none of its own. The load tree is the project's kept view (it keeps its own); the
 //! sums, the rows and the heat budgets are worked out again from it after each commit, only while the
@@ -50,6 +51,8 @@ pub const CARD: &str = "ecad.project.power.heat.card";
 pub const MODES: [&str; 2] = ["Current", "Heat"];
 pub const EMPTY: &str = "No sources yet. A fuse, MCB or power supply with a rated current, drawn with loads, appears here.";
 pub const EMPTY_HEAT: &str = "No enclosures yet. Add a Panel layout page for a location (+ Page \u{25b8} Panel layout) to make one.";
+/// Heat's table with enclosures but no device losing heat in them.
+pub const EMPTY_HEAT_SOURCES: &str = "No heat sources yet. A device with its dissipation typed in its datasheet values appears here.";
 const DASH: &str = "\u{2014}";
 
 /// Whether a Checks row is one of Power's or Heat's.
@@ -455,8 +458,18 @@ impl PowerView {
         if self.mode == 1 { self.heat_table.csv(&self.heat) } else { self.table.csv(&self.current) }
     }
 
-    /// The head's switch and toggles, laid out right to left (the head's actions are), so they read
-    /// Current | Heat, Peak, Diversity.
+    /// The Current | Heat switch, at the left of the head after the tabs.
+    pub fn switch(&mut self, ui: &mut egui::Ui) {
+        let before = self.mode;
+        let labels = [i18n::t(MODES[0]), i18n::t(MODES[1])];
+        ecad_widgets::prim::Segmented::new(&mut self.mode, &labels).name(MODE).show(ui);
+        if self.mode != before {
+            self.seen = None;
+        }
+    }
+
+    /// Current's Peak and Diversity toggles, laid out right to left (the head's actions are), so
+    /// they read Peak, Diversity.
     pub fn head(&mut self, ui: &mut egui::Ui) {
         let s = ecad_widgets::SHELL;
         if self.mode == 0 {
@@ -465,13 +478,6 @@ impl PowerView {
                 ui.label(egui::RichText::new(words).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
                 ui.add_space(space::S);
             }
-            ui.add_space(space::S);
-        }
-        let before = self.mode;
-        let labels = [i18n::t(MODES[0]), i18n::t(MODES[1])];
-        ecad_widgets::prim::Segmented::new(&mut self.mode, &labels).name(MODE).show(ui);
-        if self.mode != before {
-            self.seen = None;
         }
     }
 
@@ -505,6 +511,8 @@ impl PowerView {
             }
             return;
         }
+        // With enclosures, an empty table means no device loses heat in them, not no enclosure.
+        self.heat_table.empty = if self.cards.is_empty() { i18n::t(EMPTY_HEAT) } else { i18n::t(EMPTY_HEAT_SOURCES) };
         if !self.cards.is_empty() {
             let picked = ui.horizontal_wrapped(|ui| self.cards_row(ui)).inner;
             if let Some(c) = picked {

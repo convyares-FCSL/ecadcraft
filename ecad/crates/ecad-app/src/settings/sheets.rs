@@ -363,7 +363,8 @@ impl ProjectProps {
     /// [`Part::Settings`] is the project settings without the Text section, which
     /// [`Part::Text`] shows. OK writes every changed field of the copy, whichever part shows it.
     /// Returns what was asked this frame.
-    pub fn show_in(&mut self, ui: &mut egui::Ui, part: Part) -> Option<Out> {
+    /// `below` draws under the fields, inside their scroll (the Potentials table under the wire rows).
+    pub fn show_in(&mut self, ui: &mut egui::Ui, part: Part, below: &mut dyn FnMut(&mut egui::Ui)) -> Option<Out> {
         let mut out = None;
         let ro = self.read_only;
         let id = match self.popout {
@@ -391,6 +392,7 @@ impl ProjectProps {
                 } else {
                     self.settings_body(ui, ro);
                 }
+                below(ui);
             });
             if let Some(e) = &self.error {
                 prim::note(ui, e, Tone::Error);

@@ -198,6 +198,7 @@ impl App {
     pub fn open_potentials(&mut self) {
         self.open_settings(Section::Pages);
         self.settings.pages.project_open = true;
+        self.settings.potentials.reveal = true;
     }
 
     /// Close Settings: back to where you were. An unsent Project or Text styles copy is dropped,
