@@ -222,3 +222,21 @@ fn a_choice_in_find_symbol_closes_it_and_its_click_places_nothing() {
     crate::common::click(&mut h, on_page);
     assert_eq!(doc(&mut h).devices().len(), devices + 1, "{}", prompt(&h));
 }
+
+/// Project ▸ Devices shows a device's location and function as their codes (`+CP1`, `=F1`), not
+/// the keys they are stored by.
+#[test]
+fn the_devices_list_shows_location_and_function_codes() {
+    let mut h = harness_with(None);
+    ok(&mut h, r#"place {"symbol":"coil","at":[0,0]}"#);
+    let k1 = device(&mut h, "-K01");
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"location","value":"+CP1"}}"#, k1.hex()));
+    ok(&mut h, &format!(r#"setprop {{"device":"{}","key":"function","value":"=F1"}}"#, k1.hex()));
+    let d = doc(&mut h);
+    let stored = d.devices()[&k1].value("location").unwrap_or_default();
+    assert_ne!(stored, "+CP1", "stored by its key");
+    let e = ecad_electrical::devices::device_list::device_entry(&d, k1).unwrap();
+    let at = |key: &str| ecad_electrical::devices::PROPERTIES.iter().position(|(k, _)| *k == key).unwrap();
+    assert_eq!(e.properties[at("location")].as_deref(), Some("+CP1"));
+    assert_eq!(e.properties[at("function")].as_deref(), Some("=F1"));
+}

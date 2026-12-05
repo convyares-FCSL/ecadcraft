@@ -54,6 +54,14 @@ pub struct Intent {
     log_tool: Option<String>,
     /// The result line shown (its text) and since when (egui time, seconds).
     result: Option<(String, f64)>,
+    /// CADCraft's prompt tooltip setting while a prompt that takes no point holds it off.
+    dynprompt: Option<bool>,
+}
+
+/// A command's name as a person reads it, in the language shown: its title (`deviceprops` is
+/// "Device Properties"), never its id; the id only for a command with no registration.
+fn command_label(id: &str) -> String {
+    ecad_engine::cad::find_command(id).map_or_else(|| id.to_string(), |c| i18n::t(c.label).to_string())
 }
 
 impl Intent {
@@ -225,13 +233,28 @@ impl App {
         let a = crate::commands::actions::ACTIONS.iter().find(|a| a.group.is_some() && a.command.eq_ignore_ascii_case(&tool));
         match a {
             Some(a) => (a.icon, i18n::t(a.label).to_string()),
-            None => {
-                let mut t = tool.clone();
-                if let Some(c) = t.get_mut(..1) {
-                    c.make_ascii_uppercase();
-                }
-                (ecad_widgets::tokens::Icon::Select, t)
+            None => (ecad_widgets::tokens::Icon::Select, command_label(&tool)),
+        }
+    }
+
+    /// A prompt that takes no point (a tag, a name) shows no tooltip at the cursor: CADCraft's
+    /// would add the cursor's coordinates to it. The intent line shows the prompt and what is
+    /// typed. CADCraft's prompt tooltip (DYNPROMPT) is held off for such a prompt and put back as
+    /// it was after.
+    pub(crate) fn sync_cursor_tooltip(&mut self) {
+        let text_only = self.cad.session.current_prompt().is_some_and(|p| !p.accept.point);
+        let held = &mut self.shell.tools.intent.dynprompt;
+        let on = &mut self.cad.session.settings.dynprompt;
+        match (text_only, *held) {
+            (true, None) => {
+                *held = Some(*on);
+                *on = false;
             }
+            (false, Some(was)) => {
+                *on = was;
+                *held = None;
+            }
+            _ => {}
         }
     }
 
@@ -292,7 +315,7 @@ impl App {
                 .find(|l| !l.starts_with("Command:") && !l.trim().is_empty() && l.trim() != CANCEL_ECHO)
         {
             i.refusal = Some(Refusal {
-                what: t.to_uppercase(),
+                what: command_label(t),
                 why: line.trim().to_string(),
                 page: self.panel.active,
                 at: Some([self.cad.session.cursor.x, self.cad.session.cursor.y]),

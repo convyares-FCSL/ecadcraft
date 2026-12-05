@@ -237,7 +237,7 @@ fn a_refused_click_shows_what_why_and_show_it() {
     pointer(&mut h, empty, PointerButton::Primary, true);
     pointer(&mut h, empty, PointerButton::Primary, false);
     let line = h.state().intent_text();
-    assert!(line.starts_with("CONNECT: "), "what and why: {line}");
+    assert!(line.starts_with("Connect: "), "what and why, the tool by its name: {line}");
     h.get_by_label(intent::SHOW_IT).click();
     h.run_steps(2);
     cancel(&mut h);
@@ -322,11 +322,16 @@ fn the_tag_key_over_the_page_asks_for_the_selected_devices_new_tag() {
     keys(&mut h, Modifiers::NONE, Key::F2);
     let prompt = h.state().cad.session.current_prompt().map(|p| p.display()).unwrap_or_default();
     assert!(prompt.starts_with("New tag"), "{prompt}");
+    // Titled by the command's name, never its id, and no coordinates at the cursor for a tag.
+    assert!(h.query_by_label("Device Properties").is_some() && h.query_by_label("Deviceprops").is_none());
+    assert!(!h.state().cad.session.settings.dynprompt, "no cursor tooltip while a tag is typed");
     h.event(Event::Text("-K07".into()));
     h.run_steps(1);
     keys(&mut h, Modifiers::NONE, Key::Enter);
     let tag = doc(&mut h).devices().get(&k1).and_then(|d| d.value("tag")).unwrap_or_default();
     assert_eq!(tag, "-K07");
+    cancel(&mut h);
+    assert!(h.state().cad.session.settings.dynprompt, "the cursor tooltip is back after the tag");
     // A wire selected: F2 says what it needs and starts no device picking.
     cancel(&mut h);
     let on_wire = to_screen(&h, Vec2::new(a1.x + 30.0, a1.y));

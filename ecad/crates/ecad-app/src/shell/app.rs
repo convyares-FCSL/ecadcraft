@@ -603,6 +603,7 @@ impl App {
         }
         self.cad.logic(ctx);
         self.ecad_clicks(ctx);
+        self.sync_cursor_tooltip();
         self.sync_interface_scale(ctx);
         self.after_logic();
         if std::mem::take(&mut self.cad.quit_requested) {

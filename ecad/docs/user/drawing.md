@@ -41,7 +41,9 @@ A running tool prompts in the **intent line** at the top of the canvas: the prom
 as chips you can click, what you are typing, and, for Wire and Connect, what the click will join
 ("joins A1 of -K01"). It shows only while a tool prompts or a message waits. A refusal says what
 was refused, why, and offers **Show it**; it stays until you dismiss it or go on. What a tool made
-("Placed -K01 …") shows for a few seconds, then the prompt comes back.
+("Placed -K01 …") shows for a few seconds, then the prompt comes back. The line names the tool by
+its name ("Device Properties"). A prompt that only takes text, such as a new tag, shows nothing
+beside the cursor.
 
 - Answer by clicking, or type a point (`40,10`, `@40,0`) or an option's first letter and press
   Enter. Typing goes to the running prompt.
