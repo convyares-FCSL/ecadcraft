@@ -14,10 +14,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use ecad_model::{Document, NetKey};
+use ecad_model::{DeviceId, Document, NetKey};
 
 use super::budget::{self, Options};
-use super::load_tree::LoadTree;
+use super::load_tree::{LoadTree, SourceKey};
 use crate::circuits::RatedSubject;
 
 /// Where a load came from.
@@ -64,22 +64,26 @@ impl NetLoads {
         let mut out: BTreeMap<NetKey, f64> = BTreeMap::new();
         for (key, (_, walk)) in &tree.sources {
             let Some(sb) = b.sources.get(key) else { continue };
-            let mut per: BTreeMap<NetKey, (Vec<(f64, Option<&str>)>, f64)> = BTreeMap::new();
+            // Per net, each load and branch once, however many of its nets lead there.
+            type Per<'a> = (BTreeMap<DeviceId, (f64, Option<&'a str>)>, BTreeMap<&'a SourceKey, f64>);
+            let mut per: BTreeMap<NetKey, Per<'_>> = BTreeMap::new();
             for l in &sb.loads {
-                let Some(Some(n)) = walk.loads.get(&l.device) else { continue };
-                for m in walk.chain(*n) {
-                    per.entry(m).or_default().0.push((l.amps, l.group.as_deref()));
+                for n in walk.loads.get(&l.device).into_iter().flatten() {
+                    for m in walk.chain(*n) {
+                        per.entry(m).or_default().0.insert(l.device, (l.amps, l.group.as_deref()));
+                    }
                 }
             }
             for d in &sb.branches {
-                let Some(n) = walk.branch_nets.get(&d.key) else { continue };
-                for m in walk.chain(*n) {
-                    per.entry(m).or_default().1 += d.amps;
+                for n in walk.branch_nets.get(&d.key).into_iter().flatten() {
+                    for m in walk.chain(*n) {
+                        per.entry(m).or_default().1.insert(&d.key, d.amps);
+                    }
                 }
             }
             for (n, (loads, branches)) in per {
-                let (running, _) = budget::diversified(doc, loads.into_iter(), opts);
-                let amps = running + branches;
+                let (running, _) = budget::diversified(doc, loads.into_values(), opts);
+                let amps = running + branches.values().sum::<f64>();
                 if amps > 0.0 {
                     let e = out.entry(n).or_insert(amps);
                     *e = e.max(amps);

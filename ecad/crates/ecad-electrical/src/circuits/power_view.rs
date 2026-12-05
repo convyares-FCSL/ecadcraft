@@ -9,7 +9,7 @@
 //! | Effect | What the tree does |
 //! | --- | --- |
 //! | A wire made, removed, re-ended or given another potential; a route; a connection point made, removed or given another role; a continuation; a jumper bar | Re-walk the sources that walked a net of a touched point, and the sources of the devices owning a touched point |
-//! | A device made or removed; its type, protection kind, operator, PLC station, connector or strip, or whether it has a supply current, changed; its definition switched; one of its symbols drawn, removed or drawing other points | Its sources found again and walked, and the sources that walked its points re-walked |
+//! | A device made or removed; its type, protection kind, operator, PLC station, connector or strip, or whether it has a supply current, changed; its definition switched; one of its symbols drawn, removed, drawing other points or given another definition | Its sources found again and walked, and the sources that walked its points re-walked |
 //! | A symbol definition changed; the potentials table's names or kinds; a wire type | The whole tree again |
 //! | A potential's fed by | The potentials attached through again; no re-walk |
 //! | A device's datasheet values, rating or location; an enclosure; a `heattransfer` entry; `power.groups`; a registry key | Nothing: the sums are worked out again from the kept tree |
@@ -305,6 +305,20 @@ impl PowerScope {
                 }
             }
             Effect::DeviceLink { .. } => {}
+            // A symbol given another definition can change what its device's points are (a plain
+            // terminal block to a fuse): re-walk through them. A move or a new item changes nothing.
+            Effect::Item { id, before: Some(b), after: Some(a) } => {
+                let def = |i: &ecad_model::Item| match &i.kind {
+                    ecad_model::ItemKind::Symbol(s) => Some(s.definition),
+                    _ => None,
+                };
+                if def(b) != def(a)
+                    && let Some((_, r)) = doc.representation_of_item(*id)
+                    && let ecad_model::Subject::Device(c) = r.subject
+                {
+                    self.device(doc, c);
+                }
+            }
             Effect::Definition { .. } => self.all = true,
             Effect::Style { catalogue, .. } => self.all |= *catalogue == crate::styles::wire::CATALOGUE.catalogue,
             Effect::Settings { before, after } => {

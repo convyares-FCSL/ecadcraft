@@ -270,7 +270,10 @@ fn codes(doc: &Document, key: &str) -> Vec<String> {
 /// be empty), Panel temperature and Style (editable; unset shows the project's, faint), the
 /// computed inside temperature of the enclosure at its location (read only, from Heat; a warning
 /// note when it is above the panel temperature the ratings use), Vertices and Devices inside.
-pub fn box_section(doc: &Document, registry: &ecad_model::registry::data::Registry, b: ecad_model::AidId) -> Section {
+/// `tree` is the kept load tree, if there is one (else it is traced here).
+pub fn box_section(
+    doc: &Document, registry: &ecad_model::registry::data::Registry, b: ecad_model::AidId, tree: Option<&crate::circuits::load_tree::LoadTree>,
+) -> Section {
     use crate::locations::designations::{self as d, Aspect};
     let shape = doc.representations_of(Subject::Aid(b)).find_map(|(rid, r)| crate::locations::box_of_rep(doc, rid, r));
     let values = crate::locations::box_values(doc, b);
@@ -283,7 +286,7 @@ pub fn box_section(doc: &Document, registry: &ecad_model::registry::data::Regist
         rows.push(r);
     }
     rows.push(box_temperature_row(doc, values));
-    let computed = values.and_then(|x| x.location).and_then(|l| computed_inside(doc, l));
+    let computed = values.and_then(|x| x.location).and_then(|l| computed_inside(doc, l, tree));
     if let Some(t) = computed {
         rows.push(Row::ro(
             COMPUTED_INSIDE_KEY,
@@ -318,10 +321,23 @@ fn round1(t: f64) -> f64 {
 }
 
 /// The computed inside temperature of the enclosure at location `l` (Heat, worked out from the loads
-/// before derating), if it has one.
-fn computed_inside(doc: &Document, l: ecad_model::LocationId) -> Option<f64> {
+/// before derating), if it has one. `tree` is the kept load tree, if there is one.
+fn computed_inside(doc: &Document, l: ecad_model::LocationId, tree: Option<&crate::circuits::load_tree::LoadTree>) -> Option<f64> {
     let e = doc.enclosures().iter().find(|(_, e)| e.location == l).map(|(id, _)| *id)?;
-    crate::panel::heat::budgets(doc).into_iter().find(|x| x.enclosure == e)?.inside()
+    let budgets = match tree {
+        Some(t) => {
+            let opts = crate::circuits::budget::Options { diversity: true, all_start: crate::defaults::power::all_start(doc) };
+            crate::panel::heat::budgets_with(doc, &crate::circuits::budget::budget(doc, t, opts, &|_| None))
+        }
+        None => crate::panel::heat::budgets(doc),
+    };
+    budgets.into_iter().find(|x| x.enclosure == e)?.inside()
+}
+
+/// Whether location box `b` shows a computed inside temperature: its location has an enclosure.
+pub fn box_shows_heat(doc: &Document, b: ecad_model::AidId) -> bool {
+    let l = crate::locations::box_values(doc, b).and_then(|x| x.location);
+    l.is_some_and(|l| doc.enclosures().values().any(|e| e.location == l))
 }
 
 /// The warning when the computed inside temperature `t` is above the panel temperature the ratings use

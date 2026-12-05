@@ -71,7 +71,8 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
     }
     if let Some(c) = b.capacity {
         let spare = c - b.running;
-        load.push(read(i18n::t("Spare"), a(spare)).hint_text(format!("{} %", ((spare / c.max(f64::EPSILON)) * 100.0).round())));
+        let share = if c > 0.0 { format!("{} %", ((spare / c) * 100.0).round()) } else { String::new() };
+        load.push(read(i18n::t("Spare"), a(spare)).hint_text(share));
     }
     load.push(set(i18n::t("Warn level"), format!("{} %", (v.current.warn * 100.0).round()), i18n::t("from the project")));
     let mut feeds: Vec<(String, String)> = b

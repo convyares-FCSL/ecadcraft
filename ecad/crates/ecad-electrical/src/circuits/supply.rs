@@ -53,6 +53,14 @@ pub(crate) struct Cores {
     pub(crate) supply: Option<Supply>,
 }
 
+impl Cores {
+    /// What the cores give, unless the cable has its own system or voltage: then both come from the
+    /// cable or the project, never one from the cable and the other from the cores.
+    pub(crate) fn given_here(&self, inp: &ecad_model::objects::wire::CircuitInputs) -> Option<&(Option<f64>, &'static str, String)> {
+        if inp.system.is_some() || inp.voltage.is_some() { None } else { self.given.as_ref() }
+    }
+}
+
 /// What the potentials of cable `k`'s cores give.
 pub(crate) fn of_cores(doc: &Document, k: CableId) -> Cores {
     let Some(cable) = doc.cables().get(&k) else { return Cores::default() };

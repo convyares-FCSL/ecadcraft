@@ -250,8 +250,13 @@ pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Op
         "derating" => sheet.power.derating = value.map(|v| Derating::read(v).ok_or_else(|| CmdError::refused(DERATING_WORDS))).transpose()?,
         "climate" => sheet.power.climate = value.map(|v| Climate::read(v).ok_or_else(|| CmdError::refused(CLIMATE_WORDS))).transpose()?,
         "diversity_group" => {
+            // A group the project has is stored in its own spelling.
+            let groups = &doc.settings().power;
             sheet.power.diversity_group = value
-                .map(|v| ecad_model::objects::power::GroupName::new(v).map_err(|e| CmdError::refused(format!("diversity_group: {e}"))))
+                .map(|v| {
+                    let v = groups.group(v).map_or(v, |g| g.name.as_str());
+                    ecad_model::objects::power::GroupName::new(v).map_err(|e| CmdError::refused(format!("diversity_group: {e}")))
+                })
                 .transpose()?;
         }
         _ => return Err(CmdError::NotFound(ecad_model::Noun::Object)),

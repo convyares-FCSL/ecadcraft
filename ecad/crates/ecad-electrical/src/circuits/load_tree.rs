@@ -87,17 +87,18 @@ impl SourceType {
 pub struct Walk {
     /// The nets it walked.
     pub nets: BTreeSet<NetKey>,
-    /// Each load and the net it was first reached on (none: a card of a PLC station).
-    pub loads: BTreeMap<DeviceId, Option<NetKey>>,
+    /// Each load and every net it was reached on (none: a card of a PLC station).
+    pub loads: BTreeMap<DeviceId, BTreeSet<NetKey>>,
     /// Loads reached only through a potential, with its name.
     pub through: BTreeMap<DeviceId, String>,
     /// The sources it feeds.
     pub branches: BTreeSet<SourceKey>,
     /// Each net reached by crossing a device, and the net it was crossed from (a net the walk
-    /// started on has none): a load's nets up to its source are its first net's chain.
+    /// started on has none): a load's nets up to its source are the chains of the nets it was
+    /// reached on.
     pub parent: BTreeMap<NetKey, NetKey>,
-    /// Each branch and the net it was first reached on.
-    pub branch_nets: BTreeMap<SourceKey, NetKey>,
+    /// Each branch and every net it was reached on (each pole of a downstream breaker).
+    pub branch_nets: BTreeMap<SourceKey, BTreeSet<NetKey>>,
     /// It stopped at [`MAX_TREE_NETS`].
     pub bounded: bool,
 }
@@ -329,11 +330,11 @@ fn walk_from(doc: &Document, own: DeviceId, start: impl IntoIterator<Item = NetK
                 }
                 match reach(doc, *t) {
                     Reach::Load(c) => {
-                        walk.loads.entry(c).or_insert(Some(*n));
+                        walk.loads.entry(c).or_default().insert(*n);
                     }
                     Reach::Branch(keys) => {
                         for k in keys.into_iter().filter(|k| k.device != own) {
-                            walk.branch_nets.entry(k.clone()).or_insert(*n);
+                            walk.branch_nets.entry(k.clone()).or_default().insert(*n);
                             walk.branches.insert(k);
                         }
                     }
@@ -370,7 +371,7 @@ pub fn walk_source(doc: &Document, key: &SourceKey, ty: SourceType) -> Walk {
     let mut walk = Walk::default();
     if ty == SourceType::PlcBackplane {
         for c in cards_of(doc, key.device) {
-            walk.loads.insert(c, None);
+            walk.loads.insert(c, BTreeSet::new());
         }
     } else {
         let conn = doc.connectivity();

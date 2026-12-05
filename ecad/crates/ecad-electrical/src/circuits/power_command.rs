@@ -146,8 +146,11 @@ pub fn ordered(doc: &Document, t: &LoadTree) -> Vec<(SourceKey, usize)> {
 pub fn check_word(b: &SourceBudget, warn: f64, peak: bool) -> String {
     match (b.capacity, b.used()) {
         (None, _) if b.running > 0.0 || !b.loads.is_empty() => "no capacity".into(),
+        (Some(c), _) if c <= 0.0 && b.running > 0.0 => "over".into(),
         (Some(_), Some(u)) if u > 1.0 => "over".into(),
-        (Some(_), Some(u)) if u > warn => format!("above {} %", (warn * 100.0).round()),
+        (Some(_), Some(u)) if u > warn => {
+            format!("above {} %", ecad_model::geometry::units::decimal_text(warn * 100.0, 1))
+        }
         _ if peak && b.peak_limit.is_some_and(|l| b.peak > l) => "peak over".into(),
         _ if b.no_data > 0 => "no load data".into(),
         _ => "ok".into(),

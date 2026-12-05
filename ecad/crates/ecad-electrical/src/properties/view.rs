@@ -195,7 +195,11 @@ fn before(doc: &Document, effect: &Effect<'_>, objects: &mut Option<BTreeSet<Obj
         }
         // A loose part is never selected and has no `ObjectRef`: no panel
         // shows it.
-        Effect::Layer { .. } | Effect::LoosePart { .. } | Effect::Enclosure { .. } | Effect::PanelItem { .. } => {}
+        // An enclosure's heat shows on its location box, which reads the project.
+        Effect::Enclosure { .. } => {
+            out.insert(ObjectRef::Project);
+        }
+        Effect::Layer { .. } | Effect::LoosePart { .. } | Effect::PanelItem { .. } => {}
         Effect::Page { .. }
         | Effect::Folder { .. }
         | Effect::Settings { .. }

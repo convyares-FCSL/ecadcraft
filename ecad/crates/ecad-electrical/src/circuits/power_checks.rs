@@ -30,7 +30,8 @@ use crate::panel::heat::EnclosureBudget;
 
 /// Whether `effect` may change the Power or Heat rows (the module's update map).
 pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
-    if doc.devices().is_empty() && !matches!(effect, Effect::Device { .. }) {
+    // With no devices and no enclosures there is nothing to sum until one is added.
+    if doc.devices().is_empty() && doc.enclosures().is_empty() && !matches!(effect, Effect::Device { .. } | Effect::Enclosure { .. }) {
         return false;
     }
     match effect {
@@ -64,6 +65,20 @@ fn n(v: f64) -> String {
     ecad_model::geometry::units::number_text((v * 100.0).round() / 100.0, "")
 }
 
+/// `v` and `limit` with enough decimals (two at least) that a `v` over `limit` never reads equal.
+fn apart(v: f64, limit: f64) -> (String, String) {
+    use ecad_model::geometry::units::{decimal_text, digits_apart};
+    let d = digits_apart(v, &[limit], 2);
+    (decimal_text(v, d), decimal_text(limit, d))
+}
+
+/// Share `u` (1 = 100 %) as a percent, with enough decimals that it never reads as `warn` or 100 %.
+fn percent(u: f64, warn: f64) -> String {
+    use ecad_model::geometry::units::{decimal_text, digits_apart};
+    let p = u * 100.0;
+    decimal_text(p, digits_apart(p, &[warn * 100.0, 100.0], 0))
+}
+
 /// Every Power and Heat row of the project, its load tree traced from scratch.
 pub fn checks(doc: &Document) -> Vec<Check> {
     checks_with(doc, &load_tree::tree(doc))
@@ -94,7 +109,9 @@ pub fn checks_with(doc: &Document, tree: &LoadTree) -> Vec<Check> {
 fn device_row(doc: &Document, kind: Kind, c: DeviceId, which: String) -> Check {
     let (page, at) = crate::symbols::reps::goto_place(doc, c).map_or((None, None), |(p, a)| (Some(p), a));
     let fix = match kind {
-        Kind::PowerOver | Kind::PowerAboveWarn | Kind::PowerPeakOver | Kind::PowerTwoSources | Kind::PowerNoCapacity => Some(Fix::ShowPower(c)),
+        Kind::PowerOver | Kind::PowerAboveWarn | Kind::PowerPeakOver | Kind::PowerTwoSources | Kind::PowerNoCapacity | Kind::PowerLoop => {
+            Some(Fix::ShowPower(c))
+        }
         _ => None,
     };
     Check { kind, page, at, object: Object::Device(c), which, fix }
@@ -118,14 +135,15 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
     for (k, b) in &budget.sources {
         let src = words(k);
         match (b.capacity, b.used()) {
-            (Some(cap), Some(u)) if u > 1.0 => {
-                out.push(device_row(doc, Kind::PowerOver, k.device, format!("{src} runs {} A; it gives {} A", n(b.running), n(cap))));
+            (Some(cap), u) if u.is_some_and(|u| u > 1.0) || (cap <= 0.0 && b.running > 0.0) => {
+                let (runs, gives) = apart(b.running, cap);
+                out.push(device_row(doc, Kind::PowerOver, k.device, format!("{src} runs {runs} A; it gives {gives} A")));
             }
             (Some(cap), Some(u)) if u > warn => out.push(device_row(
                 doc,
                 Kind::PowerAboveWarn,
                 k.device,
-                format!("{src} runs {} A, {} % of {} A (warn at {} %)", n(b.running), (u * 100.0).round(), n(cap), (warn * 100.0).round()),
+                format!("{src} runs {} A, {} % of {} A (warn at {} %)", n(b.running), percent(u, warn), n(cap), percent(warn, warn)),
             )),
             (None, _) if !b.loads.is_empty() => {
                 out.push(device_row(doc, Kind::PowerNoCapacity, k.device, format!("{src} has loads but no rated current")));
@@ -133,7 +151,11 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
             _ => {}
         }
         if let Some(limit) = b.peak_limit.filter(|l| b.peak > *l) {
-            out.push(device_row(doc, Kind::PowerPeakOver, k.device, format!("{src} peaks at {} A; its limit is {} A", n(b.peak), n(limit))));
+            let (peaks, limit) = apart(b.peak, limit);
+            out.push(device_row(doc, Kind::PowerPeakOver, k.device, format!("{src} peaks at {peaks} A; its limit is {limit} A")));
+        }
+        for d in b.branches.iter().filter(|d| d.from.is_missing()) {
+            no_data.insert(d.key.device);
         }
         for l in &b.loads {
             match l.from {
@@ -149,6 +171,10 @@ fn power_rows(doc: &Document, tree: &LoadTree, budget: &Budget, out: &mut Vec<Ch
         if let Some((_, walk)) = tree.sources.get(k).filter(|(_, w)| w.bounded) {
             out.push(device_row(doc, Kind::PowerTraceBounded, k.device, format!("{src}'s trace stopped after {} nets", walk.nets.len())));
         }
+    }
+    for (k, back) in &budget.loops {
+        let (src, other) = (words(k), words(back));
+        out.push(device_row(doc, Kind::PowerLoop, k.device, format!("{src} and {other} feed each other; {other}'s draw on {src} is left out")));
     }
     for m in motors {
         let tag = crate::devices::tags::tag_words(doc, m);
@@ -243,9 +269,10 @@ fn heat_rows(doc: &Document, b: &EnclosureBudget, out: &mut Vec<Check>) {
         row(Kind::HeatNoTransfer, format!("{code} has no heat transfer chosen"));
     } else if let (Some(u), Some(lose)) = (b.used(), b.can_lose()) {
         if u > 1.0 {
-            row(Kind::HeatOver, format!("{code} makes {} W; it can lose {} W at {} °C", n(b.heat_in), n(lose), n(b.limit)));
+            let (makes, lose) = apart(b.heat_in, lose);
+            row(Kind::HeatOver, format!("{code} makes {makes} W; it can lose {lose} W at {} °C", n(b.limit)));
         } else if u > warn {
-            row(Kind::HeatAboveWarn, format!("{code} at {} % of what it can lose", (u * 100.0).round()));
+            row(Kind::HeatAboveWarn, format!("{code} at {} % of what it can lose", percent(u, warn)));
         }
     }
     if let Some(need) = b.heater_needed().filter(|need| b.heating() < *need) {

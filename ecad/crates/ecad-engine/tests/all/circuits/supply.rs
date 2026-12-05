@@ -88,6 +88,12 @@ fn a_cables_supply_comes_from_its_cores_potentials() {
     let v = voltdrop(&mut h, one);
     assert_eq!((v["supply"].as_str(), v["supply_from"].as_str()), (Some("110 V 1~"), Some("set here")), "{v}");
     h.run("rating", json!({"cable": one.hex(), "voltage": null, "system": null})).unwrap();
+    // Only its system typed: the voltage is the project's, never the cores' line-to-neutral one.
+    h.run("rating", json!({"cable": one.hex(), "system": "ac3"})).unwrap();
+    let v = voltdrop(&mut h, one);
+    assert_eq!(v["supply_from"].as_str(), Some("project default"), "{v}");
+    assert!(v["supply"].as_str().is_some_and(|s| s.ends_with("3~")), "{v}");
+    h.run("rating", json!({"cable": one.hex(), "system": null})).unwrap();
 
     // No line-to-neutral voltage typed: no volt drop, and a row says to type it.
     supplies(&mut h, &[("L1", "400 V 3~")]);

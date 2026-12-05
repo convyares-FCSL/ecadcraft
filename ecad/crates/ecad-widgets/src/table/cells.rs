@@ -82,7 +82,7 @@ pub fn lanes(ui: &Ui, rect: Rect, l: &LaneCell) {
 pub fn meter(ui: &Ui, rect: Rect, value: f64, mark: f64, bar_h: f32) {
     let s = crate::SHELL;
     let p = ui.painter();
-    let label = crate::table::percent_text(value);
+    let label = crate::table::source::percent_text(value, mark);
     let g = fitted(ui, &label, ui_type::SMALL, color(s.text_2), rect.width());
     let bar_w = (rect.width() - g.size().x - space::S).max(0.0);
     let bar = Rect::from_min_size(pos2(rect.left(), rect.center().y - bar_h / 2.0), vec2(bar_w, bar_h));

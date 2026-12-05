@@ -179,7 +179,7 @@ impl Cell {
             Cell::Number(v, unit) => Cow::Owned(number_text(*v, unit)),
             Cell::Lanes(l) => Cow::Borrowed(&l.text),
             Cell::Tree { text, .. } => Cow::Borrowed(text),
-            Cell::Meter { value, .. } => Cow::Owned(percent_text(*value)),
+            Cell::Meter { value, mark } => Cow::Owned(percent_text(*value, *mark)),
             Cell::Colour(_, t) => Cow::Borrowed(t),
             Cell::Toggle(on) => Cow::Borrowed(if *on { "yes" } else { "no" }),
             Cell::Swatch(_) | Cell::Buttons(_) | Cell::Empty => Cow::Borrowed(""),
@@ -237,8 +237,13 @@ pub(crate) fn number_text(v: f64, unit: &str) -> String {
 }
 
 /// `31 %`: a share as a whole percent (`—` when it is not a number).
-pub fn percent_text(v: f64) -> String {
-    if v.is_finite() { format!("{} %", (v * 100.0).round() as i64) } else { "\u{2014}".to_string() }
+pub(crate) fn percent_text(v: f64, mark: f64) -> String {
+    use ecad_model::geometry::units::{decimal_text, digits_apart};
+    if !v.is_finite() {
+        return "\u{2014}".to_string();
+    }
+    let p = v * 100.0;
+    format!("{} %", decimal_text(p, digits_apart(p, &[mark * 100.0, 100.0], 0)))
 }
 
 /// What a source says changed since the table last read it (the update map's answer).

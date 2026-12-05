@@ -493,9 +493,9 @@ impl PowerView {
             let inside = c.inside.map_or_else(|| DASH.to_string(), |t| format!("{:.1} \u{b0}C", t));
             let inside_words = i18n::format("Inside {t} of {limit} \u{b0}C", &[("t", inside), ("limit", c.limit.to_string())]);
             ecad_widgets::table::cells::text(ui, label_r(2.0), &inside_words, ecad_widgets::color(s.text_2), Align::Left);
-            if let Some(t) = c.inside {
-                let rise = (c.limit - c.ambient).max(f64::EPSILON);
-                ecad_widgets::table::cells::meter(ui, meter_r(2.0), (t - c.ambient).max(0.0) / rise, 1.0, space::S);
+            // No meter while the limit is not above the ambient: Checks says so.
+            if let Some(t) = c.inside.filter(|_| c.limit > c.ambient) {
+                ecad_widgets::table::cells::meter(ui, meter_r(2.0), (t - c.ambient).max(0.0) / (c.limit - c.ambient), 1.0, space::S);
             }
             if resp.clicked() {
                 clicked = Some(i);

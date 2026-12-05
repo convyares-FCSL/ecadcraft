@@ -63,6 +63,8 @@ pub enum CurrentFrom {
     SupplyInput { share: f64 },
     /// Its datasheet supply current.
     SupplyCurrent,
+    /// A downstream source's draw: the sum of its own loads.
+    Branch,
     /// A motor with power and no rated current.
     MotorNoCurrent,
     /// No current, power or supply current.
@@ -79,6 +81,7 @@ impl CurrentFrom {
             CurrentFrom::Backplane => "backplane".into(),
             CurrentFrom::SupplyInput { share } => format!("input at {} % load", (share * 100.0).round()),
             CurrentFrom::SupplyCurrent => "supply current".into(),
+            CurrentFrom::Branch => "its loads".into(),
             CurrentFrom::MotorNoCurrent => "no rated current".into(),
             CurrentFrom::NoData => "no data".into(),
         }
@@ -143,7 +146,7 @@ pub struct SourceBudget {
     pub loads: Vec<LoadCurrent>,
     pub branches: Vec<BranchDraw>,
     pub groups: Vec<GroupUse>,
-    /// Its loads with no data.
+    /// Its loads, and its power supply branches, with no data.
     pub no_data: usize,
     /// The line potentials of its output nets, in the potentials table's order (names not in the
     /// table after them, by name); a return or earth potential is never one.
@@ -334,6 +337,10 @@ pub fn derated(doc: &Document, tree: &LoadTree, opts: Options) -> (Budget, Vec<c
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Budget {
     pub sources: BTreeMap<SourceKey, SourceBudget>,
+    /// Each source whose branch feeds it back (a loop), with that branch: the branch's draw is
+    /// left out of the source's sums. The sums go in source order, so the same draw is left out
+    /// every time.
+    pub loops: BTreeSet<(SourceKey, SourceKey)>,
 }
 
 /// Work out every source's sums from `tree`. `temperature` gives the inside temperature at a device's
@@ -357,8 +364,9 @@ fn sum(
     }
     let Some((ty, walk)) = tree.sources.get(key) else { return };
     let mut loads = Vec::new();
-    for (c, net) in &walk.loads {
-        let (amps, from) = running_of(doc, *c, *net);
+    for (c, nets) in &walk.loads {
+        let net = nets.iter().copied().find(|n| supply_on(doc, Some(*n)).1.is_some()).or_else(|| nets.first().copied());
+        let (amps, from) = running_of(doc, *c, net);
         let d = doc.devices().get(c);
         let peak = d.and_then(|d| d.datasheet.power.peak_current).map_or(amps, |a| a.0.max(amps));
         let group = d.and_then(|d| d.datasheet.power.diversity_group.as_ref()).map(|g| g.to_string());
@@ -367,11 +375,17 @@ fn sum(
     let mut branches = Vec::new();
     for k in &walk.branches {
         sum(doc, tree, k, opts, temp, b, busy);
-        let Some(sb) = b.sources.get(k) else { continue };
+        let Some(sb) = b.sources.get(k) else {
+            if busy.contains(k) && tree.sources.contains_key(k) {
+                b.loops.insert((key.clone(), k.clone()));
+            }
+            continue;
+        };
         let draw = if sb.ty.passes_through() {
-            BranchDraw { key: k.clone(), amps: sb.running, peak: sb.peak, from: CurrentFrom::Typed }
+            BranchDraw { key: k.clone(), amps: sb.running, peak: sb.peak, from: CurrentFrom::Branch }
         } else {
-            let (amps, from) = supply_input(doc, k.device, sb.running, None);
+            let net = walk.branch_nets.get(k).and_then(|nets| nets.first().copied());
+            let (amps, from) = supply_input(doc, k.device, sb.running, net);
             let scale = if sb.running > 0.0 { amps / sb.running } else { 0.0 };
             BranchDraw { key: k.clone(), amps, peak: (sb.peak * scale).max(amps), from }
         };
@@ -385,7 +399,7 @@ fn sum(
     let derate = temp(key.device).and_then(|t| derate_at(doc, key.device, t).map(|f| (f, t)));
     let capacity = rated.map(|r| r * derate.map_or(1.0, |(f, _)| f));
     let peak_limit = doc.devices().get(&key.device).and_then(|d| d.datasheet.power.peak_limit).map(|a| a.0);
-    let no_data = loads.iter().filter(|l| l.from.is_missing()).count();
+    let no_data = loads.iter().filter(|l| l.from.is_missing()).count() + branches.iter().filter(|d| d.from.is_missing()).count();
     let potentials = output_potentials(doc, key, *ty);
     b.sources.insert(
         key.clone(),
@@ -397,17 +411,22 @@ fn sum(
 /// group summed, and each group's members counted by its rule (with `opts.diversity`), else all on.
 pub(crate) fn diversified<'a>(doc: &Document, loads: impl Iterator<Item = (f64, Option<&'a str>)>, opts: Options) -> (f64, Vec<GroupUse>) {
     let groups_of = &doc.settings().power;
-    let mut by_group: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
+    // One bucket per group whatever the case it was typed in: the project's group by its own
+    // name, a group the project does not have by its first spelling.
+    let mut by_group: BTreeMap<String, (String, Vec<f64>)> = BTreeMap::new();
     let mut running = 0.0;
     for (amps, group) in loads {
         match (group, opts.diversity) {
-            (Some(g), true) => by_group.entry(g).or_default().push(amps),
+            (Some(g), true) => {
+                let name = groups_of.group(g).map_or_else(|| g.trim().to_string(), |x| x.name.to_string());
+                by_group.entry(name.to_lowercase()).or_insert_with(|| (name, Vec::new())).1.push(amps);
+            }
             _ => running += amps,
         }
     }
     let mut groups = Vec::new();
-    for (name, mut members) in by_group {
-        let on = groups_of.group(name).map(|g| g.on);
+    for (_, (name, mut members)) in by_group {
+        let on = groups_of.group(&name).map(|g| g.on);
         let all_on: f64 = members.iter().sum();
         let counted = match on {
             Some(OnAtOnce::Count(k)) => {

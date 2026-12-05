@@ -420,6 +420,8 @@ check_kinds! {
     PowerNoSupply = "power-no-supply", Info, "Potential with no supply typed";
     /// A potential's loose nets reach no source.
     PowerPotentialUnfed = "power-potential-unfed", Info, "Potential nets reach no supply";
+    /// Sources that feed each other in a loop: the looping draw is left out.
+    PowerLoop = "power-loop", Warning, "Supplies feed each other in a loop";
     /// A source's trace stopped at its bound.
     PowerTraceBounded = "power-trace-bounded", Info, "Supply trace stopped at its bound";
     /// A power supply or transformer with no connection point given a role.
@@ -658,6 +660,7 @@ impl Check {
             | Kind::PowerNoSupply
             | Kind::PowerPotentialUnfed
             | Kind::PowerTraceBounded
+            | Kind::PowerLoop
             | Kind::PowerNoSupplySide
             | Kind::PowerFedByMissing
             | Kind::HeatOver

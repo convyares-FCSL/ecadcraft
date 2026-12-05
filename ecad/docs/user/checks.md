@@ -248,6 +248,7 @@ can lose 226.9 W at 40 °C`.
 | Motor with no rated current | `power-motor-no-current` | Note |
 | Potential with no supply typed | `power-no-supply` | Note |
 | Potential nets reach no supply | `power-potential-unfed` | Note |
+| Supplies feed each other in a loop | `power-loop` | Warning |
 | Supply trace stopped at its bound | `power-trace-bounded` | Note |
 | Power supply with no supply side | `power-no-supply-side` | Note |
 | Potential fed by a device that is gone | `power-fed-by-missing` | Warning |

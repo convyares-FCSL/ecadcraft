@@ -53,6 +53,8 @@ power supply, a transformer, a PLC station's backplane) is traced from the drawi
   `role` out to clear it). A connector pin or a point added later has none. A power supply with no role on
   any of its points feeds nothing until you set them.
 - Return and earth potentials (`0V`, `N`, `PE`) are never walked.
+- A load reached on more than one net (on `L` and on an `N` that is not a return, or on `L1`–`L3` of a
+  three-pole breaker) loads each of them.
 - A potential drawn on another page with no continuation arrow to its supply is fed by the potential's
   **Fed by** device; with none, by the one source that feeds that potential elsewhere.
 
@@ -60,10 +62,14 @@ A load's running current is, in order: its typed current; its power over the sup
 (`2 W` at `24 V DC` is 0.083 A; power factor 1; three-phase loads `P / (√3 × U)`); a coil's control power
 over its voltage; a PLC station's power over its supply; its datasheet supply current. A motor's power
 is mechanical, so a motor needs its rated current typed. A power supply's input current is scaled by
-how loaded its output is (1.1 A at 31 % load counts 0.34 A).
+how loaded its output is (1.1 A at 31 % load counts 0.34 A); with no input current, its output power over
+its efficiency and the voltage of the net that feeds it. A downstream breaker's draw is the sum of its own
+loads (`its loads`); a power supply under a source with neither input current nor efficiency counts as no
+load data.
 
 **Diversity:** a group with a count takes its largest members (`4` of six 0.5 A valves: 2 A); a factor
-multiplies their sum. **Peak** is running plus the largest single start (a load's peak current minus its
+multiplies their sum. A group is one group whatever the case it is typed in (`Valves`, `valves`).
+**Peak** is running plus the largest single start (a load's peak current minus its
 running); with the project's starts set to `all`, every start adds. A peak is only compared with a typed
 peak limit.
 
@@ -74,7 +80,11 @@ them (see "Current from Power" in `circuits.md`).
 current, a transformer's power over its secondary voltage, a PLC station's backplane current supplied.
 A source with a datasheet derating gives less above its start temperature, at the inside temperature
 of its location: the location box's typed **panel temperature**, else the enclosure's computed inside
-temperature (see Heat; worked out from the loads before derating), else none (no derating).
+temperature (see Heat; worked out from the loads before derating), else none (no derating). A source
+derated to nothing with a load on it is **over**.
+
+Numbers next to a limit get one more decimal at a time until the two differ: 10.004 A on a 10 A source
+reads `runs 10.004 A; it gives 10 A`, and 80.3 % reads `80.3 %` next to an 80 % warn level.
 
 **Power ▸ Current** shows one row per source, each under the source that feeds it (a chevron folds a
 source's branches): Source, Type, Potential, Capacity, Running, Peak, **Used** (a bar of running against
@@ -146,7 +156,8 @@ heat), the faces counted, its fans and its heaters.
 ## Checks
 
 Supplies over or near their capacity or peak limit, loads fed twice, missing data, potentials no supply
-reaches, a power supply with no supply side, and enclosures over or near what they can lose are rows of the
+reaches, sources that feed each other in a loop (the looping draw is left out), a power supply with no
+supply side, and enclosures over or near what they can lose are rows of the
 Checks list, each in its own words ([checks](checks.md), "Power and heat"). A source's row offers **Show in
 Power** (Current, its row selected); an enclosure's **Show in Heat** (its card selected), or **Choose heat
 transfer** when it has none (**Open Standards ▸ Power** while the heat-transfer table is empty); a
@@ -156,4 +167,8 @@ potential's **Open potentials** (Settings ▸ Pages and sheets).
 
 - No trip curves, selectivity or short-circuit currents.
 - Fans and heaters only: no air conditioners or heat exchangers.
+- A return conductor (`0V`, or `N` set as a return) is never walked, so it carries no current from Power.
+- Phases are not modelled: a three-phase power supply's input from its efficiency is worked out at the
+  voltage of the net that feeds it, and a three-phase transformer's capacity is its power over its
+  secondary voltage, both as for one phase.
 - No built-in heat-transfer coefficients, fan curves or diversity defaults: you supply them.

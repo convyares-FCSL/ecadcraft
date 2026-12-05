@@ -487,7 +487,7 @@ pub(crate) fn evaluate(doc: &Document, ctx: &mut Context, s: RatedSubject, found
     if !cores.mixed.is_empty() {
         issues.push(Issue::SupplyMixed(super::supply::mixed_words(&cores.mixed)));
     }
-    let system = inp.system.map(|s| s.word()).or(cores.given.as_ref().map(|g| g.1)).unwrap_or_else(|| project_word(doc, &defaults::rating::SYSTEM));
+    let system = inp.system.map(|s| s.word()).or(cores.given_here(&inp).map(|g| g.1)).unwrap_or_else(|| project_word(doc, &defaults::rating::SYSTEM));
     let loaded: u8 = if system == "ac3" { 3 } else { 2 };
     let grouping_factor = |data: Option<&Dataset>, issues: &mut Vec<Issue>, factors: &mut Vec<Factor>| -> Option<f64> {
         match &bundling {
@@ -727,7 +727,7 @@ pub(super) fn volt_drop_of(
         )));
         return None;
     };
-    let (volts, supply_from) = match (inp.voltage.map(|v| v.0), &cores.given) {
+    let (volts, supply_from) = match (inp.voltage.map(|v| v.0), cores.given_here(inp)) {
         (Some(v), _) => (v, SupplyFrom::SetHere),
         (None, Some((Some(v), _, names))) => (*v, SupplyFrom::Potentials(names.clone())),
         (None, Some((None, _, names))) => {
