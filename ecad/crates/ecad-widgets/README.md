@@ -22,6 +22,9 @@ colours, markers, line weights, the sheet font) is `ecad_model::palette`.
 - `showcase`: a gallery page of every component in every state, used for screenshots.
 - `i18n`: on-screen text through the translator the app installs in the egui context (`install`, `t`,
   `format`, `count`); the English is shown as written when none is installed. No catalog lives here.
+- `keys`: Escape through the reader the app installs in the egui context (`install`, `escape_pressed`,
+  `take_escape`), so a dialog and the wheel hear the Escape the host gives its window; egui's own key when none is
+  installed.
 
 ## Must not depend on
 UI kit rule: only `egui`, `egui_extras` and `ecad-model` (for the canvas palette and its `Color`). No

@@ -2,7 +2,8 @@
 //! (only some groups keep a key), `]` (collapse or expand the inspector),
 //! Ctrl+1–4, Ctrl+K, Ctrl+/, PgUp/PgDn, F, Alt+Left/Right and Esc; and, from the action table
 //! ([`crate::commands::actions`]), Del, F2, R, X, Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+Z and
-//! Ctrl+Y. Undo and redo are keys only.
+//! Ctrl+Y. Undo and redo are keys only. Ctrl+Tab and Ctrl+Shift+Tab are taken and do nothing:
+//! CADCraft would step its drawings with them, and the page window shows only the page picked.
 //!
 //! The keys are taken before CADCraft's drawing reads the frame's input, so Ctrl+1 opens no
 //! CADCraft palette and a group letter starts no command. Single letters count only while the
@@ -68,6 +69,10 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     if take(Modifiers::ALT, Key::ArrowRight) {
         t.go_back(true);
     }
+    // Ctrl+Tab and Ctrl+Shift+Tab step CADCraft's drawings; the page window shows one page and the
+    // Project panel picks it, so they do nothing here (a dropped drawing must not take the page's place).
+    take(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab);
+    take(Modifiers::CTRL, Key::Tab);
     if typing {
         return;
     }

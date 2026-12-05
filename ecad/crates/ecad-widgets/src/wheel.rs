@@ -110,14 +110,14 @@ pub fn label(ctx: &Context, chip: &str) -> String {
 pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>; 8]) -> Event {
     let first = !w.shown;
     w.shown = true;
-    let (pos, pressed_primary, released_secondary, esc) = ctx.input(|i| {
+    let (pos, pressed_primary, released_secondary) = ctx.input(|i| {
         (
             i.pointer.hover_pos().or(i.pointer.interact_pos()),
             i.pointer.button_pressed(egui::PointerButton::Primary),
             i.pointer.button_released(egui::PointerButton::Secondary),
-            i.key_pressed(egui::Key::Escape),
         )
     });
+    let esc = crate::keys::escape_pressed(ctx);
     let o = wheel::OUTER_RADIUS;
     let bounds = Rect::from_center_size(w.center, vec2(2.0 * o, 2.0 * o)).expand(space::XL * 2.0);
     let hovered = pos.and_then(|p| slot_at(w.center, p));
@@ -220,6 +220,8 @@ pub fn show(ctx: &Context, w: &mut Wheel, chip: &str, slots: &[Option<SlotSpec>;
         return ev;
     }
     if esc {
+        // Taken, so the command line does not cancel the running command as well.
+        crate::keys::take_escape(ctx);
         return Event::Cancel;
     }
     let in_extra = |p: Pos2| list_rect.is_some_and(|r| r.contains(p)) || (w.reason.is_some() && reason_rect.contains(p));
