@@ -31,6 +31,9 @@ pub enum Editor {
     #[default]
     Text,
     Number,
+    /// One of these words, picked from a [`crate::control::Select`]; an empty word is shown as
+    /// "none". A pick commits at once; Up and Down step through the words, Enter commits, Esc reverts.
+    Choice(&'static [&'static str]),
 }
 
 /// Whether a column's values are set here or read from the drawing ("What you set and
@@ -74,6 +77,10 @@ impl Column {
     /// A set (editable) text column.
     pub fn set(id: u16, title: &'static str, width: Width) -> Self {
         Self { kind: ColumnKind::Set(Editor::Text), ..Self::read(id, title, width) }
+    }
+    /// A set column whose value is one of `words`.
+    pub fn choice(id: u16, title: &'static str, width: Width, words: &'static [&'static str]) -> Self {
+        Self { kind: ColumnKind::Set(Editor::Choice(words)), ..Self::read(id, title, width) }
     }
     pub fn align(mut self, align: Align) -> Self {
         self.align = align;
@@ -142,7 +149,8 @@ pub enum Cell {
     Lanes(LaneCell),
     /// A row of a tree the source flattens into rows: indented by `depth` steps, a fold chevron when
     /// `open` is `Some` (a click on it reports [`crate::table::TableEvent::Button`] with index 0), then
-    /// `text` in bold. The table keeps no tree: the source leaves out the rows under a folded one.
+    /// `text` in bold. Left on the cursor's row folds it and Right unfolds it, reported the same way.
+    /// The table keeps no tree: the source leaves out the rows under a folded one.
     Tree {
         depth: u16,
         open: Option<bool>,

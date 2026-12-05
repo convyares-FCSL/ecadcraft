@@ -52,6 +52,12 @@ pub const EMPTY: &str = "No sources yet. A fuse, MCB or power supply with a rate
 pub const EMPTY_HEAT: &str = "No enclosures yet. Add a Panel layout page for a location (+ Page \u{25b8} Panel layout) to make one.";
 const DASH: &str = "\u{2014}";
 
+/// Whether a Checks row is one of Power's or Heat's.
+fn is_power_row(kind: ecad_electrical::checks::Kind) -> bool {
+    let id = kind.name();
+    id.starts_with("power-") || id.starts_with("heat-")
+}
+
 /// A check word's tone.
 pub fn tone_of(check: &str) -> Tone {
     match check {
@@ -80,12 +86,14 @@ pub struct CurrentSource {
     keys: Vec<usize>,
     /// The warn level, a share.
     pub warn: f64,
+    /// Sorted by a column other than Source: every row shown, flat, with no chevrons.
+    pub flat: bool,
 }
 
 impl CurrentSource {
     fn columns(peak: bool) -> Vec<Column> {
         let mut v = vec![
-            Column::read(SOURCE.0, i18n::t("Source"), Width::Initial(160.0)).unsorted(),
+            Column::read(SOURCE.0, i18n::t("Source"), Width::Initial(160.0)),
             Column::read(TYPE.0, i18n::t("Type"), Width::Initial(130.0)),
             Column::read(POTENTIAL.0, i18n::t("Potential"), Width::Initial(90.0)),
             Column::read(CAPACITY.0, i18n::t("Capacity"), Width::Initial(90.0)).align(Align::Right),
@@ -99,9 +107,13 @@ impl CurrentSource {
         v
     }
 
-    /// The rows shown: every line but those under a folded one.
+    /// The rows shown: every line but those under a folded one (every line while flat).
     fn refold(&mut self) {
         self.keys.clear();
+        if self.flat {
+            self.keys = (0..self.lines.len()).collect();
+            return;
+        }
         let mut hide_below: Option<usize> = None;
         for (i, l) in self.lines.iter().enumerate() {
             if let Some(d) = hide_below {
@@ -137,6 +149,7 @@ impl TableSource for CurrentSource {
         let Some(l) = self.lines.get(k) else { return Cell::Empty };
         let r = &l.row;
         match col {
+            SOURCE if self.flat => Cell::Tree { depth: 0, open: None, text: r.source.clone() },
             SOURCE => Cell::Tree {
                 depth: u16::try_from(r.depth).unwrap_or(u16::MAX),
                 open: l.branches.then(|| !self.folded.contains(&l.key)),
@@ -148,7 +161,7 @@ impl TableSource for CurrentSource {
             RUNNING => amps(Some(r.running)),
             PEAK => amps(r.peak),
             USED => r.used.map_or(Cell::Empty, |u| Cell::Meter { value: u / 100.0, mark: self.warn }),
-            CHECK => Cell::Badge(r.check.clone(), tone_of(&r.check)),
+            CHECK => Cell::Badge(i18n::t(&r.check).to_string(), tone_of(&r.check)),
             _ => Cell::Empty,
         }
     }
@@ -225,6 +238,8 @@ pub struct PowerView {
     pub card: Option<usize>,
     pub heat: HeatTable,
     pub heat_table: Table<usize>,
+    /// The Power and Heat rows of the Checks list, for the right panel and the foot.
+    pub checks: Vec<ecad_electrical::checks::Check>,
     seen: Option<(u64, u64, bool, bool)>,
     /// Full copies (tests: the copy follows the project, not the frame).
     pub copies: u64,
@@ -250,6 +265,7 @@ impl Default for PowerView {
             card: None,
             heat: HeatTable { cols: HeatTable::columns(true), ..HeatTable::default() },
             heat_table,
+            checks: Vec::new(),
             seen: None,
             copies: 0,
         }
@@ -292,6 +308,10 @@ impl PowerView {
                 .collect();
             (lines, b, (heat, heat_rows), warn, cards)
         });
+        self.checks = p.checks().rows().filter(|c| is_power_row(c.kind)).cloned().collect();
+        // The selection follows its source and its enclosure, not its place in the list.
+        let was_line = self.selected_key();
+        let was_card = self.card.and_then(|c| self.cards.get(c)).map(|(id, _)| *id);
         let keep: BTreeSet<SourceKey> = lines.iter().map(|l| l.key.clone()).collect();
         self.current.folded.retain(|k| keep.contains(k));
         self.current.lines = lines;
@@ -301,16 +321,42 @@ impl PowerView {
         self.budget = budget;
         let (heat, heat_rows) = heat;
         self.heat_budgets = heat;
-        if self.card.is_some_and(|c| c >= cards.len()) {
-            self.card = None;
-        }
+        self.card = was_card.and_then(|id| cards.iter().position(|(e, _)| *e == id));
         self.cards = cards;
         let only = self.card.and_then(|c| self.cards.get(c)).map(|(id, _)| *id);
         self.heat.rows = heat_rows.into_iter().filter(|(_, e, _, _)| only.is_none_or(|o| o == *e)).map(|(code, _, d, r)| (code, d, r)).collect();
         self.heat.keys = (0..self.heat.rows.len()).collect();
         self.heat.cols = HeatTable::columns(only.is_none());
         self.table.update(&self.current, Changed::All);
+        if let Some(i) = was_line.as_ref().and_then(|k| self.current.lines.iter().position(|l| l.key == *k)) {
+            self.table.selection.set([i]);
+        } else if was_line.is_some() {
+            self.table.selection.set([]);
+        }
         self.heat_table.update(&self.heat, Changed::All);
+    }
+
+    /// The selected source's key.
+    fn selected_key(&self) -> Option<SourceKey> {
+        let k = self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied())?;
+        self.current.lines.get(k).map(|l| l.key.clone())
+    }
+
+    /// The Checks rows on `object`, as the right panel lists them.
+    pub fn rows_on(&self, object: ecad_electrical::checks::Object) -> Vec<(String, Tone)> {
+        use ecad_electrical::checks::Severity;
+        self.checks
+            .iter()
+            .filter(|c| c.object == object)
+            .map(|c| {
+                let tone = match c.severity() {
+                    Severity::Error => Tone::Error,
+                    Severity::Warning => Tone::Warning,
+                    Severity::Info => Tone::Neutral,
+                };
+                (c.what(), tone)
+            })
+            .collect()
     }
 
     /// Forget the copy: it is taken again on the next show.
@@ -335,13 +381,16 @@ impl PowerView {
         self.card.and_then(|c| self.cards.get(c).map(|x| (c, x)))
     }
 
-    /// Select the row of source device `c` (Current shown, its rows unfolded).
+    /// Select the row of source device `c`, or of the first source a load `c` is under (Current shown,
+    /// its rows unfolded).
     pub fn select_device(&mut self, c: DeviceId) {
         self.mode = 0;
         self.current.folded.clear();
         self.current.refold();
         self.table.update(&self.current, Changed::All);
-        if let Some(i) = self.current.lines.iter().position(|l| l.key.device == c) {
+        let feeds = |l: &SourceLine| self.budget.sources.get(&l.key).is_some_and(|b| b.loads.iter().any(|x| x.device == c));
+        let at = self.current.lines.iter().position(|l| l.key.device == c).or_else(|| self.current.lines.iter().position(feeds));
+        if let Some(i) = at {
             self.table.reveal(&[i]);
         }
     }
@@ -356,25 +405,35 @@ impl PowerView {
     /// The foot's counts.
     pub fn counts(&self) -> Vec<(String, Tone)> {
         if self.mode == 1 {
-            let devices: usize = self.cards.iter().map(|(_, c)| c.devices).sum();
-            let not_placed: usize = self.cards.iter().map(|(_, c)| c.not_placed).sum();
-            let no_loss: usize = self.cards.iter().map(|(_, c)| c.no_loss).sum();
-            let watts: f64 = self.cards.iter().map(|(_, c)| c.heat_in).sum();
-            let mut v = vec![(i18n::count(self.cards.len() as u64, "{n} enclosure", "{n} enclosures"), Tone::Neutral)];
+            // The selected card's counts, else every card's; devices with no loss count only where the
+            // enclosure has heat data, as the Checks list counts them.
+            let shown: Vec<&(EnclosureId, EnclosureRow)> = match self.card.and_then(|c| self.cards.get(c)) {
+                Some(one) => vec![one],
+                None => self.cards.iter().collect(),
+            };
+            let with_data = |id: &EnclosureId| self.heat_budgets.iter().any(|b| b.enclosure == *id && b.has_heat_data);
+            let devices: usize = shown.iter().map(|(_, c)| c.devices).sum();
+            let not_placed: usize = shown.iter().map(|(_, c)| c.not_placed).sum();
+            let no_loss: usize = shown.iter().filter(|(id, _)| with_data(id)).map(|(_, c)| c.no_loss).sum();
+            let watts: f64 = shown.iter().map(|(_, c)| c.heat_in).sum();
+            let mut v = match shown.as_slice() {
+                [(_, one)] if self.card.is_some() => vec![(format!("{}:", one.enclosure), Tone::Neutral)],
+                _ => vec![(i18n::count(self.cards.len() as u64, "{n} enclosure", "{n} enclosures"), Tone::Neutral)],
+            };
             v.push((i18n::count(devices as u64, "{n} device", "{n} devices"), Tone::Neutral));
             if not_placed > 0 {
                 v.push((i18n::format("{n} not placed", &[("n", not_placed.to_string())]), Tone::Neutral));
             }
             v.push((format!("{} W", (watts * 10.0).round() / 10.0), Tone::Neutral));
             if no_loss > 0 {
-                v.push((i18n::format("{n} with no dissipation typed", &[("n", no_loss.to_string())]), Tone::Warning));
+                v.push((i18n::format("{n} with no dissipation typed", &[("n", no_loss.to_string())]), Tone::Neutral));
             }
             return v;
         }
         let rows = || self.current.lines.iter().map(|l| &l.row);
         let above = rows().filter(|r| r.check.starts_with("above")).count();
         let over = rows().filter(|r| r.check == "over").count();
-        let no_data: usize = self.budget.sources.values().filter(|b| b.no_data > 0).count();
+        let no_data: usize = self.budget.sources.values().map(|b| b.no_data).sum();
         let mut v = vec![(i18n::count(self.current.lines.len() as u64, "{n} source", "{n} sources"), Tone::Neutral)];
         if above > 0 {
             v.push((
@@ -386,7 +445,7 @@ impl PowerView {
             v.push((i18n::format("{n} over", &[("n", over.to_string())]), Tone::Error));
         }
         if no_data > 0 {
-            v.push((i18n::format("{n} with loads that have no data", &[("n", no_data.to_string())]), Tone::Neutral));
+            v.push((i18n::count(no_data as u64, "{n} load with no data", "{n} loads with no data"), Tone::Neutral));
         }
         v
     }
@@ -419,9 +478,19 @@ impl PowerView {
     /// The tab's body: Current's table, or Heat's cards over its table.
     pub fn show(&mut self, ui: &mut egui::Ui) {
         if self.mode == 0 {
+            // Sorted by another column: flat. Sorting by Source brings the tree back.
+            if self.table.view.sort().is_some_and(|(c, _)| c == SOURCE) {
+                self.table.view.set_sort(&self.current, None);
+            }
+            let flat = self.table.view.sort().is_some();
+            if flat != self.current.flat {
+                self.current.flat = flat;
+                self.current.refold();
+                self.table.update(&self.current, Changed::All);
+            }
             for e in self.table.show(ui, &self.current) {
                 match e {
-                    TableEvent::Button { key, col: SOURCE, .. } => {
+                    TableEvent::Button { key, col: SOURCE, .. } if !self.current.flat => {
                         if let Some(l) = self.current.lines.get(key) {
                             if !self.current.folded.remove(&l.key) {
                                 self.current.folded.insert(l.key.clone());
@@ -476,6 +545,15 @@ impl PowerView {
                 Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(edge)),
                 StrokeKind::Inside,
             );
+            // Tab reaches a card; Enter or Space picks it, as a click does.
+            if resp.has_focus() {
+                p.rect_stroke(
+                    rect,
+                    ecad_widgets::style::corner(radius::BUTTON),
+                    Stroke::new(line::FOCUS_RING_PX, ecad_widgets::color(s.accent_text)),
+                    StrokeKind::Outside,
+                );
+            }
             let inner = rect.shrink(space::M);
             let row_h = (inner.height() / 3.0).max(1.0);
             let row = |n: f32| egui::Rect::from_min_size(egui::pos2(inner.left(), inner.top() + n * row_h), vec2(inner.width(), row_h));

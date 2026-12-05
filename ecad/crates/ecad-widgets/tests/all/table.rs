@@ -467,3 +467,112 @@ fn measure_10k_rows() {
         times.len()
     );
 }
+
+/// A source with a tree column and a choice column: row 1 has rows under it, row 2 is one of them.
+#[derive(Debug)]
+struct Kinds {
+    cols: Vec<Column>,
+    keys: Vec<u32>,
+    open: bool,
+    kind: [String; 2],
+}
+
+const WORDS: &[&str] = &["", "line", "return", "earth"];
+
+impl TableSource for Kinds {
+    type Key = u32;
+    fn columns(&self) -> &[Column] {
+        &self.cols
+    }
+    fn keys(&self) -> &[u32] {
+        &self.keys
+    }
+    fn cell(&self, key: u32, col: ColumnId) -> Cell {
+        match (key, col.0) {
+            (1, 0) => Cell::Tree { depth: 0, open: Some(self.open), text: "L1".into() },
+            (2, 0) => Cell::Tree { depth: 1, open: None, text: "L2".into() },
+            (k, 1) => Cell::Input(self.kind.get(k as usize - 1).cloned().unwrap_or_default()),
+            _ => Cell::Empty,
+        }
+    }
+    fn row_label(&self, key: u32) -> String {
+        format!("Potential L{key}")
+    }
+}
+
+fn kinds() -> egui_kittest::Harness<'static, (Table<u32>, Kinds, Vec<TableEvent<u32>>)> {
+    let src = Kinds {
+        cols: vec![Column::read(0, "Name", Width::Initial(120.0)), Column::choice(1, "Kind", Width::Remainder, WORDS)],
+        keys: vec![1, 2],
+        open: true,
+        kind: ["line".into(), String::new()],
+    };
+    harness(
+        |ui, s: &mut (Table<u32>, Kinds, Vec<TableEvent<u32>>)| {
+            let events = s.0.show(ui, &s.1);
+            s.2.extend(events);
+        },
+        (Table::new("kinds", "Potentials"), src, Vec::new()),
+    )
+}
+
+/// A choice column edits with its words: Down steps to the next word and Enter commits it, and Esc
+/// commits nothing.
+#[test]
+fn a_choice_cell_steps_through_its_words_and_commits_on_enter() {
+    let mut h = kinds();
+    h.get_by_label("Potential L1").click();
+    h.run();
+    h.state_mut().0.cursor_col = Some(ColumnId(1));
+    h.key_press(Key::Enter);
+    h.run();
+    h.run();
+    assert!(h.state().0.edit.as_ref().is_some_and(|e| e.col == ColumnId(1) && e.text == "line"), "{:?}", h.state().0.edit);
+    h.key_press(Key::ArrowDown);
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+    let commits: Vec<_> = h.state().2.iter().filter(|e| matches!(e, TableEvent::Commit { .. })).cloned().collect();
+    assert_eq!(commits, [TableEvent::Commit { key: 1, col: ColumnId(1), value: "return".into() }]);
+
+    h.state_mut().2.clear();
+    h.get_by_label("Potential L2").click();
+    h.run();
+    h.state_mut().0.cursor_col = Some(ColumnId(1));
+    h.key_press(Key::Enter);
+    h.run();
+    h.run();
+    assert!(h.state().0.edit.as_ref().is_some_and(|e| e.text.is_empty()), "{:?}", h.state().0.edit);
+    h.key_press(Key::ArrowDown);
+    h.run();
+    h.key_press(Key::Escape);
+    h.run();
+    assert!(h.state().0.edit.is_none() && !h.state().2.iter().any(|e| matches!(e, TableEvent::Commit { .. })), "{:?}", h.state().2);
+}
+
+/// Left on an open tree row folds it and Right on a folded one unfolds it, as a click on the
+/// chevron does; a row with nothing under it does nothing.
+#[test]
+fn left_folds_and_right_unfolds_a_tree_row() {
+    let mut h = kinds();
+    h.get_by_label("Potential L1").click();
+    h.run();
+    let buttons = |s: &(Table<u32>, Kinds, Vec<TableEvent<u32>>)| s.2.iter().filter(|e| matches!(e, TableEvent::Button { .. })).count();
+    h.key_press(Key::ArrowRight);
+    h.run();
+    assert_eq!(buttons(h.state()), 0, "already open");
+    h.key_press(Key::ArrowLeft);
+    h.run();
+    assert!(h.state().2.contains(&TableEvent::Button { key: 1, col: ColumnId(0), index: 0 }), "{:?}", h.state().2);
+    h.state_mut().1.open = false;
+    h.state_mut().2.clear();
+    h.key_press(Key::ArrowRight);
+    h.run();
+    assert!(h.state().2.contains(&TableEvent::Button { key: 1, col: ColumnId(0), index: 0 }), "{:?}", h.state().2);
+    h.state_mut().2.clear();
+    h.get_by_label("Potential L2").click();
+    h.run();
+    h.key_press(Key::ArrowLeft);
+    h.run();
+    assert_eq!(buttons(h.state()), 0, "nothing under L2");
+}

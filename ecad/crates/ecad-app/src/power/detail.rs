@@ -42,19 +42,16 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
         .row(l.key.device)
         .filter(|d| !d.entry.symbols.is_empty())
         .map(|d| (i18n::t("Page").to_string(), Go::Symbols(d.entry.symbols.iter().map(|s| s.rep).collect())));
-    let checks = match r.check.as_str() {
-        "ok" => Vec::new(),
-        c => vec![(i18n::t(c).to_string(), crate::power::list::tone_of(c))],
-    };
-    let mut capacity = vec![set(i18n::t("Rated"), b.rated.map_or_else(|| DASH.into(), a), i18n::t("from the device's rating"))];
+    let checks = v.rows_on(ecad_electrical::checks::Object::Device(l.key.device));
+    let mut capacity = vec![read(i18n::t("Rated"), b.rated.map_or_else(|| DASH.into(), a)).hint_text(i18n::t("from the device's rating"))];
     if let Some((f, temp)) = b.derate {
         capacity.push(read(i18n::t("Derated"), format!("\u{d7} {f}")).hint_text(i18n::format("at {t} \u{b0}C inside", &[("t", temp.to_string())])));
     }
-    capacity.push(set(
-        i18n::t("Peak limit"),
-        b.peak_limit.map_or_else(|| DASH.into(), a),
-        if b.peak_limit.is_some() { i18n::t("boost, from the datasheet") } else { i18n::t("not typed") },
-    ));
+    capacity.push(read(i18n::t("Peak limit"), b.peak_limit.map_or_else(|| DASH.into(), a)).hint_text(if b.peak_limit.is_some() {
+        i18n::t("boost, from the datasheet")
+    } else {
+        i18n::t("not typed")
+    }));
     capacity.push(read(i18n::t("Capacity"), b.capacity.map_or_else(|| DASH.into(), a)).bold());
     let used = b.used().map_or_else(String::new, |u| format!("{} %", (u * 100.0).round()));
     let largest = b
@@ -74,7 +71,7 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
         let share = if c > 0.0 { format!("{} %", ((spare / c) * 100.0).round()) } else { String::new() };
         load.push(read(i18n::t("Spare"), a(spare)).hint_text(share));
     }
-    load.push(set(i18n::t("Warn level"), format!("{} %", (v.current.warn * 100.0).round()), i18n::t("from the project")));
+    load.push(read(i18n::t("Warn level"), format!("{} %", (v.current.warn * 100.0).round())).hint_text(i18n::t("from the project")));
     let mut feeds: Vec<(String, String)> = b
         .loads
         .iter()
@@ -99,7 +96,10 @@ pub(crate) fn source(t: &App, k: usize) -> Option<Detail> {
         .iter()
         .map(|g| {
             let on = g.on.map_or_else(|| i18n::t("all on").to_string(), |o| o.shown());
-            (format!("{} \u{b7} {on} of {}", g.name, g.members), format!("\u{2212}{}", a(g.all_on - g.running)))
+            (
+                i18n::format("{name} \u{b7} {on} of {n}", &[("name", g.name.clone()), ("on", on), ("n", g.members.to_string())]),
+                format!("\u{2212}{}", a(g.all_on - g.running)),
+            )
         })
         .collect();
     let diversity_hint = b.groups.first().map_or_else(String::new, |g| g.name.clone());
@@ -132,23 +132,17 @@ pub(crate) fn enclosure(t: &App, c: usize) -> Option<Detail> {
     let v = &t.dialogs.reports.as_ref()?.power;
     let (id, row) = v.cards.get(c)?;
     let b = v.heat_budgets.iter().find(|b| b.enclosure == *id)?;
-    let checks = match row.check.as_str() {
-        "ok" => Vec::new(),
-        w => vec![(i18n::t(w).to_string(), crate::power::list::tone_of(w))],
-    };
+    let checks = v.rows_on(ecad_electrical::checks::Object::Enclosure(*id));
     let faces = b.faces.iter().map(|(f, m)| format!("{} {:.2} m\u{b2}", i18n::t(f), m)).collect::<Vec<_>>().join(", ");
     let enclosure = vec![
-        set(i18n::t("Size"), row.size.clone(), i18n::t("set on the panel layout page")),
+        read(i18n::t("Size"), row.size.clone()).hint_text(i18n::t("set on the panel layout page")),
         read(i18n::t("Surface"), format!("{:.2} m\u{b2}", row.area)).hint_text(faces),
     ];
     let conditions = vec![
-        set(i18n::t("Ambient"), format!("{} \u{b0}C", row.ambient), if b.has_heat_data { "" } else { i18n::t("project default") }),
-        set(i18n::t("Inside limit"), format!("{} \u{b0}C", row.limit), if b.has_heat_data { "" } else { i18n::t("project default") }),
-        set(
-            i18n::t("Heat transfer"),
-            row.transfer.clone().unwrap_or_else(|| i18n::t("none chosen").into()),
-            row.ua.map_or_else(String::new, |u| format!("{u:.2} W/K")),
-        ),
+        read(i18n::t("Ambient"), format!("{} \u{b0}C", row.ambient)).hint_text(if b.has_heat_data { "" } else { i18n::t("project default") }),
+        read(i18n::t("Inside limit"), format!("{} \u{b0}C", row.limit)).hint_text(if b.has_heat_data { "" } else { i18n::t("project default") }),
+        read(i18n::t("Heat transfer"), row.transfer.clone().unwrap_or_else(|| i18n::t("none chosen").into()))
+            .hint_text(row.ua.map_or_else(String::new, |u| format!("{u:.2} W/K"))),
     ];
     let cooling: Vec<(String, String)> = b
         .fans

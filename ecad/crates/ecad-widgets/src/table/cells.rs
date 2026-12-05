@@ -110,7 +110,7 @@ pub fn meter(ui: &Ui, rect: Rect, value: f64, mark: f64, bar_h: f32) {
 
 /// A tree row's cell: indent, a chevron when it folds (`open`), the text in bold. Returns whether
 /// the chevron was clicked.
-fn tree(ui: &mut Ui, rect: Rect, depth: u16, open: Option<bool>, t: &str) -> bool {
+fn tree(ui: &mut Ui, rect: Rect, depth: u16, open: Option<bool>, t: &str, id: egui::Id, focused: bool) -> bool {
     let s = crate::SHELL;
     let left = rect.left() + space::M + crate::tokens::size::CHEVRON * f32::from(depth);
     let chevron = Rect::from_min_size(
@@ -119,12 +119,15 @@ fn tree(ui: &mut Ui, rect: Rect, depth: u16, open: Option<bool>, t: &str) -> boo
     );
     let mut clicked = false;
     if let Some(open) = open {
-        let id = ui.scope_id().with(("tree", rect.min.x as i32, rect.min.y as i32));
-        let r = ui.interact(chevron, id, egui::Sense::click());
+        let r = ui.interact(chevron, id.with("tree"), egui::Sense::click());
         let name = if open { crate::i18n::t(ui.ctx(), "Fold") } else { crate::i18n::t(ui.ctx(), "Unfold") };
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
         let icon = if open { crate::tokens::Icon::ChevronDown } else { crate::tokens::Icon::ChevronRight };
-        crate::icons::paint(ui.painter(), chevron, icon, color(if r.hovered() { s.text } else { s.text_3 }));
+        crate::icons::paint(ui.painter(), chevron, icon, color(if r.hovered() || focused { s.text } else { s.text_3 }));
+        if focused {
+            let ring = chevron.expand(space::XXS);
+            ui.painter().rect_stroke(ring, corner(radius::FIELD), Stroke::new(line::FOCUS_RING_PX, color(s.accent_text)), StrokeKind::Outside);
+        }
         clicked = r.clicked();
     }
     let x = chevron.right() + space::XS;
@@ -144,6 +147,13 @@ pub enum Hit {
 
 /// Draw `cell` in `rect` of `ui` (the cell's own ui). Returns what was clicked in it, if anything.
 pub fn draw(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, focused: bool) -> Option<Hit> {
+    let id = ui.scope_id().with(("cell", rect.min.x as i32, rect.min.y as i32));
+    draw_with_id(ui, rect, cell, align, focused, id)
+}
+
+/// [`draw`] with the id its controls take (the table's: from the row's key, so a control keeps its
+/// id when rows scroll or move).
+pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, focused: bool, id: egui::Id) -> Option<Hit> {
     let s = crate::SHELL;
     match cell {
         Cell::Text(t) => text(ui, rect, t, color(s.text), align),
@@ -201,7 +211,7 @@ pub fn draw(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, focused: bool) -
         }
         Cell::Lanes(l) => lanes(ui, rect, l),
         Cell::Tree { depth, open, text: t } => {
-            if tree(ui, rect, *depth, *open, t) {
+            if tree(ui, rect, *depth, *open, t, id, focused) {
                 return Some(Hit::Button(0));
             }
         }

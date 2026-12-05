@@ -2,7 +2,8 @@
 //! once, one undo step each, outside the section's Save and Cancel: a name by `renamepotential` (the
 //! table row, its wires and the wire type that names it, in one transaction), every other cell by
 //! `wiresettings` with the whole table. **Add potential** writes a new row; **Remove** drops the selected
-//! one. A refusal shows under its cell.
+//! one. A refusal shows under its cell. Kind is picked from its words. When the project cannot be
+//! changed here the table is read-only and Add and Remove say why.
 //!
 //! **Update map:** none. The copy is `wiresettings {}`'s reply, read again after each commit while the
 //! table is shown.
@@ -38,7 +39,12 @@ pub struct PotentialsSource {
     cols: Vec<Column>,
     pub rows: Vec<PotentialSetting>,
     keys: Vec<usize>,
+    /// The project can be changed here: cells are fields, else read text.
+    pub writable: bool,
 }
+
+/// Kind's words, the empty one for none.
+const KINDS: &[&str] = &["", "line", "return", "earth"];
 
 fn kind_word(k: Option<ecad_model::connectivity::wiring::PotentialKind>) -> String {
     use ecad_model::naming::words::Word;
@@ -55,6 +61,18 @@ impl TableSource for PotentialsSource {
     }
     fn cell(&self, k: usize, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(k) else { return Cell::Empty };
+        if !self.writable {
+            let text = match col {
+                NAME => r.name.to_string(),
+                PREFIX => r.prefix.as_ref().map(ToString::to_string).unwrap_or_default(),
+                NUMBERED => if r.numbered { i18n::t("yes") } else { i18n::t("no") }.to_string(),
+                SUPPLY => r.supply.map(|s| s.to_string()).unwrap_or_default(),
+                KIND => kind_word(r.kind),
+                FED_BY => r.fed_by.clone().unwrap_or_default(),
+                _ => return Cell::Empty,
+            };
+            return Cell::Read { text, go: false };
+        }
         match col {
             NAME => Cell::Input(r.name.to_string()),
             PREFIX => Cell::Input(r.prefix.as_ref().map(ToString::to_string).unwrap_or_default()),
@@ -74,6 +92,8 @@ pub struct Potentials {
     pub table: Table<usize>,
     /// The name being typed for a new row.
     pub adding: Option<String>,
+    /// Focus the new row's name field on the next frame (once, so a click elsewhere takes focus).
+    focus_new: bool,
     /// A refused add or remove, shown above the table.
     pub refusal: Option<String>,
     /// A rename refused because the new name is a potential already: from, to.
@@ -91,10 +111,18 @@ impl Default for Potentials {
             Column::set(PREFIX.0, i18n::t("Prefix"), Width::Initial(80.0)),
             Column::read(NUMBERED.0, i18n::t("Numbered"), Width::Initial(90.0)),
             Column::set(SUPPLY.0, i18n::t("Supply"), Width::Initial(180.0)),
-            Column::set(KIND.0, i18n::t("Kind"), Width::Initial(80.0)),
+            Column::choice(KIND.0, i18n::t("Kind"), Width::Initial(80.0), KINDS),
             Column::set(FED_BY.0, i18n::t("Fed by"), Width::Remainder),
         ];
-        Self { source: PotentialsSource { cols, ..PotentialsSource::default() }, table, adding: None, refusal: None, merge: None, seen: None }
+        Self {
+            source: PotentialsSource { cols, ..PotentialsSource::default() },
+            table,
+            adding: None,
+            focus_new: false,
+            refusal: None,
+            merge: None,
+            seen: None,
+        }
     }
 }
 
@@ -161,6 +189,13 @@ impl Potentials {
     pub fn show(&mut self, ui: &mut egui::Ui, writable: bool) -> Vec<Ask> {
         let mut out = Vec::new();
         let why = i18n::t("This project cannot be changed here (a release, or writes off).");
+        if self.source.writable != writable {
+            self.source.writable = writable;
+            self.table.update(&self.source, Changed::All);
+        }
+        if !writable {
+            self.adding = None;
+        }
         ui.horizontal(|ui| {
             ecad_widgets::panel::section_header(ui, true, i18n::t("Potentials"), "");
         });
@@ -174,13 +209,21 @@ impl Potentials {
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, ADD));
             if r.clicked() {
                 self.adding = Some(String::new());
+                self.focus_new = true;
                 self.refusal = None;
             }
             let selected = self.table.selection.cursor().or_else(|| self.table.selection.keys().iter().next().copied());
-            if let Some(k) = selected.filter(|_| writable) {
-                let r = ui.add(ecad_widgets::prim::Button::new(i18n::t("Remove")).small());
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, REMOVE));
-                if r.clicked() {
+            let remove = ecad_widgets::prim::Button::new(i18n::t("Remove")).small();
+            let remove = match selected {
+                _ if !writable => remove.disabled(why),
+                None => remove.disabled(i18n::t("Select a potential to remove.")),
+                Some(_) => remove,
+            };
+            let r = ui.add(remove);
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable && selected.is_some(), REMOVE));
+            if let Some(k) = selected.filter(|_| writable && r.clicked()) {
+                self.table.selection.set([]);
+                {
                     match self.table_line(|rows| {
                         if k < rows.len() {
                             rows.remove(k);
@@ -197,17 +240,19 @@ impl Potentials {
             let mut done = None;
             ui.horizontal(|ui| {
                 let r = ecad_widgets::control::TextEntry::new(name, NEW_NAME).placeholder(i18n::t("New potential's name")).width(160.0).show(ui);
-                r.request_focus();
-                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                    done = Some(None);
-                } else if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                    done = Some(Some(name.trim().to_string()));
+                if std::mem::take(&mut self.focus_new) {
+                    r.request_focus();
+                } else if r.lost_focus() {
+                    // Enter adds; Esc, or a click elsewhere, leaves the table as it was.
+                    let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    done = Some(enter.then(|| name.trim().to_string()));
                 }
             });
             match done {
                 Some(Some(n)) if !n.is_empty() => {
                     if self.source.rows.iter().any(|r| r.name.as_str().eq_ignore_ascii_case(&n)) {
                         self.refusal = Some(i18n::format("{name} is already a potential", &[("name", n)]));
+                        self.focus_new = true;
                     } else {
                         let line = self.table_line(|rows| {
                             rows.push(PotentialRowParam { name: n.clone(), numbered: Some(true), ..PotentialRowParam::default() });

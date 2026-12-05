@@ -50,7 +50,8 @@ power supply, a transformer, a PLC station's backplane) is traced from the drawi
   point gets one from its marking when the symbol is placed: a power supply's `L`, `L1`–`L3`, `N` and `PE`
   are its supply side, its other points (`+`, `-`) its outputs; a transformer's primary (`1…`) is its supply
   side. Change one with `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`, or leave
-  `role` out to clear it). A connector pin or a point added later has none. A power supply with no role on
+  `role` out to clear it). Only a power supply's and a transformer's roles are read; a role on another
+  device is kept but changes nothing. A connector pin or a point added later has none. A power supply with no role on
   any of its points feeds nothing until you set them.
 - Return and earth potentials (`0V`, `N`, `PE`) are never walked.
 - A load reached on more than one net (on `L` and on an `N` that is not a return, or on `L1`–`L3` of a
@@ -87,13 +88,15 @@ Numbers next to a limit get one more decimal at a time until the two differ: 10.
 reads `runs 10.004 A; it gives 10 A`, and 80.3 % reads `80.3 %` next to an 80 % warn level.
 
 **Power ▸ Current** shows one row per source, each under the source that feeds it (a chevron folds a
-source's branches): Source, Type, Potential, Capacity, Running, Peak, **Used** (a bar of running against
+source's branches; with the row's cursor on it, Left folds and Right unfolds): Source, Type, Potential, Capacity, Running, Peak, **Used** (a bar of running against
 capacity with a tick at the warn level, then the percent; it turns the warning colour above the warn level
 and the error colour over 100 %) and Check (`ok`, `above 80 %`, `over`, `peak over`, `no capacity`,
 `no load data`). The **Peak** toggle hides the Peak column; **Diversity** off counts every group all on.
-Both are the window's, not the project's. Clicking a column sorts by it and flattens the tree; a third click
-on it brings the tree back. The foot counts the sources, those above the warn level and over, and those
-with loads that have no data. Select a row: the right panel shows its **Capacity** (rated, derated with the
+Both are the window's, not the project's. Clicking a column sorts by it and lists every row flat; a third
+click on it, or a click on Source, brings the tree back. The foot counts the sources, those above the warn
+level and over, and the loads that have no data. A selected row stays selected as the project changes, as
+long as its source is there. Select a row: the right panel lists its rows from the Checks list, then its
+**Capacity** (rated, derated with the
 temperature it was taken at, peak limit, capacity), **Load** (running, peak with the largest start, spare,
 the warn level), **Feeds** (each load with its current and where it came from, its diversity group, and
 each branch) and **Diversity** (each group under it, how many are on at once, and the current it saves).
@@ -137,7 +140,10 @@ what it can lose, and its inside temperature against its limit, each with a bar.
 warning colour above the warn level and the error colour when over. Under the cards, the **heat sources**
 table lists every device of every enclosure (Enclosure column) or, with a card selected, of that one:
 Placed (`plate`, `door`, `not placed`), Loss at rated, Load, Scaling, Heat and Check (`no loss typed`).
-The right panel on a selected card shows its **Enclosure** (size, free surface with the faces counted),
+Tab reaches the cards; Enter or Space selects one. The foot counts the selected card's devices, those not
+placed, its heat and the devices with no dissipation typed (only where the enclosure has heat data, as
+Checks counts them), or every card's with none selected. The right panel on a selected card lists its rows
+from the Checks list, then its **Enclosure** (size, free surface with the faces counted),
 **Conditions** (ambient, inside limit, heat transfer; `project default` where it has none of its own),
 **Cooling** (each fan and what it removes), **Heater** (when heated: needed and what the heaters give) and
 **Result** (heat in, can lose, inside). Change the conditions with `enclosure` (below).
@@ -174,3 +180,5 @@ potential's **Open potentials** (Settings ▸ Pages and sheets).
 - A value out of range in a file made elsewhere (a negative dissipation, a current over 6 300 A) is not
   used, and a Checks row names it.
 - No built-in heat-transfer coefficients, fan curves or diversity defaults: you supply them.
+- A terminal strip's heat is its dissipation scaled by the load² of its most-loaded fuse position, for the
+  whole strip: it overstates a strip whose positions carry different currents.
