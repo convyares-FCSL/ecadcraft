@@ -19,13 +19,16 @@ use crate::window::bridge::{H, conductors, live_app, person_wire, server, wire};
 fn plain() -> H {
     ecad_engine::install();
     let t = App::new(None).unwrap();
-    let mut h = Harness::builder().with_size(eframe::egui::vec2(1920.0, 1080.0)).build_ui_state(
-        |ui, t: &mut App| {
-            t.logic(&ui.ctx().clone());
-            t.ui(ui);
-        },
-        t,
-    );
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(eframe::egui::vec2(1920.0, 1080.0))
+        .build_ui_state(
+            |ui, t: &mut App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            t,
+        );
     h.run_steps(3);
     h
 }
@@ -222,8 +225,11 @@ fn screenshots_of_the_banner_history_and_outline() {
     let mut t = App::new(None).unwrap();
     let port = crate::common::free_port();
     t.agent.control_flag(port);
-    let mut h =
-        Harness::builder().with_size(eframe::egui::vec2(1920.0, 1080.0)).renderer(crate::window::common::Collect(deltas.clone())).build_ui_state(
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(eframe::egui::vec2(1920.0, 1080.0))
+        .renderer(crate::window::common::Collect(deltas.clone()))
+        .build_ui_state(
             |ui, t: &mut App| {
                 t.logic(&ui.ctx().clone());
                 t.ui(ui);

@@ -599,7 +599,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     let Some((name, values, styles)) = read else { return };
     let mut line: Option<StandardParams> = None;
     let mode = t.settings.standards.header.clone();
-    let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+    let esc = crate::shell::keys::escape_pressed(ui.ctx());
     ui.horizontal(|ui| {
         ui.label(RichText::new("STANDARD").small().strong()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEADER));
         let words = match &name {

@@ -80,6 +80,8 @@ impl Pen {
             style: draw.style.into(),
             halign: align.0,
             valign: align.1,
+            backwards: false,
+            upside_down: false,
         });
         self.out.push(Part { kind, weight: draw.weight, aci, layer: LAYER });
         cut

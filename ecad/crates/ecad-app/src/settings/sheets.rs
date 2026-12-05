@@ -1062,7 +1062,7 @@ fn prop_row(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Target>, ki
             ui.data_mut(|d| d.remove::<String>(id));
         }
         if resp.lost_focus() {
-            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if crate::shell::keys::escape_pressed(ui.ctx()) {
                 ui.data_mut(|d| d.remove::<String>(id));
             } else if buf != shown {
                 commit = Some(buf.clone());

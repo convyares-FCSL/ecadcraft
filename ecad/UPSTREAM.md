@@ -7,7 +7,7 @@ ECAD product version (`0.3.0-dev`, `ecad/Cargo.toml`) and from the document form
 `ecad/docs/developer/architecture.md`.
 
 Repository: `https://github.com/storytold/cadcraft` (branch `main`, untagged)
-Commit: `414e54428222627ad173b595d17954788183c684` (CADCraft main on the 0.21.0 line, "Merge pull request #2760", 2026-11-26)
+Commit: `e07c3f0c11f5bf5e6c1101c3f6fc6f41cafd1236` (CADCraft main, "Add Finnish interface language (#1246)", 2026-12-04)
 
 Each upstream sync PR (`upstream-sync/<date>`) updates the `Commit:` line, and
 `cargo xtask patches` (run from `ecad/`) checks every file changed since this commit outside

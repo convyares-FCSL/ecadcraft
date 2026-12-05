@@ -680,7 +680,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
     let Some(d) = ed.draft.as_mut() else { return acts };
 
     // Keys, while the pointer is over the canvas and nothing takes typing.
-    let typing = ui.ctx().egui_wants_keyboard_input();
+    let typing = cadcraft_ui_egui::framework::widget_has_keyboard(ui.ctx());
     if resp.hovered() && !typing {
         ui.input(|i| {
             for t in Tool::ALL {
@@ -689,7 +689,7 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
                 }
             }
         });
-        let (undo, redo, del, dup, esc, arrows) = ui.input(|i| {
+        let (undo, redo, del, dup, arrows) = ui.input(|i| {
             let c = i.modifiers.command;
             let step = if i.modifiers.shift { 5.0 } else { 1.0 };
             let mut a = (0.0, 0.0);
@@ -710,10 +710,10 @@ pub(crate) fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, sheet: &ecad_
                 c && (i.key_pressed(egui::Key::Y) || (i.modifiers.shift && i.key_pressed(egui::Key::Z))),
                 i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace),
                 c && i.key_pressed(egui::Key::D),
-                i.key_pressed(egui::Key::Escape),
                 a,
             )
         });
+        let esc = crate::shell::keys::escape_pressed(ui.ctx());
         if !read_only {
             if undo && d.undo() {
                 acts.push(Act::Resample);

@@ -194,7 +194,7 @@ pub fn entry(ui: &mut egui::Ui, ed: &mut Editor, field: CableField, label: &str,
             r.request_focus();
         }
         if r.lost_focus() {
-            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if crate::shell::keys::escape_pressed(ui.ctx()) {
                 *buf = value.clone();
             } else if buf.trim() != value.trim() {
                 out.push(Ask::edit(field, CablenewParams::one(field, buf)));

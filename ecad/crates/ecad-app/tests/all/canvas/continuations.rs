@@ -41,13 +41,17 @@ fn page_of(v: &Value) -> PageId {
 #[ignore = "slow: a 1920×1080 app with three pages, about 4 s; run by name for the screenshots"]
 fn continuation_arrows_draw_their_other_ends_and_captions() {
     let deltas: crate::canvas::mouse::Deltas = Arc::default();
-    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse::Collect(deltas.clone())).build_ui_state(
-        |ui, t: &mut App| {
-            t.logic(&ui.ctx().clone());
-            t.ui(ui);
-        },
-        new_app(),
-    );
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(vec2(1920.0, 1080.0))
+        .renderer(crate::canvas::mouse::Collect(deltas.clone()))
+        .build_ui_state(
+            |ui, t: &mut App| {
+                t.logic(&ui.ctx().clone());
+                t.ui(ui);
+            },
+            new_app(),
+        );
     h.run_steps(3);
     let first = doc(&mut h).page_order()[0];
     // Two more pages with the other ends of three supply arrows.

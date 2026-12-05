@@ -312,7 +312,7 @@ impl Preview {
                         height: h,
                     };
                 }
-                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                if crate::shell::keys::escape_pressed(ui.ctx()) {
                     action = Some(Action::Close);
                 }
             }

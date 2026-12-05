@@ -111,17 +111,21 @@ fn screenshots_of_both_themes_the_parts_list_and_compare() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = crate::checks::ui::demo_file(&dir);
     let deltas: crate::canvas::mouse::Deltas = std::sync::Arc::default();
-    let mut h = Harness::builder().with_size(vec2(1920.0, 1080.0)).renderer(crate::canvas::mouse::Collect(deltas.clone())).build_ui_state(
-        |ui, t: &mut App| {
-            let r = ui.ctx().content_rect();
-            ui.scope_builder(eframe::egui::UiBuilder::new().max_rect(r), |ui| {
-                ui.set_clip_rect(r);
-                t.logic(&ui.ctx().clone());
-                t.ui(ui);
-            });
-        },
-        new_app(),
-    );
+    let mut h = Harness::builder()
+        .with_context_setup(cadcraft_ui_egui::framework::install_headless)
+        .with_size(vec2(1920.0, 1080.0))
+        .renderer(crate::canvas::mouse::Collect(deltas.clone()))
+        .build_ui_state(
+            |ui, t: &mut App| {
+                let r = ui.ctx().content_rect();
+                ui.scope_builder(eframe::egui::UiBuilder::new().max_rect(r), |ui| {
+                    ui.set_clip_rect(r);
+                    t.logic(&ui.ctx().clone());
+                    t.ui(ui);
+                });
+            },
+            new_app(),
+        );
     h.run_steps(6);
     h.state_mut().close_project();
     h.run_steps(2);

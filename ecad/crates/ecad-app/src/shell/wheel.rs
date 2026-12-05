@@ -188,6 +188,14 @@ impl crate::shell::app::App {
         }
     }
 
+    /// Esc closes an open wheel before any panel, the shell's keys or CADCraft's command line reads
+    /// it, so it ends nothing else.
+    pub(crate) fn wheel_escape(&mut self, ctx: &egui::Context) {
+        if self.shell.tools.wheel.is_some() && crate::shell::keys::take_escape(ctx) {
+            self.shell.tools.wheel = None;
+        }
+    }
+
     fn show_wheel(&mut self, ctx: &egui::Context) {
         let Some(open) = self.shell.tools.wheel.as_mut() else { return };
         let ev = ecad_widgets::wheel::show(ctx, &mut open.widget, &open.target.name, &open.specs);

@@ -713,13 +713,11 @@ impl DevicesPanel {
                 self.editing = Some((c, key, text.clone()));
             }
             if field.lost_focus() && self.editing.as_ref().is_some_and(|(d, k, _)| *d == c && k == key) {
-                let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                let esc = crate::shell::keys::escape_pressed(ui.ctx());
                 let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
                 // The key that ended the edit is the field's, not CADCraft's command line's.
-                ui.input_mut(|i| {
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
-                });
+                ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+                crate::shell::keys::take_escape(ui.ctx());
                 let edited = self.editing.take().map(|(_, _, x)| x).unwrap_or_default();
                 if !esc && edited.trim() != stored.trim() {
                     let _ = enter;

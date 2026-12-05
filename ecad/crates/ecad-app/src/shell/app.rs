@@ -609,6 +609,7 @@ impl App {
         self.ecad_style(ui.ctx());
         self.sync_branch();
         self.dialogs(ui.ctx());
+        self.wheel_escape(ui.ctx());
         self.sync_title(&ui.ctx().clone());
         if self.debugger.open && self.developer.open && self.developer.body == developer::Body::Debugger {
             // The snapshot is taken (and the project released) before anything is drawn.
@@ -649,9 +650,11 @@ impl App {
         ecad_widgets::set_theme(theme);
         let key = (self.cad.language(), self.cad.ui.theme, ctx.system_theme(), theme);
         if self.seen.ecad_style != Some(key) {
-            ecad_widgets::fonts::install(ctx, cadcraft_ui_egui::theme::font_definitions(key.0));
+            ecad_widgets::fonts::install_with(ctx, cadcraft_ui_egui::theme::font_definitions(key.0), cadcraft_ui_egui::theme::load_fonts);
             // The widgets' own words through CADCraft's display-time lookup, held in this context.
             ecad_widgets::i18n::install(ctx, cadcraft_ui_egui::i18n::t, cadcraft_ui_egui::i18n::count);
+            // The widgets' Escape as the shell reads it: egui's key or the window's cancel.
+            ecad_widgets::keys::install(ctx, crate::shell::keys::escape_pressed, crate::shell::keys::take_escape);
             ecad_widgets::style::apply(ctx);
             self.seen.ecad_style = Some(key);
             self.seen.ecad_style_again = true;

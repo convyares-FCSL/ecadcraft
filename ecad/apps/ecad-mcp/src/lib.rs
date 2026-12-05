@@ -283,6 +283,12 @@ impl Backend for Gated {
     fn describe(&self) -> String {
         "ECAD project".into()
     }
+    /// CADCraft's `agent_folders` tool is not offered (`tools/call` refuses it before it gets
+    /// here): an ECAD session sets no agent folders, and the agent gate decides which files a
+    /// command may name.
+    fn agent_folders(&mut self) -> Result<Value, String> {
+        Err(not_offered("agent_folders"))
+    }
 }
 
 fn response(id: Value, result: Value) -> Value {
