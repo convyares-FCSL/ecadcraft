@@ -145,3 +145,12 @@ Generic, nothing ECAD-specific; offered upstream with US1 and US2. Defaults are 
 | `crates/fonts/tests/embedder_faces.rs` | tests | **new file** (US3): unregistered, nothing is listed or found; a registered face is found by family and by family and style; a second call is refused, not a panic, and the first faces stay; a rescan keeps them |
 | `crates/ui-egui/src/canvas.rs` | US1 (one line) | the viewport label (`+ \| Top \| 2D Wireframe`) is drawn only with `Embedding::chrome`: an embedder without CADCraft's chrome labels its own view |
 | `crates/ui-egui/tests/embedded_view.rs` | tests | `the_viewport_label_is_drawn_only_with_cadcrafts_chrome`: drawn with the default and with chrome on, not without |
+
+## Build fixes to upstream code
+
+Upstream code that does not build with the dependency pins of the incorporated CADCraft commit. Drop each row once
+upstream has the same fix.
+
+| File | What changes |
+| --- | --- |
+| `apps/cadcraft-web/src/host.rs` | `receive_open` takes the opened document's name as an `Option`, as craft-web-host's `Message::Open` gives it with the pinned craft-libs; no name opens as `Drawing.dxf`. Without it the web app does not build for wasm32 |

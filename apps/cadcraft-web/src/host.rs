@@ -68,7 +68,7 @@ impl Bridge {
     pub fn listen(&self, inbox: crate::upload::Inbox) {
         self.host.listen(move |message| {
             if let Message::Open { name, data } = message {
-                receive_open(&name, &data, &inbox);
+                receive_open(name.as_deref(), &data, &inbox);
             }
         });
     }
@@ -94,10 +94,11 @@ pub fn deliver(name: &str, _mime: &str, bytes: &[u8]) -> Result<(), String> {
 
 /// The `cadcraft:open` payload, `{ name, bytes }` where `bytes` holds a drawing: it opens like a
 /// file picked with File › Open or dropped on the window. The crate has cleaned the name (and cut
-/// it to 255 characters); a blank one comes as `document` and becomes `Drawing.dxf`. An oversized
-/// drawing is refused before it is copied.
-fn receive_open(name: &str, data: &FileData, inbox: &crate::upload::Inbox) {
-    let name = if name == "document" { DEFAULT_NAME } else { name }.to_string();
+/// it to 255 characters); none (no name, or one that cleans to nothing) becomes `Drawing.dxf`. An
+/// oversized drawing is refused before it is copied.
+// ECAD-SEAM(owner): craft-web-host gives the name as an `Option` since the craft-libs pin this CADCraft takes.
+fn receive_open(name: Option<&str>, data: &FileData, inbox: &crate::upload::Inbox) {
+    let name = name.unwrap_or(DEFAULT_NAME).to_string();
     let FileData::Bytes(array) = data else {
         inbox.refuse(format!("Open: {name} came as a File; CADCraft reads bytes"));
         return;
