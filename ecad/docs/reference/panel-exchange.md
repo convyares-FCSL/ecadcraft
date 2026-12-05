@@ -162,7 +162,7 @@ is shown as lines only.
 | `made_by` | The program that made it (`SolidCraft 0.4`); optional. ECAD names it when the drawing changed. |
 | `built_from` | The `fingerprint` of the panel exchange file the drawing was built from. |
 | `enclosure` | The enclosure's `enc-…` id. |
-| `sheet` | `name`; `size` (width, height); `drawing_area`, optional: the bottom-left and top-right corners of the space inside the border and outside the title block, which ECAD can crop to; both within the sheet, the first below and left of the second. |
+| `sheet` | `name`; `size` (width, height); `drawing_area`, optional: the bottom-left and top-right corners of the space inside the border and outside the title block, or the part of it the views take up, which ECAD can crop to; both within the sheet, the first below and left of the second. |
 | `views` | Each with `name`, `looks_at` (`plate`, `door` or `other`) and `devices`: `id` (`cmp-…`), `tag` (optional, as it was), `outline` (a closed polygon of 3 to 64 points, each within the sheet). A device may be in several views. |
 
 Coordinates are sheet millimetres, the DXF's own, from the sheet's bottom-left corner.

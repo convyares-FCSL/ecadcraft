@@ -49,3 +49,60 @@ pub(crate) fn door_device(n: u32, at: [f64; 2], size: Option<[f64; 3]>) -> Value
     d["placement"]["face"] = Value::from("door");
     d
 }
+
+/// A sheet's DXF shaped as SolidCraft's export is (header with its handle seed, a layer table, the model space's
+/// block record, an entities section holding the border), with comment groups making it `pad` bytes or more.
+#[rustfmt::skip]
+pub(crate) fn sheet_dxf(pad: usize) -> String {
+    let groups: &[(&str, &str)] = &[
+        ("0", "SECTION"), ("2", "HEADER"), ("9", "$ACADVER"), ("1", "AC1015"), ("9", "$HANDSEED"), ("5", "20E"), ("0", "ENDSEC"),
+        ("0", "SECTION"), ("2", "TABLES"),
+        ("0", "TABLE"), ("2", "LAYER"), ("5", "2F"), ("330", "0"), ("100", "AcDbSymbolTable"), ("70", "1"),
+        ("0", "LAYER"), ("5", "31"), ("330", "2F"), ("100", "AcDbSymbolTableRecord"), ("100", "AcDbLayerTableRecord"), ("2", "VISIBLE"),
+        ("70", "0"), ("62", "7"), ("6", "Continuous"), ("370", "50"), ("390", "27"),
+        ("0", "ENDTAB"),
+        ("0", "TABLE"), ("2", "BLOCK_RECORD"), ("5", "3C"), ("330", "0"), ("100", "AcDbSymbolTable"), ("70", "1"),
+        ("0", "BLOCK_RECORD"), ("5", "20"), ("330", "3C"), ("100", "AcDbSymbolTableRecord"), ("100", "AcDbBlockTableRecord"), ("2", "*Model_Space"),
+        ("0", "ENDTAB"), ("0", "ENDSEC"),
+        ("0", "SECTION"), ("2", "ENTITIES"),
+        ("0", "LWPOLYLINE"), ("5", "41"), ("330", "20"), ("100", "AcDbEntity"), ("8", "VISIBLE"), ("100", "AcDbPolyline"), ("90", "4"), ("70", "1"),
+        ("10", "10.0"), ("20", "10.0"), ("10", "410.0"), ("20", "10.0"), ("10", "410.0"), ("20", "287.0"), ("10", "10.0"), ("20", "287.0"),
+        ("0", "ENDSEC"), ("0", "EOF"),
+    ];
+    let mut s = String::new();
+    for (c, v) in groups {
+        if *c == "0" && *v == "EOF" {
+            while s.len() < pad {
+                s.push_str("999\r\npadding\r\n");
+            }
+        }
+        s.push_str(&format!("{c:>3}\r\n{v}\r\n"));
+    }
+    s
+}
+
+/// The `TEXT` entities of a DXF: layer, text, alignment point and height.
+pub(crate) fn dxf_texts(dxf: &str) -> Vec<(String, String, [f64; 2], f64)> {
+    let lines: Vec<&str> = dxf.lines().collect();
+    let mut out = Vec::new();
+    let mut cur: Option<(String, String, [f64; 2], f64)> = None;
+    for g in lines.chunks(2).filter(|c| c.len() == 2) {
+        let (c, v) = (g[0].trim(), g[1].trim());
+        if c == "0" {
+            out.extend(cur.take());
+            if v == "TEXT" {
+                cur = Some((String::new(), String::new(), [f64::NAN; 2], 0.0));
+            }
+        } else if let Some(t) = cur.as_mut() {
+            match c {
+                "8" => t.0 = v.into(),
+                "1" => t.1 = v.into(),
+                "11" => t.2[0] = v.parse().unwrap(),
+                "21" => t.2[1] = v.parse().unwrap(),
+                "40" => t.3 = v.parse().unwrap(),
+                _ => {}
+            }
+        }
+    }
+    out
+}

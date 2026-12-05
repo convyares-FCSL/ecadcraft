@@ -5,6 +5,7 @@
 //! # Semantics
 //! - Written to `docs/reference/panel-exchange.md`'s limits: at most 64 views, a device at most once in a view,
 //!   outlines of 3 to 64 points inside the sheet, texts at most 256 characters, numbers rounded to 0.001 mm.
+//! - The sheet's `drawing_area`, when given, is where the views lie, so ECAD crops the sheet's border off.
 //! - Devices keep the exchange's ids; a tag is written as the device had it when it was drawn.
 //!
 //! Excludes: reading maps (ECAD does) and the DXF (SolidCraft writes it).
@@ -60,6 +61,9 @@ pub struct Map {
     pub enclosure: String,
     pub sheet_name: String,
     pub sheet_size: [f64; 2],
+    /// The part of the sheet the views take up, bottom-left and top-right, inside the sheet's border: what ECAD
+    /// crops to. `None` writes no area.
+    pub drawing_area: Option<[[f64; 2]; 2]>,
     pub views: Vec<MapView>,
 }
 
@@ -97,13 +101,17 @@ impl Map {
             })
             .take(64)
             .collect();
+        let mut sheet = json!({"name": text(&self.sheet_name), "size": [mm(self.sheet_size[0]), mm(self.sheet_size[1])]});
+        if let Some([a, b]) = self.drawing_area {
+            sheet["drawing_area"] = json!([[mm(a[0]), mm(a[1])], [mm(b[0]), mm(b[1])]]);
+        }
         json!({
             "format": FORMAT,
             "version": VERSION,
             "made_by": text(&self.made_by),
             "built_from": self.built_from,
             "enclosure": self.enclosure,
-            "sheet": {"name": text(&self.sheet_name), "size": [mm(self.sheet_size[0]), mm(self.sheet_size[1])]},
+            "sheet": sheet,
             "views": views,
         })
     }

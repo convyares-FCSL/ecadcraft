@@ -165,6 +165,41 @@ impl Drop for Mcp {
     }
 }
 
+/// The texts a DXF writes on `layer`, from its `TEXT` entities: each one's value and the point it is placed by
+/// (its alignment point when it has one, else its insertion point).
+pub fn dxf_texts(dxf: &str, layer: &str) -> Vec<(String, [f64; 2])> {
+    let lines: Vec<&str> = dxf.lines().collect();
+    let groups: Vec<(&str, &str)> = lines.chunks(2).filter(|c| c.len() == 2).map(|c| (c[0].trim(), c[1].trim())).collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < groups.len() {
+        if groups[i] != ("0", "TEXT") {
+            i += 1;
+            continue;
+        }
+        let (mut lay, mut value, mut insert, mut align) = ("", "", [0.0, 0.0], None::<[f64; 2]>);
+        let mut j = i + 1;
+        while j < groups.len() && groups[j].0 != "0" {
+            let v = groups[j].1;
+            match groups[j].0 {
+                "8" => lay = v,
+                "1" => value = v,
+                "10" => insert[0] = v.parse().unwrap_or(0.0),
+                "20" => insert[1] = v.parse().unwrap_or(0.0),
+                "11" => align.get_or_insert([0.0, 0.0])[0] = v.parse().unwrap_or(0.0),
+                "21" => align.get_or_insert([0.0, 0.0])[1] = v.parse().unwrap_or(0.0),
+                _ => {}
+            }
+            j += 1;
+        }
+        if lay == layer {
+            out.push((value.to_string(), align.unwrap_or(insert)));
+        }
+        i = j;
+    }
+    out
+}
+
 /// The straight segments a DXF draws on `layer`, from its `LINE` and `LWPOLYLINE` entities.
 pub fn dxf_segments(dxf: &str, layer: &str) -> Vec<[[f64; 2]; 2]> {
     let lines: Vec<&str> = dxf.lines().map(str::trim).collect();

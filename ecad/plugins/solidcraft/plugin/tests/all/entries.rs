@@ -8,7 +8,7 @@ use ecad_solidcraft_plugin::projection::scale_of;
 use ecad_solidcraft_plugin::{Error, Host, execute};
 use serde_json::{Value, json};
 
-use crate::common::{example_text, example_value, plate_device, sealed, with_devices};
+use crate::common::{dxf_texts, example_text, example_value, plate_device, sealed, sheet_dxf, with_devices};
 
 const MANIFEST: &str = include_str!("../../../package/plugin.json");
 const SHEET: [f64; 2] = [420.0, 297.0];
@@ -153,7 +153,7 @@ impl Host for Stand {
                     "settings": {"scale": {"value": v.scale}}
                 })
             }
-            "drawing.export" => json!({"dxf": "0".repeat(self.dxf_bytes)}),
+            "drawing.export" => json!({"dxf": sheet_dxf(self.dxf_bytes)}),
             _ => json!({}),
         })
     }
@@ -264,6 +264,42 @@ fn the_drawing_maps_each_device_on_the_view_of_its_face_as_imported() {
     assert_eq!(h.writes, ["+CP1.dxf", "+CP1.map.json"]);
     assert!(reply["message"].as_str().unwrap().contains("3 devices"), "{}", reply["message"]);
     assert_views_fit(&h);
+}
+
+#[test]
+fn each_drawn_tag_is_text_in_its_outline_and_the_drawing_area_leaves_the_border_out() {
+    let (text, untagged) = example_with_an_untagged_device();
+    let mut h = Stand::with_file(text.clone());
+    h.import(&text);
+    let reply = h.drawing(json!({"include_dxf": true})).unwrap();
+    let map = &reply["map"];
+    let texts = dxf_texts(reply["dxf"].as_str().unwrap());
+    let mut tagged = 0;
+    for v in map["views"].as_array().unwrap() {
+        for d in v["devices"].as_array().unwrap() {
+            let outline: Vec<[f64; 2]> = d["outline"].as_array().unwrap().iter().map(|p| [p[0].as_f64().unwrap(), p[1].as_f64().unwrap()]).collect();
+            let (lo, hi) = (outline[0], outline[2]);
+            let inside = |p: [f64; 2]| p[0] > lo[0] && p[0] < hi[0] && p[1] > lo[1] && p[1] < hi[1];
+            match d["tag"].as_str() {
+                Some(tag) => {
+                    tagged += 1;
+                    let t = texts.iter().find(|t| t.1 == tag).unwrap_or_else(|| panic!("{tag} is text in the DXF: {texts:?}"));
+                    assert_eq!(t.0, "TAGS", "on the tags' own layer");
+                    assert!(inside(t.2), "{tag} is centred in its outline");
+                    assert!((1.8..=3.5).contains(&t.3), "{tag} is {} mm high", t.3);
+                }
+                None => assert_eq!(d["id"], json!(untagged), "only the untagged device has no tag"),
+            }
+        }
+    }
+    assert_eq!(texts.len(), tagged, "one text per tagged device drawn, nothing else");
+    let area = &map["sheet"]["drawing_area"];
+    let (a, b) = ([area[0][0].as_f64().unwrap(), area[0][1].as_f64().unwrap()], [area[1][0].as_f64().unwrap(), area[1][1].as_f64().unwrap()]);
+    assert!(a[0] > 10.0 && a[1] > 10.0 && b[0] < SHEET[0] - 10.0 && b[1] < SHEET[1] - 10.0, "inside the 10 mm border: {area}");
+    for v in &h.views {
+        let (lo, hi) = v.boundary;
+        assert!(lo[0] >= a[0] && lo[1] >= a[1] && hi[0] <= b[0] && hi[1] <= b[1], "the area holds every view: {area} and {v:?}");
+    }
 }
 
 #[test]

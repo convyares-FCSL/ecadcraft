@@ -24,7 +24,7 @@ writes `<name>.dxf` and its **drawing map** `<name>.map.json`, which ECAD places
 | Entry | Effect | What it does |
 | --- | --- | --- |
 | `import` | edit | Reads a panel exchange file, given as its text (`exchange`) or as a file name in the approved folder (`file`). Checks `format`, `version` and the fingerprint, and refuses in words an id not shaped as ECAD writes it, a device on a rail the file does not hold, or a size below zero. Makes the enclosure's walls, the mounting plate, the door, the rails and trunking, and one component per device: a box of its size at its placement, named by tag, with its part number and the property `ecad.device` = its ECAD id. A device with no size is a 50 mm placeholder (property `ecad.placeholder`); a device not in panel yet stands in a row on the enclosure's floor line, 20 mm right of it. One run is one undo step. |
-| `drawing` | edit | Reads the components as they are now (after any moves in 3D) and makes a drawing `Panel <location>`: the plate's front view and the door seen from outside, at the largest ISO scale at which each whole view fits its half of the sheet (A3 unless `paper` says otherwise), so a box moved past the plate shrinks the drawing rather than running off it. Projects each device's box to an outline, writes `<name>.dxf` and `<name>.map.json` into the approved folder (`name` defaults to the location, `+CP1`), with `built_from` = the export's fingerprint (a device with no tag has no tag in the map), and returns the map (and the DXF with `include_dxf: true`). Its `message` says how many devices it drew and names any placed device it could not. |
+| `drawing` | edit | Reads the components as they are now (after any moves in 3D) and makes a drawing `Panel <location>`: the plate's front view and the door seen from outside, at the largest ISO scale at which each whole view fits its half of the sheet (A3 unless `paper` says otherwise), so a box moved past the plate shrinks the drawing rather than running off it. Projects each device's box to an outline and writes each drawn device's tag as DXF text centred in it (layer `TAGS`, 1.8 to 3.5 mm high), then writes `<name>.dxf` and `<name>.map.json` into the approved folder (`name` defaults to the location, `+CP1`), with `built_from` = the export's fingerprint (a device with no tag has no tag in the map), and returns the map (and the DXF with `include_dxf: true`). The sheet has no title block; SolidCraft has no sheet without its border, so the map's `drawing_area` is the views' area with 2 mm round it, kept 12 mm inside the paper's edges (inside the 10 mm border), and ECAD crops the border off. Its `message` says how many devices it drew and names any placed device it could not. |
 
 Cut-outs are not built in 3D; `import` says how many it left out.
 
@@ -92,13 +92,14 @@ then stops, naming the step and SolidCraft's log (`solidcraft.log` in the folder
 
 ## Tests
 
-- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, the 3D layout, the projection, the map, and both entries end to end against a stand-in
+- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, the 3D layout, the projection, the map, the tags added to the DXF, and both entries end to end against a stand-in
   host): `cargo test -p ecad-solidcraft-plugin`.
 - The round trip, end to end, `cargo test -p ecad-solidcraft-e2e -- --ignored`: builds the package, drives
   ECAD's `ecad-mcp` (as an agent) and `solidcraft-cli mcp --headless`, exports a small panel, imports and draws
   it with the plugin, places the drawing in ECAD and checks it by relations (outlines inside the plate view,
   order and spacing at one scale, the DXF's plate edges where the map puts them, a door device placed off the
-  door's centre inside the door's edges on the side and at the distance it was placed, every placed device on the
+  door's centre inside the door's edges on the side and at the distance it was placed, every placed device's tag as
+  DXF text inside its outline, a drawing area holding every outline inside the sheet's border, every placed device on the
   underlay page, the status `from data` (the best a drawing placed from data reaches: nothing out of date or
   unknown) and then `out of date` after a change). It is in the slow set (about a minute with the build, a few
   seconds after) and skips, saying why, when SolidCraft (`SOLIDCRAFT_CLI`) or a built `ecad-mcp` (`ECAD_MCP`, or

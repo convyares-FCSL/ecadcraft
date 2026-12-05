@@ -9,13 +9,15 @@
 //!   one scale;
 //! - the door device, placed off the door's centre, lies inside the door's edges in the DXF on the side and at
 //!   the distance it was placed, the door seen from outside;
+//! - every placed device's tag is text in the DXF, on the tags' layer, inside its outline, and the map's drawing
+//!   area holds every outline and stays inside the sheet's border, so ECAD crops the border off;
 //! - the underlay page lists every placed device by tag, and its status is `from data` (the best a drawing placed
 //!   from data reaches: nothing out of date or unknown); after a device changes in ECAD it is out of date.
 //!
 //! It skips, saying why, when SolidCraft or `ecad-mcp` is not there. It writes only in the one folder
 //! (`ecad_solidcraft_e2e::e2e_dir`) and grants the plugin only that folder.
 
-use ecad_solidcraft_e2e::{Mcp, build_package, draw_in_solidcraft, dxf_segments, e2e_dir, ecad_mcp, solidcraft_cli};
+use ecad_solidcraft_e2e::{Mcp, build_package, draw_in_solidcraft, dxf_segments, dxf_texts, e2e_dir, ecad_mcp, solidcraft_cli};
 use serde_json::{Value, json};
 
 fn exec(ecad: &mut Mcp, command: &str, params: Value) -> Value {
@@ -176,11 +178,27 @@ fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() 
     assert!(s1_centre[0] < (dl + dr) / 2.0, "a device left on the door is left in the door view");
     assert!((s1_centre[0] - (dl + at(&s1)[0] * scale)).abs() < 0.05, "and as far from the door's left edge as placed");
 
+    // Tags: every placed device's tag is text inside its outline. The drawing area holds every outline and lies
+    // inside the sheet's border (10 mm in), so cropping to it leaves the border out.
+    let texts = dxf_texts(&dxf, "TAGS");
+    let tag_of = |k: &str| x["devices"].as_array().unwrap().iter().find(|d| d["id"] == json!(id(k))).unwrap()["tag"].as_str().unwrap().to_string();
+    let area = &map["sheet"]["drawing_area"];
+    let (a, b) = ([area[0][0].as_f64().unwrap(), area[0][1].as_f64().unwrap()], [area[1][0].as_f64().unwrap(), area[1][1].as_f64().unwrap()]);
+    assert!(a[0] > 10.0 && a[1] > 10.0 && b[0] < sheet[0] - 10.0 && b[1] < sheet[1] - 10.0, "the drawing area inside the border: {area}");
+    for (k, v) in [(&k1, &plate_view), (&k2, &plate_view), (&k3, &plate_view), (&s1, &door_view)] {
+        let outline = in_view(v, k).unwrap()["outline"].clone();
+        let pts: Vec<[f64; 2]> = outline.as_array().unwrap().iter().map(|p| [p[0].as_f64().unwrap(), p[1].as_f64().unwrap()]).collect();
+        let (lo, hi) = (pts[0], pts[2]);
+        let tag = tag_of(k);
+        let (_, p) = texts.iter().find(|t| t.0 == tag).unwrap_or_else(|| panic!("{tag} is text in the DXF: {texts:?}"));
+        assert!(p[0] > lo[0] && p[0] < hi[0] && p[1] > lo[1] && p[1] < hi[1], "{tag} inside its outline");
+        assert!(pts.iter().all(|q| q[0] >= a[0] && q[0] <= b[0] && q[1] >= a[1] && q[1] <= b[1]), "{tag}'s outline inside the drawing area");
+    }
+
     // ECAD: place it from data; every placed device listed; current, then out of date after a change.
     let placed = exec(&mut ecad, "underlay", json!({"location": "+CP1", "dxf": dxf, "map": map_text}));
     let info = exec(&mut ecad, "underlayinfo", json!({"page": placed["page"]}));
     let tags: Vec<String> = info["devices"].as_array().unwrap().iter().filter_map(|d| d["tag"].as_str().map(str::to_string)).collect();
-    let tag_of = |k: &str| x["devices"].as_array().unwrap().iter().find(|d| d["id"] == json!(id(k))).unwrap()["tag"].as_str().unwrap().to_string();
     for k in [&k1, &k2, &k3, &s1] {
         assert!(tags.contains(&tag_of(k)), "the underlay lists {}: {info}", tag_of(k));
     }

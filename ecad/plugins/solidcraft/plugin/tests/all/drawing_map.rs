@@ -9,6 +9,7 @@ fn map(devices: Vec<MapDevice>) -> Map {
         enclosure: format!("enc-{}", "0".repeat(32)),
         sheet_name: "Panel +CP1".into(),
         sheet_size: [420.0, 297.0],
+        drawing_area: None,
         views: vec![MapView { name: "Plate".into(), looks_at: LooksAt::Plate, devices }],
     }
 }

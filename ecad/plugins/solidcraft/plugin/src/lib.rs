@@ -5,7 +5,8 @@
 //! - `import`: reads a `*.panel.json` (as text, or from the approved folder) and makes the enclosure, the plate,
 //!   the door, the rails and trunking and one box per device, named by tag and carrying `ecad.device`.
 //! - `drawing`: makes a sheet with the plate and door views, projects each device's box to an outline, and
-//!   writes `<name>.dxf` and `<name>.map.json` (and returns the map, and the DXF on request).
+//!   writes `<name>.dxf`, with each device's tag as text in its outline, and `<name>.map.json` (and returns the
+//!   map, and the DXF on request).
 //!
 //! The entries run SolidCraft's commands through [`Host`], so everything but the WebAssembly glue (`bindings`, `guest`)
 //! builds and tests natively. The contract with ECAD is the two JSON formats only
@@ -14,6 +15,7 @@
 //! Excludes: anything ECAD does (exporting, placing the underlay, telling it is out of date) and cut-outs in 3D.
 
 pub mod drawing_map;
+pub mod dxf_tags;
 pub mod entries;
 pub mod exchange;
 pub mod layout;
