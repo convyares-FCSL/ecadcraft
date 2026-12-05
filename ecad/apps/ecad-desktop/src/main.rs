@@ -176,8 +176,8 @@ fn main() -> eframe::Result {
                 }
             }
             // The craft-ui runtime CADCraft's interface runs on, before the first pass. The
-            // system draws the window frame (no frame decision). ECAD's own close handling
-            // (`App::logic`) asks about unsaved work, so the runtime's close path is not used.
+            // system draws the window frame (no frame decision). The runtime's close path runs
+            // in `App::logic` with ECAD's quit as its decision: unsaved work is asked about first.
             cadcraft_ui_egui::framework::install(&cc.egui_ctx, false, None)?;
             let mut app = App::start(snapshots, project.as_deref(), timing.as_mut())?;
             app.cad.services = ecad_desktop::host::services(app.save_as_flag());

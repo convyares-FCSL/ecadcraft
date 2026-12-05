@@ -9,6 +9,7 @@
 //! - A device copied with Ctrl+C / Ctrl+V and with COPY lands; no group change is refused.
 //! - A drawing dropped on the window is not opened, and Ctrl+Tab keeps the ECAD page on the canvas.
 //! - Theme and interface-language switches keep ECAD's font set, with the language's script fallbacks.
+//! - The window's close button asks about unsaved work and holds the window; with nothing unsaved it closes at once.
 
 use cadcraft_engine::geom::Vec2;
 use ecad_app::shell::app::App;
@@ -452,4 +453,54 @@ fn theme_and_language_switches_keep_ecads_fonts_and_the_script_fallbacks() {
     h.state_mut().cad.run("ui.theme", json!({"theme": "dark"})).unwrap();
     h.state_mut().cad.run("ui.language", json!({"lang": "en"})).unwrap();
     assert_eq!(check(&mut h, "back to English, dark"), en);
+}
+
+/// Ask the window to close as its close button does, then run one frame.
+fn press_close(h: &mut H) {
+    h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+    h.step();
+}
+
+/// Whether the last frame sent the root window `cmd`.
+fn sent(h: &H, cmd: &egui::ViewportCommand) -> bool {
+    h.output().viewport_output.get(&egui::ViewportId::ROOT).is_some_and(|v| v.commands.contains(cmd))
+}
+
+/// The window's close button with unsaved changes asks Save / Don't Save / Cancel and holds the window; Cancel keeps
+/// the project and its edit; Don't Save closes the project (its writer lock is let go) and then the window.
+#[test]
+fn the_close_button_asks_about_unsaved_work_and_holds_the_window() {
+    let dir = temp("close-button");
+    let mut h = demo(&dir);
+    let file = std::path::PathBuf::from(h.state_mut().status().unwrap().file.path.clone().unwrap());
+    h.state_mut().cad.run("wire", json!({"points": [[0, 0], [40, 0]], "join": false})).unwrap();
+    h.run_steps(2);
+    press_close(&mut h);
+    assert!(sent(&h, &egui::ViewportCommand::CancelClose), "the close is held");
+    assert!(h.state().pending_close().is_some(), "the app asks about the unsaved project");
+    h.state_mut().answer(ecad_app::shell::app::Answer::Cancel);
+    h.run_steps(2);
+    assert!(h.state_mut().project_open() && h.state_mut().status().unwrap().unsaved > 0, "cancel keeps the project and its edit");
+    assert!(!sent(&h, &egui::ViewportCommand::Close), "cancel keeps the window");
+    press_close(&mut h);
+    assert!(h.state().pending_close().is_some(), "asked again");
+    h.state_mut().answer(ecad_app::shell::app::Answer::Discard);
+    h.step();
+    assert!(sent(&h, &egui::ViewportCommand::Close), "don't save closes the window");
+    assert!(!h.state_mut().project_open(), "the project is closed");
+    assert_eq!(std::fs::metadata(ecad_store::disk::lock_path(&file)).unwrap().len(), 0, "the lock file is cleared");
+    let again = ecad_store::disk::WriterLock::try_acquire(&file, "test").unwrap();
+    assert!(matches!(again, ecad_store::disk::LockAttempt::Acquired { .. }), "the writer lock is let go");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// With nothing unsaved the close button closes at once: nothing asks and nothing holds the window.
+#[test]
+fn the_close_button_with_nothing_unsaved_closes_at_once() {
+    let dir = temp("close-saved");
+    let mut h = demo(&dir);
+    press_close(&mut h);
+    assert!(!sent(&h, &egui::ViewportCommand::CancelClose), "nothing holds the window");
+    assert!(h.state().pending_close().is_none(), "nothing asks");
+    let _ = std::fs::remove_dir_all(&dir);
 }

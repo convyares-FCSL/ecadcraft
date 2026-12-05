@@ -185,13 +185,20 @@ impl CadApp {
     /// The framework's part of `App::logic`, after CADCraft's own: the root window's close path. Unsaved drawings hold
     /// the window open while Save Changes asks about each ([`CadApp::request_quit`]); otherwise it closes.
     pub fn close_path(&mut self, ctx: &egui::Context) {
-        embed::logic(ctx, || if self.request_quit() { CloseDecision::Hold } else { CloseDecision::Close });
+        close_path_with(ctx, || self.request_quit());
     }
 
     /// The framework dialogs open on [`CadApp::framework_dialogs`], once per pass after CADCraft's own UI.
     pub(crate) fn run_framework_dialogs(&mut self, ui: &mut egui::Ui) {
         self.framework_dialogs.run(ui);
     }
+}
+
+// ECAD-SEAM(owner): a host that owns its documents runs its own quit step, then CADCraft's quit, as the decision.
+/// The root window's close path with the host's own quit decision: `quit` runs when the window was asked to close and
+/// returns whether the close has to wait (the window is then held open while the app asks).
+pub fn close_path_with(ctx: &egui::Context, quit: impl FnOnce() -> bool) {
+    embed::logic(ctx, || if quit() { CloseDecision::Hold } else { CloseDecision::Close });
 }
 
 /// The drawing's widget, the window's document canvas.

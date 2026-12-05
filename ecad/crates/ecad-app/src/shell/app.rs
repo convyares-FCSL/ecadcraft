@@ -584,18 +584,19 @@ impl App {
         p.read(&mut self.cad.session, |p, _| p.events.last().map_or(0, |e| e.n + 1)).unwrap_or(0)
     }
 
-    /// Per-frame logic (before layout).
+    /// Per-frame logic (before layout), ending with the window's close path: the close button (or the
+    /// system's quit) asks about unsaved work and holds the window open until it is answered.
     pub fn logic(&mut self, ctx: &egui::Context) {
         // The author check and the agent's calls, before any input of this frame.
         self.agent_frame(ctx);
-        if ctx.input(|i| i.viewport().close_requested()) {
-            self.prepare_quit();
-        }
         self.cad.logic(ctx);
         self.after_logic();
         if std::mem::take(&mut self.cad.quit_requested) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
+        // The UI runtime keeps the close request out of egui's input and asks here: the app's quit (the project
+        // closes with its window, asking about unsaved work) decides whether the window waits.
+        cadcraft_ui_egui::framework::close_path_with(ctx, || self.request_quit());
     }
 
     /// Files dropped on the window are taken before CADCraft's frame, which would open a drawing in place of the

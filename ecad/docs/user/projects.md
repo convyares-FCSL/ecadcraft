@@ -39,7 +39,7 @@ Each undo and redo is itself a change to save.
 
 ## Locks and a second window
 
-Opening a project takes a writer lock, a file `<name>.ecad.lock` beside it. It is normal; leave it.
+Opening a project takes a writer lock, a file `<name>.ecad.lock` beside it. It is normal; leave it. Closing the project lets the lock go and leaves the file there, empty.
 
 - A second window (or a second program) opening the same file gets it **read-only** and says that
   another session is editing it. Save is refused there; Save As saves a copy under another name.
