@@ -128,7 +128,6 @@ impl Project {
         props: Option<BTreeSet<ecad_model::ObjectRef>>, tree: bool,
     ) {
         self.display.goto_ring = None;
-        crate::underlay::cache::warm(&self.ledger);
         self.refresh_pending();
         self.indexes.tag_high.catch_up(&self.ledger);
         if devices.pages || tree {

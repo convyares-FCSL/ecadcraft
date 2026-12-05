@@ -645,7 +645,7 @@ impl Project {
     /// Project `page` with this project's cable views and its frame (worked out again only when
     /// the frame's update map says it may differ, or for another page).
     fn project(&mut self, page: PageId, base: &Drawing, prev: &HandleMap) -> Result<(Drawing, HandleMap), ProjectError> {
-        crate::underlay::cache::warm(&self.ledger);
+        crate::underlay::cache::warm(&self.ledger, page);
         let parts = self.frame_parts(page);
         // A page with PLC channel cells reads its addresses from the
         // kept PLC model, built on its first show.

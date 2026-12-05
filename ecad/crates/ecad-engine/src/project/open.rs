@@ -40,7 +40,6 @@ impl Project {
         )?;
         let baseline = ledger.head();
         let id: ProjectId = ids.fresh();
-        crate::underlay::cache::warm(&ledger);
         let derived = views_for(ledger.document());
         let project = Arc::new(Mutex::new(Project {
             name: name.to_string(),
@@ -135,7 +134,6 @@ impl Project {
         // A fresh ID stream even when the caller reuses the creation seed.
         let ids = IdAllocator::seeded_after(seed, ledger.log().last().map_or(0, |t| t.id.0) ^ u128::from(ledger.head()));
         let baseline = ledger.head();
-        crate::underlay::cache::warm(&ledger);
         let derived = views_for(ledger.document());
         let project = Arc::new(Mutex::new(Project {
             name: name.to_string(),
@@ -282,7 +280,6 @@ impl Project {
         }
         let views: BTreeSet<CableId> = loaded.fan.into_iter().filter(|k| ledger.document().cables().contains_key(k)).collect();
         let summary = summary.join("\n");
-        crate::underlay::cache::warm(&ledger);
         let derived = views_for(ledger.document());
         let project = Arc::new(Mutex::new(Project {
             name: file_stem(&path),

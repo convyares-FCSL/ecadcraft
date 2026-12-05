@@ -94,3 +94,37 @@ fn a_save_whose_dxf_was_never_kept_is_refused() {
     let o = DiskProject::open(&p, SEED ^ 1, WRITER).unwrap();
     assert!(o.project.read_only().is_none());
 }
+
+#[test]
+fn undo_past_the_snapshot_finds_the_older_dxf_in_the_file_and_save_as_copies_it() {
+    let dir = TempDir::new("underlay-undo-past");
+    let (a, b) = (dir.path("a.ecad"), dir.path("b.ecad"));
+    let mut f = fixture();
+    let (id, u) = the_underlay(&f.ledger);
+    // A reload to another DXF, then enough edits that the file's snapshot lies after it.
+    let newer: &[u8] = b"0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nVISIBLE\n10\n0\n20\n0\n11\n5\n21\n5\n0\nENDSEC\n0\nEOF\n";
+    let hash = AssetHash(ecad_file::schema::asset_hash(newer));
+    f.ledger.keep_asset(hash, Asset { media: DXF_MEDIA.into(), bytes: newer.into() });
+    let reloaded = Underlay { dxf: hash, ..u.clone() };
+    f.ledger.commit(Author::User, "reload", vec![Op::ModifyUnderlay { id, before: Box::new(u.clone()), after: Box::new(reloaded.clone()) }]).unwrap();
+    let mut at = reloaded;
+    let (every, _) = ecad_file::schema::SNAPSHOT_EVERY_RANGE;
+    for i in 0..every * 2 {
+        let moved = Underlay { at: Pt::new(i as f64, 0.0), ..at.clone() };
+        f.ledger.commit(Author::User, "move", vec![Op::ModifyUnderlay { id, before: Box::new(at), after: Box::new(moved.clone()) }]).unwrap();
+        at = moved;
+    }
+    Project::create(Store::create(&a).unwrap(), PROJECT, &f.ledger, Some(1), WRITER, every).unwrap();
+    let mut o = DiskProject::open(&a, SEED ^ 4, WRITER).unwrap();
+    assert!(o.ledger.kept_asset(&u.dxf).is_none(), "the older DXF is not kept on open");
+    while the_underlay(&o.ledger).1.dxf != u.dxf {
+        o.ledger.undo(Author::User).unwrap();
+    }
+    let found = o.ledger.asset(&u.dxf).expect("read from the file's history");
+    assert_eq!(&*found.bytes, DXF);
+    o.project.save_as(&b, &mut o.ledger, None, WRITER).unwrap();
+    drop(o);
+    let again = DiskProject::open(&b, SEED ^ 5, WRITER).unwrap();
+    assert!(again.project.read_only().is_none(), "{:?}", again.project.read_only());
+    assert_eq!(again.ledger.kept_asset(&u.dxf).map(|a| &*a.bytes), Some(DXF));
+}

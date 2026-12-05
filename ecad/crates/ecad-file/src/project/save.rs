@@ -17,8 +17,8 @@ use crate::schema::{
 use crate::store::Reader;
 use ecad_model::naming::tag::HighWater;
 
-/// Write the assets `txs` name that the file does not hold yet, from the bytes the ledger kept this session;
-/// the bytes written.
+/// Write the assets `txs` name that the file does not hold yet, from the bytes the ledger kept this session or
+/// its history's store; the bytes written.
 ///
 /// # Errors
 /// An asset neither kept nor stored ([`FileError::MissingAsset`]); the engine failed.
@@ -28,7 +28,7 @@ pub(crate) fn write_assets(w: &mut crate::store::Writer, ledger: &Ledger, txs: &
         if w.has_asset(&hash.0)? {
             continue;
         }
-        let a = ledger.kept_asset(&hash).ok_or_else(|| SaveError::Encode(FileError::MissingAsset(hash.hex())))?;
+        let a = ledger.asset(&hash).ok_or_else(|| SaveError::Encode(FileError::MissingAsset(hash.hex())))?;
         if w.put_asset(&a.media, &a.bytes)? != hash.0 {
             return Err(SaveError::Encode(FileError::MissingAsset(hash.hex())));
         }

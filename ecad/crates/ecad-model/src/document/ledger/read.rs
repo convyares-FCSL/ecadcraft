@@ -20,6 +20,15 @@ impl Ledger {
         self.assets.get(hash)
     }
 
+    /// An asset by hash: kept this session, or else read from the history's store (one that an undo past the
+    /// snapshot or a merge brought back). `None` when neither holds it or the store cannot be read.
+    pub fn asset(&self, hash: &crate::objects::underlay::AssetHash) -> Option<crate::objects::underlay::Asset> {
+        if let Some(a) = self.assets.get(hash) {
+            return Some(a.clone());
+        }
+        self.history.as_ref()?.asset(hash).ok().flatten()
+    }
+
     /// Every asset kept this session.
     pub fn kept_assets(&self) -> &BTreeMap<crate::objects::underlay::AssetHash, crate::objects::underlay::Asset> {
         &self.assets

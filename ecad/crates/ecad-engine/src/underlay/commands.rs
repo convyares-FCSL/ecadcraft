@@ -572,7 +572,8 @@ pub fn on_disk(p: &Project, u: &Underlay) -> Option<rules::OnDisk> {
     let at = resolve(p, path.as_str());
     let Ok(len) = ecad_store::disk::len(&at) else { return Some(rules::OnDisk { dxf_there: false, map_there: true, changed: false }) };
     let kept = p.ledger.kept_asset(&u.dxf).map(|a| a.bytes.len() as u64);
-    let dxf_changed = kept != Some(len)
+    // A DXF the ledger did not keep (brought back from the file's history) is compared by its bytes only.
+    let dxf_changed = kept.is_some_and(|k| k != len)
         || ecad_store::disk::read_all(&at, Caps::UNDERLAY.max_bytes as u64)
             .ok()
             .is_none_or(|b| AssetHash(ecad_file::schema::asset_hash(&b)) != u.dxf);
