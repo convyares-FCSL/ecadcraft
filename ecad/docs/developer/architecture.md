@@ -315,7 +315,9 @@ A crash loses a person's work, so this outranks feature work.
   `#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo,
   clippy::unreachable)]`; `clippy.toml` allows them in tests.
 - **No `unsafe`:** `unsafe_code = "forbid"` in `[workspace.lints.rust]`. Every crate manifest carries
-  `[lints] workspace = true`.
+  `[lints] workspace = true`. Outside the workspace, the one exception in the repository is the generated
+  WebAssembly glue of the SolidCraft plugin (`plugins/solidcraft/plugin/src/bindings.rs`); `cargo xtask layers`
+  refuses `unsafe` and its allowance anywhere else.
 - **Errors are `Result`** through each crate's own error type (a `thiserror` enum) and `?`. An unfinished
   feature returns an error or says it is not available yet.
 - **Input is hostile.** Files, command parameters and MCP or control-channel requests are checked: `get()`

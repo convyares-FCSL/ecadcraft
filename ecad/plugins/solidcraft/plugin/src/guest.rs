@@ -1,14 +1,15 @@
-//! The WebAssembly glue: SolidCraft's `command-plugin` world, its `entry` export and a [`Host`] over its imports.
+//! The plugin's side of the WebAssembly glue, hand-written and free of `unsafe`: a [`Host`] over SolidCraft's
+//! imports and the `entry` export that runs [`crate::execute`]. The generated bindings are in `bindings`.
 
-wit_bindgen::generate!({ path: "../wit", world: "command-plugin" });
-
-use craft::plugin::types::{CommandFailure, FieldFailure, PluginError};
-use craft::plugin::{commands, control, files};
 use serde_json::Value;
 
+use crate::bindings::craft::plugin::types::{CommandFailure, FieldFailure, PluginError};
+use crate::bindings::craft::plugin::{commands, control, files};
+use crate::bindings::exports::craft::plugin::entry;
 use crate::{Error, Host};
 
-struct Plugin;
+/// The component's export: `bindings` exports it.
+pub(crate) struct Plugin;
 
 struct Guest;
 
@@ -60,10 +61,8 @@ impl Host for Guest {
     }
 }
 
-impl exports::craft::plugin::entry::Guest for Plugin {
+impl entry::Guest for Plugin {
     fn execute(entry: String, params: String) -> Result<String, PluginError> {
         crate::execute(&mut Guest, &entry, &params).map_err(to_host)
     }
 }
-
-export!(Plugin);

@@ -13,8 +13,10 @@ writes `<name>.dxf` and its **drawing map** `<name>.map.json`, which ECAD places
   checked against SolidCraft 0.54.1. The interface file `wit/plugin.wit` is SolidCraft's published
   `crates/craft-plugin/wit/plugin.wit` at tag `v0.54.1` (MIT OR Apache-2.0), copied unmodified as SolidCraft's
   plugin guide says to; its copyright and licence notice is `wit/NOTICE`. Nothing else of SolidCraft is copied.
-- The only `unsafe` is the glue wit-bindgen generates from that file (`plugin/src/guest.rs`; the workspace denies
-  `unsafe_code` and allows it on that module alone). No hand-written code uses it.
+- The only `unsafe` is the Component Model glue wit-bindgen generates from that file, alone in
+  `plugin/src/bindings.rs`, which allows `unsafe_code` for itself; the workspace denies it, so the hand-written
+  code (`guest.rs`, the host over SolidCraft's imports, included) cannot use it. ECAD's `cargo xtask layers`
+  refuses `unsafe` or its allowance in any other Rust file of the repository.
 - Licence: MIT OR Apache-2.0, as the repository.
 
 ## What it does

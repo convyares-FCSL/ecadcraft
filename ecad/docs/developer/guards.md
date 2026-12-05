@@ -189,6 +189,14 @@ the compiler keeps other crates from asking. Inside `ecad-electrical` the guard 
 make a definition or a device (`SEED_FILES`, each with its reason): the kind is seeded from the symbol once and
 stored from then on. Looking a symbol up for a drawing question is not checked.
 
+## No unsafe code
+
+`unsafe_guards.rs`, over every Rust file the repository tracks, ECAD's and CADCraft's and the plugins'. It fails on
+an allowance of the `unsafe_code` lint, an unsafe attribute, or `unsafe` opening a block, function, impl, trait or
+extern block, outside `//` comments. The one file exempt is `ecad/plugins/solidcraft/plugin/src/bindings.rs`: the
+Component Model glue wit-bindgen generates for the SolidCraft plugin, with no hand-written code, in a crate outside
+ECAD's workspace. ECAD's own workspace forbids `unsafe_code` as well, so the compiler refuses it there first.
+
 ## The typed object model
 
 `types_guards.rs`, run on the product crates. Each is a plain ban, so values stay typed:

@@ -7,7 +7,7 @@
 //! - `drawing`: makes a sheet with the plate and door views, projects each device's box to an outline, and
 //!   writes `<name>.dxf` and `<name>.map.json` (and returns the map, and the DXF on request).
 //!
-//! The entries run SolidCraft's commands through [`Host`], so everything but the WebAssembly glue (`guest`)
+//! The entries run SolidCraft's commands through [`Host`], so everything but the WebAssembly glue (`bindings`, `guest`)
 //! builds and tests natively. The contract with ECAD is the two JSON formats only
 //! (`docs/reference/panel-exchange.md`); no ECAD crate is a dependency.
 //!
@@ -19,9 +19,11 @@ pub mod exchange;
 pub mod layout;
 pub mod projection;
 
-// The only `unsafe` is the ABI glue wit-bindgen generates for the component's imports and exports.
+// The only `unsafe` in the plugin: the Component Model glue wit-bindgen generates, alone in its module, which
+// allows it itself (`cargo xtask layers` refuses an allowance anywhere else).
 #[cfg(target_arch = "wasm32")]
-#[allow(unsafe_code)]
+mod bindings;
+#[cfg(target_arch = "wasm32")]
 mod guest;
 
 use serde_json::Value;

@@ -56,6 +56,10 @@ command ids use the same words.
   repository of its own. Each is a Cargo workspace of its own outside ECAD's, built on its own,
   with no ECAD crate as a dependency: its contract with ECAD is the published file formats. ECAD's workspace and CI
   never build it. `ecad/plugins/solidcraft/` is the first.
+- No ECAD crate allows `unsafe`; the workspace forbids it. The one exception in the repository is the generated
+  WebAssembly glue in `ecad/plugins/solidcraft/plugin/src/bindings.rs` (wit-bindgen's Component Model bindings,
+  no hand-written code), outside the workspace: that module alone allows `unsafe_code`, the plugin's own code
+  denies it, and `cargo xtask layers` refuses `unsafe` or its allowance in any other Rust file.
 
 ## 3. Layer purposes
 

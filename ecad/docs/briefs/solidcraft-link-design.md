@@ -453,9 +453,9 @@ install and run it is the plugin's [README](../../plugins/solidcraft/README.md).
   (ECAD's page has its own frame); the plugin's own reply is held to 1 MiB too and refused in words, before any
   file is written, when the map (and the DXF with `include_dxf`) would pass it.
 - **Interface file.** `wit/plugin.wit` is SolidCraft's published file at v0.54.1, unmodified, with its copyright
-  and licence notice beside it in `wit/NOTICE`. The only `unsafe` is the glue wit-bindgen generates from it
-  (`plugin/src/guest.rs`, allowed on that module alone); whether `ecad/CLAUDE.md` names that exception waits on
-  the owner.
+  and licence notice beside it in `wit/NOTICE`. The only `unsafe` is the glue wit-bindgen generates from it,
+  alone in `plugin/src/bindings.rs` (approved by the owner, 2026-12-05); the plugin's own code denies it and
+  `cargo xtask layers` refuses it anywhere else in the repository.
 - **Risks:** the plugin interface is experimental (0.x minors may break each other), so the plugin may need
   rework as SolidCraft changes; file access needs the person's folder grant. Neither affects ECAD's side, whose
   contract is the two formats.
