@@ -59,6 +59,7 @@ docs below and the brief moves to the archive.
 - [Testing and benches](developer/testing.md): the test layout, the slow set, `test-changed`, benches.
 - [Building ECAD](developer/build.md): machine setup, build folders and profiles, Windows, Linux and WSL.
 - [Guards](developer/guards.md): what each `cargo xtask` check prevents.
+- [Localization](developer/localization.md): message ids, `tr!`, the catalogs, pending files and the review sheet.
 - [The debugger and the inspector](developer/debugger.md): the live debugger and the inspector page.
 
 ## For agents
@@ -70,6 +71,7 @@ docs below and the brief moves to the archive.
 ## Reference
 
 - [Glossary](reference/glossary.md): the words used in everything a person sees, with their code names.
+- [Translation glossary](reference/translation-glossary.md): the French and German for each term, and the words with two meanings.
 - [File format](reference/file-format.md): the `.ecad` file as built.
 - [Design tokens](reference/tokens.md): every colour, size and line weight (read by the doc-sync tests).
 

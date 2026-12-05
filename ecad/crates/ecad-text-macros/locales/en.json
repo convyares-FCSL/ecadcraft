@@ -1,0 +1,8 @@
+{
+  "example.files": {
+    "one": "{n} file",
+    "other": "{n} files"
+  },
+  "example.greeting": "Hello, {name}.",
+  "example.title": "Example"
+}

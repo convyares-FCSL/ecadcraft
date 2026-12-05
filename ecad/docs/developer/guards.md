@@ -69,12 +69,15 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
 ## On-screen text
 
 `ui_text.rs`, run on App and UI kit sources (`ecad-app`, `ecad-widgets`). It prevents English shown on screen
-without the display-time lookup, which would stay English in every language once a catalog is added
-([`ui-components.md`](ui-components.md), "On-screen text"). It refuses:
+without the catalogs, which would stay English in every language ([`localization.md`](localization.md)). It
+refuses:
 
-- a string literal that reads as English (a capital-led word such as `Search`, or two words with a space such as
-  `not drawn`) and is not handed straight to `i18n::t`, `i18n::format`, `i18n::count` or `i18n::menu`;
-- a use of a `const` or `static` that holds such text, outside those calls. A name also given to a non-text const
+- in the app, a string literal that reads as English (a capital-led word such as `Search`, or two words with a
+  space such as `not drawn`) anywhere outside the places below: the app reads a message by its id, `tr!("area.name")`,
+  so a literal handed to `i18n::t` or to `text::label` is refused too;
+- in the UI kit, such a literal not handed straight to its lookup (`i18n::t`, `i18n::format`, `i18n::count`);
+- a use of a `const` or `static` that holds such text, outside `text::label`, `text::format_label` or
+  `text::count_label` in the app, or the UI kit's lookup. A name also given to a non-text const
   anywhere in ECAD is not read (it cannot be told apart by name), nor is a type's own const (`Rect::NOTHING`).
 
 It does not read: `const` and `static` items themselves (their English is the key, which tests name) and `const fn`

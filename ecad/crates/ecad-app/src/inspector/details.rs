@@ -3,7 +3,7 @@
 //! connections, the symbol's placement and the size each text slot takes. A plain copy built
 //! with the inspector's other rows (the same update map); nothing here writes.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
 use ecad_model::look::TextKind;
@@ -83,8 +83,8 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
     };
     if let Some(r) = doc.representations().get(&rep) {
         deps.insert(ObjectRef::Page(r.page));
-        d.symbol_name =
-            ecad_electrical::devices::tags::rep_definition(doc, r).map_or_else(|| i18n::t("Drawn symbol").to_string(), |(d, _)| d.name.to_string());
+        d.symbol_name = ecad_electrical::devices::tags::rep_definition(doc, r)
+            .map_or_else(|| tr!("inspector.details.drawn_symbol").to_string(), |(d, _)| d.name.to_string());
         let role = if dev.head == Some(rep) {
             "coil".to_string()
         } else if dev.children.contains(&rep) {
@@ -119,14 +119,14 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: RepresentationId, kinds: &
         d.connection_points.insert(t);
         let net = conn.net_of_connection_point(t).and_then(|n| conn.net(n));
         let Some(net) = net else {
-            d.connections.push(ConnRow { pin, wire: i18n::t("not connected").into(), open: true, others: String::new() });
+            d.connections.push(ConnRow { pin, wire: tr!("inspector.details.not_connected").into(), open: true, others: String::new() });
             continue;
         };
         deps.extend(net.wires.iter().take(MAX_ROWS).map(|w| ObjectRef::Wire(*w)));
         let open = net.wires.is_empty();
         let wire = match ecad_model::connectivity::wiring::net_number(doc, net) {
-            Some(n) => i18n::format("wire {n}", &[("n", n.to_string())]),
-            None if open => i18n::t("not connected").into(),
+            Some(n) => tr!("inspector.details.wire_n", n = n.to_string()),
+            None if open => tr!("inspector.details.not_connected").into(),
             None => "wire".into(),
         };
         let mut others = Vec::new();

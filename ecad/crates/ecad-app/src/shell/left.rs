@@ -6,7 +6,6 @@
 //! docks and the drawing moves over for it; an unpinned one floats over the drawing with a shadow
 //! and closes when drawing starts (a press on the canvas). One panel is pinned at a time.
 
-use cadcraft_ui_egui::i18n;
 use ecad_widgets::tokens::{Icon, size, space};
 use eframe::egui::{self, Color32, Rect, pos2, vec2};
 
@@ -175,7 +174,7 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     }
     x -= HEAD_BTN + space::XS;
     let pinned = t.shell.state.left.pinned == Some(tab);
-    if glyph_button(ui, at(x), i18n::t(PIN), pinned, true, crate::shell::glyphs::pin).clicked() {
+    if glyph_button(ui, at(x), crate::text::label(PIN), pinned, true, crate::shell::glyphs::pin).clicked() {
         t.toggle_pin();
     }
     if tab == LeftTab::Pages {
@@ -183,18 +182,18 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         x -= HEAD_BTN + space::XS;
         let can = t.project_open() && !t.header().read_only;
         if crate::shell::bar::icon_button(ui, at(x), Icon::Number, RENUMBER, 14.0, can)
-            .on_hover_text(i18n::t(crate::pages::project_panel::RENUMBER_PAGES))
+            .on_hover_text(crate::text::label(crate::pages::project_panel::RENUMBER_PAGES))
             .clicked()
         {
             t.panel_action(crate::pages::project_panel::Action::RenumberPages(None));
         }
         let view = t.shell.state.left.book_view;
         x -= HEAD_BTN + space::XS;
-        if glyph_button(ui, at(x), i18n::t(BOOK_THUMBS), view == BookView::Thumbnails, false, crate::shell::glyphs::thumbs).clicked() {
+        if glyph_button(ui, at(x), crate::text::label(BOOK_THUMBS), view == BookView::Thumbnails, false, crate::shell::glyphs::thumbs).clicked() {
             t.shell.state.left.book_view = BookView::Thumbnails;
         }
         x -= HEAD_BTN;
-        if glyph_button(ui, at(x), i18n::t(BOOK_LIST), view == BookView::List, false, crate::shell::glyphs::list).clicked() {
+        if glyph_button(ui, at(x), crate::text::label(BOOK_LIST), view == BookView::List, false, crate::shell::glyphs::list).clicked() {
             t.shell.state.left.book_view = BookView::List;
         }
     }
@@ -202,7 +201,9 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let body = Rect::from_min_max(pos2(rect.left() + space::S, header.bottom()), pos2(rect.right() - space::S, rect.bottom()));
     let head = t.header();
     if t.panel.tab == Tab::Devices && t.lists_shows_devices() {
-        crate::shell::in_rect(ui, body, "ecad.shell.left.body", |ui| ecad_widgets::prim::read_value(ui, i18n::t(crate::shell::DEVICES_IN_LISTS)));
+        crate::shell::in_rect(ui, body, "ecad.shell.left.body", |ui| {
+            ecad_widgets::prim::read_value(ui, crate::text::label(crate::shell::DEVICES_IN_LISTS))
+        });
         resize_edge(t, ui, rect);
         return;
     }

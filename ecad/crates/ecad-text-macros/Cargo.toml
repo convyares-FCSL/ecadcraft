@@ -1,0 +1,20 @@
+[package]
+name = "ecad-text-macros"
+description = "The tr! macro: a message id checked at build time against the calling crate's English catalog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+proc-macro = true
+
+[lints]
+workspace = true
+
+# Macro (ecad xtask layers): no workspace crate and nothing beyond proc-macro2, quote, syn and
+# serde_json; it reads the calling crate's `locales/en.json` and `locales/pending/*.json` while that
+# crate compiles.
+[dependencies]
+serde_json = { workspace = true }

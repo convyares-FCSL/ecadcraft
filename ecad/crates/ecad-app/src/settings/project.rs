@@ -11,7 +11,7 @@
 //! customer logo, revision letters and the project's language and units are placeholders: they
 //! have no data yet.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
@@ -50,7 +50,7 @@ fn grey(text: &str) -> egui::RichText {
 /// Settings ▸ Project info.
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     if !t.project_open() {
-        ecad_widgets::prim::read_value(ui, i18n::t(NO_PROJECT));
+        ecad_widgets::prim::read_value(ui, crate::text::label(NO_PROJECT));
         return;
     }
     if t.dialogs.project_props.as_ref().is_none_or(|d| d.popout != Popout::Info) {
@@ -63,9 +63,9 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     let designation_rows = crate::settings::designations::rows(t, ui.ctx());
     let mut designation_ask: crate::settings::designations::Ask = None;
     let sheet = match t.shell.state.sheet {
-        crate::canvas::Sheet::Paper => i18n::t("Paper"),
-        crate::canvas::Sheet::Follow => i18n::t("Follow the theme"),
-        crate::canvas::Sheet::Dark => i18n::t("Dark"),
+        crate::canvas::Sheet::Paper => tr!("publish.paper"),
+        crate::canvas::Sheet::Follow => tr!("settings.display.follow_the_theme"),
+        crate::canvas::Sheet::Dark => tr!("settings.display.dark"),
     };
     let Some(d) = &mut t.dialogs.project_props else { return };
     let ro = d.read_only;
@@ -81,15 +81,15 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().id_salt("settings.project.left.scroll").auto_shrink([false, false]).show(ui, |ui| {
             card(
                 ui,
-                i18n::t("Project"),
+                tr!("inspector.checks_tab.project"),
                 |_| {},
                 |ui| {
-                    row(ui, i18n::t("Name"), |ui| ui.label(grey(&name)));
+                    row(ui, tr!("history.panel.name"), |ui| ui.label(grey(&name)));
                     for (k, label) in [
-                        ("title", i18n::t("Title")),
-                        ("drawing_number", i18n::t("Drawing no.")),
-                        ("customer", i18n::t("Customer")),
-                        ("status", i18n::t("Status")),
+                        ("title", tr!("settings.project.title")),
+                        ("drawing_number", tr!("settings.project.drawing_no")),
+                        ("customer", tr!("settings.project.customer")),
+                        ("status", tr!("cables.list.status")),
                     ] {
                         let v = d.fields.entry(k.to_string()).or_default();
                         row(ui, label, |ui| {
@@ -97,11 +97,11 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                             ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, &name).show(ui));
                         });
                     }
-                    later_row(ui, i18n::t("Site"), i18n::t("Comes with project details"));
-                    later_row(ui, i18n::t("Customer reference"), i18n::t("Optional, prints on the cover sheet"));
+                    later_row(ui, tr!("settings.project.site"), tr!("settings.project.comes_with_project_details"));
+                    later_row(ui, tr!("settings.project.customer_reference"), tr!("settings.project.optional_prints_on_the_cover_sheet"));
                     if !d.others.is_empty() || !ro {
                         ui.add_space(space::S);
-                        ecad_widgets::prim::read_value(ui, i18n::t("Other properties"));
+                        ecad_widgets::prim::read_value(ui, tr!("settings.project.other_properties"));
                         let mut remove = None;
                         for (i, (k, v)) in d.others.iter_mut().enumerate() {
                             ui.horizontal(|ui| {
@@ -110,7 +110,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                                 ui.add_enabled_ui(!ro, |ui| TextEntry::new(k, &key_name).width(OTHER_KEY_WIDTH).show(ui));
                                 let w = (ui.available_width() - REMOVE_WIDTH).max(OTHER_VALUE_MIN);
                                 ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, &value_name).width(w).show(ui));
-                                if !ro && ui.small_button("×").on_hover_text(i18n::t("Remove")).clicked() {
+                                if !ro && ui.small_button("×").on_hover_text(tr!("cables.editor.remove")).clicked() {
                                     remove = Some(i);
                                 }
                             });
@@ -118,7 +118,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                         if let Some(i) = remove {
                             d.others.remove(i);
                         }
-                        if !ro && ui.add(ecad_widgets::prim::Button::new(i18n::t("+ Property")).small()).clicked() {
+                        if !ro && ui.add(ecad_widgets::prim::Button::new(tr!("settings.project.property")).small()).clicked() {
                             d.others.push((String::new(), String::new()));
                         }
                     }
@@ -127,22 +127,22 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
             ui.add_space(space::L);
             card(
                 ui,
-                i18n::t("People and approval"),
+                tr!("settings.project.people_and_approval"),
                 |_| {},
                 |ui| {
-                    later_row(ui, i18n::t("Drawn by"), i18n::t("Comes with people and approval"));
-                    later_row(ui, i18n::t("Checked by"), i18n::t("Name, at release"));
-                    later_row(ui, i18n::t("Approved by"), i18n::t("Name, at release"));
-                    later_row(ui, i18n::t("Release needs"), i18n::t("Nobody · Checked · Checked and approved"));
+                    later_row(ui, tr!("settings.project.drawn_by"), tr!("settings.project.comes_with_people_and_approval"));
+                    later_row(ui, tr!("settings.project.checked_by"), tr!("settings.project.name_at_release"));
+                    later_row(ui, tr!("settings.project.approved_by"), tr!("settings.project.name_at_release"));
+                    later_row(ui, tr!("settings.project.release_needs"), tr!("settings.project.nobody_checked_checked_and_approved"));
                 },
             );
             ui.add_space(space::L);
             card(
                 ui,
-                i18n::t("Functions and locations"),
+                tr!("settings.project.functions_and_locations"),
                 |_| {},
                 |ui| {
-                    for (k, label) in [("function", i18n::t("Function, =")), ("location", i18n::t("Location, +"))] {
+                    for (k, label) in [("function", tr!("settings.project.function")), ("location", tr!("settings.project.location"))] {
                         let v = d.fields.entry(k.to_string()).or_default();
                         row(ui, label, |ui| {
                             let name = format!("ecad.projectprops.{k}");
@@ -150,7 +150,9 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                         });
                     }
                     ui.label(
-                        egui::RichText::new(i18n::t("The defaults for new pages.")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)),
+                        egui::RichText::new(tr!("settings.project.the_defaults_for_new_pages"))
+                            .small()
+                            .color(ecad_widgets::color(ecad_widgets::SHELL.text_3)),
                     );
                     ui.add_space(space::S);
                     designation_ask = crate::settings::designations::body(ui, &designation_rows, ro);
@@ -168,44 +170,45 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().id_salt("settings.project.right.scroll").auto_shrink([false, false]).show(ui, |ui| {
             card(
                 ui,
-                i18n::t("Title block"),
+                tr!("inspector.page.title_block"),
                 |_| {},
                 |ui| {
                     let shown = if title.is_empty() { name.clone() } else { title.clone() };
                     let (n, page_title) = page.clone().unwrap_or_default();
-                    let of = if n.is_empty() {
-                        String::new()
-                    } else {
-                        i18n::format("{n}  of {pages}", &[("n", n.to_string()), ("pages", pages.to_string())])
-                    };
+                    let of =
+                        if n.is_empty() { String::new() } else { tr!("settings.project.n_of_pages", n = n.to_string(), pages = pages.to_string()) };
                     title_block(
                         ui,
-                        &[(i18n::t("Project"), &shown), (i18n::t("Page title"), &page_title), (i18n::t("Page"), &of)],
                         &[
-                            (i18n::t("Drawing no."), &number),
-                            (i18n::t("Function"), &function),
-                            (i18n::t("Location"), &location),
-                            (i18n::t("Drawn"), ""),
-                            (i18n::t("Revision"), ""),
+                            (tr!("inspector.checks_tab.project"), &shown),
+                            (tr!("pages.project_panel.page_title"), &page_title),
+                            (tr!("cables.detail.page"), &of),
+                        ],
+                        &[
+                            (tr!("settings.project.drawing_no"), &number),
+                            (tr!("cables.editor.function"), &function),
+                            (tr!("cables.editor.location"), &location),
+                            (tr!("history.release_dialog.drawn"), ""),
+                            (tr!("publish.revision"), ""),
                         ],
                     );
                     ui.add_space(space::M);
-                    later_row(ui, i18n::t("Filled from"), i18n::t("Where each field comes from: comes later"));
-                    later_row(ui, i18n::t("Customer logo"), i18n::t("Drop an image: comes later"));
+                    later_row(ui, tr!("settings.project.filled_from"), tr!("settings.project.where_each_field_comes_from_comes"));
+                    later_row(ui, tr!("settings.project.customer_logo"), tr!("settings.project.drop_an_image_comes_later"));
                 },
             );
             ui.add_space(space::L);
             card(
                 ui,
-                i18n::t("Revisions"),
+                tr!("inspector.page.revisions"),
                 |ui| {
-                    revisions = ui.add(ecad_widgets::prim::Button::new(i18n::t("Revisions…")).small()).clicked();
+                    revisions = ui.add(ecad_widgets::prim::Button::new(tr!("settings.later.revisions")).small()).clicked();
                 },
                 |ui| {
-                    row(ui, i18n::t("Current"), |ui| ui.label(grey(revision.trim_start_matches(i18n::t("Current: ")))));
-                    later_row(ui, i18n::t("Revision letters"), i18n::t("A, B, C · 01, 02, 03 · P1, P2 then A"));
+                    row(ui, tr!("settings.project.current"), |ui| ui.label(grey(revision.trim_start_matches(tr!("settings.project.current_2")))));
+                    later_row(ui, tr!("settings.project.revision_letters"), tr!("settings.project.a_b_c_01_02_03"));
                     ui.label(
-                        egui::RichText::new(i18n::t("The pending mark is set in Pages and sheets."))
+                        egui::RichText::new(tr!("settings.project.the_pending_mark_is_set_in"))
                             .small()
                             .color(ecad_widgets::color(ecad_widgets::SHELL.text_3)),
                     );
@@ -214,13 +217,13 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
             ui.add_space(space::L);
             card(
                 ui,
-                i18n::t("Defaults for this project"),
+                tr!("settings.project.defaults_for_this_project"),
                 |_| {},
                 |ui| {
-                    row(ui, i18n::t("Sheet"), |ui| ui.label(grey(i18n::t("Set in Pages and sheets"))));
-                    row(ui, i18n::t("Sheet colour"), |ui| ui.label(grey(sheet)));
-                    later_row(ui, i18n::t("Language"), i18n::t("English"));
-                    later_row(ui, i18n::t("Units"), "mm");
+                    row(ui, tr!("inspector.page.sheet"), |ui| ui.label(grey(tr!("settings.project.set_in_pages_and_sheets"))));
+                    row(ui, tr!("settings.display.sheet_colour"), |ui| ui.label(grey(sheet)));
+                    later_row(ui, tr!("settings.appearance.language"), tr!("languages.english"));
+                    later_row(ui, tr!("settings.project.units"), "mm");
                 },
             );
         });
@@ -234,15 +237,17 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                 ui.label(egui::RichText::new(e).small().color(ecad_widgets::color(ecad_widgets::SHELL.error)));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let c = ui.add(ecad_widgets::prim::Button::new(i18n::t("Cancel")).small());
+                let c = ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).small());
                 c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CANCEL));
                 if c.clicked() {
                     out = Some(Out::Close);
                 }
                 if !ro {
                     let line = d.line();
-                    let ok = ui
-                        .add_enabled(line.is_ok(), ecad_widgets::prim::Button::new(i18n::t("Save")).kind(ecad_widgets::prim::Kind::Primary).small());
+                    let ok = ui.add_enabled(
+                        line.is_ok(),
+                        ecad_widgets::prim::Button::new(tr!("reports.panel.save")).kind(ecad_widgets::prim::Kind::Primary).small(),
+                    );
                     ok.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, line.is_ok(), OK));
                     if ok.clicked() {
                         out = Some(match line {
@@ -333,7 +338,7 @@ pub(crate) fn pages(t: &mut App, ui: &mut egui::Ui) {
         return;
     }
     ui.set_max_width(900.0);
-    ecad_widgets::prim::read_value(ui, i18n::t("Each kind of text: its height, weight and font, and whether it is shown. Also listed in Standards."));
+    ecad_widgets::prim::read_value(ui, tr!("settings.project.each_kind_of_text_its_height"));
     ui.add_space(space::S);
     body(t, ui, Popout::Settings, Part::Text);
 }
@@ -341,7 +346,7 @@ pub(crate) fn pages(t: &mut App, ui: &mut egui::Ui) {
 /// The copy of `popout` drawn as `part`, filled first if there is none of that popout.
 pub(crate) fn body(t: &mut App, ui: &mut egui::Ui, popout: Popout, part: Part) {
     if !t.project_open() {
-        ecad_widgets::prim::read_value(ui, i18n::t(NO_PROJECT));
+        ecad_widgets::prim::read_value(ui, crate::text::label(NO_PROJECT));
         return;
     }
     if t.dialogs.project_props.as_ref().is_none_or(|d| d.popout != popout) {

@@ -14,28 +14,31 @@ set a value: an empty editable value still has its box, with a placeholder or th
 
 ## On-screen text
 
-Every word the person reads goes through CADCraft's display-time lookup, so a catalog can translate it later.
-The English text is its own key; there is no catalog yet, so the lookup returns the English as written.
+Every word the person reads is a message in ECAD's catalogs, so it can be translated
+([`localization.md`](localization.md)). The app draws everything in the language chosen in Settings ▸ Appearance
+(`ui.language`).
 
-- **Text:** `i18n::t("Project menu")` in `ecad-app` (`use cadcraft_ui_egui::i18n;`).
-- **Text with values:** `i18n::format("Page {n}: {title}", &[("n", n.to_string()), ("title", title)])`. Values
-  are named, never positional, so a translation can move them; a value is inserted as it is, never looked up.
-- **Counts:** `i18n::count(n, "{n} page", "{n} pages")`, never `page{s}` built from a plural suffix. A count inside
-  a longer sentence is its own value: `i18n::format("Folder {name}: {pages}", &[…, ("pages", i18n::count(…))])`.
-- **Menu entries:** `i18n::menu("Save As…")`.
-- **Consts keep the English:** a `const` holding a label (which tests name) is translated where it is shown:
-  `ui.button(i18n::t(SAVE))`. A const or a static table's field carried to the code that draws it is looked up
-  there (the table translates its column titles, chips and empty text).
+- **Text:** `tr!("devices.panel.title")` in `ecad-app` (`use ecad_text_macros::tr;`). The id must be in
+  `locales/en.json` or a pending file; the build checks it.
+- **Text with values:** `tr!("pages.list.page_n_title", n = n, title = title)`. Values are named, never
+  positional, so a translation can move them; a value is inserted as it is, never looked up.
+- **Counts:** a plural message, `{"one": "{n} page", "other": "{n} pages"}`, read with `tr!("pages.count", n = n)`;
+  never `page{s}` built from a plural suffix. A count inside a longer sentence is its own value:
+  `tr!("pages.folder", name = name, pages = tr!("pages.count", n = n))`.
+- **English kept as data:** a `const` or a table field holding a label (which tests name) keeps its English and
+  is read where it is shown with `crate::text::label(SAVE)` (`format_label`, `count_label`); its English is a
+  message in `en.json`, found by its text.
 - **Widgets:** `ecad-widgets` holds no catalog and does not depend on CADCraft. A widget calls
   `ecad_widgets::i18n::t(ui.ctx(), "Search")` (and `i18n::format` and `i18n::count` with a context), and the
-  translator is held in the egui context: `ecad-app` installs `cadcraft_ui_egui::i18n::t` and `i18n::count` with
-  `ecad_widgets::i18n::install` when it styles a context. With none installed (widget tests, the gallery on its own) the English is shown as written.
-  There is no process-wide translator, so two test harnesses never share one.
+  translator is held in the egui context: `ecad-app` installs CADCraft's lookup, which reads ECAD's catalogs by
+  English, with `ecad_widgets::i18n::install` when it styles a context. With none installed (widget tests, the
+  gallery on its own) the English is shown as written. There is no process-wide translator, so two test
+  harnesses never share one.
 - **Not translated:** ids and command text, values compared or looked up, error text (decided with the first
   catalog), and text for agents: the bridge's replies, and the sentences of typed values such as the agent
   bridge's `Busy`, whose English comes from a `const fn` and whose looked-up form is what the banner shows.
 
-`cargo xtask layers` refuses English on screen that skips the lookup ([`guards.md`](guards.md), "On-screen text").
+`cargo xtask layers` refuses English on screen that skips the catalogs ([`guards.md`](guards.md), "On-screen text").
 
 ## The gallery
 

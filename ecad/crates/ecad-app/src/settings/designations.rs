@@ -11,13 +11,13 @@
 //! on a function or location value, or a component or page made or deleted. Every other commit
 //! leaves it as it is.
 
-use cadcraft_ui_egui::i18n;
 use ecad_electrical::locations::commands::designations::{
     AddParams, DesignationRow, Designationadd, Designationedit, Designationmerge, Designationremove, DesignationsReply, EditParams, MergeParams,
     RemoveParams,
 };
 use ecad_electrical::locations::designations::Aspect;
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
+use ecad_text_macros::tr;
 use ecad_widgets::control;
 use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::{space, ui_type};
@@ -97,7 +97,7 @@ pub fn body(ui: &mut egui::Ui, rows: &DesignationsReply, ro: bool) -> Ask {
             ui.add_space(space::M);
         }
         ui.label(
-            egui::RichText::new(i18n::t("\u{25cf} the project default: proposed where no box or page says otherwise"))
+            egui::RichText::new(tr!("settings.designations.the_project_default_proposed_where_no"))
                 .small()
                 .color(ecad_widgets::color(ecad_widgets::SHELL.text_3)),
         );
@@ -121,19 +121,19 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[DesignationRow], ro: bool) ->
     let unused = entries.iter().filter(|e| e.unused).count();
     let adding_id = egui::Id::unique(("settings.designations.adding", letter));
     let title = match a {
-        Aspect::Function => i18n::t("Functions, ="),
-        Aspect::Location => i18n::t("Locations, +"),
+        Aspect::Function => tr!("settings.designations.functions"),
+        Aspect::Location => tr!("settings.designations.locations"),
     };
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(title).strong().color(ecad_widgets::color(ecad_widgets::SHELL.text)));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let r = ui.add_enabled(!ro, ecad_widgets::prim::Button::new(i18n::t("+ Add")).small());
+            let r = ui.add_enabled(!ro, ecad_widgets::prim::Button::new(tr!("settings.designations.add")).small());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !ro, format!("ecad.designation.{letter}.add")));
             if r.clicked() {
                 ui.data_mut(|d| d.insert_temp(adding_id, String::new()));
             }
             if unused > 0 {
-                let label = i18n::format("Remove unused ({unused})", &[("unused", unused.to_string())]);
+                let label = tr!("settings.designations.remove_unused_unused", unused = unused.to_string());
                 let r = ui.add_enabled(!ro, ecad_widgets::prim::Button::new(&label).small());
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !ro, format!("ecad.designation.{letter}.remove_unused")));
                 if r.clicked() {
@@ -144,14 +144,14 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[DesignationRow], ro: bool) ->
     });
     if entries.is_empty() && ui.data(|d| d.get_temp::<String>(adding_id)).is_none() {
         let what = match a {
-            Aspect::Function => i18n::t("No functions yet. Add one, or type one on a device or a box."),
-            Aspect::Location => i18n::t("No locations yet. Add one, or type one on a device or a box."),
+            Aspect::Function => tr!("settings.designations.no_functions_yet_add_one_or"),
+            Aspect::Location => tr!("settings.designations.no_locations_yet_add_one_or"),
         };
         ui.label(small(ui, what, true));
     }
     egui::Grid::new(("settings.designations.grid", letter)).num_columns(4).spacing(egui::vec2(space::M, space::XS)).show(ui, |ui| {
         if !entries.is_empty() {
-            for h in [i18n::t("Code"), i18n::t("Description"), i18n::t("Devices"), ""] {
+            for h in [tr!("settings.designations.code"), tr!("cables.editor.description"), tr!("devices.panel.devices"), ""] {
                 ui.label(small(ui, h, true));
             }
             ui.end_row();
@@ -196,7 +196,7 @@ fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &DesignationRow, codes: &[String],
     let mut buf = ui.data(|d| d.get_temp::<String>(code_id)).unwrap_or_else(|| code.clone());
     let typed = buf.trim().to_string();
     let clash = (!typed.eq_ignore_ascii_case(&code)).then(|| codes.iter().find(|c| c.eq_ignore_ascii_case(&normal(a, &typed))).cloned()).flatten();
-    let clash_words = clash.as_ref().map(|other| i18n::format("{other} is already in the list.", &[("other", other.to_string())]));
+    let clash_words = clash.as_ref().map(|other| tr!("settings.designations.other_is_already_in_the_list", other = other.to_string()));
     let code_name = format!("{base}.code");
     let cell = ui
         .vertical(|ui| {
@@ -208,7 +208,7 @@ fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &DesignationRow, codes: &[String],
                         let _ = prim::pill(ui, w, Tone::Error);
                     }
                     None => {
-                        let _ = prim::read_value(ui, &i18n::format("Renames it on {uses}.", &[("uses", uses.to_string())]));
+                        let _ = prim::read_value(ui, &tr!("settings.designations.renames_it_on_uses", uses = uses.to_string()));
                     }
                 }
             } else if r.lost_focus() {
@@ -222,7 +222,7 @@ fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &DesignationRow, codes: &[String],
         .inner;
     if let Some(other) = &clash
         && !ro
-        && ui.add(prim::Button::new(&i18n::format("Merge into {other}", &[("other", other.to_string())])).small()).clicked()
+        && ui.add(prim::Button::new(&tr!("settings.designations.merge_into_other", other = other.to_string())).small()).clicked()
     {
         ask = merge(a, &key, other);
         ui.data_mut(|d| d.remove::<String>(code_id));
@@ -251,7 +251,7 @@ fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &DesignationRow, codes: &[String],
         let d = control::Decor { hint, ..control::Decor::default() };
         let _ = control::read_text(ui, &shown, d, &format!("{base}.count")).on_hover_text(uses.as_str());
         if e.default {
-            let r = prim::pill(ui, "\u{25cf} default", Tone::Neutral).on_hover_text(i18n::t("The project default"));
+            let r = prim::pill(ui, "\u{25cf} default", Tone::Neutral).on_hover_text(tr!("settings.designations.the_project_default"));
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{base}.default")));
         }
     });
@@ -260,17 +260,18 @@ fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &DesignationRow, codes: &[String],
         return ask;
     }
     ui.menu_button(egui::RichText::new("\u{22ef}").color(ecad_widgets::color(ecad_widgets::SHELL.text_2)), |ui| {
-        if !e.default && ui.button(i18n::t("Make default")).clicked() {
+        if !e.default && ui.button(tr!("settings.designations.make_default")).clicked() {
             let mut p = ProjectpropsParams::default();
             p.set_field(a.word(), Some(code.to_string()));
             ask = ecad_engine::commands::line::<Projectprops>(&p).ok();
             ui.close();
         }
-        ui.add_enabled(false, egui::Button::new(i18n::t("Show devices"))).on_disabled_hover_text(i18n::t("Not available yet"));
-        ui.menu_button(i18n::t("Merge into\u{2026}"), |ui| {
+        ui.add_enabled(false, egui::Button::new(tr!("settings.designations.show_devices")))
+            .on_disabled_hover_text(tr!("inspector.device.not_available_yet"));
+        ui.menu_button(tr!("settings.designations.merge_into"), |ui| {
             ui.label(small(
                 ui,
-                &i18n::format("Moves {uses} from {code}, then removes {code}.", &[("uses", uses.to_string()), ("code", code.to_string())]),
+                &tr!("settings.designations.moves_uses_from_code_then_removes", uses = uses.to_string(), code = code.to_string()),
                 true,
             ));
             for other in entries.iter().filter(|o| o.key != e.key) {
@@ -285,11 +286,9 @@ fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &DesignationRow, codes: &[String],
         })
         .response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::MenuItem, true, MERGE_PICKER));
-        let refusal = i18n::format(
-            "{code} is used by {uses}. Give them another {a} first.",
-            &[("code", code.to_string()), ("uses", uses.to_string()), ("a", a.word().to_string())],
-        );
-        let r = ui.add_enabled(unused, egui::Button::new(i18n::t("Remove"))).on_disabled_hover_text(refusal);
+        let refusal =
+            tr!("settings.designations.code_is_used_by_uses_give", code = code.to_string(), uses = uses.to_string(), a = a.word().to_string());
+        let r = ui.add_enabled(unused, egui::Button::new(tr!("cables.editor.remove"))).on_disabled_hover_text(refusal);
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, unused, format!("{base}.remove")));
         if r.clicked() {
             ask = line::<Designationremove>(&RemoveParams { aspect: Some(a), key: Some(key.clone()), ..RemoveParams::default() });

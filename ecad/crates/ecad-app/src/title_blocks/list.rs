@@ -2,9 +2,9 @@
 //! tools; the frames with their thumbnails; **+ Title block** and **Import DXF**; the field
 //! palette, whose rows are dragged onto the block.
 
-use cadcraft_ui_egui::i18n;
 use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, Newest, Rect as BRect, TextDraw, TitleBlockLayout};
 use ecad_model::registry::styles::Layer;
+use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Rect, Sense, Stroke, pos2, vec2};
 
@@ -161,10 +161,10 @@ pub fn head(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, ed: 
             ui.add_space(space::M);
             bar::vline(ui, ui.cursor().left(), head.top() + 10.0, head.bottom() - 10.0);
             ui.add_space(space::M);
-            switch(ui, i18n::t("Sample"), crate::title_blocks::SAMPLE, &mut ed.sample);
-            switch(ui, i18n::t("Snap"), crate::title_blocks::SNAP, &mut ed.snap);
+            switch(ui, tr!("title_blocks.list.sample"), crate::title_blocks::SAMPLE, &mut ed.sample);
+            switch(ui, tr!("library.builder.snap"), crate::title_blocks::SNAP, &mut ed.snap);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let f = ui.add(ecad_widgets::prim::Button::new(i18n::t("Frame…")).small());
+                let f = ui.add(ecad_widgets::prim::Button::new(tr!("title_blocks.list.frame")).small());
                 f.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::title_blocks::FRAME));
                 if f.clicked() {
                     ed.frame = match ed.frame {
@@ -205,7 +205,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
     ui.painter().vline(col.right() - 0.5, col.y_range(), line);
     ui.scope_builder(egui::UiBuilder::new().max_rect(col.shrink2(vec2(space::S, space::M))), |ui| {
         ui.spacing_mut().item_spacing.y = space::XS;
-        ui.label(egui::RichText::new(i18n::t("Title blocks")).font(bar::font(ui, ui_type::BODY_EMPHASIS)).color(c32(s.text)));
+        ui.label(egui::RichText::new(tr!("library.browser.title_blocks")).font(bar::font(ui, ui_type::BODY_EMPHASIS)).color(c32(s.text)));
         let list = ui.scope(|ui| {
             for r in ed.rows.clone() {
                 let on = ed.open.as_deref() == Some(r.id.as_str());
@@ -233,12 +233,15 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
         list.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::List, true, crate::title_blocks::LIST));
         ui.add_space(space::S);
         ui.horizontal(|ui| {
-            let n = ui.add(gate(ecad_widgets::prim::Button::new(i18n::t("+  Title block")).small(), writable));
+            let n = ui.add(gate(ecad_widgets::prim::Button::new(tr!("title_blocks.list.title_block")).small(), writable));
             n.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, NEW));
             if n.clicked() {
                 ed.new_menu = !ed.new_menu;
             }
-            let i = ui.add(gate(ecad_widgets::prim::Button::new(i18n::t("Import DXF")).small().kind(ecad_widgets::prim::Kind::Quiet), writable));
+            let i = ui.add(gate(
+                ecad_widgets::prim::Button::new(tr!("title_blocks.list.import_dxf")).small().kind(ecad_widgets::prim::Kind::Quiet),
+                writable,
+            ));
             i.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, IMPORT));
             if i.clicked() {
                 ed.dxf = Some(DxfAsk { sheet: "A3".into(), ..DxfAsk::default() });
@@ -246,7 +249,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
         });
         if ed.new_menu {
             egui::Frame::new().fill(c32(s.raised)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
-                ui.label(egui::RichText::new(i18n::t("From the built-in, for")).small().color(c32(s.text_2)));
+                ui.label(egui::RichText::new(tr!("title_blocks.list.from_the_built_in_for")).small().color(c32(s.text_2)));
                 ui.horizontal_wrapped(|ui| {
                     for size in ["A3", "A2", "A1", "A0"] {
                         if ui.small_button(size).clicked() {
@@ -254,12 +257,12 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                             ed.new_menu = false;
                         }
                     }
-                    if ui.small_button(i18n::t("this project's sheet")).clicked() {
+                    if ui.small_button(tr!("title_blocks.list.this_project_s_sheet")).clicked() {
                         acts.push(Act::Run(TbWrite::New { from: "sheet".into(), sheet: None }));
                         ed.new_menu = false;
                     }
                 });
-                ui.label(egui::RichText::new(i18n::t("Blank, for")).small().color(c32(s.text_2)));
+                ui.label(egui::RichText::new(tr!("title_blocks.list.blank_for")).small().color(c32(s.text_2)));
                 ui.horizontal_wrapped(|ui| {
                     for size in ["A3", "A2", "A1", "A0"] {
                         if ui.small_button(format!("{size} ")).clicked() {
@@ -274,10 +277,10 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
             let mut go = false;
             let mut cancel = false;
             egui::Frame::new().fill(c32(s.raised)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
-                ui.label(egui::RichText::new(i18n::t("Import a title block from a DXF, at 1:1")).small().color(c32(s.text_2)));
+                ui.label(egui::RichText::new(tr!("title_blocks.list.import_a_title_block_from_a")).small().color(c32(s.text_2)));
                 ecad_widgets::control::TextEntry::new(&mut ask.path, IMPORT_PATH).placeholder("C:\\drawings\\block.dxf").show(ui);
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(i18n::t("Sheet")).small());
+                    ui.label(egui::RichText::new(tr!("inspector.page.sheet")).small());
                     for size in ["A3", "A2", "A1", "A0"] {
                         if ui.selectable_label(ask.sheet == size, size).clicked() {
                             ask.sheet = size.into();
@@ -288,10 +291,10 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                     ui.label(egui::RichText::new(e).small().color(c32(s.error)));
                 }
                 ui.horizontal(|ui| {
-                    let b = ui.add(ecad_widgets::prim::Button::new(i18n::t("Import")).small().kind(ecad_widgets::prim::Kind::Primary));
+                    let b = ui.add(ecad_widgets::prim::Button::new(tr!("plc.list.import")).small().kind(ecad_widgets::prim::Kind::Primary));
                     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, IMPORT_GO));
                     go = b.clicked();
-                    cancel = ui.small_button(i18n::t("Cancel")).clicked();
+                    cancel = ui.small_button(tr!("agent.undo_session.cancel")).clicked();
                 });
             });
             if go {
@@ -304,7 +307,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
         ui.add_space(space::M);
         ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top(), line);
         ui.add_space(space::S);
-        ui.label(egui::RichText::new(i18n::t("Fields · drag onto the block")).font(bar::font(ui, ui_type::SMALL)).color(c32(s.text_3)));
+        ui.label(egui::RichText::new(tr!("title_blocks.list.fields_drag_onto_the_block")).font(bar::font(ui, ui_type::SMALL)).color(c32(s.text_3)));
         let read_only = ed.draft.as_ref().is_none_or(|d| d.builtin);
         for (i, row) in PALETTE.iter().enumerate() {
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ecad_widgets::tokens::size::ROW_TABLE), Sense::click_and_drag());
@@ -333,12 +336,12 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
             ui.horizontal(|ui| {
                 let f =
                     ecad_widgets::control::TextEntry::new(key, "library.tb.palette.project_field.key").placeholder("job_no").width(140.0).show(ui);
-                ok = ui.small_button(i18n::t("Add")).clicked() || (f.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                cancel = ui.small_button(i18n::t("Cancel")).clicked();
+                ok = ui.small_button(tr!("plc.card_editor.add")).clicked() || (f.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                cancel = ui.small_button(tr!("agent.undo_session.cancel")).clicked();
             });
             let valid = ecad_electrical::title_blocks::bind::is_project_key(key.trim());
             if !valid && !key.is_empty() {
-                ui.label(egui::RichText::new(i18n::t("a-z, 0-9 and _, 1 to 32 characters")).small().color(c32(s.warning)));
+                ui.label(egui::RichText::new(tr!("title_blocks.list.a_z_0_9_and_1")).small().color(c32(s.warning)));
             }
             if ok && valid {
                 let k = key.trim().to_string();
@@ -369,7 +372,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
 
 fn row_menu(ui: &mut egui::Ui, r: &crate::title_blocks::Row, writable: bool, acts: &mut Vec<Act>) {
     let own = r.layer != Layer::Builtin;
-    ui.menu_button(i18n::t("Duplicate for…"), |ui| {
+    ui.menu_button(tr!("title_blocks.list.duplicate_for"), |ui| {
         for size in ["A3", "A2", "A1", "A0"] {
             if ui.add_enabled(writable, egui::Button::new(size)).clicked() {
                 acts.push(Act::Run(TbWrite::New { from: r.id.clone(), sheet: Some(size.into()) }));
@@ -377,15 +380,16 @@ fn row_menu(ui: &mut egui::Ui, r: &crate::title_blocks::Row, writable: bool, act
             }
         }
     });
-    if ui.add_enabled(writable && own && r.layer == Layer::Project, egui::Button::new(i18n::t("Promote to standard"))).clicked() {
+    if ui.add_enabled(writable && own && r.layer == Layer::Project, egui::Button::new(tr!("settings.style_catalogues.promote_to_standard"))).clicked()
+    {
         acts.push(Act::Run(TbWrite::Promote(r.id.clone())));
         ui.close();
     }
-    if ui.add_enabled(writable, egui::Button::new(i18n::t("Use for this project"))).clicked() {
+    if ui.add_enabled(writable, egui::Button::new(tr!("title_blocks.list.use_for_this_project"))).clicked() {
         acts.push(Act::Run(TbWrite::Use(r.id.clone())));
         ui.close();
     }
-    if ui.add_enabled(writable && own, egui::Button::new(i18n::t("Delete… (pages go back to the built-in)"))).clicked() {
+    if ui.add_enabled(writable && own, egui::Button::new(tr!("title_blocks.list.delete_pages_go_back_to_the"))).clicked() {
         acts.push(Act::Run(TbWrite::Delete(r.id.clone())));
         ui.close();
     }

@@ -34,8 +34,8 @@ pub mod undo_session;
 mod control_server;
 
 use crate::AppError;
-use cadcraft_ui_egui::i18n;
 use ecad_engine::ProjectError;
+use ecad_text_macros::tr;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError};
 use std::time::{Duration, Instant};
@@ -282,10 +282,10 @@ impl Agent {
     /// The status text.
     pub fn status_text(&self) -> String {
         match self.listen() {
-            Listen::Off => i18n::t("Off").into(),
-            Listen::InUse(p) => i18n::format("● Port {p} is in use by another program; agent access is off in this window", &[("p", p.to_string())]),
-            Listen::Listening(p) if self.this_run => i18n::format("● Listening on 127.0.0.1:{p} (this run only, --control)", &[("p", p.to_string())]),
-            Listen::Listening(p) => i18n::format("● Listening on 127.0.0.1:{p}", &[("p", p.to_string())]),
+            Listen::Off => tr!("agent.off").into(),
+            Listen::InUse(p) => tr!("agent.port_p_is_in_use_by", p = p.to_string()),
+            Listen::Listening(p) if self.this_run => tr!("agent.listening_on_127_0_0_1", p = p.to_string()),
+            Listen::Listening(p) => tr!("agent.listening_on_127_0_0_1_2", p = p.to_string()),
         }
     }
 
@@ -427,7 +427,7 @@ impl Agent {
     /// something, [`Agent::take_writer`]).
     fn write_gate(&mut self, session: &str, take: bool) -> (bool, Option<String>) {
         if self.pref.mode != Mode::Write {
-            return (false, Some(i18n::t(READ_ONLY).into()));
+            return (false, Some(crate::text::label(READ_ONLY).into()));
         }
         let Some(s) = self.sessions.get(session) else { return (false, None) };
         if !s.write {
@@ -443,7 +443,7 @@ impl Agent {
             None => {}
         }
         if self.paused {
-            return (false, Some(i18n::t(PAUSED).into()));
+            return (false, Some(crate::text::label(PAUSED).into()));
         }
         (true, None)
     }
@@ -606,9 +606,7 @@ impl App {
         if gate::restore_user_retrying(&mut self.cad.session, &p) {
             self.agent.author_pending = false;
             if !pending {
-                self.cad
-                    .session
-                    .echo(i18n::t("Agent access: the author was found set to the agent between frames and was reset to you.").to_string());
+                self.cad.session.echo(tr!("agent.agent_access_the_author_was_found").to_string());
             }
         } else {
             self.agent_reset_pending();
@@ -619,7 +617,7 @@ impl App {
     /// top of every frame (never turn access off for the run).
     fn agent_reset_pending(&mut self) {
         if !self.agent.author_pending {
-            self.cad.session.echo(i18n::t(RESETTING_LOG).to_string());
+            self.cad.session.echo(crate::text::label(RESETTING_LOG).to_string());
         }
         self.agent.author_pending = true;
     }
@@ -634,13 +632,13 @@ impl App {
         if want.port != self.agent.pref.port {
             self.agent.port_text = want.port.to_string();
             if let Err(e) = self.agent.set_port_text() {
-                self.cad.session.echo(i18n::format("Agent access: the port could not be saved: {e}", &[("e", e.to_string())]));
+                self.cad.session.echo(tr!("agent.agent_access_the_port_could_not", e = e.to_string()));
             }
         }
         if want.mode != self.agent.pref.mode
             && let Err(e) = self.agent.set_mode(want.mode)
         {
-            self.cad.session.echo(i18n::format("Agent access: {e}", &[("e", e.to_string())]));
+            self.cad.session.echo(tr!("agent.agent_access_e", e = e.to_string()));
         }
     }
 
@@ -958,20 +956,20 @@ impl App {
     /// One command-history line per agent call.
     fn agent_echo(&mut self, name: &str, what: &str, last: Option<&Value>, refused: Option<&str>) {
         let line = match (last, refused) {
-            (_, Some(e)) => i18n::format(
-                "Agent {name}: {what} refused: {e}",
-                &[("name", name.to_string()), ("what", what.to_string()), ("e", (e.lines().next().unwrap_or("")).to_string())],
+            (_, Some(e)) => tr!(
+                "agent.agent_name_what_refused_e",
+                name = name.to_string(),
+                what = what.to_string(),
+                e = (e.lines().next().unwrap_or("")).to_string()
             ),
-            (Some(t), None) => i18n::format(
-                "Agent {name}: {what}  #{seq} \"{label}\"",
-                &[
-                    ("name", name.to_string()),
-                    ("what", what.to_string()),
-                    ("seq", (t.get("seq").and_then(Value::as_u64).unwrap_or(0)).to_string()),
-                    ("label", (t.get("label").and_then(Value::as_str).unwrap_or("")).to_string()),
-                ],
+            (Some(t), None) => tr!(
+                "agent.agent_name_what_seq_label",
+                name = name.to_string(),
+                what = what.to_string(),
+                seq = (t.get("seq").and_then(Value::as_u64).unwrap_or(0)).to_string(),
+                label = (t.get("label").and_then(Value::as_str).unwrap_or("")).to_string()
             ),
-            (None, None) => i18n::format("Agent {name}: {what}", &[("name", name.to_string()), ("what", what.to_string())]),
+            (None, None) => tr!("agent.agent_name_what", name = name.to_string(), what = what.to_string()),
         };
         self.cad.session.echo(line);
     }
@@ -1104,14 +1102,14 @@ impl App {
     /// The ECAD Dev row's mode choice.
     pub fn agent_set_mode(&mut self, mode: Mode) {
         if let Err(e) = self.agent.set_mode(mode) {
-            self.cad.session.echo(i18n::format("Agent access: {e}", &[("e", e.to_string())]));
+            self.cad.session.echo(tr!("agent.agent_access_e", e = e.to_string()));
         }
     }
 
     /// The ECAD Dev row's port field was applied.
     pub fn agent_apply_port(&mut self) {
         if let Err(e) = self.agent.set_port_text() {
-            self.cad.session.echo(i18n::format("Agent access: the port could not be saved: {e}", &[("e", e.to_string())]));
+            self.cad.session.echo(tr!("agent.agent_access_the_port_could_not", e = e.to_string()));
         }
     }
 }

@@ -10,7 +10,6 @@
 //! prompts: its keywords are typed letters).
 
 use crate::commands::actions::{self, Key as ActionKey};
-use cadcraft_ui_egui::i18n;
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 
 use crate::shell::app::App;
@@ -150,7 +149,7 @@ fn action_keys(t: &mut App, ctx: &egui::Context, over_main: bool, prompting: boo
         }
         let target = t.target_from_selection();
         if let Err(why) = t.run_action(a, target.as_ref(), None) {
-            t.refuse(i18n::t(a.label), why.to_string(), target.as_ref());
+            t.refuse(crate::text::label(a.label), why.to_string(), target.as_ref());
         }
     }
 }

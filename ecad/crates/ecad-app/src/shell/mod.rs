@@ -50,7 +50,7 @@ pub mod tool_strip;
 pub mod top_bar;
 pub(crate) mod wheel;
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use std::collections::BTreeSet;
 
 use cadcraft_ui_egui::Embedding;
@@ -102,13 +102,13 @@ impl ListsView {
     /// Its name in the Project workspace's tab strip.
     pub fn label(self) -> &'static str {
         match self {
-            ListsView::Devices => i18n::t(LISTS_DEVICES),
-            ListsView::TerminalBlocks => i18n::t(LISTS_TERMINAL_STRIPS),
+            ListsView::Devices => crate::text::label(LISTS_DEVICES),
+            ListsView::TerminalBlocks => crate::text::label(LISTS_TERMINAL_STRIPS),
             ListsView::Plc => LISTS_PLC,
-            ListsView::Wires => i18n::t(LISTS_WIRES),
-            ListsView::Cables => i18n::t(LISTS_CABLES),
-            ListsView::Checks => i18n::t(LISTS_CHECKS),
-            ListsView::Reports => i18n::t(LISTS_REPORTS),
+            ListsView::Wires => crate::text::label(LISTS_WIRES),
+            ListsView::Cables => crate::text::label(LISTS_CABLES),
+            ListsView::Checks => crate::text::label(LISTS_CHECKS),
+            ListsView::Reports => crate::text::label(LISTS_REPORTS),
         }
     }
 }
@@ -194,7 +194,7 @@ pub struct Shell {
 
 impl std::fmt::Debug for Shell {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct(i18n::t("Shell")).field("state", &self.state).finish_non_exhaustive()
+        f.debug_struct(tr!("shell.shell")).field("state", &self.state).finish_non_exhaustive()
     }
 }
 

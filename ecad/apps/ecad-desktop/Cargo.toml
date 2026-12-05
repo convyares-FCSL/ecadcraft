@@ -28,3 +28,5 @@ ron = "0.12"
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
 # The start-up timing file.
 serde_json = { workspace = true }
+# The computer's languages, for the Auto interface language.
+sys-locale = "0.3"

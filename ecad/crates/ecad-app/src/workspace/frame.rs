@@ -12,7 +12,7 @@
 //! taken with Reports' tab counts, only when the report models' revision changed. The workspace
 //! itself reads nothing from the project.
 
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use ecad_widgets::prim;
 use ecad_widgets::tokens::{line, radius, space, ui_type};
 use eframe::egui::{self, Rect, Role, Sense, Stroke, StrokeKind, WidgetInfo, pos2, vec2};
@@ -50,10 +50,7 @@ pub(crate) const NEW_REPORT: &str = "+ New report";
 pub(crate) const IMPORT_COMES: &str = "Importing a list comes later.";
 /// The footer's sentence.
 pub(crate) fn overview_words(page: &str) -> String {
-    i18n::format(
-        "This overview is also page {page} of the book: generated, always current, each card a link to its page.",
-        &[("page", page.to_string())],
-    )
+    tr!("workspace.frame.this_overview_is_also_page_page", page = page.to_string())
 }
 /// Why the report generator's buttons are greyed (it is not built yet).
 pub(crate) const REPORTS_COME: &str = "The report generator comes later.";
@@ -169,10 +166,10 @@ fn foot(ui: &mut egui::Ui, legend: bool, read: &str, counts: &[(String, prim::To
                 ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL),
                 ecad_widgets::color(s.text),
             );
-            ui.label(egui::RichText::new(i18n::t(LEGEND_INPUT)).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
+            ui.label(egui::RichText::new(crate::text::label(LEGEND_INPUT)).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
             ui.add_space(space::L);
         }
-        ui.label(egui::RichText::new(i18n::t("grey text")).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_3)));
+        ui.label(egui::RichText::new(tr!("workspace.frame.grey_text")).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_3)));
         ui.label(egui::RichText::new(read).size(ui_type::SMALL.size).color(ecad_widgets::color(s.text_2)));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(space::L);
@@ -323,15 +320,15 @@ impl App {
     fn head_actions(&mut self, ui: &mut egui::Ui, tab: ListsView, companion: bool) -> Vec<HeadAction> {
         let mut out = Vec::new();
         if tab == ListsView::Reports {
-            placeholder(ui, i18n::t(NEW_REPORT), i18n::t(REPORTS_COME));
-            placeholder(ui, i18n::t(REGENERATE), i18n::t(REPORTS_COME));
+            placeholder(ui, crate::text::label(NEW_REPORT), crate::text::label(REPORTS_COME));
+            placeholder(ui, crate::text::label(REGENERATE), crate::text::label(REPORTS_COME));
             return out;
         }
         if tab == ListsView::Cables && button(ui, DETAILS) {
             out.push(HeadAction::Details);
         }
         if tab != ListsView::Wires {
-            let beside = if companion { i18n::t(CLOSE_BESIDE) } else { i18n::t(OPEN_BESIDE) };
+            let beside = if companion { crate::text::label(CLOSE_BESIDE) } else { crate::text::label(OPEN_BESIDE) };
             if button(ui, beside) {
                 out.push(HeadAction::Beside);
             }
@@ -340,32 +337,33 @@ impl App {
             out.push(HeadAction::Export);
         }
         match tab {
-            ListsView::Wires => placeholder(ui, RENUMBER, i18n::t("Renumbering wires comes later; renumber on the page.")),
-            ListsView::Devices => placeholder(ui, i18n::t(IMPORT_LIST), i18n::t(IMPORT_COMES)),
+            ListsView::Wires => placeholder(ui, RENUMBER, tr!("workspace.frame.renumbering_wires_comes_later_renumber_on")),
+            ListsView::Devices => placeholder(ui, crate::text::label(IMPORT_LIST), crate::text::label(IMPORT_COMES)),
             ListsView::Plc => {
                 let writable = self.project_writable();
-                let b =
-                    ui.add_enabled_ui(writable, |ui| ecad_widgets::prim::button(ui, i18n::t(IMPORT_IO), ecad_widgets::prim::Kind::Secondary)).inner;
+                let b = ui
+                    .add_enabled_ui(writable, |ui| ecad_widgets::prim::button(ui, crate::text::label(IMPORT_IO), ecad_widgets::prim::Kind::Secondary))
+                    .inner;
                 if b.on_disabled_hover_text(crate::plc::list::WRITES_OFF).clicked() {
                     out.push(HeadAction::ImportTags);
                 }
             }
-            _ => placeholder(ui, IMPORT, i18n::t(IMPORT_COMES)),
+            _ => placeholder(ui, IMPORT, crate::text::label(IMPORT_COMES)),
         }
         ui.add_space(space::S);
         // The filter, bound to the tab's table.
         let (placeholder_text, w) = match tab {
-            ListsView::Devices => (i18n::t("Filter devices"), 200.0),
-            ListsView::TerminalBlocks => (i18n::t("Filter terminals"), 220.0),
-            ListsView::Plc => (i18n::t("Filter channels"), 200.0),
-            ListsView::Wires => (i18n::t("Filter wires"), 200.0),
-            ListsView::Cables => (i18n::t("Filter cables"), 220.0),
-            _ => (i18n::t("Filter"), 200.0),
+            ListsView::Devices => (tr!("workspace.frame.filter_devices"), 200.0),
+            ListsView::TerminalBlocks => (tr!("workspace.frame.filter_terminals"), 220.0),
+            ListsView::Plc => (tr!("workspace.frame.filter_channels"), 200.0),
+            ListsView::Wires => (tr!("workspace.frame.filter_wires"), 200.0),
+            ListsView::Cables => (tr!("workspace.frame.filter_cables"), 220.0),
+            _ => (tr!("workspace.frame.filter"), 200.0),
         };
         match tab {
             ListsView::Devices => {
                 let d = &mut self.panel.devices;
-                prim::Field::new(&mut d.filter, prim::FieldKind::Search, i18n::t(crate::devices::panel::FILTER))
+                prim::Field::new(&mut d.filter, prim::FieldKind::Search, crate::text::label(crate::devices::panel::FILTER))
                     .placeholder(placeholder_text)
                     .width(w)
                     .show(ui);
@@ -431,7 +429,7 @@ impl App {
             HeadAction::Export => {
                 if let Some((csv, n)) = self.project_csv() {
                     ctx.copy_text(csv);
-                    self.cad.session.echo(i18n::count(n as u64, "Copied {n} row as CSV.", "Copied {n} rows as CSV."));
+                    self.cad.session.echo(tr!("workspace.frame.copied_n_row_as_csv", n = n as u64));
                 }
             }
         }
@@ -511,7 +509,7 @@ impl App {
                     self.cad.session.cancel();
                 }
                 match self.cad.session.start("place") {
-                    Ok(()) => self.cad.session.echo(i18n::t("Search \"rack\" and pick a CPU or a head module body.").to_string()),
+                    Ok(()) => self.cad.session.echo(tr!("workspace.frame.search_rack_and_pick_a_cpu").to_string()),
                     Err(e) => self.cad.session.echo(e.to_string()),
                 }
                 self.command.focus_drawing = true;
@@ -522,10 +520,7 @@ impl App {
                     self.cad.session.cancel();
                 }
                 match self.cad.session.start("place") {
-                    Ok(()) => self.cad.session.echo(i18n::format(
-                        "Search \"card\" and pick a card body: it goes in the next free slot ({slot}).",
-                        &[("slot", slot.to_string())],
-                    )),
+                    Ok(()) => self.cad.session.echo(tr!("workspace.frame.search_card_and_pick_a_card", slot = slot.to_string())),
                     Err(e) => self.cad.session.echo(e.to_string()),
                 }
                 self.command.focus_drawing = true;
@@ -544,25 +539,23 @@ impl App {
                 let d = &self.panel.devices;
                 let n = d.list.entries.len();
                 let no_part = d.list.entries.iter().filter(|e| e.properties.get(3).is_none_or(|p| p.as_deref().is_none_or(str::is_empty))).count();
-                let mut v = vec![(i18n::count(n as u64, "{n} device", "{n} devices"), Tone::Neutral)];
+                let mut v = vec![(tr!("workspace.frame.n_device", n = n as u64), Tone::Neutral)];
                 if no_part > 0 {
-                    v.push((i18n::format("{no_part} without a part", &[("no_part", no_part.to_string())]), Tone::Warning));
+                    v.push((tr!("workspace.frame.no_part_without_a_part", no_part = no_part.to_string()), Tone::Warning));
                 }
-                (true, i18n::t("comes from the part set, the symbol or the page"), v)
+                (true, tr!("workspace.frame.comes_from_the_part_set_the"), v)
             }
             ListsView::TerminalBlocks => {
                 let n = r.map_or(0, |r| r.tab_counts[0]);
                 let strips = r.map_or(0, |r| r.strips.len());
                 (
                     true,
-                    i18n::t(LEGEND_READ),
+                    crate::text::label(LEGEND_READ),
                     vec![(
-                        i18n::format(
-                            "{blocks} on {strips}",
-                            &[
-                                ("blocks", i18n::count(n as u64, "{n} terminal", "{n} terminals")),
-                                ("strips", i18n::count(strips as u64, "{n} strip", "{n} strips")),
-                            ],
+                        tr!(
+                            "workspace.frame.blocks_on_strips",
+                            blocks = tr!("workspace.frame.n_terminal", n = n as u64),
+                            strips = tr!("workspace.frame.n_strip", n = strips as u64)
                         ),
                         Tone::Neutral,
                     )],
@@ -572,36 +565,36 @@ impl App {
                 // The overview page's sentence, when the book has it.
                 let words = r.and_then(|r| r.io.book_page.as_ref()).map(|(_, n)| overview_words(n));
                 let words = words.unwrap_or_else(|| r.map(|r| r.io.totals.clone()).unwrap_or_default());
-                (true, i18n::t("read from the drawing"), vec![(words, Tone::Neutral)])
+                (true, tr!("devices.detail.read_from_the_drawing"), vec![(words, Tone::Neutral)])
             }
             ListsView::Wires => {
                 let (n, prov, flagged) = r.map_or((0, 0, 0), |r| r.wires.counts());
-                let mut v = vec![(i18n::count(n as u64, "{n} wire", "{n} wires"), Tone::Neutral)];
+                let mut v = vec![(tr!("shell.wheel.n_wire", n = n as u64), Tone::Neutral)];
                 if prov > 0 {
-                    v.push((i18n::count(prov as u64, "{n} provisional number", "{n} provisional numbers"), Tone::Provisional));
+                    v.push((tr!("workspace.frame.n_provisional_number", n = prov as u64), Tone::Provisional));
                 }
                 if flagged > 0 {
-                    v.push((i18n::format("{flagged} with a check", &[("flagged", flagged.to_string())]), Tone::Warning));
+                    v.push((tr!("workspace.frame.flagged_with_a_check", flagged = flagged.to_string()), Tone::Warning));
                 }
-                (false, i18n::t(LEGEND_READ), v)
+                (false, crate::text::label(LEGEND_READ), v)
             }
             ListsView::Cables => {
                 let (n, flagged, no_length) = r.map_or((0, 0, 0), |r| r.cables.counts());
-                let mut v = vec![(i18n::count(n as u64, "{n} cable", "{n} cables"), Tone::Neutral)];
+                let mut v = vec![(tr!("workspace.frame.n_cable", n = n as u64), Tone::Neutral)];
                 // `4 cables · 1 not drawn`.
                 let undrawn = r.map_or(0, |r| r.cables.undrawn.len());
                 if undrawn > 0 {
-                    v.push((i18n::format("{undrawn} not drawn", &[("undrawn", undrawn.to_string())]), Tone::Neutral));
+                    v.push((tr!("workspace.frame.undrawn_not_drawn", undrawn = undrawn.to_string()), Tone::Neutral));
                 }
                 if flagged > 0 {
-                    v.push((i18n::format("{flagged} with a check", &[("flagged", flagged.to_string())]), Tone::Error));
+                    v.push((tr!("workspace.frame.flagged_with_a_check", flagged = flagged.to_string()), Tone::Error));
                 }
                 if no_length > 0 {
-                    v.push((i18n::format("{no_length} without a length", &[("no_length", no_length.to_string())]), Tone::Warning));
+                    v.push((tr!("workspace.frame.no_length_without_a_length", no_length = no_length.to_string()), Tone::Warning));
                 }
-                (false, i18n::t(LEGEND_READ), v)
+                (false, crate::text::label(LEGEND_READ), v)
             }
-            ListsView::Reports | ListsView::Checks => (false, i18n::t("read from the drawing"), Vec::new()),
+            ListsView::Reports | ListsView::Checks => (false, tr!("devices.detail.read_from_the_drawing"), Vec::new()),
         }
     }
 }
@@ -629,18 +622,18 @@ pub const ADD_MENU: &str = "ecad.lists.cables.add.menu";
 fn add_cable(ui: &mut egui::Ui, undrawn: &[(ecad_model::CableId, String)], writable: bool) -> Vec<HeadAction> {
     use crate::cables::list::{ADD, ASSIGN_HEADER, NEW_CABLE};
     let mut out = Vec::new();
-    let why = i18n::t("This project cannot be changed here (a release, or writes off).");
+    let why = tr!("cables.editor.this_project_cannot_be_changed_here");
     let b =
         |label| if writable { prim::Button::new(label).small().kind(prim::Kind::Primary) } else { prim::Button::new(label).small().disabled(why) };
     let chevron = ui.add(b("\u{25be}"));
     chevron.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, ADD_MENU));
     egui::Popup::menu(&chevron).show(|ui| {
-        if ui.selectable_label(false, i18n::t(NEW_CABLE)).clicked() {
+        if ui.selectable_label(false, crate::text::label(NEW_CABLE)).clicked() {
             out.push(HeadAction::NewCable);
         }
         if !undrawn.is_empty() {
             ui.separator();
-            ui.label(egui::RichText::new(i18n::t(ASSIGN_HEADER)).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+            ui.label(egui::RichText::new(crate::text::label(ASSIGN_HEADER)).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
             for (k, line) in undrawn {
                 if ui.selectable_label(false, line).clicked() {
                     out.push(HeadAction::Assign(*k));

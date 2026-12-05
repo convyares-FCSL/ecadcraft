@@ -9,7 +9,7 @@
 //! Live while open: no refresh button. Rows are virtualised.
 
 use crate::shell::Hosted;
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 
 /// The line writing a project default of the BOM (`None` when it cannot be written, never expected).
 fn project_default(key: &str, value: &str) -> Option<Out> {
@@ -48,17 +48,17 @@ impl Tab {
     fn label(self) -> &'static str {
         match self {
             Tab::Bom => "BOM",
-            Tab::Wires => i18n::t("Wires"),
-            Tab::Cables => i18n::t("Cables"),
-            Tab::TerminalBlocks => i18n::t("Terminals"),
+            Tab::Wires => tr!("devices.renumber_dialog.wires"),
+            Tab::Cables => tr!("devices.renumber_dialog.cables"),
+            Tab::TerminalBlocks => tr!("reports.panel.terminals"),
         }
     }
     fn empty(self) -> &'static str {
         match self {
-            Tab::Bom => i18n::t("No devices yet."),
-            Tab::Wires => i18n::t("No wires yet."),
-            Tab::Cables => i18n::t("No cables yet."),
-            Tab::TerminalBlocks => i18n::t("No terminal strips yet."),
+            Tab::Bom => tr!("devices.panel.no_devices_yet"),
+            Tab::Wires => tr!("reports.panel.no_wires_yet"),
+            Tab::Cables => tr!("reports.panel.no_cables_yet"),
+            Tab::TerminalBlocks => tr!("reports.panel.no_terminal_strips_yet"),
         }
     }
     fn file(self) -> &'static str {
@@ -327,14 +327,14 @@ impl Reports {
     fn bom_tools(&mut self, ui: &mut egui::Ui, out: &mut Option<Out>) {
         let writable = self.writable;
         let r = ui.add_enabled_ui(writable, |ui| {
-            ui.menu_button(i18n::t("Columns \u{25be}"), |ui| {
+            ui.menu_button(tr!("reports.panel.columns"), |ui| {
                 let mut article = self.view.article;
-                if Checkbox::new(&mut article, i18n::t("Article number")).show(ui).accessible_name(COLUMN_ARTICLE).changed() {
+                if Checkbox::new(&mut article, tr!("library.draft.article_number")).show(ui).accessible_name(COLUMN_ARTICLE).changed() {
                     let v = ecad_model::naming::words::flag_word(article);
                     *out = project_default("bom.column.article", v);
                     ui.close();
                 }
-                ui.menu_button(i18n::t("Rating \u{25b8}"), |ui| {
+                ui.menu_button(tr!("reports.panel.rating"), |ui| {
                     let choices = ecad_electrical::reports::bom::rating_column_choices();
                     for (word, label) in &choices {
                         // A header two words share says which it is.
@@ -354,7 +354,7 @@ impl Reports {
                 .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, COLUMN_RATING));
                 if self.group == Group::Location {
                     let mut nested = self.view.nested;
-                    if Checkbox::new(&mut nested, i18n::t("Lines under devices")).show(ui).accessible_name(COLUMN_NESTED).changed() {
+                    if Checkbox::new(&mut nested, tr!("reports.panel.lines_under_devices")).show(ui).accessible_name(COLUMN_NESTED).changed() {
                         let v = if nested { "nested" } else { "flat" };
                         *out = project_default("bom.lines", v);
                         ui.close();
@@ -363,13 +363,13 @@ impl Reports {
             })
             .response
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, COLUMNS));
-            let add = ui.add(Button::new(i18n::t("+ Item")).small()).accessible_name(ADD_ITEM);
+            let add = ui.add(Button::new(tr!("reports.panel.item")).small()).accessible_name(ADD_ITEM);
             if add.clicked() {
                 *out = Some(Out::Run("bomitem".into()));
             }
         });
         if !writable {
-            r.response.on_hover_text(i18n::t(READ_ONLY));
+            r.response.on_hover_text(crate::text::label(READ_ONLY));
         }
     }
 
@@ -387,7 +387,7 @@ impl Reports {
             .hosted(self.host)
             .show(ctx, |ui| {
                 if self.building {
-                    prim::note(ui, i18n::t(crate::checks::panel::RUNNING), Tone::Neutral);
+                    prim::note(ui, crate::text::label(crate::checks::panel::RUNNING), Tone::Neutral);
                     return;
                 }
                 ui.horizontal(|ui| {
@@ -409,7 +409,8 @@ impl Reports {
                     // Which strip, or all.
                     if self.tab == Tab::TerminalBlocks {
                         let strips = self.strips.clone();
-                        let names: Vec<&str> = std::iter::once(i18n::t("All")).chain(strips.iter().map(|(_, t)| t.as_str())).collect();
+                        let names: Vec<&str> =
+                            std::iter::once(tr!("devices.renumber_dialog.all")).chain(strips.iter().map(|(_, t)| t.as_str())).collect();
                         let mut k = self.strip.and_then(|c| strips.iter().position(|(x, _)| *x == c)).map_or(0, |i| i + 1);
                         if Select::new(&mut k, &names, "ecad.reports.strip").width(size::LABEL_COLUMN * 1.5).show(ui).changed() {
                             self.strip = k.checked_sub(1).and_then(|i| strips.get(i)).map(|(c, _)| *c);
@@ -422,42 +423,46 @@ impl Reports {
                         };
                         let one = self.strip.or(only);
                         let mut acc = !self.hide_accessories;
-                        if Checkbox::new(&mut acc, i18n::t("Accessories")).show(ui).accessible_name("ecad.reports.terminal_blocks.acc").changed() {
+                        if Checkbox::new(&mut acc, tr!("reports.panel.accessories"))
+                            .show(ui)
+                            .accessible_name("ecad.reports.terminal_blocks.acc")
+                            .changed()
+                        {
                             self.hide_accessories = !acc;
                         }
                         ui.add_enabled_ui(one.is_some(), |ui| {
-                            ui.menu_button(i18n::t("Accessory \u{25be}"), |ui| {
+                            ui.menu_button(tr!("reports.panel.accessory"), |ui| {
                                 let Some(c) = one else { return };
                                 for (label, params) in accessory_menu(c) {
                                     if ui.button(label).clicked() {
-                                        out = Some(Out::Run(i18n::format("accessory {params}", &[("params", params.to_string())])));
+                                        out = Some(Out::Run(tr!("reports.panel.accessory_params", params = params.to_string())));
                                         ui.close();
                                     }
                                 }
                             })
                             .response
-                            .on_disabled_hover_text(i18n::t("Pick one strip (or place terminals) first."))
+                            .on_disabled_hover_text(tr!("reports.panel.pick_one_strip_or_place_terminals"))
                             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "ecad.reports.terminal_blocks.accessory"));
                         });
                     }
                     // Include not-drawn cables, for this run.
                     if self.tab == Tab::Cables && self.cores_of.is_none() {
                         let mut on = !self.hide_not_drawn;
-                        prim::body(ui, i18n::t("Include not-drawn cables"), true);
+                        prim::body(ui, tr!("reports.panel.include_not_drawn_cables"), true);
                         if Toggle::new(&mut on, "ecad.reports.cables.include_not_drawn").show(ui).changed() {
                             self.hide_not_drawn = !on;
                         }
                     }
                     if self.tab == Tab::Cables
                         && self.cores_of.is_some()
-                        && ui.add(Button::new(i18n::t("\u{2190} All cables")).small()).accessible_name("ecad.reports.cables.back").clicked()
+                        && ui.add(Button::new(tr!("reports.panel.all_cables")).small()).accessible_name("ecad.reports.cables.back").clicked()
                     {
                         self.cores_of = None;
                     }
                     if self.tab == Tab::Bom {
-                        prim::body(ui, i18n::t("Group"), true);
+                        prim::body(ui, tr!("reports.panel.group"), true);
                         let mut k = usize::from(self.group != Group::Location);
-                        if Select::new(&mut k, &[i18n::t("By location"), i18n::t("By part")], "ecad.reports.group")
+                        if Select::new(&mut k, &[tr!("reports.panel.by_location"), tr!("reports.panel.by_part")], "ecad.reports.group")
                             .width(size::LABEL_COLUMN * 1.25)
                             .show(ui)
                             .changed()
@@ -466,19 +471,21 @@ impl Reports {
                         }
                         self.bom_tools(ui, &mut out);
                     }
-                    let find =
-                        SearchField::new(&mut self.find, "ecad.reports.find").placeholder(i18n::t("Find")).width(size::LABEL_COLUMN * 1.5).show(ui);
+                    let find = SearchField::new(&mut self.find, "ecad.reports.find")
+                        .placeholder(tr!("reports.panel.find"))
+                        .width(size::LABEL_COLUMN * 1.5)
+                        .show(ui);
                     if find.changed() {
                         self.filter();
                     }
-                    if Checkbox::new(&mut self.only_flagged, i18n::t("Only ?")).show(ui).accessible_name("ecad.reports.flagged").changed() {
+                    if Checkbox::new(&mut self.only_flagged, tr!("reports.panel.only")).show(ui).accessible_name("ecad.reports.flagged").changed() {
                         self.filter();
                     }
                     let flagged = self.table.flagged();
                     if flagged > 0 {
                         prim::note(ui, &format!("{flagged} ?"), Tone::Warning);
                     }
-                    if ui.add(Button::new(i18n::t("Export CSV\u{2026}")).small()).accessible_name("ecad.reports.export").clicked() {
+                    if ui.add(Button::new(tr!("reports.panel.export_csv")).small()).accessible_name("ecad.reports.export").clicked() {
                         self.export = Some(format!("{}-{}.csv", self.stem, self.tab.file()));
                     }
                 });
@@ -486,11 +493,11 @@ impl Reports {
                     let mut go = false;
                     let mut cancel = false;
                     ui.horizontal(|ui| {
-                        prim::body(ui, i18n::t("Save as"), true);
+                        prim::body(ui, tr!("reports.panel.save_as"), true);
                         let r = TextEntry::new(path, "ecad.reports.export.path").width(size::DIALOG_M * 0.75).show(ui);
-                        go = ui.add(Button::new(i18n::t("Save")).kind(Kind::Primary).small()).clicked()
+                        go = ui.add(Button::new(tr!("reports.panel.save")).kind(Kind::Primary).small()).clicked()
                             || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                        cancel = ui.add(Button::new(i18n::t("Cancel")).small()).clicked();
+                        cancel = ui.add(Button::new(tr!("agent.undo_session.cancel")).small()).clicked();
                     });
                     if go {
                         out = Some(Out::Export(path.clone()));
@@ -588,11 +595,13 @@ impl Reports {
                             let item = if tab == Tab::Bom { self.shown.get(i).and_then(|k| items.get(*k).copied().flatten()) } else { None };
                             if let Some(c) = item {
                                 if resp.clicked() || resp.double_clicked() {
-                                    note = Some(i18n::t(ITEM_NO_PAGE).to_string());
+                                    note = Some(crate::text::label(ITEM_NO_PAGE).to_string());
                                 }
                                 resp.context_menu(|ui| {
                                     let d = ui
-                                        .add_enabled_ui(writable, |ui| ui.add(Button::new(i18n::t("Delete item")).kind(Kind::Danger).small()))
+                                        .add_enabled_ui(writable, |ui| {
+                                            ui.add(Button::new(tr!("reports.panel.delete_item")).kind(Kind::Danger).small())
+                                        })
                                         .inner;
                                     let d = d.accessible_name(format!("ecad.reports.bom.row.{i}.delete"));
                                     if d.clicked() {
@@ -711,7 +720,7 @@ impl PrintBook {
     pub fn show(&mut self, ctx: &egui::Context) -> Option<bool> {
         let mut out = None;
         let mut open = true;
-        egui::Window::new(i18n::t("PRINT BOOK"))
+        egui::Window::new(tr!("reports.panel.print_book"))
             .id(egui::Id::unique("ecad.printbook"))
             .collapsible(false)
             .resizable(false)
@@ -721,18 +730,18 @@ impl PrintBook {
             .show(ctx, |ui| {
                 prim::PropertyGrid::new().show(ui, |g| {
                     let all = if self.scope == ScopeKind::All {
-                        i18n::format("All pages ({sheets} sheets)", &[("sheets", self.sheets.to_string())])
+                        tr!("reports.panel.all_pages_sheets_sheets", sheets = self.sheets.to_string())
                     } else {
-                        i18n::t("All pages").into()
+                        tr!("reports.panel.all_pages").into()
                     };
-                    g.row(i18n::t("Pages"), |ui| {
+                    g.row(tr!("developer.debugger.pages"), |ui| {
                         if Radio::new(self.scope == ScopeKind::All, &all).show(ui).accessible_name("ecad.printbook.scope.all").clicked() {
                             self.scope = ScopeKind::All;
                         }
                     });
                     g.row("", |ui| {
                         ui.add_enabled_ui(!self.folders.is_empty(), |ui| {
-                            if Radio::new(self.scope == ScopeKind::Folder, i18n::t("Folder"))
+                            if Radio::new(self.scope == ScopeKind::Folder, tr!("devices.renumber_dialog.folder"))
                                 .show(ui)
                                 .accessible_name("ecad.printbook.scope.folder")
                                 .clicked()
@@ -748,7 +757,7 @@ impl PrintBook {
                         });
                     });
                     g.row("", |ui| {
-                        if Radio::new(self.scope == ScopeKind::Pages, i18n::t("Pages"))
+                        if Radio::new(self.scope == ScopeKind::Pages, tr!("developer.debugger.pages"))
                             .show(ui)
                             .accessible_name("ecad.printbook.scope.pages")
                             .clicked()
@@ -761,13 +770,13 @@ impl PrintBook {
                     });
                     if self.scope == ScopeKind::Pages && !self.unknown.is_empty() {
                         for n in &self.unknown {
-                            g.row("", |ui| prim::note(ui, &i18n::format("No page {n}; it is left out.", &[("n", n.to_string())]), Tone::Warning));
+                            g.row("", |ui| prim::note(ui, &tr!("reports.panel.no_page_n_it_is_left", n = n.to_string()), Tone::Warning));
                         }
                     }
-                    g.row(i18n::t("File"), |ui| TextEntry::new(&mut self.path, "ecad.printbook.path").show(ui));
-                    g.row(i18n::t("Colour"), |ui| {
+                    g.row(tr!("developer.debugger.file"), |ui| TextEntry::new(&mut self.path, "ecad.printbook.path").show(ui));
+                    g.row(tr!("cables.list.colour"), |ui| {
                         let mut k = usize::from(!self.mono);
-                        if prim::Segmented::new(&mut k, &[i18n::t("Black on white"), i18n::t("As on screen")])
+                        if prim::Segmented::new(&mut k, &[tr!("reports.panel.black_on_white"), tr!("reports.panel.as_on_screen")])
                             .name("ecad.printbook.colour")
                             .show(ui)
                             .clicked
@@ -776,7 +785,7 @@ impl PrintBook {
                             self.mono = k == 0;
                         }
                     });
-                    g.row("", |ui| Checkbox::new(&mut self.lineweights, i18n::t("Line weights")).show(ui));
+                    g.row("", |ui| Checkbox::new(&mut self.lineweights, tr!("publish.line_weights")).show(ui));
                 });
                 ui.add_space(space::XS);
                 for n in &self.notes {
@@ -784,23 +793,23 @@ impl PrintBook {
                 }
                 if self.flagged > 0 {
                     let n = if self.flagged == 1 {
-                        i18n::t("1 value").to_string()
+                        tr!("publish.n1_value").to_string()
                     } else {
-                        i18n::format("{flagged} values", &[("flagged", self.flagged.to_string())])
+                        tr!("publish.flagged_values", flagged = self.flagged.to_string())
                     };
-                    prim::note(ui, &i18n::format("{n} marked ? on generated pages.", &[("n", n.to_string())]), Tone::Neutral);
+                    prim::note(ui, &tr!("publish.n_marked_on_generated_pages", n = n.to_string()), Tone::Neutral);
                 }
                 if let Some(e) = &self.error {
                     prim::note(ui, e, Tone::Error);
                 }
                 let none = self.sheets == 0;
                 if none {
-                    prim::note(ui, i18n::t("No page matches."), Tone::Warning);
+                    prim::note(ui, tr!("publish.no_page_matches"), Tone::Warning);
                 }
                 let blocked = if none {
-                    Some(i18n::t("No page matches."))
+                    Some(tr!("publish.no_page_matches"))
                 } else if self.path.trim().is_empty() {
-                    Some(i18n::t("Choose a file first."))
+                    Some(tr!("reports.panel.choose_a_file_first"))
                 } else {
                     None
                 };
@@ -826,12 +835,12 @@ pub(crate) fn accessory_menu(c: ecad_model::DeviceId) -> Vec<(&'static str, serd
     use serde_json::json;
     let s = c.hex();
     vec![
-        (i18n::t("At start: end stop"), json!({"strip": s, "at": "start", "add": ["end_stop"]})),
-        (i18n::t("At start: strip label"), json!({"strip": s, "at": "start", "add": ["strip_label"]})),
-        (i18n::t("At end: end plate"), json!({"strip": s, "at": "end", "add": ["end_plate"]})),
-        (i18n::t("At end: end stop"), json!({"strip": s, "at": "end", "add": ["end_stop"]})),
-        (i18n::t("Marker on every position"), json!({"strip": s, "at": "all", "on": true, "items": ["marker"]})),
-        (i18n::t("Remove every marker"), json!({"strip": s, "at": "all", "on": true, "items": null})),
-        (i18n::t("Clear the ends"), json!({"strip": s, "at": ["start", "end"], "items": null})),
+        (tr!("reports.panel.at_start_end_stop"), json!({"strip": s, "at": "start", "add": ["end_stop"]})),
+        (tr!("reports.panel.at_start_strip_label"), json!({"strip": s, "at": "start", "add": ["strip_label"]})),
+        (tr!("reports.panel.at_end_end_plate"), json!({"strip": s, "at": "end", "add": ["end_plate"]})),
+        (tr!("reports.panel.at_end_end_stop"), json!({"strip": s, "at": "end", "add": ["end_stop"]})),
+        (tr!("reports.panel.marker_on_every_position"), json!({"strip": s, "at": "all", "on": true, "items": ["marker"]})),
+        (tr!("reports.panel.remove_every_marker"), json!({"strip": s, "at": "all", "on": true, "items": null})),
+        (tr!("reports.panel.clear_the_ends"), json!({"strip": s, "at": ["start", "end"], "items": null})),
     ]
 }

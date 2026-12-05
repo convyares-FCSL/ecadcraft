@@ -7,7 +7,7 @@
 //! turns the rows into one command (one transaction, one `u`). Esc and Cancel write nothing.
 
 use crate::AppError;
-use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Key};
 
@@ -126,14 +126,17 @@ impl TableEditor {
                             // so the rows never widen the window.
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 let quiet = |t| ecad_widgets::prim::Button::new(t).kind(ecad_widgets::prim::Kind::Quiet).small();
-                                if self.caps.add_remove && self.writable && ui.add(quiet("\u{d7}")).on_hover_text(i18n::t("Remove")).clicked() {
+                                if self.caps.add_remove
+                                    && self.writable
+                                    && ui.add(quiet("\u{d7}")).on_hover_text(tr!("cables.editor.remove")).clicked()
+                                {
                                     remove = Some(i);
                                 }
                                 if self.caps.reorder && self.writable {
-                                    if ui.add_enabled(i + 1 < n, quiet("\u{2193}")).on_hover_text(i18n::t("Down")).clicked() {
+                                    if ui.add_enabled(i + 1 < n, quiet("\u{2193}")).on_hover_text(tr!("shell.table_editor.down")).clicked() {
                                         swap = Some((i, i + 1));
                                     }
-                                    if ui.add_enabled(i > 0, quiet("\u{2191}")).on_hover_text(i18n::t("Up")).clicked() {
+                                    if ui.add_enabled(i > 0, quiet("\u{2191}")).on_hover_text(tr!("shell.table_editor.up")).clicked() {
                                         swap = Some((i, i - 1));
                                     }
                                 }
@@ -150,7 +153,7 @@ impl TableEditor {
                         }
                     }
                     if self.rows.is_empty() {
-                        ui.label(egui::RichText::new(i18n::t("Nothing yet.")).color(ecad_widgets::color(s.text_3)));
+                        ui.label(egui::RichText::new(tr!("shell.table_editor.nothing_yet")).color(ecad_widgets::color(s.text_3)));
                     }
                 });
                 if let Some((a, b)) = swap {
@@ -164,7 +167,8 @@ impl TableEditor {
                 ui.add_space(space::S);
                 ui.horizontal(|ui| {
                     if self.caps.add_remove && self.writable {
-                        let b = ui.add_enabled(self.rows.len() < self.max_rows, ecad_widgets::prim::Button::new(i18n::t("+ Row")).small());
+                        let b =
+                            ui.add_enabled(self.rows.len() < self.max_rows, ecad_widgets::prim::Button::new(tr!("shell.table_editor.row")).small());
                         b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ADD));
                         if b.clicked() {
                             self.rows.push(Row { shown: true, ..Row::default() });
@@ -188,13 +192,17 @@ impl TableEditor {
                 let read_only = caps == Caps::READ;
                 if !read_only {
                     let can = writable && checked.is_ok();
-                    let b = ui.add_enabled(can, ecad_widgets::prim::Button::new(i18n::t("Save")).kind(ecad_widgets::prim::Kind::Primary).small());
+                    let b = ui
+                        .add_enabled(can, ecad_widgets::prim::Button::new(tr!("reports.panel.save")).kind(ecad_widgets::prim::Kind::Primary).small());
                     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, SAVE));
                     if b.clicked() || (can && ui.input(|i| i.modifiers.command && i.key_pressed(Key::Enter))) {
                         out = Some(Outcome::Save);
                     }
                 }
-                let c = ui.add(ecad_widgets::prim::Button::new(if read_only { i18n::t("Close") } else { i18n::t("Cancel") }).small());
+                let c = ui.add(
+                    ecad_widgets::prim::Button::new(if read_only { tr!("developer.debugger.close") } else { tr!("agent.undo_session.cancel") })
+                        .small(),
+                );
                 c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CANCEL));
                 if c.clicked() {
                     out = Some(Outcome::Cancel);

@@ -352,11 +352,31 @@ fn parse(source: &str) -> (Catalog<'_>, Vec<String>) {
     (entries, errors)
 }
 
+// ECAD-SEAM(owner): a catalog overlay for an embedding application.
+/// An embedder's own catalog, asked before the built-in one: the language code, the row's context
+/// (`""`, `menu` or `@plural`) and the English source in; the translation, or `None` to fall back.
+pub type Overlay = fn(&str, &str, &str) -> Option<&'static str>;
+
+static OVERLAY: OnceLock<Overlay> = OnceLock::new();
+
+/// Install the embedder's catalog overlay, once per process; a later call keeps the first overlay
+/// and returns `false`. Its rows win over the built-in catalog's for every lookup in this module.
+pub fn set_overlay(overlay: Overlay) -> bool {
+    OVERLAY.set(overlay).is_ok()
+}
+
+fn overlay(language: &str, context: &str, source: &str) -> Option<&'static str> {
+    OVERLAY.get().and_then(|o| o(language, context, source))
+}
+
 fn catalog(language: &str) -> Option<&'static Catalog<'static>> {
     LANGUAGES.iter().find(|l| l.code == language && !l.source.is_empty()).map(|l| l.catalog.get_or_init(|| parse(l.source).0))
 }
 
 pub fn tr<'a>(language: &str, source: &'a str) -> &'a str {
+    if let Some(text) = overlay(language, "", source) {
+        return text;
+    }
     catalog(language).and_then(|c| c.get(&("", source))).copied().unwrap_or(source)
 }
 
@@ -367,6 +387,9 @@ pub fn t(source: &str) -> &str {
 /// Menu headings can differ from command or object labels (e.g. Czech Kótování / Kóta).
 /// Catalogs without a `menu` entry retain their ordinary translation.
 pub fn tr_menu<'a>(language: &str, source: &'a str) -> &'a str {
+    if let Some(text) = overlay(language, "menu", source) {
+        return text;
+    }
     catalog(language).and_then(|c| c.get(&("menu", source))).copied().unwrap_or_else(|| tr(language, source))
 }
 
@@ -459,7 +482,7 @@ pub fn plural_cs(n: u64) -> usize {
 
 pub fn count(n: u64, one: &str, other: &str) -> String {
     let language = CURRENT.get();
-    let source = catalog(language).and_then(|c| c.get(&("@plural", one))).copied();
+    let source = overlay(language, "@plural", one).or_else(|| catalog(language).and_then(|c| c.get(&("@plural", one))).copied());
     let plural = LANGUAGES.iter().find(|l| l.code == language).map_or(plural_en as fn(u64) -> usize, |l| l.plural);
     let form = source.and_then(|s| s.split('|').nth(plural(n))).unwrap_or(if n == 1 { one } else { other });
     format(form, &[("n", n.to_string())])

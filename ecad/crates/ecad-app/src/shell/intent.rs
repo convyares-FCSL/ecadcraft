@@ -15,8 +15,8 @@
 //! change count moved, and only while a tool runs; at rest nothing reads the project
 //! ([`Intent::reads`] counts reads).
 
-use cadcraft_ui_egui::i18n;
 use ecad_engine::cad::Input;
+use ecad_text_macros::tr;
 use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::tokens::space;
 use eframe::egui::{self, Rect};
@@ -98,12 +98,12 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = space::M;
                         let r = ui.label("");
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, i18n::t(LINE)));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, crate::text::label(LINE)));
                         if let Some(rf) = &refusal {
                             prim::pill(ui, &rf.what, if rf.refused { Tone::Error } else { Tone::Neutral });
                             prim::read_value(ui, &rf.why);
                             text = format!("{}: {}", rf.what, rf.why);
-                            show_it = ui.add(prim::Button::new(i18n::t(SHOW_IT)).small()).clicked();
+                            show_it = ui.add(prim::Button::new(crate::text::label(SHOW_IT)).small()).clicked();
                             dismiss = ui.add(prim::Button::new(DISMISS).kind(prim::Kind::Quiet).small()).clicked();
                             return;
                         }
@@ -137,7 +137,7 @@ impl App {
                                 keyword = Some(k.clone());
                             }
                         }
-                        prim::keycap(ui, i18n::t("Esc"));
+                        prim::keycap(ui, tr!("commands.actions.esc"));
                         prim::read_value(ui, "finish");
                         text = [parts.join(" "), keywords.join(" "), sentence.clone().unwrap_or_default()].join(" ");
                     });
@@ -171,7 +171,7 @@ impl App {
         }
         let a = crate::commands::actions::ACTIONS.iter().find(|a| a.group.is_some() && a.command.eq_ignore_ascii_case(&tool));
         match a {
-            Some(a) => (a.icon, i18n::t(a.label).to_string()),
+            Some(a) => (a.icon, crate::text::label(a.label).to_string()),
             None => {
                 let mut t = tool.clone();
                 if let Some(c) = t.get_mut(..1) {
