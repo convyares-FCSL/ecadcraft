@@ -269,7 +269,8 @@ fn the_maps_tags_are_drawn_and_the_drawing_sits_inside_the_frame_above_the_title
     let mid = (u.at.x + u.scale * 68.75, u.at.y + u.scale * 200.5);
     let at = texts[0].align_pt.unwrap_or(texts[0].insert);
     assert!((at.x - mid.0).abs() < 1e-6 && (at.y - mid.1).abs() < 1e-6, "{at:?} vs {mid:?}");
-    assert!((texts[0].rotation - std::f64::consts::FRAC_PI_2).abs() < 1e-9, "upright: the outline is taller than wide");
+    assert!(texts[0].rotation.abs() < 1e-9, "horizontal, though the outline is taller than wide");
+    assert!(texts[0].height >= ecad_electrical::panel::underlay::MIN_TAG_MM - 1e-9, "never too small to read: {}", texts[0].height);
 
     // The whole sheet (no drawing area to crop to) is fitted inside the page's frame and above its title block,
     // so the 3D program's frame never runs into ECAD's.
@@ -351,6 +352,33 @@ fn the_drawing_scale_is_the_maps_view_scale_times_the_placement_scale() {
     map["views"][1]["scale"] = json!(5);
     let e = h.run("underlay", json!({"location": "+CP1", "dxf": dxf, "map": map.to_string()})).unwrap_err();
     assert!(e.contains("view 2's scale is not a number more than 0 and at most 1"), "{e}");
+}
+
+#[test]
+fn a_door_view_is_drawn_with_its_devices_tagged_and_every_tag_reads_horizontally() {
+    let (mut h, x, d) = project();
+    let mut map: Value = serde_json::from_str(&whole_sheet_map(&x, &d)).unwrap();
+    // The same device on the door view too, in a narrow outline (2 mm wide) where a fitted tag would be too small.
+    let door = json!({"name": "Door", "looks_at": "door", "devices": [
+        {"id": format!("cmp-{d}"), "tag": "-K01", "outline": [[300, 100], [302, 100], [302, 140], [300, 140]]}]});
+    map["views"].as_array_mut().unwrap().push(door);
+    let dxf = format!("0\nSECTION\n2\nENTITIES\n{}0\nENDSEC\n0\nEOF\n", line("VISIBLE", (0.0, 0.0), (420.0, 0.0)));
+    let v = h.run("underlay", json!({"location": "+CP1", "dxf": dxf, "map": map.to_string()})).unwrap();
+    let page: PageId = id(&v, "page");
+    let texts: Vec<_> = h
+        .pv(|p, pg| pg.entities_of(p, page))
+        .into_iter()
+        .filter(|e| e.common.layer == LAYER)
+        .filter_map(|e| match &e.kind {
+            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(texts.iter().map(|t| t.value.as_str()).collect::<Vec<_>>(), ["-K01", "-K01"], "the plate's and the door's");
+    let min = ecad_electrical::panel::underlay::MIN_TAG_MM;
+    for t in &texts {
+        assert!(t.rotation.abs() < 1e-9 && t.height >= min - 1e-9, "horizontal and readable: {t:?}");
+    }
 }
 
 fn u_id(v: &Value) -> UnderlayId {

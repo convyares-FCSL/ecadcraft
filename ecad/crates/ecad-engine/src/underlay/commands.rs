@@ -329,6 +329,9 @@ pub struct ReloadunderlayReply {
 }
 impl Reply for ReloadunderlayReply {}
 
+/// `reloadunderlay`'s message when nothing changed (the app shows it in the person's language).
+pub const UNCHANGED: &str = "The drawing has not changed.";
+
 /// `reloadunderlay`: read the drawing again.
 pub enum Reloadunderlay {}
 impl Request for Reloadunderlay {
@@ -376,7 +379,7 @@ impl Command for Reloadunderlay {
             };
             let title = doc.pages().get(&u.page).map_or_else(String::new, |pg| pg.title.to_string());
             if after == u {
-                let message = "The drawing has not changed.".to_string();
+                let message = UNCHANGED.to_string();
                 pg.echo(message.clone());
                 return Ok(ReloadunderlayReply { changed: false, message });
             }
