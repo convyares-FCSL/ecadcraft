@@ -1,0 +1,267 @@
+//! The SolidCraft half of the panel link, run headless, and helpers for the round-trip test: where the programs
+//! are, a small MCP client over a child's stdin and stdout, and [`draw_in_solidcraft`], which installs the plugin
+//! with one folder granted, imports an exchange file from that folder and writes its drawing there. The test is
+//! `tests/all/round_trip.rs`; the program `ecad-solidcraft-draw` runs the same step for a person's try.
+//!
+//! Excludes: anything of ECAD's or SolidCraft's own; both are driven only through their MCP servers.
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+
+use serde_json::{Value, json};
+
+/// SolidCraft's command-line program: `SOLIDCRAFT_CLI`, else where its installer puts it, else `None`.
+pub fn solidcraft_cli() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("SOLIDCRAFT_CLI") {
+        return Some(PathBuf::from(p)).filter(|p| p.is_file());
+    }
+    let installed =
+        if cfg!(windows) { PathBuf::from(r"C:\Program Files\SolidCraft\solidcraft-cli.exe") } else { PathBuf::from("/usr/bin/solidcraft-cli") };
+    installed.is_file().then_some(installed)
+}
+
+/// ECAD's MCP server: `ECAD_MCP`, else `ecad-mcp` in the build folder this test was built in or in ECAD's own
+/// `target`, else `None`.
+pub fn ecad_mcp() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("ECAD_MCP") {
+        return Some(PathBuf::from(p)).filter(|p| p.is_file());
+    }
+    let exe = if cfg!(windows) { "ecad-mcp.exe" } else { "ecad-mcp" };
+    let mut dirs = Vec::new();
+    if let Some(t) = std::env::var_os("CARGO_TARGET_DIR") {
+        dirs.push(PathBuf::from(t));
+    }
+    dirs.push(ecad_dir().join("target"));
+    dirs.into_iter().map(|d| d.join("debug").join(exe)).find(|p| p.is_file())
+}
+
+/// The ECAD workspace folder (`ecad/`).
+pub fn ecad_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+/// The plugin's workspace folder (`ecad/plugins/solidcraft/`).
+pub fn plugin_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+
+/// The one folder the test writes in and grants the plugin: `ECAD_PLUGIN_E2E_DIR`, else
+/// `C:\dev\ecad-try\plugin-e2e` on Windows and a folder under the system's temporary folder elsewhere.
+pub fn e2e_dir() -> PathBuf {
+    if let Some(p) = std::env::var_os("ECAD_PLUGIN_E2E_DIR") {
+        return PathBuf::from(p);
+    }
+    if cfg!(windows) { PathBuf::from(r"C:\dev\ecad-try\plugin-e2e") } else { std::env::temp_dir().join("ecad-plugin-e2e") }
+}
+
+/// An MCP server running as a child process, spoken to one request at a time.
+pub struct Mcp {
+    child: Child,
+    input: ChildStdin,
+    output: BufReader<ChildStdout>,
+    next: u64,
+    name: String,
+}
+
+impl Mcp {
+    /// Start `program` with `args` and initialise the session.
+    ///
+    /// # Errors
+    /// The program does not start or does not answer `initialize`.
+    pub fn start(name: &str, program: &Path, args: &[&str], stderr: &Path) -> Result<Mcp, String> {
+        let err = std::fs::File::create(stderr).map_err(|e| format!("{}: {e}", stderr.display()))?;
+        let mut child = Command::new(program)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(err)
+            .spawn()
+            .map_err(|e| format!("{name} did not start ({}): {e}", program.display()))?;
+        let input = child.stdin.take().ok_or("no stdin")?;
+        let output = BufReader::new(child.stdout.take().ok_or("no stdout")?);
+        let mut m = Mcp { child, input, output, next: 0, name: name.into() };
+        m.request(
+            "initialize",
+            json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "ecad-plugin-e2e", "version": "0"}}),
+        )?;
+        m.send(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))?;
+        Ok(m)
+    }
+
+    fn send(&mut self, v: &Value) -> Result<(), String> {
+        writeln!(self.input, "{v}").and_then(|_| self.input.flush()).map_err(|e| format!("{}: {e}", self.name))
+    }
+
+    /// One JSON-RPC request and its result.
+    ///
+    /// # Errors
+    /// The server closed, or answered with an error.
+    pub fn request(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        self.next += 1;
+        let id = self.next;
+        self.send(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))?;
+        let mut line = String::new();
+        loop {
+            line.clear();
+            let n = self.output.read_line(&mut line).map_err(|e| format!("{}: {e}", self.name))?;
+            if n == 0 {
+                return Err(format!("{} closed its output", self.name));
+            }
+            let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+            if v["id"] == json!(id) {
+                if !v["error"].is_null() {
+                    return Err(format!("{} {method}: {}", self.name, v["error"]));
+                }
+                return Ok(v["result"].clone());
+            }
+        }
+    }
+
+    /// Call tool `tool`; its text reply parsed as JSON (or as a string).
+    ///
+    /// # Errors
+    /// The tool refused, with its words.
+    pub fn tool(&mut self, tool: &str, args: Value) -> Result<Value, String> {
+        let r = self.request("tools/call", json!({"name": tool, "arguments": args}))?;
+        let text: String = r["content"].as_array().into_iter().flatten().filter_map(|c| c["text"].as_str()).collect();
+        if r["isError"] == json!(true) {
+            return Err(format!("{} {tool} {args}: {text}", self.name));
+        }
+        Ok(serde_json::from_str(&text).unwrap_or(Value::String(text)))
+    }
+}
+
+impl Drop for Mcp {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// The straight segments a DXF draws on `layer`, from its `LINE` and `LWPOLYLINE` entities.
+pub fn dxf_segments(dxf: &str, layer: &str) -> Vec<[[f64; 2]; 2]> {
+    let lines: Vec<&str> = dxf.lines().map(str::trim).collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 1 < lines.len() {
+        if lines[i] == "0" && (lines[i + 1] == "LINE" || lines[i + 1] == "LWPOLYLINE") {
+            let kind = lines[i + 1];
+            let mut j = i + 2;
+            let (mut lay, mut closed) = ("", false);
+            let (mut pts, mut x, mut end) = (Vec::new(), 0.0, [0.0, 0.0]);
+            while j + 1 < lines.len() && lines[j] != "0" {
+                let v = lines[j + 1];
+                match lines[j] {
+                    "8" => lay = v,
+                    "70" => closed = v.parse::<i32>().is_ok_and(|f| f & 1 == 1),
+                    "10" => x = v.parse().unwrap_or(0.0),
+                    "20" => pts.push([x, v.parse().unwrap_or(0.0)]),
+                    "11" => end[0] = v.parse().unwrap_or(0.0),
+                    "21" => end[1] = v.parse().unwrap_or(0.0),
+                    _ => {}
+                }
+                j += 2;
+            }
+            if lay == layer {
+                if kind == "LINE" {
+                    if let Some(a) = pts.first() {
+                        out.push([*a, end]);
+                    }
+                } else {
+                    for w in pts.windows(2) {
+                        out.push([w[0], w[1]]);
+                    }
+                    if closed && pts.len() > 2 {
+                        out.push([pts[pts.len() - 1], pts[0]]);
+                    }
+                }
+            }
+            i = j;
+        } else {
+            i += 2;
+        }
+    }
+    out
+}
+
+/// What [`draw_in_solidcraft`] did: the import's and the drawing's results, as the plugin returned them.
+#[derive(Debug, Clone)]
+pub struct Drawn {
+    pub imported: Value,
+    pub drawing: Value,
+}
+
+/// Run the SolidCraft step headless: copy the plugin's `.zip` (from anywhere) into `<folder>/plugins`, install it there with only `folder`
+/// granted (read and write), import `exchange_file` (a name in `folder`) into a new design, and make its
+/// drawing, which writes `<name>.dxf` and `<name>.map.json` into `folder`. The person's own SolidCraft (its
+/// plugins folder, approvals and settings) is not touched.
+///
+/// # Errors
+/// SolidCraft does not start, or a step is refused; the error names the step and SolidCraft's words.
+pub fn draw_in_solidcraft(solidcraft: &Path, folder: &Path, zip: &Path, exchange_file: &str, name: Option<&str>) -> Result<Drawn, String> {
+    let limits = folder.join("plugin-limits.json");
+    std::fs::write(&limits, r#"{"max_host_calls": 4000, "max_deadline_ms": 30000}"#).map_err(|e| format!("{}: {e}", limits.display()))?;
+    let plugins = folder.join("plugins");
+    // SolidCraft reads only inside the folders it is allowed, so the package is copied into this one first.
+    std::fs::create_dir_all(&plugins).map_err(|e| format!("{}: {e}", plugins.display()))?;
+    let local_zip = plugins.join("ecad-panel.zip");
+    if std::fs::canonicalize(zip).ok() != std::fs::canonicalize(&local_zip).ok() {
+        std::fs::copy(zip, &local_zip).map_err(|e| format!("{} to {}: {e}", zip.display(), local_zip.display()))?;
+    }
+    let zip = local_zip.as_path();
+    let d = folder.to_str().ok_or("the folder's path is not text")?;
+    let limits_arg = limits.to_str().ok_or("the folder's path is not text")?;
+    let plugins_arg = plugins.to_str().ok_or("the folder's path is not text")?;
+    let mut sc = Mcp::start(
+        "solidcraft-cli",
+        solidcraft,
+        &["--plugin-limits", limits_arg, "--plugins-dir", plugins_arg, "mcp", "--headless", "--allow-path", d],
+        &folder.join("solidcraft.log"),
+    )?;
+    let mut cmd = |id: &str, params: Value| sc.tool("call_command", json!({"id": id, "params": params}));
+    cmd(
+        "plugin.install",
+        json!({"path": zip, "replace": true, "approve": {"folders": [{"name": "panel", "path": d, "read": true, "write": true}]}}),
+    )?;
+    let pkg = plugins.join("ecad-panel");
+    let inspected = cmd("plugin.inspect", json!({"path": pkg}))?;
+    let hash = inspected["approval"].as_str().ok_or_else(|| format!("plugin.inspect gave no approval hash: {inspected}"))?.to_string();
+    let imported = cmd("plugin.run", json!({"path": pkg, "approval": hash, "entry": "import", "params": {"file": exchange_file}}))?;
+    let mut params = json!({});
+    if let Some(n) = name {
+        params["name"] = json!(n);
+    }
+    let drawing = cmd("plugin.run", json!({"path": pkg, "approval": hash, "entry": "drawing", "params": params}))?;
+    Ok(Drawn { imported: imported["result"].clone(), drawing: drawing["result"].clone() })
+}
+
+/// Build the plugin's package with `cargo` into `out` (the build folder is `CARGO_TARGET_DIR`, else the
+/// plugin workspace's `target`) and return its `.zip`.
+///
+/// # Errors
+/// A build or the packing failed.
+pub fn build_package(out: &Path) -> Result<PathBuf, String> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| plugin_dir().join("target"));
+    let build = Command::new(&cargo)
+        .current_dir(plugin_dir())
+        .args(["build", "--release", "--target", "wasm32-unknown-unknown", "-p", "ecad-solidcraft-plugin"])
+        .status()
+        .map_err(|e| format!("cargo: {e}"))?;
+    if !build.success() {
+        return Err("building the plugin failed".into());
+    }
+    let module = target.join("wasm32-unknown-unknown/release/ecad_solidcraft_plugin.wasm");
+    let pack = Command::new(&cargo)
+        .current_dir(plugin_dir())
+        .args(["run", "-q", "-p", "ecad-solidcraft-pack", "--"])
+        .arg(&module)
+        .arg(out)
+        .status()
+        .map_err(|e| format!("cargo: {e}"))?;
+    if !pack.success() {
+        return Err("packing the plugin failed".into());
+    }
+    Ok(out.join("ecad-panel.zip"))
+}

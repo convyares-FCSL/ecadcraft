@@ -1,0 +1,15 @@
+[package]
+name = "ecad-solidcraft-e2e"
+description = "The panel link's round trip, end to end: ECAD (ecad-mcp) exports, SolidCraft (solidcraft-cli) builds and draws with the plugin, ECAD places the drawing."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

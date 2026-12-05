@@ -149,7 +149,8 @@ pub fn import(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
         words.push_str(&format!(", {} not in panel yet (set beside the enclosure)", unplaced.len()));
     }
     if !placeholders.is_empty() {
-        words.push_str(&format!(", {} drawn as 50 mm placeholders (no datasheet size)", placeholders.len()));
+        let n = placeholders.len();
+        words.push_str(&format!(", {n} drawn as 50 mm placeholder{} (no datasheet size)", if n == 1 { "" } else { "s" }));
     }
     words.push('.');
     if cut_outs > 0 {
@@ -197,8 +198,8 @@ fn bbox_of(v: &Value) -> Option<([f64; 3], [f64; 3])> {
 /// `unsupported` for a design with no imported panel, or a sheet's DXF too large to pass back; whatever a
 /// command or the approved folder refuses.
 pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
-    let panel =
-        stored(host)?.ok_or_else(|| Error::Unsupported("this design holds no panel imported from ECAD: run the plugin's import entry first".into()))?;
+    let panel = stored(host)?
+        .ok_or_else(|| Error::Unsupported("this design holds no panel imported from ECAD: run the plugin's import entry first".into()))?;
     let location = panel["location"].as_str().unwrap_or("panel").to_string();
     let fingerprint = panel["fingerprint"].as_str().unwrap_or_default().to_string();
     let enclosure = panel["enclosure"].as_str().unwrap_or_default().to_string();

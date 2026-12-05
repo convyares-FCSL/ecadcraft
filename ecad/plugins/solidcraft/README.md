@@ -65,13 +65,29 @@ The plugin has no network access and touches no file outside the approved folder
 ## Run
 
 From the Plugins menu (or the Model tab's Plugins group), in a new design: **ECAD Panel › import**, give the
-exchange file's name (`+CP1.panel.json`), lay the panel out, then **ECAD Panel › drawing**. An agent with SolidCraft's MCP server calls `plugin.inspect` on the package
-folder, then `plugin.run` with the hash, `entry: "import"` and `params: {"exchange": <the JSON ECAD's
-panelexport returned>}`, and later `entry: "drawing"` with `params: {"files": false, "include_dxf": true}`;
-it passes the reply's `dxf` and `map` to ECAD's `underlay`.
+exchange file's name (`+CP1.panel.json`), lay the panel out, then **ECAD Panel › drawing**.
+
+An agent with SolidCraft's MCP server calls `plugin.inspect` on the package folder, then `plugin.run` with the
+hash, `entry: "import"` and `params: {"exchange": <the JSON ECAD's panelexport returned>}`, and later
+`entry: "drawing"` with `params: {"files": false, "include_dxf": true}`; it passes the reply's `dxf` and `map` to
+ECAD's `underlay`.
+
+Without the SolidCraft window, `ecad-solidcraft-draw <folder> <exchange file> <plugin .zip> [<name>]` (in the
+`e2e` crate) runs the SolidCraft step headless: it installs the plugin into `<folder>/plugins` with only
+`<folder>` granted, imports the file and writes the DXF and map there. It leaves the person's own SolidCraft,
+its plugins and approvals alone.
 
 ## Tests
 
-- Unit tests (the exchange reader, the 3D layout, the projection and the map): `cargo test -p ecad-solidcraft-plugin`.
+- Unit tests (the exchange reader, the 3D layout, the projection, the map and the entries against a stand-in
+  host): `cargo test -p ecad-solidcraft-plugin`.
+- The round trip, end to end, `cargo test -p ecad-solidcraft-e2e -- --ignored`: builds the package, drives
+  ECAD's `ecad-mcp` (as an agent) and `solidcraft-cli mcp --headless`, exports a small panel, imports and draws
+  it with the plugin, places the drawing in ECAD and checks it by relations (outlines inside the plate view,
+  order and spacing at one scale, the DXF's plate edges where the map puts them, every placed device on the
+  underlay page, the status current and then out of date after a change). It is in the slow set (about a
+  minute) and skips, saying why, when SolidCraft (`SOLIDCRAFT_CLI`) or a built `ecad-mcp` (`ECAD_MCP`, or
+  `cargo build -p ecad-mcp` in `ecad/`) is missing. It writes only in `C:\dev\ecad-try\plugin-e2e`
+  (`ECAD_PLUGIN_E2E_DIR` elsewhere), the one folder it grants the plugin.
 
 ECAD's CI does not build this folder.
