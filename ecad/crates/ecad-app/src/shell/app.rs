@@ -598,6 +598,15 @@ impl App {
         }
     }
 
+    /// Files dropped on the window are taken before CADCraft's frame, which would open a drawing in place of the
+    /// page shown; the command line says they were not opened.
+    fn take_drops(&mut self, ctx: &egui::Context) {
+        let dropped = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
+        if !dropped.is_empty() {
+            self.cad.session.echo(cadcraft_ui_egui::i18n::t("Files dropped on the window are not opened. Open a project from the Project menu."));
+        }
+    }
+
     /// Lay out the app's dialogs, the debugger (when open), the shell with
     /// CADCraft's drawing in its main view, the floating windows and the hover tooltip.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
@@ -607,6 +616,7 @@ impl App {
         self.sync_branch();
         self.dialogs(ui.ctx());
         self.wheel_escape(ui.ctx());
+        self.take_drops(ui.ctx());
         self.sync_title(&ui.ctx().clone());
         if self.debugger.open && self.developer.open && self.developer.body == developer::Body::Debugger {
             // The snapshot is taken (and the project released) before anything is drawn.
