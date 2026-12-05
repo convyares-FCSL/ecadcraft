@@ -1,11 +1,11 @@
-//! An underlay is shown in the Readable view of its transaction, the Raw
+//! An underlay is shown in the Readable view of its transaction, its drawing map's view scale included, the Raw
 //! view is the stored bytes, and its kept DXF is an `assets` row whose Readable form gives its media type, size and
 //! the start of its text.
 
 use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
-use ecad_model::objects::underlay::{Asset, AssetHash, DXF_MEDIA};
+use ecad_model::objects::underlay::{Asset, AssetHash, DXF_MEDIA, DrawingMap, LooksAt, MapSheet, MapView};
 use ecad_model::{Author, IdAllocator, Op, Pt, Underlay, UnderlayId};
 use serde_json::json;
 
@@ -28,7 +28,13 @@ fn an_underlay_and_its_dxf_are_shown_raw_and_readable() {
         source: Some("C:/Panels/+CP1.dxf".parse().unwrap()),
         map_source: None,
         dxf: hash,
-        map: None,
+        map: Some(DrawingMap {
+            made_by: None,
+            built_from: AssetHash([7; 32]),
+            enclosure: ecad_model::EnclosureId(1),
+            sheet: MapSheet { name: "Panel +CP1".parse().unwrap(), size: [420.0, 297.0], drawing_area: None },
+            views: vec![MapView { name: "Plate".parse().unwrap(), looks_at: LooksAt::Plate, devices: Vec::new(), scale: Some(0.2) }],
+        }),
         at: Pt::new(10.0, 10.0),
         scale: 0.5,
         crop: false,
@@ -43,10 +49,11 @@ fn an_underlay_and_its_dxf_are_shown_raw_and_readable() {
     let key = rows["ok"]["rows"].as_array().and_then(|r| r.last()).and_then(|r| r["key"].as_str()).map(str::to_string).expect("the last transaction");
     let readable = ask(s, json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
     let text = readable["ok"]["decoded"].to_string();
-    for want in ["CreateUnderlay", "C:/Panels/+CP1.dxf", &hash.hex(), "\"scale\":0.5"] {
+    for want in ["CreateUnderlay", "C:/Panels/+CP1.dxf", &hash.hex(), "\"scale\":0.5", "\"scale\":0.2"] {
         assert!(text.contains(want), "{want} in the readable record: {text}");
     }
     let raw = ask(s, json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
+    // Raw is the stored row as written (compressed); its fields are read in the Readable view above.
     assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
 
     let assets = ask(s, json!({"op": "rows", "table": "assets", "count": 10}));

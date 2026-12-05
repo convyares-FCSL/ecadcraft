@@ -265,7 +265,7 @@ Reload, and when Checks runs: a file stat, and a hash only when the size or time
 
 | Status | When | Shown as | Checks |
 | --- | --- | --- | --- |
-| `current` | file bytes = kept copy, map fingerprint = enclosure's now | nothing (a quiet page) | — |
+| `current` | file bytes = kept copy, map fingerprint = enclosure's now | pill `Current` (ok) | — |
 | `changed` | the DXF or map on disk differs from what was read | `panel::status_pill` `Changed in SolidCraft` (info) | `underlay-changed` · **Reload** |
 | `missing` | the DXF's file is not there | pill `File missing; showing the kept copy` (warning) | `underlay-missing` · Go to |
 | `map missing` | the map's file is not there | pill `Map file missing; showing the kept map` (warning) | — |
@@ -273,8 +273,8 @@ Reload, and when Checks runs: a file stat, and a hash only when the size or time
 | `out of date` | the map's enclosure was deleted | pill `Out of date: its enclosure is gone` (warning) | `underlay-out-of-date` |
 | `cannot be checked` | the enclosure is over the exchange's caps | pill `Cannot be checked: the enclosure is too large to export` | — |
 | `unknown devices` | the map names ids the project lacks | pill `2 devices not in the project` | `underlay-unknown-device` (one row each, with the tag the map gives) |
-| `no device map` | no map | read value `Lines only` | — |
-| `from data` | placed by an agent with no path | read value `Placed from data` | — |
+| `no device map` | no map | pill `Lines only` (neutral) | — |
+| `from data` | placed by an agent with no path | pill `Placed from data` (neutral) | — |
 
 In this slice `underlay-changed` and `underlay-missing` are the page's status (pill and `underlayinfo`), not
 Checks rows: Checks are built in Core, which does not read the disk.
@@ -288,7 +288,8 @@ map, which would let it say `-K01: changed`, is a later item for the [0.2.7 form
 
 ### 6.5 Device picks
 
-With a map, a device's outline on the underlay is that device under the cursor: right-click inside it gives its
+With a map, each device's tag, as the map gives it, is drawn in the middle of its outline (`ecad.underlay.text`),
+so the DXF need not carry the tags; a DXF's own tag text on layer `ECAD-TAGS` is left out when there is a map. A device's outline on the underlay is that device under the cursor: right-click inside it gives its
 wheel, whose **Go to ▸ Other view** goes to its footprint on the panel layout page, or its head symbol when it
 has no footprint.
 
@@ -328,11 +329,15 @@ export's folder) and **Place** (`ecad.underlay.place`). Place:
 1. Reads the DXF (and `<same name>.map.json` beside it, when there is one) and checks both (section 8).
 2. Adds a drawn page after the enclosure's panel layout page, of the page type `plain`, titled from the map's sheet
    name (`Panel +CP1 (3D)`), and the underlay on it: cropped to the drawing area when the map gives one, and
-   fitted into the frame's drawing area at the largest scale in the list that fits. One transaction
+   fitted inside the page's frame and above its title block at the largest scale in the list that fits. A map
+   without a drawing area cannot be cropped: its whole sheet, the 3D program's own frame included, sits inside
+   ECAD's frame. One transaction
    (`AddPage` + `CreateUnderlay`): `Placed Panel +CP1 (3D) on page 302 (1:1.41, 36 devices).`
 3. Opens the page.
 
-Refusals in the intent line or result, in words: `This file is not a DXF we can read: <reason>.`, `The DXF is
+Each action's message shows whole (wrapped) under the section of the page it belongs to: the export's on the
+panel layout page, placing's on the new page, a reload's on the drawing's page (`ecad.panel.export3d.result`,
+`ecad.underlay.result`). Refusals in the intent line or result, in words: `This file is not a DXF we can read: <reason>.`, `The DXF is
 larger than 16 MB.`, `The drawing has more than 200,000 shapes.`, `The drawing map is for another enclosure
 (+CP2).`
 
@@ -347,6 +352,7 @@ Right panel, Page tab, section **Drawing from 3D** (`ecad.underlay`):
 | Map | `TextEntry` path, hint `next to the DXF` | `ecad.underlay.map` |
 | Built from | `prim::read_value` `export of 3 Dec, +CP1` (**Export again** when out of date: not in this slice) | `ecad.underlay.built_from` |
 | Devices | `prim::read_value` `36 of 38 shown` (`control::link` **Show**, the Devices panel filtered to those in no view: not in this slice) | `ecad.underlay.devices` |
+| Drawing scale | `prim::read_value` `1:5`: the map's view scale (the first plate view's, else the first view's) times the placement scale; only when the map gives one, and also the section's summary | `ecad.underlay.drawing_scale` |
 | Scale | `control::Select` (1:1, fit, the list) | `ecad.underlay.scale` |
 | Crop | `control::Toggle` **Crop to the drawing area** | `ecad.underlay.crop` |
 | Skipped | `prim::read_value` `412 shapes skipped (hatches)`, only when any were | `ecad.underlay.skipped` |

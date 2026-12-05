@@ -43,6 +43,8 @@ struct FileView {
     name: MapText,
     looks_at: LooksAt,
     devices: Vec<FileDevice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    scale: Option<f64>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -97,7 +99,7 @@ pub fn read(bytes: &[u8]) -> Result<DrawingMap, CmdError> {
             let id = device_id(&d.id).ok_or_else(|| bad(format!("view {} names `{}`, which is not a device id", i + 1, d.id)))?;
             devices.push(MapDevice { id, tag: d.tag, outline: d.outline });
         }
-        views.push(MapView { name: v.name, looks_at: v.looks_at, devices });
+        views.push(MapView { name: v.name, looks_at: v.looks_at, devices, scale: v.scale });
     }
     let map = DrawingMap { made_by: f.made_by, built_from, enclosure, sheet: f.sheet, views };
     if let Some(why) = map.problem() {
@@ -129,6 +131,7 @@ pub fn text(map: &DrawingMap) -> Result<String, CmdError> {
                     .iter()
                     .map(|d| FileDevice { id: id_text("cmp", &d.id.hex()), tag: d.tag.clone(), outline: d.outline.clone() })
                     .collect(),
+                scale: v.scale,
             })
             .collect(),
     };

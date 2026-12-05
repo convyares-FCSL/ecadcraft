@@ -10,8 +10,8 @@ Words used here are in the [glossary](../reference/glossary.md). The file's cont
 ## Export for 3D
 
 On `+CP1`'s panel layout page, with nothing selected, the right panel's **3D layout** section holds the file to
-write (`<project folder>/+CP1.panel.json` until changed) and **Export for 3D**; its result row shows the message
-below. The command does the same:
+write (`<project folder>/+CP1.panel.json` until changed) and **Export for 3D**; the message below shows whole
+under the section. The command does the same:
 
 `panelexport {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.panel.json"}` writes enclosure `+CP1` to the file
 and records nothing:
@@ -84,7 +84,8 @@ The 3D program (the plugin, above) writes its 2D drawing of the panel as a DXF a
 
 In the same section, type the DXF's path under **Drawing** and click **Place drawing from 3D**; or run
 `underlay {"location":"+CP1","path":"C:/Panels/Line 3 +CP1.dxf"}`. It reads both, keeps a copy of the DXF in the
-project, and adds a drawn page after `+CP1`'s panel layout page with the drawing on it, fitted to the sheet:
+project, and adds a drawn page after `+CP1`'s panel layout page with the drawing on it, fitted inside the page's
+frame and above its title block. The new page opens, with this message under its **Drawing from 3D** section:
 
 `Placed Panel +CP1 (3D) on page 7 (1:1.41, 12 devices).`
 
@@ -93,26 +94,32 @@ project, and adds a drawn page after `+CP1`'s panel layout page with the drawing
   moved or shared with its 3D files beside it; a file elsewhere is kept by its full path.
 - `page` puts it on an empty drawn page instead of a new one; a page takes one drawing.
 - `scale` (paper mm per sheet mm) sets the scale instead of fitting; `crop: false` draws the whole sheet rather
-  than the map's drawing area.
+  than the map's drawing area. A map without a drawing area cannot be cropped: the whole sheet, the 3D
+  program's own frame and title block included, is drawn inside the page's frame.
 
 The drawing sits on its own locked layer, under anything drawn on the page, and prints with it. It cannot be
 moved or edited by picking it; `modifyunderlay {"page":…,"at":[x,y],"scale":0.5,"crop":false}` changes where it
 sits, its scale or crop, and `dxf_path` / `map_path` the files it reads. `deleteunderlay {"page":…}` takes it
 off the page; the page stays. Deleting the page (Book's **Delete**, or `deletepage`) takes its drawing with it, in one step.
 
-With a map, the drawing knows its devices: right-click inside a device's outline and the wheel is that device's,
+With a map, each device's tag, as the map gives it, is drawn in the middle of its outline, so the DXF need not
+carry the tags; tag text the 3D program writes on the DXF layer `ECAD-TAGS` is left out, so each tag shows once.
+The drawing knows its devices: right-click inside a device's outline and the wheel is that device's,
 as for its symbol, with **Go to** its other views.
 
 ## Keep it up to date
 
 On the drawing's page, with nothing selected, the right panel's **Drawing from 3D** section shows its status,
 its DXF and map files, the export it was built from, its devices, its scale and **Crop**, what the DXF held that
-is not drawn, and what changed since the map was built. Changing a file, the scale or the crop there is one step;
-**Reload** reads the files again. `underlayinfo {"page":…}` says the same and records nothing:
+is not drawn, and what changed since the map was built. The status is a pill: a tick when current, a dot
+otherwise. When the map gives its views' scale, the section's head and its **Drawing scale** row show the scale the
+drawing shows the panel at on paper (`1:5`; the view's scale times the placement scale), and `underlayinfo` gives
+it as `drawing_scale`; **Scale** is the scale the sheet is placed at. Changing a file, the scale or the crop there is one step; **Reload** reads the files again, and its
+message shows under the section. `underlayinfo {"page":…}` says the same and records nothing:
 
 | Status | Shown as | Means |
 | --- | --- | --- |
-| `current` | (nothing) | The files and the panel are as when it was read. |
+| `current` | `Current` | The files and the panel are as when it was read. |
 | `changed` | `Changed in <program>` | The DXF or map on disk differs from the kept copy: reload it. |
 | `missing` | `File missing; showing the kept copy` | The DXF is gone; the kept copy is drawn. |
 | `map missing` | `Map file missing; showing the kept map` | The map file is gone; the kept map is used, and **Reload** keeps it. |

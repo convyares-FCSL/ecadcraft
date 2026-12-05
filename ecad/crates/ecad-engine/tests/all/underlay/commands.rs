@@ -87,9 +87,10 @@ fn an_underlay_from_files_is_drawn_cropped_on_its_locked_layer_and_its_status_fo
     assert!(u.crop && u.map_source.as_ref().is_some_and(|m| m.as_str().ends_with("+CP1.map.json")), "{u:?}");
     h.check();
 
-    // Cropped: the left side and the hidden line lie inside x 5..150; the other three sides do not.
+    // Cropped: the left side and the hidden line lie inside x 5..150; the other three sides do not. The map's tag
+    // is drawn too.
     let parts = drawn(&mut h, page);
-    assert_eq!(parts.len(), 2, "{parts:?}");
+    assert_eq!(parts.len(), 3, "{parts:?}");
     assert!(parts.iter().all(|m| *m == Some(Mapped::Panel(PanelObject::Underlay(underlay)))), "{parts:?}");
 
     let s = status(&mut h, page);
@@ -108,7 +109,7 @@ fn an_underlay_from_files_is_drawn_cropped_on_its_locked_layer_and_its_status_fo
     assert_eq!(target(&mut h, on_page([100.0, 50.0])).component, None);
 
     h.run("modifyunderlay", json!({"page": page, "crop": false})).unwrap();
-    assert_eq!(drawn(&mut h, page).len(), 5, "uncropped: every shape");
+    assert_eq!(drawn(&mut h, page).len(), 6, "uncropped: every shape and the tag");
 
     // The 3D program writes the DXF again: changed, until it is reloaded.
     std::fs::write(&file, dxf(&line("VISIBLE", (30.0, 30.0), (40.0, 40.0)))).unwrap();
@@ -117,7 +118,7 @@ fn an_underlay_from_files_is_drawn_cropped_on_its_locked_layer_and_its_status_fo
     let before = log_len(&mut h);
     assert_eq!(h.run("reloadunderlay", json!({"page": page})).unwrap()["changed"], json!(true));
     assert_eq!(log_len(&mut h), before + 1);
-    assert_eq!(drawn(&mut h, page).len(), 6, "the new line is drawn");
+    assert_eq!(drawn(&mut h, page).len(), 7, "the new line is drawn");
     assert_eq!(status(&mut h, page)["status"], json!("current"));
     assert_eq!(h.run("reloadunderlay", json!({"page": page})).unwrap()["changed"], json!(false));
     assert_eq!(log_len(&mut h), before + 1, "unchanged: nothing recorded");
@@ -135,7 +136,7 @@ fn an_underlay_from_files_is_drawn_cropped_on_its_locked_layer_and_its_status_fo
     // The file goes: missing, and the kept copy is still drawn.
     std::fs::remove_file(&file).unwrap();
     assert_eq!(status(&mut h, page)["status"], json!("missing"));
-    assert_eq!(drawn(&mut h, page).len(), 6);
+    assert_eq!(drawn(&mut h, page).len(), 7);
     h.check();
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -183,12 +184,12 @@ fn a_missing_map_is_kept_a_changed_reload_undoes_and_deleting_the_page_takes_the
     let reloaded = h.doc().underlays()[&underlay].clone();
     assert_ne!(reloaded.dxf, first.dxf);
     assert_eq!((reloaded.map.clone(), reloaded.map_source.clone()), (first.map.clone(), first.map_source.clone()));
-    assert_eq!(drawn(&mut h, page).len(), 3, "cropped, with the new line");
+    assert_eq!(drawn(&mut h, page).len(), 4, "cropped, with the new line and the tag");
 
     // Undo brings back the old drawing, and draws it.
     h.run("undo", json!({})).unwrap();
     assert_eq!(h.doc().underlays()[&underlay], first);
-    assert_eq!(drawn(&mut h, page).len(), 2);
+    assert_eq!(drawn(&mut h, page).len(), 3);
     h.check();
 
     // Deleting the page takes its drawing in the same step; undo brings both back.
@@ -201,7 +202,7 @@ fn a_missing_map_is_kept_a_changed_reload_undoes_and_deleting_the_page_takes_the
     assert!(!doc.pages().contains_key(&page) && !doc.underlays().contains_key(&underlay));
     h.run("undo", json!({})).unwrap();
     assert_eq!(h.doc().underlays().get(&underlay), Some(&first));
-    assert_eq!(drawn(&mut h, page).len(), 2);
+    assert_eq!(drawn(&mut h, page).len(), 3);
     h.check();
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -229,6 +230,127 @@ fn paths_under_the_project_folder_are_kept_relative_and_an_export_path_is_read_f
     h.run("panelexport", json!({"location": "+CP1", "path": "3d/+CP1.panel.json"})).unwrap();
     assert!(dir.join("3d").join("+CP1.panel.json").is_file());
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The map as a 3D program writes it without a drawing area: the whole A3 sheet, its frame included.
+fn whole_sheet_map(x: &Value, device: &str) -> String {
+    json!({
+        "format": "ecad.panel-drawing", "version": 1,
+        "built_from": x["fingerprint"], "enclosure": x["exchange"]["enclosure"]["id"],
+        "sheet": {"name": "Panel +CP1", "size": [420, 297]},
+        "views": [{"name": "Plate", "looks_at": "plate", "devices": [
+            {"id": format!("cmp-{device}"), "tag": "-K01", "outline": [[64.25, 191.5], [73.25, 191.5], [73.25, 209.5], [64.25, 209.5]]}]}]
+    })
+    .to_string()
+}
+
+#[test]
+fn the_maps_tags_are_drawn_and_the_drawing_sits_inside_the_frame_above_the_title_block() {
+    let (mut h, x, d) = project();
+    // The DXF draws the 3D program's sheet frame on the A3 sheet's edge and carries no text.
+    let frame = [((0.0, 0.0), (420.0, 0.0)), ((420.0, 0.0), (420.0, 297.0)), ((420.0, 297.0), (0.0, 297.0)), ((0.0, 297.0), (0.0, 0.0))];
+    let shapes: String = frame.iter().map(|(a, b)| line("VISIBLE", *a, *b)).collect();
+    let dxf = format!("0\nSECTION\n2\nENTITIES\n{shapes}0\nENDSEC\n0\nEOF\n");
+    let v = h.run("underlay", json!({"location": "+CP1", "dxf": dxf, "map": whole_sheet_map(&x, &d)})).unwrap();
+    let page: PageId = id(&v, "page");
+
+    // The tag comes from the map, at the middle of the device's outline, along its longer side.
+    let texts: Vec<_> = h
+        .pv(|p, pg| pg.entities_of(p, page))
+        .into_iter()
+        .filter(|e| e.common.layer == LAYER)
+        .filter_map(|e| match &e.kind {
+            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(texts.iter().map(|t| t.value.as_str()).collect::<Vec<_>>(), ["-K01"], "{texts:?}");
+    let u = h.doc().underlays()[&u_id(&v)].clone();
+    let mid = (u.at.x + u.scale * 68.75, u.at.y + u.scale * 200.5);
+    let at = texts[0].align_pt.unwrap_or(texts[0].insert);
+    assert!((at.x - mid.0).abs() < 1e-6 && (at.y - mid.1).abs() < 1e-6, "{at:?} vs {mid:?}");
+    assert!((texts[0].rotation - std::f64::consts::FRAC_PI_2).abs() < 1e-9, "upright: the outline is taller than wide");
+
+    // The whole sheet (no drawing area to crop to) is fitted inside the page's frame and above its title block,
+    // so the 3D program's frame never runs into ECAD's.
+    let doc = h.doc();
+    let spec = ecad_model::document::sheet::sheet_of(&doc, page);
+    let m = ecad_model::document::sheet::margins_of(&doc, page);
+    let floor = m.bottom + ecad_model::document::sheet::keep_out(&doc, page);
+    let (w, top) = (420.0 * u.scale, u.at.y + 297.0 * u.scale);
+    assert!(u.at.y >= floor - 1e-9, "the drawing's bottom {} is above the title block's top {floor}", u.at.y);
+    assert!(top <= f64::from(spec.height) - m.top + 1e-9, "its top {top} is inside the frame");
+    assert!(u.at.x >= m.left - 1e-9 && u.at.x + w <= f64::from(spec.width) - m.right + 1e-9, "{u:?}");
+}
+
+/// The texts drawn on `page`'s drawing from 3D.
+fn tag_texts(h: &mut H, page: PageId) -> Vec<String> {
+    h.pv(|p, pg| pg.entities_of(p, page))
+        .into_iter()
+        .filter(|e| e.common.layer == LAYER)
+        .filter_map(|e| match &e.kind {
+            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_3d_programs_own_tags_on_ecad_tags_are_left_out_so_each_device_shows_one_tag() {
+    let (mut h, x, d) = project();
+    // The 3D program writes its own tag text on `ECAD-TAGS` (for other viewers) and a note on `TEXT`.
+    let text = |layer: &str, value: &str| format!("0\nTEXT\n8\n{layer}\n10\n68.75\n20\n200.5\n40\n2.5\n1\n{value}\n");
+    let dxf = |extra: &str| {
+        format!(
+            "0\nSECTION\n2\nENTITIES\n{}{}{}{extra}0\nENDSEC\n0\nEOF\n",
+            line("VISIBLE", (0.0, 0.0), (420.0, 0.0)),
+            text("ECAD-TAGS", "-K01"),
+            text("TEXT", "Plate")
+        )
+    };
+    let v = h.run("underlay", json!({"location": "+CP1", "dxf": dxf(""), "map": whole_sheet_map(&x, &d)})).unwrap();
+    let page: PageId = id(&v, "page");
+    let mut shown = tag_texts(&mut h, page);
+    shown.sort();
+    assert_eq!(shown, ["-K01", "Plate"], "one tag per device, from the map; the DXF's other text stays");
+
+    // A reload with the layer still there: still one tag.
+    let again = dxf(&line("VISIBLE", (0.0, 297.0), (420.0, 297.0)));
+    assert_eq!(h.run("reloadunderlay", json!({"page": page, "dxf": again})).unwrap()["changed"], json!(true));
+    assert_eq!(tag_texts(&mut h, page).iter().filter(|t| *t == "-K01").count(), 1);
+
+    // Without a map the layer is the only tags there are, so it is drawn.
+    let other = h.run("newpage", json!({})).unwrap();
+    let blank: PageId = id(&other, "page");
+    h.run("underlay", json!({"page": blank, "dxf": dxf("")})).unwrap();
+    assert!(tag_texts(&mut h, blank).contains(&"-K01".to_string()), "lines only: the DXF's tags are drawn");
+}
+
+#[test]
+fn the_drawing_scale_is_the_maps_view_scale_times_the_placement_scale() {
+    let (mut h, x, d) = project();
+    let dxf = format!("0\nSECTION\n2\nENTITIES\n{}0\nENDSEC\n0\nEOF\n", line("VISIBLE", (0.0, 0.0), (420.0, 0.0)));
+    let mut map: Value = serde_json::from_str(&whole_sheet_map(&x, &d)).unwrap();
+    // A door view first, at 1:10, then the plate at 1:5: the plate's counts.
+    map["views"] = json!([{"name": "Door", "looks_at": "door", "devices": [], "scale": 0.1}, {"name": "Plate", "looks_at": "plate", "devices": map["views"][0]["devices"].clone(), "scale": 0.2}]);
+    let v = h.run("underlay", json!({"location": "+CP1", "dxf": dxf, "map": map.to_string(), "scale": 1.0})).unwrap();
+    let page: PageId = id(&v, "page");
+    let s = status(&mut h, page);
+    assert_eq!((s["scale"].clone(), s["drawing_scale"].clone()), (json!(1.0), json!("1:5")), "SolidCraft's 1:5 placed 1:1: {s}");
+    h.run("modifyunderlay", json!({"page": page, "scale": std::f64::consts::FRAC_1_SQRT_2})).unwrap();
+    assert_eq!(status(&mut h, page)["drawing_scale"], json!("1:7.07"));
+
+    // Without a view scale nothing is said about it.
+    let blank: PageId = id(&h.run("newpage", json!({})).unwrap(), "page");
+    let plain = whole_sheet_map(&x, &d);
+    let other = h.run("underlay", json!({"page": blank, "dxf": dxf, "map": plain}));
+    let other = other.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(status(&mut h, id(&other, "page"))["drawing_scale"], Value::Null);
+
+    // A bad view scale is refused, naming the view.
+    map["views"][1]["scale"] = json!(5);
+    let e = h.run("underlay", json!({"location": "+CP1", "dxf": dxf, "map": map.to_string()})).unwrap_err();
+    assert!(e.contains("view 2's scale is not a number more than 0 and at most 1"), "{e}");
 }
 
 fn u_id(v: &Value) -> UnderlayId {

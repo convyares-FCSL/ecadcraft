@@ -4,8 +4,8 @@
 //! # Semantics
 //! - An underlay goes on a drawn page of its own: not a generated page, not a panel layout page, at most one per
 //!   page ([`check_page`]).
-//! - A new underlay is fitted into the sheet inside a margin of [`MARGIN`] mm at the largest scale of [`SCALES`]
-//!   that fits, centred ([`fit`]).
+//! - A new underlay is fitted into the page's room ([`room`]: inside its frame, above its title block), inside a
+//!   margin of [`MARGIN`] mm, at the largest scale of [`SCALES`] that fits, centred ([`fit`]).
 //! - Its status ([`status`]) is worked out from what the engine found on disk ([`OnDisk`]) and the document:
 //!   changed on disk first, then missing, out of date (the map's `built_from` is not the enclosure's fingerprint
 //!   now), devices the project lacks, lines only, placed from data, current.
@@ -22,8 +22,10 @@ use crate::panel::exchange;
 
 /// The scales a new underlay is placed at (paper mm per sheet mm), largest first.
 pub const SCALES: [f64; 7] = [1.0, 0.8, std::f64::consts::FRAC_1_SQRT_2, 0.5, 0.3536, 0.25, 0.1768];
-/// The margin kept free around a fitted underlay, paper millimetres.
-pub const MARGIN: f64 = 15.0;
+/// The margin kept free around a fitted underlay inside the page's room, paper millimetres.
+pub const MARGIN: f64 = 5.0;
+/// The height of a device's tag on the drawing, paper millimetres (smaller when its outline is too small).
+pub const TAG_MM: f64 = 2.5;
 /// The most shapes an underlay's DXF may hold.
 pub const MAX_SHAPES: usize = 200_000;
 
@@ -42,14 +44,73 @@ pub fn check_page(doc: &Document, page: PageId) -> Result<(), CmdError> {
     Ok(())
 }
 
-/// Where and at what scale a drawing of `size` (sheet mm) sits on `page`: centred inside the margin, at the
-/// largest of [`SCALES`] that fits (the smallest when none does).
+/// The room a drawing from 3D has on `page`, in drawing units: (bottom-left, top-right) of the space inside the
+/// frame's margins and above its title block.
+pub fn room(doc: &Document, page: PageId) -> (Pt, Pt) {
+    use ecad_model::document::sheet;
+    let spec = sheet::sheet_of(doc, page);
+    let m = sheet::margins_of(doc, page);
+    let k = sheet::unit_scale(doc.settings().length_unit);
+    let (w, h) = (f64::from(spec.width), f64::from(spec.height));
+    let lo = Pt::new(m.left * k, (m.bottom + sheet::keep_out(doc, page)) * k);
+    let hi = Pt::new((w - m.right).max(m.left) * k, (h - m.top) * k);
+    (lo, Pt::new(hi.x.max(lo.x), hi.y.max(lo.y)))
+}
+
+/// Where and at what scale a drawing of `size` (sheet mm) sits on `page`: centred in its [`room`] inside the
+/// margin, at the largest of [`SCALES`] that fits (the smallest when none does).
 pub fn fit(doc: &Document, page: PageId, size: [f64; 2]) -> (Pt, f64) {
-    let (lo, hi) = crate::pages::generated::sheet_window(doc, page);
-    let (w, h) = (hi.x - lo.x - 2.0 * MARGIN, hi.y - lo.y - 2.0 * MARGIN);
+    let (lo, hi) = room(doc, page);
+    let k = ecad_model::document::sheet::unit_scale(doc.settings().length_unit);
+    let (w, h) = (hi.x - lo.x - 2.0 * MARGIN * k, hi.y - lo.y - 2.0 * MARGIN * k);
     let scale = SCALES.iter().copied().find(|s| size[0] * s <= w && size[1] * s <= h).unwrap_or(SCALES[SCALES.len() - 1]);
-    let at = Pt::new(lo.x + (hi.x - lo.x - size[0] * scale) / 2.0, lo.y + (hi.y - lo.y - size[1] * scale) / 2.0);
-    (at, scale)
+    (centred(doc, page, size, scale), scale)
+}
+
+/// Where a drawing of `size` (sheet mm) at `scale` sits centred in `page`'s [`room`].
+pub fn centred(doc: &Document, page: PageId, size: [f64; 2], scale: f64) -> Pt {
+    let (lo, hi) = room(doc, page);
+    Pt::new(lo.x + (hi.x - lo.x - size[0] * scale) / 2.0, lo.y + (hi.y - lo.y - size[1] * scale) / 2.0)
+}
+
+/// The map's device tags as page texts, in drawing units (`k` per paper mm): one per device entry with a tag, at the
+/// middle of its outline, [`TAG_MM`] high or smaller to fit, along its longer side; with a crop box `area`, only
+/// those whose middle is inside it.
+pub fn tags(u: &Underlay, area: Option<[Pt; 2]>, k: f64) -> Vec<ecad_model::Primitive> {
+    let Some(map) = &u.map else { return Vec::new() };
+    let origin = area.map_or(Pt::new(0.0, 0.0), |[a, _]| a);
+    let mut out = Vec::new();
+    for d in map.views.iter().flat_map(|v| &v.devices) {
+        let Some(tag) = d.tag.as_ref().map(ToString::to_string).filter(|t| !t.trim().is_empty()) else { continue };
+        let xs = d.outline.iter().map(|p| p[0]);
+        let ys = d.outline.iter().map(|p| p[1]);
+        let (x0, x1) = (xs.clone().fold(f64::INFINITY, f64::min), xs.fold(f64::NEG_INFINITY, f64::max));
+        let (y0, y1) = (ys.clone().fold(f64::INFINITY, f64::min), ys.fold(f64::NEG_INFINITY, f64::max));
+        if !(x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite()) {
+            continue;
+        }
+        let mid = Pt::new((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+        if area.is_some_and(|[a, b]| mid.x < a.x || mid.x > b.x || mid.y < a.y || mid.y > b.y) {
+            continue;
+        }
+        // Along the longer side, as high as fits: about 0.75 of the height per character, 0.6 of the short side.
+        let (long, short) = ((x1 - x0).max(y1 - y0) * u.scale, (x1 - x0).min(y1 - y0) * u.scale);
+        let chars = tag.chars().count().max(1) as f64;
+        let height = (TAG_MM * k).min(0.9 * long / (0.75 * chars)).min(0.6 * short).max(0.0);
+        if height <= 0.0 {
+            continue;
+        }
+        let rotation = if y1 - y0 > x1 - x0 { std::f64::consts::FRAC_PI_2 } else { 0.0 };
+        out.push(Primitive::Text {
+            at: Pt::new(u.at.x + u.scale * (mid.x - origin.x), u.at.y + u.scale * (mid.y - origin.y)),
+            height,
+            rotation: ecad_model::geometry::units::Radians(rotation),
+            value: tag,
+            halign: ecad_model::TextHAlign::Center,
+            valign: ecad_model::TextVAlign::Middle,
+        });
+    }
+    out
 }
 
 /// The size a drawing shows (its drawing area when cropped to it, else its sheet), sheet mm.
@@ -61,9 +122,18 @@ pub fn shown_size(map: Option<&DrawingMap>, crop: bool) -> Option<[f64; 2]> {
     }
 }
 
-/// A scale as people read it: `1:1`, `1:1.41`.
+/// A scale as people read it: `1:1`, `1:1.41`, `1:5` (at most two decimals, no trailing zeros).
 pub fn scale_words(scale: f64) -> String {
-    if (scale - 1.0).abs() < 1e-9 { "1:1".to_string() } else { format!("1:{:.2}", 1.0 / scale) }
+    let n = format!("{:.2}", 1.0 / scale);
+    format!("1:{}", n.trim_end_matches('0').trim_end_matches('.'))
+}
+
+/// The scale a drawing from 3D shows its panel at on paper: its view's scale (the first plate view that gives one,
+/// else the first view that does) times the scale it is placed at. None when its map gives no view scale.
+pub fn drawing_scale(u: &Underlay) -> Option<f64> {
+    let views = &u.map.as_ref()?.views;
+    let plate = views.iter().find(|v| v.looks_at == ecad_model::objects::underlay::LooksAt::Plate && v.scale.is_some());
+    plate.or_else(|| views.iter().find(|v| v.scale.is_some())).and_then(|v| v.scale).map(|s| s * u.scale)
 }
 
 /// The map's enclosure must be `e`.

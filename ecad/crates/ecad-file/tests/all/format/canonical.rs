@@ -133,7 +133,7 @@ fn record_and_definition_hashes_are_pinned() {
         // a fuse bank's ways (always stored); bounded free text with an empty number prefix left out; an
         // enclosure, its panel layout page, a rail, trunking, a cut-out, a dimension, datasheet values and
         // a footprint; an underlay with its drawing map.
-        ("head", "7a30f61adfa11d77319bc72e6fe953302e1a3e5db2c338d1ed3441d83dfd0756"),
+        ("head", "51071d947755b15201712940aded8f6c8a274027d6a723dd3b2731b933adf10a"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -162,8 +162,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 5,
-        records: "7a30f61adfa11d77319bc72e6fe953302e1a3e5db2c338d1ed3441d83dfd0756",
-        snapshot: Some("6713c6a65019e695051e0f45621766411e8d6aae98a69e2589e0d680ad6eda68"),
+        records: "51071d947755b15201712940aded8f6c8a274027d6a723dd3b2731b933adf10a",
+        snapshot: Some("0f764d88377eb20017b425dd86a97f140815f57b0d93d34e1453e1504be299c2"),
     },
 ];
 

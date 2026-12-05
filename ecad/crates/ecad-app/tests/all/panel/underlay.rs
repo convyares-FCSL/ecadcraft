@@ -1,14 +1,16 @@
 //! A drawing from 3D by clicks: the panel layout page's **3D layout** section exports `+CP1` to a typed path and
 //! places the drawing that comes back (with its map beside it) on a page of its own; there the **Drawing from
-//! 3D** section shows its status and turns the crop off in one transaction.
+//! 3D** section shows its status as a pill and turns the crop off in one transaction. Each action's message reads
+//! whole under the section of its page: the export's wraps, placing's shows on the new page, a reload's on its
+//! page.
 
 use crate::pages::project_panel::{click, doc, head, new_app};
 use ecad_app::inspector::section_name;
-use ecad_app::inspector::underlay_page::{CROP, EXPORT, EXPORT_GO, EXPORT_PATH, PLACE, PLACE_PATH, STATUS, UNDERLAY};
+use ecad_app::inspector::underlay_page::{CROP, EXPORT, EXPORT_GO, EXPORT_PATH, EXPORT_RESULT, PLACE, PLACE_PATH, RELOAD, RESULT, STATUS, UNDERLAY};
 use ecad_app::shell::app::App;
 use eframe::egui::{self, Key, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 
 type H = Harness<'static, App>;
@@ -57,6 +59,9 @@ fn the_panel_is_exported_and_its_drawing_placed_and_cropped_by_clicks() {
     click(&mut h, EXPORT_GO);
     h.run_steps(3);
     assert_eq!(head(&mut h), before, "exporting records nothing");
+    // The message names the file's whole path: it wraps rather than being cut off.
+    let r = h.get_by_label(EXPORT_RESULT).rect();
+    assert!(r.height() >= 2.0 * ecad_widgets::tokens::ui_type::SMALL.line - 1.0, "the export's message wraps: {r:?}");
     let x: Value = serde_json::from_slice(&std::fs::read(&exchange).expect("the file is written")).unwrap();
 
     let dxf = dir.join("+CP1.dxf");
@@ -88,7 +93,13 @@ fn the_panel_is_exported_and_its_drawing_placed_and_cropped_by_clicks() {
 
     h.run_steps(3);
     assert!(h.query_by_label(&section_name(UNDERLAY)).is_some(), "the Drawing from 3D section");
-    assert!(h.query_by_label(STATUS).is_some(), "its status");
+    assert_eq!(h.get_by_label(STATUS).accesskit_node().description(), Some("ok".to_string()), "its status is a pill, ok when current");
+    assert!(h.query_by_label(RESULT).is_some(), "placing's message shows on the new page");
+    assert!(h.query_by_label(EXPORT_RESULT).is_none(), "the export's stays on the panel layout page");
+    click(&mut h, RELOAD);
+    h.run_steps(3);
+    assert_eq!(head(&mut h), before + 1, "an unchanged reload records nothing");
+    assert!(h.query_by_label(RESULT).is_some(), "and says so");
     click(&mut h, CROP);
     h.run_steps(3);
     assert_eq!(head(&mut h), before + 2, "the crop is one transaction");

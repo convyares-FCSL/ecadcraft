@@ -7,7 +7,7 @@
 //!   from the project's folder.
 //! - Placing reads the DXF (and `<same name>.map.json` beside it when there is one), keeps its bytes in the
 //!   project, and adds a drawn page of type `plain` after the enclosure's panel layout page with the underlay on
-//!   it, fitted to the sheet, in one transaction; or puts it on an empty drawn page given as `page`.
+//!   it, fitted inside the frame above the title block, in one transaction; or puts it on an empty drawn page given as `page`.
 //! - Reload reads the files (or the data) again: unchanged bytes record nothing; otherwise one `ModifyUnderlay`.
 //! - Every refusal is in words and records nothing.
 
@@ -143,7 +143,7 @@ fn keep(p: &mut Project, dxf: Dxf) {
 /// A person gives `path` (the map is read from `map_path`, or `<same name>.map.json` beside the DXF when there
 /// is one); an agent gives the DXF's text as `dxf` and the map's JSON as `map`. Without `page` a drawn page of
 /// type `plain` is added after the enclosure's panel layout page; with `page`, that empty drawn page takes it.
-/// The drawing is cropped to the map's drawing area unless `crop` is false, and fitted to the sheet unless
+/// The drawing is cropped to the map's drawing area unless `crop` is false, and fitted inside the frame above the title block unless
 /// `scale` (paper mm per sheet mm, 0.01 to 100) is given. Refused: a file that is not a DXF, over 16 MB,
 /// 200,000 shapes, 4,000,000 points or 2,000,000 entities once its blocks are exploded; a map for another enclosure.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
@@ -249,10 +249,7 @@ impl Command for Place {
             }
             let size = rules::shown_size(inp.map.as_ref(), crop).unwrap_or_else(|| extents(&inp.dxf.read));
             let (at, scale) = match params.scale {
-                Some(sc) => {
-                    let (lo, hi) = ecad_electrical::pages::generated::sheet_window(&after_doc, page);
-                    (Pt::new(lo.x + (hi.x - lo.x - size[0] * sc) / 2.0, lo.y + (hi.y - lo.y - size[1] * sc) / 2.0), sc)
-                }
+                Some(sc) => (rules::centred(&after_doc, page, size, sc), sc),
                 None => rules::fit(&after_doc, page, size),
             };
             let devices = inp.map.as_ref().map_or(0, DrawingMap::device_entries);
@@ -318,7 +315,7 @@ pub struct ReloadunderlayParams {
     /// The DXF's text (an agent's reload).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dxf: Option<String>,
-    /// The drawing map's JSON (an agent's reload).
+    /// The drawing map's JSON (an agent's reload; without it the kept map stays).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map: Option<String>,
 }
@@ -345,7 +342,15 @@ impl Command for Reloadunderlay {
         in_project(s, |p, pg, _| {
             let (id, u) = rules::named(p.ledger.document(), params.underlay, params.page)?;
             let inp = match (&params.dxf, &u.source) {
-                (Some(_), _) => input(p, None, None, params.dxf.clone(), params.map.clone())?,
+                (Some(_), _) => {
+                    // An agent's reload without `map` keeps the kept map.
+                    let mut i = input(p, None, None, params.dxf.clone(), params.map.clone())?;
+                    if params.map.is_none() {
+                        i.map.clone_from(&u.map);
+                        i.map_source.clone_from(&u.map_source);
+                    }
+                    i
+                }
                 (None, Some(path)) => {
                     // A map named before is read again from where it was, or kept when its file is gone; none is
                     // looked for when there was none.
@@ -556,6 +561,9 @@ pub struct UnderlayinfoReply {
     pub source: Option<String>,
     pub map_source: Option<String>,
     pub scale: f64,
+    /// The scale the drawing shows the panel at on paper (`1:5`): its map view's scale times `scale`; none when
+    /// the map gives no view scale.
+    pub drawing_scale: Option<String>,
     pub crop: bool,
     /// The fingerprint the map was built from, when it has one.
     pub built_from: Option<String>,
@@ -642,6 +650,7 @@ impl Command for Underlayinfo {
                 source: u.source.as_ref().map(ToString::to_string),
                 map_source: u.map_source.as_ref().map(ToString::to_string),
                 scale: u.scale,
+                drawing_scale: rules::drawing_scale(&u).map(rules::scale_words),
                 crop: u.crop,
                 built_from: u.map.as_ref().map(|m| m.built_from.hex()),
                 devices,

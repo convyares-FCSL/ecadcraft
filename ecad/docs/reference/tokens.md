@@ -524,7 +524,8 @@ ticks and the hatch pitch are paper millimetres, the same at every scale.
 
 A drawing from 3D is drawn from its kept DXF on the locked layer `ECAD-UNDERLAY`, under the page's own content
 (`ecad_engine::underlay::draw`). Each DXF layer maps to one token by its name (case ignored); everything prints. A drawing map's device outlines are not drawn, so
-there is no outline token.
+there is no outline token; each device's tag, as the map gives it, is drawn in `ecad.underlay.text` in the middle of its outline,
+2.5 mm high on paper or smaller to fit, along the outline's longer side. With a map, the DXF's layer `ECAD-TAGS` is not drawn.
 
 | Token | Value | Used for | Prints |
 | --- | --- | --- | --- |

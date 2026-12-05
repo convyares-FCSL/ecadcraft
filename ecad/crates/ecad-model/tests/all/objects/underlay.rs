@@ -47,6 +47,7 @@ fn map(e: EnclosureId, d: DeviceId) -> DrawingMap {
             name: "Front".parse().unwrap(),
             looks_at: LooksAt::Plate,
             devices: vec![MapDevice { id: d, tag: Some("-K01".parse().unwrap()), outline: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 20.0], [0.0, 20.0]] }],
+            scale: None,
         }],
     }
 }
@@ -125,6 +126,9 @@ fn an_underlay_that_is_not_well_formed_is_refused() {
         ("enclosure", Box::new(|u| u.enclosure = Some(EnclosureId(99)))),
         ("sheet size", Box::new(|u| u.map.as_mut().unwrap().sheet.size = [0.0, 297.0])),
         ("outline", Box::new(|u| u.map.as_mut().unwrap().views[0].devices[0].outline.truncate(2))),
+        ("view 1's scale", Box::new(|u| u.map.as_mut().unwrap().views[0].scale = Some(0.0))),
+        ("view 1's scale", Box::new(|u| u.map.as_mut().unwrap().views[0].scale = Some(5.0))),
+        ("view 1's scale", Box::new(|u| u.map.as_mut().unwrap().views[0].scale = Some(f64::NAN))),
         ("outside", Box::new(|u| u.map.as_mut().unwrap().views[0].devices[0].outline[0] = [f64::INFINITY, 0.0])),
         (
             "twice",
