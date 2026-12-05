@@ -28,7 +28,7 @@ another type loses it).
 ## Add the page
 
 **+** ▸ **Panel layout** lists the locations; pick one. Its last row, **New location…** (**No locations yet: add
-one…** in a project with none), opens Settings ▸ Project info with a new location row ready: type the code
+one…** in a project with none), opens Settings ▸ Project info scrolled to a new location row, ready: type the code
 (`+CP1`) and press Enter, then come back to **+** ▸ **Panel layout**. A location box drawn on a schematic page
 adds its code to the list too. `newpage {"location":"+CP1"}` opens the location's panel layout page, making it first when it has none: a
 location with no enclosure gets one of the standard's sizes, and the page is added at its page type's scale

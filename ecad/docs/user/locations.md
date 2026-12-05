@@ -33,6 +33,8 @@ the symbol is drawn: a contact of `-K01` (`=F1+CP1`) drawn on a page whose funct
 **Settings ▸ Project info** lists the functions and the locations with their device counts; `● default`
 marks the project's default.
 
+- **+ Add** opens a new row under the list, focused and scrolled into view: type the code and press Enter.
+
 - Click a code and type a new one (`+CP1` → `+CP10`): every tag, box label and BOM row follows at once.
   A code another entry already has shows red with **Merge into …**.
 - The row's menu: **Make default**, **Merge into…** (moves every user, then removes the entry),

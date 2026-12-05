@@ -120,29 +120,28 @@ fn adding_ids(a: Aspect) -> (egui::Id, egui::Id) {
     (egui::Id::unique(("settings.designations.adding", letter)), egui::Id::unique(("settings.designations.adding.focus", letter)))
 }
 
-/// How many frames a new row opened from elsewhere keeps asking to be scrolled into view: a list opened in the
-/// same frame does not know its height yet, so the first ask cannot reach it.
-const SCROLL_FRAMES: u8 = 8;
+/// How many frames a new row keeps asking to be scrolled into view: a list opened in the same frame does not know
+/// its height yet, so the first ask cannot reach it.
+const SCROLL_FRAMES: u8 = 30;
 
-/// The id of list `a`'s request to scroll its new row into view (the frames it has left).
+/// How many frames in a row the new row must be seen in view before it stops asking: a first frame can lay it out
+/// before the page knows where its visible part ends.
+const SEEN_FRAMES: u8 = 2;
+
+/// The id of list `a`'s request to scroll its new row into view: (frames left, frames seen in view in a row).
 fn scroll_id(a: Aspect) -> egui::Id {
     egui::Id::unique(("settings.designations.adding.scroll", a.letter()))
 }
 
-/// Open list `a`'s new row, focused, as its **+ Add** does.
-fn start_adding(ctx: &egui::Context, a: Aspect) {
+/// Open list `a`'s new row, focused and scrolled into view: by its **+ Add**, or from elsewhere (+ Page ▸ Panel
+/// layout ▸ **New location…**). The list may end at the bottom of the visible part, or below it.
+pub fn start_adding(ctx: &egui::Context, a: Aspect) {
     let (adding_id, focus_id) = adding_ids(a);
     ctx.data_mut(|d| {
         d.insert_temp(adding_id, String::new());
         d.insert_temp(focus_id, true);
+        d.insert_temp(scroll_id(a), (SCROLL_FRAMES, 0u8));
     });
-}
-
-/// Open list `a`'s new row as [`start_adding`] does, and scroll the settings page to it: opened from elsewhere
-/// (+ Page ▸ Panel layout ▸ **New location…**), the list may be below the visible part.
-pub fn start_adding_in_view(ctx: &egui::Context, a: Aspect) {
-    start_adding(ctx, a);
-    ctx.data_mut(|d| d.insert_temp(scroll_id(a), SCROLL_FRAMES));
 }
 
 /// One aspect's list.
@@ -203,15 +202,22 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[DesignationRow], ro: bool) ->
             if ui.data_mut(|d| d.remove_temp::<bool>(focus_id)).is_some() {
                 r.request_focus();
             }
-            // Asked again each frame until the row is in view (or the frames run out).
-            if let Some(left) = ui.data_mut(|d| d.remove_temp::<u8>(scroll_id(a)))
+            // Asked again each frame until the row has been seen in view (inside the page's visible part and the
+            // window, outside a sizing pass) for a few frames in a row, or the frames run out.
+            if let Some((left, seen)) = ui.data_mut(|d| d.remove_temp::<(u8, u8)>(scroll_id(a)))
                 && left > 0
-                && !ui.clip_rect().contains_rect(r.rect)
             {
-                // At once, not animated: an animation started again each frame would never arrive.
-                r.scroll_to_me_animation(Some(egui::Align::Center), egui::style::ScrollAnimation::none());
-                ui.data_mut(|d| d.insert_temp(scroll_id(a), left - 1));
-                ui.ctx().request_repaint();
+                let view = ui.clip_rect().intersect(ui.ctx().content_rect());
+                let in_view = !ui.is_sizing_pass() && view.contains_rect(r.rect);
+                if !in_view {
+                    // At once, not animated: an animation started again each frame would never arrive.
+                    r.scroll_to_me_animation(Some(egui::Align::Center), egui::style::ScrollAnimation::none());
+                }
+                let seen = if in_view { seen + 1 } else { 0 };
+                if seen < SEEN_FRAMES {
+                    ui.data_mut(|d| d.insert_temp(scroll_id(a), (left - 1, seen)));
+                    ui.ctx().request_repaint();
+                }
             }
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 ui.data_mut(|d| d.remove::<String>(adding_id));
