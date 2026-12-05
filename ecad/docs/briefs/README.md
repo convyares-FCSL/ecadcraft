@@ -26,6 +26,7 @@ by topic; a brief gets a number when it is approved.
 | [Potentials editor](potentials-editor.md) | The potentials table in project settings | 0.2.5 | Approved |
 | [Small code follow-ups](code-follow-ups.md) | Definition hash into the model, an explicit branch seed | not placed | Draft |
 | [DXF export](dxf-export.md) | Pages as DXF | 0.2.5 | Approved |
+| [SolidCraft link design](solidcraft-link-design.md) | Panel exchange file out, a linked DXF underlay with a device map back | 0.2.5 | Approved |
 | [Agent tool set](agent-tools-design.md) | Typed reads, `connectpoints`, `dry_run` on `execute` | 0.2.5 | Approved |
 | [Recovery journal design](recovery-journal-design.md) | A side journal of unsaved transactions, offered for replay on open | 0.2.5 | Approved |
 | [Ratings from parts](ratings-from-parts.md) | A part's library entry sets a device's rating | with the parts catalogue | Draft |

@@ -258,7 +258,8 @@ impl RefIndex {
             | Effect::Aid { .. }
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
-            | Effect::PanelItem { .. } => {}
+            | Effect::PanelItem { .. }
+            | Effect::Underlay { .. } => {}
         }
         // The name groups the effect names, as `doc` keys them.
         let mut names = BTreeSet::new();

@@ -49,6 +49,8 @@ pub enum PanelObject {
     Item(PanelItemId),
     /// A device's footprint, with its door cut-out.
     Footprint(RepresentationId),
+    /// A shape of a drawing from 3D on its page, by underlay: drawn from the kept DXF.
+    Underlay(ecad_model::UnderlayId),
 }
 
 /// The colour a part is drawn in.

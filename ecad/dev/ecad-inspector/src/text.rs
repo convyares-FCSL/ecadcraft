@@ -158,6 +158,9 @@ pub fn chunk(store: &Store, hash: &str) -> Result<String, StoreError> {
     Ok(format!("chunk {hash}: {} stored bytes ({}), {} bytes uncompressed, hash verified\n{pretty}\n", stored.len() + 1, flag_name(flag), body.len()))
 }
 
+/// How much of a text asset the readable form shows.
+pub const ASSET_TEXT: usize = 4096;
+
 /// A stored value's flag and readable form, by table.
 ///
 /// # Errors
@@ -178,7 +181,13 @@ pub fn decode_raw(table: &str, value: &[u8]) -> Result<(Option<u8>, Value), Stri
         }
         "assets" => {
             let (media, bytes) = split_asset_value(value).map_err(|e| e.to_string())?;
-            (None, json!({"media_type": media, "bytes": bytes.len()}))
+            // A text file (a DXF) shows its first 4 kB, so the kept copy is never a black box.
+            let text = (media.starts_with("text/") || media == ecad_model::objects::underlay::DXF_MEDIA)
+                .then(|| String::from_utf8_lossy(bytes.get(..bytes.len().min(ASSET_TEXT)).unwrap_or_default()).into_owned());
+            match text {
+                Some(t) => (None, json!({"media_type": media, "bytes": bytes.len(), "text": t})),
+                None => (None, json!({"media_type": media, "bytes": bytes.len()})),
+            }
         }
         other => return Err(format!("unknown table {other}")),
     })

@@ -31,7 +31,7 @@ use crate::records;
 ///   `tag_prefixes` are `{library, definition, prefix}` rows: a symbol by identity, never by word.
 ///   Panel layout: enclosures and panel items (their ops and their `model:enclosure:` and
 ///   `model:panel_item:` chunks), the panel layout page kind, the footprint form and role, and a device's
-///   datasheet values.
+///   datasheet values. Underlays: their ops and `model:underlay:` chunks, each naming its DXF in `assets`.
 pub const SCHEMA_VERSION: u64 = 5;
 
 /// Longest string in a record (1 MiB).

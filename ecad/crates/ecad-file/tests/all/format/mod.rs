@@ -15,3 +15,4 @@ mod styles;
 mod symbol_definitions;
 mod tag_marks;
 mod title_block_records;
+mod underlay_records;

@@ -1,0 +1,385 @@
+//! Reading a DXF a person brings in: title blocks, logos and drawings from 3D.
+//!
+//! # Semantics
+//! - The file is read with CADCraft's reader and its model space exploded through block references, to a depth of
+//!   [`Caps::max_depth`]; a deeper or cyclic block stops there and is counted as skipped.
+//! - Lines, polylines, arcs, circles, solids and texts are kept as primitives, each with its layer (an entity on
+//!   layer `0` inside a block takes the reference's layer, as DXF says). With [`Caps::curves`] ellipses and
+//!   splines are kept as polylines and mtexts as one text per line. Everything else is skipped and counted by kind
+//!   (`hatches`, `dimensions`, `images`…).
+//! - Caps come before work: a file over [`Caps::max_bytes`] is refused unread; reading stops ([`Read::over`])
+//!   past [`Caps::max_shapes`] kept, [`Caps::max_points`] points kept, or [`Caps::max_visits`] entities visited
+//!   (kept or skipped, block references included), so a small file whose blocks fan out stops early; a shape with
+//!   a coordinate that is not finite or beyond [`Caps::max_coord`] is skipped and counted; texts are cut to
+//!   [`Caps::max_text`] characters.
+//! - Nothing the DXF names outside itself (xrefs, images, fonts) is opened.
+//!
+//! Excludes: what each caller does with the shapes (title-block items, a logo, an underlay's drawing).
+
+use std::collections::BTreeMap;
+
+use cadcraft_engine::doc::{Drawing, Entity, EntityKind, Prim};
+use cadcraft_engine::geom::{Mat3, Segment, Vec2};
+use ecad_model::geometry::units::Radians;
+
+use ecad_model::{Primitive, Pt, TextHAlign, TextVAlign};
+
+use crate::ProjectError;
+
+/// What a read keeps and how far it goes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Caps {
+    /// Largest file read, in bytes.
+    pub max_bytes: usize,
+    /// Most shapes kept; reading stops past it.
+    pub max_shapes: usize,
+    /// Most points kept, all shapes together; reading stops past it.
+    pub max_points: usize,
+    /// Most entities visited, kept or skipped, block references included; reading stops past it.
+    pub max_visits: usize,
+    /// Deepest block nesting exploded.
+    pub max_depth: usize,
+    /// Largest coordinate kept, either way, in drawing units.
+    pub max_coord: f64,
+    /// Longest text kept, in characters.
+    pub max_text: usize,
+    /// Keep ellipses and splines (as polylines) and mtexts (as texts).
+    pub curves: bool,
+}
+
+impl Caps {
+    /// Title blocks and logos.
+    pub const TITLE_BLOCK: Caps = Caps {
+        max_bytes: 16 * 1024 * 1024,
+        max_shapes: 50_000,
+        max_points: 1_000_000,
+        max_visits: 2_000_000,
+        max_depth: 8,
+        max_coord: 1.0e9,
+        max_text: 1_000,
+        curves: false,
+    };
+    /// A drawing from 3D.
+    pub const UNDERLAY: Caps = Caps {
+        max_bytes: 16 * 1024 * 1024,
+        max_shapes: 200_000,
+        max_points: 4_000_000,
+        max_visits: 2_000_000,
+        max_depth: 8,
+        max_coord: 10_000.0,
+        max_text: 1_000,
+        curves: true,
+    };
+}
+
+/// Which cap stopped a read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Over {
+    /// More shapes than [`Caps::max_shapes`].
+    Shapes,
+    /// More points than [`Caps::max_points`].
+    Points,
+    /// More entities than [`Caps::max_visits`] after the blocks are exploded.
+    Visits,
+}
+
+impl Over {
+    /// The refusal in words, with the cap of `caps` that was passed.
+    pub fn words(self, caps: &Caps) -> String {
+        let n = ecad_model::objects::title_block::group;
+        match self {
+            Over::Shapes => format!("The drawing has more than {} shapes.", n(caps.max_shapes)),
+            Over::Points => format!("The drawing has more than {} points.", n(caps.max_points)),
+            Over::Visits => format!("The drawing has more than {} entities after its blocks are exploded.", n(caps.max_visits)),
+        }
+    }
+}
+
+/// What a DXF holds, exploded: its shapes in drawing units with their layers, and what was skipped.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Read {
+    pub prims: Vec<Primitive>,
+    /// Each shape's layer, an index into [`Read::layer_names`].
+    pub layers: Vec<u16>,
+    pub layer_names: Vec<String>,
+    /// How many entities were skipped in all.
+    pub skipped: usize,
+    /// The skipped entities by kind, in words (`hatches`).
+    pub skipped_kinds: BTreeMap<&'static str, usize>,
+    /// The cap that stopped reading, when one did.
+    pub over: Option<Over>,
+}
+
+impl Read {
+    /// The layer of shape `i`.
+    pub fn layer(&self, i: usize) -> &str {
+        self.layers.get(i).and_then(|l| self.layer_names.get(usize::from(*l))).map_or("0", String::as_str)
+    }
+
+    /// The skipped kinds in words, most first: `412 hatches, 3 dimensions`.
+    pub fn skipped_words(&self) -> String {
+        let mut kinds: Vec<(&str, usize)> = self.skipped_kinds.iter().map(|(k, n)| (*k, *n)).collect();
+        kinds.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        kinds.iter().map(|(k, n)| format!("{n} {k}")).collect::<Vec<_>>().join(", ")
+    }
+}
+
+/// The refusal for a file that does not read.
+pub fn unreadable(reason: &str) -> String {
+    format!("This file is not a DXF we can read: {reason}.")
+}
+
+/// Read `bytes` as a DXF and explode its model space within `caps`.
+///
+/// # Errors
+/// The file is larger than the caps allow, or does not read as a DXF, in words.
+pub fn read(bytes: &[u8], caps: &Caps) -> Result<Read, ProjectError> {
+    if bytes.len() > caps.max_bytes {
+        return Err(ProjectError::refused(unreadable(&format!("it is larger than {} MB", caps.max_bytes / (1024 * 1024)))));
+    }
+    let d = cadcraft_io::read_dxf(bytes).map_err(|e| unreadable(e.to_string().trim_end_matches('.'))).map_err(ProjectError::refused)?;
+    let mut w = Walk { d: &d, caps, out: Read::default(), names: BTreeMap::new(), points: 0, visits: 0 };
+    let ents: Vec<&Entity> = d.model.iter().map(|e| &**e).collect();
+    w.walk(&ents, Mat3::translate(Vec2::new(0.0, 0.0)), 0, None);
+    Ok(w.out)
+}
+
+struct Walk<'a> {
+    d: &'a Drawing,
+    caps: &'a Caps,
+    out: Read,
+    names: BTreeMap<String, u16>,
+    /// Points kept so far.
+    points: usize,
+    /// Entities visited so far.
+    visits: usize,
+}
+
+impl Walk<'_> {
+    fn skip(&mut self, kind: &'static str) {
+        self.out.skipped += 1;
+        *self.out.skipped_kinds.entry(kind).or_insert(0) += 1;
+    }
+
+    fn layer_index(&mut self, name: &str) -> u16 {
+        if let Some(i) = self.names.get(name) {
+            return *i;
+        }
+        let i = u16::try_from(self.out.layer_names.len()).unwrap_or(u16::MAX);
+        if i < u16::MAX {
+            self.out.layer_names.push(name.to_string());
+            self.names.insert(name.to_string(), i);
+        }
+        i
+    }
+
+    fn push(&mut self, p: Primitive, layer: &str) {
+        if self.out.prims.len() >= self.caps.max_shapes {
+            self.out.over = Some(Over::Shapes);
+            return;
+        }
+        let points = match &p {
+            Primitive::Line { .. } => 2,
+            Primitive::Polyline { vertices, .. } => vertices.len(),
+            _ => 1,
+        };
+        if self.points + points > self.caps.max_points {
+            self.out.over = Some(Over::Points);
+            return;
+        }
+        if !self.fits(&p) {
+            self.skip("shapes outside the sheet");
+            return;
+        }
+        let p = match p {
+            Primitive::Text { at, height, rotation, value, halign, valign } => {
+                Primitive::Text { at, height, rotation, value: value.chars().take(self.caps.max_text).collect(), halign, valign }
+            }
+            p => p,
+        };
+        let l = self.layer_index(layer);
+        self.points += points;
+        self.out.prims.push(p);
+        self.out.layers.push(l);
+    }
+
+    fn walk(&mut self, ents: &[&Entity], m: Mat3, depth: usize, inherited: Option<&str>) {
+        for e in ents {
+            if self.out.over.is_some() {
+                return;
+            }
+            self.visits += 1;
+            if self.visits > self.caps.max_visits {
+                self.out.over = Some(Over::Visits);
+                return;
+            }
+            let own = e.common.layer.as_str();
+            let layer = match inherited {
+                Some(outer) if own == "0" || own.is_empty() => outer.to_string(),
+                _ => own.to_string(),
+            };
+            if let EntityKind::Insert(i) = &e.kind {
+                let Some(block) = self.d.blocks.get(&i.block) else {
+                    self.skip("references to missing blocks");
+                    continue;
+                };
+                if block.xref_path.is_some() {
+                    self.skip("xrefs");
+                    continue;
+                }
+                if depth >= self.caps.max_depth {
+                    self.skip("blocks nested too deep");
+                    continue;
+                }
+                let local = Mat3::translate(Vec2::new(i.insert.x, i.insert.y))
+                    .then_before(Mat3::rotate(i.rotation))
+                    .then_before(Mat3::scale(i.scale.x, i.scale.y))
+                    .then_before(Mat3::translate(Vec2::new(-block.base.x, -block.base.y)));
+                let inner: Vec<&Entity> = block.entities.iter().map(|x| &**x).collect();
+                self.walk(&inner, m.then_before(local), depth + 1, Some(&layer));
+                continue;
+            }
+            let mut kind = e.kind.clone();
+            kind.transform(&m);
+            self.entity(&kind, &layer);
+        }
+    }
+
+    fn entity(&mut self, kind: &EntityKind, layer: &str) {
+        match kind {
+            EntityKind::Line(_) | EntityKind::Arc(_) | EntityKind::Circle(_) | EntityKind::Text(_) => match crate::convert::primitive_from(kind) {
+                Some(p) => self.push(p, layer),
+                None => self.skip("texts with an alignment not kept"),
+            },
+            EntityKind::LwPolyline(p) if p.vertices.iter().all(|v| v.bulge == 0.0) => {
+                self.push(Primitive::Polyline { vertices: p.vertices.iter().map(|v| Pt::new(v.p.x, v.p.y)).collect(), closed: p.closed }, layer);
+            }
+            EntityKind::LwPolyline(_) => self.prims(kind, layer),
+            EntityKind::Solid(s) | EntityKind::Trace(s) => {
+                // DXF corner order 1, 2, 4, 3 around the outline.
+                let order = [0usize, 1, 3, 2];
+                let v: Vec<Pt> = order.iter().filter_map(|i| s.corners.get(*i)).map(|c| Pt::new(c.x, c.y)).collect();
+                self.push(Primitive::Polyline { vertices: v, closed: true }, layer);
+            }
+            EntityKind::Ellipse(_) | EntityKind::Spline(_) | EntityKind::Polyline3d(_) if self.caps.curves => self.prims(kind, layer),
+            EntityKind::MText(t) if self.caps.curves => {
+                let lines = mtext_lines(&t.contents);
+                let step = t.height * 1.667 * if t.line_spacing.is_finite() && t.line_spacing > 0.0 { t.line_spacing } else { 1.0 };
+                let (s, c) = t.rotation.sin_cos();
+                for (n, line) in lines.into_iter().enumerate() {
+                    let down = step * n as f64;
+                    let at = Pt::new(t.insert.x + s * down, t.insert.y - c * down);
+                    let text = Primitive::Text {
+                        at,
+                        height: t.height,
+                        rotation: Radians(t.rotation),
+                        value: line,
+                        halign: TextHAlign::Left,
+                        valign: TextVAlign::Top,
+                    };
+                    self.push(text, layer);
+                }
+            }
+            EntityKind::Hatch(_) => self.skip("hatches"),
+            EntityKind::Dimension(_) => self.skip("dimensions"),
+            EntityKind::Image(_) => self.skip("images"),
+            EntityKind::Wipeout(_) => self.skip("wipeouts"),
+            EntityKind::Leader(_) | EntityKind::MLeader(_) => self.skip("leaders"),
+            EntityKind::Table(_) => self.skip("tables"),
+            EntityKind::Ellipse(_) | EntityKind::Spline(_) | EntityKind::Polyline3d(_) => self.skip("curves"),
+            EntityKind::MText(_) => self.skip("mtexts"),
+            _ => self.skip("other shapes"),
+        }
+    }
+
+    /// Whether every coordinate of `p` is finite and within the caps either way.
+    fn fits(&self, p: &Primitive) -> bool {
+        let max = self.caps.max_coord;
+        let ok = |v: f64| v.is_finite() && v.abs() <= max;
+        let pt = |p: &Pt| ok(p.x) && ok(p.y);
+        match p {
+            Primitive::Line { a, b } => pt(a) && pt(b),
+            Primitive::Polyline { vertices, .. } => !vertices.is_empty() && vertices.iter().all(pt),
+            Primitive::Arc { center, radius, start, end } => pt(center) && ok(*radius) && start.is_finite() && end.is_finite(),
+            Primitive::Circle { center, radius } => pt(center) && ok(*radius),
+            Primitive::Text { at, height, rotation, .. } => pt(at) && ok(*height) && rotation.0.is_finite(),
+            Primitive::Point { at } => pt(at),
+        }
+    }
+
+    /// `kind` as CADCraft decomposes it: segments, arcs and ellipses (as polylines).
+    fn prims(&mut self, kind: &EntityKind, layer: &str) {
+        for prim in kind.prims() {
+            match prim {
+                Prim::Seg(Segment::Line(l)) => self.push(Primitive::Line { a: Pt::new(l.a.x, l.a.y), b: Pt::new(l.b.x, l.b.y) }, layer),
+                Prim::Seg(Segment::Arc { arc, .. }) => {
+                    self.push(
+                        Primitive::Arc { center: Pt::new(arc.center.x, arc.center.y), radius: arc.radius, start: arc.start, end: arc.end },
+                        layer,
+                    );
+                }
+                Prim::Ellipse(el) if self.caps.curves => {
+                    let mut pts = Vec::new();
+                    el.tessellate(0.05, &mut pts);
+                    let closed = el.is_full();
+                    self.push(Primitive::Polyline { vertices: pts.iter().map(|p| Pt::new(p.x, p.y)).collect(), closed }, layer);
+                }
+                Prim::Spline(sp) if self.caps.curves => {
+                    let pts = sp.tessellate(0.05);
+                    self.push(Primitive::Polyline { vertices: pts.iter().map(|p| Pt::new(p.x, p.y)).collect(), closed: false }, layer);
+                }
+                _ => self.skip("curves"),
+            }
+        }
+    }
+}
+
+/// An mtext's contents as plain lines: paragraph breaks (`\P`) split lines, formatting codes (`\fArial|b1;`,
+/// `\H2.5;`, braces) are dropped, and `\\`, `\{`, `\}` and `%%` codes stand for their character.
+pub(crate) fn mtext_lines(contents: &str) -> Vec<String> {
+    let mut lines = vec![String::new()];
+    let mut chars = contents.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '{' | '}' => {}
+            '\\' => match chars.next() {
+                Some('P') | Some('n') => lines.push(String::new()),
+                Some(x @ ('\\' | '{' | '}')) => lines.last_mut().into_iter().for_each(|l| l.push(x)),
+                Some('~') => lines.last_mut().into_iter().for_each(|l| l.push(' ')),
+                Some('S') => {
+                    // A stacked fraction `\S1/2;`: written as `1/2`.
+                    for x in chars.by_ref() {
+                        if x == ';' {
+                            break;
+                        }
+                        let x = if x == '^' || x == '#' { '/' } else { x };
+                        lines.last_mut().into_iter().for_each(|l| l.push(x));
+                    }
+                }
+                Some('L' | 'l' | 'O' | 'o' | 'K' | 'k') | None => {}
+                Some(_) => {
+                    // A code with a value up to `;` (`\fArial|b1;`, `\H2.5x;`, `\C1;`).
+                    for x in chars.by_ref() {
+                        if x == ';' {
+                            break;
+                        }
+                    }
+                }
+            },
+            c => lines.last_mut().into_iter().for_each(|l| l.push(c)),
+        }
+    }
+    lines.into_iter().map(|l| l.trim_end().to_string()).filter(|l| !l.is_empty()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mtext_lines;
+
+    #[test]
+    fn mtext_codes_are_dropped_and_paragraphs_split() {
+        assert_eq!(mtext_lines(r"{\fArial|b1;-K01}\P\H2.5;3RT2016\~1BB41 \S1/2;"), vec!["-K01", "3RT2016 1BB41 1/2"]);
+        assert_eq!(mtext_lines(r"a\\b\{c\}"), vec![r"a\b{c}"]);
+        assert!(mtext_lines(r"\P\P").is_empty());
+    }
+}

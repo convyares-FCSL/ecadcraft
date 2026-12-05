@@ -119,6 +119,11 @@ pub fn plan_delete_enclosure(doc: &Document, location: &str, active: PageId) -> 
             ops.push(Op::RemovePage { id: page, page: x.clone(), index });
         }
     }
+    // A drawing from 3D of this enclosure stays on its page, no longer tied to it.
+    for (id, u) in doc.underlays().iter().filter(|(_, u)| u.enclosure == Some(e)) {
+        let after = ecad_model::Underlay { enclosure: None, ..u.clone() };
+        ops.push(Op::ModifyUnderlay { id: *id, before: Box::new(u.clone()), after: Box::new(after) });
+    }
     ops.push(Op::DeleteEnclosure { id: e, enclosure });
     let with = if page.is_some() { " and its panel layout page" } else { "" };
     Ok(EnclosureDeleted { ops, show, message: format!("Deleted {cp}'s enclosure{with}. Press u to bring it back.") })

@@ -1,6 +1,6 @@
 //! The right panel on a panel layout page. With nothing selected it shows the **Enclosure** section: the
 //! location, the enclosure's outer size, its plate, its door (on or off, and its size), the page's scale and the
-//! enclosure's part. With a rail, a trunking run or a cut-out selected it shows that item's section: a rail's
+//! enclosure's part, then the **3D layout** section (`underlay_page`). With a rail, a trunking run or a cut-out selected it shows that item's section: a rail's
 //! profile, length, start, axis, what it holds and its part; a run's size, type, cut length, fill against its
 //! limit, the wires counted, the suggested size when it is over and its part; a cut-out's size, centre and note.
 //!
@@ -295,6 +295,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &PanelView, writable: bool, full:
         let tab = &mut t.settings.panel_tab;
         tab.error = r.err().map(|e| e.to_string());
         tab.edits.clear();
+    }
+    if v.item.is_none() {
+        crate::inspector::underlay_page::export_section(t, ui, &v.code, writable, full);
     }
 }
 

@@ -6,6 +6,7 @@ mod every_op;
 mod panel;
 mod plc;
 mod project_lists;
+mod underlay;
 mod unknown_meta;
 mod unknown_words;
 mod wire_types;

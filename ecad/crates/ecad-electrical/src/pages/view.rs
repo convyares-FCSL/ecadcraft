@@ -217,6 +217,8 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         Effect::PanelItem { before, after, .. } => {
             extend(out, before.iter().chain(after.iter()).filter_map(|it| crate::panel::page_of(doc, it.enclosure)));
         }
+        // An underlay is drawn on its own page.
+        Effect::Underlay { before, after, .. } => extend(out, before.iter().chain(after.iter()).map(|u| u.page)),
         Effect::Device { id, before: None, after: Some(_) } if !doc.devices().contains_key(id) => {}
         Effect::Wire { id, before: None, after: Some(_) } if !doc.wires().contains_key(id) => {}
         Effect::Wire { before: Some(w), after: None, .. } => extend(out, points_pages(doc, &w.ends)),
@@ -355,7 +357,8 @@ fn extension(doc: &Document, effect: &Effect<'_>, out: &mut PageSet) {
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
-        | Effect::PanelItem { .. } => {}
+        | Effect::PanelItem { .. }
+        | Effect::Underlay { .. } => {}
     }
 }
 

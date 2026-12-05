@@ -159,6 +159,11 @@ pub enum Effect<'a> {
         before: Option<&'a crate::objects::panel::PanelItem>,
         after: Option<&'a crate::objects::panel::PanelItem>,
     },
+    Underlay {
+        id: crate::naming::id::UnderlayId,
+        before: Option<&'a crate::objects::underlay::Underlay>,
+        after: Option<&'a crate::objects::underlay::Underlay>,
+    },
     /// A device link made or removed.
     DeviceLink {
         id: crate::naming::id::LinkId,
@@ -194,11 +199,12 @@ pub enum EffectKind {
     LoosePart,
     Enclosure,
     PanelItem,
+    Underlay,
 }
 
 impl EffectKind {
     /// Every kind, in declaration order.
-    pub const ALL: [EffectKind; 23] = [
+    pub const ALL: [EffectKind; 24] = [
         EffectKind::Page,
         EffectKind::Layer,
         EffectKind::Item,
@@ -222,6 +228,7 @@ impl EffectKind {
         EffectKind::LoosePart,
         EffectKind::Enclosure,
         EffectKind::PanelItem,
+        EffectKind::Underlay,
     ];
 
     fn bit(self) -> u32 {
@@ -304,6 +311,7 @@ impl Effect<'_> {
             Effect::LoosePart { .. } => EffectKind::LoosePart,
             Effect::Enclosure { .. } => EffectKind::Enclosure,
             Effect::PanelItem { .. } => EffectKind::PanelItem,
+            Effect::Underlay { .. } => EffectKind::Underlay,
         }
     }
 }
@@ -468,6 +476,9 @@ fn classify(op: &Op) -> Effect<'_> {
         Op::CreatePanelItem { id, item } => Effect::PanelItem { id: *id, before: None, after: Some(item) },
         Op::DeletePanelItem { id, item } => Effect::PanelItem { id: *id, before: Some(item), after: None },
         Op::ModifyPanelItem { id, before, after } => Effect::PanelItem { id: *id, before: Some(before), after: Some(after) },
+        Op::CreateUnderlay { id, underlay } => Effect::Underlay { id: *id, before: None, after: Some(underlay) },
+        Op::DeleteUnderlay { id, underlay } => Effect::Underlay { id: *id, before: Some(underlay), after: None },
+        Op::ModifyUnderlay { id, before, after } => Effect::Underlay { id: *id, before: Some(before), after: Some(after) },
     }
 }
 
@@ -502,7 +513,8 @@ fn fold_key(e: &Effect<'_>, remove: bool) -> Option<Open> {
         | Effect::Aid { .. }
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
-        | Effect::PanelItem { .. } => None,
+        | Effect::PanelItem { .. }
+        | Effect::Underlay { .. } => None,
     }
 }
 

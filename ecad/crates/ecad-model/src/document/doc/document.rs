@@ -50,6 +50,9 @@ pub struct Document {
     /// The panel items: rails, trunking, cut-outs and dimensions on enclosures' faces.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) panel_items: BTreeMap<crate::naming::id::PanelItemId, crate::objects::panel::PanelItem>,
+    /// The underlays: drawings from another program, at most one per page.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
     /// The typed links between devices.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
@@ -108,6 +111,8 @@ pub(super) struct DocumentData {
     #[serde(default)]
     panel_items: BTreeMap<crate::naming::id::PanelItemId, crate::objects::panel::PanelItem>,
     #[serde(default)]
+    underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
+    #[serde(default)]
     device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
     definitions: BTreeMap<DefinitionId, Definition>,
     settings: ProjectSettings,
@@ -144,6 +149,7 @@ impl From<DocumentData> for Document {
             loose_parts,
             enclosures,
             panel_items,
+            underlays,
             device_links,
             definitions,
             settings,
@@ -170,6 +176,7 @@ impl From<DocumentData> for Document {
             loose_parts,
             enclosures,
             panel_items,
+            underlays,
             device_links,
             definitions,
             settings,
@@ -206,6 +213,7 @@ impl PartialEq for Document {
             loose_parts,
             enclosures,
             panel_items,
+            underlays,
             device_links,
             definitions,
             settings,
@@ -233,6 +241,7 @@ impl PartialEq for Document {
             && *loose_parts == other.loose_parts
             && *enclosures == other.enclosures
             && *panel_items == other.panel_items
+            && *underlays == other.underlays
             && *device_links == other.device_links
             && *definitions == other.definitions
             && *settings == other.settings
@@ -269,6 +278,8 @@ pub struct DocumentParts {
     pub enclosures: BTreeMap<crate::naming::id::EnclosureId, crate::objects::panel::Enclosure>,
     /// The panel items on enclosures' faces.
     pub panel_items: BTreeMap<crate::naming::id::PanelItemId, crate::objects::panel::PanelItem>,
+    /// The underlays: drawings from another program, at most one per page.
+    pub underlays: BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay>,
     /// The typed links between devices.
     pub device_links: BTreeMap<crate::naming::id::LinkId, crate::objects::user::DeviceLink>,
     pub definitions: BTreeMap<DefinitionId, Definition>,
@@ -314,6 +325,7 @@ impl Document {
             loose_parts,
             enclosures,
             panel_items,
+            underlays,
             device_links,
             definitions,
             settings,
@@ -340,6 +352,7 @@ impl Document {
             loose_parts,
             enclosures,
             panel_items,
+            underlays,
             device_links,
             definitions,
             settings,
@@ -375,6 +388,7 @@ impl Document {
             loose_parts,
             enclosures,
             panel_items,
+            underlays,
             device_links,
             definitions,
             settings,
@@ -403,6 +417,7 @@ impl Document {
             loose_parts,
             enclosures,
             panel_items,
+            underlays,
             device_links,
             definitions,
             settings,
@@ -511,6 +526,16 @@ impl Document {
     #[must_use]
     pub fn panel_items(&self) -> &BTreeMap<crate::naming::id::PanelItemId, crate::objects::panel::PanelItem> {
         &self.panel_items
+    }
+
+    /// The `underlays` of the document.
+    pub fn underlays(&self) -> &BTreeMap<crate::naming::id::UnderlayId, crate::objects::underlay::Underlay> {
+        &self.underlays
+    }
+
+    /// The underlay on page `page`, if it has one.
+    pub fn underlay_on(&self, page: crate::naming::id::PageId) -> Option<(crate::naming::id::UnderlayId, &crate::objects::underlay::Underlay)> {
+        self.underlays.iter().find(|(_, u)| u.page == page).map(|(id, u)| (*id, u))
     }
 
     /// The `device_links` of the document.

@@ -39,6 +39,7 @@ pub mod page;
 pub mod panel_page;
 pub(crate) mod placing_view;
 pub mod slash_picker;
+pub mod underlay_page;
 pub(crate) mod widgets;
 pub use checks_tab::{ELSEWHERE, SCOPE};
 pub use details::{ConnRow, DeviceDetails};
@@ -240,6 +241,17 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         } else {
             None
         };
+    // On a page with a drawing from 3D and nothing selected, its section.
+    let underlay_view = if placing.is_none()
+        && generated.is_none()
+        && panel_view.is_none()
+        && t.shell.state.right_tab != RightTab::Checks
+        && t.settings.inspector.device.is_none()
+    {
+        underlay_page::current(t)
+    } else {
+        None
+    };
     let props = t.props.clone();
     let Ok(mut sh) = props.lock() else { return };
     sh.frames += 1;
@@ -259,7 +271,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
                 let (a, b) = panel_page::head_words(v);
                 (a, b, None)
             }
-            (None, None) => head_words(&t.settings.inspector, &sh),
+            (None, None) => match &underlay_view {
+                Some(v) => {
+                    let (a, b) = underlay_page::head_words(v);
+                    (a, b, None)
+                }
+                None => head_words(&t.settings.inspector, &sh),
+            },
         },
     };
     let accent = placing.is_some();
@@ -287,6 +305,16 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
                 crate::shell::in_rect(ui, body, "ecad.shell.right.panel", |ui| {
                     egui::ScrollArea::vertical().id_salt("ecad.shell.right.panel.scroll").auto_shrink([false, false]).show(ui, |ui| {
                         panel_page::show(t, ui, v, writable, full);
+                        ui.add_space(space::XL);
+                    });
+                });
+            }
+        }
+        _ if underlay_view.is_some() => {
+            if let Some(v) = &underlay_view {
+                crate::shell::in_rect(ui, body, "ecad.shell.right.underlay", |ui| {
+                    egui::ScrollArea::vertical().id_salt("ecad.shell.right.underlay.scroll").auto_shrink([false, false]).show(ui, |ui| {
+                        underlay_page::show(t, ui, v, writable, full);
                         ui.add_space(space::XL);
                     });
                 });

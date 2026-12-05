@@ -1,9 +1,9 @@
 //! DXF logos and title blocks.
 //!
 //! # Semantics
-//! - A DXF is read with CADCraft's reader; its model space is exploded (block references to a
-//!   depth of [`MAX_DEPTH`]). Lines, polylines, arcs, circles, solids and texts are kept;
-//!   everything else is skipped and counted.
+//! - A DXF is read through [`crate::import::dxf`] with the title-block caps: block references exploded to a
+//!   depth of [`MAX_DEPTH`]; lines, polylines, arcs, circles, solids and texts kept; everything else skipped and
+//!   counted.
 //! - **Logo**: every kept shape becomes the logo item's primitives, fitted to its box when drawn.
 //!   More than [`MAX_LOGO_PRIMS`] shapes, an empty drawing or an unreadable file are refused in
 //!   words.
@@ -15,8 +15,6 @@
 
 use crate::ProjectError;
 use cadcraft_engine::Session;
-use cadcraft_engine::doc::{Drawing, Entity, EntityKind};
-use cadcraft_engine::geom::{Mat3, Vec2};
 use ecad_electrical::CmdError;
 use ecad_model::document::sheet::{FRAME_CATALOGUE, SheetSpec};
 use ecad_model::objects::styles::{StyleLayer, StyleRecord, StyleRef};
@@ -28,105 +26,24 @@ use ecad_model::{Op, Primitive, Pt};
 use crate::commands::in_project;
 use crate::title_blocks::commands::{TitleblockimportParams, TitleblockimportReply};
 
+use crate::import::dxf::Caps;
+pub use crate::import::dxf::{Read, unreadable};
+
 /// Largest DXF read, in bytes (a guard on hostile input).
-pub(crate) const MAX_DXF_BYTES: usize = 16 * 1024 * 1024;
+pub(crate) const MAX_DXF_BYTES: usize = Caps::TITLE_BLOCK.max_bytes;
 /// Deepest block nesting exploded (a guard on cyclic or deep blocks).
-pub const MAX_DEPTH: usize = 8;
+pub const MAX_DEPTH: usize = Caps::TITLE_BLOCK.max_depth;
 /// Most shapes read before refusing (a guard: reading stops past it).
-pub(crate) const MAX_READ: usize = 50_000;
+pub(crate) const MAX_READ: usize = Caps::TITLE_BLOCK.max_shapes;
 /// Refusals, in words.
 pub const EMPTY: &str = "The DXF has no drawing in it.";
 
-/// What a DXF holds, exploded: its shapes in drawing units, and how many entities were skipped.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Read {
-    pub prims: Vec<Primitive>,
-    pub skipped: usize,
-    /// More shapes than [`MAX_READ`]: reading stopped.
-    pub over: bool,
-}
-
-/// The refusal for a file that does not read.
-pub fn unreadable(reason: &str) -> String {
-    format!("This file is not a DXF we can read: {reason}.")
-}
-
-/// Read `bytes` as a DXF and explode its model space.
+/// Read `bytes` as a DXF and explode its model space, within the title-block caps.
 ///
 /// # Errors
 /// The file is too large or does not read as a DXF, in words.
 pub fn read(bytes: &[u8]) -> Result<Read, ProjectError> {
-    if bytes.len() > MAX_DXF_BYTES {
-        return Err(ProjectError::refused(unreadable(&format!("it is larger than {} MB", MAX_DXF_BYTES / (1024 * 1024)))));
-    }
-    let d = cadcraft_io::read_dxf(bytes).map_err(|e| unreadable(e.to_string().trim_end_matches('.'))).map_err(ProjectError::refused)?;
-    let mut out = Read::default();
-    let ents: Vec<&Entity> = d.model.iter().map(|e| &**e).collect();
-    walk(&d, &ents, Mat3::translate(Vec2::new(0.0, 0.0)), 0, &mut out);
-    Ok(out)
-}
-
-fn push(out: &mut Read, p: Primitive) {
-    if out.prims.len() >= MAX_READ {
-        out.over = true;
-        return;
-    }
-    out.prims.push(p);
-}
-
-fn walk(d: &Drawing, ents: &[&Entity], m: Mat3, depth: usize, out: &mut Read) {
-    for e in ents {
-        if out.over {
-            return;
-        }
-        let mut kind = e.kind.clone();
-        if let EntityKind::Insert(i) = &e.kind {
-            let Some(block) = d.blocks.get(&i.block).filter(|_| depth < MAX_DEPTH) else {
-                out.skipped += 1;
-                continue;
-            };
-            let local = Mat3::translate(Vec2::new(i.insert.x, i.insert.y))
-                .then_before(Mat3::rotate(i.rotation))
-                .then_before(Mat3::scale(i.scale.x, i.scale.y))
-                .then_before(Mat3::translate(Vec2::new(-block.base.x, -block.base.y)));
-            let inner: Vec<&Entity> = block.entities.iter().map(|x| &**x).collect();
-            walk(d, &inner, m.then_before(local), depth + 1, out);
-            continue;
-        }
-        kind.transform(&m);
-        match &kind {
-            EntityKind::Line(_) | EntityKind::Arc(_) | EntityKind::Circle(_) | EntityKind::Text(_) => match crate::convert::primitive_from(&kind) {
-                Some(p) => push(out, p),
-                None => out.skipped += 1,
-            },
-            EntityKind::LwPolyline(p) if p.vertices.iter().all(|v| v.bulge == 0.0) => {
-                push(out, Primitive::Polyline { vertices: p.vertices.iter().map(|v| Pt::new(v.p.x, v.p.y)).collect(), closed: p.closed });
-            }
-            EntityKind::LwPolyline(_) => {
-                for prim in kind.prims() {
-                    match prim {
-                        cadcraft_engine::doc::Prim::Seg(cadcraft_engine::geom::Segment::Line(l)) => {
-                            push(out, Primitive::Line { a: Pt::new(l.a.x, l.a.y), b: Pt::new(l.b.x, l.b.y) });
-                        }
-                        cadcraft_engine::doc::Prim::Seg(cadcraft_engine::geom::Segment::Arc { arc, .. }) => {
-                            push(
-                                out,
-                                Primitive::Arc { center: Pt::new(arc.center.x, arc.center.y), radius: arc.radius, start: arc.start, end: arc.end },
-                            );
-                        }
-                        _ => out.skipped += 1,
-                    }
-                }
-            }
-            EntityKind::Solid(s) | EntityKind::Trace(s) => {
-                // DXF corner order 1, 2, 4, 3 around the outline.
-                let order = [0usize, 1, 3, 2];
-                let v: Vec<Pt> = order.iter().filter_map(|i| s.corners.get(*i)).map(|c| Pt::new(c.x, c.y)).collect();
-                push(out, Primitive::Polyline { vertices: v, closed: true });
-            }
-            _ => out.skipped += 1,
-        }
-    }
+    crate::import::dxf::read(bytes, &Caps::TITLE_BLOCK)
 }
 
 /// Why a logo file could not be used, in words a person reads.
@@ -157,8 +74,11 @@ pub fn logo_from_file(path: &std::path::Path) -> Result<(String, Vec<Primitive>)
 /// Unreadable, empty, or more than [`MAX_LOGO_PRIMS`] shapes, in words.
 pub fn logo(bytes: &[u8]) -> Result<Vec<Primitive>, ProjectError> {
     let r = read(bytes)?;
-    if r.over || r.prims.len() > MAX_LOGO_PRIMS {
-        return Err(ProjectError::refused(logo_words(if r.over { MAX_READ } else { r.prims.len() })));
+    if let Some(over @ (crate::import::dxf::Over::Points | crate::import::dxf::Over::Visits)) = r.over {
+        return Err(ProjectError::refused(over.words(&crate::import::dxf::Caps::TITLE_BLOCK)));
+    }
+    if r.over.is_some() || r.prims.len() > MAX_LOGO_PRIMS {
+        return Err(ProjectError::refused(logo_words(if r.over.is_some() { MAX_READ } else { r.prims.len() })));
     }
     if r.prims.is_empty() {
         return Err(ProjectError::refused(EMPTY));
@@ -181,7 +101,10 @@ fn mm(v: f64) -> String {
 /// Unreadable, empty, too large for the block area, or past the bounds, in words.
 pub fn block(bytes: &[u8], spec: &SheetSpec, margins: &ecad_model::document::sheet::Margins) -> Result<(TitleBlockLayout, usize), ProjectError> {
     let r = read(bytes)?;
-    if r.over {
+    if let Some(over @ (crate::import::dxf::Over::Points | crate::import::dxf::Over::Visits)) = r.over {
+        return Err(ProjectError::refused(over.words(&crate::import::dxf::Caps::TITLE_BLOCK)));
+    }
+    if r.over.is_some() {
         return Err(ProjectError::refused(format!(
             "The DXF has more than {} shapes; simplify it first.",
             ecad_model::objects::title_block::group(MAX_READ)

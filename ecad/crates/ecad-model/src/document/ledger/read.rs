@@ -9,6 +9,31 @@ use crate::naming::id::TxId;
 use super::*;
 
 impl Ledger {
+    /// Keep an asset's bytes for the next save (an underlay's DXF). Keeping the same hash again does nothing.
+    /// `hash` is the SHA-256 of `asset.bytes`; the caller computes it (the model has no hashing).
+    pub fn keep_asset(&mut self, hash: crate::objects::underlay::AssetHash, asset: crate::objects::underlay::Asset) {
+        self.assets.entry(hash).or_insert(asset);
+    }
+
+    /// An asset kept this session, by hash.
+    pub fn kept_asset(&self, hash: &crate::objects::underlay::AssetHash) -> Option<&crate::objects::underlay::Asset> {
+        self.assets.get(hash)
+    }
+
+    /// An asset by hash: kept this session, or else read from the history's store (one that an undo past the
+    /// snapshot or a merge brought back). `None` when neither holds it or the store cannot be read.
+    pub fn asset(&self, hash: &crate::objects::underlay::AssetHash) -> Option<crate::objects::underlay::Asset> {
+        if let Some(a) = self.assets.get(hash) {
+            return Some(a.clone());
+        }
+        self.history.as_ref()?.asset(hash).ok().flatten()
+    }
+
+    /// Every asset kept this session.
+    pub fn kept_assets(&self) -> &BTreeMap<crate::objects::underlay::AssetHash, crate::objects::underlay::Asset> {
+        &self.assets
+    }
+
     /// Rollback failures since this ledger was built: one line each, naming the op and how the
     /// document was repaired. Always empty unless there is a bug; the debugger or a store may
     /// report it.

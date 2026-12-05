@@ -363,6 +363,12 @@ impl StoreHistory {
 }
 
 impl History for StoreHistory {
+    fn asset(&self, hash: &ecad_model::objects::underlay::AssetHash) -> ecad_model::Result<Option<ecad_model::objects::underlay::Asset>> {
+        let r = self.read()?;
+        let found = r.asset(&hash.0).map_err(|e| ModelError::CorruptLog(e.to_string()))?;
+        Ok(found.map(|(media, bytes)| ecad_model::objects::underlay::Asset { media, bytes: bytes.into() }))
+    }
+
     fn transaction(&self, seq: u64) -> ecad_model::Result<Transaction> {
         let r = self.read()?;
         let prev = self.prev_of(&r, seq)?;

@@ -40,6 +40,14 @@ pub(crate) const MAX_START_DIGITS: usize = 6;
 pub const BAD_START: &str = "A start number is 1 to 6 digits.";
 /// The refusal for deleting a drawn page.
 pub const DRAWN_PAGE: &str = "Deleting a drawn page comes later; move its content first.";
+/// Whether `deletepage` takes `page`: a generated page with nothing placed on it, or a drawn page that holds a
+/// drawing from 3D and nothing else (the drawing goes with it).
+pub fn deletable(doc: &Document, page: PageId) -> bool {
+    let generated = crate::pages::generated::kind_of(doc, page).is_some();
+    let only_underlay = doc.underlay_on(page).is_some() && doc.items_on(page).next().is_none();
+    (generated || only_underlay) && doc.representations_on(page).next().is_none()
+}
+
 /// Whether `t` is a start number: 1 to 6 ASCII digits.
 pub(crate) fn is_start(t: &str) -> bool {
     t.len() <= MAX_START_DIGITS && ecad_model::naming::words::is_digits(t)
@@ -306,6 +314,7 @@ pub(crate) fn checks_changed(doc: &Document, effect: &ecad_model::document::effe
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }
@@ -339,6 +348,7 @@ pub(crate) fn touches_checks(effect: &ecad_model::document::effect::Effect<'_>) 
         | Effect::LoosePart { .. }
         | Effect::Enclosure { .. }
         | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
         | Effect::DeviceLink { .. } => false,
     }
 }

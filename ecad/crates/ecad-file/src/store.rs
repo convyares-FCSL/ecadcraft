@@ -491,6 +491,18 @@ impl Reader {
         })
     }
 
+    /// Whether the asset with `hash` is stored.
+    ///
+    /// # Errors
+    /// The engine failed.
+    pub fn has_asset(&self, hash: &Hash) -> Result<bool, StoreError> {
+        let halt = self.halt.clone();
+        guard(&halt, || {
+            let t = live(&self.txn)?.open_table(ASSETS).map_err(engine)?;
+            Ok(t.get(*hash).map_err(engine)?.is_some())
+        })
+    }
+
     /// An asset: media type and bytes.
     ///
     /// # Errors
@@ -669,6 +681,18 @@ impl Writer {
             value.extend_from_slice(&packed);
             t.insert(*hash, value.as_slice()).map_err(engine)?;
             Ok(value.len() as u64)
+        })
+    }
+
+    /// Whether the asset with `hash` is stored (in the file, or earlier in this write).
+    ///
+    /// # Errors
+    /// The engine failed.
+    pub fn has_asset(&mut self, hash: &Hash) -> Result<bool, StoreError> {
+        let halt = self.halt.clone();
+        guard(&halt, || {
+            let t = live(&self.txn)?.open_table(ASSETS).map_err(engine)?;
+            Ok(t.get(*hash).map_err(engine)?.is_some())
         })
     }
 
