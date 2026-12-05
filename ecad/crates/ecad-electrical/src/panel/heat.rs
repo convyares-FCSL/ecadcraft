@@ -210,7 +210,7 @@ pub fn enclosure_budget(doc: &Document, e: EnclosureId, b: &Budget) -> Option<En
     let enc = doc.enclosures().get(&e)?;
     let faces = free_faces(enc);
     let area = faces.iter().map(|f| f.1).sum::<f64>();
-    let heat = enc.heat.clone().unwrap_or_default();
+    let heat = enc.heat.as_ref().map(|h| h.usable()).unwrap_or_default();
     let ua = match &heat.transfer {
         Some(HeatTransfer::Typed(w)) => Some((*w, UaFrom::Typed)),
         Some(HeatTransfer::Entry(id)) => crate::styles::heattransfer::coefficient(doc, id)
@@ -233,14 +233,14 @@ pub fn enclosure_budget(doc: &Document, e: EnclosureId, b: &Budget) -> Option<En
         heater_need: heat.heater.map(|h| (h.min_ambient.0, h.min_inside.0)),
     };
     for (c, d) in doc.devices().iter().filter(|(_, d)| d.location.id() == Some(enc.location)) {
-        match d.datasheet.power.climate {
+        match d.datasheet.power.usable().climate {
             Some(Climate::Fan { airflow }) => out.fans.push((*c, airflow, airflow * FAN_W_PER_K_PER_M3H)),
             Some(Climate::Heater { power }) => out.heaters.push((*c, power.0)),
             None => {}
         }
         let scaling = scaling_of(&d.device_type);
         let load = load_of(b, *c);
-        let loss = d.datasheet.power.dissipation.map(|w| w.0);
+        let loss = d.datasheet.power.usable().dissipation.map(|w| w.0);
         let (heat, from_efficiency) = match (loss, scaling) {
             (Some(l), Scaling::Fixed) => (l, false),
             (Some(l), Scaling::Linear) => (l * load.unwrap_or(1.0), false),

@@ -219,8 +219,12 @@ pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Op
     let number = |unit: &str| -> Result<Option<f64>, CmdError> {
         value
             .map(|v| {
+                // A number is short: anything longer is refused without echoing it whole.
+                let shown: String = v.chars().take(32).collect();
+                let more = if v.chars().count() > 32 { "…" } else { "" };
                 ecad_model::objects::power::read_quantity(v, unit)
-                    .ok_or_else(|| CmdError::refused(format!("{key}: give a number of {unit}, not {v:?}.")))
+                    .filter(|_| v.chars().count() <= 32)
+                    .ok_or_else(|| CmdError::refused(format!("{key}: give a number of {unit}, not \"{shown}{more}\".")))
             })
             .transpose()
     };

@@ -137,3 +137,18 @@ fn a_loop_of_branches_is_a_row_and_leaves_the_same_draw_out_every_time() {
     let rows = power_checks::checks_with(&d, &t);
     assert_eq!(rows.iter().filter(|c| c.kind == Kind::PowerLoop).count(), 1, "{rows:?}");
 }
+
+#[test]
+fn a_value_out_of_range_from_a_file_made_elsewhere_is_not_used_and_is_a_row() {
+    let mut l = load(1.0, None);
+    l.datasheet.power.peak_current = Some(Amps(1e9));
+    let d = doc(vec![(1, psu(Some(10.0))), (10, l)]);
+    let w = Walk { nets: nets(&[1]), loads: BTreeMap::from([(DeviceId(10), nets(&[1]))]), ..Walk::default() };
+    let t = tree(vec![(1, SourceType::PowerSupply, w)]);
+    let b = budget::budget(&d, &t, Options::default(), &|_| None);
+    assert!((b.sources[&key(1)].peak - 1.0).abs() < 1e-9, "the peak of 1e9 A is not used: {}", b.sources[&key(1)].peak);
+    let rows = power_checks::checks_with(&d, &t);
+    let r: Vec<_> = rows.iter().filter(|c| c.kind == Kind::PowerValueIgnored).collect();
+    assert_eq!(r.len(), 1, "{rows:?}");
+    assert!(r[0].which.ends_with("peak current is out of range and is not used"), "{}", r[0].which);
+}

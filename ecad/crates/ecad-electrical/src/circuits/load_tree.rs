@@ -239,13 +239,15 @@ pub fn is_load(doc: &Document, c: DeviceId) -> bool {
     let Some(d) = doc.devices().get(&c) else { return false };
     match &d.device_type {
         DeviceType::Load(_) | DeviceType::Motor(_) | DeviceType::Indicator(_) | DeviceType::Sensor(_) | DeviceType::PlcRack(_) => true,
-        DeviceType::Switching(s) => matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)) || d.datasheet.power.supply_current.is_some(),
+        DeviceType::Switching(s) => {
+            matches!(s.operator, Operator::Coil(_) | Operator::SolidState(_)) || d.datasheet.power.usable().supply_current.is_some()
+        }
         DeviceType::PowerSupply(_)
         | DeviceType::Protection(_)
         | DeviceType::TerminalStrip(_)
         | DeviceType::Connector(_)
         | DeviceType::PlcModule(_)
-        | DeviceType::General => d.datasheet.power.supply_current.is_some(),
+        | DeviceType::General => d.datasheet.power.usable().supply_current.is_some(),
     }
 }
 

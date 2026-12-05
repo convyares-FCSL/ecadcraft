@@ -133,8 +133,10 @@ fn record_and_definition_hashes_are_pinned() {
         // a fuse bank's ways (always stored); bounded free text with an empty number prefix left out; an
         // enclosure, its panel layout page, a rail, trunking, a cut-out, a dimension, datasheet values and
         // a footprint; a device's power values, an enclosure's heat conditions, a diversity group, a
-        // potential fed by a device and a connection point's role set by `ModifyConnectionPoint`.
-        ("head", "0757e463c616759730c06f96b79c22a64354b06b6ac98f7f069b27ebab7863fc"),
+        // potential fed by a device and a connection point's role set by `ModifyConnectionPoint`; a supply
+        // current, a peak limit and a heater, a group counted by a factor, a heat-transfer entry and an
+        // enclosure using it with its inside limit and a free-standing installation.
+        ("head", "6cd5d4a877f723dbb86fa3f934df87f9132996919886278ad1f7f23196dd92b4"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -163,8 +165,8 @@ const SCHEMA_PINS: &[Pin] = &[
     },
     Pin {
         version: 5,
-        records: "0757e463c616759730c06f96b79c22a64354b06b6ac98f7f069b27ebab7863fc",
-        snapshot: Some("5f70ede759ad0a38e258e5381a88defc76bf5b6ead076f1ef9bb65c22cc44bc0"),
+        records: "6cd5d4a877f723dbb86fa3f934df87f9132996919886278ad1f7f23196dd92b4",
+        snapshot: Some("f21e1eb5e616c433d8190fb2a40c398ce965b34bef6ebefbf47da266b6d879f1"),
     },
 ];
 

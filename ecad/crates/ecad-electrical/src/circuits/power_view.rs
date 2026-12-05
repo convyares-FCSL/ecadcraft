@@ -185,7 +185,7 @@ fn shape(d: &Device) -> Shape<'_> {
         mating: t.as_connector().map(|x| x.mating),
         strip: if let DeviceType::TerminalStrip(x) = t { Some(x) } else { None },
         supply: if let DeviceType::PowerSupply(p) = t { Some(std::mem::discriminant(p)) } else { None },
-        supply_current: d.datasheet.power.supply_current.is_some(),
+        supply_current: d.datasheet.power.usable().supply_current.is_some(),
     }
 }
 

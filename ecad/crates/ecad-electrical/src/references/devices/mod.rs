@@ -32,7 +32,7 @@
 //! | the same of a conductor route | the components at the conductor's ends (a table under `auto` follows the rail its coil's wire meets) |
 //! | `LinkRepresentation` / `UnlinkRepresentation` / `ModifyRepresentation` | the component it shows, or the components at its conductor's ends |
 //! | `CreateWire`, `DeleteWire` (the commit's wire rewrite included) | the components at the ends |
-//! | `AddConnectionPoint` / `RemoveConnectionPoint` | that component (its labels) |
+//! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role) | that component (its labels) |
 //! | `CreateDevice` / `DeleteDevice` | that component |
 //! | `ModifyDevice` changing its contacts or contact table | that component |
 //! | `SetProperty` page number or sheet | the devices with a member on that page |

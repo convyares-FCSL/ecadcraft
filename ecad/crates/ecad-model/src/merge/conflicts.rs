@@ -138,6 +138,97 @@ fn merge_datasheet(
     }
 }
 
+/// Merge the project settings: each diversity group and each potential's row on its own (a row in
+/// all three versions field by field), the rest as one value.
+fn merge_settings(
+    ctx: &mut Ctx<'_, '_>, obj: Obj, docs: &[&Document], a: &crate::ProjectSettings, t: &crate::ProjectSettings, s: &crate::ProjectSettings,
+) -> crate::ProjectSettings {
+    use crate::naming::words::Word;
+    let rest = |x: &crate::ProjectSettings| {
+        let mut x = x.clone();
+        x.power = crate::objects::power::PowerSettings::default();
+        x.wiring.potentials = Vec::new();
+        x
+    };
+    let mut out = field(ctx, obj, "settings", "Project settings · changed on both".into(), &rest(a), &rest(t), &rest(s), &|_| "its settings".into());
+    // The names in order: the target's, then the source's, then the ancestor's.
+    fn names<'x>(all: impl Iterator<Item = &'x str>) -> Vec<String> {
+        let mut seen = BTreeSet::new();
+        all.filter(|n| seen.insert(n.to_lowercase())).map(str::to_string).collect()
+    }
+    let sides = [t, s, a];
+    for name in names(sides.iter().flat_map(|x| x.power.groups.iter().map(|g| g.name.as_str()))) {
+        let get = |x: &crate::ProjectSettings| x.power.groups.iter().find(|g| g.name.as_str().eq_ignore_ascii_case(&name)).cloned();
+        let what = format!("Project settings · diversity group {name}");
+        let v = field(ctx, obj, &format!("power.group.{name}"), what, &get(a), &get(t), &get(s), &|g| {
+            opt_text(g, |g| format!("{} on at once", g.on.shown()))
+        });
+        out.power.groups.extend(v);
+    }
+    let device = |d: &Option<crate::DeviceId>| d.map_or_else(|| "(none)".into(), |d| name_of(docs, Obj::Device(d)));
+    for name in names(sides.iter().flat_map(|x| x.wiring.potentials.iter().map(|p| p.name.as_str()))) {
+        let get = |x: &crate::ProjectSettings| x.wiring.potentials.iter().find(|p| p.name.as_str() == name).cloned();
+        let what = |f: &str| format!("Project settings · potential {name} · {f}");
+        let id = |f: &str| format!("potential.{name}.{f}");
+        let v = match (get(a), get(t), get(s)) {
+            (Some(a), Some(t), Some(s)) => Some(crate::connectivity::wiring::PotentialDef {
+                prefix: field(ctx, obj, &id("prefix"), what("prefix"), &a.prefix, &t.prefix, &s.prefix, &|x| opt_text(x, ToString::to_string)),
+                numbered: field(ctx, obj, &id("numbered"), what("numbered"), &a.numbered, &t.numbered, &s.numbered, &|x| {
+                    if *x { "yes" } else { "no" }.into()
+                }),
+                supply: field(ctx, obj, &id("supply"), what("supply"), &a.supply, &t.supply, &s.supply, &|x| opt_text(x, ToString::to_string)),
+                kind: field(ctx, obj, &id("kind"), what("kind"), &a.kind, &t.kind, &s.kind, &|x| opt_text(x, |k| k.word().to_string())),
+                fed_by: field(ctx, obj, &id("fed_by"), what("fed by"), &a.fed_by, &t.fed_by, &s.fed_by, &device),
+                ..t
+            }),
+            (a, t, s) => {
+                field(ctx, obj, &id("row"), format!("Project settings · potential {name}"), &a, &t, &s, &|x| opt_text(x, |_| "its row".into()))
+            }
+        };
+        out.wiring.potentials.extend(v);
+    }
+    out
+}
+
+/// Merge an enclosure: its size and parts as one value, its heat conditions field by field.
+fn merge_enclosure(
+    ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &crate::objects::panel::Enclosure, t: &crate::objects::panel::Enclosure,
+    s: &crate::objects::panel::Enclosure,
+) -> crate::objects::panel::Enclosure {
+    use crate::naming::words::Word;
+    use crate::objects::power::{EnclosureHeat, HeatTransfer};
+    let layout = |x: &crate::objects::panel::Enclosure| crate::objects::panel::Enclosure { heat: None, ..x.clone() };
+    let mut out = field(ctx, obj, "enclosure", format!("{what} · size and parts"), &layout(a), &layout(t), &layout(s), &|x| {
+        format!("{} × {} × {}", x.size.width, x.size.height, x.size.depth)
+    });
+    if a.heat.is_none() && t.heat.is_none() && s.heat.is_none() {
+        return out;
+    }
+    let (ha, ht, hs) = (a.heat.clone().unwrap_or_default(), t.heat.clone().unwrap_or_default(), s.heat.clone().unwrap_or_default());
+    let temp = |x: &Option<crate::geometry::units::Celsius>| opt_text(x, ToString::to_string);
+    macro_rules! one {
+        ($f:ident, $words:literal, $show:expr) => {
+            field(ctx, obj, concat!("heat.", stringify!($f)), format!("{what} · {}", $words), &ha.$f, &ht.$f, &hs.$f, $show)
+        };
+    }
+    let heat = EnclosureHeat {
+        installation: one!(installation, "installation", &|i: &crate::objects::power::Installation| {
+            format!("{}, left {}, right {}", i.stand.word(), i.left.word(), i.right.word())
+        }),
+        ambient: one!(ambient, "ambient", &temp),
+        inside_limit: one!(inside_limit, "inside limit", &temp),
+        transfer: one!(transfer, "heat transfer", &|x: &Option<HeatTransfer>| opt_text(x, |h| match h {
+            HeatTransfer::Entry(r) => r.text(),
+            HeatTransfer::Typed(w) => format!("{w} W/K"),
+        })),
+        heater: one!(heater, "heater", &|x: &Option<crate::objects::power::HeaterNeed>| opt_text(x, |h| {
+            format!("{} outside, {} inside", h.min_ambient, h.min_inside)
+        })),
+    };
+    out.heat = (heat != EnclosureHeat::default() || t.heat.is_some()).then_some(heat);
+    out
+}
+
 /// A user field's value as shown in a conflict.
 fn user_text(v: &crate::objects::user::UserValue) -> String {
     use crate::objects::user::UserValue;
@@ -473,7 +564,7 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
             }
             Obj::Enclosure(id) => {
                 let v = object(ctx, obj, &what, a.enclosures.get(&id), t.enclosures.get(&id), s.enclosures.get(&id), |ctx, a, t, s| {
-                    field(ctx, obj, "enclosure", format!("{what} · changed on both"), a, t, s, &|x| format!("{x:?}"))
+                    merge_enclosure(ctx, obj, &what, a, t, s)
                 });
                 set(&mut m.enclosures, id, v);
             }
@@ -563,11 +654,16 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                     s.connection_points.get(&id),
                     |ctx, a, t, s| {
                         let show = |x: &ConnectionPoint| {
-                            x.label
+                            let name = x
+                                .label
                                 .as_ref()
                                 .map(ToString::to_string)
                                 .or_else(|| x.key.as_ref().map(ToString::to_string))
-                                .unwrap_or_else(|| "(no label)".into())
+                                .unwrap_or_else(|| "(no label)".into());
+                            match x.role {
+                                Some(r) => format!("{name} ({})", crate::Word::word(r)),
+                                None => name,
+                            }
                         };
                         field(ctx, obj, "record", format!("{what} · changed on both"), a, t, s, &show)
                     },
@@ -594,10 +690,7 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                     field(ctx, obj, "device_links", "Project · device links".into(), &a.device_links, &t.device_links, &s.device_links, &|x| {
                         format!("{} device links", x.len())
                     });
-                m.settings =
-                    field(ctx, obj, "settings", "Project settings · changed on both".into(), &a.settings, &t.settings, &s.settings, &|_| {
-                        "its settings".into()
-                    });
+                m.settings = merge_settings(ctx, obj, &docs, &a.settings, &t.settings, &s.settings);
                 merge_standard(ctx, m, obj);
             }
         }

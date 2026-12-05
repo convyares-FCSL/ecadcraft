@@ -88,6 +88,7 @@ pub fn checks(doc: &Document) -> Vec<Check> {
 pub fn checks_with(doc: &Document, tree: &LoadTree) -> Vec<Check> {
     let mut out = Vec::new();
     power_lacks_supply_side(doc, &mut out);
+    ignored_rows(doc, &mut out);
     let has_heat = !doc.enclosures().is_empty();
     if tree.sources.is_empty() && !has_heat {
         potential_rows(doc, &mut out);
@@ -103,6 +104,31 @@ pub fn checks_with(doc: &Document, tree: &LoadTree) -> Vec<Check> {
         heat_rows(doc, b, &mut out);
     }
     out
+}
+
+/// A value out of range in a file made elsewhere: not used, and said so.
+fn ignored_rows(doc: &Document, out: &mut Vec<Check>) {
+    let words = |fields: Vec<&str>| {
+        let n = fields.len();
+        let list = fields.join(", ");
+        if n == 1 { format!("{list} is out of range and is not used") } else { format!("{list} are out of range and are not used") }
+    };
+    for (c, d) in doc.devices().iter().filter(|(_, d)| !d.datasheet.power.is_empty()) {
+        let fields = d.datasheet.power.ignored();
+        if !fields.is_empty() {
+            let tag = crate::devices::tags::tag_words(doc, *c);
+            out.push(device_row(doc, Kind::PowerValueIgnored, *c, format!("{tag}'s {}", words(fields))));
+        }
+    }
+    for (e, x) in doc.enclosures() {
+        let fields = x.heat.as_ref().map(|h| h.ignored()).unwrap_or_default();
+        if !fields.is_empty() {
+            let code = crate::circuits::heat_command::enclosure_code(doc, *e);
+            let page = crate::panel::page_of(doc, *e);
+            let which = format!("{code}'s {}", words(fields));
+            out.push(Check { kind: Kind::PowerValueIgnored, page, at: None, object: Object::Enclosure(*e), which, fix: None });
+        }
+    }
 }
 
 /// A row on device `c`, at its first symbol.

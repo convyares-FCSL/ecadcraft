@@ -249,6 +249,7 @@ can lose 226.9 W at 40 °C`.
 | Potential with no supply typed | `power-no-supply` | Note |
 | Potential nets reach no supply | `power-potential-unfed` | Note |
 | Supplies feed each other in a loop | `power-loop` | Warning |
+| Power value out of range, not used | `power-value-ignored` | Note |
 | Supply trace stopped at its bound | `power-trace-bounded` | Note |
 | Power supply with no supply side | `power-no-supply-side` | Note |
 | Potential fed by a device that is gone | `power-fed-by-missing` | Warning |

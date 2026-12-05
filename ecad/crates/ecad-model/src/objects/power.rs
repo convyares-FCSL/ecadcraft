@@ -149,8 +149,10 @@ pub struct PowerValues {
     pub diversity_group: Option<GroupName>,
 }
 
-/// The highest dissipation, heater power or airflow typed.
+/// The highest dissipation or heater power typed.
 pub const MAX_WATTS: f64 = 10_000.0;
+/// The highest fan airflow typed, cubic metres per hour.
+pub const MAX_AIRFLOW: f64 = 10_000.0;
 /// The lowest current typed, amperes.
 pub const MIN_AMPS: f64 = 0.001;
 /// The highest current typed, amperes.
@@ -172,16 +174,13 @@ pub fn read_quantity(s: &str, unit: &str) -> Option<f64> {
 
 impl Derating {
     /// A derating as typed: the temperature it starts at and the share lost per kelvin above it
-    /// (`40C 2.5%/K`, `40 °C 2.5 %/K`).
+    /// (`40C 2.5%/K`, `40 °C 2.5 %/K`, `40 °C 2.5%/K`; spaces anywhere).
     pub fn read(s: &str) -> Option<Derating> {
-        let mut parts = s.split_whitespace().collect::<Vec<_>>();
-        // `40 °C 2.5 %/K`: join each number with its unit.
-        if parts.len() == 4 {
-            parts = vec![parts[0], parts[2]];
-        }
-        let [from, slope] = parts.as_slice() else { return None };
-        let from = read_quantity(from.trim_end_matches(['C', 'c']).trim_end_matches('°'), "")?;
-        let slope = read_quantity(slope, "%/K")?;
+        let t: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+        let cut = t.len().checked_sub(3).filter(|&i| t.get(i..).is_some_and(|end| end.eq_ignore_ascii_case("%/K")))?;
+        let (from, slope) = t.get(..cut)?.split_once(['C', 'c'])?;
+        let from = from.trim_end_matches('°').parse::<f64>().ok().filter(|v| v.is_finite())?;
+        let slope = slope.parse::<f64>().ok().filter(|v| v.is_finite())?;
         Some(Derating { from: Celsius(from), slope: Percent(slope) })
     }
 }
@@ -204,6 +203,52 @@ impl PowerValues {
         *self == PowerValues::default()
     }
 
+    /// The values a calculation uses: each one out of range (in a file made elsewhere) left out.
+    pub fn usable(&self) -> PowerValues {
+        let mut v = self.clone();
+        for f in self.ignored() {
+            match f {
+                "dissipation" => v.dissipation = None,
+                "supply current" => v.supply_current = None,
+                "peak current" => v.peak_current = None,
+                "peak limit" => v.peak_limit = None,
+                "derating" => v.derating = None,
+                "cooling or heating" => v.climate = None,
+                _ => v.diversity_group = None,
+            }
+        }
+        v
+    }
+
+    /// The values out of range, by name (`dissipation`, `peak limit`…): a calculation leaves them out.
+    pub fn ignored(&self) -> Vec<&'static str> {
+        let one = |v: PowerValues| v.problem().is_some();
+        let mut out = Vec::new();
+        let only = PowerValues::default;
+        if one(PowerValues { dissipation: self.dissipation, ..only() }) {
+            out.push("dissipation");
+        }
+        if one(PowerValues { supply_current: self.supply_current, ..only() }) {
+            out.push("supply current");
+        }
+        if one(PowerValues { peak_current: self.peak_current, ..only() }) {
+            out.push("peak current");
+        }
+        if one(PowerValues { peak_limit: self.peak_limit, ..only() }) {
+            out.push("peak limit");
+        }
+        if one(PowerValues { derating: self.derating, ..only() }) {
+            out.push("derating");
+        }
+        if one(PowerValues { climate: self.climate, ..only() }) {
+            out.push("cooling or heating");
+        }
+        if one(PowerValues { diversity_group: self.diversity_group.clone(), ..only() }) {
+            out.push("diversity group");
+        }
+        out
+    }
+
     /// Why a value is out of range, if one is, in words.
     pub fn problem(&self) -> Option<String> {
         let between = |x: f64, lo: f64, hi: f64| x.is_finite() && x >= lo && x <= hi;
@@ -221,8 +266,8 @@ impl PowerValues {
             return Some(format!("its derating starts at -40 to 90 °C and falls 0 to {MAX_SLOPE} %/K"));
         }
         match self.climate {
-            Some(Climate::Fan { airflow }) if !between(airflow, MIN_CLIMATE, MAX_WATTS) => {
-                return Some(format!("a fan's airflow must be {MIN_CLIMATE} to {MAX_WATTS} m³/h"));
+            Some(Climate::Fan { airflow }) if !between(airflow, MIN_CLIMATE, MAX_AIRFLOW) => {
+                return Some(format!("a fan's airflow must be {MIN_CLIMATE} to {MAX_AIRFLOW} m³/h"));
             }
             Some(Climate::Heater { power }) if !between(power.0, MIN_CLIMATE, MAX_WATTS) => {
                 return Some(format!("a heater's power must be {MIN_CLIMATE} to {MAX_WATTS} W"));
@@ -310,6 +355,40 @@ pub struct EnclosureHeat {
 }
 
 impl EnclosureHeat {
+    /// The conditions a calculation uses: each one out of range (in a file made elsewhere) left out.
+    pub fn usable(&self) -> EnclosureHeat {
+        let mut v = self.clone();
+        for f in self.ignored() {
+            match f {
+                "ambient" => v.ambient = None,
+                "inside limit" => v.inside_limit = None,
+                "heat transfer" => v.transfer = None,
+                _ => v.heater = None,
+            }
+        }
+        v
+    }
+
+    /// The conditions out of range, by name (`ambient`, `heat transfer`…).
+    pub fn ignored(&self) -> Vec<&'static str> {
+        let one = |v: EnclosureHeat| v.problem().is_some();
+        let only = EnclosureHeat::default;
+        let mut out = Vec::new();
+        if one(EnclosureHeat { ambient: self.ambient, ..only() }) {
+            out.push("ambient");
+        }
+        if one(EnclosureHeat { inside_limit: self.inside_limit, ..only() }) {
+            out.push("inside limit");
+        }
+        if one(EnclosureHeat { transfer: self.transfer.clone(), ..only() }) {
+            out.push("heat transfer");
+        }
+        if one(EnclosureHeat { heater: self.heater, ..only() }) {
+            out.push("heater");
+        }
+        out
+    }
+
     /// Why a value is out of range, if one is, in words.
     pub fn problem(&self) -> Option<String> {
         let temp = |c: Celsius| c.0.is_finite() && TEMPERATURES.contains(&c.0);

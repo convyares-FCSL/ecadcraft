@@ -561,28 +561,71 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
         }),
         ..device.clone()
     };
+    // A second device with a heater, a supply current and a peak limit; a group counted by a factor; a
+    // heat-transfer entry the enclosure then uses, with its inside limit and a free-standing installation:
+    // the power shapes the first ops leave out.
+    let other = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2 && *d != placed).expect("a second device");
+    let other_before = doc.devices()[&other].clone();
+    let mut other_after = other_before.clone();
+    other_after.datasheet.power = ecad_model::objects::power::PowerValues {
+        supply_current: Some(Amps(0.2)),
+        peak_limit: Some(Amps(3.0)),
+        climate: Some(ecad_model::objects::power::Climate::Heater { power: Watts(150.0) }),
+        ..Default::default()
+    };
+    let mut settings_factor = settings.clone();
+    settings_factor.power.groups.push(ecad_model::objects::power::DiversityGroup {
+        name: "Lamps".parse().unwrap(),
+        on: ecad_model::objects::power::OnAtOnce::Factor(Percent(70.0)),
+    });
+    let steel = ecad_model::objects::styles::StyleRef::Own(0x5ee1);
+    let steel_record = ecad_model::objects::styles::StyleRecord::new(
+        "Test steel (made up)",
+        ecad_model::objects::styles::StyleBody::HeatTransfer(ecad_model::objects::styles::HeatTransferEntry {
+            k: Some(5.5),
+            source: Some("made up".parse().unwrap()),
+        }),
+    );
+    let enclosure = Enclosure {
+        location: loc,
+        size: Size3::new(600.0, 800.0, 250.0),
+        plate: Size2::new(530.0, 730.0),
+        door: Some(Size2::new(600.0, 800.0)),
+        part: part(),
+        heat: Some(ecad_model::objects::power::EnclosureHeat {
+            ambient: Some(Celsius(35.0)),
+            transfer: Some(ecad_model::objects::power::HeatTransfer::Typed(11.9)),
+            heater: Some(ecad_model::objects::power::HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) }),
+            ..Default::default()
+        }),
+    };
+    let mut enclosure_entry = enclosure.clone();
+    if let Some(h) = enclosure_entry.heat.as_mut() {
+        h.transfer = Some(ecad_model::objects::power::HeatTransfer::Entry(steel.clone()));
+        h.inside_limit = Some(Celsius(40.0));
+        h.installation = ecad_model::objects::power::Installation {
+            stand: ecad_model::objects::power::Stand::FreeStanding,
+            left: ecad_model::objects::power::SideFit::Against,
+            right: ecad_model::objects::power::SideFit::Free,
+        };
+    }
     let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind };
     let index = doc.page_order().len();
     vec![
         Op::ModifyProject { before, after },
-        Op::SetProjectSettings { before: settings_before, after: settings },
-        Op::ModifyConnectionPoint { id: role_point, before: point_before, after: point_after },
-        Op::CreateEnclosure {
-            id: e,
-            enclosure: Enclosure {
-                location: loc,
-                size: Size3::new(600.0, 800.0, 250.0),
-                plate: Size2::new(530.0, 730.0),
-                door: Some(Size2::new(600.0, 800.0)),
-                part: part(),
-                heat: Some(ecad_model::objects::power::EnclosureHeat {
-                    ambient: Some(Celsius(35.0)),
-                    transfer: Some(ecad_model::objects::power::HeatTransfer::Typed(11.9)),
-                    heater: Some(ecad_model::objects::power::HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) }),
-                    ..Default::default()
-                }),
-            },
+        Op::SetProjectSettings { before: settings_before, after: settings.clone() },
+        Op::SetProjectSettings { before: settings, after: settings_factor },
+        Op::ModifyDevice { id: other, before: other_before, after: other_after },
+        Op::SetStyle {
+            layer: ecad_model::objects::styles::StyleLayer::Project,
+            catalogue: ecad_model::objects::styles::StyleCatalogue::HeatTransfer,
+            id: steel,
+            before: None,
+            after: Some(steel_record),
         },
+        Op::ModifyConnectionPoint { id: role_point, before: point_before, after: point_after },
+        Op::CreateEnclosure { id: e, enclosure: enclosure.clone() },
+        Op::ModifyEnclosure { id: e, before: enclosure, after: enclosure_entry },
         Op::AddPage {
             id: page,
             page: Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S4 }, ..Page::titled("Panel +CP1").unwrap() },

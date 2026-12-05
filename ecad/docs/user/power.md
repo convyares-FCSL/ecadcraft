@@ -171,4 +171,6 @@ potential's **Open potentials** (Settings ▸ Pages and sheets).
 - Phases are not modelled: a three-phase power supply's input from its efficiency is worked out at the
   voltage of the net that feeds it, and a three-phase transformer's capacity is its power over its
   secondary voltage, both as for one phase.
+- A value out of range in a file made elsewhere (a negative dissipation, a current over 6 300 A) is not
+  used, and a Checks row names it.
 - No built-in heat-transfer coefficients, fan curves or diversity defaults: you supply them.

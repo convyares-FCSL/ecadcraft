@@ -254,7 +254,7 @@ pub fn running_of(doc: &Document, c: DeviceId, net: Option<NetKey>) -> (f64, Cur
         | DeviceType::Connector(_)
         | DeviceType::General => None,
     };
-    found.or_else(|| d.datasheet.power.supply_current.map(|a| (a.0, CurrentFrom::SupplyCurrent))).unwrap_or((0.0, CurrentFrom::NoData))
+    found.or_else(|| d.datasheet.power.usable().supply_current.map(|a| (a.0, CurrentFrom::SupplyCurrent))).unwrap_or((0.0, CurrentFrom::NoData))
 }
 
 /// A power supply's input current when its output runs `out` amperes.
@@ -292,7 +292,7 @@ pub fn rated_of(doc: &Document, key: &SourceKey, ty: SourceType) -> Option<f64> 
 
 /// The derating factor of source device `c` at temperature `t`, rounded to 2 dp.
 pub fn derate_at(doc: &Document, c: DeviceId, t: f64) -> Option<f64> {
-    let d = doc.devices().get(&c)?.datasheet.power.derating?;
+    let d = doc.devices().get(&c)?.datasheet.power.usable().derating?;
     (t > d.from.0).then(|| ((1.0 - d.slope.0 / 100.0 * (t - d.from.0)).max(0.0) * 100.0).round() / 100.0)
 }
 
@@ -313,7 +313,7 @@ pub fn inside_temperatures(doc: &Document, tree: &LoadTree, heat: &[crate::panel
         heat.iter().filter_map(|e| Some((doc.enclosures().get(&e.enclosure)?.location.hex(), e.inside()?))).collect();
     tree.sources
         .keys()
-        .filter(|k| doc.devices().get(&k.device).is_some_and(|d| d.datasheet.power.derating.is_some()))
+        .filter(|k| doc.devices().get(&k.device).is_some_and(|d| d.datasheet.power.usable().derating.is_some()))
         .filter_map(|k| {
             let key = crate::locations::resolve(doc, k.device).key?;
             typed.get(&key).or_else(|| computed.get(&key)).map(|t| (k.device, *t))
@@ -368,8 +368,9 @@ fn sum(
         let net = nets.iter().copied().find(|n| supply_on(doc, Some(*n)).1.is_some()).or_else(|| nets.first().copied());
         let (amps, from) = running_of(doc, *c, net);
         let d = doc.devices().get(c);
-        let peak = d.and_then(|d| d.datasheet.power.peak_current).map_or(amps, |a| a.0.max(amps));
-        let group = d.and_then(|d| d.datasheet.power.diversity_group.as_ref()).map(|g| g.to_string());
+        let usable = d.map(|d| d.datasheet.power.usable()).unwrap_or_default();
+        let peak = usable.peak_current.map_or(amps, |a| a.0.max(amps));
+        let group = usable.diversity_group.as_ref().map(|g| g.to_string());
         loads.push(LoadCurrent { device: *c, amps, peak, from, group, through: walk.through.get(c).cloned() });
     }
     let mut branches = Vec::new();
@@ -398,7 +399,7 @@ fn sum(
     let rated = rated_of(doc, key, *ty);
     let derate = temp(key.device).and_then(|t| derate_at(doc, key.device, t).map(|f| (f, t)));
     let capacity = rated.map(|r| r * derate.map_or(1.0, |(f, _)| f));
-    let peak_limit = doc.devices().get(&key.device).and_then(|d| d.datasheet.power.peak_limit).map(|a| a.0);
+    let peak_limit = doc.devices().get(&key.device).and_then(|d| d.datasheet.power.usable().peak_limit).map(|a| a.0);
     let no_data = loads.iter().filter(|l| l.from.is_missing()).count() + branches.iter().filter(|d| d.from.is_missing()).count();
     let potentials = output_potentials(doc, key, *ty);
     b.sources.insert(

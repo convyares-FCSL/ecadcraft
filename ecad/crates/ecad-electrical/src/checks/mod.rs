@@ -15,7 +15,7 @@
 //! | --- | --- |
 //! | `CreateWire` / `DeleteWire` (the commit's wire rewrite included) | that conductor; the connection points at its ends; their nets (before and after) and the nets sharing their numbers |
 //! | `AddRoute` / `RemoveRoute` / `ModifyRoute` | that route (open end, loose route, looks connected, drawn away); free route ends near its old and new path; the connection points it lands on before and after |
-//! | `AddConnectionPoint` / `RemoveConnectionPoint` | that point and its net |
+//! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role) | that point, its device and its net |
 //! | `CreateDevice` / `DeleteDevice` / `SetProperty` component | that component (its contact count against its part's `contacts`); its points' nets; continuations with its name (partners) |
 //! | `SetProperty` conductor | that conductor's net, and the nets sharing its old and new number |
 //! | `AddItem` / `ModifyItem` / `RemoveItem` / representation ops of a route | that route |
@@ -420,6 +420,8 @@ check_kinds! {
     PowerNoSupply = "power-no-supply", Info, "Potential with no supply typed";
     /// A potential's loose nets reach no source.
     PowerPotentialUnfed = "power-potential-unfed", Info, "Potential nets reach no supply";
+    /// A power or heat value out of range in a file made elsewhere: it is not used.
+    PowerValueIgnored = "power-value-ignored", Info, "Power value out of range, not used";
     /// Sources that feed each other in a loop: the looping draw is left out.
     PowerLoop = "power-loop", Warning, "Supplies feed each other in a loop";
     /// A source's trace stopped at its bound.
@@ -661,6 +663,7 @@ impl Check {
             | Kind::PowerPotentialUnfed
             | Kind::PowerTraceBounded
             | Kind::PowerLoop
+            | Kind::PowerValueIgnored
             | Kind::PowerNoSupplySide
             | Kind::PowerFedByMissing
             | Kind::HeatOver

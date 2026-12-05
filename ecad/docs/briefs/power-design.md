@@ -55,7 +55,7 @@ existing ops.
 
 | # | Change | Kind | Why it is needed | Question |
 | --- | --- | --- | --- | --- |
-| FP1 | Additions to the panel layout's **`Datasheet`** (`Device.datasheet`, written by `ModifyDevice` through `setprop` keys): `dissipation` (W), `supply_current` (A, only for groups with no current field), `peak_current` (A), `peak_limit` (A), `efficiency` (%), `derating` (from °C, %/K), `climate` (`Fan { airflow m³/h }` or `Heater { power W }`), `diversity_group` (a group name) | New fields on a struct the panel layout adds | Heat needs a loss on every kind of device; Peak needs inrush and boost; fans and heaters need their role typed, not guessed; diversity needs membership | Q5 |
+| FP1 | Additions to the panel layout's **`Datasheet`** (`Device.datasheet`, written by `ModifyDevice` through `setprop` keys): `dissipation` (W), `supply_current` (A, only for groups with no current field), `peak_current` (A), `peak_limit` (A), `derating` (from °C, %/K), `climate` (`Fan { airflow m³/h }` or `Heater { power W }`), `diversity_group` (a group name) | New fields on a struct the panel layout adds | Heat needs a loss on every kind of device; Peak needs inrush and boost; fans and heaters need their role typed, not guessed; diversity needs membership | Q5 |
 | FP2 | Additions to the panel layout's **`Enclosure`**, in its reserved slot: `heat: Option<EnclosureHeat>` with `installation` (free-standing or wall; each side free or against something), `ambient` (°C), `inside_limit` (°C), `transfer` (a heat-transfer entry chosen from Standards, or a typed W/K), `heater` (minimum ambient and minimum inside, °C). Written by `ModifyEnclosure` | New fields on a record the panel layout adds | Heat needs the enclosure's conditions; the panel layout has no installation | Q6, Q7 |
 | FP3 | A Standards catalogue **`heattransfer`**: entries of a name (`Sheet steel, painted`), W/m²K and a source text, with **no built-in entries**. On the model of the rating tables catalogue (`SetStyle`) | New catalogue word | Heat-transfer coefficients are table data the user supplies | — |
 | FP4 | **Diversity groups**: a project table `power.groups`, each a name and either a count on at once (`4`) or a factor (`70 %`), empty by default. Written by `SetProjectSettings` | New field in `ProjectSettings` | "Set per group, 4 of 6 valves on" needs the group stored somewhere | Q3 |
@@ -446,7 +446,7 @@ that apply to the device's group:
 | Supply current | `supply_current` | A | groups with no current field of their own (General, PLC module, Switching without a coil) |
 | Peak current | `peak_current` | A | loads, motors, power supplies |
 | Peak limit | `peak_limit` | A | sources |
-| Efficiency | `efficiency` | % | power supplies |
+| Efficiency | `rating.efficiency` (a power supply's own rating field, not a datasheet value) | % | power supplies |
 | Derating | `derating` (`40C 2.5%/K`) | from °C, %/K | sources |
 | Cooling or heating | `climate` (`fan 100`, `heater 150`) | m³/h or W | every group (`control::Select`: none, fan, heater; then the number) |
 | Diversity group | `diversity_group` | a group name | loads (`control::Select` of the project's groups, or a new name) |
