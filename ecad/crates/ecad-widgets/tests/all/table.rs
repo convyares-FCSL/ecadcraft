@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use ecad_widgets::table::{
-    Cell, Changed, Column, ColumnId, Dir, Row, Selection, TINT_SECONDS, Table, TableEvent, TableSource, TintMap, ViewModel, Width, export,
+    Cell, Changed, Column, ColumnId, Dir, Row, Selection, TINT_SECONDS, Table, TableEvent, TableSource, TintMap, ViewModel, Width, Words, export,
     natural_cmp,
 };
 use egui::Key;
@@ -65,7 +65,7 @@ impl TableSource for Demo {
             _ => Cell::Empty,
         }
     }
-    fn row_label(&self, key: u32) -> String {
+    fn row_label(&self, key: u32, _: &Words) -> String {
         self.rows.get(&key).map_or_else(String::new, |r| format!("Device {}", r[0]))
     }
     fn chips(&self) -> &[&'static str] {
@@ -236,7 +236,7 @@ fn the_tint_lasts_1_2_s_on_changed_cells_only() {
 fn csv_has_the_shown_rows_and_columns() {
     let mut src = demo();
     src.set(3, 1, "Main, \"big\" switch");
-    let csv = export::csv(&src, &src.cols, &[3, 2]);
+    let csv = export::csv(&src, &src.cols, &[3, 2], &Words::default());
     assert_eq!(csv, "Tag,Description,Page,Kind\r\n-Q1,\"Main, \"\"big\"\" switch\",1,switch\r\n-K2,Fan contactor,1,coil\r\n");
 }
 
@@ -484,4 +484,65 @@ fn a_column_starts_wide_enough_for_its_heading() {
         .filter(|t| t.starts_with("Pertes"))
         .collect();
     assert_eq!(headings, vec!["Pertes au régime assigné".to_string()]);
+}
+
+/// Cores with a "Not used" toggle.
+#[derive(Debug)]
+struct Cores {
+    cols: Vec<Column>,
+    keys: Vec<u32>,
+}
+
+impl TableSource for Cores {
+    type Key = u32;
+    fn columns(&self) -> &[Column] {
+        &self.cols
+    }
+    fn keys(&self) -> &[u32] {
+        &self.keys
+    }
+    fn cell(&self, key: u32, col: ColumnId) -> Cell {
+        match col.0 {
+            0 => Cell::Text(format!("core {key}")),
+            _ => Cell::Toggle(key % 2 == 1),
+        }
+    }
+}
+
+/// A test translator: German for the toggle's words, whose order ("ja" before "nein") is not the
+/// value's, so a sort by the text would show.
+fn german(s: &str) -> &str {
+    match s {
+        "yes" => "ja",
+        "no" => "nein",
+        other => other,
+    }
+}
+
+/// A toggle cell holds its value: it sorts by it, and it shows, filters, names its row and exports in
+/// the words of the language shown, following a change of language.
+#[test]
+fn a_toggle_cell_sorts_by_its_value_and_reads_in_the_language_shown() {
+    let src = Cores {
+        cols: vec![Column::read(0, "Core", Width::Initial(80.0)), Column::read(1, "Not used", Width::Initial(80.0))],
+        keys: vec![1, 2, 3, 4],
+    };
+    let mut h = harness(
+        |ui, s: &mut (Table<u32>, Cores)| {
+            s.0.show(ui, &s.1);
+        },
+        (Table::new("cores", "Cores"), src),
+    );
+    h.get_by_label("core 1, yes");
+    ecad_widgets::i18n::install(&h.ctx, german, |n, one, other| (if n == 1 { one } else { other }).replace("{n}", &n.to_string()));
+    h.run();
+    h.get_by_label("core 1, ja");
+    assert!(h.query_by_label("core 1, yes").is_none(), "the row is named in the language shown");
+    let (t, src) = h.state_mut();
+    t.view.set_sort(&*src, Some((ColumnId(1), Dir::Asc)));
+    assert_eq!(t.view.visible_keys(), vec![2, 4, 1, 3], "off first, then on, by the value");
+    assert!(t.csv(&*src).contains("core 1,ja"), "{}", t.csv(&*src));
+    t.query = "nein".into();
+    h.run();
+    assert_eq!(h.state().0.view.visible_keys(), vec![2, 4], "the filter matches the words shown");
 }

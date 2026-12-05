@@ -698,7 +698,7 @@ fn shown(e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {
             Shown::On => tr!("inspector.shown_on_the_page").into(),
         };
     }
-    crate::settings::standards_list::value_text(e, r)
+    crate::settings::standards_list::value_shown(e, &crate::settings::standards_list::value_text(e, r))
 }
 
 /// A style choice's row: the chosen style's name, the catalogue's styles, and the

@@ -24,7 +24,7 @@ pub(crate) mod view_model;
 
 pub use edit::{CellEdit, Refusal};
 pub use selection::Selection;
-pub use source::{Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, Lane, LaneCell, TableSource, Width};
+pub use source::{Align, Cell, Changed, Column, ColumnId, ColumnKind, Editor, Lane, LaneCell, TableSource, Width, Words};
 pub use tint::{TINT_SECONDS, TintMap};
 pub use view_model::{Dir, Row, ViewModel, natural_cmp};
 
@@ -321,7 +321,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// The rows shown, as CSV (the toolbar's Export CSV).
     pub fn csv<S: TableSource<Key = K>>(&self, src: &S) -> String {
         let keys = self.view.visible_keys();
-        export::csv(src, src.columns(), &keys)
+        export::csv(src, src.columns(), &keys, self.view.words())
     }
 
     /// The toolbar: search, chips, group, export, the row count.
@@ -356,6 +356,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
         if !self.built {
             self.update(src, Changed::All);
         }
+        self.view.set_words(src, Words::shown(ui.ctx()));
         if self.toolbar {
             self.show_toolbar(ui, src, &mut out);
         }
@@ -552,7 +553,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
                                     let full = Rect::from_min_size(rect.min, vec2(total, rect.height()));
                                     let resp = interact_unclipped(ui, full, body_clip, self.id.with(("row", k)));
                                     // The label is made only when accessibility asks for it.
-                                    resp.widget_info(|| WidgetInfo::selected(Role::Row, true, selected, src.row_label(k)));
+                                    resp.widget_info(|| WidgetInfo::selected(Role::Row, true, selected, src.row_label(k, self.view.words())));
                                     row_resp = Some(resp);
                                 }
                                 let hovered = row_resp.as_ref().is_some_and(Response::contains_pointer);

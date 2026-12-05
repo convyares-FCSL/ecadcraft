@@ -54,6 +54,15 @@ pub(crate) fn value_text(e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> S
     }
 }
 
+/// A value as the person reads it: [`value_text`], with a choice's or a switch's word (stored as
+/// written, `yes`, `left`) in the language shown. Not for an edit box, which takes the stored words.
+pub(crate) fn value_shown(e: &Entry, value: &str) -> String {
+    match e.kind {
+        ecad_model::registry::Kind::Choice(_) | ecad_model::registry::Kind::Flag => crate::text::label(value).to_string(),
+        _ => value.to_string(),
+    }
+}
+
 /// One row: the entry and what the project resolves it to.
 #[derive(Debug, Clone)]
 struct Row {
@@ -159,15 +168,18 @@ impl TableSource for DefaultsSource {
         match col {
             SETTING => Cell::Text(crate::text::label(r.entry.label).to_string()),
             GROUP => Cell::read(crate::text::label(r.entry.group)),
-            VALUE => Cell::Text(r.value.clone()),
+            VALUE => Cell::Text(value_shown(r.entry, &r.value)),
             FROM => Cell::Badge(source_word(r.from).to_string(), source_tone(r.from)),
             KEY => Cell::read(r.entry.key),
             _ => Cell::Empty,
         }
     }
 
-    fn row_label(&self, key: u16) -> String {
-        self.rows.get(usize::from(key)).map(|r| format!("{}: {} ({})", r.entry.key, r.value, source_word(r.from))).unwrap_or_default()
+    fn row_label(&self, key: u16, _: &ecad_widgets::table::Words) -> String {
+        self.rows
+            .get(usize::from(key))
+            .map(|r| format!("{}: {} ({})", r.entry.key, value_shown(r.entry, &r.value), source_word(r.from)))
+            .unwrap_or_default()
     }
 
     fn chips(&self) -> &[&'static str] {

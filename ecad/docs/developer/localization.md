@@ -93,8 +93,11 @@ broken placeholder cannot reach the screen as typed text.
 
 English that Core crates give the app (page type names and their notes, generated page kinds, property labels,
 text style names, report column headings, the Standards list's setting names, groups and catalogue names) and the
-app's own English tables (the report list, the Shortcuts list, the agent access modes) is in `en.json` like any other message, and the app reads it with `text::label` where it draws
-it. A name the person gave (a renamed page type, a project's name) has no message, so it shows as written.
+app's own English tables (the report list, the Shortcuts list, the agent access modes) are in `en.json` like any
+other message, and the app reads them with `text::label` where it draws them. The UI kit's own words (a toggle
+cell's yes and no, its accessible names) are messages too; the kit looks them up through the translator the app
+installs (`ecad_widgets::i18n`). A name the person gave (a renamed page type, a project's name) has no message, so
+it shows as written.
 
 ## Room for longer words
 

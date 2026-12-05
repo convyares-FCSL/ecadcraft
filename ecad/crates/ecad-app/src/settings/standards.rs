@@ -506,7 +506,7 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             let label = if used { RichText::new(&words).strong() } else { RichText::new(&words) };
             ui.label(label).widget_info(|| egui::WidgetInfo::selected(egui::Role::Label, true, used, &name));
             let shown = match (s, val) {
-                (_, Some(x)) => x.clone(),
+                (_, Some(x)) => crate::settings::standards_list::value_shown(entry, x),
                 (Source::Standard, None) => tr!("settings.standards.no_value_of_its_own").into(),
                 (Source::Page, None) => tr!("settings.standards.set_on_a_page_in_the").into(),
                 (Source::Object | Source::Symbol, None) => tr!("settings.standards.set_on_a_device_in_the").into(),

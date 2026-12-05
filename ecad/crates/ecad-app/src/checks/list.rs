@@ -193,7 +193,7 @@ impl TableSource for ChecksSource {
         }
     }
 
-    fn row_label(&self, key: CheckKey) -> String {
+    fn row_label(&self, key: CheckKey, _: &ecad_widgets::table::Words) -> String {
         self.rows.get(&key).map(cp::row_label).unwrap_or_default()
     }
 

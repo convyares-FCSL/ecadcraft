@@ -209,7 +209,7 @@ impl TableSource for CatalogueSource {
         }
     }
 
-    fn row_label(&self, key: u16) -> String {
+    fn row_label(&self, key: u16, _: &ecad_widgets::table::Words) -> String {
         self.rows.get(usize::from(key)).map(|r| format!("{} {} ({})", self.catalogue.catalogue, r.name, r.layer.badge())).unwrap_or_default()
     }
 

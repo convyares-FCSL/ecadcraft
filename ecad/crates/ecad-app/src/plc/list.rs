@@ -272,7 +272,7 @@ impl TableSource for IoSource {
         }
     }
 
-    fn row_label(&self, key: IoKey) -> String {
+    fn row_label(&self, key: IoKey, _: &ecad_widgets::table::Words) -> String {
         self.rows.get(&key).map_or_else(String::new, |r| {
             tr!("plc.list.channel_card_tag_channel", card_tag = r.card_tag.to_string(), channel = r.channel.to_string())
         })

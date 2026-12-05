@@ -9415,6 +9415,14 @@
     "en": "Not a number",
     "status": "draft"
   },
+  "widgets.kit.not_available_here": {
+    "en": "Not available here",
+    "status": "draft"
+  },
+  "widgets.label.remove_text": {
+    "en": "Remove {text}",
+    "status": "draft"
+  },
   "widgets.showcase.cover_sheet": {
     "en": "Cover sheet",
     "status": "draft"
@@ -9439,12 +9447,28 @@
     "en": "Hover",
     "status": "draft"
   },
+  "widgets.table.filter_table": {
+    "en": "Filter {table}",
+    "status": "draft"
+  },
   "widgets.table.group_now": {
     "en": "Group: {now}",
     "status": "draft"
   },
+  "widgets.table.group_table": {
+    "en": "Group {table}",
+    "status": "draft"
+  },
+  "widgets.table.no": {
+    "en": "no",
+    "status": "draft"
+  },
   "widgets.table.nothing_to_list": {
     "en": "Nothing to list.",
+    "status": "draft"
+  },
+  "widgets.table.yes": {
+    "en": "yes",
     "status": "draft"
   },
   "widgets.tokens.icon.agent": {
@@ -9529,6 +9553,10 @@
   },
   "widgets.tokens.icon.wire_tools": {
     "en": "Wire tools",
+    "status": "draft"
+  },
+  "widgets.wheel.wheel_chip": {
+    "en": "Wheel: {chip}",
     "status": "draft"
   },
   "wires.detail.ferrules": {

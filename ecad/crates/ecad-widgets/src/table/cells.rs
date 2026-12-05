@@ -89,7 +89,7 @@ pub fn draw(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, focused: bool) -
     let s = crate::SHELL;
     match cell {
         Cell::Text(t) => text(ui, rect, t, color(s.text), align),
-        Cell::Number(..) => text(ui, rect, &cell.text(), color(s.text), Align::Right),
+        Cell::Number(v, unit) => text(ui, rect, &crate::table::source::number_text(*v, unit), color(s.text), Align::Right),
         Cell::Input(t) => input_draw(ui, rect, t, align, focused),
         Cell::Read { text: t, go: false } => text(ui, rect, t, color(s.text_2), align),
         Cell::Read { text: t, go: true } => {

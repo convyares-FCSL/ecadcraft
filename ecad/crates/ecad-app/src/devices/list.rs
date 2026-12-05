@@ -210,7 +210,7 @@ impl TableSource for DevicesSource {
         }
     }
 
-    fn row_label(&self, key: DeviceId) -> String {
+    fn row_label(&self, key: DeviceId, _: &ecad_widgets::table::Words) -> String {
         self.rows.get(&key).map(|r| crate::devices::panel::device_label(&r.entry)).unwrap_or_default()
     }
 

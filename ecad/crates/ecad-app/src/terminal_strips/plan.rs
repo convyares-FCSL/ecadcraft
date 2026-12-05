@@ -233,7 +233,7 @@ impl TableSource for TerminalStripPlanSource {
         }
     }
 
-    fn row_label(&self, key: BlockKey) -> String {
+    fn row_label(&self, key: BlockKey, _: &ecad_widgets::table::Words) -> String {
         match self.rows.get(&key) {
             Some(PlanRow::Block { tag, row, .. }) => {
                 tr!("terminal_strips.plan.terminal_tag_shown", tag = tag.to_string(), shown = row.shown.to_string())

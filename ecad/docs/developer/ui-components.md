@@ -86,7 +86,7 @@ smaller (down to `panel::SMALLEST_LABEL`) so it wraps between words, not inside 
 | Text area | Several lines typed here (a rating table's CSV rows): the entry box, taller, in the code font | `control::TextArea` |
 | Splitter | Resizing two stacked regions: a clearly defined double line across the width (a filled band between two lines) with a grip, a resize cursor and a hover highlight | `ecad_widgets::splitter::horizontal(ui, name)` |
 | Colour cell | A colour in a table cell: the colour bar, then the code | `ecad_widgets::table` `Cell::Colour(bars, code)` |
-| Toggle cell | On or off in a table row (a core's Not used): `control::Toggle` in the cell; a click reports `TableEvent::Button` | `ecad_widgets::table` `Cell::Toggle(on)` |
+| Toggle cell | On or off in a table row (a core's Not used): `control::Toggle` in the cell; a click reports `TableEvent::Button`. The cell holds the `bool`: it sorts by it (off first), and the filter, the row's accessible name and the CSV read it as yes or no in the language shown (`table::Words`) | `ecad_widgets::table` `Cell::Toggle(on)` |
 
 A table column given `Width::Initial(w)` starts at `w` or at its heading's width (with padding and the sort
 arrow's room), whichever is wider, so a heading is never cut off in a longer language.

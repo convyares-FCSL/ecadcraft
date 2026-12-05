@@ -82,6 +82,7 @@ their own id.
 | preview | aperçu | Vorschau | |
 | library | bibliothèque | Bibliothek | |
 | standard (the project's) | norme | Norm | |
+| default (a value used when none is set) | valeur par défaut | Vorgabe | never "Standard", which reads as the standard (norm) |
 | settings | paramètres | Einstellungen | |
 | history / branch / merge | historique / branche / fusionner | Verlauf / Zweig / zusammenführen | |
 | undo / redo | annuler / rétablir | rückgängig / wiederholen | |

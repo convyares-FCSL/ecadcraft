@@ -786,7 +786,10 @@ impl Debugger {
                     },
                 ),
             );
-            row(tr!("developer.debugger.writable"), if st.writable { "yes".into() } else { tr!("developer.debugger.no_read_only").into() });
+            row(
+                tr!("developer.debugger.writable"),
+                if st.writable { tr!("widgets.table.yes").into() } else { tr!("developer.debugger.no_read_only").into() },
+            );
         });
         let ask = ui
             .add(Button::new(tr!("developer.debugger.read_table_sizes")).small())
