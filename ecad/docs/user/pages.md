@@ -101,9 +101,9 @@ sheet differs from its frame's; the frame wins** (with **Clear the page's sheet*
 
 ECAD never adds a generated page by itself: placing a rack, a terminal strip or a device adds none.
 Add one from **+** (Cover sheet and Report list their kinds), **New page ▾**, or **Add to project** in
-the head of any Project tab (Devices, Terminal strips, PLC, Wires, Cables, Reports). Add to project
-opens on that tab's kind (PLC racks in PLC, the terminal plan in Terminal strips, the cable schedule in
-Cables, BOM by location in Devices and Reports) and asks:
+the head of any Project tab (Devices, Terminal strips, PLC, Wires, Cables, Power, Reports). Add to
+project opens on that tab's kind (PLC racks in PLC, the terminal plan in Terminal strips, the cable
+schedule in Cables, BOM by location in Devices and Reports, the contents in Wires and Power) and asks:
 
 - **Page**: the kind; any kind can be picked.
 - **Folder**: no folder, a folder of the Book, or **New folder…** with its name and **Start number**,

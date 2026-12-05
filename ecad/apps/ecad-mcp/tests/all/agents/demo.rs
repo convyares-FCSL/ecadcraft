@@ -154,9 +154,10 @@ fn the_demo_nets_and_wire_numbers() {
             "Unconnected 3/E3 -M01:PE",
             "NoFunction  10 devices have no function",
             "NoPartNumber  7 devices have no part number",
-            // Its loads have no current data, `L` and `24V` no supply typed, and the L continuations'
-            // nets on page 3 reach no source.
-            "PowerNoLoadData  3 loads under sources have no current, power or supply current",
+            // Its loads have no current data (a symbol placed on a wire's free end joins it, so four
+            // loads are under a source), `L` and `24V` no supply typed, and the L continuations' nets
+            // on page 3 reach no source.
+            "PowerNoLoadData  4 loads under sources have no current, power or supply current",
             "PowerNoSupply  L has no supply typed; power on its nets gives no current",
             "PowerNoSupply  24V has no supply typed; power on its nets gives no current",
             "PowerPotentialUnfed  L1: 2 nets reach no supply; set Fed by",

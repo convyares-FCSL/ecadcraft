@@ -214,7 +214,7 @@ pub fn offer_for(tab: crate::shell::ListsView) -> usize {
         ListsView::TerminalBlocks => GenKind::TerminalBlocks,
         ListsView::Cables => GenKind::Cables,
         ListsView::Devices | ListsView::Reports => GenKind::BomLocation,
-        ListsView::Wires | ListsView::Checks => GenKind::Contents,
+        ListsView::Wires | ListsView::Power | ListsView::Checks => GenKind::Contents,
     };
     OFFERS.iter().position(|o| o.kind == kind).unwrap_or(0)
 }
