@@ -38,8 +38,8 @@ fn harness(deltas: Deltas) -> H {
     h
 }
 
-/// Fixture P56, as `ecad-engine`'s PLC signal tests build it. The first rack brings the `plcrack` page into the
-/// book, so the fixture adds none of its own.
+/// Fixture P56, as `ecad-engine`'s PLC signal tests build it, with the `plcrack` page added last (no page
+/// is added by itself), then page 1 open again.
 fn p56(h: &mut H) {
     ok(h, r#"place {"symbol":"plccpu","at":[30,250]}"#);
     for (i, key) in ["plcdi", "plcdq", "plcai", "plcao", "plcrtd"].iter().enumerate() {
@@ -79,6 +79,9 @@ fn p56(h: &mut H) {
     ok(h, r#"pageprops {"function":"=CTRL"}"#);
     ok(h, &format!(r#"setfunction {{"device":"{a03}","value":"=CTRL"}}"#));
     ok(h, r#"locationbox {"location":"+CAB1","corners":[[10,200],[300,320]]}"#);
+    let first = doc(h).page_order()[0].hex();
+    ok(h, r#"newpage {"generated":"plcrack"}"#);
+    ok(h, &format!(r#"openpage {{"page":"{first}"}}"#));
 }
 
 fn show_plc(h: &mut H) {
@@ -325,7 +328,7 @@ fn the_rack_sheet_prints_the_new_tile_lines() {
     let d = doc(&mut h);
     let racks: Vec<_> =
         d.page_order().iter().copied().filter(|p| ecad_electrical::pages::generated::kind_of(&d, *p) == Some(ecad_model::GenKind::PlcRack)).collect();
-    assert_eq!(racks.len(), 1, "one rack page, the one the first rack brought");
+    assert_eq!(racks.len(), 1, "one rack page, the one the fixture added");
     h.state_mut().set_workspace(Workspace::Draw);
     h.state_mut().show_page(racks[0]).unwrap();
     h.run_steps(2);

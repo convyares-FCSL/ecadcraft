@@ -467,8 +467,8 @@ fn sent(h: &H, cmd: &egui::ViewportCommand) -> bool {
 }
 
 /// The window's close button with unsaved changes asks Save / Don't Save / Cancel and holds the window; Cancel keeps
-/// the project and its edit; Don't Save closes the project (its writer lock is let go, its recovery journal deleted)
-/// and then the window.
+/// the project and its edit; Don't Save closes the project (its lock file and its recovery journal deleted) and
+/// then the window, with no second question.
 #[test]
 fn the_close_button_asks_about_unsaved_work_and_holds_the_window() {
     let dir = temp("close-button");
@@ -494,8 +494,10 @@ fn the_close_button_asks_about_unsaved_work_and_holds_the_window() {
     h.step();
     assert!(sent(&h, &egui::ViewportCommand::Close), "don't save closes the window");
     assert!(!h.state_mut().project_open(), "the project is closed");
-    let lock = std::fs::metadata(ecad_store::disk::lock_path(&file));
-    assert!(lock.map_or(true, |m| m.len() == 0), "the lock file is gone or cleared");
+    // The window's own close that follows asks nothing more and is not held.
+    press_close(&mut h);
+    assert!(h.state().pending_close().is_none() && !sent(&h, &egui::ViewportCommand::CancelClose), "no second question");
+    assert!(!ecad_store::disk::lock_path(&file).exists(), "the clean close deletes the lock file");
     assert!(!journal.exists(), "the project's recovery journal is deleted with the close: {}", journal.display());
     let again = ecad_store::disk::WriterLock::try_acquire(&file, "test").unwrap();
     assert!(matches!(again, ecad_store::disk::LockAttempt::Acquired { .. }), "the writer lock is let go");

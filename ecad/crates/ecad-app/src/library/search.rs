@@ -394,6 +394,11 @@ impl SymbolSearch {
         if back || chosen.is_some() {
             self.picked = None;
         }
+        // A choice starts placing on the page: the window gets out of the way.
+        if chosen.is_some() {
+            self.open = false;
+            self.query.clear();
+        }
         chosen
     }
 }

@@ -59,6 +59,8 @@ pub struct State {
     /// The panel's search text, and whether the field takes the keyboard next frame.
     pub query: String,
     focus: bool,
+    /// The picker was open last frame (opening it gives its search field the keyboard).
+    was_open: bool,
     /// The second step for (symbol, change count).
     choices: Option<((symbols::StarterKey, u64), Vec<Choice>)>,
     /// How many times the second step was read from the project (tests).
@@ -122,6 +124,7 @@ impl App {
         let shown = self.picker_shown();
         self.shell.tools.panel_right = None;
         if shown == Shown::Nothing {
+            self.shell.tools.placing.was_open = false;
             if self.cad.session.running.is_none() {
                 self.shell.tools.placing = State::default();
             }
@@ -129,6 +132,15 @@ impl App {
         }
         let Some(canvas) = self.shell.page_rect else { return };
         let at = canvas.min + vec2(space::M, space::M);
+        // However it opened (Device ▸ Symbol, P, Change), typing goes to its search, not the
+        // command line.
+        let st = &mut self.shell.tools.placing;
+        if shown == Shown::Open && !st.was_open {
+            st.focus = true;
+            // The tool's start gave the command line the keyboard; the search takes it.
+            self.command.focus_drawing = false;
+        }
+        st.was_open = shown == Shown::Open;
         // Which symbol is being placed: while the tool asks for one, the default it offers (a
         // click takes it); once it moved on, what was typed if anything was (a tile or Find
         // symbol set it already, through `start_pick`).
@@ -388,7 +400,8 @@ fn thumb(ui: &egui::Ui, r: Rect, sym: Option<&symbols::Starter>) {
     }
 }
 
-/// One tile: the symbol, its name and where it comes from.
+/// One tile: the symbol, its name on one line (cut short with `…`, the whole name on hover) and,
+/// under it, where it comes from.
 fn tile(ui: &mut egui::Ui, sym: &symbols::Starter, w: f32, on: bool) -> egui::Response {
     let s = ecad_widgets::SHELL;
     let (r, resp) = ui.allocate_exact_size(vec2(w, TILE_H), egui::Sense::click());
@@ -409,17 +422,22 @@ fn tile(ui: &mut egui::Ui, sym: &symbols::Starter, w: f32, on: bool) -> egui::Re
         egui::StrokeKind::Inside,
     );
     thumb(ui, Rect::from_min_size(r.min + vec2(space::XS, space::XS), vec2(w - 2.0 * space::XS, TILE_PICTURE_H)), Some(sym));
-    let text = ui.painter().layout(sym.name.to_string(), bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text), w - 2.0 * space::XS);
-    let y = r.top() + 62.0;
+    let mut job = egui::text::LayoutJob::single_section(
+        sym.name.to_string(),
+        egui::TextFormat { font_id: bar::font(ui, ui_type::SMALL), color: ecad_widgets::color(s.text), ..Default::default() },
+    );
+    job.wrap = egui::text::TextWrapping { max_width: w - 2.0 * space::XS, max_rows: 1, break_anywhere: false, overflow_character: Some('\u{2026}') };
+    let text = ui.painter().layout_job(job);
+    let y = r.top() + space::XS + TILE_PICTURE_H + space::XS;
     ui.painter().galley(pos2(r.center().x - text.size().x / 2.0, y), text.clone(), ecad_widgets::color(s.text));
     ui.painter().text(
-        pos2(r.center().x, (y + text.size().y + 8.0).min(r.bottom() - 7.0)),
-        egui::Align2::CENTER_CENTER,
+        pos2(r.center().x, y + text.size().y + space::XXS),
+        egui::Align2::CENTER_TOP,
         i18n::t("IEC built-in"),
         bar::font(ui, ui_type::CAPTION),
         ecad_widgets::color(s.text_3),
     );
-    resp
+    if text.elided { resp.on_hover_text(sym.name) } else { resp }
 }
 
 #[cfg(test)]

@@ -178,3 +178,17 @@ pub(crate) fn drawn_component(p: &Project, page: PageId, h: Handle) -> Result<(D
 pub(crate) const NO_OUTLINE: &str = "No component outline there. Click on a component's outline.";
 pub(crate) const NOT_COMPONENT: &str = "That object is not part of a component. Convert it to a component first.";
 pub(crate) const NOT_OUTLINE: &str = "That is not a component outline.";
+
+/// Of `under` (objects of drawing `uid`, in the order to prefer them), the first one that is a
+/// symbol drawn on its page: a click inside a symbol's body picks the symbol, not only a click on
+/// its lines. Only reads.
+pub fn first_symbol(p: &Project, uid: u64, under: &[Handle]) -> Option<Handle> {
+    let page = p.page_of(uid)?;
+    let map = &p.pages.get(&page)?.map;
+    let doc = p.ledger.document();
+    let is_symbol = |h: Handle| match map.get(h) {
+        Some(Mapped::Item(id)) => doc.items().get(&id).is_some_and(|i| matches!(i.kind, ItemKind::Symbol(_))),
+        _ => false,
+    };
+    under.iter().copied().find(|h| is_symbol(*h))
+}

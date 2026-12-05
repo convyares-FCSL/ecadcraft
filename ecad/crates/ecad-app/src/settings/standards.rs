@@ -81,6 +81,33 @@ pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str, &str)] = &[
     (ecad_model::StyleCatalogue::RatingTable, "ecad.standards.catalogue.ratingtable", "standards.ratingtable"),
 ];
 
+/// What a catalogue's table says when the project's standard has none of its kind (with no
+/// project open every table says [`NO_PROJECT`]). Shown through the lookup, as table text is.
+#[rustfmt::skip]
+pub const EMPTY_TEXTS: &[(ecad_model::StyleCatalogue, &str)] = &[
+    (ecad_model::StyleCatalogue::Cable, "No cable types in this standard yet."),
+    (ecad_model::StyleCatalogue::Frame, "No frames in this standard yet."),
+    (ecad_model::StyleCatalogue::Location, "No location boxes in this standard yet."),
+    (ecad_model::StyleCatalogue::Page, "No page types in this standard yet."),
+    (ecad_model::StyleCatalogue::RatingTable, "No rating tables in this standard yet."),
+    (ecad_model::StyleCatalogue::Text, "No text styles in this standard yet."),
+    (ecad_model::StyleCatalogue::Wire, "No wire types in this standard yet."),
+];
+
+/// A catalogue with no line in [`EMPTY_TEXTS`].
+pub const EMPTY_TEXT: &str = "Nothing of this kind in this standard yet.";
+
+/// [`EMPTY_TEXTS`]' line for `catalogue`, in the language shown.
+pub fn empty_text(catalogue: ecad_model::StyleCatalogue) -> &'static str {
+    match EMPTY_TEXTS.iter().find(|(c, _)| *c == catalogue) {
+        Some((_, text)) => i18n::t(text),
+        None => i18n::t(EMPTY_TEXT),
+    }
+}
+
+/// What every table says with no project open.
+pub const NO_PROJECT: &str = "No project is open.";
+
 /// What the standard header is doing.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub enum HeaderMode {
@@ -130,13 +157,13 @@ pub struct StandardsView {
 impl Default for StandardsView {
     fn default() -> Self {
         let mut table = Table::new("standards", i18n::t("Defaults"));
-        table.empty = i18n::t("No project is open.");
+        table.empty = i18n::t(NO_PROJECT);
         let cats = CATALOGUES
             .iter()
             .filter_map(|(w, _, id)| Some((ecad_drawing_style::REGISTRY.catalogue(*w)?, *id)))
             .map(|(c, id)| {
                 let mut tb = Table::new(id, c.plural);
-                tb.empty = i18n::t("No project is open.");
+                tb.empty = i18n::t(NO_PROJECT);
                 (CatalogueSource::new(c), tb)
             })
             .collect();
@@ -186,6 +213,10 @@ fn sync(t: &mut App) {
         let v = &mut t.settings.standards;
         if v.seen.is_some() {
             v.seen = None;
+            v.table.empty = i18n::t(NO_PROJECT);
+            for (_, tb) in &mut v.cats {
+                tb.empty = i18n::t(NO_PROJECT);
+            }
             v.defaults = DefaultsSource::default();
             v.table.update(&v.defaults, Changed::All);
             for (src, tb) in &mut v.cats {
@@ -227,6 +258,7 @@ fn sync(t: &mut App) {
                 for (src, tb) in &mut v.cats {
                     src.build(doc);
                     tb.reset();
+                    tb.empty = empty_text(src.catalogue.catalogue);
                     tb.update(src, Changed::All);
                 }
                 v.rebuilds += 1;

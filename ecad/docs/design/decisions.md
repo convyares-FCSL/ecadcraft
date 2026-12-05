@@ -150,8 +150,9 @@ As in [`layout.md`](layout.md), and:
   refused, saying how many transactions could be read, when it does not. An unknown `meta` name, field or word opens
   the project read-only, names it, and leaves the file as it is. Transactions, ops and records refuse unknown
   fields.
-- A writer holds an operating-system lock on `<file>.lock`; another opener is read-only. A crash never locks a
-  project out, and a lock left by an ended session is reported when reclaimed.
+- A writer holds an operating-system lock on `<file>.lock`; another opener is read-only. A clean close deletes the
+  lock file (while still holding the lock; a writer counts as holding it only once the file it locked is still at
+  the lock path). A crash never locks a project out, and a lock file left by a crash is reported when reclaimed.
 - Save refuses when the file was replaced, moved or removed by something else, and offers Save As.
 
 ## 11. Tags and numbering
@@ -171,6 +172,8 @@ As in [`layout.md`](layout.md), and:
 ## 12. Wires and nets
 
 - Nets are derived, never stored. Crossings never join; a route end landing on another route does.
+- A line with a free end carries no wire. A symbol placed with one of its connection points on a free line end
+  connects it: the end lands on that point.
 - Wire numbers are stored on the wires, as user data: the numbering pass writes them inside the user's own
   transaction, on the nets the commit touched only, and never on undo, redo, replay or open.
 - A typed wire number already used by another net offers swap, another number, or merging the nets when that is
@@ -182,6 +185,9 @@ As in [`layout.md`](layout.md), and:
 
 ## 13. Pages, sheets and references
 
+- Generated pages (PLC racks, I/O list, terminal plans, cable schedule, BOM, cover, contents, revision history)
+  are never added by themselves. The person adds them from the Project tab's **Add to project** or the Book's
+  **New page ▾**, choosing the folder (or a new one with its start number) and seeing the number first.
 - A page's number is stored when the page is made; moving a page or putting it in a folder never renumbers it.
 - The model origin is the page's bottom-left corner, the paper edge. The grid's zones span the whole frame, title
   block included. A new project's sheet is A3 landscape with columns 1–8 and rows A–F.

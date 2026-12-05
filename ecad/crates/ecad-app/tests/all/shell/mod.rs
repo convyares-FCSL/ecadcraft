@@ -6,6 +6,7 @@ pub(crate) mod panels;
 pub(crate) mod paths;
 pub(crate) mod recovery;
 pub(crate) mod runtime_input;
+pub(crate) mod small_window;
 pub(crate) mod ui;
 pub(crate) mod ui_primitives;
 pub(crate) mod wheel;

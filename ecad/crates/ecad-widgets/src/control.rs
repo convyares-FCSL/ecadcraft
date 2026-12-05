@@ -91,8 +91,11 @@ fn paint_box_with(ui: &Ui, rect: Rect, st: BoxState, fill: bool) -> Rect {
     r
 }
 
-/// Paint `hint` at the right of `room` and the chevron when asked; returns the room left.
-fn paint_trailing(ui: &Ui, room: Rect, hint: &str, chevron: bool, disabled: bool) -> Rect {
+/// Paint `hint` at the right of `room` and the chevron when asked; returns the room left. The
+/// value comes first: the hint gets only what is left after `value_w` (the width the value needs)
+/// and is cut short with `…` when that is less than it needs, or left out when almost nothing is
+/// left.
+fn paint_trailing(ui: &Ui, room: Rect, hint: &str, chevron: bool, disabled: bool, value_w: f32) -> Rect {
     let s = crate::SHELL;
     let mut right = room.right();
     if chevron {
@@ -100,13 +103,27 @@ fn paint_trailing(ui: &Ui, room: Rect, hint: &str, chevron: bool, disabled: bool
         icons::paint(ui.painter(), icon, Icon::ChevronDown, color(if disabled { s.text_3 } else { s.text_2 }));
         right -= size::ICON + space::XS;
     }
-    if !hint.is_empty() {
-        let g = crate::table::cells::fitted(ui, hint, ui_type::SMALL, color(s.text_3), (room.width() / 2.0).max(0.0));
+    let hint_room = right - room.left() - value_w - space::M;
+    if !hint.is_empty() && hint_room >= size::ICON {
+        let g = crate::table::cells::fitted(ui, hint, ui_type::SMALL, color(s.text_3), hint_room);
         right -= g.size().x;
         ui.painter().galley(pos2(right, room.center().y - g.size().y / 2.0), g, color(s.text_3));
         right -= space::M;
     }
     Rect::from_min_max(room.min, pos2(right.max(room.left()), room.bottom()))
+}
+
+/// The width a swatch takes before the value, with its gap.
+fn swatch_width(swatch: Option<(Color, Option<Color>)>) -> f32 {
+    if swatch.is_some() { size::ICON * 0.75 + space::S } else { 0.0 }
+}
+
+/// The width [`paint_text`] and [`paint_swatch`] need for `text` in full.
+fn value_width(ui: &Ui, text: &str, d: &Decor<'_>) -> f32 {
+    let shown = if text.trim().is_empty() { EMPTY.to_string() } else { with_unit(text, d.unit) };
+    let style = if d.bold { ui_type::BODY_EMPHASIS } else { ui_type::BODY };
+    let w = ui.painter().layout_no_wrap(shown, fonts::font(ui.ctx(), style), egui::Color32::PLACEHOLDER).size().x;
+    w + swatch_width(d.swatch)
 }
 
 /// Paint a swatch at the left of `room`; returns the room left.
@@ -164,7 +181,7 @@ pub fn read_text(ui: &mut Ui, text: &str, d: Decor<'_>, name: &str) -> Response 
     // Named only: a label node announces its name, and a value set on it would replace that.
     accessible(&r, || WidgetInfo::labeled(Role::Label, true, name), None);
     if ui.is_rect_visible(rect) {
-        let room = paint_trailing(ui, rect, d.hint, false, false);
+        let room = paint_trailing(ui, rect, d.hint, false, false, value_width(ui, text, &d));
         let room = paint_swatch(ui, room, d.swatch);
         paint_text(ui, room, text, &d, s.text_2);
     }
@@ -220,7 +237,7 @@ impl<'a> ValueBox<'a> {
         if ui.is_rect_visible(rect) {
             let st = BoxState { hovered: !disabled && self.look.hovered(&r), focused: !disabled && self.look.focused(&r), disabled, invalid: false };
             let b = paint_box(ui, rect, st);
-            let room = paint_trailing(ui, inner(b), self.decor.hint, self.chevron, disabled);
+            let room = paint_trailing(ui, inner(b), self.decor.hint, self.chevron, disabled, value_width(ui, self.text, &self.decor));
             let room = paint_swatch(ui, room, self.decor.swatch);
             paint_text(ui, room, self.text, &self.decor, if disabled { s.text_3 } else { s.text });
         }
@@ -342,13 +359,17 @@ impl<'a> TextEntry<'a> {
         } else {
             ui.painter().layout_no_wrap(self.decor.unit.to_string(), fonts::font(ui.ctx(), ui_type::BODY), color(s.text_2)).size().x + space::XS
         };
-        let room = paint_trailing(ui, inner(b), self.decor.hint, false, disabled);
-        let room = paint_swatch(ui, room, self.decor.swatch);
         let body = if self.code {
             egui::FontId::monospace(ui_type::BODY.size)
         } else {
             fonts::font(ui.ctx(), if self.decor.bold { ui_type::BODY_EMPHASIS } else { ui_type::BODY })
         };
+        // The text typed (or the placeholder), its unit and swatch keep their room before the hint.
+        let shown = if self.text.is_empty() { if self.placeholder.is_empty() { EMPTY } else { self.placeholder } } else { self.text.as_str() };
+        let typed_w = ui.painter().layout_no_wrap(shown.to_string(), body.clone(), egui::Color32::PLACEHOLDER).size().x;
+        let keep = typed_w + unit_w + space::XS + swatch_width(self.decor.swatch);
+        let room = paint_trailing(ui, inner(b), self.decor.hint, false, disabled, keep);
+        let room = paint_swatch(ui, room, self.decor.swatch);
         let body_font = body.clone();
         let line_h = ui.fonts_mut(|f| f.row_height(&body)) + space::XXS;
         let edit_rect = Rect::from_min_max(pos2(room.left(), b.center().y - line_h / 2.0), pos2(room.right() - unit_w, b.center().y + line_h / 2.0));

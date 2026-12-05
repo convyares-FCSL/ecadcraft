@@ -213,6 +213,9 @@ pub struct ShellState {
     pub sheet: crate::canvas::Sheet,
     /// The interface theme, the top bar's light/dark switch.
     pub theme: Theme,
+    /// The interface scale (Ctrl+= and Ctrl+-, or CADCraft's Options): the size of every panel,
+    /// menu and dialog, 1 being the system's own.
+    pub interface_scale: f32,
     /// The Library shows the symbol builder (its tool strip, and the 380 px right
     /// panel). View state, never stored.
     #[serde(skip)]
@@ -238,6 +241,7 @@ impl Default for ShellState {
             cad_chrome: false,
             sheet: crate::canvas::Sheet::Paper,
             theme: Theme::Dark,
+            interface_scale: 1.0,
             builder: false,
             review: false,
             compare: false,
@@ -249,13 +253,23 @@ impl ShellState {
     /// The state stored under [`SHELL_KEY`], or the default and the line saying why when the
     /// value cannot be read. `None` (nothing stored) is the default without a line.
     pub fn from_stored(stored: Option<&str>) -> (ShellState, Option<String>) {
-        read(stored, i18n::t("shell layout"))
+        let (mut state, line): (ShellState, _) = read(stored, i18n::t("shell layout"));
+        state.interface_scale = usable_scale(state.interface_scale);
+        (state, line)
     }
 
     /// The text stored under [`SHELL_KEY`].
     pub fn to_stored(&self) -> String {
         serde_json::to_string(self).unwrap_or_default()
     }
+}
+
+/// The interface scales kept: anything outside (or not a number) is the system's own size.
+pub const INTERFACE_SCALES: std::ops::RangeInclusive<f32> = 0.25..=4.0;
+
+/// `scale` when it is a usable interface scale ([`INTERFACE_SCALES`]), else 1.
+pub(crate) fn usable_scale(scale: f32) -> f32 {
+    if INTERFACE_SCALES.contains(&scale) { scale } else { 1.0 }
 }
 
 /// One page's view: centre and visible height, in drawing units.
