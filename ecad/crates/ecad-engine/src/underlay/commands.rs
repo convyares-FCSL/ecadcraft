@@ -315,7 +315,7 @@ pub struct ReloadunderlayParams {
     /// The DXF's text (an agent's reload).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dxf: Option<String>,
-    /// The drawing map's JSON (an agent's reload).
+    /// The drawing map's JSON (an agent's reload; without it the kept map stays).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map: Option<String>,
 }
@@ -342,7 +342,15 @@ impl Command for Reloadunderlay {
         in_project(s, |p, pg, _| {
             let (id, u) = rules::named(p.ledger.document(), params.underlay, params.page)?;
             let inp = match (&params.dxf, &u.source) {
-                (Some(_), _) => input(p, None, None, params.dxf.clone(), params.map.clone())?,
+                (Some(_), _) => {
+                    // An agent's reload without `map` keeps the kept map.
+                    let mut i = input(p, None, None, params.dxf.clone(), params.map.clone())?;
+                    if params.map.is_none() {
+                        i.map.clone_from(&u.map);
+                        i.map_source.clone_from(&u.map_source);
+                    }
+                    i
+                }
                 (None, Some(path)) => {
                     // A map named before is read again from where it was, or kept when its file is gone; none is
                     // looked for when there was none.
@@ -553,6 +561,9 @@ pub struct UnderlayinfoReply {
     pub source: Option<String>,
     pub map_source: Option<String>,
     pub scale: f64,
+    /// The scale the drawing shows the panel at on paper (`1:5`): its map view's scale times `scale`; none when
+    /// the map gives no view scale.
+    pub drawing_scale: Option<String>,
     pub crop: bool,
     /// The fingerprint the map was built from, when it has one.
     pub built_from: Option<String>,
@@ -639,6 +650,7 @@ impl Command for Underlayinfo {
                 source: u.source.as_ref().map(ToString::to_string),
                 map_source: u.map_source.as_ref().map(ToString::to_string),
                 scale: u.scale,
+                drawing_scale: rules::drawing_scale(&u).map(rules::scale_words),
                 crop: u.crop,
                 built_from: u.map.as_ref().map(|m| m.built_from.hex()),
                 devices,

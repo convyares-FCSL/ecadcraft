@@ -544,6 +544,7 @@ fn underlay(f: &mut Fixture) -> Vec<Op> {
                 tag: Some("-K1".parse().unwrap()),
                 outline: vec![[20.0, 20.0], [65.0, 20.0], [65.0, 110.0], [20.0, 110.0]],
             }],
+            scale: Some(0.2),
         }],
     };
     vec![Op::CreateUnderlay {

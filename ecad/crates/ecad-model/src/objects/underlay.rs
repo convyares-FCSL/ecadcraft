@@ -56,6 +56,10 @@ pub type SourcePath = Text<MAX_PATH>;
 /// A text value of a drawing map.
 pub type MapText = Text<MAX_MAP_TEXT>;
 
+/// The DXF layer a 3D program puts its own device tags on. ECAD draws the tags from the map instead, so a drawing
+/// with a map leaves this layer out.
+pub const TAGS_LAYER: &str = "ECAD-TAGS";
+
 crate::word_enum! {
     /// What a view of a drawing map shows.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -125,6 +129,10 @@ pub struct MapView {
     pub name: MapText,
     pub looks_at: LooksAt,
     pub devices: Vec<MapDevice>,
+    /// The scale the view is drawn at on the sheet: sheet mm per real mm (0.2 is 1:5), more than 0 and at most 1;
+    /// none when the program does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f64>,
 }
 
 /// Where each device's outline lies on one sheet of a drawing from another program.
@@ -141,6 +149,7 @@ pub struct MapView {
 ///         name: "Front".parse().unwrap(),
 ///         looks_at: LooksAt::Plate,
 ///         devices: vec![MapDevice { id: ecad_model::DeviceId(2), tag: None, outline: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 20.0]] }],
+///         scale: Some(0.2),
 ///     }],
 /// };
 /// assert!(map.problem().is_none());
@@ -189,6 +198,9 @@ impl DrawingMap {
         }
         for (i, v) in self.views.iter().enumerate() {
             let n = i + 1;
+            if v.scale.is_some_and(|s| !(s.is_finite() && s > 0.0 && s <= 1.0)) {
+                return Some(format!("view {n}'s scale is not a number more than 0 and at most 1"));
+            }
             if v.devices.len() > MAX_VIEW_DEVICES {
                 return Some(format!("view {n} has more than {MAX_VIEW_DEVICES} devices"));
             }

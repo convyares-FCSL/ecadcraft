@@ -58,7 +58,8 @@ sits, its scale or crop, and `dxf_path` / `map_path` the files it reads. `delete
 off the page; the page stays. Deleting the page (Book's **Delete**, or `deletepage`) takes its drawing with it, in one step.
 
 With a map, each device's tag, as the map gives it, is drawn in the middle of its outline, so the DXF need not
-carry the tags. The drawing knows its devices: right-click inside a device's outline and the wheel is that device's,
+carry the tags; tag text the 3D program writes on the DXF layer `ECAD-TAGS` is left out, so each tag shows once.
+The drawing knows its devices: right-click inside a device's outline and the wheel is that device's,
 as for its symbol, with **Go to** its other views.
 
 ## Keep it up to date
@@ -66,7 +67,9 @@ as for its symbol, with **Go to** its other views.
 On the drawing's page, with nothing selected, the right panel's **Drawing from 3D** section shows its status,
 its DXF and map files, the export it was built from, its devices, its scale and **Crop**, what the DXF held that
 is not drawn, and what changed since the map was built. The status is a pill: a tick when current, a dot
-otherwise. Changing a file, the scale or the crop there is one step; **Reload** reads the files again, and its
+otherwise. When the map gives its views' scale, the section's head and its **Drawing scale** row show the scale the
+drawing shows the panel at on paper (`1:5`; the view's scale times the placement scale), and `underlayinfo` gives
+it as `drawing_scale`; **Scale** is the scale the sheet is placed at. Changing a file, the scale or the crop there is one step; **Reload** reads the files again, and its
 message shows under the section. `underlayinfo {"page":…}` says the same and records nothing:
 
 | Status | Shown as | Means |

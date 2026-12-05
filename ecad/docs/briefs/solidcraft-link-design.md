@@ -289,7 +289,7 @@ map, which would let it say `-K01: changed`, is a later item for the [0.2.7 form
 ### 6.5 Device picks
 
 With a map, each device's tag, as the map gives it, is drawn in the middle of its outline (`ecad.underlay.text`),
-so the DXF need not carry the tags. A device's outline on the underlay is that device under the cursor: right-click inside it gives its
+so the DXF need not carry the tags; a DXF's own tag text on layer `ECAD-TAGS` is left out when there is a map. A device's outline on the underlay is that device under the cursor: right-click inside it gives its
 wheel, whose **Go to ▸ Other view** goes to its footprint on the panel layout page, or its head symbol when it
 has no footprint.
 
@@ -352,6 +352,7 @@ Right panel, Page tab, section **Drawing from 3D** (`ecad.underlay`):
 | Map | `TextEntry` path, hint `next to the DXF` | `ecad.underlay.map` |
 | Built from | `prim::read_value` `export of 3 Dec, +CP1` (**Export again** when out of date: not in this slice) | `ecad.underlay.built_from` |
 | Devices | `prim::read_value` `36 of 38 shown` (`control::link` **Show**, the Devices panel filtered to those in no view: not in this slice) | `ecad.underlay.devices` |
+| Drawing scale | `prim::read_value` `1:5`: the map's view scale (the first plate view's, else the first view's) times the placement scale; only when the map gives one, and also the section's summary | `ecad.underlay.drawing_scale` |
 | Scale | `control::Select` (1:1, fit, the list) | `ecad.underlay.scale` |
 | Crop | `control::Toggle` **Crop to the drawing area** | `ecad.underlay.crop` |
 | Skipped | `prim::read_value` `412 shapes skipped (hatches)`, only when any were | `ecad.underlay.skipped` |

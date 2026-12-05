@@ -13,7 +13,7 @@ fn good() -> Value {
         "enclosure": format!("enc-{:032x}", 0x20),
         "sheet": { "name": "Panel +CP1", "size": [420, 297], "drawing_area": [[10, 10], [410, 240]] },
         "views": [
-            { "name": "Front", "looks_at": "plate",
+            { "name": "Front", "looks_at": "plate", "scale": 0.2,
               "devices": [ { "id": format!("cmp-{:032x}", 0x51), "tag": "-K01", "outline": [[112, 140], [123, 140], [123, 162], [112, 162]] } ] },
             { "name": "Door", "looks_at": "door", "devices": [] },
             { "name": "Section A-A", "looks_at": "other", "devices": [] }
@@ -29,6 +29,7 @@ fn read(v: &Value) -> Result<ecad_model::DrawingMap, String> {
 fn a_good_map_reads_and_writes_back_the_same() {
     let map = read(&good()).unwrap();
     assert_eq!(map.views.len(), 3);
+    assert_eq!(map.views.iter().map(|v| v.scale).collect::<Vec<_>>(), [Some(0.2), None, None], "a view without a scale reads as none");
     assert_eq!(map.enclosure, ecad_model::EnclosureId(0x20));
     assert_eq!(map.first_view_of(ecad_model::DeviceId(0x51)).map(|(i, _)| i), Some(0));
     let text = drawing_map::text(&map).unwrap();
@@ -75,6 +76,10 @@ fn hostile_maps_are_refused_in_words() {
         ("an area's corners swapped", with(&|v| v["sheet"]["drawing_area"] = json!([[410, 240], [10, 10]])), "not below and left"),
         ("an empty area", with(&|v| v["sheet"]["drawing_area"] = json!([[10, 10], [10, 240]])), "not below and left"),
         ("an outline past the sheet", with(&|v| v["views"][0]["devices"][0]["outline"][0] = json!([421, 0])), "view 1 has a point outside the sheet"),
+        ("a scale of 0", with(&|v| v["views"][0]["scale"] = json!(0)), "view 1's scale is not a number more than 0 and at most 1"),
+        ("a scale over 1", with(&|v| v["views"][1]["scale"] = json!(5)), "view 2's scale is not a number more than 0 and at most 1"),
+        ("a negative scale", with(&|v| v["views"][0]["scale"] = json!(-0.2)), "view 1's scale"),
+        ("a string for a scale", with(&|v| v["views"][0]["scale"] = json!("1:5")), "can read"),
         ("an outline below 0", with(&|v| v["views"][0]["devices"][0]["outline"][0] = json!([5, -0.5])), "view 1 has a point outside the sheet"),
     ];
     for (what, v, want) in cases {
@@ -99,5 +104,6 @@ fn the_reference_example_reads() {
     let example = section.split("```json").nth(1).and_then(|s| s.split("```").next()).expect("its example");
     let map = drawing_map::read(example.as_bytes()).unwrap();
     assert_eq!(map.views.len(), 2);
+    assert_eq!(map.views[0].scale, Some(0.2));
     assert_eq!(map.made_by.as_ref().map(|t| t.as_str()), Some("A 3D program 1.0"));
 }

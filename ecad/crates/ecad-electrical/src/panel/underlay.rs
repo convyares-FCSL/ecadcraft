@@ -122,9 +122,18 @@ pub fn shown_size(map: Option<&DrawingMap>, crop: bool) -> Option<[f64; 2]> {
     }
 }
 
-/// A scale as people read it: `1:1`, `1:1.41`.
+/// A scale as people read it: `1:1`, `1:1.41`, `1:5` (at most two decimals, no trailing zeros).
 pub fn scale_words(scale: f64) -> String {
-    if (scale - 1.0).abs() < 1e-9 { "1:1".to_string() } else { format!("1:{:.2}", 1.0 / scale) }
+    let n = format!("{:.2}", 1.0 / scale);
+    format!("1:{}", n.trim_end_matches('0').trim_end_matches('.'))
+}
+
+/// The scale a drawing from 3D shows its panel at on paper: its view's scale (the first plate view that gives one,
+/// else the first view that does) times the scale it is placed at. None when its map gives no view scale.
+pub fn drawing_scale(u: &Underlay) -> Option<f64> {
+    let views = &u.map.as_ref()?.views;
+    let plate = views.iter().find(|v| v.looks_at == ecad_model::objects::underlay::LooksAt::Plate && v.scale.is_some());
+    plate.or_else(|| views.iter().find(|v| v.scale.is_some())).and_then(|v| v.scale).map(|s| s * u.scale)
 }
 
 /// The map's enclosure must be `e`.

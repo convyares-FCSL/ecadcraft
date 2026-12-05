@@ -10,6 +10,8 @@
 //! - With a map, each device's tag (as the map gives it) is drawn at the middle of its outline, in `ecad.underlay.text`,
 //!   [`ecad_electrical::panel::underlay::TAG_MM`] high on paper or smaller to fit the outline, along its longer side; cropped, only the tags whose
 //!   middle is inside the drawing area. The drawing does not need the DXF to carry the tags.
+//! - With a map, the DXF's layer `ECAD-TAGS` (the 3D program's own tags) is not drawn, so each tag shows once; without
+//!   a map it is drawn like any other layer.
 //! - The DXF's layers map to tokens: `VISIBLE` in ink, medium; `HIDDEN` in ink 2, thin, dashed; `TEXT` in ink;
 //!   `FILL`, `THIN`, `DASHED` and every other layer in ink 2, thin (`DASHED` dashed). Everything prints.
 //!
@@ -84,8 +86,12 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<UnderlayPart> {
     let Some(Ok(read)) = super::cache::get(&u.dxf) else { return Vec::new() };
     let (m, area) = placement(u);
     let mut out = Vec::with_capacity(read.prims.len());
+    let own_tags = u.map.is_some();
     for (i, p) in read.prims.iter().enumerate() {
         if area.is_some_and(|a| !ecad_electrical::panel::underlay::inside(p, a)) {
+            continue;
+        }
+        if own_tags && read.layer(i).eq_ignore_ascii_case(ecad_model::objects::underlay::TAGS_LAYER) {
             continue;
         }
         let mut kind = kind_for_primitive(p);

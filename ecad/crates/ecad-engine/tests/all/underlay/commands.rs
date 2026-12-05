@@ -283,6 +283,76 @@ fn the_maps_tags_are_drawn_and_the_drawing_sits_inside_the_frame_above_the_title
     assert!(u.at.x >= m.left - 1e-9 && u.at.x + w <= f64::from(spec.width) - m.right + 1e-9, "{u:?}");
 }
 
+/// The texts drawn on `page`'s drawing from 3D.
+fn tag_texts(h: &mut H, page: PageId) -> Vec<String> {
+    h.pv(|p, pg| pg.entities_of(p, page))
+        .into_iter()
+        .filter(|e| e.common.layer == LAYER)
+        .filter_map(|e| match &e.kind {
+            cadcraft_engine::doc::EntityKind::Text(t) => Some(t.value.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_3d_programs_own_tags_on_ecad_tags_are_left_out_so_each_device_shows_one_tag() {
+    let (mut h, x, d) = project();
+    // The 3D program writes its own tag text on `ECAD-TAGS` (for other viewers) and a note on `TEXT`.
+    let text = |layer: &str, value: &str| format!("0\nTEXT\n8\n{layer}\n10\n68.75\n20\n200.5\n40\n2.5\n1\n{value}\n");
+    let dxf = |extra: &str| {
+        format!(
+            "0\nSECTION\n2\nENTITIES\n{}{}{}{extra}0\nENDSEC\n0\nEOF\n",
+            line("VISIBLE", (0.0, 0.0), (420.0, 0.0)),
+            text("ECAD-TAGS", "-K01"),
+            text("TEXT", "Plate")
+        )
+    };
+    let v = h.run("underlay", json!({"location": "+CP1", "dxf": dxf(""), "map": whole_sheet_map(&x, &d)})).unwrap();
+    let page: PageId = id(&v, "page");
+    let mut shown = tag_texts(&mut h, page);
+    shown.sort();
+    assert_eq!(shown, ["-K01", "Plate"], "one tag per device, from the map; the DXF's other text stays");
+
+    // A reload with the layer still there: still one tag.
+    let again = dxf(&line("VISIBLE", (0.0, 297.0), (420.0, 297.0)));
+    assert_eq!(h.run("reloadunderlay", json!({"page": page, "dxf": again})).unwrap()["changed"], json!(true));
+    assert_eq!(tag_texts(&mut h, page).iter().filter(|t| *t == "-K01").count(), 1);
+
+    // Without a map the layer is the only tags there are, so it is drawn.
+    let other = h.run("newpage", json!({})).unwrap();
+    let blank: PageId = id(&other, "page");
+    h.run("underlay", json!({"page": blank, "dxf": dxf("")})).unwrap();
+    assert!(tag_texts(&mut h, blank).contains(&"-K01".to_string()), "lines only: the DXF's tags are drawn");
+}
+
+#[test]
+fn the_drawing_scale_is_the_maps_view_scale_times_the_placement_scale() {
+    let (mut h, x, d) = project();
+    let dxf = format!("0\nSECTION\n2\nENTITIES\n{}0\nENDSEC\n0\nEOF\n", line("VISIBLE", (0.0, 0.0), (420.0, 0.0)));
+    let mut map: Value = serde_json::from_str(&whole_sheet_map(&x, &d)).unwrap();
+    // A door view first, at 1:10, then the plate at 1:5: the plate's counts.
+    map["views"] = json!([{"name": "Door", "looks_at": "door", "devices": [], "scale": 0.1}, {"name": "Plate", "looks_at": "plate", "devices": map["views"][0]["devices"].clone(), "scale": 0.2}]);
+    let v = h.run("underlay", json!({"location": "+CP1", "dxf": dxf, "map": map.to_string(), "scale": 1.0})).unwrap();
+    let page: PageId = id(&v, "page");
+    let s = status(&mut h, page);
+    assert_eq!((s["scale"].clone(), s["drawing_scale"].clone()), (json!(1.0), json!("1:5")), "SolidCraft's 1:5 placed 1:1: {s}");
+    h.run("modifyunderlay", json!({"page": page, "scale": std::f64::consts::FRAC_1_SQRT_2})).unwrap();
+    assert_eq!(status(&mut h, page)["drawing_scale"], json!("1:7.07"));
+
+    // Without a view scale nothing is said about it.
+    let blank: PageId = id(&h.run("newpage", json!({})).unwrap(), "page");
+    let plain = whole_sheet_map(&x, &d);
+    let other = h.run("underlay", json!({"page": blank, "dxf": dxf, "map": plain}));
+    let other = other.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(status(&mut h, id(&other, "page"))["drawing_scale"], Value::Null);
+
+    // A bad view scale is refused, naming the view.
+    map["views"][1]["scale"] = json!(5);
+    let e = h.run("underlay", json!({"location": "+CP1", "dxf": dxf, "map": map.to_string()})).unwrap_err();
+    assert!(e.contains("view 2's scale is not a number more than 0 and at most 1"), "{e}");
+}
+
 fn u_id(v: &Value) -> UnderlayId {
     id(v, "underlay")
 }

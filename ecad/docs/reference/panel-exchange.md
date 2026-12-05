@@ -163,9 +163,19 @@ is shown as lines only.
 | `built_from` | The `fingerprint` of the panel exchange file the drawing was built from. |
 | `enclosure` | The enclosure's `enc-…` id. |
 | `sheet` | `name`; `size` (width, height); `drawing_area`, optional: the bottom-left and top-right corners of the space inside the border and outside the title block, which ECAD can crop to; both within the sheet, the first below and left of the second. |
-| `views` | Each with `name`, `looks_at` (`plate`, `door` or `other`) and `devices`: `id` (`cmp-…`), `tag` (optional, as it was), `outline` (a closed polygon of 3 to 64 points, each within the sheet). A device may be in several views. |
+| `views` | Each with `name`, `looks_at` (`plate`, `door` or `other`), `scale` (optional: the scale the view is drawn at, sheet mm per real mm, so `0.2` is 1:5; more than 0 and at most 1; a 3D program should always give it) and `devices`: `id` (`cmp-…`), `tag` (optional, as it was), `outline` (a closed polygon of 3 to 64 points, each within the sheet). A device may be in several views. |
 
 Coordinates are sheet millimetres, the DXF's own, from the sheet's bottom-left corner.
+
+**Tags.** ECAD draws each device's tag from the map, in the middle of its outline. A 3D program that also writes
+tag text into the DXF (for other viewers) puts it on the DXF layer `ECAD-TAGS`. ECAD leaves that layer out of a
+drawing that has a map, so each tag shows once; a drawing without a map draws it like any other layer.
+
+**Scale.** A view's `scale` is kept with the map. ECAD shows the drawing's scale on paper, which is the first plate view's
+scale (else the first view's that has one) times the scale it is placed at: a 1:5 view placed 1:1 shows `1:5`,
+placed at 1:1.41 it shows `1:7.07`. Without any view scale, ECAD shows only the placement scale. A scale that is
+not more than 0 and at most 1 is refused, naming the view (`view 2's scale is not a number more than 0 and at
+most 1`).
 
 **Limits.** The file at most 4 MiB; at most 64 views, 10,000 devices in a view and 100,000 in all; texts at most
 256 characters; every number finite and within ±10,000 mm; a device at most once in a view. Anything else is
@@ -183,7 +193,7 @@ key or another version is refused.
   "enclosure": "enc-00000000000000000000000000000020",
   "sheet": { "name": "Panel +CP1", "size": [420, 297], "drawing_area": [[10, 10], [410, 240]] },
   "views": [
-    { "name": "Front", "looks_at": "plate",
+    { "name": "Front", "looks_at": "plate", "scale": 0.2,
       "devices": [ { "id": "cmp-00000000000000000000000000000051", "tag": "-K01",
                      "outline": [[112, 140], [123, 140], [123, 162], [112, 162]] } ] },
     { "name": "Door", "looks_at": "door", "devices": [] }

@@ -18,7 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use cadcraft_ui_egui::i18n;
-use ecad_electrical::panel::underlay::{SCALES, Status, scale_words};
+use ecad_electrical::panel::underlay::{SCALES, Status, drawing_scale, scale_words};
 use ecad_model::{PageId, Underlay};
 use ecad_widgets::control::{Select, TextEntry, Toggle};
 use ecad_widgets::tokens::space;
@@ -45,6 +45,7 @@ pub const MAP: &str = "ecad.underlay.map";
 pub const BUILT_FROM: &str = "ecad.underlay.built_from";
 pub const DEVICES: &str = "ecad.underlay.devices";
 pub const SCALE: &str = "ecad.underlay.scale";
+pub const DRAWING_SCALE: &str = "ecad.underlay.drawing_scale";
 pub const CROP: &str = "ecad.underlay.crop";
 pub const SKIPPED: &str = "ecad.underlay.skipped";
 pub const CHANGES: &str = "ecad.underlay.changes";
@@ -256,7 +257,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &UnderlayView, writable: bool, fu
     let mut todo: Option<(&'static str, Value)> = None;
     let page = v.page.hex();
     let u = &v.underlay;
-    w::section(ui, &mut folded, full, UNDERLAY, i18n::t("Drawing from 3D"), &scale_words(u.scale), false, |ui| {
+    let shown_scale = drawing_scale(u).map(scale_words);
+    let summary = shown_scale.clone().unwrap_or_else(|| scale_words(u.scale));
+    w::section(ui, &mut folded, full, UNDERLAY, i18n::t("Drawing from 3D"), &summary, false, |ui| {
         let (_, words) = head_words(v);
         w::row(ui, i18n::t("Status"), |ui| ecad_widgets::panel::status_pill(ui, tone(&v.status), &words, STATUS));
         if u.source.is_some() {
@@ -279,6 +282,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, v: &UnderlayView, writable: bool, fu
             let hex = m.built_from.hex();
             w::read(ui, i18n::t("Built from"), &i18n::format("export {fingerprint}", &[("fingerprint", hex.chars().take(8).collect())]), BUILT_FROM);
             w::read(ui, i18n::t("Devices"), &v.devices.to_string(), DEVICES);
+        }
+        if let Some(s) = &shown_scale {
+            w::read(ui, i18n::t("Drawing scale"), s, DRAWING_SCALE);
         }
         let mut words: Vec<String> = SCALES.iter().map(|s| scale_words(*s)).collect();
         let mut k = SCALES.iter().position(|s| (s - u.scale).abs() < 1e-9).unwrap_or_else(|| {
