@@ -159,15 +159,18 @@ pub struct BranchInfo {
     pub parent: Option<String>,
     /// Revisions may be issued here.
     pub release_line: bool,
-    /// The file's name, for the title.
-    pub file: Option<String>,
 }
 
-/// The window title: the branch once the project has more than one.
-pub fn window_title(info: Option<&BranchInfo>) -> String {
-    match info {
-        Some(b) if b.count > 1 => format!("{TITLE} — {} · {}", b.file.as_deref().unwrap_or("unsaved"), b.name),
-        _ => TITLE.to_string(),
+/// The window title: the open project's name (`Panel A – ECADCraft`), with the branch shown once
+/// the project has more than one (`Panel A · Option B – ECADCraft`); the product name alone when no
+/// project is open.
+pub fn window_title(project: Option<&str>, info: Option<&BranchInfo>) -> String {
+    match (project, info) {
+        (Some(name), Some(b)) if b.count > 1 => {
+            i18n::format("{project} · {branch} – {app}", &[("project", name.to_string()), ("branch", b.name.clone()), ("app", TITLE.to_string())])
+        }
+        (Some(name), _) => i18n::format("{project} – {app}", &[("project", name.to_string()), ("app", TITLE.to_string())]),
+        (None, _) => TITLE.to_string(),
     }
 }
 
@@ -296,6 +299,9 @@ pub struct Seen {
     pub(crate) project_serial: u64,
     /// The window title last sent.
     pub(crate) title_sent: String,
+    /// The interface scale last applied or seen (`None` until the first frame applies the
+    /// stored one).
+    pub(crate) interface_scale: Option<f32>,
     /// What the section's copy was built for: project serial, change count, page, selection.
     pub(crate) props_seen: Option<(u64, u64, Option<PageId>, Vec<Handle>)>,
     /// How many times the section's copy was built (tests: only when it can differ).
@@ -334,6 +340,8 @@ pub struct Dialogs {
     pub revisions: Option<crate::settings::sheets::Revisions>,
     /// The merge dialog, when open.
     pub merge: Option<crate::history::merge_dialog::MergeDialog>,
+    /// Add to project (a generated page), when open.
+    pub add_page: Option<crate::pages::add_page::AddPage>,
     /// The Renumber dialog, also Finalise numbering, when open.
     pub renumber: Option<crate::devices::renumber_dialog::RenumberDialog>,
     /// The issue line waiting on the provisional question, and its text.
@@ -458,6 +466,7 @@ impl App {
                 ecad_style_again: false,
                 project_serial: 0,
                 title_sent: TITLE.to_string(),
+                interface_scale: None,
                 lwdisplay_set: None,
                 props_seen: None,
                 props_rebuilds: 0,
@@ -475,6 +484,7 @@ impl App {
                 revisions: None,
                 merge: None,
                 renumber: None,
+                add_page: None,
                 issue_prompt: None,
                 issue_after_finalise: None,
                 new_page_folder: None,
@@ -595,6 +605,9 @@ impl App {
             self.prepare_quit();
         }
         self.cad.logic(ctx);
+        self.ecad_clicks(ctx);
+        self.sync_cursor_tooltip();
+        self.sync_interface_scale(ctx);
         self.after_logic();
         if std::mem::take(&mut self.cad.quit_requested) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -623,6 +636,7 @@ impl App {
         self.report_windows(ui.ctx());
         self.merge_windows(ui.ctx());
         self.renumber_window(ui.ctx());
+        self.add_page_window(ui.ctx());
         self.issue_prompt_window(ui.ctx());
         self.preview_window(ui.ctx());
         self.symbol_search(ui.ctx());
@@ -821,9 +835,8 @@ impl App {
         let info = p
             .read(&mut self.cad.session, |p, _| {
                 use ecad_engine::history;
-                let file = p.file_status().display_name;
                 let Some(v) = p.storage.file.project() else {
-                    return BranchInfo { name: "main".into(), count: 1, bar: None, parent: None, release_line: true, file };
+                    return BranchInfo { name: "main".into(), count: 1, bar: None, parent: None, release_line: true };
                 };
                 let rec = v.branch_record().clone();
                 let rows = history::branch_rows(p).unwrap_or_default();
@@ -842,7 +855,7 @@ impl App {
                     );
                     i18n::format("Branch \"{name}\" · from {from}", &[("name", rec.name.to_string()), ("from", from.to_string())])
                 });
-                BranchInfo { name: rec.name.clone(), count: rows.len(), bar, parent: parent_name, release_line: rec.release_line, file }
+                BranchInfo { name: rec.name.clone(), count: rows.len(), bar, parent: parent_name, release_line: rec.release_line }
             })
             .ok();
         self.branch.info = Some((key, info.clone()));
@@ -874,11 +887,40 @@ impl App {
         }
     }
 
-    /// Keep the window title in step with the branch shown; sent only when it
-    /// changes.
+    /// Keep the interface scale with the shell's remembered state: the first frame applies the
+    /// stored scale (through CADCraft's own, so CADCraft keeps it); after that a change made with
+    /// Ctrl+= or Ctrl+- (egui's keyboard zoom) or in CADCraft's Options is stored.
+    fn sync_interface_scale(&mut self, ctx: &egui::Context) {
+        let stored = crate::shell::state::usable_scale(self.shell.state.interface_scale);
+        let scale = match self.seen.interface_scale {
+            None => {
+                ctx.set_zoom_factor(stored);
+                stored
+            }
+            Some(seen) => {
+                let now = ctx.zoom_factor();
+                if (now - seen).abs() < f32::EPSILON {
+                    return;
+                }
+                crate::shell::state::usable_scale(now)
+            }
+        };
+        self.shell.state.interface_scale = scale;
+        self.cad.options.interface_scale = scale;
+        self.seen.interface_scale = Some(scale);
+    }
+
+    /// The window title now ([`window_title`]).
+    pub fn window_title(&mut self) -> String {
+        let name = self.status().map(|s| s.name);
+        let info = if name.is_some() { self.branch_info() } else { None };
+        window_title(name.as_deref(), info.as_ref())
+    }
+
+    /// Keep the window title in step with the project's name and the branch shown; sent only
+    /// when it changes.
     pub(crate) fn sync_title(&mut self, ctx: &egui::Context) {
-        let info = if self.project_open() { self.branch_info() } else { None };
-        let title = window_title(info.as_ref());
+        let title = self.window_title();
         if title != self.seen.title_sent {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.seen.title_sent = title;

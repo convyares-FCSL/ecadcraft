@@ -512,14 +512,13 @@ fn quiet_ends_come_from_the_document() {
     }
     let k: ecad_model::CableId = id(&h.run("cableslash", json!({"from": [30, -3], "to": [30, 13]})).unwrap(), "cable");
     h.run("cablereference", json!({"cable": k.hex(), "at": [65, 5]})).unwrap();
-    // Continued on another page and landed on terminals there: its wires leave page 1 at the
-    // reference.
+    // Continued on another page and landed on terminals there (a terminal block placed on a free
+    // line end lands it): its wires leave page 1 at the reference.
     let other: PageId = id(&h.run("newpage", json!({"title": "Field"})).unwrap(), "page");
     h.activate(other);
-    let v = h.run("cablecontinue", json!({"cable": k.hex(), "at": [20, 5], "toward": [40, 5]})).unwrap();
-    for (s, y) in v["routes"].as_array().cloned().unwrap_or_default().iter().zip([0.0, 5.0, 10.0]) {
-        let t = connection_point(&mut h, (40.0, y), "X02");
-        h.run("connect", json!({"route": s["route"], "end": s["free_end"], "connection_point": t.hex()})).unwrap();
+    h.run("cablecontinue", json!({"cable": k.hex(), "at": [20, 5], "toward": [40, 5]})).unwrap();
+    for y in [0.0, 5.0, 10.0] {
+        connection_point(&mut h, (40.0, y), "X02");
     }
     h.activate(page);
     let doc = h.doc();

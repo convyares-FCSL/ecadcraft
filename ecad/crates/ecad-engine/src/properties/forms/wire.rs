@@ -260,7 +260,14 @@ impl Interactive for Wire {
                 p
             }
             Some(last) => {
-                let text = if self.join { "Specify next point" } else { "Specify next point (join off)" };
+                // With a segment drawn, the prompt says what Enter and Esc do to it: Enter keeps
+                // the line with an open end here, Esc drops the line not finished yet.
+                let text = match (self.points.len() >= 2, self.join) {
+                    (false, true) => "Specify next point",
+                    (false, false) => "Specify next point (join off)",
+                    (true, true) => "Specify next point (Enter: end the line here; Esc: drop it)",
+                    (true, false) => "Specify next point (join off; Enter: end the line here; Esc: drop it)",
+                };
                 Prompt::new(text, Accept::POINT).kw(&["Undo", "Join"]).base(v2(*last))
             }
         }

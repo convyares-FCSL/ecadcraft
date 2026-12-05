@@ -104,10 +104,14 @@ pub const HOLDER_SHOWN: bool = cfg!(not(windows));
 /// # Semantics
 /// - The operating system releases the lock when the process ends, including by a crash, so no
 ///   lock outlives its process and a crash never leaves a permanent lockout.
-/// - The lock file itself is never deleted (deleting it could let two writers lock different
-///   files). On a clean release its contents are cleared; a lock file that still holds a record
-///   but has no holder was left by a session that ended without releasing it, and is reported as
-///   such when it is reclaimed.
+/// - A clean release clears the record and deletes the lock file while the lock is still held, so
+///   nothing is left beside the project. A lock file that still holds a record but has no holder
+///   was left by a session that ended without releasing it (a crash), and is reported as such
+///   when it is reclaimed.
+/// - A writer only counts as holding the lock once the file it locked is still the one at the
+///   lock path. A writer that opened the file just before a release deleted it locks a file that
+///   is gone; it notices, and tries again on the new file. So two writers never hold locks on
+///   different files.
 /// - A lock is per open file: a second attempt in the same process is refused too.
 #[derive(Debug)]
 pub struct WriterLock {
@@ -123,17 +127,33 @@ impl WriterLock {
     /// The lock file cannot be created, opened or written.
     pub fn try_acquire(project: &Path, holder: &str) -> io::Result<LockAttempt> {
         let path = lock_path(project);
-        let mut file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path)?;
-        match file.try_lock() {
-            Ok(()) => {}
-            Err(TryLockError::WouldBlock) => {
-                let mut s = String::new();
-                // Best effort where it is shown at all.
-                let holder = HOLDER_SHOWN.then(|| file.read_to_string(&mut s).ok().map(|_| s.trim().to_string())).flatten().filter(|s| !s.is_empty());
-                return Ok(LockAttempt::HeldByOther { holder });
+        let mut tries = 1;
+        let mut file = loop {
+            // Windows refuses to open a file whose deletion is pending (a release in progress):
+            // that is transient.
+            let mut file = retry_transient(|| OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path))?;
+            match file.try_lock() {
+                Ok(()) => {}
+                Err(TryLockError::WouldBlock) => {
+                    let mut s = String::new();
+                    // Best effort where it is shown at all.
+                    let holder =
+                        HOLDER_SHOWN.then(|| file.read_to_string(&mut s).ok().map(|_| s.trim().to_string())).flatten().filter(|s| !s.is_empty());
+                    return Ok(LockAttempt::HeldByOther { holder });
+                }
+                Err(TryLockError::Error(e)) => return Err(e),
             }
-            Err(TryLockError::Error(e)) => return Err(e),
-        }
+            if still_at(&file, &path) {
+                break file;
+            }
+            // The file was deleted by a release between opening and locking it: try the new one.
+            drop(file);
+            if tries >= TRANSIENT_ATTEMPTS {
+                return Err(io::Error::other("the lock file kept changing while it was being locked"));
+            }
+            tries += 1;
+            std::thread::sleep(TRANSIENT_PAUSE);
+        };
         let mut previous = String::new();
         file.read_to_string(&mut previous)?;
         let leftover = Some(previous.trim().to_string()).filter(|s| !s.is_empty());
@@ -150,11 +170,22 @@ impl WriterLock {
     }
 }
 
+/// Whether the locked `file` is still the file at `path` (not deleted by a release after it was
+/// opened). A file that cannot be compared counts as gone.
+fn still_at(file: &File, path: &Path) -> bool {
+    let Ok(ours) = file.try_clone().and_then(same_file::Handle::from_file) else { return false };
+    FileIdentity::at(path).is_ok_and(|now| now.0 == ours)
+}
+
 impl Drop for WriterLock {
     fn drop(&mut self) {
-        // A clean release clears the record, then the lock goes with the handle. Errors here only
-        // mean a later opener reports a leftover lock file; they are harmless.
+        // A clean release clears the record and deletes the file while still holding the lock
+        // (Windows deletes it when the handle closes), then the lock goes with the handle. A
+        // writer that opened the old file meanwhile notices it is gone (`still_at`). Errors here
+        // only mean a later opener finds the file, empty or reported as left over; they are
+        // harmless.
         let _ = self.file.set_len(0);
+        let _ = remove_file(&self.path);
         let _ = self.file.unlock();
     }
 }

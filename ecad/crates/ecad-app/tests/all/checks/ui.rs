@@ -254,8 +254,8 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     crate::common::click(&mut h, empty);
     h.run_steps(3);
     assert_eq!(ring_of(&mut h), None, "a click on empty space clears the ring");
-    // The click started a selection window; Esc ends it.
-    h.key_press(eframe::egui::Key::Escape);
+    // The click left no selection window behind.
+    assert!(h.state().cad.session.pending_window.is_none());
     h.run_steps(3);
     // Back to Lists ▸ Check list for the rows.
     h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
