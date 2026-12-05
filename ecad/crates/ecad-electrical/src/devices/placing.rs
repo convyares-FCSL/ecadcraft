@@ -84,7 +84,8 @@ pub struct Placed {
     pub connection_points: Vec<(PointKey, String, ConnectionPointId)>,
 }
 
-/// Plan placing starter symbol `s` at `placement` on `page`.
+/// Plan placing starter symbol `s` at `placement` on `page`. A free line end lying on one of its
+/// new connection points lands on that point ([`crate::wires::placing::land_free_ends`]).
 ///
 /// # Errors
 /// The refusals (joining), an unknown device, no tag number left.
@@ -161,6 +162,9 @@ pub fn plan_place(
                     connection_points: BTreeMap::new(),
                 },
             });
+            // Free line ends lying on its new points land on them.
+            let at = def.connection_points.iter().map(|td| td.at).zip(connection_points.iter().map(|x| x.2));
+            ops.extend(crate::wires::placing::land_free_ends(doc, page, &placement, at).0);
             Ok(Placed {
                 ops,
                 label: "Place symbol".into(),
@@ -203,7 +207,7 @@ pub fn plan_place(
                     form: Form::Symbol,
                     role: ecad_model::Role::Part(s.part_role()),
                     items: vec![item],
-                    connection_points: cps,
+                    connection_points: cps.clone(),
                 },
             });
             // A PLC card's body is its symbol (a card a channel cell made had the
@@ -215,6 +219,8 @@ pub fn plan_place(
             {
                 ops.push(Op::SetDeviceDefinition { id: c, before: d.definition, after: Some(definition) });
             }
+            // Free line ends lying on its new points land on them.
+            ops.extend(crate::wires::placing::land_free_ends(doc, page, &placement, cps.iter().map(|(t, at)| (*at, *t))).0);
             let t = tag_words(doc, c);
             Ok(Placed {
                 ops,

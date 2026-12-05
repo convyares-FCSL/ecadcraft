@@ -66,6 +66,26 @@ pub fn plan_tagless(
     Ok(Tagless { ops, aid: id, connection_point, item, representation, definition, attached })
 }
 
+/// The ops that land free route ends on a symbol just planned: each free end on `page` lying on
+/// one of `points` (the new connection points, each with where it sits in the symbol's frame)
+/// once placed at `placement` lands on that point, as a continuation's point takes them. Ends
+/// already on a point or on another route are left alone. Returns the ops and the ends landed.
+pub fn land_free_ends(
+    doc: &Document, page: PageId, placement: &Placement, points: impl IntoIterator<Item = (Pt, ConnectionPointId)>,
+) -> (Vec<Op>, Vec<(RouteId, End)>) {
+    let mut edits = RouteEdits::new(doc);
+    let mut landed = Vec::new();
+    for (local, t) in points {
+        for (r, end) in loose_ends_at(doc, page, placement.apply(local), ON_WIRE) {
+            if !landed.contains(&(r, end)) {
+                edits.set_end(r, end, RouteEnd::Point(t));
+                landed.push((r, end));
+            }
+        }
+    }
+    (edits.ops(), landed)
+}
+
 /// The nearest point to `p` on segment `a`-`b`, and its distance.
 pub(super) fn on_segment(p: Pt, a: Pt, b: Pt) -> (Pt, f64) {
     let (dx, dy) = (b.x - a.x, b.y - a.y);

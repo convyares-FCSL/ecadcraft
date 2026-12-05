@@ -1190,6 +1190,7 @@ pub struct PlacedProject {
 /// Plan placing version `def_id` (`def`) at `pl` on `page`: a new device (`join: device`), or a
 /// part of device `join` (`join: part`). A new device takes the stored tag `tag` when one was
 /// typed (already normalised, and held by no device), else the next free number of its prefix.
+/// A free line end lying on one of its new connection points lands on that point.
 ///
 /// # Errors
 /// No tag number left; a part with no device, or a label the device already has.
@@ -1240,9 +1241,11 @@ pub fn plan_place(
                     form: Form::Symbol,
                     role: ecad_model::Role::Part(def.part_role),
                     items: vec![item],
-                    connection_points: cps,
+                    connection_points: cps.clone(),
                 },
             });
+            // Free line ends lying on its new points land on them.
+            ops.extend(crate::wires::placing::land_free_ends(doc, page, &pl, cps.iter().map(|(t, at)| (*at, *t))).0);
             Ok(PlacedProject { ops, component: c, representation, tag: crate::devices::tags::tag_words(doc, c) })
         }
         (Join::Device, None) => {
@@ -1269,6 +1272,7 @@ pub fn plan_place(
                     &given,
                 )?,
             });
+            let mut points = Vec::new();
             for td in &def.connection_points {
                 let t: ConnectionPointId = ids.fresh();
                 ops.push(Op::AddConnectionPoint {
@@ -1281,6 +1285,7 @@ pub fn plan_place(
                         protective_earth: crate::symbols::seeds_pe(def, &td.key),
                     },
                 });
+                points.push((td.at, t));
             }
             ops.push(Op::AddItem { id: item, item: instance });
             ops.push(Op::LinkRepresentation {
@@ -1294,6 +1299,8 @@ pub fn plan_place(
                     connection_points: BTreeMap::new(),
                 },
             });
+            // Free line ends lying on its new points land on them.
+            ops.extend(crate::wires::placing::land_free_ends(doc, page, &pl, points).0);
             Ok(PlacedProject { ops, component: c, representation, tag })
         }
     }
