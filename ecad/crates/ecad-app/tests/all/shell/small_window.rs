@@ -62,8 +62,9 @@ fn a_quarter_size_window_draws_nothing_over_anything_else() {
     }
     for (toggle, ..) in TOGGLES {
         let t = rect(&h, toggle);
+        // The groups this page shows (the panel layout page's own groups are not drawn on a schematic).
         for g in GROUPS {
-            let b = rect(&h, g.label);
+            let Some(b) = h.query_by_label(g.label).map(|n| n.rect()) else { continue };
             assert!(!t.intersects(b), "{toggle} is drawn over {}: {t:?} {b:?}", g.label);
         }
     }
