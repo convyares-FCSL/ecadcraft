@@ -339,7 +339,7 @@ impl RenumberDialog {
                 changed = true;
             }
             ui.add_space(space::L);
-            prim::caption(ui, "DIGITS");
+            prim::caption(ui, tr!("devices.renumber_dialog.digits_caption"));
             let r =
                 ui.add_enabled_ui(!self.finalise, |ui| TextEntry::new(&mut self.digits, "ecad.renumber.digits").width(NUMBER_WIDTH).show(ui)).inner;
             if r.changed() {

@@ -473,7 +473,7 @@ impl ProjectProps {
 
     /// Project ▸ Settings: sheet, references, tags, revisions, numbering and wires.
     fn settings_body(&mut self, ui: &mut egui::Ui, ro: bool) {
-        prim::caption(ui, "SHEET");
+        prim::caption(ui, tr!("settings.sheets.sheet_caption"));
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
                 g.row(tr!("cables.list.size"), |ui| {
@@ -515,7 +515,7 @@ impl ProjectProps {
             prim::note(ui, tr!("settings.sheets.changing_the_grid_changes_reference_texts"), Tone::Warning);
         }
         ui.add_space(space::M);
-        prim::caption(ui, "REFERENCES");
+        prim::caption(ui, tr!("settings.sheets.references_caption"));
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
                 g.row(tr!("settings.sheets.style"), |ui| {
@@ -541,7 +541,7 @@ impl ProjectProps {
             });
         });
         ui.add_space(space::M);
-        prim::caption(ui, "TAGS");
+        prim::caption(ui, tr!("settings.sheets.tags_caption"));
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
                 g.row(tr!("settings.sheets.digits"), |ui| TextEntry::new(&mut self.padding, "ecad.projectsettings.padding").width(SHORT_W).show(ui));
@@ -588,7 +588,7 @@ impl ProjectProps {
         });
         // The pending marker and the revision columns.
         ui.add_space(space::M);
-        prim::caption(ui, "REVISIONS");
+        prim::caption(ui, tr!("settings.sheets.revisions_caption"));
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
                 g.row(tr!("settings.sheets.pending_changes"), |ui| {
@@ -620,7 +620,7 @@ impl ProjectProps {
         });
         // Numbering.
         ui.add_space(space::M);
-        prim::caption(ui, "NUMBERING");
+        prim::caption(ui, tr!("settings.sheets.numbering_caption"));
         ui.add_enabled_ui(!ro, |ui| {
             Checkbox::new(&mut self.provisional, tr!("settings.sheets.provisional_tags_until_finalise"))
                 .show(ui)
@@ -630,7 +630,7 @@ impl ProjectProps {
         // The text styles are Settings ▸ Text styles.
         // Wire label colours and size.
         ui.add_space(space::M);
-        prim::caption(ui, "WIRES");
+        prim::caption(ui, tr!("settings.sheets.wires_caption"));
         ui.add_enabled_ui(!ro, |ui| {
             prim::PropertyGrid::new().show(ui, |g| {
                 g.row(tr!("settings.sheets.colours"), |ui| {

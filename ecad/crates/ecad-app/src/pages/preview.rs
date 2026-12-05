@@ -241,12 +241,12 @@ impl Preview {
                 ui.set_height(22.0);
                 let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(ecad_widgets::tokens::size::ICON), Sense::hover());
                 icons::paint(ui.painter(), r, Icon::Lock, true);
-                ui.label(RichText::new("PREVIEW").small().strong().color(col(s.text_3)));
+                ui.label(RichText::new(tr!("pages.preview.preview_caption")).small().strong().color(col(s.text_3)));
                 ui.label(RichText::new(&self.title).small().color(col(s.text)));
                 ui.label(RichText::new("read-only").small().color(col(s.text_3)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let close = ui.small_button("×").on_hover_text(CLOSE);
-                    close.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CLOSE));
+                    let close = ui.small_button("×").on_hover_text(crate::text::label(CLOSE));
+                    close.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(CLOSE)));
                     if close.clicked() {
                         action = Some(Action::Close);
                     }

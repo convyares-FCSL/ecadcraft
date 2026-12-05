@@ -252,7 +252,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let saved = pill_at(rect.left() + space::M, w);
     bar::pill(ui, saved);
     let r = ui.interact(saved, egui::Id::unique(SAVE_STATE), egui::Sense::hover());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{SAVE_STATE}: {}", save.shown())));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{}: {}", crate::text::label(SAVE_STATE), save.shown())));
     let mut x = saved.left() + space::M;
     if let Some(c) = dot {
         bar::dot(ui, pos2(x + 3.0, y), 3.5, ecad_widgets::color(c));
@@ -342,7 +342,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     x += BTN;
     let zr = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(zoom_w, BTN));
     let zl = ui.interact(zr, egui::Id::unique(ZOOM), egui::Sense::hover());
-    zl.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{ZOOM}: {zoom_text}")));
+    zl.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{}: {zoom_text}", crate::text::label(ZOOM))));
     ui.painter().text(zr.center(), egui::Align2::CENTER_CENTER, &zoom_text, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
     x += zoom_w;
     let zin = bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), Icon::Plus, crate::text::label(ZOOM_IN), 12.0, true)
@@ -367,7 +367,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     x = std_r.right();
     let size_r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(size_w, BTN));
     let sr = ui.interact(size_r, egui::Id::unique(SHEET_SIZE), egui::Sense::hover());
-    sr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{SHEET_SIZE}: {size_text}")));
+    sr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{}: {size_text}", crate::text::label(SHEET_SIZE))));
     sr.on_hover_text(tr!("shell.status_bar.the_page_s_sheet_page_properties"));
     ui.painter().text(size_r.center(), egui::Align2::CENTER_CENTER, &size_text, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
     x = size_r.right();
@@ -445,7 +445,7 @@ fn page_well(t: &mut App, ui: &mut egui::Ui, well: Rect) {
         egui::StrokeKind::Inside,
     );
     let w = ui.interact(well, egui::Id::unique(PAGE_WELL), egui::Sense::hover());
-    w.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Group, true, PAGE_WELL));
+    w.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Group, true, crate::text::label(PAGE_WELL)));
     let y = well.center().y;
     let btn = |x: f32| Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN));
     let has_pages = !t.shell.well.groups.is_empty();
@@ -795,9 +795,9 @@ impl App {
 /// The sheet colour's name in the bottom bar and the menu.
 pub(crate) fn sheet_label(sheet: crate::canvas::Sheet) -> &'static str {
     match sheet {
-        crate::canvas::Sheet::Paper => PAPER,
+        crate::canvas::Sheet::Paper => crate::text::label(PAPER),
         crate::canvas::Sheet::Follow => crate::text::label(FOLLOW),
-        crate::canvas::Sheet::Dark => DARK,
+        crate::canvas::Sheet::Dark => crate::text::label(DARK),
     }
 }
 

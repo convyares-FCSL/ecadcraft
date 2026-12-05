@@ -228,7 +228,7 @@ impl ReleaseDialog {
                 });
             }
             ui.add_space(space::S);
-            prim::caption(ui, "CHECK");
+            prim::caption(ui, tr!("history.release_dialog.check_caption"));
             if v.groups.is_empty() {
                 prim::note(ui, crate::text::label(NOTHING_OPEN), Tone::Ok);
             }

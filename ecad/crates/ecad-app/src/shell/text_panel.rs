@@ -25,7 +25,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             let r = ecad_widgets::prim::Chip::new(crate::text::label(COMMANDS_TAB)).selected(true).show(ui).response;
             r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, true, crate::text::label(COMMANDS_TAB)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(ecad_widgets::prim::IconButton::new(Icon::Close, CLOSE)).clicked()
+                ui.add(ecad_widgets::prim::IconButton::new(Icon::Close, crate::text::label(CLOSE))).clicked()
             })
             .inner
         })

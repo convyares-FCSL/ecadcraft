@@ -23,6 +23,14 @@ own word. Don't reuse one id for both.
 | rating | a cable's current-carrying capacity | courant admissible | Belastbarkeit | a device's rating |
 | release | a noun: an issued set of documents | diffusion | Freigabe | the action |
 | release | a verb: issue the documents | diffuser | freigeben | the noun |
+| current | electric current (amperes) | courant | Strom | up to date |
+| current | up to date: the current revision | actuel, actuelle | aktuell | electric current |
+| part number | the maker's number for a part | référence | Teilenummer | the article number |
+| article number | the supplier's or stock number for a part | numéro d'article | Artikelnummer | the part number |
+
+Where English that two ids share is read by its English (a label kept in a table, or a word CADCraft draws),
+`rekey-map.json` names the id it takes: "Current" reads as electric current, because the revision rows read
+their own id.
 
 ## Terms
 
@@ -81,9 +89,26 @@ own word. Don't reuse one id for both.
 | theme | thème | Design | |
 | coil / contact / change-over contact | bobine / contact / contact inverseur | Spule / Kontakt / Wechsler | |
 | fuse | fusible | Sicherung | |
-| maker / part number | fabricant / référence | Hersteller / Artikelnummer | |
+| maker / part number | fabricant / référence | Hersteller / Teilenummer | the article number is numéro d'article / Artikelnummer |
+| part (in a device's part set) | article | Artikel | |
+| box (a function or location box) | cadre | Rahmen | the same words as the page frame for now; a checker may choose words that keep the two apart |
 | description | désignation | Beschreibung | |
 | (no tag) | (sans repère) | (ohne Kennzeichen) | |
+
+### Page types
+
+| English | French | German |
+| --- | --- | --- |
+| Cover sheet | Page de garde | Deckblatt |
+| Schematic | Schéma | Schaltplan |
+| Network | Réseau | Netzwerk |
+| Single-line | Unifilaire | Einlinienplan |
+| Panel layout | Implantation d'armoire | Schaltschrankaufbau |
+| Report | Rapport | Bericht |
+| Plain | Simple | Einfach |
+
+A sentence that names a page type says it is one ("Le type Simple…", "Der Seitentyp Einfach…"), so the name is
+not read as an adjective.
 
 ## Kept as written
 
@@ -95,3 +120,10 @@ in a tool prompt's square brackets, ids with dots, product names. A trailing `�
 
 Buttons and commands: French infinitive ("Enregistrer"), German infinitive or noun ("Speichern"). Formal
 address: "vous", "Sie". Sentence case and punctuation as in the English. Short where the English is short.
+
+A symbol that stands in the English as a word (the dash in "Leading - on tags", the `+` of a location, the `=`
+of a function) keeps its meaning: say what it is and keep the symbol, "Tiret initial (-) devant les repères",
+"Bindestrich (-) vor Kennzeichen". Never translate the words around it one by one.
+
+A longer word in French or German is fine: the strip, the rail, form labels, panel headers and the Settings list
+make room for it (they widen, wrap or step down a type size). Don't abbreviate to fit.

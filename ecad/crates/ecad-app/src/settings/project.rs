@@ -326,7 +326,7 @@ fn title_block(ui: &mut egui::Ui, top: &[(&str, &str)], bottom: &[(&str, &str)])
 pub(crate) fn pages(t: &mut App, ui: &mut egui::Ui) {
     let text = t.settings.section == crate::settings::Section::TextStyles;
     let mut i = usize::from(text);
-    ecad_widgets::prim::segmented(ui, &mut i, &TABS);
+    ecad_widgets::prim::segmented(ui, &mut i, &TABS.map(crate::text::label));
     if i != usize::from(text) {
         t.settings.section = if i == 1 { crate::settings::Section::TextStyles } else { crate::settings::Section::Pages };
     }

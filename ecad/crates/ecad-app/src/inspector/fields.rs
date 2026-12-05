@@ -19,7 +19,9 @@ pub(crate) fn prop(ui: &mut egui::Ui, sh: &mut PropsShared, target: &Option<Targ
     let error = sh.errors.get(&row.key).cloned();
     let writable = sh.writable && row.editable && target.is_some();
     if !writable {
-        let r = w::read(ui, label, &row.value, &name);
+        // The fixed English Core gives for a page at the top level is shown in the language shown.
+        let value = if row.value == ecad_electrical::properties::TOP_LEVEL { crate::text::label(&row.value) } else { &row.value };
+        let r = w::read(ui, label, value, &name);
         r.on_hover_text(if sh.writable {
             tr!("inspector.fields.read_from_the_drawing")
         } else {

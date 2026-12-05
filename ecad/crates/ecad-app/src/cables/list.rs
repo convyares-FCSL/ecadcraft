@@ -362,7 +362,7 @@ impl Default for CablesView {
     fn default() -> Self {
         let mut table = Table::new("ecad.lists.cables", "cables");
         table.toolbar = false;
-        table.empty = EMPTY;
+        table.empty = crate::text::label(EMPTY);
         let mut core_table = Table::new("ecad.lists.cables.cores", "cores");
         core_table.toolbar = false;
         core_table.empty = tr!("cables.list.select_a_cable_to_see_its");

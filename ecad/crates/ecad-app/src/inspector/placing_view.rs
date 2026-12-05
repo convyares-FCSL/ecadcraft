@@ -54,7 +54,7 @@ impl Placing {
                 t = t.to_string(),
                 not_placed = crate::text::label(NOT_PLACED).to_string()
             ),
-            _ => format!("{name} \u{b7} {NOT_PLACED}"),
+            _ => format!("{name} \u{b7} {}", crate::text::label(NOT_PLACED)),
         };
         (title, sub)
     }

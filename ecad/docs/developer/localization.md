@@ -73,6 +73,28 @@ without a code change. An id is the file's area and a slug of the English (`cabl
 English text has one id. Run it again after merging work that still looks text up by English: only the new
 text changes. Each run is its own commit.
 
+## Checking the screens
+
+Two headless tests in `ecad-app` (`settings::languages`) draw the app in French and German:
+
+- one opens the frame, every tool strip flyout, the Project menu, the + Page list and Settings ▸ Pages and sheets,
+  and fails on any word drawn there (a widget's name or painted text) that is an English message with a
+  translation of its own. A new screen with words that skip `tr!` or `text::label` shows up here, whatever the
+  guard could see;
+- one checks that every label in the tool strip and the inspector's rail fits inside it.
+
+English that Core crates give the app (page type names and their notes, generated page kinds, property labels,
+text style names) is in `en.json` like any other message, and the app reads it with `text::label` where it draws
+it. A name the person gave (a renamed page type, a project's name) has no message, so it shows as written.
+
+## Room for longer words
+
+French and German words are often longer than the English. The layout makes room rather than cut them: the tool
+strip and the rail widen to their widest label in the language shown, form labels (`ecad_widgets::panel::label`)
+wrap onto more lines and the row grows, a panel's header title steps down a type size when its buttons leave
+less room, and the Settings list's Back row wraps beside its key cap. Don't shorten the English, and don't
+abbreviate a translation to fit.
+
 ## Translations and the review sheet
 
 | Command | Does |

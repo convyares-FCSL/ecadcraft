@@ -1039,7 +1039,7 @@ impl ProjectPanel {
     /// The folder-name field over a folder row: Enter renames, Esc cancels.
     fn folder_field(&mut self, ui: &mut egui::Ui, rect: Rect, out: &mut Vec<Action>) {
         let Some(r) = &mut self.folder_rename else { return };
-        if let Some((text, done)) = in_place(ui, rect, "ecad.project.foldername", FOLDER_NAME, r) {
+        if let Some((text, done)) = in_place(ui, rect, "ecad.project.foldername", crate::text::label(FOLDER_NAME), r) {
             let folder = r.of;
             if done {
                 out.push(Action::RenameFolder(folder, text));
@@ -1253,7 +1253,7 @@ impl ProjectPanel {
         crate::shell::in_rect(ui, inner, "ecad.book.footer", |ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::splat(ecad_widgets::tokens::space::S);
             if self.picked.is_empty() {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let new_page = ecad_widgets::prim::Button::new(crate::text::label(NEW_PAGE)).small();
                     let new_page = match read_only {
                         Some(why) => new_page.disabled(why),
@@ -1300,7 +1300,7 @@ impl ProjectPanel {
                     })
                     .collect();
                 ui.add_enabled_ui(writable, |ui| {
-                    ui.menu_button(format!("{MOVE_TO_GROUP} \u{25be}"), |ui| {
+                    ui.menu_button(format!("{} \u{25be}", crate::text::label(MOVE_TO_GROUP)), |ui| {
                         for (f, name) in folders {
                             if ui.button(&name).clicked() {
                                 out.extend(picked.iter().map(|p| Action::MoveInto { page: *p, folder: Some(f), index: None }));
@@ -1315,7 +1315,7 @@ impl ProjectPanel {
                     .response
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, crate::text::label(MOVE_TO_GROUP)));
                 });
-                ui.add(ecad_widgets::prim::Button::new(DUPLICATE).small().disabled(crate::text::label(NOT_YET)));
+                ui.add(ecad_widgets::prim::Button::new(crate::text::label(DUPLICATE)).small().disabled(crate::text::label(NOT_YET)));
                 // Delete takes generated pages only.
                 let generated = picked.iter().all(|p| self.generated.contains(p));
                 let del = ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Delete, crate::text::label(DELETE_PAGES));
@@ -1350,8 +1350,9 @@ impl ProjectPanel {
                     }
                     // Terminal strips after Terminal plan.
                     if k == ecad_model::GenKind::TerminalBlocks {
-                        let b =
-                            ui.button(ecad_electrical::terminal_strips::pages::TITLE).on_hover_text("ecad.project.newpage.terminal_blocks-graphic");
+                        let b = ui
+                            .button(crate::text::label(ecad_electrical::terminal_strips::pages::TITLE))
+                            .on_hover_text("ecad.project.newpage.terminal_blocks-graphic");
                         if b.clicked() {
                             out.push(Action::NewStripPage);
                             ui.close();
@@ -1383,7 +1384,7 @@ impl ProjectPanel {
         let Some(r) = &mut self.rename else { return };
         let id = egui::Id::unique("ecad.project.rename");
         let error = r.error.is_some();
-        let resp = InPlaceField::new(&mut r.text, id, RENAME).select(r.old.chars().count()).refused(error).show(ui, rect);
+        let resp = InPlaceField::new(&mut r.text, id, crate::text::label(RENAME)).select(r.old.chars().count()).refused(error).show(ui, rect);
         if let Some(e) = &r.error {
             egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), id.with("error"), egui::PopupAnchor::Position(rect.left_bottom()))
                 .show(|ui| ui.label(RichText::new(e).small().color(crate::shell::left::colours().error)));

@@ -262,7 +262,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         let h = g.size().y;
         ui.painter().galley(pos2(x, y - h / 2.0), g, ecad_widgets::color(s.text));
         ui.interact(Rect::from_min_size(pos2(x, y - h / 2.0), vec2(w, h)), egui::Id::unique("ecad.settings.title"), egui::Sense::hover())
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, TITLE));
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, crate::text::label(TITLE)));
         let about = Rect::from_min_max(pos2(x + w + space::L, head.top()), pos2(head.right() - space::XL, head.bottom()));
         ui.painter().with_clip_rect(about).text(
             pos2(about.left(), y + 2.0),
@@ -312,10 +312,14 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
     let s = ecad_widgets::SHELL;
     let row_h = 28.0;
     let line = egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line));
-    // Back to Draw (Esc).
-    let back_r = Rect::from_min_size(list.min + vec2(0.0, space::S), vec2(list.width(), ecad_widgets::tokens::size::ROW_GROUP));
+    // Back to Draw (Esc). Its words wrap in the room left of the key cap, and the row grows for them.
+    let text_x = list.left() + space::L + 20.0;
+    let room = (list.right() - space::L - KEYCAP.x - space::S - text_x).max(0.0);
+    let words = ui.painter().layout(back.to_string(), bar::font(ui, ui_type::BODY), ecad_widgets::color(s.text), room);
+    let back_h = (words.size().y + space::S).max(ecad_widgets::tokens::size::ROW_GROUP);
+    let back_r = Rect::from_min_size(list.min + vec2(0.0, space::S), vec2(list.width(), back_h));
     let br = ui.interact(back_r, egui::Id::unique("ecad.settings.back"), egui::Sense::click());
-    br.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CLOSE));
+    br.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(CLOSE)));
     if br.hovered() {
         ui.painter().rect_filled(back_r.shrink2(vec2(space::XS, 0.0)), ecad_widgets::style::corner(4.0), ecad_widgets::color(s.hover));
     }
@@ -326,7 +330,7 @@ fn list_ui(t: &App, ui: &mut egui::Ui, list: Rect, back: &str) -> (Option<Sectio
         Icon::ChevronLeft,
         ecad_widgets::color(s.text),
     );
-    bar::text_at(ui, list.left() + space::L + 20.0, y, back, ui_type::BODY, ecad_widgets::color(s.text));
+    ui.painter().galley(pos2(text_x, y - words.size().y / 2.0), words, ecad_widgets::color(s.text));
     let cap = Rect::from_min_size(pos2(list.right() - space::L - KEYCAP.x, y - KEYCAP.y / 2.0), KEYCAP);
     ui.painter().rect_stroke(
         cap,

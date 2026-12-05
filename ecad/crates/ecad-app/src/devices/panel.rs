@@ -414,7 +414,7 @@ impl DevicesPanel {
                 let _ = writable;
                 let w = (ui.available_width() - 84.0).max(40.0);
                 ui.add_sized(vec2(w, FOOTER_TEXT_H), egui::Label::new(RichText::new(crate::text::label(FOOTER)).small().color(c(s.text_3))).wrap());
-                if ui.add(ecad_widgets::prim::Button::new(PROJECT).small()).clicked() {
+                if ui.add(ecad_widgets::prim::Button::new(crate::text::label(PROJECT)).small()).clicked() {
                     out.push(Action::ProjectDevices);
                 }
             });
@@ -527,7 +527,11 @@ impl DevicesPanel {
         let mut out = Vec::new();
         ui.horizontal(|ui| {
             // Renumber in the header.
-            if ui.add_enabled(writable, egui::Button::new(RichText::new(RENUMBER).small())).accessible_name("ecad.devices.renumber").clicked() {
+            if ui
+                .add_enabled(writable, egui::Button::new(RichText::new(crate::text::label(RENUMBER)).small()))
+                .accessible_name("ecad.devices.renumber")
+                .clicked()
+            {
                 out.push(Action::Renumber);
             }
         });

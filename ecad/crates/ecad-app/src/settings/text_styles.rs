@@ -92,7 +92,7 @@ fn label_of(k: TextKind) -> &'static str {
 
 /// The visibility words a Shown drop-down shows.
 fn show_words(w: &str) -> &'static str {
-    <Shown as ecad_model::Word>::parse(w).unwrap_or_default().label()
+    crate::text::label(<Shown as ecad_model::Word>::parse(w).unwrap_or_default().label())
 }
 
 /// A number as a field shows it.

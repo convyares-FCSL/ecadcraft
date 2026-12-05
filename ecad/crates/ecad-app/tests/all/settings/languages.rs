@@ -4,7 +4,8 @@
 use ecad_app::languages::Language;
 use ecad_app::settings::Section;
 use ecad_app::shell::state::ShellState;
-use egui_kittest::kittest::Queryable;
+use eframe::egui;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use crate::canvas::mouse::{harness_with, head};
 
@@ -47,4 +48,98 @@ fn ecad_panels_are_drawn_in_the_chosen_language_and_the_project_is_untouched() {
     h.state_mut().language_command("ui.language en");
     h.run_steps(3);
     assert!(h.query_by_label("Langue").is_none() && h.query_by_label("Language").is_some());
+}
+
+/// Every word on screen (accessible names and painted text) that is an English message translated
+/// differently in `language`.
+fn english_left(h: &mut egui_kittest::Harness<'static, ecad_app::shell::app::App>, language: &str) -> Vec<String> {
+    use std::collections::HashMap;
+    // Painted words too (the strip's and the rail's labels are painted, not widgets).
+    fn painted(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| painted(s, out)),
+            _ => {}
+        }
+    }
+    // The project's own name is the person's text, not a message.
+    let name = h.state_mut().status().map(|s| s.name).unwrap_or_default();
+    let shown: HashMap<&str, &str> = ecad_app::text::messages(language).into_iter().collect();
+    // English → whether every id carrying it has a text of its own in `language`.
+    let mut english: HashMap<&str, bool> = HashMap::new();
+    for (id, en) in ecad_app::text::messages("en") {
+        let differs = shown.get(id).is_some_and(|f| f != &en);
+        english.entry(en).and_modify(|d| *d &= differs).or_insert(differs);
+    }
+    let mut words: Vec<String> = h.query_all_by_label_contains("").filter_map(|n| n.accesskit_node().label()).collect();
+    h.output().shapes.iter().for_each(|c| painted(&c.shape, &mut words));
+    let mut left: Vec<String> = words.into_iter().filter(|l| *l != name && english.get(l.as_str()).copied().unwrap_or(false)).collect();
+    left.sort();
+    left.dedup();
+    left
+}
+
+#[test]
+fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated() {
+    use ecad_app::shell::tool_strip::GROUPS;
+    use ecad_app::text;
+    for language in ["fr", "de"] {
+        let mut h = harness_with(None);
+        h.state_mut().set_cad_chrome(false);
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(3);
+        let shown = |english: &str| text::scope(language, || text::label(english).to_string());
+        let mut seen = vec![("frame", english_left(&mut h, language))];
+        for g in GROUPS.iter().skip(1) {
+            let at = h.get_by_label(&shown(g.label)).rect().center();
+            for _ in 0..2 {
+                h.hover_at(at);
+                h.run_steps(3);
+            }
+            seen.push((g.label, english_left(&mut h, language)));
+        }
+        h.hover_at(egui::pos2(900.0, 500.0));
+        h.run_steps(2);
+        h.get_by_label(&shown(ecad_app::shell::top_bar::PROJECT_MENU)).click();
+        h.run_steps(3);
+        seen.push(("project menu", english_left(&mut h, language)));
+        h.state_mut().open_new_page_picker(None, false, None, None);
+        h.run_steps(3);
+        seen.push(("+ page", english_left(&mut h, language)));
+        for section in [Section::Pages, Section::TextStyles] {
+            h.state_mut().open_settings(section);
+            h.run_steps(3);
+            seen.push(("settings", english_left(&mut h, language)));
+        }
+        let left: Vec<_> = seen.into_iter().filter(|(_, l)| !l.is_empty()).collect();
+        assert!(left.is_empty(), "English left on {language} screens: {left:#?}");
+    }
+}
+
+#[test]
+fn the_strip_and_the_rail_grow_so_their_labels_fit_in_french_and_german() {
+    for language in ["en", "fr", "de"] {
+        let mut h = harness_with(None);
+        h.state_mut().set_cad_chrome(false);
+        h.state_mut().language_command(&format!("ui.language {language}"));
+        h.run_steps(3);
+        let slots = h.state().shell.slots.expect("laid out");
+        let bars: Vec<egui::Rect> = slots.tool_strip.into_iter().chain([slots.rail]).collect();
+        let mut texts = Vec::new();
+        fn painted(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+            match shape {
+                egui::Shape::Text(t) => out.push((t.galley.text().to_string(), t.galley.rect.translate(t.pos.to_vec2()))),
+                egui::Shape::Vec(v) => v.iter().for_each(|s| painted(s, out)),
+                _ => {}
+            }
+        }
+        h.output().shapes.iter().for_each(|c| painted(&c.shape, &mut texts));
+        let mut inside = 0;
+        for (text, r) in &texts {
+            let Some(bar) = bars.iter().find(|b| b.contains(r.center())) else { continue };
+            inside += 1;
+            assert!(r.left() >= bar.left() && r.right() <= bar.right(), "{language}: {text:?} ({r:?}) runs out of its bar ({bar:?})");
+        }
+        assert!(inside > 0, "{language}: the strip and the rail paint their labels");
+    }
 }

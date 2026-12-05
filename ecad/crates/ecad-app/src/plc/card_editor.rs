@@ -333,7 +333,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                 let shown = st.pending_type.and_then(|p| IO_TYPES.iter().position(|t| *t == p)).or(at);
                 w::row(ui, tr!("cables.editor.type"), |ui| {
                     if at.is_some() {
-                        let why = if writable { "" } else { crate::plc::list::WRITES_OFF };
+                        let why = if writable { "" } else { crate::text::label(crate::plc::list::WRITES_OFF) };
                         if let Some(k) = w::segmented(ui, &types, shown, writable, &format!("{PANEL}.type"), why)
                             && let Some(to) = IO_TYPES.get(k)
                         {
@@ -446,7 +446,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                                 } else {
                                     tr!("plc.card_editor.draw_the_missing_channels")
                                 };
-                                if w::button(ui, words, false, (!writable).then_some(crate::plc::list::WRITES_OFF)).clicked() {
+                                if w::button(ui, words, false, (!writable).then_some(crate::text::label(crate::plc::list::WRITES_OFF))).clicked() {
                                     let p = PlcchannelsParams { card: Some(c.hex()), rest: Some(true), ..PlcchannelsParams::default() };
                                     if let Ok(l) = line::<Plcchannels>(&p) {
                                         lines.push(("page", l));
@@ -457,7 +457,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                     }
                     None => {
                         ui.label(w::rich(ui, tr!("plc.card_editor.not_drawn_yet"), ecad_widgets::tokens::ui_type::BODY, w::text_2()));
-                        if w::button(ui, tr!("plc.card_editor.make_its_page"), false, (!writable).then_some(crate::plc::list::WRITES_OFF)).clicked()
+                        if w::button(
+                            ui,
+                            tr!("plc.card_editor.make_its_page"),
+                            false,
+                            (!writable).then_some(crate::text::label(crate::plc::list::WRITES_OFF)),
+                        )
+                        .clicked()
                             && let Ok(l) = line::<Plcpage>(&PlcpageParams { card: c.hex(), after: None })
                         {
                             lines.push(("page", l));
@@ -512,7 +518,14 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, i: usize) {
                     }
                 } else {
                     ui.horizontal(|ui| {
-                        if w::button(ui, tr!("devices.detail.accessory"), false, (!writable).then_some(crate::plc::list::WRITES_OFF)).clicked() {
+                        if w::button(
+                            ui,
+                            tr!("devices.detail.accessory"),
+                            false,
+                            (!writable).then_some(crate::text::label(crate::plc::list::WRITES_OFF)),
+                        )
+                        .clicked()
+                        {
                             st.accessory = Some(Default::default());
                         }
                         w::button(ui, tr!("devices.detail.from_catalogue"), false, Some(crate::text::label(CATALOGUE_COMES)));

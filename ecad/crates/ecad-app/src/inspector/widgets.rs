@@ -106,7 +106,7 @@ pub(crate) fn row<R>(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui:
     ui.horizontal(|ui| {
         ui.set_min_height(FIELD_H);
         ui.spacing_mut().item_spacing.x = 0.0;
-        ecad_widgets::panel::label(ui, label);
+        ecad_widgets::panel::label(ui, crate::text::label(label));
         ui.spacing_mut().item_spacing.x = space::S;
         add(ui)
     })

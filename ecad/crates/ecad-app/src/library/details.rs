@@ -406,7 +406,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     }
     let offers = !b.draft.shape.offers.is_empty();
     let why: Option<String> = if !info.writable {
-        Some(WRITES_OFF.into())
+        Some(crate::text::label(WRITES_OFF).into())
     } else if offers {
         info.missing_after_offers.first().map(|m| m.text.clone())
     } else {
@@ -426,7 +426,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
             save = save.disabled(w);
         }
         let r = ui.add(save);
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, why.is_none(), SAVE));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, why.is_none(), crate::text::label(SAVE)));
         if r.clicked() && why.is_none() {
             if offers && let Err(e) = b.draft.accept_all() {
                 b.refusal = Some(e.to_string());
@@ -440,7 +440,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
                 as_new = as_new.disabled(w);
             }
             let r = ui.add(as_new);
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, why.is_none(), SAVE_AS));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, why.is_none(), crate::text::label(SAVE_AS)));
             if r.clicked() && why.is_none() {
                 acts.push(Act::SaveAsNew);
             }

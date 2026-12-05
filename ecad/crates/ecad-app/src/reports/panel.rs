@@ -344,7 +344,7 @@ impl Reports {
                         if Checkbox::new(&mut on, &text).show(ui).accessible_name(format!("{COLUMN_RATING}.{word}")).changed() {
                             let words: Vec<&str> =
                                 choices.iter().map(|(w, _)| *w).filter(|w| if w == word { on } else { self.view.ratings.contains(w) }).collect();
-                            let v = if words.is_empty() { "none".to_string() } else { words.join(", ") };
+                            let v = if words.is_empty() { tr!("properties.none").to_string() } else { words.join(", ") };
                             *out = project_default("bom.column.rating", &v);
                             ui.close();
                         }

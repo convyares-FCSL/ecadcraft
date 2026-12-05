@@ -44,13 +44,14 @@ pub fn section_header(ui: &mut Ui, open: bool, title: &str, summary: &str) -> Re
     resp
 }
 
-/// The grey label in the label column, as high as a row.
+/// The grey label in the label column, as high as a row. A label too long for the column (a longer
+/// word in another language) wraps onto more lines, and the row grows to hold them; it is never cut.
 pub fn label(ui: &mut Ui, text: &str) -> Response {
     let s = crate::SHELL;
-    let (rect, resp) = ui.allocate_exact_size(vec2(size::LABEL_COLUMN, size::CONTROL), Sense::hover());
+    let room = (size::LABEL_COLUMN - space::S).max(0.0);
+    let g = ui.painter().layout(text.to_string(), crate::fonts::font(ui.ctx(), ui_type::SMALL), color(s.text_3), room);
+    let (rect, resp) = ui.allocate_exact_size(vec2(size::LABEL_COLUMN, g.size().y.max(size::CONTROL)), Sense::hover());
     if ui.is_rect_visible(rect) {
-        let room = (rect.width() - space::S).max(0.0);
-        let g = crate::table::cells::fitted(ui, text, ui_type::SMALL, color(s.text_3), room);
         ui.painter().galley(pos2(rect.left(), rect.center().y - g.size().y / 2.0), g, color(s.text_3));
     }
     resp

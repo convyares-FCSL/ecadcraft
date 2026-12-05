@@ -84,8 +84,8 @@ const WIDTH: f32 = 300.0;
 /// frame, and whether the pointer is over it or its button.
 pub fn popout(ui: &mut egui::Ui, command: &str, s: &Settings, button: Rect) -> (Vec<(&'static str, Value)>, bool) {
     let (title, rows) = match command {
-        "snap" => (SNAP, 3),
-        "grid" => (GRID, 5),
+        "snap" => (crate::text::label(SNAP), 3),
+        "grid" => (crate::text::label(GRID), 5),
         _ => (crate::text::label(ORTHO), 1),
     };
     let height = (rows as f32) * ROW + space::M * 2.0;

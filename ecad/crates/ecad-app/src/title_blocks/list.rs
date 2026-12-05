@@ -234,7 +234,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
         ui.add_space(space::S);
         ui.horizontal(|ui| {
             let n = ui.add(gate(ecad_widgets::prim::Button::new(tr!("title_blocks.list.title_block")).small(), writable));
-            n.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, NEW));
+            n.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, crate::text::label(NEW)));
             if n.clicked() {
                 ed.new_menu = !ed.new_menu;
             }
@@ -242,7 +242,7 @@ pub fn show(ui: &mut egui::Ui, main: Rect, ed: &mut Editor, drafts_key: &str, wr
                 ecad_widgets::prim::Button::new(tr!("title_blocks.list.import_dxf")).small().kind(ecad_widgets::prim::Kind::Quiet),
                 writable,
             ));
-            i.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, IMPORT));
+            i.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, crate::text::label(IMPORT)));
             if i.clicked() {
                 ed.dxf = Some(DxfAsk { sheet: "A3".into(), ..DxfAsk::default() });
             }
@@ -429,5 +429,5 @@ pub(crate) fn paint_thumb(ui: &egui::Ui, rect: Rect, l: &TitleBlockLayout) {
 
 /// `b`, disabled with the writes-off reason unless `on`.
 pub fn gate(b: ecad_widgets::prim::Button<'_>, on: bool) -> ecad_widgets::prim::Button<'_> {
-    if on { b } else { b.disabled(crate::title_blocks::WRITES_OFF) }
+    if on { b } else { b.disabled(crate::text::label(crate::title_blocks::WRITES_OFF)) }
 }

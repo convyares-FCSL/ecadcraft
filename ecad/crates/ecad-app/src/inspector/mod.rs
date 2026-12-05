@@ -139,7 +139,7 @@ fn head_words(insp: &Inspector, sh: &crate::settings::sheets::PropsShared) -> (S
     }
     match sh.view.sections.first() {
         Some(s) => (s.title.trim_start_matches(tr!("inspector.ecad")).to_string(), String::new(), None),
-        None => (TITLE.to_string(), String::new(), None),
+        None => (crate::text::label(TITLE).to_string(), String::new(), None),
     }
 }
 
@@ -170,7 +170,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, slots: &Slots) {
         let collapse = crate::shell::in_rect(ui, head.shrink2(vec2(space::L, space::XS)), "ecad.shell.right.head", |ui| {
             ui.horizontal_centered(|ui| {
                 ui.label(
-                    egui::RichText::new(LIBRARY_TITLE).font(ecad_widgets::fonts::font(ui.ctx(), ui_type::TITLE)).color(ecad_widgets::color(s.text)),
+                    egui::RichText::new(crate::text::label(LIBRARY_TITLE))
+                        .font(ecad_widgets::fonts::font(ui.ctx(), ui_type::TITLE))
+                        .color(ecad_widgets::color(s.text)),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add(ecad_widgets::prim::IconButton::new(Icon::Collapse, crate::text::label(COLLAPSE)))
@@ -348,7 +350,9 @@ fn header(ui: &mut egui::Ui, title: &str, sub: &str, row: bool, accent: bool) ->
                 .on_hover_text(tr!("inspector.collapse"))
                 .clicked();
             if row {
-                let b = ui.add(ecad_widgets::prim::Button::new(ROW).small()).on_hover_text(tr!("inspector.open_its_row_in_project_devices"));
+                let b = ui
+                    .add(ecad_widgets::prim::Button::new(crate::text::label(ROW)).small())
+                    .on_hover_text(tr!("inspector.open_its_row_in_project_devices"));
                 out.1 = b.clicked();
             }
         });
@@ -395,12 +399,13 @@ pub fn shows_word(t: &mut App) -> &'static str {
 fn rail(t: &mut App, ui: &mut egui::Ui, rect: Rect, open: bool) {
     let s = ecad_widgets::SHELL;
     let problems = t.checks_count().0 > 0;
-    let x = rect.center().x - size::TOOL_BUTTON_W / 2.0;
+    let bw = crate::shell::tool_strip::button_width(rect.width());
+    let x = rect.center().x - bw / 2.0;
     let mut y = rect.top() + space::S;
     let mut pick = None;
     let label_style = ecad_widgets::tokens::ui_type::TypeStyle { size: size::TOOL_LABEL, line: 12.0, weight: 400 };
     for tab in RightTab::ALL {
-        let r = Rect::from_min_size(pos2(x, y), vec2(size::TOOL_BUTTON_W, size::TOOL_BUTTON));
+        let r = Rect::from_min_size(pos2(x, y), vec2(bw, size::TOOL_BUTTON));
         y += size::TOOL_BUTTON + 2.0;
         // Lit while the inspector is open on it, as the strip's open panel button.
         let on = open && tab == t.shell.state.right_tab;
@@ -576,12 +581,18 @@ fn connector_rows(doc: &ecad_model::Document, c: ecad_model::DeviceId, rep: Repr
             _ => "none",
         };
         out.push(row("description", tr!("cables.editor.description"), h.description.clone(), desc_origin, Some(h.tag.clone())));
-        out.push(row("maker", tr!("cables.editor.maker"), h.maker.clone(), if own("maker") { tr!("cables.editor.set_here") } else { "none" }, None));
+        out.push(row(
+            "maker",
+            tr!("cables.editor.maker"),
+            h.maker.clone(),
+            if own("maker") { tr!("cables.editor.set_here") } else { tr!("properties.none") },
+            None,
+        ));
         out.push(row(
             "part_number",
             tr!("cables.editor.part_number"),
             h.part_number.clone(),
-            if own("part_number") { tr!("cables.editor.set_here") } else { "none" },
+            if own("part_number") { tr!("cables.editor.set_here") } else { tr!("properties.none") },
             None,
         ));
         out.push(row("location", tr!("cables.editor.location"), h.location.value.clone(), loc_origin, None));

@@ -59,7 +59,8 @@ Columns: **Editable**, **Hover**, **Focus**, **Read-only** (the value as read fr
 
 Every box is `size.control_small` high, centred in a `size.control` row, after a label column of
 `size.label_column`, so rows of mixed components line up. `control::row(ui, label, |ui| …)` lays out one row;
-`panel::value_row` does it for a value with its kind.
+`panel::value_row` does it for a value with its kind. A label too long for its column (a longer word in another language) wraps
+onto more lines and the row grows; it is never cut.
 
 | Component | For | Use it rather than another when | API |
 | --- | --- | --- | --- |

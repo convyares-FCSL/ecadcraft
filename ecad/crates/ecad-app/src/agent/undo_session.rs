@@ -201,7 +201,7 @@ impl App {
         let mut choice: Option<Option<usize>> = None;
         egui::Modal::new(egui::Id::unique(CONFIRM)).show(ctx, |ui| {
             ui.set_width(480.0);
-            let t = ui.label(egui::RichText::new(TITLE).strong());
+            let t = ui.label(egui::RichText::new(crate::text::label(TITLE)).strong());
             t.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, CONFIRM));
             ui.label(c.text());
             ui.horizontal(|ui| {

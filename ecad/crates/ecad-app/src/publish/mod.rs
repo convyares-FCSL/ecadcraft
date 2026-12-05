@@ -694,7 +694,7 @@ impl App {
                 let w = ui.available_width();
                 let b = ui.add_enabled(can, ecad_widgets::prim::Button::new(tr!("publish.export_pdf")).kind(ecad_widgets::prim::Kind::Primary));
                 let _ = w;
-                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, EXPORT));
+                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, crate::text::label(EXPORT)));
                 export = b.clicked();
             });
         });

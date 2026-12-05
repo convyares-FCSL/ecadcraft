@@ -285,7 +285,7 @@ pub fn show(ui: &mut egui::Ui, banner: &AgentBanner, busy: bool, since_ms: Optio
     let (undo, pause, disconnect, dismiss) = banner.controls(now);
     if dismiss {
         let b = ui.add(prim::Button::new(tr!("agent.banner.dismiss")).kind(Kind::Quiet).small());
-        named(&b, egui::Role::Button, DISMISS);
+        named(&b, egui::Role::Button, crate::text::label(DISMISS));
         if b.clicked() {
             out = Some(BannerAction::Dismiss);
         }
@@ -381,7 +381,7 @@ pub(crate) fn show_line(ui: &mut egui::Ui, banner: &AgentBanner, busy: bool) -> 
         }
         if dismiss {
             let b = ui.small_button(tr!("agent.banner.dismiss"));
-            named(&b, egui::Role::Button, DISMISS);
+            named(&b, egui::Role::Button, crate::text::label(DISMISS));
             if b.clicked() {
                 out = Some(BannerAction::Dismiss);
             }

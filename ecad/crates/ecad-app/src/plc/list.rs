@@ -352,7 +352,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
                 text: tr!("plc.list.add_a_card_from_the_catalogue").into(),
                 tone: Tone::Accent,
                 enabled: writable,
-                tip: (!writable).then(|| WRITES_OFF.into()),
+                tip: (!writable).then(|| crate::text::label(WRITES_OFF).into()),
                 name: format!("{name}.place"),
             }]);
             acts.push(vec![TileLink::Place { slot: t.slot.unwrap_or(0) }]);
@@ -371,7 +371,7 @@ fn strip_tile(t: &Tile, numbers: &[String], writable: bool, doc: &Document) -> (
                     text: tr!("plc.card_editor.make_its_page").into(),
                     tone: Tone::Accent,
                     enabled: writable,
-                    tip: (!writable).then(|| WRITES_OFF.into()),
+                    tip: (!writable).then(|| crate::text::label(WRITES_OFF).into()),
                     name: format!("{name}.makepage"),
                 }]);
                 acts.push(vec![TileLink::MakePage(c)]);
@@ -922,7 +922,7 @@ impl IoView {
                     })
                     .inner
                 });
-                if add.inner.on_disabled_hover_text(WRITES_OFF).clicked() {
+                if add.inner.on_disabled_hover_text(crate::text::label(WRITES_OFF)).clicked() {
                     out.push(ListAction::AddRack);
                 }
                 if !self.tiles.is_empty() {
@@ -1006,7 +1006,7 @@ impl IoView {
                         ui.push_id(MAKE_TAGS, |ui| {
                             ui.menu_button("\u{2026}", |ui| {
                                 let b = ui.add_enabled(self.source.writable, egui::Button::new(tr!("plc.list.make_tags")));
-                                if b.on_disabled_hover_text(WRITES_OFF).clicked() {
+                                if b.on_disabled_hover_text(crate::text::label(WRITES_OFF)).clicked() {
                                     out.extend(run(command_line::<Plcmaketags>(&PlcmaketagsParams { card: Some(c.hex()), rack: None })));
                                     ui.close();
                                 }

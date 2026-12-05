@@ -95,13 +95,13 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
                 ui.close();
             }
         };
-        item(ui, NEW, true, Action::NewProject);
+        item(ui, crate::text::label(NEW), true, Action::NewProject);
         item(ui, crate::text::label(OPEN), true, Action::OpenProject);
-        item(ui, SAVE, open, Action::Save);
-        item(ui, SAVE_AS, open, Action::SaveAs);
-        item(ui, CLOSE, open, Action::CloseProject);
+        item(ui, crate::text::label(SAVE), open, Action::Save);
+        item(ui, crate::text::label(SAVE_AS), open, Action::SaveAs);
+        item(ui, crate::text::label(CLOSE), open, Action::CloseProject);
         ui.separator();
-        if ui.button(crate::shell::SETTINGS).clicked() {
+        if ui.button(crate::text::label(crate::shell::SETTINGS)).clicked() {
             open_settings = true;
             ui.close();
         }
@@ -133,7 +133,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let search = Rect::from_center_size(pos2(rect.center().x, y), vec2(SEARCH_W, size::SEARCH_FIELD));
     let search_was = t.search.query.clone();
     crate::shell::in_rect(ui, search, "ecad.shell.topbar.search", |ui| {
-        ecad_widgets::prim::Field::new(&mut t.search.query, ecad_widgets::prim::FieldKind::Search, SEARCH)
+        ecad_widgets::prim::Field::new(&mut t.search.query, ecad_widgets::prim::FieldKind::Search, crate::text::label(SEARCH))
             .placeholder(crate::text::label(SEARCH_HINT))
             .width(SEARCH_W)
             .show(ui);
@@ -158,7 +158,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         egui::Vec2::splat(ecad_widgets::tokens::size::ICON_BUTTON),
     );
     x = help.left() - space::S;
-    bar::icon_button(ui, help, Icon::Help, HELP, size::ICON, true).on_hover_text(tr!("shell.top_bar.help_comes_later"));
+    bar::icon_button(ui, help, Icon::Help, crate::text::label(HELP), size::ICON, true).on_hover_text(tr!("shell.top_bar.help_comes_later"));
     bar::vline(ui, x, y - 10.0, y + 10.0);
     x -= space::S;
     // One light/dark switch: the chosen side is lit.
@@ -193,13 +193,14 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         egui::Vec2::splat(ecad_widgets::tokens::size::ICON_BUTTON),
     );
     x = share.left() - space::XS;
-    bar::icon_button(ui, share, Icon::Share, SHARE, size::ICON, true).on_hover_text(tr!("shell.top_bar.share_coming"));
+    bar::icon_button(ui, share, Icon::Share, crate::text::label(SHARE), size::ICON, true).on_hover_text(tr!("shell.top_bar.share_coming"));
     let agent_rect = Rect::from_center_size(
         pos2(x - ecad_widgets::tokens::size::ICON_BUTTON / 2.0, y),
         egui::Vec2::splat(ecad_widgets::tokens::size::ICON_BUTTON),
     );
     let (tone, state, hover) = agent_state(ui, t);
-    let r = bar::icon_button(ui, agent_rect, Icon::Agent, &format!("{AGENT_PILL}: {state}"), size::ICON, true).on_hover_text(hover);
+    let r =
+        bar::icon_button(ui, agent_rect, Icon::Agent, &format!("{}: {state}", crate::text::label(AGENT_PILL)), size::ICON, true).on_hover_text(hover);
     if let Some(c) = tone {
         ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(agent_rect.center(), vec2(size::ICON, size::ICON)), Icon::Agent, c);
     }

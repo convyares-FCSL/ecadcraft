@@ -187,7 +187,7 @@ impl ReportColumns for WiresSource {
             STATUS if let Some((w, fails)) = self.rating(k).and_then(|r| r.status().map(|w| (w, r.fails()))) => {
                 Cell::Badge(w, if fails { Tone::Error } else { Tone::Warning })
             }
-            STATUS if self.provisional(k) => Cell::Badge(PROVISIONAL.into(), Tone::Provisional),
+            STATUS if self.provisional(k) => Cell::Badge(crate::text::label(PROVISIONAL).into(), Tone::Provisional),
             STATUS if self.rows.flag(k).is_some() => Cell::Badge(CHECK.into(), Tone::Warning),
             STATUS => Cell::Badge(OK.into(), Tone::Ok),
             _ => Cell::Empty,

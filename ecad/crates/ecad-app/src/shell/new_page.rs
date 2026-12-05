@@ -101,7 +101,12 @@ fn kind_rows(holds: Holds, doc: &ecad_model::Document, book: &Book) -> Vec<KindR
         out.push(KindRow { label: k.title(), kind: *k, style: None, in_book: in_book(None) });
         if *k == GenKind::TerminalBlocks {
             let g = ecad_electrical::defaults::strip_pages::GRAPHIC;
-            out.push(KindRow { label: ecad_electrical::terminal_strips::pages::TITLE, kind: *k, style: Some(g), in_book: in_book(Some(g)) });
+            out.push(KindRow {
+                label: crate::text::label(ecad_electrical::terminal_strips::pages::TITLE),
+                kind: *k,
+                style: Some(g),
+                in_book: in_book(Some(g)),
+            });
         }
     }
     out
@@ -313,7 +318,7 @@ impl App {
                 p.text(
                     pos2(th.right() + space::M, r.center().y),
                     egui::Align2::LEFT_CENTER,
-                    &row.name,
+                    crate::text::label(&row.name),
                     bar::font(ui, ui_type::BODY),
                     ecad_widgets::color(ink),
                 );
@@ -361,7 +366,7 @@ impl App {
                     p.text(
                         pos2(r.left() + space::M, r.center().y),
                         egui::Align2::LEFT_CENTER,
-                        kr.label,
+                        crate::text::label(kr.label),
                         bar::font(ui, ui_type::BODY),
                         ecad_widgets::color(s.text),
                     );

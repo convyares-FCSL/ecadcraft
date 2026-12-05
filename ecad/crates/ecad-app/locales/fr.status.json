@@ -3267,6 +3267,10 @@
     "en": "Dev  ",
     "status": "draft"
   },
+  "devices.renumber_dialog.digits_caption": {
+    "en": "DIGITS",
+    "status": "draft"
+  },
   "devices.renumber_dialog.each_prefix_continues_after_its_highest": {
     "en": "Each prefix continues after its highest number in use.",
     "status": "draft"
@@ -3349,6 +3353,70 @@
   },
   "devices.renumber_dialog.wires": {
     "en": "Wires",
+    "status": "draft"
+  },
+  "electrical.current": {
+    "en": "Current",
+    "status": "draft"
+  },
+  "frames.block_position": {
+    "en": "Block position",
+    "status": "draft"
+  },
+  "frames.border_weight": {
+    "en": "Border weight",
+    "status": "draft"
+  },
+  "frames.frames": {
+    "en": "Frames",
+    "status": "draft"
+  },
+  "frames.grid_labels": {
+    "en": "Grid labels",
+    "status": "draft"
+  },
+  "frames.inner_line_weight": {
+    "en": "Inner line weight",
+    "status": "draft"
+  },
+  "frames.line_colour": {
+    "en": "Line colour",
+    "status": "draft"
+  },
+  "frames.schematic_sheet": {
+    "en": "Schematic sheet",
+    "status": "draft"
+  },
+  "generated.bom_by_location": {
+    "en": "BOM by location",
+    "status": "draft"
+  },
+  "generated.cable_schedule": {
+    "en": "Cable schedule",
+    "status": "draft"
+  },
+  "generated.cover": {
+    "en": "Cover",
+    "status": "draft"
+  },
+  "generated.io_list": {
+    "en": "I/O list",
+    "status": "draft"
+  },
+  "generated.plc_racks": {
+    "en": "PLC racks",
+    "status": "draft"
+  },
+  "generated.revision_history": {
+    "en": "Revision history",
+    "status": "draft"
+  },
+  "generated.terminal_plan": {
+    "en": "Terminal plan",
+    "status": "draft"
+  },
+  "generated.terminal_strips": {
+    "en": "Terminal strips",
     "status": "draft"
   },
   "history.merge_dialog.after_the_merge": {
@@ -3737,6 +3805,10 @@
   },
   "history.release_dialog.approved": {
     "en": "Approved",
+    "status": "draft"
+  },
+  "history.release_dialog.check_caption": {
+    "en": "CHECK",
     "status": "draft"
   },
   "history.release_dialog.checked": {
@@ -4191,6 +4263,10 @@
     "en": "X {x}    Y {y}   mm",
     "status": "draft"
   },
+  "inspector.library_title": {
+    "en": "DETAILS",
+    "status": "draft"
+  },
   "inspector.m_on_at": {
     "en": "{m} on {at}",
     "status": "draft"
@@ -4409,6 +4485,10 @@
   },
   "inspector.tab_tab": {
     "en": "{tab} tab",
+    "status": "draft"
+  },
+  "inspector.title": {
+    "en": "PROPERTIES",
     "status": "draft"
   },
   "inspector.where_this_value_comes_from_open": {
@@ -5311,6 +5391,50 @@
     "en": "v{seq} ({count} placed)",
     "status": "draft"
   },
+  "page_types.cover_revisions_contents": {
+    "en": "Cover, revisions, contents",
+    "status": "draft"
+  },
+  "page_types.from_ports_and_cables": {
+    "en": "From ports and cables",
+    "status": "draft"
+  },
+  "page_types.from_the_load_tree": {
+    "en": "From the load tree",
+    "status": "draft"
+  },
+  "page_types.generated_kinds": {
+    "en": "Generated kinds",
+    "status": "draft"
+  },
+  "page_types.imported_drawings_and_notes": {
+    "en": "Imported drawings and notes",
+    "status": "draft"
+  },
+  "page_types.network": {
+    "en": "Network",
+    "status": "draft"
+  },
+  "page_types.page_type": {
+    "en": "Page type",
+    "status": "draft"
+  },
+  "page_types.panel_layout": {
+    "en": "Panel layout",
+    "status": "draft"
+  },
+  "page_types.parts_cables_terminal_blocks_plc": {
+    "en": "Parts, cables, terminal blocks, PLC",
+    "status": "draft"
+  },
+  "page_types.scale_1_4": {
+    "en": "Scale 1:4",
+    "status": "draft"
+  },
+  "page_types.single_line": {
+    "en": "Single-line",
+    "status": "draft"
+  },
   "pages.page_preview.rev_rev": {
     "en": "Rev {rev}",
     "status": "draft"
@@ -5337,6 +5461,10 @@
   },
   "pages.preview.page_page_title": {
     "en": "page {page}: {title}",
+    "status": "draft"
+  },
+  "pages.preview.preview_caption": {
+    "en": "PREVIEW",
     "status": "draft"
   },
   "pages.project_panel.back_to_current": {
@@ -5949,6 +6077,142 @@
   },
   "prompt.wires.interact.wire_number_releases_a_fixed_one": {
     "en": "Wire number (. releases a fixed one)",
+    "status": "draft"
+  },
+  "properties.accessories_placed": {
+    "en": "Accessories placed",
+    "status": "draft"
+  },
+  "properties.auto": {
+    "en": "Auto",
+    "status": "draft"
+  },
+  "properties.bars": {
+    "en": "Bars",
+    "status": "draft"
+  },
+  "properties.coil": {
+    "en": "Coil",
+    "status": "draft"
+  },
+  "properties.continuations": {
+    "en": "Continuations",
+    "status": "draft"
+  },
+  "properties.devices_inside": {
+    "en": "Devices inside",
+    "status": "draft"
+  },
+  "properties.ecad_cable_reference": {
+    "en": "ECAD · CABLE REFERENCE",
+    "status": "draft"
+  },
+  "properties.ecad_wire": {
+    "en": "ECAD · WIRE",
+    "status": "draft"
+  },
+  "properties.from_the_project": {
+    "en": "From the project",
+    "status": "draft"
+  },
+  "properties.go_to_coil": {
+    "en": "Go to coil",
+    "status": "draft"
+  },
+  "properties.location_plug": {
+    "en": "Location (plug)",
+    "status": "draft"
+  },
+  "properties.location_socket": {
+    "en": "Location (socket)",
+    "status": "draft"
+  },
+  "properties.moved": {
+    "en": "Moved",
+    "status": "draft"
+  },
+  "properties.net": {
+    "en": "Net",
+    "status": "draft"
+  },
+  "properties.no_accessories_placed": {
+    "en": "No accessories placed.",
+    "status": "draft"
+  },
+  "properties.none": {
+    "en": "none",
+    "status": "draft"
+  },
+  "properties.once_per_run": {
+    "en": "Once per run",
+    "status": "draft"
+  },
+  "properties.other_ends": {
+    "en": "Other ends",
+    "status": "draft"
+  },
+  "properties.pe_maker": {
+    "en": "PE maker",
+    "status": "draft"
+  },
+  "properties.pe_part_number": {
+    "en": "PE part number",
+    "status": "draft"
+  },
+  "properties.positions": {
+    "en": "Positions",
+    "status": "draft"
+  },
+  "properties.show_cores": {
+    "en": "Show cores",
+    "status": "draft"
+  },
+  "properties.show_plan": {
+    "en": "Show plan",
+    "status": "draft"
+  },
+  "properties.symbol_type": {
+    "en": "Symbol type",
+    "status": "draft"
+  },
+  "properties.tags_are_one_per_device": {
+    "en": "Tags are one per device.",
+    "status": "draft"
+  },
+  "properties.terminals_in": {
+    "en": "Terminals in",
+    "status": "draft"
+  },
+  "properties.terminals_offered": {
+    "en": "Terminals offered",
+    "status": "draft"
+  },
+  "properties.texts": {
+    "en": "Texts",
+    "status": "draft"
+  },
+  "properties.texts_on_this_symbol": {
+    "en": "Texts on this symbol",
+    "status": "draft"
+  },
+  "properties.this_end": {
+    "en": "This end",
+    "status": "draft"
+  },
+  "properties.this_symbol": {
+    "en": "This symbol",
+    "status": "draft"
+  },
+  "properties.top_level": {
+    "en": "(top level)",
+    "status": "draft"
+  },
+  "properties.used_spare": {
+    "en": "Used / Spare",
+    "status": "draft"
+  },
+  "properties.vertices": {
+    "en": "Vertices",
     "status": "draft"
   },
   "publish.as_it_will_print_w": {
@@ -6603,6 +6867,10 @@
     "en": "● the project default: proposed where no box or page says otherwise",
     "status": "draft"
   },
+  "settings.designations.unused": {
+    "en": "unused",
+    "status": "draft"
+  },
   "settings.developer.cadcraft_s_menus_toolbar_tool_sets": {
     "en": "CADCraft's menus, toolbar, Tool Sets, layers, layouts and command line, inside the main view. Also --cad-ui or ui.cadchrome.",
     "status": "draft"
@@ -7151,6 +7419,10 @@
     "en": "New devices get -K?1, cables -W?1, new nets 24V-?; Finalise numbering numbers them in drawing order",
     "status": "draft"
   },
+  "settings.sheets.numbering_caption": {
+    "en": "NUMBERING",
+    "status": "draft"
+  },
   "settings.sheets.one_per_net": {
     "en": "One per net",
     "status": "draft"
@@ -7191,6 +7463,10 @@
     "en": "Read-only",
     "status": "draft"
   },
+  "settings.sheets.references_caption": {
+    "en": "REFERENCES",
+    "status": "draft"
+  },
   "settings.sheets.release_rev_rev": {
     "en": "Release Rev {rev}…",
     "status": "draft"
@@ -7219,6 +7495,14 @@
     "en": "Revisions are issued on main. Merge \"{b}\" into main first.",
     "status": "draft"
   },
+  "settings.sheets.revisions_caption": {
+    "en": "REVISIONS",
+    "status": "draft"
+  },
+  "settings.sheets.sheet_caption": {
+    "en": "SHEET",
+    "status": "draft"
+  },
   "settings.sheets.shortest_wire": {
     "en": "Shortest wire",
     "status": "draft"
@@ -7229,6 +7513,10 @@
   },
   "settings.sheets.switch_to_main": {
     "en": "Switch to main",
+    "status": "draft"
+  },
+  "settings.sheets.tags_caption": {
+    "en": "TAGS",
     "status": "draft"
   },
   "settings.sheets.undo_the_issue": {
@@ -7249,6 +7537,10 @@
   },
   "settings.sheets.wire_numbers": {
     "en": "Wire numbers",
+    "status": "draft"
+  },
+  "settings.sheets.wires_caption": {
+    "en": "WIRES",
     "status": "draft"
   },
   "settings.sheets.write": {
@@ -7369,6 +7661,10 @@
   },
   "settings.standards.set_on_a_page_in_the": {
     "en": "set on a page in the inspector",
+    "status": "draft"
+  },
+  "settings.standards.standard_caption": {
+    "en": "STANDARD",
     "status": "draft"
   },
   "settings.standards.standard_name": {
@@ -7597,6 +7893,10 @@
   },
   "settings.the_sheet_and_its_grid_references": {
     "en": "The sheet and its grid, references, tags, revisions, numbering, wires and text.",
+    "status": "draft"
+  },
+  "settings.title": {
+    "en": "SETTINGS",
     "status": "draft"
   },
   "settings.versions_and_backups": {
@@ -8631,6 +8931,26 @@
     "en": "Type and part",
     "status": "draft"
   },
+  "text_styles.cap_height": {
+    "en": "Cap height",
+    "status": "draft"
+  },
+  "text_styles.connection_point_label": {
+    "en": "Connection point label",
+    "status": "draft"
+  },
+  "text_styles.text_style": {
+    "en": "Text style",
+    "status": "draft"
+  },
+  "text_styles.title_block_page_number": {
+    "en": "Title block page number",
+    "status": "draft"
+  },
+  "text_styles.title_block_revision": {
+    "en": "Title block revision",
+    "status": "draft"
+  },
   "title_blocks.any_sheet": {
     "en": "Any sheet",
     "status": "draft"
@@ -9011,26 +9331,6 @@
     "en": "Not a number",
     "status": "draft"
   },
-  "widgets.fonts.assets_fonts_ibm_plex_sans_ibmplexsans": {
-    "en": "../../../assets/fonts/ibm-plex-sans/IBMPlexSans-Regular.ttf",
-    "status": "draft"
-  },
-  "widgets.fonts.assets_fonts_ibm_plex_sans_ibmplexsans_2": {
-    "en": "../../../assets/fonts/ibm-plex-sans/IBMPlexSans-Medium.ttf",
-    "status": "draft"
-  },
-  "widgets.fonts.barlow_semi_condensed_barlowsemicondensed": {
-    "en": "barlow-semi-condensed/BarlowSemiCondensed-Regular.ttf",
-    "status": "draft"
-  },
-  "widgets.fonts.ibm_plex_sans_ibmplexsans_medium_ttf": {
-    "en": "ibm-plex-sans/IBMPlexSans-Medium.ttf",
-    "status": "draft"
-  },
-  "widgets.fonts.ibm_plex_sans_ibmplexsans_regular_ttf": {
-    "en": "ibm-plex-sans/IBMPlexSans-Regular.ttf",
-    "status": "draft"
-  },
   "widgets.showcase.cover_sheet": {
     "en": "Cover sheet",
     "status": "draft"
@@ -9053,6 +9353,10 @@
   },
   "widgets.showcase.hover": {
     "en": "Hover",
+    "status": "draft"
+  },
+  "widgets.table.group_now": {
+    "en": "Group: {now}",
     "status": "draft"
   },
   "widgets.table.nothing_to_list": {
@@ -9429,6 +9733,10 @@
   },
   "workspace.frame.importing_a_list_comes_later": {
     "en": "Importing a list comes later.",
+    "status": "draft"
+  },
+  "workspace.frame.input_badge": {
+    "en": "input",
     "status": "draft"
   },
   "workspace.frame.n_cable": {

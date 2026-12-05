@@ -443,7 +443,13 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Grid, true, TABLE));
     let p = ui.painter().clone();
     for (i, (label, _)) in COLS.iter().enumerate() {
-        p.text(pos2(col(head, i), head.center().y), egui::Align2::LEFT_CENTER, *label, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
+        p.text(
+            pos2(col(head, i), head.center().y),
+            egui::Align2::LEFT_CENTER,
+            crate::text::label(label),
+            bar::font(ui, ui_type::SMALL),
+            ecad_widgets::color(s.text_2),
+        );
     }
     p.hline(head.x_range(), head.bottom() - 0.5, egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
     let selected = t.settings.pages.selected.clone();
@@ -485,12 +491,24 @@ fn table(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, writable: bool, todo: 
         let nx = col(r, 0);
         let has_sub = !row.subtitle.is_empty();
         let ny = if has_sub { y - 8.0 } else { y };
-        let g = p.text(pos2(nx, ny), egui::Align2::LEFT_CENTER, &row.name, bar::font(ui, ui_type::BODY_EMPHASIS), ecad_widgets::color(s.text));
+        let g = p.text(
+            pos2(nx, ny),
+            egui::Align2::LEFT_CENTER,
+            crate::text::label(&row.name),
+            bar::font(ui, ui_type::BODY_EMPHASIS),
+            ecad_widgets::color(s.text),
+        );
         if row.overridden {
             p.circle_filled(pos2(g.right() + 6.0, ny), 3.0, ecad_widgets::color(s.accent));
         }
         if has_sub {
-            p.text(pos2(nx, y + 9.0), egui::Align2::LEFT_CENTER, row.subtitle, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_3));
+            p.text(
+                pos2(nx, y + 9.0),
+                egui::Align2::LEFT_CENTER,
+                crate::text::label(row.subtitle),
+                bar::font(ui, ui_type::SMALL),
+                ecad_widgets::color(s.text_3),
+            );
         }
         // Sheet: a drop-down chip.
         let sheet_r = Rect::from_min_size(
@@ -618,7 +636,7 @@ fn prow<R>(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> R)
 fn panel(t: &mut App, ui: &mut egui::Ui, snap: &Snapshot, row: &TypeRow, writable: bool, todo: &mut Vec<Do>) {
     let s = ecad_widgets::SHELL;
     ui.add_space(space::S);
-    ui.label(egui::RichText::new(&row.name).strong().size(ui_type::OBJECT.size).color(ecad_widgets::color(s.text)));
+    ui.label(egui::RichText::new(crate::text::label(&row.name)).strong().size(ui_type::OBJECT.size).color(ecad_widgets::color(s.text)));
     let n = row.pages;
     ui.label(
         egui::RichText::new(tr!("settings.pages.page_type_n", n = tr!("library.review.n_page", n = n as u64)))

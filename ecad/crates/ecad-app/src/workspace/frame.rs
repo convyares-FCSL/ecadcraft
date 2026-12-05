@@ -162,7 +162,7 @@ fn foot(ui: &mut egui::Ui, legend: bool, read: &str, counts: &[(String, prim::To
             p.text(
                 r.center(),
                 egui::Align2::CENTER_CENTER,
-                "input",
+                tr!("workspace.frame.input_badge"),
                 ecad_widgets::fonts::font(ui.ctx(), ui_type::SMALL),
                 ecad_widgets::color(s.text),
             );
@@ -324,7 +324,7 @@ impl App {
             placeholder(ui, crate::text::label(REGENERATE), crate::text::label(REPORTS_COME));
             return out;
         }
-        if tab == ListsView::Cables && button(ui, DETAILS) {
+        if tab == ListsView::Cables && button(ui, crate::text::label(DETAILS)) {
             out.push(HeadAction::Details);
         }
         if tab != ListsView::Wires {
@@ -333,22 +333,22 @@ impl App {
                 out.push(HeadAction::Beside);
             }
         }
-        if button(ui, EXPORT) {
+        if button(ui, crate::text::label(EXPORT)) {
             out.push(HeadAction::Export);
         }
         match tab {
-            ListsView::Wires => placeholder(ui, RENUMBER, tr!("workspace.frame.renumbering_wires_comes_later_renumber_on")),
+            ListsView::Wires => placeholder(ui, crate::text::label(RENUMBER), tr!("workspace.frame.renumbering_wires_comes_later_renumber_on")),
             ListsView::Devices => placeholder(ui, crate::text::label(IMPORT_LIST), crate::text::label(IMPORT_COMES)),
             ListsView::Plc => {
                 let writable = self.project_writable();
                 let b = ui
                     .add_enabled_ui(writable, |ui| ecad_widgets::prim::button(ui, crate::text::label(IMPORT_IO), ecad_widgets::prim::Kind::Secondary))
                     .inner;
-                if b.on_disabled_hover_text(crate::plc::list::WRITES_OFF).clicked() {
+                if b.on_disabled_hover_text(crate::text::label(crate::plc::list::WRITES_OFF)).clicked() {
                     out.push(HeadAction::ImportTags);
                 }
             }
-            _ => placeholder(ui, IMPORT, crate::text::label(IMPORT_COMES)),
+            _ => placeholder(ui, crate::text::label(IMPORT), crate::text::label(IMPORT_COMES)),
         }
         ui.add_space(space::S);
         // The filter, bound to the tab's table.
@@ -641,7 +641,7 @@ fn add_cable(ui: &mut egui::Ui, undrawn: &[(ecad_model::CableId, String)], writa
             }
         }
     });
-    let add = ui.add(b(ADD));
+    let add = ui.add(b(crate::text::label(ADD)));
     add.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, ADD_NAME));
     if add.clicked() {
         out.push(HeadAction::NewCable);

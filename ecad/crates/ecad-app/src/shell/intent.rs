@@ -104,7 +104,7 @@ impl App {
                             prim::read_value(ui, &rf.why);
                             text = format!("{}: {}", rf.what, rf.why);
                             show_it = ui.add(prim::Button::new(crate::text::label(SHOW_IT)).small()).clicked();
-                            dismiss = ui.add(prim::Button::new(DISMISS).kind(prim::Kind::Quiet).small()).clicked();
+                            dismiss = ui.add(prim::Button::new(crate::text::label(DISMISS)).kind(prim::Kind::Quiet).small()).clicked();
                             return;
                         }
                         if parts.is_empty() {

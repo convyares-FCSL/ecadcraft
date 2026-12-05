@@ -598,7 +598,8 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     let mode = t.settings.standards.header.clone();
     let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
     ui.horizontal(|ui| {
-        ui.label(RichText::new("STANDARD").small().strong()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEADER));
+        ui.label(RichText::new(tr!("settings.standards.standard_caption")).small().strong())
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, HEADER));
         let words = match &name {
             None => crate::text::label(crate::settings::STANDARD).to_string(),
             Some(n) => {

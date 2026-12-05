@@ -81,6 +81,37 @@ pub const PANELS: [(LeftTab, Icon); 3] = [(LeftTab::Pages, Icon::Book), (LeftTab
 /// The toggles at the foot: label, icon, CADCraft's command.
 pub const TOGGLES: [(&str, Icon, &str); 3] = [("Snap", Icon::Snap, "snap"), ("Grid", Icon::Grid, "grid"), ("Ortho", Icon::Ortho, "ortho")];
 
+/// The width the strip and the inspector's rail need for their labels in the language shown: the
+/// widest of the group names, panel tabs, toggles and rail words, with a margin each side; never less
+/// than the strip's own width.
+pub(crate) fn bar_width(ui: &egui::Ui) -> f32 {
+    let rail = [
+        tr!("commands.actions.device"),
+        tr!("reports.detail.layout"),
+        tr!("cables.list.checks"),
+        tr!("cables.list.cable"),
+        tr!("cables.list.wire"),
+        tr!("commands.actions.properties"),
+        tr!("cables.detail.page"),
+        tr!("inspector.box"),
+        tr!("inspector.device.jumper_bar"),
+        tr!("inspector.objects"),
+    ];
+    let words = GROUPS
+        .iter()
+        .map(|g| crate::text::label(g.group.name()))
+        .chain(PANELS.iter().map(|(tab, _)| crate::text::label(tab.label())))
+        .chain(TOGGLES.iter().map(|(label, _, _)| crate::text::label(label)))
+        .chain(rail);
+    let widest = words.map(|w| bar::text_width(ui, w, LABEL)).fold(0.0, f32::max);
+    (widest + 2.0 * space::S).max(size::TOOL_STRIP).ceil()
+}
+
+/// A strip or rail button's width in a bar `bar` wide.
+pub(crate) fn button_width(bar: f32) -> f32 {
+    (bar - 2.0 * GAP).max(size::TOOL_BUTTON_W)
+}
+
 /// The flyout's accessible label for group `g`.
 pub fn flyout_label(g: &Group) -> String {
     tr!("shell.tool_strip.label_tools", label = crate::text::label(g.label).to_string())
@@ -254,8 +285,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let s = ecad_widgets::SHELL;
     crate::shell::fill(ui, rect, s.panel);
     ui.painter().vline(rect.right() - 0.5, rect.y_range(), egui::Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line)));
-    let x = rect.center().x - size::TOOL_BUTTON_W / 2.0;
-    let at = |y: f32| Rect::from_min_size(pos2(x, y), vec2(size::TOOL_BUTTON_W, size::TOOL_BUTTON));
+    let bw = button_width(rect.width());
+    let x = rect.center().x - bw / 2.0;
+    let at = |y: f32| Rect::from_min_size(pos2(x, y), vec2(bw, size::TOOL_BUTTON));
     let mut y = rect.top() + space::S;
 
     // The panels.
@@ -298,7 +330,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         };
         // The flyout is the group's hover (it names the tools), so the button has no tooltip;
         // Select, which has no flyout, names itself.
-        let mut resp = button(ui, r, g.icon, g.group.name(), crate::text::label(g.label), look, !tools.is_empty());
+        let mut resp = button(ui, r, g.icon, crate::text::label(g.group.name()), crate::text::label(g.label), look, !tools.is_empty());
         if g.group == ToolGroup::Select {
             resp = resp.on_hover_text(crate::text::label(g.label));
         }
@@ -348,7 +380,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         y += size::TOOL_BUTTON + GAP;
         let on = crate::shell::toggles::is_on(&settings, command);
         let look = if on { Look::Toggle } else { Look::Plain };
-        let resp = button(ui, r, icon, label, label, look, true);
+        let resp = button(ui, r, icon, crate::text::label(label), crate::text::label(label), look, true);
         corner_mark(ui, r, look);
         if resp.clicked() {
             toggle = Some(command);
@@ -478,7 +510,7 @@ fn keycap_at(ui: &mut egui::Ui, right: egui::Pos2, keys: &str) {
 fn flyout(ui: &mut egui::Ui, g: &Group, tools: &[&'static Action], last: usize, writable: bool, button: Rect) -> (Option<Chosen>, bool) {
     let label = flyout_label(g);
     let s = ecad_widgets::SHELL;
-    let note = g.group.note();
+    let note = g.group.note().map(crate::text::label);
     let link = g.group.link();
     let body = ecad_widgets::tokens::ui_type::BODY;
     let widest = tools.iter().map(|a| bar::text_width(ui, crate::text::label(a.label), body)).fold(0.0, f32::max);
@@ -493,7 +525,7 @@ fn flyout(ui: &mut egui::Ui, g: &Group, tools: &[&'static Action], last: usize, 
         ui.painter().text(
             pos2(head.left() + space::L, head.center().y),
             egui::Align2::LEFT_CENTER,
-            g.group.name(),
+            crate::text::label(g.group.name()),
             bar::font(ui, ecad_widgets::tokens::ui_type::SMALL),
             ecad_widgets::color(s.text_2),
         );

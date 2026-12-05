@@ -71,7 +71,8 @@ pub(crate) fn connection_point(t: &App, k: crate::terminal_strips::plan::BlockKe
                     read(tr!("terminal_strips.detail.outside"), outside),
                     read(
                         tr!("inspector.device.jumper_bar"),
-                        row.bridge_group.map_or_else(|| "none".to_string(), |g| tr!("terminal_strips.detail.bridge_g", g = g.to_string())),
+                        row.bridge_group
+                            .map_or_else(|| tr!("properties.none").to_string(), |g| tr!("terminal_strips.detail.bridge_g", g = g.to_string())),
                     ),
                 ],
                 ..Section::default()

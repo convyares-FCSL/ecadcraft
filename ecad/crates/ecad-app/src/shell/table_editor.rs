@@ -169,7 +169,7 @@ impl TableEditor {
                     if self.caps.add_remove && self.writable {
                         let b =
                             ui.add_enabled(self.rows.len() < self.max_rows, ecad_widgets::prim::Button::new(tr!("shell.table_editor.row")).small());
-                        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ADD));
+                        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(ADD)));
                         if b.clicked() {
                             self.rows.push(Row { shown: true, ..Row::default() });
                         }
@@ -194,7 +194,7 @@ impl TableEditor {
                     let can = writable && checked.is_ok();
                     let b = ui
                         .add_enabled(can, ecad_widgets::prim::Button::new(tr!("reports.panel.save")).kind(ecad_widgets::prim::Kind::Primary).small());
-                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, SAVE));
+                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, crate::text::label(SAVE)));
                     if b.clicked() || (can && ui.input(|i| i.modifiers.command && i.key_pressed(Key::Enter))) {
                         out = Some(Outcome::Save);
                     }

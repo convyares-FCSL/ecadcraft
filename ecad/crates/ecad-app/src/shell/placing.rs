@@ -177,7 +177,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = space::M;
                     let (r, resp) = ui.allocate_exact_size(TAB, egui::Sense::click());
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CHIP));
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(CHIP)));
                     clicked |= resp.clicked();
                     thumb(ui, r, sym);
                     ui.vertical(|ui| {
@@ -198,7 +198,7 @@ impl App {
                     change.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(CHANGE)));
                     clicked |= change.clicked();
                     prim::keycap(ui, "P");
-                    clicked |= ui.add(prim::IconButton::new(Icon::Search, SEARCH)).clicked();
+                    clicked |= ui.add(prim::IconButton::new(Icon::Search, crate::text::label(SEARCH))).clicked();
                 });
             });
         });
@@ -228,12 +228,12 @@ impl App {
                 ui.set_max_width(WIDTH - 2.0 * space::L);
                 ui.set_max_height(max_h);
                 let r = ui.label("");
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Window, true, PICKER));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Window, true, crate::text::label(PICKER)));
                 connector = tabs(ui, true);
                 ui.add_space(space::S);
                 // The search.
                 ui.horizontal(|ui| {
-                    let r = SearchField::new(query, FIELD)
+                    let r = SearchField::new(query, crate::text::label(FIELD))
                         .id(egui::Id::unique("ecad.shell.placing.field"))
                         .placeholder(tr!("shell.placing.find_a_symbol_tag_or_family"))
                         .char_limit(symbols::project::MAX_QUERY)

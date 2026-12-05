@@ -197,7 +197,7 @@ impl TableSource for DevicesSource {
             PARTS => Cell::Number(r.parts as f64, ""),
             STATE => {
                 if e.tag_state.is_provisional() {
-                    Cell::Badge(PROVISIONAL.into(), Tone::Provisional)
+                    Cell::Badge(crate::text::label(PROVISIONAL).into(), Tone::Provisional)
                 } else if e.symbols.is_empty() {
                     Cell::Badge(crate::text::label(NOT_PLACED).into(), Tone::Warning)
                 } else if e.tag_state == ecad_model::naming::tag::TagState::Fixed {

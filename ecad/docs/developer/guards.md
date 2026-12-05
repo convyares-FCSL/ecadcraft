@@ -88,8 +88,14 @@ like the agent bridge's `Busy`); attributes, raw and byte strings, and the trail
 
 **Error text is skipped:** a literal on a line with `Err(`, `map_err(`, `ok_or(`, `#[error(`, `write!(f`, or printing
 (`println!`, `eprintln!`, `log::`) is not read. Error text is not in the catalogs yet and shows in English. Words read from a static table's fields
-(an action's label) are translated where they are drawn, through `text::label`; the guard cannot follow a field, so a review checks those. A plain ban, at zero, with no
+(an action's label) are translated where they are drawn, through `text::label`; the guard cannot follow a field. A plain ban, at zero, with no
 allowlist.
+
+**What it cannot see**, and what checks it instead: a const whose name another const shares, a caption in capitals
+(`SHEET`) or a single lower-case word (`none`), a table field, and English that Core crates give the app (page
+type names, property labels). The test `settings::languages::the_screens_shown_in_french_and_german_leave_no_english_message_untranslated`
+opens the main screens in French and German and fails on any word drawn there, painted or a widget, that is an
+English message with a translation of its own ([`localization.md`](localization.md), "Checking the screens").
 
 ## Drawn text
 

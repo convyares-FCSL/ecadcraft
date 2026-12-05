@@ -306,7 +306,7 @@ impl SymbolSearch {
         let mut picked = None;
         let mut back = false;
         let mut open = self.open;
-        let window = egui::Window::new(TITLE)
+        let window = egui::Window::new(crate::text::label(TITLE))
             .id(egui::Id::unique("ecad.symbolsearch.window"))
             .open(&mut open)
             .collapsible(false)

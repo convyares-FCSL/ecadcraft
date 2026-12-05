@@ -409,7 +409,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         let r = ui.add(egui::DragValue::new(&mut rws).range(1..=ecad_model::objects::title_block::MAX_TABLE_ROWS));
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, ROWS));
                         let h = ui.checkbox(&mut hd, tr!("title_blocks.inspector.header"));
-                        h.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, hd, HEADER));
+                        h.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, hd, crate::text::label(HEADER)));
                     });
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("title_blocks.inspector.newest")).small().color(c32(s.text_2)));
@@ -561,7 +561,7 @@ fn block_panel(
             ecad_widgets::prim::Button::new(tr!("reports.panel.save")).kind(ecad_widgets::prim::Kind::Primary).small(),
             writable && changed,
         ));
-        save.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable && changed, SAVE));
+        save.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable && changed, crate::text::label(SAVE)));
         if save.clicked() && writable && changed {
             acts.push(Act::Save);
         }
@@ -572,7 +572,7 @@ fn block_panel(
         }
     });
     if !writable {
-        ui.label(RichText::new(crate::title_blocks::WRITES_OFF).small().color(c32(s.text_3)));
+        ui.label(RichText::new(crate::text::label(crate::title_blocks::WRITES_OFF)).small().color(c32(s.text_3)));
     }
     if *ask_discard {
         ui.horizontal(|ui| {

@@ -101,7 +101,7 @@ pub fn body(ui: &mut egui::Ui, rows: &DesignationsReply, ro: bool) -> Ask {
                 .small()
                 .color(ecad_widgets::color(ecad_widgets::SHELL.text_3)),
         );
-        ui.label(egui::RichText::new(FOOT).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+        ui.label(egui::RichText::new(crate::text::label(FOOT)).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
     })
     .response
     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Group, true, CARD));
@@ -247,7 +247,7 @@ fn entry_row(ui: &mut egui::Ui, a: Aspect, e: &DesignationRow, codes: &[String],
     ui.horizontal(|ui| {
         let n = e.devices;
         let shown = n.to_string();
-        let hint = if unused { "unused" } else { "" };
+        let hint = if unused { tr!("settings.designations.unused") } else { "" };
         let d = control::Decor { hint, ..control::Decor::default() };
         let _ = control::read_text(ui, &shown, d, &format!("{base}.count")).on_hover_text(uses.as_str());
         if e.default {

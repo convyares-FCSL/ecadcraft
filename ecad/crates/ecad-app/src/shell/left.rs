@@ -158,18 +158,10 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     ui.painter().vline(rect.right() - 0.5, rect.y_range(), egui::Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(s.line)));
     let header = Rect::from_min_size(rect.min, vec2(rect.width(), size::PANEL_HEADER));
     let tab = t.shell.state.left.tab;
-    crate::shell::bar::text_at(
-        ui,
-        header.left() + space::L,
-        header.center().y,
-        tab.label(),
-        ecad_widgets::tokens::ui_type::TITLE,
-        ecad_widgets::color(s.text),
-    );
     let y = header.center().y;
     let mut x = header.right() - space::S - HEAD_BTN;
     let at = |x: f32| Rect::from_center_size(pos2(x + HEAD_BTN / 2.0, y), vec2(HEAD_BTN, HEAD_BTN));
-    if crate::shell::bar::icon_button(ui, at(x), Icon::Close, CLOSE, 14.0, true).clicked() {
+    if crate::shell::bar::icon_button(ui, at(x), Icon::Close, crate::text::label(CLOSE), 14.0, true).clicked() {
         t.shell.state.left.collapsed = true;
     }
     x -= HEAD_BTN + space::XS;
@@ -181,7 +173,7 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         // Renumber pages, each folder from its start number.
         x -= HEAD_BTN + space::XS;
         let can = t.project_open() && !t.header().read_only;
-        if crate::shell::bar::icon_button(ui, at(x), Icon::Number, RENUMBER, 14.0, can)
+        if crate::shell::bar::icon_button(ui, at(x), Icon::Number, crate::text::label(RENUMBER), 14.0, can)
             .on_hover_text(crate::text::label(crate::pages::project_panel::RENUMBER_PAGES))
             .clicked()
         {
@@ -197,6 +189,15 @@ fn panel(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
             t.shell.state.left.book_view = BookView::List;
         }
     }
+    // The title, in the room the buttons leave: a smaller type when the language shown needs it,
+    // so it never runs under them.
+    let room = (x - space::S) - (header.left() + space::L);
+    let title = tab.label();
+    let style = [ecad_widgets::tokens::ui_type::TITLE, ecad_widgets::tokens::ui_type::BODY_EMPHASIS, ecad_widgets::tokens::ui_type::SMALL]
+        .into_iter()
+        .find(|st| crate::shell::bar::text_width(ui, title, *st) <= room)
+        .unwrap_or(ecad_widgets::tokens::ui_type::SMALL);
+    crate::shell::bar::text_at(ui, header.left() + space::L, header.center().y, title, style, ecad_widgets::color(s.text));
     t.panel.thumbnails = t.shell.state.left.book_view == BookView::Thumbnails;
     let body = Rect::from_min_max(pos2(rect.left() + space::S, header.bottom()), pos2(rect.right() - space::S, rect.bottom()));
     let head = t.header();

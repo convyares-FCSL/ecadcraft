@@ -336,7 +336,7 @@ impl App {
         let agent = self.agent.banner.as_ref().is_some_and(|b| !crate::agent::banner::hidden(ui.ctx(), &b.session));
         // The review drawer shows while a review or Compare is open.
         self.shell.state.review = self.drawer_review_tab().is_some();
-        let slots = layout(ui.max_rect(), &self.shell.state, agent);
+        let slots = layout::layout_with(ui.max_rect(), &self.shell.state, agent, crate::shell::tool_strip::bar_width(ui));
         self.shell.slots = Some(slots);
         // Settings, over everything; it takes Esc before the shell's keys.
         crate::settings::show(self, ui);

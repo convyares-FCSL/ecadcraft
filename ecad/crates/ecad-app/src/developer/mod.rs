@@ -171,8 +171,8 @@ pub fn show(ui: &mut egui::Ui, p: Parts<'_>) -> Vec<Action> {
         let mut toggled = false;
         ui.horizontal_wrapped(|ui| {
             let arrow = if p.dev.open { "v" } else { ">" };
-            let header = ui.add(egui::Button::new(RichText::new(format!("{arrow} {HEADER}")).small()).frame(false));
-            header.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, p.dev.open, HEADER));
+            let header = ui.add(egui::Button::new(RichText::new(format!("{arrow} {}", crate::text::label(HEADER))).small()).frame(false));
+            header.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, p.dev.open, crate::text::label(HEADER)));
             toggled = header.clicked();
             if !p.dev.open {
                 return;
@@ -218,7 +218,7 @@ pub fn show(ui: &mut egui::Ui, p: Parts<'_>) -> Vec<Action> {
         let mut submit = None;
         ui.horizontal(|ui| {
             let width = ui.available_width() - RUN_BUTTON_WIDTH;
-            let field = TextEntry::new(p.command, FIELD)
+            let field = TextEntry::new(p.command, crate::text::label(FIELD))
                 .id(egui::Id::unique("ecad.command.field"))
                 .placeholder("wire {\"points\":[[0,0],[40,0]]}")
                 .code(true)

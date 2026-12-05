@@ -228,7 +228,7 @@ pub fn show(ui: &mut egui::Ui, r: &mut Review, writable: bool) -> Vec<Act> {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if r.compare {
                 let c = ui.add(ecad_widgets::prim::Button::new(tr!("developer.debugger.close")).kind(ecad_widgets::prim::Kind::Quiet).small());
-                c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, CLOSE));
+                c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(CLOSE)));
                 if c.clicked() {
                     acts.push(Act::Close);
                 }
@@ -341,7 +341,7 @@ fn choice_row(ui: &mut egui::Ui, r: &mut Review, writable: bool, acts: &mut Vec<
         save = save.disabled(w);
     }
     let sv = ui.add(save);
-    sv.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, why.is_none(), SAVE));
+    sv.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, why.is_none(), crate::text::label(SAVE)));
     if sv.clicked() && why.is_none() {
         acts.push(Act::Save);
     }

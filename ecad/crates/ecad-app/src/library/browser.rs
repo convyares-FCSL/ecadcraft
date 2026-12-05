@@ -459,14 +459,14 @@ pub fn show(ui: &mut egui::Ui, main: Rect, b: &mut Browser, list: &Listing, shee
         ui.horizontal_centered(|ui| {
             tabs(ui, b, list);
             ui.add_space(space::M);
-            let f = ecad_widgets::prim::Field::new(&mut b.query, ecad_widgets::prim::FieldKind::Search, SEARCH)
+            let f = ecad_widgets::prim::Field::new(&mut b.query, ecad_widgets::prim::FieldKind::Search, crate::text::label(SEARCH))
                 .placeholder(tr!("library.browser.find_a_symbol_by_name_tag"))
                 .width(420.0)
                 .show(ui);
             let _ = f;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let n = ui.add(ecad_widgets::prim::Button::new(tr!("library.browser.new_symbol")).kind(ecad_widgets::prim::Kind::Primary).small());
-                n.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, NEW));
+                n.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::text::label(NEW)));
                 if n.clicked() {
                     acts.push(Act::New);
                 }
@@ -800,9 +800,9 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, writable: bool, p
         }
         if let Some(d) = &e.def {
             let keys: Vec<String> = d.connection_points.iter().map(|t| t.key.to_string()).collect();
-            kv(ui, tr!("library.browser.connects_at"), &if keys.is_empty() { "none".to_string() } else { keys.join(", ") });
+            kv(ui, tr!("library.browser.connects_at"), &if keys.is_empty() { tr!("properties.none").to_string() } else { keys.join(", ") });
             let slots: Vec<String> = d.texts.iter().map(|sl| crate::library::draft::slot_label(&sl.text.word()).to_string()).collect();
-            kv(ui, tr!("library.browser.text_slots"), &if slots.is_empty() { "none".to_string() } else { slots.join(", ") });
+            kv(ui, tr!("library.browser.text_slots"), &if slots.is_empty() { tr!("properties.none").to_string() } else { slots.join(", ") });
         }
         if let Some(v) = &e.versions {
             kv(ui, tr!("history.panel.versions"), v);

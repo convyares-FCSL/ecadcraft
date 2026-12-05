@@ -138,7 +138,7 @@ impl App {
                     ui.set_max_width(crate::shell::placing::WIDTH - 2.0 * space::L);
                     ui.set_max_height(max_h);
                     let r = ui.label("");
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Window, true, MAKER));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Window, true, crate::text::label(MAKER)));
                     symbol = crate::shell::placing::tabs(ui, false);
                     ui.add_space(space::S);
                     for (i, (title, prompts)) in SECTIONS.iter().enumerate() {
