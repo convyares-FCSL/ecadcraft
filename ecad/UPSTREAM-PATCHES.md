@@ -12,6 +12,7 @@ These are ours. On upstream merges, conflicts are resolved by keeping ours.
 | --- | --- |
 | `README.md` | ECAD repository front page |
 | `CONTRIBUTING.md` | How to contribute to ECADCraft: build, test, house rules, clean room, review (GitHub shows it on the repository page and on new issues and pull requests) |
+| `SECURITY.md` | ECAD's security policy: private vulnerability reporting on this repository, what counts, what to expect (replaces upstream's, which points to CADCraft's advisories) |
 | `.github/pull_request_template.md` | ECAD's pull request template |
 | `.github/ISSUE_TEMPLATE/bug_report.yml` | ECAD's bug report form |
 | `.github/ISSUE_TEMPLATE/feature_proposal.yml` | ECAD's feature proposal form |

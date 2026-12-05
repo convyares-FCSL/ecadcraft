@@ -96,7 +96,7 @@ Bug reports, tests, translations and features are all welcome, especially from p
 - **Questions:** [Discussions › Q&A](https://github.com/convyares-FCSL/ecadcraft/discussions/categories/q-a).
 - **Ideas and larger changes:** [Discussions › Proposals](https://github.com/convyares-FCSL/ecadcraft/discussions/categories/proposals), before the code.
 - **Bugs:** [Issues](https://github.com/convyares-FCSL/ecadcraft/issues/new/choose).
-- **Security problems:** [private vulnerability reporting](https://github.com/convyares-FCSL/ecadcraft/security/advisories/new), never in public.
+- **Security problems:** [private vulnerability reporting](https://github.com/convyares-FCSL/ecadcraft/security/advisories/new), never in public ([`SECURITY.md`](SECURITY.md)).
 
 How to build, test and get a pull request reviewed: [CONTRIBUTING.md](CONTRIBUTING.md). What is being built right now:
 the roadmap's [In progress](ecad/docs/roadmap.md#in-progress) section.

@@ -20,7 +20,8 @@ the ECAD docs ([`ecad/docs/README.md`](ecad/docs/README.md) lists them all).
      agree the shape before you write code. Designs that bend a recorded decision
      ([`ecad/docs/design/decisions.md`](ecad/docs/design/decisions.md)) need the maintainer's yes.
    - **Bugs**: open an [issue](https://github.com/convyares-FCSL/ecadcraft/issues/new/choose) with the bug template.
-   - **Security problems**: never in public. Use [private vulnerability reporting](https://github.com/convyares-FCSL/ecadcraft/security/advisories/new).
+   - **Security problems**: never in public. Use [private vulnerability reporting](https://github.com/convyares-FCSL/ecadcraft/security/advisories/new);
+     [`SECURITY.md`](SECURITY.md) says what counts and what to expect.
 3. **Say you are on it.** Comment on the issue before you start, so two people don't build the same fix. If you stop, say so.
 
 Good first contributions carry the `good first issue` label. Tests, docs, translations and small fixes are always useful.
