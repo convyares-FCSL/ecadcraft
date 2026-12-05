@@ -24,7 +24,10 @@ concurrency:
 jobs:
   release:
     # Actual context guards: official repository, manual dispatch, real nightly-signer branch.
+    # Disabled in ECADCraft (`false &&`): upstream CADCraft's nightly pipeline, which hands signing and release
+    # permissions to a workflow in another organisation; ECAD does not use it.
     if: >-
+      false &&
       github.repository == 'storytold/cadcraft' &&
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/nightly-signer' && github.ref_type == 'branch'

@@ -11,7 +11,10 @@ permissions:
 jobs:
   unsigned:
     # Actual context guards only; no inherited/platform secrets.
+    # Disabled in ECADCraft (`false &&`): upstream CADCraft's nightly pipeline, which hands signing and release
+    # permissions to a workflow in another organisation; ECAD does not use it.
     if: >-
+      false &&
       github.repository == 'storytold/cadcraft' &&
       github.ref == 'refs/heads/main' && github.ref_type == 'branch' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')

@@ -12,7 +12,12 @@ These are ours. On upstream merges, conflicts are resolved by keeping ours.
 | --- | --- |
 | `README.md` | ECAD repository front page |
 | `.git-blame-ignore-revs` | Commits `git blame` skips: the ECAD workspace reformat (PR #46) |
-| `.github/workflows/ci.yml` | CI: quick ECAD check (fmt, clippy, fast tests of changed crates and their dependents) on PRs into `dev`; full CADCraft and ECAD suite on PRs into `main`, pushes to `main` and by hand (ECAD tests through cargo-nextest, sharded; large bench on the gate); pushes to `dev` build the quick check's cache; actions pinned to commit hashes |
+| `.github/workflows/ci.yml` | CI: quick ECAD check (fmt, clippy, fast tests of changed crates and their dependents) on PRs into `dev`; full CADCraft and ECAD suite on PRs into `main`, pushes to `main` and by hand (ECAD tests through cargo-nextest, sharded; large bench on the gate); pushes to `dev` build the quick check's cache; actions pinned to commit hashes; every checkout with `persist-credentials: false` |
+| `.github/workflows/release.yml` | Disabled: upstream's release pipeline, which passes signing secrets to an unpinned reusable workflow in another organisation. Its schedule and push triggers are removed and both jobs carry `if: false` |
+| `.github/workflows/nightly.yml` | Disabled with `false &&` in its job guard: upstream's nightly pipeline, not used by ECAD |
+| `.github/workflows/nightly-sign.yml` | Disabled with `false &&` in its job guard: upstream's nightly signer, not used by ECAD |
+| `.github/workflows/house-rules.yml` | Removed: it calls an upstream reusable workflow the repository's actions policy blocks, so it failed at start-up on every pull request that touched `AGENTS.md` or `CLAUDE.md` |
+| `.github/workflows/packaging-lint.yml` | `persist-credentials: false` on its checkouts (the workflow is disabled in this repository) |
 | `.github/dependabot.yml` | Only GitHub Actions pins, weekly, into `dev`; upstream's daily root Cargo updates removed (root dependencies arrive with the upstream sync) |
 | `ATTRIBUTION.md` | Shared with upstream: ECAD's rows for the embedded IBM Plex Sans and Barlow Semi Condensed faces under `ecad/assets/fonts/` (ECAD keeps these fonts in its own repository), and the section "ECAD: dependency licences pending review" (jpeg-encoder's IJG term, through craft-image-codecs, pending storytold/craft-contrib#91); on upstream merges keep upstream's rows and ours |
 
