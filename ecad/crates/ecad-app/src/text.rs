@@ -1,0 +1,230 @@
+//! ECAD's on-screen messages, read by stable id in the language shown.
+//!
+//! The catalogs are JSON files in `ecad-app/locales/`: `en.json` (the source: id → English) and `fr.json`,
+//! `de.json` (id → translation). A message is a text with `{placeholders}`, or a plural,
+//! `{"one": …, "other": …}`, picked by the language's plural rule. A pull request adds its new messages
+//! as one file in `locales/pending/` (`{locale: {id: text}}`); the build folds those in, so they work at
+//! once, and `cargo xtask i18n fold-pending` later moves them into the catalogs. Whether a translation
+//! has been checked by a person is kept beside it (`fr.status.json`), for the tools; it changes
+//! nothing here.
+//!
+//! - [`tr!`](ecad_text_macros::tr) reads a message whose id is written at the call; the build checks the
+//!   id and its placeholder names against `en.json`.
+//! - [`by_id`] reads one whose id is built at run time (a table row); the catalog tests check those.
+//! - [`label`] reads English held in a const or a table field (which tests name): its id is found by
+//!   its English in `en.json`.
+//! - [`overlay`] gives CADCraft's lookup the same translations by English, so ECAD's words CADCraft
+//!   draws (tool prompts, command labels, the ECAD Tool Sets tab) follow the language too.
+//!
+//! A message missing from the language shown falls back to English, and an id missing from English
+//! shows as itself. The language is this thread's, set around every frame ([`scope`]).
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use cadcraft_ui_egui::i18n;
+use serde_json::Value;
+
+/// One message.
+#[derive(Debug)]
+enum Message {
+    Text(String),
+    Plural { one: String, other: String, joined: String },
+}
+
+impl Message {
+    fn read(v: &Value) -> Option<Message> {
+        match v {
+            Value::String(s) => Some(Message::Text(s.clone())),
+            Value::Object(m) => {
+                let one = m.get("one")?.as_str()?.to_string();
+                let other = m.get("other")?.as_str()?.to_string();
+                let joined = format!("{one}|{other}");
+                Some(Message::Plural { one, other, joined })
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The catalogs' files: each language's JSON, and the pending files folded by the build.
+const SOURCES: [(&str, &str); 3] =
+    [("en", include_str!("../locales/en.json")), ("fr", include_str!("../locales/fr.json")), ("de", include_str!("../locales/de.json"))];
+const PENDING: &str = include_str!(concat!(env!("OUT_DIR"), "/pending.json"));
+
+struct Catalogs {
+    languages: Vec<(&'static str, HashMap<String, Message>)>,
+    /// English text (a plural by its form for one) → its id, for texts only one id carries.
+    by_english: HashMap<String, String>,
+}
+
+fn catalogs() -> &'static Catalogs {
+    static CATALOGS: OnceLock<Catalogs> = OnceLock::new();
+    CATALOGS.get_or_init(|| {
+        let pending: Value = serde_json::from_str(PENDING).unwrap_or(Value::Null);
+        let languages: Vec<(&'static str, HashMap<String, Message>)> = SOURCES
+            .iter()
+            .map(|(code, text)| {
+                let file: Value = serde_json::from_str(text).unwrap_or(Value::Null);
+                let mut map = HashMap::new();
+                for part in [file.as_object(), pending.get(code).and_then(Value::as_object)].into_iter().flatten() {
+                    map.extend(part.iter().filter_map(|(id, v)| Some((id.clone(), Message::read(v)?))));
+                }
+                (*code, map)
+            })
+            .collect();
+        let mut by_english: HashMap<String, Option<String>> = HashMap::new();
+        if let Some((_, en)) = languages.first() {
+            for (id, m) in en {
+                let english = match m {
+                    Message::Text(t) => t,
+                    Message::Plural { one, .. } => one,
+                };
+                by_english.entry(english.clone()).and_modify(|e| *e = None).or_insert_with(|| Some(id.clone()));
+            }
+        }
+        Catalogs { languages, by_english: by_english.into_iter().filter_map(|(e, id)| Some((e, id?))).collect() }
+    })
+}
+
+fn message(language: &str, id: &str) -> Option<&'static Message> {
+    catalogs().languages.iter().find(|(c, _)| *c == language).and_then(|(_, m)| m.get(id))
+}
+
+/// The message in the language shown, else in English.
+fn shown(id: &str) -> Option<&'static Message> {
+    message(current(), id).or_else(|| message("en", id))
+}
+
+thread_local! {
+    static CURRENT: Cell<&'static str> = const { Cell::new("en") };
+}
+
+/// The language this thread shows messages in (`"en"` outside [`scope`]).
+pub fn current() -> &'static str {
+    CURRENT.get()
+}
+
+/// Run `draw` with messages, and CADCraft's own lookup, in `language` (`en`, `fr`, `de`).
+pub fn scope<R>(language: &'static str, draw: impl FnOnce() -> R) -> R {
+    struct Restore(&'static str);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            CURRENT.set(self.0);
+        }
+    }
+    let _restore = Restore(CURRENT.replace(language));
+    i18n::with_language(language, draw)
+}
+
+/// The text of message `id`; `id` itself when no catalog has it. For a plural, its form for more.
+pub fn by_id(id: &str) -> &str {
+    match shown(id) {
+        Some(Message::Text(t)) => t,
+        Some(Message::Plural { other, .. }) => other,
+        None => id,
+    }
+}
+
+/// Message `id` with each `{name}` replaced by its value. A value is inserted as it is, never looked up
+/// or replaced again; a `{name}` without a value stays as written.
+pub fn format_id(id: &str, values: &[(&str, String)]) -> String {
+    fill(by_id(id), values)
+}
+
+/// Plural message `id` in the form the language shown needs for `n`, its placeholders filled.
+pub fn plural_id(id: &str, n: u64, values: &[(&str, String)]) -> String {
+    let language = current();
+    let found = message(language, id).map(|m| (language, m)).or_else(|| message("en", id).map(|m| ("en", m)));
+    let text = match found {
+        Some((_, Message::Text(t))) => t.as_str(),
+        Some((code, Message::Plural { one, other, .. })) => {
+            let rule = i18n::LANGUAGES.iter().find(|l| l.code == code).map_or(usize::from(n != 1), |l| (l.plural)(n));
+            if rule == 0 { one } else { other }
+        }
+        None => id,
+    };
+    fill(text, values)
+}
+
+/// A count for [`plural_id`]: any integer; a negative one counts as 0.
+pub fn count_of<T: Copy + TryInto<u64>>(n: &T) -> u64 {
+    (*n).try_into().unwrap_or(0)
+}
+
+/// English held in a const or a table field, in the language shown: its id is found by its English in
+/// `en.json`. English no message carries (or two carry) is returned as it is.
+pub fn label(english: &str) -> &str {
+    match catalogs().by_english.get(english) {
+        Some(id) => match shown(id) {
+            Some(Message::Text(t)) => t,
+            _ => english,
+        },
+        None => english,
+    }
+}
+
+/// ECAD's translation of `english` in `language` for CADCraft's lookup (context `""`, `menu` or
+/// `@plural`, a plural keyed by its English for one and answered `one|other`); `None` leaves the word
+/// to CADCraft's own catalog.
+pub fn overlay(language: &str, context: &str, english: &str) -> Option<&'static str> {
+    if language == "en" {
+        return None;
+    }
+    let id = catalogs().by_english.get(english)?;
+    match (context, message(language, id)?) {
+        ("@plural", Message::Plural { joined, .. }) => Some(joined),
+        ("" | "menu", Message::Text(t)) => Some(t),
+        _ => None,
+    }
+}
+
+/// Give CADCraft's lookup ECAD's translations ([`overlay`]), once per process.
+pub fn install() {
+    let _ = i18n::set_overlay(overlay);
+}
+
+/// `text` with each `{name}` replaced by its value once; an unknown `{name}` and an unclosed `{` stay.
+fn fill(text: &str, values: &[(&str, String)]) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((before, tail)) = rest.split_once('{') {
+        out.push_str(before);
+        match tail.split_once('}') {
+            Some((name, after)) => {
+                match values.iter().find(|(n, _)| *n == name) {
+                    Some((_, v)) => out.push_str(v),
+                    None => {
+                        out.push('{');
+                        out.push_str(name);
+                        out.push('}');
+                    }
+                }
+                rest = after;
+            }
+            None => {
+                out.push('{');
+                rest = tail;
+                break;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// What the catalog tests read: every language's messages as (id, text) pairs, a plural as its forms
+/// joined by `|`.
+pub fn messages(language: &str) -> Vec<(&'static str, &'static str)> {
+    let Some((_, map)) = catalogs().languages.iter().find(|(c, _)| *c == language) else { return vec![] };
+    map.iter()
+        .map(|(id, m)| {
+            let t = match m {
+                Message::Text(t) => t.as_str(),
+                Message::Plural { joined, .. } => joined.as_str(),
+            };
+            (id.as_str(), t)
+        })
+        .collect()
+}

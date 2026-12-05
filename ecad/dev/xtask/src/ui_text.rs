@@ -50,10 +50,10 @@ const DATA_CALLS: &[&str] = &[
 ];
 
 /// A string literal: byte offsets of its opening and closing quote, and its contents.
-struct Literal {
-    start: usize,
-    end: usize,
-    text: String,
+pub(crate) struct Literal {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) text: String,
 }
 
 /// Whether `s` reads as English: a capital-led word (`Search`, not `GridRows`), or two words with a
@@ -102,7 +102,7 @@ fn word_spans(s: &str) -> Vec<(usize, &str)> {
 
 /// `text` with comments blanked to spaces (offsets and lines kept), and its plain string literals;
 /// raw and byte strings are blanked too.
-fn lex(text: &str) -> (String, Vec<Literal>) {
+pub(crate) fn lex(text: &str) -> (String, Vec<Literal>) {
     let b = text.as_bytes();
     let mut code = b.to_vec();
     let mut lits = Vec::new();
@@ -179,7 +179,7 @@ fn string_end(b: &[u8], open: usize) -> Option<usize> {
 }
 
 /// The byte ranges of `const` and `static` items in `code`, from the keyword to their `;`.
-fn const_items(code: &str) -> Vec<(usize, usize)> {
+pub(crate) fn const_items(code: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut offset = 0;
     for line in code.split_inclusive('\n') {
@@ -222,7 +222,7 @@ fn macro_spans(code: &str, name: &str) -> Vec<(usize, usize)> {
 }
 
 /// The offset of the bracket closing the one at `open`.
-fn close_of(code: &str, open: usize) -> Option<usize> {
+pub(crate) fn close_of(code: &str, open: usize) -> Option<usize> {
     let mut depth = 0i32;
     for (i, c) in code[open..].char_indices() {
         match c {
@@ -241,7 +241,7 @@ fn close_of(code: &str, open: usize) -> Option<usize> {
 
 /// The byte ranges of `const fn` bodies in `code`: a const fn cannot call the lookup, so its words are
 /// keys like a const's, looked up where they are shown.
-fn const_fn_spans(code: &str) -> Vec<(usize, usize)> {
+pub(crate) fn const_fn_spans(code: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut from = 0;
     while let Some(at) = code[from..].find("const fn ").map(|n| from + n) {
@@ -307,7 +307,7 @@ fn carried_in_field(code: &str, at: usize) -> bool {
 }
 
 /// Whether the item at `at` is an argument of the call it sits in directly, and that call is a lookup.
-fn handed_to_lookup(code: &str, at: usize) -> bool {
+pub(crate) fn handed_to_lookup(code: &str, at: usize) -> bool {
     let mut depth = 0i32;
     for (i, c) in code[..at].char_indices().rev() {
         match c {

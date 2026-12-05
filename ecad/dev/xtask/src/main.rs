@@ -28,6 +28,8 @@
 //!   branch; `--base` for another ref), and with `--with-dependents` of every crate that depends
 //!   on them. The worker's default check; CI's quick
 //!   check runs it with `--base origin/dev --with-dependents` on pull requests into dev.
+//! - `i18n`: ECAD's message catalogs: the completeness report, the review sheet out and back in, and
+//!   folding the pending files (see [`mod@i18n`]).
 //! - `clean-builds`: delete the build folders of every checkout under a folder, skipping those in
 //!   use, and remove worktrees whose branch is merged into `origin/dev` (see [`clean`]).
 
@@ -51,6 +53,7 @@ mod drawn_text;
 mod engine_guards;
 mod errors;
 mod history_guards;
+mod i18n;
 mod layers;
 mod readme;
 mod starter_guards;
@@ -280,7 +283,10 @@ fn ci() -> Result<(), String> {
     run(Command::new(env!("CARGO")).args(["test", "--workspace", "--all-features", "--", "--include-ignored"]).current_dir(ecad_root()))
 }
 
-const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|bench-gate|demo|test-changed|clean-builds>
+const USAGE: &str = "usage: cargo xtask <layers|patches|lint|doc|ci|bench|bench-gate|demo|test-changed|clean-builds|i18n>
+  i18n report [--lang fr|de] [--all] | export --lang fr|de [--out PATH] [--csv] | import --lang fr|de PATH [--dry-run] | fold-pending [--dry-run]
+        the interface catalogs: what each lacks (never fails), the review sheet out, the checked
+        sheet back in (docs/developer/languages.md)
   test-changed [--base <ref>] [--with-dependents] [--dry-run] [-- <test arguments>]
         fast tests of the crates changed since <ref> (default: the branch's upstream, so what
         was not pushed yet; for a branch never pushed, since its merge base with origin/dev;
@@ -514,6 +520,7 @@ fn main() -> ExitCode {
         "demo" => demo(rest),
         "test-changed" => test_changed(rest),
         "clean-builds" => clean::clean_builds(rest, &ecad_root()),
+        "i18n" => i18n::run(rest),
         _ => Err(USAGE.into()),
     };
     match r {

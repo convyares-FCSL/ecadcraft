@@ -1,0 +1,67 @@
+# Localization
+
+How ECAD's on-screen text is translated: the catalogs, the `tr!` macro, pending files and the review sheet.
+The interface language itself is chosen in Settings ▸ Appearance (see `docs/user/projects.md`).
+
+## Messages and catalogs
+
+Every message has a stable id, dotted and grouped by area: `settings.appearance.language`,
+`devices.panel.title`, `cmd.<command id>` for a command's label, `prompt.<tool>.<step>` for a tool prompt.
+The catalogs live in `crates/ecad-app/locales/`:
+
+| File | Holds |
+| --- | --- |
+| `en.json` | The source: id → English. Every id is here. |
+| `fr.json`, `de.json` | id → translation. A missing one shows in English. |
+| `fr.status.json`, `de.status.json` | Per id: `status` (`draft` or `checked`), the checker's `note`, and `en`, the English the translation was made or checked against. A translation whose English has changed since shows as stale. |
+| `pending/*.json` | New messages from one pull request, `{locale: {id: text}}`. |
+
+A message is a text with `{placeholders}`, or a plural, `{"one": "{n} page", "other": "{n} pages"}`, whose
+form is picked by the language's plural rule (French uses "one" for 0 and 1, German for 1 only).
+
+## Reading a message in code
+
+- `tr!("area.name")` gives the message in the language shown. `tr!("pages.count", n = pages.len())` fills
+  placeholders, as `name = value` pairs. The macro (crate `ecad-text-macros`) reads `en.json` and the
+  pending files while `ecad-app` compiles: an unknown id, a missing or extra placeholder, or a plural without
+  `n` stops the build at the call, naming the nearest id.
+- `ecad_app::text::by_id(id)` reads a message whose id is built at run time (a table row). The catalog tests
+  check those ids.
+- `ecad_app::text::label(english)` reads English held in a `const` or a table field that tests name: its id
+  is found by its English in `en.json`.
+- ECAD's words that CADCraft draws (tool prompts, command labels, the tool sets tab) are looked up by their
+  English through CADCraft's overlay hook (`text::install`), so they follow the language without changing the
+  engine.
+
+The language is set around each frame (`text::scope`), for ECAD's text and CADCraft's lookup together.
+
+## Adding or changing a message
+
+1. **New message:** add it to a pending file of your own, named after your branch:
+   `locales/pending/<branch>.json`, `{"en": {"area.name": "English"}}`. Add French and German only if you
+   have them; they arrive as drafts. Parallel pull requests never edit the same file, so they never conflict.
+2. **Changed English:** edit `en.json` directly. The translations become stale and show in the report.
+3. On `dev`, someone runs `cargo xtask i18n fold-pending` by hand. It moves pending messages into the
+   catalogs (translations as drafts) and deletes the files. Never in a pull request, and CI never runs it.
+
+Feature pull requests add English only. Translations go through the review sheet.
+
+## Translations and the review sheet
+
+| Command | Does |
+| --- | --- |
+| `cargo xtask i18n report [--lang fr] [--all]` | Per language: English messages, translated, draft, checked, stale, missing, and translations English no longer has. Never fails. |
+| `cargo xtask i18n export --lang fr [--out PATH] [--csv]` | The review sheet: id, English, translation, status, checker comment, where it is used, what must be kept. `.xlsx` by default; `--csv` writes UTF-8 CSV with a `sep=,` line for Excel. |
+| `cargo xtask i18n import --lang fr PATH [--dry-run]` | The checked sheet back in, matched on id. A row that loses a placeholder, a device tag (`-K1`), a shortcut (`Ctrl+K`), the closing `…` or an edge space is refused and listed. |
+| `cargo xtask i18n fold-pending [--dry-run]` | Folds the pending files into the catalogs (see above). |
+
+A checker sets a row's status to `checked` when they agree with it. Every first-pass translation is a draft
+until then. The words translators use are in `docs/reference/translation-glossary.md`.
+
+## Rules for translations
+
+- Keep `{placeholders}`, device tags and references (`-K1`, `-X01:3`, `105/B3`), shortcuts, units, file
+  names, command words a person types and the options in a tool prompt's square brackets as written.
+- Use the usual IEC wording in each language, in our own words. Never copy another product's
+  translations, and put no values from standards' tables in a translation.
+- A word with two meanings in English gets two ids, one per meaning (see the translation glossary).

@@ -5,6 +5,7 @@
 //! ([`crate::settings::developer`]).
 
 use cadcraft_ui_egui::i18n;
+use ecad_text_macros::tr;
 use ecad_widgets::control::Select;
 use ecad_widgets::tokens::space;
 use eframe::egui;
@@ -19,9 +20,6 @@ pub(crate) const WHERE: &str = "The theme is switched in the top bar; the sheet 
 
 /// The command that sets the interface language.
 pub(crate) const LANGUAGE_COMMAND: &str = "ui.language";
-
-/// Under the Language list.
-pub(crate) const LANGUAGE_NOTE: &str = "Auto follows this computer's language when ECAD has it, else English.";
 
 /// Whether `line` is the `ui.language` command.
 pub(crate) fn is_language_command(line: &str) -> bool {
@@ -40,8 +38,7 @@ impl App {
                     self.sync_language();
                 }
                 None => {
-                    self.developer.reply =
-                        vec![i18n::format("ui.language takes auto, en, fr or de, not {other}.", &[("other", format!("{code:?}"))])];
+                    self.developer.reply = vec![tr!("settings.appearance.language_refused", other = format!("{code:?}"))];
                     return;
                 }
             }
@@ -49,12 +46,8 @@ impl App {
         let chosen = self.shell.state.language;
         let shown = chosen.resolve(&self.cad.system_languages);
         // The reply is in the language just chosen.
-        self.developer.reply = vec![i18n::with_language(self.cad.language(), || {
-            i18n::format(
-                "Interface language: {chosen} (showing {shown}).",
-                &[("chosen", chosen.name().to_string()), ("shown", shown.name().to_string())],
-            )
-        })];
+        self.developer.reply =
+            vec![crate::text::scope(self.cad.language(), || tr!("settings.appearance.language_reply", chosen = chosen.name(), shown = shown.name()))];
     }
 }
 
@@ -77,11 +70,12 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     let before = at;
     card(
         ui,
-        i18n::t("Language"),
+        tr!("settings.appearance.language"),
         |_| {},
         |ui| {
-            row(ui, i18n::t("Interface language"), |ui| Select::new(&mut at, &names, i18n::t("Interface language")).show(ui));
-            ui.label(egui::RichText::new(i18n::t(LANGUAGE_NOTE)).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
+            let label = tr!("settings.appearance.interface_language");
+            row(ui, label, |ui| Select::new(&mut at, &names, label).show(ui));
+            ui.label(egui::RichText::new(tr!("settings.appearance.language_note")).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3)));
         },
     );
     if at != before

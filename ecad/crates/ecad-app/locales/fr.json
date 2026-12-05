@@ -1,0 +1,7 @@
+{
+  "settings.appearance.interface_language": "Langue de l'interface",
+  "settings.appearance.language": "Langue",
+  "settings.appearance.language_note": "Auto suit la langue de cet ordinateur si ECAD la propose, sinon l'anglais.",
+  "settings.appearance.language_refused": "ui.language accepte auto, en, fr ou de, pas {other}.",
+  "settings.appearance.language_reply": "Langue de l'interface : {chosen} (affichée : {shown})."
+}

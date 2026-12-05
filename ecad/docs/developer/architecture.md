@@ -49,6 +49,7 @@ guard.
 | **UI kit** | ECAD's widgets and screen tokens; knows nothing about projects | `ecad-widgets` |
 | **App** | The ECAD user interface: shell, panels, lists, editors and UI state | `ecad-app` |
 | **Programs** | Things a person or agent starts, one `main` each | `ecad-desktop`, `ecad-mcp` |
+| **Macro** | A build-time macro any layer may use; reads only the calling crate's files | `ecad-text-macros` |
 | **Dev** | Developer and test tools under `ecad/dev/`, never shipped | `ecad-bench`, `ecad-inspector`, `ecad-xtask` (`dev/xtask`) |
 
 ```text
@@ -59,6 +60,7 @@ App         ecad-app
 Engine  ecad-engine   UI kit: ecad-widgets          Engine and UI kit are siblings: neither uses the other
              \      /
 Core    model -> store -> file -> electrical -> drawing-style
+Macro   ecad-text-macros                            (any layer may use it; it uses no ECAD crate)
 Dev     ecad-bench, ecad-inspector, xtask           (may use anything; no product crate uses them)
 ```
 
@@ -98,6 +100,7 @@ These rules apply to normal dependencies in `Cargo.toml`:
 | UI kit | `egui`, `epaint`, `egui_extras` and `ecad-model` (the canvas palette), nothing else | every other crate, ECAD's or CADCraft's |
 | App | Core, Engine, UI kit, CADCraft's window crates | `cadcraft-engine` directly, Programs |
 | Programs | anything in the product, other Programs included | `cadcraft-engine` directly |
+| Macro | crates.io crates (`serde_json`, `thiserror`) | any ECAD crate, any `cadcraft-*` crate, any UI toolkit |
 | Dev | anything | — |
 
 The UI toolkits the guard knows are `cadcraft-ui-egui`, `craft-ui`, `egui`, `epaint`, `egui_extras`, `eframe`,
@@ -149,6 +152,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-app` | App | Screens, panels, lists, editors and UI state; turns user actions into commands and shows their results |
 | `ecad-desktop` | Programs | The process, the window, OS integration, wiring the app to the engine |
 | `ecad-mcp` | Programs | ECAD for agents over MCP, with the write gate; headless use goes through it |
+| `ecad-text-macros` | Macro | `tr!`: an on-screen message by its stable id, checked against the calling crate's English catalog while it compiles |
 | `ecad-bench` | Dev | The load benchmark (`cargo xtask bench`) |
 | `ecad-inspector` | Dev | `ecadinspect`: look inside a `.ecad` file, as text or a local web page |
 | `ecad-xtask` | Dev | The workspace's own commands (`cargo xtask …`) |

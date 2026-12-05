@@ -1,0 +1,22 @@
+{
+  "settings.appearance.interface_language": {
+    "status": "draft",
+    "en": "Interface language"
+  },
+  "settings.appearance.language": {
+    "status": "draft",
+    "en": "Language"
+  },
+  "settings.appearance.language_note": {
+    "status": "draft",
+    "en": "Auto follows this computer's language when ECAD has it, else English."
+  },
+  "settings.appearance.language_refused": {
+    "status": "draft",
+    "en": "ui.language takes auto, en, fr or de, not {other}."
+  },
+  "settings.appearance.language_reply": {
+    "status": "draft",
+    "en": "Interface language: {chosen} (showing {shown})."
+  }
+}

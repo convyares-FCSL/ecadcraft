@@ -1,4 +1,4 @@
-//! The crate-map rules: the layer table (Core, Engine, UI kit, App, Programs, Dev) and what each layer may
+//! The crate-map rules: the layer table (Core, Engine, UI kit, App, Programs, Dev, and the build-time Macro crate) and what each layer may
 //! depend on, in `Cargo.toml` and in its sources; Core reaches no OS except `ecad-store`, and the app none but
 //! a monotonic clock for UI timing; the crate rules
 //! (`anyhow`, `tokio`, `rayon`); and developer tools kept apart from product code (dev features read only in
@@ -35,12 +35,18 @@ pub(crate) enum Class {
     /// A developer or test tool under `ecad/dev/`, never shipped: may use anything, and no
     /// product crate may depend on it except through its own `dev` feature.
     Dev,
+    /// A build-time macro crate (`ecad-text-macros`): usable by any layer; no ECAD, `cadcraft-*` or UI
+    /// crate. It reads the calling crate's own files while that crate compiles, so the OS rules do not
+    /// apply to it.
+    Macro,
     /// `xtask`: a developer tool under `dev/` (counted in Dev), exempt from the source guards; no rules.
     Exempt,
 }
 
 pub(crate) const TABLE: &[(&str, Class)] = &[
     ("ecad-model", Class::Core),
+    // `tr!`: message ids checked against the calling crate's catalog at build time.
+    ("ecad-text-macros", Class::Macro),
     ("ecad-store", Class::Core),
     ("ecad-file", Class::Core),
     ("ecad-engine", Class::Engine),
@@ -70,6 +76,7 @@ pub(crate) fn layer_name(class: Class) -> &'static str {
         Class::UiKit => "UI kit",
         Class::App => "App",
         Class::Programs => "Programs",
+        Class::Macro => "Macro",
         Class::Dev | Class::Exempt => "Dev",
     }
 }
@@ -267,7 +274,7 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
             // depends on a layer above it, not even in tests. Dev crates are checked below,
             // dev-dependencies included.
             let rank = |c: Class| match c {
-                Class::Core => Some(0),
+                Class::Macro | Class::Core => Some(0),
                 Class::Engine | Class::UiKit => Some(1),
                 Class::App => Some(2),
                 Class::Programs => Some(3),
@@ -286,6 +293,7 @@ pub(crate) fn layer_violations(meta: &Value) -> Result<Vec<String>, String> {
                         Class::UiKit => !UIKIT_ALLOWED.contains(&dep),
                         Class::App => dep == "cadcraft-engine" || dep_class == Some(Class::Programs),
                         Class::Programs => dep == "cadcraft-engine",
+                        Class::Macro => cadcraft || ui || dep_class.is_some(),
                         Class::Dev | Class::Exempt => false,
                     };
             if bad && LAYER_EXCEPTIONS.iter().any(|(n, d, _)| *n == name && *d == dep) {
@@ -381,7 +389,7 @@ pub(crate) fn os_violations(meta: &Value) -> Result<Vec<String>, String> {
             Class::Core if name != CORE_OS_OK => CORE_WHY,
             Class::App => APP_WHY,
             Class::Engine => ENGINE_WHY,
-            Class::Core | Class::UiKit | Class::Programs | Class::Dev | Class::Exempt => continue,
+            Class::Core | Class::UiKit | Class::Programs | Class::Macro | Class::Dev | Class::Exempt => continue,
         };
         for d in p["dependencies"].as_array().into_iter().flatten() {
             let dep = d["name"].as_str().unwrap_or_default();

@@ -417,6 +417,8 @@ impl App {
         let mut cad = CadApp::new(Session::empty(), Services::default()).with_control(cad_rx);
         let mut agent = agent::Agent::from_settings(shell::host::host().settings.clone());
         agent.set_cad_channel(cad_tx);
+        // ECAD's translations for the words CADCraft draws (prompts, command labels).
+        crate::text::install();
         cad.extra_tool_tabs = vec![crate::commands::tools::tab()];
         let props: crate::settings::sheets::Shared = Arc::default();
         cad.owner_properties = Some(crate::settings::sheets::section(Arc::clone(&props)));
@@ -599,7 +601,7 @@ impl App {
     pub fn logic(&mut self, ctx: &egui::Context) {
         self.sync_language();
         let language = self.cad.language();
-        i18n::with_language(language, || self.logic_in(ctx));
+        crate::text::scope(language, || self.logic_in(ctx));
     }
 
     fn logic_in(&mut self, ctx: &egui::Context) {
@@ -623,7 +625,7 @@ impl App {
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         self.sync_language();
         let language = self.cad.language();
-        i18n::with_language(language, || self.ui_in(ui));
+        crate::text::scope(language, || self.ui_in(ui));
     }
 
     fn ui_in(&mut self, ui: &mut egui::Ui) {
