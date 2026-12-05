@@ -97,6 +97,83 @@ pub(super) fn field<T: PartialEq + Clone>(
     }
 }
 
+/// A value as shown in a conflict: `words` of it, or `(none)`.
+fn opt_text<T>(v: &Option<T>, words: impl Fn(&T) -> String) -> String {
+    v.as_ref().map_or_else(|| "(none)".into(), words)
+}
+
+/// Merge a device's datasheet: each size, mounting and power value on its own.
+fn merge_datasheet(
+    ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &crate::objects::panel::Datasheet, t: &crate::objects::panel::Datasheet,
+    s: &crate::objects::panel::Datasheet,
+) -> crate::objects::panel::Datasheet {
+    use crate::naming::words::Word;
+    use crate::objects::panel::CutOutShape;
+    use crate::objects::power::Climate;
+    macro_rules! one {
+        ($($f:ident).+, $name:literal, $words:literal, $show:expr) => {
+            field(ctx, obj, $name, format!("{what} · {}", $words), &a.$($f).+, &t.$($f).+, &s.$($f).+, &|v| opt_text(v, $show))
+        };
+    }
+    crate::objects::panel::Datasheet {
+        size: one!(size, "datasheet.size", "size", |z| format!("{} × {} × {}", z.width, z.height, z.depth)),
+        mounting: one!(mounting, "datasheet.mounting", "mounting", |m| m.word().to_string()),
+        cut_out: one!(cut_out, "datasheet.cut_out", "cut-out", |c| match c {
+            CutOutShape::Rect { width, height } => format!("{width} × {height}"),
+            CutOutShape::Round { diameter } => format!("⌀ {diameter}"),
+        }),
+        pitch: one!(pitch, "datasheet.pitch", "pitch", |p| p.to_string()),
+        power: crate::objects::power::PowerValues {
+            dissipation: one!(power.dissipation, "datasheet.dissipation", "dissipation", |w| w.to_string()),
+            supply_current: one!(power.supply_current, "datasheet.supply_current", "supply current", |x| x.to_string()),
+            peak_current: one!(power.peak_current, "datasheet.peak_current", "peak current", |x| x.to_string()),
+            peak_limit: one!(power.peak_limit, "datasheet.peak_limit", "peak limit", |x| x.to_string()),
+            derating: one!(power.derating, "datasheet.derating", "derating", |d| format!("{} {}/K", d.from, d.slope)),
+            climate: one!(power.climate, "datasheet.climate", "cooling or heating", |c| match c {
+                Climate::Fan { airflow } => format!("fan {airflow} m³/h"),
+                Climate::Heater { power } => format!("heater {power}"),
+            }),
+            diversity_group: one!(power.diversity_group, "datasheet.diversity_group", "diversity group", |g| g.to_string()),
+        },
+    }
+}
+
+/// A user field's value as shown in a conflict.
+fn user_text(v: &crate::objects::user::UserValue) -> String {
+    use crate::objects::user::UserValue;
+    match v {
+        UserValue::Text(x) => x.to_string(),
+        UserValue::Number(n) => n.to_string(),
+        UserValue::Flag(b) => if *b { "yes" } else { "no" }.into(),
+        UserValue::Choice(c) => c.to_string(),
+    }
+}
+
+/// Merge a device's user fields: per field.
+fn merge_user(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, a: &UserFields, t: &UserFields, s: &UserFields) -> UserFields {
+    let keys: BTreeSet<_> = a.keys().chain(t.keys()).chain(s.keys()).copied().collect();
+    let mut out = UserFields::new();
+    for k in keys {
+        let v = field(
+            ctx,
+            obj,
+            &format!("user.{}", k.short()),
+            format!("{what} · user field {}", k.short()),
+            &a.get(&k).cloned(),
+            &t.get(&k).cloned(),
+            &s.get(&k).cloned(),
+            &|v| opt_text(v, user_text),
+        );
+        if let Some(v) = v {
+            out.insert(k, v);
+        }
+    }
+    out
+}
+
+/// A device's user fields.
+type UserFields = std::collections::BTreeMap<crate::naming::id::UserFieldId, crate::objects::user::UserValue>;
+
 /// Merge a device's type: a PLC station's and module's fields one by one when all three keep the
 /// same group (a station is shown by its tag); otherwise the type whole.
 pub(super) fn merge_device_type(
@@ -275,6 +352,8 @@ pub(super) fn merge_objects(ctx: &mut Ctx<'_, '_>, m: &mut Document, objects: &[
                             d.map_or_else(|| "(none)".into(), |d| name_of(&docs, Obj::Definition(d)))
                         }),
                         device_type: merge_device_type(ctx, obj, &what, &docs, &a.device_type, &t.device_type, &s.device_type),
+                        user: merge_user(ctx, obj, &what, &a.user, &t.user, &s.user),
+                        datasheet: Box::new(merge_datasheet(ctx, obj, &what, &a.datasheet, &t.datasheet, &s.datasheet)),
                         ..Device::default()
                     };
                     with_texts(ctx, &what, d, t, &texts)
