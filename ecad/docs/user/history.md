@@ -67,7 +67,7 @@ Typed: `history {}` (more rows: `history {"limit":400}`), `steps {"limit":10}`,
 
 - **New branch** (in Branches) or **Branch from here…** (on a selected point): type a **Name**,
   keep **Switch to the new branch** ticked, **Create**. Once a project has more than one branch, the
-  window title and the panel's branch bar name the branch you are on.
+  window title (after the project's name) and the panel's branch bar name the branch you are on.
 - **Switch**: double-click a branch, or right-click it ▸ **Switch to "…"**. With unsaved changes it
   asks first: **Save and switch** saves them, then shows the other branch. Undo works on each
   branch's own steps.

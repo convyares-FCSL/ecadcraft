@@ -1,0 +1,115 @@
+//! ECAD's selection rule on the page, applied after CADCraft has read the frame's clicks:
+//!
+//! - A plain click replaces the selection and Shift+click adds or takes out (CADCraft's PICKADD
+//!   is kept off, whatever CADCraft's own settings say).
+//! - A click inside a symbol's body picks the symbol, not only a click on its lines.
+//! - A click on empty paper clears the selection (Shift+click there keeps it). Only a press and
+//!   drag draws a selection window; a click never leaves one following the pointer.
+//! - A plain click on a selected symbol's grip picks the symbol; it does not start stretching it.
+//!   Moving a symbol is the wheel's Move.
+//!
+//! CADCraft opens a window on a press over nothing and closes it on a slow drag's release. Here an
+//! idle window still open after the button came up is closed where the pointer is when it was
+//! dragged, and otherwise taken back and read as the click above. A window a command asks for
+//! ("Select objects") is CADCraft's own and left as it is.
+
+use ecad_engine::cad::{Handle, Vec2};
+use eframe::egui;
+
+use crate::shell::app::App;
+
+/// How far (screen points) the pointer must move between press and release for a click to be a
+/// drag that draws a window.
+const DRAG_POINTS: f32 = 6.0;
+
+impl App {
+    /// Apply ECAD's selection rule to this frame's clicks on the page (after CADCraft's logic).
+    pub(crate) fn ecad_clicks(&mut self, ctx: &egui::Context) {
+        self.cad.session.settings.pickadd = false;
+        // Shift as the button came up (the release carries the keys held), else as held now.
+        let (down, pointer, shift) = ctx.input(|i| {
+            let released = i.events.iter().rev().find_map(|e| match e {
+                egui::Event::PointerButton { button: egui::PointerButton::Primary, pressed: false, modifiers, .. } => Some(modifiers.shift),
+                _ => None,
+            });
+            (i.pointer.primary_down(), i.pointer.latest_pos(), released.unwrap_or(i.modifiers.shift))
+        });
+        if down {
+            return;
+        }
+        self.grip_click_picks(shift);
+        let Some(w) = self.cad.session.pending_window.filter(|w| !w.during_command) else { return };
+        if self.cad.session.running.is_some() {
+            return;
+        }
+        let Some(xf) = self.cad.canvas.xf else { return };
+        let corner = xf.to_screen(w.corner);
+        if let Some(at) = pointer.filter(|at| at.distance(corner) >= DRAG_POINTS) {
+            // A drag the press handling read as a click: close the window where it ended.
+            if let Err(e) = self.cad.session.idle_click(xf.to_world(at), shift) {
+                self.cad.session.echo(e.to_string());
+            }
+            return;
+        }
+        self.cad.session.pending_window = None;
+        match self.symbol_under(w.corner) {
+            Some(h) => self.pick(h, shift),
+            None if !shift => self.cad.session.set_selection(Vec::new()),
+            None => {}
+        }
+    }
+
+    /// A grip edit a plain click just started on symbols only is taken back: the click picks the
+    /// symbol instead.
+    fn grip_click_picks(&mut self, shift: bool) {
+        if !self.cad.session.running.as_ref().is_some_and(|r| r.id == "grip") {
+            return;
+        }
+        let hot: Vec<Handle> = self.cad.canvas.hot_grips.iter().map(|(h, _)| *h).collect();
+        let Some(&first) = hot.first() else { return };
+        let Some(uid) = self.cad.session.state().ok().map(|st| st.uid) else { return };
+        let Some(p) = self.project.clone() else { return };
+        let all_symbols = p
+            .read(&mut self.cad.session, |p, _| hot.iter().all(|h| ecad_engine::pointer::pick::first_symbol(p, uid, &[*h]).is_some()))
+            .unwrap_or(false);
+        if !all_symbols {
+            return;
+        }
+        self.cad.session.cancel();
+        self.cad.canvas.hot_grips.clear();
+        self.pick(first, shift);
+    }
+
+    /// The symbol whose drawn box holds `at` on the page shown, the smallest when several do.
+    fn symbol_under(&mut self, at: Vec2) -> Option<Handle> {
+        if self.cad.session.layout_space() != ecad_engine::cad::Space::Model {
+            return None;
+        }
+        let st = self.cad.session.state().ok()?;
+        let (uid, d) = (st.uid, &st.doc);
+        let mut under: Vec<(f64, Handle)> = d
+            .model
+            .iter()
+            .filter_map(|e| {
+                let b = ecad_engine::cad::entity_bounds(d, e, 0);
+                b.contains(at).then(|| (b.width() * b.height(), e.handle))
+            })
+            .collect();
+        under.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let under: Vec<Handle> = under.into_iter().map(|(_, h)| h).collect();
+        let p = self.project.clone()?;
+        p.read(&mut self.cad.session, |p, _| ecad_engine::pointer::pick::first_symbol(p, uid, &under)).ok().flatten()
+    }
+
+    /// Pick `h` by the rule: alone, or with Shift added (taken out when it was selected).
+    fn pick(&mut self, h: Handle, shift: bool) {
+        let mut sel = if shift { self.cad.session.selection() } else { Vec::new() };
+        match sel.iter().position(|x| *x == h) {
+            Some(i) => {
+                sel.remove(i);
+            }
+            None => sel.push(h),
+        }
+        self.cad.session.set_selection(sel);
+    }
+}

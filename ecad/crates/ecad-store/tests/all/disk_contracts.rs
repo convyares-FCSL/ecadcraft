@@ -41,8 +41,10 @@ fn an_active_lock_refuses_other_writers_and_a_crash_never_locks_out() {
     // A second writer (another handle, even in this process) is refused. Who holds it: see
     // `a_refused_writer_is_told_who_holds_the_lock`.
     assert!(matches!(WriterLock::try_acquire(&p, "pid 2").unwrap(), LockAttempt::HeldByOther { .. }), "two writers");
-    // A clean release clears the record: the next writer sees no leftover.
+    // A clean release deletes the lock file: nothing is left beside the project, and the next
+    // writer sees no leftover.
     drop(lock);
+    assert!(!disk::lock_path(&p).exists(), "a clean release leaves no lock file");
     let (lock, leftover) = acquired(&p, "pid 3");
     assert_eq!(leftover, None);
     let _still_running = lock; // the handle stays open, like a process that is still running
@@ -52,7 +54,7 @@ fn an_active_lock_refuses_other_writers_and_a_crash_never_locks_out() {
     std::fs::write(disk::lock_path(&q), "pid 4 since t1 (crashed)").unwrap();
     let (_lock, leftover) = acquired(&q, "pid 5");
     assert_eq!(leftover.as_deref(), Some("pid 4 since t1 (crashed)"), "reclaimed and reported");
-    assert!(disk::lock_path(&q).exists(), "the lock file is never deleted");
+    assert!(disk::lock_path(&q).exists(), "a reclaimed lock file stays while it is held");
     // `_still_running` is released here, before `d` removes the folder (Windows keeps open files).
 }
 

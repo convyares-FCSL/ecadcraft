@@ -159,7 +159,9 @@ pub(crate) fn button(ui: &mut egui::Ui, label: &str, primary: bool, disabled: Op
 /// A one-line status pill (`ecad_widgets::panel::status_pill`): a tick or a dot, then the words, then
 /// `after` in the label grey.
 pub(crate) fn status_pill(ui: &mut egui::Ui, ok: bool, words: &str, after: &str, name: &str) -> Response {
-    ui.horizontal(|ui| {
+    // Wrapped: in a narrow panel the words after the pill go to the next line rather than
+    // widening the panel's content past its edge (which would push every row after it out too).
+    ui.horizontal_wrapped(|ui| {
         let tone = if ok { ecad_widgets::prim::Tone::Ok } else { ecad_widgets::prim::Tone::Error };
         let r = ecad_widgets::panel::status_pill(ui, tone, words, name);
         if !after.is_empty() {

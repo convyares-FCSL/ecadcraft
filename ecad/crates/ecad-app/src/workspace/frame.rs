@@ -39,6 +39,8 @@ pub const IMPORT: &str = "Import";
 pub(crate) const IMPORT_LIST: &str = "Import a list";
 pub(crate) const IMPORT_IO: &str = "Import an I/O list";
 pub const EXPORT: &str = "Export";
+/// Add to project: a generated page of the open area's kind (never added by itself).
+pub const ADD_TO_PROJECT: &str = "Add to project";
 pub const OPEN_BESIDE: &str = "Open beside the page";
 /// Project ▸ Cables opens as a list; Details opens the selected cable below it.
 pub const DETAILS: &str = "Details";
@@ -339,6 +341,9 @@ impl App {
         if button(ui, EXPORT) {
             out.push(HeadAction::Export);
         }
+        if tab != ListsView::Checks && button(ui, i18n::t(ADD_TO_PROJECT)) {
+            out.push(HeadAction::AddPage);
+        }
         match tab {
             ListsView::Wires => placeholder(ui, RENUMBER, i18n::t("Renumbering wires comes later; renumber on the page.")),
             ListsView::Devices => placeholder(ui, i18n::t(IMPORT_LIST), i18n::t(IMPORT_COMES)),
@@ -410,6 +415,7 @@ impl App {
 
     fn head_action(&mut self, ctx: &egui::Context, a: HeadAction) {
         match a {
+            HeadAction::AddPage => self.open_add_page(self.shell.lists),
             HeadAction::Details => {
                 if let Some(r) = &mut self.dialogs.reports {
                     r.cables.details = !r.cables.details;
@@ -609,6 +615,8 @@ impl App {
 /// What the head asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum HeadAction {
+    /// Add to project: a generated page of this area's kind.
+    AddPage,
     Beside,
     Export,
     ImportTags,

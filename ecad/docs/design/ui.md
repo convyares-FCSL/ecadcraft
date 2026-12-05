@@ -144,6 +144,11 @@ is never anything to wonder about. When a view keeps an update map at all is dec
 - A refusal is never a modal dialog. It appears where the attempt was made: in the intent line at the top of
   the canvas while a tool runs, or beside the field or row that was edited.
 - A refusal says what was refused, why in the designer's terms, and offers a way forward where one exists.
+- A refusal stays until it is dismissed, the next line replaces it or another tool starts. A result line (what
+  a tool made: "Placed -K01", or a note such as Show net's count) is gone after 8 seconds, sooner when the next
+  line replaces it or it is dismissed: nothing sits over the sheet for longer than it is news. The next result
+  always replaces the one shown, also from a command that starts and ends at once (a typed line, a one-click
+  placement).
 - Problems in the drawing are not refusals. They go to Checks, each with a go-to and a fix where one exists,
   and stay until fixed. Checks never stop you drawing; errors block only a release.
 - A program gets the same refusal as data.
