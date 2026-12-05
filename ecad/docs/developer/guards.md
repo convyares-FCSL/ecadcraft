@@ -87,9 +87,8 @@ the field looks up; text for agents (`json!`, `not_run(`, `failed(`; sentences a
 like the agent bridge's `Busy`); attributes, raw and byte strings, and the trailing test module.
 
 **Error text is skipped:** a literal on a line with `Err(`, `map_err(`, `ok_or(`, `#[error(`, `write!(f`, or printing
-(`println!`, `eprintln!`, `log::`) is not read. Errors belong to their own lane, and how they are translated is
-decided with the first catalog. Words read from a static table's fields (an action's label) are translated where
-they are drawn; the guard cannot follow a field, so a review checks those. A plain ban, at zero, with no
+(`println!`, `eprintln!`, `log::`) is not read. Error text is not in the catalogs yet and shows in English. Words read from a static table's fields
+(an action's label) are translated where they are drawn, through `text::label`; the guard cannot follow a field, so a review checks those. A plain ban, at zero, with no
 allowlist.
 
 ## Drawn text
