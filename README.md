@@ -118,17 +118,13 @@ engine's, not ECAD's).
 
 ## Licence
 
-Licensed under either of
+ECADCraft is open source under the MIT License or the Apache License 2.0, at your option. That is why there are two licence files, `LICENSE-MIT` and `LICENSE-APACHE`; you can use either.
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- MIT license ([LICENSE-MIT](LICENSE-MIT))
+ECADCraft is built on CADCraft. CADCraft's copyright notice ("ArtCraft Team and the CADCraft contributors") stays in both files and in `NOTICE`, as its licence requires. The ECADCraft layer (the `ecad/` directory and the upstream changes listed in `ecad/UPSTREAM-PATCHES.md`) is Copyright (c) 2026 Fuel Cell Systems Ltd and the ECADCraft contributors.
 
-at your option.
+Contributions are accepted under the same dual licence. Third-party notices are in `NOTICE` and `ATTRIBUTION.md`.
 
-Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this work by you, as defined
-in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
-
-ECADCraft is a non-commercial, community project.
+ECADCraft is open source and developed with the backing of Fuel Cell Systems Ltd. The aim is a good electrical CAD that anyone can use and improve.
 
 ## Acknowledgements
 

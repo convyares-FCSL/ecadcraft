@@ -234,7 +234,7 @@ The toggle is a **view setting, not an edit**: both views are drawn from the sam
 - [ ] Parts in the same `.ecadlib` as symbols, or a separate catalogue file?
 - [ ] Which drawing standard to default to (IEC 81346 tagging, IEC 60617 symbols)?
 - [ ] Does CADCraft's architecture allow a domain layer beside its drawing database without deep forking, or is a hard fork needed?
-- [x] Licence decided: personal, non-commercial project outside FCSL, dual MIT / Apache-2.0.
+- [x] Licence decided: open source, dual MIT / Apache-2.0, developed with the backing of Fuel Cell Systems Ltd.
 - [ ] Product name.
 
 ## Kickoff prompt for a Claude cloud instance

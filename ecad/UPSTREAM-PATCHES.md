@@ -19,6 +19,7 @@ These are ours. On upstream merges, conflicts are resolved by keeping ours.
 | `.git-blame-ignore-revs` | Commits `git blame` skips: the ECAD workspace reformat (PR #46) |
 | `.github/workflows/ci.yml` | CI: quick ECAD check (fmt, clippy, fast tests of changed crates and their dependents) on PRs into `dev`; full CADCraft and ECAD suite on PRs into `main`, pushes to `main` and by hand (ECAD tests through cargo-nextest, sharded; large bench on the gate); pushes to `dev` build the quick check's cache; actions pinned to commit hashes |
 | `.github/dependabot.yml` | Only GitHub Actions pins, weekly, into `dev`; upstream's daily root Cargo updates removed (root dependencies arrive with the upstream sync) |
+| `NOTICE` | Shared with upstream: the ECADCraft section (copyright and licence of the `ecad/` directory and these upstream changes) after the CADCraft block; on upstream merges keep upstream's text and ours |
 | `ATTRIBUTION.md` | Shared with upstream: ECAD's rows for the embedded IBM Plex Sans and Barlow Semi Condensed faces under `ecad/assets/fonts/` (ECAD keeps these fonts in its own repository), the README screenshots under `ecad/docs/images/`, and the section "ECAD: dependency licences pending review" (jpeg-encoder's IJG term, through craft-image-codecs, pending storytold/craft-contrib#91); on upstream merges keep upstream's rows and ours |
 
 ## Upstream files ECAD compiles unchanged
