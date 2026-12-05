@@ -123,7 +123,8 @@ project's facts and settings, and the revisions are in History (the **Rev** pill
 - **Settings ▸ Appearance ▸ Interface language** picks the language of the whole interface: Auto (this
   computer's language when ECAD has it, else English), English, Français or Deutsch. It changes at once, with
   no restart, and the project is not touched. `ui.language auto|en|fr|de` in the Text panel's Commands tab does
-  the same. Any text without a translation shows in English; today that is most of ECAD's own text.
+  the same. The French and German are first drafts that no one has checked yet; any text without a
+  translation shows in English.
 
 ## What is kept outside the project
 
