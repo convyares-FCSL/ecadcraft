@@ -522,11 +522,11 @@ fn template(a: &Action, target: Option<&Target>, picked: &crate::commands::tools
         return line;
     }
     // The link to a 3D program: the page shown fills in what it can.
-    let page = picked.page.map_or_else(|| "<page id>".to_string(), |p| p.hex());
-    match a.command {
-        "panelexport" => return r#"panelexport {"location":"<location code>","path":"<file>.panel.json"}"#.to_string(),
-        "underlay" => return r#"underlay {"location":"<location code>","path":"<drawing>.dxf"}"#.to_string(),
-        "reloadunderlay" => return format!(r#"reloadunderlay {{"page":"{page}"}}"#),
+    match (a.command, picked.page) {
+        ("panelexport", _) => return r#"panelexport {"location":"<location code>","path":"<file>.panel.json"}"#.to_string(),
+        ("underlay", _) => return r#"underlay {"location":"<location code>","path":"<drawing>.dxf"}"#.to_string(),
+        ("reloadunderlay", Some(p)) => return format!(r#"reloadunderlay {{"page":"{}"}}"#, p.hex()),
+        ("reloadunderlay", None) => return r#"reloadunderlay {"page":"<page id>"}"#.to_string(),
         _ => {}
     }
     // A connector pin's new name.
