@@ -10,7 +10,7 @@ fn map(devices: Vec<MapDevice>) -> Map {
         sheet_name: "Panel +CP1".into(),
         sheet_size: [420.0, 297.0],
         drawing_area: None,
-        views: vec![MapView { name: "Plate".into(), looks_at: LooksAt::Plate, devices }],
+        views: vec![MapView { name: "Plate".into(), looks_at: LooksAt::Plate, scale: 0.0002, devices }],
     }
 }
 
@@ -24,6 +24,12 @@ fn a_device_appears_once_per_view_with_at_least_three_points() {
     let m = map(vec![dev("cmp-a", "-K1", sq.clone()), dev("cmp-a", "-K1", sq), dev("cmp-b", "-K2", vec![[1.0, 1.0], [2.0, 2.0]])]);
     let v = m.to_json();
     assert_eq!(v["views"][0]["devices"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_view_gives_its_scale_unrounded() {
+    let v = map(vec![]).to_json();
+    assert_eq!(v["views"][0]["scale"].as_f64(), Some(0.0002), "1:5000 is not rounded away");
 }
 
 #[test]

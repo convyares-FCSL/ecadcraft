@@ -6,6 +6,7 @@
 //! - Written to `docs/reference/panel-exchange.md`'s limits: at most 64 views, a device at most once in a view,
 //!   outlines of 3 to 64 points inside the sheet, texts at most 256 characters, numbers rounded to 0.001 mm.
 //! - The sheet's `drawing_area`, when given, is where the views lie, so ECAD crops the sheet's border off.
+//! - Each view gives its `scale`, paper millimetres per real millimetre, unrounded.
 //! - Devices keep the exchange's ids; a tag is written as the device had it when it was drawn.
 //!
 //! Excludes: reading maps (ECAD does) and the DXF (SolidCraft writes it).
@@ -50,6 +51,8 @@ pub struct MapDevice {
 pub struct MapView {
     pub name: String,
     pub looks_at: LooksAt,
+    /// Paper millimetres per real millimetre the view is drawn at (0.2 for 1:5), as SolidCraft reports it.
+    pub scale: f64,
     pub devices: Vec<MapDevice>,
 }
 
@@ -97,7 +100,12 @@ impl Map {
                         o
                     })
                     .collect();
-                json!({"name": text(&v.name), "looks_at": v.looks_at.word(), "devices": devices})
+                let mut o = json!({"name": text(&v.name), "looks_at": v.looks_at.word(), "devices": devices});
+                // Not rounded: a small scale (1:5000 is 0.0002) would round away.
+                if v.scale.is_finite() && v.scale > 0.0 {
+                    o["scale"] = json!(v.scale);
+                }
+                o
             })
             .take(64)
             .collect();

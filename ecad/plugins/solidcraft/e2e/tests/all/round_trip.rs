@@ -6,7 +6,7 @@
 //! - each plate device's outline lies inside the plate as the map's own scale puts it, and the DXF draws the
 //!   plate's four edges there;
 //! - left to right, the outlines keep the placements' order, and their spacing is the placements' spacing times
-//!   one scale;
+//!   one scale, which is each view's `scale` in the map and the scale SolidCraft reports;
 //! - the door device, placed off the door's centre, lies inside the door's edges in the DXF on the side and at
 //!   the distance it was placed, the door seen from outside;
 //! - every placed device's tag is text in the DXF, on `ECAD-TAGS`, inside its outline, and the map's drawing
@@ -135,6 +135,15 @@ fn an_ecad_panel_goes_to_solidcraft_and_its_drawing_comes_back_as_an_underlay() 
     let (first, last) = (&plate_devs[0], &plate_devs[plate_devs.len() - 1]);
     let scale = (last.2[0] - first.2[0]) / (last.1[0] - first.1[0]);
     assert!(scale > 0.0);
+    // Each view's scale in the map is the scale SolidCraft drew it at: the one the drawing reports, and the one its
+    // geometry shows.
+    let (paper, real) = drawn.drawing["scale"].as_str().and_then(|s| s.split_once(':')).unwrap();
+    let reported = paper.parse::<f64>().unwrap() / real.parse::<f64>().unwrap();
+    for v in [&plate_view, &door_view] {
+        let s = v["scale"].as_f64().unwrap_or_else(|| panic!("the view gives its scale: {v}"));
+        assert!((s - reported).abs() < 1e-9, "the {} view's scale {s} is the drawing's {}", v["looks_at"], drawn.drawing["scale"]);
+        assert!((s - scale).abs() < 1e-4 * s, "and the scale its outlines are drawn at ({scale})");
+    }
     for w in plate_devs.windows(2) {
         let gap = (w[1].2[0] - w[0].2[0]) - (w[1].1[0] - w[0].1[0]) * scale;
         assert!(gap.abs() < 0.01, "spacing follows the placements at one scale: {plate_devs:?}");

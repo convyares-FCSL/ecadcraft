@@ -14,7 +14,8 @@
 //!   added as text in its outline (`dxf_tags`); and writes `<name>.dxf` and
 //!   `<name>.map.json` into the approved folder. The map's `built_from` is the fingerprint of the export the
 //!   panel was imported from; a device with no tag has no tag in the map. Its `message` says in words how many
-//!   devices it drew, which placed devices it could not, and any view that runs past its place. The map's drawing
+//!   devices it drew, which placed devices it could not, and any view that runs past its place. Each map view
+//!   gives the scale `drawing.view.inspect` reports for it. The map's drawing
 //!   area is the views' area with a little paper round it, inside SolidCraft's sheet border, so ECAD crops the
 //!   border off; SolidCraft has no sheet without a border, and the plugin leaves out its title block.
 //! - Both check the work fits the commands one run may make ([`MAX_COMMANDS`], the manifest's `host_calls`)
@@ -399,7 +400,7 @@ pub fn drawing(host: &mut dyn Host, params: &Value) -> Result<Value, Error> {
                 drawn.insert(id.clone(), ());
             }
         }
-        views.push(MapView { name: (*view_name).to_string(), looks_at: *looks, devices });
+        views.push(MapView { name: (*view_name).to_string(), looks_at: *looks, scale: frame.scale, devices });
     }
 
     // The views' area, a little paper round it, kept inside the sheet's border so ECAD crops the border off.

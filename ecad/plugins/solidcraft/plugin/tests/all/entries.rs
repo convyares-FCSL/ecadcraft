@@ -263,6 +263,9 @@ fn the_drawing_maps_each_device_on_the_view_of_its_face_as_imported() {
     assert_eq!(reply["not_drawn"], json!([]));
     assert_eq!(h.writes, ["+CP1.dxf", "+CP1.map.json"]);
     assert!(reply["message"].as_str().unwrap().contains("3 devices"), "{}", reply["message"]);
+    for (v, drawn) in [plate, door].into_iter().zip(&h.views) {
+        assert_eq!(v["scale"].as_f64(), scale_of(&drawn.scale), "each view gives the scale SolidCraft drew it at: {v}");
+    }
     assert_views_fit(&h);
 }
 
