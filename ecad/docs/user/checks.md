@@ -227,6 +227,7 @@ a drawn rail, trunking run or enclosure also carries, since the BOM then counts 
 | Placed device with no size | `no-size` | Note | |
 | Devices not in the panel yet | `not-in-panel` | Note (a warning in the release check) | |
 | Panel does not fit the sheet at its scale | `panel-too-big` | Warning | **Use 1:5**: the first scale at which it fits |
+| Mounting plate bigger than its enclosure | `plate-too-big` | Warning | |
 | A dimension lost its end | `dimension-orphan` | Note | **Delete** |
 | Loose part also drawn on a panel | `loose-and-drawn` | Note | |
 

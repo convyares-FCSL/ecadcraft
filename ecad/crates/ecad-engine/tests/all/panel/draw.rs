@@ -248,3 +248,39 @@ fn the_projected_page_maps_its_parts_and_redraws_from_the_device() {
         .collect();
     assert!(widths.iter().any(|w| (w - 90.0 / 4.0).abs() < 1e-9), "{widths:?}");
 }
+
+/// A plate that fills a 1:5 page's height (with room for its caption) keeps its caption and overall dimensions in
+/// the drawing area, above the title block's keep-out.
+#[test]
+fn a_full_height_plate_keeps_its_caption_out_of_the_title_block() {
+    use ecad_model::document::sheet::{keep_out, margins_of, sheet_of};
+    let mut doc = project();
+    let spec = sheet_of(&doc, PAGE);
+    let m = margins_of(&doc, PAGE);
+    let bottom = m.bottom + keep_out(&doc, PAGE);
+    let top = f64::from(spec.height) - m.top;
+    // As tall as the drawing area takes at 1:5 once the caption's room is kept.
+    let plate_h = (top - bottom - ecad_electrical::panel::layout::BELOW_FACES - 1.0) * 5.0;
+    doc.edit_parts(|p| {
+        let e = p.enclosures.get_mut(&ENC).unwrap();
+        e.plate = Size2::new(530.0, plate_h);
+        e.size = Size3::new(600.0, plate_h + 70.0, 250.0);
+        e.door = None;
+        p.pages.get_mut(&PAGE).unwrap().kind = PageKind::PanelLayout { enclosure: ENC, scale: Scale::S5 };
+    });
+    let enc = doc.enclosures()[&ENC].clone();
+    assert!(ecad_electrical::panel::layout::layout(&doc, PAGE, &enc).unwrap().fits, "it fits at 1:5");
+    let p = parts(&doc);
+    let face_texts: Vec<(String, f64)> = p
+        .iter()
+        .filter(|x| matches!(x.of, PanelObject::Face(..)))
+        .filter_map(|x| match &x.kind {
+            EntityKind::Text(t) => Some((t.value.clone(), t.align_pt.unwrap_or(t.insert).y.min(t.insert.y) - t.height)),
+            _ => None,
+        })
+        .collect();
+    assert!(face_texts.iter().any(|(v, _)| v.starts_with("Mounting plate")), "{face_texts:?}");
+    for (v, low) in &face_texts {
+        assert!(*low >= bottom - 1e-6, "`{v}` reaches {low:.1}, below the drawing area's bottom {bottom:.1}");
+    }
+}

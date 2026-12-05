@@ -565,6 +565,35 @@ pub fn read_up_to(path: &Path, n: u64) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Whether `path` is a folder (false when nothing is there or it cannot be read).
+pub fn is_folder(path: &Path) -> bool {
+    path.is_dir()
+}
+
+/// Whether the file at `path` can be replaced now: nothing is there, or it can be opened for writing
+/// and deleting. On Windows this fails while another program holds the file open without letting
+/// it be replaced (a drawing open in a CAD program) or the file is read-only; on Linux a rename
+/// replaces an open file, so only a missing write permission fails.
+///
+/// # Errors
+/// The file cannot be replaced, in the file system's words.
+pub fn check_replaceable(path: &Path) -> io::Result<()> {
+    if !path.is_file() {
+        return Ok(());
+    }
+    let mut o = std::fs::OpenOptions::new();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        /// Access to write the file's data and to delete (replace) it.
+        const FILE_WRITE_DATA_AND_DELETE: u32 = 0x0000_0002 | 0x0001_0000;
+        o.access_mode(FILE_WRITE_DATA_AND_DELETE);
+    }
+    #[cfg(not(windows))]
+    o.write(true);
+    o.open(path).map(drop)
+}
+
 /// The files in folder `dir` whose names end with `suffix`, the most recently changed first (a file
 /// whose time cannot be read counts as oldest).
 ///

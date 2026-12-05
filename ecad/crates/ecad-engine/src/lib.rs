@@ -18,7 +18,7 @@
 //! - [`history`]: the History tab: versions, points, restore, branches and merging.
 //! - [`agent`]: what an agent may run, its caps, its author name and its read tools.
 //! - [`background`], [`warm`]: work off the UI thread, and the first builds of the kept views.
-//! - [`export`]: export formats (Print Book PDF).
+//! - [`export`]: export formats (Print Book PDF, DXF) and the `exportdxf` command.
 //! - [`dev`]: the debugger, verify, the snapshot and test support.
 //!
 //! Feature areas, each the engine half of the same area in `ecad-electrical` (its commands, drawing and click

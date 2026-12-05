@@ -8,10 +8,11 @@
 //!   the output. Tick to include: the ticked pages become Print Book's page list (all ticked:
 //!   every page). Pages always print in book order today, so dragging to reorder is not offered;
 //!   its place is said on hover.
-//! - **Right: the print settings.** PDF is real (the file, colour or black, line weights; the
-//!   paper is each sheet's own); Printer and DXF are placeholders, as are revision clouds, the
-//!   watermark, bookmarks and numbering. The selected page as it will print. Export PDF runs
-//!   `printbook` through the command path (one call, no transaction).
+//! - **Right: the output settings.** **PDF** (the file, colour or black, line weights; the paper is
+//!   each sheet's own) or **DXF** (colour or black, the DXF version, the folder; one file per
+//!   sheet); Printer is a placeholder, as are revision clouds, the watermark, bookmarks and
+//!   numbering. The selected page as it will print. Export PDF runs `printbook` and Export DXF
+//!   runs `exportdxf` through the command path (one call each, no transaction).
 //!
 //! Thumbnails are the page drawn from the model ([`ecad_engine::pages::preview`]), at most
 //! [`THUMBS_PER_FRAME`] a frame, kept until a change touches their page.
@@ -42,10 +43,19 @@ pub const SET_FULL: &str = "publish.set.full_booklet";
 pub const PAGE: &str = "publish.page";
 pub const SELECT_ALL: &str = "publish.select_all";
 pub const EXPORT: &str = "publish.export";
+/// The height the result line adds to the footer (two lines of small text).
+const RESULT_H: f32 = 32.0;
 pub(crate) const PRINT: &str = "publish.print";
 pub const RELEASE: &str = "publish.release";
 pub const PATH: &str = "ecad.printbook.path";
 pub const COLOUR: &str = "publish.colour";
+/// The output format choice, and its two segments: PDF or DXF.
+pub const FORMAT: &str = "publish.format";
+pub const FORMAT_PDF: &str = "publish.format.pdf";
+pub const FORMAT_DXF: &str = "publish.format.dxf";
+/// DXF's folder and version.
+pub const DXF_FOLDER: &str = "ecad.exportdxf.folder";
+pub const DXF_VERSION: &str = "publish.dxf.version";
 pub(crate) const LINEWEIGHTS: &str = "publish.lineweights";
 pub(crate) const PREVIEW: &str = "publish.preview";
 /// The output sets; only the first exists today.
@@ -88,6 +98,12 @@ pub struct Publish {
     counted: Option<(Option<(u64, u64)>, u64, u64)>,
     /// What the last Export said.
     pub note: Option<String>,
+    /// DXF is chosen instead of PDF.
+    pub dxf: bool,
+    /// The folder DXF files are written into.
+    pub dxf_folder: String,
+    /// The DXF version written.
+    pub dxf_version: ecad_engine::export::dxf::DxfVersion,
     /// Thumbnails drawn so far (tests: only when a change touched the page).
     pub drawn: u64,
     /// Pages whose thumbnail could not be drawn, kept until a change touches them (so they are
@@ -547,8 +563,26 @@ impl App {
         self.publish_thumbs(&ctx, &visible);
     }
 
-    /// Publish's right column: PDF, Printer or DXF, the paper, what goes on every page, the
-    /// selected page as it will print, and Export PDF.
+    /// Export the ticked pages as DXF into the folder typed in Publish, through the command path
+    /// (`exportdxf`), with Print Book's pages and colour.
+    ///
+    /// # Errors
+    /// No project, a folder that cannot be resolved, or the command's refusal.
+    pub fn export_dxf_from_publish(&mut self) -> Result<ecad_engine::export::commands::ExportdxfReply, crate::AppError> {
+        let Some(d) = self.dialogs.print_book.clone() else { return Err(crate::AppError::refused(i18n::t("No project is open."))) };
+        let p = d.params();
+        let folder = self.report_path(&self.publish.dxf_folder)?;
+        let params = ecad_engine::export::commands::ExportdxfParams {
+            scope: p.scope,
+            folder: Some(folder),
+            colour: p.colour,
+            version: Some(self.publish.dxf_version),
+        };
+        self.call::<ecad_engine::export::commands::Exportdxf>(params).map_err(|e| crate::AppError::refused(e.to_string()))
+    }
+
+    /// Publish's right column: PDF, Printer or DXF, the paper or the DXF settings, what goes on
+    /// every page, the selected page as it will print, and Export PDF or Export DXF.
     pub(crate) fn publish_right(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let s = ecad_widgets::SHELL;
         let line = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(s.line));
@@ -556,13 +590,16 @@ impl App {
         ui.painter().vline(rect.left() + 0.5, rect.y_range(), line);
         let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, line);
+        let mut dxf = self.publish.dxf;
         crate::shell::in_rect(ui, head.shrink2(vec2(space::L, space::S)), "publish.right.head", |ui| {
             ui.horizontal_centered(|ui| {
                 ui.label(egui::RichText::new(i18n::t("Settings")).strong().color(c32(s.text)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add(ecad_widgets::prim::Button::new("DXF").small().disabled(i18n::t("DXF export comes later")));
                     ui.add(ecad_widgets::prim::Button::new(i18n::t("Printer")).small().disabled(i18n::t("Printing to a printer comes later")));
-                    let _ = ui.add(ecad_widgets::prim::Button::new("PDF").kind(ecad_widgets::prim::Kind::Primary).small());
+                    // Its segments are named FORMAT_PDF and FORMAT_DXF.
+                    let mut format = usize::from(dxf);
+                    ecad_widgets::prim::Segmented::new(&mut format, &["PDF", "DXF"]).name(FORMAT).show(ui);
+                    dxf = format == 1;
                 });
             });
         });
@@ -574,11 +611,26 @@ impl App {
         let preview_words = preview
             .and_then(|p| self.panel.rows().iter().find(|r| r.id == p))
             .map(|r| i18n::format("page {number}", &[("number", format!("{:0>2}", r.number))]));
-        let foot_h = 84.0;
+        // The result line has rows of its own under the count, so a long folder never hides it.
+        let status = self.publish.note.is_some() || self.dialogs.print_book.as_ref().is_some_and(|d| d.error.is_some() || d.sheets == 0);
+        let foot_h = if status { 84.0 + RESULT_H } else { 84.0 };
         let body = Rect::from_min_max(pos2(rect.left(), head.bottom()), pos2(rect.right(), rect.bottom() - foot_h));
         let foot = Rect::from_min_max(pos2(rect.left(), rect.bottom() - foot_h), rect.max);
         let thumb = preview.and_then(|p| self.publish.thumbs.get(&p)).map(|t| t.texture.id());
+        if dxf != self.publish.dxf {
+            self.publish.dxf = dxf;
+            self.publish.note = None;
+            // The other format's error does not belong to this one.
+            if let Some(d) = &mut self.dialogs.print_book {
+                d.error = None;
+            }
+        }
+        let mut folder = std::mem::take(&mut self.publish.dxf_folder);
+        let versions = ecad_engine::export::dxf::DxfVersion::ALL;
+        let version_words: Vec<&str> = versions.iter().map(|v| v.words()).collect();
+        let mut version = versions.iter().position(|v| *v == self.publish.dxf_version).unwrap_or(versions.len() - 1);
         let Some(d) = &mut self.dialogs.print_book else {
+            self.publish.dxf_folder = folder;
             crate::shell::in_rect(ui, body.shrink(space::L), "publish.right.empty", |ui| {
                 ecad_widgets::prim::read_value(ui, i18n::t("No project is open."))
             });
@@ -593,28 +645,52 @@ impl App {
         };
         crate::shell::in_rect(ui, body.shrink2(vec2(space::L, space::M)), "publish.right.body", |ui| {
             egui::ScrollArea::vertical().id_salt("publish.right.scroll").auto_shrink([false, false]).show(ui, |ui| {
-                egui::CollapsingHeader::new(egui::RichText::new(i18n::t("Paper")).strong().color(c32(s.text))).default_open(true).show(ui, |ui| {
-                    kv(ui, i18n::t("Size"), &mut |ui| {
-                        ui.label(egui::RichText::new(i18n::t("As drawn")).color(c32(s.text_2)));
+                if dxf {
+                    egui::CollapsingHeader::new(egui::RichText::new("DXF").strong().color(c32(s.text))).default_open(true).show(ui, |ui| {
+                        kv(ui, i18n::t("Colour"), &mut |ui| {
+                            // As the print: wire and style colours, or everything in ink.
+                            let mut i = usize::from(d.mono);
+                            let r = ecad_widgets::prim::segmented(ui, &mut i, &[i18n::t("Colour"), i18n::t("Black")]);
+                            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, COLOUR));
+                            d.mono = i == 1;
+                        });
+                        kv(ui, i18n::t("Version"), &mut |ui| {
+                            ecad_widgets::control::Select::new(&mut version, &version_words, DXF_VERSION).show(ui);
+                        });
+                        kv(ui, i18n::t("Folder"), &mut |ui| {
+                            TextEntry::new(&mut folder, DXF_FOLDER).show(ui);
+                        });
+                        kv(ui, "", &mut |ui| {
+                            ecad_widgets::prim::read_value(ui, i18n::t("One file per sheet, named by its page."));
+                        });
                     });
-                    kv(ui, i18n::t("Scale"), &mut |ui| {
-                        ui.label(egui::RichText::new("1 : 1").color(c32(s.text_2)));
-                    });
-                    kv(ui, i18n::t("Colour"), &mut |ui| {
-                        // Print Book's two: as on screen, or black on white (grey comes later).
-                        let mut i = usize::from(d.mono);
-                        let r = ecad_widgets::prim::segmented(ui, &mut i, &[i18n::t("Colour"), i18n::t("Black")]);
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, COLOUR));
-                        d.mono = i == 1;
-                    });
-                    kv(ui, "", &mut |ui| {
-                        ui.checkbox(&mut d.lineweights, i18n::t("Line weights"))
-                            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::CheckBox, true, LINEWEIGHTS));
-                    });
-                    kv(ui, i18n::t("File"), &mut |ui| {
-                        TextEntry::new(&mut d.path, PATH).show(ui);
-                    });
-                });
+                } else {
+                    egui::CollapsingHeader::new(egui::RichText::new(i18n::t("Paper")).strong().color(c32(s.text))).default_open(true).show(
+                        ui,
+                        |ui| {
+                            kv(ui, i18n::t("Size"), &mut |ui| {
+                                ui.label(egui::RichText::new(i18n::t("As drawn")).color(c32(s.text_2)));
+                            });
+                            kv(ui, i18n::t("Scale"), &mut |ui| {
+                                ui.label(egui::RichText::new("1 : 1").color(c32(s.text_2)));
+                            });
+                            kv(ui, i18n::t("Colour"), &mut |ui| {
+                                // Print Book's two: as on screen, or black on white (grey comes later).
+                                let mut i = usize::from(d.mono);
+                                let r = ecad_widgets::prim::segmented(ui, &mut i, &[i18n::t("Colour"), i18n::t("Black")]);
+                                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, COLOUR));
+                                d.mono = i == 1;
+                            });
+                            kv(ui, "", &mut |ui| {
+                                ui.checkbox(&mut d.lineweights, i18n::t("Line weights"))
+                                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::CheckBox, true, LINEWEIGHTS));
+                            });
+                            kv(ui, i18n::t("File"), &mut |ui| {
+                                TextEntry::new(&mut d.path, PATH).show(ui);
+                            });
+                        },
+                    );
+                }
                 ui.add_space(space::S);
                 egui::CollapsingHeader::new(egui::RichText::new(i18n::t("On every page")).strong().color(c32(s.text))).default_open(true).show(
                     ui,
@@ -677,32 +753,63 @@ impl App {
         let mut export = false;
         let note = self.publish.note.clone();
         crate::shell::in_rect(ui, foot.shrink2(vec2(space::L, space::M)), "publish.right.foot", |ui| {
-            ui.horizontal(|ui| {
-                let n = d.sheets;
-                ui.label(egui::RichText::new(i18n::count(n as u64, "{n} sheet", "{n} sheets")).small().color(c32(s.text_2)));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if let Some(e) = &d.error {
-                        ui.label(egui::RichText::new(e).small().color(c32(s.error)));
-                    } else if n == 0 {
-                        ui.label(egui::RichText::new(i18n::t("No page matches.")).small().color(c32(s.warning)));
-                    } else if let Some(note) = &note {
-                        ui.label(egui::RichText::new(note).small().color(c32(s.ok)));
-                    }
-                });
-            });
+            let n = d.sheets;
+            let count = if dxf { i18n::count(n as u64, "{n} file", "{n} files") } else { i18n::count(n as u64, "{n} sheet", "{n} sheets") };
+            ui.label(egui::RichText::new(count).small().color(c32(s.text_2)));
+            // The result, the error or the warning: its own rows, wrapped, never beside the count.
+            let result = if let Some(e) = &d.error {
+                Some((e.clone(), s.error))
+            } else if n == 0 {
+                Some((i18n::t("No page matches.").to_string(), s.warning))
+            } else {
+                note.clone().map(|t| (t, s.ok))
+            };
+            if let Some((text, colour)) = result {
+                ui.add(egui::Label::new(egui::RichText::new(text).small().color(c32(colour))).wrap());
+            }
             ui.add_space(space::S);
             ui.horizontal(|ui| {
-                let can = d.sheets > 0 && !d.path.trim().is_empty();
+                let can = d.sheets > 0 && !if dxf { folder.trim().is_empty() } else { d.path.trim().is_empty() };
                 let pr = ui.add(ecad_widgets::prim::Button::new(i18n::t("Print…")).disabled(i18n::t("Printing to a printer comes later")));
                 pr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, PRINT));
                 let w = ui.available_width();
-                let b = ui.add_enabled(can, ecad_widgets::prim::Button::new(i18n::t("Export PDF…")).kind(ecad_widgets::prim::Kind::Primary));
+                let label = if dxf { i18n::t("Export DXF…") } else { i18n::t("Export PDF…") };
+                let b = ui.add_enabled(can, ecad_widgets::prim::Button::new(label).kind(ecad_widgets::prim::Kind::Primary));
                 let _ = w;
                 b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, EXPORT));
                 export = b.clicked();
             });
         });
-        if export {
+        self.publish.dxf_folder = folder;
+        if let Some(v) = versions.get(version) {
+            self.publish.dxf_version = *v;
+        }
+        if export && dxf {
+            match self.export_dxf_from_publish() {
+                Ok(v) => {
+                    // The reply's own words, as the command line and agents see them.
+                    let mut note = v.message;
+                    if !v.unknown.is_empty() {
+                        note.push(' ');
+                        note.push_str(&i18n::format("No page is numbered {numbers}.", &[("numbers", v.unknown.join(", "))]));
+                    }
+                    for n in &v.notes {
+                        note.push(' ');
+                        note.push_str(n);
+                    }
+                    self.publish.note = Some(note);
+                    if let Some(d) = &mut self.dialogs.print_book {
+                        d.error = None;
+                    }
+                }
+                Err(e) => {
+                    self.publish.note = None;
+                    if let Some(d) = &mut self.dialogs.print_book {
+                        d.error = Some(e.to_string());
+                    }
+                }
+            }
+        } else if export {
             self.publish.note = match self.print_from_dialog() {
                 Ok(v) => Some(i18n::format(
                     "Wrote {path}",

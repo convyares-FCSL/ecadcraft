@@ -167,3 +167,56 @@ fn place_from_list_on_a_new_location_says_how_to_give_it_devices() {
     let said = format!("{prompt} {}", h.s.log.last().cloned().unwrap_or_default());
     assert!(said.contains("+CP1 has no devices yet") && said.contains("location box"), "{said}");
 }
+
+/// `project` lists a panel layout page as `panel`.
+#[test]
+fn project_lists_a_panel_layout_page() {
+    let (mut h, page, _) = panel();
+    let v = h.run("project", json!({})).unwrap();
+    let pages = v["pages"].as_array().cloned().unwrap_or_default();
+    let row = pages.iter().find(|p| p["page"] == json!(page.hex())).unwrap_or_else(|| panic!("{v}"));
+    assert_eq!(row["kind"], json!("panel"), "{row}");
+}
+
+/// An empty rail uses 0 mm, never -0 (an empty sum of floats is negative zero).
+#[test]
+fn an_empty_rail_uses_zero_not_negative_zero() {
+    let (mut h, _, _) = panel();
+    let v = h.run("rail", json!({"location": "+CP1", "from": [20, 300], "length": 360})).unwrap();
+    let rail: PanelItemId = id(&v, "item");
+    let u = ecad_electrical::panel::rail_use(&h.doc(), rail).unwrap();
+    assert!(u.used == 0.0 && u.used.is_sign_positive(), "{}", u.used);
+}
+
+/// A device of +CP1 placed on +CP1's panel layout page is in +CP1: Checks no longer says none of its symbols is.
+#[test]
+fn a_placed_footprint_is_in_its_panels_location() {
+    let (mut h, page, k) = panel();
+    assert_eq!(checks_of(&mut h, "location-unused").len(), 2, "before: no symbol is in +CP1");
+    h.run("placefootprint", json!({"device": k[0].hex(), "page": page, "at": [100, 300]})).unwrap();
+    let rows = checks_of(&mut h, "location-unused");
+    assert_eq!(rows.len(), 1, "only the device not placed yet: {rows:?}");
+    assert!(!rows[0].contains(&k[0].hex()), "{rows:?}");
+}
+
+/// On a rail, a device clicked a little or a long way from its neighbour butts against it, on the side clicked.
+#[test]
+fn a_rail_device_butts_against_its_nearest_neighbour() {
+    let (mut h, page, k) = panel();
+    let v = h.run("rail", json!({"location": "+CP1", "from": [20, 300], "length": 360})).unwrap();
+    let rail: PanelItemId = id(&v, "item");
+    h.run("placefootprint", json!({"device": k[0].hex(), "page": page, "at": [60, 300], "rail": rail})).unwrap();
+    let d = h.doc();
+    let first = footprint_area(&d, &footprint_of(&d, k[0]).unwrap());
+    let size = ecad_model::objects::panel::Size2::new(45.0, 90.0);
+    let fp = |x: f64| ecad_model::objects::panel::FacePt::new(x, 300.0);
+    // 13 mm clear of -K01: butted.
+    let near = ecad_electrical::panel::pick::on_rail(&d, rail, Some(k[1]), size, fp(first.x1 + 13.0 + 22.5));
+    assert!((near.x.0 - (first.x1 + 22.5)).abs() < 1e-6, "butted: {near:?} against {first:?}");
+    // 13 mm clear on the left side: butted there.
+    let left = ecad_electrical::panel::pick::on_rail(&d, rail, Some(k[1]), size, fp(first.x0 - 13.0 - 22.5));
+    assert!((left.x.0 - (first.x0 - 22.5)).abs() < 1e-6, "{left:?}");
+    // 60 mm clear (wider than the device): butted too.
+    let far = ecad_electrical::panel::pick::on_rail(&d, rail, Some(k[1]), size, fp(first.x1 + 60.0 + 22.5));
+    assert!((far.x.0 - (first.x1 + 22.5)).abs() < 1e-6, "{far:?}");
+}

@@ -194,3 +194,42 @@ fn a_trunking_size_is_picked_from_the_standards_sizes() {
     let it = &doc.panel_items()[&ecad_model::PanelItemId::parse(&id).unwrap()];
     assert!(matches!(it.kind, ecad_model::objects::panel::PanelItemKind::Trunking { width, depth, .. } if width.0 == w && depth.0 == d));
 }
+
+/// The panel layout rows reach Checks (Project) once there is something to say: devices placed past a short
+/// rail's end, overlapping it and with no size; a placed device of +CP1 is in +CP1, so no row says otherwise.
+#[test]
+fn checks_lists_the_panel_rows_of_placed_devices() {
+    use ecad_electrical::checks::Kind;
+    let (mut h, page) = panel_page();
+    let k2 = run(&mut h, "place", json!({"symbol": "coil", "at": [160, 100]}));
+    run(&mut h, "setprop", json!({"device": k2["device"], "key": "location", "value": "+CP1"}));
+    h.state_mut().set_workspace(ecad_app::shell::Workspace::Lists);
+    h.state_mut().shell.lists = ecad_app::shell::ListsView::Checks;
+    h.run_steps(6);
+    let rail = run(&mut h, "rail", json!({"location": "+CP1", "from": [20, 600], "length": 30}))["item"].as_str().unwrap().to_string();
+    let devices: Vec<String> = doc(&mut h).devices().keys().map(|k| k.hex()).collect();
+    for (i, d) in devices.iter().enumerate() {
+        run(&mut h, "placefootprint", json!({"device": d, "page": page, "at": [30 + i * 5, 600], "rail": rail}));
+    }
+    h.run_steps(6);
+    let kinds: Vec<Kind> = h.state().panel.checks.rows().iter().map(|r| r.check.kind).collect();
+    for k in [Kind::RailFull, Kind::RailOverlap, Kind::NoSize] {
+        assert!(kinds.contains(&k), "{k:?} in {kinds:?}");
+    }
+    assert!(!kinds.contains(&Kind::LocationUnused), "placed on +CP1's page, they are in +CP1: {kinds:?}");
+}
+
+/// The Enclosure section's W × H × D boxes each have room for their value: `600  800  250 mm`, nothing cut off.
+#[test]
+fn the_enclosure_size_boxes_show_their_whole_values() {
+    let (mut h, _) = panel_page();
+    let e = doc(&mut h).enclosures().values().next().unwrap().clone();
+    let values = [e.size.width.0, e.size.height.0, e.size.depth.0];
+    for (k, v) in values.iter().enumerate() {
+        let field = h.get_by_label(&format!("{}.{k}", panel_page::SIZE)).rect();
+        let text = format!("{v}");
+        let font = ecad_widgets::fonts::font(&h.ctx, ecad_widgets::tokens::ui_type::BODY);
+        let need = h.ctx.fonts_mut(|f| f.layout_no_wrap(text.clone(), font, egui::Color32::WHITE).size().x);
+        assert!(field.width() >= need, "box {k} is {} wide for {text} ({need})", field.width());
+    }
+}

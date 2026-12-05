@@ -165,9 +165,10 @@ fn close(a: (f64, f64), b: (f64, f64)) -> bool {
     (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01
 }
 
-/// A length as the panel shows it: `500`, `22.5`.
+/// A length as the panel shows it: `500`, `22.5`; never `-0`.
 fn num(v: f64) -> String {
-    let r = (v * 10.0).round() / 10.0;
+    // Adding zero turns a negative zero (an empty sum, a rounded -0.04) into zero.
+    let r = (v * 10.0).round() / 10.0 + 0.0;
     if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }
 }
 
@@ -208,10 +209,17 @@ impl Ed<'_> {
     /// gives its exact value, not the rounded one it shows.
     fn entries(&mut self, ui: &mut egui::Ui, name: &str, current: &[f64], unit: &str) -> Option<Vec<String>> {
         let shown: Vec<String> = current.iter().map(|v| num(*v)).collect();
-        let width = ((ui.available_width() - space::S * (current.len() as f32 - 1.0)) / current.len() as f32).max(40.0);
+        // The unit once, after the last box (`600  800  250 mm`), which is wider by it: in every box it would
+        // leave too little room for the value.
+        let font = ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::BODY);
+        let unit_w = ui.painter().layout_no_wrap(unit.to_string(), font, egui::Color32::PLACEHOLDER).size().x + space::XS;
+        let n = current.len() as f32;
+        let width = ((ui.available_width() - space::S * (n - 1.0) - unit_w) / n).max(40.0);
         let mut any = false;
         for (k, c) in shown.iter().enumerate() {
-            any |= self.entry(ui, &format!("{name}.{k}"), c, Some(unit), width).is_some();
+            let last = k + 1 == shown.len();
+            let (u, w) = if last { (unit, width + unit_w) } else { ("", width) };
+            any |= self.entry(ui, &format!("{name}.{k}"), c, Some(u), w).is_some();
         }
         any.then(|| {
             (0..current.len())
