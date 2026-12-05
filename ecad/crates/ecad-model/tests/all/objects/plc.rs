@@ -114,10 +114,10 @@ fn network_addresses_read_strictly() {
     }
 }
 
-/// A PLC module's point is
-/// a channel's (`.0.in`) or its own symbol's. An old `I1.3` channel key is unknown: a commit with
-/// it is refused, and a history holding it stops there when read (the project opens read-only at
-/// the last good transaction). Nothing reads a channel out of its text.
+/// A PLC module's channel point is keyed by its channel (`.0.in`). An old `I1.3` channel key is
+/// unknown: a commit with it is refused, and a history holding it stops there when read (the
+/// project opens read-only at the last good transaction). Nothing reads a channel out of its text.
+/// A point of another symbol drawn for the module (`L+`, `A1`) keeps its symbol's name.
 #[test]
 fn an_old_channel_key_on_a_module_is_a_read_error() {
     use ecad_model::{Author, ConnectionPoint, ConnectionPointId, Device, Ledger, Op, Transaction, TxKind};
@@ -141,17 +141,23 @@ fn an_old_channel_key_on_a_module_is_a_read_error() {
         vec![Op::CreateDevice { id: c, device: module }, Op::AddConnectionPoint { id: good, connection_point: point(".0.in") }],
     )
     .unwrap();
-    for old in ["I1.3", "Q0.0", "L+"] {
+    for (i, kept) in ["L+", "A1", "I1", "Q.0", "IN1.3"].into_iter().enumerate() {
+        let t: ConnectionPointId = ConnectionPointId::from(0x072c_0300u128 + i as u128);
+        l.commit(Author::User, "other symbol's point", vec![Op::AddConnectionPoint { id: t, connection_point: point(kept) }])
+            .unwrap_or_else(|e| panic!("{kept}: {e}"));
+    }
+    let head = l.head();
+    for old in ["I1.3", "Q0.0"] {
         let t: ConnectionPointId = ConnectionPointId::from(0x072c_0100u128);
         let e = l.commit(Author::User, "old key", vec![Op::AddConnectionPoint { id: t, connection_point: point(old) }]).unwrap_err().to_string();
         assert!(e.contains(&format!("keyed {old}")), "{old}: {e}");
     }
-    assert_eq!(l.head(), 1, "nothing was committed");
+    assert_eq!(l.head(), head, "nothing was committed");
     // A history written elsewhere with the old key: read up to the transaction before it.
     let mut log = l.log().to_vec();
     let bad = Transaction {
-        id: ecad_model::TxId(log[0].id.0 + 1),
-        seq: 2,
+        id: ecad_model::TxId(log.last().map_or(0, |t| t.id.0) + 1),
+        seq: head + 1,
         author: Author::User,
         label: "old key".parse().unwrap(),
         kind: TxKind::Edit,
@@ -160,8 +166,8 @@ fn an_old_channel_key_on_a_module_is_a_read_error() {
     };
     log.push(bad);
     let (read, failure) = Ledger::replay_prefix(log, 0x0007_2cf2);
-    assert_eq!(read.head(), 1, "the last good transaction");
+    assert_eq!(read.head(), head, "the last good transaction");
     let (at, e) = failure.expect("the old key is a read error");
-    assert_eq!(at, 1);
+    assert_eq!(at as u64, head);
     assert!(e.to_string().contains("keyed I1.3"), "{e}");
 }
