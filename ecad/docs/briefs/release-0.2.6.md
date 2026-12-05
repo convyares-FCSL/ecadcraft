@@ -41,3 +41,15 @@ The function works; this release makes the interface good to use.
    function is typed, and the Devices panel grouping by entry rather than by shown text (slices S1–S4, about
    6.5 days). It is the groundwork for the trees in [0.2.7](release-0.2.7.md); design, approved:
    [structure-tree-design.md](structure-tree-design.md).
+10. **Power UI.** The parts of Project ▸ Power and the potentials table that 0.2.5 left out (design, approved:
+    [power-design.md](power-design.md)):
+    - Power ▸ Current right panel: **Group as…** and editing a group's on-at-once count (today `powergroup`
+      sets them), and the warn level as a link to Standards.
+    - Power ▸ Heat right panel: editing Conditions, Installation and the heater toggle (today `enclosure`
+      sets them), and the Rated, Peak limit, Size, Ambient, Inside limit and Heat transfer rows as go-to links.
+    - Selecting a Power row selects the device on the page.
+    - The heat-sources table's Description column; a derated capacity's warning tone and tooltip on its row.
+    - The potentials table's **Wire type** and **Wires** columns, and Fed by's faint `traced: …` hint.
+    - A **Show** fix on `power-no-load-data` (a Devices filter for loads with no current data).
+    - Project ▸ Devices' optional Dissipation, Peak and Group columns.
+    - Then `powergroup` and `pointrole` leave the commands with no UI.
