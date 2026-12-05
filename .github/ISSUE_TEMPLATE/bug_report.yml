@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in ECAD does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Questions go to [Discussions › Q&A](https://github.com/convyares-FCSL/ecadcraft/discussions/categories/q-a),
+        and security problems to [private reporting](https://github.com/convyares-FCSL/ecadcraft/security/advisories/new), never here.
+        Please don't attach real customer drawings or anything confidential. A small made-up project that shows the problem is best.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+      placeholder: |
+        1. Open a project with a cable on two pages
+        2. Renumber page 3
+        3. Expected the cable's references to follow; they still show the old page
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: The smallest steps or commands that show it. An `.ecad` file helps (zip it to attach it), as long as it holds nothing private.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: From Help › About, or the commit you built (`git rev-parse --short HEAD`).
+      placeholder: 0.3.0-dev (a1b2c3d)
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - Linux
+        - Linux (WSL)
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Messages or crash report
+      description: Any error text, the command line's output, or a crash report from the settings folder's `crash-reports`. Read it first; it can hold file paths.
+      render: text

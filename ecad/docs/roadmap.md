@@ -12,6 +12,30 @@ A release is a QA gate from `dev` to `main`: the full suite, the slow tests, the
 trial. `dev` carries the next version with `-dev` (now `0.3.0-dev`); the gate drops the suffix and the
 `ecad-v…` tag follows. Every visible change is checked side by side against the UI design boards.
 
+## In progress
+
+What is being built now, so a contributor can see what is taken before starting. The live list is the
+[open pull requests into `dev`](https://github.com/convyares-FCSL/ecadcraft/pulls?q=is%3Apr+is%3Aopen+base%3Adev):
+each feature is one long-lived `feature/<name>` branch with one draft pull request. This section changes only
+when a feature starts or lands.
+
+**0.2.5, features** ([brief](briefs/release-0.2.5.md)):
+
+| Feature | Branch | State |
+| --- | --- | --- |
+| Recovery journal for unsaved work | `feature/0.2.5-journal` | on `dev` |
+| Agent tool set: typed reads, `connectpoints`, dry runs | `feature/0.2.5-agenttools` | on `dev` |
+| Panel layout page | `feature/0.2.5-panel` | on `dev` |
+| DXF export | `feature/0.2.5-dxf` | on `dev` |
+| Power, enclosure heat and the potentials editor | `feature/0.2.5-power` | in review |
+| SolidCraft link: export for 3D, drawing from 3D | `feature/0.2.5-solidlink` | in review |
+| SolidCraft plugin that builds the panel | `feature/0.2.5-solidcraft-plugin` | in review |
+| French and German | `feature/0.2.5-languages` | in review |
+| Agent panel and status in the app | `feature/0.2.5-agentpanel` | in review |
+
+**Next:** [0.2.6, UI improvement](briefs/release-0.2.6.md) (draft). Work that is planned but not started is in the
+releases below and in [briefs](briefs/README.md); if you want to take one on, ask in Discussions › Proposals first.
+
 ## What we aim for
 
 A panel book an engineer would hand to a panel builder, done better than the tools it replaces:
@@ -114,7 +138,7 @@ and the written freeze statement; locations and functions as trees (`+SITE+ROOM+
 - The functional core checked as a whole, the QA gate, and a re-run of the drawing-pack test against the
   reference pack.
 - **The format freezes** (below).
-- **A new README** with screenshots of the app and diagrams.
+- **The README's screenshots** retaken from the 0.3.0 app, with diagrams.
 
 ## Format freeze at 0.3.0
 
