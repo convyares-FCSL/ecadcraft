@@ -195,3 +195,32 @@ fn plcslot_without_a_slot_moves_to_the_next_free_slot() {
     let v: Value = h.run("plcslot", json!({"card": a.hex()})).unwrap();
     assert_eq!(v["slot"], 3, "{v}");
 }
+
+/// A project symbol (a box with points A and B) placed with a DI card's tag joins the card: the
+/// card keeps its card symbol, and the box's points are the card's points named A and B.
+#[test]
+fn a_project_symbol_joins_a_plc_card_by_its_tag() {
+    let mut h = H::new(4590);
+    placed(&mut h, "plccpu", 50.0, 400.0);
+    let card = placed(&mut h, "plcdi", 100.0, 400.0);
+    let t = crate::plc::contracts::tag(&mut h, card);
+    h.run(
+        "symbolnew",
+        json!({"name": "Box", "key": "box2",
+            "graphics": [{"kind": "polyline", "vertices": [[-20, -15], [20, -15], [20, 15], [-20, 15]], "closed": true}],
+            "points": [{"key": "A", "label": "A", "at": [-10, 15]}, {"key": "B", "label": "B", "at": [0, 15]}],
+            "slots": [{"text": "tag", "at": [-18, 11], "h": "left", "v": "baseline"}],
+            "defaults": {"prefix": "N"}}),
+    )
+    .unwrap();
+    let before = h.doc().devices().get(&card).and_then(|d| d.definition);
+    let head = h.head();
+    h.run("place", json!({"symbol": "box2", "at": [300, 400], "tag": t})).unwrap_or_else(|e| panic!("join {t}: {e}"));
+    assert_eq!(h.head(), head + 1, "one transaction");
+    let d = h.doc();
+    assert_eq!(d.devices().get(&card).and_then(|d| d.definition), before, "the card keeps its card symbol");
+    let keys: Vec<String> =
+        d.connection_points().values().filter(|p| p.device() == Some(card)).filter_map(|p| p.key.as_ref().map(ToString::to_string)).collect();
+    assert!(keys.iter().any(|k| k == "A") && keys.iter().any(|k| k == "B"), "the box's points: {keys:?}");
+    d.check().unwrap_or_else(|e| panic!("the document holds: {e}"));
+}

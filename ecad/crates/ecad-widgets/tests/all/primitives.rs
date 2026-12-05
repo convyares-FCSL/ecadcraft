@@ -213,3 +213,45 @@ fn primitives_take_their_sizes_from_the_tokens() {
     h.get_by_label("Ctrl++");
     h.get_by_label("Saved");
 }
+
+/// Each text drawn in the last frame: (its text, whether it was cut short with `…`).
+fn texts(h: &egui_kittest::Harness<'_, impl Sized>) -> Vec<(String, bool)> {
+    fn walk(s: &egui::Shape, out: &mut Vec<(String, bool)>) {
+        match s {
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            egui::Shape::Text(t) => out.push((t.galley.job.text.clone(), t.galley.elided)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for c in &h.output().shapes {
+        walk(&c.shape, &mut out);
+    }
+    out
+}
+
+/// In a narrow row the value is drawn whole and the hint gives way (cut short), in a read value,
+/// a value box and a text entry alike.
+#[test]
+fn a_long_hint_never_cuts_off_the_value() {
+    use ecad_widgets::control::{Decor, TextEntry, ValueBox, read_text};
+    const VALUE: &str = "Contactor auxiliary block";
+    const HINT: &str = "from the project's standard, set on the device type";
+    let mut h = harness(
+        |ui, text: &mut String| {
+            ui.set_width(300.0);
+            let d = Decor { hint: HINT, ..Decor::default() };
+            read_text(ui, VALUE, d, "Read");
+            ValueBox::new(VALUE, "Box").decor(d).show(ui);
+            TextEntry::new(text, "Entry").hint(HINT).width(300.0).show(ui);
+        },
+        VALUE.to_string(),
+    );
+    h.run();
+    let drawn = texts(&h);
+    let values: Vec<_> = drawn.iter().filter(|(t, _)| t == VALUE).collect();
+    assert!(values.len() >= 2, "{drawn:?}");
+    assert!(values.iter().all(|(_, cut)| !cut), "the value is whole: {drawn:?}");
+    let hints: Vec<_> = drawn.iter().filter(|(t, _)| t == HINT).collect();
+    assert!(hints.iter().all(|(_, cut)| *cut), "the hint gives way: {drawn:?}");
+}
