@@ -22,8 +22,8 @@ attaches to it.
 **A line and a wire.** What you draw is a line. When both ends land on connection points it
 carries a wire. A line with a free end is drawn and can be slashed into a cable, continued or
 given terminal blocks, but carries no wire yet: Checks lists **Line not connected at both ends: no
-wire yet** with its page and place. Draw on from its free end to a connection point and the wire
-forms.
+wire yet** with its page and place. Draw on from its free end to a connection point, or place a
+symbol with one of its connection points on the free end, and the wire forms.
 
 **A T.** A line that ends on the middle of another line joins that net. A dot is drawn there, on
 screen and in print. The dot is drawn from the lines, never stored: it moves and goes with its

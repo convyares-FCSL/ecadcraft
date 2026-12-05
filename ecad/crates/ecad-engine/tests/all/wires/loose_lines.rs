@@ -79,3 +79,25 @@ fn place_terminal_blocks_on_a_loose_line_then_draw_on_to_a_second_device() {
     assert_eq!(nets.len(), 1, "one net through the terminal");
     h.check();
 }
+
+/// A line from a device's point into free space carries no wire. A symbol placed with one of its
+/// connection points on the line's free end connects it: the end lands on the point and the line
+/// carries a wire from the first device to the new one, in the placing transaction.
+#[test]
+fn a_symbol_placed_on_a_free_line_end_connects_it() {
+    let mut h = H::new(SEED + 1);
+    let a = h.points_at(&[(0.0, 0.0)])[0];
+    let line: RouteId = id(&h.run("wire", json!({"points": [[0, 0], [60, 0]]})).unwrap(), "route");
+    assert!(h.doc().wires().is_empty());
+    let head = h.head();
+    // A coil's A1 sits 10 above its insertion point.
+    let v = h.run("place", json!({"symbol": "coil", "at": [60, -10]})).unwrap();
+    assert_eq!(h.head(), head + 1, "one transaction");
+    let coil: DeviceId = id(&v, "device");
+    let doc = h.doc();
+    let a1 = doc.connection_points_of(coil).find(|(_, p)| p.label.as_ref().is_some_and(|l| *l == "A1")).map(|(t, _)| t).unwrap();
+    assert_eq!(doc.routes()[&line].ends, [RouteEnd::Point(a), RouteEnd::Point(a1)], "the free end landed on A1");
+    assert_eq!(wire_ends(&mut h), BTreeSet::from([BTreeSet::from([a, a1])]), "the line carries a wire");
+    assert!(no_wire_yet(&mut h).is_empty());
+    h.check();
+}

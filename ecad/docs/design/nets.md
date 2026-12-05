@@ -47,6 +47,10 @@ When a line is drawn, each of its ends is resolved in this order:
    - the middle of another route, or several free ends: the end **lands on that route** (a T).
 3. **Reverse T:** a free end of another route lying on the new line's middle lands on the new line.
 
+**Placing a symbol** (a device's symbol, a project symbol, a continuation): a free route end lying on one
+of its new connection points lands on that point, in the same transaction. Ends already on a point or on
+another route are left alone.
+
 Joining can be switched off for one drawing (the Wire tool's **Join** keyword, or `join: false` in the `wire`
 JSON form). Then only step 1 runs and the ends stay open where they meet other lines.
 

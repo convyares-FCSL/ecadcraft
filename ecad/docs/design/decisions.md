@@ -171,6 +171,8 @@ As in [`layout.md`](layout.md), and:
 ## 12. Wires and nets
 
 - Nets are derived, never stored. Crossings never join; a route end landing on another route does.
+- A line with a free end carries no wire. A symbol placed with one of its connection points on a free line end
+  connects it: the end lands on that point.
 - Wire numbers are stored on the wires, as user data: the numbering pass writes them inside the user's own
   transaction, on the nets the commit touched only, and never on undo, redo, replay or open.
 - A typed wire number already used by another net offers swap, another number, or merging the nets when that is
