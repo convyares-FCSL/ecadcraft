@@ -111,6 +111,7 @@ pub(crate) fn rich(dir: &TempDir, title: &str) -> PathBuf {
                     key: None,
                     accepts: Default::default(),
                     protective_earth: false,
+                    role: None,
                 },
             });
             ts.push(t);

@@ -523,6 +523,10 @@ pub(crate) struct PotentialRow {
     pub numbered: Option<bool>,
     /// What feeds it; `None`: not known.
     pub supply: Option<ecad_model::connectivity::supply::Supply>,
+    /// What it is in a circuit; `None`: not known.
+    pub kind: Option<wiring::PotentialKind>,
+    /// The device typed as feeding it.
+    pub fed_by: Option<ecad_model::DeviceId>,
     /// A colour or cross-section was given (they belong to wire categories now).
     pub colours: bool,
 }
@@ -600,6 +604,8 @@ pub(crate) fn wire_settings(before: &ProjectSettings, change: &WireSettingsChang
             }
             rows.push(wiring::PotentialDef {
                 supply: r.supply,
+                kind: r.kind,
+                fed_by: r.fed_by,
                 prefix: wiring::valid_value("prefix", Some(r.prefix.trim())).map_err(|e| CmdError::refused(e.to_string()))?,
                 numbered: r.numbered.unwrap_or(true),
                 name,
@@ -731,7 +737,14 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
         potentials: w
             .potentials
             .iter()
-            .map(|p| PotentialSetting { name: p.name.clone(), prefix: p.prefix.clone(), numbered: p.numbered, supply: p.supply })
+            .map(|p| PotentialSetting {
+                name: p.name.clone(),
+                prefix: p.prefix.clone(),
+                numbered: p.numbered,
+                supply: p.supply,
+                kind: p.kind,
+                fed_by: p.fed_by.filter(|d| doc.devices().contains_key(d)).map(|d| crate::devices::tags::tag_words(doc, d)),
+            })
             .collect(),
     }
 }

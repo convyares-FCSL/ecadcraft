@@ -1,5 +1,5 @@
 //! The Project workspace (was Lists): the tabs in the tool strip's order (Devices,
-//! Terminals, PLC | Wires, Cables | Reports), each a full-width table under one head (the tabs
+//! Terminals, PLC | Wires, Cables, Power | Reports), each a full-width table under one head (the tabs
 //! with their counts at the left; filter, Import, Export and "Open beside the page" at the right)
 //! and over one foot (what the colours mean, and the tab's counts). The right panel shows only the
 //! selected item ([`crate::workspace::detail`]).
@@ -30,9 +30,9 @@ pub(crate) const FOOT: f32 = 32.0;
 /// A tab's height in the strip, px.
 pub(crate) const TAB_H: f32 = 30.0;
 
-/// The tabs, in the tool strip's order; a divider after PLC and after Cables.
-pub const TABS: [ListsView; 6] =
-    [ListsView::Devices, ListsView::TerminalBlocks, ListsView::Plc, ListsView::Wires, ListsView::Cables, ListsView::Reports];
+/// The tabs, in the tool strip's order; a divider after PLC and after Power.
+pub const TABS: [ListsView; 7] =
+    [ListsView::Devices, ListsView::TerminalBlocks, ListsView::Plc, ListsView::Wires, ListsView::Cables, ListsView::Power, ListsView::Reports];
 
 /// The head's buttons.
 pub const IMPORT: &str = "Import";
@@ -127,7 +127,7 @@ fn tab_strip(ui: &mut egui::Ui, shown: ListsView, counts: &[(ListsView, Option<u
             clicked = Some(v);
         }
         x = r.right() + gap;
-        if matches!(v, ListsView::Plc | ListsView::Cables) {
+        if matches!(v, ListsView::Plc | ListsView::Power) {
             let dx = x + space::M / 2.0 - gap / 2.0;
             p.vline(dx, frame.y_range().shrink(space::M), Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(s.line_strong)));
             x += space::M + line::HAIRLINE_PX;
@@ -207,6 +207,7 @@ impl App {
             (ListsView::Plc, t.map(|c| c[1])),
             (ListsView::Wires, t.map(|c| c[2])),
             (ListsView::Cables, t.map(|c| c[3])),
+            (ListsView::Power, self.dialogs.reports.as_ref().filter(|r| r.power_shown).map(|r| r.power.current.lines.len())),
             (ListsView::Reports, Some(crate::reports::list::REPORTS.len())),
         ]
     }
@@ -228,6 +229,7 @@ impl App {
             r.io_shown = tab == ListsView::Plc;
             r.wires_shown = tab == ListsView::Wires;
             r.cables_shown = tab == ListsView::Cables;
+            r.power_shown = tab == ListsView::Power;
             if tab == ListsView::TerminalBlocks && (r.tab != crate::reports::panel::Tab::TerminalBlocks || r.strip.is_some()) {
                 r.tab = crate::reports::panel::Tab::TerminalBlocks;
                 r.strip = None;
@@ -296,6 +298,10 @@ impl App {
                     self.goto_place(pg, at);
                 }
             }
+            ListsView::Power => {
+                let Some(r) = self.dialogs.reports.as_mut() else { return };
+                in_rect(ui, body_in, "ecad.project.power", |ui| r.power.show(ui));
+            }
             ListsView::Reports => {
                 in_rect(ui, body_in, "ecad.project.reports", |ui| crate::reports::list::show(self, ui));
             }
@@ -360,6 +366,7 @@ impl App {
             ListsView::Plc => (i18n::t("Filter channels"), 200.0),
             ListsView::Wires => (i18n::t("Filter wires"), 200.0),
             ListsView::Cables => (i18n::t("Filter cables"), 220.0),
+            ListsView::Power => (i18n::t("Filter sources"), 200.0),
             _ => (i18n::t("Filter"), 200.0),
         };
         match tab {
@@ -393,6 +400,16 @@ impl App {
                             if g != r.wires.group {
                                 r.wires.set_group(g);
                             }
+                        }
+                        ListsView::Power => {
+                            let p = &mut r.power;
+                            if p.mode == 0 {
+                                p.table.filter_field(ui, placeholder_text, w);
+                            } else {
+                                p.heat_table.filter_field(ui, i18n::t("Filter devices"), w);
+                            }
+                            ui.add_space(space::M);
+                            p.head(ui);
                         }
                         ListsView::Cables => {
                             r.cables.table.filter_field(ui, placeholder_text, w);
@@ -451,6 +468,7 @@ impl App {
             ListsView::Plc => r.map(|r| r.io.table.csv(&r.io.source))?,
             ListsView::Wires => r.map(|r| r.wires.table.csv(&r.wires.source))?,
             ListsView::Cables => r.map(|r| r.cables.table.csv(&r.cables.source))?,
+            ListsView::Power => r.map(|r| r.power.csv())?,
             ListsView::Reports => return None,
         };
         let k = n(&csv);
@@ -600,6 +618,9 @@ impl App {
                     v.push((i18n::format("{no_length} without a length", &[("no_length", no_length.to_string())]), Tone::Warning));
                 }
                 (false, i18n::t(LEGEND_READ), v)
+            }
+            ListsView::Power => {
+                (false, i18n::t("worked out from the drawing and the datasheet values"), r.map(|r| r.power.counts()).unwrap_or_default())
             }
             ListsView::Reports | ListsView::Checks => (false, i18n::t("read from the drawing"), Vec::new()),
         }

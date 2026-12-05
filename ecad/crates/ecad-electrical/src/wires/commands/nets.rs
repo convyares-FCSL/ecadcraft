@@ -329,6 +329,13 @@ pub struct PotentialRowParam {
     /// Absent: not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<SupplyInput>,
+    /// What it is in a circuit. Absent: not known, and Power walks it like a line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<wiring::PotentialKind>,
+    /// The device that feeds it (a tag such as `-G01`, or a device ID), for nets of it that reach no
+    /// source on their own wires. Absent: Power finds the source from the wires.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fed_by: Option<String>,
     /// Refused: colours belong to wire categories now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colour: Option<Value>,
@@ -419,6 +426,10 @@ pub struct PotentialSetting {
     pub numbered: bool,
     /// What feeds it (none: not known).
     pub supply: Option<ecad_model::connectivity::supply::Supply>,
+    /// What it is in a circuit (none: not known).
+    pub kind: Option<wiring::PotentialKind>,
+    /// The tag of the device typed as feeding it (none: not typed, or that device is gone).
+    pub fed_by: Option<String>,
 }
 
 /// The project's wire numbering and label settings (the label rule as resolved).
@@ -675,11 +686,17 @@ impl Generic for Wiresettings {
                                     .map_err(|e| CmdError::refused(format!("{}: '{t}' does not read: {e}", r.name.trim())))?,
                             ),
                         };
+                        let fed_by = match r.fed_by.as_deref().map(str::trim) {
+                            None | Some("") => None,
+                            Some(t) => Some(crate::devices::tags::device_named(cx.doc, t)?),
+                        };
                         Ok(PotentialRow {
                             name: r.name,
                             prefix: r.prefix,
                             numbered: r.numbered,
                             supply,
+                            kind: r.kind,
+                            fed_by,
                             colours: r.colour.is_some() || r.cross_section.is_some(),
                         })
                     })
@@ -702,7 +719,10 @@ impl Generic for Wiresettings {
         }
         let before = cx.doc.settings().clone();
         let after = rules::wire_settings(&before, &change)?;
-        let ops = if after != before { vec![Op::SetProjectSettings { before, after }] } else { Vec::new() };
+        // A row left out: refused while wires carry it; the wire type naming it is cleared with it.
+        let (cleared, _) = super::potentials::removed_rows(cx.doc, &after)?;
+        let mut ops = if after != before { vec![Op::SetProjectSettings { before, after }] } else { Vec::new() };
+        ops.extend(cleared);
         let registry = cx.registry;
         Ok(Outcome::edit_then("Wire settings", ops, move |doc| rules::settings(doc, registry)))
     }

@@ -108,6 +108,12 @@ fn index(doc: &Document) -> Vec<Value> {
     for (id, p) in doc.loose_parts() {
         push("loose_part", format!("{:032x}", id.0), id.short(), format!("loose part {}", p.description));
     }
+    for (id, e) in doc.enclosures() {
+        push("enclosure", format!("{:032x}", id.0), id.short(), crate::dev::objects::enclosure_label(doc, e));
+    }
+    for (id, it) in doc.panel_items() {
+        push("panel_item", format!("{:032x}", id.0), id.short(), crate::dev::objects::panel_item_label(it));
+    }
     for (id, r) in doc.representations() {
         push("representation", format!("{:032x}", id.0), id.short(), format!("{} of {}", r.role, label_of(doc, r.subject)));
     }
@@ -236,6 +242,7 @@ mod tests {
             key: None,
             accepts: Default::default(),
             protective_earth: false,
+            role: None,
         };
         let number = |n: &str| ecad_model::naming::text::Text::new(n).ok().map(|text| ecad_model::objects::wire::WireNumber { text, fixed: true });
         let ops = vec![

@@ -215,14 +215,15 @@ fn sheet_records_round_trip_and_defaults_are_left_out() {
     after.page_number_step = Some(5);
     after.reference_style = Some(ReferenceStyle::PageColumn);
     let page = f.ledger.document().pages()[&f.page].clone();
+    let project = f.ledger.document().project().clone();
     let ops = vec![
         Op::AddFolder { id: folder, folder: Folder { name: "Layouts".parse().unwrap(), parent: None, start: None }, index: 0 },
         Op::ModifyPage { id: f.page, before: page.clone(), after: ecad_model::Page { folder: Some(folder), ..page } },
         Op::ModifyProject {
-            before: ecad_model::Project::default(),
+            before: project.clone(),
             after: ecad_model::Project {
                 info: ecad_model::ProjectInfo { title: ecad_model::naming::text::Text::new("P7").ok(), ..Default::default() },
-                ..Default::default()
+                ..project
             },
         },
         Op::SetProjectSettings { before, after: after.clone() },

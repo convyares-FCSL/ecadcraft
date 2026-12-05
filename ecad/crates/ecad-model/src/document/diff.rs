@@ -154,6 +154,23 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
             (None, Some(b)) => adds.push(Op::CreateLoosePart { id, part: b.clone() }),
         }
     }
+    // Enclosures and panel items change in place.
+    for id in ids(&from.enclosures, &to.enclosures, scope.map(|s| &s.enclosures)) {
+        match (from.enclosures.get(&id), to.enclosures.get(&id)) {
+            (Some(a), Some(b)) if a != b => changes.push(Op::ModifyEnclosure { id, before: a.clone(), after: b.clone() }),
+            (Some(_), Some(_)) | (None, None) => {}
+            (Some(a), None) => removes.push(Op::DeleteEnclosure { id, enclosure: a.clone() }),
+            (None, Some(b)) => adds.push(Op::CreateEnclosure { id, enclosure: b.clone() }),
+        }
+    }
+    for id in ids(&from.panel_items, &to.panel_items, scope.map(|s| &s.panel_items)) {
+        match (from.panel_items.get(&id), to.panel_items.get(&id)) {
+            (Some(a), Some(b)) if a != b => changes.push(Op::ModifyPanelItem { id, before: a.clone(), after: b.clone() }),
+            (Some(_), Some(_)) | (None, None) => {}
+            (Some(a), None) => removes.push(Op::DeletePanelItem { id, item: a.clone() }),
+            (None, Some(b)) => adds.push(Op::CreatePanelItem { id, item: b.clone() }),
+        }
+    }
     // Representations change in place.
     for id in ids(&from.representations, &to.representations, scope.map(|s| &s.representations)) {
         match (from.representations.get(&id), to.representations.get(&id)) {
@@ -163,10 +180,15 @@ pub fn ops_between_in(from: &Document, to: &Document, keep_project_key: &dyn Fn(
             (None, Some(b)) => adds.push(Op::LinkRepresentation { id, rep: b.clone() }),
         }
     }
-    // Terminals: removed and added when they differ.
+    // Connection points: only a role changes in place; any other difference removes and adds.
     for id in ids(&from.connection_points, &to.connection_points, scope.map(|s| &s.connection_points)) {
         let (a, b) = (from.connection_points.get(&id), to.connection_points.get(&id));
-        if a != b {
+        if let (Some(a), Some(b)) = (a, b)
+            && a != b
+            && a.same_point(b)
+        {
+            changes.push(Op::ModifyConnectionPoint { id, before: a.clone(), after: b.clone() });
+        } else if a != b {
             if let Some(a) = a {
                 removes.push(Op::RemoveConnectionPoint { id, connection_point: a.clone() });
             }
@@ -385,12 +407,16 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
             Op::CreateDevice { id, .. } | Op::DeleteDevice { id, .. } | Op::ModifyDevice { id, .. } | Op::SetDeviceDefinition { id, .. } => {
                 ("device", id.0)
             }
-            Op::AddConnectionPoint { id, .. } | Op::RemoveConnectionPoint { id, .. } => ("connection_point", id.0),
+            Op::AddConnectionPoint { id, .. } | Op::RemoveConnectionPoint { id, .. } | Op::ModifyConnectionPoint { id, .. } => {
+                ("connection_point", id.0)
+            }
             Op::LinkRepresentation { id, .. } | Op::ModifyRepresentation { id, .. } | Op::UnlinkRepresentation { id, .. } => ("representation", id.0),
             Op::CreateWire { id, .. } | Op::DeleteWire { id, .. } | Op::ModifyWire { id, .. } => ("wire", id.0),
             Op::AddRoute { id, .. } | Op::RemoveRoute { id, .. } | Op::ModifyRoute { id, .. } => ("route", id.0),
             Op::CreateAid { id, .. } | Op::DeleteAid { id, .. } | Op::ModifyAid { id, .. } => ("aid", id.0),
             Op::CreateLoosePart { id, .. } | Op::DeleteLoosePart { id, .. } | Op::ModifyLoosePart { id, .. } => ("loose part", id.0),
+            Op::CreateEnclosure { id, .. } | Op::DeleteEnclosure { id, .. } | Op::ModifyEnclosure { id, .. } => ("enclosure", id.0),
+            Op::CreatePanelItem { id, .. } | Op::DeletePanelItem { id, .. } | Op::ModifyPanelItem { id, .. } => ("panel item", id.0),
             Op::CreateCable { id, .. } | Op::DeleteCable { id, .. } | Op::ModifyCable { id, .. } => ("cable", id.0),
             Op::EmbedDefinition { id, .. } | Op::RemoveDefinition { id, .. } => ("definition", id.0),
             Op::AddFolder { id, .. } | Op::RemoveFolder { id, .. } | Op::ModifyFolder { id, .. } => ("folder", id.0),

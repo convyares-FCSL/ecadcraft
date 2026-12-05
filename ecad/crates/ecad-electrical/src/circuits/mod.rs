@@ -11,7 +11,10 @@
 //! - Iz comes from one of three bases ([`Basis`]): the datasheet (category or cable type), the
 //!   project's **rating table** (user-supplied, [`crate::devices::ratings::dataset`]; ECAD ships no values) or a typed value.
 //!   Factors are rounded to 2 dp before multiplying; comparisons use the unrounded product.
-//! - In comes from the protective device ([`trace`]), Ib from a [`load::LoadSource`].
+//! - In comes from the protective device ([`trace`]), Ib from a [`load::LoadSource`]: a typed load, else the
+//!   current through the subject's net from the load tree ([`load::NetLoads`]).
+//! - A cable's supply for its volt drop is its own voltage and system, else what its cores'
+//!   potentials give ([`supply`]), else the project's defaults.
 //!
 //! # Update map
 //! [`kept::Kept`] holds every subject's result and three indexes: `protects` (device → subjects),
@@ -34,14 +37,26 @@
 //! (`Protects`); this module keeps the shared words, the update map and the Checks rows. The
 //! project keeps [`kept::Kept`] in a view of its own ([`view::RatingView`]), which the Checks list reads.
 //!
+//! Power's load tree ([`load_tree`]) and its sums ([`budget`]) live here too: each source, what it
+//! feeds, and its running, peak and capacity. The project keeps the tree in a view of its own
+//! ([`power_view::PowerView`], with its update map), which the Checks list's Power and Heat rows read.
+//!
 //! This module reads the document; it changes nothing.
 
+pub mod budget;
 pub mod circuit;
 pub mod commands;
+pub mod heat_command;
 pub mod kept;
 pub mod load;
+pub mod load_tree;
+pub mod power_checks;
+pub mod power_command;
+pub mod power_view;
+pub mod powergroup_command;
 pub(crate) mod protection;
 pub mod rows;
+pub mod supply;
 pub mod trace;
 pub(crate) mod view;
 
@@ -61,7 +76,7 @@ use crate::defaults;
 use crate::devices::ratings::dataset::{Dataset, Insulation};
 use crate::styles::{cable, ratingtable, wire};
 use ecad_model::registry::Scope;
-use load::{Load, LoadFrom, LoadSource, TypedLoads};
+use load::{Load, LoadFrom, LoadSource, Loads, NetLoads, PowerLoads};
 use trace::{Found, How};
 
 /// The rating style fields: wire categories take the five
@@ -286,4 +301,9 @@ pub enum Issue {
     Assumed,
     NoCurrent,
     BadValue(&'static str, String),
+    /// The cores' line potentials are on different supplies: `L1 (400/230 V 3~) and 24V (24 V DC)`.
+    SupplyMixed(String),
+    /// One line of a three-phase supply with a neutral core, and the supply has no line-to-neutral
+    /// voltage typed: `L1 of 400 V 3~`.
+    SupplyNoVoltage(String),
 }

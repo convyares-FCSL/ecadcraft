@@ -62,6 +62,41 @@ tool's first prompt and give a potential; it stays for new wires in this session
 it). `C` at the same prompt picks a wire type for new wires ([Styles](styles.md)). Typed:
 `potential {"wire":"<id>","value":"24V"}` sets the whole net.
 
+### The potentials table
+
+The project keeps one table of potentials. Each row has a name, a wire-number prefix, whether its
+nets are numbered, and, when typed:
+
+- **Supply**: what feeds it, as people write it (`400/230 V 3~ 50 Hz`, `230 V 1~`, `24 V DC`). A
+  cable's volt drop uses the supply of its cores' potentials ([Circuits](circuits.md), "Volt drop").
+- **Kind**: **line** (it carries current out to loads: `L1`, `24V`), **return** (`N`, `0V`) or
+  **earth** (`PE`). [Power](power.md) walks only line potentials and those with no kind, so a `0V`
+  shared by two power supplies never puts one supply's loads under the other. A new project's table
+  has `L`, `L1`–`L3` and `24V` as line, `N` and `0V` as return and `PE` as earth.
+- **Fed by**: the device that feeds it, for a potential drawn on several pages without continuation
+  arrows to its source and with more than one supply. Empty: Power finds the source from the wires.
+
+**Settings ▸ Pages and sheets ▸ Project sheet and numbering** shows the table under the wire rows, as
+**Potentials**: Name, Prefix, Numbered (a toggle), Supply, Kind (picked from `none`, `line`, `return` or
+`earth`; none is not known: Up and Down step through them, Enter sets one) and Fed by (a tag). Each cell writes at once, one undo step each, not with the section's Save: select
+a row, Enter or F2 (or double-click), type, Enter. A refusal shows under the cell. Editing a name renames the
+potential (below); a name already in the table asks `24V is a potential already. Merge 24VDC into it?` with
+**Merge** and **Cancel**. **Add potential** opens a name field: Enter adds the row (numbered, no prefix), Esc
+or a click elsewhere adds nothing. **Remove** drops the selected row and leaves nothing selected. When the
+project cannot be changed here (a release, or writes off), the table is read only and Add potential and
+Remove say why. A Checks row about a potential's supply offers **Open
+potentials**, which opens this table.
+
+Typed: `wiresettings {"potentials": [...]}` writes the whole table; each row is
+`{"name", "prefix", "numbered"?, "supply"?, "kind"?, "fed_by"?}` (`fed_by` is a tag such as `-G01`).
+A row that wires carry cannot be left out: `L1 is on 38 wires. Rename it into another potential, or
+set those wires first.` A wire type naming a row that goes is cleared in the same step.
+
+`renamepotential {"from": "24V", "to": "24VDC"}` renames a potential, every wire carrying it and the
+wire type that names it, in one undo step; the reply says how many wires changed. Continuation arrows
+named after the old potential keep their name, so their wires leave the potential: rename those arrows too. Renaming to a name
+already in the table merges the two, and is refused unless `"merge": true`: the existing row stays.
+
 ## Wire numbers
 
 Every wire shows a label with its net's number, cross-section and colour, for example

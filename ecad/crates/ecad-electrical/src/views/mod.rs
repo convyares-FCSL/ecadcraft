@@ -26,6 +26,7 @@ use ecad_model::document::view::{DerivedView, NoteCx, Outcome, Phase};
 use ecad_model::{Document, Op};
 
 pub use crate::checks::view::{ChecksScope, ChecksView};
+pub use crate::circuits::power_view::{PowerScope, PowerView};
 pub use crate::circuits::view::{RatingScope, RatingView};
 pub use crate::connectors::view::{ConnectorsScope, ConnectorsView};
 pub(crate) use crate::devices::view::{DevicesFeed, DevicesScope};
@@ -65,6 +66,9 @@ pub struct Inputs<'a> {
     pub frame_page: Option<ecad_model::PageId>,
     /// The rating results, already updated for the commit (for the Checks list), if kept.
     pub rating: Option<&'a RatingView>,
+    /// The load tree, already updated for the commit (for the rating results and the Checks list),
+    /// if kept.
+    pub power: Option<&'a PowerView>,
 }
 
 /// A view built on first show (the checks list, the report models): skipped by the pipeline
@@ -115,6 +119,7 @@ pub struct Pending {
     generated: GeneratedScope,
     reports: ReportsScope,
     rating: RatingScope,
+    power: PowerScope,
     checks: ChecksScope,
     tree: TreeScope,
     devices: DevicesScope,
@@ -161,10 +166,12 @@ pub struct Views {
     pages: PagesView,
     frame: FrameView,
     generated: GeneratedView,
-    // The rating results, built on first show (the Wires and Cables tabs, or the Checks list),
-    // then the Checks list, built on first show (its rating rows follow the rating results, its
-    // cover rows the cover).
+    // The rating results, built on first show (the Wires and Cables tabs, or the Checks list), and
+    // the load tree, built with them (their current from Power) and with the Checks list; then the Checks list, built on first show (its
+    // rating rows follow the rating results, its Power and Heat rows the load tree, its cover rows
+    // the cover).
     rating: Lazy<RatingView>,
+    power: Lazy<PowerView>,
     checks: Lazy<ChecksView>,
     // Stage 4: feeds for the change log.
     tree: TreeFeed,
@@ -188,6 +195,7 @@ impl Views {
             frame: FrameView::default(),
             generated: GeneratedView::default(),
             rating: Lazy::default(),
+            power: Lazy::default(),
             checks: Lazy::default(),
             tree: TreeFeed,
             devices: DevicesFeed::default(),
@@ -212,14 +220,17 @@ impl Views {
         true
     }
 
-    /// As [`Views::install_reports`], for the Checks list and the rating results it was built
-    /// with (kept unless the rating results are already kept).
-    pub fn install_checks(&mut self, epoch: u64, rating: RatingView, view: ChecksView) -> bool {
+    /// As [`Views::install_reports`], for the Checks list and the rating results and load tree it
+    /// was built with (kept unless already kept).
+    pub fn install_checks(&mut self, epoch: u64, rating: RatingView, power: PowerView, view: ChecksView) -> bool {
         if epoch != self.epoch || self.checks.get().is_some() {
             return false;
         }
         if self.rating.get().is_none() {
             self.rating.set(rating);
+        }
+        if self.power.get().is_none() {
+            self.power.set(power);
         }
         self.checks.set(view);
         true
@@ -283,17 +294,30 @@ impl Views {
         self.reports.reset();
     }
 
-    /// The rating results, built on their first show and kept after that.
+    /// The rating results, built on their first show (with the load tree their current from Power
+    /// comes from, if not kept yet) and kept after that.
     pub fn rating(&mut self, doc: &Document) -> &crate::circuits::kept::Kept {
-        self.rating.get_or_build(|| RatingView::build(doc)).kept()
+        let power = self.power.get_or_build(|| PowerView::build(doc));
+        self.rating.get_or_build(|| RatingView::build(doc, power)).kept()
     }
 
-    /// The Checks list, built on its first show with tolerance `tol` (with the rating results, if
-    /// not kept yet) and kept after that.
+    /// The Checks list, built on its first show with tolerance `tol` (with the rating results and
+    /// the load tree, if not kept yet) and kept after that.
     pub fn checks(&mut self, doc: &Document, tol: f64) -> &crate::checks::kept::Checks {
         let (look, registry) = (&*self.inputs.look, self.inputs.registry);
-        let rating = self.rating.get_or_build(|| RatingView::build(doc));
-        self.checks.get_or_build(|| ChecksView::build(doc, tol, look, registry, rating.kept())).model()
+        let power = self.power.get_or_build(|| PowerView::build(doc));
+        let rating = self.rating.get_or_build(|| RatingView::build(doc, power));
+        self.checks.get_or_build(|| ChecksView::build(doc, tol, look, registry, rating.kept(), power.tree())).model()
+    }
+
+    /// The load tree, built on its first show and kept after that (Project ▸ Power reads it).
+    pub fn power(&mut self, doc: &Document) -> &PowerView {
+        self.power.get_or_build(|| PowerView::build(doc))
+    }
+
+    /// The load tree, if kept (with the Checks list).
+    pub fn kept_power(&self) -> Option<&PowerView> {
+        self.power.get()
     }
 
     /// The Checks list, if shown once.
@@ -322,6 +346,10 @@ impl Views {
             note_view::<_, Inputs<'_>>(rating, &cx, &mut pending.rating);
             rating.close_before(&mut pending.rating);
         }
+        if let Some(power) = self.power.get() {
+            note_view::<_, Inputs<'_>>(power, &cx, &mut pending.power);
+            power.close_before(&mut pending.power);
+        }
         if let Some(checks) = self.checks.get() {
             note_view::<_, Inputs<'_>>(checks, &cx, &mut pending.checks);
             checks.close_before(&mut pending.checks);
@@ -343,6 +371,7 @@ impl Views {
             mut frame,
             mut generated,
             mut rating,
+            mut power,
             mut checks,
             mut tree,
             mut devices,
@@ -361,13 +390,16 @@ impl Views {
         if let Some(view) = self.rating.get() {
             note_view::<_, Inputs<'_>>(view, &cx, &mut rating);
         }
+        if let Some(view) = self.power.get() {
+            note_view::<_, Inputs<'_>>(view, &cx, &mut power);
+        }
         if let Some(view) = self.checks.get() {
             note_view::<_, Inputs<'_>>(view, &cx, &mut checks);
         }
         note_view::<_, Inputs<'_>>(&self.tree, &cx, &mut tree);
         note_view::<_, Inputs<'_>>(&self.devices, &cx, &mut devices);
         note_view::<_, Inputs<'_>>(&self.props, &cx, &mut props);
-        let inputs = Inputs { engine: &self.inputs, frame_page: self.frame.shown().map(|(p, _)| p), rating: None };
+        let inputs = Inputs { engine: &self.inputs, frame_page: self.frame.shown().map(|(p, _)| p), rating: None, power: None };
         let mut changes = Changes::default();
         // Stage 1: the indexes.
         merge(&mut changes, self.references.update(after, references, &inputs));
@@ -382,13 +414,18 @@ impl Views {
         merge(&mut changes, self.frame.update(after, frame, &inputs));
         merge(&mut changes, self.generated.update(after, generated, &inputs));
         let cover = self.generated.take_cover();
-        // The rating results, then the Checks list: its rating rows follow them, the cover's rows
-        // the cover (a cover page added or removed too).
+        // The load tree, then the rating results (their current from Power follows the tree), then
+        // the Checks list: its rating rows follow the results, its Power and Heat rows the tree, the cover's rows the cover (a cover page added
+        // or removed too).
+        if let Some(view) = self.power.get_mut() {
+            merge(&mut changes, view.update(after, power, &inputs));
+        }
         if let Some(view) = self.rating.get_mut() {
+            let inputs = Inputs { power: self.power.get(), ..inputs };
             merge(&mut changes, view.update(after, rating, &inputs));
         }
         if let Some(view) = self.checks.get_mut() {
-            let inputs = Inputs { rating: self.rating.get(), ..inputs };
+            let inputs = Inputs { rating: self.rating.get(), power: self.power.get(), ..inputs };
             merge(&mut changes, view.update(after, checks, &inputs));
             if cover {
                 view.set_cover(after, inputs.engine.look.as_ref());
@@ -409,12 +446,16 @@ impl Views {
     /// Verify mode: every kept view against a fresh build; one line per disagreement (the view
     /// is rebuilt).
     pub fn verify(&mut self, doc: &Document) -> Vec<String> {
-        let inputs = Inputs { engine: &self.inputs, frame_page: None, rating: None };
+        let inputs = Inputs { engine: &self.inputs, frame_page: None, rating: None, power: None };
         let generated = self.generated.verify(doc, &inputs);
         if generated.is_some() {
             self.generated.forget();
         }
-        self.references.check(doc).into_iter().chain(generated).collect()
+        let power = self.power.get().and_then(|v| v.verify(doc, &inputs));
+        if power.is_some() {
+            self.power.set(PowerView::build(doc));
+        }
+        self.references.check(doc).into_iter().chain(generated).chain(power).collect()
     }
 
     /// Open, reload, branch switch: rebuild every kept view from `doc`.
@@ -424,6 +465,7 @@ impl Views {
         self.connectors = ConnectorsView::build(doc);
         self.reports.reset();
         self.rating.reset();
+        self.power.reset();
         self.checks.reset();
         self.frame.forget();
         self.generated.forget();

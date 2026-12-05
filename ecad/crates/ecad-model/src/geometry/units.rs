@@ -228,6 +228,35 @@ impl fmt::Display for RatedVoltage {
     }
 }
 
+/// How many decimals show `v` apart from each of `others` it differs from: `digits`, then one more
+/// at a time (three more at most) while a rounded `v` would read the same as a rounded other, so
+/// 10.004 A against 10 A reads `10.004` and never `10`.
+///
+/// # Example
+/// ```
+/// use ecad_model::geometry::units::{decimal_text, digits_apart};
+/// assert_eq!(digits_apart(10.004, &[10.0], 2), 3);
+/// assert_eq!(decimal_text(80.3, digits_apart(80.3, &[80.0, 100.0], 0)), "80.3");
+/// assert_eq!(digits_apart(7.0, &[10.0], 2), 2);
+/// ```
+#[must_use]
+pub fn digits_apart(v: f64, others: &[f64], digits: u32) -> u32 {
+    let shown = |x: f64, d: u32| format!("{:.*}", d as usize, x);
+    let mut d = digits;
+    while d < digits + 3 && others.iter().any(|o| *o != v && shown(*o, d) == shown(v, d)) {
+        d += 1;
+    }
+    d
+}
+
+/// `v` rounded to `digits` decimals, without trailing zeros (`10.004`, `10`).
+#[must_use]
+pub fn decimal_text(v: f64, digits: u32) -> String {
+    let s = format!("{:.*}", digits as usize, v);
+    let n = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.') } else { &s };
+    if n == "-0" { "0".to_string() } else { n.to_string() }
+}
+
 /// `12.5 mm`, `3`: a number with no trailing zeros (three decimals at most), then its unit when it has one.
 #[must_use]
 pub fn number_text(v: f64, unit: &str) -> String {

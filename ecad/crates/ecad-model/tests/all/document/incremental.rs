@@ -103,6 +103,35 @@ pub(crate) struct Base {
     /// A loose part.
     loose: ecad_model::LoosePartId,
     loose_v: ecad_model::objects::loose_part::LoosePart,
+    /// The project's lists: one location, with an enclosure.
+    project_v: ecad_model::Project,
+    enclosure: ecad_model::EnclosureId,
+    enclosure_v: ecad_model::Enclosure,
+    /// A rail on the enclosure's plate.
+    rail: ecad_model::PanelItemId,
+    rail_v: ecad_model::PanelItem,
+}
+
+/// An enclosure at `location`.
+fn enclosure(location: ecad_model::LocationId, width: f64) -> ecad_model::Enclosure {
+    use ecad_model::objects::panel::{Size2, Size3};
+    ecad_model::Enclosure::new(location, Size3::new(width, 800.0, 250.0), Size2::new(width - 70.0, 730.0))
+}
+
+/// A rail of `length` on `e`'s plate.
+fn rail(e: ecad_model::EnclosureId, length: f64) -> ecad_model::PanelItem {
+    use ecad_model::objects::panel::{Axis, Face, FacePt, PanelItemKind, RailProfile};
+    ecad_model::PanelItem {
+        enclosure: e,
+        face: Face::Plate,
+        kind: PanelItemKind::Rail {
+            from: FacePt::new(20.0, 600.0),
+            length: ecad_model::geometry::units::Mm(length),
+            axis: Axis::Horizontal,
+            profile: RailProfile::Ts35x7_5,
+            part: Default::default(),
+        },
+    }
 }
 
 /// `qty` pieces of a loose part.
@@ -139,6 +168,7 @@ pub(crate) fn base() -> Base {
         key: Some("1".parse().unwrap()),
         accepts: Default::default(),
         protective_earth: false,
+        role: None,
     };
     // More connection points of the device, for the wires' other ends.
     let (terminal_block2, terminal_block3, term4) = (ids.fresh(), ids.fresh(), ids.fresh());
@@ -148,6 +178,7 @@ pub(crate) fn base() -> Base {
         key: None,
         accepts: Default::default(),
         protective_earth: false,
+        role: None,
     };
     let sym = ids.fresh();
     let sym_v = Item { page, style: style(layer), kind: ItemKind::Symbol(SymbolInstance { definition: def, placement: Placement::default() }) };
@@ -195,6 +226,15 @@ pub(crate) fn base() -> Base {
     let aid_v = ecad_model::Aid::Box(ecad_model::LocationBox::default());
     let loose = ids.fresh();
     let loose_v = loose_part(2);
+    let location: ecad_model::LocationId = ids.fresh();
+    let project_v = ecad_model::Project {
+        locations: vec![ecad_model::Location::new(location, ecad_model::ListCode::new("+CP0").unwrap())],
+        ..ecad_model::Project::default()
+    };
+    let enclosure_id: ecad_model::EnclosureId = ids.fresh();
+    let enclosure_v = enclosure(location, 600.0);
+    let rail_id: ecad_model::PanelItemId = ids.fresh();
+    let rail_v = rail(enclosure_id, 500.0);
     ledger
         .commit(
             Author::User,
@@ -222,6 +262,9 @@ pub(crate) fn base() -> Base {
                 Op::AddDeviceLink { id: link, link: link_v },
                 Op::CreateAid { id: aid, aid: aid_v.clone() },
                 Op::CreateLoosePart { id: loose, part: loose_v.clone() },
+                Op::ModifyProject { before: ecad_model::Project::default(), after: project_v.clone() },
+                Op::CreateEnclosure { id: enclosure_id, enclosure: enclosure_v.clone() },
+                Op::CreatePanelItem { id: rail_id, item: rail_v.clone() },
             ],
         )
         .unwrap();
@@ -265,6 +308,11 @@ pub(crate) fn base() -> Base {
         aid_v,
         loose,
         loose_v,
+        project_v,
+        enclosure: enclosure_id,
+        enclosure_v,
+        rail: rail_id,
+        rail_v,
     }
 }
 
@@ -307,9 +355,21 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         },
         Op::AddConnectionPoint {
             id: b.ids.fresh(),
-            connection_point: ConnectionPoint { owner: b.comp.into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
+            connection_point: ConnectionPoint {
+                owner: b.comp.into(),
+                label: None,
+                key: None,
+                accepts: Default::default(),
+                protective_earth: false,
+                role: None,
+            },
         },
         Op::RemoveConnectionPoint { id: b.term, connection_point: b.point_v.clone() },
+        Op::ModifyConnectionPoint {
+            id: b.term,
+            before: b.point_v.clone(),
+            after: ConnectionPoint { role: Some(ecad_model::PointRole::Output), ..b.point_v.clone() },
+        },
         Op::LinkRepresentation { id: b.ids.fresh(), rep: b.rep_wire_v.clone() },
         Op::ModifyRepresentation { id: b.rep_wire, before: b.rep_wire_v.clone(), after: rep_after },
         Op::UnlinkRepresentation { id: b.rep_sym, rep: b.rep_sym_v.clone() },
@@ -356,7 +416,7 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
             after: Some(record()),
         },
         Op::SetStandard { before: None, after: Some(header(b)) },
-        Op::ModifyProject { before: ecad_model::Project::default(), after: lists(b) },
+        Op::ModifyProject { before: b.project_v.clone(), after: lists(b) },
         Op::AddDeviceLink { id: b.ids.fresh(), link: ecad_model::DeviceLink { kind: ecad_model::LinkKind::AuxiliaryBlock, ..b.link_v } },
         Op::RemoveDeviceLink { id: b.link, link: b.link_v },
         Op::CreateAid { id: b.ids.fresh(), aid: ecad_model::Aid::Continuation { name: None, caption: None } },
@@ -372,13 +432,21 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
         Op::CreateLoosePart { id: b.ids.fresh(), part: loose_part(1) },
         Op::ModifyLoosePart { id: b.loose, before: b.loose_v.clone(), after: loose_part(5) },
         Op::DeleteLoosePart { id: b.loose, part: b.loose_v.clone() },
+        Op::CreateEnclosure { id: b.ids.fresh(), enclosure: enclosure(b.project_v.locations[0].id, 800.0) },
+        Op::ModifyEnclosure { id: b.enclosure, before: b.enclosure_v.clone(), after: enclosure(b.enclosure_v.location, 800.0) },
+        Op::DeleteEnclosure { id: b.enclosure, enclosure: b.enclosure_v.clone() },
+        Op::CreatePanelItem { id: b.ids.fresh(), item: rail(b.enclosure, 300.0) },
+        Op::ModifyPanelItem { id: b.rail, before: b.rail_v.clone(), after: rail(b.enclosure, 300.0) },
+        Op::DeletePanelItem { id: b.rail, item: b.rail_v.clone() },
     ]
 }
 
-/// A project holding one location.
+/// The base project with one location more.
 fn lists(b: &mut Base) -> ecad_model::Project {
     let entry = ecad_model::Location::new(b.ids.fresh(), ecad_model::ListCode::new("+CP1").unwrap());
-    ecad_model::Project { locations: vec![entry], ..ecad_model::Project::default() }
+    let mut p = b.project_v.clone();
+    p.locations.push(entry);
+    p
 }
 
 /// Ops of every type whose preconditions fail on the base document, several of them only after
@@ -404,6 +472,12 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::ModifyDevice { id: missing_comp, before: Device::default(), after: Device::default() },
         Op::AddConnectionPoint { id: b.term, connection_point: b.point_v.clone() },
         Op::RemoveConnectionPoint { id: b.ids.fresh(), connection_point: b.point_v.clone() },
+        Op::ModifyConnectionPoint { id: b.ids.fresh(), before: b.point_v.clone(), after: b.point_v.clone() },
+        Op::ModifyConnectionPoint {
+            id: b.term,
+            before: b.point_v.clone(),
+            after: ConnectionPoint { accepts: ecad_model::Accepts::new(1).unwrap(), ..b.point_v.clone() },
+        },
         Op::LinkRepresentation { id: b.rep_sym, rep: b.rep_sym_v.clone() },
         Op::ModifyRepresentation { id: b.rep_wire, before: b.rep_sym_v.clone(), after: b.rep_wire_v.clone() },
         Op::UnlinkRepresentation { id: b.ids.fresh(), rep: b.rep_sym_v.clone() },
@@ -482,6 +556,14 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::CreateLoosePart { id: b.ids.fresh(), part: loose_part(0) },
         Op::ModifyLoosePart { id: b.loose, before: loose_part(7), after: b.loose_v.clone() },
         Op::DeleteLoosePart { id: b.ids.fresh(), part: b.loose_v.clone() },
+        // An enclosure or panel item twice; a `before` not as stored; one that is not there; a size of 0.
+        Op::CreateEnclosure { id: b.enclosure, enclosure: b.enclosure_v.clone() },
+        Op::CreateEnclosure { id: b.ids.fresh(), enclosure: enclosure(b.enclosure_v.location, 0.0) },
+        Op::ModifyEnclosure { id: b.enclosure, before: enclosure(b.enclosure_v.location, 900.0), after: b.enclosure_v.clone() },
+        Op::DeleteEnclosure { id: b.ids.fresh(), enclosure: b.enclosure_v.clone() },
+        Op::CreatePanelItem { id: b.rail, item: b.rail_v.clone() },
+        Op::ModifyPanelItem { id: b.rail, before: rail(b.enclosure, 100.0), after: b.rail_v.clone() },
+        Op::DeletePanelItem { id: b.ids.fresh(), item: b.rail_v.clone() },
     ]
 }
 
@@ -578,7 +660,14 @@ fn a_later_op_sees_what_an_earlier_op_created() {
         Op::CreateDevice { id: comp, device: Device::default() },
         Op::AddConnectionPoint {
             id: term,
-            connection_point: ConnectionPoint { owner: comp.into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
+            connection_point: ConnectionPoint {
+                owner: comp.into(),
+                label: None,
+                key: None,
+                accepts: Default::default(),
+                protective_earth: false,
+                role: None,
+            },
         },
         Op::CreateWire { id: wire, wire: Wire::new(b.ids.fresh(), b.ids.fresh(), term, b.terminal_block3) },
         Op::ModifyCable {
@@ -961,6 +1050,7 @@ impl Gen {
                         key: None,
                         accepts: Default::default(),
                         protective_earth: false,
+                        role: None,
                     },
                 }
             }
@@ -973,6 +1063,7 @@ impl Gen {
                         key: None,
                         accepts: Default::default(),
                         protective_earth: false,
+                        role: None,
                     }),
                 },
                 None => Op::AddConnectionPoint {
@@ -983,6 +1074,7 @@ impl Gen {
                         key: None,
                         accepts: Default::default(),
                         protective_earth: false,
+                        role: None,
                     },
                 },
             },

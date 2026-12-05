@@ -172,6 +172,31 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
             t.handles = vec![h];
         }
         Some(Mapped::Frame(_) | Mapped::Tee(_)) => {}
+        // A footprint is its device, its outline the handles, with the footprint's own wheel; a panel item
+        // is named as Checks names it. A face has no wheel.
+        Some(Mapped::Panel(crate::panel::draw::PanelObject::Footprint(rep))) => {
+            if let Some(Subject::Device(c)) = doc.representations().get(&rep).map(|r| r.subject) {
+                let mut t = device(p, page, t, c, Some(rep));
+                t.kind = ObjectKind::Footprint;
+                t.handles = map.panel_handles(crate::panel::draw::PanelObject::Footprint(rep));
+                return t;
+            }
+        }
+        Some(Mapped::Panel(crate::panel::draw::PanelObject::Item(i))) => {
+            if let Some(it) = doc.panel_items().get(&i) {
+                t.kind = ObjectKind::PanelItem;
+                let run = ecad_electrical::panel::checks::run_numbers(doc, it.enclosure).into_iter().find(|(r, _)| *r == i).map(|(_, n)| n);
+                t.name = run.unwrap_or_else(|| {
+                    match it.kind {
+                        ecad_model::objects::panel::PanelItemKind::CutOut { .. } => "Cut-out",
+                        _ => "Dimension",
+                    }
+                    .to_string()
+                });
+                t.handles = map.panel_handles(crate::panel::draw::PanelObject::Item(i));
+            }
+        }
+        Some(Mapped::Panel(_)) => {}
         Some(Mapped::RefText(r) | Mapped::DeviceReference(r)) => return reference(doc, map, page, t, r),
         Some(Mapped::Fan(k)) => match map.reference_of(h) {
             Some(r) => return reference(doc, map, page, t, r),

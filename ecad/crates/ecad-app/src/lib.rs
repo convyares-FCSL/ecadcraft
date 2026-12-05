@@ -35,6 +35,7 @@ pub mod inspector;
 pub mod library;
 pub mod pages;
 pub mod plc;
+pub mod power;
 pub mod publish;
 pub(crate) mod references;
 pub mod reports;

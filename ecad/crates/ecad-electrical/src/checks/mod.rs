@@ -15,7 +15,7 @@
 //! | --- | --- |
 //! | `CreateWire` / `DeleteWire` (the commit's wire rewrite included) | that conductor; the connection points at its ends; their nets (before and after) and the nets sharing their numbers |
 //! | `AddRoute` / `RemoveRoute` / `ModifyRoute` | that route (open end, loose route, looks connected, drawn away); free route ends near its old and new path; the connection points it lands on before and after |
-//! | `AddConnectionPoint` / `RemoveConnectionPoint` | that point and its net |
+//! | `AddConnectionPoint` / `RemoveConnectionPoint` / `ModifyConnectionPoint` (its role) | that point, its device and its net |
 //! | `CreateDevice` / `DeleteDevice` / `SetProperty` component | that component (its contact count against its part's `contacts`); its points' nets; continuations with its name (partners) |
 //! | `SetProperty` conductor | that conductor's net, and the nets sharing its old and new number |
 //! | `AddItem` / `ModifyItem` / `RemoveItem` / representation ops of a route | that route |
@@ -341,6 +341,10 @@ check_kinds! {
     RatingTableOdd = "rating-table-odd", Info, "Rating table values out of order";
     RatingAssumed = "rating-assumed", Info, "Cables with no cable type (values assumed)";
     RatingNoCurrent = "rating-no-current", Info, "Cables with no load and no device (no volt drop)";
+    /// A cable whose cores' line potentials are on different supplies.
+    RatingSupplyMixed = "rating-supply-mixed", Info, "Cable cores on different supplies";
+    /// A cable on one line of a three-phase supply with no line-to-neutral voltage typed (no volt drop).
+    RatingSupplyNoVoltage = "rating-supply-no-voltage", Info, "Cable supply with no line-to-neutral voltage";
     RatingBadValue = "rating-bad-value", Info, "Rating value ECAD does not read";
     /// A cable core not connected at both ends, not ticked
     /// Not used.
@@ -373,6 +377,71 @@ check_kinds! {
     /// A built-in default failed to load (not reachable in a tested
     /// build); the affected entries use their kind's safe value.
     DefaultsDamaged = "defaults-damaged", Warning, "Built-in defaults damaged: safe values used";
+    /// The footprints on a rail need more than its length, or reach past its end.
+    RailFull = "rail-full", Warning, "Rail too full";
+    /// Two footprints on one rail overlap.
+    RailOverlap = "rail-overlap", Warning, "Devices overlap on a rail";
+    /// A trunking run's estimated fill is over its limit.
+    TrunkingFill = "trunking-fill", Warning, "Trunking fill over its limit (estimated)";
+    /// A wire beside a trunking run has a cross-section with no outer diameter in the standard.
+    TrunkingFillNoData = "trunking-fill-no-data", Info, "Trunking fill not known: type outer diameters in Standards \u{25b8} Panel";
+    /// A footprint, run or cut-out not wholly on its face.
+    OffFace = "off-face", Warning, "Off the plate or door";
+    /// Two footprints overlap off a shared rail, or a footprint overlaps a run.
+    FootprintOverlap = "footprint-overlap", Warning, "Footprints overlap";
+    /// A footprint whose device has another location than its enclosure.
+    FootprintLocation = "footprint-location", Warning, "Placed in another location's panel";
+    /// A placed device with no size: drawn at the placeholder size.
+    NoSize = "no-size", Info, "Placed device with no size";
+    /// Devices of an enclosure's location still to place (one row per enclosure).
+    NotInPanel = "not-in-panel", Info, "Devices not in the panel yet";
+    /// An enclosure's faces do not fit the sheet at its page's scale.
+    PanelTooBig = "panel-too-big", Warning, "Panel does not fit the sheet at its scale";
+    /// A dimension whose anchor is gone.
+    DimensionOrphan = "dimension-orphan", Info, "A dimension lost its end";
+    /// A loose part with the part number of a drawn rail, trunking run or enclosure: counted twice on
+    /// the BOM.
+    LooseAndDrawn = "loose-and-drawn", Info, "Loose part also drawn on a panel";
+    /// A source running more than its capacity.
+    PowerOver = "power-over", Error, "Supply runs over its capacity";
+    /// A source running above the warn level of its capacity.
+    PowerAboveWarn = "power-above-warn", Warning, "Supply above its warn level";
+    /// A source's peak past its peak limit.
+    PowerPeakOver = "power-peak-over", Warning, "Supply peak over its limit";
+    /// A load fed by more than one source.
+    PowerTwoSources = "power-two-sources", Warning, "Load fed by two sources";
+    /// A source with loads and no rated current.
+    PowerNoCapacity = "power-no-capacity", Info, "Supply with loads but no rated current";
+    /// Loads under sources with no current, power or supply current (one count row).
+    PowerNoLoadData = "power-no-load-data", Info, "Loads with no current data", count;
+    /// A motor with power and no rated current.
+    PowerMotorNoCurrent = "power-motor-no-current", Info, "Motor with no rated current";
+    /// A potential that sources feed with no supply typed.
+    PowerNoSupply = "power-no-supply", Info, "Potential with no supply typed";
+    /// A potential's loose nets reach no source.
+    PowerPotentialUnfed = "power-potential-unfed", Info, "Potential nets reach no supply";
+    /// A power or heat value out of range in a file made elsewhere: it is not used.
+    PowerValueIgnored = "power-value-ignored", Info, "Power value out of range, not used";
+    /// Sources that feed each other in a loop: the looping draw is left out.
+    PowerLoop = "power-loop", Warning, "Supplies feed each other in a loop";
+    /// A source's trace stopped at its bound.
+    PowerTraceBounded = "power-trace-bounded", Info, "Supply trace stopped at its bound";
+    /// A power supply or transformer with no connection point given a role.
+    PowerNoSupplySide = "power-no-supply-side", Info, "Power supply with no supply side";
+    /// A potential's Fed by names a device no longer in the project.
+    PowerFedByMissing = "power-fed-by-missing", Warning, "Potential fed by a device that is gone";
+    /// An enclosure making more heat than it can lose at its limit.
+    HeatOver = "heat-over", Error, "Enclosure makes more heat than it can lose";
+    /// An enclosure above the warn level of what it can lose.
+    HeatAboveWarn = "heat-above-warn", Warning, "Enclosure heat above its warn level";
+    /// A heated enclosure whose heaters give less than it needs.
+    HeatHeaterShort = "heat-heater-short", Warning, "Enclosure heater too small";
+    /// An enclosure whose inside limit is not above its ambient.
+    HeatLimitBelowAmbient = "heat-limit-below-ambient", Error, "Enclosure limit not above its ambient";
+    /// An enclosure with heat conditions and no heat transfer chosen.
+    HeatNoTransfer = "heat-no-transfer", Info, "Enclosure with no heat transfer chosen";
+    /// An enclosure's devices with no dissipation typed (one row per enclosure).
+    HeatNoLoss = "heat-no-loss", Info, "Devices with no dissipation typed";
 }
 
 impl Kind {
@@ -395,6 +464,9 @@ pub enum Object {
     /// A cable reference end.
     Reference(ecad_model::RepresentationId),
     Cable(ecad_model::CableId),
+    Enclosure(ecad_model::EnclosureId),
+    /// A rail, trunking run, cut-out or dimension.
+    PanelItem(ecad_model::PanelItemId),
     None,
 }
 
@@ -473,6 +545,8 @@ pub enum Fix {
     OpenStandards(ecad_model::StyleCatalogue),
     /// A page type or folder start row's fix.
     Page(crate::pages::page_types::PageFix),
+    /// A panel layout row's fix.
+    Panel(crate::panel::checks::PanelFix),
     /// **Show rating**: select the subject in Project ▸ Wires or Cables, Rating unfolded.
     ShowRating(crate::circuits::RatedSubject),
     /// **Use 2.5 mm²**: the conductor's own `cross_section`.
@@ -502,6 +576,16 @@ pub enum Fix {
     UseDrawing(CableId, crate::cables::Side),
     /// **Set gland** / **Show**: focus that row of the cable's Details pane.
     ShowCableField(CableId, crate::cables::CableField),
+    /// **Show in Power**: Project ▸ Power ▸ Current with the source's (or load's source's) row selected.
+    ShowPower(DeviceId),
+    /// **Show in Heat**: Project ▸ Power ▸ Heat with the enclosure's card selected.
+    ShowHeat(ecad_model::EnclosureId),
+    /// **Choose heat transfer**: the enclosure's Conditions in Project ▸ Power ▸ Heat.
+    ChooseHeatTransfer(ecad_model::EnclosureId),
+    /// **Open Standards ▸ Power**: Settings ▸ Standards at the heat-transfer catalogue.
+    OpenPowerStandards,
+    /// **Open potentials**: Settings ▸ Pages and sheets at the Potentials table.
+    OpenPotentials,
 }
 
 /// One row of the Checks list.
@@ -521,11 +605,11 @@ impl Check {
         self.kind.severity()
     }
 
-    /// The severity in the release check: a cable not drawn yet is a Warning
-    /// there, Info elsewhere.
+    /// The severity in the release check: a cable not drawn yet and devices not in their panel yet
+    /// are Warnings there, Info elsewhere.
     pub fn release_severity(&self) -> Severity {
         match self.kind {
-            Kind::CableNotDrawn => Severity::Warning,
+            Kind::CableNotDrawn | Kind::NotInPanel => Severity::Warning,
             _ => self.severity(),
         }
     }
@@ -556,6 +640,38 @@ impl Check {
             | Kind::NoGland
             | Kind::CableBadValue
             | Kind::DefaultsDamaged
+            | Kind::RailFull
+            | Kind::RailOverlap
+            | Kind::TrunkingFill
+            | Kind::TrunkingFillNoData
+            | Kind::OffFace
+            | Kind::FootprintOverlap
+            | Kind::FootprintLocation
+            | Kind::NoSize
+            | Kind::NotInPanel
+            | Kind::PanelTooBig
+            | Kind::DimensionOrphan
+            | Kind::LooseAndDrawn
+            | Kind::PowerOver
+            | Kind::PowerAboveWarn
+            | Kind::PowerPeakOver
+            | Kind::PowerTwoSources
+            | Kind::PowerNoCapacity
+            | Kind::PowerNoLoadData
+            | Kind::PowerMotorNoCurrent
+            | Kind::PowerNoSupply
+            | Kind::PowerPotentialUnfed
+            | Kind::PowerTraceBounded
+            | Kind::PowerLoop
+            | Kind::PowerValueIgnored
+            | Kind::PowerNoSupplySide
+            | Kind::PowerFedByMissing
+            | Kind::HeatOver
+            | Kind::HeatAboveWarn
+            | Kind::HeatHeaterShort
+            | Kind::HeatLimitBelowAmbient
+            | Kind::HeatNoTransfer
+            | Kind::HeatNoLoss
                 if !self.which.is_empty() =>
             {
                 self.which.clone()
@@ -593,6 +709,8 @@ impl Check {
             Object::Aid(a) => Some(RowObject::Aid(a)),
             Object::Reference(r) => Some(RowObject::Reference(r)),
             Object::Cable(k) => Some(RowObject::Cable(k)),
+            Object::Enclosure(e) => Some(RowObject::Enclosure(e)),
+            Object::PanelItem(i) => Some(RowObject::PanelItem(i)),
             Object::None => None,
         };
         let place = self.page.zip(self.at).and_then(|(p, a)| ecad_model::connectivity::wiring::place(doc, p, a));
@@ -669,6 +787,10 @@ pub enum RowObject {
     Reference(ecad_model::RepresentationId),
     /// A cable.
     Cable(CableId),
+    /// An enclosure.
+    Enclosure(ecad_model::EnclosureId),
+    /// A rail, trunking run, cut-out or dimension.
+    PanelItem(ecad_model::PanelItemId),
 }
 
 /// The fix a page type or folder start row offers: a command and its parameters.
@@ -711,6 +833,10 @@ pub enum Key {
     Designations,
     /// The title block rows (cut values, unknown fields, sheets that differ).
     TitleBlocks,
+    /// The panel layout rows (rails, trunking fill, footprints, devices still to place).
+    Panel,
+    /// The Power and Heat rows (supplies, potentials, enclosures' heat), from the kept load tree.
+    Power,
 }
 
 /// An area that keeps whole-project rows under one [`Key`]: it emits them from its
@@ -731,8 +857,13 @@ pub trait CheckSource: Sync {
 }
 
 /// The whole-project sources, in the order `Checks::build` asks them.
-pub const PROJECT_SOURCES: [&dyn CheckSource; 4] =
-    [&crate::styles::checks::StyleRows, &crate::pages::front::CoverRows, &devices::DesignationRows, &crate::title_blocks::checks::TitleBlockRows];
+pub const PROJECT_SOURCES: [&dyn CheckSource; 5] = [
+    &crate::styles::checks::StyleRows,
+    &crate::pages::front::CoverRows,
+    &devices::DesignationRows,
+    &crate::title_blocks::checks::TitleBlockRows,
+    &crate::panel::checks::PanelRows,
+];
 
 /// The subjects a transaction could change (see the module's update map).
 #[derive(Debug, Clone, Default)]
@@ -761,6 +892,10 @@ pub struct Scope {
     pub(crate) designations: bool,
     /// The title block rows (`crate::title_blocks::checks::touches`).
     pub(crate) title_blocks: bool,
+    /// The panel layout rows (`crate::panel::checks::touches`).
+    pub(crate) panel: bool,
+    /// The Power and Heat rows (`crate::circuits::power_checks::touches`).
+    pub(crate) power: bool,
 }
 
 impl Scope {
@@ -785,6 +920,8 @@ impl Scope {
         };
         self.styles |= crate::styles::checks::touches(effect);
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
+        self.panel |= crate::panel::checks::touches(doc, effect);
+        self.power |= crate::circuits::power_checks::touches(doc, effect);
         // The set of pages with checks off may change (then everything is checked
         // again).
         self.all |= crate::pages::page_types::checks_changed(doc, effect);
@@ -987,6 +1124,8 @@ impl Scope {
             // A loose part's checks (an item with no part number) are the BOM's,
             // kept by the report models (`ReportModels::bom_checks`); no drawing check reads one.
             Effect::LoosePart { .. } => {}
+            // The panel rows are their own source (`panel` above).
+            Effect::Enclosure { .. } | Effect::PanelItem { .. } => {}
             // The project's default context for every device (rare);
             // the list's codes for the objects storing that entry, and the duplicate rows.
             Effect::Project { before, after } => {
@@ -1128,7 +1267,8 @@ pub fn all_measured(
     doc: &Document, tol: f64, reports: &crate::reports::kept::ReportModels, m: &dyn Look, registry: &ecad_model::registry::data::Registry,
 ) -> Vec<Check> {
     let rating = crate::circuits::kept::Kept::build(doc);
-    let mut rows: Vec<Check> = kept::Checks::build_with(doc, tol, m, registry, &rating).rows().cloned().collect();
+    let tree = crate::circuits::load_tree::tree(doc);
+    let mut rows: Vec<Check> = kept::Checks::build_with(doc, tol, m, registry, &rating, &tree).rows().cloned().collect();
     rows.extend(reports.checks());
     sort(doc, rows)
 }

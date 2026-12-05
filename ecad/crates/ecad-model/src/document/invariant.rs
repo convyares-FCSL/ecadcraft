@@ -39,6 +39,10 @@
 //! | I23 | A route has 2 to 4096 finite points, lies on an existing page, and its ends land on existing connection points and on other routes of its page | route → page, connection points, routes | touched routes; routes on a touched page, landing on a touched connection point (a cable's or a cable reference's named points count as touched with it) or on a touched route |
 //! | I25 | A drawing aid is well formed: a box's panel temperature is a number | aid | touched aids |
 //! | I26 | A loose part is well formed: a description, a quantity more than 0 and at most 9 999, whole for pieces | loose part | touched loose parts |
+//! | I27 | An enclosure is well formed and names a location entry of the project, which no other enclosure names; a panel layout page shows an existing enclosure, at most one page per enclosure | enclosure → location entry, page → enclosure | any enclosure, panel item, panel layout page, footprint or the project's own data touched (every enclosure and panel layout page: few) |
+//! | I28 | A panel item is well formed and in an existing enclosure (a dimension's anchors may be gone: it is then an orphan) | panel item → enclosure | as I27 (every panel item) |
+//! | I29 | A footprint depicts a device, lies on a panel layout page, holds no items or connection points and has a valid placement; a device has at most one; its rail is a rail of the page's enclosure on the same face; the footprint role and form go together | representation → device, page, panel item | touched representations; representations of a touched device; representations on every panel layout page when I27 is checked |
+//! | I30 | A device's datasheet values are well formed, and only a terminal strip has a pitch | device | touched devices |
 //!
 //! Not invariants of the document: properties (other than a page's `folder`), layer names, project
 //! settings. Named versions are
@@ -85,6 +89,13 @@ pub struct Touched {
     pub aids: BTreeSet<crate::naming::id::AidId>,
     /// Loose parts made, removed or changed.
     pub loose_parts: BTreeSet<crate::naming::id::LoosePartId>,
+    /// Enclosures made, removed or changed.
+    pub enclosures: BTreeSet<crate::naming::id::EnclosureId>,
+    /// Panel items made, removed or changed.
+    pub panel_items: BTreeSet<crate::naming::id::PanelItemId>,
+    /// An enclosure, a panel item, a panel layout page or a footprint made, removed or changed, or the project's
+    /// own data changed: I27 to I29 are checked for every panel record.
+    pub panel: bool,
     pub definitions: BTreeSet<DefinitionId>,
     /// A folder was added or removed, so the folder order changed.
     pub folder_order: bool,
@@ -118,9 +129,12 @@ impl Touched {
     /// one classifier).
     pub(crate) fn add_effect(&mut self, effect: &Effect<'_>) {
         match effect {
-            Effect::Page { id, .. } => {
+            Effect::Page { id, before, after, .. } => {
                 self.page_order = true;
                 self.pages.insert(*id);
+                if [before, after].into_iter().flatten().any(|p| p.kind.enclosure().is_some()) {
+                    self.panel = true;
+                }
             }
             Effect::Layer { id, .. } => {
                 self.layers.insert(*id);
@@ -136,6 +150,9 @@ impl Touched {
             }
             Effect::Rep { id, before, after } => {
                 self.representations.insert(*id);
+                if [before, after].into_iter().flatten().any(|r| r.role == crate::Role::Footprint) {
+                    self.panel = true;
+                }
                 // A cable reference places named points: the routes landing
                 // on the points it placed or places are re-checked (I23).
                 for r in [before, after].into_iter().flatten().filter(|r| matches!(r.subject, Subject::Cable(_))) {
@@ -160,6 +177,14 @@ impl Touched {
             }
             Effect::LoosePart { id, .. } => {
                 self.loose_parts.insert(*id);
+            }
+            Effect::Enclosure { id, .. } => {
+                self.enclosures.insert(*id);
+                self.panel = true;
+            }
+            Effect::PanelItem { id, .. } => {
+                self.panel_items.insert(*id);
+                self.panel = true;
             }
             Effect::Prop { object, .. } => match object {
                 ObjectRef::Device(id) => {
@@ -192,7 +217,11 @@ impl Touched {
                 self.folders.insert(*id);
             }
             Effect::Style { .. } | Effect::Standard { .. } => self.styles = true,
-            Effect::Project { .. } => self.project = true,
+            Effect::Project { .. } => {
+                self.project = true;
+                // An enclosure's location entry may be gone (I27).
+                self.panel = true;
+            }
         }
     }
 }
@@ -243,6 +272,7 @@ impl Document {
         for (id, p) in &self.loose_parts {
             self.check_loose_part(*id, p)?;
         }
+        self.check_panel()?;
         self.check_folder_order()?;
         for id in self.folders.keys() {
             self.check_folder(*id)?;
@@ -275,10 +305,90 @@ impl Document {
         }
     }
 
+    /// I27 and I28: every enclosure, panel layout page and panel item. (The footprints are I29, checked with the
+    /// representations.)
+    fn check_panel(&self) -> Result<()> {
+        let mut locations = BTreeSet::new();
+        for (id, e) in &self.enclosures {
+            if let Some(p) = e.problem() {
+                return bad(format!("enclosure {id}: {p}"));
+            }
+            if self.project.location(e.location).is_none() {
+                return bad(format!("enclosure {id} is at location entry {}, which the project does not list", e.location));
+            }
+            if !locations.insert(e.location) {
+                return bad(format!("enclosure {id} is at location entry {}, which another enclosure is at", e.location));
+            }
+        }
+        let mut shown = BTreeSet::new();
+        for (id, p) in &self.pages {
+            let Some(e) = p.kind.enclosure() else { continue };
+            if !self.enclosures.contains_key(&e) {
+                return bad(format!("panel layout page {id} shows a missing enclosure {e}"));
+            }
+            if !shown.insert(e) {
+                return bad(format!("enclosure {e} has more than one panel layout page"));
+            }
+        }
+        for (id, it) in &self.panel_items {
+            if let Some(p) = it.problem() {
+                return bad(format!("panel item {id}: {p}"));
+            }
+            if !self.enclosures.contains_key(&it.enclosure) {
+                return bad(format!("panel item {id} is in a missing enclosure {}", it.enclosure));
+            }
+        }
+        Ok(())
+    }
+
+    /// The representations on every panel layout page: I29 is re-checked for them when a panel record changes.
+    fn panel_page_reps(&self) -> BTreeSet<RepresentationId> {
+        let mut out = BTreeSet::new();
+        for (id, _) in self.pages.iter().filter(|(_, p)| p.kind.enclosure().is_some()) {
+            out.extend(referrers(&self.index.page_reps, id));
+        }
+        out
+    }
+
+    /// I29 for footprint `id`.
+    fn check_footprint(&self, id: RepresentationId, r: &Representation, at: &crate::objects::panel::PanelPlacement) -> Result<()> {
+        let Subject::Device(device) = r.subject else {
+            return bad(format!("footprint {id} must depict a device"));
+        };
+        if r.role != crate::Role::Footprint {
+            return bad(format!("footprint {id} has role {}, not footprint", r.role));
+        }
+        if !r.items.is_empty() || !r.connection_points.is_empty() {
+            return bad(format!("footprint {id} holds items or connection points"));
+        }
+        if !at.is_valid() {
+            return bad(format!("footprint {id} has an invalid placement"));
+        }
+        let Some(enclosure) = self.pages.get(&r.page).and_then(|p| p.kind.enclosure()) else {
+            return bad(format!("footprint {id} is not on a panel layout page"));
+        };
+        if let Some(rail) = at.rail
+            && !self.panel_items.get(&rail).is_some_and(|it| it.is_rail() && it.enclosure == enclosure && it.face == at.face)
+        {
+            return bad(format!("footprint {id} sits on {rail}, which is not a rail of its enclosure on the same face"));
+        }
+        let count = referrers(&self.index.subject_reps, &r.subject)
+            .filter(|o| self.representations.get(o).is_some_and(|o| matches!(o.form, Form::Footprint(_))))
+            .count();
+        if count > 1 {
+            return bad(format!("device {device} has {count} footprints; a device has at most one"));
+        }
+        Ok(())
+    }
+
     /// I24: every device's user values name a field the project defines
-    /// and are of its kind; every device link joins two different devices that exist, once.
+    /// and are of its kind; every device link joins two different devices that exist, once; the
+    /// project's diversity groups are well formed.
     fn check_project(&self) -> Result<()> {
         if let Some(p) = self.project.problem() {
+            return bad(p);
+        }
+        if let Some(p) = self.settings.power.problem() {
             return bad(p);
         }
         for (id, d) in self.devices.iter().filter(|(_, d)| !d.user.is_empty()) {
@@ -399,6 +509,9 @@ impl Document {
         for p in &touched.pages {
             reps.extend(referrers(&ix.page_reps, p));
         }
+        if touched.panel {
+            reps.extend(self.panel_page_reps());
+        }
         for i in &touched.items {
             reps.extend(referrers(&ix.item_reps, i));
         }
@@ -461,6 +574,9 @@ impl Document {
             if let Some(p) = self.loose_parts.get(id) {
                 self.check_loose_part(*id, p)?;
             }
+        }
+        if touched.panel {
+            self.check_panel()?;
         }
 
         if touched.folder_order {
@@ -593,6 +709,13 @@ impl Document {
             return bad(format!("device {id} holds {k} in its properties; it is a field"));
         }
         self.check_user_values(id, c)?;
+        // I30.
+        if let Some(p) = c.datasheet.problem() {
+            return bad(format!("device {id}'s datasheet values: {p}"));
+        }
+        if c.datasheet.pitch.is_some() && !matches!(c.device_type, crate::objects::devices::DeviceType::TerminalStrip(_)) {
+            return bad(format!("device {id} has a pitch, which only a terminal strip has"));
+        }
         if let Some(p) = c.device_type.problem() {
             return bad(format!("device {id}: {p}"));
         }
@@ -685,6 +808,10 @@ impl Document {
                     return bad(format!("drawn representation {id} holds a symbol instance"));
                 }
             }
+            Form::Footprint(at) => self.check_footprint(id, r, &at)?,
+        }
+        if r.role == crate::Role::Footprint && !matches!(r.form, Form::Footprint(_)) {
+            return bad(format!("representation {id} has the footprint role but is not a footprint"));
         }
         for (t, p) in &r.connection_points {
             // A cable reference places the named points of its cable's cores.

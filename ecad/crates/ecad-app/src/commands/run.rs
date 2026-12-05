@@ -384,6 +384,23 @@ impl App {
             A::GotoSymbols(reps) => {
                 let _ = self.goto_symbols(&reps);
             }
+            A::PlaceFootprint(device) => {
+                // Place by tag…'s own answers, then the device.
+                let by_tag = match crate::commands::actions::find("panel.place_tag").map(|a| a.params) {
+                    Some(crate::commands::actions::Params::StartWith(a)) => a,
+                    _ => &[],
+                };
+                let started = self.start_command("placefootprint").and_then(|()| {
+                    by_tag
+                        .iter()
+                        .map(|x| x.to_string())
+                        .chain(std::iter::once(device.hex()))
+                        .try_for_each(|x| self.cad.session.cmdline(&x).map_err(|e| crate::AppError::refused(e.to_string())))
+                });
+                if let Err(e) = started {
+                    self.cad.session.echo(e.to_string());
+                }
+            }
             A::GotoCheck(check) => {
                 let _ = self.goto_check(&check);
             }
@@ -530,6 +547,9 @@ impl App {
                 }
             }
             A::Reports => self.reports_view(),
+            A::ShowPower(c) => self.show_power(Some(c), None),
+            A::ShowHeat(e) => self.show_power(None, Some(e)),
+            A::OpenPotentials => self.open_potentials(),
             A::ProjectDevices => {
                 self.shell.lists = shell::ListsView::Devices;
                 self.set_workspace(shell::Workspace::Lists);

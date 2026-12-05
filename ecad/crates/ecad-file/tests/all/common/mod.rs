@@ -84,6 +84,7 @@ impl Fixture {
                     key: Some("A1".parse().unwrap()),
                     accepts: Default::default(),
                     protective_earth: false,
+                    role: None,
                 },
             },
             Op::AddConnectionPoint {
@@ -94,6 +95,7 @@ impl Fixture {
                     key: Some("A2".parse().unwrap()),
                     accepts: Default::default(),
                     protective_earth: false,
+                    role: None,
                 },
             },
             Op::AddItem {
@@ -227,6 +229,8 @@ pub(crate) fn fixture() -> Fixture {
     );
     let ops = device_types(&mut f);
     f.commit("Device types", ops);
+    let ops = panel(&mut f);
+    f.commit("Panel layout", ops);
     // Keys whose UTF-8 and UTF-16 orders differ (U+FF5E sorts before U+1F600 in UTF-8 only).
     for (key, value) in [("note", "-K1"), ("\u{FF5E}wave", "w"), ("\u{1F600}smile", "s"), ("Bezeichnung-ä", "ä")] {
         f.commit("Set property", vec![Op::SetProperty { object: ObjectRef::Device(c1), key: key.into(), before: None, after: Some(value.into()) }]);
@@ -287,7 +291,6 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 address: AddressPin { start: Some(4), size: Some(8) },
                 supply: v(24.0, Current::Dc),
                 backplane_current: None,
-                power_loss: None,
             }),
         ),
         (
@@ -494,4 +497,195 @@ fn supplied() -> ecad_model::connectivity::wiring::WiringSettings {
         };
     }
     w
+}
+
+/// An enclosure at a location entry with its panel layout page, one panel item of each kind, a datasheet on the
+/// first device and its footprint on the rail: every panel record with every field written out.
+fn panel(f: &mut Fixture) -> Vec<Op> {
+    use ecad_model::geometry::units::{Amps, Celsius, Mm, Percent, Watts};
+    use ecad_model::objects::panel::*;
+    let (loc, e, page, rail, duct, cut, dim, fp): (
+        LocationId,
+        EnclosureId,
+        PageId,
+        PanelItemId,
+        PanelItemId,
+        PanelItemId,
+        PanelItemId,
+        RepresentationId,
+    ) = (f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh(), f.ids.fresh());
+    let part = || PartFields {
+        part_number: Some("NSYS3D8625".parse().unwrap()),
+        manufacturer: Some("Maker".parse().unwrap()),
+        article_number: Some("A-1".parse().unwrap()),
+    };
+    let doc = f.ledger.document();
+    let before = doc.project().clone();
+    let mut after = before.clone();
+    after.locations.push(Location::new(loc, ListCode::new("+CP1").unwrap()));
+    // A device of the device-types commit: tests delete c1 and c2 with their drawings.
+    let placed = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2).expect("a device of each type");
+    let device = doc.devices()[&placed].clone();
+    // A diversity group and the 24V potential fed by that device: every power field of the project.
+    // One of its points marked as an output: a connection point's role and the op that sets it.
+    let (role_point, point_before) = doc
+        .connection_points()
+        .iter()
+        .find(|(_, x)| x.device().is_some_and(|d| d != f.c1 && d != f.c2))
+        .map(|(t, x)| (*t, x.clone()))
+        .expect("a device's point");
+    let point_after = ConnectionPoint { role: Some(PointRole::Output), ..point_before.clone() };
+    let settings_before = doc.settings().clone();
+    let mut settings = settings_before.clone();
+    settings
+        .power
+        .groups
+        .push(ecad_model::objects::power::DiversityGroup { name: "Valves".parse().unwrap(), on: ecad_model::objects::power::OnAtOnce::Count(4) });
+    if let Some(p) = settings.wiring.potentials.iter_mut().find(|p| p.name.as_str() == "24V") {
+        p.fed_by = Some(placed);
+    }
+    let sized = Device {
+        datasheet: Box::new(Datasheet {
+            size: Some(Size3::new(45.0, 90.0, 75.0)),
+            mounting: Some(Mounting::Rail),
+            cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
+            pitch: None,
+            power: ecad_model::objects::power::PowerValues {
+                dissipation: Some(Watts(12.0)),
+                peak_current: Some(Amps(1.2)),
+                derating: Some(ecad_model::objects::power::Derating { from: Celsius(40.0), slope: Percent(2.5) }),
+                climate: Some(ecad_model::objects::power::Climate::Fan { airflow: 100.0 }),
+                diversity_group: Some("Valves".parse().unwrap()),
+                ..Default::default()
+            },
+        }),
+        ..device.clone()
+    };
+    // A second device with a heater, a supply current and a peak limit; a group counted by a factor; a
+    // heat-transfer entry the enclosure then uses, with its inside limit and a free-standing installation:
+    // the power shapes the first ops leave out.
+    let other = doc.devices().keys().copied().find(|d| *d != f.c1 && *d != f.c2 && *d != placed).expect("a second device");
+    let other_before = doc.devices()[&other].clone();
+    let mut other_after = other_before.clone();
+    other_after.datasheet.power = ecad_model::objects::power::PowerValues {
+        supply_current: Some(Amps(0.2)),
+        peak_limit: Some(Amps(3.0)),
+        climate: Some(ecad_model::objects::power::Climate::Heater { power: Watts(150.0) }),
+        ..Default::default()
+    };
+    let mut settings_factor = settings.clone();
+    settings_factor.power.groups.push(ecad_model::objects::power::DiversityGroup {
+        name: "Lamps".parse().unwrap(),
+        on: ecad_model::objects::power::OnAtOnce::Factor(Percent(70.0)),
+    });
+    let steel = ecad_model::objects::styles::StyleRef::Own(0x5ee1);
+    let steel_record = ecad_model::objects::styles::StyleRecord::new(
+        "Test steel (made up)",
+        ecad_model::objects::styles::StyleBody::HeatTransfer(ecad_model::objects::styles::HeatTransferEntry {
+            k: Some(5.5),
+            source: Some("made up".parse().unwrap()),
+        }),
+    );
+    let enclosure = Enclosure {
+        location: loc,
+        size: Size3::new(600.0, 800.0, 250.0),
+        plate: Size2::new(530.0, 730.0),
+        door: Some(Size2::new(600.0, 800.0)),
+        part: part(),
+        heat: Some(ecad_model::objects::power::EnclosureHeat {
+            ambient: Some(Celsius(35.0)),
+            transfer: Some(ecad_model::objects::power::HeatTransfer::Typed(11.9)),
+            heater: Some(ecad_model::objects::power::HeaterNeed { min_ambient: Celsius(-10.0), min_inside: Celsius(5.0) }),
+            ..Default::default()
+        }),
+    };
+    let mut enclosure_entry = enclosure.clone();
+    if let Some(h) = enclosure_entry.heat.as_mut() {
+        h.transfer = Some(ecad_model::objects::power::HeatTransfer::Entry(steel.clone()));
+        h.inside_limit = Some(Celsius(40.0));
+        h.installation = ecad_model::objects::power::Installation {
+            stand: ecad_model::objects::power::Stand::FreeStanding,
+            left: ecad_model::objects::power::SideFit::Against,
+            right: ecad_model::objects::power::SideFit::Free,
+        };
+    }
+    let at = |kind| PanelItem { enclosure: e, face: Face::Plate, kind };
+    let index = doc.page_order().len();
+    vec![
+        Op::ModifyProject { before, after },
+        Op::SetProjectSettings { before: settings_before, after: settings.clone() },
+        Op::SetProjectSettings { before: settings, after: settings_factor },
+        Op::ModifyDevice { id: other, before: other_before, after: other_after },
+        Op::SetStyle {
+            layer: ecad_model::objects::styles::StyleLayer::Project,
+            catalogue: ecad_model::objects::styles::StyleCatalogue::HeatTransfer,
+            id: steel,
+            before: None,
+            after: Some(steel_record),
+        },
+        Op::ModifyConnectionPoint { id: role_point, before: point_before, after: point_after },
+        Op::CreateEnclosure { id: e, enclosure: enclosure.clone() },
+        Op::ModifyEnclosure { id: e, before: enclosure, after: enclosure_entry },
+        Op::AddPage {
+            id: page,
+            page: Page { kind: PageKind::PanelLayout { enclosure: e, scale: Scale::S4 }, ..Page::titled("Panel +CP1").unwrap() },
+            index,
+        },
+        Op::CreatePanelItem {
+            id: rail,
+            item: at(PanelItemKind::Rail {
+                from: FacePt::new(20.0, 600.0),
+                length: Mm(500.0),
+                axis: Axis::Horizontal,
+                profile: RailProfile::Ts35x15,
+                part: part(),
+            }),
+        },
+        Op::CreatePanelItem {
+            id: duct,
+            item: at(PanelItemKind::Trunking {
+                from: FacePt::new(20.0, 500.5),
+                length: Mm(640.0),
+                axis: Axis::Vertical,
+                width: Mm(60.0),
+                depth: Mm(80.0),
+                style: TrunkingStyle::Closed,
+                fill_limit: Some(Percent(50.0)),
+                part: part(),
+            }),
+        },
+        Op::CreatePanelItem {
+            id: cut,
+            item: PanelItem {
+                enclosure: e,
+                face: Face::Door,
+                kind: PanelItemKind::CutOut {
+                    at: FacePt::new(300.0, 400.0),
+                    shape: CutOutShape::Round { diameter: Mm(22.5) },
+                    note: Some(CutOutNote::new("Fan").unwrap()),
+                },
+            },
+        },
+        Op::CreatePanelItem {
+            id: dim,
+            item: at(PanelItemKind::Dimension {
+                a: Anchor::Face { face: Face::Plate, point: ItemPoint::BottomLeft },
+                b: Anchor::Footprint { rep: fp, point: ItemPoint::Centre },
+                axis: Axis::Horizontal,
+                offset: Mm(-15.0),
+            }),
+        },
+        Op::ModifyDevice { id: placed, before: device, after: sized },
+        Op::LinkRepresentation {
+            id: fp,
+            rep: Representation {
+                subject: Subject::Device(placed),
+                page,
+                form: Form::Footprint(PanelPlacement { face: Face::Plate, at: FacePt::new(100.0, 600.0), turn: QuarterTurn::R90, rail: Some(rail) }),
+                role: Role::Footprint,
+                items: Vec::new(),
+                connection_points: Default::default(),
+            },
+        },
+    ]
 }

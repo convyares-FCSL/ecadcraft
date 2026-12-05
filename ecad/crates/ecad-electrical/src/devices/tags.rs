@@ -319,3 +319,21 @@ pub(super) fn noun(s: &Starter) -> &'static str {
 pub(crate) fn head_noun(doc: &Document, h: RepresentationId) -> &'static str {
     doc.representations().get(&h).and_then(|r| rep_starter(doc, r)).map_or("head symbol", noun)
 }
+
+/// A device named by `t`: a hex ID (32 digits) of a device, else a tag.
+///
+/// # Errors
+/// No device of that name ("No device -A9."), or two devices with that tag ("Two devices are tagged
+/// -A9: name one by its ID.").
+pub(crate) fn device_named(doc: &Document, t: &str) -> Result<DeviceId, CmdError> {
+    let t = t.trim();
+    if let Some(c) = DeviceId::parse(t).filter(|c| t.len() == 32 && doc.devices().contains_key(c)) {
+        return Ok(c);
+    }
+    let tag = ecad_model::naming::tag::normalise(t, crate::defaults::print::tag_style(doc)).unwrap_or_else(|_| t.to_string());
+    match doc.components_tagged(&tag).as_slice() {
+        [] => Err(CmdError::refused(format!("No device {tag}."))),
+        [one] => Ok(*one),
+        _ => Err(CmdError::refused(format!("Two devices are tagged {tag}: name one by its ID."))),
+    }
+}

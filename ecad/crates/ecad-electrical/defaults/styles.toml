@@ -15,6 +15,7 @@ title_block = "frame"
 zones = "yes"
 checks = "yes"
 holds = "none"
+scale = "1:4"
 
 [styles.page.front]
 holds = "front"
@@ -57,3 +58,7 @@ outer_diameter = ""
 [fields.ratingtable]
 source = ""
 rows = ""
+
+[fields.heattransfer]
+k = ""
+source = ""

@@ -110,6 +110,43 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **terminal plan** | Per strip, one row per position (drawn and spare): inside and outside target, wire numbers, cable and core, bridges and place. Derived, shown in Reports ▸ Terminals and on a generated **Terminal plan** page. |
 | **cable schedule** | The cable report completed with Used, Spare and the devices at each end, and per cable its core list. Also a generated **Cable schedule** page. |
 
+## Panel layout
+
+| Word | In code | Means |
+| --- | --- | --- |
+| **enclosure** | `Enclosure` | The cabinet or box at one location (`+CP1`): its outer size, its mounting plate and its door. At most one enclosure per location entry. |
+| **mounting plate** (plate) | `Face::Plate` | The plate inside the enclosure that rails, trunking and devices are fixed to, drawn seen from the front. |
+| **door** | `Face::Door` | The enclosure's door, drawn seen from outside (as the operator sees it): pilot lights, push buttons, meters, the handle. |
+| **face** | `Face` | The plate or the door. Every position on a panel layout page is in millimetres on one face, from its bottom-left corner. |
+| **panel layout page** | `PageKind::PanelLayout` | The page that draws one enclosure's plate and door at a scale (`1:4`). One per enclosure. |
+| **footprint** | `Role::Footprint` | A device's outline on a panel layout page, at its real size: another representation of the same device, never a second device. |
+| **panel item** | `PanelItem` | Something drawn on a face that is not a device: a rail, a trunking run, a cut-out or a dimension. |
+| **rail** | `PanelItemKind::Rail` | A DIN rail run (TS35 × 7.5, TS35 × 15, TS15). Devices that mount on a rail sit on it. |
+| **trunking** | `PanelItemKind::Trunking` | A wiring duct run with a width, a depth and a type (slotted, closed, tray). |
+| **fill** | — | How much of a trunking run's cross-section the wires through it take, as a percentage, against its limit. |
+| **cut-out** | `PanelItemKind::CutOut`, `Datasheet::cut_out` | A hole in the plate or door: drawn by hand (fan, gland plate, handle) or from a door device's datasheet (a 22.5 mm push-button hole). |
+| **datasheet values** | `Datasheet` | The typed values from a device's datasheet that the drawing and Power need: its size, how it mounts, its door cut-out, a terminal strip's pitch, and its power values. Typed on the device until the parts catalogue. |
+| **not in panel yet** | — | A device of an enclosure's location with no footprint, still to place. |
+| **panel standard values** | `panel.*` registry entries | A standard's or project's panel values: a new enclosure's size (`panel.enclosure.size`, `600x800x250`) and plate margin (35 mm), the snap step (5 mm), the placeholder size of a device with no size (`45x90`), the trunking fill limit (50 %), the reach beside a run that counts a device's wires (100 mm), the trunking sizes (width × depth, 25 to 120 mm) and the wire outer diameters by cross-section (`1.5=2.9, 2.5=3.5`), which ship empty: they are maker or standard data you type. |
+
+## Power
+
+| Word | In code | Means |
+| --- | --- | --- |
+| **source** | — | A device that feeds others and has a capacity: a fuse, MCB or RCBO, one output of a fuse bank, a fuse position of a terminal strip, a power supply's output. |
+| **load** | — | A device that draws current from a source: a load, motor, indicator, sensor, a coil, a PLC station, a power supply's input, or any device with a typed supply current. |
+| **load tree** | — | Each source and what it feeds, traced from the drawing. A source fed by another (an MCB feeding a power supply) is a **branch** of it. |
+| **capacity** | — | What a source may deliver continuously: its rated current, derated where typed. |
+| **running**, **peak**, **spare** | — | The current a source's loads draw together after diversity; running plus the largest start; capacity minus running. |
+| **diversity group** | `DiversityGroup` | Loads that are not all on at once, named by the designer, with a count on at once (`4` of 6 valves) or a factor (`70 %`). The project's table starts empty. |
+| **warn level** | `power.warn_level` | The share of capacity above which a source is reported (80 % unless the project says otherwise). |
+| **potential kind** | `PotentialKind` | Whether a potential is a **line** (carries current out: `L1`, `24V`), a **return** (`N`, `0V`) or **earth** (`PE`). Power walks only line potentials and those with no kind. |
+| **fed by** | `PotentialDef::fed_by` | The device typed as feeding a potential, for its nets that reach no source on their own wires. |
+| **power values** | `PowerValues` | The power part of a device's datasheet values: dissipation, supply current, peak current, peak limit, derating, a fan's airflow or a heater's power, its diversity group. |
+| **dissipation** | `PowerValues::dissipation` | The heat a device gives off at its rated load, in watts, from its datasheet. |
+| **installation** | `Installation` | How an enclosure stands: on a wall or free-standing, each side free or against a neighbour or wall. Not a device's **mounting**. |
+| **heat transfer** | `HeatTransfer` | What an enclosure loses per kelvin: an entry of the project's heat-transfer table (W/m²K, from the enclosure maker) times its free surface, or typed for the whole enclosure (W/K). |
+
 ## Terminal strip accessories
 
 | Word | Means |

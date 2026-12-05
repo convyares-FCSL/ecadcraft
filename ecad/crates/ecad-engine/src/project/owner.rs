@@ -248,7 +248,7 @@ impl DocumentOwner for Project {
                     .and_then(|r| r.items.first())
                     .and_then(|i| view.map.item(*i))
                     .is_some_and(|h| dragged.contains(&h)),
-                None => false,
+                Some(Form::Footprint(_)) | None => false,
             };
             if carried {
                 let p = drag.matrix.apply(cadcraft_engine::geom::Vec2::new(at.x, at.y));

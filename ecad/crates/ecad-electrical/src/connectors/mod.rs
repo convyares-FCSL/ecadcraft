@@ -645,6 +645,7 @@ pub fn symbol_ops(
                 key: Some(key),
                 accepts: td.accepts,
                 protective_earth: false,
+                role: None,
             },
         });
         cps.insert(t, td.at);

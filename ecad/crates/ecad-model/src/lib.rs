@@ -6,8 +6,8 @@
 //! - [`document`]: the typed document and how it changes: pages and sheets, ops and their effects, the
 //!   invariants (checked in full or scoped to what a transaction touched), the reverse indexes, and the ledger
 //!   (transactions applied in place with rollback, project-wide undo and redo, unsaved state).
-//! - [`objects`]: the objects on pages: devices and their types, PLC, wires, routes, drawing aids, title blocks
-//!   and styles.
+//! - [`objects`]: the objects on pages: devices and their types, PLC, wires, routes, drawing aids, panel layout
+//!   (enclosures, panel items, datasheet values), title blocks and styles.
 //! - [`connectivity`]: nets, kept up to date by every op; wire order, wire numbers, potentials and labels.
 //! - [`naming`]: ids, tags, prefixes, numbering, property keys, words and checked text.
 //! - [`geometry`]: points, units, colours and connection point names.
@@ -41,7 +41,9 @@ pub use crate::document::doc::cable::{Cable, Core, CoreLabel, CorePosition, MAX_
 pub use crate::document::doc::definition::{
     Definition, DefinitionName, Join, MAX_DEFINITION_NAME, NotASlotText, SlotText, SymbolDefault, SymbolDefaultError, SymbolDefaults, TextSlot,
 };
-pub use crate::document::doc::device::{Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel};
+pub use crate::document::doc::device::{
+    Accepts, ConnectionPoint, ConnectionPointDef, ConnectionPointOwner, Device, MAX_POINT_LABEL, PointLabel, PointRole,
+};
 pub use crate::document::doc::document::{Document, DocumentParts};
 pub use crate::document::doc::drawing::{
     Color, Folder, FolderName, Form, Item, ItemKind, Layer, LayerName, LinetypeName, MAX_FOLDER_NAME, MAX_LAYER_NAME, Page, Primitive,
@@ -62,12 +64,14 @@ pub use crate::error::{ModelError, Noun, ParseError, Parsed, Result};
 pub use crate::geometry::geom::{Placement, Pt};
 pub use crate::geometry::point::{ChannelRole, LevelIo, PointKey};
 pub use crate::naming::id::{
-    AidId, CableId, ConductorId, ConnectionPointId, DefinitionId, DeviceId, FolderId, FunctionId, IdAllocator, ItemId, LayerId, LibraryId, LinkId,
-    LocationId, LoosePartId, NetId, PageId, ProjectId, RepresentationId, RouteId, StandardId, TxId, UserFieldId, WireId, hex_id,
+    AidId, CableId, ConductorId, ConnectionPointId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId, IdAllocator, ItemId, LayerId,
+    LibraryId, LinkId, LocationId, LoosePartId, NetId, PageId, PanelItemId, ProjectId, RepresentationId, RouteId, StandardId, TxId, UserFieldId,
+    WireId, hex_id,
 };
 pub use crate::naming::words::{Side, Word};
 pub use crate::objects::aid::{Aid, AidKind, LocationBox};
 pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
+pub use crate::objects::panel::{Datasheet, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PanelPlacement, Scale};
 pub use crate::objects::role::{PartRole, Role};
 pub use crate::objects::route::{Route, RouteEnd};
 pub use crate::objects::styles::{Standard, StandardHeader, StyleCatalogue, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};

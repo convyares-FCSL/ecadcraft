@@ -53,7 +53,7 @@ pub struct ProjectPage {
     pub number: String,
     /// Its title.
     pub title: String,
-    /// What it is: a schematic page, or what ECAD draws on it from the project (nothing can be drawn
+    /// What it is: a schematic page, a panel layout page (`panel`), or what ECAD draws on it from the project (nothing can be drawn
     /// on those). The words are `newpage`'s `generated` words.
     pub kind: ProjectPageKind,
     /// The one terminal strip a terminal plan shows (none: a plan of every strip, or another page).
@@ -87,6 +87,9 @@ pub enum ProjectPageKind {
     /// The I/O list.
     #[serde(rename = "iolist")]
     IoList,
+    /// A panel layout page: an enclosure drawn to scale.
+    #[serde(rename = "panel")]
+    PanelLayout,
 }
 
 impl ProjectPageKind {
@@ -95,6 +98,7 @@ impl ProjectPageKind {
         match kind {
             PageKind::Schematic => ProjectPageKind::Schematic,
             PageKind::TerminalStrip { .. } => ProjectPageKind::TerminalBlocks,
+            PageKind::PanelLayout { .. } => ProjectPageKind::PanelLayout,
             PageKind::Generated(what) => match what {
                 GenKind::Cover => ProjectPageKind::Cover,
                 GenKind::Contents => ProjectPageKind::Contents,

@@ -1,4 +1,4 @@
-//! The rules' style catalogues (wire, page, cable, rating table) and what spans every catalogue,
+//! The rules' style catalogues (wire, page, cable, rating table, heat transfer) and what spans every catalogue,
 //! the look's text, location and frame catalogues too (`ecad_drawing_style::catalogues`): finding
 //! a style by name, who uses a style, the pages a style change touches, and the checks a written
 //! record passes. A catalogue's mechanism (fields, built-ins, how a field resolves) is
@@ -30,6 +30,7 @@ use crate::CmdError;
 pub mod cable;
 pub(crate) mod checks;
 pub mod commands;
+pub mod heattransfer;
 pub mod page;
 pub mod ratingtable;
 pub mod wire;
@@ -41,6 +42,7 @@ pub static CATALOGUES: &[&Catalogue] = &[
     &page::CATALOGUE,
     &cable::CATALOGUE,
     &ratingtable::CATALOGUE,
+    &heattransfer::CATALOGUE,
 ];
 
 /// The style of `cat` that `text` names: an ID (built-in word or `#<hex>`) of an existing

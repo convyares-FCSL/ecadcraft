@@ -79,6 +79,7 @@ pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str, &str)] = &[
     (ecad_model::StyleCatalogue::Wire, "ecad.standards.catalogue.wire", "standards.wire"),
     (ecad_model::StyleCatalogue::Cable, "ecad.standards.catalogue.cable", "standards.cable"),
     (ecad_model::StyleCatalogue::RatingTable, "ecad.standards.catalogue.ratingtable", "standards.ratingtable"),
+    (ecad_model::StyleCatalogue::HeatTransfer, "ecad.standards.catalogue.heattransfer", "standards.heattransfer"),
 ];
 
 /// What the standard header is doing.
@@ -737,16 +738,11 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
 fn style_detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     let catalogue = t.settings.standards.catalogue;
     let Some(i) = catalogue.checked_sub(1) else { return };
-    // Cable types and rating tables have no built-in style to start
+    // Cable types, rating tables and heat-transfer entries have no built-in style to start
     // from; rating tables show their rows, Import CSV… and Export CSV.
-    if let Some(word) = t
-        .settings
-        .standards
-        .cats
-        .get(i)
-        .map(|c| c.0.catalogue.catalogue)
-        .filter(|w| matches!(w, ecad_model::StyleCatalogue::Cable | ecad_model::StyleCatalogue::RatingTable))
-    {
+    if let Some(word) = t.settings.standards.cats.get(i).map(|c| c.0.catalogue.catalogue).filter(|w| {
+        matches!(w, ecad_model::StyleCatalogue::Cable | ecad_model::StyleCatalogue::RatingTable | ecad_model::StyleCatalogue::HeatTransfer)
+    }) {
         let focus =
             t.settings.standards.style_focus.and_then(|row| t.settings.standards.cats.get(i).and_then(|c| c.0.row(row)).map(|r| r.id.clone()));
         if crate::wires::rating::catalogue_ui(t, ui, writable, word, focus) {

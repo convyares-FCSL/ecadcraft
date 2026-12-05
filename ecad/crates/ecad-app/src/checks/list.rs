@@ -44,55 +44,70 @@ pub(crate) fn count_row(k: Kind) -> bool {
 }
 
 /// The button labels of a fix.
-pub fn fix_names(f: Fix) -> Vec<&'static str> {
+pub fn fix_names(f: Fix) -> Vec<String> {
     if let Some(two) = cp::pair(f) {
-        return two.to_vec();
+        return two.iter().map(|s| (*s).to_string()).collect();
     }
-    vec![match f {
-        Fix::Join(_) => cp::JOIN,
-        Fix::NumberThem => i18n::t(cp::NUMBER_THEM),
-        Fix::Finalise => i18n::t(cp::FINALISE),
-        Fix::UseContext(..) => i18n::t(cp::USE_CONTEXT),
-        Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Location) => i18n::t(cp::SET_LOCATION),
-        Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Function) => i18n::t(cp::SET_FUNCTION),
-        Fix::ShowDesignations => i18n::t(cp::SHOW_IN_SETTINGS),
-        Fix::ShowReports | Fix::ShowCables => cp::SHOW,
-        Fix::OpenStandards(_) => i18n::t(cp::GO_TO_STANDARDS),
-        Fix::OfferDrawn(_) => i18n::t(cp::OFFER),
-        Fix::RenumberStrip(_) => i18n::t(cp::RENUMBER_STRIP),
-        Fix::SetCores(_) => i18n::t(cp::SET_CORES),
-        Fix::NextFreeCore(_) => i18n::t(cp::NEXT_FREE_CORE),
-        Fix::AccessoryOrphan(..) | Fix::JumperBarAcrossPartition(..) | Fix::JumperBarOrphan(..) | Fix::JumperBarOnNonStrip(_) => i18n::t(cp::REMOVE),
-        Fix::MoveTable(_) => i18n::t(cp::MOVE_TABLE),
-        Fix::RenumberPage(_) => i18n::t(cp::RENUMBER_PAGE),
-        Fix::Page(f) => f.label(),
-        Fix::MoveToNextFree(_) => i18n::t(cp::MOVE_NEXT_FREE),
-        Fix::MoveToNewPosition(_) => i18n::t(cp::MOVE_NEW_POSITION),
-        Fix::LevelMissing(..) => i18n::t(cp::DROP_MISSING_LEVELS),
-        Fix::FuseDevices => i18n::t(cp::MAKE_STRIP_POSITION),
-        // The pairs are in `cp::pair`.
-        Fix::Plc(_, ecad_electrical::plc::PlcFix::Unracked) => i18n::t(cp::PUT_IN_RACK),
-        Fix::Plc(..) => i18n::t(cp::MOVE_TO_FREE_SLOT),
-        Fix::ConnectorNextPin(_) => i18n::t(cp::MOVE_NEXT_FREE),
-        Fix::SetPins(..) => i18n::t(cp::SET_PINS),
-        Fix::PlaceMates(..) => i18n::t(cp::PLACE_MATES),
-        Fix::IgnoreConnector(..) => i18n::t(cp::IGNORE),
-        Fix::UseArticle(..) => i18n::t(cp::USE_FOR_ALL),
-        Fix::DropMissingFor(..) => i18n::t(cp::REMOVE),
-        Fix::ShowRating(_) => i18n::t("Show rating"),
-        Fix::UseSize(..) => i18n::t("Use the larger size"),
-        Fix::PickCableType(..) => i18n::t("Change cable type\u{2026}"),
-        Fix::SetBasis(..) => i18n::t("Use Datasheet"),
-        Fix::ClearProtectedBy(_) => i18n::t("Clear Protected by"),
-        Fix::ChooseRatingTable => i18n::t("Go to Rating defaults"),
-        Fix::ShowRatedWires => cp::SHOW,
-        // Two buttons, named by `cp::pair`.
-        Fix::CoreOpen(..) => i18n::t(cp::TICK_NOT_USED),
-        Fix::EditTitleBlock(..) => i18n::t(cp::EDIT_BLOCK),
-        Fix::ClearPageSheet(_) => i18n::t(cp::CLEAR_PAGE_SHEET),
-        // The pairs are in `cable_manager::pair`.
-        Fix::AssignCable(_) | Fix::UseDrawing(..) | Fix::ShowCableField(..) => crate::cables::manager::single(f),
-    }]
+    if let Fix::Panel(p) = f {
+        return p.labels();
+    }
+    vec![
+        match f {
+            Fix::Join(_) => cp::JOIN,
+            Fix::NumberThem => i18n::t(cp::NUMBER_THEM),
+            Fix::Finalise => i18n::t(cp::FINALISE),
+            Fix::UseContext(..) => i18n::t(cp::USE_CONTEXT),
+            Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Location) => i18n::t(cp::SET_LOCATION),
+            Fix::SetDesignation(_, ecad_electrical::locations::designations::Aspect::Function) => i18n::t(cp::SET_FUNCTION),
+            Fix::ShowDesignations => i18n::t(cp::SHOW_IN_SETTINGS),
+            Fix::ShowReports | Fix::ShowCables => cp::SHOW,
+            Fix::OpenStandards(_) => i18n::t(cp::GO_TO_STANDARDS),
+            Fix::OfferDrawn(_) => i18n::t(cp::OFFER),
+            Fix::RenumberStrip(_) => i18n::t(cp::RENUMBER_STRIP),
+            Fix::SetCores(_) => i18n::t(cp::SET_CORES),
+            Fix::NextFreeCore(_) => i18n::t(cp::NEXT_FREE_CORE),
+            Fix::AccessoryOrphan(..) | Fix::JumperBarAcrossPartition(..) | Fix::JumperBarOrphan(..) | Fix::JumperBarOnNonStrip(_) => {
+                i18n::t(cp::REMOVE)
+            }
+            Fix::MoveTable(_) => i18n::t(cp::MOVE_TABLE),
+            Fix::RenumberPage(_) => i18n::t(cp::RENUMBER_PAGE),
+            Fix::Page(f) => f.label(),
+            // Named by `PanelFix::labels` above.
+            Fix::Panel(_) => "",
+            Fix::MoveToNextFree(_) => i18n::t(cp::MOVE_NEXT_FREE),
+            Fix::MoveToNewPosition(_) => i18n::t(cp::MOVE_NEW_POSITION),
+            Fix::LevelMissing(..) => i18n::t(cp::DROP_MISSING_LEVELS),
+            Fix::FuseDevices => i18n::t(cp::MAKE_STRIP_POSITION),
+            // The pairs are in `cp::pair`.
+            Fix::Plc(_, ecad_electrical::plc::PlcFix::Unracked) => i18n::t(cp::PUT_IN_RACK),
+            Fix::Plc(..) => i18n::t(cp::MOVE_TO_FREE_SLOT),
+            Fix::ConnectorNextPin(_) => i18n::t(cp::MOVE_NEXT_FREE),
+            Fix::SetPins(..) => i18n::t(cp::SET_PINS),
+            Fix::PlaceMates(..) => i18n::t(cp::PLACE_MATES),
+            Fix::IgnoreConnector(..) => i18n::t(cp::IGNORE),
+            Fix::UseArticle(..) => i18n::t(cp::USE_FOR_ALL),
+            Fix::DropMissingFor(..) => i18n::t(cp::REMOVE),
+            Fix::ShowRating(_) => i18n::t("Show rating"),
+            Fix::UseSize(..) => i18n::t("Use the larger size"),
+            Fix::PickCableType(..) => i18n::t("Change cable type\u{2026}"),
+            Fix::SetBasis(..) => i18n::t("Use Datasheet"),
+            Fix::ClearProtectedBy(_) => i18n::t("Clear Protected by"),
+            Fix::ChooseRatingTable => i18n::t("Go to Rating defaults"),
+            Fix::ShowRatedWires => cp::SHOW,
+            // Two buttons, named by `cp::pair`.
+            Fix::CoreOpen(..) => i18n::t(cp::TICK_NOT_USED),
+            Fix::EditTitleBlock(..) => i18n::t(cp::EDIT_BLOCK),
+            Fix::ClearPageSheet(_) => i18n::t(cp::CLEAR_PAGE_SHEET),
+            // The pairs are in `cable_manager::pair`.
+            Fix::AssignCable(_) | Fix::UseDrawing(..) | Fix::ShowCableField(..) => crate::cables::manager::single(f),
+            Fix::ShowPower(_) => i18n::t("Show in Power"),
+            Fix::ShowHeat(_) => i18n::t("Show in Heat"),
+            Fix::ChooseHeatTransfer(_) => i18n::t("Choose heat transfer"),
+            Fix::OpenPowerStandards => i18n::t("Open Standards \u{25b8} Power"),
+            Fix::OpenPotentials => i18n::t("Open potentials"),
+        }
+        .to_string(),
+    ]
 }
 
 /// The checks' rows as a table source.
@@ -184,7 +199,7 @@ impl TableSource for ChecksSource {
             OBJECT => Cell::read(r.check.which.clone()),
             PAGE => Cell::Read { text: r.locator.clone(), go: r.check.page.is_some() },
             FIX => match r.check.fix.filter(|_| self.fixes) {
-                Some(f) => Cell::Buttons(fix_names(f).into_iter().map(str::to_string).collect()),
+                Some(f) => Cell::Buttons(fix_names(f)),
                 None => Cell::Empty,
             },
             _ => Cell::Empty,

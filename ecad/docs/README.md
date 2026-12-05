@@ -20,7 +20,8 @@ docs below and the brief moves to the archive.
   [forward compatibility of stored words](briefs/forward-compatibility.md),
   [potentials editor](briefs/potentials-editor.md), [small code follow-ups](briefs/code-follow-ups.md),
   [DXF export](briefs/dxf-export.md), [recovery journal design](briefs/recovery-journal-design.md), [agent tool set](briefs/agent-tools-design.md), [ratings from parts](briefs/ratings-from-parts.md),
-  [company standard file](briefs/company-standard-file.md), [checkpoints](briefs/checkpoints.md). The
+  [company standard file](briefs/company-standard-file.md), [checkpoints](briefs/checkpoints.md),
+  [panel layout's remaining parts](briefs/panel-layout-remaining.md). The
   [index](briefs/README.md) gives each one's release and status.
 
 ## User guides
@@ -40,9 +41,11 @@ docs below and the brief moves to the archive.
 - [Terminal strips](user/terminal-strips.md): terminal blocks and levels, accessories, jumper bars, strip pages.
 - [PLC](user/plc.md): racks, cards, channels, signals and the I/O list.
 - [Circuits](user/circuits.md): ratings, wire and cable sizing, volt drop and protection.
+- [Power](user/power.md): load budgets, diversity, peak, enclosure heat and the values they read.
 - [Locations and functions](user/locations.md): locations, functions and their boxes.
 - [Styles](user/styles.md): text styles, wire types, catalogues and project defaults.
 - [Properties](user/properties.md): the Properties panel.
+- [Panel layout](user/panel-layout.md): enclosures, rails, trunking, cut-outs, dimensions and footprints.
 - [Checks](user/checks.md): the Checks tab and what each check means.
 - [Reports](user/reports.md): the BOM, lists and report pages.
 - [History](user/history.md): history, versions, branches and merge.

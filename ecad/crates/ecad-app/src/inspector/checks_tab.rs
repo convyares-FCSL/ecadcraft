@@ -97,7 +97,7 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, writable: bool, out: &mut Vec<Act
         if let Some(f) = r.check.fix {
             for (k, name) in crate::checks::list::fix_names(f).into_iter().enumerate() {
                 let why = (!writable).then_some(i18n::t("The project is read-only."));
-                if w::button(ui, name, k == 0, why).clicked()
+                if w::button(ui, &name, k == 0, why).clicked()
                     && let Some(a) = ChecksPanel::fix(r, f, k)
                 {
                     out.push(a);

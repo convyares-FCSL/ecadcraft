@@ -19,6 +19,7 @@ pub(crate) mod later;
 /// The Revisions… button in Settings ▸ Versions and backups.
 pub use later::REVISIONS;
 pub mod pages;
+pub mod potentials;
 pub(crate) mod project;
 pub mod sheets;
 pub(crate) mod sheets_window;
@@ -155,9 +156,16 @@ pub struct Settings {
     pub pages: pages::PagesView,
     /// The right panel's Page tab on a generated page.
     pub page_tab: crate::inspector::page::PageTab,
+    /// The right panel on a panel layout page.
+    pub panel_tab: crate::inspector::panel_page::PanelTab,
     pub inspector: crate::inspector::Inspector,
     /// The workspace Settings was opened over: choosing another in the top bar closes it.
     pub over: Option<Workspace>,
+    /// A list of Project info's Functions and locations to open its new row on, once: + Page ▸ Panel layout ▸
+    /// **New location…** opens Settings with the location row ready to type in.
+    pub adding: Option<ecad_electrical::locations::designations::Aspect>,
+    /// Pages and sheets' Potentials table.
+    pub potentials: potentials::Potentials,
 }
 
 impl App {
@@ -184,6 +192,12 @@ impl App {
             v.catalogue = i + 1;
             v.style_focus = None;
         }
+    }
+
+    /// Open Settings at Pages and sheets, where the Potentials table is (under Wires).
+    pub fn open_potentials(&mut self) {
+        self.open_settings(Section::Pages);
+        self.settings.pages.project_open = true;
     }
 
     /// Close Settings: back to where you were. An unsent Project or Text styles copy is dropped,

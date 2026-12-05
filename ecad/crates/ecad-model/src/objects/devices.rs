@@ -618,16 +618,13 @@ static PLC_RACK_FIELDS: &[RatingField] = &[
 ];
 
 /// A PLC module's rating fields, from its datasheet: it has no rating line.
-static PLC_MODULE_FIELDS: &[RatingField] = &[
-    rating_field!(
-        "backplane_current",
-        "Backplane current",
-        Datasheet,
-        crate::geometry::units::MilliAmps,
-        DeviceType::PlcModule(m) => m.backplane_current
-    ),
-    rating_field!("power_loss", "Power loss", Datasheet, crate::geometry::units::Watts, DeviceType::PlcModule(m) => m.power_loss),
-];
+static PLC_MODULE_FIELDS: &[RatingField] = &[rating_field!(
+    "backplane_current",
+    "Backplane current",
+    Datasheet,
+    crate::geometry::units::MilliAmps,
+    DeviceType::PlcModule(m) => m.backplane_current
+)];
 
 static CONNECTOR_FIELDS: &[RatingField] = &[
     rating_field!("current", "Rated current per contact", Datasheet, crate::geometry::units::Amps, DeviceType::Connector(c) => c.rated_current),

@@ -23,8 +23,10 @@ pub mod generate;
 pub(crate) mod history;
 pub mod measure;
 pub mod pages;
+pub mod panel;
 pub mod per_edit;
 pub(crate) mod plc;
+pub mod power;
 pub mod ratings;
 pub(crate) mod release;
 pub mod report;
@@ -249,6 +251,7 @@ pub fn measure_part(part: &str, path: &Path) -> Result<String, String> {
         "text" => text::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "wires" => wires_nets::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "plc" => plc::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
+        "panel" => panel::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "release" => release::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         other => Err(format!("unknown part {other}")),
     };

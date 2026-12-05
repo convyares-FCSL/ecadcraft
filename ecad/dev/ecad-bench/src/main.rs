@@ -133,6 +133,30 @@ fn main() -> ExitCode {
             }
         };
     }
+    // Only the power pieces on one version 2 file.
+    if let [flag, file] = args.as_slice()
+        && flag == "--power"
+    {
+        let scratch = std::env::temp_dir().join(format!("ecad-bench-power-{}", std::process::id()));
+        let r = std::fs::create_dir_all(&scratch)
+            .map_err(|e| e.to_string())
+            .and_then(|()| ecad_bench::power::measure(std::path::Path::new(file), ecad_bench::measure::RUNS, &scratch));
+        let _ = std::fs::remove_dir_all(&scratch);
+        return match r {
+            Ok(t) => {
+                println!(
+                    "sources {}, loads {}, tree {:.2} ms, budget {:.2} ms, heat {:.2} ms, rows {:.2} ms, setprop dissipation {:.2} ms, \
+                     pointrole on a source {:.2} ms, setprop location {:.2} ms",
+                    t.sources, t.loads, t.tree_ms, t.budget_ms, t.heat_ms, t.rows_ms, t.load_current_ms, t.net_ms, t.location_ms
+                );
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     // Only the rating rows on one version 2 file.
     if let [flag, file] = args.as_slice()
         && flag == "--ratings"

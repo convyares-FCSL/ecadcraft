@@ -115,6 +115,8 @@ pub enum Action {
     /// Devices tab: show the first symbol's page and select every one of these symbols on it (a
     /// device's symbols, in the list's order).
     GotoSymbols(Vec<ecad_model::RepresentationId>),
+    /// Devices tab on a panel layout page: start placing this device's footprint.
+    PlaceFootprint(ecad_model::DeviceId),
     /// Devices tab: `setprop` of a device property (`merge` takes another
     /// device's tag by making this device part of it).
     SetDeviceProperty {
@@ -230,6 +232,12 @@ pub enum Action {
     PageWheel(PageId, egui::Pos2),
     /// The Devices panel's Project →, Project ▸ Device list.
     ProjectDevices,
+    /// **Show in Power**: Project ▸ Power ▸ Current with this device's source row selected.
+    ShowPower(ecad_model::DeviceId),
+    /// **Show in Heat** / **Choose heat transfer**: Project ▸ Power ▸ Heat with this enclosure selected.
+    ShowHeat(ecad_model::EnclosureId),
+    /// **Open potentials**: Settings ▸ Pages and sheets at the Potentials table.
+    OpenPotentials,
 }
 
 /// A field typed in place over a row: a page number or a folder name.

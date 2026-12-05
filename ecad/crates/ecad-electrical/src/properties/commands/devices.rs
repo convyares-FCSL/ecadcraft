@@ -25,6 +25,11 @@ pub(crate) static RULES: &[PropRule] = &[
         build: Build::Record(connector_value),
     },
     PropRule {
+        what: "datasheet values",
+        claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && DATASHEET_KEYS.contains(&k),
+        build: Build::Record(datasheet_value),
+    },
+    PropRule {
         what: "contacts",
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k == crate::references::devices::parse::CONTACTS_KEY,
         build: Build::Record(contacts_value),
@@ -173,5 +178,96 @@ pub(crate) fn text_value(doc: &Document, o: ObjectRef, key: &str, value: Option<
     let (c, d) = device_of(doc, o)?;
     let f = TextField::of_key(key).ok_or(CmdError::NotFound(ecad_model::Noun::Object))?;
     let after = with_text(d, f, value)?;
+    Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
+}
+
+/// The `setprop` keys of a device's datasheet values: its size, how it mounts, its door cut-out, (a
+/// terminal strip's) pitch, and its power values.
+pub(crate) const DATASHEET_KEYS: [&str; 11] =
+    ["size", "mounting", "cut_out", "pitch", "dissipation", "supply_current", "peak_current", "peak_limit", "derating", "climate", "diversity_group"];
+
+/// The refusal of a size that does not read.
+pub(crate) const SIZE_WORDS: &str = "Size is width x height x depth in mm, e.g. 45x90x75.";
+/// The refusal of a cut-out that does not read.
+pub(crate) const CUT_OUT_WORDS: &str = "A cut-out is a diameter (22.5) or width x height (92x92) in mm.";
+/// The refusal of a pitch that does not read.
+pub(crate) const PITCH_WORDS: &str = "Pitch is the width of one position in mm, e.g. 5.2.";
+/// The refusal of a pitch on a device that is not a terminal strip.
+pub(crate) const PITCH_STRIPS_ONLY: &str = "Only a terminal strip has a pitch.";
+/// The refusal of a derating that does not read.
+pub(crate) const DERATING_WORDS: &str = "A derating is the temperature it starts at and the share lost per kelvin, e.g. 40C 2.5%/K.";
+/// The refusal of a fan or heater that does not read.
+pub(crate) const CLIMATE_WORDS: &str = "Cooling or heating is a fan's airflow or a heater's power, e.g. fan 100 (m³/h) or heater 150 (W).";
+
+/// A device's datasheet value (`size` `45x90x75`, `mounting` `rail`, `cut_out` `22.5` or `92x92`, `pitch`
+/// `5.2`, `dissipation` `12` W, `supply_current`, `peak_current` and `peak_limit` in A, `derating` `40C
+/// 2.5%/K`, `climate` `fan 100` or `heater 150`, `diversity_group` a name; null clears it), read through the
+/// model's one reader and stored typed: one `ModifyDevice`.
+///
+/// # Errors
+/// A value that does not read, in words ([`SIZE_WORDS`], [`CUT_OUT_WORDS`], [`PITCH_WORDS`],
+/// [`DERATING_WORDS`], [`CLIMATE_WORDS`], the mounting words); a pitch on a device that is not a terminal
+/// strip ([`PITCH_STRIPS_ONLY`]); a power value out of its range.
+pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
+    use ecad_model::Word;
+    use ecad_model::geometry::units::{Amps, Watts};
+    use ecad_model::objects::panel::{CutOutShape, Mounting, Size3, read_mm};
+    use ecad_model::objects::power::{Climate, Derating};
+    let (c, d) = device_of(doc, o)?;
+    let value = value.map(str::trim).filter(|v| !v.is_empty());
+    let mut sheet = (*d.datasheet).clone();
+    let number = |unit: &str| -> Result<Option<f64>, CmdError> {
+        value
+            .map(|v| {
+                // A number is short: anything longer is refused without echoing it whole.
+                let shown: String = v.chars().take(32).collect();
+                let more = if v.chars().count() > 32 { "…" } else { "" };
+                ecad_model::objects::power::read_quantity(v, unit)
+                    .filter(|_| v.chars().count() <= 32)
+                    .ok_or_else(|| CmdError::refused(format!("{key}: give a number of {unit}, not \"{shown}{more}\".")))
+            })
+            .transpose()
+    };
+    match key {
+        "size" => sheet.size = value.map(|v| Size3::read(v).ok_or_else(|| CmdError::refused(SIZE_WORDS))).transpose()?,
+        "mounting" => {
+            sheet.mounting = value
+                .map(|v| {
+                    Mounting::parse(&v.to_lowercase())
+                        .ok_or_else(|| CmdError::refused(ecad_model::naming::words::unknown_word_message(v, "mounting", <Mounting as Word>::WORDS)))
+                })
+                .transpose()?;
+        }
+        "cut_out" => sheet.cut_out = value.map(|v| CutOutShape::read(v).ok_or_else(|| CmdError::refused(CUT_OUT_WORDS))).transpose()?,
+        "pitch" => {
+            if value.is_some() && !matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) {
+                return Err(CmdError::refused(PITCH_STRIPS_ONLY));
+            }
+            sheet.pitch = value
+                .map(|v| read_mm(v, 1).map(|n| ecad_model::geometry::units::Mm(n[0])).ok_or_else(|| CmdError::refused(PITCH_WORDS)))
+                .transpose()?;
+        }
+        "dissipation" => sheet.power.dissipation = number("W")?.map(Watts),
+        "supply_current" => sheet.power.supply_current = number("A")?.map(Amps),
+        "peak_current" => sheet.power.peak_current = number("A")?.map(Amps),
+        "peak_limit" => sheet.power.peak_limit = number("A")?.map(Amps),
+        "derating" => sheet.power.derating = value.map(|v| Derating::read(v).ok_or_else(|| CmdError::refused(DERATING_WORDS))).transpose()?,
+        "climate" => sheet.power.climate = value.map(|v| Climate::read(v).ok_or_else(|| CmdError::refused(CLIMATE_WORDS))).transpose()?,
+        "diversity_group" => {
+            // A group the project has is stored in its own spelling.
+            let groups = &doc.settings().power;
+            sheet.power.diversity_group = value
+                .map(|v| {
+                    let v = groups.group(v).map_or(v, |g| g.name.as_str());
+                    ecad_model::objects::power::GroupName::new(v).map_err(|e| CmdError::refused(format!("diversity_group: {e}")))
+                })
+                .transpose()?;
+        }
+        _ => return Err(CmdError::NotFound(ecad_model::Noun::Object)),
+    }
+    if let Some(why) = sheet.power.problem() {
+        return Err(CmdError::refused(format!("{key}: {why}.")));
+    }
+    let after = Device { datasheet: Box::new(sheet), ..d.clone() };
     Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
 }

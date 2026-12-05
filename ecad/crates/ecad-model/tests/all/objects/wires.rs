@@ -158,6 +158,7 @@ fn page_with_points(l: &mut Ledger, ids: &mut IdAllocator) -> (ecad_model::PageI
         key: Some(label.parse().unwrap()),
         accepts: Default::default(),
         protective_earth: false,
+        role: None,
     };
     l.commit(
         Author::User,
@@ -566,7 +567,8 @@ fn accepts_is_one_to_sixty_four_and_anything_else_is_a_read_error() {
         assert!(e.is_err(), "{hostile} must not read: {e:?}");
     }
     assert!(read(&format!(r#"{base},"accepts":0}}"#)).unwrap_err().contains("1 to 64"));
-    let t = ConnectionPoint { owner: ecad_model::DeviceId(1).into(), label: None, key: None, accepts: Accepts::TWO, protective_earth: false };
+    let t =
+        ConnectionPoint { owner: ecad_model::DeviceId(1).into(), label: None, key: None, accepts: Accepts::TWO, protective_earth: false, role: None };
     assert!(!serde_json::to_string(&t).unwrap().contains("accepts"), "two is left out");
 }
 
@@ -580,6 +582,7 @@ fn page_with_bar(l: &mut Ledger, ids: &mut IdAllocator, n: u64) -> (ecad_model::
         key: Some(label.parse().unwrap()),
         accepts,
         protective_earth: false,
+        role: None,
     };
     l.commit(
         Author::User,

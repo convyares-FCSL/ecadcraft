@@ -27,7 +27,9 @@ Undo and redo bring the page they change to the front.
 
 **+** (in the page well, the Book header or a folder row) opens the list of page types, with the number
 the page will get. The page goes right after the open page (or last in the folder) and opens with its
-title ready to type. The Book footer's **New page ▾** also lists the generated kinds.
+title ready to type. The Book footer's **New page ▾** also lists the generated kinds. **Panel layout** lists
+the project's locations (`+CP1 · Control panel`, with its page number when it has one) and **New location…**,
+which opens Settings ▸ Project info; see [Panel layout](panel-layout.md#add-the-page).
 
 - **Rename**: F2 or double-click. A title is 1 to 200 characters.
 - **Number**: double-click a page's number, or set **Number** in its page properties. A number is 1 to
@@ -47,7 +49,8 @@ Each of these is one step of undo.
 
 Every page has a type: **Cover sheet**, **Schematic**, **Network**, **Single-line**, **Panel layout**,
 **Report**, **Plain**, or one the project adds. A type brings the page's sheet, frame, title block and
-zones. A page's own sheet still wins.
+zones, and the scale a new panel layout page takes (built-in 1:4; `setstyle {catalogue: "page", id: "panel",
+fields: {scale: "1:5"}}`). A page's own sheet still wins.
 
 A page's type is its own, else its generated kind's (a cover, revision history or contents is a Cover
 sheet page; a BOM, terminal plan, cable schedule, PLC racks or I/O list page is a Report page), else
@@ -130,6 +133,7 @@ number not read**, **A folder's page numbers run into another folder's**.
 newpage {"title": "Motor control"}
 newpage {"type": "network", "after": "<page id>"}
 newpage {"generated": "contents"}
+newpage {"location": "+CP1"}            (a panel layout page: see panel-layout.md)
 openpage {"page": "<page id>", "sheet": 2}
 renamepage {"page": "<page id>", "title": "Supply"}
 pageprops {"number": "105", "title": "Supply", "sheet": "A2"}
@@ -149,7 +153,6 @@ titleblocks {}
 
 - A drawn page cannot be deleted yet (`Deleting a drawn page comes later; move its content first.`).
 - **Duplicate** in the Book footer is not available yet.
-- **Panel layout** is greyed in the page type list until the panel layout page exists.
 - The thumbnails and the page well's preview are sketches of a page, not renders of it.
 - The preview shows no connection point or wire-end marks and cannot be edited.
 - Title-block texts are fitted by an estimate of their width, so a long value may be squeezed or cut a

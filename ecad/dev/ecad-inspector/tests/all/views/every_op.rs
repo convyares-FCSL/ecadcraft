@@ -94,6 +94,7 @@ fn every_op_ledger() -> Ledger {
         key: Some("1".parse().unwrap()),
         accepts: Default::default(),
         protective_earth: false,
+        role: None,
     };
     // More connection points of the device, for the wires' other ends.
     let (terminal_block2, terminal_block3, term4): (ecad_model::ConnectionPointId, ecad_model::ConnectionPointId, ecad_model::ConnectionPointId) =
@@ -104,6 +105,7 @@ fn every_op_ledger() -> Ledger {
         key: None,
         accepts: Default::default(),
         protective_earth: false,
+        role: None,
     };
     let sym: ecad_model::ItemId = ids.fresh();
     let sym_v = Item { page, style: style(layer), kind: ItemKind::Symbol(SymbolInstance { definition: def, placement: Placement::default() }) };
@@ -192,6 +194,37 @@ fn every_op_ledger() -> Ledger {
         Op::CreateLoosePart { id: loose, part: rail(2) },
     ];
     ledger.commit(Author::User, "linked", linked).unwrap();
+    // Two location entries, an enclosure at the first and a rail on its plate.
+    use ecad_model::objects::panel::{Axis, Enclosure, Face, FacePt, PanelItem, PanelItemKind, RailProfile, Size2, Size3};
+    let (cp1, cp2): (ecad_model::LocationId, ecad_model::LocationId) = (ids.fresh(), ids.fresh());
+    let (enclosure, panel_rail): (ecad_model::EnclosureId, ecad_model::PanelItemId) = (ids.fresh(), ids.fresh());
+    let box_at = |at| Enclosure::new(at, Size3::new(600.0, 800.0, 250.0), Size2::new(530.0, 730.0));
+    let din = |length: f64| PanelItem {
+        enclosure,
+        face: Face::Plate,
+        kind: PanelItemKind::Rail {
+            from: FacePt::new(20.0, 600.0),
+            length: ecad_model::geometry::units::Mm(length),
+            axis: Axis::Horizontal,
+            profile: RailProfile::Ts35x7_5,
+            part: Default::default(),
+        },
+    };
+    let project_before = ledger.document().project().clone();
+    let mut project_after = project_before.clone();
+    project_after.locations.push(ecad_model::Location::new(cp1, ecad_model::ListCode::new("+CP1").unwrap()));
+    project_after.locations.push(ecad_model::Location::new(cp2, ecad_model::ListCode::new("+CP2").unwrap()));
+    ledger
+        .commit(
+            Author::User,
+            "panel",
+            vec![
+                Op::ModifyProject { before: project_before, after: project_after },
+                Op::CreateEnclosure { id: enclosure, enclosure: box_at(cp1) },
+                Op::CreatePanelItem { id: panel_rail, item: din(500.0) },
+            ],
+        )
+        .unwrap();
     let moved = line(page, layer, 7.0);
     let mut rep_after = rep_wire_v.clone();
     rep_after.role = ecad_model::Role::Drawn;
@@ -201,6 +234,7 @@ fn every_op_ledger() -> Ledger {
         based_on: ecad_model::objects::styles::BasedOn::Iec,
         origin: None,
     };
+    let lists = ledger.document().project().clone();
     let ops = vec![
         Op::AddPage { id: ids.fresh(), page: Page::titled("2").unwrap(), index: 1 },
         Op::RemovePage { id: page, page: page_v.clone(), index: 0 },
@@ -224,9 +258,21 @@ fn every_op_ledger() -> Ledger {
         },
         Op::AddConnectionPoint {
             id: ids.fresh(),
-            connection_point: ConnectionPoint { owner: comp.into(), label: None, key: None, accepts: Default::default(), protective_earth: false },
+            connection_point: ConnectionPoint {
+                owner: comp.into(),
+                label: None,
+                key: None,
+                accepts: Default::default(),
+                protective_earth: false,
+                role: None,
+            },
         },
         Op::RemoveConnectionPoint { id: term, connection_point: point_v.clone() },
+        Op::ModifyConnectionPoint {
+            id: term,
+            before: point_v.clone(),
+            after: ConnectionPoint { role: Some(ecad_model::PointRole::Supply), ..point_v.clone() },
+        },
         Op::LinkRepresentation { id: ids.fresh(), rep: rep_wire_v.clone() },
         Op::ModifyRepresentation { id: rep_wire, before: rep_wire_v.clone(), after: rep_after },
         Op::UnlinkRepresentation { id: rep_sym, rep: rep_sym_v.clone() },
@@ -274,10 +320,11 @@ fn every_op_ledger() -> Ledger {
         Op::SetStandard { before: None, after: Some(header) },
         // The project's lists changed.
         Op::ModifyProject {
-            before: ecad_model::Project::default(),
+            before: lists.clone(),
             after: ecad_model::Project {
-                locations: vec![ecad_model::Location::new(ids.fresh(), ecad_model::ListCode::new("+CP1").unwrap())],
-                ..ecad_model::Project::default()
+                locations: [lists.locations.clone(), vec![ecad_model::Location::new(ids.fresh(), ecad_model::ListCode::new("+CP9").unwrap())]]
+                    .concat(),
+                ..lists.clone()
             },
         },
         // A link made and one removed.
@@ -298,6 +345,13 @@ fn every_op_ledger() -> Ledger {
         Op::CreateLoosePart { id: ids.fresh(), part: rail(1) },
         Op::ModifyLoosePart { id: loose, before: rail(2), after: rail(3) },
         Op::DeleteLoosePart { id: loose, part: rail(2) },
+        // An enclosure and a panel item made, changed and removed.
+        Op::CreateEnclosure { id: ids.fresh(), enclosure: box_at(cp2) },
+        Op::ModifyEnclosure { id: enclosure, before: box_at(cp1), after: Enclosure { door: None, ..box_at(cp1) } },
+        Op::DeleteEnclosure { id: enclosure, enclosure: box_at(cp1) },
+        Op::CreatePanelItem { id: ids.fresh(), item: din(300.0) },
+        Op::ModifyPanelItem { id: panel_rail, before: din(500.0), after: din(400.0) },
+        Op::DeletePanelItem { id: panel_rail, item: din(500.0) },
     ];
     for op in ops {
         let name = op.name();
@@ -351,7 +405,12 @@ fn every_op_kind_renders_raw_and_readable() {
     let readable_ops: BTreeSet<&str> = readable_ops.iter().map(String::as_str).collect();
     assert_eq!(readable_ops, all, "every op kind renders in Readable");
     // The op names follow the code (no "Terminal" op is left).
-    assert!(readable_ops.contains("AddConnectionPoint") && readable_ops.contains("RemoveConnectionPoint"), "{readable_ops:?}");
+    assert!(
+        readable_ops.contains("AddConnectionPoint")
+            && readable_ops.contains("RemoveConnectionPoint")
+            && readable_ops.contains("ModifyConnectionPoint"),
+        "{readable_ops:?}"
+    );
     assert!(!readable_ops.iter().any(|o| o.contains("Terminal")), "{readable_ops:?}");
 
     // The History log: every transaction's record, as the row expand shows it.

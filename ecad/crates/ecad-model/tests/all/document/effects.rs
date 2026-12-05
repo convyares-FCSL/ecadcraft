@@ -13,7 +13,7 @@ fn expected(op: &Op) -> EffectKind {
         "AddItem" | "ModifyItem" | "RemoveItem" => EffectKind::Item,
         "CreateDevice" | "DeleteDevice" | "ModifyDevice" => EffectKind::Device,
         "SetDeviceDefinition" => EffectKind::DeviceDefinition,
-        "AddConnectionPoint" | "RemoveConnectionPoint" => EffectKind::ConnectionPoint,
+        "AddConnectionPoint" | "RemoveConnectionPoint" | "ModifyConnectionPoint" => EffectKind::ConnectionPoint,
         "LinkRepresentation" | "ModifyRepresentation" | "UnlinkRepresentation" => EffectKind::Rep,
         "CreateWire" | "DeleteWire" | "ModifyWire" => EffectKind::Wire,
         "AddRoute" | "RemoveRoute" | "ModifyRoute" => EffectKind::Route,
@@ -29,6 +29,8 @@ fn expected(op: &Op) -> EffectKind {
         "SetStandard" => EffectKind::Standard,
         "ModifyProject" => EffectKind::Project,
         "AddDeviceLink" | "RemoveDeviceLink" => EffectKind::DeviceLink,
+        "CreateEnclosure" | "DeleteEnclosure" | "ModifyEnclosure" => EffectKind::Enclosure,
+        "CreatePanelItem" | "DeletePanelItem" | "ModifyPanelItem" => EffectKind::PanelItem,
         other => panic!("op {other} has no expected effect kind: add it here and to `Effects::of`"),
     }
 }

@@ -46,7 +46,7 @@ fn is_title_block(s: &str) -> bool {
 /// What generated kinds a type holds: none (drawn pages), the front kinds, the report kinds.
 pub(crate) const HOLDS: &[&str] = &["none", "front", "report"];
 
-static FIELDS: [Field; 6] = [
+static FIELDS: [Field; 7] = [
     Field {
         key: "sheet",
         label: "Sheet",
@@ -74,6 +74,14 @@ static FIELDS: [Field; 6] = [
     Field { key: "checks", label: "Checks and references", kind: Kind::Flag, slot: Slot::new(&crate::defaults::data::DATA), over: None },
     // Not shown: copied with the type, so an own type holds what its source holds.
     Field { key: "holds", label: "Generated kinds", kind: Kind::Choice(HOLDS), slot: Slot::new(&crate::defaults::data::DATA), over: None },
+    // The scale a new panel layout page of the type takes.
+    Field {
+        key: "scale",
+        label: "Scale",
+        kind: Kind::Choice(<ecad_model::objects::panel::Scale as Word>::WORDS),
+        slot: Slot::new(&crate::defaults::data::DATA),
+        over: None,
+    },
 ];
 
 static BUILTINS: [Builtin; 7] = [
@@ -201,7 +209,7 @@ pub fn subtitle(id: &StyleRef) -> &'static str {
             "front" => "Cover, revisions, contents",
             "network" => "From ports and cables",
             "singleline" => "From the load tree",
-            "panel" => "Scale 1:4",
+            "panel" => "Panels and doors to scale",
             "report" => "Parts, cables, terminal blocks, PLC",
             "plain" => "Imported drawings and notes",
             _ => "",
@@ -218,6 +226,19 @@ pub fn kinds(holds: Holds) -> &'static [GenKind] {
         Holds::None => &[],
     }
 }
+
+/// The scale a new panel layout page of type `id` takes (its `scale` field; the built-in is 1:4).
+pub fn scale_of(doc: &Document, id: &StyleRef) -> ecad_model::objects::panel::Scale {
+    field(doc, id, "scale").and_then(|r| Word::parse(r.word())).unwrap_or_default()
+}
+
+/// Whether type `id` is the built-in Panel layout: its pages are made by location (`newpage {location}`).
+pub(crate) fn panel_only(id: &StyleRef) -> bool {
+    matches!(id, StyleRef::Builtin(w) if w == PANEL)
+}
+
+/// The refusal of `newpage {type: "panel"}` with no location.
+pub(crate) const PANEL_BY_LOCATION: &str = "A panel layout page is made by location: `newpage {location: \"+CP1\"}`.";
 
 /// Whether type `id` holds generated pages only (the built-in Front sheet and Report):
 /// `newpage {type}` with no `generated` is refused for them.
@@ -321,6 +342,7 @@ pub fn get<'a>(t: &'a PageType, key: &str) -> Option<Value<'a>> {
         "zones" => t.zones.map(Value::Flag),
         "checks" => t.checks.map(Value::Flag),
         "holds" => t.holds.map(|v| Value::Choice(v.word())),
+        "scale" => t.scale.map(|v| Value::Choice(v.word())),
         _ => None,
     }
 }
@@ -340,12 +362,14 @@ pub fn set(t: &mut PageType, key: &str, value: Option<&str>) -> Result<(), CmdEr
         ("zones", None) => t.zones = None,
         ("checks", None) => t.checks = None,
         ("holds", None) => t.holds = None,
+        ("scale", None) => t.scale = None,
         ("sheet", Some(v)) => t.sheet = Some(TypeSheet::parse(v).ok_or_else(|| bad("project or a sheet"))?),
         ("frame", Some(v)) => t.frame = Some(TypeFrame::parse(v).ok_or_else(|| bad("project or a frame style"))?),
         ("title_block", Some(v)) => t.title_block = Some(TypeBlock::parse(v).ok_or_else(|| bad("frame or a frame style"))?),
         ("zones", Some(v)) => t.zones = Some(flag(v)?),
         ("checks", Some(v)) => t.checks = Some(flag(v)?),
         ("holds", Some(v)) => t.holds = Some(Word::parse(v).ok_or_else(|| bad(&HOLDS.join(", ")))?),
+        ("scale", Some(v)) => t.scale = Some(Word::parse(v).ok_or_else(|| bad(&<ecad_model::objects::panel::Scale as Word>::WORDS.join(", ")))?),
         _ => return Err(CmdError::refused(format!("Page types have no field {key:?}."))),
     }
     Ok(())

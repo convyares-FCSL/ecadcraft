@@ -123,6 +123,24 @@ fn own_text_style(c: &mut Client) -> String {
     ["id", "style"].iter().filter_map(|k| v[*k].as_str()).find(|x| x.starts_with('#')).unwrap_or_else(|| panic!("no own style ID in {v}")).to_string()
 }
 
+/// Gives `+CP1` an enclosure (and the location first).
+fn enclosure(c: &mut Client) {
+    c.exec("projectprops", json!({"location": "+CP1"}));
+    c.exec("enclosure", json!({"location": "+CP1"}));
+}
+
+/// Gives `+CP1` an enclosure and its panel layout page: the page's ID.
+fn panel_page(c: &mut Client) -> String {
+    c.exec("projectprops", json!({"location": "+CP1"}));
+    s(&c.exec("newpage", json!({"location": "+CP1"})), "page")
+}
+
+/// Places the fixture's coil on `+CP1`'s panel.
+fn place_coil(c: &mut Client, f: &Fx) {
+    let page = panel_page(c);
+    c.exec("placefootprint", json!({"device": f.coil, "page": page, "at": [100, 400]}));
+}
+
 type Params = fn(&mut Client, &Fx) -> Value;
 
 // One row per generic command that may edit: parameters that change the fixture. A row may first
@@ -150,7 +168,9 @@ const WIRES_AND_CABLES: &[(&str, Params)] = &[
         json!({"route": f.route, "end": "B"})
     }),
     ("potential", |_, f| json!({"wire": f.conductor, "value": "L1"})),
+    ("powergroup", |_, _| json!({"name": "Valves", "on_at_once": 4})),
     ("rating", |_, f| json!({"wire": f.conductor, "manual": "12 A"})),
+    ("renamepotential", |_, _| json!({"from": "24V", "to": "24VDC"})),
     ("ratingtable", |_, _| json!({"name": "Synthetic", "source": "made up for tests", "csv": RATING_CSV})),
     ("renumberwires", |c, _| {
         c.exec("wiresettings", json!({"scheme": "page", "digits": 3}));
@@ -185,10 +205,12 @@ const DEVICES: &[(&str, Params)] = &[
     ("movetext", |_, f| json!({"representation": f.coil_rep, "kind": "tag", "to": [10, 20]})),
     ("numbering", |_, _| json!({"provisional": true})),
     ("partline", |_, f| json!({"device": f.coil, "add": {"part_number": "AB-1NO", "maker": "Generic"}})),
+    ("pointrole", |_, f| json!({"device": f.coil, "point": "A1", "role": "supply"})),
     ("renumber", |_, _| json!({"kind": "terminal_blocks", "start": 3})),
     ("setfunction", |_, f| json!({"device": f.coil, "value": "=F1"})),
     ("setlocation", |_, f| json!({"device": f.coil, "value": "+CP1"})),
     ("setprop", |_, f| json!({"device": f.coil, "key": "description", "value": "Pump contactor"})),
+    ("setprop", |_, f| json!({"device": f.coil, "key": "size", "value": "45x90x75"})),
     ("symboledit", |c, _| {
         let (def, rep) = float_switch_placed(c);
         let moved = json!([{"key": "1", "label": "BN", "at": [0, 10]}, {"key": "2", "label": "BU", "at": [0, -5]}]);
@@ -260,6 +282,60 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
     ("movefolder", |c, f| {
         let parent = s(&c.exec("newfolder", json!({"name": "Power"})), "folder");
         json!({"folder": f.folder, "parent": parent})
+    }),
+    ("enclosure", |c, _| {
+        c.exec("projectprops", json!({"location": "+CP1"}));
+        json!({"location": "+CP1", "size": "600x800x250"})
+    }),
+    ("rail", |c, _| {
+        enclosure(c);
+        json!({"location": "+CP1", "from": [20, 600], "length": 500})
+    }),
+    ("trunking", |c, _| {
+        enclosure(c);
+        json!({"location": "+CP1", "from": [20, 500], "length": 400, "size": "60x80"})
+    }),
+    ("cutout", |c, _| {
+        enclosure(c);
+        json!({"location": "+CP1", "face": "door", "at": [100, 700], "size": "22.5", "note": "Lamp"})
+    }),
+    ("dimension", |c, _| {
+        enclosure(c);
+        let a = json!({"face": {"face": "plate", "point": "bottom-left"}});
+        let b = json!({"face": {"face": "plate", "point": "bottom-right"}});
+        json!({"location": "+CP1", "a": a, "b": b, "offset": 15})
+    }),
+    ("deletepanelitem", |c, _| {
+        enclosure(c);
+        let rail = c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));
+        json!({"item": rail["item"]})
+    }),
+    ("placefootprint", |c, f| {
+        let page = panel_page(c);
+        json!({"device": f.coil, "page": page, "at": [100, 400]})
+    }),
+    ("panelmove", |c, f| {
+        place_coil(c, f);
+        json!({"device": f.coil, "by": [10, 0]})
+    }),
+    ("panelrotate", |c, f| {
+        place_coil(c, f);
+        json!({"device": f.coil})
+    }),
+    ("removefootprint", |c, f| {
+        place_coil(c, f);
+        json!({"device": f.coil})
+    }),
+    ("pageprops", |c, _| {
+        let page = panel_page(c);
+        json!({"page": page, "scale": "1:5"})
+    }),
+    ("closeup", |c, f| {
+        let page = panel_page(c);
+        let rail = c.exec("rail", json!({"location": "+CP1", "from": [20, 600], "length": 500}));
+        c.exec("setprop", json!({"device": f.coil, "key": "mounting", "value": "rail"}));
+        c.exec("placefootprint", json!({"device": f.coil, "page": page, "at": [200, 600]}));
+        json!({"item": rail["item"]})
     }),
     ("movepage", |_, f| json!({"page": f.page, "folder": f.folder})),
     ("newfolder", |_, _| json!({"name": "Power"})),

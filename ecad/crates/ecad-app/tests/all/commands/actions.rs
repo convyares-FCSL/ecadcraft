@@ -173,6 +173,25 @@ const ECAD_COMMANDS: &[&str] = &[
     "userfield",
     "linkdevices",
     "unlinkdevices",
+    // Power and the potentials table.
+    "power",
+    "heat",
+    "powergroup",
+    "renamepotential",
+    "pointrole",
+    // Panel layout.
+    "enclosure",
+    "rail",
+    "trunking",
+    "cutout",
+    "dimension",
+    "deletepanelitem",
+    "placefootprint",
+    "panelmove",
+    "panelrotate",
+    "removefootprint",
+    "deleteenclosure",
+    "closeup",
 ];
 
 fn ecad_ids() -> BTreeSet<String> {
@@ -272,8 +291,16 @@ fn tool_groups_list_tools_window_actions_and_greyed_placeholders() {
             vec!["Wire", "Bridge", "Continuation"],
             vec!["Cable slash", "Continue cable"],
             vec!["Location box", "Function box", "Function and location box", "Device or PLC outline"],
+            vec!["Place from list", "Place by tag…"],
+            vec!["TS35 × 7.5", "TS35 × 15", "TS15"],
+            vec!["Slotted", "Closed", "Tray"],
+            vec!["Rectangle", "Round"],
+            vec!["Horizontal", "Vertical"],
         ]
     );
+    // A panel layout page has Select, Draw and Text, then its own groups.
+    let panel: Vec<&str> = ToolGroup::ALL.iter().filter(|g| g.on_strip(true)).map(|g| g.name()).collect();
+    assert_eq!(panel, ["Select", "Draw", "Text", "Device", "Rail", "Trunking", "Cut-out", "Dimension"]);
     // Draw a jumper bar makes the part on the strip (`jumper`); Bridge draws a wire (`bridge`).
     let command = |id: &str| actions::find(id).map(|a| a.command);
     assert_eq!(command("terminal_block.jumper_bar"), Some("jumper"));
