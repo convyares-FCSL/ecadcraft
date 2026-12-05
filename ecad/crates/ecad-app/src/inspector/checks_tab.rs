@@ -92,7 +92,8 @@ pub(crate) fn card(ui: &mut egui::Ui, r: &Row, writable: bool, out: &mut Vec<Act
         out.push(Action::GotoCheck(Box::new(r.check.clone())));
     }
     ui.add_space(space::S);
-    ui.horizontal(|ui| {
+    // Wrapped, so long fix names go to a next line instead of past the panel's edge.
+    ui.horizontal_wrapped(|ui| {
         ui.add_space(MARK_COLUMN);
         if let Some(f) = r.check.fix {
             for (k, name) in crate::checks::list::fix_names(f).into_iter().enumerate() {

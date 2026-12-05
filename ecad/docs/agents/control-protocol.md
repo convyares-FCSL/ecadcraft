@@ -22,7 +22,7 @@ authorship never depends on the connection.
 | Method | Params | Reply `result` |
 |---|---|---|
 | `ecad.hello` | `{session, name, write, client_version}` | `{writes, why?, project: {name, file}, writer, app_version}` |
-| `ecad.execute` | `{session, name, line, command, params}` | `ecad-mcp`'s `execute` result, with `ecadTransactions` (the transactions the call recorded) |
+| `ecad.execute` | `{session, name, line, command, params, dry_run?}` | `ecad-mcp`'s `execute` result, with `ecadTransactions` (the transactions the call recorded); with `dry_run`, the dry run's answer ([mcp.md](mcp.md#dry-runs)) |
 | `ecad.tool` | `{session, name, line, tool, arguments}` | the tool's MCP result (`ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`); `{protocolError}` for invalid arguments or an unknown tool |
 | `ecad.bye` | `{session}` | `{}` |
 

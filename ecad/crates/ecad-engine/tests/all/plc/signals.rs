@@ -298,19 +298,24 @@ fn exported_fields_never_run_as_formulas_and_read_back() {
 }
 
 #[test]
-fn the_first_rack_brings_the_rack_page_into_the_book() {
+fn the_first_rack_adds_no_page_and_says_where_to_add_it() {
     let mut h = H::new(5620);
     let racks = |h: &mut H| {
         let d = h.doc();
         d.page_order().iter().filter(|p| ecad_electrical::pages::generated::kind_of(&d, **p) == Some(ecad_model::GenKind::PlcRack)).count()
     };
+    let pages = h.doc().page_order().len();
+    let v = line(&mut h, r#"place {"symbol":"plccpu","at":[30,250]}"#).unwrap();
+    assert_eq!(h.doc().page_order().len(), pages, "no page is added by itself");
     assert_eq!(racks(&mut h), 0);
-    let head = h.head();
-    line(&mut h, r#"place {"symbol":"plccpu","at":[30,250]}"#).unwrap();
-    assert_eq!(h.head(), head + 1, "the rack and its page in one transaction");
-    assert_eq!(racks(&mut h), 1, "tester 056, F1");
-    // A generated page's type comes from its kind; the rack page is a Report, with no `page.type`
-    // written (only a type that differs from the kind's is stored).
+    assert!(v["message"].as_str().is_some_and(|m| m.ends_with(ecad_electrical::plc::sheets::ADD_RACKS_PAGE)), "{v}");
+    // Added by the person, with the number they chose: a Report page, with no `page.type` written
+    // (only a type that differs from the kind's is stored).
+    let r = h.run("newpage", serde_json::json!({"generated": "plcrack", "number": "900"})).unwrap();
+    assert_eq!(r["number"], serde_json::json!("900"));
+    assert_eq!(racks(&mut h), 1);
+    let first = h.first_page();
+    h.activate(first);
     {
         let d = h.doc();
         let pg = d.page_order().iter().copied().find(|p| ecad_electrical::pages::generated::kind_of(&d, *p) == Some(ecad_model::GenKind::PlcRack));
@@ -318,13 +323,10 @@ fn the_first_rack_brings_the_rack_page_into_the_book() {
         assert!(page.page_type.is_none());
         assert_eq!(ecad_model::document::sheet::page_type_of(&d, page), ecad_model::StyleRef::Builtin("report".into()));
     }
-    line(&mut h, r#"place {"symbol":"plcdq","at":[70,250]}"#).unwrap();
-    line(&mut h, r#"place {"symbol":"plccpu","at":[30,350]}"#).unwrap();
-    assert_eq!(racks(&mut h), 1, "one page for every rack");
-    h.cmdline("u");
-    h.cmdline("u");
-    h.cmdline("u");
-    assert_eq!(racks(&mut h), 0, "undoing the first rack takes its page too");
+    // A second rack while the page is in the book: no hint, no page.
+    let v = line(&mut h, r#"place {"symbol":"plccpu","at":[30,350]}"#).unwrap();
+    assert!(!v.to_string().contains(ecad_electrical::plc::sheets::ADD_RACKS_PAGE), "{v}");
+    assert_eq!(racks(&mut h), 1);
 }
 
 #[test]

@@ -34,6 +34,10 @@ impl DocumentOwner for Project {
         }
         let head = self.ledger.head();
         let Some(page) = self.page_of(c.uid) else { return Verdict::Accept };
+        if let Some(m) = self.recovery_refusal() {
+            self.restore(pg, c.uid, page);
+            return Verdict::Refuse(m.into());
+        }
         if let Some(clip) = c.clipboard
             && clip.uid == c.uid
         {
@@ -218,7 +222,9 @@ impl DocumentOwner for Project {
         }
         let done = self.open_pages() == 0 && !self.display.keep_open;
         if done {
-            // The project is closed: let go of its file and writer lock.
+            // The project is closed: its journal is deleted (it was saved, or the person chose not
+            // to), then its file and writer lock are let go.
+            self.journal_close();
             self.storage.file.release();
         }
         done
@@ -304,6 +310,9 @@ impl Project {
 
     fn history(&mut self, pg: &mut Pages<'_>, undo: bool) -> cadcraft_engine::Result<Option<String>> {
         let command = if undo { "undo" } else { "redo" };
+        if let Some(m) = self.recovery_refusal() {
+            return Err(EngineError::Other(m.into()));
+        }
         self.oops.stale();
         // An undo or redo changes what the waiting
         // conflicts were about; they are left.

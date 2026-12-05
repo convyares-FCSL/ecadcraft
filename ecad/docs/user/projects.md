@@ -15,6 +15,9 @@ All of these are in the **Project menu**: click the project name at the far left
 | **Save As…** | Saves under a new name; the old file keeps its last saved state |
 | **Close project** | Closes; with unsaved changes it asks first |
 
+The window title names the open project: `Panel A – ECADCraft` (a new project is `Untitled`
+until it is saved).
+
 From the command line: `ecad-desktop <project.ecad>` opens a file at start;
 `ecad-desktop` alone starts a new project.
 
@@ -27,8 +30,13 @@ folder creates it. No other missing folder is created: saving into one fails wit
 writes nothing. On Windows, names Windows reserves (`CON`, `NUL`, `COM1`…) and drive-relative
 paths such as `C:demo` are refused.
 
-**The save state** is at the left of the bottom bar: **Saved** (with the time it became saved in
-this session), **Unsaved changes (n)**, **Not saved yet** or **Read-only**.
+**The save state** is at the left of the bottom bar: **Opened hh:mm** (nothing changed since the
+project was opened), **Saved hh:mm** (the time of the last save in this session), **Unsaved
+changes (n)**, **Not saved yet** or **Read-only**.
+
+**The file's time changes on open and close**, even with no edit. The project's database marks the
+file as in use while it is open and clears the mark when it closes; that touches the file, but
+nothing of the project changes and nothing is saved. Only Save (or Save As) writes your work.
 
 **Closing with unsaved changes** asks `Save changes to project "<name>"?`: **Save** writes them
 then closes, **Discard** closes and the file keeps its last saved state, **Cancel** keeps
@@ -40,12 +48,15 @@ Each undo and redo is itself a change to save.
 ## Locks and a second window
 
 Opening a project takes a writer lock, a file `<name>.ecad.lock` beside it. It is normal; leave it.
+Closing the project (or the program) cleanly deletes it. A lock file still there when nothing has
+the project open was left by a crash.
 
 - A second window (or a second program) opening the same file gets it **read-only** and says that
   another session is editing it. Save is refused there; Save As saves a copy under another name.
   On Windows it cannot name the other session.
 - If the program is killed or crashes, the next open reclaims the leftover lock and says so; the
-  file opens at its last save. Nothing saved is lost; unsaved edits are.
+  file opens at its last save and offers the unsaved edits back from the recovery journal
+  ([Recovering unsaved work](recovery.md)).
 - Right after the other session ends (notably on Windows), the lock can take a moment to be
   released: open again shortly.
 - A file replaced or deleted behind an open project is detected, and Save is refused.
@@ -123,7 +134,7 @@ project's facts and settings, and the revisions are in History (the **Rev** pill
 ## What is kept outside the project
 
 Kept per person on this computer, never in the `.ecad` file: the window's size and place, the
-panels and each page's zoom, the interface theme and sheet colour, symbol drafts, and which
+panels and each page's zoom, the interface theme, scale and sheet colour, symbol drafts, and which
 cables are shown as fans ([Cables](cables.md#remembered-views)).
 
 ## Limits

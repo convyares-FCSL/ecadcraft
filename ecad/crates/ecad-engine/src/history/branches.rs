@@ -47,8 +47,12 @@ const SAVE_FIRST: &str = "Branches live in the project file. Save it first.";
 /// The file went away under a branch action.
 const NO_FILE: &str = "no file";
 
-/// Why branch actions cannot run: no version 2 file yet, or read-only.
+/// Why branch actions cannot run: unsaved work from the last session waits to be recovered or
+/// discarded, no version 2 file yet, or read-only.
 pub(crate) fn branch_file(p: &Project) -> Result<(), ProjectError> {
+    if let Some(r) = p.recovery_refusal() {
+        return Err(ProjectError::refused(r));
+    }
     match p.storage.file.project() {
         None => Err(ProjectError::refused("Branches live in the project file. Save it first.")),
         Some(v) => match v.read_only() {
@@ -136,9 +140,13 @@ impl Command for Branch {
 /// Show branch `id` (saved already), and say so.
 ///
 /// # Errors
-/// [`ProjectFileError`]: the project has no file yet, the branch does not read (damaged, or a storage failure),
+/// [`ProjectFileError`]: unsaved work from the last session waits, the project has no file yet, the branch does not read (damaged, or a storage failure),
 /// or its state cannot be shown.
 pub(crate) fn switch_to(p: &mut Project, pg: &mut Pages<'_>, id: BranchId) -> Result<(), ProjectFileError> {
+    // The journal offered on open continues the branch it was opened on.
+    if let Some(r) = p.recovery_refusal() {
+        return Err(ProjectFileError::Refused(r.into()));
+    }
     let seed = crate::project::session_seed();
     let ledger = p.ledger.clone();
     let v = p.storage.file.project_mut().ok_or_else(|| ProjectFileError::NoFileYet("Branches live in the project file. Save it first.".into()))?;

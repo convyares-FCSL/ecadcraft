@@ -131,6 +131,27 @@ fn save_asks_for_a_file_name_once_then_saves_to_it() {
     assert!(t.dialog().is_none());
 }
 
+/// The window title always names the open project, follows Save As, and is the product name
+/// alone once the project is closed; a clean close deletes the project's lock file.
+#[test]
+fn the_title_names_the_project_and_a_clean_close_deletes_the_lock_file() {
+    use ecad_app::shell::app::TITLE;
+    let d = TempDir::new("title");
+    let mut t = new_app(None);
+    let untitled = t.window_title();
+    assert!(untitled.contains(&t.status().unwrap().name) && untitled.contains(TITLE) && untitled != TITLE, "{untitled}");
+    edit(&mut t);
+    save_via_dialog(&mut t, &d.path("Panel A"));
+    let title = t.window_title();
+    assert!(title.starts_with("Panel A") && title.ends_with(TITLE), "{title}");
+    let lock = ecad_store::disk::lock_path(std::path::Path::new(&d.path("Panel A.ecad")));
+    assert!(lock.exists(), "an open project holds its lock");
+    t.close_project();
+    assert!(!t.project_open());
+    assert_eq!(t.window_title(), TITLE);
+    assert!(!lock.exists(), "a clean close leaves no lock file beside the project");
+}
+
 #[test]
 fn save_as_over_an_existing_file_asks_once_more() {
     let d = TempDir::new("replace");
@@ -668,4 +689,57 @@ fn a_project_always_opens_on_draw() {
     t.shell.load(Some(&stored), None);
     one_frame(&mut t, &ctx);
     assert_eq!(t.shell_state().workspace, Workspace::Draw);
+}
+
+/// The interface scale is remembered with the shell: Ctrl+= changes it and the change is stored,
+/// and the stored scale is applied when the app starts again.
+#[test]
+fn the_interface_scale_is_stored_and_comes_back() {
+    use eframe::egui::{Event, Key, Modifiers, RawInput};
+    let ctx = eframe::egui::Context::default();
+    let mut t = new_app(None);
+    one_frame(&mut t, &ctx);
+    let before = ctx.zoom_factor();
+    let press = |pressed| Event::Key { key: Key::Equals, physical_key: None, pressed, repeat: false, modifiers: Modifiers::COMMAND };
+    let input = RawInput { events: vec![press(true), press(false)], ..RawInput::default() };
+    let mut out = ctx.run_ui(input, |ui| {
+        t.logic(ui.ctx());
+        t.ui(ui);
+    });
+    out.textures_delta.clear();
+    one_frame(&mut t, &ctx);
+    let zoomed = ctx.zoom_factor();
+    assert!(zoomed > before, "Ctrl+= zoomed in: {before} -> {zoomed}");
+    let (shell, _) = t.shell.to_save();
+    let shell = shell.expect("the scale change is stored");
+    // The next start applies it.
+    let ctx = eframe::egui::Context::default();
+    let mut t = new_app(None);
+    t.shell.load(Some(&shell), None);
+    for _ in 0..2 {
+        one_frame(&mut t, &ctx);
+    }
+    assert!((ctx.zoom_factor() - zoomed).abs() < 1e-4, "{} vs {zoomed}", ctx.zoom_factor());
+}
+
+/// Right after opening, the bottom bar says when the project was opened, never that ECAD saved it;
+/// after a save it says when it was saved.
+#[test]
+fn the_status_says_opened_until_a_save_says_saved() {
+    use ecad_app::shell::status_bar::{SaveState, Since};
+    let d = TempDir::new("opened");
+    let path = d.path("p.ecad");
+    let mut t = new_app(None);
+    edit(&mut t);
+    save_via_dialog(&mut t, &path);
+    t.close_project();
+    let mut t = App::with_file(None, &path).unwrap();
+    crate::common::save_as_services(&mut t);
+    assert_eq!(t.save_state(), SaveState::Saved);
+    assert_eq!(t.shell.saved_at.as_ref().map(|s| s.1), Some(Since::Opened), "opening saved nothing");
+    edit(&mut t);
+    assert!(matches!(t.save_state(), SaveState::Unsaved(_)));
+    t.save().unwrap();
+    assert_eq!(t.save_state(), SaveState::Saved);
+    assert_eq!(t.shell.saved_at.as_ref().map(|s| s.1), Some(Since::Saved));
 }

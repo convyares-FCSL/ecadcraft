@@ -1087,6 +1087,9 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("modifyunderlay", "The drawing's right panel: Drawing from 3D (files, scale, crop)"),
     ("deleteunderlay", "None yet: deleting the page deletes it; commands and agents too"),
     ("underlayinfo", "a read; the drawing's right panel shows it"),
+    // What an agent reads first and how it wires two points without drawing; a person draws with Wire.
+    ("project", "None: agents and commands read the project at a glance"),
+    ("connectpoints", "None: agents and commands wire two connection points; a person draws with Wire"),
     // The inspector's Location and Function rows, and
     // Settings ▸ Project info's Functions and locations card.
     ("setlocation", "Inspector ▸ Device: Location rows"),
@@ -1142,6 +1145,7 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("wirelist", "Publish and Lists ▸ Reports"),
     ("cablelist", "Publish and Lists ▸ Reports"),
     ("printbook", "Publish ▸ Print Book"),
+    ("exportdxf", "Publish ▸ DXF"),
     ("reports", "Lists ▸ Reports"),
     ("prerelease", "Publish ▸ Release"),
     ("release", "Publish ▸ Release"),
@@ -1186,6 +1190,9 @@ pub const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("cablenew", "Project ▸ Cables: + Cable (New cable)"),
     ("cableedit", "Project ▸ Cables: the Details pane's boxes and Add a core"),
     ("cableremove", "Project ▸ Cables: Remove (refused for a drawn cable)"),
+    // The Recover unsaved work? dialog when a project opens.
+    ("recoverjournal", "the Recover unsaved work? dialog: Recover"),
+    ("discardjournal", "the Recover unsaved work? dialog: Discard"),
 ];
 
 /// The action with this id.

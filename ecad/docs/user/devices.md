@@ -133,7 +133,7 @@ fastest way to check the basics by typing. Type each line in the command window 
 Enter or **Run**.
 
 1. **Draw a rectangle.** `line 0,0 40,0 40,20 0,20 c` draws four lines.
-2. **Make it a device.** Select the four lines with a window selection, then type
+2. **Make it a device.** Select the four lines by dragging a box around them, then type
    `convertcomponent` (or Ctrl+K **Make component**). The reply is
    `Device <id> created from 4 objects.` Note the ID. The rectangle now selects as one.
 3. **Give it a connection point.**

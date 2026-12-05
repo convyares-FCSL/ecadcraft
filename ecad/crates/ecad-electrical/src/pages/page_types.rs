@@ -399,3 +399,38 @@ fn runs_first_page(doc: &Document, run: Option<FolderId>) -> Option<PageId> {
 pub fn starts(doc: &Document) -> BTreeMap<FolderId, String> {
     doc.folder_order().iter().filter_map(|f| start_of(doc, *f).map(|s| (*f, s))).collect()
 }
+
+/// The start number a new folder is offered: the next hundred above every page number's leading
+/// digits and every folder start in use (`01`, `100`–`155`, `600`, `700` → `800`; an empty book →
+/// `100`), capped at a start's six digits.
+pub fn next_start(doc: &Document) -> String {
+    let lead = |t: &str| t.chars().take_while(char::is_ascii_digit).collect::<String>().parse::<u64>().ok();
+    let pages = doc.pages().values().filter_map(|p| p.number.as_ref().and_then(|n| lead(&n.to_string())));
+    let starts = doc.folder_order().iter().filter_map(|f| start_of(doc, *f)).filter_map(|s| lead(&s));
+    let high = pages.chain(starts).max().unwrap_or(0);
+    let next = (high / 100).saturating_add(1).saturating_mul(100);
+    next.min(999_999).to_string()
+}
+
+/// Every folder as a path of names from the top (`Control / Motors`), in path order: what a
+/// person picks a folder by.
+pub fn folder_paths(doc: &Document) -> Vec<(FolderId, String)> {
+    let mut out: Vec<(FolderId, String)> = doc
+        .folder_order()
+        .iter()
+        .filter_map(|id| {
+            let mut names = Vec::new();
+            let mut at = Some(*id);
+            for _ in 0..=MAX_FOLDER_DEPTH {
+                let Some(f) = at else { break };
+                let folder = doc.folders().get(&f)?;
+                names.push(folder.name.to_string());
+                at = folder.parent;
+            }
+            names.reverse();
+            Some((*id, names.join(" / ")))
+        })
+        .collect();
+    out.sort_by(|a, b| a.1.cmp(&b.1));
+    out
+}

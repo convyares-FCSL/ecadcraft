@@ -15,6 +15,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "addconnectionpoint",
     "wire",
     "connect",
+    "connectpoints",
     "disconnect",
     "cableslash",
     "cableview",
@@ -72,6 +73,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "wirelist",
     "cablelist",
     "printbook",
+    "exportdxf",
     "reports",
     "locationbox",
     "terminalblocks",
@@ -83,6 +85,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "prerelease",
     "release",
     "pageprops",
+    "project",
     "projectprops",
     "newfolder",
     "renamefolder",
@@ -145,6 +148,9 @@ const ECAD_COMMANDS: &[&str] = &[
     "cablenew",
     "cableedit",
     "cableremove",
+    // The Recover unsaved work? dialog.
+    "recoverjournal",
+    "discardjournal",
     // Locations, functions and designations.
     "setlocation",
     "setfunction",

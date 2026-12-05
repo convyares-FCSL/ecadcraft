@@ -48,6 +48,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::history::merging::specs());
     v.extend(crate::references::commands::devices::specs());
     v.extend(crate::reports::commands::specs());
+    v.extend(crate::export::commands::specs());
     v.extend(crate::terminal_strips::commands::specs());
     v.extend(crate::releases::commands::specs());
     v.extend(crate::styles::commands::specs());
@@ -60,6 +61,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::pages::commands::page_types::specs());
     v.extend(crate::title_blocks::commands::specs());
     v.extend(crate::underlay::specs());
+    v.extend(crate::project::journal::specs());
     for s in &mut v {
         s.params = help_of(s.id);
     }
@@ -71,6 +73,8 @@ pub fn specs() -> Vec<CommandSpec> {
 const GENERIC: &[Entry] = &[
     Entry::of::<connect::Connect>().interactive(crate::properties::forms::connect::connect),
     Entry::of::<connect::Disconnect>().interactive(crate::properties::forms::connect::disconnect),
+    Entry::of::<ecad_electrical::wires::commands::connect_points::Connectpoints>(),
+    Entry::of::<ecad_electrical::pages::commands::project::Project>(),
     Entry::of::<default::Setdefault>(),
     Entry::of::<default::Defaults>(),
     Entry::of::<ecad_drawing_style::text::commands::Textstyle>(),
@@ -344,6 +348,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::wires::commands::TYPED,
             crate::pages::commands::sheets::TYPED,
             crate::reports::commands::TYPED,
+            crate::export::commands::TYPED,
             crate::styles::commands::TYPED,
             crate::symbols::commands::TYPED,
             crate::references::commands::devices::TYPED,
@@ -362,6 +367,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::agent::access::TYPED,
             crate::cables::draw::TYPED,
             crate::underlay::TYPED,
+            crate::project::journal::TYPED,
         ]
         .concat(),
     );
@@ -371,6 +377,12 @@ pub fn typed_commands() -> Vec<input::Typed> {
 /// Whether generic command `id` declares that it only reads ([`ecad_electrical::commands::run::Access`]).
 pub(crate) fn declared_read(id: &str) -> bool {
     GENERIC.iter().map(|e| &e.typed).any(|t| t.id == id && t.access == Some(ecad_electrical::commands::run::Access::Reads))
+}
+
+/// Whether `id` is a generic command: one that can be dry-run, as it needs no session to work out
+/// its ops.
+pub fn is_generic(id: &str) -> bool {
+    GENERIC.iter().any(|e| e.typed.id == id)
 }
 
 /// The ids of the generic commands that declare that they only read.

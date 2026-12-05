@@ -100,12 +100,14 @@ a potentials editor and DXF export. Brief: [release-0.2.5.md](briefs/release-0.2
 ### 0.2.6: UI improvement
 
 Reports as a mode of their own, paged reports, report tables, a home screen, opening off the UI thread, BOM
-rating columns. Brief: [release-0.2.6.md](briefs/release-0.2.6.md).
+rating columns, and a locations and functions editor on the shared table (search, keyboard, counts), the
+groundwork for trees. Brief: [release-0.2.6.md](briefs/release-0.2.6.md).
 
 ### 0.2.7: the format release
 
 The codec decision, migration, snapshots apart from the model, versioned built-in defaults, field-level ops
-and the written freeze statement. Brief: [release-0.2.7.md](briefs/release-0.2.7.md).
+and the written freeze statement; locations and functions as trees (`+SITE+ROOM+CP1`). Brief:
+[release-0.2.7.md](briefs/release-0.2.7.md).
 
 ### 0.3.0: release
 
