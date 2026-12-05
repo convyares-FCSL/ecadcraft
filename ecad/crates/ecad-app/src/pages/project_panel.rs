@@ -1,6 +1,6 @@
 //! The **Project** panel, on the far left, in four tabs: Pages (the project's pages in page order,
 //! in their folders; one click makes a page the active page, and the page and folder actions go
-//! through the page commands; only generated pages can be deleted), Devices, Checks and History.
+//! through the page commands; only generated pages and drawing from 3D pages can be deleted), Devices, Checks and History.
 //! Its header also holds the project's status, file actions and the folder note.
 //!
 //! The panel only reads: it keeps a copy of the rows ([`ecad_engine::PageRow`]) and rebuilds it
@@ -132,7 +132,7 @@ pub enum Action {
     SetFolderStart(FolderId, Option<String>),
     /// `renumberpages {folder?}`.
     RenumberPages(Option<FolderId>),
-    /// `deletepage {pages}` (generated pages only).
+    /// `deletepage {pages}` (the pages Delete takes).
     DeletePages(Vec<PageId>),
     /// A Checks fix's command line (a page type or folder start fix).
     RunLine(String),
@@ -383,10 +383,10 @@ pub struct ProjectPanel {
     pub picked: BTreeSet<PageId>,
     /// The search text; while set, only the pages it finds are shown, without their folders.
     pub find: String,
-    /// Each folder's start number, and the generated pages (Delete takes only those),
+    /// Each folder's start number, and the pages Delete takes (generated, or holding only a drawing from 3D),
     /// read again when the project's change count moves.
     pub starts: std::collections::BTreeMap<FolderId, String>,
-    pub generated: BTreeSet<PageId>,
+    pub deletable: BTreeSet<PageId>,
     pub starts_at: Option<u64>,
     /// The active page's sheets, listed under its row; read again when the change count, the page
     /// list or the active page moves (that key).
@@ -1317,17 +1317,17 @@ impl ProjectPanel {
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, writable, i18n::t(MOVE_TO_GROUP)));
                 });
                 ui.add(ecad_widgets::prim::Button::new(DUPLICATE).small().disabled(i18n::t(NOT_YET)));
-                // Delete takes generated pages only.
-                let generated = picked.iter().all(|p| self.generated.contains(p));
+                // Delete takes generated pages and pages holding only a drawing from 3D.
+                let deletable = picked.iter().all(|p| self.deletable.contains(p));
                 let del = ecad_widgets::prim::IconButton::new(ecad_widgets::tokens::Icon::Delete, i18n::t(DELETE_PAGES));
                 let del = if !writable {
                     del.disabled(i18n::t(READ_ONLY))
-                } else if generated {
+                } else if deletable {
                     del
                 } else {
                     del.disabled(ecad_electrical::pages::page_types::DRAWN_PAGE)
                 };
-                if ui.add(del).clicked() && writable && generated {
+                if ui.add(del).clicked() && writable && deletable {
                     out.push(Action::DeletePages(picked.clone()));
                     self.picked.clear();
                 }

@@ -32,6 +32,8 @@ pub enum Obj {
     Enclosure(crate::naming::id::EnclosureId),
     /// A panel item.
     PanelItem(crate::naming::id::PanelItemId),
+    /// An underlay.
+    Underlay(crate::naming::id::UnderlayId),
     Project,
 }
 
@@ -54,6 +56,7 @@ impl Obj {
             Obj::LoosePart(i) => i.hex(),
             Obj::Enclosure(i) => i.hex(),
             Obj::PanelItem(i) => i.hex(),
+            Obj::Underlay(i) => i.hex(),
             Obj::Project => "project".into(),
         }
     }
@@ -76,6 +79,7 @@ impl Obj {
             Obj::LoosePart(_) => "loose part",
             Obj::Enclosure(_) => "enclosure",
             Obj::PanelItem(_) => "panel item",
+            Obj::Underlay(_) => "drawing from 3D",
             Obj::Project => "project",
         }
     }
@@ -126,6 +130,7 @@ impl Scope {
             + t.loose_parts.len()
             + t.enclosures.len()
             + t.panel_items.len()
+            + t.underlays.len()
             + t.definitions.len()
             + t.folders.len()
             + usize::from(self.project)
@@ -431,6 +436,7 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             Some(crate::objects::panel::PanelItemKind::CutOut { .. }) => format!("Cut-out {}", x.short()),
             Some(crate::objects::panel::PanelItemKind::Dimension { .. }) | None => format!("Dimension {}", x.short()),
         },
+        Obj::Underlay(x) => format!("Drawing from 3D {}", x.short()),
         Obj::Page(p) => match docs.iter().find_map(|d| d.pages.get(&p)) {
             Some(page) => format!("{} \"{}\"", page_of(p), page.title),
             None => page_of(p),
@@ -506,6 +512,7 @@ pub(super) fn scope_objects(scope: &Scope) -> Vec<Obj> {
     out.extend(t.loose_parts.iter().map(|x| Obj::LoosePart(*x)));
     out.extend(t.enclosures.iter().map(|x| Obj::Enclosure(*x)));
     out.extend(t.panel_items.iter().map(|x| Obj::PanelItem(*x)));
+    out.extend(t.underlays.iter().map(|x| Obj::Underlay(*x)));
     if scope.project {
         out.push(Obj::Project);
     }
@@ -530,6 +537,7 @@ pub(super) fn differs(a: &Document, b: &Document, obj: Obj) -> bool {
         Obj::LoosePart(i) => a.loose_parts.get(&i) != b.loose_parts.get(&i),
         Obj::Enclosure(i) => a.enclosures.get(&i) != b.enclosures.get(&i),
         Obj::PanelItem(i) => a.panel_items.get(&i) != b.panel_items.get(&i),
+        Obj::Underlay(i) => a.underlays.get(&i) != b.underlays.get(&i),
         Obj::Project => {
             a.display != b.display || a.project != b.project || a.settings != b.settings || a.standard != b.standard || a.styles != b.styles
         }
@@ -554,6 +562,7 @@ pub fn holds(doc: &Document, obj: Obj) -> bool {
         Obj::LoosePart(i) => doc.loose_parts.contains_key(&i),
         Obj::Enclosure(i) => doc.enclosures.contains_key(&i),
         Obj::PanelItem(i) => doc.panel_items.contains_key(&i),
+        Obj::Underlay(i) => doc.underlays.contains_key(&i),
         Obj::Project => true,
     }
 }
@@ -582,6 +591,7 @@ pub(super) fn copy(to: &mut Document, from: &Document, obj: Obj) {
         Obj::LoosePart(i) => put(&mut to.loose_parts, &from.loose_parts, i),
         Obj::Enclosure(i) => put(&mut to.enclosures, &from.enclosures, i),
         Obj::PanelItem(i) => put(&mut to.panel_items, &from.panel_items, i),
+        Obj::Underlay(i) => put(&mut to.underlays, &from.underlays, i),
         Obj::Project => {}
     }
 }

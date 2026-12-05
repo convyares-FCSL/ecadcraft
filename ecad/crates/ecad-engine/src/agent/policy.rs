@@ -81,6 +81,11 @@ pub(crate) const READ_COMMANDS: &[&str] = &[
     "prerelease",
     // Show Hidden Text is a display state (like a cable view) and records nothing.
     "hiddentext",
+    // The panel exchange file for a 3D program reads one enclosure and records nothing (a `path` is
+    // refused in every mode: the reply then holds the file as data).
+    "panelexport",
+    // A drawing from 3D's status reads the project and its files and records nothing.
+    "underlayinfo",
 ];
 
 /// Commands whose form with no fields only reads: `pageprops {page?}` and
@@ -239,7 +244,7 @@ pub const NEVER_COMMANDS: &[&str] = &[
 pub const AGENT_ACCESS: &str = "Refused: Agent access is set by the person in the ECAD window. Nothing was changed.";
 
 /// Parameter names that name a file on disk.
-pub(crate) const FILE_KEYS: &[&str] = &["path", "file", "patternFile", "template", "folder", "output"];
+pub(crate) const FILE_KEYS: &[&str] = &["path", "file", "patternFile", "template", "folder", "output", "map_path", "dxf_path"];
 
 /// Commands whose file-named parameter is not a file.
 const PATH_IS_NOT_A_FILE: &[&str] = &[

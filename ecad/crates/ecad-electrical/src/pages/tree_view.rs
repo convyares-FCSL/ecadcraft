@@ -68,6 +68,7 @@ impl<'i> DerivedView<Inputs<'i>> for TreeFeed {
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
+            | Effect::Underlay { .. }
             | Effect::Project { .. } => false,
         };
         scope.0 |= touched;

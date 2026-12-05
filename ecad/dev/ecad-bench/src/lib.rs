@@ -36,6 +36,7 @@ pub mod styles;
 pub mod symbols;
 pub mod text;
 pub mod title_blocks;
+pub(crate) mod underlay;
 pub mod views;
 pub mod wires_nets;
 
@@ -235,7 +236,8 @@ pub fn run_tier(tier: Tier, folder: &Path, given: Option<&Path>, scratch: &Path,
     Ok(rows)
 }
 
-/// Measure one group of rows (`measure`, `reports`, `strips`, `text`, `wires`, `plc` or `release`) on the
+/// Measure one group of rows (`measure`, `reports`, `strips`, `text`, `wires`, `plc`, `panel`, `underlay` or
+/// `release`) on the
 /// written project at `path`, and return them as text.
 ///
 /// # Errors
@@ -251,6 +253,7 @@ pub fn measure_part(part: &str, path: &Path) -> Result<String, String> {
         "wires" => wires_nets::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "plc" => plc::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "panel" => panel::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
+        "underlay" => underlay::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         "release" => release::measure(path, runs, &scratch).map(|m| format!("{m:#?}")),
         other => Err(format!("unknown part {other}")),
     };

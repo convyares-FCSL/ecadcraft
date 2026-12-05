@@ -753,12 +753,11 @@ impl App {
             // Update map: the tree is re-read only when its version moved (pages added, removed,
             // renamed or moved, page properties, folder ops, a page becoming (un)available).
             panel.sync(serial, p.page_list_version(), || Some(p.tree_rows()));
-            // Folder start numbers and the generated pages, when anything changed.
+            // Folder start numbers and the pages Delete takes, when anything changed.
             if panel.starts_at != Some(p.change_count()) {
                 let doc = p.ledger.document();
                 panel.starts = ecad_electrical::pages::page_types::starts(doc);
-                panel.generated =
-                    doc.page_order().iter().copied().filter(|pg| ecad_electrical::pages::generated::kind_of(doc, *pg).is_some()).collect();
+                panel.deletable = doc.page_order().iter().copied().filter(|pg| ecad_electrical::pages::page_types::deletable(doc, *pg)).collect();
                 panel.starts_at = Some(p.change_count());
             }
             // The active page's sheets, listed under its row.

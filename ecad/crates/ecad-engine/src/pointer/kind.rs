@@ -149,6 +149,13 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
     {
         return connection_point(p, page, t, strip, Some(cap.connection_point));
     }
+    // Inside a device's outline on a drawing from 3D (on no drawn object, or on the drawing's own lines): that
+    // device, with its wheel and Go to.
+    if picked.is_none_or(|h| matches!(map.get(h), Some(Mapped::Panel(crate::panel::draw::PanelObject::Underlay(_)))))
+        && let Some(d) = ecad_electrical::panel::underlay::device_at(doc, page, c).filter(|d| doc.devices().contains_key(d))
+    {
+        return device(p, page, t, d, None);
+    }
     let Some(h) = picked else { return t };
     // A card frame's part stands for the card, through its symbol.
     let h = match map.get(h) {

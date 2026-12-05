@@ -131,11 +131,11 @@ pub struct Deleted {
     pub message: String,
 }
 
-/// `deletepage {page | pages}`: the generated pages `pages` removed (one transaction), with
+/// `deletepage {page | pages}`: the pages `pages` removed (one transaction), each with its drawing from 3D, with
 /// `active` the page shown.
 ///
 /// # Errors
-/// None named, no such page, a drawn page, or every page.
+/// None named, no such page, a page [`deletable`](crate::pages::page_types::deletable) refuses, or every page.
 pub fn plan_deletepage(doc: &Document, pages: &[PageId], active: PageId) -> Result<Deleted, CmdError> {
     if pages.is_empty() {
         return Err(CmdError::input("Give the page to delete."));
@@ -145,7 +145,7 @@ pub fn plan_deletepage(doc: &Document, pages: &[PageId], active: PageId) -> Resu
         if !doc.pages().contains_key(page) {
             return Err(CmdError::NotFound(ecad_model::Noun::Page));
         }
-        if crate::pages::generated::kind_of(doc, *page).is_none() || doc.representations_on(*page).next().is_some() {
+        if !crate::pages::page_types::deletable(doc, *page) {
             return Err(CmdError::refused(DRAWN_PAGE));
         }
     }
@@ -163,6 +163,9 @@ pub fn plan_deletepage(doc: &Document, pages: &[PageId], active: PageId) -> Resu
     for (index, page) in &placed {
         let Some(x) = doc.pages().get(page) else { continue };
         words.push(format!("{} ({})", x.title, book.number(doc, *page)));
+        if let Some((u, under)) = doc.underlay_on(*page) {
+            ops.push(Op::DeleteUnderlay { id: u, underlay: Box::new(under.clone()) });
+        }
         ops.push(Op::RemovePage { id: *page, page: x.clone(), index: *index });
     }
     words.reverse();

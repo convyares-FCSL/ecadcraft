@@ -428,6 +428,9 @@ pub(crate) fn project_page_kept(
     if d.layer(crate::panel::draw::LAYER).is_none() {
         d.layers.push(crate::panel::draw::layer());
     }
+    if d.layer(crate::underlay::draw::LAYER).is_none() {
+        d.layers.push(crate::underlay::draw::layer());
+    }
     for h in prev.handles() {
         d.bump_handseed(h);
     }
@@ -462,6 +465,18 @@ pub(crate) fn project_page_kept(
     let hidden: BTreeSet<ecad_model::ItemId> = fans.values().flat_map(|f| f.hidden.iter().copied()).collect();
     let mut map = HandleMap::default();
     let mut ents: Vec<Entity> = Vec::new();
+    // A drawing from 3D: from its read copy, under everything else on the page.
+    let underlay = crate::underlay::draw::parts_on_page(doc, page);
+    if !underlay.is_empty() {
+        crate::underlay::draw::add_linetype(&mut d);
+    }
+    for (i, part) in underlay.iter().enumerate() {
+        let of = crate::panel::draw::PanelObject::Underlay(part.of);
+        let index = u32::try_from(i).map_err(|_| "a drawing from 3D has too many shapes").map_err(ProjectError::refused)?;
+        let h = prev.panel(of, index).unwrap_or_else(|| d.new_handle());
+        ents.push(crate::underlay::draw::entity(part, h, colours));
+        map.insert_panel(of, index, h);
+    }
     for (id, item) in doc.items_on(page).filter(|(id, _)| !hidden.contains(id)) {
         let h = prev.item(id).unwrap_or_else(|| d.new_handle());
         let e = entity_for(doc, item, h).ok_or_else(|| format!("item {id} cannot be drawn")).map_err(ProjectError::refused)?;
@@ -633,6 +648,7 @@ impl Project {
     /// Project `page` with this project's cable views and its frame (worked out again only when
     /// the frame's update map says it may differ, or for another page).
     fn project(&mut self, page: PageId, base: &Drawing, prev: &HandleMap) -> Result<(Drawing, HandleMap), ProjectError> {
+        crate::underlay::cache::warm(&self.ledger, page);
         let parts = self.frame_parts(page);
         // A page with PLC channel cells reads its addresses from the
         // kept PLC model, built on its first show.

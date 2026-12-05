@@ -128,6 +128,11 @@ identity, kept when its wire is rewritten (its `WireId` changes), and `NumberBy:
 | **datasheet values** | `Datasheet` | The typed values from a device's datasheet that the drawing needs: its size, how it mounts, its door cut-out, a terminal strip's pitch. Typed on the device until the parts catalogue. |
 | **not in panel yet** | — | A device of an enclosure's location with no footprint, still to place. |
 | **panel standard values** | `panel.*` registry entries | A standard's or project's panel values: a new enclosure's size (`panel.enclosure.size`, `600x800x250`) and plate margin (35 mm), the snap step (5 mm), the placeholder size of a device with no size (`45x90`), the trunking fill limit (50 %), the reach beside a run that counts a device's wires (100 mm), the trunking sizes (width × depth, 25 to 120 mm) and the wire outer diameters by cross-section (`1.5=2.9, 2.5=3.5`), which ship empty: they are maker or standard data you type. |
+| **panel exchange file** | `PanelExchange` | One enclosure written for a 3D program: the enclosure, its faces and runs, and its devices with their ids, tags, parts, sizes and placements. |
+| **fingerprint** | `Fingerprint` | The SHA-256 of a panel exchange file's canonical content; a drawing map names the one it was built from. |
+| **underlay** (drawing from 3D) | `Underlay` | A drawing made in a 3D program, placed on a drawn page as a background: its DXF kept in the project, where it sits, its scale, and its drawing map if it has one. At most one per page. |
+| **drawing map** | `DrawingMap` | A file from the 3D program that says where each device's outline lies on the drawing's sheet, view by view, and which panel exchange file it was built from. |
+| **kept copy** | `Asset` | The bytes of a file the project keeps in itself (an underlay's DXF), by their hash. |
 
 ## Terminal strip accessories
 

@@ -119,7 +119,7 @@ default. A project always opens on **Draw**, whichever workspace was shown last.
 
 - **Import** in the Project workspace is greyed: there is no importer yet.
 - **Share**, help, accounts and floating panels are not built yet.
-- Book's **Duplicate** does nothing yet, and its **Delete** removes generated pages only.
+- Book's **Duplicate** does nothing yet, and its **Delete** removes generated pages and pages holding only a drawing from 3D.
 - Dropping a "Not on a page yet" device onto the sheet is not available yet.
 - The page thumbnails and the well's preview are sketches of a page, not renders of it.
 - The saved time is the time the project became saved in this session; a project opened already

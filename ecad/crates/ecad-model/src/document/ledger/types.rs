@@ -130,6 +130,15 @@ pub trait History: std::fmt::Debug + Send + Sync {
         let start = end.saturating_sub(usize::try_from(count).unwrap_or(usize::MAX));
         Ok(s.get(start..end).unwrap_or_default().to_vec())
     }
+
+    /// The stored bytes of the asset `hash` (a DXF an older transaction or another branch names), when the store
+    /// holds it. The default holds none.
+    ///
+    /// # Errors
+    /// The store could not be read.
+    fn asset(&self, _hash: &crate::objects::underlay::AssetHash) -> Result<Option<crate::objects::underlay::Asset>> {
+        Ok(None)
+    }
 }
 
 /// A snapshot a ledger starts from instead of the project root: the state after

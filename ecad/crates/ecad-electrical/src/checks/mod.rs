@@ -400,6 +400,10 @@ check_kinds! {
     /// A loose part with the part number of a drawn rail, trunking run or enclosure: counted twice on
     /// the BOM.
     LooseAndDrawn = "loose-and-drawn", Info, "Loose part also drawn on a panel";
+    /// A drawing from 3D whose map was built from another export of its enclosure.
+    UnderlayOutOfDate = "underlay-out-of-date", Warning, "Drawing from 3D out of date";
+    /// A drawing from 3D whose map names a device the project lacks (one row each).
+    UnderlayUnknownDevice = "underlay-unknown-device", Info, "Drawing from 3D names a device not in the project";
 }
 
 impl Kind {
@@ -601,6 +605,8 @@ impl Check {
             | Kind::PlateTooBig
             | Kind::DimensionOrphan
             | Kind::LooseAndDrawn
+            | Kind::UnderlayOutOfDate
+            | Kind::UnderlayUnknownDevice
                 if !self.which.is_empty() =>
             {
                 self.which.clone()
@@ -764,6 +770,8 @@ pub enum Key {
     TitleBlocks,
     /// The panel layout rows (rails, trunking fill, footprints, devices still to place).
     Panel,
+    /// The drawings from 3D's rows (out of date, unknown devices).
+    Underlays,
 }
 
 /// An area that keeps whole-project rows under one [`Key`]: it emits them from its
@@ -784,12 +792,13 @@ pub trait CheckSource: Sync {
 }
 
 /// The whole-project sources, in the order `Checks::build` asks them.
-pub const PROJECT_SOURCES: [&dyn CheckSource; 5] = [
+pub const PROJECT_SOURCES: [&dyn CheckSource; 6] = [
     &crate::styles::checks::StyleRows,
     &crate::pages::front::CoverRows,
     &devices::DesignationRows,
     &crate::title_blocks::checks::TitleBlockRows,
     &crate::panel::checks::PanelRows,
+    &crate::panel::checks::UnderlayRows,
 ];
 
 /// The subjects a transaction could change (see the module's update map).
@@ -1049,7 +1058,7 @@ impl Scope {
             // kept by the report models (`ReportModels::bom_checks`); no drawing check reads one.
             Effect::LoosePart { .. } => {}
             // The panel rows are their own source (`panel` above).
-            Effect::Enclosure { .. } | Effect::PanelItem { .. } => {}
+            Effect::Enclosure { .. } | Effect::PanelItem { .. } | Effect::Underlay { .. } => {}
             // The project's default context for every device (rare);
             // the list's codes for the objects storing that entry, and the duplicate rows.
             Effect::Project { before, after } => {

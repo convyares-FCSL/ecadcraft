@@ -529,6 +529,14 @@ fn template(a: &Action, target: Option<&Target>, picked: &crate::commands::tools
     if let Some((line, _)) = crate::commands::tools::template(tool, picked) {
         return line;
     }
+    // The link to a 3D program: the page shown fills in what it can.
+    match (a.command, picked.page) {
+        ("panelexport", _) => return r#"panelexport {"location":"<location code>","path":"<file>.panel.json"}"#.to_string(),
+        ("underlay", _) => return r#"underlay {"location":"<location code>","path":"<drawing>.dxf"}"#.to_string(),
+        ("reloadunderlay", Some(p)) => return format!(r#"reloadunderlay {{"page":"{}"}}"#, p.hex()),
+        ("reloadunderlay", None) => return r#"reloadunderlay {"page":"<page id>"}"#.to_string(),
+        _ => {}
+    }
     // A connector pin's new name.
     if a.command == "pinlabel" {
         return match target.and_then(|t| t.connection_point) {

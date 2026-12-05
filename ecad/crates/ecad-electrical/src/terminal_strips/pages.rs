@@ -281,6 +281,7 @@ impl Named {
             | Effect::LoosePart { .. }
             | Effect::Enclosure { .. }
             | Effect::PanelItem { .. }
+            | Effect::Underlay { .. }
             | Effect::DeviceLink { .. } => {}
         }
     }
