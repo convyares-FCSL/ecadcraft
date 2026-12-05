@@ -7,6 +7,9 @@
 //! - A sheet point `p` is drawn at `at + scale × (p − origin)`, where `origin` is the drawing area's bottom-left
 //!   corner when `crop` is on and the map gives one, else the sheet's origin. Cropped, only shapes wholly inside
 //!   the drawing area are drawn.
+//! - With a map, each device's tag (as the map gives it) is drawn at the middle of its outline, in `ecad.underlay.text`,
+//!   [`ecad_electrical::panel::underlay::TAG_MM`] high on paper or smaller to fit the outline, along its longer side; cropped, only the tags whose
+//!   middle is inside the drawing area. The drawing does not need the DXF to carry the tags.
 //! - The DXF's layers map to tokens: `VISIBLE` in ink, medium; `HIDDEN` in ink 2, thin, dashed; `TEXT` in ink;
 //!   `FILL`, `THIN`, `DASHED` and every other layer in ink 2, thin (`DASHED` dashed). Everything prints.
 //!
@@ -89,6 +92,12 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<UnderlayPart> {
         kind.transform(&m);
         out.push(UnderlayPart { of: id, kind, look: look(read.layer(i)) });
     }
+    let k = ecad_model::document::sheet::unit_scale(doc.settings().length_unit);
+    out.extend(ecad_electrical::panel::underlay::tags(u, area, k).into_iter().map(|t| UnderlayPart {
+        of: id,
+        kind: kind_for_primitive(&t),
+        look: Look::Text,
+    }));
     out
 }
 
