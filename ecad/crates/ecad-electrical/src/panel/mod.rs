@@ -211,7 +211,8 @@ pub fn rail_use(doc: &Document, rail: PanelItemId) -> Option<RailUse> {
     let PanelItemKind::Rail { length, axis, .. } = &item.kind else { return None };
     let (start, end) = item_rect(&item.kind)?.along(*axis);
     let on: Vec<Rect> = footprints(doc, item.enclosure).iter().filter(|f| f.place.rail == Some(rail)).map(|f| footprint_area(doc, f)).collect();
-    let used = on.iter().map(|r| along_len(r, *axis)).sum();
+    // Folded from zero: an empty `sum` of floats is negative zero.
+    let used = on.iter().map(|r| along_len(r, *axis)).fold(0.0, |a, b| a + b);
     let past_end = on.iter().map(|r| r.along(*axis)).map(|(a, b)| (start - a).max(b - end).max(0.0)).fold(0.0, f64::max);
     Some(RailUse { length: length.0, used, past_end, devices: on.len() })
 }

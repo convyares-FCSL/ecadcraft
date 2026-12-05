@@ -96,3 +96,24 @@ fn a_location_box_is_drawn_by_clicks_in_a_project_with_no_locations() {
     assert_eq!(doc(&mut h).aids().len(), boxes + 1, "the box is drawn");
     assert_eq!(doc(&mut h).project().locations.len(), 1, "its location joins the list");
 }
+
+/// In a window of 1280 × 800, **New location…** scrolls Project info to the new location row: it is on screen, focused.
+#[test]
+fn new_location_scrolls_the_new_row_into_view() {
+    let height = 800.0;
+    let mut h = Harness::builder().with_size(vec2(1280.0, height)).with_step_dt(1.0 / 60.0).build_ui_state(
+        |ui, t: &mut App| {
+            t.logic(&ui.ctx().clone());
+            t.ui(ui);
+        },
+        new_app(),
+    );
+    h.run_steps(5);
+    click(&mut h, ecad_app::shell::status_bar::ADD_PAGE);
+    click(&mut h, "ecad.newpage.type.panel");
+    click(&mut h, "ecad.newpage.location.new");
+    h.run_steps(6);
+    let row = h.get_by_label("ecad.designation.l.new").rect();
+    let status = h.state().shell.slots.expect("laid out").status;
+    assert!(row.min.y >= 0.0 && row.max.y <= status.top(), "the new row is on screen, above the status bar: {row:?}");
+}

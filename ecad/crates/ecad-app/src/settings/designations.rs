@@ -120,13 +120,29 @@ fn adding_ids(a: Aspect) -> (egui::Id, egui::Id) {
     (egui::Id::unique(("settings.designations.adding", letter)), egui::Id::unique(("settings.designations.adding.focus", letter)))
 }
 
+/// How many frames a new row opened from elsewhere keeps asking to be scrolled into view: a list opened in the
+/// same frame does not know its height yet, so the first ask cannot reach it.
+const SCROLL_FRAMES: u8 = 8;
+
+/// The id of list `a`'s request to scroll its new row into view (the frames it has left).
+fn scroll_id(a: Aspect) -> egui::Id {
+    egui::Id::unique(("settings.designations.adding.scroll", a.letter()))
+}
+
 /// Open list `a`'s new row, focused, as its **+ Add** does.
-pub fn start_adding(ctx: &egui::Context, a: Aspect) {
+fn start_adding(ctx: &egui::Context, a: Aspect) {
     let (adding_id, focus_id) = adding_ids(a);
     ctx.data_mut(|d| {
         d.insert_temp(adding_id, String::new());
         d.insert_temp(focus_id, true);
     });
+}
+
+/// Open list `a`'s new row as [`start_adding`] does, and scroll the settings page to it: opened from elsewhere
+/// (+ Page ▸ Panel layout ▸ **New location…**), the list may be below the visible part.
+pub fn start_adding_in_view(ctx: &egui::Context, a: Aspect) {
+    start_adding(ctx, a);
+    ctx.data_mut(|d| d.insert_temp(scroll_id(a), SCROLL_FRAMES));
 }
 
 /// One aspect's list.
@@ -186,6 +202,16 @@ fn aspect(ui: &mut egui::Ui, a: Aspect, entries: &[DesignationRow], ro: bool) ->
             let r = control::TextEntry::new(&mut buf, &name).placeholder(ecad_electrical::locations::designations::example(a)).width(90.0).show(ui);
             if ui.data_mut(|d| d.remove_temp::<bool>(focus_id)).is_some() {
                 r.request_focus();
+            }
+            // Asked again each frame until the row is in view (or the frames run out).
+            if let Some(left) = ui.data_mut(|d| d.remove_temp::<u8>(scroll_id(a)))
+                && left > 0
+                && !ui.clip_rect().contains_rect(r.rect)
+            {
+                // At once, not animated: an animation started again each frame would never arrive.
+                r.scroll_to_me_animation(Some(egui::Align::Center), egui::style::ScrollAnimation::none());
+                ui.data_mut(|d| d.insert_temp(scroll_id(a), left - 1));
+                ui.ctx().request_repaint();
             }
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 ui.data_mut(|d| d.remove::<String>(adding_id));

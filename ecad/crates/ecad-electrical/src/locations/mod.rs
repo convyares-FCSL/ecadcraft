@@ -375,13 +375,20 @@ pub(crate) fn context_in(doc: &Document, a: Aspect, page: PageId, at: Option<Pt>
     {
         return Located::of(doc, a, k, Source::Box { aid: b.aid, page });
     }
-    if let Some(k) = doc.pages().get(&page).and_then(|p| designations::page_key(p, a)) {
+    if let Some(k) = doc.pages().get(&page).and_then(|p| designations::page_key(p, a).or_else(|| panel_page_key(doc, p, a))) {
         return Located::of(doc, a, &k, Source::Page(page));
     }
     if let Some(k) = designations::default_key(doc.project(), a) {
         return Located::of(doc, a, &k, Source::Project);
     }
     Located::none()
+}
+
+/// A panel layout page's location: its enclosure's (a footprint on it is in that location). `None` for other
+/// pages and for the function.
+fn panel_page_key(doc: &Document, page: &ecad_model::Page, a: Aspect) -> Option<String> {
+    let ecad_model::PageKind::PanelLayout { enclosure, .. } = page.kind else { return None };
+    (a == Aspect::Location).then(|| doc.enclosures().get(&enclosure).map(|e| e.location.hex())).flatten()
 }
 
 /// The location context of representation `r`.

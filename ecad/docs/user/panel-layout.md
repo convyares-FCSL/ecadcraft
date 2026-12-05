@@ -70,7 +70,8 @@ On another page the forms refuse to start: `Panel items go on a panel layout pag
   **Horizontal** or **Vertical** sets what it measures.
 - **Place a footprint:** `Place -K01 (45 × 90 mm): click on the plate or door.` The outline follows the cursor
   at real size; over a rail a rail device sits on its centre line and butts against the devices already on it
-  (the rail is ringed); a door device on the door shows its cut-out. When it would be off the face,
+  (the rail is ringed): a gap to its neighbour narrower than the device closes, and a wider one stays as spare
+  room; a door device on the door shows its cut-out. When it would be off the face,
   overlapping or past the rail's end, the outline turns the warning colour and the prompt says why (`Past
   the end of the rail by 12 mm.`); it is still placed. The form goes on with the next device still to place,
   in tag order, until `All devices of +CP1 are on the panel.` (A location with no devices yet says so and how
