@@ -8,8 +8,9 @@
 //!   devices, runs and cut-outs.
 //! - Ids are their prefix (`enc-`, `pni-`, `cmp-`) and 32 hex digits, and a device's rail is a rail of the file,
 //!   so the map never hands ECAD an id it will refuse.
-//! - The fingerprint must be the SHA-256 of the file's canonical JSON (keys sorted, no space) with
-//!   `fingerprint` left out, so a file changed by hand is refused rather than drawn and mapped as the export.
+//! - The fingerprint must be the SHA-256 of the file's canonical JSON (keys sorted, no space) with `fingerprint`,
+//!   `project`, the enclosure's `description` and each device's `description` and `type_text` left out, as ECAD
+//!   computes it, so a file changed by hand is refused rather than drawn and mapped as the export.
 //!   The keys are sorted here, not left to the map type's order.
 //!
 //! Excludes: building anything from the file (`layout`).
@@ -211,12 +212,24 @@ fn bad(why: impl std::fmt::Display) -> Error {
     Error::invalid("exchange", format!("this is not a panel exchange file the plugin can read: {why}"))
 }
 
-/// The canonical JSON of `v` (keys sorted, no space) with `fingerprint` left out, and its SHA-256 as 64
-/// lower-case hex digits.
+/// The fingerprint ECAD gives `v`: the SHA-256, as 64 lower-case hex digits, of its canonical JSON (keys sorted,
+/// no space) with `fingerprint`, `project`, the enclosure's `description` and each device's `description` and
+/// `type_text` left out. It covers only what a drawing from 3D depends on, so describing a device or renaming the
+/// project does not change it.
 pub fn fingerprint_of(v: &Value) -> String {
     let mut v = v.clone();
     if let Value::Object(m) = &mut v {
         m.remove("fingerprint");
+        m.remove("project");
+        if let Some(Value::Object(e)) = m.get_mut("enclosure") {
+            e.remove("description");
+        }
+        if let Some(Value::Array(ds)) = m.get_mut("devices") {
+            for d in ds.iter_mut().filter_map(Value::as_object_mut) {
+                d.remove("description");
+                d.remove("type_text");
+            }
+        }
     }
     let text = sorted(&v).to_string();
     let hash = Sha256::digest(text.as_bytes());

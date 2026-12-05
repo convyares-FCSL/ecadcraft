@@ -77,3 +77,35 @@ fn a_bad_id_a_missing_rail_or_a_negative_size_is_refused_in_words() {
     v["devices"][1]["placement"]["at"] = json!([-10.0, 600.0]);
     assert!(read(sealed(v).as_bytes()).is_ok(), "a place left of the plate is allowed");
 }
+
+/// The plugin hashes what ECAD hashes. The reference example is ECAD's own export (ECAD's
+/// `the_reference_doc_example_reads` pins it to ECAD's writer), so it reads; the fields ECAD leaves out of the
+/// fingerprint can change without it, and any other change is refused.
+#[test]
+fn the_fingerprint_covers_what_ecads_covers() {
+    assert!(read(example_text().as_bytes()).is_ok(), "ECAD's export reads with ECAD's fingerprint");
+    let mut v = example_value();
+    v["project"]["name"] = json!("Line 3");
+    v["enclosure"]["description"] = json!("Main cabinet");
+    v["devices"][1]["description"] = json!("Pump contactor");
+    v["devices"][1]["type_text"] = json!("Contactor 3 kW");
+    assert!(read(v.to_string().as_bytes()).is_ok(), "names and descriptions are not in the fingerprint");
+    for (path, value) in [("tag", json!("-K99")), ("size", json!([45.0, 90.0, 80.0]))] {
+        let mut v = example_value();
+        v["devices"][1][path] = value;
+        assert!(refused(&v).contains("fingerprint"), "a device's {path} is in the fingerprint");
+    }
+    let mut v = example_value();
+    v["enclosure"]["location"] = json!("+CP2");
+    assert!(refused(&v).contains("fingerprint"), "the enclosure's location is in the fingerprint");
+}
+
+/// A file ECAD's `panelexport` wrote (a panel of three rail devices, a door device and one not in panel yet, as
+/// the round-trip test builds it) reads with its fingerprint: if ECAD and the plugin hash different fields, this
+/// fails. Remake it from a new export when the format changes.
+#[test]
+fn a_real_ecad_export_reads_with_its_fingerprint() {
+    let x = read(include_bytes!("../fixtures/ecad-export.panel.json")).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(x.location_name(), "+CP1");
+    assert_eq!(x.devices.len(), 5);
+}

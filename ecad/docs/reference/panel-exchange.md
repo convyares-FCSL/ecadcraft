@@ -19,7 +19,7 @@ guide [Panel layout in 3D](../user/panel-3d.md).
 | Key | Holds |
 | --- | --- |
 | `format`, `version` | `ecad.panel-exchange` and `1`. |
-| `fingerprint` | The SHA-256, as 64 lower-case hex digits, of the file's canonical JSON with `fingerprint`, `project`, the enclosure's `description` and each device's `description` and `type_text` left out: it covers only what a drawing from 3D depends on, so renaming the project or describing a device does not make a drawing out of date. It is opaque: only ECAD computes it, and a 3D program copies it into its drawing map as it is. |
+| `fingerprint` | The SHA-256, as 64 lower-case hex digits, of the file's canonical JSON with `fingerprint`, `project`, the enclosure's `description` and each device's `description` and `type_text` left out: it covers only what a drawing from 3D depends on, so renaming the project or describing a device does not make a drawing out of date. ECAD writes it, and a 3D program copies it into its drawing map as it is; a reader may compute it by this rule to refuse a file changed by hand (the SolidCraft plugin does). |
 | `project.name` | The project's title. |
 | `enclosure` | `id`; `location` (its code, `+CP1`) and `description` (the location's description 1); `size` (width, height, depth); `plate` and `door` (width, height; `door` is `null` for an enclosure without one); `part`. |
 | `frame` | The plate frame in words (below). |

@@ -92,7 +92,7 @@ then stops, naming the step and SolidCraft's log (`solidcraft.log` in the folder
 
 ## Tests
 
-- Unit tests (the exchange reader, the 3D layout, the projection, the map, and both entries end to end against a stand-in
+- Unit tests (the exchange reader, with a real ECAD export in `plugin/tests/fixtures/` so the fingerprint stays ECAD's, the 3D layout, the projection, the map, and both entries end to end against a stand-in
   host): `cargo test -p ecad-solidcraft-plugin`.
 - The round trip, end to end, `cargo test -p ecad-solidcraft-e2e -- --ignored`: builds the package, drives
   ECAD's `ecad-mcp` (as an agent) and `solidcraft-cli mcp --headless`, exports a small panel, imports and draws
