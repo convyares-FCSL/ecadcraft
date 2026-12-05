@@ -142,6 +142,21 @@ impl Ids {
     }
 }
 
+/// `text` lexed, with the contents of its string literals blanked too (offsets kept), so brackets and
+/// commas inside a text never count as code.
+fn lex_blank(text: &str) -> (String, Vec<Literal>) {
+    let (code, lits) = lex(text);
+    let mut bytes = code.into_bytes();
+    for l in &lits {
+        for b in bytes.iter_mut().take(l.end).skip(l.start + 1) {
+            if *b != b'\n' {
+                *b = b' ';
+            }
+        }
+    }
+    (String::from_utf8_lossy(&bytes).into_owned(), lits)
+}
+
 /// The literal that is exactly `text[a..b]` (trimmed), if any.
 fn sole_literal<'l>(text: &str, lits: &'l [Literal], a: usize, b: usize) -> Option<&'l Literal> {
     let s = text.get(a..b)?;
@@ -215,7 +230,7 @@ pub(crate) struct Rewrote {
 
 /// `text` (a product source of the app, in `area`) with its innermost lookup calls rewritten, once.
 fn rewrite_once(text: &str, area: &str, ids: &mut Ids, done: &mut Rewrote) -> String {
-    let (code, lits) = lex(text);
+    let (code, lits) = lex_blank(text);
     let found = calls(&code);
     let innermost: Vec<&Call> = found.iter().filter(|c| !found.iter().any(|o| o.start > c.open && o.start < c.close)).collect();
     let mut out = String::with_capacity(text.len());
@@ -326,28 +341,28 @@ fn named_values(text: &str, code: &str, lits: &[Literal], (a, b): (usize, usize)
 
 /// `text` with every app lookup call rewritten (innermost first, until none is left), and its imports
 /// fixed: `use ecad_text_macros::tr;` added where `tr!` is now used, `use cadcraft_ui_egui::i18n;`
-/// dropped where nothing uses it any more. The trailing test module is left as it is.
+/// dropped where nothing uses it any more. Test modules are rewritten too.
 pub(crate) fn rewrite_file(text: &str, area: &str, ids: &mut Ids, done: &mut Rewrote) -> String {
-    let product = crate::types_guards::product_part(text);
-    let tests = &text[product.len()..];
-    let mut body = product.to_string();
+    let mut whole = text.to_string();
     loop {
-        let next = rewrite_once(&body, area, ids, done);
-        if next == body {
+        let next = rewrite_once(&whole, area, ids, done);
+        if next == whole {
             break;
         }
-        body = next;
+        whole = next;
     }
-    let mut whole = body + tests;
-    if whole.contains("tr!(") && !whole.contains("use ecad_text_macros::tr;") {
-        let at = whole.match_indices("\nuse ").next().map(|(i, _)| i + 1).or_else(|| whole.starts_with("use ").then_some(0));
+    let (code, _) = lex_blank(&whole);
+    let uses_tr = code.match_indices("tr!(").any(|(i, _)| !code[..i].ends_with(|c: char| c == ':' || c == '_' || c.is_ascii_alphanumeric()));
+    if uses_tr && !code.contains("use ecad_text_macros::tr;") {
+        let at = code.match_indices("\nuse ").next().map(|(i, _)| i + 1).or_else(|| code.starts_with("use ").then_some(0));
         if let Some(at) = at {
             whole.insert_str(at, "use ecad_text_macros::tr;\n");
         }
     }
     let import = "use cadcraft_ui_egui::i18n;\n";
-    let (code, _) = lex(&whole);
-    if whole.contains(import) && code.matches("i18n::").count() == code.matches("cadcraft_ui_egui::i18n;").count() {
+    let (code, _) = lex_blank(&whole);
+    let bare_use = code.match_indices("i18n::").any(|(i, _)| !code[..i].ends_with(|c: char| c == ':' || c == '_' || c.is_ascii_alphanumeric()));
+    if whole.contains(import) && !bare_use {
         whole = whole.replacen(import, "", 1);
     }
     whole
@@ -358,7 +373,7 @@ pub(crate) fn rewrite_file(text: &str, area: &str, ids: &mut Ids, done: &mut Rew
 /// literals too; in the engine, literal tool prompts (`Prompt::new("…")`).
 pub(crate) fn data_texts(rel_to_src: &str, text: &str, krate: &str) -> Vec<(Message, String)> {
     let product = crate::types_guards::product_part(text);
-    let (code, lits) = lex(product);
+    let (code, lits) = lex_blank(product);
     let mut out = Vec::new();
     let base = area(rel_to_src);
     if krate == "ecad-engine" {
@@ -477,7 +492,7 @@ mod tests {
 
     #[test]
     fn lookups_with_literals_are_read_by_id_and_the_rest_by_english() {
-        let src = "use cadcraft_ui_egui::i18n;\n\nfn f(n: usize) {\n    ui.label(i18n::t(\"Search\"));\n    ui.label(i18n::t(SAVE));\n    let s = i18n::format(\n        \"Page {n} of {total}\",\n        &[(\"n\", n.to_string()), (\"total\", i18n::count(n as u64, \"{n} page\", \"{n} pages\"))],\n    );\n    let w = i18n::format(\"Wire {w}\", &values);\n    let e = ecad_widgets::i18n::t(ui.ctx(), \"Kept\");\n}\n";
+        let src = "use cadcraft_ui_egui::i18n;\n\nfn f(n: usize) {\n    ui.label(i18n::t(\"Search\"));\n    ui.label(i18n::t(SAVE));\n    let s = i18n::format(\n        \"Page {n} of {total}\",\n        &[(\"n\", n.to_string()), (\"total\", i18n::count(n as u64, \"{n} page\", \"{n} pages\"))],\n    );\n    let w = i18n::format(\"Wire {w}\", &values);\n    let c = i18n::format(\"Kept, {b} (open\", &[(\"b\", b)]);\n    let e = ecad_widgets::i18n::t(ui.ctx(), \"Kept\");\n}\n";
         let mut ids = ids();
         let mut done = Rewrote::default();
         let out = rewrite_file(src, "pages.list", &mut ids, &mut done);
@@ -487,6 +502,7 @@ mod tests {
         assert!(out.contains("crate::text::label(SAVE)"), "{out}");
         assert!(out.contains("tr!(\"pages.list.page_n_of_total\", n = n.to_string(), total = tr!(\"pages.list.n_page\", n = n as u64))"), "{out}");
         assert!(out.contains("crate::text::format_id(\"pages.list.wire_w\", &values)"), "{out}");
+        assert!(out.contains("tr!(\"pages.list.kept_b_open\", b = b)"), "commas and brackets inside a text are not code: {out}");
         assert!(out.contains("ecad_widgets::i18n::t(ui.ctx(), \"Kept\")"), "the UI kit's lookups stay: {out}");
         assert_eq!(ids.english.messages.get("pages.list.n_page"), Some(&Message::Plural { one: "{n} page".into(), other: "{n} pages".into() }));
         let again = rewrite_file(&out, "pages.list", &mut ids, &mut done);
