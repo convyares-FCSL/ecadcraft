@@ -152,7 +152,7 @@ fn underlay_rows(doc: &Document, out: &mut Vec<Check>) {
         let Some(map) = &u.map else { continue };
         let row = |kind: Kind, which: String| Check { kind, page: Some(u.page), at: None, object: Object::None, which, fix: None };
         let words = |s: &Status| s.words(map.made_by.as_ref());
-        if let s @ Status::OutOfDate { .. } = status(doc, u, None) {
+        if let s @ (Status::OutOfDate { .. } | Status::EnclosureGone) = status(doc, u, None) {
             let cp = u.enclosure.and_then(|e| doc.enclosures().get(&e)).map_or_else(String::new, |e| code(doc, e));
             out.push(row(Kind::UnderlayOutOfDate, format!("{cp}'s drawing from 3D: {}; export again", words(&s))));
         }

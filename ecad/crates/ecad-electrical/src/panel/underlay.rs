@@ -84,6 +84,8 @@ pub fn check_map_enclosure(doc: &Document, map: &DrawingMap, e: ecad_model::Encl
 pub struct OnDisk {
     /// The DXF's file is there.
     pub dxf_there: bool,
+    /// The map's file is there, or the underlay names none.
+    pub map_there: bool,
     /// The DXF's file or the map's differs from what was read.
     pub changed: bool,
 }
@@ -96,6 +98,12 @@ pub enum Status {
     Changed,
     /// The DXF's file is not there; the kept copy is shown.
     Missing,
+    /// The map's file is not there; the kept map is used.
+    MapMissing,
+    /// The map's enclosure is no longer in the project.
+    EnclosureGone,
+    /// The enclosure cannot be exported now (over the exchange's caps), so its map cannot be compared.
+    Unchecked,
     /// The map was built from another export; `devices` of the map's devices changed or went.
     OutOfDate {
         devices: usize,
@@ -115,6 +123,9 @@ impl Status {
             Status::Current => "current",
             Status::Changed => "changed",
             Status::Missing => "missing",
+            Status::MapMissing => "map missing",
+            Status::EnclosureGone => "out of date",
+            Status::Unchecked => "cannot be checked",
             Status::OutOfDate { .. } => "out of date",
             Status::UnknownDevices(_) => "unknown devices",
             Status::LinesOnly => "no device map",
@@ -131,6 +142,9 @@ impl Status {
                 None => "Changed in the 3D program".to_string(),
             },
             Status::Missing => "File missing; showing the kept copy".to_string(),
+            Status::MapMissing => "Map file missing; showing the kept map".to_string(),
+            Status::EnclosureGone => "Out of date: its enclosure is gone".to_string(),
+            Status::Unchecked => "Cannot be checked: the enclosure is too large to export".to_string(),
             Status::OutOfDate { devices: 0 } => "Out of date: the panel changed".to_string(),
             Status::OutOfDate { devices: 1 } => "Out of date: 1 device changed".to_string(),
             Status::OutOfDate { devices } => format!("Out of date: {devices} devices changed"),
@@ -162,12 +176,16 @@ pub fn status(doc: &Document, u: &Underlay, disk: Option<OnDisk>) -> Status {
         if !d.dxf_there {
             return Status::Missing;
         }
+        if !d.map_there {
+            return Status::MapMissing;
+        }
     }
     let Some(map) = &u.map else {
         return if disk.is_none() { Status::FromData } else { Status::LinesOnly };
     };
-    let now = u.enclosure.and_then(|e| exchange::fingerprint_now(doc, e).ok());
-    if now.is_some_and(|f| f.0 != map.built_from.hex()) {
+    let Some(e) = u.enclosure.filter(|e| doc.enclosures().contains_key(e)) else { return Status::EnclosureGone };
+    let Ok(now) = exchange::fingerprint_now(doc, e) else { return Status::Unchecked };
+    if now.0 != map.built_from.hex() {
         return Status::OutOfDate { devices: changes(doc, u).iter().filter(|c| !c.starts_with("something else")).count() };
     }
     let unknown = unknown_devices(doc, map);

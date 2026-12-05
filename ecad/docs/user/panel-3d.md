@@ -48,7 +48,7 @@ project, and adds a drawn page after `+CP1`'s panel layout page with the drawing
 The drawing sits on its own locked layer, under anything drawn on the page, and prints with it. It cannot be
 moved or edited by picking it; `modifyunderlay {"page":…,"at":[x,y],"scale":0.5,"crop":false}` changes where it
 sits, its scale or crop, and `dxf_path` / `map_path` the files it reads. `deleteunderlay {"page":…}` takes it
-off the page; the page stays.
+off the page; the page stays. Deleting the page (Book's **Delete**, or `deletepage`) takes its drawing with it, in one step.
 
 With a map, the drawing knows its devices: right-click inside a device's outline and the wheel is that device's,
 as for its symbol, with **Go to** its other views.
@@ -65,11 +65,14 @@ is not drawn, and what changed since the map was built. Changing a file, the sca
 | `current` | (nothing) | The files and the panel are as when it was read. |
 | `changed` | `Changed in <program>` | The DXF or map on disk differs from the kept copy: reload it. |
 | `missing` | `File missing; showing the kept copy` | The DXF is gone; the kept copy is drawn. |
+| `map missing` | `Map file missing; showing the kept map` | The map file is gone; the kept map is used, and **Reload** keeps it. |
 | `out of date` | `Out of date: 2 devices changed` | The panel changed since the 3D program read it; `changes` lists what, by tag (`-K07: tag (was -K01)`, `-K03: removed`). Export again. |
+| `out of date` | `Out of date: its enclosure is gone` | The map's enclosure was deleted. |
+| `cannot be checked` | `Cannot be checked: the enclosure is too large to export` | The enclosure is over the export's limits, so the map cannot be compared with it. |
 | `unknown devices` | `1 device not in the project` | The map names devices the project lacks. |
 | `no device map` | `Lines only` | Placed without a map. |
 
-`reloadunderlay {"page":…}` reads the files again: unchanged files record nothing
+`reloadunderlay {"page":…}` reads the files again (a map whose file is gone is kept): unchanged files record nothing
 (`The drawing has not changed.`); otherwise the new drawing replaces the old in one step, which `u` undoes.
 
 Refusals: `The drawing has more than 200,000 shapes.`, `The drawing map is for another enclosure (+CP2).`,

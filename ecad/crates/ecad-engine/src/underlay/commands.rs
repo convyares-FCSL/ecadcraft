@@ -338,11 +338,13 @@ impl Command for Reloadunderlay {
             let inp = match (&params.dxf, &u.source) {
                 (Some(_), _) => input(p, None, None, params.dxf.clone(), params.map.clone())?,
                 (None, Some(path)) => {
-                    let mut i = input(p, Some(path.as_str()), u.map_source.as_ref().map(|m| m.as_str()), None, None)?;
-                    // A map named before is read again from where it was; none is looked for when there was none.
-                    if u.map_source.is_none() {
-                        i.map = None;
-                        i.map_source = None;
+                    // A map named before is read again from where it was, or kept when its file is gone; none is
+                    // looked for when there was none.
+                    let named = u.map_source.as_ref().map(|m| m.as_str()).filter(|m| ecad_store::disk::is_file(&resolve(p, m)));
+                    let mut i = input(p, Some(path.as_str()), named, None, None)?;
+                    if named.is_none() {
+                        i.map.clone_from(&u.map);
+                        i.map_source.clone_from(&u.map_source);
                     }
                     i
                 }
@@ -563,19 +565,25 @@ impl Request for Underlayinfo {
     type Reply = UnderlayinfoReply;
 }
 
-/// What is on disk for `u` now (`None` for an underlay placed from data).
+/// What is on disk for `u` now (`None` for an underlay placed from data). Each file is read only up to its cap;
+/// a file over it counts as changed.
 pub fn on_disk(p: &Project, u: &Underlay) -> Option<rules::OnDisk> {
     let path = u.source.as_ref()?;
     let at = resolve(p, path.as_str());
-    let Ok(len) = ecad_store::disk::len(&at) else { return Some(rules::OnDisk { dxf_there: false, changed: false }) };
+    let Ok(len) = ecad_store::disk::len(&at) else { return Some(rules::OnDisk { dxf_there: false, map_there: true, changed: false }) };
     let kept = p.ledger.kept_asset(&u.dxf).map(|a| a.bytes.len() as u64);
-    let changed = kept != Some(len)
-        || ecad_store::disk::read(&at).ok().is_none_or(|b| AssetHash(ecad_file::schema::asset_hash(&b)) != u.dxf)
-        || u.map_source.as_ref().is_some_and(|m| {
-            let now = ecad_store::disk::read(&resolve(p, m.as_str())).ok().and_then(|b| drawing_map::read(&b).ok());
+    let dxf_changed = kept != Some(len)
+        || ecad_store::disk::read_all(&at, Caps::UNDERLAY.max_bytes as u64)
+            .ok()
+            .is_none_or(|b| AssetHash(ecad_file::schema::asset_hash(&b)) != u.dxf);
+    let map_at = u.map_source.as_ref().map(|m| resolve(p, m.as_str()));
+    let map_there = map_at.as_ref().is_none_or(|m| ecad_store::disk::is_file(m));
+    let map_changed = map_there
+        && map_at.is_some_and(|m| {
+            let now = ecad_store::disk::read_all(&m, drawing_map::MAX_BYTES as u64).ok().and_then(|b| drawing_map::read(&b).ok());
             now.as_ref() != u.map.as_ref()
         });
-    Some(rules::OnDisk { dxf_there: true, changed })
+    Some(rules::OnDisk { dxf_there: true, map_there, changed: dxf_changed || map_changed })
 }
 
 /// The status of underlay `u` now: its files on disk and the project.

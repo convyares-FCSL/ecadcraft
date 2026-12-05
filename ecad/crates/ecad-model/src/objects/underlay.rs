@@ -167,7 +167,8 @@ impl DrawingMap {
     }
 
     /// Why it is not well formed, if it is not: too many views or devices, an outline of too few or too
-    /// many points, a number that is not finite or not within ± [`MAX_SHEET_MM`], a device twice in a view.
+    /// many points, a number that is not finite or not within ± [`MAX_SHEET_MM`], a drawing area or outline point
+    /// outside `[0, size]`, a drawing area whose corners are not in order, a device twice in a view.
     pub fn problem(&self) -> Option<String> {
         if self.views.len() > MAX_VIEWS {
             return Some(format!("it has more than {MAX_VIEWS} views"));
@@ -178,8 +179,13 @@ impl DrawingMap {
         if !sheet_ok(&self.sheet.size) || self.sheet.size.iter().any(|v| *v <= 0.0) {
             return Some("its sheet size is not a number more than 0 and at most 10000 mm".into());
         }
-        if self.sheet.drawing_area.is_some_and(|a| !a.iter().all(sheet_ok)) {
+        let size = self.sheet.size;
+        let on_sheet = |p: &[f64; 2]| sheet_ok(p) && (0.0..=size[0]).contains(&p[0]) && (0.0..=size[1]).contains(&p[1]);
+        if self.sheet.drawing_area.is_some_and(|a| !a.iter().all(on_sheet)) {
             return Some("its drawing area has a point outside the sheet".into());
+        }
+        if self.sheet.drawing_area.is_some_and(|[lo, hi]| !(lo[0] < hi[0] && lo[1] < hi[1])) {
+            return Some("its drawing area's first corner is not below and left of its second".into());
         }
         for (i, v) in self.views.iter().enumerate() {
             let n = i + 1;
@@ -194,7 +200,7 @@ impl DrawingMap {
                 if d.outline.len() < OUTLINE_POINTS.0 || d.outline.len() > OUTLINE_POINTS.1 {
                     return Some(format!("view {n} has an outline of {} points (3 to 64)", d.outline.len()));
                 }
-                if !d.outline.iter().all(sheet_ok) {
+                if !d.outline.iter().all(on_sheet) {
                     return Some(format!("view {n} has a point outside the sheet"));
                 }
             }

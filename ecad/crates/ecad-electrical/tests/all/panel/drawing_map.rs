@@ -66,16 +66,25 @@ fn hostile_maps_are_refused_in_words() {
         ("not a fingerprint", with(&|v| v["built_from"] = json!("9f2c")), "not a fingerprint"),
         ("a word not known", with(&|v| v["views"][0]["looks_at"] = json!("roof")), "allowed: plate, door, other"),
         ("a string for a number", with(&|v| v["sheet"]["size"] = json!(["420", 297])), "can read"),
+        (
+            "an area past the sheet",
+            with(&|v| v["sheet"]["drawing_area"] = json!([[10, 10], [430, 240]])),
+            "drawing area has a point outside the sheet",
+        ),
+        ("an area below 0", with(&|v| v["sheet"]["drawing_area"] = json!([[-1, 10], [410, 240]])), "drawing area has a point outside the sheet"),
+        ("an area's corners swapped", with(&|v| v["sheet"]["drawing_area"] = json!([[410, 240], [10, 10]])), "not below and left"),
+        ("an empty area", with(&|v| v["sheet"]["drawing_area"] = json!([[10, 10], [10, 240]])), "not below and left"),
+        ("an outline past the sheet", with(&|v| v["views"][0]["devices"][0]["outline"][0] = json!([421, 0])), "view 1 has a point outside the sheet"),
+        ("an outline below 0", with(&|v| v["views"][0]["devices"][0]["outline"][0] = json!([5, -0.5])), "view 1 has a point outside the sheet"),
     ];
     for (what, v, want) in cases {
         let e = read(&v).expect_err(what);
         assert!(e.starts_with("The drawing map is not one ECAD can read: ") && e.contains(want), "{what}: {e}");
     }
-    // Not JSON at all, a NaN, a number out of range, a file over the cap.
+    // Not JSON at all, a NaN, a number out of range; then a file over the cap.
     let nan = good().to_string().replacen("420", "NaN", 1);
     let huge = good().to_string().replacen("420", "1e400", 1);
-    let big = format!("{}{}", " ".repeat(MAX_BYTES), good());
-    for (what, bytes) in [("garbage", b"\xff\xfe{".to_vec()), ("NaN", nan.into_bytes()), ("1e400", huge.into_bytes()), ("5 MiB", big.into_bytes())] {
+    for (what, bytes) in [("garbage", b"\xff\xfe{".to_vec()), ("NaN", nan.into_bytes()), ("1e400", huge.into_bytes())] {
         let e = drawing_map::read(&bytes).expect_err(what).to_string();
         assert!(e.starts_with("The drawing map is not one ECAD can read: "), "{what}: {e}");
     }
